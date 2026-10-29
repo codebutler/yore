@@ -5,14 +5,13 @@ import { emit as busEmit } from "../../bus.ts";
 import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
-  verifyBytes,
 } from "../../identity/internal/keys.ts";
 import {
   buildAckAsMe,
+  checkAckAsMe,
   isSignedMailEnvelope,
   sealLetter,
   openLetterAsMe,
-  checkAck,
   inboxDisposition,
   type SignedMailEnvelope,
   type SealedLetter,
@@ -277,13 +276,7 @@ async function handleAck(payload: unknown, peerId: string) {
       ? (payload as { msgId: string }).msgId
       : "";
   const pending = pendingAcks.get(msgId);
-  const verdict = await checkAck(
-    payload,
-    peerId,
-    pending,
-    currentIdentity().signingPubkey,
-    verifyBytes,
-  );
+  const verdict = await checkAckAsMe(payload, peerId, pending, currentIdentity().signingPubkey);
   if (verdict !== "ok") {
     mailNetDebug("rejected ack", { reason: verdict, msgId, peerId });
     return;

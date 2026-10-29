@@ -55,12 +55,12 @@ test("the local identity signs the wire hello accepted by the receiver", async (
   const signed = await signHello(
     {
       signingPubkey: alice.nostrPubkey,
-      signingPrivateKey: alice.nostrPrivKey,
       screenName: "Alice",
     },
     "peer-a",
     roomId,
     now,
+    async (bytes) => bytesToHex(await signBytes(alice.nostrPrivKey, bytes)),
   );
   expect(await acceptHello(signed, "peer-a", roomId, new Map(), now)).toEqual(signed);
 });
@@ -85,12 +85,12 @@ test("a long screen name is clamped before the hello is signed", async () => {
   const signed = await signHello(
     {
       signingPubkey: alice.nostrPubkey,
-      signingPrivateKey: alice.nostrPrivKey,
       screenName: "A".repeat(200),
     },
     "peer-a",
     roomId,
     now,
+    async (bytes) => bytesToHex(await signBytes(alice.nostrPrivKey, bytes)),
   );
   expect(signed.screenName).toHaveLength(128);
   expect(await acceptHello(signed, "peer-a", roomId, new Map(), now)).toEqual(signed);

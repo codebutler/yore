@@ -1,4 +1,8 @@
-import { SYSTEM_SIGNING_PREFIX } from "../../identity/internal/signing-domain.ts";
+import {
+  signSystem,
+  systemTranscript,
+  verifySystem,
+} from "../../identity/internal/system-signature.ts";
 import {
   SealError,
   isSealedBoxShape,
@@ -243,19 +247,15 @@ export async function ackReference(letterSig: string): Promise<string> {
 
 export function ackTranscript(
   ack: Pick<SignedAck, "v" | "msgId" | "from" | "to" | "letterRef" | "ackedAt">,
-): Uint8Array<ArrayBuffer> {
-  return enc.encode(
-    SYSTEM_SIGNING_PREFIX +
-      JSON.stringify([
-        "yore-mail-ack-v2",
-        ack.v,
-        ack.msgId,
-        ack.from,
-        ack.to,
-        ack.letterRef,
-        ack.ackedAt,
-      ]),
-  );
+): Uint8Array {
+  return systemTranscript("yore-mail-ack-v2", [
+    ack.v,
+    ack.msgId,
+    ack.from,
+    ack.to,
+    ack.letterRef,
+    ack.ackedAt,
+  ]);
 }
 
 export async function buildAck(
@@ -275,7 +275,27 @@ export async function buildAck(
 }
 
 export function buildAckAsMe(inner: SignedMailEnvelope, ackedAt = Date.now()): Promise<SignedAck> {
-  return buildAck(inner, (bytes) => signBytes(requireCurrent().signingPrivateKey, bytes), ackedAt);
+  return (async () => {
+    const fields = {
+      v: 2 as const,
+      msgId: inner.msgId,
+      from: inner.to,
+      to: inner.from,
+      letterRef: await ackReference(inner.sig),
+      ackedAt,
+    };
+    return {
+      ...fields,
+      sig: await signSystem(fields.from, "yore-mail-ack-v2", [
+        fields.v,
+        fields.msgId,
+        fields.from,
+        fields.to,
+        fields.letterRef,
+        fields.ackedAt,
+      ]),
+    };
+  })();
 }
 
 export async function checkAck(
@@ -283,7 +303,7 @@ export async function checkAck(
   peerId: string,
   pending: { target: string | symbol; to: string; letterSig: string } | undefined,
   me: string,
-  verify: (pubkey: string, message: Uint8Array, sig: Uint8Array) => Promise<boolean>,
+  verify: (pubkey: string, ack: SignedAck) => Promise<boolean>,
 ): Promise<"ok" | string> {
   if (!payload || typeof payload !== "object") return "malformed ack";
   const ack = payload as Partial<SignedAck>;
@@ -310,9 +330,24 @@ export async function checkAck(
     ack.letterRef !== (await ackReference(pending.letterSig))
   )
     return "ack does not match letter";
-  if (!(await verify(pending.to, ackTranscript(ack as SignedAck), hexToBytes(ack.sig))))
-    return "bad ack signature";
+  if (!(await verify(pending.to, ack as SignedAck))) return "bad ack signature";
   return "ok";
+}
+
+export function checkAckAsMe(
+  payload: unknown,
+  peerId: string,
+  pending: { target: string | symbol; to: string; letterSig: string } | undefined,
+  me: string,
+): Promise<"ok" | string> {
+  return checkAck(payload, peerId, pending, me, (pubkey, ack) =>
+    verifySystem(
+      pubkey,
+      "yore-mail-ack-v2",
+      [ack.v, ack.msgId, ack.from, ack.to, ack.letterRef, ack.ackedAt],
+      ack.sig,
+    ),
+  );
 }
 
 export function inboxDisposition(

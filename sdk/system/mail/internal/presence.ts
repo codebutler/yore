@@ -1,13 +1,14 @@
 import { mailNetDebug } from "./net-debug.ts";
-import { signBytes, verifyBytes } from "../../identity/internal/keys.ts";
-import { SYSTEM_SIGNING_PREFIX } from "../../identity/internal/signing-domain.ts";
-import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import {
+  signSystem,
+  systemTranscript,
+  verifySystem,
+} from "../../identity/internal/system-signature.ts";
 
 const MAX_AGE_MS = 60_000;
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIGNATURE = /^[0-9a-f]{128}$/;
 const MAX_SCREEN_NAME_LENGTH = 128;
-const enc = new TextEncoder();
 
 interface HelloFields {
   v: 2;
@@ -23,25 +24,22 @@ export interface SignedHello extends HelloFields {
 }
 
 export function helloTranscript(fields: HelloFields): Uint8Array {
-  return enc.encode(
-    SYSTEM_SIGNING_PREFIX +
-      JSON.stringify([
-        "yore-mail-presence-v2",
-        fields.v,
-        fields.pubkey,
-        fields.peerId,
-        fields.roomId,
-        fields.issuedAt,
-        fields.screenName,
-      ]),
-  );
+  return systemTranscript("yore-mail-presence-v2", [
+    fields.v,
+    fields.pubkey,
+    fields.peerId,
+    fields.roomId,
+    fields.issuedAt,
+    fields.screenName,
+  ]);
 }
 
 export async function signHello(
-  identity: { signingPubkey: string; signingPrivateKey: Uint8Array; screenName: string | null },
+  identity: { signingPubkey: string; screenName: string | null },
   peerId: string,
   roomId: string,
   issuedAt = Date.now(),
+  signer?: (transcript: Uint8Array) => Promise<string>,
 ): Promise<SignedHello> {
   const fields: HelloFields = {
     v: 2,
@@ -53,7 +51,16 @@ export async function signHello(
   };
   return {
     ...fields,
-    sig: bytesToHex(await signBytes(identity.signingPrivateKey, helloTranscript(fields))),
+    sig: signer
+      ? await signer(helloTranscript(fields))
+      : await signSystem(fields.pubkey, "yore-mail-presence-v2", [
+          fields.v,
+          fields.pubkey,
+          fields.peerId,
+          fields.roomId,
+          fields.issuedAt,
+          fields.screenName,
+        ]),
   };
 }
 
@@ -109,7 +116,14 @@ export async function acceptHello(
   }
   if ((seen.get(senderPeerId) ?? -Infinity) >= p.issuedAt) return reject("replayed timestamp");
   const hello = p as SignedHello;
-  if (!(await verifyBytes(hello.pubkey, helloTranscript(hello), hexToBytes(hello.sig))))
+  if (
+    !(await verifySystem(
+      hello.pubkey,
+      "yore-mail-presence-v2",
+      [hello.v, hello.pubkey, hello.peerId, hello.roomId, hello.issuedAt, hello.screenName],
+      hello.sig,
+    ))
+  )
     return reject("bad signature");
   // A second copy may have completed verification while this one awaited crypto.
   if ((seen.get(senderPeerId) ?? -Infinity) >= hello.issuedAt) return reject("replayed timestamp");

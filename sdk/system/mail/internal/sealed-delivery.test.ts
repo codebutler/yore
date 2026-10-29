@@ -16,6 +16,7 @@ import {
   sealLetter,
   signEnvelope,
   wireLetter,
+  type SignedAck,
   type SignedMailEnvelope,
 } from "./protocol.ts";
 import { inboxLetterKey } from "./mail-model.ts";
@@ -133,8 +134,8 @@ test("only Bob can acknowledge the exact pending letter from its target peer", a
   const { alice, bob, inner } = await letter();
   const mallory = generateKeypair();
   const pending = { target: "peer-b", to: bob.nostrPubkey, letterSig: inner.sig };
-  const verify = (pub: string, message: Uint8Array, sig: Uint8Array) =>
-    verifyBytes(pub, message, sig);
+  const verify = (pub: string, ack: SignedAck) =>
+    verifyBytes(pub, ackTranscript(ack), hexToBytes(ack.sig));
   const valid = await buildAck(inner, (bytes) => signBytes(bob.nostrPrivKey, bytes), 2000);
   expect(valid.letterRef).toBe(await ackReference(inner.sig));
   expect(valid.letterRef).not.toContain(inner.sig);

@@ -6,13 +6,25 @@ import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
 } from "../../identity/internal/keys.ts";
-import { verifyEnvelope, isSignedMailEnvelope, type SignedMailEnvelope } from "./protocol.ts";
+import {
+  buildAckAsMe,
+  checkAckAsMe,
+  isSignedMailEnvelope,
+  sealLetter,
+  openLetterAsMe,
+  inboxDisposition,
+  type SignedMailEnvelope,
+  type SealedLetter,
+  type SignedAck,
+} from "./protocol.ts";
+import { mailNetDebug } from "./net-debug.ts";
+import { inboxLetterKey } from "./mail-model.ts";
 import { acceptHello, signHello } from "./presence.ts";
 import {
   ensureAllFolders,
   writeMessage,
   moveMessage,
-  findInboxMsgIds,
+  findInboxLetterSigs,
   findOutboxEnvelopes,
   updateEnvelope,
 } from "./store.ts";
@@ -42,13 +54,9 @@ interface MailRoom {
   onPeerJoin: (fn: (peerId: string) => void) => void;
   leave: () => void;
 }
-interface MailAck {
-  msgId: string;
-  ts: number;
-}
 interface MailActions {
-  sendMail: (envelope: SignedMailEnvelope, target?: MailTarget) => void;
-  sendAck: (payload: MailAck, target?: MailTarget) => void;
+  sendMail: (envelope: SealedLetter, target?: MailTarget) => void;
+  sendAck: (payload: SignedAck, target?: MailTarget) => void;
 }
 interface RosterRec {
   peerId: string;
@@ -61,15 +69,17 @@ interface KnownPeerRec {
   lastSeen: number;
 }
 interface PendingAck {
-  timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout> | null;
   outboxId: string;
   target: MailTarget;
+  to: string;
+  letterSig: string;
 }
 
 let room: MailRoom | null = null;
 let actions: MailActions | null = null;
 let presence: { stop: () => void } | null = null;
-let inboxMsgIds: Set<string> | null = null;
+let inboxLetters: Map<string, string> | null = null;
 const roster = new Map<string, RosterRec>(); // peerId → { pubkey, screenName, lastSeen }
 const pubkeyIndex = new Map<string, string>(); // pubkey → peerId
 const knownPeers = new Map<string, KnownPeerRec>(); // pubkey → { screenName, lastSeen }
@@ -90,16 +100,17 @@ export async function start() {
   if (room) return;
   await loadIdentity();
   await ensureAllFolders();
-  inboxMsgIds = await findInboxMsgIds();
+  inboxLetters = await findInboxLetterSigs();
   await ensureOnline();
   const trystero = getTrystero();
   const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID) as unknown as MailRoom;
   room = joinedRoom;
   const seenHellos = new Map<string, number>(); // scoped to this room join
   const warnedClockSkew = new Set<string>();
+  const warnedOldBuild = new Set<string>();
 
-  const [sendMail, recvMail] = joinedRoom.makeAction<SignedMailEnvelope>("mail");
-  const [sendAck, recvAck] = joinedRoom.makeAction<MailAck>("ack");
+  const [sendMail, recvMail] = joinedRoom.makeAction<SealedLetter>("mail");
+  const [sendAck, recvAck] = joinedRoom.makeAction<SignedAck>("ack");
   actions = { sendMail, sendAck };
 
   recvMail((payload: unknown, peerId: string) =>
@@ -113,9 +124,14 @@ export async function start() {
     action: "presence",
     build: () => signHello(currentIdentity(), String(trystero.selfId), ROOM_ID),
     recv: (payload, peerId) => {
-      void handlePresence(payload, peerId, joinedRoom, seenHellos, warnedClockSkew).catch((e) =>
-        console.error("[mail] recv presence:", e),
-      );
+      void handlePresence(
+        payload,
+        peerId,
+        joinedRoom,
+        seenHellos,
+        warnedClockSkew,
+        warnedOldBuild,
+      ).catch((e) => console.error("[mail] recv presence:", e));
     },
   });
 
@@ -144,7 +160,7 @@ export function stop() {
   actions = null;
   roster.clear();
   pubkeyIndex.clear();
-  for (const entry of pendingAcks.values()) clearTimeout(entry.timer);
+  for (const entry of pendingAcks.values()) if (entry.timer) clearTimeout(entry.timer);
   pendingAcks.clear();
   notifyRoster();
 }
@@ -155,8 +171,17 @@ async function handlePresence(
   joinedRoom: MailRoom,
   seenHellos: Map<string, number>,
   warnedClockSkew: Set<string>,
+  warnedOldBuild: Set<string>,
 ) {
-  const p = await acceptHello(payload, peerId, ROOM_ID, seenHellos, Date.now(), warnedClockSkew);
+  const p = await acceptHello(
+    payload,
+    peerId,
+    ROOM_ID,
+    seenHellos,
+    Date.now(),
+    warnedClockSkew,
+    warnedOldBuild,
+  );
   if (!p || room !== joinedRoom) return;
   const pubkey = p.pubkey;
   const now = Date.now();
@@ -183,7 +208,7 @@ function handlePeerLeave(peerId: string) {
   }
   for (const [msgId, pending] of pendingAcks) {
     if (pending.target !== peerId) continue;
-    clearTimeout(pending.timer);
+    if (pending.timer) clearTimeout(pending.timer);
     pendingAcks.delete(msgId);
   }
   notifyRoster();
@@ -194,50 +219,70 @@ function handlePeerLeave(peerId: string) {
 }
 
 async function handleMail(payload: unknown, peerId: string) {
-  if (!isSignedMailEnvelope(payload)) return;
-  const envelope = payload;
   const me = currentIdentity();
-  if (envelope.to !== me.signingPubkey) return;
-  const ok = await verifyEnvelope(envelope);
-  if (!ok) {
-    console.warn("[mail] signature failed from peer", peerId);
+  const opened = await openLetterAsMe(payload, me.signingPubkey);
+  if ("reject" in opened) {
+    mailNetDebug("rejected letter", {
+      reason: opened.reject,
+      peerId,
+      ...(opened.detail ? { detail: opened.detail } : {}),
+    });
     return;
   }
-  if (!inboxMsgIds) inboxMsgIds = await findInboxMsgIds();
-  if (inboxMsgIds.has(envelope.msgId)) {
-    sendAckFor(envelope.msgId, peerId);
+  const envelope = opened.inner;
+  mailNetDebug("open", {
+    from: envelope.from.slice(0, 12),
+    msgId: envelope.msgId,
+    bytes: opened.bytes,
+  });
+  if (!inboxLetters) inboxLetters = await findInboxLetterSigs();
+  const letterKey = inboxLetterKey(envelope.from, envelope.msgId);
+  const disposition = inboxDisposition(inboxLetters.get(letterKey), envelope.sig);
+  if (disposition === "collision") {
+    mailNetDebug("rejected letter", { reason: "msgId collision", peerId });
     return;
   }
-  const stored = {
-    ...envelope,
-    receivedAt: Date.now(),
-    readAt: undefined,
-  };
+  if (disposition === "reack") {
+    await sendAckFor(envelope, peerId);
+    return;
+  }
+  const stored = { ...envelope, receivedAt: Date.now(), readAt: undefined };
   const { id } = await writeMessage("Inbox", stored);
-  inboxMsgIds.add(envelope.msgId);
+  inboxLetters.set(letterKey, envelope.sig);
   if (envelope.fromName) {
     knownPeers.set(envelope.from, { screenName: envelope.fromName, lastSeen: Date.now() });
   }
-  sendAckFor(envelope.msgId, peerId);
+  await sendAckFor(envelope, peerId);
   busEmit(TOPIC_RECEIVED, { id, envelope: stored });
 }
 
-function sendAckFor(msgId: string, peerId: string) {
+async function sendAckFor(envelope: SignedMailEnvelope, peerId: string) {
   if (!actions) return;
   try {
-    actions.sendAck({ msgId, ts: Date.now() }, peerId);
+    const ack = await buildAckAsMe(envelope);
+    if (!actions) return;
+    actions.sendAck(ack, peerId);
+    mailNetDebug("ack sent", { msgId: envelope.msgId });
   } catch (e) {
     console.warn("[mail] sendAck threw:", e);
   }
 }
 
-async function handleAck(payload: unknown, _peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  const msgId = (payload as { msgId?: unknown }).msgId;
-  if (typeof msgId !== "string") return;
+async function handleAck(payload: unknown, peerId: string) {
+  const msgId =
+    payload &&
+    typeof payload === "object" &&
+    typeof (payload as { msgId?: unknown }).msgId === "string"
+      ? (payload as { msgId: string }).msgId
+      : "";
   const pending = pendingAcks.get(msgId);
-  if (!pending) return;
-  clearTimeout(pending.timer);
+  const verdict = await checkAckAsMe(payload, peerId, pending, currentIdentity().signingPubkey);
+  if (verdict !== "ok") {
+    mailNetDebug("rejected ack", { reason: verdict, msgId, peerId });
+    return;
+  }
+  if (!pending || pendingAcks.get(msgId) !== pending) return;
+  if (pending.timer) clearTimeout(pending.timer);
   pendingAcks.delete(msgId);
   try {
     await moveMessage(pending.outboxId, "Sent");
@@ -245,6 +290,7 @@ async function handleAck(payload: unknown, _peerId: string) {
     console.error("[mail] move to Sent failed:", e);
     return;
   }
+  mailNetDebug("ack accepted", { msgId });
   busEmit(TOPIC_SENT, { msgId });
   notifyOutbox();
 }
@@ -259,24 +305,44 @@ function resolveTarget(toPubkey: string): MailTarget | null {
 }
 
 async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
-  if (!actions) return;
-  if (pendingAcks.has(envelope.msgId)) return;
+  const joinedRoom = room;
+  if (!actions || !joinedRoom || pendingAcks.has(envelope.msgId)) return;
   const target = resolveTarget(envelope.to);
   if (!target) return;
-  await updateEnvelope(outboxId, {
-    attempts: (envelope.attempts || 0) + 1,
-    lastAttemptAt: Date.now(),
-  });
+  const pending: PendingAck = {
+    timer: null,
+    outboxId,
+    target,
+    to: envelope.to,
+    letterSig: envelope.sig,
+  };
+  pendingAcks.set(envelope.msgId, pending);
+  let failure = "seal failed";
   try {
-    actions.sendMail(envelope, target);
+    const sealed = await sealLetter(envelope);
+    mailNetDebug("seal", {
+      msgId: envelope.msgId,
+      to: envelope.to.slice(0, 12),
+      bytes: Math.floor((sealed.ct.length * 3) / 4),
+    });
+    if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+    failure = "delivery failed";
+    await updateEnvelope(outboxId, {
+      attempts: (envelope.attempts || 0) + 1,
+      lastAttemptAt: Date.now(),
+    });
+    if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+    pending.timer = setTimeout(() => {
+      if (pendingAcks.get(envelope.msgId) === pending) pendingAcks.delete(envelope.msgId);
+    }, ACK_TIMEOUT_MS);
+    actions.sendMail(sealed, target);
+    mailNetDebug("send", { msgId: envelope.msgId, target: String(target) });
   } catch (e) {
-    console.warn("[mail] sendMail threw:", e);
-    return;
+    mailNetDebug(failure, { msgId: envelope.msgId });
+    console.warn("[mail] sealed delivery failed:", e);
+    if (pending.timer) clearTimeout(pending.timer);
+    if (pendingAcks.get(envelope.msgId) === pending) pendingAcks.delete(envelope.msgId);
   }
-  const timer = setTimeout(() => {
-    pendingAcks.delete(envelope.msgId);
-  }, ACK_TIMEOUT_MS);
-  pendingAcks.set(envelope.msgId, { timer, outboxId, target });
 }
 
 async function retryOutboxFor(peerId: string) {

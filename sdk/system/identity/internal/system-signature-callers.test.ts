@@ -12,7 +12,6 @@ const RAW_SIGNERS: Record<string, string> = {
   "sdk/net/chat/internal/protocol.ts": "Buzz canonical object",
   "sdk/system/sync/internal/sign.ts": "sync canonical object",
   "sdk/system/mail/internal/protocol.ts": "Mail envelope and proof, owned by #2133",
-  "sdk/system/mail/internal/presence.ts": "Mail presence, owned by #2133",
 };
 
 const KEY_IMPL = "sdk/system/identity/internal/keys.ts";

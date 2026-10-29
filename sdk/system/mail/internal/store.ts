@@ -1,4 +1,4 @@
-import { StoredEnvelope } from "./mail-model.ts";
+import { inboxLetterKey, type StoredEnvelope } from "./mail-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   list as vfsList,
@@ -145,13 +145,15 @@ export async function markRead(id: string, ts = Date.now()) {
   return updateEnvelope(id, { readAt: ts });
 }
 
-export async function findInboxMsgIds(): Promise<Set<string>> {
+export async function findInboxLetterSigs(): Promise<Map<string, string>> {
   const items = await listFolder("Inbox");
-  const set = new Set<string>();
+  const found = new Map<string, string>();
   for (const item of items) {
-    if (typeof item.envelope.msgId === "string") set.add(item.envelope.msgId);
+    const { from, msgId, sig } = item.envelope;
+    if (typeof from === "string" && typeof msgId === "string")
+      found.set(inboxLetterKey(from, msgId), typeof sig === "string" ? sig : "");
   }
-  return set;
+  return found;
 }
 
 // Seed a welcome message in the Inbox on first launch. Guarded by a

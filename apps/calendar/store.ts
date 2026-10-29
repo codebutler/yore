@@ -39,6 +39,7 @@ import {
 import { collapseById } from "./conflicts.ts";
 import { traceCalendar } from "./debug.ts";
 import { createReloadQueue } from "./reload-queue.ts";
+import type { BuzzMeeting } from "./meeting.ts";
 
 const ROOT = CALENDAR_ROOT;
 const ROOT_ICON = appFolderIcon("px-calendar-2");
@@ -69,6 +70,7 @@ export interface CalendarEventRecord extends CalEvent {
   organizer?: string;
   organizerName?: string;
   attendees?: Attendee[];
+  meeting?: BuzzMeeting | null;
   createdAt?: number;
   updatedAt?: number;
   /** Derived from the event file's folder; never written into the file. */

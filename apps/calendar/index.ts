@@ -9,7 +9,7 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
-import { toggleAppVisibility } from "../../sdk/system/apps.ts";
+import { loadAppModule, toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
@@ -27,6 +27,7 @@ import {
   updateEvent,
   deleteEvent,
   getEvent,
+  newId,
   listCalendars,
   moveEventToCalendar,
   resolveConflict,
@@ -56,6 +57,8 @@ import { parseConflictName } from "./conflicts.ts";
 import { calendarMenu, newCalendar, shareCalendar } from "./calendar-actions.ts";
 import { sharedContentChanged } from "./invite-protocol.ts";
 import { createCalendarTray } from "./tray.ts";
+import { meetingPhase, newPassword, roomNameFor, type BuzzMeeting } from "./meeting.ts";
+import { traceCalendar } from "./debug.ts";
 import { startOfMonth, startOfDay } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
 import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
@@ -114,7 +117,50 @@ export function create(context: AppFactoryContext) {
   const syncingPaths = new Set<string>();
   let storeWired = false;
   let editorCounter = 0;
-  const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
+  const tray = createCalendarTray({
+    onClick: () => toggleAppVisibility("calendar"),
+    openRoom: (event) => void openMeetingRoom(event),
+  });
+
+  async function openMeetingRoom(
+    event: Pick<CalendarEventRecord, "meeting" | "title" | "dtStart" | "dtEnd">,
+  ): Promise<void> {
+    const meeting = event.meeting;
+    if (!meeting) return;
+    const minutes = meetingPhase(event, now()) === "over";
+    traceCalendar("openRoom requested", meeting.room, minutes ? "minutes" : "join");
+    try {
+      interface BuzzRooms {
+        openRoom?: (
+          slug: string,
+          password?: string | null,
+          opts?: {
+            topic?: string;
+            onTopicStatus?: (status: "suggested" | "applied" | "skipped", reason?: string) => void;
+          },
+        ) => Promise<void>;
+      }
+      const buzz = (await loadAppModule("buzz")) as BuzzRooms;
+      if (!buzz.openRoom) {
+        await alertDialog("Buzz can't open meeting rooms yet.", { title: "Meeting room" });
+        return;
+      }
+      await buzz.openRoom(
+        meeting.room,
+        meeting.password,
+        minutes
+          ? undefined
+          : {
+              topic: event.title,
+              onTopicStatus: (status, reason) =>
+                traceCalendar(`topic ${status}`, meeting.room, reason || ""),
+            },
+      );
+    } catch (error) {
+      console.error("[calendar] could not open meeting room:", error);
+      await alertDialog("Could not open the Buzz room.", { title: "Meeting room" });
+    }
+  }
   // Shared-folder events must never enter free/busy or the correspondent audience.
   const ownEvents = () => getOwnEventsSync();
   const freeBusy = createFreeBusy({ getEvents: ownEvents });
@@ -282,6 +328,15 @@ export function create(context: AppFactoryContext) {
     const editorDriver = createEditorDriver(seed, {
       attendeeCopy,
       calendars: listCalendars(),
+      me: identity.pubkey,
+      onOpenRoom: () =>
+        void openMeetingRoom({
+          meeting: parent?.meeting || null,
+          title: parent?.title || "",
+          dtStart: event?.dtStart ?? parent?.dtStart ?? 0,
+          dtEnd: event?.dtEnd ?? parent?.dtEnd ?? 0,
+        }),
+      roomTime: event || parent || undefined,
       onFindTime: () =>
         void openFindTime().catch((error: unknown) =>
           console.error("[calendar] Find a Time failed:", error),
@@ -434,6 +489,20 @@ export function create(context: AppFactoryContext) {
             const current = latest.attendees?.find((a) => a.pubkey === attendee.pubkey);
             return current ? { ...attendee, rsvp: current.rsvp } : attendee;
           });
+        }
+        if (data.meeting === "buzz-room") {
+          const id = latest?.id || newId();
+          data.id = id;
+          if (latest?.meeting) data.meeting = latest.meeting;
+          else {
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            data.meeting = {
+              kind: "buzz-room",
+              room: roomNameFor(id),
+              password: newPassword(bytes),
+            } satisfies BuzzMeeting;
+          }
         }
         const saved = latest
           ? await updateEvent(latest.id, data as Partial<CalendarEventRecord>)

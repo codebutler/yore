@@ -22,7 +22,27 @@ Keep track of events and reminders, in month, week, day, or agenda views.
 
 ## Reminders
 
-- Events can remind you ahead of time so you don't miss them.
+- The tray shows how many events you have today. An invited event with a Buzz
+  room gets a notice five minutes before it starts, with **Join** and **Later**.
+  Calendar must be running for the notice to appear; it stays in the tray after
+  you close its window. Other events do not yet have advance reminders.
+
+## Meeting rooms
+
+- Add at least one invitee, then choose **Meet in: Buzz room**. Saving gives
+  that event a private room and includes its password in each YorePost invite.
+  Invitees see **Meet in: Buzz room** in Mail, without the password displayed.
+- **Join Room** opens the room in Buzz before or during the meeting. The
+  five-minute notice also has **Join**. If someone inside is broadcasting Buzz
+  presence, Calendar shows their name. While they are inside, the room's
+  random name is visible through presence; the password is not.
+- The room is as private as the invitation letter. YorePost letters are sealed,
+  but anyone who gets an invite and its password can enter. Removing an
+  attendee does not rotate the password they already received.
+- After the event ends, **Minutes** opens the same room. Each desktop keeps
+  the messages it saw; when joining later, it can receive at most 100 lines
+  from the last 24 hours from people currently inside. The complete history
+  is not guaranteed to be available to a newcomer.
 
 ## Scripting
 

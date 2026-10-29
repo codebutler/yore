@@ -45,3 +45,27 @@ test("a shared-calendar save cannot persist or send invitees", () => {
   expect(editor.getInvites()).toEqual([]);
   editor.dispose();
 });
+
+test("an invited event can request a Buzz room from the editor", () => {
+  const editor = createEditorDriver({
+    title: "Design review",
+    dtStart: Date.now(),
+    dtEnd: Date.now() + 3600000,
+    attendees: [{ pubkey: "eli", name: "Eli" }],
+  });
+  const pending: WidgetNode[] = [editor.root];
+  let meetIn: Select | null = null;
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (
+      node instanceof Select &&
+      node.getEntries().some((entry) => "value" in entry && entry.value === "buzz-room")
+    )
+      meetIn = node;
+    pending.push(...node.childNodes);
+  }
+  expect(meetIn).not.toBeNull();
+  meetIn!.value("buzz-room");
+  expect(editor.collect().meeting).toBe("buzz-room");
+  editor.dispose();
+});

@@ -1,0 +1,29 @@
+sdk/system/mail/internal/net.ts
+  s_4ba44bb8a39e3e::t_c16da05f992d91 66,99,116,157,159,178-188,190-193,279
+sdk/system/mail/internal/presence.ts
+  s_4ba44bb8a39e3e::t_4f4a9e7f506a83 26-35
+  s_4ba44bb8a39e3e::t_0e3a66f75faa44 2,8,51,74,91,98-104
+sdk/system/identity/internal/signing-domain.ts
+  s_4ba44bb8a39e3e::t_0e3a66f75faa44 1-13
+sdk/system/mail/internal/presence.test.ts
+  s_4ba44bb8a39e3e::t_4f4a9e7f506a83 70-77,86-90
+  s_4ba44bb8a39e3e::t_f24d31a4e8a174 1,3-4,67-69,78-85,91-111
+sdk/system/identity.ts
+  s_4ba44bb8a39e3e::t_0e3a66f75faa44 33-34,125-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfc1c0992b39a6b2fb1c15d52f394973be290988",
+  "prompts": {},
+  "sessions": {
+    "s_4ba44bb8a39e3e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-965d-73d1-a1ef-e5af70e68291",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

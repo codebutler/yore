@@ -1,0 +1,23 @@
+sdk/system/sync/internal/lobby.test.ts
+  s_5c4ac5ec718dff::t_6b70f7c4fff9ba 155-156
+  s_5c4ac5ec718dff::t_0def366b8361a1 2,139-154,157-158
+  s_5c4ac5ec718dff::t_5299c7280307ef 159-160
+sdk/system/sync/internal/lobby.ts
+  s_5c4ac5ec718dff::t_5d2ad0f69a1070 77-82,86,90-92,95,141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f4757e1946df02011956bb4f6de77f4ef3ff1b2",
+  "prompts": {},
+  "sessions": {
+    "s_5c4ac5ec718dff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18892-b652-70b0-8548-7797a184879b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

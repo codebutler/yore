@@ -728,7 +728,7 @@ export class DomWindowFrameAttachment {
     if (options.mobile) element.setAttribute("mobile", "");
     // A newly mounted frame is presentation-staged until reveal/admission.
     // Keep native descendants out of focus navigation during that interval.
-    element.inert = true;
+    windowHandle(element).setFrameInputExcluded(true);
     element.style.position = "absolute";
     // The hosted compositor owns the fade and hit-test transform. A tilted
     // DOM element in a layoutsubtree host gives drawElementImage a transformed
@@ -1589,7 +1589,7 @@ export class DomWindowFrameAttachment {
       noTaskButton: this.element.getAttribute("no-task-button"),
       sticky: this.element.getAttribute("sticky"),
       unsaved: this.element.getAttribute("data-dirty"),
-      rootInert: this.element.inert,
+      frameInputExcluded: windowHandle(this.element).frameInputExcluded(),
       bodyInert: body.inert,
       rootStyle: this.element.getAttribute("style"),
       frameStyle: capturedFrame.getAttribute("style"),
@@ -1658,7 +1658,9 @@ export class DomWindowFrameAttachment {
         // Focus exclusion is the final native write. Earlier collapse geometry
         // reads force layout and can otherwise flush the browser's pending
         // inert blur while this projection still holds the prior revision.
-        this.element.inert = !state.visible || state.minimized || state.closed || state.offDesktop;
+        windowHandle(this.element).setFrameInputExcluded(
+          !state.visible || state.minimized || state.closed || state.offDesktop,
+        );
         validate(previousRevision);
         this.frameProjectionAcceptedRevision = input.revision;
         this.frameProjectionAcceptedState = state;
@@ -1696,7 +1698,7 @@ export class DomWindowFrameAttachment {
         else body.setAttribute("style", snapshot.bodyStyle);
         restoreAttribute("data-collapsed-from-height", snapshot.collapsedFromHeight);
         this.collapsedExpandedHeight = snapshot.collapsedExpandedHeight;
-        this.element.inert = snapshot.rootInert;
+        windowHandle(this.element).setFrameInputExcluded(snapshot.frameInputExcluded);
         body.inert = snapshot.bodyInert;
         if (previousState) {
           body.style.removeProperty("transition");

@@ -108,6 +108,7 @@ export class DesktopWindowSystem {
     return this.#presentationRevision;
   }
   readonly #transients: Array<{ win: Window; parent: Window | null; current(): boolean }> = [];
+  readonly #departingTransients = new Set<Window>();
 
   /** Accepted transient lifetimes, independent of how either host paints them. */
   modalityState(): {
@@ -270,6 +271,20 @@ export class DesktopWindowSystem {
     }
   }
 
+  /** A departing transient stays mounted for animation but no longer admits input. */
+  suspendTransientInput(win: Window): Dispose {
+    this.#departingTransients.add(win);
+    this.#presentationRevision++;
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      if (this.#disposed) return;
+      this.#departingTransients.delete(win);
+      this.#presentationRevision++;
+    };
+  }
+
   inputWindow(win: Window): Window {
     const modal = this.#transients
       .slice()
@@ -290,12 +305,13 @@ export class DesktopWindowSystem {
   }
 
   acceptsWindowInput(win: Window): boolean {
-    return this.inputWindow(win) === win;
+    return !this.#departingTransients.has(win) && this.inputWindow(win) === win;
   }
 
   /** A sheet owns keys and body input, but its owner's exposed frame may
    * still be pressed to raise and move the whole owned stack. */
   acceptsWindowPointer(win: Window): boolean {
+    if (this.#departingTransients.has(win)) return false;
     const admitted = this.inputWindow(win);
     return admitted === win || this.#isSheetAncestor(win, admitted);
   }
@@ -828,6 +844,7 @@ export class DesktopWindowSystem {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#activationOperation++;
+    this.#departingTransients.clear();
     const failures: unknown[] = [];
     for (const record of Array.from(this.#registrations.values())) {
       try {

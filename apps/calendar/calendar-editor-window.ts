@@ -98,11 +98,13 @@ interface FormWidgets {
   attendeeList: ListView<string>;
   pickerPeople: Map<string, { screenName: string }>;
   pickerWired: boolean;
+  pickerGeneration: number;
   attendeePicker: Box;
 }
 
 export interface EditorDriver {
   root: Box;
+  dispose(): void;
   collect(): Record<string, unknown>;
   /** Newly-added (unsaved) attendees to send invites to on Save. */
   getInvites(): Array<{ pubkey: string; name: string }>;
@@ -366,6 +368,7 @@ function buildForm(attendeeCopy: boolean, seed: EventSeed): FormWidgets {
     attendeeList,
     pickerPeople: new Map(),
     pickerWired: false,
+    pickerGeneration: 0,
     attendeePicker,
   };
 }
@@ -444,11 +447,19 @@ export function createEditorDriver(
   };
 
   renderChips();
+  const stopBuddies = opts.attendeeCopy
+    ? () => false
+    : buddies.on(() => {
+        void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
+      });
   if (!opts.attendeeCopy)
     void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
 
   return {
     root: form.root,
+    dispose: () => {
+      stopBuddies();
+    },
     collect: () => collect(form, seed, selectedAttendees),
     getInvites: () =>
       [...newlyInvited].map((pubkey) => ({
@@ -538,6 +549,7 @@ async function populateAttendeePicker(
   newlyInvited: Set<string>,
   onChange: () => void,
 ): Promise<void> {
+  const generation = ++form.pickerGeneration;
   const people = new Map<
     string,
     { pubkey: string; screenName: string; online: boolean; lastSeen: number }
@@ -548,6 +560,7 @@ async function populateAttendeePicker(
   } catch (error) {
     console.warn("[calendar] could not load peer roster:", error);
   }
+  if (generation !== form.pickerGeneration) return;
   for (const buddy of buddies.get()) {
     people.set(buddy.pubkey, {
       pubkey: buddy.pubkey,
@@ -575,7 +588,10 @@ async function populateAttendeePicker(
       row.trailing(new Text(person.pubkey.slice(0, 12) + "…").size(11).foreground(fg(0.5)));
     })
     .rows(
-      available.map((person) => ({ id: person.pubkey, label: person.screenName || person.pubkey })),
+      available.map((person) => ({
+        id: person.pubkey,
+        label: `${person.screenName || person.pubkey} ${person.online ? "online" : "offline"} ${person.lastSeen}`,
+      })),
     );
   if (!form.pickerWired)
     form.attendeeList.onChange((pubkey) => {

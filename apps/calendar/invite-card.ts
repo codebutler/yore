@@ -27,7 +27,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { publicIdentity, currentIdentity } from "../../sdk/system/identity.ts";
-import { respondToInvite } from "./invites.ts";
+import { respondToInvite, traceRejection } from "./invites.ts";
 import { categoryColor, categoryFor } from "./categories.ts";
 import { formatDateLong, formatTimeRange } from "./util/date.ts";
 
@@ -39,8 +39,10 @@ import {
   COUNTER_KIND,
   RSVP_KIND,
   type EventPayload,
+  decide,
 } from "./invite-protocol.ts";
 import { acceptCounter } from "./invites.ts";
+import { getEvent } from "./store.ts";
 
 // The slice of a mail envelope this renderer reads (the full protocol shape
 // lives in sdk/system/mail/internal/protocol.js).
@@ -82,6 +84,14 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     return new Box().child(err);
   }
   const invite: EventPayload = message.payload;
+  const decision = decide(getEvent(invite.eventId), message, {
+    from: env?.from || "",
+    me: currentIdentity()?.pubkey || "",
+  });
+  if (decision.action === "ignore") {
+    traceRejection(decision.reason);
+    return new Text(`Invitation rejected: ${decision.reason}.`);
+  }
 
   const colorHex = categoryColor(invite.category || "");
   const colorValue = Number.parseInt(colorHex.slice(1), 16);
@@ -197,8 +207,14 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     status.text(kind === "accepted" ? "Accepting…" : "Declining…");
     try {
       const me = await publicIdentity();
-      await respondToInvite(invite, kind, me);
-      status.text(kind === "accepted" ? "Added to your calendar." : "Declined.");
+      await respondToInvite(invite, kind, me, env?.from || "");
+      status.text(
+        kind === "accepted"
+          ? getEvent(invite.eventId)
+            ? "Added to your calendar."
+            : "This event was cancelled; it is not on your calendar."
+          : "Declined.",
+      );
     } catch (e) {
       console.error("[calendar] RSVP failed:", e);
       const message = e instanceof Error ? e.message : String(e);
@@ -239,24 +255,38 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
       ? message.payload.title || "(untitled event)"
       : subject.replace(/^(Cancelled|New time proposed|RE):\s*/, "") || "this event";
   let description = "Calendar message";
-  if (message.kind === UPDATE_KIND)
-    description = `${sender} updated ${title} to ${formatDateLong(new Date(message.payload.dtStart))} ${formatTimeRange(new Date(message.payload.dtStart), new Date(message.payload.dtEnd), !!message.payload.allDay)}`;
-  else if (message.kind === CANCEL_KIND)
-    description = `${sender} cancelled ${title}. It was removed from your calendar if you had accepted it.`;
+  if (message.kind === UPDATE_KIND) {
+    const { change } = message.payload;
+    description =
+      change === "time"
+        ? `${sender} moved ${title} to ${formatDateLong(new Date(message.payload.dtStart))} ${formatTimeRange(new Date(message.payload.dtStart), new Date(message.payload.dtEnd), !!message.payload.allDay)}.`
+        : change === "location"
+          ? `${sender} changed ${title}'s location to ${message.payload.location || "no location"}.`
+          : change === "title"
+            ? `${sender} renamed the event to ${title}.`
+            : change === "recurrence"
+              ? `${sender} changed the schedule for ${title}.`
+              : `${sender} updated the details for ${title}.`;
+  } else if (message.kind === CANCEL_KIND)
+    description = `${sender} cancelled ${title}. ${getEvent(message.payload.eventId) ? "Your copy is still on your calendar." : "It is no longer on your calendar."}`;
   else if (message.kind === COUNTER_KIND)
     description = `${sender} proposed ${formatDateLong(new Date(message.payload.dtStart))} ${formatTimeRange(new Date(message.payload.dtStart), new Date(message.payload.dtEnd), false)} for ${title}.`;
   else if (message.kind === RSVP_KIND)
-    description = `${sender} ${message.payload.status} ${title}. If this event was deleted, no calendar entry was changed.`;
+    description = `${sender} ${message.payload.status} ${title}.${getEvent(message.payload.eventId) ? "" : " The event is no longer on your calendar."}`;
   card.child(new Text(description).size(14));
   if (
     message.kind === COUNTER_KIND &&
-    env?.from === message.payload.proposer.pubkey &&
-    currentIdentity()?.pubkey !== env.from
+    !!getEvent(message.payload.eventId) &&
+    decide(getEvent(message.payload.eventId), message, {
+      from: env?.from || "",
+      me: currentIdentity()?.pubkey || "",
+    }).action === "card-only" &&
+    currentIdentity()?.pubkey !== env?.from
   ) {
     const status = new Text().size(12);
     const accept = new Button("Accept new time").onClick(() => {
       accept.enabled(false);
-      void acceptCounter(message.payload)
+      void acceptCounter(message.payload, env?.from || "")
         .then(() => status.text("Time changed; attendees notified."))
         .catch((error: unknown) => {
           status.text(String(error));

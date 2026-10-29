@@ -24,6 +24,7 @@ import {
   buildEventPayload,
   parseCalendarMessage,
   decide,
+  describeEventChange,
   type EventPayload,
   type CounterPayload,
 } from "./invite-protocol.ts";
@@ -34,6 +35,9 @@ interface InviteIdentity {
 }
 function trace(...parts: unknown[]): void {
   if (storage.get("yore.calendar.netDebug") === "1") console.debug("[calendar-net]", ...parts);
+}
+export function traceRejection(reason: string): void {
+  trace("reject", reason);
 }
 async function deliver(
   kind: string,
@@ -81,8 +85,12 @@ export async function sendInvite(
 export async function sendUpdate(
   event: CalendarEventRecord,
   excluded: string[] = [],
+  previous?: CalendarEventRecord,
 ): Promise<void> {
-  const payload = buildEventPayload(event);
+  const payload = {
+    ...buildEventPayload(event),
+    change: previous ? describeEventChange(previous, event) : undefined,
+  };
   await Promise.all(
     (await recipients(event))
       .filter((a) => !excluded.includes(a.pubkey))
@@ -99,9 +107,15 @@ export async function sendUpdate(
   );
 }
 export async function sendCancel(event: CalendarEventRecord): Promise<void> {
-  const sequence = (event.sequence ?? 0) + 1;
+  await sendCancelTo(event, await recipients(event), (event.sequence ?? 0) + 1);
+}
+export async function sendCancelTo(
+  event: CalendarEventRecord,
+  removed: Attendee[],
+  sequence: number,
+): Promise<void> {
   await Promise.all(
-    (await recipients(event)).map((a) =>
+    removed.map((a) =>
       deliver(
         CANCEL_KIND,
         a.pubkey,
@@ -136,19 +150,29 @@ export async function sendCounter(
     payload,
   );
 }
-export async function acceptCounter(payload: CounterPayload): Promise<void> {
+export async function acceptCounter(payload: CounterPayload, from: string): Promise<void> {
   const event = getEvent(payload.eventId);
   const me = await publicIdentity();
-  if (!event || event.organizer !== me.pubkey || (event.sequence ?? 0) !== payload.sequence)
+  const decision = decide(event, { kind: COUNTER_KIND, payload }, { from, me: me.pubkey });
+  if (!event || decision.action !== "card-only") {
+    traceRejection(decision.reason);
     throw new Error("This proposal is no longer current");
+  }
   const updated = await updateEvent(event.id, { dtStart: payload.dtStart, dtEnd: payload.dtEnd });
-  await sendUpdate(updated);
+  await sendUpdate(updated, [], event);
 }
 export async function respondToInvite(
   payload: EventPayload,
   status: "accepted" | "declined",
   me: InviteIdentity,
+  from: string,
 ): Promise<void> {
+  const existing = getEvent(payload.eventId);
+  const decision = decide(existing, { kind: INVITE_KIND, payload }, { from, me: me.pubkey });
+  if (decision.action === "ignore") {
+    traceRejection(decision.reason);
+    throw new Error("Invitation sender does not match organizer");
+  }
   const organizer = payload.organizer?.pubkey;
   if (organizer && /^[0-9a-f]{64}$/i.test(organizer)) {
     await deliver(
@@ -164,7 +188,6 @@ export async function respondToInvite(
       },
     );
   }
-  const existing = getEvent(payload.eventId);
   if (status === "accepted") {
     const shared = {
       title: payload.title,
@@ -183,11 +206,28 @@ export async function respondToInvite(
     };
     const attendees = [{ pubkey: me.pubkey, name: me.screenName || "", rsvp: "accepted" }];
     if (existing) {
-      if ((existing.sequence ?? 0) > payload.sequence)
-        await updateEvent(existing.id, { attendees });
+      const attendee = existing.attendees?.find((a) => a.pubkey === me.pubkey);
+      if (attendee?.rsvp === "accepted" && (existing.sequence ?? 0) >= payload.sequence) {
+        // The card may have been opened before the Inbox listener reached a
+        // later update or cancellation. Still reconcile those letters below.
+      } else if ((existing.sequence ?? 0) > payload.sequence)
+        await updateEvent(existing.id, {
+          attendees: (existing.attendees || []).map((a) =>
+            a.pubkey === me.pubkey ? { ...a, rsvp: "accepted" } : a,
+          ),
+        });
       else
-        await updateEvent(existing.id, { ...shared, attendees, privateNote: existing.privateNote });
+        await updateEvent(existing.id, {
+          ...shared,
+          attendees: existing.attendees?.length
+            ? existing.attendees.map((a) =>
+                a.pubkey === me.pubkey ? { ...a, rsvp: "accepted" } : a,
+              )
+            : attendees,
+          privateNote: existing.privateNote,
+        });
     } else await createEvent({ id: payload.eventId, ...shared, attendees });
+    await reconcileInbox(payload.eventId);
   } else if (existing && existing.organizer !== me.pubkey) {
     await deleteEvent(existing.id);
   }
@@ -197,74 +237,99 @@ export async function respondToHeldEvent(
   status: "accepted" | "declined",
 ): Promise<void> {
   const me = await publicIdentity();
-  await respondToInvite(buildEventPayload(event), status, me);
+  await respondToInvite(buildEventPayload(event), status, me, event.organizer || "");
 }
 
-export function installInviteListener(): () => void {
-  const ingest = async (item: MailItem): Promise<void> => {
-    const env = item.envelope;
-    if (![UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND].includes(env.kind || "")) return;
+let queue: Promise<void> = Promise.resolve();
+function enqueue(item: MailItem): Promise<void> {
+  queue = queue
+    .then(() => ingest(item))
+    .catch((error: unknown) => console.error("[calendar] Inbox ingest failed:", error));
+  return queue;
+}
+async function reconcileInbox(eventId: string): Promise<void> {
+  const items = await listMail("Inbox");
+  for (const item of items.reverse()) {
+    const kind = item.envelope.kind || "";
+    if (kind !== UPDATE_KIND && kind !== CANCEL_KIND) continue;
     let raw: unknown;
     try {
-      raw = JSON.parse(env.body || "{}");
+      raw = JSON.parse(item.envelope.body || "{}");
     } catch {
-      raw = null;
+      continue;
     }
-    const message = parseCalendarMessage(env.kind || "", raw);
-    if (!message) {
-      trace("receive malformed", env.kind);
-      return;
-    }
-    const event = getEvent(message.payload.eventId);
-    const result = decide(event, message);
-    trace(
-      "receive",
-      message.kind,
-      message.payload.eventId,
-      "sequence" in message.payload ? message.payload.sequence : "—",
-      result.action,
-      result.reason,
-    );
-    if (result.action !== "apply" || !event) return;
-    try {
-      if (message.kind === UPDATE_KIND || message.kind === CANCEL_KIND) {
-        if (
-          env.from !== event.organizer ||
-          (message.kind === UPDATE_KIND && message.payload.organizer?.pubkey !== env.from)
-        )
-          return;
-        if (message.kind === CANCEL_KIND) await deleteEvent(event.id);
-        else
-          await updateEvent(event.id, {
-            ...message.payload,
-            id: event.id,
-            sequence: message.payload.sequence,
-            organizer: event.organizer,
-            organizerName: message.payload.organizer?.name || event.organizerName,
-            attendees: event.attendees,
-            privateNote: event.privateNote,
-          });
-      } else if (message.kind === RSVP_KIND) {
-        if (
-          message.payload.respondent.pubkey !== env.from ||
-          event.organizer !== (await publicIdentity()).pubkey
-        )
-          return;
-        const next: Attendee[] = [...(event.attendees || [])].filter((a) => a.pubkey !== env.from);
-        next.push({
-          pubkey: env.from,
-          name: message.payload.respondent.name || env.fromName || "",
-          rsvp: message.payload.status,
+    if (parseCalendarMessage(kind, raw)?.payload.eventId === eventId) await enqueue(item);
+  }
+}
+async function ingest(item: MailItem): Promise<void> {
+  const env = item.envelope;
+  if (![UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND].includes(env.kind || "")) return;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(env.body || "{}");
+  } catch {
+    raw = null;
+  }
+  const message = parseCalendarMessage(env.kind || "", raw);
+  if (!message) {
+    traceRejection("malformed " + env.kind);
+    return;
+  }
+  const event = getEvent(message.payload.eventId);
+  const result = decide(event, message, { from: env.from, me: (await publicIdentity()).pubkey });
+  trace(
+    "receive",
+    message.kind,
+    message.payload.eventId,
+    "sequence" in message.payload ? message.payload.sequence : "—",
+    result.action,
+    result.reason,
+  );
+  if (result.action === "ignore") traceRejection(result.reason);
+  if (result.action !== "apply" || !event) return;
+  try {
+    if (message.kind === UPDATE_KIND || message.kind === CANCEL_KIND) {
+      if (message.kind === CANCEL_KIND) await deleteEvent(event.id);
+      else
+        await updateEvent(event.id, {
+          title: message.payload.title,
+          location: message.payload.location,
+          notes: message.payload.notes,
+          category: message.payload.category,
+          allDay: message.payload.allDay,
+          dtStart: message.payload.dtStart,
+          dtEnd: message.payload.dtEnd,
+          recur: message.payload.recur,
+          exdates: message.payload.exdates,
+          overrides: message.payload.overrides,
+          id: event.id,
+          sequence: message.payload.sequence,
+          organizer: event.organizer,
+          organizerName: message.payload.organizer?.name || event.organizerName,
+          attendees: event.attendees,
+          privateNote: event.privateNote,
         });
-        await updateEvent(event.id, { attendees: next });
-      }
-    } catch (error) {
-      console.error("[calendar] mail ingest failed:", error);
+    } else if (message.kind === RSVP_KIND) {
+      const next: Attendee[] = (event.attendees || []).map((a) =>
+        a.pubkey === env.from
+          ? {
+              ...a,
+              name: message.payload.respondent.name || a.name || env.fromName || "",
+              rsvp: message.payload.status,
+            }
+          : a,
+      );
+      await updateEvent(event.id, { attendees: next });
     }
-  };
+  } catch (error) {
+    console.error("[calendar] mail ingest failed:", error);
+  }
+}
+export function installInviteListener(): () => void {
   // Serialize the Inbox replay and live deliveries. Otherwise two async VFS
   // writes can both decide against the same old revision and land out of order.
-  let queue = listMail("Inbox")
+  queue = queue
+    .then(() => listMail("Inbox"))
     .then(async (items) => {
       for (const item of items.reverse()) await ingest(item);
     })
@@ -272,9 +337,7 @@ export function installInviteListener(): () => void {
   const watcher = watchMail((change) => {
     if (change.kind !== "received" || !change.item) return;
     const item = change.item;
-    queue = queue
-      .then(() => ingest(item))
-      .catch((error: unknown) => console.error("[calendar] Inbox ingest failed:", error));
+    void enqueue(item);
   });
   return () => watcher.cancel();
 }

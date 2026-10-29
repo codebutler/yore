@@ -28,3 +28,11 @@ Two isolated browser sessions then ran the actual loop. Dana invited Eli. Eli ac
 The test also exposed an overlap between the shared Notes row and the new Private note row. The existing Notes widget grew to fill the editor, leaving the next label on top of it. Giving attendee copies a fixed shared-note height made both fields legible. Mail delivery worked between the two local desktops despite relay warnings, so the result was verified through real letters rather than fabricated envelopes.
 
 The lesson is that store-and-forward behavior has two halves. A live watcher handles a letter that arrives while Calendar is open; an Inbox scan handles one delivered while Calendar was closed. The same sequence decision makes both paths safe to run again. That is the seam later Calendar work can build on without making Mail know anything about meetings.
+
+## The replay needed an identity check
+
+Review found a second question the first pass had missed: *who is allowed to send this letter now?* A signed RSVP from someone removed from the meeting could be replayed on startup and add them back. A signed counter from any stranger who knew the event ID could move the meeting if Dana accepted its card. A forged invitation could name Dana in its payload and replace Eli's copy with an impossibly high sequence. Sequence checks alone cannot settle any of these cases.
+
+The pure decision now receives the verified envelope sender and the recipient's identity. Organizer letters must come from the organizer of the held copy; RSVPs and counters must come from current attendees, and a counter from someone who declined is rejected. An unchanged RSVP skips the VFS write. Removing an attendee advances the sequence and sends that person a cancellation. Accepting an older invitation immediately replays newer Inbox updates or cancellations, so a late click cannot leave a stale copy.
+
+The full Dana and Eli loop also passed with `renderer=skia`: the invitation, RSVP, moved time, counterproposal, accepted counter, and cancellation were delivered through YorePost. Eli's private note survived the updates. This second rendering path exposed the same meeting state without relying on the DOM version of the desktop.

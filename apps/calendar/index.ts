@@ -36,6 +36,7 @@ import {
   sendInvite,
   sendUpdate,
   sendCancel,
+  sendCancelTo,
   sendCounter,
   respondToHeldEvent,
 } from "./invites.ts";
@@ -228,7 +229,10 @@ export function create(context: AppFactoryContext) {
           },
         }),
     );
-    if (editorView) onWindowClose(win, () => editorView.dispose());
+    onWindowClose(win, () => {
+      editorDriver.dispose();
+      editorView?.dispose();
+    });
     showWindowGroup(win);
     if (!attendeeCopy) setTimeout(() => editorDriver.focusTitle(), 50);
 
@@ -267,11 +271,18 @@ export function create(context: AppFactoryContext) {
             );
         const inviteList = editorDriver.getInvites();
         if (inviteList.length > 0) await sendInvite(saved, inviteList);
-        if (latest && (saved.sequence ?? 0) > (latest.sequence ?? 0))
+        if (latest && (saved.sequence ?? 0) > (latest.sequence ?? 0)) {
+          const remaining = new Set((saved.attendees || []).map((a) => a.pubkey));
+          const removed = (latest.attendees || []).filter(
+            (a) => !remaining.has(a.pubkey) && a.rsvp !== "declined",
+          );
+          if (removed.length) await sendCancelTo(latest, removed, saved.sequence ?? 0);
           await sendUpdate(
             saved,
             inviteList.map((a) => a.pubkey),
+            latest,
           );
+        }
         closeWindow(win);
       } catch (err) {
         console.error("[calendar] save event failed:", err);
@@ -315,7 +326,8 @@ export function create(context: AppFactoryContext) {
           const nextEx = Array.isArray(parent.exdates) ? [...parent.exdates] : [];
           if (!nextEx.includes(instanceOriginalStart)) nextEx.push(instanceOriginalStart);
           const updated = await updateEvent(parent.id, { exdates: nextEx });
-          if ((updated.sequence ?? 0) > (parent.sequence ?? 0)) await sendUpdate(updated);
+          if ((updated.sequence ?? 0) > (parent.sequence ?? 0))
+            await sendUpdate(updated, [], parent);
         }
       } else {
         await sendCancel(parent);

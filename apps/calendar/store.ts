@@ -178,20 +178,24 @@ export async function updateEvent(
   // Only organizer-owned, attendee-visible changes advance the wire revision.
   // Incoming updates supply their own sequence; RSVP/private notes do not.
   if (
-    partial.sequence === undefined &&
-    slot.event.attendees?.length &&
-    [
-      "title",
-      "location",
-      "dtStart",
-      "dtEnd",
-      "allDay",
-      "recur",
-      "exdates",
-      "overrides",
-      "notes",
-      "category",
-    ].some((key) => JSON.stringify(slot.event[key]) !== JSON.stringify(next[key]))
+    (partial.sequence === undefined &&
+      slot.event.attendees?.length &&
+      [
+        "title",
+        "location",
+        "dtStart",
+        "dtEnd",
+        "allDay",
+        "recur",
+        "exdates",
+        "overrides",
+        "notes",
+        "category",
+      ].some((key) => JSON.stringify(slot.event[key]) !== JSON.stringify(next[key]))) ||
+    (partial.sequence === undefined &&
+      !!slot.event.attendees?.length &&
+      JSON.stringify((slot.event.attendees || []).map((a) => a.pubkey).sort()) !==
+        JSON.stringify((next.attendees || []).map((a) => a.pubkey).sort()))
   ) {
     next.sequence = (slot.event.sequence ?? 0) + 1;
   }

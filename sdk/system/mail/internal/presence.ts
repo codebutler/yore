@@ -1,15 +1,17 @@
-import { signBytes, verifyBytes } from "../../identity/internal/keys.ts";
-import { SYSTEM_SIGNING_PREFIX } from "../../identity/internal/signing-domain.ts";
-import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { mailNetDebug } from "./net-debug.ts";
+import {
+  signSystem,
+  systemTranscript,
+  verifySystem,
+} from "../../identity/internal/system-signature.ts";
 
 const MAX_AGE_MS = 60_000;
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIGNATURE = /^[0-9a-f]{128}$/;
 const MAX_SCREEN_NAME_LENGTH = 128;
-const enc = new TextEncoder();
 
 interface HelloFields {
-  v: 1;
+  v: 2;
   pubkey: string;
   peerId: string;
   roomId: string;
@@ -22,28 +24,25 @@ export interface SignedHello extends HelloFields {
 }
 
 export function helloTranscript(fields: HelloFields): Uint8Array {
-  return enc.encode(
-    SYSTEM_SIGNING_PREFIX +
-      JSON.stringify([
-        "yore-mail-presence-v1",
-        fields.v,
-        fields.pubkey,
-        fields.peerId,
-        fields.roomId,
-        fields.issuedAt,
-        fields.screenName,
-      ]),
-  );
+  return systemTranscript("yore-mail-presence-v2", [
+    fields.v,
+    fields.pubkey,
+    fields.peerId,
+    fields.roomId,
+    fields.issuedAt,
+    fields.screenName,
+  ]);
 }
 
 export async function signHello(
-  identity: { signingPubkey: string; signingPrivateKey: Uint8Array; screenName: string | null },
+  identity: { signingPubkey: string; screenName: string | null },
   peerId: string,
   roomId: string,
   issuedAt = Date.now(),
+  signer?: (transcript: Uint8Array) => Promise<string>,
 ): Promise<SignedHello> {
   const fields: HelloFields = {
-    v: 1,
+    v: 2,
     pubkey: identity.signingPubkey,
     peerId,
     roomId,
@@ -52,15 +51,17 @@ export async function signHello(
   };
   return {
     ...fields,
-    sig: bytesToHex(await signBytes(identity.signingPrivateKey, helloTranscript(fields))),
+    sig: signer
+      ? await signer(helloTranscript(fields))
+      : await signSystem(fields.pubkey, "yore-mail-presence-v2", [
+          fields.v,
+          fields.pubkey,
+          fields.peerId,
+          fields.roomId,
+          fields.issuedAt,
+          fields.screenName,
+        ]),
   };
-}
-
-function traceReject(reason: string, peerId: string) {
-  const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
-    .localStorage;
-  if (storage?.getItem("yore.mail.netDebug") !== "1") return;
-  console.debug("[mail-net] rejected presence", { reason, peerId });
 }
 
 /** Verify the identity and transport binding before granting a roster entry.
@@ -72,15 +73,26 @@ export async function acceptHello(
   seen: Map<string, number>,
   now = Date.now(),
   warnedClockSkew?: Set<string>,
+  warnedOldBuild?: Set<string>,
 ): Promise<SignedHello | null> {
   const reject = (reason: string): null => {
-    traceReject(reason, senderPeerId);
+    mailNetDebug("rejected presence", { reason, peerId: senderPeerId });
     return null;
   };
   if (!payload || typeof payload !== "object") return reject("malformed");
   const p = payload as Partial<SignedHello>;
+  if ((payload as { v?: unknown }).v === 1) {
+    if (warnedOldBuild && !warnedOldBuild.has(senderPeerId)) {
+      warnedOldBuild.add(senderPeerId);
+      console.info(
+        "[mail-net] peer runs an older Yore; letters to it wait until it reloads",
+        senderPeerId,
+      );
+    }
+    return reject("old build (v1 hello)");
+  }
   if (
-    p.v !== 1 ||
+    p.v !== 2 ||
     typeof p.pubkey !== "string" ||
     !PUBKEY.test(p.pubkey) ||
     typeof p.peerId !== "string" ||
@@ -104,7 +116,14 @@ export async function acceptHello(
   }
   if ((seen.get(senderPeerId) ?? -Infinity) >= p.issuedAt) return reject("replayed timestamp");
   const hello = p as SignedHello;
-  if (!(await verifyBytes(hello.pubkey, helloTranscript(hello), hexToBytes(hello.sig))))
+  if (
+    !(await verifySystem(
+      hello.pubkey,
+      "yore-mail-presence-v2",
+      [hello.v, hello.pubkey, hello.peerId, hello.roomId, hello.issuedAt, hello.screenName],
+      hello.sig,
+    ))
+  )
     return reject("bad signature");
   // A second copy may have completed verification while this one awaited crypto.
   if ((seen.get(senderPeerId) ?? -Infinity) >= hello.issuedAt) return reject("replayed timestamp");

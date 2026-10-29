@@ -77,6 +77,23 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("a mounted root cannot be adopted into another tree", () => {
+    const overlay = new WidgetNode("popover");
+    const overlayRenderer = new RecordingRenderer();
+    const overlayMount = overlay.mount(overlayRenderer, "overlay");
+    const destination = new WidgetNode("column");
+    const destinationMount = destination.mount(new RecordingRenderer(), "window");
+
+    expect(() => destination.append(overlay)).toThrow(/mounted root cannot be moved/);
+    expect(overlay.parent).toBeNull();
+    expect(overlay.lifecycle).toBe("mounted");
+    expect(destination.childNodes).not.toContain(overlay);
+    expect(overlayRenderer.mounts[0]?.root.id).toBe(overlay.id);
+
+    destinationMount.dispose();
+    overlayMount.dispose();
+  });
+
   test("a slider appended after mount is admitted and its active input is cancelled on removal", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column");

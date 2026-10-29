@@ -5,22 +5,21 @@ import { emit as busEmit } from "../../bus.ts";
 import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
-  signBytes,
   verifyBytes,
 } from "../../identity/internal/keys.ts";
 import {
+  buildAckAsMe,
   isSignedMailEnvelope,
   sealLetter,
-  openLetter,
-  buildAck,
+  openLetterAsMe,
   checkAck,
   inboxDisposition,
   type SignedMailEnvelope,
   type SealedLetter,
   type SignedAck,
 } from "./protocol.ts";
-import { openSealedAsMe } from "../../identity/internal/sealed-box.ts";
 import { mailNetDebug } from "./net-debug.ts";
+import { inboxLetterKey } from "./mail-model.ts";
 import { acceptHello, signHello } from "./presence.ts";
 import {
   ensureAllFolders,
@@ -222,13 +221,13 @@ function handlePeerLeave(peerId: string) {
 
 async function handleMail(payload: unknown, peerId: string) {
   const me = currentIdentity();
-  const opened = await openLetter(
-    payload,
-    (box, to) => openSealedAsMe(box, "yore-mail-letter-sealed-v1", [3, to]),
-    me.signingPubkey,
-  );
+  const opened = await openLetterAsMe(payload, me.signingPubkey);
   if ("reject" in opened) {
-    mailNetDebug("rejected letter", { reason: opened.reject, peerId });
+    mailNetDebug("rejected letter", {
+      reason: opened.reject,
+      peerId,
+      ...(opened.detail ? { detail: opened.detail } : {}),
+    });
     return;
   }
   const envelope = opened.inner;
@@ -238,7 +237,8 @@ async function handleMail(payload: unknown, peerId: string) {
     bytes: opened.bytes,
   });
   if (!inboxLetters) inboxLetters = await findInboxLetterSigs();
-  const disposition = inboxDisposition(inboxLetters.get(envelope.msgId), envelope.sig);
+  const letterKey = inboxLetterKey(envelope.from, envelope.msgId);
+  const disposition = inboxDisposition(inboxLetters.get(letterKey), envelope.sig);
   if (disposition === "collision") {
     mailNetDebug("rejected letter", { reason: "msgId collision", peerId });
     return;
@@ -249,7 +249,7 @@ async function handleMail(payload: unknown, peerId: string) {
   }
   const stored = { ...envelope, receivedAt: Date.now(), readAt: undefined };
   const { id } = await writeMessage("Inbox", stored);
-  inboxLetters.set(envelope.msgId, envelope.sig);
+  inboxLetters.set(letterKey, envelope.sig);
   if (envelope.fromName) {
     knownPeers.set(envelope.from, { screenName: envelope.fromName, lastSeen: Date.now() });
   }
@@ -260,9 +260,7 @@ async function handleMail(payload: unknown, peerId: string) {
 async function sendAckFor(envelope: SignedMailEnvelope, peerId: string) {
   if (!actions) return;
   try {
-    const ack = await buildAck(envelope, (bytes) =>
-      signBytes(currentIdentity().signingPrivateKey, bytes),
-    );
+    const ack = await buildAckAsMe(envelope);
     if (!actions) return;
     actions.sendAck(ack, peerId);
     mailNetDebug("ack sent", { msgId: envelope.msgId });

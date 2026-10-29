@@ -6,6 +6,7 @@ import { hexToBytes, bytesToHex } from "../../../std/hex.ts";
 import { openSealed, sealFor } from "../../identity/internal/sealed-box.ts";
 import {
   LETTER_LABEL,
+  ackReference,
   ackTranscript,
   buildAck,
   checkAck,
@@ -17,6 +18,7 @@ import {
   wireLetter,
   type SignedMailEnvelope,
 } from "./protocol.ts";
+import { inboxLetterKey } from "./mail-model.ts";
 
 async function letter() {
   const alice = generateKeypair();
@@ -69,8 +71,9 @@ test("wrong recipient, plaintext, and recipient mismatch are rejected", async ()
   expect(await openLetter(outer, opener(carol.nostrPrivKey), carol.nostrPubkey)).toEqual({
     reject: "not for me",
   });
-  expect(await openLetter(outer, opener(carol.nostrPrivKey), bob.nostrPubkey)).toEqual({
+  expect(await openLetter(outer, opener(carol.nostrPrivKey), bob.nostrPubkey)).toMatchObject({
     reject: "open failed",
+    detail: expect.stringContaining("OperationError"),
   });
   expect(
     await openLetter({ ...outer, ct: outer.ct + "=" }, opener(bob.nostrPrivKey), bob.nostrPubkey),
@@ -133,6 +136,8 @@ test("only Bob can acknowledge the exact pending letter from its target peer", a
   const verify = (pub: string, message: Uint8Array, sig: Uint8Array) =>
     verifyBytes(pub, message, sig);
   const valid = await buildAck(inner, (bytes) => signBytes(bob.nostrPrivKey, bytes), 2000);
+  expect(valid.letterRef).toBe(await ackReference(inner.sig));
+  expect(valid.letterRef).not.toContain(inner.sig);
   expect(await checkAck(valid, "peer-b", pending, alice.nostrPubkey, verify)).toBe("ok");
   const forged = await buildAck(inner, (bytes) => signBytes(mallory.nostrPrivKey, bytes), 2000);
   expect(await checkAck(forged, "peer-b", pending, alice.nostrPubkey, verify)).toBe(
@@ -155,7 +160,7 @@ test("only Bob can acknowledge the exact pending letter from its target peer", a
   ).toBe("ack does not match letter");
   expect(
     await checkAck(
-      { ...valid, letterSig: "b".repeat(128) },
+      { ...valid, letterRef: "b".repeat(64) },
       "peer-b",
       pending,
       alice.nostrPubkey,
@@ -169,7 +174,7 @@ test("only Bob can acknowledge the exact pending letter from its target peer", a
       valid.msgId,
       valid.from,
       valid.to,
-      valid.letterSig,
+      valid.letterRef,
       valid.ackedAt,
     ]),
   );
@@ -189,4 +194,17 @@ test("a duplicate gets another ack only for the same signed content", () => {
   expect(inboxDisposition(undefined, "a")).toBe("store");
   expect(inboxDisposition("a", "a")).toBe("reack");
   expect(inboxDisposition("a", "b")).toBe("collision");
+});
+
+test("Inbox deduplication scopes a program-chosen message id to its sender", () => {
+  const alice = "a".repeat(64);
+  const mallory = "b".repeat(64);
+  const msgId = "calendar-event-7";
+  const inbox = new Map([[inboxLetterKey(mallory, msgId), "mallory-sig"]]);
+  expect(inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), "alice-sig")).toBe("store");
+  inbox.set(inboxLetterKey(alice, msgId), "alice-sig");
+  expect(inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), "alice-sig")).toBe("reack");
+  expect(inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), "changed-sig")).toBe(
+    "collision",
+  );
 });

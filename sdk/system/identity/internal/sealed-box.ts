@@ -8,7 +8,16 @@ export interface SealedBox {
   readonly ct: string;
 }
 
-export class SealError extends Error {}
+export class SealError extends Error {
+  readonly debugCause?: string;
+
+  constructor(message: string, cause?: unknown) {
+    super(message);
+    this.name = "SealError";
+    if (cause instanceof Error) this.debugCause = `${cause.name}: ${cause.message}`;
+    else if (cause !== undefined) this.debugCause = String(cause);
+  }
+}
 
 const enc = new TextEncoder();
 const PUBKEY = /^[0-9a-f]{64}$/;
@@ -122,8 +131,8 @@ export async function openSealed(
       ct,
     );
     return new Uint8Array(plain);
-  } catch {
-    throw new SealError("open failed");
+  } catch (error) {
+    throw new SealError("open failed", error);
   } finally {
     ikm?.fill(0);
   }

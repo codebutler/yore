@@ -1,5 +1,11 @@
 import { SYSTEM_SIGNING_PREFIX } from "../../identity/internal/signing-domain.ts";
-import { sealFor, isSealedBoxShape, type SealedBox } from "../../identity/internal/sealed-box.ts";
+import {
+  SealError,
+  isSealedBoxShape,
+  openSealedAsMe,
+  sealFor,
+  type SealedBox,
+} from "../../identity/internal/sealed-box.ts";
 import { StoredEnvelope } from "./mail-model.ts";
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
@@ -122,6 +128,7 @@ export function newMsgId(): string {
 }
 
 export const LETTER_LABEL = "yore-mail-letter-sealed-v1";
+const ACK_REFERENCE_LABEL = "yore-mail-ack-ref-v1";
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIGNATURE = /^[0-9a-f]{128}$/;
 const WIRE_FIELDS = [
@@ -149,7 +156,7 @@ export interface SignedAck {
   readonly msgId: string;
   readonly from: string;
   readonly to: string;
-  readonly letterSig: string;
+  readonly letterRef: string;
   readonly ackedAt: number;
   readonly sig: string;
 }
@@ -175,7 +182,7 @@ export async function openLetter(
   payload: unknown,
   open: (box: SealedBox, to: string) => Promise<Uint8Array>,
   me: string,
-): Promise<{ inner: SignedMailEnvelope; bytes: number } | { reject: string }> {
+): Promise<{ inner: SignedMailEnvelope; bytes: number } | { reject: string; detail?: string }> {
   if (
     payload &&
     typeof payload === "object" &&
@@ -192,8 +199,14 @@ export async function openLetter(
   let bytes: Uint8Array;
   try {
     bytes = await open({ epk: outer.epk, iv: outer.iv, ct: outer.ct }, to);
-  } catch {
-    return { reject: "open failed" };
+  } catch (error) {
+    const detail =
+      error instanceof SealError
+        ? error.debugCause || error.message
+        : error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error);
+    return { reject: "open failed", detail };
   }
   let inner: unknown;
   try {
@@ -213,8 +226,23 @@ export async function openLetter(
   return { inner, bytes: bytes.length };
 }
 
+export function openLetterAsMe(payload: unknown, me: string): ReturnType<typeof openLetter> {
+  return openLetter(payload, (box, to) => openSealedAsMe(box, LETTER_LABEL, [3, to]), me);
+}
+
+export async function ackReference(letterSig: string): Promise<string> {
+  const signature = hexToBytes(letterSig);
+  if (signature.length !== 64 || !SIGNATURE.test(letterSig))
+    throw new Error("invalid letter signature");
+  const label = enc.encode(ACK_REFERENCE_LABEL);
+  const input = new Uint8Array(label.length + signature.length);
+  input.set(label);
+  input.set(signature, label.length);
+  return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", input)));
+}
+
 export function ackTranscript(
-  ack: Pick<SignedAck, "v" | "msgId" | "from" | "to" | "letterSig" | "ackedAt">,
+  ack: Pick<SignedAck, "v" | "msgId" | "from" | "to" | "letterRef" | "ackedAt">,
 ): Uint8Array<ArrayBuffer> {
   return enc.encode(
     SYSTEM_SIGNING_PREFIX +
@@ -224,7 +252,7 @@ export function ackTranscript(
         ack.msgId,
         ack.from,
         ack.to,
-        ack.letterSig,
+        ack.letterRef,
         ack.ackedAt,
       ]),
   );
@@ -240,10 +268,14 @@ export async function buildAck(
     msgId: inner.msgId,
     from: inner.to,
     to: inner.from,
-    letterSig: inner.sig,
+    letterRef: await ackReference(inner.sig),
     ackedAt,
   };
   return { ...fields, sig: bytesToHex(await sign(ackTranscript(fields))) };
+}
+
+export function buildAckAsMe(inner: SignedMailEnvelope, ackedAt = Date.now()): Promise<SignedAck> {
+  return buildAck(inner, (bytes) => signBytes(requireCurrent().signingPrivateKey, bytes), ackedAt);
 }
 
 export async function checkAck(
@@ -263,8 +295,8 @@ export async function checkAck(
     !PUBKEY.test(ack.from) ||
     typeof ack.to !== "string" ||
     !PUBKEY.test(ack.to) ||
-    typeof ack.letterSig !== "string" ||
-    !SIGNATURE.test(ack.letterSig) ||
+    typeof ack.letterRef !== "string" ||
+    !PUBKEY.test(ack.letterRef) ||
     typeof ack.sig !== "string" ||
     !SIGNATURE.test(ack.sig) ||
     !Number.isSafeInteger(ack.ackedAt)
@@ -272,7 +304,11 @@ export async function checkAck(
     return "malformed ack";
   if (!pending) return "no pending letter";
   if (peerId !== pending.target) return "ack from another peer";
-  if (ack.to !== me || ack.from !== pending.to || ack.letterSig !== pending.letterSig)
+  if (
+    ack.to !== me ||
+    ack.from !== pending.to ||
+    ack.letterRef !== (await ackReference(pending.letterSig))
+  )
     return "ack does not match letter";
   if (!(await verify(pending.to, ackTranscript(ack as SignedAck), hexToBytes(ack.sig))))
     return "bad ack signature";

@@ -1,4 +1,4 @@
-import { StoredEnvelope } from "./mail-model.ts";
+import { inboxLetterKey, type StoredEnvelope } from "./mail-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   list as vfsList,
@@ -149,8 +149,9 @@ export async function findInboxLetterSigs(): Promise<Map<string, string>> {
   const items = await listFolder("Inbox");
   const found = new Map<string, string>();
   for (const item of items) {
-    const { msgId, sig } = item.envelope;
-    if (typeof msgId === "string") found.set(msgId, typeof sig === "string" ? sig : "");
+    const { from, msgId, sig } = item.envelope;
+    if (typeof from === "string" && typeof msgId === "string")
+      found.set(inboxLetterKey(from, msgId), typeof sig === "string" ? sig : "");
   }
   return found;
 }

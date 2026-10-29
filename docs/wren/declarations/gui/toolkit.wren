@@ -4315,8 +4315,9 @@ class KeySample(of T as Widget) {
   // From Wren it counts until the block first waits, or for one second.
   preventDefault()
 
-  // From Wren, prevents a held key's default and commands until the block
-  // first waits or for one second. Handlers already reached still run.
+  // Stops the key reaching the widgets around this one. From Wren, prevents a
+  // held key's default and commands until the block first waits or for one
+  // second. Handlers already reached still run.
   consume()
 }
 
@@ -4533,8 +4534,9 @@ class TextControlKeySample(of T as Widget) {
   // From Wren it counts until the block first waits, or for one second.
   preventDefault()
 
-  // From Wren, prevents a held key's default and commands until the block
-  // first waits or for one second. Handlers already reached still run.
+  // Stops the key reaching the widgets around this one. From Wren, prevents a
+  // held key's default and commands until the block first waits or for one
+  // second. Handlers already reached still run.
   consume()
 }
 
@@ -4582,8 +4584,9 @@ class WindowKeySample(of T as Window) {
   // the block first waits, or for one second.
   preventDefault()
 
-  // From Wren, prevents a held key's default and commands until the block
-  // first waits or for one second. Handlers already reached still run.
+  // Keeps the key from the window's content: the handler took it. From Wren,
+  // prevents a held key's default and commands until the block first waits or
+  // for one second. Handlers already reached still run.
   consume()
 }
 

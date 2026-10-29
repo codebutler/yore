@@ -14,22 +14,25 @@ export interface KeyDeferral {
 export interface KeyHoldOptions {
   readonly scope: object;
   readonly sample: KeyInput;
-  readonly control: ControlKeyDefault | null;
-  readonly replay: () => void;
+  readonly control: ControlKeyDefault | null | (() => ControlKeyDefault | null);
+  readonly replay: () => unknown;
   readonly alive?: () => boolean;
   readonly phase?: "public" | "shortcut" | "explicit";
+  readonly commandChord?: boolean;
 }
 
 interface PendingHold {
-  readonly context: KeyHoldContext;
-  readonly replay: () => void;
-  readonly alive: () => boolean;
+  context: KeyHoldContext;
+  replay: () => unknown;
+  alive: () => boolean;
   readonly start: number;
   timer?: ReturnType<typeof setTimeout>;
   resolved: boolean;
 }
 
 const queues = new WeakMap<object, PendingHold[]>();
+const replaying = new WeakMap<object, PendingHold>();
+const draining = new WeakSet<object>();
 const warnedScopes = new WeakSet<object>();
 const contexts: KeyHoldContext[] = [];
 let dispatchOrigin: KeyOrigin = "widget";
@@ -84,19 +87,40 @@ export function deferKeyDefault(
 
 function drain(scope: object): void {
   const queue = queues.get(scope);
-  if (!queue) return;
-  while (queue[0]?.resolved) {
-    const head = queue.shift()!;
-    if (head.timer) clearTimeout(head.timer);
-    if (head.context.prevented)
-      keyHoldDbg("drop", { key: head.context.sample.key, why: "prevented" });
-    else if (!head.alive()) keyHoldDbg("drop", { key: head.context.sample.key, why: "gone" });
-    else {
-      keyHoldDbg("replay", { key: head.context.sample.key, phase: head.context.phase });
-      head.replay();
+  if (!queue || draining.has(scope)) return;
+  draining.add(scope);
+  try {
+    while (queue[0]?.resolved) {
+      const head = queue[0];
+      if (head.timer) clearTimeout(head.timer);
+      if (head.context.prevented) {
+        keyHoldDbg("drop", { key: head.context.sample.key, why: "prevented" });
+        queue.shift();
+      } else if (!head.alive()) {
+        keyHoldDbg("drop", { key: head.context.sample.key, why: "gone" });
+        queue.shift();
+      } else {
+        const context = head.context;
+        replaying.set(scope, head);
+        try {
+          const executed = head.replay();
+          keyHoldDbg("replay", {
+            key: context.sample.key,
+            phase: context.phase,
+            executor: typeof executed === "string" ? executed : "none",
+            ms: performance.now() - head.start,
+          });
+        } finally {
+          replaying.delete(scope);
+        }
+        // A shortcut hold replaces this head, retaining its FIFO position.
+        if (head.context === context) queue.shift();
+      }
     }
+    if (!queue.length) queues.delete(scope);
+  } finally {
+    draining.delete(scope);
   }
-  if (!queue.length) queues.delete(scope);
 }
 
 export class KeyHoldContext {
@@ -111,11 +135,13 @@ export class KeyHoldContext {
   #held: PendingHold | null = null;
   #closed = false;
   #commandChord = false;
+  readonly #start = performance.now();
 
   constructor(options: KeyHoldOptions) {
     this.#options = options;
     this.sample = options.sample;
     this.phase = options.phase ?? "explicit";
+    this.#commandChord = options.commandChord ?? false;
   }
 
   get hasDeferrals(): boolean {
@@ -147,7 +173,12 @@ export class KeyHoldContext {
           return;
         }
         answer.verdict = verdict;
-        keyHoldDbg("answer", { key: this.sample.key, verdict });
+        keyHoldDbg("answer", {
+          key: this.sample.key,
+          verdict,
+          source: origin,
+          ms: performance.now() - (this.#held?.start ?? this.#start),
+        });
         if (this.#held) {
           this.#held.resolved = this.prevented || this.#answers.every((a) => a.verdict !== null);
           drain(this.#options.scope);
@@ -167,7 +198,7 @@ export class KeyHoldContext {
     const window = this.#answers.some((a) => a.origin === "window");
     const hold = holdForCommandKey(
       this.sample,
-      this.#options.control,
+      typeof this.#options.control === "function" ? this.#options.control() : this.#options.control,
       widget,
       window,
       this.#commandChord,
@@ -176,17 +207,26 @@ export class KeyHoldContext {
       keyHoldDbg("unheld", { key: this.sample.key, phase: this.phase });
       return { held: false, prevented: false };
     }
-    const slot: PendingHold = {
+    const prior = replaying.get(this.#options.scope);
+    const slot: PendingHold = prior ?? {
       context: this,
       replay: this.#options.replay,
       alive: this.#options.alive ?? (() => true),
-      start: performance.now(),
+      start: this.#start,
       resolved: false,
     };
+    if (prior) {
+      slot.context = this;
+      slot.replay = this.#options.replay;
+      slot.alive = this.#options.alive ?? (() => true);
+      slot.resolved = false;
+    }
     this.#held = slot;
-    const queue = queues.get(this.#options.scope) ?? [];
-    queue.push(slot);
-    queues.set(this.#options.scope, queue);
+    if (!prior) {
+      const queue = queues.get(this.#options.scope) ?? [];
+      queue.push(slot);
+      queues.set(this.#options.scope, queue);
+    }
     const timeout = () => {
       if (slot.resolved) return;
       if (this.#answers.some((a) => a.paused?.())) {
@@ -209,7 +249,7 @@ export class KeyHoldContext {
       slot.resolved = true;
       drain(this.#options.scope);
     };
-    slot.timer = setTimeout(timeout, ceilingMs);
+    slot.timer = setTimeout(timeout, Math.max(0, ceilingMs - (performance.now() - slot.start)));
     keyHoldDbg("hold", {
       key: this.sample.key,
       phase: this.phase,

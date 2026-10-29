@@ -67,7 +67,7 @@ export const KeySample = defineValue("KeySample", {
     consume: method(
       {},
       t.void,
-      "From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.",
+      "Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.",
       { wren: '_called_consume = Answers_.report_(answer_, "consume")' },
     ),
   },

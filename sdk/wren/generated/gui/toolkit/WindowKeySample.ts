@@ -54,7 +54,7 @@ export const WindowKeySample = defineValue("WindowKeySample", {
     consume: method(
       {},
       t.void,
-      "From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.",
+      "Keeps the key from the window's content: the handler took it. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.",
       { wren: '_called_consume = Answers_.report_(answer_, "consume")' },
     ),
   },

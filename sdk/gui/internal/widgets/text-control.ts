@@ -43,7 +43,7 @@ export type TextControlKeySample = TextKeyEvent & {
    */
   preventDefault(): void;
   /**
-   * From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
+   * Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
    *
    * @wren-local
    */

@@ -33,7 +33,10 @@ afterEach(() => {
   kept = [];
 });
 
-async function boot(thread: "main" | "worker" = "main"): Promise<TestVM> {
+async function boot(
+  thread: "main" | "worker" = "main",
+  callerSignal?: AbortSignal,
+): Promise<TestVM> {
   vm = await createTestVM({
     thread,
     stdlib: true,
@@ -48,6 +51,7 @@ async function boot(thread: "main" | "worker" = "main"): Promise<TestVM> {
         }),
       ],
       classes: [],
+      ...(callerSignal ? { caller: () => ({ signal: callerSignal }) } : {}),
     },
   });
   await vm.interpret(`class Probe {
@@ -636,6 +640,146 @@ field.onKeyDown {|e|
     expect(vm!.output()).not.toContain("__answer");
     expect(vm!.output()).toContain("true");
   });
+
+test("a reactive flush can prevent the held key before its answer", async () => {
+  await boot("worker");
+  const r = await run(`
+import "gui/toolkit" for Input
+import "std/signal" for Signal
+var pending = Signal.new(null)
+Signal.effect {
+  if (pending.value != null) pending.value.preventDefault()
+}
+var field = Input.new()
+Probe.keep(field)
+field.onKeyDown {|e| pending.value = e }
+`);
+  expect(r.errors).toEqual([]);
+  const field = kept[0]!;
+  const renderer = new RecordingRenderer();
+  const mounted = field.mount(renderer, "root");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0]!.inputs;
+  inputs.observeFocus({ id: field.id, focused: true });
+  inputs.key({
+    kind: "down",
+    key: "a",
+    code: "KeyA",
+    keyCode: 65,
+    location: 0,
+    repeat: false,
+    composing: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: true,
+    preventDefault() {},
+    consume() {},
+  });
+  for (let i = 0; i < 20; i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  expect(field.getValue()).toBe("");
+  mounted.dispose();
+});
+
+test("a throwing key block releases its held default when the VM resets", async () => {
+  await boot("worker");
+  const r = await run(`
+import "gui/toolkit" for Input
+var field = Input.new()
+Probe.keep(field)
+field.onKeyDown {|e| Fiber.abort("key failed") }
+`);
+  expect(r.errors).toEqual([]);
+  const field = kept[0]!;
+  const renderer = new (class extends RecordingRenderer {
+    override command(
+      tree: Parameters<RecordingRenderer["command"]>[0],
+      command: RenderCommand,
+    ): RenderResult {
+      if (command.type === "read-text-selection")
+        return { type: "text-selection", selection: null };
+      return super.command(tree, command);
+    }
+  })();
+  const mounted = field.mount(renderer, "root");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0]!.inputs;
+  inputs.observeFocus({ id: field.id, focused: true });
+  expect(
+    inputs.key({
+      kind: "down",
+      key: "a",
+      code: "KeyA",
+      keyCode: 65,
+      location: 0,
+      repeat: false,
+      composing: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      preventDefault() {},
+      consume() {},
+    }).held,
+  ).toBe(true);
+  for (let i = 0; i < 20 && !vm!.errors().length; i++) await tick();
+  expect(vm!.errors().some((error) => error.message.includes("key failed"))).toBe(true);
+  await vm!.interpret('System.print("next call")', { library: true });
+  for (let i = 0; i < 20 && field.getValue() !== "a"; i++) await tick();
+  expect(field.getValue()).toBe("a");
+  mounted.dispose();
+});
+
+test("an ended worker block lets its key use the native default", async () => {
+  const lifetime = new AbortController();
+  await boot("worker", lifetime.signal);
+  const r = await run(`
+import "gui/toolkit" for Input
+var field = Input.new()
+Probe.keep(field)
+field.onKeyDown {|e| Probe.wait() }
+`);
+  expect(r.errors).toEqual([]);
+  const field = kept[0]!;
+  const renderer = new (class extends RecordingRenderer {
+    override command(
+      tree: Parameters<RecordingRenderer["command"]>[0],
+      command: RenderCommand,
+    ): RenderResult {
+      if (command.type === "read-text-selection")
+        return { type: "text-selection", selection: null };
+      return super.command(tree, command);
+    }
+  })();
+  const mounted = field.mount(renderer, "root");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0]!.inputs;
+  inputs.observeFocus({ id: field.id, focused: true });
+  lifetime.abort();
+  expect(
+    inputs.key({
+      kind: "down",
+      key: "a",
+      code: "KeyA",
+      keyCode: 65,
+      location: 0,
+      repeat: false,
+      composing: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      preventDefault() {},
+      consume() {},
+    }),
+  ).toMatchObject({ nativeDefault: "allow" });
+  expect(vm!.errors()).toEqual([]);
+  mounted.dispose();
+});
 
 for (const thread of ["main", "worker"] as const)
   test(`a held Space activates a Wren button once (${thread})`, async () => {

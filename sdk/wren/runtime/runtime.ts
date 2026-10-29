@@ -118,6 +118,7 @@ import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-p
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { activeSemanticWindow } from "../../system/windows/internal/index.ts";
 import type { KeySample } from "../../platform/input.ts";
+import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import {
   closeDocumentWindow,
   createDraft,
@@ -1678,8 +1679,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         const hold = beginKeyHold({
           scope: f,
           sample,
+          commandChord: matchesLiveCommandKey(f.host?.commands() ?? [], sample),
           replay: () =>
-            windowDefault(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
+            windowDefault(f, { ...sample, inLocalControl: sample.inLocalControl ?? false })
+              ? "command"
+              : "none",
           alive: () => state === "running" && !!f.view,
         });
         const took = withKeyHold(hold, () =>
@@ -2913,10 +2917,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     );
   }
 
-  /** Every key stroke in a run window, after the focused control's host
-   *  reported which control it came up through. A KeyDown with a handler may
-   *  be HELD (run-bridge's holdKey): consumed now, and its default applied
-   *  only after the handlers ran without preventDefault(). */
   /** The form hears KeyUp for every key still held (its window stopped
    *  being the active one, or the page lost focus). */
   function releaseHeldKeys(f: RunForm): void {
@@ -2952,9 +2952,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return windowDefault(f, sample);
   }
 
-  /** Commands run after the form's KeyDown. For held keys, replay the
-   *  toolkit's access-key and window-button defaults after the handler. The
-   *  kernel handles unheld Enter/Escape and focused controls itself. */
+  /** A desktop visual's commands are on its unshown host; ordinary run
+   *  windows offer their commands through the toolkit key route. */
   function windowDefault(f: RunForm, sample: KeyStrokeSample): boolean {
     // A command's key (the form's handlers had it first and did not
     // prevent it). A desktop visual's commands are on its unshown host.

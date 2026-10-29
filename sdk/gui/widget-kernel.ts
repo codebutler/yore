@@ -4659,22 +4659,22 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.node._runDeferredKeyCommands(input, id);
 
   /** Replay a held default against the original node, never the new focus. */
-  replayKeyDefault = (id: WidgetId | null, sample: KeyInput): void => {
+  replayKeyDefault = (id: WidgetId | null, sample: KeyInput): string => {
     const node = id === null ? null : this.#find(id);
     if (node && node._root === this && node._keyDefault(sample) === "replay") {
       node._replayKey(sample);
-      return;
+      return "control";
     }
-    if (!windowKey(sample)) return;
+    if (!windowKey(sample)) return "none";
     if (sample.alt && !sample.ctrl && !sample.meta) {
       const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(sample.code);
-      if (m) this.pressAccessKey(m[1] ?? m[2]!);
-      return;
+      return m && this.pressAccessKey(m[1] ?? m[2]!) ? "access" : "none";
     }
-    if (sample.ctrl || sample.meta || sample.alt || sample.shift) return;
+    if (sample.ctrl || sample.meta || sample.alt || sample.shift) return "none";
     if (sample.key === "Enter" && node?.kind !== "button" && node?.kind !== "link")
-      this.pressWindowAction("default");
-    else if (sample.key === "Escape") this.pressWindowAction("cancel");
+      return this.pressWindowAction("default") ? "default" : "none";
+    if (sample.key === "Escape") return this.pressWindowAction("cancel") ? "cancel" : "none";
+    return "none";
   };
 
   localKeyContext = (id: WidgetId, _input: KeyInput): boolean => this.#find(id)?.kind === "slider";

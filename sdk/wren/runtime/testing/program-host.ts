@@ -47,6 +47,7 @@ import {
 import { decodeDocument, encodeDocument } from "../document-runtime.ts";
 import type { PrintOptions } from "../../../gui/toolkit.ts";
 import { Form } from "../../../gui/form.ts";
+import { deferKeyDefault, type KeyDeferral } from "../../../gui/internal/key-hold.ts";
 import { type AnyControlInstance, type PropValue } from "../controls/registry.ts";
 import { libraryControlsOf, projectControls, runControls } from "../controls/project-controls.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
@@ -1642,7 +1643,7 @@ export async function startProgramHost(
   const contains = (root: WidgetNode, id: number): boolean =>
     root.id === id || root.childNodes.some((c) => contains(c, id));
   let nextSerial: number | undefined;
-  const keyAnswer = (serial: number): number => {
+  const keyAnswer = (serial: number, held?: KeyDeferral | null): number => {
     let settled = false;
     return bindings!.answerToken({
       get settled() {
@@ -1651,6 +1652,7 @@ export async function startProgramHost(
       answer(verdict) {
         if (settled) return;
         settled = true;
+        held?.answer(verdict);
         if (verdict === "prevent") prevented.push(serial);
       },
     });
@@ -1666,7 +1668,10 @@ export async function startProgramHost(
     const [fields] = bindings!.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
     const keyed =
       event === "KeyDown" && nextSerial !== undefined
-        ? { ...(fields as object), __answer: keyAnswer(nextSerial) }
+        ? {
+            ...(fields as object),
+            __answer: keyAnswer(nextSerial, deferKeyDefault({ origin: "widget" })),
+          }
         : fields;
     const extra =
       event === "Click" || event === "DoubleClick"

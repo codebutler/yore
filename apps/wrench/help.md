@@ -469,6 +469,7 @@ called anything.
 
   In a MouseDown it stops the Click that press would make.
   In a KeyDown, `e.preventDefault()` counts until the handler first waits (a dialog, a sleep, a download), as with `await` in TypeScript; call it before waiting.
+  `e.consume()` also prevents a held key's default and commands, but cannot undo delivery to handlers that already ran.
 - Controls also have `Focus`/`Blur`, `MouseMove`/`MouseUp`/`KeyUp` and
   `DoubleClick`; a ListView and a FileList have `ItemDoubleClick`, for a
   double-click on an option.

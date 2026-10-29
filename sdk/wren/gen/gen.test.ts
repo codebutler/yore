@@ -32,6 +32,16 @@ import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
 
 const REPO = join(import.meta.dir, "../../..");
+
+test("key consume documentation states both TypeScript and Wren behavior", () => {
+  const signatures = readFileSync(join(REPO, "docs/wren/SIGNATURES.md"), "utf8");
+  expect(signatures).toContain(
+    "Stops the key reaching the widgets around this one. From Wren, prevents a held key's default",
+  );
+  expect(signatures).toContain(
+    "Keeps the key from the window's content: the handler took it. From Wren, prevents a held key's default",
+  );
+});
 const roots: string[] = [];
 afterAll(() => {
   for (const r of roots) rmSync(r, { recursive: true, force: true });

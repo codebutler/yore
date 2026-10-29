@@ -239,12 +239,14 @@ export async function saveDraft(draft: MailDraft, id?: string): Promise<string> 
 export async function send(letter: MailDraft, options: SendOptions = {}): Promise<SentMail> {
   const to = (letter.to || "").trim();
   if (!isMailPubkey(to)) throw new Error("Mail.send: `to` must be a 64-digit hex public key.");
+  const msgId = letter.msgId || mintMsgId();
+  if (msgId.length > 128) throw new Error("Mail.send: `msgId` must be at most 128 characters.");
   await checkProgramMay(options.program, "mail");
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
     v: 2,
-    msgId: letter.msgId || mintMsgId(),
+    msgId,
     from: me.signingPubkey,
     fromName: me.screenName || "",
     to,

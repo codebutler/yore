@@ -1,3 +1,15 @@
+import {
+  signSystem,
+  systemTranscript,
+  verifySystem,
+} from "../../identity/internal/system-signature.ts";
+import {
+  SealError,
+  isSealedBoxShape,
+  openSealedAsMe,
+  sealFor,
+  type SealedBox,
+} from "../../identity/internal/sealed-box.ts";
 import { StoredEnvelope } from "./mail-model.ts";
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
@@ -72,11 +84,11 @@ export function signEnvelopeAsMe(envelope: StoredEnvelope): Promise<string> {
   return signEnvelope(envelope, requireCurrent().signingPrivateKey);
 }
 
-// A StoredEnvelope that has been signed and is ready to go over the wire —
+// A StoredEnvelope that has been signed and is ready for delivery —
 // from/to/msgId/sig are guaranteed present (the base StoredEnvelope leaves
 // them optional since a Drafts-folder envelope may not have them yet). This
-// is the canonical shape net.ts sends/receives on the `mail` action and
-// store.ts persists once queued in Outbox/Inbox/Sent.
+// is the canonical shape stored in Outbox/Inbox/Sent. net.ts seals an
+// allow-listed copy for the `mail` action.
 export interface SignedMailEnvelope extends StoredEnvelope {
   from: string;
   to: string;
@@ -117,4 +129,231 @@ export function newMsgId(): string {
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = bytesToHex(b);
   return `${h.substr(0, 8)}-${h.substr(8, 4)}-${h.substr(12, 4)}-${h.substr(16, 4)}-${h.substr(20, 12)}`;
+}
+
+export const LETTER_LABEL = "yore-mail-letter-sealed-v1";
+const ACK_REFERENCE_LABEL = "yore-mail-ack-ref-v1";
+const PUBKEY = /^[0-9a-f]{64}$/;
+const SIGNATURE = /^[0-9a-f]{128}$/;
+const WIRE_FIELDS = [
+  "v",
+  "msgId",
+  "from",
+  "fromName",
+  "to",
+  "toName",
+  "subject",
+  "body",
+  "sentAt",
+  "kind",
+  "sig",
+  "proof",
+] as const;
+
+export interface SealedLetter extends SealedBox {
+  readonly v: 3;
+  readonly to: string;
+}
+
+export interface SignedAck {
+  readonly v: 2;
+  readonly msgId: string;
+  readonly from: string;
+  readonly to: string;
+  readonly letterRef: string;
+  readonly ackedAt: number;
+  readonly sig: string;
+}
+
+export function wireLetter(envelope: SignedMailEnvelope): SignedMailEnvelope {
+  const inner: Record<string, unknown> = {};
+  for (const field of WIRE_FIELDS) {
+    if (envelope[field] !== undefined) inner[field] = envelope[field];
+  }
+  return inner as SignedMailEnvelope;
+}
+
+export async function sealLetter(envelope: SignedMailEnvelope): Promise<SealedLetter> {
+  const to = envelope.to;
+  const box = await sealFor(to, enc.encode(JSON.stringify(wireLetter(envelope))), LETTER_LABEL, [
+    3,
+    to,
+  ]);
+  return { v: 3, to, ...box };
+}
+
+export async function openLetter(
+  payload: unknown,
+  open: (box: SealedBox, to: string) => Promise<Uint8Array>,
+  me: string,
+): Promise<{ inner: SignedMailEnvelope; bytes: number } | { reject: string; detail?: string }> {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    (payload as { v?: unknown }).v !== 3 &&
+    ("body" in payload || "sig" in payload)
+  )
+    return { reject: "unsealed letter refused" };
+  if (!payload || typeof payload !== "object") return { reject: "malformed" };
+  const outer = payload as Partial<SealedLetter>;
+  const to = outer.to;
+  if (outer.v !== 3 || typeof to !== "string" || !PUBKEY.test(to) || !isSealedBoxShape(outer))
+    return { reject: "malformed" };
+  if (to !== me) return { reject: "not for me" };
+  let bytes: Uint8Array;
+  try {
+    bytes = await open({ epk: outer.epk, iv: outer.iv, ct: outer.ct }, to);
+  } catch (error) {
+    const detail =
+      error instanceof SealError
+        ? error.debugCause || error.message
+        : error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error);
+    return { reject: "open failed", detail };
+  }
+  let inner: unknown;
+  try {
+    inner = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return { reject: "bad inner" };
+  }
+  if (
+    !isSignedMailEnvelope(inner) ||
+    !inner ||
+    typeof inner !== "object" ||
+    Object.keys(inner).some((key) => !WIRE_FIELDS.includes(key as (typeof WIRE_FIELDS)[number]))
+  )
+    return { reject: "bad inner" };
+  if (inner.to !== to) return { reject: "inner/outer recipient mismatch" };
+  if (!(await verifyEnvelope(inner))) return { reject: "bad signature" };
+  return { inner, bytes: bytes.length };
+}
+
+export function openLetterAsMe(payload: unknown, me: string): ReturnType<typeof openLetter> {
+  return openLetter(payload, (box, to) => openSealedAsMe(box, LETTER_LABEL, [3, to]), me);
+}
+
+export async function ackReference(letterSig: string): Promise<string> {
+  const signature = hexToBytes(letterSig);
+  if (signature.length !== 64 || !SIGNATURE.test(letterSig))
+    throw new Error("invalid letter signature");
+  const label = enc.encode(ACK_REFERENCE_LABEL);
+  const input = new Uint8Array(label.length + signature.length);
+  input.set(label);
+  input.set(signature, label.length);
+  return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", input)));
+}
+
+export function ackTranscript(
+  ack: Pick<SignedAck, "v" | "msgId" | "from" | "to" | "letterRef" | "ackedAt">,
+): Uint8Array {
+  return systemTranscript("yore-mail-ack-v2", [
+    ack.v,
+    ack.msgId,
+    ack.from,
+    ack.to,
+    ack.letterRef,
+    ack.ackedAt,
+  ]);
+}
+
+export async function buildAck(
+  inner: SignedMailEnvelope,
+  sign: (message: Uint8Array) => Promise<Uint8Array>,
+  ackedAt = Date.now(),
+): Promise<SignedAck> {
+  const fields = {
+    v: 2 as const,
+    msgId: inner.msgId,
+    from: inner.to,
+    to: inner.from,
+    letterRef: await ackReference(inner.sig),
+    ackedAt,
+  };
+  return { ...fields, sig: bytesToHex(await sign(ackTranscript(fields))) };
+}
+
+export function buildAckAsMe(inner: SignedMailEnvelope, ackedAt = Date.now()): Promise<SignedAck> {
+  return (async () => {
+    const fields = {
+      v: 2 as const,
+      msgId: inner.msgId,
+      from: inner.to,
+      to: inner.from,
+      letterRef: await ackReference(inner.sig),
+      ackedAt,
+    };
+    return {
+      ...fields,
+      sig: await signSystem(fields.from, "yore-mail-ack-v2", [
+        fields.v,
+        fields.msgId,
+        fields.from,
+        fields.to,
+        fields.letterRef,
+        fields.ackedAt,
+      ]),
+    };
+  })();
+}
+
+export async function checkAck(
+  payload: unknown,
+  peerId: string,
+  pending: { target: string | symbol; to: string; letterSig: string } | undefined,
+  me: string,
+  verify: (pubkey: string, ack: SignedAck) => Promise<boolean>,
+): Promise<"ok" | string> {
+  if (!payload || typeof payload !== "object") return "malformed ack";
+  const ack = payload as Partial<SignedAck>;
+  if (
+    ack.v !== 2 ||
+    typeof ack.msgId !== "string" ||
+    ack.msgId.length > 128 ||
+    typeof ack.from !== "string" ||
+    !PUBKEY.test(ack.from) ||
+    typeof ack.to !== "string" ||
+    !PUBKEY.test(ack.to) ||
+    typeof ack.letterRef !== "string" ||
+    !PUBKEY.test(ack.letterRef) ||
+    typeof ack.sig !== "string" ||
+    !SIGNATURE.test(ack.sig) ||
+    !Number.isSafeInteger(ack.ackedAt)
+  )
+    return "malformed ack";
+  if (!pending) return "no pending letter";
+  if (peerId !== pending.target) return "ack from another peer";
+  if (
+    ack.to !== me ||
+    ack.from !== pending.to ||
+    ack.letterRef !== (await ackReference(pending.letterSig))
+  )
+    return "ack does not match letter";
+  if (!(await verify(pending.to, ack as SignedAck))) return "bad ack signature";
+  return "ok";
+}
+
+export function checkAckAsMe(
+  payload: unknown,
+  peerId: string,
+  pending: { target: string | symbol; to: string; letterSig: string } | undefined,
+  me: string,
+): Promise<"ok" | string> {
+  return checkAck(payload, peerId, pending, me, (pubkey, ack) =>
+    verifySystem(
+      pubkey,
+      "yore-mail-ack-v2",
+      [ack.v, ack.msgId, ack.from, ack.to, ack.letterRef, ack.ackedAt],
+      ack.sig,
+    ),
+  );
+}
+
+export function inboxDisposition(
+  existingSig: string | undefined,
+  incomingSig: string,
+): "store" | "reack" | "collision" {
+  if (existingSig === undefined) return "store";
+  return existingSig === incomingSig ? "reack" : "collision";
 }

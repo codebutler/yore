@@ -29,6 +29,7 @@ import {
   openListbox,
 } from "../../gui/toolkit.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { flagLog } from "../../platform/perf-debug.ts";
 
 const MAX_COMPLETIONS = 8;
 
@@ -200,6 +201,7 @@ function initializePathBar(
   function closeCompletions(): void {
     const current = listbox;
     if (!current) return;
+    flagLog("yore.files.pathBarDebug", "files-path-bar", "close completions", current.id);
     listbox = null;
     completions = [];
     highlightIndex = -1;
@@ -251,7 +253,11 @@ function initializePathBar(
         })
         .onDismiss(() => dismissCompletions(handle));
       listbox = handle;
-      root.child(handle);
+      flagLog("yore.files.pathBarDebug", "files-path-bar", "open completions", {
+        id: handle.id,
+        count: completions.length,
+        parent: handle.parent?.id ?? null,
+      });
     }
     listbox.rows(completions.map(completionRow)).highlight(highlightIndex);
   }

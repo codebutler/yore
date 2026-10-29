@@ -1,0 +1,42 @@
+apps/calendar/store.ts
+  s_687da0fb53606f::t_d5d80b1f8f11d9 37,165
+  s_687da0fb53606f::t_a9db9bc27e2f4e 185-187,191
+  s_687da0fb53606f::t_b7a3d75be50c20 25,166,192-196
+apps/calendar/invite-protocol.ts
+  s_687da0fb53606f::t_ff01d3e93b4da5 93
+  s_687da0fb53606f::t_a9db9bc27e2f4e 64-73,80-83,264-266,271-275
+  s_687da0fb53606f::t_a389cc483fab6e 263,278
+  s_687da0fb53606f::t_491c11cd4d3934 85-92,94
+  s_687da0fb53606f::t_c617944e53f9b6 36,61-63,74-79,84,244,252,267-270,276-277,279-284,290,325-328
+apps/calendar/invite-protocol.test.ts
+  s_687da0fb53606f::t_b587eb42ad77bf 8-10,187-189,205,213-215,232-241
+  s_687da0fb53606f::t_a9db9bc27e2f4e 59-64,81-96,136-141,196-204,206-212,216-227,229-231
+  s_687da0fb53606f::t_da4b7a7e34b63a 11,190-191,195
+  s_687da0fb53606f::t_ff01d3e93b4da5 192-194
+  s_687da0fb53606f::t_413c17a3c3e95b 228
+  s_687da0fb53606f::t_2a87fedda52140 242
+apps/calendar/index.ts
+  s_687da0fb53606f::t_26abb83b56cadf 44,275,281-286
+blog/2026-10-29-a-second-letter-for-the-calendar.md
+  s_687da0fb53606f::t_d303a7448e5a23 38-39
+apps/calendar/calendar-editor-window.ts
+  s_687da0fb53606f::t_50108fdc56c0b5 593-594
+apps/calendar/invites.ts
+  s_687da0fb53606f::t_b5675bd8112a19 28,187,336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79968f1f59b555d44741070754439fb11a627858",
+  "prompts": {},
+  "sessions": {
+    "s_687da0fb53606f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187a2-9007-7100-a642-91930c70179c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -21,6 +21,7 @@ export type AuthorityState = {
   ops: OpsRecord | null;
   topic: TopicRecord | null;
   muted: string[];
+  kickTsByTarget: Record<string, number>;
   selfClaimAt: number | null;
 };
 export type AuthorityContext = {
@@ -56,7 +57,14 @@ export type AuthorityResult = {
 };
 
 export function emptyAuthority(): AuthorityState {
-  return { founder: null, ops: null, topic: null, muted: [], selfClaimAt: null };
+  return {
+    founder: null,
+    ops: null,
+    topic: null,
+    muted: [],
+    kickTsByTarget: {},
+    selfClaimAt: null,
+  };
 }
 
 export function isAuthorityOp(
@@ -197,9 +205,13 @@ export async function applyRoomRecord(
     return { state: { ...state, topic }, accepted: true };
   }
   const kick = record as KickRecord;
-  if (state.muted.includes(kick.target)) return reject(state, "stale-kick");
+  if (kick.ts <= (state.kickTsByTarget[kick.target] ?? -1)) return reject(state, "stale-kick");
   return {
-    state: { ...state, muted: [...new Set([...state.muted, kick.target])] },
+    state: {
+      ...state,
+      muted: [...new Set([...state.muted, kick.target])],
+      kickTsByTarget: { ...state.kickTsByTarget, [kick.target]: kick.ts },
+    },
     accepted: true,
   };
 }

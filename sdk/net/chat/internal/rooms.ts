@@ -73,6 +73,7 @@ type RoomMeta = {
   isPrivate: boolean;
   latestTopic: string | null;
   mutedPubkeys: string[];
+  kickTsByTarget: Record<string, number>;
 };
 
 export type RoomMember = { pubkey: string; screenName: string; ts: number };
@@ -175,7 +176,9 @@ type RoomBackfillRespPayload = {
 };
 
 const rooms = new Map<string, RoomState>(); // slug -> RoomState
-const pendingJoins = new PendingRoomJoins<RoomState>();
+const pendingJoins = new PendingRoomJoins<RoomState>((slug, mode) =>
+  roomAuthDebug("join-mismatch", { slug, mode }),
+);
 const PEER_SYNC_RETRY_DELAYS_MS = [100, 1_500, 5_000];
 
 function scopeFor(slug: string) {
@@ -220,6 +223,7 @@ function projectMeta(state: RoomState): void {
     isPrivate: state.password !== null,
     latestTopic: state.auth.topic?.text ?? null,
     mutedPubkeys: state.auth.muted,
+    kickTsByTarget: state.auth.kickTsByTarget,
   };
 }
 
@@ -271,6 +275,7 @@ async function loadOrCreateMeta(
       if (result.accepted) Object.assign(auth, result.state);
     }
     auth.muted = meta.mutedPubkeys;
+    auth.kickTsByTarget = meta.kickTsByTarget;
     return { auth, legacySelfTs: null };
   }
   const legacy =
@@ -1181,7 +1186,7 @@ export async function kickFromRoom(slug: string, targetPubkey: string, reason = 
   const id = currentIdentity()!;
   if (!isAuthorityOp(state.auth, id.pubkey, curatedFor(state.slug, state.password))) return false;
   const mode = modeFor(state);
-  const ts = Date.now();
+  const ts = Math.max(Date.now(), (state.auth.kickTsByTarget[targetPubkey] ?? -1) + 1);
   const record: KickRecord = {
     rv: 2,
     mode,

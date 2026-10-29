@@ -156,6 +156,7 @@ export async function setRoomMeta(
     topicRecord?: TopicRecord | null;
     latestTopic?: string | null;
     mutedPubkeys?: string[];
+    kickTsByTarget?: Record<string, number>;
     founderPubkey?: string | null;
     ops?: string[];
     createdTs?: number | null;

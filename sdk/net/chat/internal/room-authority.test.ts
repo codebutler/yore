@@ -72,23 +72,16 @@ async function topic(
     sig: await signed(key, "yore-chat-topic-v1", [mode, room, key.nostrPubkey, ts, text]),
   };
 }
-async function kick(key: Key, target = bob.nostrPubkey): Promise<KickRecord> {
+async function kick(key: Key, target = bob.nostrPubkey, ts = now + 1): Promise<KickRecord> {
   return {
     rv: 2,
     mode: "private",
     slug,
     signer: key.nostrPubkey,
     target,
-    ts: now + 1,
+    ts,
     reason: "",
-    sig: await signed(key, "yore-chat-kick-v1", [
-      "private",
-      slug,
-      key.nostrPubkey,
-      now + 1,
-      target,
-      "",
-    ]),
+    sig: await signed(key, "yore-chat-kick-v1", ["private", slug, key.nostrPubkey, ts, target, ""]),
   };
 }
 async function ops(
@@ -143,8 +136,26 @@ test("a sealed kick replay is a duplicate and cannot re-emit a kick", async () =
   expect(replay.state).toBe(first.state);
 });
 
+test("a newer kick is accepted after a replay on both the op and target desktops", async () => {
+  const firstKick = await kick(alice, bob.nostrPubkey, now + 1);
+  const secondKick = await kick(alice, bob.nostrPubkey, now + 2);
+  for (const me of [alice.nostrPubkey, bob.nostrPubkey]) {
+    const initial = (await apply(emptyAuthority(), await founder(alice), me)).state;
+    const first = await apply(initial, firstKick, me);
+    const replay = await apply(first.state, firstKick, me);
+    const second = await apply(replay.state, secondKick, me);
+    expect(first.accepted).toBe(true);
+    expect(replay.accepted).toBe(false);
+    expect(second.accepted).toBe(true);
+    expect(second.state.muted).toEqual([bob.nostrPubkey]);
+    expect(second.state.kickTsByTarget[bob.nostrPubkey]).toBe(now + 2);
+    expect((await apply(second.state, firstKick, me)).accepted).toBe(false);
+  }
+});
+
 test("overlapping joins reject a different password before either settles", async () => {
-  const pending = new PendingRoomJoins<string>();
+  const mismatches: string[] = [];
+  const pending = new PendingRoomJoins<string>((room, mode) => mismatches.push(`${room}:${mode}`));
   let finish!: (value: string) => void;
   const first = pending.join(
     "private-room",
@@ -173,6 +184,7 @@ test("overlapping joins reject a different password before either settles", asyn
   const same = pending.join("private-room", "correct", () => Promise.resolve("different"));
   finish("joined");
   expect(outcomes).toEqual(["rejected", "rejected"]);
+  expect(mismatches).toEqual(["private-room:private", "private-room:private"]);
   expect(await first).toBe("joined");
   expect(await same).toBe("joined");
 });
@@ -362,8 +374,19 @@ test("stored authority records are parsed before they can be restored", async ()
       opsRecord: null,
       topicRecord: null,
       mutedPubkeys: [],
+      kickTsByTarget: { [bob.nostrPubkey]: now + 2 },
     })?.founderRecord,
   ).toEqual(record);
+  expect(
+    parseStoredAuthorityMeta({
+      rv: 2,
+      founderRecord: record,
+      opsRecord: null,
+      topicRecord: null,
+      mutedPubkeys: [bob.nostrPubkey],
+      kickTsByTarget: { [bob.nostrPubkey]: now + 2 },
+    })?.kickTsByTarget[bob.nostrPubkey],
+  ).toBe(now + 2);
   expect(
     parseStoredAuthorityMeta({
       rv: 2,
@@ -372,6 +395,18 @@ test("stored authority records are parsed before they can be restored", async ()
       topicRecord: null,
       mutedPubkeys: [],
     }),
+  ).toBeNull();
+  const base = {
+    rv: 2,
+    founderRecord: record,
+    opsRecord: null,
+    topicRecord: null,
+    mutedPubkeys: [bob.nostrPubkey],
+  };
+  expect(parseStoredAuthorityMeta(base)?.kickTsByTarget).toEqual({});
+  expect(parseStoredAuthorityMeta({ ...base, kickTsByTarget: { invalid: now } })).toBeNull();
+  expect(
+    parseStoredAuthorityMeta({ ...base, kickTsByTarget: { [bob.nostrPubkey]: NaN } }),
   ).toBeNull();
 });
 

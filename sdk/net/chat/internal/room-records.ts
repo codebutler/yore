@@ -46,6 +46,7 @@ export type StoredAuthorityMeta = {
   opsRecord: OpsRecord | null;
   topicRecord: TopicRecord | null;
   mutedPubkeys: string[];
+  kickTsByTarget: Record<string, number>;
 };
 export type RecordKind = "founder" | "ops" | "topic" | "kick";
 export type OpenResult =
@@ -59,6 +60,8 @@ const obj = (v: unknown): v is Record<string, unknown> =>
 const mode = (v: unknown): v is RoomMode => v === "public" || v === "private";
 const time = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const pub = (v: unknown): v is string => typeof v === "string" && hex64.test(v);
+const kickTimestampMap = (v: unknown): v is Record<string, number> =>
+  obj(v) && Object.entries(v).every(([target, ts]) => pub(target) && time(ts));
 const common = (v: Record<string, unknown>) =>
   v.rv === 2 &&
   mode(v.mode) &&
@@ -121,6 +124,8 @@ export function parseStoredAuthorityMeta(value: unknown): StoredAuthorityMeta | 
     !value.mutedPubkeys.every(pub)
   )
     return null;
+  const kickTsByTarget = value.kickTsByTarget ?? {};
+  if (!kickTimestampMap(kickTsByTarget)) return null;
   const founderRecord =
     value.founderRecord == null
       ? null
@@ -137,7 +142,14 @@ export function parseStoredAuthorityMeta(value: unknown): StoredAuthorityMeta | 
     (value.topicRecord != null && !topicRecord)
   )
     return null;
-  return { rv: 2, founderRecord, opsRecord, topicRecord, mutedPubkeys: value.mutedPubkeys };
+  return {
+    rv: 2,
+    founderRecord,
+    opsRecord,
+    topicRecord,
+    mutedPubkeys: value.mutedPubkeys,
+    kickTsByTarget: { ...kickTsByTarget },
+  };
 }
 
 export async function sealRoomPayload<T extends object>(

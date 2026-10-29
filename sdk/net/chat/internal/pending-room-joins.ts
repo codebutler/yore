@@ -1,8 +1,10 @@
-import { sameRoomPassword } from "./room-records.ts";
+import { sameRoomPassword, type RoomMode } from "./room-records.ts";
 
 /** Coalesce calls that start before a room has finished joining. */
 export class PendingRoomJoins<T> {
   private readonly pending = new Map<string, { password: string | null; promise: Promise<T> }>();
+
+  constructor(private readonly onMismatch?: (slug: string, mode: RoomMode) => void) {}
 
   join(slug: string, password: string | null, start: () => Promise<T>): Promise<T> {
     const existing = this.pending.get(slug);
@@ -10,6 +12,7 @@ export class PendingRoomJoins<T> {
       try {
         sameRoomPassword(existing.password, password, slug);
       } catch (error) {
+        this.onMismatch?.(slug, existing.password === null ? "public" : "private");
         return Promise.reject(error);
       }
       return existing.promise;

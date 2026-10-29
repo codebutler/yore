@@ -55,6 +55,10 @@ export interface WindowPresentationPeer {
     hide: () => { current(): boolean; visible: boolean } | null,
     motion: SheetMotion | null,
   ): boolean | Promise<boolean>;
+  /** A native host blocks activation of a still-painted sheet while it leaves.
+   * Optional because Skia has no native controls: shared input routing refuses
+   * its departing pointer targets, and the input lead already moves away. */
+  setInputBlocked?(blocked: boolean): void;
   setVisible?(visible: boolean): void;
   dispose(): void;
 }

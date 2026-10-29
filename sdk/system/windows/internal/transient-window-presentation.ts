@@ -28,6 +28,7 @@ import {
   SHEET_SLIDE_MS,
 } from "../../../platform/renderer/sheet-layout.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 import type {
   SheetMotion,
   TransientBackdropRect,
@@ -426,6 +427,7 @@ export async function presentTransientWindow(
   let closing: Promise<void> | null = null;
   let geometry: TransientGeometry | null = null;
   let releaseInput = () => {};
+  let resumeInput = () => {};
   let stopParent = () => {};
   let stopVisibility = () => {};
   let stopEscape = () => {};
@@ -440,6 +442,7 @@ export async function presentTransientWindow(
       () => geometry?.dispose(),
       peer.dispose,
       releaseInput,
+      resumeInput,
       () => restoreFocus(focus),
     ]) {
       try {
@@ -463,6 +466,14 @@ export async function presentTransientWindow(
       // second under software GL). Its own focus is kept in case the
       // dismissal is superseded and it stays.
       const own = captureFocus(environment);
+      if (readPersistentValue("yore.window.presentationDebug") === "1")
+        console.debug("[window-presentation] transient dismiss start", {
+          window: win.name(),
+          kind,
+          parent: parent?.name() ?? null,
+        });
+      resumeInput = windowSystem.suspendTransientInput(win);
+      peer.setInputBlocked?.(true);
       releaseInput();
       restoreFocus(focus);
       let accepted: boolean;
@@ -486,8 +497,15 @@ export async function presentTransientWindow(
         throw error;
       }
       if (!accepted) {
+        if (readPersistentValue("yore.window.presentationDebug") === "1")
+          console.debug("[window-presentation] transient dismiss superseded", {
+            window: win.name(),
+            kind,
+          });
         geometry?.stayed();
         restorePresentationTeardown(win, kind, teardown);
+        peer.setInputBlocked?.(false);
+        resumeInput();
         // It stays: it takes the keys back, and what had its focus.
         if (!disposed && win.lifecycle === "mounted") {
           focus = captureFocus(environment);
@@ -501,6 +519,11 @@ export async function presentTransientWindow(
       } finally {
         win.dispose();
       }
+      if (readPersistentValue("yore.window.presentationDebug") === "1")
+        console.debug("[window-presentation] transient dismiss complete", {
+          window: win.name(),
+          kind,
+        });
     })().finally(() => {
       closing = null;
     });

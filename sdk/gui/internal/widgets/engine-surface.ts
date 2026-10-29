@@ -141,6 +141,8 @@ export class EngineSurface extends Widget {
   #startSession(factory: EngineSessionFactory, options: EngineSurfaceLoad): void {
     if (this.#stage) return; // an engine starts once
     this.#lastLoad = options;
+    this.#overlay?.dispose();
+    this.#overlay = null;
     // The stage holds the engine's canvases, below the loading overlay.
     const stage = new Box().absolute().inset(0).hidden(this.#parked);
     this.#stage = stage;
@@ -162,6 +164,17 @@ export class EngineSurface extends Widget {
     this.#status("Loading…");
     const events = {
       status: (message: string) => this.#status(message),
+      stopped: () => {
+        this.#starting?.abort();
+        this.#starting = null;
+        this.#pendingLoad = null;
+        const session = this.#session;
+        this.#session = null;
+        void session?.dispose();
+        this.#stage?.dispose();
+        this.#stage = null;
+        this.#canvases = [];
+      },
       title: (title: string) => {
         for (const handler of this.#titleHandlers) handler(title);
       },
@@ -256,6 +269,7 @@ export class EngineSurface extends Widget {
       return this;
     }
     this.#loaded.set(true);
+    this.#lastLoad = options;
     if (this.#session) {
       this.#session.load?.(options);
       return this;

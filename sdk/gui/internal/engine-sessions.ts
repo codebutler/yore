@@ -23,6 +23,8 @@ export interface EngineSessionEvents {
   /** Covers the engine with a message ("Loading…"), or uncovers it (null).
    *  Only a session that `ownsStatus` uses it. */
   overlay(message: string | null): void;
+  /** The session stopped unexpectedly; a later load or reload starts a new one. */
+  stopped?(): void;
   /** The engine's page moved (a browser engine). */
   location(location: EngineSurfaceLocation, change: EngineSurfaceLocationChange): void;
   /** The page asked for a new window with this address (a browser engine). */

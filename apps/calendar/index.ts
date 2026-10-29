@@ -20,6 +20,7 @@ import { publicIdentity } from "../../sdk/system/identity.ts";
 import {
   loadAll,
   getAllSync,
+  getOwnEventsSync,
   onChange,
   watchVfs,
   createEvent,
@@ -63,6 +64,8 @@ import { buildView } from "./views/index.ts";
 import type { CalEvent } from "./views/common.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
+import { createFreeBusy } from "./free-busy.ts";
+import { buildFindTimeView } from "./find-a-time-view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // Mail-renderer registration — module-level so it survives across Calendar
@@ -112,6 +115,9 @@ export function create(context: AppFactoryContext) {
   let storeWired = false;
   let editorCounter = 0;
   const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
+  // Shared-folder events must never enter free/busy or the correspondent audience.
+  const ownEvents = () => getOwnEventsSync();
+  const freeBusy = createFreeBusy({ getEvents: ownEvents });
 
   const app = toolkitApp(
     context,
@@ -183,6 +189,7 @@ export function create(context: AppFactoryContext) {
       updateSidebar();
     });
     watchVfs();
+    freeBusy.start();
     void installMailIntegration();
   }
 
@@ -269,7 +276,17 @@ export function create(context: AppFactoryContext) {
     const instanceOriginalStart = event?.originalStart;
     const identity = await publicIdentity();
     const attendeeCopy = !!parent?.organizer && parent.organizer !== identity.pubkey;
-    const editorDriver = createEditorDriver(seed, { attendeeCopy, calendars: listCalendars() });
+    let findTimeWin: Window | null = null;
+    let findTimePromise: Promise<void> | null = null;
+    let editorClosed = false;
+    const editorDriver = createEditorDriver(seed, {
+      attendeeCopy,
+      calendars: listCalendars(),
+      onFindTime: () =>
+        void openFindTime().catch((error: unknown) =>
+          console.error("[calendar] Find a Time failed:", error),
+        ),
+    });
 
     const winTitle = "calendar-editor:" + ++editorCounter + ":" + (seed.id || "new");
     const { win, value: editorView } = await mountToolkitWindow(
@@ -307,11 +324,56 @@ export function create(context: AppFactoryContext) {
         }),
     );
     onWindowClose(win, () => {
+      editorClosed = true;
+      if (findTimeWin) closeWindow(findTimeWin);
       editorDriver.dispose();
       editorView?.dispose();
     });
     showWindowGroup(win);
     if (!attendeeCopy) setTimeout(() => editorDriver.focusTitle(), 50);
+
+    function openFindTime(): Promise<void> {
+      if (findTimeWin) {
+        showWindowGroup(findTimeWin);
+        return Promise.resolve();
+      }
+      if (findTimePromise) return findTimePromise;
+      const building = (async () => {
+        const { win: fatWin, value } = await mountToolkitWindow(
+          {
+            app: "calendar",
+            title: `${winTitle}:find-time`,
+            label: "FIND A TIME",
+            utility: true,
+            minimized: true,
+            noMaximize: true,
+            isolated: true,
+            width: 640,
+            height: 340,
+            minWidth: 560,
+            minHeight: 280,
+          },
+          (window) =>
+            buildFindTimeView(window, {
+              editor: editorDriver,
+              me: { pubkey: identity.pubkey, name: identity.screenName || "Me" },
+              getEvents: ownEvents,
+              ask: freeBusy.ask,
+            }),
+        );
+        findTimeWin = fatWin;
+        onWindowClose(fatWin, () => {
+          findTimeWin = null;
+          value?.dispose();
+        });
+        if (editorClosed) closeWindow(fatWin);
+        else showWindowGroup(fatWin);
+      })();
+      findTimePromise = building.finally(() => {
+        findTimePromise = null;
+      });
+      return findTimePromise;
+    }
 
     async function doSave(): Promise<void> {
       try {
@@ -568,6 +630,7 @@ export function create(context: AppFactoryContext) {
   }
 
   function onQuit(): void {
+    freeBusy.stop();
     try {
       storeUnsub?.();
     } catch {

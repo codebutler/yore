@@ -29,6 +29,8 @@ import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { Color } from "../../sdk/std/color.ts";
 import type { CalendarFolder } from "./store.ts";
+import { getAudience, setAudience } from "./free-busy.ts";
+import type { Audience } from "./free-busy-protocol.ts";
 
 export interface CalendarViewOpts {
   miniMonth: Widget;
@@ -126,7 +128,30 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
         .onRun(() => selectView(name)),
     );
   });
-  window.titleCommands(["calendar.new-calendar", "calendar.share-calendar"]);
+  const audience = signal<Audience>(getAudience());
+  const audienceChoices: Array<[Audience, string]> = [
+    ["nobody", "Nobody"],
+    ["met", "My Buddies and People I've Met"],
+    ["anyone", "Anyone"],
+  ];
+  window.addCommand(
+    new Command("calendar.availability", "Share My Availability").group("Calendar").submenu(
+      audienceChoices.map(([value, label]) =>
+        new Command(`calendar.availability-${value}`, label)
+          .indicator("radio")
+          .bindChecked(computed(() => audience.get() === value))
+          .onRun(() => {
+            setAudience(value);
+            audience.set(value);
+          }),
+      ),
+    ),
+  );
+  window.titleCommands([
+    "calendar.new-calendar",
+    "calendar.share-calendar",
+    "calendar.availability",
+  ]);
   window.addToolbarItem(new ToolbarItem("calendar.view", "View").icon("calendar").content(tabs));
   window.addToolbarItem(new ToolbarItem("calendar.title", "Period").content(title));
   window.toolbar(

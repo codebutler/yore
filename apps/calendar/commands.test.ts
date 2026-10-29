@@ -28,7 +28,7 @@ function build(calls: string[]) {
   });
 }
 
-test("Calendar declares its commands and title list", () => {
+test("Calendar declares its commands, availability and shared-calendar title menu", () => {
   const view = build([]);
   const win = view.root;
   const spec: Array<[string, string, string | null, string]> = [
@@ -49,7 +49,12 @@ test("Calendar declares its commands and title list", () => {
   }
   expect(win.command("calendar.new-calendar")?.getLabel()).toBe("New Calendar…");
   expect(win.command("calendar.share-calendar")?.getLabel()).toBe("Share Calendar…");
-  expect(win.getTitleCommands()).toEqual(["calendar.new-calendar", "calendar.share-calendar"]);
+  expect(win.command("calendar.availability")?.getLabel()).toBe("Share My Availability");
+  expect(win.getTitleCommands()).toEqual([
+    "calendar.new-calendar",
+    "calendar.share-calendar",
+    "calendar.availability",
+  ]);
   expect(win.toolbarEntries()).toEqual([
     "calendar.view",
     "flexible-space",

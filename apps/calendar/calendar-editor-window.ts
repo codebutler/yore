@@ -115,6 +115,10 @@ export interface EditorDriver {
   focusTitle(): void;
   privateNote(): string;
   proposedTime(): { dtStart: number; dtEnd: number } | null;
+  attendees(): { pubkey: string; name: string }[];
+  onAttendeesChange(fn: () => void): () => void;
+  timeRange(): { dtStart: number; dtEnd: number; allDay: boolean };
+  setTime(dtStart: number, dtEnd: number): void;
 }
 
 function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
@@ -128,6 +132,7 @@ function buildForm(
   attendeeCopy: boolean,
   seed: EventSeed,
   calendars: CalendarFolder[],
+  onFindTime?: () => void,
 ): FormWidgets {
   const root = new Box()
     .flexCol()
@@ -157,6 +162,7 @@ function buildForm(
       new Text("→").style("inline").foreground(fg(0.5)),
       endDate,
       endTime,
+      ...(attendeeCopy ? [] : [new Button("Find a Time…").onClick(() => onFindTime?.())]),
     ]);
 
   const allDay = new Checkbox("All-day").gap(4).size(13);
@@ -397,15 +403,17 @@ function buildForm(
 
 export function createEditorDriver(
   seedVal: unknown,
-  opts: { attendeeCopy?: boolean; calendars?: CalendarFolder[] } = {},
+  opts: { attendeeCopy?: boolean; calendars?: CalendarFolder[]; onFindTime?: () => void } = {},
 ): EditorDriver {
   const seed = seedVal as EventSeed;
   const form = buildForm(
     !!opts.attendeeCopy,
     seed,
     opts.calendars || [{ v: 1, id: "mine", name: "My Calendar", color: "accent", path: "" }],
+    opts.onFindTime,
   );
 
+  const attendeeListeners = new Set<() => void>();
   const selectedAttendees = new Map<string, string>();
   for (const attendee of seed.attendees ?? []) {
     selectedAttendees.set(attendee.pubkey, attendee.name || "");
@@ -470,6 +478,7 @@ export function createEditorDriver(
       );
     }
     form.attendeeChips.replaceChildren(chips);
+    for (const fn of attendeeListeners) fn();
   };
 
   form.calendar.onChange(() => {
@@ -509,6 +518,27 @@ export function createEditorDriver(
       return data.dtStart !== seed.dtStart || data.dtEnd !== seed.dtEnd
         ? { dtStart: data.dtStart as number, dtEnd: data.dtEnd as number }
         : null;
+    },
+    attendees: () => [...selectedAttendees].map(([pubkey, name]) => ({ pubkey, name })),
+    onAttendeesChange: (fn) => {
+      attendeeListeners.add(fn);
+      return () => attendeeListeners.delete(fn);
+    },
+    timeRange: () => {
+      const data = collect(form, seed, selectedAttendees);
+      return {
+        dtStart: data.dtStart as number,
+        dtEnd: data.dtEnd as number,
+        allDay: data.allDay as boolean,
+      };
+    },
+    setTime: (dtStart, dtEnd) => {
+      form.allDay.checked(false);
+      form.startDate.value(toDateInput(new Date(dtStart)));
+      form.startTime.value(toTimeInput(new Date(dtStart)));
+      form.endDate.value(toDateInput(new Date(dtEnd)));
+      form.endTime.value(toTimeInput(new Date(dtEnd)));
+      applyAllDay(form);
     },
   };
 }

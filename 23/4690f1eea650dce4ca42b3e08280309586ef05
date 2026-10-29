@@ -1,0 +1,81 @@
+apps/slide/share.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 66,78-81,88
+sdk/system/yorenet/internal/relay-probe.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-131
+sdk/system/yorenet/internal/fabric.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 38-40,142-150,318,344,751-754,777-792
+sdk/system/yorenet/internal/relays.test.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-23
+blog/2026-10-29-open-was-not-reachable.md
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-20
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 27,350-352,360-381
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 40,113-120
+apps/wrench/share.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 35,58
+apps/sheet/share.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 60,69,109
+.claude/rules/yorelink.md
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 24-47
+apps/wrench/collab-sync.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 58,61-101,149,167-170,196-199
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 13-14,472-541
+  s_0aae1c16e1aa4a::t_c119a0c4e52644 542-545
+blog/2026-10-29-the-sheet-won-the-tie.md
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-33
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1043-1074
+sdk/system/windows/internal/desktop-input-router.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 197-198,200-205,217,221,434,445-449,451,639,646,671
+sdk/system/windows.test.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 32,162-250
+  s_0aae1c16e1aa4a::t_bbc69fb72e7b4d 251
+sdk/system/yorenet/internal/relay-observer.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-133
+sdk/system/yorenet/internal/relay-observer.test.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-74
+sdk/system/yorenet/internal/relay-probe.test.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-103
+sdk/system/yorenet/internal/relays.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-32
+scripts/native/native-desktop-value-adapter.test.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 188
+scripts/yorenet-relay-health.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 1-17
+shell/bootstrap-ui.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 58-64
+sdk/system/windows/internal/desktop-window-system.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 4,15-23,311-313,315-330,335,337-338,414-428,1083-1101,1113-1126,1130-1168
+  s_0aae1c16e1aa4a::t_14423b471716fb 314
+  s_b4bc045ead80c2::t_6fa126a29a6d3c 1169
+sdk/net/yorelink/doc.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 38,99-106,124-127,200-201,256,275-278,317,324,404,459,462,474,482,484
+apps/brush/share.ts
+  s_0aae1c16e1aa4a::t_241a0e3f334b6a 44,56,58,71,119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "234690f1eea650dce4ca42b3e08280309586ef05",
+  "prompts": {},
+  "sessions": {
+    "s_0aae1c16e1aa4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187de-dba6-7d01-8041-21eaec7cacbd",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b4bc045ead80c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187bc-0f7c-7d20-975c-f566d0e3a840",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

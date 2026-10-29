@@ -1,0 +1,82 @@
+sdk/lib/gecko/internal/pending-commands.ts
+  s_dbeaea4002d7d9::t_b0a85efb196e58 1-11
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_dbeaea4002d7d9::t_de05af4f0089d8 206
+  s_dbeaea4002d7d9::t_66425f9ae8c4d7 22
+sdk/gui/internal/widgets/engine-surface.ts
+  s_dbeaea4002d7d9::t_95f7d990efb76e 144-145
+  s_dbeaea4002d7d9::t_7e85f1dacb41d1 167-176,271
+sdk/lib/gecko/internal/engine-env.ts
+  s_dbeaea4002d7d9::t_7a83b34dc2dea2 2-5
+  s_dbeaea4002d7d9::t_586a7816b90a35 1,6-18
+sdk/lib/gecko/session.ts
+  s_dbeaea4002d7d9::t_9516d81386c4a2 18
+  s_dbeaea4002d7d9::t_de05af4f0089d8 16-17,19,800
+  s_dbeaea4002d7d9::t_48c04809d74773 571,633
+  s_dbeaea4002d7d9::t_b0a85efb196e58 57,459
+  s_dbeaea4002d7d9::t_f454beaf7bc8de 261,280,304-308,422,427,442-443,452-458,460-462,469-470,553,572
+  s_dbeaea4002d7d9::t_9af9fc57f79547 463
+  s_dbeaea4002d7d9::t_42a9a7d18199b5 434-440,725-727,731-733
+  s_dbeaea4002d7d9::t_04c74e09e77d65 112-113
+  s_dbeaea4002d7d9::t_779c95726cacda 577-579
+  s_dbeaea4002d7d9::t_dfee7e456d67b1 639,644,648,652,656,659,667,714,719,724,730,736
+  s_dbeaea4002d7d9::t_0b338b406dc9c1 20-21,799
+  s_dbeaea4002d7d9::t_586a7816b90a35 56,116-117
+  s_dbeaea4002d7d9::t_7e85f1dacb41d1 92,464-465
+  s_dbeaea4002d7d9::t_200c4ddd8c26b5 813-814
+  s_dbeaea4002d7d9::t_d244309cf156cf 634
+  s_dbeaea4002d7d9::t_581e85308d771c 466
+sdk/gui/internal/engine-sessions.ts
+  s_dbeaea4002d7d9::t_7e85f1dacb41d1 26-27
+shell/engines.ts
+  s_dbeaea4002d7d9::t_7e85f1dacb41d1 77
+blog/2026-10-29-the-tab-was-waiting-on-a-dead-thread.md
+  s_dbeaea4002d7d9::t_1e322237f6dcb3 16
+  s_dbeaea4002d7d9::t_f4dc1652e0dd39 18-20
+  s_dbeaea4002d7d9::t_50e597ffd795ce 1-15,17,21,28
+  s_dbeaea4002d7d9::t_36ddeb50d2a736 22-27
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_dbeaea4002d7d9::t_1c58c05f8389ef 202-217,219-224
+  s_dbeaea4002d7d9::t_8ff7e05db39444 218
+sdk/lib/gecko/internal/engine-env.test.ts
+  s_dbeaea4002d7d9::t_586a7816b90a35 1-19
+sdk/lib/gecko/internal/protocol.ts
+  s_dbeaea4002d7d9::t_0b338b406dc9c1 27
+  s_dbeaea4002d7d9::t_fbd77576e68b95 26
+  s_dbeaea4002d7d9::t_de05af4f0089d8 28-29
+sdk/lib/gecko/internal/pending-commands.test.ts
+  s_dbeaea4002d7d9::t_42a9a7d18199b5 6-9
+  s_dbeaea4002d7d9::t_b0a85efb196e58 1-5,10-26
+sdk/lib/gecko/internal/thread-debug.ts
+  s_dbeaea4002d7d9::t_7bf6569064e2b5 4-18,38-41,43-45,52,56,83-86,88,102,104-107,109-110,133,137,166-169,171,174-187,189-190,192-193,195-196,202-205,219-222
+  s_dbeaea4002d7d9::t_a04b0b3680b964 87,89-101,103,108
+  s_dbeaea4002d7d9::t_5fc3e3f77d55bd 24-37,42,46-51,53-55
+  s_dbeaea4002d7d9::t_301684dd9e1e9c 19-21
+  s_dbeaea4002d7d9::t_4912862d6bb8d9 113-132,138-139,152-153,162-165,172,209-216
+  s_dbeaea4002d7d9::t_9605ff2d0a8bdb 135-136,154-157,200,217
+  s_dbeaea4002d7d9::t_2e3c5262f02f3c 58-82,111
+  s_dbeaea4002d7d9::t_8feda5ea6929e4 22-23
+  s_dbeaea4002d7d9::t_d244309cf156cf 1-3,112,158,201,206-208,218
+  s_dbeaea4002d7d9::t_779c95726cacda 134,173,188,191,194,197-199
+  s_dbeaea4002d7d9::t_12308f768300cb 140-141
+  s_dbeaea4002d7d9::t_ebe2027283a2f5 142-145
+  s_dbeaea4002d7d9::t_7a83b34dc2dea2 146-151,159-161
+  s_dbeaea4002d7d9::t_579f4239dacef9 170
+  s_dbeaea4002d7d9::t_fe97dc6e13119c 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa168a19e0d59e0ce17a0ccf3382097dcf3aa50a",
+  "prompts": {},
+  "sessions": {
+    "s_dbeaea4002d7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187d8-63f5-7403-bff2-ae95aae0c2a4",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

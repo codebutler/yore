@@ -112,6 +112,7 @@ export function installGeckoThreadDebug(
   enabled: boolean,
   detailed: boolean,
   diagnostics?: () => Record<string, number | null> | null,
+  sessionDebug = false,
 ): void {
   if (enabled && detailed) {
     // The engine gives pthreads its own source Blob. Insert the prelude into
@@ -217,6 +218,12 @@ export function installGeckoThreadDebug(
       this.addEventListener("error", (event) => {
         event.preventDefault();
         event.stopImmediatePropagation();
+        // The listener above takes ownership of this event, so Emscripten's
+        // worker.onerror no longer emits its usual pthread error line.
+        if (sessionDebug)
+          log(
+            `[gecko-thread] pthread error ptr=${String(this.threadPtr)} name=${name}: ${event.message || "worker error"}`,
+          );
         if (enabled && !fatal) {
           const prefix = `ptr=${String(this.threadPtr)} name=${name}`;
           log(`[gecko-thread] DEATH ${prefix} ${event.message}`);

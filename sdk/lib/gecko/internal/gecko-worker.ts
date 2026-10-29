@@ -221,6 +221,7 @@ async function boot(message: GeckoBoot): Promise<void> {
     message.threadDebug,
     message.threadFullDebug,
     () => engine?.diagnostics?.() ?? null,
+    message.debug,
   );
   installGeckoAudioWorker((data) => self.postMessage(data));
   const gpu = gpuCapable(message);

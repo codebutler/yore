@@ -222,6 +222,25 @@ test("a stopped session can be restarted by Reload at its latest address", async
   }
 });
 
+test("a stopped start discards its queued load before the next session", async () => {
+  const engine = fakeEngine("test-stopped-start");
+  try {
+    const surface = new EngineSurface("test-stopped-start");
+    surface.mount(new MeasuringRenderer(), "app", hosted());
+    surface.load({ url: "test://first" });
+    surface.load({ url: "test://stale" });
+    engine.events!.stopped?.();
+    surface.load({ url: "test://fresh" });
+    engine.finish();
+    await settle();
+    expect(engine.starts.map((start) => start.load.url)).toEqual(["test://first", "test://fresh"]);
+    expect(engine.calls).not.toContainEqual(["load", "test://stale"]);
+    surface.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
 test("park hides the engine and tells the session; unpark shows it again", async () => {
   const engine = fakeEngine("test-park", { sync: true });
   try {

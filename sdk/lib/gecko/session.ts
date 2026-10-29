@@ -55,6 +55,7 @@ import {
 import type { GeckoBoot, GeckoCall, GeckoEvent } from "./internal/protocol.ts";
 import { applyGeckoEngineEnvOverrides } from "./internal/engine-env.ts";
 import { rejectPendingCommands } from "./internal/pending-commands.ts";
+import { routeEngineFailure } from "./internal/engine-failure.ts";
 import { GeckoAudioOutput } from "./audio.ts";
 
 const debug = () => readLocalStorage("yore.gecko.sessionDebug") === "1";
@@ -570,7 +571,9 @@ export async function startGecko(
         break;
       case "fatal":
         dbg("fatal message", data.text);
-        stopEngine(String(data.text || "worker failure"));
+        // A boot failure belongs to the start promise: EngineSurface shows
+        // its actual cause and disposes this worker in the rejection path.
+        routeEngineFailure(engineUp, String(data.text || "worker failure"), failed, stopEngine);
         break;
       case "log":
         console.debug("[gecko]", data.text);
@@ -632,7 +635,7 @@ export async function startGecko(
   worker.onerror = (event) => {
     event.preventDefault();
     dbg("session worker error", event.message);
-    stopEngine(event.message || "worker failure");
+    routeEngineFailure(engineUp, event.message || "worker failure", failed, stopEngine);
   };
 
   let navigationSeq = 0;

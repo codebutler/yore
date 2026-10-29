@@ -167,6 +167,7 @@ export class EngineSurface extends Widget {
       stopped: () => {
         this.#starting?.abort();
         this.#starting = null;
+        this.#pendingLoad = null;
         const session = this.#session;
         this.#session = null;
         void session?.dispose();

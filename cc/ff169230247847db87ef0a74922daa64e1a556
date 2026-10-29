@@ -1,0 +1,19 @@
+blog/2026-10-29-the-dialog-was-gone-from-the-stack.md
+  s_0aae1c16e1aa4a::t_bfa52fe9895e96 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ccff169230247847db87ef0a74922daa64e1a556",
+  "prompts": {},
+  "sessions": {
+    "s_0aae1c16e1aa4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187de-dba6-7d01-8041-21eaec7cacbd",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

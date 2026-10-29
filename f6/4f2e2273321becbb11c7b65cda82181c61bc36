@@ -1,0 +1,19 @@
+blog/2026-10-29-mouse-moves-merge-in-the-bindings.md
+  s_a42372182d1df3::t_19c91486c058f8 156-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f64f2e2273321becbb11c7b65cda82181c61bc36",
+  "prompts": {},
+  "sessions": {
+    "s_a42372182d1df3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3cb341c-1878-4f1d-978b-864e0ce1af55",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

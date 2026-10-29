@@ -27,9 +27,10 @@ import {
   type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
-import { eventMethodName, reachable, RESUME } from "./emit-wren.ts";
+import { BLOCK, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
+import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import type { Params, WrenType } from "./types.ts";
 
 export type JsonMethod = (json: string) => Promise<string>;
@@ -57,12 +58,16 @@ export interface BindContext {
     fire(id: number, json: string): void | Promise<unknown>;
     release(id: number): void;
     /** A block just crossed to the host (the embedder may note who owns
-     *  it: the Wrench form whose code handed it over). */
+     *  it: the Wrench form whose code handed it over). The bindings record
+     *  `caller` then themselves: the block's host calls are that caller's. */
     adopt?(id: number): void;
   };
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
-   *  signal aborted when these bindings are disposed (the VM ends). */
+   *  signal aborted when these bindings are disposed (the VM ends). A block
+   *  records what this answers when it is handed over, and its own host
+   *  calls get that, read again (getters) when they run; a block whose
+   *  recorded signal has aborted is not fired. */
   readonly caller?: () => Partial<Caller>;
   /** Fail closed for some bindings: for a descriptor this answers with a
    *  reason, every host member of its binding throws `<Class>.<member>
@@ -124,6 +129,8 @@ export interface HostBindings {
   /** The host instance a wire ref names (one the VM sent back: a control
    *  code made with `Button.new()` and hands to `this.add`), or undefined. */
   resolve(ref: unknown): Instance<ClassDesc> | undefined;
+  /** An interpret is starting: clear a block that aborted in the prior one. */
+  interpretStarted(): void;
   dispose(): void;
 }
 
@@ -200,8 +207,42 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
   const program = ctx.program ?? makeProgram({ title: "", path: "", end: () => lifetime.abort() });
+  // ── Whose blocks run ───────────────────────────────────────────────────
+  //
+  // A block runs as the caller that handed it over: a timer's tick opens
+  // its dialog on the form whose code started the timer, and what it starts
+  // ends with that form. Callbacks_.fire posts BLOCK as each block starts
+  // and ends, so the innermost running block's caller answers.
+
+  /** The caller each block was handed over by (`ctx.caller` then). */
+  const owners = new Map<number, Partial<Caller>>();
+  /** Blocks running now, innermost last. */
+  const running: number[] = [];
+
+  function adopt(id: number): void {
+    ctx.callbacks?.adopt?.(id);
+    const top = running.at(-1);
+    const owner = (top !== undefined ? owners.get(top) : undefined) ?? ctx.caller?.();
+    if (owner) owners.set(id, owner);
+    if (readPersistentValue("yore.wren.callerDebug") === "1")
+      flagLog(
+        "yore.wren.callerDebug",
+        "wren-caller",
+        "adopt",
+        id,
+        owner?.window?.name ?? "program",
+      );
+  }
+
+  /** Whether a block's caller has ended (its form unloaded, its program
+   *  ended): then it is not fired. */
+  function ended(id: number): boolean {
+    return owners.get(id)?.signal?.aborted === true;
+  }
+
   const caller = (): Caller => {
-    const supplied = ctx.caller?.();
+    const top = running.at(-1);
+    const supplied = (top !== undefined ? owners.get(top) : undefined) ?? ctx.caller?.();
     return {
       window: null,
       signal: lifetime.signal,
@@ -358,6 +399,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function deliver(call: Call, merge: CallMerge | undefined): void {
     if (disposed) return;
     const [id, json] = call;
+    if (ended(id)) return;
     const backlog = merge ? backlogs.get(id) : undefined;
     if (backlog) mergeInto(backlog, call, merge);
     else if (ctx.callbacks) {
@@ -486,7 +528,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function callback(id: number, params: Params, where: string) {
-    ctx.callbacks?.adopt?.(id);
+    adopt(id);
     let released = false;
     const call = (args: Record<string, unknown>) => {
       if (!released) fireCallback(id, blockArgs(params, args ?? {}, where));
@@ -495,6 +537,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       release: () => {
         if (released) return;
         released = true;
+        owners.delete(id);
         if (disposed) return;
         if (ctx.callbacks) ctx.callbacks.release(id);
         else queue(`Callbacks_.release(${id})`);
@@ -709,6 +752,14 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       : allowed;
     const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {
+        if (readPersistentValue("yore.wren.callerDebug") === "1")
+          flagLog(
+            "yore.wren.callerDebug",
+            "wren-caller",
+            "call",
+            wire,
+            caller().window?.name ?? "program",
+          );
         return await body(raw, a);
       } catch (error) {
         throw coded(error);
@@ -912,7 +963,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       register(wire, { fn: { type: "int" } }, { type: "void" }, (raw, a) => {
         const entry = self(raw, wire);
         // Event blocks have the same lifetime owner as ordinary callbacks.
-        ctx.callbacks?.adopt?.(a.fn as number);
+        adopt(a.fn as number);
         const list = entry.subs.get(name) ?? [];
         list.push(a.fn as number);
         entry.subs.set(name, list);
@@ -934,6 +985,25 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
   }
 
+  const resetBlock = () => {
+    if (running.length) flagLog("yore.wren.callerDebug", "wren-caller", "reset", [...running]);
+    running.length = 0;
+  };
+  // A block starts (its id) or ends (minus its id). An end drops anything
+  // above it too: a block inside it that aborted never said it ended.
+  methods[BLOCK] = async (json) => {
+    const n = JSON.parse(json) as number;
+    if (n === 0) resetBlock();
+    else if (n > 0) {
+      running.push(n);
+      flagLog("yore.wren.callerDebug", "wren-caller", "enter", n);
+    } else {
+      const at = running.lastIndexOf(-n);
+      if (at >= 0) running.length = at;
+      flagLog("yore.wren.callerDebug", "wren-caller", "leave", -n);
+    }
+    return "null";
+  };
   // Wait again on a call answered early (Callbacks_.resume_).
   methods[RESUME] = async (json) => {
     const ticket = JSON.parse(json) as number;
@@ -959,6 +1029,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const id = (ref as WireRef).__ref[1];
       return (live.get(id) ?? owned(id))?.instance as Instance<ClassDesc> | undefined;
     },
+    interpretStarted() {
+      resetBlock();
+    },
     eventWire(instance, event, args) {
       const cls = instanceClass(instance);
       const e = cls ? allEvents(cls).get(event) : undefined;
@@ -978,6 +1051,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       }
       live.clear();
       ids.clear();
+      owners.clear();
     },
   };
 }

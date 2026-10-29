@@ -3,6 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
+import { BLOCK } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
@@ -111,7 +112,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     disposers: Array<() => void>;
     end: (() => void) | null;
     drawing: DrawingThread | null;
+    interpretStarted: (() => void) | null;
   } = {
+    interpretStarted: null,
     interpretLibrary: null,
     disposers: [],
     end: null,
@@ -215,6 +218,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         opts.onPost?.(member, json);
       };
+      if (name === BLOCK) {
+        if (methods[BLOCK]) apply(name, arg);
+        return;
+      }
       if (name === FLUSH) {
         if (arg === '"begin"') {
           flushDepth++;
@@ -307,6 +314,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             opts.mainPath,
             opts.checkAnnotations === true,
             opts.randomSeed,
+            () => vmRef.interpretStarted?.(),
           );
     offset = bootstrapLines;
     vmRef.drawing = engine.drawing ?? null;

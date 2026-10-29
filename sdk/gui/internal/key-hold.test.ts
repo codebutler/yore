@@ -336,20 +336,25 @@ test("a window handler does not hold typing, but holds its command chord", () =>
   expect(replayed).toEqual([]);
 });
 
-test("an explicit desktop layer holds a plain-letter command for its window handler", () => {
-  const replayed: string[] = [];
-  const hold = beginKeyHold({
-    scope: {},
-    sample: key("p"),
-    control: null,
-    commandChord: true,
-    replay: () => replayed.push("command"),
+for (const [name, code] of [
+  ["p", "KeyP"],
+  [" ", "Space"],
+  ["ArrowLeft", "ArrowLeft"],
+])
+  test(`an explicit desktop layer holds its ${code} command for the window handler`, () => {
+    const replayed: string[] = [];
+    const hold = beginKeyHold({
+      scope: {},
+      sample: key(name, { code, inText: false }),
+      control: null,
+      commandChord: true,
+      replay: () => replayed.push("command"),
+    });
+    const answer = hold.defer("window");
+    expect(hold.commit().held).toBe(true);
+    answer.answer("default");
+    expect(replayed).toEqual(["command"]);
   });
-  const answer = hold.defer("window");
-  expect(hold.commit().held).toBe(true);
-  answer.answer("default");
-  expect(replayed).toEqual(["command"]);
-});
 
 test("a synchronous answer or TypeScript consume leaves no pending hold", () => {
   const replayed: string[] = [];

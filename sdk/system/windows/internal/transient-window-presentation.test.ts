@@ -481,11 +481,71 @@ test("a closing modal or sheet gives the keys and focus back as it starts to lea
   }
 });
 
+test("a departing transient refuses input while its parent remains admitted", async () => {
+  for (const manifest of [{ modal: true }, { sheet: true }]) {
+    let finish!: () => void;
+    const inputBlocked: boolean[] = [];
+    const host = fixture(() => ({
+      backdrop() {},
+      appear() {},
+      setInputBlocked(blocked) {
+        inputBlocked.push(blocked);
+      },
+      async dismiss(hide) {
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+        const receipt = hide();
+        return !!receipt?.current() && !receipt.visible;
+      },
+      dispose() {},
+    }));
+    try {
+      const parent = await host.mount("Parent");
+      const transient = await host.mounts.mountWindow(
+        {
+          app: "dialog",
+          title: "Ask",
+          width: 180,
+          height: 100,
+          body: new Box(),
+          ...(manifest.sheet ? { sheet: parent } : { modal: true }),
+        },
+        null,
+      );
+      const closing = closeWindowPresentation(transient);
+      await Promise.resolve();
+      expect(transient.lifecycle).toBe("mounted");
+      expect(host.system.acceptsWindowInput(transient)).toBe(false);
+      expect(host.system.acceptsWindowInput(parent)).toBe(true);
+      expect(inputBlocked).toEqual([true]);
+      finish();
+      await closing;
+    } finally {
+      host.dispose();
+    }
+  }
+});
+
+test("a suspended input release is inert after the window system is disposed", async () => {
+  const host = fixture();
+  const win = await host.mount("Parent");
+  const release = host.system.suspendTransientInput(win);
+  host.dispose();
+  const revision = host.system.presentationRevision;
+  release();
+  expect(host.system.presentationRevision).toBe(revision);
+});
+
 test("a superseded dismissal gives the sheet back the keys and its focus", async () => {
   let refuse = true;
+  const inputBlocked: boolean[] = [];
   const host = fixture(() => ({
     backdrop() {},
     appear() {},
+    setInputBlocked(blocked) {
+      inputBlocked.push(blocked);
+    },
     dismiss(hide) {
       if (refuse) return false;
       const receipt = hide();
@@ -518,6 +578,8 @@ test("a superseded dismissal gives the sheet back the keys and its focus", async
     const before = host.renderer.focusRequests.length;
     await expect(closeWindowPresentation(sheet)).rejects.toThrow("superseded");
     expect(sheet.lifecycle).toBe("mounted");
+    expect(inputBlocked).toEqual([true, false]);
+    expect(host.system.acceptsWindowInput(sheet)).toBe(true);
     expect(host.system.inputWindow(parent)).toBe(sheet);
     expect(host.renderer.focusRequests.slice(before).map((request) => request.id)).toContain(
       answer.id,

@@ -1,0 +1,23 @@
+sdk/gui/internal/menu-engine.test.ts
+  s_453fbba6a58af1::t_97f7485ddc4a5c 1,4
+  s_453fbba6a58af1::t_5b7eb1d2b6f24b 3,5,14,20-120
+  s_453fbba6a58af1::t_6536ee8744de40 121
+sdk/gui/internal/floating-layer.ts
+  s_453fbba6a58af1::t_6b1bf8fe298bbf 75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1da6cd46d4c543620efa9c27444fb50591c85954",
+  "prompts": {},
+  "sessions": {
+    "s_453fbba6a58af1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1878f-842d-7d00-8158-e21e1653c646",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

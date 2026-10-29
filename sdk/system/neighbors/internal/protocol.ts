@@ -11,7 +11,9 @@ export const ACT_EVT = "nfsEvt";
 /** Raw IPv6 packet overlay. Binary ArrayBuffer payloads only; never JSON/base64. */
 export const ACT_IP6 = "nfs6";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
+export const HELLO_TAG = "yore-netfs-hello-v2";
+export const HELLO_MAX_AGE_MS = 3 * 60_000;
 
 export const KIND_LIST = "list";
 export const KIND_STAT = "stat";

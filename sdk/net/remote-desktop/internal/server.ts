@@ -1,6 +1,6 @@
 import { join, type Room } from "../../rooms.ts";
-import { loadOrCreate, signBytes, verifyBytes } from "../../../system/identity/internal/keys.ts";
-import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { loadOrCreate } from "../../../system/identity/internal/keys.ts";
+import { signSystem, verifySystem } from "../../../system/identity/internal/system-signature.ts";
 import { networkState } from "../../../system/yorenet.ts";
 import { screensaverActive } from "../../../system/screensaver/internal/active.ts";
 import {
@@ -34,15 +34,19 @@ import {
   MAX_IMAGE_BYTES,
   MAX_PIXELS,
   CHUNK_BYTES,
-  helloTranscript,
-  requestTranscript,
-  decisionTranscript,
+  HELLO_TAG,
+  REQUEST_TAG,
+  DECISION_TAG,
+  BINDING_TAG,
+  helloFields,
+  requestFields,
+  decisionFields,
   parseRequest,
   parseRequestCancel,
   parseRemoteInput,
   inputMatchesControlLease,
   parseSessionBinding,
-  bindingTranscript,
+  bindingFields,
   type HostHello,
   type Request,
   type Decision,
@@ -435,15 +439,17 @@ async function reply(
     sid,
     secret,
   };
-  const sig = bytesToHex(await signBytes(identity.nostrPrivKey, decisionTranscript(body)));
+  const sig = await signSystem(identity.nostrPubkey, DECISION_TAG, decisionFields(body));
   room.channel("decide").send({ ...body, sig }, request.from);
 }
 
 async function accept(value: unknown, from: string, room: Room, started: number): Promise<void> {
   const request = parseRequest(value, from, room.peerId);
   if (!request || !enabled.get() || generation !== started) return;
-  if (!(await verifyBytes(request.pubkey, requestTranscript(request), hexToBytes(request.sig))))
+  if (!(await verifySystem(request.pubkey, REQUEST_TAG, requestFields(request), request.sig))) {
+    remoteDesktopTransportDebug("reject", { kind: "request", reason: "bad signature" });
     return;
+  }
   if (generation !== started || !enabled.get() || lobby !== room) return;
   const now = Date.now();
   for (const [id, expires] of requestReplay) if (expires < now) requestReplay.delete(id);
@@ -799,8 +805,10 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       const binding = parseSessionBinding(data, sender, privateRoom.peerId, sid, request.nonce);
       if (!binding || binding.pubkey !== request.pubkey) return;
       current.bindingPending = true;
-      void verifyBytes(binding.pubkey, bindingTranscript(binding), hexToBytes(binding.sig))
+      void verifySystem(binding.pubkey, BINDING_TAG, bindingFields(binding), binding.sig)
         .then((valid) => {
+          if (!valid)
+            remoteDesktopTransportDebug("reject", { kind: "binding", reason: "bad signature" });
           if (valid && !current.closed) {
             current.peerBound = true;
             current.deflateTiles = current.deflateRequested;
@@ -914,7 +922,7 @@ async function startLobby(): Promise<void> {
     const announce = async () => {
       if (!room.joined || started !== generation) return;
       const next = { ...body, ts: Date.now() };
-      const sig = bytesToHex(await signBytes(identity.nostrPrivKey, helloTranscript(next)));
+      const sig = await signSystem(identity.nostrPubkey, HELLO_TAG, helloFields(next));
       if (started !== generation || lobby !== room || !enabled.get()) return;
       room.channel("hello").send({ ...next, sig });
     };

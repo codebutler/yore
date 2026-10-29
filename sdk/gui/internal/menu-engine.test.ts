@@ -1,7 +1,8 @@
-import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
-// Pure logic tests for the menu engine — placement, the safe-zone triangle,
-// typeahead, and the menu stack controller. No DOM: safe under bun test.
+// Menu placement, surface motion, keyboard and stack behavior. No DOM.
 import { test, expect } from "bun:test";
+import type { KeyInput } from "../../platform/keyboard.ts";
+import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
+import { recordingEnvironment } from "../test-environment.ts";
 import {
   placeRootMenu,
   placeFlyoutMenu,
@@ -10,10 +11,113 @@ import {
   SafeZone,
   jumpToLetter,
   MenuStack,
+  openMenu,
   type Viewport,
 } from "./menu-engine.ts";
 
 const VP: Viewport = { width: 1000, height: 800 };
+
+async function settleMenu(): Promise<void> {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+const rect = (left: number, top: number, width: number, height: number) => ({
+  type: "rect" as const,
+  rect: { left, top, right: left + width, bottom: top + height, width, height },
+});
+
+const arrowRight: KeyInput = {
+  kind: "down",
+  key: "ArrowRight",
+  code: "ArrowRight",
+  keyCode: 0,
+  location: 0,
+  repeat: false,
+  shift: false,
+  alt: false,
+  ctrl: false,
+  meta: false,
+  inText: false,
+  composing: false,
+  preventDefault() {},
+  consume() {},
+};
+
+test("a flipped point menu opens toward its pointer after placement", async () => {
+  const host = recordingEnvironment(500, false);
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) =>
+    request.type === "measure-layout" ? rect(0, 0, 120, 40) : command(tree, request);
+  try {
+    openMenu({ x: 100, y: 220, items: [{ label: "Open" }] }, host.environment);
+    await settleMenu();
+    const id = host.renderer.mounts[0]!.root.id;
+    expect(host.renderer.batches.flat()).toContainEqual(
+      expect.objectContaining({
+        type: "layout",
+        id,
+        changes: expect.objectContaining({
+          left: { unit: "px", value: 100 },
+          top: { unit: "px", value: 180 },
+        }),
+      }),
+    );
+    expect(host.renderer.batches.flat()).toContainEqual(
+      expect.objectContaining({
+        type: "paint",
+        id,
+        changes: expect.objectContaining({
+          opacity: 0,
+          transform: expect.objectContaining({ translateX: 0, translateY: 8 }),
+        }),
+      }),
+    );
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a submenu opens sideways from its parent menu", async () => {
+  const host = recordingEnvironment(500, false);
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) => {
+    if (request.type !== "measure-layout") return command(tree, request);
+    if (tree === host.renderer.mounts[1]) return rect(0, 0, 120, 58);
+    return request.id === tree.root.id ? rect(100, 60, 120, 60) : rect(100, 90, 120, 30);
+  };
+  try {
+    openMenu(
+      { x: 100, y: 60, items: [{ label: "More", items: [{ label: "Child" }] }] },
+      host.environment,
+    );
+    await settleMenu();
+    host.keyboard.dispatch(arrowRight);
+    await settleMenu();
+    const id = host.renderer.mounts[1]!.root.id;
+    expect(host.renderer.batches.flat()).toContainEqual(
+      expect.objectContaining({
+        type: "layout",
+        id,
+        changes: expect.objectContaining({
+          left: { unit: "px", value: 220 },
+          top: { unit: "px", value: 90 },
+        }),
+      }),
+    );
+    expect(host.renderer.batches.flat()).toContainEqual(
+      expect.objectContaining({
+        type: "paint",
+        id,
+        changes: expect.objectContaining({
+          opacity: 0,
+          transform: expect.objectContaining({ translateX: -8, translateY: 0 }),
+        }),
+      }),
+    );
+  } finally {
+    host.environment.dispose();
+  }
+});
 
 // ── placeRootMenu (parity item #9) ──
 

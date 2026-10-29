@@ -59,8 +59,10 @@ function eventLines(
   originalStart?: number,
   patch?: Record<string, unknown>,
 ): string[] {
-  const start = typeof patch?.dtStart === "number" ? patch.dtStart : event.dtStart;
-  const end = typeof patch?.dtEnd === "number" ? patch.dtEnd : event.dtEnd;
+  const occurrenceStart = originalStart ?? event.dtStart;
+  const occurrenceEnd = occurrenceStart + (event.dtEnd - event.dtStart);
+  const start = typeof patch?.dtStart === "number" ? patch.dtStart : occurrenceStart;
+  const end = typeof patch?.dtEnd === "number" ? patch.dtEnd : occurrenceEnd;
   const title = options.detail === "busy" ? "Busy" : String(patch?.title ?? event.title ?? "");
   const location = options.detail === "busy" ? "" : String(patch?.location ?? event.location ?? "");
   const datePrefix = event.allDay ? ";VALUE=DATE" : "";

@@ -17,6 +17,7 @@ test("calendar round trips timed, all-day and recurring fields", () => {
     recur: { freq: "WEEKLY", byday: ["MO", "FR"], until: Date.UTC(2026, 5, 1) },
     exdates: [Date.UTC(2026, 4, 8, 14)],
     overrides: {
+      [Date.UTC(2026, 4, 22, 14)]: { title: "New title" },
       [Date.UTC(2026, 4, 15, 14)]: {
         dtStart: Date.UTC(2026, 4, 15, 16),
         dtEnd: Date.UTC(2026, 4, 15, 17),
@@ -42,7 +43,14 @@ test("calendar round trips timed, all-day and recurring fields", () => {
   expect(parsed.events[0].title).toBe(base.title);
   expect(parsed.events[0].recur).toEqual(weekly.recur);
   expect(parsed.events[0].exdates).toEqual(weekly.exdates);
-  expect(Object.values(parsed.events[0].overrides || {})[0]).toMatchObject({ title: "Moved" });
+  expect(parsed.events[0].overrides?.[String(Date.UTC(2026, 4, 15, 14))]).toMatchObject({
+    title: "Moved",
+  });
+  expect(parsed.events[0].overrides?.[String(Date.UTC(2026, 4, 22, 14))]).toMatchObject({
+    title: "New title",
+    dtStart: Date.UTC(2026, 4, 22, 14),
+    dtEnd: Date.UTC(2026, 4, 22, 15),
+  });
   expect(parsed.events[1].allDay).toBe(true);
   expect(parsed.events[1].recur).toEqual(allDay.recur);
 });

@@ -1,0 +1,21 @@
+sdk/wren/widgets-vm.test.ts
+  s_56909d5de5b903::t_8018c69fc4ee90 456-498
+sdk/wren/bindings/dispatch.ts
+  s_56909d5de5b903::t_a38ea4505191b6 278-279,308,315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71d403a66930572f5f09c92ef7b6ce78104e419f",
+  "prompts": {},
+  "sessions": {
+    "s_56909d5de5b903": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18793-0107-7273-9988-72d7adbcc0ba",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

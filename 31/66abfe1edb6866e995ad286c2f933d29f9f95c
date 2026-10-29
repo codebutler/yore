@@ -1,0 +1,67 @@
+blog/2026-10-29-private-room-authorship.md
+  s_e433503a681e94::t_bd9c9f01335521 1-33
+sdk/net/chat/internal/room-authority.ts
+  s_e433503a681e94::t_bd9c9f01335521 1-217
+sdk/net/chat/internal/room-auth-debug.ts
+  s_e433503a681e94::t_bd9c9f01335521 1-14
+sdk/system/presence/internal/protocol.ts
+  s_e433503a681e94::t_bd9c9f01335521 27
+sdk/net/chat/internal/room-transport.ts
+  s_e433503a681e94::t_bd9c9f01335521 38,42
+docs/wren/declarations/net/chat.wren
+  s_e433503a681e94::t_bd9c9f01335521 52-53,64,68
+sdk/net/chat/internal/room-records.ts
+  s_e433503a681e94::t_bd9c9f01335521 1-223
+sdk/system/presence/internal/roster.ts
+  s_e433503a681e94::t_bd9c9f01335521 108-118,331,588
+apps/buzz/help.md
+  s_e433503a681e94::t_bd9c9f01335521 39
+sdk/net/chat/internal/room-authority.test.ts
+  s_e433503a681e94::t_bd9c9f01335521 1-481
+sdk/net/chat/internal/room-timing.ts
+  s_e433503a681e94::t_bd9c9f01335521 1-4
+apps/buzz/index.ts
+  s_e433503a681e94::t_bd9c9f01335521 561,564-572,598-606
+apps/buzz/store.ts
+  s_e433503a681e94::t_bd9c9f01335521 45,659-664,666,671,673-677,679
+apps/calendar/index.ts
+  s_e433503a681e94::t_bd9c9f01335521 146-150,157-159
+sdk/net/chat/internal/rooms.ts
+  s_e433503a681e94::t_bd9c9f01335521 17-18,24,36-62,65-68,76,110,114,133-140,170,172-174,179-182,188-263,265-275,277-279,281-290,293-299,302-318,321-329,400-406,408-422,424,426,428-429,434,436-443,448,451,454-455,472,476-478,484,492-494,505-506,519,523,526,531-533,537-543,545-557,559,561,563-661,665,675-679,705-706,713-716,732-739,744-748,756,785,795,864-865,869-870,874-880,882-885,887,890-930,932-936,939-944,946,951-956,958-971,974,976-990,992-995,998-1001,1010,1012,1018-1019,1033-1046,1050-1051,1103,1147,1164-1176,1178,1187-1207,1209,1217
+sdk/net/chat.ts
+  s_e433503a681e94::t_bd9c9f01335521 16,46-47,217,219,237,243
+sdk/wren/generated/net/chat/Chat.ts
+  s_e433503a681e94::t_bd9c9f01335521 13
+apps/calendar/help.md
+  s_e433503a681e94::t_bd9c9f01335521 69-74,81
+sdk/wren/generated/net/chat/ChatRoom.ts
+  s_e433503a681e94::t_bd9c9f01335521 30,48
+apps/calendar/tray.ts
+  s_e433503a681e94::t_bd9c9f01335521 24,69-81
+sdk/net/chat/internal/pending-room-joins.ts
+  s_e433503a681e94::t_bd9c9f01335521 1-32
+sdk/net/chat/internal/storage.ts
+  s_e433503a681e94::t_bd9c9f01335521 20-21,38,92,152-156,159
+apps/calendar/calendar-editor-window.ts
+  s_e433503a681e94::t_bd9c9f01335521 37,582-583
+docs/wren/SIGNATURES.md
+  s_e433503a681e94::t_bd9c9f01335521 5865,5868-5869
+sdk/system/presence/internal/room-list.test.ts
+  s_e433503a681e94::t_bd9c9f01335521 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3166abfe1edb6866e995ad286c2f933d29f9f95c",
+  "prompts": {},
+  "sessions": {
+    "s_e433503a681e94": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a189de-00e3-72e2-9df7-2d94024bc5a7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

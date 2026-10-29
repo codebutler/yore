@@ -14,6 +14,7 @@
 // floater opened from a dialog consumes the first Escape and the dialog gets
 // the next one.
 
+import { flagLog } from "../../platform/perf-debug.ts";
 import { Z_LAYERS } from "../../platform/z-bands.ts";
 
 /** The bands a toolkit floating layer may sit in. */
@@ -59,11 +60,24 @@ export function slideFrom(
   placed: Bounds,
   distance = SLIDE_PX,
 ): { readonly x: number; readonly y: number } {
-  if (placed.top >= anchor.bottom - 1) return { x: 0, y: -distance };
-  if (placed.bottom <= anchor.top + 1) return { x: 0, y: distance };
-  if (placed.left >= anchor.right - 1) return { x: -distance, y: 0 };
-  if (placed.right <= anchor.left + 1) return { x: distance, y: 0 };
-  return { x: 0, y: 0 };
+  const from =
+    placed.top >= anchor.bottom - 1
+      ? { x: 0, y: -distance }
+      : placed.bottom <= anchor.top + 1
+        ? { x: 0, y: distance }
+        : placed.left >= anchor.right - 1
+          ? { x: -distance, y: 0 }
+          : placed.right <= anchor.left + 1
+            ? { x: distance, y: 0 }
+            : { x: 0, y: 0 };
+  // localStorage["yore.gui.floatingLayerDebug"] = "1" traces each chosen
+  // direction for popovers, menus, and listboxes ([gui-floating-layer]).
+  flagLog(
+    "yore.gui.floatingLayerDebug",
+    "gui-floating-layer",
+    JSON.stringify({ anchor, placed, from }),
+  );
+  return from;
 }
 
 /** A box on the screen by its edges, in desktop pixels: where a menu or

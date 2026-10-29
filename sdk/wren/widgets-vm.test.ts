@@ -69,6 +69,11 @@ const run = async (source: string) => {
   return { rc, out: v.output(), errors };
 };
 
+async function until(ready: () => boolean): Promise<void> {
+  const deadline = performance.now() + 2000;
+  while (!ready() && performance.now() < deadline) await tick();
+}
+
 test("construct, chain, read and write a widget's properties", async () => {
   await boot();
   const r = await run(`
@@ -634,7 +639,7 @@ field.onKeyDown {|e|
         consume() {},
       });
     }
-    for (let i = 0; i < 20 && field.getValue() !== "ab"; i++) await tick();
+    await until(() => field.getValue() === "ab");
     expect(vm!.errors()).toEqual([]);
     expect(field.getValue()).toBe("ab");
     expect(vm!.output()).not.toContain("__answer");
@@ -648,7 +653,10 @@ import "gui/toolkit" for Input
 import "std/signal" for Signal
 var pending = Signal.new(null)
 Signal.effect {
-  if (pending.value != null) pending.value.preventDefault()
+  if (pending.value != null) {
+    pending.value.preventDefault()
+    System.print("reactive prevented")
+  }
 }
 var field = Input.new()
 Probe.keep(field)
@@ -677,7 +685,8 @@ field.onKeyDown {|e| pending.value = e }
     preventDefault() {},
     consume() {},
   });
-  for (let i = 0; i < 20; i++) await tick();
+  await until(() => vm!.output().includes("reactive prevented"));
+  expect(vm!.output()).toContain("reactive prevented");
   expect(vm!.errors()).toEqual([]);
   expect(field.getValue()).toBe("");
   mounted.dispose();
@@ -725,10 +734,10 @@ field.onKeyDown {|e| Fiber.abort("key failed") }
       consume() {},
     }).held,
   ).toBe(true);
-  for (let i = 0; i < 20 && !vm!.errors().length; i++) await tick();
+  await until(() => vm!.errors().some((error) => error.message.includes("key failed")));
   expect(vm!.errors().some((error) => error.message.includes("key failed"))).toBe(true);
   await vm!.interpret('System.print("next call")', { library: true });
-  for (let i = 0; i < 20 && field.getValue() !== "a"; i++) await tick();
+  await until(() => field.getValue() === "a");
   expect(field.getValue()).toBe("a");
   mounted.dispose();
 });
@@ -819,7 +828,7 @@ button.onClick {|e| System.print("click") }
       });
     expect(send("down")).toMatchObject({ held: true });
     send("up");
-    for (let i = 0; i < 20 && !vm!.output().includes("click"); i++) await tick();
+    await until(() => vm!.output().includes("click"));
     expect(vm!.errors()).toEqual([]);
     expect(
       vm!
@@ -872,7 +881,7 @@ field.onKeyDown {|e| e.key }
       preventDefault() {},
       consume() {},
     });
-  for (let i = 0; i < 60 && field.getValue() !== typed; i++) await tick();
+  await until(() => field.getValue() === typed);
   expect(vm!.errors()).toEqual([]);
   expect(field.getValue()).toBe(typed);
 });
@@ -920,7 +929,7 @@ field.onKeyDown {|e|
       preventDefault() {},
       consume() {},
     });
-    for (let i = 0; i < 20 && field.getValue() !== "a"; i++) await tick();
+    await until(() => field.getValue() === "a");
     expect(field.getValue()).toBe("a");
     answer?.("done");
     await tick();

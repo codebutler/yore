@@ -107,10 +107,16 @@ ScribeKeyProbe.keep(win)
         send("s", true);
         await until(() => vm.output().includes("blocked-save"));
         expect(vm.output()).toContain("blocked-save");
+        send("z");
+        await until(() => field.getValue() === "abz");
+        expect(field.getValue()).toBe("abz");
         expect(vm.output()).not.toContain("saved");
         send("Escape");
         await until(() => vm.output().includes("blocked-cancel"));
         expect(vm.output()).toContain("blocked-cancel");
+        send("y");
+        await until(() => field.getValue() === "abzy");
+        expect(field.getValue()).toBe("abzy");
         expect(vm.output()).not.toContain("canceled");
         expect(vm.errors()).toEqual([]);
       } finally {

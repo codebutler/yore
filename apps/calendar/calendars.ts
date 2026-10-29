@@ -82,6 +82,7 @@ const persistedKeys = new Set([
   "organizer",
   "organizerName",
   "attendees",
+  "meeting",
   "createdAt",
   "updatedAt",
 ]);

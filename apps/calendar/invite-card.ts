@@ -139,6 +139,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   if (invite.location) {
     appendRow(card, "Where", new Text(invite.location).style("inline"));
   }
+  if (invite.meeting) appendRow(card, "Meet in", new Text("Buzz room").style("inline"));
 
   const orgName = invite.organizer?.name || env?.fromName || "(unknown)";
   const orgPub = invite.organizer?.pubkey || env?.from || "";
@@ -274,6 +275,8 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
   else if (message.kind === RSVP_KIND)
     description = `${sender} ${message.payload.status} ${title}.${getEvent(message.payload.eventId) ? "" : " The event is no longer on your calendar."}`;
   card.child(new Text(description).size(14));
+  if (message.kind === UPDATE_KIND && message.payload.meeting)
+    appendRow(card, "Meet in", new Text("Buzz room").style("inline"));
   if (
     message.kind === COUNTER_KIND &&
     !!getEvent(message.payload.eventId) &&

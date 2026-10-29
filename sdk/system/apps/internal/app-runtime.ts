@@ -151,6 +151,9 @@ export function createAppRuntime({
             : {}),
           ...(typeof manifest.help === "string" ? { help: manifest.help } : {}),
           dynamic: manifest._dynamic === true,
+          ...(manifest.mailKinds?.length
+            ? { mailKinds: Object.freeze([...manifest.mailKinds]) }
+            : {}),
           ...(verbs ? { verbs } : {}),
         });
       }),

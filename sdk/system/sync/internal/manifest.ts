@@ -2,22 +2,34 @@
 
 import { list, readBlob, stat } from "../../files.ts";
 import { sha256Blob } from "./hash.ts";
-import { LIBRARY_ROOT, type SyncEntry } from "./protocol.ts";
+import { LIBRARY_ROOT, MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
 import { relFromRoot, sanitizeRelPath } from "./paths.ts";
+
+export interface LocalTreeScan {
+  entries: Map<string, SyncEntry>;
+  /** Paths (including directory prefixes) that were present but could not be scanned. */
+  unavailable: Set<string>;
+  rootAvailable: boolean;
+}
 
 export async function walkLocalTree(
   localRoot: string,
   peer: string,
   seqFor: (relPath: string) => number,
-): Promise<Map<string, SyncEntry>> {
+  prior: Readonly<Record<string, SyncEntry>> = {},
+): Promise<LocalTreeScan> {
   const out = new Map<string, SyncEntry>();
+  const unavailable = new Set<string>();
   async function walk(abs: string): Promise<void> {
     // Never walk the Library sync sidecars even if nested somehow.
     if (abs === LIBRARY_ROOT || abs.startsWith(LIBRARY_ROOT + "/")) return;
     let entries: Awaited<ReturnType<typeof list>>;
     try {
       entries = await list(abs);
-    } catch {
+    } catch (err) {
+      const rel = relFromRoot(localRoot, abs);
+      unavailable.add(rel ?? "");
+      console.warn("[folder-sync/manifest] list failed", abs, err);
       return;
     }
     for (const e of entries) {
@@ -37,8 +49,32 @@ export async function walkLocalTree(
         await walk(e.path as string);
         continue;
       }
+      const listedSize = typeof e.size === "number" ? e.size : null;
+      const listedMtime = typeof e.modifiedAt === "number" ? e.modifiedAt : null;
+      if (listedSize !== null && listedSize > MAX_FILE_BYTES) {
+        unavailable.add(rel);
+        continue;
+      }
+      const prev = prior[rel];
+      if (
+        prev &&
+        !prev.deleted &&
+        prev.type === "file" &&
+        listedSize !== null &&
+        listedMtime !== null &&
+        listedMtime > 0 &&
+        prev.size === listedSize &&
+        prev.mtime === listedMtime
+      ) {
+        out.set(rel, { ...prev, peer, seq: seqFor(rel) });
+        continue;
+      }
       try {
         const blob = await readBlob(e.path as string);
+        if (blob.size > MAX_FILE_BYTES) {
+          unavailable.add(rel);
+          continue;
+        }
         const hash = await sha256Blob(blob);
         out.set(rel, {
           path: rel,
@@ -50,17 +86,21 @@ export async function walkLocalTree(
           seq: seqFor(rel),
         });
       } catch (err) {
+        unavailable.add(rel);
         console.warn("[folder-sync/manifest] hash failed", e.path, err);
       }
     }
   }
   try {
-    await stat(localRoot);
+    const root = await stat(localRoot);
+    if (!root || root.type !== "folder") {
+      return { entries: out, unavailable, rootAvailable: false };
+    }
   } catch {
-    return out;
+    return { entries: out, unavailable, rootAvailable: false };
   }
   await walk(localRoot);
-  return out;
+  return { entries: out, unavailable, rootAvailable: !unavailable.has("") };
 }
 
 export async function hashFileAt(

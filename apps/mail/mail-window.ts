@@ -15,32 +15,57 @@ interface EnvelopeSlice {
 }
 
 export interface MailPreview {
-  setBody(env: unknown): void;
+  setBody(env: unknown): Promise<void>;
   clear(): void;
 }
 
-// Fill the preview-body slot with a registered custom-kind widget tree when
-// available, otherwise a retained plain-text box.
-export function createMailPreview(host: Box): MailPreview {
+const CUSTOM_KIND_PLACEHOLDER = "This message needs its app to preview. Open that app to view it.";
+
+// A custom-kind body's wire format may contain secrets. Keep it out of the
+// preview even while its owning app's renderer is being loaded or has failed.
+export function createMailPreview(
+  host: Box,
+  loadOwnerForKind?: (kind: string) => Promise<void>,
+): MailPreview {
+  let generation = 0;
   const plainBody = (text: string): void => {
     host.replaceChildren([new Box().text(text)]);
   };
   return {
-    setBody(env: unknown) {
+    async setBody(env: unknown) {
+      const current = ++generation;
       const e = env as EnvelopeSlice | null | undefined;
-      const renderer = e?.kind ? getPreviewRenderer(e.kind) : null;
+      if (!e?.kind) {
+        plainBody(e?.body || "");
+        return;
+      }
+      const kind = e.kind;
+      let renderer = getPreviewRenderer(kind);
+      if (!renderer) {
+        plainBody(CUSTOM_KIND_PLACEHOLDER);
+        if (loadOwnerForKind) {
+          try {
+            await loadOwnerForKind(kind);
+          } catch {
+            console.warn("[mail] could not load preview renderer for kind:", kind);
+          }
+          if (current !== generation) return;
+          renderer = getPreviewRenderer(kind);
+        }
+      }
       if (renderer) {
         try {
           host.replaceChildren([renderer(env)]);
-        } catch (err) {
-          console.error("[mail] preview renderer threw:", err);
-          plainBody(e?.body || "");
+        } catch {
+          console.warn("[mail] preview renderer failed for kind:", kind);
+          plainBody(CUSTOM_KIND_PLACEHOLDER);
         }
       } else {
-        plainBody(e?.body || "");
+        plainBody(CUSTOM_KIND_PLACEHOLDER);
       }
     },
     clear() {
+      generation++;
       host.clearChildren();
     },
   };

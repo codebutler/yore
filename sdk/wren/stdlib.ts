@@ -116,6 +116,8 @@ type VmRefLike = {
   end?: (() => void) | null;
   /** Where the VM's program draws (a worker VM's thread; set once made). */
   drawing?: DrawingThread | null;
+  /** Called after every interpret settles (the bindings' block stack). */
+  interpretEnded?: (() => void) | null;
 };
 
 /** `VMHosts.refuseUnfaked`'s rule, by tier, never by service name. A
@@ -312,7 +314,13 @@ export async function stdlibBindings(
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
-    caller: () => ({ drawing: vmRef?.drawing ?? null, ...opts.hosts?.caller?.() }),
+    // The embedder's caller as it is, getters kept: a block records it when
+    // it is handed over and reads it when it runs (a form's window then).
+    caller: () =>
+      Object.defineProperties(
+        { drawing: vmRef?.drawing ?? null },
+        Object.getOwnPropertyDescriptors(opts.hosts?.caller?.() ?? {}),
+      ),
     program: makeProgram({
       get title() {
         return opts.program?.title() ?? "";
@@ -326,6 +334,7 @@ export async function stdlibBindings(
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
   vmRef?.disposers.push(() => bindings.dispose());
+  if (vmRef) vmRef.interpretEnded = () => bindings.interpretEnded();
   opts.hosts?.onBindings?.(bindings);
   return bindings;
 }

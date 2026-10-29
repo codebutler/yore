@@ -10,8 +10,8 @@ export type {
   DesktopWheelSample,
 } from "../platform/desktop-input-routing.ts";
 import { join, type Room } from "./rooms.ts";
-import { loadOrCreate, signBytes, verifyBytes } from "../system/identity/internal/keys.ts";
-import { bytesToHex, hexToBytes } from "../std/hex.ts";
+import { loadOrCreate } from "../system/identity/internal/keys.ts";
+import { signSystem, verifySystem } from "../system/identity/internal/system-signature.ts";
 import { desktopImageDecoder } from "../platform/desktop-image.ts";
 import type { CanvasPixels } from "../platform/renderer/canvas-values-contract.ts";
 import type { JsonValue } from "../std/json-value.ts";
@@ -27,10 +27,14 @@ import {
   VERSION,
   CHUNK_BYTES,
   MAX_IMAGE_BYTES,
-  helloTranscript,
-  requestTranscript,
-  decisionTranscript,
-  bindingTranscript,
+  HELLO_TAG,
+  REQUEST_TAG,
+  DECISION_TAG,
+  BINDING_TAG,
+  helloFields,
+  requestFields,
+  decisionFields,
+  bindingFields,
   parseHello,
   parseDecision,
   parseFrameMeta,
@@ -547,7 +551,10 @@ export class RemoteDesktopDirectory {
     // An invalid or departed peer must not grow the lifetime map without bound.
     if (this.#helloRevisions.size > 512)
       this.#helloRevisions.delete(this.#helloRevisions.keys().next().value!);
-    if (!(await verifyBytes(hello.pubkey, helloTranscript(hello), hexToBytes(hello.sig)))) return;
+    if (!(await verifySystem(hello.pubkey, HELLO_TAG, helloFields(hello), hello.sig))) {
+      remoteDesktopTransportDebug("reject", { kind: "hello", reason: "bad signature" });
+      return;
+    }
     if (!this.#room.joined || this.#closed || this.#helloRevisions.get(sender) !== revision) return;
     const identity = await loadOrCreate();
     if (
@@ -592,7 +599,7 @@ export class RemoteDesktopDirectory {
       name: identity.screenName || "Yore user",
       ...(invite ? { invite } : {}),
     };
-    const sig = bytesToHex(await signBytes(identity.nostrPrivKey, requestTranscript(body)));
+    const sig = await signSystem(identity.nostrPubkey, REQUEST_TAG, requestFields(body));
     if (signal?.aborted) throw aborted();
     if (this.#closed) throw new Error("Remote Desktop directory closed");
     if (this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
@@ -634,8 +641,12 @@ export class RemoteDesktopDirectory {
       if (signal?.aborted) throw aborted();
       if (this.#closed) throw new Error("Remote Desktop directory closed");
       if (decision.pubkey !== host.pubkey) throw new Error("Remote host identity changed");
-      if (!(await verifyBytes(host.pubkey, decisionTranscript(decision), hexToBytes(decision.sig))))
+      if (
+        !(await verifySystem(host.pubkey, DECISION_TAG, decisionFields(decision), decision.sig))
+      ) {
+        remoteDesktopTransportDebug("reject", { kind: "decision", reason: "bad signature" });
         throw new Error("Remote host proof is invalid");
+      }
       if (signal?.aborted) throw aborted();
       if (this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
         throw new Error("Remote host is no longer available");
@@ -674,8 +685,10 @@ export class RemoteDesktopDirectory {
       };
       let bindingSig: string;
       try {
-        bindingSig = bytesToHex(
-          await signBytes(identity.nostrPrivKey, bindingTranscript(bindingBody)),
+        bindingSig = await signSystem(
+          identity.nostrPubkey,
+          BINDING_TAG,
+          bindingFields(bindingBody),
         );
       } catch (error) {
         room.leave();

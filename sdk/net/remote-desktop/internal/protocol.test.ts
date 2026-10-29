@@ -1,5 +1,12 @@
+import { bytesToHex } from "../../../std/hex.ts";
+import { sign } from "../../../system/identity.ts";
+import type { Program } from "../../../system/program/internal/program.ts";
+import {
+  systemTranscript,
+  verifySystem,
+} from "../../../system/identity/internal/system-signature.ts";
 import { expect, test } from "bun:test";
-import { generateKeypair, signBytes, verifyBytes } from "../../../system/identity/internal/keys.ts";
+import { generateKeypair, signBytes } from "../../../system/identity/internal/keys.ts";
 import {
   VERSION,
   CHUNK_BYTES,
@@ -12,11 +19,17 @@ import {
   parseRequest,
   parseRequestCancel,
   parseSessionBinding,
-  bindingTranscript,
+  HELLO_TAG,
+  REQUEST_TAG,
+  DECISION_TAG,
+  BINDING_TAG,
+  helloFields,
+  decisionFields,
+  bindingFields,
   parseRemoteInput,
   inputMatchesControlLease,
   pngMatchesFrame,
-  requestTranscript,
+  requestFields,
 } from "./protocol.ts";
 
 const key = "a".repeat(64);
@@ -156,9 +169,7 @@ test("requests and decisions cannot be redirected to another peer", () => {
   expect(parseRequest(request, "client", "host")).toEqual(request);
   expect(parseRequest(request, "attacker", "host")).toBeNull();
   expect(parseRequest(request, "client", "another-host")).toBeNull();
-  expect(requestTranscript(request)).not.toEqual(
-    requestTranscript({ ...request, to: "another-host" }),
-  );
+  expect(requestFields(request)).not.toEqual(requestFields({ ...request, to: "another-host" }));
   const invited = { ...request, invite: "c".repeat(32) };
   expect(parseRequest(invited, "client", "host")).toEqual(invited);
   expect(parseRequest({ ...request, invite: "bad" }, "client", "host")).toBeNull();
@@ -168,7 +179,7 @@ test("requests and decisions cannot be redirected to another peer", () => {
     nonce: request.nonce,
   });
   expect(parseRequestCancel({ v: VERSION, id: "bad", nonce: request.nonce })).toBeNull();
-  expect(requestTranscript(invited)).not.toEqual(requestTranscript(request));
+  expect(requestFields(invited)).not.toEqual(requestFields(request));
   const decision = {
     v: VERSION,
     id: request.id,
@@ -261,12 +272,122 @@ test("signed private-room binding fails after session or peer substitution", asy
     to: "host",
     pubkey: keypair.nostrPubkey,
   };
-  const signature = await signBytes(keypair.nostrPrivKey, bindingTranscript(body));
-  expect(await verifyBytes(body.pubkey, bindingTranscript(body), signature)).toBe(true);
+  const signature = bytesToHex(
+    await signBytes(keypair.nostrPrivKey, systemTranscript(BINDING_TAG, bindingFields(body))),
+  );
+  expect(await verifySystem(body.pubkey, BINDING_TAG, bindingFields(body), signature)).toBe(true);
   expect(
-    await verifyBytes(body.pubkey, bindingTranscript({ ...body, sid: "session-2" }), signature),
+    await verifySystem(
+      body.pubkey,
+      BINDING_TAG,
+      bindingFields({ ...body, sid: "session-2" }),
+      signature,
+    ),
   ).toBe(false);
   expect(
-    await verifyBytes(body.pubkey, bindingTranscript({ ...body, from: "attacker" }), signature),
+    await verifySystem(
+      body.pubkey,
+      BINDING_TAG,
+      bindingFields({ ...body, from: "attacker" }),
+      signature,
+    ),
   ).toBe(false);
+});
+
+test("v2 credentials are rejected at every remote desktop parser", () => {
+  const base = {
+    v: VERSION,
+    id: "request-1",
+    nonce: "nonce-01",
+    from: "client",
+    to: "host",
+    pubkey: key,
+    name: "Client",
+    sig: signature,
+  };
+  expect(
+    parseHello(
+      { v: 2, name: "Host", pubkey: key, peerId: "peer", ts: 1000, sig: signature },
+      "peer",
+      1000,
+    ),
+  ).toBeNull();
+  expect(parseRequest({ ...base, v: 2 }, "client", "host")).toBeNull();
+  expect(
+    parseDecision(
+      { ...base, v: 2, ok: true, reason: "", sid: "session-1", secret: "secret" },
+      "client",
+      "host",
+    ),
+  ).toBeNull();
+  expect(
+    parseSessionBinding(
+      {
+        v: 2,
+        sid: "session-1",
+        nonce: "nonce-01",
+        from: "client",
+        to: "host",
+        pubkey: key,
+        sig: signature,
+      },
+      "client",
+      "host",
+      "session-1",
+      "nonce-01",
+    ),
+  ).toBeNull();
+});
+
+test("all four remote credentials reject raw signatures and program signing", async () => {
+  const kp = generateKeypair();
+  const hello = { name: "Host", pubkey: kp.nostrPubkey, peerId: "host", ts: 1000 };
+  const request = {
+    v: VERSION,
+    id: "request-1",
+    nonce: "nonce-01",
+    from: "client",
+    to: "host",
+    pubkey: kp.nostrPubkey,
+    name: "Client",
+  };
+  const decision = {
+    v: VERSION,
+    id: "request-1",
+    nonce: "nonce-01",
+    from: "host",
+    to: "client",
+    pubkey: kp.nostrPubkey,
+    ok: true,
+    reason: "" as const,
+    sid: "session-1",
+    secret: "secret",
+  };
+  const binding = {
+    sid: "session-1",
+    nonce: "nonce-01",
+    from: "client",
+    to: "host",
+    pubkey: kp.nostrPubkey,
+  };
+  const cases = [
+    [HELLO_TAG, helloFields(hello), "yore-remote-hello-v2"],
+    [REQUEST_TAG, requestFields(request), "yore-remote-request-v2"],
+    [DECISION_TAG, decisionFields(decision), "yore-remote-decision-v2"],
+    [BINDING_TAG, bindingFields(binding), "yore-remote-session-bind-v2"],
+  ] as const;
+  for (const [tag, fields, oldTag] of cases) {
+    const good = bytesToHex(await signBytes(kp.nostrPrivKey, systemTranscript(tag, fields)));
+    expect(await verifySystem(kp.nostrPubkey, tag, fields, good)).toBe(true);
+    const raw = bytesToHex(
+      await signBytes(
+        kp.nostrPrivKey,
+        new TextEncoder().encode(JSON.stringify([oldTag, ...fields])),
+      ),
+    );
+    expect(await verifySystem(kp.nostrPubkey, tag, fields, raw)).toBe(false);
+    await expect(
+      sign(systemTranscript(tag, fields), { program: {} as Program }),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  }
 });

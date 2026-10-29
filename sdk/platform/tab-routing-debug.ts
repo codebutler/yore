@@ -56,3 +56,9 @@ export function keyDbg(route: string, detail: Record<string, unknown>): void {
   if (!keyDebugEnabled()) return;
   console.log(`[focus-key] ${route} ${JSON.stringify(detail)}`);
 }
+
+/** Trace held defaults across the toolkit and Wren bindings. */
+export function keyHoldDbg(stage: string, detail: Record<string, unknown>): void {
+  if (readPersistentValue("yore.focus.keyHoldDebug") !== "1") return;
+  console.log(`[focus-key-hold] ${stage} ${JSON.stringify(detail)}`);
+}

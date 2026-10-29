@@ -81,6 +81,8 @@ export interface Tags {
    *  only those whose sample's `field` is `value`, and with `per` only calls
    *  whose samples agree on that field. */
   readonly coalesce?: EventCoalesceTag;
+  /** `@wren-hold key`: the event's key default is held for the block. */
+  readonly hold?: "key";
   readonly control?: string;
   /** `@wren-category <Name>`: the Toolbox group a `@wren-control` sits in. */
   readonly category?: string;
@@ -125,6 +127,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-reads": { sites: ["member"], arg: "text" },
   "wren-event": { sites: ["member"], arg: "word" },
   "wren-coalesce": { sites: ["member"], arg: "text" },
+  "wren-hold": { sites: ["member"], arg: "word" },
   "wren-callback": { sites: ["member"], arg: "param-word" },
   "wren-nowait": { sites: ["member"], arg: "none" },
   "wren-local": { sites: ["member", "field"], arg: "none" },
@@ -150,6 +153,7 @@ const OPERATOR_CONFLICTS: readonly (readonly [string, (t: Partial<Tags>) => bool
   ["wren-reads", (t) => t.reads !== undefined, "a subscript is not a reader"],
   ["wren-event", (t) => t.event !== undefined, "a subscript is not an event"],
   ["wren-coalesce", (t) => t.coalesce !== undefined, "a subscript is not an event"],
+  ["wren-hold", (t) => t.hold !== undefined, "a subscript is not an event"],
   ["wren-design", (t) => t.design !== undefined, "a subscript is not a designer row"],
   ["wren-default", (t) => t.default !== undefined, "a subscript is not a designer row"],
 ];
@@ -311,6 +315,10 @@ export function readTags(
         t.coalesce = rule;
         break;
       }
+      case "wren-hold":
+        if (text === "key") t.hold = "key";
+        else fail(`takes key, got "${text}".`);
+        break;
       case "wren-instance":
       case "wren-static":
       case "wren-value":

@@ -3,6 +3,8 @@
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { effect, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Widget, type EditOperation } from "./widget.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
+import { applyTextKey, textKeyDefault } from "../text-keys.ts";
 import {
   clipboardAvailable,
   claimEditingKeys,
@@ -35,15 +37,13 @@ export type TextControlKeySample = TextKeyEvent & {
   /** Whether the focus is in a text field. */
   readonly inText: boolean;
   /**
-   * Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs
-   * the handler honours it after the handler returns.
+   * Stops what the key does by default (typing the character, a shortcut). From Wren it counts until the block first waits, or for one second.
    *
    * @wren-local
    */
   preventDefault(): void;
   /**
-   * Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs
-   * the handler honours it after the handler returns.
+   * Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
    *
    * @wren-local
    */
@@ -62,6 +62,20 @@ export interface TextRange {
  * The base of Input and TextArea: an editable text value, with its editing events.
  */
 export class TextControl extends Widget {
+  override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
+    return textKeyDefault(sample, this.kind === "text-area");
+  }
+
+  override _replayKey(sample: KeyInput): void {
+    if (this.isReadOnly()) return;
+    const was = this.getValue();
+    const edit = applyTextKey(sample.key, was, this.getSelection());
+    if (!edit) return;
+    const max = this.getMaxLen();
+    if (max !== null && max > 0 && edit.value.length > max && edit.value.length > was.length)
+      return;
+    this.editValue(edit.value, edit.caret);
+  }
   readonly #inputHandlers: Array<(value: string) => void> = [];
 
   protected constructor(
@@ -333,7 +347,10 @@ export class TextControl extends Widget {
   }
 
   /** A key went down or up in the field: `preventDefault()` stops what it
-   *  does by default, `consume()` keeps it from the widgets around. */
+   *  does by default, `consume()` keeps it from the widgets around.
+   *
+   * @wren-hold key
+   */
   onKeys(handler: (event: TextControlKeySample) => void): this {
     return this.onKeyEvent((event) => {
       let requested: WidgetEventResponse | undefined;

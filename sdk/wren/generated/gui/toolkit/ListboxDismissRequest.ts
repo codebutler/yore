@@ -29,7 +29,7 @@ export const ListboxDismissRequest = defineValue("ListboxDismissRequest", {
   },
   methods: {
     preventDefault: method({}, t.void, "Keeps the listbox open: the press does not dismiss it.", {
-      wren: "_called_preventDefault = true",
+      wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")',
     }),
   },
 });

@@ -86,18 +86,6 @@ export function errorReports(
 
 // ── Events (key, mouse) ────────────────────────────────────────────────────
 
-export interface KeySample {
-  readonly kind: "down" | "up";
-  readonly key: string;
-  readonly code: string;
-  readonly repeat: boolean;
-  readonly composing: boolean;
-  readonly shift: boolean;
-  readonly ctrl: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-}
-
 const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
 
 /** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */
@@ -137,82 +125,6 @@ export function mouseData(sample: PointerSample, serial?: number): MouseEventDat
     meta: sample.meta,
     ...(serial !== undefined ? { serial } : {}),
   };
-}
-
-/** What the focused control does with a key on its own, before Wrench's
- *  window-level defaults: "replay" — something its keyDefault can re-apply
- *  after a handler (a TextBox typing a character, a Button's Space);
- *  "native" — something only the browser control can do (moving the caret,
- *  a list's arrows, the clipboard chords), so the key is never held; "none"
- *  — nothing. */
-export type ControlKeyDefault = "replay" | "native" | "none";
-
-/** Keys that move the focus or the caret: the control (or the desktop) does
- *  them natively and nothing can re-apply them, so they are never held. */
-const NAVIGATION = new Set([
-  "Tab",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-  "PageUp",
-  "PageDown",
-]);
-
-/** A key Wrench itself gives a meaning at the window level: a menu
- *  shortcut (a Ctrl/⌘ chord, an F-key), an access key (Alt+letter), the
- *  Default button (Enter) or the Cancel button (Escape). */
-export function windowKey(sample: KeySample): boolean {
-  if (sample.ctrl || sample.meta) return true;
-  if (sample.alt && /^(?:Key[A-Z]|Digit[0-9])$/.test(sample.code)) return true;
-  if (sample.key === "Enter" || sample.key === "Escape") return true;
-  return /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(sample.key);
-}
-
-/** A key a control with no keyDefault of its own leaves alone: its native
- *  typing (a list's type-ahead, a Space that ticks) is not replayable. */
-export function genericKeyDefault(sample: KeySample): ControlKeyDefault {
-  if (NAVIGATION.has(sample.key)) return "native";
-  if (sample.ctrl || sample.meta || sample.alt) return "none";
-  if (sample.key === "Enter" || sample.key === "Escape") return "none";
-  return "native";
-}
-
-/** Whether a KeyDown is HELD (M1.7): the stroke is consumed at once, the
- *  handlers run, and only then — unless one called preventDefault() — is the
- *  key's default applied, by the control (`replay`) or by Wrench (a menu
- *  shortcut, an access key, Default/Cancel). A worker VM cannot answer
- *  before the browser acts, so only keys whose default can be re-applied are
- *  held; the rest pass through and their handlers run after the fact.
- *  `controlListens`: the focused control has a KeyDown handler or closure;
- *  `formListens`: the form does. */
-export function holdKey(
-  sample: KeySample,
-  control: ControlKeyDefault | null,
-  controlListens: boolean,
-  formListens: boolean,
-): boolean {
-  if (sample.kind !== "down" || sample.composing) return false;
-  if (NAVIGATION.has(sample.key) || control === "native") return false;
-  if (control === "replay") return controlListens;
-  return windowKey(sample) && (controlListens || formListens);
-}
-
-/** A live command chord is replayable through the window after KeyDown, even
- *  when the key is normally native to a control or is a navigation key. */
-export function holdForCommandKey(
-  sample: KeySample,
-  control: ControlKeyDefault | null,
-  controlListens: boolean,
-  formListens: boolean,
-  commandChord: boolean,
-): boolean {
-  return (
-    holdKey(sample, control, controlListens, formListens) ||
-    (sample.kind === "down" && !sample.composing && (controlListens || formListens) && commandChord)
-  );
 }
 
 /** An access key, Enter (Default) or Escape (Cancel) may activate a control

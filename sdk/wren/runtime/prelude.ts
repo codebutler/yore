@@ -356,14 +356,12 @@ const HOST_SOURCE = `class WrenchHost_ {
     __current = outer
     Host.postJSON("wrench.current", outer)
   }
-  // preventDefault() on a held key tells the host (it applies the key's
-  // default after the handlers, unless told not to); on a press, it is
-  // kept here, and the Click that press makes does not run.
+  // A press is kept here so its Click does not run; a drag cancels at host.
   static prevent_(serial, type) {
     if (type == "MouseDown") {
       if (__pressed == null) __pressed = {}
       __pressed[serial] = true
-    } else {
+    } else if (type == "DragStart") {
       Host.callJSON("wrench.prevent", serial)
     }
   }
@@ -379,6 +377,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (data["press"] != null && pressPrevented_(data["press"])) return
     var sample = data["sample_"]
     var e = sample != null && data["fields_"] != null ? Refs_.value(sample, data["fields_"]) : null
+    var ts = Answers_.take_()
     var args = [e]
     // A Repeater row's event (F16 § 6.4) also passes the row's item and its
     // index: a handler declares as many of the three as it reads.
@@ -388,9 +387,11 @@ const HOST_SOURCE = `class WrenchHost_ {
       args.add(row["index"])
     }
     var outer = enter_(fid)
+    Answers_.enter_(ts)
     form.raise_(method, args)
+    Answers_.leave_(ts)
     leave_(outer)
-    if (sample != null && data["serial"] != null && e != null && e.preventDefaultCalled_) {
+    if (sample != null && data["serial"] != null && e != null && e.preventDefaultCalled_ && (data["type"] == "MouseDown" || data["type"] == "DragStart")) {
       prevent_(data["serial"], data["type"])
     }
   }
@@ -409,8 +410,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   // dialog unloads. Each is [form, kind, …]: "event" [method, arity, data];
   // "close" (a window's close button: that form
   // unloads); "block" ["fire", id, json] / ["release", id] (a block the host
-  // calls back — a timer's tick — on its own form); "host" [step] (the
-  // host's own work, kept in order with the events around it); "history"
+  // calls back — a timer's tick — on its own form); "history"
   // [tray, op, arg] (a tray Store's Undo, Redo or jump, from its window).
   // A dialog's wait: one host call (wrench.modalWait) parked until the
   // dialog unloads. While it waits the host answers it early with its
@@ -420,7 +420,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     Callbacks_.resume_(Host.callJSON("wrench.modalWait", form.fid_))
   }
   // The block the host hands a waiting dialog its entries through: an
-  // event, a window's close, a held block or a host step.
+  // event, a window's close or a held block.
   static listen_() {
     var id = Callbacks_.add(Fn.new {|ev| WrenchHost_.dispatch_(ev) }, null)
     Host.callJSON("wrench.dispatcher", id)
@@ -433,8 +433,6 @@ const HOST_SOURCE = `class WrenchHost_ {
       WrenchForms_.byId_(ev[0]).close()
     } else if (kind == "block") {
       block_(ev[0], ev[2], ev[3], ev[4])
-    } else if (kind == "host") {
-      Host.callJSON("wrench.hostStep", ev[2])
     } else if (kind == "history") {
       WrenchTray_.historyStep_(ev[0], ev[2], ev[3], ev[4])
     }

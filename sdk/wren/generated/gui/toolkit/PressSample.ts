@@ -80,13 +80,13 @@ export const PressSample = defineValue("PressSample", {
       {},
       t.void,
       "Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.",
-      { wren: "_called_preventDefault = true" },
+      { wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")' },
     ),
     consume: method(
       {},
       t.void,
       "Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.",
-      { wren: "_called_consume = true" },
+      { wren: '_called_consume = Answers_.report_(answer_, "consume")' },
     ),
   },
 });

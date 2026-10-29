@@ -12,6 +12,8 @@ import type {
 import { keyDbg, keyDebugEnabled } from "../../platform/tab-routing-debug.ts";
 import { windowBudget } from "../../platform/window-budget.ts";
 import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
+import { KeyHoldContext, withKeyHold } from "./key-hold.ts";
+import type { ControlKeyDefault } from "./key-hold-policy.ts";
 
 export interface KeyOperationReceipt {
   current(): boolean;
@@ -40,6 +42,10 @@ export interface RootKeyRoute {
    *  it has the focus. */
   readonly rootKey?: (input: KeyInput) => WidgetEventResponse;
   readonly shortcut: (input: KeyInput) => WidgetEventResponse;
+  readonly keyDefault: (id: WidgetId, input: KeyInput) => ControlKeyDefault;
+  readonly keyAlive: (id: WidgetId) => boolean;
+  readonly replayKeyDefault: (id: WidgetId | null, input: KeyInput) => string | void;
+  readonly runDeferredCommands: (input: KeyInput, id: WidgetId | null) => boolean;
   readonly rendererDefault: (
     id: FocusOwner<RootKeyRoute>["id"],
     input: KeyInput,
@@ -82,6 +88,7 @@ export interface KeyRoutingResult {
   readonly handled: boolean;
   readonly response: WidgetEventResponse;
   readonly nativeDefault: "allow" | "suppress";
+  readonly held?: boolean;
 }
 
 interface LeadReceipt {
@@ -462,22 +469,118 @@ export class InputRoutingScope {
         : input;
     let response: WidgetEventResponse = { type: "ignored" };
     const lead = route.lead.root;
-    if (owner) response = owner.root.publicKey(owner.id, routedInput);
-    else if (lead?.rootKey) response = lead.rootKey(routedInput);
+    const root = owner?.root ?? lead;
+    const originalId = owner?.id ?? null;
+    let frozen: KeyInput | null = null;
+    const snapshot = (): KeyInput =>
+      (frozen ??= {
+        ...routedInput,
+        preventDefault() {},
+        consume() {},
+        stopPropagation() {},
+      });
+    const replayDefault = () => root?.replayKeyDefault(originalId, snapshot()) ?? "none";
+    const replayShortcut = () => {
+      const sample = snapshot();
+      let replayResponse: WidgetEventResponse = { type: "ignored" };
+      const shortcut = new KeyHoldContext({
+        scope: root ?? this,
+        sample,
+        control: () =>
+          originalId === null ? null : (root?.keyDefault(originalId, sample) ?? null),
+        phase: "shortcut",
+        replay: replayDefault,
+        alive: () => !!root?.alive() && (originalId === null || root.keyAlive(originalId)),
+      });
+      if (lead)
+        replayResponse = withKeyHold(shortcut, () =>
+          this.#leadShortcut(lead, owner?.root ?? null, sample),
+        );
+      if (replayResponse.type === "ignored" && route.fallback)
+        replayResponse = withKeyHold(shortcut, () =>
+          this.#leadShortcut(route.fallback!, owner?.root ?? lead, sample),
+        );
+      const answer = shortcut.commit(suppressesDefault(replayResponse));
+      if (answer.held || answer.prevented || suppressesDefault(replayResponse)) return "shortcut";
+      return replayDefault();
+    };
+    const publicHold = new KeyHoldContext({
+      scope: root ?? this,
+      sample: routedInput,
+      control: () =>
+        originalId === null ? null : (root?.keyDefault(originalId, routedInput) ?? null),
+      phase: "public",
+      replay: () => {
+        if (publicHold.commandsDeferred && root?.runDeferredCommands(snapshot(), originalId))
+          return "command";
+        return replayShortcut();
+      },
+      alive: () => !!root?.alive() && (originalId === null || root.keyAlive(originalId)),
+    });
+    if (owner)
+      response = withKeyHold(publicHold, () => owner.root.publicKey(owner.id, routedInput));
+    else if (lead?.rootKey) response = withKeyHold(publicHold, () => lead.rootKey!(routedInput));
     if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
+    const publicAnswer = publicHold.commit(suppressesDefault(response));
+    if (publicAnswer.prevented) response = mergeResponse(response, { type: "prevent-default" });
+    if (publicAnswer.held) {
+      const prevented = { type: "prevent-default" } as const;
+      if (owner) owner.root.rendererDefault(owner.id, routedInput, prevented, false, journal);
+      else lead?.noFocusDefault(routedInput, prevented);
+      snapshot();
+      return {
+        handled: true,
+        response: mergeResponse(response, prevented),
+        nativeDefault: "suppress",
+        held: true,
+      };
+    }
+    if (
+      !publicAnswer.prevented &&
+      response.type !== "consume" &&
+      publicHold.commandsDeferred &&
+      root?.runDeferredCommands(snapshot(), originalId)
+    )
+      return { handled: true, response: { type: "consume" }, nativeDefault: "suppress" };
 
-    const shortcutResponse =
-      response.type === "ignored" && routedInput.kind === "down" && lead
-        ? this.#leadShortcut(lead, owner?.root ?? null, routedInput)
-        : ({ type: "ignored" } as const);
+    let shortcutResponse: WidgetEventResponse = { type: "ignored" };
+    const shortcutHold = new KeyHoldContext({
+      scope: root ?? this,
+      sample: routedInput,
+      control: () =>
+        originalId === null ? null : (root?.keyDefault(originalId, routedInput) ?? null),
+      phase: "shortcut",
+      replay: replayDefault,
+      alive: () => !!root?.alive(),
+    });
+    if (response.type === "ignored" && routedInput.kind === "down" && lead)
+      shortcutResponse = withKeyHold(shortcutHold, () =>
+        this.#leadShortcut(lead, owner?.root ?? null, routedInput),
+      );
     response = mergeResponse(response, shortcutResponse);
     if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
     const fallbackResponse =
       response.type === "ignored" && routedInput.kind === "down" && route.fallback
-        ? this.#leadShortcut(route.fallback, owner?.root ?? lead, routedInput)
+        ? withKeyHold(shortcutHold, () =>
+            this.#leadShortcut(route.fallback!, owner?.root ?? lead, routedInput),
+          )
         : ({ type: "ignored" } as const);
     response = mergeResponse(response, fallbackResponse);
     if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
+    const shortcutAnswer = shortcutHold.commit(suppressesDefault(response));
+    if (shortcutAnswer.prevented) response = mergeResponse(response, { type: "prevent-default" });
+    if (shortcutAnswer.held) {
+      const prevented = { type: "prevent-default" } as const;
+      if (owner) owner.root.rendererDefault(owner.id, routedInput, prevented, false, journal);
+      else lead?.noFocusDefault(routedInput, prevented);
+      snapshot();
+      return {
+        handled: true,
+        response: mergeResponse(response, prevented),
+        nativeDefault: "suppress",
+        held: true,
+      };
+    }
     if (!owner && (suppressesDefault(shortcutResponse) || suppressesDefault(fallbackResponse)))
       return { handled: true, response, nativeDefault: "suppress" };
     if (!owner) {
@@ -530,6 +633,7 @@ export function routeTrace(input: KeyInput, routed: KeyRoutingResult): Record<st
     handled: routed.handled,
     response: routed.response.type,
     nativeDefault: routed.nativeDefault,
+    ...(routed.held ? { held: true } : {}),
   };
 }
 

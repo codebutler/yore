@@ -2,6 +2,7 @@
 // DOM and native projections consume its document-shaped state.
 
 import { EditorChromeWidgets } from "./editor-chrome-widgets.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
 
 import type { Bounds } from "../floating-layer.ts";
 import type {
@@ -68,6 +69,9 @@ const COMMAND_MAX_ROWS = 6;
  * @wren-category Content
  */
 export class CodeEditor extends Widget {
+  override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
+    return sample.key === "Enter" ? "native" : super._keyDefault(sample);
+  }
   readonly #chrome: EditorChromeWidgets;
   #fit = false;
   #commandLine = false;

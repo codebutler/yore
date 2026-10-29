@@ -27,7 +27,7 @@ export const SheetHistoryRequest = defineValue("SheetHistoryRequest", {
   },
   methods: {
     preventDefault: method({}, t.void, "The program did it.", {
-      wren: "_called_preventDefault = true",
+      wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")',
     }),
   },
 });

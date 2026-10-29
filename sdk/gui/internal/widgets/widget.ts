@@ -200,16 +200,14 @@ export interface KeyStrokeSample {
 export interface KeySample extends KeyStrokeSample {
   /**
    * Stops what the key does by default (typing the character, a shortcut).
-   * From Wren it is recorded, and the embedder that runs the handler
-   * honours it after the handler returns.
+   * From Wren it counts until the block first waits, or for one second.
    *
    * @wren-local
    */
   preventDefault(): void;
   /**
-   * Stops the key reaching the widgets around this one. From Wren it is
-   * recorded, and the embedder that runs the handler honours it after the
-   * handler returns.
+   * Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block
+   * first waits or for one second. Handlers already reached still run.
    *
    * @wren-local
    */
@@ -3145,6 +3143,7 @@ export class Widget extends WidgetNode {
    * A key went down on this widget or one inside it.
    *
    * @wren-design
+   * @wren-hold key
    */
   onKeyDown(handler: (e: KeySample) => void): this {
     return this.#onKey("down", handler);

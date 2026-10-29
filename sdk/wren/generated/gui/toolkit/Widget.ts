@@ -2166,7 +2166,9 @@ export const Widget = defineClass("Widget", {
       { e: t.value(KeyStrokeSample) },
       "Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.",
     ),
-    KeyDown: event({ e: t.value(KeySample) }, "A key went down on this widget or one inside it."),
+    KeyDown: event({ e: t.value(KeySample) }, "A key went down on this widget or one inside it.", {
+      hold: "key",
+    }),
     KeyUp: event({ e: t.value(KeySample) }, "A key came up on this widget or one inside it."),
     MouseDown: event(
       { e: t.value(MouseSample) },

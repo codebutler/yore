@@ -24,7 +24,7 @@
 // design. Heartbeat broadcasts at a regular interval so even fully-
 // dropped joins still resolve within heartbeatMs.
 
-const DEFAULT_HEARTBEAT_MS = 15_000;
+export const DEFAULT_HEARTBEAT_MS = 15_000;
 const DEFAULT_RETRY_DELAYS = [100, 1500, 5000];
 
 // Structural view of the (instrumented) Trystero room — just the two

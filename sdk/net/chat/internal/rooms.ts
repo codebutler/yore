@@ -21,6 +21,7 @@ import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../../system/presence.ts";
+import { markPrivateRoom } from "../../../system/presence/internal/roster.ts";
 import { messageDing } from "./sounds.ts";
 import { installPresenceProtocol } from "../../../system/presence/internal/protocol.ts";
 import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
@@ -35,7 +36,7 @@ import { slugifyRoomName } from "./room-name.ts";
 import { signSystem } from "../../../system/identity/internal/system-signature.ts";
 import {
   applyRoomRecord,
-  compareFounder,
+  selectFounderCandidate,
   DISCOVERY_MS,
   emptyAuthority,
   isAuthorityOp,
@@ -58,6 +59,7 @@ import {
   type RoomMode,
 } from "./room-records.ts";
 import { roomAuthDebug, shortPub } from "./room-auth-debug.ts";
+import { PendingRoomJoins } from "./pending-room-joins.ts";
 
 type RoomMeta = {
   rv?: 2;
@@ -104,11 +106,11 @@ type RoomActions = {
   recvTopic: (fn: (payload: unknown) => void) => void;
   sendKick: (payload: unknown) => Promise<void>;
   recvKick: (fn: (payload: unknown) => void) => void;
-  sendBackfillReq: (payload: unknown) => Promise<void>;
+  sendBackfillReq: (payload: unknown, target?: string) => Promise<void>;
   recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
   sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
   recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendRoomMeta: (payload: unknown) => Promise<void>;
+  sendRoomMeta: (payload: unknown, target?: string) => Promise<void>;
   recvRoomMeta: (fn: (payload: unknown) => void) => void;
 };
 
@@ -132,6 +134,7 @@ type RoomState = {
   founderCandidates: FounderRecord[];
   pendingBackfillRecords: (OpsRecord | TopicRecord)[];
   founderConflicts: Set<string>;
+  peerSyncTimers: Map<string, ReturnType<typeof setTimeout>[]>;
   recordQueue: Promise<void>;
   messageQueue: Promise<void>;
   members: Map<string, RoomMember>;
@@ -172,6 +175,8 @@ type RoomBackfillRespPayload = {
 };
 
 const rooms = new Map<string, RoomState>(); // slug -> RoomState
+const pendingJoins = new PendingRoomJoins<RoomState>();
+const PEER_SYNC_RETRY_DELAYS_MS = [100, 1_500, 5_000];
 
 function scopeFor(slug: string) {
   return "room:" + slug;
@@ -398,6 +403,22 @@ export async function joinRoom(slug: string, password: string | null = null) {
     return existing;
   }
 
+  return pendingJoins.join(slug, password, () => joinRoomStarted(slug, password));
+}
+
+async function joinRoomStarted(slug: string, password: string | null): Promise<RoomState> {
+  // Register before the first await: the proxy bridge may refresh presence
+  // while the transport and stored metadata are still loading.
+  if (password !== null) markPrivateRoom(slug, true);
+  try {
+    return await finishJoinRoom(slug, password);
+  } catch (error) {
+    if (password !== null && !rooms.has(slug)) markPrivateRoom(slug, false);
+    throw error;
+  }
+}
+
+async function finishJoinRoom(slug: string, password: string | null): Promise<RoomState> {
   const entry = await joinChatRoom(slug);
   const me = currentIdentity()!.pubkey;
   const loaded = await loadOrCreateMeta(slug, password, me);
@@ -412,6 +433,7 @@ export async function joinRoom(slug: string, password: string | null = null) {
     founderCandidates: [],
     pendingBackfillRecords: [],
     founderConflicts: new Set(),
+    peerSyncTimers: new Map(),
     recordQueue: Promise.resolve(),
     messageQueue: Promise.resolve(),
     members: new Map(), // peerId -> { pubkey, screenName, ts }
@@ -462,6 +484,9 @@ export async function joinRoom(slug: string, password: string | null = null) {
 export async function leaveRoom(slug: string) {
   const state = rooms.get(slug);
   if (!state) return;
+  for (const timers of state.peerSyncTimers.values())
+    for (const timer of timers) clearTimeout(timer);
+  state.peerSyncTimers.clear();
   // Goodbye presence (best-effort) — the leaving=true variant carries
   // an extra `leaving` field that the helper's build() doesn't produce,
   // so we send it directly through the entry actions one more time.
@@ -472,6 +497,7 @@ export async function leaveRoom(slug: string) {
   }
   leaveChatRoom(slug);
   rooms.delete(slug);
+  if (state.password !== null) markPrivateRoom(slug, false);
   setRoomList([...rooms.values()].filter((r) => r.password === null).map((r) => r.slug));
 }
 
@@ -489,7 +515,7 @@ async function broadcastRoomPresence(state: RoomState, leaving = false) {
   } catch {}
 }
 
-async function requestBackfill(state: RoomState) {
+async function requestBackfill(state: RoomState, peerId?: string) {
   const id = currentIdentity()!;
   const sc = scopeFor(state.slug);
   const msgs = matchingMessages(state, await messagesFor(sc, { limit: Infinity }));
@@ -497,7 +523,9 @@ async function requestBackfill(state: RoomState) {
   const payload = { sinceTs, requesterPubkey: id.pubkey, ts: Date.now() };
   const sig = await signAsMe(payload);
   try {
-    await sendAction(state, { ...payload, sig }, state.entry.actions.sendBackfillReq);
+    await sendAction(state, { ...payload, sig }, (value) =>
+      state.entry.actions.sendBackfillReq(value, peerId),
+    );
   } catch {}
 }
 
@@ -544,8 +572,12 @@ async function applyRecordNow(
 ): Promise<boolean> {
   const kind = recordKind(value);
   const signer =
-    value && typeof value === "object" && "signer" in value && typeof value.signer === "string"
-      ? value.signer
+    value && typeof value === "object"
+      ? kind === "ops" && "founder" in value && typeof value.founder === "string"
+        ? value.founder
+        : "signer" in value && typeof value.signer === "string"
+          ? value.signer
+          : ""
       : "";
   const ctx = {
     slug: state.slug,
@@ -616,7 +648,7 @@ async function finishDiscovery(state: RoomState) {
   await state.recordQueue;
   if (rooms.get(state.slug) !== state || !state.discovering) return;
   state.discovering = false;
-  const winner = state.founderCandidates.sort(compareFounder)[0];
+  const winner = selectFounderCandidate(state.founderCandidates);
   if (winner) await applyRecord(state, winner, "discovery");
   else await maybeClaimFounder(state);
   for (const record of state.pendingBackfillRecords) await applyRecord(state, record, "backfill");
@@ -993,11 +1025,25 @@ async function wireActions(state: RoomState) {
   a.recvRoomMeta((p) => handleRoomMeta(state, p));
   state.entry.room.onPeerJoin((peerId) => {
     console.log("[Buzz] room", state.slug, "peer joined:", peerId);
-    // Targeted hello + retries + heartbeat all handled by the presence
-    // protocol installed in joinRoom — no manual rebroadcast needed.
+    // Data channels can settle after onPeerJoin. Retry a bounded number of
+    // times, including after the discovery window may have minted our claim.
+    if (state.peerSyncTimers.has(peerId)) return;
+    const timers = PEER_SYNC_RETRY_DELAYS_MS.map((delay) =>
+      setTimeout(() => {
+        if (rooms.get(state.slug) !== state) return;
+        void requestBackfill(state, peerId);
+        if (state.auth.founder)
+          void sendAction(state, state.auth.founder, (value) =>
+            state.entry.actions.sendRoomMeta(value, peerId),
+          ).catch(() => {});
+      }, delay),
+    );
+    state.peerSyncTimers.set(peerId, timers);
   });
   state.entry.room.onPeerLeave((peerId) => {
     console.log("[Buzz] room", state.slug, "peer left:", peerId);
+    for (const timer of state.peerSyncTimers.get(peerId) ?? []) clearTimeout(timer);
+    state.peerSyncTimers.delete(peerId);
     const member = state.members.get(peerId);
     if (!member) return;
     state.members.delete(peerId);
@@ -1022,7 +1068,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
   const style = outgoingMessageStyle(opts.style);
   if (style) body.style = style;
   const msgId = newMsgId();
-  const ts = Math.max(Date.now(), (state.auth.topic?.ts ?? 0) + 1);
+  const ts = Date.now();
   const inner: RoomChatInner = {
     msgId,
     ts,

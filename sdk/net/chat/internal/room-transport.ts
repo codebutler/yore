@@ -35,11 +35,11 @@ type ChatRoomActions = {
   recvTopic: (fn: (payload: unknown) => void) => void;
   sendKick: (payload: unknown) => Promise<void>;
   recvKick: (fn: (payload: unknown) => void) => void;
-  sendBackfillReq: (payload: unknown) => Promise<void>;
+  sendBackfillReq: (payload: unknown, target?: string) => Promise<void>;
   recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
   sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
   recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendRoomMeta: (payload: unknown) => Promise<void>;
+  sendRoomMeta: (payload: unknown, target?: string) => Promise<void>;
   recvRoomMeta: (fn: (payload: unknown) => void) => void;
 };
 export type JoinedRoomEntry = {

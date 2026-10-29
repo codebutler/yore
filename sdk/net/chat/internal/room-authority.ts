@@ -1,6 +1,7 @@
 import { verifySystem } from "../../../system/identity/internal/system-signature.ts";
 import {
   parseRoomRecord,
+  recordKind,
   type FounderRecord,
   type OpsRecord,
   type TopicRecord,
@@ -8,9 +9,10 @@ import {
   type RoomMode,
   type RoomRecord,
 } from "./room-records.ts";
+import { MAX_SKEW_MS } from "./room-timing.ts";
 export type { FounderRecord, OpsRecord, TopicRecord, KickRecord } from "./room-records.ts";
 
-export const MAX_SKEW_MS = 300_000;
+export { MAX_SKEW_MS } from "./room-timing.ts";
 export const SELF_CLAIM_RACE_MS = 60_000;
 export const DISCOVERY_MS = 3_000;
 
@@ -42,6 +44,7 @@ export type AuthorityReason =
   | "no-founder"
   | "stale-seq"
   | "stale-topic"
+  | "stale-kick"
   | "too-long"
   | "founder-conflict";
 export type AuthorityResult = {
@@ -70,6 +73,10 @@ export function compareFounder(a: FounderRecord, b: FounderRecord): number {
   return a.createdTs - b.createdTs || a.signer.localeCompare(b.signer);
 }
 
+export function selectFounderCandidate(candidates: FounderRecord[]): FounderRecord | null {
+  return candidates.length ? [...candidates].sort(compareFounder)[0] : null;
+}
+
 function reject(state: AuthorityState, reason: AuthorityReason): AuthorityResult {
   return { state, accepted: false, reason };
 }
@@ -82,16 +89,7 @@ export async function applyRoomRecord(
   if (!value || typeof value !== "object" || !("rv" in value) || value.rv !== 2)
     return reject(state, "legacy-shape");
   const v = value as Record<string, unknown>;
-  const kind =
-    "createdTs" in v && "signer" in v
-      ? "founder"
-      : "founder" in v
-        ? "ops"
-        : "target" in v
-          ? "kick"
-          : "text" in v
-            ? "topic"
-            : null;
+  const kind = recordKind(value);
   if (!kind) return reject(state, "shape");
   if (
     (kind === "topic" && typeof v.text === "string" && v.text.length > 1024) ||
@@ -199,6 +197,7 @@ export async function applyRoomRecord(
     return { state: { ...state, topic }, accepted: true };
   }
   const kick = record as KickRecord;
+  if (state.muted.includes(kick.target)) return reject(state, "stale-kick");
   return {
     state: { ...state, muted: [...new Set([...state.muted, kick.target])] },
     accepted: true,

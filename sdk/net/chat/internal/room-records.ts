@@ -1,4 +1,5 @@
 import { decryptWithKey, encryptWithKey, passwordKey, type InvitePayload } from "./protocol.ts";
+import { MAX_SKEW_MS, ROOM_PRESENCE_MAX_AGE_MS } from "./room-timing.ts";
 
 export type RoomMode = "public" | "private";
 export type FounderRecord = {
@@ -180,8 +181,8 @@ export function presenceTimeReason(
   now: number,
 ): "stale-presence" | "future-ts" | "shape" | null {
   if (!Number.isFinite(ts)) return "shape";
-  if (ts < now - 30_000) return "stale-presence";
-  if (ts > now + 300_000) return "future-ts";
+  if (ts < now - ROOM_PRESENCE_MAX_AGE_MS) return "stale-presence";
+  if (ts > now + MAX_SKEW_MS) return "future-ts";
   return null;
 }
 

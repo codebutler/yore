@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { generateKeypair, signBytes } from "../../../system/identity/internal/keys.ts";
 import { systemTranscript } from "../../../system/identity/internal/system-signature.ts";
 import { bytesToHex } from "../../../std/hex.ts";
-import { applyRoomRecord, emptyAuthority, type AuthorityState } from "./room-authority.ts";
+import {
+  applyRoomRecord,
+  emptyAuthority,
+  selectFounderCandidate,
+  type AuthorityState,
+} from "./room-authority.ts";
+import { PendingRoomJoins } from "./pending-room-joins.ts";
 import {
   openRoomPayload,
   sealRoomPayload,
@@ -126,6 +132,59 @@ async function apply(
     source,
   });
 }
+
+test("a sealed kick replay is a duplicate and cannot re-emit a kick", async () => {
+  const initial = (await apply(emptyAuthority(), await founder(alice))).state;
+  const record = await kick(alice);
+  const first = await apply(initial, record);
+  const replay = await apply(first.state, record);
+  expect(first.accepted).toBe(true);
+  expect(replay.accepted).toBe(false);
+  expect(replay.state).toBe(first.state);
+});
+
+test("overlapping joins reject a different password before either settles", async () => {
+  const pending = new PendingRoomJoins<string>();
+  let finish!: (value: string) => void;
+  const first = pending.join(
+    "private-room",
+    "correct",
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const noPassword = pending
+    .join("private-room", null, () => Promise.resolve("wrong"))
+    .then(
+      () => "resolved",
+      () => "rejected",
+    );
+  const wrongPassword = pending
+    .join("private-room", "wrong", () => Promise.resolve("wrong"))
+    .then(
+      () => "resolved",
+      () => "rejected",
+    );
+  const outcomes = await Promise.race([
+    Promise.all([noPassword, wrongPassword]),
+    new Promise<string[]>((resolve) => setTimeout(() => resolve(["timed out"]), 100)),
+  ]);
+  const same = pending.join("private-room", "correct", () => Promise.resolve("different"));
+  finish("joined");
+  expect(outcomes).toEqual(["rejected", "rejected"]);
+  expect(await first).toBe("joined");
+  expect(await same).toBe("joined");
+});
+
+test("discovery chooses the earliest signed claim, then lexical signer", async () => {
+  const later = await founder(alice, now + 2);
+  const tieHigh = await founder(bob, now);
+  const tieLow = await founder(mallory, now);
+  const winner = [tieHigh, tieLow].sort((a, b) => a.signer.localeCompare(b.signer))[0];
+  expect(selectFounderCandidate([later, tieHigh, tieLow])).toEqual(winner);
+  expect(selectFounderCandidate([])).toBeNull();
+});
 
 // Original failure: a self-signed non-holder claim was accepted as founder on a fresh desktop.
 test("a non-holder's plaintext and wrong-key founder forgery cannot found a private room", async () => {

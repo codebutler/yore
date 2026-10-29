@@ -227,6 +227,7 @@ export class ChatRoom {
 
   /**
    * The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+   * Returns [] after this desktop leaves the room.
    *
    * @wren-int limit
    */

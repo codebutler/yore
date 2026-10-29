@@ -4245,8 +4245,8 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 - `alt` — `alt as Bool`. Whether Alt (Option) was held.
 - `meta` — `meta as Bool`. Whether Meta (Command) was held.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
-- `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it counts until the block first waits, or for one second.
+- `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
 
 ## MouseSample (value, import "gui/toolkit")
 
@@ -4333,8 +4333,8 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `ctrl` — `ctrl as Bool`. Whether Control was held.
 - `meta` — `meta as Bool`. Whether Meta (Command) was held.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
-- `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it counts until the block first waits, or for one second.
+- `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
 
 ## PageSetup (value, import "gui/toolkit")
 
@@ -4356,8 +4356,8 @@ A key pressed while the window is active (`Window.onKey`).
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
 - `inLocalControl` — `inLocalControl as Bool`. Whether the focus is in a control that uses the key itself (a list's arrows).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default in the page. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
-- `consume()` (Wren) — `consume()`. Keeps the key from the window's content: the handler took it. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default in the page. From Wren it counts until the block first waits, or for one second.
+- `consume()` (Wren) — `consume()`. Keeps the key from the window's content: the handler took it. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
 
 ## WindowFrameRect (value, import "gui/toolkit")
 

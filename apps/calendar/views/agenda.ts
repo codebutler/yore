@@ -8,6 +8,7 @@
 
 import {
   Box,
+  Icon,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -22,6 +23,7 @@ import { categoryColor } from "../categories.ts";
 import { expandEvents } from "../recurrence.ts";
 import { now } from "../../../sdk/std/time.ts";
 import type { CalEvent } from "./common.ts";
+import { Color } from "../../../sdk/std/color.ts";
 
 const WINDOW_DAYS = 90;
 
@@ -78,22 +80,28 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 
 function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category ?? "other");
-  const swatch = new Box().w(8).h(8).rounded(2).flexNone().background(hex(color));
+  const swatch = new Box().w(8).h(8).rounded(2).flexNone().background(hex(color)).noPointer();
   const timeCell = new Box()
     .foreground(fg(0.75))
     .size(12)
-    .text(formatTimeRange(new Date(ev.dtStart), new Date(ev.dtEnd), !!ev.allDay));
-  const titleCell = new Box().weight(700).text(ev.title || "(untitled)");
-  const children = [swatch, timeCell, titleCell];
+    .text(formatTimeRange(new Date(ev.dtStart), new Date(ev.dtEnd), !!ev.allDay))
+    .noPointer();
+  const titleCell = new Box()
+    .weight(700)
+    .text(ev.title || "(untitled)")
+    .noPointer();
+  const children: Widget[] = [swatch, timeCell, titleCell];
+  if (ev.conflict) children.push(new Icon("warning-diamond").size(12).noPointer());
   if (ev.location) {
     children.push(
       new Box()
         .foreground(fg(0.6))
         .size(12)
-        .text(" @ " + ev.location),
+        .text(" @ " + ev.location)
+        .noPointer(),
     );
   }
-  return new Box()
+  const row = new Box()
     .gridTracks([px(10), px(110), fr(1), autoLength()])
     .items("center")
     .gap(6)
@@ -101,8 +109,12 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .padY(3)
     .size(13)
     .cursor("pointer")
+    .noDrag()
     .rounded(2)
     .hover(new Style().background(accent(0.08)))
     .children(children)
     .onClick(() => onEdit(ev));
+  if (ev.calendarId && ev.calendarId !== "mine")
+    row.borderLeft(Color.parse(String(ev.calendarColor)) ?? Color.share, 3);
+  return row;
 }

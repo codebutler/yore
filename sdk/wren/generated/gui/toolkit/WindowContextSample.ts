@@ -32,7 +32,7 @@ export const WindowContextSample = defineValue("WindowContextSample", {
       {},
       t.void,
       "Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.",
-      { wren: "_called_preventDefault = true" },
+      { wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")' },
     ),
   },
 });

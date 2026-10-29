@@ -362,6 +362,7 @@ export type VMHosts = {
 };
 
 export type VMHost = {
+  debugPaused?(paused: boolean): void;
   write(text: string): void;
   onError(type: number, module: string, line: number, message: string): void;
   call(name: string, arg: string): Promise<string>;

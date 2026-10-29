@@ -1,7 +1,7 @@
 // Single demux for shell-server Trystero actions. Trystero's wrapped recv
 // keeps only one handler per action name — host + client must share it.
 
-import { SELF } from "../../yorenet/internal/fabric.ts";
+import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { dbg } from "./debug.ts";
 import type { ShellActions } from "./lobby.ts";
 import {
@@ -22,6 +22,7 @@ const decideHandlers = new Set<DecideHandler>();
 export const hostLive = new Map<
   string,
   {
+    peerId: string;
     push(b: Uint8Array): void;
     hangup(): void;
     resize(cols: number, rows: number): void;
@@ -32,12 +33,20 @@ export const hostLive = new Map<
 export const clientLive = new Map<
   string,
   {
+    peerId: string;
     push(b: Uint8Array): void;
     hangup(): void;
   }
 >();
 
 let wired = false;
+
+function fromBoundPeer(expected: string, sender: string | typeof SELF, kind: string): boolean {
+  const actual = sender === SELF ? getTrystero().selfId : sender;
+  if (actual === expected) return true;
+  dbg("frame reject", kind, "transport peer mismatch", actual);
+  return false;
+}
 
 export function onOffer(handler: OfferHandler): () => void {
   offerHandlers.add(handler);
@@ -74,7 +83,7 @@ export function wireP2pRecv(actions: ShellActions) {
   });
 
   // Bytes arrive top-level; the {v, sid} envelope rides Trystero's metadata.
-  actions.recvData((bytes, _peerId, meta) => {
+  actions.recvData((bytes, peerId, meta) => {
     if (!meta || meta.v !== PROTOCOL_VERSION || !meta.sid) return;
     // Trystero hands binary payloads back as Uint8Array; a non-typed-array
     // here means the sender put the bytes somewhere JSON.stringify could
@@ -84,21 +93,27 @@ export function wireP2pRecv(actions: ShellActions) {
       dbg("data frame dropped — payload is not binary:", typeof bytes, bytes);
       return;
     }
-    hostLive.get(meta.sid)?.push(bytes);
-    clientLive.get(meta.sid)?.push(bytes);
+    const host = hostLive.get(meta.sid);
+    if (host && fromBoundPeer(host.peerId, peerId, "data")) host.push(bytes);
+    const client = clientLive.get(meta.sid);
+    if (client && fromBoundPeer(client.peerId, peerId, "data")) client.push(bytes);
   });
 
-  actions.recvResize((payload: ResizePayload) => {
+  actions.recvResize((payload: ResizePayload, peerId) => {
     if (!payload || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
     if (payload.cols > 0 && payload.rows > 0) {
-      hostLive.get(payload.sid)?.resize(payload.cols, payload.rows);
+      const host = hostLive.get(payload.sid);
+      if (host && fromBoundPeer(host.peerId, peerId, "resize"))
+        host.resize(payload.cols, payload.rows);
     }
   });
 
-  actions.recvHangup((payload: HangupPayload) => {
+  actions.recvHangup((payload: HangupPayload, peerId) => {
     if (!payload || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
-    hostLive.get(payload.sid)?.hangup();
-    clientLive.get(payload.sid)?.hangup();
+    const host = hostLive.get(payload.sid);
+    if (host && fromBoundPeer(host.peerId, peerId, "hangup")) host.hangup();
+    const client = clientLive.get(payload.sid);
+    if (client && fromBoundPeer(client.peerId, peerId, "hangup")) client.hangup();
   });
 }
 

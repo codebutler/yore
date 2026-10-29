@@ -118,6 +118,7 @@ import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-p
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { activeSemanticWindow } from "../../system/windows/internal/index.ts";
 import type { KeySample } from "../../platform/input.ts";
+import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import {
   closeDocumentWindow,
   createDraft,
@@ -156,7 +157,6 @@ import {
   desktopKeyRoute,
   desktopVisualTakesKey,
   formTray,
-  matchesLiveCommandKey,
   type FormCommands,
   type FormTray,
 } from "./run-commands.ts";
@@ -235,16 +235,13 @@ import {
   startSource,
   type BootForm,
 } from "./prelude.ts";
+import { errorReports, uncompiledLibrary, mouseData, type ErrorReport } from "./run-bridge.ts";
 import {
-  accessKeyOf,
-  errorReports,
-  uncompiledLibrary,
-  genericKeyDefault,
-  holdForCommandKey,
-  mouseData,
-  windowKey,
-  type ErrorReport,
-} from "./run-bridge.ts";
+  beginKeyHold,
+  deferKeyDefault,
+  withKeyHold,
+  type KeyDeferral,
+} from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
   deliverIntent,
@@ -671,7 +668,7 @@ interface RunForm {
 
 /** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
  *  …] — "event" (eventTuple), "menu" [item, method], "close" (a window's
- *  close button), "block" [op, id, json], "host" [step]. */
+ *  close button), "block" [op, id, json]. */
 type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
 
 interface ModalLoop {
@@ -1669,13 +1666,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
       // Commands may acquire shortcuts in Load, after this layer mounts.
-      onKey: (sample: KeySample) =>
-        desktopVisualTakesKey(
-          handlesKeys(f),
-          activeSemanticWindow() !== null,
-          f.host?.commands() ?? [],
+      onKey: (sample: KeySample) => {
+        if (
+          !desktopVisualTakesKey(
+            handlesKeys(f),
+            activeSemanticWindow() !== null,
+            f.host?.commands() ?? [],
+            sample,
+          )
+        )
+          return false;
+        const hold = beginKeyHold({
+          scope: f,
           sample,
-        ) && onWindowKey(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
+          commandChord: matchesLiveCommandKey(f.host?.commands() ?? [], sample),
+          replay: () =>
+            windowDefault(f, { ...sample, inLocalControl: sample.inLocalControl ?? false })
+              ? "command"
+              : "none",
+          alive: () => state === "running" && !!f.view,
+        });
+        const took = withKeyHold(hold, () =>
+          onWindowKey(f, { ...sample, inLocalControl: sample.inLocalControl ?? false }),
+        );
+        return hold.commit().held || took;
+      },
     });
     f.hidden = false;
     host.onResize(({ id, width, height }) => {
@@ -2427,20 +2442,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       info.terminal?.write(String(text));
       return null;
     }),
-    // A held key's KeyDown handler called preventDefault().
     "wrench.prevent": json((serial: unknown) => {
       if (typeof serial !== "number") return null;
       // A DragStart's handler stopped its drag.
       const started = dragStarts.get(serial);
       if (started) started.instance.widget.cancelDrag();
-      else prevented.add(serial);
-      return null;
-    }),
-    // A dialog's loop reached host work queued behind its events.
-    "wrench.hostStep": json((id: unknown) => {
-      const step = typeof id === "number" ? hostSteps.get(id) : undefined;
-      hostSteps.delete(id as number);
-      step?.();
       return null;
     }),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
@@ -2701,6 +2707,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     coalesceKey?: string,
     /** The data as it is when the handler runs (a DragOver's or Drop's). */
     refresh?: () => EventData,
+    answer?: KeyDeferral | null,
   ): void {
     const route = routeOf(f, from, event);
     dbg(
@@ -2711,9 +2718,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       data,
       route ?? "(no handler)",
     );
-    if (!route || state !== "running" || !f.view) return;
+    if (!route || state !== "running" || !f.view) {
+      answer?.answer("default");
+      return;
+    }
     const what = route.method ?? `${from ? nameOf(from) : FORM_OBJECT}.on${event}`;
-    send(f, route, what, data, coalesceKey ?? coalesceKeyOf(f, from, event, data), refresh);
+    send(f, route, what, data, coalesceKey ?? coalesceKeyOf(f, from, event, data), refresh, answer);
   }
 
   /** Run `route`'s handler on form `f` with `data`: next in the queue, or in
@@ -2726,6 +2736,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     data: EventData,
     coalesceKey?: string,
     refresh?: () => EventData,
+    answer?: KeyDeferral | null,
   ): void {
     const key = coalesceKey ?? "";
     const coalesce = coalesceKey !== undefined;
@@ -2742,7 +2753,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (queued) return;
     }
     enqueue(async () => {
-      if (state !== "running" || !f.view) return;
+      if (state !== "running" || !f.view) {
+        answer?.answer("default");
+        return;
+      }
       let now = refresh?.() ?? data;
       if (coalesce) {
         const newest = coalesced.get(key);
@@ -2758,25 +2772,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         if (runtime) await runtimeError(runtime, ` in ${runningHandler}`);
       } finally {
         runningHandler = null;
+        answer?.answer("default");
       }
-    });
-  }
-
-  /** Host work that must wait for the events queued before it (a held key's
-   *  default): after them in the chain — or, while a dialog waits, in its
-   *  loop, which calls back through wrench.hostStep. */
-  const hostSteps = new Map<number, () => void>();
-  let hostStepSerial = 0;
-  function afterEvents(f: RunForm, step: () => void): void {
-    const loop = activeModal();
-    if (loop) {
-      const id = ++hostStepSerial;
-      hostSteps.set(id, step);
-      deliverModal(loop, [f.id, "host", id]);
-      return;
-    }
-    enqueue(async () => {
-      if (state === "running") step();
     });
   }
 
@@ -2784,8 +2781,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** One number per held key and per press a MouseDown handler hears, so
    *  the Wren side can say which one preventDefault() was called on. */
   let eventSerial = 0;
-  /** Held keys whose KeyDown handler called preventDefault(). */
-  const prevented = new Set<number>();
   /** The press on each control ("" = the form) whose MouseDown has a handler,
    *  until the click it makes: that Click carries it, and does not run when
    *  the press's preventDefault() was called (the Wren side checks). */
@@ -2886,18 +2881,42 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** A key on the control it came up through (if any), then on the form,
    *  which hears every key in its window, as a window's onKeyStroke does. */
-  function raiseKey(f: RunForm, from: RunControl | null, sample: KeyStrokeSample, serial?: number) {
+  function raiseKey(
+    f: RunForm,
+    from: RunControl | null,
+    sample: KeyStrokeSample,
+    answers: { control?: KeyDeferral | null; form?: KeyDeferral | null } = {},
+  ) {
     const type = sample.kind === "down" ? "KeyDown" : "KeyUp";
-    const extra = serial === undefined ? {} : { serial };
+    const tokenized = (data: EventData, answer?: KeyDeferral | null): EventData => {
+      if (!answer || !bindings || !("fields_" in data) || !data.fields_) return data;
+      return {
+        ...data,
+        fields_: { ...(data.fields_ as object), __answer: bindings.answerToken(answer) },
+      };
+    };
     // A control hears its widget's KeySample; the form, its window's.
-    if (from) fire(f, from, type, sampleData(from, type, { e: sample }, extra));
-    fire(f, null, type, formSample(f, type, { e: sample }, extra));
+    if (from)
+      fire(
+        f,
+        from,
+        type,
+        tokenized(sampleData(from, type, { e: sample }), answers.control),
+        undefined,
+        undefined,
+        answers.control,
+      );
+    fire(
+      f,
+      null,
+      type,
+      tokenized(formSample(f, type, { e: sample }), answers.form),
+      undefined,
+      undefined,
+      answers.form,
+    );
   }
 
-  /** Every key stroke in a run window, after the focused control's host
-   *  reported which control it came up through. A KeyDown with a handler may
-   *  be HELD (run-bridge's holdKey): consumed now, and its default applied
-   *  only after the handlers ran without preventDefault(). */
   /** The form hears KeyUp for every key still held (its window stopped
    *  being the active one, or the page lost focus). */
   function releaseHeldKeys(f: RunForm): void {
@@ -2921,52 +2940,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       raiseKey(f, from, sample);
       return false;
     }
-    // Link activation and multiline Enter belong to the kernel, even when
-    // the form has a KeyDown handler.
-    const kernelEnter =
-      sample.key === "Enter" &&
-      from !== null &&
-      ["Link", "TextArea", "CodeEditor", "RichTextEditor"].includes(from.spec.type);
-    const own = from
-      ? kernelEnter
-        ? "native"
-        : (from.instance.keyDefault?.(sample) ?? genericKeyDefault(sample))
+    const control =
+      from && routeOf(f, from, "KeyDown")
+        ? deferKeyDefault({ origin: "widget", paused: () => pause !== null })
+        : null;
+    const form = routeOf(f, null, "KeyDown")
+      ? deferKeyDefault({ origin: "window", paused: () => pause !== null })
       : null;
-    // A form handler must get first refusal on every live command shortcut,
-    // including navigation, Alt+punctuation and keys native to a control.
-    const commandHost = f.win ?? f.host;
-    const commandChord =
-      !activeModalBlocks(f) && matchesLiveCommandKey(commandHost?.commands() ?? [], sample);
-    const hold = holdForCommandKey(
-      sample,
-      own,
-      from !== null && routeOf(f, from, "KeyDown") !== null,
-      routeOf(f, null, "KeyDown") !== null,
-      commandChord,
-    );
-    if (!hold) {
-      raiseKey(f, from, sample);
-      return windowDefault(f, sample, false);
-    }
-    const serial = ++eventSerial;
-    dbg("hold", sample.key, serial);
-    raiseKey(f, from, sample, serial);
-    afterEvents(f, () => {
-      if (prevented.delete(serial)) {
-        dbg("prevented", sample.key, serial);
-        return;
-      }
-      if (own === "replay" && from && f.view?.controls.get(from.spec.id) === from)
-        from.instance.applyKey?.(sample);
-      else if (windowKey(sample) || commandChord) windowDefault(f, sample, true);
-    });
-    return true;
+    raiseKey(f, from, sample, { control, form });
+    if (control || form) return false;
+    return windowDefault(f, sample);
   }
 
-  /** Commands run after the form's KeyDown. For held keys, replay the
-   *  toolkit's access-key and window-button defaults after the handler. The
-   *  kernel handles unheld Enter/Escape and focused controls itself. */
-  function windowDefault(f: RunForm, sample: KeyStrokeSample, held: boolean): boolean {
+  /** A desktop visual's commands are on its unshown host; ordinary run
+   *  windows offer their commands through the toolkit key route. */
+  function windowDefault(f: RunForm, sample: KeyStrokeSample): boolean {
     // A command's key (the form's handlers had it first and did not
     // prevent it). A desktop visual's commands are on its unshown host.
     const commandHost =
@@ -2981,15 +2969,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       windowSystem(commandHost).runCommandKeys(sample)
     )
       return true;
-    // An access key (the toolkit's: a caption's &x): the key was held
-    // while the handlers ran, so it is pressed here, not by the window.
-    if (!held) return false;
-    const letter = accessKeyOf(sample);
-    if (letter) return f.win?.pressAccessKey(letter) ?? false;
-    if (sample.kind !== "down" || sample.ctrl || sample.meta || sample.alt || sample.shift)
-      return false;
-    if (sample.key === "Enter") return f.win?.pressWindowAction("default") ?? false;
-    if (sample.key === "Escape") return f.win?.pressWindowAction("cancel") ?? false;
     return false;
   }
 

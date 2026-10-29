@@ -8,7 +8,7 @@
 // (widget-control.ts).
 
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
-import type { KeyStrokeSample, Widget } from "../../../gui/toolkit.ts";
+import type { Widget } from "../../../gui/toolkit.ts";
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { lineage, type ClassDesc, type EventDesc } from "../../bindings/define.ts";
 import { designRows } from "../../bindings/model.ts";
@@ -110,12 +110,6 @@ export interface AnyControlInstance {
   /** Click it where the focus is (Enter for the Default button, Escape for
    *  Cancel: the focus stays in the field the user was typing in). */
   press(): void;
-  /** What the control itself does with a key (run-bridge's
-   *  ControlKeyDefault): "replay" when `applyKey` can do it after a KeyDown
-   *  handler that did not call preventDefault(). Absent: the generic rule. */
-  keyDefault?(sample: KeyStrokeSample): "replay" | "native" | "none";
-  /** Apply a held key's default (only keys keyDefault calls "replay"). */
-  applyKey?(sample: KeyStrokeSample): void;
   /** The container widget of its slot `name` (its children go in it), or
    *  null when it has no such slot. */
   slot?(name: string): Widget | null;

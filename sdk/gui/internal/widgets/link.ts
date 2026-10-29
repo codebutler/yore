@@ -1,6 +1,7 @@
 // Retained Link widget (#950).
 
 import { Widget, accentColor } from "./widget.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
 
 /** How a link looks. */
 export interface LinkOptions {
@@ -21,6 +22,9 @@ export interface LinkOptions {
  * @wren-category Text
  */
 export class Link extends Widget {
+  override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
+    return sample.key === "Enter" ? "native" : super._keyDefault(sample);
+  }
   /** Makes a link to `href` showing `text`. */
   constructor(href = "https://yore.computer/", text = "Link", options: LinkOptions = {}) {
     super("link", "link");

@@ -27,7 +27,9 @@ import {
   type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
-import { BLOCK, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
+import { ANSWER, BLOCK, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
+import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
+import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
@@ -131,6 +133,10 @@ export interface HostBindings {
   resolve(ref: unknown): Instance<ClassDesc> | undefined;
   /** An interpret is starting: clear a block that aborted in the prior one. */
   interpretStarted(): void;
+  /** Give an embedder's key sample the bindings' answer token. */
+  answerToken(deferral: KeyDeferral): number;
+  /** Suspend the key hold ceiling while the VM debugger is stopped. */
+  debugPaused(paused: boolean): void;
   dispose(): void;
 }
 
@@ -203,6 +209,30 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const methods: Record<string, JsonMethod> = {};
   const binMethods: Record<string, BinMethod> = {};
   let disposed = false;
+  let paused = false;
+  let nextAnswer = 0;
+  const tokens = new Map<number, KeyDeferral>();
+  const answerFrames: number[][] = [];
+  const answerToken = (deferral: KeyDeferral): number => {
+    const token = ++nextAnswer;
+    tokens.set(token, deferral);
+    keyHoldDbg("token", { token });
+    return token;
+  };
+  const resolveAnswer = (token: number, verdict: "prevent" | "default", source: string): void => {
+    const deferral = tokens.get(token);
+    if (!deferral) return;
+    tokens.delete(token);
+    deferral.answer(verdict);
+    keyHoldDbg("answer", { token, verdict, source });
+  };
+  const resolveFrame = (frame: readonly number[], source: string): void => {
+    for (const token of frame) resolveAnswer(token, "default", source);
+  };
+  const waited = (source: string): void => {
+    const frame = answerFrames.at(-1);
+    if (frame) resolveFrame(frame, source);
+  };
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
@@ -287,6 +317,19 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return Object.keys(params).map((k) => wire[k] ?? null);
   }
 
+  /** One block gets its own token on the sample carrying the local flag. */
+  function heldBlockArgs(e: EventDesc, list: readonly unknown[]): [unknown[], number | undefined] {
+    if (e.hold !== "key") return [[...list], undefined];
+    const deferral = deferKeyDefault({ paused: () => paused });
+    if (!deferral) return [[...list], undefined];
+    const index = Object.keys(e.args).indexOf("e");
+    if (index < 0) throw new Error("wren bindings: held event has no preventDefault sample.");
+    const token = answerToken(deferral);
+    const copy = [...list];
+    copy[index] = { ...(copy[index] as Record<string, unknown>), __answer: token };
+    return [copy, token];
+  }
+
   /** An event's args with its sample's `source` filled in: the object whose
    *  event it is (a sample that declares one — every generated event
    *  sample does). */
@@ -338,7 +381,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return merge;
   }
 
-  type Call = [id: number, json: string];
+  type Call = [id: number, json: string, answer?: number];
   /** The merge rule of each waiting call that has one. */
   const merges = new WeakMap<Call, CallMerge>();
   /** Coalescing blocks with a queued interpret not yet run: the calls that
@@ -391,15 +434,26 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     for (const [other, backlog] of queued) release(other, backlog);
   }
 
-  function fireCallback(id: number, list: readonly unknown[], merge?: CallMerge): void {
+  function fireCallback(
+    id: number,
+    list: readonly unknown[],
+    merge?: CallMerge,
+    answer?: number,
+  ): void {
     if (disposed) return;
-    deliver([id, JSON.stringify(list)], merge);
+    deliver([id, JSON.stringify(list), answer], merge);
   }
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
-    if (disposed) return;
-    const [id, json] = call;
-    if (ended(id)) return;
+    if (disposed) {
+      if (call[2] !== undefined) resolveAnswer(call[2], "default", "dropped");
+      return;
+    }
+    const [id, json, token] = call;
+    if (ended(id)) {
+      if (token !== undefined) resolveAnswer(token, "default", "dropped");
+      return;
+    }
     const backlog = merge ? backlogs.get(id) : undefined;
     if (backlog) mergeInto(backlog, call, merge);
     else if (ctx.callbacks) {
@@ -468,6 +522,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       let answered = false;
       const early = () => {
         if (waiting?.ticket === ticket) waiting = null;
+        waited("waited");
         answered = true;
         if (parked.has(ticket)) resuming = ticket;
         const run = [...(held.get(ticket) ?? []), ...dueOf(ticket).splice(0)];
@@ -487,6 +542,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const me = { ticket, wake: early };
       if (dueOf(ticket).length) return early();
       waiting = me;
+      if (answerFrames.at(-1)?.some((token) => tokens.has(token)))
+        setTimeout(() => {
+          if (waiting === me) waited("waited");
+        }, 0);
       result.then(
         (value) => {
           if (answered) return;
@@ -574,7 +633,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
               `${cls.name}.${name}`,
             );
             const merge = mergeOf(e.coalesce, args ?? {});
-            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, list, merge);
+            for (const cb of entry.subs.get(name) ?? []) {
+              const [wire, token] = heldBlockArgs(e, list);
+              fireCallback(cb, wire, merge, token);
+            }
           };
         }
         const unwire = entry.instance.wire(fire);
@@ -978,7 +1040,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
               `${entry.cls.name}.${name}`,
             );
             const merge = mergeOf(e.coalesce, args ?? {});
-            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, blockList, merge);
+            for (const cb of entry.subs.get(name) ?? []) {
+              const [wire, token] = heldBlockArgs(e, blockList);
+              fireCallback(cb, wire, merge, token);
+            }
           }, caller());
         }
       });
@@ -988,6 +1053,33 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const resetBlock = () => {
     if (running.length) flagLog("yore.wren.callerDebug", "wren-caller", "reset", [...running]);
     running.length = 0;
+    for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
+  };
+  methods[ANSWER] = async (json) => {
+    const [verb, data] = JSON.parse(json) as [string, number | number[]];
+    if (verb === "preventDefault" || verb === "consume") {
+      resolveAnswer(data as number, "prevent", "post");
+    } else if (verb === "enter") {
+      const frame = data as number[];
+      answerFrames.push(frame);
+      keyHoldDbg("enter", { tokens: frame });
+    } else if (verb === "leave") {
+      const frame = data as number[];
+      let at = -1;
+      for (let i = answerFrames.length - 1; i >= 0; i--)
+        if (
+          answerFrames[i]!.length === frame.length &&
+          answerFrames[i]!.every((n, j) => n === frame[j])
+        ) {
+          at = i;
+          break;
+        }
+      if (at >= 0) {
+        for (const leaving of answerFrames.splice(at)) resolveFrame(leaving, "leave");
+      }
+      keyHoldDbg("leave", { tokens: frame });
+    }
+    return "null";
   };
   // A block starts (its id) or ends (minus its id). An end drops anything
   // above it too: a block inside it that aborted never said it ended.
@@ -1032,6 +1124,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     interpretStarted() {
       resetBlock();
     },
+    answerToken,
+    debugPaused(value) {
+      paused = value;
+    },
     eventWire(instance, event, args) {
       const cls = instanceClass(instance);
       const e = cls ? allEvents(cls).get(event) : undefined;
@@ -1041,6 +1137,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     dispose() {
       if (disposed) return;
       disposed = true;
+      for (const token of tokens.keys()) resolveAnswer(token, "default", "dropped");
+      answerFrames.length = 0;
       lifetime.abort();
       for (const entry of live.values()) {
         try {

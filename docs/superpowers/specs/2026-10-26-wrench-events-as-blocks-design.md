@@ -100,6 +100,7 @@ verified on both renderers.
    step. It needs the widget-level key-default contract (`keyDefault` /
    `applyKey` today) moved into the toolkit, then deletes `holdKey`,
    `afterEvents`, `hostSteps` and `wrench.hostStep`.
+   *Done:* The toolkit owns replayable defaults and per-root FIFO holds, and generated Wren event bindings answer through `__wren.answer`. Wrench’s wired handlers use the same token path until step 4 replaces their routing. Key prevention counts until the block first waits or the one-second ceiling.
 4. **Wired handlers become subscriptions.** The prelude subscribes at form
    Load. `fire` and `routeOf` go, and the run view's input routes report
    only what the toolkit does not already raise as events.

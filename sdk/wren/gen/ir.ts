@@ -198,6 +198,7 @@ export interface EventIR extends DocIR {
   /** `@wren-coalesce` on the hook: a flood of it merges while a block's
    *  call waits (EventDesc.coalesce). */
   readonly coalesce?: EventCoalesceTag;
+  readonly hold?: "key";
 }
 
 export interface ConstantIR extends DocIR {

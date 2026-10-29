@@ -79,6 +79,7 @@ export function answeringMeasures<T>(renderer: RecordingRenderer<T>): RecordingR
     if (request.type === "measure" || request.type === "measure-layout")
       return { type: "rect", rect: NOWHERE };
     if (request.type === "scroll-metrics") return { type: "scroll-metrics", metrics: NO_SCROLL };
+    if (request.type === "read-text-selection") return { type: "text-selection", selection: null };
     return result;
   };
   return renderer;

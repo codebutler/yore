@@ -1,7 +1,7 @@
 // What a TextBox does with a key it was HELD for (M1.7): a KeyDown handler
 // ran first, did not call preventDefault(), and the key's default is now
 // applied here — typing a character, Backspace, Delete, a new line. Pure,
-// bun-tested; textbox.ts applies the result to its field.
+// bun-tested; TextControl applies the result to its field.
 
 export interface TextKey {
   readonly key: string;

@@ -22,8 +22,12 @@
 // as their encoded text (from a VM-thread member), parsed only when one is
 // read; wire_ is that text, made once (values are immutable).
 class Value_ {
-  construct fromMap_(m) { _m = m }
+  construct fromMap_(m) {
+    _answer = m.containsKey("__answer") ? m.remove("__answer") : null
+    _m = m
+  }
   construct fromWire_(w) { _w = w }
+  answer_ { _answer }
   toMap_ { _m == null && _w != null ? (_m = JSON_.parse(_w)) : _m }
   setMap_(m) {
     _m = m

@@ -16,6 +16,7 @@ import {
   windowCanCollapse,
 } from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
+import { currentKeyHold } from "../key-hold.ts";
 import { WindowFramePolicyController } from "../window-frame/policy-controller.ts";
 import {
   normalizeWindowFrameGeometry,
@@ -183,15 +184,13 @@ export interface WindowKeySample {
   /** Whether the focus is in a control that uses the key itself (a list's arrows). */
   readonly inLocalControl: boolean;
   /**
-   * Stops what the key does by default in the page. From Wren it is recorded, and the embedder
-   * that runs the handler honours it after the handler returns.
+   * Stops what the key does by default in the page. From Wren it counts until the block first waits, or for one second.
    *
    * @wren-local
    */
   preventDefault(): void;
   /**
-   * Keeps the key from the window's content: the handler took it. From Wren it is recorded, and
-   * the embedder that runs the handler honours it after the handler returns.
+   * Keeps the key from the window's content: the handler took it. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
    *
    * @wren-local
    */
@@ -699,6 +698,9 @@ export class Window extends WindowBody {
     this.#frame = buildApplicationWindow(this, frame, {
       publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
     });
+    this.#frame._setDeferredKeyCommands(
+      (sample, focusId) => this.#runCommandKeys(sample, focusId)?.type === "consume",
+    );
     this.#showing = computed(() => {
       this.#frameStateTick.get();
       return this.lifecycle === "mounted" ? this.frameState().visible : false;
@@ -1080,19 +1082,22 @@ export class Window extends WindowBody {
       // focused widget's bubbling key: before the app's `onKey`.
       this.onKeyEvent((event) => {
         if (event.kind !== "down") return;
-        return this.#runCommandKeys(
-          {
-            key: event.key,
-            code: event.code,
-            ctrl: event.modifiers.ctrl,
-            meta: event.modifiers.meta,
-            alt: event.modifiers.alt,
-            shift: event.modifiers.shift,
-            inText: event.inText ?? false,
-            inLocalControl: event.inLocalControl ?? false,
-          },
-          event.id,
-        );
+        const sample = {
+          key: event.key,
+          code: event.code,
+          ctrl: event.modifiers.ctrl,
+          meta: event.modifiers.meta,
+          alt: event.modifiers.alt,
+          shift: event.modifiers.shift,
+          inText: event.inText ?? false,
+          inLocalControl: event.inLocalControl ?? false,
+        };
+        const hold = currentKeyHold();
+        if (hold?.hasDeferrals && this.#matchCommandKey(sample, event.id)) {
+          hold.deferCommands();
+          return;
+        }
+        return this.#runCommandKeys(sample, event.id);
       });
       // A key the content did not hear (no focus owner and no root stroke)
       // reaches the frame's key handler, which runs the commands then.
@@ -1103,9 +1108,14 @@ export class Window extends WindowBody {
   /** Runs the command a key press names, if one is enabled; `focusId` is the
    *  focused widget the press came from (null: nothing in the window). */
   #runCommandKeys(sample: ChordSample, focusId: WidgetId | null): WidgetEventResponse | undefined {
+    return this.#matchCommandKey(sample, focusId)?.run() ? { type: "consume" } : undefined;
+  }
+
+  #matchCommandKey(sample: ChordSample, focusId: WidgetId | null): Command | null {
     // A focused text field or editor answers its editing keys (⌘C, ⌘Z…)
     // itself: no command takes them from it, the Edit commands included.
-    if (focusId !== null && isEditingChord(sample) && this.#editingKeysClaimed(focusId)) return;
+    if (focusId !== null && isEditingChord(sample) && this.#editingKeysClaimed(focusId))
+      return null;
     // A chord that names the Shift a press has beats one that leaves it
     // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
     // never Undo's ⌘Z, even while there is nothing to redo.
@@ -1132,12 +1142,12 @@ export class Window extends WindowBody {
           if (!chordMatches(parsed, sample)) continue;
           exactMatch ||= exact;
           // A disabled command leaves its key for whoever is next.
-          if (!command.run()) continue;
-          return { type: "consume" };
+          if (!command.isEnabled()) continue;
+          return command;
         }
       }
     }
-    return;
+    return null;
   }
 
   /** Runs a command's key as if it came from the window's focused widget
@@ -2066,6 +2076,8 @@ export class Window extends WindowBody {
    *   }
    * });
    * ```
+   *
+   * @wren-hold key
    */
   onKey(handler: ((key: WindowKeySample) => void) | null): this {
     return this.#setKeyHandler(

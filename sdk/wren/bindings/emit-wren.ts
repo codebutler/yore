@@ -56,6 +56,8 @@ export const RESUME = "__wren.resume";
  *  ends (minus its id): the host answers the block's own host calls as the
  *  caller that handed the block over (dispatch.ts). */
 export const BLOCK = "__wren.block";
+/** A key sample's immediate answer, or the boundary where its block waited. */
+export const ANSWER = "__wren.answer";
 
 /** Most params a `t.fn` block may declare (Callbacks_.fire's arity arms). */
 export const MAX_FN_PARAMS = 8;
@@ -131,7 +133,13 @@ class Refs_ {
   // A value that may be a handle's ref (a oneOf).
   static maybe(v) { v is Map && v.containsKey("__ref") ? get(v) : v }
   static ref(obj) { obj == null ? null : {"__ref": [obj.type.name, obj.id_]} }
-  static value(name, m) { m == null ? null : cls(name).fromMap_(m) }
+  static value(name, m) {
+    if (m == null) return null
+    var token = m.containsKey("__answer") ? m["__answer"] : null
+    var v = cls(name).fromMap_(m)
+    if (token != null) Answers_.took_(token)
+    return v
+  }
   // A value a VM-thread member answered, as its encoded fields (parsed only
   // if a field is read).
   static valueWire(name, w) { w == null ? null : cls(name).fromWire_(w) }
@@ -185,6 +193,27 @@ ${loads.join("\n")}
     return true
   }
 }
+class Answers_ {
+  static took_(token) {
+    if (__taken == null) __taken = []
+    __taken.add(token)
+  }
+  static take_() {
+    var tokens = __taken
+    __taken = null
+    return tokens
+  }
+  static report_(token, verb) {
+    if (token != null) Host.post("${ANSWER}", JSON_.stringify([verb, token]))
+    return true
+  }
+  static enter_(tokens) {
+    if (tokens != null) Host.post("${ANSWER}", JSON_.stringify(["enter", tokens]))
+  }
+  static leave_(tokens) {
+    if (tokens != null) Host.post("${ANSWER}", JSON_.stringify(["leave", tokens]))
+  }
+}
 class Callbacks_ {
   static add(fn, decode) {
     if (__fns == null) {
@@ -219,8 +248,11 @@ class Callbacks_ {
     if (fn == null) return
     var a = JSON_.parse(json)
     if (__decode[id] != null) a = __decode[id].call(a)
+    var ts = Answers_.take_()
     Host.post("${BLOCK}", "%(id)")
+    Answers_.enter_(ts)
     var r = run_(fn, a)
+    Answers_.leave_(ts)
     Host.post("${BLOCK}", "%(-id)")
     return r
   }
@@ -876,6 +908,7 @@ export const PLUMBING = [
   "JSON_",
   "Refs_",
   "Callbacks_",
+  "Answers_",
   "Value_",
 ] as const;
 

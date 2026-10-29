@@ -21,3 +21,27 @@ Real-time multiplayer for document apps (Text, Brush) is a **host/server model**
 - **UI:** the `<yore-share-status>` statusbar chip (right-aligned, click toggles) + the `makeShareInfo` dialog (`share-dialogs.js`), which is a **lifecycle-child of its document window** (`parentWin` → closes when the doc closes). No separate "connecting" window — the peer's own window chrome (chip + read-only banner) shows the connecting/disconnected state.
 - **Gotcha:** an app's `share.js` must forward the **whole** `onStatusChange` payload to its UI (`hooks.onStatus({ ...s, role })`), never destructure-and-reconstruct — new fields (`participants`, `hostDocName`) get silently dropped, which is how the participant list and peer title went stale.
 - **Gotcha:** `yore-window` reads `label` only at build time; to retitle after mount, set `.yore-title-label.firstChild.nodeValue` directly (see Text/Brush `updateTitle` + the peer-title update).
+
+## Debugging a join
+
+Set `localStorage["yore.network.discoveryDebug"]="1"` for room and peer transitions,
+`localStorage["yore.network.relayDebug"]="1"` for `[network-relay]` socket/probe
+events and `yoreNetRelays.dump()` counters, and
+`localStorage["yore.yorelink.debug"]="1"` for `[yorelink]` transport and
+app binding logs. Reload after setting the flags. The relay dump separates
+socket OPEN from actual event delivery.
+
+To test whether a specific relay is a single point of failure, patch both
+desktops before a fresh room join:
+
+```js
+const send = WebSocket.prototype.send;
+window.__drop = ["relay.nostr.dev.br"];
+WebSocket.prototype.send = function (data) {
+  if ((window.__drop || []).some((host) => this.url.includes(host))) return;
+  return send.call(this, data);
+};
+```
+
+Clear `window.__drop` between trials. `bun scripts/yorenet-relay-health.ts`
+remeasures delivery for the curated list and Trystero's defaults.

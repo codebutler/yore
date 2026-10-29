@@ -1,0 +1,35 @@
+sdk/platform/renderer/dom/desktop-window-root.ts
+  s_0aae1c16e1aa4a::t_1f7f637655103c 144
+sdk/platform/renderer/dom/window.ts
+  s_0aae1c16e1aa4a::t_1f7f637655103c 254-276
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_0aae1c16e1aa4a::t_ce9aab1a0cd944 1023-1042
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_0aae1c16e1aa4a::t_6d9886ff76e9b5 530-539
+blog/2026-10-29-the-dialog-was-gone-from-the-stack.md
+  s_0aae1c16e1aa4a::t_c9831223dd804f 9-10,21,23,25,27
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_0aae1c16e1aa4a::t_1f7f637655103c 731,1599,1668-1670,1708
+sdk/platform/renderer/dom/window.test.ts
+  s_0aae1c16e1aa4a::t_1f7f637655103c 94-110
+sdk/platform/renderer/transient-presentation-contract.ts
+  s_0aae1c16e1aa4a::t_1f7f637655103c 58-60
+sdk/system/windows/internal/desktop-window-system.ts
+  s_0aae1c16e1aa4a::t_1f7f637655103c 272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26d061cb4c464438d69bdef4641d1938e2e203dc",
+  "prompts": {},
+  "sessions": {
+    "s_0aae1c16e1aa4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187de-dba6-7d01-8041-21eaec7cacbd",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

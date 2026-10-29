@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, spyOn } from "bun:test";
 import { generateKeypair, signBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex } from "../../../std/hex.ts";
 import { sign } from "../../identity.ts";
@@ -8,7 +8,10 @@ import {
   OFFER_TAG,
   HELLO_TAG,
   DECIDE_TAG,
+  HELLO_MAX_AGE_MS,
   PROTOCOL_VERSION,
+  newSessionId,
+  validRequestId,
   offerFields,
   helloFields,
   decideFields,
@@ -81,6 +84,30 @@ test("a shell hello authenticates the transport peer before joining the roster",
   );
   expect(await verifyHello({ ...hello, v: 3, sig }, "host-peer", new Map())).toBe(false);
   expect(await verifyHello({ ...hello, sig: "" }, "host-peer", new Map())).toBe(false);
+  const disconnected = new Map<string, number>();
+  expect(
+    await verifyHello(
+      { ...hello, sig },
+      "host-peer",
+      disconnected,
+      hello.ts,
+      undefined,
+      () => false,
+    ),
+  ).toBe(false);
+  expect(disconnected.size).toBe(0);
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const warned = new Set<string>();
+    for (const ts of [hello.ts - HELLO_MAX_AGE_MS - 1, hello.ts + HELLO_MAX_AGE_MS + 1]) {
+      expect(
+        await verifyHello({ ...hello, ts, sig }, "host-peer", new Map(), hello.ts, warned),
+      ).toBe(false);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
   const oldSig = bytesToHex(
     await signBytes(
       host.nostrPrivKey,
@@ -93,6 +120,17 @@ test("a shell hello authenticates the transport peer before joining the roster",
   await expect(
     sign(systemTranscript(HELLO_TAG, helloFields(hello, "host-peer")), { program: {} as Program }),
   ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+});
+
+test("session ids are unpredictable and malformed request ids are refused", () => {
+  const a = newSessionId();
+  const b = newSessionId();
+  expect(a).toMatch(/^p2p-[0-9a-f]{32}$/);
+  expect(b).not.toBe(a);
+  expect(validRequestId("req-1")).toBe(true);
+  expect(validRequestId("")).toBe(false);
+  expect(validRequestId("x".repeat(65))).toBe(false);
+  expect(validRequestId({ value: "req-1" })).toBe(false);
 });
 
 test("a shell decision authenticates the selected host and pending request", async () => {

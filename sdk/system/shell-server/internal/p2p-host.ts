@@ -15,6 +15,8 @@ import {
   DECIDE_TAG,
   offerFields,
   decideFields,
+  newSessionId,
+  validRequestId,
   type OfferPayload,
   type DecidePayload,
 } from "./protocol.ts";
@@ -23,7 +25,6 @@ import type { ByteSurface } from "./types.ts";
 
 let started = false;
 let unsub: (() => void) | null = null;
-let nextSid = 1;
 /** Offers already answered (by caller peer and request id), so a resent
  *  offer is not asked about twice. */
 const seenOffers = new Map<string, number>();
@@ -52,8 +53,12 @@ export function stop() {
 async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) {
   const actions = getActions();
   if (!actions) return;
-  if (!payload || payload.v !== PROTOCOL_VERSION || !payload.reqId) {
-    dbg("offer reject", peerId, payload?.v !== PROTOCOL_VERSION ? "version" : "malformed");
+  if (!payload || payload.v !== PROTOCOL_VERSION || !validRequestId(payload.reqId)) {
+    dbg(
+      "offer reject",
+      peerId,
+      payload?.v !== PROTOCOL_VERSION ? "version" : "malformed request id",
+    );
     return;
   }
 
@@ -129,11 +134,11 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     return;
   }
 
-  const sid = `p2p-${nextSid++}`;
+  const sid = newSessionId();
   try {
     await acceptP2pSession({
       sid,
-      peerId: String(peerId),
+      peerId: from,
       pubkey: typeof payload.pubkey === "string" ? payload.pubkey : String(peerId),
       name: screenName,
       cols: payload.cols || 80,
@@ -177,6 +182,7 @@ async function acceptP2pSession(opts: {
   };
 
   hostLive.set(opts.sid, {
+    peerId: opts.peerId,
     push(b) {
       if (!closed) onData?.(b);
     },

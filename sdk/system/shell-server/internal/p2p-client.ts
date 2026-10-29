@@ -155,6 +155,7 @@ function attachClientSession(sid: string, peerId: string): ShellSession {
   };
 
   clientLive.set(sid, {
+    peerId,
     push(b) {
       onDataCb?.(b);
     },

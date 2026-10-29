@@ -19,6 +19,8 @@ export async function verifyHello(
   transportPeerId: string,
   seen: Map<string, number>,
   now = Date.now(),
+  warnedSkew?: Set<string>,
+  stillConnected: () => boolean = () => true,
 ): Promise<boolean> {
   const reject = (reason: string) => {
     dbg("hello reject", transportPeerId, reason);
@@ -36,7 +38,13 @@ export async function verifyHello(
     !transportPeerId
   )
     return reject("malformed");
-  if (Math.abs(now - payload.ts) > HELLO_MAX_AGE_MS) return reject("stale");
+  if (Math.abs(now - payload.ts) > HELLO_MAX_AGE_MS) {
+    if (warnedSkew && !warnedSkew.has(transportPeerId)) {
+      warnedSkew.add(transportPeerId);
+      console.warn("[shell-server] hello clock skew exceeds one minute for peer", transportPeerId);
+    }
+    return reject("stale");
+  }
   if (payload.ts <= (seen.get(transportPeerId) ?? -Infinity)) return reject("replay");
   if (
     !(await verifySystem(
@@ -47,6 +55,7 @@ export async function verifyHello(
     ))
   )
     return reject("bad signature or peer id mismatch");
+  if (!stillConnected()) return reject("peer left");
   // Concurrent verification may finish out of order.
   if (payload.ts <= (seen.get(transportPeerId) ?? -Infinity)) return reject("replay");
   seen.set(transportPeerId, payload.ts);

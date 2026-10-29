@@ -2,6 +2,8 @@
 // names fit the 12-byte limit. Byte streaming rides `shData` with a
 // session id; negotiation is offer/decide. Not SSH — SSH is vnet :22.
 
+import { bytesToHex } from "../../../std/hex.ts";
+
 export const ROOM = "yore-shell";
 export const APP_ID = "yore-shell";
 
@@ -19,6 +21,16 @@ export const DECIDE_TAG = "yore-shell-decide-v4";
 export const HEARTBEAT_MS = 15_000;
 export const STALE_MS = 45_000;
 export const HELLO_MAX_AGE_MS = 60_000;
+
+/** A session id has 128 bits of randomness, even though traffic also checks its peer. */
+export function newSessionId(): string {
+  return `p2p-${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
+}
+
+/** Refuse malformed or oversized requests before signing a reply. */
+export function validRequestId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 64;
+}
 
 export interface HelloPayload {
   v: number;

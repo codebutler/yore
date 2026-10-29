@@ -53,6 +53,7 @@ interface ShellRoom {
   makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
+  getPeers(): Record<string, unknown>;
   leave(): void;
 }
 
@@ -84,7 +85,7 @@ let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 const roster = new Map<string, RosterRec>();
 const byPubkey = new Map<string, string>();
 const seenHellos = new Map<string, number>();
-const departedPeers = new Set<string>();
+const warnedSkew = new Set<string>();
 let lobbyGeneration = 0;
 
 function notify() {
@@ -167,11 +168,9 @@ export async function start() {
     },
   });
 
-  room.onPeerJoin((peerId: string) => departedPeers.delete(peerId));
-
   room.onPeerLeave((peerId: string) => {
-    departedPeers.add(peerId);
     seenHellos.delete(peerId);
+    warnedSkew.delete(peerId);
     const rec = roster.get(peerId);
     roster.delete(peerId);
     if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
@@ -207,14 +206,17 @@ export function stop() {
   roster.clear();
   byPubkey.clear();
   seenHellos.clear();
-  departedPeers.clear();
+  warnedSkew.clear();
   notify();
 }
 
 async function handleHello(payload: HelloPayload, peerId: string) {
   const generation = lobbyGeneration;
-  if (!(await verifyHello(payload, peerId, seenHellos))) return;
-  if (generation !== lobbyGeneration || departedPeers.has(peerId)) return;
+  const stillConnected = () =>
+    generation === lobbyGeneration &&
+    Object.prototype.hasOwnProperty.call(room?.getPeers() ?? {}, peerId);
+  if (!(await verifyHello(payload, peerId, seenHellos, Date.now(), warnedSkew, stillConnected)))
+    return;
 
   dbg(
     "hello",
@@ -247,6 +249,13 @@ async function handleHello(payload: HelloPayload, peerId: string) {
 
 function sweepStale() {
   const now = Date.now();
+  const peers = room?.getPeers() ?? {};
+  for (const peerId of seenHellos.keys()) {
+    if (!Object.prototype.hasOwnProperty.call(peers, peerId)) seenHellos.delete(peerId);
+  }
+  for (const peerId of warnedSkew) {
+    if (!Object.prototype.hasOwnProperty.call(peers, peerId)) warnedSkew.delete(peerId);
+  }
   let changed = false;
   for (const [peerId, rec] of roster.entries()) {
     if (now - rec.ts > STALE_MS) {

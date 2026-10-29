@@ -33,7 +33,7 @@ import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { UiHostServices } from "./internal/host-services.ts";
 import { untrack } from "../std/signal.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
-import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
+import { keyDbg, keyDebugEnabled, tabDbg } from "../platform/tab-routing-debug.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
 import { RENDERER_SNAPSHOT_ADMISSION } from "../platform/renderer/renderer-admission.ts";
 import type {
@@ -2974,7 +2974,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       },
       key: (sample) => {
         const routed = this.#inputScope?.dispatch(sample) ?? this.#keyResult();
-        keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
+        if (keyDebugEnabled())
+          keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
         return routed;
       },
       wheel: this.#charged("input", (report) => this.#wheelScroll(report)),

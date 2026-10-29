@@ -36,14 +36,23 @@ export function tabDbg(stage: string, detail: Record<string, unknown>): void {
 //   localStorage["yore.focus.keyDebug"] = "1"   // then press any key
 //
 // Logs one `[focus-key] <route>` line each time a physical key enters an
-// input-routing scope: `broker` for the environment's window-capture handler,
-// `direct` for a renderer's own tree listener. One press should produce ONE
-// line per phase; two lines for the same keydown is a double-routed key.
-// Read per key (a string lookup), so it adds nothing while the flag is off.
+// input-routing scope: `broker` for the environment's window-capture handler
+// (with the focused widget `owner`, the `lead` window frame that hears keys
+// when nothing is focused, and `stale` when a focus or lead change since the
+// keydown dropped the key), `direct` for a renderer's own tree listener. One
+// press should produce ONE line per phase; two lines for the same keydown is
+// a double-routed key. `handled: false` with no owner and no lead is a key
+// nobody was listening for.
+// Callers check the flag before building detail objects, so disabled tracing
+// only costs a storage read per key.
 
 const KEY_FLAG = "yore.focus.keyDebug";
 
+export function keyDebugEnabled(): boolean {
+  return readPersistentValue(KEY_FLAG) === "1";
+}
+
 export function keyDbg(route: string, detail: Record<string, unknown>): void {
-  if (readPersistentValue(KEY_FLAG) !== "1") return;
+  if (!keyDebugEnabled()) return;
   console.log(`[focus-key] ${route} ${JSON.stringify(detail)}`);
 }

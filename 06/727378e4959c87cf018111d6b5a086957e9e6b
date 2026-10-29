@@ -1,0 +1,36 @@
+apps/mail/mail-window.test.ts
+  s_aaeacde6509efb::t_1302a786065c31 1-5,18-28,32-36,64
+  s_aaeacde6509efb::t_07a07853c1c1b7 6,9-16
+  s_aaeacde6509efb::t_5039a64d9f3870 7-8,17
+  s_aaeacde6509efb::t_da8055add11627 29-31,37-63
+apps/calendar/index.ts
+  s_aaeacde6509efb::t_ed4b6f6980cb61 74-89,91,219-226,707
+apps/mail/mail-window.ts
+  s_aaeacde6509efb::t_93d195762aa355 18,22-30,35-36,38-55,59-61,64,68
+apps/mail/index.ts
+  s_aaeacde6509efb::t_c3e150211127f3 110-115,201
+sdk/system/apps/internal/app-runtime.ts
+  s_aaeacde6509efb::t_16cd4056a27335 154-156
+sdk/system/apps/internal/desktop-runtime-context.test.ts
+  s_aaeacde6509efb::t_3cf2842d394562 90,230,244,254
+sdk/system/apps/internal/app-registry-types.ts
+  s_aaeacde6509efb::t_be19e159b4f889 39-40,117-118,165-166
+apps/calendar/manifest.ts
+  s_aaeacde6509efb::t_16cd4056a27335 9-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06727378e4959c87cf018111d6b5a086957e9e6b",
+  "prompts": {},
+  "sessions": {
+    "s_aaeacde6509efb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18940-cc2d-7c90-bc36-29a7664d7cac",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

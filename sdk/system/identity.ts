@@ -22,6 +22,7 @@
  */
 
 import { bytesToHex, hexToBytes } from "../std/hex.ts";
+import { readLocalStorage } from "../platform/storage.ts";
 import {
   current,
   loadOrCreate,
@@ -45,14 +46,8 @@ function programMessage(message: Uint8Array): Uint8Array {
 // localStorage["yore.identity.signatureDebug"]="1" traces the signing context
 // without logging message bytes, keys or signatures.
 function debugSignature(operation: "sign" | "verify", program: boolean): void {
-  try {
-    const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
-      .localStorage;
-    if (storage?.getItem("yore.identity.signatureDebug") === "1")
-      console.debug("[identity-signature]", operation, program ? "program" : "desktop");
-  } catch {
-    // Storage may be unavailable in a headless verifier.
-  }
+  if (readLocalStorage("yore.identity.signatureDebug") === "1")
+    console.debug("[identity-signature]", operation, program ? "program" : "desktop");
 }
 
 /** The public half of the identity: what a script may read.

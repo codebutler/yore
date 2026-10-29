@@ -403,7 +403,7 @@ export async function presentTransientWindow(
     throw new Error("Sheet parent is not mounted");
   // Focus goes back where it was when the transient closes. Taken first:
   // admission moves the input lead, and a host's block may blur the owner.
-  const focus = captureFocus(environment);
+  let focus = captureFocus(environment);
   const presentation: WindowPresentationRequest = {
     modal: request.modal,
     sheet: parent,
@@ -456,17 +456,23 @@ export async function presentTransientWindow(
     if (closing) return closing;
     closing = (async () => {
       if (disposed) return;
+      const motion = geometry?.motion("minimize") ?? null;
+      // The keys and focus go back as the transient starts to leave, not when
+      // its departure animation ends: typing straight after Cancel or Escape
+      // reaches the window underneath (the animation can run for most of a
+      // second under software GL). Its own focus is kept in case the
+      // dismissal is superseded and it stays.
+      const own = captureFocus(environment);
+      releaseInput();
+      restoreFocus(focus);
       let accepted: boolean;
       try {
-        accepted = await peer.dismiss(
-          () => {
-            if (win.lifecycle !== "mounted") return null;
-            const receipt = frameSystem(win).applyFrameState({ visible: false, active: false });
-            if (receipt.current()) frameSystem(win).selectInputLead(false);
-            return { current: receipt.current, visible: receipt.state.visible };
-          },
-          geometry?.motion("minimize") ?? null,
-        );
+        accepted = await peer.dismiss(() => {
+          if (win.lifecycle !== "mounted") return null;
+          const receipt = frameSystem(win).applyFrameState({ visible: false, active: false });
+          if (receipt.current()) frameSystem(win).selectInputLead(false);
+          return { current: receipt.current, visible: receipt.state.visible };
+        }, motion);
       } catch (error) {
         const failures = [error];
         for (const cleanup of [dispose, () => win.dispose()]) {
@@ -482,6 +488,12 @@ export async function presentTransientWindow(
       if (!accepted) {
         geometry?.stayed();
         restorePresentationTeardown(win, kind, teardown);
+        // It stays: it takes the keys back, and what had its focus.
+        if (!disposed && win.lifecycle === "mounted") {
+          focus = captureFocus(environment);
+          releaseInput = windowSystem.presentTransient(win, parent);
+          restoreFocus(own);
+        }
         throw new Error("Transient dismissal was superseded");
       }
       try {

@@ -255,7 +255,7 @@ async function requestDownload(
     {
       v: PROTOCOL_VERSION,
       reqId,
-      shareId: session.share.id,
+      shareId: session.share.roomId,
       path: sourceEntry.path,
       hash: sourceEntry.hash,
     },
@@ -294,7 +294,7 @@ async function handleNeed(session: Session, payload: NeedPayload, peerId: string
   publishTransfers();
   try {
     await sendFileChunks({
-      shareId: session.share.id,
+      shareId: session.share.roomId,
       reqId: payload.reqId,
       path: payload.path,
       hash: payload.hash,
@@ -481,7 +481,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
 
   const base = {
     v: PROTOCOL_VERSION,
-    shareId: session.share.id,
+    shareId: session.share.roomId,
     pubkey: id.signingPubkey,
     entries,
     vectorClock: session.share.vectorClock,
@@ -502,7 +502,7 @@ async function onPeerJoined(session: Session, peer: PeerInfo): Promise<void> {
     {
       v: PROTOCOL_VERSION,
       reqId: newReqId(),
-      shareId: session.share.id,
+      shareId: session.share.roomId,
       since: session.share.vectorClock,
     },
     peer.peerId,
@@ -540,7 +540,7 @@ async function startSession(share: ShareRecord): Promise<void> {
         {
           v: PROTOCOL_VERSION,
           reqId: payload.reqId,
-          shareId: s.share.id,
+          shareId: s.share.roomId,
           entries,
         },
         peerId,
@@ -564,7 +564,7 @@ async function startSession(share: ShareRecord): Promise<void> {
         s.room.actions.sendAck(
           {
             v: PROTOCOL_VERSION,
-            shareId: s.share.id,
+            shareId: s.share.roomId,
             pubkey: current()?.signingPubkey || "",
             vectorClock: s.share.vectorClock,
           },

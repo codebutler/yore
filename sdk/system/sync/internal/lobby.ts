@@ -74,10 +74,32 @@ export interface ShareRoom {
   announce: () => void;
 }
 
+export function syncWireDebug(...args: unknown[]): void {
+  try {
+    const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
+      .localStorage;
+    if (storage?.getItem("yore.sync.wireDebug") === "1") {
+      console.debug("[sync-wire]", ...args);
+    }
+  } catch {
+    // Storage may be unavailable in tests or private browsing.
+  }
+}
+
 export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): Promise<ShareRoom> {
   const id = await loadOrCreate();
   const trystero = getTrystero();
   const roomName = roomNameForShare(share.roomId);
+  const wireShareId = share.roomId;
+  const accepts = (kind: string, incoming: string | undefined): boolean => {
+    const accepted = incoming === wireShareId;
+    syncWireDebug(kind, accepted ? "accepted" : "dropped", {
+      localShareId: share.id,
+      incoming,
+      roomId: wireShareId,
+    });
+    return accepted;
+  };
   const room = trystero.joinRoom({ appId: APP_ID, password: share.secret }, roomName) as RoomHandle;
 
   const peers = new Map<string, PeerInfo>();
@@ -111,12 +133,13 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     const base = {
       v: PROTOCOL_VERSION,
       pubkey: id.signingPubkey,
-      shareId: share.id,
+      shareId: wireShareId,
       hostname: hooks.getHostname(),
       vectorClock: hooks.getVectorClock(),
       ts: Date.now(),
     };
     const sig = await signPayload(base, id.signingPrivateKey);
+    syncWireDebug("hello sent", { localShareId: share.id, roomId: wireShareId });
     return { ...base, sig };
   }
 
@@ -126,7 +149,7 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     build: () => buildHello(),
     recv: (payload, peerId) => {
       void (async () => {
-        if (!payload || payload.shareId !== share.id) return;
+        if (!accepts("hello", payload?.shareId)) return;
         if (payload.pubkey === id.signingPubkey) return;
         if (!(await verifyPayload(payload as HelloPayload & Record<string, unknown>))) {
           console.warn("[folder-sync] bad hello sig from", peerId);
@@ -146,16 +169,16 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   });
 
   recvManGet((p, peerId) => {
-    if (p?.shareId === share.id) hooks.onManGet(p, peerId);
+    if (accepts("manGet", p?.shareId)) hooks.onManGet(p, peerId);
   });
   recvManPut((p, peerId) => {
-    if (p?.shareId === share.id) hooks.onManPut(p, peerId);
+    if (accepts("manPut", p?.shareId)) hooks.onManPut(p, peerId);
   });
   recvNeed((p, peerId) => {
-    if (p?.shareId === share.id) hooks.onNeed(p, peerId);
+    if (accepts("need", p?.shareId)) hooks.onNeed(p, peerId);
   });
   recvChunk((bytes, peerId, meta) => {
-    if (!meta || meta.shareId !== share.id) return;
+    if (!meta || !accepts("chunk", meta.shareId)) return;
     const u8 =
       bytes instanceof Uint8Array
         ? bytes
@@ -165,14 +188,14 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     hooks.onChunk(u8, meta, peerId);
   });
   recvChg((p, peerId) => {
-    if (p?.shareId !== share.id) return;
+    if (!accepts("chg", p?.shareId)) return;
     void (async () => {
       if (!(await verifyPayload(p as ChgPayload & Record<string, unknown>))) return;
       hooks.onChg(p, peerId);
     })();
   });
   recvAck((p, peerId) => {
-    if (p?.shareId === share.id) hooks.onAck(p, peerId);
+    if (accepts("ack", p?.shareId)) hooks.onAck(p, peerId);
   });
 
   room.onPeerLeave((peerId) => {

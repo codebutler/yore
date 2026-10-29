@@ -40,6 +40,9 @@ export interface SyncEntry {
 
 export type VectorClock = Record<string, number>;
 
+// Payload shareId is the invite-derived roomId, shared by every member.
+// ShareRecord.id is a local storage/session key and never goes on the wire.
+
 export interface HelloPayload {
   v: number;
   pubkey: string;

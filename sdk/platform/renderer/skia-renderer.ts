@@ -1158,6 +1158,8 @@ export class SkiaTree {
     this.#pictureSceneNodes = null;
     const scene = this.scene.revision,
       layout = this.#layoutRevision;
+    if (hitDebugEnabled())
+      console.info("[skia-hit] picture snapshot scheduled", { scene, layout, generation });
     setTimeout(() => {
       if (
         generation !== this.#pictureSnapshotGeneration ||
@@ -1165,8 +1167,22 @@ export class SkiaTree {
         this.#pictureStale ||
         this.scene.revision !== scene ||
         this.#layoutRevision !== layout
-      )
+      ) {
+        if (hitDebugEnabled())
+          console.info("[skia-hit] picture snapshot canceled", {
+            scene,
+            layout,
+            generation,
+            current: {
+              scene: this.scene.revision,
+              layout: this.#layoutRevision,
+              generation: this.#pictureSnapshotGeneration,
+              stale: this.#pictureStale,
+              cached: this.cachedPicture !== null,
+            },
+          });
         return;
+      }
       this.#pictureNodes = this.#laidOutNodes();
       this.#pictureExtents = this.#extentMap();
       this.#pictureIndex = new PaintExtentIndex(this.scene, this.#pictureExtents);
@@ -1183,6 +1199,8 @@ export class SkiaTree {
         }),
       );
       this.#pictureSceneNodes = sceneNodes;
+      if (hitDebugEnabled())
+        console.info("[skia-hit] picture snapshot ready", { scene, layout, generation });
     }, 0);
   }
 
@@ -1245,18 +1263,45 @@ export class SkiaTree {
     const beforeLayout = this.#pictureNodes;
     const beforeExtents = this.#pictureExtents;
     const layoutChanged = this.#layoutDamageIds;
+    const reject = (reason: string): false => {
+      if (hitDebugEnabled())
+        console.info("[skia-hit] spatial reuse rejected", {
+          reason,
+          requested: { scene: sceneRevision, hit: hitRevision },
+          current: { scene: this.scene.revision, hit: this.hitRevision },
+          picture: {
+            scene: picture?.scene,
+            hit: this.#pictureHitRevision,
+            stale: this.#pictureStale,
+            cached: this.cachedPicture !== null,
+            sceneNodes: beforeScene !== null,
+            layoutNodes: beforeLayout !== null,
+            extents: beforeExtents !== null,
+          },
+          layout: {
+            changed: layoutChanged?.size ?? null,
+            full:
+              this.layout instanceof ThreadedSceneLayout ? this.layout.fullDamageRevision : null,
+            pictureFull: this.#pictureFullLayoutRevision,
+          },
+        });
+      return false;
+    };
     if (
       !this.cachedPicture ||
       this.#pictureStale ||
       picture?.scene !== sceneRevision ||
       this.#pictureHitRevision !== hitRevision
     )
-      return false;
-    if (!beforeScene || !beforeLayout || !beforeExtents || layoutChanged === null) return false;
-    if (!(this.layout instanceof ThreadedSceneLayout)) return false;
-    if (this.layout.fullDamageRevision !== this.#pictureFullLayoutRevision) return false;
+      return reject("picture revision");
+    if (!beforeScene || !beforeLayout || !beforeExtents || layoutChanged === null)
+      return reject("picture snapshot or layout delta");
+    if (!(this.layout instanceof ThreadedSceneLayout)) return reject("synchronous layout");
+    if (this.layout.fullDamageRevision !== this.#pictureFullLayoutRevision)
+      return reject("full layout revision");
     const sceneChanged = this.scene.changesSince(sceneRevision);
-    if (!sceneChanged || sceneChanged.size + layoutChanged.size > 128) return false;
+    if (!sceneChanged || sceneChanged.size + layoutChanged.size > 128)
+      return reject("scene log or changed count");
     const outside = (extent: PaintExtent | undefined): boolean =>
       extent !== null &&
       (extent === undefined ||

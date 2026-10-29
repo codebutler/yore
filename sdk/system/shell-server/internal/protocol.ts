@@ -2,6 +2,8 @@
 // names fit the 12-byte limit. Byte streaming rides `shData` with a
 // session id; negotiation is offer/decide. Not SSH — SSH is vnet :22.
 
+import { bytesToHex } from "../../../std/hex.ts";
+
 export const ROOM = "yore-shell";
 export const APP_ID = "yore-shell";
 
@@ -12,10 +14,23 @@ export const ACT_DATA = "shData";
 export const ACT_RESIZE = "shResize";
 export const ACT_HANGUP = "shHangup";
 
-export const PROTOCOL_VERSION = 3;
-export const OFFER_TAG = "yore-shell-offer-v3";
+export const PROTOCOL_VERSION = 4;
+export const OFFER_TAG = "yore-shell-offer-v4";
+export const HELLO_TAG = "yore-shell-hello-v4";
+export const DECIDE_TAG = "yore-shell-decide-v4";
 export const HEARTBEAT_MS = 15_000;
 export const STALE_MS = 45_000;
+export const HELLO_MAX_AGE_MS = 60_000;
+
+/** A session id has 128 bits of randomness, even though traffic also checks its peer. */
+export function newSessionId(): string {
+  return `p2p-${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
+}
+
+/** Refuse malformed or oversized requests before signing a reply. */
+export function validRequestId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 64;
+}
 
 export interface HelloPayload {
   v: number;
@@ -23,6 +38,15 @@ export interface HelloPayload {
   pubkey: string;
   serving: boolean;
   ts: number;
+  sig: string;
+}
+
+/** A broadcast hello is signed for its actual transport sender. */
+export function helloFields(
+  hello: Omit<HelloPayload, "sig">,
+  from: string,
+): [number, string, string, boolean, number, string] {
+  return [hello.v, hello.hostname, hello.pubkey, hello.serving, hello.ts, from];
 }
 
 export interface OfferPayload {
@@ -57,6 +81,16 @@ export interface DecidePayload {
   /** Assigned by host on accept; client tags data/resize/hangup with this. */
   sid?: string;
   error?: string;
+  sig: string;
+}
+
+/** The host's answer binds the request, assigned session and both peers. */
+export function decideFields(
+  decide: Omit<DecidePayload, "sig">,
+  from: string,
+  to: string,
+): [number, string, boolean, string, string, string, string] {
+  return [decide.v, decide.reqId, decide.ok, decide.sid ?? "", decide.error ?? "", from, to];
 }
 
 /**

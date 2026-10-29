@@ -164,7 +164,10 @@ export async function calendarMenu(id: string, x: number, y: number): Promise<vo
     const items = pendingMenuItems(true).map((label) =>
       new Menu(label).onClick(() => {
         if (label === "Leave…") void leaveCalendar(folder, share);
-        else void invite(share.id).then(copyText);
+        else
+          void invite(share.id)
+            .then((syncUrl) => buildShareLink(syncUrl, folder.name, folder.color))
+            .then(copyText);
       }),
     );
     openContextMenu(x, y, new Menu().replaceItems(items), desktopEnvironment());

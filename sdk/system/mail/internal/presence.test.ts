@@ -9,7 +9,7 @@ const roomId = "yore-mail-lobby";
 const now = 1_000_000;
 
 async function hello(key: ReturnType<typeof generateKeypair>, peerId = "peer-a", issuedAt = now) {
-  const fields = { v: 1, pubkey: key.nostrPubkey, peerId, roomId, issuedAt, screenName: "Alice" };
+  const fields = { v: 2, pubkey: key.nostrPubkey, peerId, roomId, issuedAt, screenName: "Alice" };
   return { ...fields, sig: bytesToHex(await signBytes(key.nostrPrivKey, helloTranscript(fields))) };
 }
 
@@ -68,7 +68,7 @@ test("the local identity signs the wire hello accepted by the receiver", async (
 test("a program cannot sign a system presence transcript", async () => {
   const alice = generateKeypair();
   const fields = {
-    v: 1 as const,
+    v: 2 as const,
     pubkey: alice.nostrPubkey,
     peerId: "peer-a",
     roomId,
@@ -107,5 +107,32 @@ test("clock skew warns only once for a peer", async () => {
     expect(warn).toHaveBeenCalledTimes(1);
   } finally {
     warn.mockRestore();
+  }
+});
+
+test("a v1 hello is refused with one older-build notice per peer", async () => {
+  const alice = generateKeypair();
+  const old = {
+    v: 1,
+    pubkey: alice.nostrPubkey,
+    peerId: "peer-old",
+    roomId,
+    issuedAt: now,
+    screenName: "Alice",
+    sig: "a".repeat(128),
+  };
+  const info = spyOn(console, "info").mockImplementation(() => {});
+  try {
+    const warned = new Set<string>();
+    expect(
+      await acceptHello(old, "peer-old", roomId, new Map(), now, undefined, warned),
+    ).toBeNull();
+    expect(
+      await acceptHello(old, "peer-old", roomId, new Map(), now, undefined, warned),
+    ).toBeNull();
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(String(info.mock.calls[0]?.[0])).toContain("older Yore");
+  } finally {
+    info.mockRestore();
   }
 });

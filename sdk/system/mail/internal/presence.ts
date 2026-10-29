@@ -1,3 +1,4 @@
+import { mailNetDebug } from "./net-debug.ts";
 import { signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { SYSTEM_SIGNING_PREFIX } from "../../identity/internal/signing-domain.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
@@ -9,7 +10,7 @@ const MAX_SCREEN_NAME_LENGTH = 128;
 const enc = new TextEncoder();
 
 interface HelloFields {
-  v: 1;
+  v: 2;
   pubkey: string;
   peerId: string;
   roomId: string;
@@ -25,7 +26,7 @@ export function helloTranscript(fields: HelloFields): Uint8Array {
   return enc.encode(
     SYSTEM_SIGNING_PREFIX +
       JSON.stringify([
-        "yore-mail-presence-v1",
+        "yore-mail-presence-v2",
         fields.v,
         fields.pubkey,
         fields.peerId,
@@ -43,7 +44,7 @@ export async function signHello(
   issuedAt = Date.now(),
 ): Promise<SignedHello> {
   const fields: HelloFields = {
-    v: 1,
+    v: 2,
     pubkey: identity.signingPubkey,
     peerId,
     roomId,
@@ -56,13 +57,6 @@ export async function signHello(
   };
 }
 
-function traceReject(reason: string, peerId: string) {
-  const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
-    .localStorage;
-  if (storage?.getItem("yore.mail.netDebug") !== "1") return;
-  console.debug("[mail-net] rejected presence", { reason, peerId });
-}
-
 /** Verify the identity and transport binding before granting a roster entry.
  * `seen` is scoped to one joined room and rejects duplicate or older hellos. */
 export async function acceptHello(
@@ -72,15 +66,26 @@ export async function acceptHello(
   seen: Map<string, number>,
   now = Date.now(),
   warnedClockSkew?: Set<string>,
+  warnedOldBuild?: Set<string>,
 ): Promise<SignedHello | null> {
   const reject = (reason: string): null => {
-    traceReject(reason, senderPeerId);
+    mailNetDebug("rejected presence", { reason, peerId: senderPeerId });
     return null;
   };
   if (!payload || typeof payload !== "object") return reject("malformed");
   const p = payload as Partial<SignedHello>;
+  if ((payload as { v?: unknown }).v === 1) {
+    if (warnedOldBuild && !warnedOldBuild.has(senderPeerId)) {
+      warnedOldBuild.add(senderPeerId);
+      console.info(
+        "[mail-net] peer runs an older Yore; letters to it wait until it reloads",
+        senderPeerId,
+      );
+    }
+    return reject("old build (v1 hello)");
+  }
   if (
-    p.v !== 1 ||
+    p.v !== 2 ||
     typeof p.pubkey !== "string" ||
     !PUBKEY.test(p.pubkey) ||
     typeof p.peerId !== "string" ||

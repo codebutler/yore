@@ -145,13 +145,14 @@ export async function markRead(id: string, ts = Date.now()) {
   return updateEnvelope(id, { readAt: ts });
 }
 
-export async function findInboxMsgIds(): Promise<Set<string>> {
+export async function findInboxLetterSigs(): Promise<Map<string, string>> {
   const items = await listFolder("Inbox");
-  const set = new Set<string>();
+  const found = new Map<string, string>();
   for (const item of items) {
-    if (typeof item.envelope.msgId === "string") set.add(item.envelope.msgId);
+    const { msgId, sig } = item.envelope;
+    if (typeof msgId === "string") found.set(msgId, typeof sig === "string" ? sig : "");
   }
-  return set;
+  return found;
 }
 
 // Seed a welcome message in the Inbox on first launch. Guarded by a

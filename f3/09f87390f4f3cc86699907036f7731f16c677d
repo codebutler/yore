@@ -1,0 +1,19 @@
+blog/2026-10-29-wired-handlers-are-blocks.md
+  s_2b9b0ca003c2a1::t_7fd334b9a10b57 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f309f87390f4f3cc86699907036f7731f16c677d",
+  "prompts": {},
+  "sessions": {
+    "s_2b9b0ca003c2a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18963-9a9d-7700-b34f-fd679cd1e806",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

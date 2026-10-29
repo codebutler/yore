@@ -1,0 +1,44 @@
+sdk/system/mail/internal/sealed-delivery.test.ts
+  s_4ceb39344d7ec4::t_00d4f0256a0303 9,21,74,76,139-140,163,177,198-209
+  s_8d9d7f59fd1728::t_4053bb71696203 210
+sdk/system/mail/internal/protocol.ts
+  s_4ceb39344d7ec4::t_3d63ad75b47455 2-8,131,159,202-209,231-243,245,255,271,279-280,298-299,307-311
+  s_4ceb39344d7ec4::t_13fab5d3ed2d44 185,229-230,277-278
+sdk/system/mail/internal/net.ts
+  s_4ceb39344d7ec4::t_cd6281049c3325 11,14,22,224,226-230,240-241,252,263
+sdk/system/mail-peers.test.ts
+  s_4ceb39344d7ec4::t_00d4f0256a0303 4,12-16
+  s_8d9d7f59fd1728::t_c1320b0426ee55 17
+sdk/system/mail.ts
+  s_4ceb39344d7ec4::t_5a1f31bf0c7911 242-243,249
+sdk/system/mail/internal/store.ts
+  s_4ceb39344d7ec4::t_5a1f31bf0c7911 1,152-154
+sdk/system/identity/internal/sealed-box.ts
+  s_4ceb39344d7ec4::t_5a1f31bf0c7911 11-20,134-135
+sdk/system/mail/internal/mail-model.ts
+  s_4ceb39344d7ec4::t_5a1f31bf0c7911 192-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "203a31d1e84b67d6e9a2800186766188095e7bd1",
+  "prompts": {},
+  "sessions": {
+    "s_4ceb39344d7ec4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a188ac-035e-7701-a9b1-dd9ae78b85d9",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8d9d7f59fd1728": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-98b6-7160-9f8c-52392c5b4bd0",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

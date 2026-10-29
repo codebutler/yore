@@ -197,6 +197,20 @@ export interface EventDesc<A extends Params = Params> {
   /** Whether code can give it a block (`on<Event>(fn)`). A Wrench form's
    *  Load has run by the time code could. */
   readonly subscribable: boolean;
+  /** A flood of it merges (`@wren-coalesce`): a block's call still waiting
+   *  to run takes a newer one's arguments instead of running twice. */
+  readonly coalesce?: EventCoalesce;
+}
+
+/** Which of an event's calls merge while one waits: every one (`{}`);
+ *  with `when`, only those whose sample's `field` is `equals` (DragOver's
+ *  "over" moves, never an enter or a leave); with `per`, only those whose
+ *  samples agree on that field (a bubbling Resize's widget `id`). A call
+ *  merges only into the same block's latest waiting call, so the calls that
+ *  do not merge keep their order. */
+export interface EventCoalesce {
+  readonly when?: { readonly field: string; readonly equals: string };
+  readonly per?: string;
 }
 
 export interface ConstDesc {
@@ -301,7 +315,11 @@ type CtorOptions = {
 export function event<const A extends Params>(
   args: A,
   description: string,
-  options?: { readonly subscribable?: boolean; readonly docs?: string },
+  options?: {
+    readonly subscribable?: boolean;
+    readonly docs?: string;
+    readonly coalesce?: EventCoalesce;
+  },
 ): EventDesc<A> {
   return {
     kind: "event",
@@ -309,6 +327,7 @@ export function event<const A extends Params>(
     description,
     subscribable: options?.subscribable ?? true,
     ...(options?.docs ? { docs: options.docs } : {}),
+    ...(options?.coalesce ? { coalesce: options.coalesce } : {}),
   };
 }
 
@@ -652,6 +671,15 @@ export function lineage(cls: ClassDesc): ClassDesc[] {
   const chain: ClassDesc[] = [];
   for (let c: ClassDesc | null = cls; c; c = c.extends) chain.unshift(c);
   return chain;
+}
+
+/** The event `name` of a class or one of its ancestors. */
+export function eventOf(cls: ClassDesc, name: string): EventDesc | undefined {
+  for (let c: ClassDesc | null = cls; c; c = c.extends) {
+    const e = c.events[name];
+    if (e) return e;
+  }
+  return undefined;
 }
 
 /** A constructor entry's arities, as a list. */

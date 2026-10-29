@@ -2127,6 +2127,10 @@ export const Widget = defineClass("Widget", {
     DragOver: event(
       { e: t.value(DragOverSample) },
       'A dragged widget is over this one (it allows drops): e.state is "enter", "over" or "leave".',
+      {
+        coalesce: { when: { field: "state", equals: "over" } },
+        docs: 'A Wren block hears the newest of a burst of "over" moves; an enter or a\nleave is never merged away.',
+      },
     ),
     Drop: event(
       { e: t.value(DropSample) },
@@ -2152,6 +2156,7 @@ export const Widget = defineClass("Widget", {
     OwnScroll: event(
       { e: t.value(ScrollSample) },
       "This widget's own scroll changed. Descendant scrolls are ignored.",
+      { coalesce: {}, docs: "A Wren block hears the newest of a burst of scrolls." },
     ),
     Pointer: event(
       { e: t.value(WidgetPointerEvent) },
@@ -2174,6 +2179,7 @@ export const Widget = defineClass("Widget", {
     MouseMove: event(
       { e: t.value(MouseSample) },
       "The mouse moved over this widget (or one inside it).",
+      { coalesce: {}, docs: "A Wren block hears the newest of a burst of moves." },
     ),
     Focus: event(
       { e: t.value(WidgetFocusEvent) },
@@ -2199,6 +2205,10 @@ export const Widget = defineClass("Widget", {
     Resize: event(
       { e: t.value(WidgetResizeEvent) },
       "The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.",
+      {
+        coalesce: { per: "id" },
+        docs: "A Wren block hears the newest size of each widget in a burst.",
+      },
     ),
     Drag: event(
       { e: t.value(WidgetDragEvent) },

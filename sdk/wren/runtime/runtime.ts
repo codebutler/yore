@@ -20,8 +20,10 @@
 //           a PressSample…), on the form it belongs to. No handler → nothing touches the VM. Otherwise
 //           the one-line dispatch joins a promise chain, so a handler parked
 //           in a Dialog is never re-entered and later events wait their
-//           turn. MouseMove, Paint and Resize COALESCE: while one is queued,
-//           a newer one only updates it (and a Timer's tick waits once). Setting a property from
+//           turn. Events whose toolkit descriptor coalesces (MouseMove, Resize,
+//           DragOver's "over" moves: EventDesc.coalesce) merge: while one is
+//           queued, a newer one only updates it (and a Timer's tick waits
+//           once). Setting a property from
 //           code raises nothing (M1.2): events come from the user.
 //   drags   (F17) the toolkit's drag and drop (Widget.draggable, allowDrop,
 //           dropFilter): a control's DragStart / DragOver / Drop / DragEnd
@@ -201,6 +203,7 @@ import {
 import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
+import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
@@ -248,7 +251,7 @@ import {
   makeProgram,
   type ProgramIntent,
 } from "../../system/program/internal/program.ts";
-import type { Caller } from "../bindings/define.ts";
+import { eventOf, instanceClass, type Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import {
@@ -601,8 +604,6 @@ let replSerial = 0;
 
 /** The form's Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
-/** Events that coalesce while queued: only the newest arguments run. */
-const COALESCE = new Set(["MouseMove", "Paint", "Resize"]);
 
 /** One form of the running project. */
 interface RunForm {
@@ -2347,7 +2348,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** The host calls a Wren block back (a timer's tick) or lets it go. It
    *  runs like an event on the form it belongs to: in the dispatch queue,
    *  or — while a dialog waits — in the dialog's loop. */
-  function deliverBlock(op: "fire" | "release", id: number, json: string | null): void {
+  function deliverBlock(
+    op: "fire" | "release",
+    id: number,
+    json: string | null,
+  ): Promise<void> | undefined {
     if (over()) return;
     const owner = blockOwners.get(id);
     if (op === "release") blockOwners.delete(id);
@@ -2360,15 +2365,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         [f?.id ?? loop.formId, "block", op, id, json],
         op === "fire" ? `block:${id}:${json}` : undefined,
       );
-      return;
+      return undefined;
     }
     const glue = `WrenchHost_.block_(${f ? wrenLiteral(f.id) : "null"}, "${op}", ${id}, ${json === null ? "null" : wrenLiteral(json)})`;
     const queued = `${id}:${json}`;
     if (op === "fire") {
-      if (blocks.has(queued)) return;
+      if (blocks.has(queued)) return undefined;
       blocks.add(queued);
     }
-    enqueue(async () => {
+    // Settles once the block has run: a coalescing event's later calls wait
+    // for it in the bindings and merge (dispatch.ts).
+    return enqueue(async () => {
       blocks.delete(queued);
       if (state !== "running") return;
       // A tick for a form that unloaded meanwhile does not run; letting a
@@ -2625,9 +2632,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** Queue one step behind every earlier one. A step that fails outside Wren
-   *  (the VM worker died) ends the run and says why; the chain never rejects. */
-  function enqueue(step: () => Promise<void>, settles = true): void {
-    chain = chain
+   *  (the VM worker died) ends the run and says why; the chain never rejects.
+   *  Settles once the step has run. */
+  function enqueue(step: () => Promise<void>, settles = true): Promise<void> {
+    return (chain = chain
       .then(step)
       .catch((error: unknown) => {
         if (over()) return;
@@ -2637,12 +2645,32 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .then(() => {
         afterStep();
         if (settles && !over() && busy === 0) cb.settled?.();
-      });
+      }));
   }
 
-  /** Queued coalescing events: key → the newest data. */
-  /** The newest queued event per coalesce key, and how to read it fresh. */
+  /** The newest queued event per coalesce key, and how to read it fresh.
+   *  (Until wired handlers are ordinary blocks — #1977 step 4 — they do not
+   *  ride the bindings' coalescing, so the rule is applied here.) */
   const coalesced = new Map<string, { data: EventData; refresh?: () => EventData }>();
+
+  /** The key an event merges by while queued, when its toolkit descriptor
+   *  says it coalesces (EventDesc.coalesce) and its sample matches the rule:
+   *  per form, object and event, and the rule's `per` field. */
+  function coalesceKeyOf(
+    f: RunForm,
+    from: RunControl | null,
+    event: string,
+    data: EventData,
+  ): string | undefined {
+    const cls = from ? instanceClass(wrapWidget.wrap(from.instance.widget)) : FormDesc;
+    const rule = cls ? eventOf(cls, event)?.coalesce : undefined;
+    if (!rule) return undefined;
+    const sample = "fields_" in data ? data.fields_ : null;
+    const fields = (sample && typeof sample === "object" ? sample : {}) as Record<string, unknown>;
+    if (rule.when && fields[rule.when.field] !== rule.when.equals) return undefined;
+    const per = rule.per === undefined ? "" : `:${JSON.stringify(fields[rule.per] ?? null)}`;
+    return `${f.id}:${from?.spec.id ?? ""}:${event}${per}`;
+  }
 
   /** Raise `event` on a control (`from`) or, with null, on the form. `data`
    *  is what its Event carries (at least its type). */
@@ -2668,15 +2696,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     );
     if (!route || state !== "running" || !f.view) return;
     const what = route.method ?? `${from ? nameOf(from) : FORM_OBJECT}.on${event}`;
-    const key = coalesceKey ?? `${f.id}:${from?.spec.id ?? ""}:${event}`;
-    send(
-      f,
-      route,
-      what,
-      data,
-      coalesceKey !== undefined || COALESCE.has(event) ? key : undefined,
-      refresh,
-    );
+    send(f, route, what, data, coalesceKey ?? coalesceKeyOf(f, from, event, data), refresh);
   }
 
   /** Run `route`'s handler on form `f` with `data`: next in the queue, or in

@@ -1,0 +1,21 @@
+sdk/gui/internal/floating-layer.ts
+  s_453fbba6a58af1::t_fd9098f477772b 17
+  s_453fbba6a58af1::t_5302230a505710 63-74,80
+  s_453fbba6a58af1::t_6e59c6c91d4e35 75-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f090ba74247059b7bbd674f2896b20785e7b290",
+  "prompts": {},
+  "sessions": {
+    "s_453fbba6a58af1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1878f-842d-7d00-8158-e21e1653c646",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

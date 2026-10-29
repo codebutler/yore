@@ -46,3 +46,28 @@ Calendar can be driven from scripts — see the
   offer a **Propose new time** message. The organizer can accept or decline that
   proposal in Mail. Accepting sends the changed time to all attendees.
 - Mail cards remain visible even if the related event has since been deleted.
+
+## Shared calendars
+
+- **My Calendar** stays private under `/Home/Library/Calendar`. Create another
+  calendar with the plus beside **Calendars**. Its folder is visible in Filer
+  under `/Home/Library/Calendar/<Name>`; its event files are the calendar.
+- Right-click a calendar to share it through YorePost, copy its invite link,
+  change its color or name, or stop sharing. A recipient opens the YorePost
+  card and chooses **Add to Calendar**. The folder then syncs over YoreNet,
+  including changes made while either desktop was offline.
+- Everyone with the calendar can add, edit, and remove its events. Shared
+  calendars have no individual invitees. An event with invitees stays in
+  My Calendar. Moving an event out of a shared calendar removes it from that
+  calendar on everyone else's desktop.
+- A share link is the calendar's key. Anyone who gets it can read and write
+  the calendar; there is no way to revoke one person's access except by
+  making a new calendar. YorePost carries the link and is signed but not
+  encrypted, so anyone who intercepts the link can join.
+- If two desktops edit the same event while apart, Calendar shows one event
+  with a warning badge. Open it and choose **Changed on two desktops —
+  Choose…**, then **Keep This One** for the version to keep. The other file
+  is deleted and that choice syncs to the group.
+- Uncheck a calendar in the sidebar to hide it only on this desktop. Leaving
+  a shared calendar stops sync here; you can keep its files as a local
+  calendar or move its folder to Trash.

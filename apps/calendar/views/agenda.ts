@@ -8,6 +8,7 @@
 
 import {
   Box,
+  Icon,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -22,6 +23,7 @@ import { categoryColor } from "../categories.ts";
 import { expandEvents } from "../recurrence.ts";
 import { now } from "../../../sdk/std/time.ts";
 import type { CalEvent } from "./common.ts";
+import { Color } from "../../../sdk/std/color.ts";
 
 const WINDOW_DAYS = 90;
 
@@ -84,7 +86,8 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .size(12)
     .text(formatTimeRange(new Date(ev.dtStart), new Date(ev.dtEnd), !!ev.allDay));
   const titleCell = new Box().weight(700).text(ev.title || "(untitled)");
-  const children = [swatch, timeCell, titleCell];
+  const children: Widget[] = [swatch, timeCell, titleCell];
+  if (ev.conflict) children.push(new Icon("warning-diamond").size(12));
   if (ev.location) {
     children.push(
       new Box()
@@ -93,7 +96,7 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
         .text(" @ " + ev.location),
     );
   }
-  return new Box()
+  const row = new Box()
     .gridTracks([px(10), px(110), fr(1), autoLength()])
     .items("center")
     .gap(6)
@@ -105,4 +108,7 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .hover(new Style().background(accent(0.08)))
     .children(children)
     .onClick(() => onEdit(ev));
+  if (ev.calendarId && ev.calendarId !== "mine")
+    row.borderLeft(Color.parse(String(ev.calendarColor)) ?? Color.share, 3);
+  return row;
 }

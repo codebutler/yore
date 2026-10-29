@@ -3,7 +3,6 @@
 import {
   Box,
   Button,
-  Badge,
   ListView,
   dangerColor as danger,
   Checkbox,
@@ -33,6 +32,8 @@ import {
 } from "./util/date.ts";
 import { CATEGORIES } from "./categories.ts";
 import { buddies } from "../../sdk/system/presence.ts";
+import { populateAttendeePicker } from "./people-picker.ts";
+import type { CalendarFolder } from "./store.ts";
 
 interface RecurRule {
   freq: string;
@@ -64,6 +65,7 @@ interface EventSeed {
   attendees?: Attendee[];
   organizer?: string;
   organizerName?: string;
+  calendarId?: string;
 }
 
 type RecurrenceEnd = "never" | "on" | "after";
@@ -100,6 +102,8 @@ interface FormWidgets {
   pickerWired: boolean;
   pickerGeneration: number;
   attendeePicker: Box;
+  calendar: Select;
+  inviteRow: Box;
 }
 
 export interface EditorDriver {
@@ -120,7 +124,11 @@ function formRow(label: string, control: Widget | Widget[], align: "center" | "s
   return row;
 }
 
-function buildForm(attendeeCopy: boolean, seed: EventSeed): FormWidgets {
+function buildForm(
+  attendeeCopy: boolean,
+  seed: EventSeed,
+  calendars: CalendarFolder[],
+): FormWidgets {
   const root = new Box()
     .flexCol()
     .gap(8)
@@ -203,6 +211,16 @@ function buildForm(attendeeCopy: boolean, seed: EventSeed): FormWidgets {
     .grow()
     .minW(0)
     .children([attendeeChips, attendeePicker]);
+  const calendar = new Select(
+    calendars.filter((item) => !item.pending).map((item) => ({ value: item.id, label: item.name })),
+  )
+    .value(seed.calendarId || "mine")
+    .grow();
+  const inviteRow = formRow("Invite", attendees);
+  const updateInviteVisibility = () => inviteRow.setHidden(calendar.getValue() !== "mine");
+  calendar.onChange(updateInviteVisibility);
+  if (attendeeCopy || seed.attendees?.length)
+    calendar.enabled(false).tooltip("Events with invitees stay in My Calendar");
 
   const freq = new Select([
     { value: "none", label: "Does not repeat" },
@@ -311,16 +329,18 @@ function buildForm(attendeeCopy: boolean, seed: EventSeed): FormWidgets {
   else notesRow.grow().minH(0);
   root.children([
     formRow("Title", title),
+    formRow("Calendar", calendar),
     formRow("When", when),
     formRow("", allDay),
     formRow("Category", categoryControl),
     formRow("Location", location),
-    formRow("Invite", attendees),
+    inviteRow,
     formRow("Repeats", repeats),
     rowByday,
     rowRend,
     notesRow,
   ]);
+  updateInviteVisibility();
   if (attendeeCopy) {
     root.child(formRow("Private note", privateNote, "start"));
     for (const control of [
@@ -370,15 +390,21 @@ function buildForm(attendeeCopy: boolean, seed: EventSeed): FormWidgets {
     pickerWired: false,
     pickerGeneration: 0,
     attendeePicker,
+    calendar,
+    inviteRow,
   };
 }
 
 export function createEditorDriver(
   seedVal: unknown,
-  opts: { attendeeCopy?: boolean } = {},
+  opts: { attendeeCopy?: boolean; calendars?: CalendarFolder[] } = {},
 ): EditorDriver {
   const seed = seedVal as EventSeed;
-  const form = buildForm(!!opts.attendeeCopy, seed);
+  const form = buildForm(
+    !!opts.attendeeCopy,
+    seed,
+    opts.calendars || [{ v: 1, id: "mine", name: "My Calendar", color: "accent", path: "" }],
+  );
 
   const selectedAttendees = new Map<string, string>();
   for (const attendee of seed.attendees ?? []) {
@@ -543,70 +569,6 @@ function applyRecurUI(form: FormWidgets): void {
   );
 }
 
-async function populateAttendeePicker(
-  form: FormWidgets,
-  selected: Map<string, string>,
-  newlyInvited: Set<string>,
-  onChange: () => void,
-): Promise<void> {
-  const generation = ++form.pickerGeneration;
-  const people = new Map<
-    string,
-    { pubkey: string; screenName: string; online: boolean; lastSeen: number }
-  >();
-  try {
-    const { peers } = await import("../../sdk/system/mail.ts");
-    for (const peer of peers()) people.set(peer.pubkey, { ...peer, online: false });
-  } catch (error) {
-    console.warn("[calendar] could not load peer roster:", error);
-  }
-  if (generation !== form.pickerGeneration) return;
-  for (const buddy of buddies.get()) {
-    people.set(buddy.pubkey, {
-      pubkey: buddy.pubkey,
-      screenName: buddy.screenName || people.get(buddy.pubkey)?.screenName || "",
-      online: buddy.status !== "offline",
-      lastSeen: buddy.ts,
-    });
-  }
-  const available = [...people.values()]
-    .filter((person) => !selected.has(person.pubkey))
-    .sort(
-      (a, b) =>
-        Number(b.online) - Number(a.online) ||
-        b.lastSeen - a.lastSeen ||
-        a.pubkey.localeCompare(b.pubkey),
-    );
-  const byKey = new Map(available.map((person) => [person.pubkey, person]));
-  form.pickerPeople = byKey;
-  form.attendeeList
-    .onRowNeeded(({ key, row }) => {
-      const person = byKey.get(key);
-      if (!person) return;
-      row.leading(new Badge().dot(7).background(person.online ? accent() : fg(0.3)));
-      row.child(new Text(person.screenName || "(unnamed)").grow());
-      row.trailing(new Text(person.pubkey.slice(0, 12) + "…").size(11).foreground(fg(0.5)));
-    })
-    .rows(
-      available.map((person) => ({
-        id: person.pubkey,
-        label: person.screenName || person.pubkey,
-        detail: person.online ? "online" : "offline",
-      })),
-    );
-  if (!form.pickerWired)
-    form.attendeeList.onChange((pubkey) => {
-      const person = form.pickerPeople.get(pubkey);
-      if (!person) return;
-      selected.set(pubkey, person.screenName);
-      newlyInvited.add(pubkey);
-      form.attendeeList.setHidden(true);
-      onChange();
-      void populateAttendeePicker(form, selected, newlyInvited, onChange);
-    });
-  form.pickerWired = true;
-}
-
 function collect(
   form: FormWidgets,
   seed: EventSeed,
@@ -642,6 +604,7 @@ function collect(
   });
 
   return {
+    calendarId: form.calendar.getValue() || "mine",
     title: form.title.getValue().trim(),
     location: form.location.getValue().trim(),
     notes: form.notes.getValue(),

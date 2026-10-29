@@ -14,6 +14,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 import {
   Menu,
   Box,
+  Icon,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -37,6 +38,7 @@ import { expandEvents } from "../recurrence.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { brighten, type CalEvent } from "./common.ts";
+import { Color } from "../../../sdk/std/color.ts";
 
 const MAX_CHIPS = 3;
 
@@ -138,7 +140,7 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     ? event.title || "(untitled)"
     : formatTime(new Date(event.dtStart)) + " " + (event.title || "(untitled)");
   const tip = label + (event.location ? ` — ${event.location}` : "");
-  return new Box()
+  const chip = new Box()
     .background(hex(color))
     .foreground(rgb(255, 255, 255))
     .padX(4)
@@ -150,11 +152,19 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .ellipsis()
     .hover(new Style().background(hex(brighten(color))))
     .tooltip(tip)
-    .text(label)
+    .flexRow()
+    .gap(3)
+    .children([
+      ...(event.conflict ? [new Icon("warning-diamond").size(10).noPointer()] : []),
+      new Box().ellipsis().text(label).noPointer(),
+    ])
     .onClick((click) => {
       click.consume();
       onEdit(event);
     });
+  if (event.calendarId && event.calendarId !== "mine")
+    chip.borderLeft(Color.parse(String(event.calendarColor)) ?? Color.share, 3);
+  return chip;
 }
 
 function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => void): Widget {

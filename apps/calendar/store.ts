@@ -13,9 +13,12 @@ import {
   list as vfsList,
   stat as vfsStat,
   write as vfsWrite,
-  readById,
+  readText,
+  writeText,
   writeById,
   removeById,
+  move,
+  uniqueName,
   mkdir as vfsMkdir,
   appFolderIcon,
   watch as vfsWatch,
@@ -23,8 +26,18 @@ import {
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import type { CalEvent } from "./views/common.ts";
 import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protocol.ts";
+import {
+  CALENDAR_ROOT,
+  MINE,
+  parseCalendarInfo,
+  eventFromText,
+  serializeEvent,
+  fileNameFor,
+  type CalendarInfo,
+} from "./calendars.ts";
+import { collapseById } from "./conflicts.ts";
 
-const ROOT = "/Home/Library/Calendar";
+const ROOT = CALENDAR_ROOT;
 const ROOT_ICON = appFolderIcon("px-calendar-2");
 export const TOPIC_EVENTS_CHANGED = "yore.calendar.events.changed";
 
@@ -54,16 +67,28 @@ export interface CalendarEventRecord extends CalEvent {
   organizerName?: string;
   attendees?: Attendee[];
   createdAt?: number;
+  updatedAt?: number;
+  /** Derived from the event file's folder; never written into the file. */
+  calendarId?: string;
+  calendarColor?: string;
+  conflict?: { versions: Array<{ path: string; event: CalendarEventRecord }> };
 }
 
 interface CacheSlot {
-  id: string;
   inodeId: string;
+  path: string;
+  calendarId: string;
   event: CalendarEventRecord;
 }
 
-// id → { id, inodeId, event }
-const cache = new Map<string, CacheSlot>();
+export interface CalendarFolder extends CalendarInfo {
+  path: string;
+  pending?: boolean;
+}
+
+// Event ids can have several sync conflict copies. Only the selected version is shown.
+const cache = new Map<string, CacheSlot[]>();
+const calendars = new Map<string, CalendarFolder>();
 let loaded = false;
 let loading: Promise<CalendarEventRecord[]> | null = null;
 
@@ -83,24 +108,8 @@ function recordFor(event: CalendarEventRecord) {
     type: "event",
     creator: "calendar",
     name: event.title || "(untitled)",
-    body: JSON.stringify(event),
+    body: serializeEvent(event),
   };
-}
-
-function eventFromRecord(rec: { body?: string } | null | undefined): CalendarEventRecord | null {
-  try {
-    return JSON.parse(rec?.body || "{}");
-  } catch {
-    return null;
-  }
-}
-
-function sanitizeName(s: unknown): string {
-  return (
-    String(s || "event")
-      .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
-      .trim() || "event"
-  );
 }
 
 async function uniquePath(base: string): Promise<string> {
@@ -120,63 +129,175 @@ export function newId() {
 }
 
 export async function loadAll(): Promise<CalendarEventRecord[]> {
-  if (loaded) return [...cache.values()].map((e) => e.event);
+  if (loaded) return getAllSync();
   if (loading) return loading;
   loading = (async () => {
     await ensureRoot();
+    const next = new Map<string, CacheSlot[]>();
+    const nextCalendars = new Map<string, CalendarFolder>();
+    nextCalendars.set(MINE, { v: 1, id: MINE, name: "My Calendar", color: "accent", path: ROOT });
     const items = await vfsList(ROOT).catch(() => []);
-    for (const entry of items) {
-      if (entry.type === "folder" || entry.id == null) continue;
-      try {
-        const rec = await readById(entry.id);
-        const event = eventFromRecord(rec);
-        if (!event || !event.id) continue;
-        cache.set(event.id, { id: event.id, inodeId: entry.id, event });
-      } catch {
-        /* skip unreadable entries */
+    const folders = items.filter((item) => item.type === "folder" && !!item.path);
+    for (const folder of folders) {
+      const folderPath = folder.path!;
+      const entries = await vfsList(folderPath).catch(() => []);
+      const infoEntries = entries.filter((entry) =>
+        /^calendar(?: \(conflicted copy from .+\))?\.json$/.test(entry.name || ""),
+      );
+      const infos = (
+        await Promise.all(
+          infoEntries.map(async (entry) => {
+            const info = parseCalendarInfo(await readText(entry.path || "").catch(() => ""));
+            return info
+              ? { info, path: entry.path || "", modifiedAt: Number(entry.modifiedAt) || 0 }
+              : null;
+          }),
+        )
+      ).filter((value) => value !== null);
+      // A conflicted metadata file is still valid; take its newest version.
+      infos.sort((a, b) => b.modifiedAt - a.modifiedAt || a.path.localeCompare(b.path));
+      const info = infos[0]?.info;
+      const calendar: CalendarFolder = info
+        ? { ...info, path: folderPath }
+        : {
+            v: 1,
+            id: `pending:${folderPath}`,
+            name: folder.name || folderPath.split("/").pop() || "Calendar",
+            color: "share",
+            path: folderPath,
+            pending: true,
+          };
+      nextCalendars.set(calendar.id, calendar);
+      for (const entry of entries) {
+        if (
+          entry.type === "folder" ||
+          /^calendar(?: \(conflicted copy from .+\))?\.json$/.test(entry.name || "")
+        )
+          continue;
+        await readEvent(entry, calendar.id);
       }
     }
+    for (const entry of items) if (entry.type !== "folder") await readEvent(entry, MINE);
+    async function readEvent(entry: (typeof items)[number], calendarId: string): Promise<void> {
+      if (!entry.id) return;
+      if (!entry.path) return;
+      const parsed = eventFromText(await readText(entry.path).catch(() => ""));
+      if (!parsed) return;
+      const event = parsed as unknown as CalendarEventRecord;
+      const slots = next.get(event.id) || [];
+      slots.push({ inodeId: entry.id, path: entry.path, calendarId, event });
+      next.set(event.id, slots);
+    }
+    cache.clear();
+    for (const [id, slots] of next) cache.set(id, slots);
+    calendars.clear();
+    for (const [id, info] of nextCalendars) calendars.set(id, info);
     loaded = true;
     loading = null;
-    return [...cache.values()].map((e) => e.event);
+    return getAllSync();
   })();
   return loading;
 }
 
 export function getAllSync(): CalendarEventRecord[] {
-  return [...cache.values()].map((e) => e.event);
+  return [...cache.keys()].map((id) => getEvent(id)!).filter(Boolean);
 }
 
 export function getEvent(id: string): CalendarEventRecord | null {
-  return cache.get(id)?.event || null;
+  const result = collapseById(cache.get(id) || []);
+  if (!result.shown) return null;
+  return {
+    ...result.shown.event,
+    calendarId: result.shown.calendarId,
+    calendarColor: calendars.get(result.shown.calendarId)?.color || "share",
+    ...(result.conflict
+      ? {
+          conflict: {
+            versions: result.conflict.versions.map((slot) => ({
+              path: slot.path,
+              event: slot.event,
+            })),
+          },
+        }
+      : {}),
+  };
+}
+
+export function listCalendars(): CalendarFolder[] {
+  return [...calendars.values()];
+}
+
+function folderFor(id: string): CalendarFolder {
+  const folder = calendars.get(id);
+  if (!folder || folder.pending) throw new Error(`Calendar is not ready: ${id}`);
+  return folder;
+}
+
+export async function createCalendar(name: string, color = "share"): Promise<CalendarFolder> {
+  await loadAll();
+  const clean = name.trim();
+  if (!clean || /[/\\]/.test(clean) || clean === "." || clean === "..")
+    throw new Error("Invalid calendar name");
+  const folderName = await uniqueName(ROOT, clean);
+  const path = `${ROOT}/${folderName}`;
+  await vfsMkdir(path);
+  const info: CalendarFolder = { v: 1, id: newId(), name: clean, color, path };
+  await writeText(
+    `${path}/calendar.json`,
+    JSON.stringify({ v: 1, id: info.id, name: clean, color }),
+  );
+  calendars.set(info.id, info);
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "calendar-create", id: info.id });
+  return info;
+}
+
+export async function setCalendarInfo(
+  id: string,
+  patch: Partial<Pick<CalendarInfo, "name" | "color">>,
+): Promise<void> {
+  const info = folderFor(id);
+  const next = {
+    v: 1 as const,
+    id,
+    name: patch.name ?? info.name,
+    color: patch.color ?? info.color,
+  };
+  if (next.name === info.name && next.color === info.color) return;
+  await writeText(`${info.path}/calendar.json`, JSON.stringify(next));
+  calendars.set(id, { ...next, path: info.path });
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "calendar-update", id });
 }
 
 export async function createEvent(
   partial: Partial<CalendarEventRecord> & Pick<CalendarEventRecord, "dtStart" | "dtEnd">,
+  options: { calendarId?: string } = {},
 ): Promise<CalendarEventRecord> {
-  await ensureRoot();
+  await loadAll();
   const id = partial.id || newId();
+  const calendarId = options.calendarId || MINE;
+  const folder = folderFor(calendarId);
   const event: CalendarEventRecord = {
     ...partial,
     id,
     sequence: partial.sequence ?? 0,
     createdAt: partial.createdAt || Date.now(),
+    updatedAt: Date.now(),
   };
   if (event.attendees)
     event.attendees = stampInvitationSequence([], event.attendees, event.sequence ?? 0);
-  const name = sanitizeName(event.title);
-  const path = await uniquePath(`${ROOT}/${name}`);
+  const name = fileNameFor(event.title, id, calendarId !== MINE);
+  const path = await uniquePath(`${folder.path}/${name}`);
   const entry = await vfsWrite(path, recordFor(event));
-  cache.set(id, { id, inodeId: entry.id!, event }); // fresh write always yields an inode id
+  cache.set(id, [{ inodeId: entry.id!, path, calendarId, event }]);
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "create", id, event });
-  return event;
+  return getEvent(id)!;
 }
 
 export async function updateEvent(
   id: string,
   partial: Partial<CalendarEventRecord>,
 ): Promise<CalendarEventRecord> {
-  const slot = cache.get(id);
+  const slot = collapseById(cache.get(id) || []).shown;
   if (!slot) throw new Error("Unknown event: " + id);
   const next: CalendarEventRecord = { ...slot.event, ...partial, id };
   // Only organizer-owned, attendee-visible changes advance the wire revision.
@@ -194,23 +315,51 @@ export async function updateEvent(
       next.attendees,
       next.sequence ?? 0,
     );
+  // A form opened and saved unchanged must not generate a new sync revision.
+  if (serializeEvent({ ...next, updatedAt: slot.event.updatedAt }) === serializeEvent(slot.event))
+    return getEvent(id)!;
+  next.updatedAt = Date.now();
   await writeById(slot.inodeId, recordFor(next));
   slot.event = next;
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });
-  return next;
+  return getEvent(id)!;
 }
 
 export async function deleteEvent(id: string): Promise<void> {
-  const slot = cache.get(id);
-  if (!slot) return;
+  const slots = cache.get(id) || [];
+  if (!slots.length) return;
   try {
-    await removeById(slot.inodeId);
+    for (const slot of slots) await removeById(slot.inodeId);
   } catch (err) {
     console.error("[calendar] delete failed:", err);
     throw err;
   }
   cache.delete(id);
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "delete", id });
+}
+
+export async function moveEventToCalendar(id: string, calendarId: string): Promise<void> {
+  const slot = collapseById(cache.get(id) || []).shown;
+  if (!slot) throw new Error(`Unknown event: ${id}`);
+  if (slot.calendarId === calendarId) return;
+  const folder = folderFor(calendarId);
+  const name = fileNameFor(slot.event.title, id, calendarId !== MINE);
+  const path = await uniquePath(`${folder.path}/${name}`);
+  await move(slot.path, path);
+  slot.path = path;
+  slot.calendarId = calendarId;
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "move", id });
+}
+
+export async function resolveConflict(id: string, keepPath: string): Promise<void> {
+  const slots = cache.get(id) || [];
+  if (!slots.some((slot) => slot.path === keepPath)) throw new Error("Unknown conflict version");
+  for (const slot of slots) if (slot.path !== keepPath) await removeById(slot.inodeId);
+  cache.set(
+    id,
+    slots.filter((slot) => slot.path === keepPath),
+  );
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "conflict-resolved", id });
 }
 
 export function onChange(fn: { (): void; (): void }) {
@@ -220,17 +369,20 @@ export function onChange(fn: { (): void; (): void }) {
 // Watch the VFS folder so events created/deleted by other code paths
 // (e.g. Filer trash, future .ics import) reflect in the cache.
 let watchInstalled = false;
+let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
-  vfsWatch(ROOT, async (evt: { path: string }) => {
+  vfsWatch(ROOT, (evt: { path: string }) => {
     // Reload on any mutation under /Home/Library/Calendar. Cheap — the folder
     // typically holds tens of files, not thousands. If the event count
     // ever spikes, swap this for a per-id reconciliation.
     if (!evt?.path?.startsWith(ROOT)) return;
-    cache.clear();
-    loaded = false;
-    await loadAll();
-    busEmit(TOPIC_EVENTS_CHANGED, { kind: "reload" });
+    if (reloadTimer) clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null;
+      loaded = false;
+      void loadAll().then(() => busEmit(TOPIC_EVENTS_CHANGED, { kind: "reload" }));
+    }, 250);
   });
 }

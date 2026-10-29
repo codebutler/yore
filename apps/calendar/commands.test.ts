@@ -20,11 +20,15 @@ function build(calls: string[]) {
     onSelectView: (name) => calls.push(`view:${name}`),
     onToday: () => calls.push("today"),
     onNewEvent: () => calls.push("new"),
+    onNewCalendar: () => calls.push("new-calendar"),
+    onShareCalendar: (id) => calls.push(`share:${id}`),
+    onCalendarMenu: () => {},
+    onCalendarVisibility: () => {},
     onFilterChange: () => {},
   });
 }
 
-test("Calendar declares its commands, an empty title list and the old toolbar as default", () => {
+test("Calendar declares its commands and title list", () => {
   const view = build([]);
   const win = view.root;
   const spec: Array<[string, string, string | null, string]> = [
@@ -43,7 +47,9 @@ test("Calendar declares its commands, an empty title list and the old toolbar as
       [chord],
     ]);
   }
-  expect(win.getTitleCommands()).toEqual([]);
+  expect(win.command("calendar.new-calendar")?.getLabel()).toBe("New Calendar…");
+  expect(win.command("calendar.share-calendar")?.getLabel()).toBe("Share Calendar…");
+  expect(win.getTitleCommands()).toEqual(["calendar.new-calendar", "calendar.share-calendar"]);
   expect(win.toolbarEntries()).toEqual([
     "calendar.view",
     "flexible-space",
@@ -62,8 +68,9 @@ test("the commands drive the app and the view toggles follow the active view", (
   const win = view.root;
   win.command("calendar.today")!.run();
   win.command("calendar.new-event")!.run();
+  win.command("calendar.new-calendar")!.run();
   win.command("calendar.view-week")!.run();
-  expect(calls).toEqual(["today", "new", "view:week"]);
+  expect(calls).toEqual(["today", "new", "new-calendar", "view:week"]);
   expect(win.command("calendar.view-day")!.getIndicator()).toBe("radio");
   const checked = () =>
     ["month", "week", "day", "agenda"].map(

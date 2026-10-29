@@ -47,6 +47,9 @@ interface Session {
   downloads: Map<string, { assembler: ChunkAssembler; row: TransferRow }>;
   uploads: Map<string, TransferRow>;
   peerById: Map<string, PeerInfo>;
+  /** Previous per-path state for files changed during the startup scan. */
+  startupBaseline: Map<string, SyncEntry | null>;
+  resumeDebug: boolean;
 }
 
 const sessions = new Map<string, Session>();
@@ -140,6 +143,16 @@ async function writeBytes(absPath: string, bytes: Uint8Array): Promise<void> {
   }
 }
 
+function sameEntryVersion(a: SyncEntry, b: SyncEntry): boolean {
+  return (
+    a.type === b.type &&
+    a.hash === b.hash &&
+    !!a.deleted === !!b.deleted &&
+    a.peer === b.peer &&
+    a.seq === b.seq
+  );
+}
+
 async function applyRemoteEntry(
   session: Session,
   remote: SyncEntry,
@@ -148,7 +161,18 @@ async function applyRemoteEntry(
   const { share } = session;
   if (share.paused) return;
   const abs = joinRoot(share.localRoot, remote.path);
-  const synced = share.synced[remote.path] || null;
+  const currentEntry = share.synced[remote.path] || null;
+  const hadStartupChange = session.startupBaseline.has(remote.path);
+  const previousEntry = session.startupBaseline.get(remote.path) || null;
+  if (hadStartupChange && currentEntry && sameEntryVersion(remote, currentEntry)) {
+    session.startupBaseline.delete(remote.path);
+  } else if (hadStartupChange && previousEntry && sameEntryVersion(remote, previousEntry)) {
+    if (session.resumeDebug) {
+      console.debug("[sync-resume] ignored stale manifest entry", remote.path);
+    }
+    return;
+  }
+  const synced = session.startupBaseline.has(remote.path) ? previousEntry : currentEntry;
   let diskHash: string | null = null;
   let diskType: "file" | "folder" | null = null;
   try {
@@ -172,6 +196,14 @@ async function applyRemoteEntry(
     remote,
     peerHostname: peer.hostname,
   });
+  if (session.resumeDebug && hadStartupChange) {
+    console.debug("[sync-resume] remote merge", {
+      path: remote.path,
+      op: decision.op,
+      localHash: diskHash,
+      remoteHash: remote.hash,
+    });
+  }
 
   if (decision.op === "noop" || decision.op === "offer") {
     if (decision.op === "noop" && !remote.deleted) {
@@ -390,6 +422,29 @@ async function handleChunk(
   publishShares();
 }
 
+async function reconcileLocalTree(share: ShareRecord, pubkey: string): Promise<SyncEntry[]> {
+  const entries: SyncEntry[] = [];
+  const tree = await walkLocalTree(share.localRoot, pubkey, (rel) => share.synced[rel]?.seq ?? 0);
+  for (const [rel, ent] of tree) {
+    const prev = share.synced[rel];
+    if (!prev || prev.hash !== ent.hash || prev.type !== ent.type || prev.deleted) {
+      ent.seq = bumpSeq(share);
+      ent.peer = pubkey;
+      share.synced[rel] = ent;
+      entries.push(ent);
+    }
+  }
+  // Tombstones for paths removed while the watcher was stopped.
+  for (const [rel, prev] of Object.entries(share.synced)) {
+    if (prev.deleted || tree.has(rel)) continue;
+    const seq = bumpSeq(share);
+    const ent: SyncEntry = { ...prev, deleted: true, seq, peer: pubkey };
+    share.synced[rel] = ent;
+    entries.push(ent);
+  }
+  return entries;
+}
+
 async function broadcastLocalChanges(session: Session, paths?: string[]): Promise<void> {
   const id = await loadOrCreate();
   const entries: SyncEntry[] = [];
@@ -446,31 +501,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
       }
     }
   } else {
-    const tree = await walkLocalTree(session.share.localRoot, id.signingPubkey, (rel) => {
-      const prev = session.share.synced[rel];
-      return prev && !prev.deleted ? prev.seq : bumpSeq(session.share);
-    });
-    for (const [rel, ent] of tree) {
-      const prev = session.share.synced[rel];
-      if (!prev || prev.hash !== ent.hash || prev.deleted) {
-        if (!prev || prev.hash !== ent.hash) {
-          ent.seq = bumpSeq(session.share);
-          ent.peer = id.signingPubkey;
-        }
-        session.share.synced[rel] = ent;
-        entries.push(ent);
-      }
-    }
-    // Tombstones for removed paths
-    for (const [rel, prev] of Object.entries(session.share.synced)) {
-      if (prev.deleted) continue;
-      if (!tree.has(rel)) {
-        const seq = bumpSeq(session.share);
-        const ent: SyncEntry = { ...prev, deleted: true, seq, peer: id.signingPubkey };
-        session.share.synced[rel] = ent;
-        entries.push(ent);
-      }
-    }
+    entries.push(...(await reconcileLocalTree(session.share, id.signingPubkey)));
   }
 
   if (!entries.length) {
@@ -516,6 +547,31 @@ function allSyncedEntries(share: ShareRecord): SyncEntry[] {
 async function startSession(share: ShareRecord): Promise<void> {
   if (sessions.has(share.id)) return;
   if (share.paused) return;
+
+  // A paused or closed session has no VFS watcher. Reconcile the disk before
+  // joining the room so the first manifest exchange includes offline edits.
+  const id = await loadOrCreate();
+  const priorSynced = { ...share.synced };
+  const changed = await reconcileLocalTree(share, id.signingPubkey);
+  const startupBaseline = new Map<string, SyncEntry | null>(
+    changed.map((entry) => [entry.path, priorSynced[entry.path] || null]),
+  );
+  await persist(share);
+  let resumeDebug = false;
+  try {
+    const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
+      .localStorage;
+    resumeDebug = storage?.getItem("yore.sync.resumeDebug") === "1";
+    if (resumeDebug) {
+      console.debug("[sync-resume] local scan", {
+        localShareId: share.id,
+        entriesChanged: changed.length,
+        entriesKnown: Object.keys(share.synced).length,
+      });
+    }
+  } catch {
+    // Storage may be unavailable in tests or private browsing.
+  }
 
   const sessionRef: { s?: Session } = {};
 
@@ -623,15 +679,12 @@ async function startSession(share: ShareRecord): Promise<void> {
     downloads: new Map(),
     uploads: new Map(),
     peerById: new Map(),
+    startupBaseline,
+    resumeDebug,
   };
   sessionRef.s = session;
   sessions.set(share.id, session);
   publishShares();
-
-  // Initial full announce of local tree once peers show up; also seed synced from disk if empty.
-  if (!Object.keys(share.synced).length) {
-    void broadcastLocalChanges(session);
-  }
 }
 
 export async function stopSession(shareId: string): Promise<void> {

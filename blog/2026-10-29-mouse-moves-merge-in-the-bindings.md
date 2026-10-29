@@ -167,12 +167,51 @@ runs, and nothing ran after that:
 Arkanoid, a Wrench app whose paddle follows MouseMove, still put its paddle
 under the final pointer position after a 521-move sweep.
 
+## Step 2, same session: whose block is running
+
+Step 2 came right after. Wrench knows which form a timer tick belongs to
+because it runs every block itself, and sets `current` before each one. The
+bindings can't do that: they post a `Callbacks_.fire` interpret to a worker
+and only find out when it has finished. What they needed was a signal from
+the Wren side.
+
+`Callbacks_.fire` now makes a one-way `Host.post` as a block starts and
+another as it ends. These posts travel on the same in-order channel as host
+calls, so every host call a block makes arrives between its two posts. The
+bindings record the caller (the `BindContext.caller` value) when a block is
+handed over, and answer the block's host calls with that caller while it is
+the innermost running block. Getting it right took three details:
+
+- **A reactive flush holds posts.** Between a flush's begin and end, posts
+  are batched, which would deliver a block's start after its own host
+  calls. The block post skips the batch.
+- **Wren has no `finally`.** A block that aborts never posts its end. The
+  fallback is that no Wren code runs between interprets, so the running
+  stack is cleared whenever an interpret settles. Wrapping the block in
+  `Fiber.try` would have moved the error off the user's line, so that was
+  ruled out.
+- **A recorded caller must not be a snapshot.** Wrench's caller used to give
+  the form's window as a plain value. A form that is hidden and shown again
+  gets a new window, so the old value would be stale. It is now a getter
+  bound to the form, read when the block's call actually runs. The stdlib
+  wrapper had to stop spreading the caller object, because spreading
+  evaluates getters on the spot.
+
+One rule became generic along the way: a block whose recorded lifetime has
+ended is not fired. That is Wrench's "a tick for a form that unloaded doesn't
+run", now true for every Wren program.
+
+Step 2 changes nothing visible on its own. Scribe's caller is the same for
+the whole program, and Wrench still sets `current` for blocks it delivers
+itself. It is the groundwork for step 6, when Wrench stops delivering blocks
+at all.
+
 ## What's left
 
-Five steps remain. Caller tracking moves into the bindings next. Held keys are
-the hard one. After that, wired handlers become subscriptions, `showDialog()`
-parks until its form unloads, and the queue itself goes. A timer tick that
-"waits once" still goes through Wrench's `deliverBlock` and leaves with step 6.
+Four steps remain. Held keys are the hard one. After that, wired handlers
+become subscriptions, `showDialog()` parks until its form unloads, and the
+queue itself goes. A timer tick that "waits once" still goes through
+Wrench's `deliverBlock` and leaves with step 6.
 
 ## Lessons
 

@@ -85,6 +85,14 @@ verified on both renderers.
 2. **Caller tracking in the bindings.** A block's caller is recorded at
    adopt and restored at fire. Delete `current`/`blockOwners` routing from
    `caller()`.
+   *Done:* `Callbacks_.fire` posts `__wren.block` as a block starts and
+   ends; the bindings record `BindContext.caller` at adopt (getters kept,
+   read when the block's calls run) and answer the innermost running
+   block's host calls with it. A block whose recorded signal aborted is not
+   fired. An interpret settling clears the stack (a block that aborts never
+   posts its end; Wren has no `finally`). Wrench's caller binds its window
+   to the form; `blockOwners` stays for "Form1's timer" in error messages
+   and for a tick queued before its form unloaded, until step 6.
 3. **Held keys in the bindings**, for every program. This is the hardest
    step. It needs the widget-level key-default contract (`keyDefault` /
    `applyKey` today) moved into the toolkit, then deletes `holdKey`,

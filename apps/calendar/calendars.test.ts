@@ -5,6 +5,8 @@ import {
   fileNameFor,
   filterByCalendars,
   parseCalendarInfo,
+  ownCalendarEvents,
+  reconcileHiddenCalendars,
 } from "./calendars.ts";
 import { collapseById, parseConflictName } from "./conflicts.ts";
 import { buildShareLink, parseShareLink, parseSharePayload } from "./calendar-share.ts";
@@ -54,6 +56,22 @@ test("hidden calendar filters only its events", () => {
       new Set(["family"]),
     ),
   ).toEqual([{ id: 1, calendarId: "mine" }]);
+});
+
+test("free/busy source excludes events from shared calendars", () => {
+  expect(
+    ownCalendarEvents([
+      { id: "mine", calendarId: "mine" },
+      { id: "family", calendarId: "family" },
+    ]),
+  ).toEqual([{ id: "mine", calendarId: "mine" }]);
+});
+
+test("a hidden pending calendar stays hidden when metadata arrives", () => {
+  const path = "/Home/Library/Calendar/Family";
+  expect(reconcileHiddenCalendars(new Set([`pending:${path}`]), [{ id: "family", path }])).toEqual(
+    new Set(["family"]),
+  );
 });
 
 test("conflicting copies collapse to one newest event and keep both versions", () => {

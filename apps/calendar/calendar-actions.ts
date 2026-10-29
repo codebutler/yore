@@ -6,6 +6,7 @@ import {
   colorDialog,
   confirmDialog,
   customDialog,
+  messageDialog,
   promptDialog,
 } from "../../sdk/system/dialog.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
@@ -13,9 +14,10 @@ import { moveToTrash } from "../../sdk/system/files.ts";
 import { send } from "../../sdk/system/mail.ts";
 import { createShare, invite, leaveShare, shares, type SyncShare } from "../../sdk/system/sync.ts";
 import { Color } from "../../sdk/std/color.ts";
-import { getAppValue } from "../../sdk/system/prefs.ts";
+import { traceCalendar } from "./debug.ts";
 import { buildShareLink, SHARE_KIND, type SharePayload } from "./calendar-share.ts";
 import { populateAttendeePicker, type PickerForm } from "./people-picker.ts";
+import { applyLeaveChoice, pendingMenuItems, shareAfterConfirmation } from "./calendar-flows.ts";
 import { createCalendar, listCalendars, setCalendarInfo, type CalendarFolder } from "./store.ts";
 
 function calendar(id: string): CalendarFolder | null {
@@ -51,7 +53,6 @@ export async function shareCalendar(id: string): Promise<void> {
     await alertDialog("Choose a calendar other than My Calendar to share.");
     return;
   }
-  const link = await linkFor(folder);
   const selected = new Map<string, string>();
   const chosen = new Set<string>();
   const selection = new Text("Select people to receive a YorePost card.").size(12);
@@ -84,7 +85,9 @@ export async function shareCalendar(id: string): Promise<void> {
       list,
       selection,
       address,
-      new Button("Copy Invite Link").onClick(() => void copyText(link)),
+      new Button("Copy Invite Link").onClick(
+        () => void linkFor(folder).then((link) => copyText(link)),
+      ),
     ]);
   const ok = await customDialog({
     title: "Share Calendar",
@@ -107,16 +110,21 @@ export async function shareCalendar(id: string): Promise<void> {
     await alertDialog("Select someone or enter a Mail address.");
     return;
   }
-  const payload: SharePayload = { v: 1, name: folder.name, color: folder.color, link };
-  for (const to of chosen)
-    await send({
-      to,
-      subject: `${folder.name} shared calendar`,
-      body: JSON.stringify(payload),
-      kind: SHARE_KIND,
-    });
-  if (getAppValue("calendar", "shareDebug") === "1")
-    console.info("[calendar-share] sent", { calendar: folder.name, recipients: chosen.size });
+  await shareAfterConfirmation(
+    true,
+    [...chosen],
+    () => linkFor(folder),
+    async (to, link) => {
+      const payload: SharePayload = { v: 1, name: folder.name, color: folder.color, link };
+      await send({
+        to,
+        subject: `${folder.name} shared calendar`,
+        body: JSON.stringify(payload),
+        kind: SHARE_KIND,
+      });
+    },
+  );
+  traceCalendar("share sent", { calendar: folder.name, recipients: chosen.size });
 }
 
 export async function copyInviteLink(id: string): Promise<void> {
@@ -126,22 +134,42 @@ export async function copyInviteLink(id: string): Promise<void> {
 }
 
 async function leaveCalendar(folder: CalendarFolder, share: SyncShare): Promise<void> {
-  await leaveShare(share.id);
   if (share.isOwner) {
+    const stop = await confirmDialog(`Stop sharing ${folder.name}?`, {
+      title: "Stop sharing calendar",
+      okLabel: "Stop Sharing",
+    });
+    if (!stop) return;
+    await leaveShare(share.id);
     await alertDialog("Sharing stopped. The calendar stays on this desktop.");
     return;
   }
-  const keep = await confirmDialog(
-    `Keep ${folder.name} as a local calendar? Cancel moves its folder to Trash.`,
-    { title: "Leave shared calendar", okLabel: "Keep", cancelLabel: "Move to Trash" },
+  const choice = await messageDialog(
+    `Leave ${folder.name}? You can keep its folder here or move it to Trash.`,
+    { title: "Leave shared calendar", buttons: ["Keep Local", "Move to Trash", "Cancel"] },
   );
-  if (!keep) await moveToTrash(folder.path);
+  await applyLeaveChoice(
+    choice,
+    () => leaveShare(share.id),
+    () => moveToTrash(folder.path),
+  );
 }
 
 export async function calendarMenu(id: string, x: number, y: number): Promise<void> {
   const folder = calendar(id);
-  if (!folder || folder.id === "mine" || folder.pending) return;
+  if (!folder || folder.id === "mine") return;
   const share = await findShare(folder);
+  if (folder.pending) {
+    if (!share) return;
+    const items = pendingMenuItems(true).map((label) =>
+      new Menu(label).onClick(() => {
+        if (label === "Leave…") void leaveCalendar(folder, share);
+        else void invite(share.id).then(copyText);
+      }),
+    );
+    openContextMenu(x, y, new Menu().replaceItems(items), desktopEnvironment());
+    return;
+  }
   openContextMenu(
     x,
     y,

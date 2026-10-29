@@ -67,7 +67,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
   const calendarSig = signal<CalendarFolder[]>([]);
   const hiddenSig = signal<ReadonlySet<string>>(new Set());
   const syncingSig = signal<ReadonlySet<string>>(new Set());
-  let selectedCalendar = "mine";
+  const selectedCalendar = signal("mine");
 
   // ── toolbar ──────────────────────────────────────────────────────────────
   // A segmented control (joined pill group) for the four views — sets the
@@ -114,7 +114,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     new Command("calendar.share-calendar", "Share Calendar…")
       .icon("share")
       .group("Calendar")
-      .onRun(() => opts.onShareCalendar(selectedCalendar)),
+      .onRun(() => opts.onShareCalendar(selectedCalendar.get())),
   );
   VIEW_NAMES.forEach((name, index) => {
     window.addCommand(
@@ -160,6 +160,7 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     .children([catHeading, ...catRows]);
   const calendarSection = bindWidget(() => {
     const rows = calendarSig.get().map((calendar) => {
+      const selected = selectedCalendar.get() === calendar.id;
       const checked = !hiddenSig.get().has(calendar.id);
       const box = new Checkbox()
         .checked(checked)
@@ -169,13 +170,17 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
         .h(10)
         .rounded(2)
         .flexNone()
-        .background(Color.parse(calendar.color) ?? Color.share);
-      const label = new Text(calendar.name).style("inline").grow();
+        .background(Color.parse(calendar.color) ?? Color.share)
+        .noPointer();
+      const label = new Text(calendar.name).style("inline").grow().noPointer();
       const row = new Box()
         .flexRow()
         .items("center")
         .gap(6)
         .padY(2)
+        .padX(4)
+        .rounded(3)
+        .background(selected ? accent(0.18) : accent(0))
         .cursor("pointer")
         .children([box, swatch, label]);
       if (calendar.pending) row.child(new Text("Joining…").size(11).foreground(fg(0.5)));
@@ -183,10 +188,10 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
         row.child(new Icon("sync").size(12).tooltip("Syncing"));
       row
         .onClick(() => {
-          selectedCalendar = calendar.id;
+          selectedCalendar.set(calendar.id);
         })
         .onRightClick((event) => {
-          selectedCalendar = calendar.id;
+          selectedCalendar.set(calendar.id);
           opts.onCalendarMenu(calendar.id, event.x, event.y);
         });
       return row;
@@ -252,6 +257,9 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
     setViewContent: (widget) => viewWidgetSig.set(widget),
     getActiveCategories: () => new Set(activeCategories),
     setCalendars: (folders, hidden, syncing) => {
+      const previous = calendarSig.get().find((folder) => folder.id === selectedCalendar.get());
+      const replacement = previous && folders.find((folder) => folder.path === previous.path);
+      if (replacement && replacement.id !== previous?.id) selectedCalendar.set(replacement.id);
       calendarSig.set(folders);
       hiddenSig.set(new Set(hidden));
       syncingSig.set(new Set(syncing));

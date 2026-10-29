@@ -3,6 +3,24 @@ import { Color } from "../../sdk/std/color.ts";
 export const CALENDAR_ROOT = "/Home/Library/Calendar";
 export const MINE = "mine";
 
+/** Free/busy may publish only My Calendar: a shared folder has every member's events. */
+export function ownCalendarEvents<T extends { calendarId?: string }>(events: readonly T[]): T[] {
+  return events.filter((event) => event.calendarId === MINE);
+}
+
+/** Preserve a local hide choice when a joined folder receives calendar.json. */
+export function reconcileHiddenCalendars(
+  hidden: ReadonlySet<string>,
+  folders: readonly { id: string; path: string; pending?: boolean }[],
+): Set<string> {
+  const next = new Set(hidden);
+  for (const folder of folders) {
+    const pendingId = `pending:${folder.path}`;
+    if (!folder.pending && next.delete(pendingId)) next.add(folder.id);
+  }
+  return next;
+}
+
 export interface CalendarInfo {
   v: 1;
   id: string;

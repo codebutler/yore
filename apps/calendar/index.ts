@@ -50,7 +50,7 @@ import { renderInviteCard, renderCalendarNotice } from "./invite-card.ts";
 import { renderShareCard } from "./share-card.ts";
 import { SHARE_KIND } from "./calendar-share.ts";
 import { joinCalendarLink } from "./sharing.ts";
-import { filterByCalendars } from "./calendars.ts";
+import { filterByCalendars, reconcileHiddenCalendars, serializeEvent } from "./calendars.ts";
 import { parseConflictName } from "./conflicts.ts";
 import { calendarMenu, newCalendar, shareCalendar } from "./calendar-actions.ts";
 import { sharedContentChanged } from "./invite-protocol.ts";
@@ -211,6 +211,11 @@ export function create(context: AppFactoryContext) {
 
   function updateSidebar(): void {
     const folders = listCalendars();
+    const reconciled = reconcileHiddenCalendars(hiddenCalendars, folders);
+    if ([...reconciled].some((id) => !hiddenCalendars.has(id))) {
+      hiddenCalendars = reconciled;
+      setAppValue("calendar", "hiddenCalendars", [...hiddenCalendars]);
+    }
     view?.setCalendars(
       folders,
       hiddenCalendars,
@@ -337,7 +342,13 @@ export function create(context: AppFactoryContext) {
             });
             return;
           }
-          if (latest.attendees?.length) return;
+          if (latest.attendees?.length) {
+            await alertDialog("Events with invitees stay in My Calendar.", {
+              parent: win,
+              title: "Cannot move event",
+            });
+            return;
+          }
           if (latest.calendarId !== "mine") {
             const source =
               listCalendars().find((item) => item.id === latest.calendarId)?.name ||
@@ -348,6 +359,11 @@ export function create(context: AppFactoryContext) {
             );
             if (!ok) return;
           }
+        }
+        if (destination !== "mine") {
+          data.attendees = [];
+          data.organizer = "";
+          data.organizerName = "";
         }
         if (latest) {
           data.attendees = (data.attendees as Attendee[]).map((attendee) => {
@@ -363,9 +379,9 @@ export function create(context: AppFactoryContext) {
             );
         if (latest && destination !== (latest.calendarId || "mine"))
           await moveEventToCalendar(latest.id, destination);
-        const inviteList = editorDriver.getInvites();
+        const inviteList = destination === "mine" ? editorDriver.getInvites() : [];
         if (inviteList.length > 0) await sendInvite(saved, inviteList);
-        if (latest) {
+        if (latest && destination === "mine") {
           const remaining = new Set((saved.attendees || []).map((a) => a.pubkey));
           const removed = (latest.attendees || []).filter(
             (a) => !remaining.has(a.pubkey) && a.rsvp !== "declined",
@@ -399,7 +415,11 @@ export function create(context: AppFactoryContext) {
     let dialog: ReturnType<typeof customDialog>;
     let resolved = false;
     const body = new Box().flexCol().gap(8).minW(360);
+    const displayed = new Set<string>();
     for (const version of versions) {
+      const contents = serializeEvent(version.event);
+      if (displayed.has(contents)) continue;
+      displayed.add(contents);
       const name = parseConflictName(version.path.split("/").pop() || "");
       const when = new Date(version.event.updatedAt ?? version.event.createdAt ?? 0);
       const summary = [
@@ -408,7 +428,7 @@ export function create(context: AppFactoryContext) {
         version.event.location || "",
         version.event.notes?.split("\n")[0] || "",
         `Saved ${when.toLocaleString()}`,
-        name ? `From ${name.host}` : "This desktop",
+        name ? "Saved version" : "Original file",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -552,9 +572,9 @@ export function create(context: AppFactoryContext) {
   }
 
   async function openUrl(url: string): Promise<boolean> {
-    const joined = await joinCalendarLink(url);
-    if (joined) await show();
-    return joined;
+    const result = await joinCalendarLink(url);
+    if (result === "added" || result === "already-here") await show();
+    return result !== "cancelled";
   }
 
   return { show, hide, isVisible, onQuit, addEvent, eventsBetween, openUrl };

@@ -13,14 +13,18 @@ export function renderShareCard(raw: unknown): Widget {
   const button = new Button("Add to Calendar").onClick(() => {
     button.enabled(false);
     void joinCalendarLink(payload.link, env?.fromName || "Someone")
-      .then(async (joined) => {
-        if (!joined) {
+      .then(async (result) => {
+        if (result === "cancelled") {
           button.enabled(true);
+          return;
+        }
+        if (result === "already-elsewhere") {
+          status.text("Already synced outside Calendar. Move its folder into Calendar to see it.");
           return;
         }
         const app = await loadAppModule("calendar");
         await app?.show?.();
-        status.text("Calendar added.");
+        status.text(result === "added" ? "Calendar added." : "Calendar already joined.");
       })
       .catch((error: unknown) => {
         status.text(String(error));

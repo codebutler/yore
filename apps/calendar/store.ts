@@ -29,6 +29,7 @@ import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protoco
 import {
   CALENDAR_ROOT,
   MINE,
+  ownCalendarEvents,
   parseCalendarInfo,
   eventFromText,
   serializeEvent,
@@ -36,6 +37,8 @@ import {
   type CalendarInfo,
 } from "./calendars.ts";
 import { collapseById } from "./conflicts.ts";
+import { traceCalendar } from "./debug.ts";
+import { createReloadQueue } from "./reload-queue.ts";
 
 const ROOT = CALENDAR_ROOT;
 const ROOT_ICON = appFolderIcon("px-calendar-2");
@@ -193,14 +196,30 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
     calendars.clear();
     for (const [id, info] of nextCalendars) calendars.set(id, info);
     loaded = true;
-    loading = null;
+    traceCalendar("loaded", {
+      folders: [...nextCalendars.values()].map((folder) => ({
+        path: folder.path,
+        pending: !!folder.pending,
+      })),
+      events: next.size,
+      slots: [...next].map(([id, slots]) => ({ id, count: slots.length })),
+      conflicts: [...next.values()].filter((slots) => slots.length > 1).length,
+    });
     return getAllSync();
-  })();
+  })().finally(() => {
+    loading = null;
+  });
   return loading;
 }
 
 export function getAllSync(): CalendarEventRecord[] {
   return [...cache.keys()].map((id) => getEvent(id)!).filter(Boolean);
+}
+
+/** Events in My Calendar only, for publishing this desktop's free/busy time.
+ * Shared folders contain every member's events and cannot establish who is busy. */
+export function getOwnEventsSync(): CalendarEventRecord[] {
+  return ownCalendarEvents(getAllSync());
 }
 
 export function getEvent(id: string): CalendarEventRecord | null {
@@ -372,6 +391,21 @@ export function onChange(fn: { (): void; (): void }) {
 // (e.g. Filer trash, future .ics import) reflect in the cache.
 let watchInstalled = false;
 let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+const reloadQueue = createReloadQueue(
+  async () => {
+    const hadInflightLoad = loading !== null;
+    loaded = false;
+    traceCalendar("reload", { hadInflightLoad });
+    await loadAll();
+    // loadAll returns the existing promise if a watcher fires mid-load.
+    // That snapshot may predate the mutation, so take a fresh one.
+    if (hadInflightLoad) {
+      loaded = false;
+      await loadAll();
+    }
+  },
+  () => busEmit(TOPIC_EVENTS_CHANGED, { kind: "reload" }),
+);
 export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
@@ -380,11 +414,13 @@ export function watchVfs() {
     // typically holds tens of files, not thousands. If the event count
     // ever spikes, swap this for a per-id reconciliation.
     if (!evt?.path?.startsWith(ROOT)) return;
+    reloadQueue.request();
     if (reloadTimer) clearTimeout(reloadTimer);
     reloadTimer = setTimeout(() => {
       reloadTimer = null;
-      loaded = false;
-      void loadAll().then(() => busEmit(TOPIC_EVENTS_CHANGED, { kind: "reload" }));
+      void reloadQueue.flush().catch((error: unknown) => {
+        console.error("[calendar] reload failed:", error);
+      });
     }, 250);
   });
 }

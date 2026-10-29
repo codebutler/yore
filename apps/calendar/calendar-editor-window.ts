@@ -472,6 +472,14 @@ export function createEditorDriver(
     form.attendeeChips.replaceChildren(chips);
   };
 
+  form.calendar.onChange(() => {
+    if (form.calendar.getValue() === "mine") return;
+    selectedAttendees.clear();
+    newlyInvited.clear();
+    form.attendeeList.setHidden(true);
+    renderChips();
+  });
+
   renderChips();
   const stopBuddies = opts.attendeeCopy
     ? () => false
@@ -488,10 +496,12 @@ export function createEditorDriver(
     },
     collect: () => collect(form, seed, selectedAttendees),
     getInvites: () =>
-      [...newlyInvited].map((pubkey) => ({
-        pubkey,
-        name: selectedAttendees.get(pubkey) || "",
-      })),
+      form.calendar.getValue() !== "mine"
+        ? []
+        : [...newlyInvited].map((pubkey) => ({
+            pubkey,
+            name: selectedAttendees.get(pubkey) || "",
+          })),
     focusTitle: () => form.title.focus(),
     privateNote: () => form.privateNote.getValue(),
     proposedTime: () => {
@@ -596,7 +606,8 @@ function collect(
 
   const recur = collectRecur(form, dtStart);
   const existingAttendees = Array.isArray(seed.attendees) ? seed.attendees : [];
-  const attendees = [...selectedAttendees].map(([pubkey, name]) => {
+  const shared = form.calendar.getValue() !== "mine";
+  const attendees = (shared ? [] : [...selectedAttendees]).map(([pubkey, name]) => {
     const previous = existingAttendees.find((attendee) => attendee.pubkey === pubkey);
     return previous
       ? { ...previous, name: name || previous.name }
@@ -616,8 +627,8 @@ function collect(
     exdates: recur ? seed.exdates || [] : [],
     overrides: recur ? seed.overrides || {} : {},
     attendees,
-    organizer: seed.organizer || "",
-    organizerName: seed.organizerName || "",
+    organizer: shared ? "" : seed.organizer || "",
+    organizerName: shared ? "" : seed.organizerName || "",
   };
 }
 

@@ -1,0 +1,25 @@
+apps/calendar/invite-protocol.ts
+  s_687da0fb53606f::t_f5b8d3a623bdd5 263,267-268,276-290
+  s_687da0fb53606f::t_05bea0740c84e6 273
+blog/2026-10-29-a-second-letter-for-the-calendar.md
+  s_687da0fb53606f::t_49ae02c21195fb 38
+apps/calendar/invite-protocol.test.ts
+  s_687da0fb53606f::t_aa8276d871dede 215
+  s_687da0fb53606f::t_a894f6e3e6cddc 232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "34c1ebcd0fb83d7ee712a57a28dad1f1aa50a00f",
+  "prompts": {},
+  "sessions": {
+    "s_687da0fb53606f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187a2-9007-7100-a642-91930c70179c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

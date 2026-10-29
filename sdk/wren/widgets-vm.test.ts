@@ -370,6 +370,102 @@ System.print("result %(Callbacks_.resume_(Host.callJSON("park.wait", null)))")
   expect(v.output()).toBe("ran nest\ninner x\nran late\nran b\nresult done\n");
 });
 
+/** A mouse move over `b` to (x, 1). */
+function move(renderer: RecordingRenderer, b: WidgetNode, x: number): void {
+  renderer.emit({
+    type: "pointer",
+    id: b.id,
+    phase: "move",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 0,
+    clientX: x,
+    clientY: 1,
+    movementX: 1,
+    movementY: 0,
+    pressure: 0,
+    bounds: { left: 0, top: 0, right: 100, bottom: 10, width: 100, height: 10 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+}
+
+test("a flood of MouseMove while its block's interpret is queued runs the first and the newest", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Box
+var b = Box.new()
+Probe.keep(b)
+b.onMouseMove {|e| System.print("move %(e.x)") }
+b.onMouseDown {|e| System.print("down %(e.x)") }
+`);
+  expect(r.errors).toEqual([]);
+  vm!.reset();
+  const b = kept[0]!;
+  const renderer = new RecordingRenderer();
+  b.mount(renderer, "root");
+  // Six reports in one turn: the first is queued, the rest wait for it and
+  // merge, so the newest runs once after it.
+  for (let x = 1; x <= 6; x++) move(renderer, b, x);
+  for (let i = 0; i < 20 && !vm!.output().includes("move 6"); i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  expect(vm!.output()).toBe("move 1\nmove 6\n");
+});
+
+test("a flood of MouseMove while the script waits in a host call runs once more, with the newest", async () => {
+  await boot();
+  const v = vm!;
+  v.reset();
+  const done = v.interpret(`
+import "gui/toolkit" for Box
+var b = Box.new()
+b.onMouseMove {|e| System.print("move %(e.x)") }
+Probe.keep(b)
+System.print("answer: %(Probe.wait())")
+`);
+  for (let i = 0; i < 20 && !kept.length; i++) await tick();
+  const b = kept[0]!;
+  const renderer = new RecordingRenderer();
+  b.mount(renderer, "root");
+  // The first answers the wait early; those after it merge into one call
+  // due on the next wait.
+  for (let x = 1; x <= 6; x++) move(renderer, b, x);
+  for (let i = 0; i < 20 && !v.output().includes("move 6"); i++) await tick();
+  expect(v.output()).toBe("move 1\nmove 6\n");
+  answer!("yes");
+  await done;
+  expect(v.errors()).toEqual([]);
+  expect(v.output()).toBe("move 1\nmove 6\nanswer: yes\n");
+});
+
+test("a bubbling Resize merges per widget, never one widget's size into another's", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Box
+var inner = Box.new()
+var outer = Box.new().child(inner)
+Probe.keep(outer)
+Probe.keep(inner)
+outer.onResize {|e| System.print("%(e.id == inner.id ? "inner" : "outer") %(e.width)") }
+`);
+  expect(r.errors).toEqual([]);
+  vm!.reset();
+  const [outer, inner] = kept as [WidgetNode, WidgetNode];
+  const renderer = new RecordingRenderer();
+  outer.mount(renderer, "root");
+  const resize = (w: WidgetNode, width: number) =>
+    renderer.emit({ type: "resize", id: w.id, width, height: 10 });
+  resize(outer, 100);
+  resize(inner, 10);
+  resize(outer, 200);
+  resize(inner, 20);
+  resize(outer, 300);
+  for (let i = 0; i < 20 && !vm!.output().includes("outer 300"); i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  expect(vm!.output()).toBe("outer 100\ninner 20\nouter 300\n");
+});
+
 test("an event's preventDefault() from Wren is recorded on the sample", async () => {
   await boot();
   const r = await run(`

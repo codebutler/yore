@@ -996,3 +996,90 @@ test("host event subscriptions adopt their callback owner before synchronous del
     binding.dispose();
   }
 });
+
+// ── Coalescing events ───────────────────────────────────────────────────
+
+const RtSpot = defineValue("RtSpot", {
+  description: "Where a drag is over a pad.",
+  fields: { state: t.enum(["enter", "over", "leave"]), x: t.num },
+});
+
+const RtPad = defineClass("RtPad", {
+  description: "A drop target whose over-moves coalesce.",
+  events: {
+    Spot: event({ e: t.value(RtSpot) }, "A drag entered, moved over or left the pad.", {
+      coalesce: { when: { field: "state", equals: "over" } },
+    }),
+  },
+});
+
+const Pads = defineService("RtPads", {
+  description: "Makes pads.",
+  methods: { make: method({}, t.handle(RtPad), "A new pad.") },
+});
+
+describe("coalescing events", () => {
+  test("only matching calls merge, into the block's latest waiting call", async () => {
+    let spot: ((a: { e: { state: string; x: number } }) => void) | null = null;
+    const pads = implement(Pads, {
+      make: () =>
+        implement(RtPad, {
+          props: {},
+          methods: {},
+          wire: (fire) => void (spot = fire.Spot as never),
+        }),
+    });
+    let vm: TestVM | null = null;
+    const binding = bindHost([pads], {
+      interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+    });
+    vm = await createTestVM({
+      stdlib: true,
+      library: emitWren(reachable([Pads])),
+      methods: binding.methods,
+      binMethods: binding.binMethods,
+    });
+    try {
+      await vm.interpret(`
+var pad = RtPads.make()
+pad.onSpot {|e| System.print("%(e.state) %(e.x)") }
+`);
+      expect(vm.errors()).toEqual([]);
+      vm.reset();
+      // In one turn: the first is queued, the rest wait for it. "over" moves
+      // merge only into an "over" that is the block's latest waiting call,
+      // so an enter or a leave is never merged away or passed.
+      const states = ["enter", "over", "over", "leave", "enter", "over", "over"];
+      states.forEach((state, i) => spot!({ e: { state, x: i + 1 } }));
+      for (let i = 0; i < 40 && !vm.output().includes("over 7"); i++) await tick();
+      expect(vm.errors()).toEqual([]);
+      expect(vm.output()).toBe("enter 1\nover 3\nleave 4\nenter 5\nover 7\n");
+    } finally {
+      vm.dispose();
+      binding.dispose();
+    }
+  });
+
+  test("every generated rule names fields of its event's sample", () => {
+    const rules: string[] = [];
+    for (const desc of GENERATED_MODULES.flatMap((m) => m.descriptors)) {
+      if (desc.kind !== "class") continue;
+      for (const [name, e] of Object.entries(desc.events)) {
+        const rule = e.coalesce;
+        if (!rule) continue;
+        rules.push(`${desc.name}.${name}`);
+        const fields = e.args["e"]?.fields ?? {};
+        for (const field of [rule.when?.field, rule.per])
+          if (field !== undefined)
+            expect([desc.name, name, field in fields]).toEqual([desc.name, name, true]);
+        if (rule.when) {
+          const f = fields[rule.when.field] as { readonly options?: readonly string[] } | undefined;
+          if (f?.options) expect(f.options).toContain(rule.when.equals);
+        }
+      }
+    }
+    expect(rules).toEqual(
+      expect.arrayContaining(["Widget.DragOver", "Widget.MouseMove", "Widget.Resize"]),
+    );
+  });
+});

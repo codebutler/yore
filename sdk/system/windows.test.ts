@@ -29,6 +29,7 @@ import {
   setWindowClosePrompt,
 } from "./windows/internal/window-policy-state.ts";
 import type { DesktopWindowRegistration } from "./windows/internal/desktop-window-system.ts";
+import { WINDOW_Z } from "./windows/internal/window-system-constants.ts";
 
 // Window policy is DOM-free: these doubles stand in for the semantic Window
 // only. No renderer frame is involved, as on the native desktop.
@@ -218,6 +219,31 @@ test("pressing a sheet parent's frame can raise parent and sheet while the sheet
     const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
     expect(z(other)).toBeLessThan(z(parent));
     expect(z(parent)).toBeLessThan(z(sheet));
+  } finally {
+    release();
+  }
+});
+
+test("repeated raises keep the clicked window above the other and its sheet across z-band wraps", () => {
+  const { window: background } = semanticWindow();
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    for (let raise = 0; raise < 2000; raise++) {
+      const target = raise % 2 === 0 ? other : parent;
+      expect(windowSystem.bringToFront(target)?.current()).toBe(true);
+      expect(z(parent)).toBeLessThan(z(sheet));
+      expect(z(background)).toBeLessThan(Math.min(z(parent), z(other)));
+      expect(z(target === parent ? sheet : other)).toBeGreaterThan(
+        z(target === parent ? other : sheet),
+      );
+      expect(Math.max(z(background), z(parent), z(other), z(sheet))).toBeLessThan(
+        WINDOW_Z.alwaysOnTop,
+      );
+    }
   } finally {
     release();
   }

@@ -1063,12 +1063,25 @@ export class DesktopWindowSystem {
 
   #nextZ(win: Window): number {
     const transient = this.#transients.find((item) => item.win === win);
-    if (transient)
-      return transient.parent
-        ? (windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 2
-        : WINDOW_Z.dialog +
-            this.#transients.filter((item) => item.parent === null).indexOf(transient) * 4 +
-            1;
+    if (transient) {
+      if (transient.parent) {
+        let parentZ =
+          windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase;
+        if (parentZ >= WINDOW_Z.windowBase && parentZ < WINDOW_Z.alwaysOnTop) {
+          if (parentZ + 2 >= WINDOW_Z.alwaysOnTop) {
+            this.#compactOrdinaryZ(win);
+            parentZ =
+              windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase;
+          }
+        }
+        return parentZ + 2;
+      }
+      return (
+        WINDOW_Z.dialog +
+        this.#transients.filter((item) => item.parent === null).indexOf(transient) * 4 +
+        1
+      );
+    }
     if (windowSystem(win).frameState().pinned) {
       this.#nextStickyZ++;
       if (this.#nextStickyZ >= WINDOW_Z.windowBase) this.#nextStickyZ = WINDOW_Z.sticky + 1;
@@ -1089,9 +1102,52 @@ export class DesktopWindowSystem {
       if (sheetZ != null && sheetZ < WINDOW_Z.alwaysOnTop)
         this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
     }
+    // Compact before the next ordinary window and its reserved sheet slot
+    // would cross into the always-on-top band. Wrapping the counter alone
+    // would put the newly raised window behind every older high-z window.
+    if (this.#nextWindowZ + 3 + 2 >= WINDOW_Z.alwaysOnTop) this.#compactOrdinaryZ(win);
     this.#nextWindowZ += 3;
-    if (this.#nextWindowZ >= WINDOW_Z.alwaysOnTop) this.#nextWindowZ = WINDOW_Z.windowBase;
     return this.#nextWindowZ;
+  }
+
+  #compactOrdinaryZ(pending: Window): void {
+    const ordinary = this.windows()
+      .filter(
+        (item) =>
+          item !== pending &&
+          !this.#transients.some((transient) => transient.win === item && transient.current()) &&
+          !windowSystem(item).frameState().pinned &&
+          !windowSystem(item).isAlwaysOnTop(),
+      )
+      .sort(
+        (a, b) =>
+          (windowSystem(a).authoredGeometry().zIndex ?? 0) -
+          (windowSystem(b).authoredGeometry().zIndex ?? 0),
+      );
+    this.#nextWindowZ = WINDOW_Z.windowBase;
+    const placeSheets = (parent: Window, parentZ: number, seen: Set<Window>): void => {
+      for (const sheet of this.#transients) {
+        if (sheet.parent !== parent || !sheet.current() || sheet.win === pending) continue;
+        if (seen.has(sheet.win)) continue;
+        seen.add(sheet.win);
+        const sheetZ = parentZ + 2;
+        sheet.win.setGeometry({ zIndex: sheetZ });
+        this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
+        placeSheets(sheet.win, sheetZ, seen);
+      }
+    };
+    for (const item of ordinary) {
+      this.#nextWindowZ += 3;
+      item.setGeometry({ zIndex: this.#nextWindowZ });
+      placeSheets(item, this.#nextWindowZ, new Set([item]));
+    }
+    stackDebug("compact", () => ({
+      order: ordinary.map((item) => ({
+        label: item.label(),
+        zIndex: windowSystem(item).authoredGeometry().zIndex,
+      })),
+      nextWindowZ: this.#nextWindowZ,
+    }));
   }
 
   #syncInputLead(win: Window, current: () => boolean): void {

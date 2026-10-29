@@ -47,11 +47,34 @@ async function deriveKey(
     keyMaterial,
     256,
   );
-  return crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["encrypt", "decrypt"]);
+  try {
+    return await crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["encrypt", "decrypt"]);
+  } finally {
+    new Uint8Array(bits).fill(0);
+  }
 }
 
 function aad(label: string, fields: readonly (string | number)[]): Uint8Array<ArrayBuffer> {
   return enc.encode(JSON.stringify([label, ...fields]));
+}
+
+export function isSealedBoxShape(value: unknown): value is SealedBox {
+  if (!value || typeof value !== "object") return false;
+  const box = value as Partial<SealedBox>;
+  if (
+    typeof box.epk !== "string" ||
+    !PUBKEY.test(box.epk) ||
+    typeof box.iv !== "string" ||
+    !IV.test(box.iv) ||
+    typeof box.ct !== "string"
+  )
+    return false;
+  try {
+    unbase64url(box.ct);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function sealFor(
@@ -87,8 +110,7 @@ export async function openSealed(
 ): Promise<Uint8Array<ArrayBuffer>> {
   let ikm: Uint8Array<ArrayBuffer> | undefined;
   try {
-    if (!box || !PUBKEY.test(box.epk) || !IV.test(box.iv) || typeof box.ct !== "string")
-      throw new Error("shape");
+    if (!isSealedBoxShape(box)) throw new Error("shape");
     const iv = hexToBytes(box.iv);
     const ct = unbase64url(box.ct);
     ikm = await ecdhSharedSecret(ourPrivKey, box.epk);

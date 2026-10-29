@@ -72,6 +72,9 @@ test("wrong recipient, plaintext, and recipient mismatch are rejected", async ()
   expect(await openLetter(outer, opener(carol.nostrPrivKey), bob.nostrPubkey)).toEqual({
     reject: "open failed",
   });
+  expect(
+    await openLetter({ ...outer, ct: outer.ct + "=" }, opener(bob.nostrPrivKey), bob.nostrPubkey),
+  ).toEqual({ reject: "malformed" });
   expect(await openLetter(wireLetter(inner), opener(bob.nostrPrivKey), bob.nostrPubkey)).toEqual({
     reject: "unsealed letter refused",
   });

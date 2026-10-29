@@ -1,5 +1,5 @@
 import { SYSTEM_SIGNING_PREFIX } from "../../identity/internal/signing-domain.ts";
-import { sealFor, type SealedBox } from "../../identity/internal/sealed-box.ts";
+import { sealFor, isSealedBoxShape, type SealedBox } from "../../identity/internal/sealed-box.ts";
 import { StoredEnvelope } from "./mail-model.ts";
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
@@ -185,23 +185,13 @@ export async function openLetter(
     return { reject: "unsealed letter refused" };
   if (!payload || typeof payload !== "object") return { reject: "malformed" };
   const outer = payload as Partial<SealedLetter>;
-  if (
-    outer.v !== 3 ||
-    typeof outer.to !== "string" ||
-    !PUBKEY.test(outer.to) ||
-    typeof outer.epk !== "string" ||
-    !PUBKEY.test(outer.epk) ||
-    typeof outer.iv !== "string" ||
-    !/^[0-9a-f]{24}$/.test(outer.iv) ||
-    typeof outer.ct !== "string" ||
-    !/^[A-Za-z0-9_-]+$/.test(outer.ct) ||
-    outer.ct.length % 4 === 1
-  )
+  const to = outer.to;
+  if (outer.v !== 3 || typeof to !== "string" || !PUBKEY.test(to) || !isSealedBoxShape(outer))
     return { reject: "malformed" };
-  if (outer.to !== me) return { reject: "not for me" };
+  if (to !== me) return { reject: "not for me" };
   let bytes: Uint8Array;
   try {
-    bytes = await open({ epk: outer.epk, iv: outer.iv, ct: outer.ct }, outer.to);
+    bytes = await open({ epk: outer.epk, iv: outer.iv, ct: outer.ct }, to);
   } catch {
     return { reject: "open failed" };
   }
@@ -218,7 +208,7 @@ export async function openLetter(
     Object.keys(inner).some((key) => !WIRE_FIELDS.includes(key as (typeof WIRE_FIELDS)[number]))
   )
     return { reject: "bad inner" };
-  if (inner.to !== outer.to) return { reject: "inner/outer recipient mismatch" };
+  if (inner.to !== to) return { reject: "inner/outer recipient mismatch" };
   if (!(await verifyEnvelope(inner))) return { reject: "bad signature" };
   return { inner, bytes: bytes.length };
 }

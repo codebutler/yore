@@ -1,0 +1,37 @@
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_dbeaea4002d7d9::t_2ec6b6988e68b8 224
+sdk/lib/gecko/internal/thread-debug.test.ts
+  s_dbeaea4002d7d9::t_709a8caf08a0d5 1-42
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_dbeaea4002d7d9::t_a35a8bcbb2e16d 236
+  s_dbeaea4002d7d9::t_6a66d7ea006b2f 225-235,237-243
+sdk/lib/gecko/internal/thread-debug.ts
+  s_dbeaea4002d7d9::t_a35a8bcbb2e16d 224-226
+  s_dbeaea4002d7d9::t_2ec6b6988e68b8 115,221-223
+sdk/lib/gecko/internal/engine-failure.ts
+  s_dbeaea4002d7d9::t_6a66d7ea006b2f 1-10
+sdk/lib/gecko/internal/engine-failure.test.ts
+  s_dbeaea4002d7d9::t_6a66d7ea006b2f 1-6,13-19,26-28
+  s_dbeaea4002d7d9::t_a35a8bcbb2e16d 7-12,20-25
+sdk/gui/internal/widgets/engine-surface.ts
+  s_dbeaea4002d7d9::t_2ec6b6988e68b8 170
+sdk/lib/gecko/session.ts
+  s_dbeaea4002d7d9::t_6a66d7ea006b2f 58,576,638
+  s_dbeaea4002d7d9::t_2ec6b6988e68b8 574-575
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d249daffedf5ab61a971537e2935a5816c89fe5",
+  "prompts": {},
+  "sessions": {
+    "s_dbeaea4002d7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187d8-63f5-7403-bff2-ae95aae0c2a4",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

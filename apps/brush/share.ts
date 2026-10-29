@@ -41,6 +41,7 @@ export interface BrushShareState {
   awareness: awarenessProtocol.Awareness;
   lastCursorSentAt: number;
   cancelFrame: (() => void) | null;
+  trace: (...values: unknown[]) => void;
 }
 
 type BrushShareEntry = BrushEntry;
@@ -52,9 +53,9 @@ function shareState(entry: BrushShareEntry): BrushShareState | null {
 const collab = createYoreLink<BrushShareEntry>({
   appId: "yore-board",
   scheme: "brush",
-  createBinding({ ydoc, awareness, entry }) {
+  createBinding({ ydoc, awareness, entry, trace }) {
     const yArr = ydoc.getArray<StrokeEnvelope>("strokes");
-    entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, cancelFrame: null };
+    entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, cancelFrame: null, trace };
 
     // Subscribe to remote-origin Y.Array inserts BEFORE joining so the sync
     // handshake's initial backfill triggers applyStroke for every historical
@@ -67,6 +68,7 @@ const collab = createYoreLink<BrushShareEntry>({
         if (op.insert != null) {
           const items = (Array.isArray(op.insert) ? op.insert : [op.insert]) as StrokeEnvelope[];
           for (const stroke of items) {
+            trace("apply", { origin: "remote", strokeId: stroke.strokeId });
             if (entry.baseSurface) {
               try {
                 applyStroke(stroke, entry.baseSurface);
@@ -114,6 +116,7 @@ export async function broadcastStroke(entry: BrushShareEntry, stroke: BrushDraft
   share.ydoc.transact(() => {
     share.yArr.push([enriched]);
   }, "local");
+  share.trace("publish", { origin: "local", strokeId: enriched.strokeId });
 }
 
 export function broadcastCursor(entry: BrushShareEntry, x: number, y: number): void {

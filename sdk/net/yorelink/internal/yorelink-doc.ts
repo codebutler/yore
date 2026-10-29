@@ -37,6 +37,7 @@ import {
 import { networkState } from "../../../system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 
 interface DocBinding {
   seed?: () => void | Promise<void>;
@@ -109,8 +110,14 @@ export function createYoreLink<TEntry extends object>({
     done: Promise<void>;
   } | null = null;
 
-  const trace = (...values: unknown[]) =>
-    flagLog("yore.yorelink.debug", `${scheme}-collab`, ...values);
+  const trace = (...values: unknown[]) => {
+    if (readPersistentValue("yore.yorelink.debug") !== "1") return;
+    flagLog(
+      "yore.yorelink.debug",
+      `${scheme}-collab`,
+      ...values.map((value) => (typeof value === "function" ? value() : value)),
+    );
+  };
 
   function isSharing(entry: TEntry) {
     return sharedEntry === entry && session !== null;

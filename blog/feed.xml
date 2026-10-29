@@ -35,6 +35,21 @@
     <content type="text/markdown" src="2026-10-29-open-was-not-reachable.md"/>
   </entry>
   <entry>
+    <title>A second letter for the calendar</title>
+    <id>2026-10-29-a-second-letter-for-the-calendar</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-29-a-second-letter-for-the-calendar.md"/>
+    <published>2026-10-29T12:48:38Z</published>
+    <updated>2026-10-29T12:48:38Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="calendar"/>
+    <category term="yorepost"/>
+    <category term="invitations"/>
+    <category term="protocol"/>
+    <summary>Calendar invitations became a continuing conversation: organizer updates, counters, RSVPs, and cancellations travel as YorePost letters with sequence numbers.</summary>
+    <link rel="related" href="codex://thread/01a187a2-9007-7100-a642-91930c70179c" title="Session"/>
+    <content type="text/markdown" src="2026-10-29-a-second-letter-for-the-calendar.md"/>
+  </entry>
+  <entry>
     <title>The sheet won the tie</title>
     <id>2026-10-29-the-sheet-won-the-tie</id>
     <link rel="alternate" type="text/markdown" href="2026-10-29-the-sheet-won-the-tie.md"/>

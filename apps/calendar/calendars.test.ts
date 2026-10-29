@@ -7,6 +7,7 @@ import {
   parseCalendarInfo,
   ownCalendarEvents,
   reconcileHiddenCalendars,
+  assertWritableCalendar,
 } from "./calendars.ts";
 import { collapseById, parseConflictName } from "./conflicts.ts";
 import { buildShareLink, parseShareLink, parseSharePayload } from "./calendar-share.ts";
@@ -16,6 +17,15 @@ test("a sync-down byte file loads as a calendar event", () => {
   expect(eventFromText('{"id":"soccer","dtStart":1,"dtEnd":2,"title":"Soccer"}')?.id).toBe(
     "soccer",
   );
+});
+
+test("subscribed calendars reject writes", () => {
+  expect(() =>
+    assertWritableCalendar({
+      subscription: { source: "/Neighbors/A/Shared/a.ics", host: "A", fetchedAt: 1 },
+    }),
+  ).toThrow("read-only");
+  expect(() => assertWritableCalendar({})).not.toThrow();
 });
 
 test("event bytes remain stable across parse and save, without derived fields", () => {
@@ -45,6 +55,26 @@ test("calendar metadata keeps theme colors", () => {
   expect(parseCalendarInfo('{"v":1,"id":"family","name":"Family","color":"invalid"}')).toBeNull();
 });
 
+test("subscription metadata validates its source and host", () => {
+  const base = {
+    v: 1,
+    id: "sub",
+    name: "Friends",
+    color: "share",
+    subscription: {
+      source: "/Neighbors/Ada/Shared/Calendars/Friends.ics",
+      host: "Ada",
+      fetchedAt: 123,
+    },
+  };
+  expect(parseCalendarInfo(JSON.stringify(base))?.subscription).toEqual(base.subscription);
+  expect(
+    parseCalendarInfo(
+      JSON.stringify({ ...base, subscription: { ...base.subscription, host: "Eve" } }),
+    )?.subscription,
+  ).toBeUndefined();
+});
+
 test("same title events have different shared file names", () => {
   expect(fileNameFor("Lunch", "aaaaaaaa-one", true)).not.toBe(
     fileNameFor("Lunch", "bbbbbbbb-two", true),
@@ -69,6 +99,7 @@ test("free/busy source excludes events from shared calendars", () => {
     ownCalendarEvents([
       { id: "mine", calendarId: "mine" },
       { id: "family", calendarId: "family" },
+      { id: "sub:sub:mine", uid: "mine", calendarId: "sub" },
     ]),
   ).toEqual([{ id: "mine", calendarId: "mine" }]);
 });

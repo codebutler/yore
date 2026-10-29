@@ -9,6 +9,39 @@ Keep track of events and reminders, in month, week, day, or agenda views.
 - The mini-month in the sidebar jumps you to any date; the **today**
   button returns to the current day.
 
+## Publish to Neighbors
+
+- Right-click a calendar in the Calendars list, including My Calendar, and choose
+  **Publish to Neighbors…**. Calendar writes an `.ics` snapshot into the
+  `Calendars` subfolder of a shared folder. If File Sharing is off, the dialog
+  asks before turning it on and sharing `/Shared`.
+- **Every neighbor on YoreNet who can see this desktop under `/Neighbors` can
+  read the file.** There is no per-person list. The default includes titles,
+  times and places. Notes are off by default; you can opt in. **Busy times
+  only** replaces every title with “Busy” and omits places and notes.
+- Private notes, invitees, organizer names and addresses, and Buzz room names
+  and passwords are never published. Invite copies organized by someone else
+  are omitted. Publishing a synced shared calendar asks for a second confirmation
+  because it may include other people's events.
+- Calendar updates the file while it runs and catches up the next time it opens.
+  **Stop Publishing** moves the file to Trash. Renaming a calendar leaves its
+  published filename in place until you stop and publish it again. If its
+  folder is no longer shared, the file stays local and the sidebar says
+  “not shared.”
+
+## Subscribe from Neighbors
+
+- In Filer, browse a neighbor's shared folder under `/Neighbors`, right-click
+  an `.ics` file, and choose **Subscribe in Calendar**. The calendar appears
+  in the Calendars list with its own color. Its events are read-only and do not
+  affect your availability or meeting presence.
+- Calendar checks for updates when it opens, every 15 minutes, on **Refresh**,
+  and when a Neighbors folder change reaches this desktop. If the publisher is
+  offline or removes the file, Calendar keeps the last good copy and shows
+  when it was fetched. **Unsubscribe…** moves only your cached folder to Trash.
+- A subscription follows the publisher's computer name and file path. If they
+  rename the computer or move the file, subscribe to the new path again.
+
 ## Events
 
 - Click **New event** (the plus button), or click a day or time slot, to

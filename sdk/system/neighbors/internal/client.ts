@@ -131,6 +131,31 @@ export async function list(pubkey: string, remotePath: string) {
   const resp = await sendAndWait(pubkey, { kind: KIND_LIST, path: remotePath });
   if (!resp.ok) throw new YoreError(`Unable to list ${remotePath}`, resp.error || "EIO");
   const data = Array.isArray(resp.data) ? resp.data : [];
+  // Watches usually evict bodies on a change push. A refreshed listing must
+  // also invalidate them: polling is the fallback when that push is missed.
+  if (hit) {
+    const next = new Map(
+      data
+        .filter(
+          (value): value is { path: string; modifiedAt?: number } =>
+            !!value &&
+            typeof value === "object" &&
+            typeof (value as { path?: unknown }).path === "string",
+        )
+        .map((entry) => [entry.path, entry.modifiedAt]),
+    );
+    for (const value of hit.data) {
+      if (!value || typeof value !== "object") continue;
+      const entry = value as { path?: string; modifiedAt?: number };
+      if (
+        typeof entry.path === "string" &&
+        (!next.has(entry.path) || next.get(entry.path) !== entry.modifiedAt)
+      ) {
+        readCache.delete(pubkey + "|" + entry.path);
+        statCache.delete(pubkey + "|" + entry.path);
+      }
+    }
+  }
   listCache.set(key, { data, ts: Date.now() });
   return data;
 }

@@ -45,6 +45,15 @@ test("combined type+ext matcher requires both", () => {
   expect(matchesOpener(m, { type: "file", name: "g.tar" })).toBe(false);
 });
 
+test("under confines an extension action to a folder and its descendants", () => {
+  const match = { ext: "ics", under: "/Neighbors" };
+  expect(matchesOpener(match, { name: "a.ics", path: "/Neighbors" })).toBe(true);
+  expect(matchesOpener(match, { name: "a.ics", path: "/Neighbors/A/Shared/a.ics" })).toBe(true);
+  expect(matchesOpener(match, { name: "a.ics", path: "/NeighborsX/a.ics" })).toBe(false);
+  expect(matchesOpener(match, { name: "a.ics", path: "/Home/a.ics" })).toBe(false);
+  expect(matchesOpener(match, { name: "a.txt", path: "/Neighbors/A/a.txt" })).toBe(false);
+});
+
 test("empty / malformed matchers match nothing", () => {
   expect(matchesOpener({}, { type: "file", name: "g.zip" })).toBe(false);
   expect(matchesOpener(null, { type: "file" })).toBe(false);

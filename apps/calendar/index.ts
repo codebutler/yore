@@ -9,13 +9,20 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
-import { loadAppModule, toggleAppVisibility } from "../../sdk/system/apps.ts";
+import { loadAppModule, toggleAppVisibility, openApp } from "../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { now } from "../../sdk/std/time.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
+import {
+  list as listFiles,
+  readText,
+  watch as watchFiles,
+  type FileWatch,
+} from "../../sdk/system/files.ts";
+import { sharedFolders } from "../../sdk/system/sharing.ts";
 
 import {
   loadAll,
@@ -31,6 +38,8 @@ import {
   listCalendars,
   moveEventToCalendar,
   resolveConflict,
+  createSubscription,
+  refreshSubscription,
   type CalendarEventRecord,
   type Attendee,
 } from "./store.ts";
@@ -68,6 +77,8 @@ import type { CalEvent } from "./views/common.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
 import { createFreeBusy } from "./free-busy.ts";
+import { parseCalendar } from "./ics.ts";
+import { published, publicationIsShared, republishAll } from "./publishing.ts";
 import { buildFindTimeView } from "./find-a-time-view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -110,6 +121,10 @@ export function create(context: AppFactoryContext) {
       : [],
   );
   let storeUnsub: (() => void) | null = null;
+  let sharedUnsub: (() => void) | null = null;
+  let republishTimer: ReturnType<typeof setTimeout> | null = null;
+  let refreshTimer: ReturnType<typeof setInterval> | null = null;
+  const sourceWatches = new Map<string, FileWatch>();
   let syncUnsub: (() => void) | null = null;
   const syncingPaths = new Set<string>();
   let storeWired = false;
@@ -178,7 +193,7 @@ export function create(context: AppFactoryContext) {
           void shareCalendar(id).catch((error: unknown) =>
             console.error("[calendar] share failed:", error),
           ),
-        onCalendarMenu: (id, x, y) => void calendarMenu(id, x, y),
+        onCalendarMenu: (id, x, y) => void calendarMenu(id, x, y, updateSidebar),
         onCalendarVisibility: (id, visible) => {
           if (visible) hiddenCalendars.delete(id);
           else hiddenCalendars.add(id);
@@ -208,7 +223,11 @@ export function create(context: AppFactoryContext) {
       updateSidebar();
       if (app.isVisible()) renderCurrentView();
       driver.refreshMini();
+      if (republishTimer) clearTimeout(republishTimer);
+      republishTimer = setTimeout(() => void republishAll(listCalendars()), 2000);
     });
+    sharedUnsub = sharedFolders.on(updateSidebar);
+    refreshTimer = setInterval(() => void refreshSubscriptions(), 15 * 60_000);
     syncUnsub = subscribeSyncStatus((path, state) => {
       if (state === "idle") syncingPaths.delete(path);
       else syncingPaths.add(path);
@@ -231,6 +250,8 @@ export function create(context: AppFactoryContext) {
     tray.ensure();
     await loadAll();
     wireStoreOnce();
+    await republishAll(listCalendars());
+    void refreshSubscriptions();
     updateSidebar();
     renderCurrentView();
   }
@@ -250,7 +271,16 @@ export function create(context: AppFactoryContext) {
   }
 
   function updateSidebar(): void {
-    const folders = listCalendars();
+    const settings = published();
+    const folders = listCalendars().map((folder) => ({
+      ...folder,
+      ...(settings[folder.id]
+        ? {
+            publishedPath: settings[folder.id].path,
+            publishedShared: publicationIsShared(settings[folder.id].path),
+          }
+        : {}),
+    }));
     const reconciled = reconcileHiddenCalendars(hiddenCalendars, folders);
     if ([...reconciled].some((id) => !hiddenCalendars.has(id))) {
       hiddenCalendars = reconciled;
@@ -271,6 +301,30 @@ export function create(context: AppFactoryContext) {
           .map((folder) => folder.path),
       ),
     );
+  }
+
+  async function refreshSubscriptions(): Promise<void> {
+    for (const folder of listCalendars()) {
+      const source = folder.subscription?.source;
+      if (!source) continue;
+      const dir = source.slice(0, source.lastIndexOf("/"));
+      if (!sourceWatches.has(dir)) {
+        try {
+          await listFiles(dir);
+          sourceWatches.set(
+            dir,
+            watchFiles(dir, () => {
+              for (const current of listCalendars())
+                if (current.subscription?.source.startsWith(dir + "/"))
+                  void refreshSubscription(current.id);
+            }),
+          );
+        } catch {
+          /* polling covers hosts that are currently offline */
+        }
+      }
+      await refreshSubscription(folder.id);
+    }
   }
 
   function renderCurrentView(): void {
@@ -309,12 +363,16 @@ export function create(context: AppFactoryContext) {
     const instanceOriginalStart = event?.originalStart;
     const identity = await publicIdentity();
     const attendeeCopy = !!parent?.organizer && parent.organizer !== identity.pubkey;
+    const subscribed = !!parent?.readOnly;
     let findTimeWin: Window | null = null;
     let findTimePromise: Promise<void> | null = null;
     let editorClosed = false;
     const editorDriver = createEditorDriver(seed, {
       attendeeCopy,
-      calendars: listCalendars(),
+      readOnly: subscribed,
+      calendars: subscribed
+        ? listCalendars()
+        : listCalendars().filter((folder) => !folder.subscription),
       me: identity.pubkey,
       onOpenRoom: () =>
         void openMeetingRoom({
@@ -350,6 +408,19 @@ export function create(context: AppFactoryContext) {
           form: editorDriver.root,
           isNew,
           attendeeCopy,
+          readOnly: subscribed
+            ? {
+                name:
+                  listCalendars().find((folder) => folder.id === parent?.calendarId)?.name ||
+                  "Calendar",
+                host:
+                  listCalendars().find((folder) => folder.id === parent?.calendarId)?.subscription
+                    ?.host || "neighbor",
+                fetchedAt:
+                  listCalendars().find((folder) => folder.id === parent?.calendarId)?.subscription
+                    ?.fetchedAt || 0,
+              }
+            : undefined,
           conflict: !!parent?.conflict,
           onChoose: () => {
             if (parent) void chooseConflict(parent, win);
@@ -418,6 +489,7 @@ export function create(context: AppFactoryContext) {
     }
 
     async function doSave(): Promise<void> {
+      if (subscribed) return;
       try {
         const data = editorDriver.collect();
         if (attendeeCopy && parent) {
@@ -521,6 +593,7 @@ export function create(context: AppFactoryContext) {
     }
 
     async function doDelete(): Promise<void> {
+      if (subscribed) return;
       if (!parent) {
         closeWindow(win);
         return;
@@ -693,6 +766,11 @@ export function create(context: AppFactoryContext) {
       /* ignore */
     }
     storeUnsub = null;
+    sharedUnsub?.();
+    if (republishTimer) clearTimeout(republishTimer);
+    if (refreshTimer) clearInterval(refreshTimer);
+    for (const watch of sourceWatches.values()) watch.cancel();
+    sourceWatches.clear();
     syncUnsub?.();
     tray.dispose();
     app.onQuit();
@@ -704,7 +782,45 @@ export function create(context: AppFactoryContext) {
     return result !== "cancelled";
   }
 
-  return { show, hide, isVisible, onQuit, addEvent, eventsBetween, openUrl, registerMailPreviews };
+  return {
+    show,
+    hide,
+    isVisible,
+    onQuit,
+    addEvent,
+    eventsBetween,
+    openUrl,
+    registerMailPreviews,
+    runFileAction,
+  };
+}
+
+export async function runFileAction(id: string, ctx: { entry: unknown }): Promise<void> {
+  if (id !== "subscribe") return;
+  const path = (ctx.entry as { path?: string } | null)?.path || "";
+  const match = /^\/Neighbors\/([^/]+)\/.+\.ics$/i.exec(path);
+  if (!match) {
+    await alertDialog("Only a calendar in Neighbors can be subscribed.");
+    return;
+  }
+  const text = await readText(path).catch(() => "");
+  const parsed = parseCalendar(text);
+  if (!parsed) {
+    await alertDialog("That file isn't a calendar Calendar can read.");
+    return;
+  }
+  await loadAll();
+  if (listCalendars().some((folder) => folder.subscription?.source === path)) {
+    await openApp("calendar");
+    return;
+  }
+  const ok = await confirmDialog(
+    `Subscribe to “${parsed.name}” from ${match[1]}? It stays read-only and updates when ${match[1]} changes it.`,
+    { title: "Subscribe in Calendar", okLabel: "Subscribe" },
+  );
+  if (!ok) return;
+  await createSubscription(path, match[1], text);
+  await openApp("calendar");
 }
 
 // The seed handed to the editor for a brand-new (unsaved) event — same

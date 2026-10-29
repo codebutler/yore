@@ -197,7 +197,29 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
         .flexNone()
         .background(Color.parse(calendar.color) ?? Color.share)
         .noPointer();
-      const label = new Text(calendar.name).style("inline").grow().noPointer();
+      const label = new Box()
+        .flexCol()
+        .grow()
+        .minW(0)
+        .noPointer()
+        .children([
+          new Text(calendar.name)
+            .style("inline")
+            .foreground(fg(calendar.subscription?.error ? 0.55 : 1)),
+          ...(calendar.subscription?.error
+            ? [
+                new Text(
+                  `Can't reach ${calendar.subscription.host} · as of ${new Date(calendar.subscription.fetchedAt).toLocaleDateString()}`,
+                )
+                  .size(10)
+                  .foreground(fg(0.45))
+                  .ellipsis()
+                  .tooltip(
+                    `${calendar.subscription.error} · as of ${new Date(calendar.subscription.fetchedAt).toLocaleString()}`,
+                  ),
+              ]
+            : []),
+        ]);
       const row = new Box()
         .flexRow()
         .items("center")
@@ -211,6 +233,27 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
       if (calendar.pending) row.child(new Text("Joining…").size(11).foreground(fg(0.5)));
       if (syncingSig.get().has(calendar.path))
         row.child(new Icon("sync").size(12).tooltip("Syncing"));
+      if (calendar.publishedPath)
+        row.child(
+          new Icon("share")
+            .size(12)
+            .tooltip(
+              `Published to Neighbors (${calendar.publishedPath})${calendar.publishedShared ? "" : " (not shared)"}`,
+            ),
+        );
+      if (calendar.publishedPath && !calendar.publishedShared)
+        row.child(new Text("(not shared)").size(11).foreground(fg(0.45)));
+      if (calendar.subscription)
+        row.child(
+          new Icon("calendar-2")
+            .size(12)
+            .tooltip(
+              calendar.subscription.error
+                ? `${calendar.subscription.error} · as of ${new Date(calendar.subscription.fetchedAt).toLocaleString()}`
+                : `Subscribed from ${calendar.subscription.host} · as of ${new Date(calendar.subscription.fetchedAt).toLocaleString()}`,
+            )
+            .foreground(fg(calendar.subscription.error ? 0.45 : 0.8)),
+        );
       row
         .onClick(() => {
           selectedCalendar.set(calendar.id);

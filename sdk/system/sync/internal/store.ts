@@ -2,7 +2,7 @@
 
 import { mkdir, write, readBlob, list, remove, moveToTrash, appFolderIcon } from "../../files.ts";
 import { DEFAULT_SYNC_ROOT, LIBRARY_ROOT, type SyncEntry, type VectorClock } from "./protocol.ts";
-import { buildSyncJoinUrl } from "../invite.ts";
+import { buildSyncJoinUrl, roomIdForSecret } from "../invite.ts";
 
 export interface ShareRecord {
   id: string;
@@ -64,6 +64,13 @@ export async function loadShare(id: string): Promise<ShareRecord | null> {
     rec.localSeq = rec.localSeq || 0;
     rec.synced = rec.synced || {};
     rec.lastSyncAt = rec.lastSyncAt ?? null;
+    // Older records keep their local id, manifests, clocks and staging paths.
+    // Rebuild the room identity from the invite secret if it is absent or stale.
+    const roomId = await roomIdForSecret(rec.secret);
+    if (rec.roomId !== roomId) {
+      rec.roomId = roomId;
+      await saveShare(rec);
+    }
     return rec;
   } catch {
     return null;

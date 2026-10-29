@@ -199,6 +199,29 @@ test("a session's stage gives layers over the engine and the surface's window", 
   }
 });
 
+test("a stopped session can be restarted by Reload at its latest address", async () => {
+  const engine = fakeEngine("test-stopped", { sync: true, ownsStatus: true });
+  try {
+    const surface = new EngineSurface("test-stopped");
+    surface.mount(new MeasuringRenderer(), "app", hosted());
+    surface.load({ url: "test://first" });
+    await settle();
+    surface.load({ url: "test://latest" });
+    engine.events!.status("Error: engine stopped");
+    engine.events!.overlay("Engine stopped");
+    engine.events!.stopped?.();
+    expect(engine.calls).toContainEqual(["dispose"]);
+    expect(JSON.stringify(surface.snapshot())).toContain("Engine stopped");
+
+    surface.reload();
+    await settle();
+    expect(engine.starts.map((start) => start.load.url)).toEqual(["test://first", "test://latest"]);
+    surface.dispose();
+  } finally {
+    engine.stop();
+  }
+});
+
 test("park hides the engine and tells the session; unpark shows it again", async () => {
   const engine = fakeEngine("test-park", { sync: true });
   try {

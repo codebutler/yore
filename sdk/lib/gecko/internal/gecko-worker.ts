@@ -19,6 +19,7 @@ import {
   exposeGeckoAudioWindow,
 } from "../../../platform/vendors/gecko-audio-worker.ts";
 import { createScopeIndexLookup } from "../scope-catalogue.ts";
+import { installGeckoThreadDebug } from "./thread-debug.ts";
 import type {
   GeckoBoot,
   GeckoCallMethod,
@@ -202,6 +203,7 @@ function framesOverPort(message: GeckoBoot, binding: string): boolean {
 
 async function boot(message: GeckoBoot): Promise<void> {
   debug = message.debug;
+  installGeckoThreadDebug(message.threadDebug, message.threadFullDebug);
   installGeckoAudioWorker((data) => self.postMessage(data));
   const gpu = gpuCapable(message);
   const exported =

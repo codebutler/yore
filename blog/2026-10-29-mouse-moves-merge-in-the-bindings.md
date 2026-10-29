@@ -100,6 +100,16 @@ A call merges only into the **latest** waiting call for its block, never one
 further back. That one choice keeps DragOver's order intact: an "over" that
 arrives after a "leave" cannot jump ahead of it.
 
+The first version had a gap that review caught before it shipped. A burst
+of moves, then a click: the first move was queued, the later moves waited in
+the backlog, and the click was queued right away. The worker ran
+`move 1, click, move 3`, so a Click handler reading the paddle position set
+by MouseMove saw a stale value. Arkanoid is built exactly this way. Wrench's
+own queue never did this, because a merged event kept its *first* place in
+line. Now any other block's call that is about to be queued sends the
+pending backlogs first, so the order is `move 1, move 3, click`. A test pins
+it.
+
 Wrench still delivers blocks through its own `callbacks` hook until step 6, so
 that hook may now return a promise that settles when the block has run. The
 backlog then works for Wrench-delivered blocks too. Wrench's wired handlers

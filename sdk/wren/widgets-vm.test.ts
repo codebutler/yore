@@ -413,6 +413,46 @@ b.onMouseDown {|e| System.print("down %(e.x)") }
   expect(vm!.output()).toBe("move 1\nmove 6\n");
 });
 
+test("another block's call queued during a burst runs after the moves before it", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Box
+var b = Box.new()
+Probe.keep(b)
+b.onMouseMove {|e| System.print("move %(e.x)") }
+b.onMouseDown {|e| System.print("down %(e.x)") }
+`);
+  expect(r.errors).toEqual([]);
+  vm!.reset();
+  const b = kept[0]!;
+  const renderer = new RecordingRenderer();
+  b.mount(renderer, "root");
+  for (let x = 1; x <= 3; x++) move(renderer, b, x);
+  renderer.emit({
+    type: "pointer",
+    id: b.id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 3,
+    clientY: 1,
+    movementX: 0,
+    movementY: 0,
+    pressure: 0.5,
+    bounds: { left: 0, top: 0, right: 100, bottom: 10, width: 100, height: 10 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  for (let x = 4; x <= 6; x++) move(renderer, b, x);
+  for (let i = 0; i < 20 && !vm!.output().includes("move 6"); i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  // The moves before the press run before it (merged into the newest);
+  // those after it run after it, merged the same way.
+  expect(vm!.output()).toBe("move 1\nmove 3\ndown 3\nmove 6\n");
+});
+
 test("a flood of MouseMove while the script waits in a host call runs once more, with the newest", async () => {
   await boot();
   const v = vm!;

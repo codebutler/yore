@@ -203,6 +203,7 @@ import {
 import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
+import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
@@ -2661,8 +2662,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     event: string,
     data: EventData,
   ): string | undefined {
-    const host = from ? wrapWidget.wrap(from.instance.widget) : f.host && wrapForm.wrap(f.host);
-    const cls = host ? instanceClass(host) : null;
+    const cls = from ? instanceClass(wrapWidget.wrap(from.instance.widget)) : FormDesc;
     const rule = cls ? eventOf(cls, event)?.coalesce : undefined;
     if (!rule) return undefined;
     const sample = "fields_" in data ? data.fields_ : null;

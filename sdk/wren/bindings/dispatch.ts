@@ -271,7 +271,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // instead: in a parked call's lists in place (it runs once, with the
   // newest), and behind a queued interpret as a backlog sent once that
   // interpret has run (so the newest always runs last, and a burst costs
-  // at most one more run). A call merges only into the same block's latest
+  // at most one more run — or one more each time another block's call is
+  // queued meanwhile: the backlog goes first, so calls keep their arrival
+  // order across blocks). A call merges only into the same block's latest
   // waiting call (the latest with the same `per` value), and only when
   // both match the rule, so an enter or a leave keeps its place.
 
@@ -323,13 +325,28 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
    *  in a backlog until it has run, then go out in order. */
   function track(id: number, ran: void | Promise<unknown>): void {
     if (!ran) return;
-    backlogs.set(id, []);
-    const after = () => {
-      const backlog = backlogs.get(id) ?? [];
-      backlogs.delete(id);
-      for (const call of backlog) deliver(call, merges.get(call));
-    };
-    ran.then(after, after);
+    const mine: Call[] = [];
+    backlogs.set(id, mine);
+    ran.then(
+      () => release(id, mine),
+      () => release(id, mine),
+    );
+  }
+
+  /** Send a backlog's calls, unless it was sent already (`flushOthers`). */
+  function release(id: number, backlog: Call[]): void {
+    if (backlogs.get(id) !== backlog) return;
+    backlogs.delete(id);
+    for (const call of backlog) deliver(call, merges.get(call));
+  }
+
+  /** Before another block's call is queued, send every backlog that holds
+   *  calls: they came first, so they run first (a Click after a burst of
+   *  moves sees the newest move). */
+  function flushOthers(id: number): void {
+    // Chosen first: sending one changes the map.
+    const queued = Array.from(backlogs).filter(([other, b]) => other !== id && b.length);
+    for (const [other, backlog] of queued) release(other, backlog);
   }
 
   function fireCallback(id: number, list: readonly unknown[], merge?: CallMerge): void {
@@ -343,6 +360,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const backlog = merge ? backlogs.get(id) : undefined;
     if (backlog) mergeInto(backlog, call, merge);
     else if (ctx.callbacks) {
+      flushOthers(id);
       const ran = ctx.callbacks.fire(id, json);
       if (merge) track(id, ran);
     } else if (waiting) {
@@ -353,6 +371,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     // Answered early and not yet waiting again: it is the next wait's.
     else if (resuming !== null) mergeInto(dueOf(resuming), call, merge);
     else {
+      flushOthers(id);
       const ran = queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
       if (merge) track(id, ran);
     }

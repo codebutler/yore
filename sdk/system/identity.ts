@@ -33,6 +33,28 @@ import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay, PermissionError } from "./scripting/internal/permissions.ts";
 import { isSystemSigningMessage } from "./identity/internal/signing-domain.ts";
 
+const programPrefix = new TextEncoder().encode("yore-program:");
+
+function programMessage(message: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(programPrefix.length + message.length);
+  bytes.set(programPrefix);
+  bytes.set(message, programPrefix.length);
+  return bytes;
+}
+
+// localStorage["yore.identity.signatureDebug"]="1" traces the signing context
+// without logging message bytes, keys or signatures.
+function debugSignature(operation: "sign" | "verify", program: boolean): void {
+  try {
+    const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
+      .localStorage;
+    if (storage?.getItem("yore.identity.signatureDebug") === "1")
+      console.debug("[identity-signature]", operation, program ? "program" : "desktop");
+  } catch {
+    // Storage may be unavailable in a headless verifier.
+  }
+}
+
 /** The public half of the identity: what a script may read.
  *  @wren-name IdentityCard */
 export interface PublicIdentity {
@@ -95,7 +117,7 @@ export async function setProfile(text: string): Promise<void> {
   await saveIdentityFields({ profile: text });
 }
 
-/** Who asks to sign: the caller supplies it (a script never passes one). */
+/** The caller context: a script never supplies its own program. */
 export interface SignOptions {
   /** The program asking. A Wren program's call supplies its own; the
    *  desktop's own code passes none and is not asked about. */
@@ -103,14 +125,17 @@ export interface SignOptions {
 }
 
 /**
- * Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.
+ * Signs `message` as the user, returning a 128-digit hex BIP-340 Schnorr signature.
  *
- * Anyone with the user's public key can check it with `verify`. The key
- * itself never leaves the desktop. The first time a program signs, the user
- * is asked whether it may (Always, Once or Never; Security settings keeps
- * the answer, by the program's name and folder; one with no file yet is
- * asked each run). A refusal is a
- * `PERMISSION_DENIED` error, and so is a program with no name at all.
+ * A program signs `utf8("yore-program:") + message`; its signature verifies
+ * through a program's `verify`, but cannot sign a desktop or Nostr credential.
+ * Desktop TypeScript calls with no program sign the original message bytes.
+ * Anyone with the user's public key can check the signature with `verify` in
+ * the matching context. The key itself never leaves the desktop. The first
+ * time a program signs, the user is asked whether it may (Always, Once or
+ * Never; Security settings keeps the answer by the program's name and
+ * folder; one with no file yet is asked each run). A refusal is a
+ * `PERMISSION_DENIED` error, as is a program with no name at all.
  *
  * @example
  * ```wren
@@ -119,6 +144,7 @@ export interface SignOptions {
  * var sig = Identity.sign("hello")
  * System.print(sig.count) //> 128
  * System.print(Identity.verify(me.pubkey, "hello", sig)) //> true
+ * System.print(Identity.verify(me.pubkey, "other", sig)) //> false
  * ```
  */
 export async function sign(message: Uint8Array, options: SignOptions = {}): Promise<string> {
@@ -126,12 +152,17 @@ export async function sign(message: Uint8Array, options: SignOptions = {}): Prom
     throw new PermissionError("a program may not sign a system credential");
   const id = await loadOrCreate();
   await checkProgramMay(options.program, "sign");
-  return bytesToHex(await signBytes(id.nostrPrivKey, message));
+  debugSignature("sign", !!options.program);
+  return bytesToHex(
+    await signBytes(id.nostrPrivKey, options.program ? programMessage(message) : message),
+  );
 }
 
 /**
- * Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message`.
+ * Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message` in this caller's context.
  *
+ * A program checks signatures over `utf8("yore-program:") + message`.
+ * Desktop TypeScript with no program checks the original message bytes.
  * A malformed key or signature is simply not a match.
  *
  * @example
@@ -144,9 +175,15 @@ export async function verify(
   pubkey: string,
   message: Uint8Array,
   signature: string,
+  options: SignOptions = {},
 ): Promise<boolean> {
+  debugSignature("verify", !!options.program);
   try {
-    return await verifyBytes(pubkey, message, hexToBytes(signature));
+    return await verifyBytes(
+      pubkey,
+      options.program ? programMessage(message) : message,
+      hexToBytes(signature),
+    );
   } catch {
     return false;
   }

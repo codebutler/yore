@@ -3,6 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
+import { BLOCK } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
@@ -111,7 +112,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     disposers: Array<() => void>;
     end: (() => void) | null;
     drawing: DrawingThread | null;
+    interpretEnded: (() => void) | null;
   } = {
+    interpretEnded: null,
     interpretLibrary: null,
     disposers: [],
     end: null,
@@ -215,6 +218,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         opts.onPost?.(member, json);
       };
+      if (name === BLOCK) {
+        if (methods[BLOCK]) apply(name, arg);
+        return;
+      }
       if (name === FLUSH) {
         if (arg === '"begin"') {
           flushDepth++;
@@ -317,6 +324,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     let quiet: Promise<unknown> = Promise.resolve();
     const track = (run: Promise<number>) => {
       quiet = run.catch(() => {});
+      // No Wren code runs between interprets: a block that aborted before it
+      // could say it ended is over now.
+      const ended = () => vmRef.interpretEnded?.();
+      run.then(ended, ended);
       return run;
     };
     let swapSerial = 0;

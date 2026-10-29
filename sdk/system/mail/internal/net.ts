@@ -7,6 +7,7 @@ import {
   loadOrCreate as loadIdentity,
 } from "../../identity/internal/keys.ts";
 import { verifyEnvelope, isSignedMailEnvelope, type SignedMailEnvelope } from "./protocol.ts";
+import { acceptHello, signHello } from "./presence.ts";
 import {
   ensureAllFolders,
   writeMessage,
@@ -93,6 +94,7 @@ export async function start() {
   const trystero = getTrystero();
   const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID) as unknown as MailRoom;
   room = joinedRoom;
+  const seenHellos = new Map<string, number>(); // scoped to this room join
 
   const [sendMail, recvMail] = joinedRoom.makeAction<SignedMailEnvelope>("mail");
   const [sendAck, recvAck] = joinedRoom.makeAction<MailAck>("ack");
@@ -107,15 +109,12 @@ export async function start() {
 
   presence = installPresenceProtocol(joinedRoom, {
     action: "presence",
-    build: () => {
-      const me = currentIdentity();
-      return {
-        pubkey: me.signingPubkey,
-        screenName: me.screenName,
-        ts: Date.now(),
-      };
+    build: () => signHello(currentIdentity(), String(trystero.selfId), ROOM_ID),
+    recv: (payload, peerId) => {
+      void handlePresence(payload, peerId, joinedRoom, seenHellos).catch((e) =>
+        console.error("[mail] recv presence:", e),
+      );
     },
-    recv: handlePresence,
   });
 
   joinedRoom.onPeerLeave(handlePeerLeave);
@@ -148,13 +147,20 @@ export function stop() {
   notifyRoster();
 }
 
-function handlePresence(payload: unknown, peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  const p = payload as { pubkey?: unknown; screenName?: unknown };
-  if (typeof p.pubkey !== "string" || p.pubkey.length === 0) return;
+async function handlePresence(
+  payload: unknown,
+  peerId: string,
+  joinedRoom: MailRoom,
+  seenHellos: Map<string, number>,
+) {
+  const p = await acceptHello(payload, peerId, ROOM_ID, seenHellos);
+  if (!p || room !== joinedRoom) return;
   const pubkey = p.pubkey;
   const now = Date.now();
-  const screenName = String(p.screenName || "");
+  const screenName = p.screenName;
+  const previous = roster.get(peerId);
+  if (previous && previous.pubkey !== pubkey && pubkeyIndex.get(previous.pubkey) === peerId)
+    pubkeyIndex.delete(previous.pubkey);
   roster.set(peerId, { peerId, pubkey, screenName, lastSeen: now });
   pubkeyIndex.set(pubkey, peerId);
   knownPeers.set(pubkey, { screenName, lastSeen: now });
@@ -165,7 +171,7 @@ function handlePresence(payload: unknown, peerId: string) {
 function handlePeerLeave(peerId: string) {
   const rec = roster.get(peerId);
   if (!rec) return;
-  pubkeyIndex.delete(rec.pubkey);
+  if (pubkeyIndex.get(rec.pubkey) === peerId) pubkeyIndex.delete(rec.pubkey);
   roster.delete(peerId);
   notifyRoster();
 }

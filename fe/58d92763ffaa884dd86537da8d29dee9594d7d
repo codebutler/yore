@@ -1,0 +1,21 @@
+sdk/gui/internal/key-hold.test.ts
+  s_8313b926430249::t_d7f9b7de7d2c89 344-347,349-356
+  s_8313b926430249::t_5271f8c5e5fc90 339-343
+  s_8313b926430249::t_cebbcf488d0019 348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe58d92763ffaa884dd86537da8d29dee9594d7d",
+  "prompts": {},
+  "sessions": {
+    "s_8313b926430249": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18882-0b30-77d0-af5b-5fbe55481ef5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+sdk/wren/runtime/prelude.ts
+  s_b4bc045ead80c2::t_b9e3da47ac3d93 352,355-358
+sdk/wren/runtime/testing/program-host.ts
+  s_b4bc045ead80c2::t_65fb751b4fab23 1323-1327
+sdk/wren/bindings/caller.test.ts
+  s_b4bc045ead80c2::t_b326bc71289cf1 7,442-493
+  s_b4bc045ead80c2::t_b58e1ea137d867 494-496
+sdk/wren/runtime/run-forms.test.ts
+  s_b4bc045ead80c2::t_65fb751b4fab23 59
+scripts/e2e/wren-form-timer-caller.mjs
+  s_b4bc045ead80c2::t_318ba544badcb1 25,27,114,125,128-132,153-154
+  s_b4bc045ead80c2::t_9fb910a7a8b305 121-122
+  s_b4bc045ead80c2::t_bc50dbd679b9ca 144-147
+  s_b4bc045ead80c2::t_3ce2dcf5ef9e0d 1-24,26,28-113,115-120,123-124,126-127,133-143,148-152,155-156
+blog/2026-10-29-mouse-moves-merge-in-the-bindings.md
+  s_b4bc045ead80c2::t_c50f5b76215056 209
+  s_b4bc045ead80c2::t_b233fae3551381 189-191,205-208,210-211
+docs/superpowers/specs/2026-10-26-wrench-events-as-blocks-design.md
+  s_b4bc045ead80c2::t_b233fae3551381 92-95
+  s_b4bc045ead80c2::t_ded8362676aca1 96-97
+sdk/wren/runtime/runtime.ts
+  s_b4bc045ead80c2::t_b9e3da47ac3d93 2416-2423
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbf7861036b8de7a51329bdf7cfa6918aef94a03",
+  "prompts": {},
+  "sessions": {
+    "s_b4bc045ead80c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187bc-0f7c-7d20-975c-f566d0e3a840",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

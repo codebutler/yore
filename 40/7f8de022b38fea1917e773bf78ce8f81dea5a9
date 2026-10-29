@@ -1,0 +1,60 @@
+sdk/net/chat/internal/room-authority.ts
+  s_d59c790fe79003::t_98935bae9f4c96 4,47,77,92,200
+  s_d59c790fe79003::t_edbdf3292a5d67 12,15
+  s_d59c790fe79003::t_b3393e2780ccd6 76,78-79
+sdk/system/presence/internal/room-list.test.ts
+  s_d59c790fe79003::t_814c7186c1fd10 24-31
+  s_d59c790fe79003::t_a389a606f0ff38 1,8-23
+  s_d59c790fe79003::t_e1c07c094e6c78 2-7
+sdk/net/chat/internal/room-records.ts
+  s_d59c790fe79003::t_edbdf3292a5d67 2,184-185
+sdk/system/presence/internal/roster.ts
+  s_d59c790fe79003::t_98935bae9f4c96 113,331,588
+  s_d59c790fe79003::t_b3393e2780ccd6 108-111,115-118
+  s_d59c790fe79003::t_5816ecf49b3b65 112,114
+sdk/net/chat/internal/room-transport.ts
+  s_d59c790fe79003::t_e0c1d542a96a67 38,42
+sdk/wren/generated/net/chat/ChatRoom.ts
+  s_d59c790fe79003::t_ac4cd72dc6c2dd 48
+sdk/net/chat/internal/room-authority.test.ts
+  s_d59c790fe79003::t_0fd861d4f746d9 175
+  s_d59c790fe79003::t_e1c07c094e6c78 5-10,149-172,184
+  s_d59c790fe79003::t_9ee71bedb12e80 11,136-148,173-174,176-183,185-187
+  s_d59c790fe79003::t_80ac28cf1e87af 188
+sdk/net/chat.ts
+  s_d59c790fe79003::t_edbdf3292a5d67 230
+sdk/net/chat/internal/room-timing.ts
+  s_d59c790fe79003::t_edbdf3292a5d67 1-4
+docs/wren/SIGNATURES.md
+  s_d59c790fe79003::t_ac4cd72dc6c2dd 5868-5869
+sdk/net/chat/internal/pending-room-joins.ts
+  s_d59c790fe79003::t_e1c07c094e6c78 19-26
+  s_d59c790fe79003::t_b3393e2780ccd6 1-8,17-18,27-29
+  s_d59c790fe79003::t_98935bae9f4c96 9-16
+sdk/system/presence/internal/protocol.ts
+  s_d59c790fe79003::t_edbdf3292a5d67 27
+sdk/net/chat/internal/rooms.ts
+  s_d59c790fe79003::t_814c7186c1fd10 410-421
+  s_d59c790fe79003::t_b4da7507ef0d45 1038
+  s_d59c790fe79003::t_e1c07c094e6c78 487-488,526-528,575-580,1031-1037,1039-1040
+  s_d59c790fe79003::t_ebc45032586f6a 24
+  s_d59c790fe79003::t_e0c1d542a96a67 39,62,109,113,137,178-179,406-409,436,489,500,518,651,1028-1030,1041,1045-1046,1071
+docs/wren/declarations/net/chat.wren
+  s_d59c790fe79003::t_ac4cd72dc6c2dd 64,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "407f8de022b38fea1917e773bf78ce8f81dea5a9",
+  "prompts": {},
+  "sessions": {
+    "s_d59c790fe79003": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18994-c56d-7cf0-9fb0-abcc1d10703c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

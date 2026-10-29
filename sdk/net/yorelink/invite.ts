@@ -11,7 +11,10 @@
 // The secret is the capability (also the Trystero room password); the
 // host pubkey anchors host verification (signRoomNonce / verifyRoomNonce).
 
-import { signBytes, verifyBytes } from "../../system/identity/internal/keys.ts";
+import { signSystem, verifySystem } from "../../system/identity/internal/system-signature.ts";
+import { bytesToHex, hexToBytes } from "../../std/hex.ts";
+
+export const CHALLENGE_TAG = "yore-link-host-challenge-v1";
 
 const enc = new TextEncoder();
 
@@ -58,9 +61,13 @@ export function parseJoinParams(url: URL) {
   return { secret, hostPubkey };
 }
 
-// Host side: sign roomId||nonce with our secp private key.
-export async function signRoomNonce(signingPrivateKey: Uint8Array, roomId: string, nonce: string) {
-  return signBytes(signingPrivateKey, enc.encode(roomId + "|" + nonce));
+export function validChallengeNonce(nonce: unknown): nonce is string {
+  return typeof nonce === "string" && /^[A-Za-z0-9_-]{22}$/.test(nonce);
+}
+
+// Host side: sign a domain-separated challenge with the desktop identity.
+export async function signRoomNonce(hostPubkey: string, roomId: string, nonce: string) {
+  return hexToBytes(await signSystem(hostPubkey, CHALLENGE_TAG, [roomId, nonce]));
 }
 
 // Peer side: verify a host's signature against the pubkey (hex) from the link.
@@ -72,7 +79,7 @@ export async function verifyRoomNonce(
 ) {
   try {
     const sigBytes = sig instanceof Uint8Array ? sig : new Uint8Array(sig as ArrayBuffer);
-    return await verifyBytes(hostPubkeyHex, enc.encode(roomId + "|" + nonce), sigBytes);
+    return await verifySystem(hostPubkeyHex, CHALLENGE_TAG, [roomId, nonce], bytesToHex(sigBytes));
   } catch (e) {
     console.warn("[invite] verifyRoomNonce failed:", e);
     return false;

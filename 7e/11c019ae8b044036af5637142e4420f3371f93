@@ -1,0 +1,54 @@
+sdk/system/mail/internal/net.ts
+  s_4ceb39344d7ec4::t_606a3eb03ff4db 8-9,11,21-23,29,60-61,74,77-78,84,105,112,114-115,165,176,213,225-231,234,240-243,246-250,252,256,260,266-268,274,289-294,302,317-318,328,331,337,339-348,351-353
+  s_4ceb39344d7ec4::t_03f500b8892fd4 329,338,350
+  s_4ceb39344d7ec4::t_522423b1af0071 12-20,129-136,178-186,235-239,263-265,275-280,282-288,321-327,332-336
+sdk/system/mail/internal/net-debug.ts
+  s_4ceb39344d7ec4::t_a741fac41d7828 1-3,9-11
+  s_4ceb39344d7ec4::t_522423b1af0071 4-8
+sdk/system/identity/internal/sealed-box.ts
+  s_4ceb39344d7ec4::t_03b462f4467f25 3,95
+  s_4ceb39344d7ec4::t_522423b1af0071 33-38,41-46,57-62,70-74,82-87,90-91,97-101,110-114
+  s_4ceb39344d7ec4::t_a676effbbe38c4 1-2,4-32,39-40,47-56,63-69,75-81,88-89,92-94,96,102-109,115-116
+sdk/system/mail/internal/store.ts
+  s_4ceb39344d7ec4::t_a741fac41d7828 148,150,152-153,155
+sdk/system/mail/internal/presence.ts
+  s_4ceb39344d7ec4::t_a741fac41d7828 1,13,29,47,69,72,78-79,84-86,88
+  s_4ceb39344d7ec4::t_522423b1af0071 80-83
+  s_4ceb39344d7ec4::t_d2209ca77fcae6 77
+blog/2026-10-29-the-letter-after-the-hello.md
+  s_4ceb39344d7ec4::t_432d556bf64cab 1-19
+sdk/system/mail/internal/sealed-delivery.test.ts
+  s_4ceb39344d7ec4::t_a741fac41d7828 42
+  s_4ceb39344d7ec4::t_ffd9404a52577a 1-2,22-23,68,129,189
+  s_4ceb39344d7ec4::t_8c2709da3edcd6 3-7,19-21,24,41,43-47,50-67,78,105-110,124-128,132-134,173,183-188
+  s_4ceb39344d7ec4::t_522423b1af0071 8-18,25-40,48-49,69-77,79-104,111-123,130-131,135-172,174-182
+sdk/system/identity/internal/sealed-box.test.ts
+  s_4ceb39344d7ec4::t_03f500b8892fd4 59-73
+  s_4ceb39344d7ec4::t_a9712e97dac86d 1-33,40-41,45,49-58
+  s_4ceb39344d7ec4::t_522423b1af0071 34-39,42-44,46-48
+sdk/system/mail/internal/presence.test.ts
+  s_4ceb39344d7ec4::t_522423b1af0071 112-133,135-138
+  s_4ceb39344d7ec4::t_f92b3b170981dd 134
+  s_4ceb39344d7ec4::t_a741fac41d7828 12,71
+sdk/system/mail/internal/protocol.ts
+  s_4ceb39344d7ec4::t_03f500b8892fd4 1-2,77,80-81
+  s_4ceb39344d7ec4::t_03b462f4467f25 123-126,141-166,171-178,185-187,200-213,220-225,241-242,256-261,263-267,283-284,289-291,296-298
+  s_4ceb39344d7ec4::t_522423b1af0071 127-140,167-170,179-184,188-199,214-219,226-240,243-255,268-282,285-288,292-295
+  s_4ceb39344d7ec4::t_64f5cab55d3054 262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e11c019ae8b044036af5637142e4420f3371f93",
+  "prompts": {},
+  "sessions": {
+    "s_4ceb39344d7ec4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a188ac-035e-7701-a9b1-dd9ae78b85d9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

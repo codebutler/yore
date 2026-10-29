@@ -49,10 +49,12 @@ interface Session {
   peerById: Map<string, PeerInfo>;
   /** Previous per-path state for files changed during the startup scan. */
   startupBaseline: Map<string, SyncEntry | null>;
+  unavailablePaths: Set<string>;
   resumeDebug: boolean;
 }
 
 const sessions = new Map<string, Session>();
+const starting = new Map<string, Promise<void>>();
 let hostnameCache = "pc";
 
 async function refreshHostname() {
@@ -153,6 +155,32 @@ function sameEntryVersion(a: SyncEntry, b: SyncEntry): boolean {
   );
 }
 
+function pathUnavailable(path: string, unavailable: Set<string>): boolean {
+  for (const prefix of unavailable) {
+    if (prefix === "" || path === prefix || path.startsWith(prefix + "/")) return true;
+  }
+  return false;
+}
+
+function clearAcknowledgedBaselineForEntry(
+  session: Session,
+  clock: Record<string, number> | undefined,
+  remote: SyncEntry,
+): void {
+  if (!session.startupBaseline.has(remote.path)) return;
+  const pubkey = current()?.signingPubkey;
+  if (!pubkey || !clock) return;
+  const previous = session.startupBaseline.get(remote.path);
+  if (previous && sameEntryVersion(remote, previous)) return;
+  const entry = session.share.synced[remote.path];
+  const seenSeq = clock[pubkey] || 0;
+  if (entry?.peer !== pubkey || entry.seq > seenSeq) return;
+  session.startupBaseline.delete(remote.path);
+  if (session.resumeDebug) {
+    console.debug("[sync-resume] peer acknowledged changed path", remote.path, seenSeq);
+  }
+}
+
 async function applyRemoteEntry(
   session: Session,
   remote: SyncEntry,
@@ -160,6 +188,7 @@ async function applyRemoteEntry(
 ): Promise<void> {
   const { share } = session;
   if (share.paused) return;
+  if (pathUnavailable(remote.path, session.unavailablePaths)) return;
   const abs = joinRoot(share.localRoot, remote.path);
   const currentEntry = share.synced[remote.path] || null;
   const hadStartupChange = session.startupBaseline.has(remote.path);
@@ -422,9 +451,19 @@ async function handleChunk(
   publishShares();
 }
 
-async function reconcileLocalTree(share: ShareRecord, pubkey: string): Promise<SyncEntry[]> {
+async function reconcileLocalTree(
+  share: ShareRecord,
+  pubkey: string,
+): Promise<{ changed: SyncEntry[]; unavailable: Set<string> } | null> {
   const entries: SyncEntry[] = [];
-  const tree = await walkLocalTree(share.localRoot, pubkey, (rel) => share.synced[rel]?.seq ?? 0);
+  const scan = await walkLocalTree(
+    share.localRoot,
+    pubkey,
+    (rel) => share.synced[rel]?.seq ?? 0,
+    share.synced,
+  );
+  if (!scan.rootAvailable) return null;
+  const tree = scan.entries;
   for (const [rel, ent] of tree) {
     const prev = share.synced[rel];
     if (!prev || prev.hash !== ent.hash || prev.type !== ent.type || prev.deleted) {
@@ -436,13 +475,13 @@ async function reconcileLocalTree(share: ShareRecord, pubkey: string): Promise<S
   }
   // Tombstones for paths removed while the watcher was stopped.
   for (const [rel, prev] of Object.entries(share.synced)) {
-    if (prev.deleted || tree.has(rel)) continue;
+    if (prev.deleted || tree.has(rel) || pathUnavailable(rel, scan.unavailable)) continue;
     const seq = bumpSeq(share);
     const ent: SyncEntry = { ...prev, deleted: true, seq, peer: pubkey };
     share.synced[rel] = ent;
     entries.push(ent);
   }
-  return entries;
+  return { changed: entries, unavailable: scan.unavailable };
 }
 
 async function broadcastLocalChanges(session: Session, paths?: string[]): Promise<void> {
@@ -457,6 +496,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
         const st = await stat(abs);
         if (!st) throw new Error("ENOENT");
         if (st.type === "folder") {
+          session.unavailablePaths.delete(rel);
           const seq = bumpSeq(session.share);
           const ent: SyncEntry = {
             path: rel,
@@ -473,9 +513,11 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
           const h = await hashFileAt(abs);
           if (!h) continue;
           if (h.size > MAX_FILE_BYTES) {
+            session.unavailablePaths.add(rel);
             console.warn("[folder-sync] skip oversized", abs);
             continue;
           }
+          session.unavailablePaths.delete(rel);
           const seq = bumpSeq(session.share);
           const ent: SyncEntry = {
             path: rel,
@@ -501,7 +543,13 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
       }
     }
   } else {
-    entries.push(...(await reconcileLocalTree(session.share, id.signingPubkey)));
+    const scan = await reconcileLocalTree(session.share, id.signingPubkey);
+    if (!scan) {
+      if (session.resumeDebug) console.debug("[sync-resume] scan aborted: root unavailable");
+      return;
+    }
+    session.unavailablePaths = scan.unavailable;
+    entries.push(...scan.changed);
   }
 
   if (!entries.length) {
@@ -540,37 +588,59 @@ async function onPeerJoined(session: Session, peer: PeerInfo): Promise<void> {
   );
 }
 
-function allSyncedEntries(share: ShareRecord): SyncEntry[] {
-  return Object.values(share.synced);
+function allSyncedEntries(session: Session): SyncEntry[] {
+  return Object.values(session.share.synced).filter(
+    (entry) => !pathUnavailable(entry.path, session.unavailablePaths),
+  );
 }
 
 async function startSession(share: ShareRecord): Promise<void> {
   if (sessions.has(share.id)) return;
+  const pending = starting.get(share.id);
+  if (pending) return pending;
   if (share.paused) return;
 
+  const task = startSessionImpl(share);
+  starting.set(share.id, task);
+  try {
+    await task;
+  } finally {
+    if (starting.get(share.id) === task) starting.delete(share.id);
+  }
+}
+
+async function startSessionImpl(share: ShareRecord): Promise<void> {
   // A paused or closed session has no VFS watcher. Reconcile the disk before
   // joining the room so the first manifest exchange includes offline edits.
-  const id = await loadOrCreate();
-  const priorSynced = { ...share.synced };
-  const changed = await reconcileLocalTree(share, id.signingPubkey);
-  const startupBaseline = new Map<string, SyncEntry | null>(
-    changed.map((entry) => [entry.path, priorSynced[entry.path] || null]),
-  );
-  await persist(share);
   let resumeDebug = false;
   try {
     const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
       .localStorage;
     resumeDebug = storage?.getItem("yore.sync.resumeDebug") === "1";
-    if (resumeDebug) {
-      console.debug("[sync-resume] local scan", {
-        localShareId: share.id,
-        entriesChanged: changed.length,
-        entriesKnown: Object.keys(share.synced).length,
-      });
-    }
   } catch {
     // Storage may be unavailable in tests or private browsing.
+  }
+  const id = await loadOrCreate();
+  const priorSynced = { ...share.synced };
+  const scan = await reconcileLocalTree(share, id.signingPubkey);
+  if (!scan) {
+    if (resumeDebug) {
+      console.debug("[sync-resume] scan aborted: root unavailable", share.localRoot);
+    }
+    return;
+  }
+  const { changed } = scan;
+  const startupBaseline = new Map<string, SyncEntry | null>(
+    changed.map((entry) => [entry.path, priorSynced[entry.path] || null]),
+  );
+  await persist(share);
+  if (resumeDebug) {
+    console.debug("[sync-resume] local scan", {
+      localShareId: share.id,
+      entriesChanged: changed.length,
+      entriesKnown: Object.keys(share.synced).length,
+      pathsUnavailable: [...scan.unavailable],
+    });
   }
 
   const sessionRef: { s?: Session } = {};
@@ -591,7 +661,11 @@ async function startSession(share: ShareRecord): Promise<void> {
     onManGet: (payload, peerId) => {
       const s = sessionRef.s;
       if (!s) return;
-      const entries = allSyncedEntries(s.share);
+      const peer = s.peerById.get(peerId);
+      if (peer && payload.since) {
+        peer.vectorClock = mergeClocks(peer.vectorClock, payload.since);
+      }
+      const entries = allSyncedEntries(s);
       s.room.actions.sendManPut(
         {
           v: PROTOCOL_VERSION,
@@ -614,6 +688,7 @@ async function startSession(share: ShareRecord): Promise<void> {
           return a.type === "folder" ? -1 : 1;
         });
         for (const ent of entries) {
+          clearAcknowledgedBaselineForEntry(s, peer.vectorClock, ent);
           await applyRemoteEntry(s, ent, peer);
         }
         await persist(s.share);
@@ -643,7 +718,9 @@ async function startSession(share: ShareRecord): Promise<void> {
       const peer = s.peerById.get(peerId);
       if (!peer) return;
       void (async () => {
+        peer.vectorClock = mergeClocks(peer.vectorClock, payload.vectorClock);
         for (const ent of payload.entries) {
+          clearAcknowledgedBaselineForEntry(s, payload.vectorClock, ent);
           await applyRemoteEntry(s, ent, peer);
         }
         s.share.vectorClock = mergeClocks(s.share.vectorClock, payload.vectorClock);
@@ -651,25 +728,32 @@ async function startSession(share: ShareRecord): Promise<void> {
         publishShares();
       })();
     },
-    onAck: (_payload, _peerId) => {
-      /* tracked via vector clocks on chg */
+    onAck: (payload, peerId) => {
+      const peer = sessionRef.s?.peerById.get(peerId);
+      if (peer) peer.vectorClock = mergeClocks(peer.vectorClock, payload.vectorClock);
     },
   });
 
   const pending = new Set<string>();
-  const unsubVfs = vfsWatch(share.localRoot, (evt) => {
-    const s = sessionRef.s;
-    if (!s || s.share.paused) return;
-    const p = evt.path || evt.to;
-    if (p && isUnderRoot(share.localRoot, p)) pending.add(p);
-    if (evt.from && isUnderRoot(share.localRoot, evt.from)) pending.add(evt.from);
-    if (s.debounce) clearTimeout(s.debounce);
-    s.debounce = setTimeout(() => {
-      const paths = [...pending];
-      pending.clear();
-      void broadcastLocalChanges(s, paths);
-    }, LOCAL_DEBOUNCE_MS);
-  });
+  let unsubVfs: FileWatch;
+  try {
+    unsubVfs = vfsWatch(share.localRoot, (evt) => {
+      const s = sessionRef.s;
+      if (!s || s.share.paused) return;
+      const p = evt.path || evt.to;
+      if (p && isUnderRoot(share.localRoot, p)) pending.add(p);
+      if (evt.from && isUnderRoot(share.localRoot, evt.from)) pending.add(evt.from);
+      if (s.debounce) clearTimeout(s.debounce);
+      s.debounce = setTimeout(() => {
+        const paths = [...pending];
+        pending.clear();
+        void broadcastLocalChanges(s, paths);
+      }, LOCAL_DEBOUNCE_MS);
+    });
+  } catch (err) {
+    room.leave();
+    throw err;
+  }
 
   const session: Session = {
     share,
@@ -680,6 +764,7 @@ async function startSession(share: ShareRecord): Promise<void> {
     uploads: new Map(),
     peerById: new Map(),
     startupBaseline,
+    unavailablePaths: scan.unavailable,
     resumeDebug,
   };
   sessionRef.s = session;
@@ -688,6 +773,11 @@ async function startSession(share: ShareRecord): Promise<void> {
 }
 
 export async function stopSession(shareId: string): Promise<void> {
+  try {
+    await starting.get(shareId);
+  } catch {
+    // A failed start has no live resources to stop.
+  }
   const s = sessions.get(shareId);
   if (!s) return;
   if (s.debounce) clearTimeout(s.debounce);
@@ -710,13 +800,15 @@ export async function startAllSessions(): Promise<void> {
   await refreshHostname();
   const shares = await listShares();
   status.setEnabled(shares.length > 0);
-  for (const sh of shares) {
-    try {
-      await startSession(sh);
-    } catch (e) {
-      console.warn("[folder-sync] start session failed", sh.id, e);
-    }
-  }
+  await Promise.all(
+    shares.map(async (sh) => {
+      try {
+        await startSession(sh);
+      } catch (e) {
+        console.warn("[folder-sync] start session failed", sh.id, e);
+      }
+    }),
+  );
   // Refresh share list for tray even if sessions failed.
   if (!sessions.size && shares.length) {
     status.setShares(
@@ -735,7 +827,8 @@ export async function startAllSessions(): Promise<void> {
 }
 
 export async function stopAllSessions(): Promise<void> {
-  for (const id of Array.from(sessions.keys())) await stopSession(id);
+  const ids = new Set([...sessions.keys(), ...starting.keys()]);
+  for (const id of ids) await stopSession(id);
   status.setEnabled(false);
   status.setShares([]);
   status.setTransfers([]);

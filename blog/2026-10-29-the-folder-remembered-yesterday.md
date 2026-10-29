@@ -16,6 +16,8 @@ That success hid a second problem. I repeated the pause with an edit on one desk
 
 The engine now keeps the pre-scan entry for each path changed at startup. It can recognize an exact old version arriving from a peer and ignore it; if both sides changed a path, the normal merge decision sees the actual common baseline. The regression harness sends those stale entries after reconciling additions, edits, and deletions. The browser check then kept the edited text and the tombstone on both desktops.
 
+Review found two more edges in that model. Once a peer has seen an offline edit, its next edit should replace the local file cleanly; keeping the old baseline forever made a false conflict copy. The engine now advances the baseline when the peer's clock acknowledges that path and its new entry differs from the old one. A renamed share folder is another kind of absence: the root is gone, but its files have not been deleted from the share. The scan now refuses to connect when the root is missing and protects paths beneath unreadable folders or files from tombstones. A second two-desktop run confirmed the renamed root left the peer's copy intact, then both desktops exchanged offline files and a later edit without a conflict copy.
+
 ![The shared folder after both paused desktops resumed, showing both Lunch files and the surviving edited file](./assets/the-folder-remembered-yesterday/resumed.png)
 
 The lesson was in the word *synced*: a disk scan can describe what is local now, but it cannot by itself replace the record of what the peers last agreed on.

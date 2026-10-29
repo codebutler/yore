@@ -1490,6 +1490,12 @@ export function readProgram(
       const tags = tagsOf(m, "member", where);
       if (tags.hidden) continue;
       if (ts.isMethodDeclaration(m)) addSlots(m, tags, where, tsName);
+      const hook =
+        ts.isMethodDeclaration(m) && !isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName);
+      if (tags.coalesce && !hook) {
+        problems.push(`${where}: @wren-coalesce is for an on<Stem>(handler) event hook.`);
+        continue;
+      }
       if (ts.isPropertyDeclaration(m)) {
         if (refuseOperator(m, where, "a field")) continue;
         if (isStatic) {
@@ -1546,12 +1552,16 @@ export function readProgram(
             continue;
           }
         }
-        if (!isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName)) {
+        if (hook) {
           const ev = readEvent(ir, m, tsName, where, tags);
           if (ev !== undefined) {
             if (ev) ir.events.push(ev);
             continue;
           }
+        }
+        if (tags.coalesce) {
+          problems.push(`${where}: @wren-coalesce is for an on<Stem>(handler) event hook.`);
+          continue;
         }
         const fluent = !isStatic && ir.kind === "handle" && isThisReturn(m);
         const fn = readFunction(m, tags.name ?? tsName, where, tags, fluent);
@@ -2116,6 +2126,7 @@ export function readProgram(
         params,
         spread: false,
         ...context,
+        ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
         ...(tags.design !== undefined ? { design: true } : {}),
         ...doc,
       };
@@ -2161,6 +2172,7 @@ export function readProgram(
       params,
       spread: !(only && only.type.k === "record"),
       ...context,
+      ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
       ...(tags.design !== undefined ? { design: true } : {}),
       ...doc,
     };

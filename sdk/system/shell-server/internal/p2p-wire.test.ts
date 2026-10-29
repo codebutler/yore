@@ -12,7 +12,7 @@
 
 import { expect, test } from "bun:test";
 import { PROTOCOL_VERSION, type DataMeta } from "./protocol.ts";
-import { wireP2pRecv, clientLive, resetP2pWireForTests } from "./p2p-wire.ts";
+import { wireP2pRecv, hostLive, clientLive, resetP2pWireForTests } from "./p2p-wire.ts";
 import type { ShellActions } from "./lobby.ts";
 
 /** What Trystero does to a NON-binary payload: JSON there and back. */
@@ -79,7 +79,7 @@ test("demux delivers top-level bytes to the session keyed by meta.sid", () => {
   } as unknown as ShellActions);
 
   const got: Uint8Array[] = [];
-  clientLive.set("p2p-1", { push: (b) => got.push(b), hangup: () => {} });
+  clientLive.set("p2p-1", { peerId: "peer-1", push: (b) => got.push(b), hangup: () => {} });
 
   data.send(new TextEncoder().encode("$ "), { v: PROTOCOL_VERSION, sid: "p2p-1" });
 
@@ -101,12 +101,64 @@ test("demux drops a frame whose bytes were nested in JSON (the old shape)", () =
   } as unknown as ShellActions);
 
   const got: Uint8Array[] = [];
-  clientLive.set("p2p-1", { push: (b) => got.push(b), hangup: () => {} });
+  clientLive.set("p2p-1", { peerId: "peer-1", push: (b) => got.push(b), hangup: () => {} });
 
   // What the old sender did: bytes inside the JSON payload. They arrive as a
   // plain object, and the guard rejects them — now loudly, via dbg().
   data.send({ b: new TextEncoder().encode("$ ") }, { v: PROTOCOL_VERSION, sid: "p2p-1" });
 
   expect(got.length).toBe(0);
+  resetP2pWireForTests();
+});
+
+test("session frames are accepted only from the peer bound on each side", () => {
+  resetP2pWireForTests();
+  let data: Parameters<ShellActions["recvData"]>[0] = () => {};
+  let resize: Parameters<ShellActions["recvResize"]>[0] = () => {};
+  let hangup: Parameters<ShellActions["recvHangup"]>[0] = () => {};
+  wireP2pRecv({
+    recvOffer: () => {},
+    recvDecide: () => {},
+    recvData: (handler: typeof data) => {
+      data = handler;
+    },
+    recvResize: (handler: typeof resize) => {
+      resize = handler;
+    },
+    recvHangup: (handler: typeof hangup) => {
+      hangup = handler;
+    },
+  } as unknown as ShellActions);
+
+  const host = { data: 0, resize: 0, hangup: 0 };
+  const client = { data: 0, hangup: 0 };
+  hostLive.set("session", {
+    peerId: "alice",
+    push: () => host.data++,
+    resize: () => host.resize++,
+    hangup: () => host.hangup++,
+  });
+  clientLive.set("session", {
+    peerId: "bob",
+    push: () => client.data++,
+    hangup: () => client.hangup++,
+  });
+  const bytes = new Uint8Array([65]);
+  const meta = { v: PROTOCOL_VERSION, sid: "session" };
+  data(bytes, "attacker", meta);
+  resize({ ...meta, cols: 80, rows: 24 }, "attacker");
+  hangup(meta, "attacker");
+  expect(host).toEqual({ data: 0, resize: 0, hangup: 0 });
+  expect(client).toEqual({ data: 0, hangup: 0 });
+
+  data(bytes, "alice", meta);
+  resize({ ...meta, cols: 80, rows: 24 }, "alice");
+  hangup(meta, "alice");
+  expect(host).toEqual({ data: 1, resize: 1, hangup: 1 });
+  expect(client).toEqual({ data: 0, hangup: 0 });
+
+  data(bytes, "bob", meta);
+  hangup(meta, "bob");
+  expect(client).toEqual({ data: 1, hangup: 1 });
   resetP2pWireForTests();
 });

@@ -6,9 +6,11 @@ import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
+import { signSystem } from "../../identity/internal/system-signature.ts";
 import { getIdentity as getNetFsIdentity } from "../../neighbors/identity.ts";
 import { getServingEnabledSync } from "../config.ts";
-import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
+import { dbg, describeKey } from "./debug.ts";
+import { verifyHello } from "./auth.ts";
 import {
   ROOM,
   APP_ID,
@@ -21,6 +23,8 @@ import {
   HEARTBEAT_MS,
   STALE_MS,
   PROTOCOL_VERSION,
+  HELLO_TAG,
+  helloFields,
   type HelloPayload,
   type OfferPayload,
   type DecidePayload,
@@ -49,6 +53,7 @@ interface ShellRoom {
   makeAction<T>(name: string): [SendFn<T>, RecvFn<T>];
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
+  getPeers(): Record<string, unknown>;
   leave(): void;
 }
 
@@ -79,6 +84,9 @@ let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 
 const roster = new Map<string, RosterRec>();
 const byPubkey = new Map<string, string>();
+const seenHellos = new Map<string, number>();
+const warnedSkew = new Set<string>();
+let lobbyGeneration = 0;
 
 function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
@@ -104,6 +112,7 @@ export async function start() {
   if (room) return;
   const trystero = getTrystero();
   room = trystero.joinRoom({ appId: APP_ID }, ROOM) as unknown as ShellRoom;
+  lobbyGeneration++;
 
   const [sendOffer, recvOffer] = room.makeAction<OfferPayload>(ACT_OFFER);
   const [sendDecide, recvDecide] = room.makeAction<DecidePayload>(ACT_DECIDE);
@@ -143,21 +152,25 @@ export async function start() {
       } catch {
         /* */
       }
-      return {
+      const hello = {
         v: PROTOCOL_VERSION,
         hostname,
         pubkey: sys.nostrPubkey,
         serving: getServingEnabledSync(),
         ts: Date.now(),
       };
+      const sig = await signSystem(sys.nostrPubkey, HELLO_TAG, helloFields(hello, trystero.selfId));
+      return { ...hello, sig };
     },
     recv: (payload: HelloPayload, peerId: string) => {
       noteActivity("rx");
-      handleHello(payload, peerId);
+      void handleHello(payload, peerId);
     },
   });
 
   room.onPeerLeave((peerId: string) => {
+    seenHellos.delete(peerId);
+    warnedSkew.delete(peerId);
     const rec = roster.get(peerId);
     roster.delete(peerId);
     if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
@@ -188,34 +201,22 @@ export function stop() {
     }
   }
   room = null;
+  lobbyGeneration++;
   actions = null;
   roster.clear();
   byPubkey.clear();
+  seenHellos.clear();
+  warnedSkew.clear();
   notify();
 }
 
-function handleHello(payload: HelloPayload, peerId: string) {
-  if (!payload || typeof payload !== "object") {
-    dbg("hello reject", peerId, "not an object:", payload);
+async function handleHello(payload: HelloPayload, peerId: string) {
+  const generation = lobbyGeneration;
+  const stillConnected = () =>
+    generation === lobbyGeneration &&
+    Object.prototype.hasOwnProperty.call(room?.getPeers() ?? {}, peerId);
+  if (!(await verifyHello(payload, peerId, seenHellos, Date.now(), warnedSkew, stillConnected)))
     return;
-  }
-  if (payload.v !== PROTOCOL_VERSION) {
-    dbg("hello reject", peerId, `version ${payload.v} (we speak ${PROTOCOL_VERSION})`);
-    return;
-  }
-  if (typeof payload.hostname !== "string" || typeof payload.pubkey !== "string") {
-    dbg("hello reject", peerId, "hostname/pubkey not strings:", payload);
-    return;
-  }
-  // Shape-check the pubkey HERE, not at connect time. Every consumer requires
-  // 64 lowercase hex (openRemoteSession validates and throws), so a peer
-  // announcing anything else can only ever produce a failed connection — it
-  // must not reach the roster, where the Terminal would offer it as a
-  // choosable server.
-  if (!PUBKEY_RE.test(payload.pubkey)) {
-    dbg("hello reject", peerId, payload.hostname, "bad pubkey:", describeKey(payload.pubkey));
-    return;
-  }
 
   dbg(
     "hello",
@@ -248,6 +249,13 @@ function handleHello(payload: HelloPayload, peerId: string) {
 
 function sweepStale() {
   const now = Date.now();
+  const peers = room?.getPeers() ?? {};
+  for (const peerId of seenHellos.keys()) {
+    if (!Object.prototype.hasOwnProperty.call(peers, peerId)) seenHellos.delete(peerId);
+  }
+  for (const peerId of warnedSkew) {
+    if (!Object.prototype.hasOwnProperty.call(peers, peerId)) warnedSkew.delete(peerId);
+  }
   let changed = false;
   for (const [peerId, rec] of roster.entries()) {
     if (now - rec.ts > STALE_MS) {

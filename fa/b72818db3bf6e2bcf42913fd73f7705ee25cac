@@ -1,0 +1,54 @@
+apps/calendar/index.ts
+  s_e5d57fb4b99ec0::t_a2c6b6e31afa07 54-55,96,145,204,242,249,254,275-276,281-284,449
+  s_e5d57fb4b99ec0::t_a9573a5219b542 205-208,250-253,255-274,277-280
+apps/calendar/free-busy-protocol.test.ts
+  s_e5d57fb4b99ec0::t_a9573a5219b542 1-143,150-162,164-199
+  s_e5d57fb4b99ec0::t_b6ece9574f1ba3 144-149
+  s_e5d57fb4b99ec0::t_14210414e20445 163
+apps/calendar/commands.test.ts
+  s_e5d57fb4b99ec0::t_17245ef2eee1e2 27,46-47
+blog/2026-10-29-calendar-is-a-buddy-list-with-time.md
+  s_e5d57fb4b99ec0::t_0463fb941b8699 1-25
+apps/calendar/free-busy.ts
+  s_e5d57fb4b99ec0::t_a9573a5219b542 29,72,92-98,101,155,161,187,202-203,208,226,237,289,323,345
+  s_e5d57fb4b99ec0::t_b5323504b5504c 1-28,30-71,73-91,99-100,102-145,151-153,156-160,162-170,181-186,188-201,204-207,209-225,227-236,238-288,290-322,324-344,346-366
+  s_e5d57fb4b99ec0::t_1a3f089cf5e592 150
+  s_e5d57fb4b99ec0::t_44aea6426f1e07 146-149,154
+  s_e5d57fb4b99ec0::t_41424c67a3b904 171-180
+apps/calendar/free-busy-protocol.ts
+  s_e5d57fb4b99ec0::t_0a794b382aea9a 131-135
+  s_e5d57fb4b99ec0::t_bf724043bf5e0e 1-39,44-48,50-89,91-94,96-97,99-101,103,107,109-130,136-150,152-174,176,179-181,183-213,215-265,267-272
+  s_e5d57fb4b99ec0::t_a9573a5219b542 40-43,49,90,95,98,102,104-106,108,151,175,177-178,182,214,266
+apps/calendar/help.md
+  s_e5d57fb4b99ec0::t_9bbf1a396a91ed 49-56
+apps/calendar/view.ts
+  s_e5d57fb4b99ec0::t_954b749a428d33 28,102-107,121
+  s_e5d57fb4b99ec0::t_a9573a5219b542 108-120
+  s_e5d57fb4b99ec0::t_49eb81bdd6ff81 29
+apps/calendar/find-a-time-view.ts
+  s_e5d57fb4b99ec0::t_a9573a5219b542 16,27,42,53,67,77,86,88,97,143,147-149
+  s_e5d57fb4b99ec0::t_3937bbbaf13da6 6,208,213
+  s_e5d57fb4b99ec0::t_69ca2d7827f2f4 21
+  s_e5d57fb4b99ec0::t_db9b7e94c27b48 80
+  s_e5d57fb4b99ec0::t_a9a337209a0016 1-5,7-15,17-20,22-26,28-41,43-52,54-66,68-76,78-79,87,89-96,98-142,144-146,150-207,209-212,214-217,219-221,223-279
+  s_e5d57fb4b99ec0::t_1a3f089cf5e592 81-85,218,222
+apps/calendar/calendar-editor-window.ts
+  s_e5d57fb4b99ec0::t_bbbb328c1f8b46 114-117,127,156,383,386-387,453,484,489-490,496-504
+  s_e5d57fb4b99ec0::t_a9573a5219b542 485-488,491-495
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fab72818db3bf6e2bcf42913fd73f7705ee25cac",
+  "prompts": {},
+  "sessions": {
+    "s_e5d57fb4b99ec0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-9dbf-79d3-969c-56bf1220b591",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

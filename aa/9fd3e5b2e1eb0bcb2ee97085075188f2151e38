@@ -1,0 +1,68 @@
+apps/calendar/index.ts
+  s_aaeacde6509efb::t_5454edac6698a3 137-140,151-157
+  s_aaeacde6509efb::t_7a40c91c4d6fcd 148-150,158,332-338
+  s_aaeacde6509efb::t_b9f15ead8575d5 339,496-505
+  s_aaeacde6509efb::t_6291946577fddd 12,30,60-61,120-136,141-147,159-163,331,493-495
+  s_aaeacde6509efb::t_12908d13f0935a 506
+apps/calendar/calendar-editor-window.ts
+  s_aaeacde6509efb::t_b9f15ead8575d5 143,452,463
+  s_aaeacde6509efb::t_6291946577fddd 259-262,724-727
+  s_aaeacde6509efb::t_7fc10dacb0e81f 37-38,71,110-112,142,238-246,250-258,263-266,381,439-441,447-451,453-454,462,531,540-541,545-546,556-561
+  s_aaeacde6509efb::t_f6ff180bc8d1ee 532-536
+  s_aaeacde6509efb::t_7a40c91c4d6fcd 247-249,542-544
+apps/buzz/help.md
+  s_aaeacde6509efb::t_1b951ae2a081be 40-42
+apps/calendar/meeting.ts
+  s_aaeacde6509efb::t_0bb001305430bd 1-29,32-75
+  s_aaeacde6509efb::t_7a40c91c4d6fcd 30-31
+apps/calendar/invite-card.ts
+  s_aaeacde6509efb::t_a0dbfa2c3781ff 142
+  s_aaeacde6509efb::t_e2ac90ada05373 278-279
+blog/2026-10-29-the-room-survived-the-meeting.md
+  s_aaeacde6509efb::t_6d50b93935ad95 1-49
+apps/calendar/store.ts
+  s_aaeacde6509efb::t_378779cb88aa31 42,73
+apps/calendar/tray.ts
+  s_aaeacde6509efb::t_97642d5fb1cd0c 23-28,37-43,47-63,88,91-92,103,139-140
+  s_aaeacde6509efb::t_7a40c91c4d6fcd 64-87
+apps/calendar/calendars.ts
+  s_aaeacde6509efb::t_43059a408c95ea 85
+apps/calendar/calendar-editor-window.test.ts
+  s_aaeacde6509efb::t_5716eb696773ee 48-71
+apps/calendar/invite-protocol.ts
+  s_aaeacde6509efb::t_378779cb88aa31 3,23,61,77,114,190-191,216
+apps/calendar/invite-protocol.test.ts
+  s_aaeacde6509efb::t_7a40c91c4d6fcd 33-44
+  s_aaeacde6509efb::t_cbe75c6c66e885 24,27-32,45-47
+apps/calendar/meeting.test.ts
+  s_aaeacde6509efb::t_a10edd9ceeb0c1 1-50,52
+  s_aaeacde6509efb::t_7a40c91c4d6fcd 51
+apps/buzz/index.ts
+  s_aaeacde6509efb::t_fae8156c988f27 628-633
+  s_aaeacde6509efb::t_c7274ad04171c2 2,595-601,606-608,613-615,617-618,620-624,626-627,634-637,645-646,1368
+  s_aaeacde6509efb::t_81c089b3e37ee3 638-644
+  s_aaeacde6509efb::t_5454edac6698a3 602-605,609-612,616,619,625
+apps/calendar/invites.ts
+  s_aaeacde6509efb::t_378779cb88aa31 205,308
+apps/calendar/calendars.test.ts
+  s_aaeacde6509efb::t_9181d0f38bade6 35-40
+apps/calendar/help.md
+  s_aaeacde6509efb::t_e2290b1c0349f4 25-35,38-45
+  s_aaeacde6509efb::t_d86bad18ec8205 36-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa9fd3e5b2e1eb0bcb2ee97085075188f2151e38",
+  "prompts": {},
+  "sessions": {
+    "s_aaeacde6509efb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18940-cc2d-7c90-bc36-29a7664d7cac",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

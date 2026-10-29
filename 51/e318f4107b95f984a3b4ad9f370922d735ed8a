@@ -1,0 +1,23 @@
+apps/calendar/help.md
+  s_aaeacde6509efb::t_e323f916e47f43 33,39-50
+apps/calendar/index.ts
+  s_aaeacde6509efb::t_9dbf3d012108c0 134,141
+blog/2026-10-29-the-room-survived-the-meeting.md
+  s_aaeacde6509efb::t_58d05f92155323 8,36-37,47-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51e318f4107b95f984a3b4ad9f370922d735ed8a",
+  "prompts": {},
+  "sessions": {
+    "s_aaeacde6509efb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18940-cc2d-7c90-bc36-29a7664d7cac",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

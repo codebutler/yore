@@ -929,13 +929,6 @@ export class DomWindowFrameAttachment {
       this.paintBodyEdge();
     }
     this.paintResponsiveness(this.chromeState?.notResponding ?? false);
-    if (!this.options.noActivate) {
-      this.listen(this.element, "pointerdown", (event) => {
-        const target = event.target as Element;
-        if (!target.closest(WINDOW_CONTROL_HOST_SELECTOR))
-          this.eventSink({ type: "intent", intent: { type: "activate" } });
-      });
-    }
     for (const [kind, intent] of [
       ["window-close", "close"],
       ["window-minimize", "minimize"],

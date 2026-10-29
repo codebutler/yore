@@ -32,7 +32,7 @@ export interface WrenchShareEntry {
 const collab = createYoreLink<WrenchShareEntry>({
   appId: "yore-wrench",
   scheme: "wrench",
-  createBinding({ ydoc, awareness, entry }) {
+  createBinding({ ydoc, awareness, entry, trace }) {
     let sync: ProjectSync | null = null;
     const editors = new Map<
       string,
@@ -55,6 +55,7 @@ const collab = createYoreLink<WrenchShareEntry>({
         ydoc,
         project: entry.store,
         role,
+        trace,
         onError: (error) => entry.onSyncError?.(error),
       });
       entry.setCodeCollaboration(codeFor);

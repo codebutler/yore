@@ -1,0 +1,68 @@
+apps/calendar/debug.ts
+  s_8d9d7f59fd1728::t_aebf942b7c6166 1-5
+apps/calendar/calendar-editor-window.test.ts
+  s_8d9d7f59fd1728::t_ed90bc7dec7e44 1-9,14-47
+  s_8d9d7f59fd1728::t_ab38dbb60d5ee0 10-13
+apps/calendar/index.ts
+  s_8d9d7f59fd1728::t_44b7514f7eeba3 345-351,363-367,382,384
+  s_8d9d7f59fd1728::t_5732b07492b9e9 53,214-218
+  s_8d9d7f59fd1728::t_9f53300f44ce0b 418,420-422,431
+  s_8d9d7f59fd1728::t_76e76815f3c153 575-577
+apps/calendar/calendar-editor-window.ts
+  s_8d9d7f59fd1728::t_ab38dbb60d5ee0 502-503
+  s_8d9d7f59fd1728::t_44b7514f7eeba3 475-482,499-501,504,609-610,630-631
+apps/calendar/calendar-flows.ts
+  s_8d9d7f59fd1728::t_2bf33fe630081e 1,5-29
+  s_8d9d7f59fd1728::t_2f0648534e78d6 2
+  s_8d9d7f59fd1728::t_5e200a49a3504b 3-4
+apps/calendar/reload-queue.test.ts
+  s_8d9d7f59fd1728::t_9174738d0cfa24 1-23
+apps/calendar/calendar-actions.ts
+  s_8d9d7f59fd1728::t_2bf33fe630081e 20,113-126,150-154
+  s_8d9d7f59fd1728::t_401189ec96a9bc 170
+  s_8d9d7f59fd1728::t_aebf942b7c6166 9,17,90,127,138-143,147-149,160,162,171-172
+  s_8d9d7f59fd1728::t_b9c9dec4c0df6b 163-169
+  s_8d9d7f59fd1728::t_ab38dbb60d5ee0 88-89
+apps/calendar/reload-queue.ts
+  s_8d9d7f59fd1728::t_deed29f1c86b8c 1-25
+apps/calendar/share-card.ts
+  s_8d9d7f59fd1728::t_76e76815f3c153 16-17,21-24,27
+apps/calendar/sharing.ts
+  s_8d9d7f59fd1728::t_2bf33fe630081e 7,25-26,33,40
+  s_8d9d7f59fd1728::t_76e76815f3c153 4,9-14,16,21,31,37,39
+apps/calendar/view.ts
+  s_8d9d7f59fd1728::t_9f53300f44ce0b 70,117,163,173-175,181-183,191,194
+  s_8d9d7f59fd1728::t_5732b07492b9e9 260-262
+apps/calendar/store.ts
+  s_8d9d7f59fd1728::t_9174738d0cfa24 219-221,223-224
+  s_8d9d7f59fd1728::t_f2388d063276e3 40,199-207,209-211,403-405,422-423
+  s_8d9d7f59fd1728::t_deed29f1c86b8c 41,394-402,406-408,417,421
+  s_8d9d7f59fd1728::t_724451b32e5201 32,222
+apps/calendar/calendars.ts
+  s_8d9d7f59fd1728::t_5732b07492b9e9 11-23
+  s_8d9d7f59fd1728::t_724451b32e5201 6-10
+apps/calendar/calendars.test.ts
+  s_8d9d7f59fd1728::t_5732b07492b9e9 9,68-71,75
+  s_8d9d7f59fd1728::t_c748bed485ee32 72-74
+  s_8d9d7f59fd1728::t_724451b32e5201 8,61-67
+  s_8d9d7f59fd1728::t_b856170a76715e 76
+apps/calendar/calendar-flows.test.ts
+  s_8d9d7f59fd1728::t_9174738d0cfa24 1-10,17-27,35-46,49
+  s_8d9d7f59fd1728::t_ab38dbb60d5ee0 11-16,28-34,47-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60bd7a1dbdddecd6c290f7be1560659de992cb22",
+  "prompts": {},
+  "sessions": {
+    "s_8d9d7f59fd1728": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-98b6-7160-9f8c-52392c5b4bd0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -20,6 +20,7 @@ import {
   type AnyDesc,
   type Caller,
   type ClassDesc,
+  type EventCoalesce,
   type EventDesc,
   type Instance,
   type MethodDesc,
@@ -51,7 +52,9 @@ export interface BindContext {
    *  its positional args as JSON (`Callbacks_.fire(id, json)`), `release`
    *  the id (`Callbacks_.release(id)`). */
   readonly callbacks?: {
-    fire(id: number, json: string): void;
+    /** May return when the block has run: then a coalescing event's later
+     *  calls wait for it and merge (see `fireCallback`). */
+    fire(id: number, json: string): void | Promise<unknown>;
     release(id: number): void;
     /** A block just crossed to the host (the embedder may note who owns
      *  it: the Wrench form whose code handed it over). */
@@ -220,11 +223,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   // ── Callbacks into the VM ──────────────────────────────────────────────
 
-  function queue(source: string): void {
-    if (disposed) return;
+  /** Queue glue on the VM; settles once it has run (or failed). */
+  function queue(source: string): Promise<void> {
+    if (disposed) return Promise.resolve();
     if (!ctx.interpretLibrary)
       throw new Error("wren bindings: this VM cannot be called back (no interpretLibrary).");
-    Promise.resolve(ctx.interpretLibrary(source)).catch((e) => ctx.onWarn?.(e));
+    return Promise.resolve(ctx.interpretLibrary(source)).then(
+      () => undefined,
+      (e: unknown) => ctx.onWarn?.(e),
+    );
   }
 
   /** Host args for a block → its positional wire list, validated in wire
@@ -256,19 +263,119 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return { ...args, e: { ...(given as object), source: instance } };
   }
 
-  function fireCallback(id: number, list: readonly unknown[]): void {
+  // ── Coalescing ──────────────────────────────────────────────────────────
+  //
+  // A flood of a coalescing event (MouseMove, a Resize, DragOver's "over"
+  // moves: `EventDesc.coalesce`) must not queue one interpret per report.
+  // A block's call still waiting to run takes a newer call's arguments
+  // instead: in a parked call's lists in place (it runs once, with the
+  // newest), and behind a queued interpret as a backlog sent once that
+  // interpret has run (so the newest always runs last, and a burst costs
+  // at most one more run — or one more each time another block's call is
+  // queued meanwhile: the backlog goes first, so calls keep their arrival
+  // order across blocks). A call merges only into the same block's latest
+  // waiting call (the latest with the same `per` value), and only when
+  // both match the rule. A non-mergeable waiting call is an ordering barrier;
+  // mergeable snapshots from other blocks may be passed while searching.
+
+  /** How one call of a coalescing event may merge. */
+  interface CallMerge {
+    /** It matches the rule's `when`: it may merge, and be merged into. */
+    readonly match: boolean;
+    /** Its `per` field's value (JSON), or null when the rule has none. */
+    readonly per: string | null;
+  }
+
+  function mergeOf(rule: EventCoalesce | undefined, args: Record<string, unknown>) {
+    if (!rule) return undefined;
+    const given = args["e"];
+    const fields = (given && typeof given === "object" ? given : args) as Record<string, unknown>;
+    const merge: CallMerge = {
+      match: !rule.when || fields[rule.when.field] === rule.when.equals,
+      per: rule.per === undefined ? null : JSON.stringify(fields[rule.per] ?? null),
+    };
+    return merge;
+  }
+
+  type Call = [id: number, json: string];
+  /** The merge rule of each waiting call that has one. */
+  const merges = new WeakMap<Call, CallMerge>();
+  /** Coalescing blocks with a queued interpret not yet run: the calls that
+   *  came meanwhile, in order. */
+  const backlogs = new Map<number, Call[]>();
+
+  /** Put `call` on `list`, or merge it into the block's latest waiting
+   *  call without crossing a non-mergeable call. True when it merged. */
+  function mergeInto(list: Call[], call: Call, merge: CallMerge | undefined): boolean {
+    if (merge?.match) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const prior = list[i]!;
+        const was = merges.get(prior);
+        if (!was?.match) break;
+        if (prior[0] !== call[0] || (merge.per !== null && was.per !== merge.per)) continue;
+        prior[1] = call[1];
+        return true;
+      }
+    }
+    if (merge) merges.set(call, merge);
+    list.push(call);
+    return false;
+  }
+
+  /** A block's queued interpret (a coalescing one's): its later calls wait
+   *  in a backlog until it has run, then go out in order. */
+  function track(id: number, ran: void | Promise<unknown>): void {
+    if (!ran) return;
+    const mine: Call[] = [];
+    backlogs.set(id, mine);
+    ran.then(
+      () => release(id, mine),
+      () => release(id, mine),
+    );
+  }
+
+  /** Send a backlog's calls, unless it was sent already (`flushOthers`). */
+  function release(id: number, backlog: Call[]): void {
+    if (backlogs.get(id) !== backlog) return;
+    backlogs.delete(id);
+    for (const call of backlog) deliver(call, merges.get(call));
+  }
+
+  /** Before another block's call is queued, send every backlog that holds
+   *  calls: they came first, so they run first (a Click after a burst of
+   *  moves sees the newest move). */
+  function flushOthers(id: number): void {
+    // Chosen first: sending one changes the map.
+    const queued = Array.from(backlogs).filter(([other, b]) => other !== id && b.length);
+    for (const [other, backlog] of queued) release(other, backlog);
+  }
+
+  function fireCallback(id: number, list: readonly unknown[], merge?: CallMerge): void {
     if (disposed) return;
-    const json = JSON.stringify(list);
-    if (ctx.callbacks) ctx.callbacks.fire(id, json);
-    else if (waiting) {
+    deliver([id, JSON.stringify(list)], merge);
+  }
+
+  function deliver(call: Call, merge: CallMerge | undefined): void {
+    if (disposed) return;
+    const [id, json] = call;
+    const backlog = merge ? backlogs.get(id) : undefined;
+    if (backlog) mergeInto(backlog, call, merge);
+    else if (ctx.callbacks) {
+      flushOthers(id);
+      const ran = ctx.callbacks.fire(id, json);
+      if (merge) track(id, ran);
+    } else if (waiting) {
       // The VM is parked in a host call: answer it early with the block, so
       // the script runs it now and goes back to waiting (Callbacks_.resume_).
-      dueOf(waiting.ticket).push([id, json]);
-      waiting.wake();
-    } else if (calling !== null) heldOf(calling).push([id, json]);
+      if (!mergeInto(dueOf(waiting.ticket), call, merge)) waiting.wake();
+    } else if (calling !== null) mergeInto(heldOf(calling), call, merge);
     // Answered early and not yet waiting again: it is the next wait's.
-    else if (resuming !== null) dueOf(resuming).push([id, json]);
-    else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+    else if (resuming !== null) mergeInto(dueOf(resuming), call, merge);
+    else {
+      flushOthers(id);
+      const ran = queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+      if (merge) track(id, ran);
+    }
   }
 
   // ── Blocks while a host call is parked ─────────────────────────────────
@@ -280,7 +387,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // Due blocks belong to the call they were sent to: a nested call parked
   // while an outer one's blocks run never answers with the outer's.
 
-  const due = new Map<number, [number, string][]>();
+  const due = new Map<number, Call[]>();
   let nextTicket = 0;
   const parked = new Map<number, Promise<string>>();
   /** What an embedder's park does each time it starts waiting (`park`). */
@@ -288,7 +395,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** The one host call the VM is waiting on now. */
   let waiting: { ticket: number; wake(): void } | null = null;
 
-  function dueOf(ticket: number): [number, string][] {
+  function dueOf(ticket: number): Call[] {
     let list = due.get(ticket);
     if (!list) due.set(ticket, (list = []));
     return list;
@@ -298,8 +405,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
    *  call is answered early for a later block they run first, in the order
    *  fired; if it settles without one, they run once the script is free,
    *  like any block (`Bus.emit`'s handler runs after the code that emitted). */
-  const held = new Map<number, [number, string][]>();
-  function heldOf(ticket: number): [number, string][] {
+  const held = new Map<number, Call[]>();
+  function heldOf(ticket: number): Call[] {
     let list = held.get(ticket);
     if (!list) held.set(ticket, (list = []));
     return list;
@@ -423,7 +530,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
               withSource(e, args ?? {}, entry.instance),
               `${cls.name}.${name}`,
             );
-            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, list);
+            const merge = mergeOf(e.coalesce, args ?? {});
+            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, list, merge);
           };
         }
         const unwire = entry.instance.wire(fire);
@@ -818,7 +926,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
               withSource(e, args ?? {}, entry.instance),
               `${entry.cls.name}.${name}`,
             );
-            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, blockList);
+            const merge = mergeOf(e.coalesce, args ?? {});
+            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, blockList, merge);
           }, caller());
         }
       });

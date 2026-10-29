@@ -1,0 +1,23 @@
+sdk/gui/internal/input-routing-scope.ts
+  s_c877655000cb63::t_c8ff2094900dcf 12,310-313,321-322
+sdk/platform/tab-routing-debug.ts
+  s_c877655000cb63::t_c8ff2094900dcf 46-47,51-54,56
+sdk/gui/widget-kernel.ts
+  s_c877655000cb63::t_c8ff2094900dcf 36,2977-2978
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3fdaeb4c0075c952f94438aebe22db1a63ba195",
+  "prompts": {},
+  "sessions": {
+    "s_c877655000cb63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1878f-86e1-7741-9132-06bbe678f691",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

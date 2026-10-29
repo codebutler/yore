@@ -1,0 +1,26 @@
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_dbeaea4002d7d9::t_f5f5c1981873ab 40-41,52,56-64,70,219
+  s_dbeaea4002d7d9::t_39d07eeedd358e 65-69
+  s_dbeaea4002d7d9::t_dbca503fdab108 220-224
+sdk/lib/gecko/internal/thread-debug.ts
+  s_dbeaea4002d7d9::t_39d07eeedd358e 186-188
+  s_dbeaea4002d7d9::t_dbca503fdab108 111-115,182-185,189
+sdk/lib/gecko/session.ts
+  s_dbeaea4002d7d9::t_941429577202a9 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de7a1f35e1a18222873b96e8d4ad0fa1072e1aed",
+  "prompts": {},
+  "sessions": {
+    "s_dbeaea4002d7d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187d8-63f5-7403-bff2-ae95aae0c2a4",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

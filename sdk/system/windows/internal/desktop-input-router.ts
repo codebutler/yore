@@ -194,9 +194,15 @@ export class DesktopInputRouter {
     this.#assertLive();
     validateWheel(sample);
     if (this.#blocked || !admission.current()) return false;
-    if (this.#native) return this.#admitNativeTarget(this.#native.target(), false, admission);
+    if (this.#native)
+      return this.#admitNativeTarget(this.#native.target(), false, admission, 1, "wheel");
     const hit = this.#hit(sample.x, sample.y, admission);
-    if (hit.status !== "hit" || !this.#targetCurrent(hit.target) || !admission.current())
+    if (
+      hit.status !== "hit" ||
+      (hit.target.window !== null && !this.#windows.acceptsWindowInput(hit.target.window)) ||
+      !this.#targetCurrent(hit.target) ||
+      !admission.current()
+    )
       return false;
     return hit.target.root.wheel(sample);
   }
@@ -208,10 +214,11 @@ export class DesktopInputRouter {
     press: boolean,
     admission: DesktopInputAdmission,
     pointerId = 1,
+    kind: "pointer" | "wheel" = "pointer",
   ): boolean {
     this.#assertLive();
     if (!this.#native || this.#blocked || !admission.current()) return false;
-    return this.#admitNativeTarget(target, press, admission, pointerId);
+    return this.#admitNativeTarget(target, press, admission, pointerId, kind);
   }
 
   key(
@@ -424,6 +431,7 @@ export class DesktopInputRouter {
     press: boolean,
     admission: DesktopInputAdmission,
     pointerId = 1,
+    kind: "pointer" | "wheel" = "pointer",
   ): boolean {
     if (!admission.current()) return false;
     const win =
@@ -434,9 +442,13 @@ export class DesktopInputRouter {
             .find((semanticWindow) => windowSystem(semanticWindow).frameId() === target.windowId);
     if (target.windowId !== null && !win) return false;
     if (win) {
-      if (!this.#windows.acceptsWindowInput(win)) return false;
+      const accepts = () =>
+        kind === "pointer"
+          ? this.#windows.acceptsWindowPointer(win)
+          : this.#windows.acceptsWindowInput(win);
+      if (!accepts()) return false;
       if (press && !this.#windows.activateFromPress(win, pointerId)?.current()) return false;
-      return admission.current() && this.#windows.acceptsWindowInput(win);
+      return admission.current() && accepts();
     }
     if (this.#windows.modalityState().modalOpen) return false;
     if (press && target.background) this.#deactivateBackground();
@@ -624,14 +636,14 @@ export class DesktopInputRouter {
           visible: frame.visible,
           rect: frame.rect,
           inside: inside(x, y, frame.rect),
-          accepts: semanticWindow ? this.#windows.acceptsWindowInput(semanticWindow) : true,
+          accepts: semanticWindow ? this.#windows.acceptsWindowPointer(semanticWindow) : true,
         });
         if (frame.visible && inside(x, y, frame.rect) && frame.hit(x, y)) {
           if (!snapshot.current() || !frame.current() || !root.current()) {
             restart = true;
             break;
           }
-          if (semanticWindow && !this.#windows.acceptsWindowInput(semanticWindow))
+          if (semanticWindow && !this.#windows.acceptsWindowPointer(semanticWindow))
             return { status: "miss" };
           return {
             status: "hit",
@@ -656,7 +668,7 @@ export class DesktopInputRouter {
       !this.#blocked &&
       target.root.current() &&
       target.presentationRevision === this.#windows.presentationRevision &&
-      (!target.window || this.#windows.acceptsWindowInput(target.window)) &&
+      (!target.window || this.#windows.acceptsWindowPointer(target.window)) &&
       (target.window === null
         ? target.root.role === "surface"
         : target.registration?.current() === true &&

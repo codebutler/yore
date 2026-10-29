@@ -24,6 +24,7 @@ import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
+import { storageHost } from "../storage-host.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -346,8 +347,9 @@ export async function createSkiaDesktopEnvironment(
   let inputRevision = 0;
   let invalidated = false;
 
-  const currentTrees = () =>
-    [...roots]
+  let lastStackTrace = "";
+  const currentTrees = () => {
+    const ordered = [...roots]
       .filter(([, record]) => record.state === "live" && !record.tree.stopped)
       .sort(
         ([left, leftRecord], [right, rightRecord]) =>
@@ -355,8 +357,28 @@ export async function createSkiaDesktopEnvironment(
             (right.authoredZIndex ??
               right.scene.get(right.scene.rootId).state.layout.zIndex ??
               0) || leftRecord.order - rightRecord.order,
-      )
-      .map(([tree]) => tree);
+      );
+    let traceEnabled = false;
+    try {
+      traceEnabled = storageHost().local.get("yore.window.stackDebug") === "1";
+    } catch {
+      // The renderer can be mounted in a host before storage is bound.
+    }
+    if (traceEnabled) {
+      const trace = ordered.map(([tree, record]) => ({
+        rootId: tree.scene.rootId,
+        authoredZIndex: tree.authoredZIndex,
+        layoutZIndex: tree.scene.get(tree.scene.rootId).state.layout.zIndex,
+        order: record.order,
+      }));
+      const signature = JSON.stringify(trace);
+      if (signature !== lastStackTrace) {
+        lastStackTrace = signature;
+        console.debug("[window-stack] skia roots", signature);
+      }
+    }
+    return ordered.map(([tree]) => tree);
+  };
 
   // Pointer routing on a root, with the handlers it runs, is that window's time.
   const chargeInput = (tree: SkiaTree, deliver: () => boolean): boolean => {

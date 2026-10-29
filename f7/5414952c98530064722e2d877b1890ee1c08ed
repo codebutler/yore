@@ -1,0 +1,23 @@
+blog/2026-10-29-mouse-moves-merge-in-the-bindings.md
+  s_a42372182d1df3::t_5ff10c82be11ed 170-208,211-214
+.claude/rules/wren.md
+  s_a42372182d1df3::t_8bb1842e4be605 924-928
+docs/superpowers/specs/2026-10-26-wrench-events-as-blocks-design.md
+  s_a42372182d1df3::t_1d1985d3b803a1 88-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f75414952c98530064722e2d877b1890ee1c08ed",
+  "prompts": {},
+  "sessions": {
+    "s_a42372182d1df3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3cb341c-1878-4f1d-978b-864e0ce1af55",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

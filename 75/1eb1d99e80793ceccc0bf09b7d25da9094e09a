@@ -1,0 +1,35 @@
+sdk/net/chat/internal/room-authority.ts
+  s_d59c790fe79003::t_5cf919c0e40ed1 60-67
+  s_d59c790fe79003::t_32ade788903cfb 24,208,210-214
+sdk/net/chat/internal/rooms.ts
+  s_d59c790fe79003::t_32ade788903cfb 76,179-181,226,278,1189
+sdk/net/chat/internal/storage.ts
+  s_d59c790fe79003::t_32ade788903cfb 159
+sdk/net/chat/internal/pending-room-joins.ts
+  s_d59c790fe79003::t_32ade788903cfb 1,7-8,15
+sdk/net/chat/internal/room-records.ts
+  s_d59c790fe79003::t_32ade788903cfb 49,127,145-152
+  s_d59c790fe79003::t_728ac5e481b23f 63-64,128
+sdk/net/chat/internal/room-authority.test.ts
+  s_d59c790fe79003::t_a232aae50cc0b4 399-407
+  s_d59c790fe79003::t_38922ba4408c15 377
+  s_d59c790fe79003::t_a7f6036a4ad2af 75,82,139-155,157-158,187
+  s_d59c790fe79003::t_5cf919c0e40ed1 84,380,383-389,408-410
+  s_d59c790fe79003::t_489b2da99e55e8 381-382
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "751eb1d99e80793ceccc0bf09b7d25da9094e09a",
+  "prompts": {},
+  "sessions": {
+    "s_d59c790fe79003": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18994-c56d-7cf0-9fb0-abcc1d10703c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

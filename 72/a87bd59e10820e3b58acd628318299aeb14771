@@ -1,0 +1,22 @@
+apps/calendar/ics.test.ts
+  s_e433503a681e94::t_2dd97c1e2dd9e5 20,49-53
+  s_e433503a681e94::t_61ce589161f589 46-48
+apps/calendar/ics.ts
+  s_e433503a681e94::t_2dd97c1e2dd9e5 62-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72a87bd59e10820e3b58acd628318299aeb14771",
+  "prompts": {},
+  "sessions": {
+    "s_e433503a681e94": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a189de-00e3-72e2-9df7-2d94024bc5a7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

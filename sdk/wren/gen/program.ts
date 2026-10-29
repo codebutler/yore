@@ -1496,6 +1496,10 @@ export function readProgram(
         problems.push(`${where}: @wren-coalesce is for an on<Stem>(handler) event hook.`);
         continue;
       }
+      if (tags.hold && !hook) {
+        problems.push(`${where}: @wren-hold is for an on<Stem>(handler) event hook.`);
+        continue;
+      }
       if (ts.isPropertyDeclaration(m)) {
         if (refuseOperator(m, where, "a field")) continue;
         if (isStatic) {
@@ -2073,6 +2077,21 @@ export function readProgram(
     const ft = checker.getNonNullableType(checker.getTypeAtLocation(first));
     const sig = ft.getCallSignatures()[0];
     if (!sig) return undefined;
+    if (tags.hold) {
+      const sampleParam = sig.parameters.find((p) => {
+        const value = checker.getTypeOfSymbol(p);
+        const flag = value.getProperty("preventDefault");
+        return flag?.declarations?.some((d) =>
+          ts.getJSDocTags(d).some((tag) => tag.tagName.text === "wren-local"),
+        );
+      });
+      if (!sampleParam) {
+        problems.push(
+          `${where}: @wren-hold key needs a sample with an @wren-local preventDefault flag.`,
+        );
+        return null;
+      }
+    }
     // A handler's return value is its answer to the event (a paste verdict,
     // "handled"). A script's block cannot give one back in time — a worker
     // VM answers later — so an event that reads one must take its answer as
@@ -2127,6 +2146,7 @@ export function readProgram(
         spread: false,
         ...context,
         ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
+        ...(tags.hold ? { hold: tags.hold } : {}),
         ...(tags.design !== undefined ? { design: true } : {}),
         ...doc,
       };
@@ -2173,6 +2193,7 @@ export function readProgram(
       spread: !(only && only.type.k === "record"),
       ...context,
       ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
+      ...(tags.hold ? { hold: tags.hold } : {}),
       ...(tags.design !== undefined ? { design: true } : {}),
       ...doc,
     };

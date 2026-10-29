@@ -341,6 +341,8 @@ window command on the same chord runs too. Chord spellings: `"space"` names
 the space bar (its key is " ") and `"mod++"` the plus key; `edit.redo` answers
 both `mod+shift+z` and `mod+y`.
 
+**Held key defaults.** `deferKeyDefault` is internal to the toolkit and Wren bindings; TypeScript apps answer synchronously and never need it. Widgets declare `_keyDefault` and `_replayKey` so a replayable key acts on the original focus owner after an asynchronous block.
+
 **More window and panel commands.** `window.bindToolbarVisible(signal)` (or
 `toolbarVisible(on)`) hides the toolbar slot while the app needs it gone
 (Slide during Play), without touching the user's own Hide Toolbar.

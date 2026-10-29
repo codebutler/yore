@@ -34,6 +34,12 @@ import type { UiHostServices } from "./internal/host-services.ts";
 import { untrack } from "../std/signal.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { keyDbg, keyDebugEnabled, tabDbg } from "../platform/tab-routing-debug.ts";
+import { withKeyDispatchOrigin } from "./internal/key-hold.ts";
+import {
+  genericKeyDefault,
+  windowKey,
+  type ControlKeyDefault,
+} from "./internal/key-hold-policy.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
 import { RENDERER_SNAPSHOT_ADMISSION } from "../platform/renderer/renderer-admission.ts";
 import type {
@@ -1883,6 +1889,26 @@ export class WidgetNode {
     return this.#windowKeyHandler;
   }
 
+  /** @internal Whether this widget's native key default can run later. */
+  _keyDefault(sample: KeyInput): ControlKeyDefault {
+    return genericKeyDefault(sample);
+  }
+
+  /** @internal Apply a replayable key to this original focus owner. */
+  _replayKey(_sample: KeyInput): void {}
+
+  #deferredKeyCommands: ((sample: KeyInput, focusId: WidgetId | null) => boolean) | null = null;
+
+  /** @internal A window supplies its existing command matcher for replay. */
+  _setDeferredKeyCommands(run: (sample: KeyInput, focusId: WidgetId | null) => boolean): void {
+    this.#deferredKeyCommands = run;
+  }
+
+  /** @internal Run the matching command once at the original focus owner. */
+  _runDeferredKeyCommands(sample: KeyInput, focusId: WidgetId | null): boolean {
+    return this.#deferredKeyCommands?.(sample, focusId) ?? false;
+  }
+
   /** @internal Synchronous semantic window/group selection for the shared
    * environment keyboard route. */
   protected setInputRouteLead(selected: boolean, fallback?: WidgetNode): this {
@@ -2366,7 +2392,15 @@ export class WidgetNode {
     const handlers = this.#handlers.get(event.type)?.[phase] ?? [];
     for (const handler of handlers) {
       if (!isCurrent()) return response;
-      response = strongerEventResponse(response, handler(event));
+      response = strongerEventResponse(
+        response,
+        event.type === "key"
+          ? withKeyDispatchOrigin(
+              this === this._root?.node?._rootKeyTarget() ? "window" : "widget",
+              () => handler(event),
+            )
+          : handler(event),
+      );
       if (!isCurrent()) return response;
       if (response.type === "consume") break;
     }
@@ -4614,6 +4648,33 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     if (!target || target._root !== this || !this.#windowRootInputAvailable())
       return { type: "ignored" };
     return this.publicKey(target.id, input);
+  };
+
+  keyDefault = (id: WidgetId, input: KeyInput): ControlKeyDefault =>
+    this.#find(id)?._keyDefault(input) ?? genericKeyDefault(input);
+
+  keyAlive = (id: WidgetId): boolean => this.#find(id)?._root === this;
+
+  runDeferredCommands = (input: KeyInput, id: WidgetId | null): boolean =>
+    this.node._runDeferredKeyCommands(input, id);
+
+  /** Replay a held default against the original node, never the new focus. */
+  replayKeyDefault = (id: WidgetId | null, sample: KeyInput): void => {
+    const node = id === null ? null : this.#find(id);
+    if (node && node._root === this && node._keyDefault(sample) === "replay") {
+      node._replayKey(sample);
+      return;
+    }
+    if (!windowKey(sample)) return;
+    if (sample.alt && !sample.ctrl && !sample.meta) {
+      const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(sample.code);
+      if (m) this.pressAccessKey(m[1] ?? m[2]!);
+      return;
+    }
+    if (sample.ctrl || sample.meta || sample.alt || sample.shift) return;
+    if (sample.key === "Enter" && node?.kind !== "button" && node?.kind !== "link")
+      this.pressWindowAction("default");
+    else if (sample.key === "Escape") this.pressWindowAction("cancel");
   };
 
   localKeyContext = (id: WidgetId, _input: KeyInput): boolean => this.#find(id)?.kind === "slider";

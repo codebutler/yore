@@ -296,7 +296,10 @@ const nullableSample = (e: EventIR): boolean =>
 function eventCode(e: EventIR, refs: Refs): string {
   refs.used.add(e.sample);
   const sample = `t.value(${e.sample === refs.self ? "self" : e.sample})`;
-  const extra = e.coalesce ? [`coalesce: ${JSON.stringify(e.coalesce)}`] : [];
+  const extra = [
+    ...(e.coalesce ? [`coalesce: ${JSON.stringify(e.coalesce)}`] : []),
+    ...(e.hold ? [`hold: ${JSON.stringify(e.hold)}`] : []),
+  ];
   return `event({ e: ${nullableSample(e) ? `t.optional(${sample})` : sample} }, ${str(e.description)}${docsOpt(e.docs, extra)})`;
 }
 
@@ -424,7 +427,7 @@ function classFileCode(
             ...c.methods.map((f) => `${f.name}: ${methodCode(f, refs)}`),
             ...flags.map(
               (f) =>
-                `${f.name}: method({}, t.void, ${str(f.description)}, { wren: ${str(`_called_${f.name} = true`)} })`,
+                `${f.name}: method({}, t.void, ${str(f.description)}, { wren: ${str(`_called_${f.name} = Answers_.report_(answer_, ${JSON.stringify(f.name)})`)} })`,
             ),
           ].join(", ")}},`
         : "",

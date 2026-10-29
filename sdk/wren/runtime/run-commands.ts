@@ -17,14 +17,10 @@ import type { CommandSpec, FormDoc } from "./form-model.ts";
 import { commandChildren } from "./command-model.ts";
 import { parseShortcut } from "./command-shortcut.ts";
 import { editChords } from "../../gui/internal/edit-operations.ts";
-import {
-  availableShortcuts,
-  chordMatches,
-  parseChord,
-  type ChordSample,
-} from "../../gui/shortcuts.ts";
+import type { ChordSample } from "../../gui/shortcuts.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import type { WindowHistory } from "../../system/windows/internal/window-policy-state.ts";
+import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 
 /** A tray Store's History command's id. */
 export const FORM_HISTORY_COMMAND = "form.history";
@@ -313,17 +309,6 @@ export type DesktopKeyRoute = "all" | "form" | "none";
 export function desktopKeyRoute(handlesKeys: boolean, windowActive: boolean): DesktopKeyRoute {
   if (!windowActive) return "all";
   return handlesKeys ? "form" : "none";
-}
-
-/** A live command's key, including shortcuts assigned by Load. */
-export function matchesLiveCommandKey(commands: readonly Command[], sample: ChordSample): boolean {
-  return commands.some(
-    (command) =>
-      command.isEnabled() &&
-      availableShortcuts(command.getShortcuts()).some((chord) =>
-        chordMatches(parseChord(chord), sample),
-      ),
-  );
 }
 
 /** A wallpaper leaves desktop icons' Enter and Escape alone unless its form

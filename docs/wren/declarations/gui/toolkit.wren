@@ -4312,13 +4312,11 @@ class KeySample(of T as Widget) {
   source as T or Null
 
   // Stops what the key does by default (typing the character, a shortcut).
-  // From Wren it is recorded, and the embedder that runs the handler honours
-  // it after the handler returns.
+  // From Wren it counts until the block first waits, or for one second.
   preventDefault()
 
-  // Stops the key reaching the widgets around this one. From Wren it is
-  // recorded, and the embedder that runs the handler honours it after the
-  // handler returns.
+  // From Wren, prevents a held key's default and commands until the block
+  // first waits or for one second. Handlers already reached still run.
   consume()
 }
 
@@ -4532,13 +4530,11 @@ class TextControlKeySample(of T as Widget) {
   source as T or Null
 
   // Stops what the key does by default (typing the character, a shortcut).
-  // From Wren it is recorded, and the embedder that runs the handler honours
-  // it after the handler returns.
+  // From Wren it counts until the block first waits, or for one second.
   preventDefault()
 
-  // Stops the key reaching the widgets around this one. From Wren it is
-  // recorded, and the embedder that runs the handler honours it after the
-  // handler returns.
+  // From Wren, prevents a held key's default and commands until the block
+  // first waits or for one second. Handlers already reached still run.
   consume()
 }
 
@@ -4582,14 +4578,12 @@ class WindowKeySample(of T as Window) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 
-  // Stops what the key does by default in the page. From Wren it is recorded,
-  // and the embedder that runs the handler honours it after the handler
-  // returns.
+  // Stops what the key does by default in the page. From Wren it counts until
+  // the block first waits, or for one second.
   preventDefault()
 
-  // Keeps the key from the window's content: the handler took it. From Wren
-  // it is recorded, and the embedder that runs the handler honours it after
-  // the handler returns.
+  // From Wren, prevents a held key's default and commands until the block
+  // first waits or for one second. Handlers already reached still run.
   consume()
 }
 

@@ -48,14 +48,14 @@ export const WindowKeySample = defineValue("WindowKeySample", {
     preventDefault: method(
       {},
       t.void,
-      "Stops what the key does by default in the page. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.",
-      { wren: "_called_preventDefault = true" },
+      "Stops what the key does by default in the page. From Wren it counts until the block first waits, or for one second.",
+      { wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")' },
     ),
     consume: method(
       {},
       t.void,
-      "Keeps the key from the window's content: the handler took it. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.",
-      { wren: "_called_consume = true" },
+      "From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.",
+      { wren: '_called_consume = Answers_.report_(answer_, "consume")' },
     ),
   },
 });

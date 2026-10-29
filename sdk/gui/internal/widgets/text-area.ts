@@ -1,6 +1,7 @@
 // Retained TextArea widget infrastructure (#950).
 
 import { TextControl } from "./text-control.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
 
 /**
  * A text field for several lines.
@@ -9,6 +10,9 @@ import { TextControl } from "./text-control.ts";
  * @wren-category Common
  */
 export class TextArea extends TextControl {
+  override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
+    return sample.key === "Enter" ? "native" : super._keyDefault(sample);
+  }
   /** Makes an empty text area. */
   constructor() {
     super("text-area");

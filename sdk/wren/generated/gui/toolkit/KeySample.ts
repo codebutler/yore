@@ -61,14 +61,14 @@ export const KeySample = defineValue("KeySample", {
     preventDefault: method(
       {},
       t.void,
-      "Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.",
-      { wren: "_called_preventDefault = true" },
+      "Stops what the key does by default (typing the character, a shortcut). From Wren it counts until the block first waits, or for one second.",
+      { wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")' },
     ),
     consume: method(
       {},
       t.void,
-      "Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.",
-      { wren: "_called_consume = true" },
+      "From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.",
+      { wren: '_called_consume = Answers_.report_(answer_, "consume")' },
     ),
   },
 });

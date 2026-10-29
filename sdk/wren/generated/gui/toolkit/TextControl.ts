@@ -157,6 +157,7 @@ export const TextControl = defineClass("TextControl", {
     Keys: event(
       { e: t.value(TextControlKeySample) },
       "A key went down or up in the field: `preventDefault()` stops what it does by default, `consume()` keeps it from the widgets around.",
+      { hold: "key" },
     ),
     Commit: event(
       { e: t.value(TextControlCommitEvent) },

@@ -624,6 +624,21 @@ export class Label extends Base {
     ]);
   });
 
+  test("@wren-hold key requires a local preventDefault flag on its sample", () => {
+    const tagged = {
+      ...files,
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+        "  /** The value changed. */",
+        "  /**\n   * The value changed.\n   * @wren-hold key\n   */",
+      ),
+    };
+    expect(problems(tagged)).toEqual([
+      expect.stringContaining(
+        "Base.onInput: @wren-hold key needs a sample with an @wren-local preventDefault flag",
+      ),
+    ]);
+  });
+
   test("a member on the not-generated list is left out; a stale entry is an error", () => {
     const ir = readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.children"] });
     const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;

@@ -1438,7 +1438,6 @@ export async function startProgramHost(
         prevented.push(serial);
         return null;
       }),
-      "wrench.hostStep": json(() => null),
       // A bound row's formula failed (F16 § 8.1): the run turns it into the
       // amber cord; here it is told to `onBindingFailed` (a preview names the
       // binding in its error). Unanswered, it surfaced as the VM's first error
@@ -1643,6 +1642,19 @@ export async function startProgramHost(
   const contains = (root: WidgetNode, id: number): boolean =>
     root.id === id || root.childNodes.some((c) => contains(c, id));
   let nextSerial: number | undefined;
+  const keyAnswer = (serial: number): number => {
+    let settled = false;
+    return bindings!.answerToken({
+      get settled() {
+        return settled;
+      },
+      answer(verdict) {
+        if (settled) return;
+        settled = true;
+        if (verdict === "prevent") prevented.push(serial);
+      },
+    });
+  };
   let nextPress: number | undefined;
   const wired = new WeakSet<TestControl>();
   function route(c: TestControl, event: string, args: Record<string, unknown>): void {
@@ -1652,6 +1664,10 @@ export async function startProgramHost(
     if (!rt) return;
     const sample = types.type(c.spec.type).sampleOf(event);
     const [fields] = bindings!.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
+    const keyed =
+      event === "KeyDown" && nextSerial !== undefined
+        ? { ...(fields as object), __answer: keyAnswer(nextSerial) }
+        : fields;
     const extra =
       event === "Click" || event === "DoubleClick"
         ? nextPress === undefined
@@ -1677,7 +1693,7 @@ export async function startProgramHost(
         eventSource(formId, rt, {
           type: event,
           sample_: sample ?? "Event",
-          fields_: fields ?? null,
+          fields_: keyed ?? null,
           ...extra,
           ...row_,
         } as EventData),
@@ -2167,7 +2183,11 @@ export async function startProgramHost(
     return {
       type: event,
       sample_: sample,
-      fields_: { ...fields, source },
+      fields_: {
+        ...fields,
+        source,
+        ...(event === "KeyDown" && serial !== undefined ? { __answer: keyAnswer(serial) } : {}),
+      },
       ...(serial !== undefined ? { serial } : {}),
       ...(press !== undefined ? { press } : {}),
     };

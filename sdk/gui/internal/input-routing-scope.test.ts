@@ -39,6 +39,10 @@ const route = (
   ownsFocus: () => true,
   focusEligible: () => true,
   restoreFocus: () => true,
+  keyDefault: () => "none",
+  keyAlive: () => true,
+  replayKeyDefault: () => {},
+  runDeferredCommands: () => false,
   publicKey: () => {
     calls.push(`${name}:public`);
     return response;

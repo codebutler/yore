@@ -3,7 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
-import { BLOCK } from "./bindings/emit-wren.ts";
+import { ANSWER, BLOCK } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
@@ -113,8 +113,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     end: (() => void) | null;
     drawing: DrawingThread | null;
     interpretStarted: (() => void) | null;
+    debugPaused: ((paused: boolean) => void) | null;
   } = {
     interpretStarted: null,
+    debugPaused: null,
     interpretLibrary: null,
     disposers: [],
     end: null,
@@ -158,6 +160,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         })()
       : null;
   const host: VMHost = {
+    debugPaused: (paused) => vmRef.debugPaused?.(paused),
     ...(local
       ? {
           local: (args) => local.call(args),
@@ -218,8 +221,8 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         opts.onPost?.(member, json);
       };
-      if (name === BLOCK) {
-        if (methods[BLOCK]) apply(name, arg);
+      if (name === BLOCK || name === ANSWER) {
+        if (methods[name]) apply(name, arg);
         return;
       }
       if (name === FLUSH) {

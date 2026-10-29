@@ -74,6 +74,7 @@ export const DESKTOP_ENGINES: ReadonlyMap<string, EngineSessionFactory> = new Ma
           controller: await geckoController(stage),
           status: events.status,
           overlay: events.overlay,
+          stopped: events.stopped,
           title: events.title,
           location: events.location,
           newWindow: events.newWindow,

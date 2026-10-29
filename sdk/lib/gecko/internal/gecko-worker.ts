@@ -19,6 +19,7 @@ import {
   exposeGeckoAudioWindow,
 } from "../../../platform/vendors/gecko-audio-worker.ts";
 import { createScopeIndexLookup } from "../scope-catalogue.ts";
+import { installGeckoThreadDebug } from "./thread-debug.ts";
 import type {
   GeckoBoot,
   GeckoCallMethod,
@@ -36,6 +37,8 @@ interface GeckoInstance {
   evalChrome(js: string): Promise<string>;
   save(url: string, options?: { document?: boolean }): Promise<void>;
   setTheme?(theme: unknown): Promise<void>;
+  /** Optional embedder diagnostics; reads shared state without an engine command. */
+  diagnostics?(): Record<string, number | null> | null;
   /** Where `setTheme`'s assets are served; absent on older engines. */
   readonly themeAssetBase?: unknown;
   readonly firstPaint?: Promise<void>;
@@ -46,14 +49,25 @@ let host: GeckoWorkerHost | undefined;
 let engine: GeckoInstance | undefined;
 let stopped = false;
 let debug = false;
+let threadDebug = false;
 let scopes: readonly { name: string; index: number }[] = [];
 const pendingCommands = new Map<number, { op: string; started: number }>();
 const commandWatch = setInterval(() => {
-  if (!debug || !pendingCommands.size) return;
-  const wrapper = engine as unknown as { queue?: unknown[]; running?: boolean } | undefined;
-  log(
-    `commands pending=${pendingCommands.size} wrapperQueue=${wrapper?.queue?.length ?? "?"} wrapperRunning=${wrapper?.running ?? "?"} oldest=${Math.round(performance.now() - Math.min(...[...pendingCommands.values()].map((v) => v.started)))}ms`,
-  );
+  if (!pendingCommands.size) return;
+  if (debug) {
+    const wrapper = engine as unknown as { queue?: unknown[]; running?: boolean } | undefined;
+    log(
+      `commands pending=${pendingCommands.size} wrapperQueue=${wrapper?.queue?.length ?? "?"} wrapperRunning=${wrapper?.running ?? "?"} oldest=${Math.round(performance.now() - Math.min(...[...pendingCommands.values()].map((v) => v.started)))}ms`,
+    );
+  }
+  if (threadDebug) {
+    const state = engine?.diagnostics?.();
+    if (state)
+      self.postMessage({
+        type: "thread-log",
+        text: `[gecko-thread] state ${JSON.stringify(state)}`,
+      });
+  }
 }, 2000);
 
 const log = (text: string) => {
@@ -202,6 +216,13 @@ function framesOverPort(message: GeckoBoot, binding: string): boolean {
 
 async function boot(message: GeckoBoot): Promise<void> {
   debug = message.debug;
+  threadDebug = message.threadDebug;
+  installGeckoThreadDebug(
+    message.threadDebug,
+    message.threadFullDebug,
+    () => engine?.diagnostics?.() ?? null,
+    message.debug,
+  );
   installGeckoAudioWorker((data) => self.postMessage(data));
   const gpu = gpuCapable(message);
   const exported =

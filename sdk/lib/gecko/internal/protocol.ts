@@ -23,6 +23,10 @@ export interface GeckoBoot {
    *  files (over the session's port) where a worker has no OPFS. */
   readonly profile: "opfs" | "host";
   readonly debug: boolean;
+  /** Trace pthread starts and deaths. */
+  readonly threadDebug: boolean;
+  /** Capture extended stacks and wasm constructor activity (intrusive). */
+  readonly threadFullDebug: boolean;
 }
 
 /** A request the page answers. */

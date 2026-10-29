@@ -2,9 +2,16 @@
 
 import { Style } from "../style.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import { Z_BANDS, computePlacement, type Placement, type ZBand } from "../floating-layer.ts";
+import {
+  SLIDE_MS,
+  Z_BANDS,
+  computePlacement,
+  slideFrom,
+  type Placement,
+  type ZBand,
+} from "../floating-layer.ts";
 import { signal, type Signal } from "../../../std/signal.ts";
-import { Widget, accentColor } from "./widget.ts";
+import { Widget, accentColor, px } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** A press outside an open listbox, where it would dismiss it. */
@@ -84,12 +91,10 @@ export class Listbox extends Widget {
     super("popover", "listbox");
     this.#options = options;
     this.own(() => this.#cancelHighlight?.());
-    const opensAbove = options.placement === "top-start";
     this.fixed()
       .z(Z_BANDS[options.band ?? "menu"])
       .opacity(0)
       .noPointer()
-      .transformOrigin("left", opensAbove ? "bottom" : "top")
       .semantics({ role: "listbox" })
       .interactions({ outsidePress: true });
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
@@ -226,15 +231,18 @@ export class Listbox extends Widget {
 
     if (!this.#revealed) {
       this.#revealed = true;
-      if (this.requireEnvironment().services.preferences.read().reducedMotion) {
-        this.scale(1).opacity(1);
-        return;
-      }
-      this.motion(["opacity", "transform"], 100, "ease").scale(0.94).flush();
-      // A semantic measurement is also the renderer/layout barrier between
-      // the opening pose and the resting pose.
-      this.measure();
-      this.scale(1).opacity(1);
+      // It slides out of its anchor as a popover does (`enter` keeps still
+      // under reduced motion); it closes at once, as a completion must.
+      const from = slideFrom(anchor, {
+        left: placed.left,
+        top: placed.top,
+        right: placed.left + size.width,
+        bottom: placed.top + size.height,
+      });
+      this.opacity(1).enter(
+        { opacity: 0, translateX: px(from.x), translateY: px(from.y) },
+        SLIDE_MS,
+      );
     } else {
       this.opacity(1);
     }

@@ -2959,7 +2959,11 @@ export class Widget extends WidgetNode {
    * A dragged widget is over this one (it allows drops): e.state is "enter",
    * "over" or "leave".
    *
+   * A Wren block hears the newest of a burst of "over" moves; an enter or a
+   * leave is never merged away.
+   *
    * @wren-design
+   * @wren-coalesce state=over
    */
   onDragOver(handler: (e: DragOverSample) => void): this {
     onDragHandler(this, "over", handler);
@@ -3096,7 +3100,13 @@ export class Widget extends WidgetNode {
     );
   }
 
-  /** This widget's own scroll changed. Descendant scrolls are ignored. */
+  /**
+   * This widget's own scroll changed. Descendant scrolls are ignored.
+   *
+   * A Wren block hears the newest of a burst of scrolls.
+   *
+   * @wren-coalesce
+   */
   onOwnScroll(handler: (sample: ScrollSample) => void): this {
     return this.onScrollEvent((event) => {
       if (event.id !== this.id) return;
@@ -3183,7 +3193,10 @@ export class Widget extends WidgetNode {
   /**
    * The mouse moved over this widget (or one inside it).
    *
+   * A Wren block hears the newest of a burst of moves.
+   *
    * @wren-design
+   * @wren-coalesce
    */
   onMouseMove(handler: (e: MouseSample) => void): this {
     return this.#onMouse("move", handler);
@@ -3293,6 +3306,10 @@ export class Widget extends WidgetNode {
   /**
    * The widget's laid-out size changed — or, since the event bubbles, the
    * size of a descendant that is watched too: the sample's `id` says whose.
+   *
+   * A Wren block hears the newest size of each widget in a burst.
+   *
+   * @wren-coalesce per=id
    */
   onResize(handler: (sample: ResizeSample) => WidgetEventResponse | void): this {
     return this.onResizeEvent(handler);

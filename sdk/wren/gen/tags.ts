@@ -37,6 +37,12 @@ export interface TagSlot {
   readonly keyed?: { readonly param: string; readonly list: string };
 }
 
+/** `@wren-coalesce`'s rule (the bindings' EventCoalesce). */
+export interface EventCoalesceTag {
+  readonly when?: { readonly field: string; readonly equals: string };
+  readonly per?: string;
+}
+
 /** Everything the tags on one declaration say. */
 export interface Tags {
   /** `@wren-service [Name]` (module): the module is generated; its exported
@@ -70,6 +76,11 @@ export interface Tags {
   // misplaced one fails today, generated from when their phase lands.
   readonly reads?: string;
   readonly event?: string;
+  /** `@wren-coalesce [field=value] [per=field]` (an `on<Stem>` hook): a
+   *  flood of the event merges while a block's call waits — every call, or
+   *  only those whose sample's `field` is `value`, and with `per` only calls
+   *  whose samples agree on that field. */
+  readonly coalesce?: EventCoalesceTag;
   readonly control?: string;
   /** `@wren-category <Name>`: the Toolbox group a `@wren-control` sits in. */
   readonly category?: string;
@@ -113,6 +124,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-text": { sites: ["member", "field"], arg: "optional-word" },
   "wren-reads": { sites: ["member"], arg: "text" },
   "wren-event": { sites: ["member"], arg: "word" },
+  "wren-coalesce": { sites: ["member"], arg: "text" },
   "wren-callback": { sites: ["member"], arg: "param-word" },
   "wren-nowait": { sites: ["member"], arg: "none" },
   "wren-local": { sites: ["member", "field"], arg: "none" },
@@ -137,6 +149,7 @@ const OPERATOR_CONFLICTS: readonly (readonly [string, (t: Partial<Tags>) => bool
   ["wren-hidden", (t) => t.hidden === true, "a hidden member has no operator"],
   ["wren-reads", (t) => t.reads !== undefined, "a subscript is not a reader"],
   ["wren-event", (t) => t.event !== undefined, "a subscript is not an event"],
+  ["wren-coalesce", (t) => t.coalesce !== undefined, "a subscript is not an event"],
   ["wren-design", (t) => t.design !== undefined, "a subscript is not a designer row"],
   ["wren-default", (t) => t.default !== undefined, "a subscript is not a designer row"],
 ];
@@ -277,6 +290,25 @@ export function readTags(
       case "wren-event": {
         const w = word();
         if (w) t.event = w;
+        break;
+      }
+      case "wren-coalesce": {
+        // Nothing (every call merges), `field=value` (only calls whose
+        // sample has it), `per=field` (only calls agreeing on it), or both.
+        const rule: { -readonly [K in keyof EventCoalesceTag]: EventCoalesceTag[K] } = {};
+        for (const w of words) {
+          const eq = /^([A-Za-z_]\w*)=([A-Za-z_]\w*)$/.exec(w);
+          if (eq?.[1] === "per" && rule.per === undefined) rule.per = eq[2]!;
+          else if (eq && eq[1] !== "per" && rule.when === undefined)
+            rule.when = { field: eq[1]!, equals: eq[2]! };
+          else {
+            fail(
+              `takes nothing, a sample field and the value that merges (state=over), and/or per=<field> (per=id), got "${text}".`,
+            );
+            break;
+          }
+        }
+        t.coalesce = rule;
         break;
       }
       case "wren-instance":

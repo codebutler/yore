@@ -1,0 +1,94 @@
+blog/feed.xml
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 8-22
+sdk/lib/gecko/internal/thread-debug.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-42
+apps/calendar/free-busy-protocol.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-337
+sdk/lib/gecko/internal/protocol.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 26-29
+apps/calendar/help.md
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 50-57
+sdk/lib/gecko/internal/engine-env.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-19
+shell/engines.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 77
+apps/calendar/view.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 32-33,131-154
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 22,40-41,52,56-70,219-225
+scripts/typecheck-retry.test.mjs
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-15
+sdk/lib/gecko/internal/engine-failure.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-28
+sdk/gui/internal/engine-sessions.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 26-27
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 202-243
+sdk/system/identity.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 33-34,125-126
+apps/calendar/calendar-editor-window.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 118-121,135,165,406,413,416,481,522-542
+sdk/system/mail/internal/presence.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-113
+blog/2026-10-29-calendar-is-a-buddy-list-with-time.md
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-25
+scripts/typecheck.mjs
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 15,131-132,135,137
+sdk/gui/internal/widgets/engine-surface.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 144-145,167-177,272
+apps/calendar/find-a-time-view.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-285
+apps/calendar/free-busy-protocol.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-367
+sdk/lib/gecko/internal/pending-commands.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-26
+apps/calendar/free-busy.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-355
+sdk/lib/gecko/internal/thread-debug.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-241
+sdk/system/mail/internal/net.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 10,66,98-99,114-118,152-160,163-166,178-188,190-193,279
+scripts/check-gui-nodom.mjs
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 5,15-16
+sdk/lib/gecko/session.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 16-21,56-58,93,112,114-115,118-119,263,282,306-310,424,429,436-442,444-445,454-468,471-472,555,573-576,581-583,637-638,643,648,652,656,660,663,671,718,723,728-731,734-737,740,803-804,817-818
+scripts/typecheck-retry.mjs
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-8
+apps/calendar/commands.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 31,52-57
+apps/calendar/index.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 67-68,118,120,192,279-289,327-328,335-377,633
+  s_8d9d7f59fd1728::t_18147f217e17f6 23,119
+sdk/lib/gecko/internal/pending-commands.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-11
+sdk/lib/gecko/internal/engine-failure.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-10
+sdk/system/identity/internal/signing-domain.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-13
+sdk/system/mail/internal/presence.test.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-111
+sdk/lib/gecko/internal/engine-env.ts
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-18
+scripts/check-programs-nodom.mjs
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 9,21
+blog/2026-10-29-the-tab-was-waiting-on-a-dead-thread.md
+  s_8d9d7f59fd1728::t_4f87f80e20cf37 1-28
+apps/help/sdk-index.json
+  s_8d9d7f59fd1728::t_e39884c614da54 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b360aa3eb09e9d6510d1be8889e760eedf8445df",
+  "prompts": {},
+  "sessions": {
+    "s_8d9d7f59fd1728": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-98b6-7160-9f8c-52392c5b4bd0",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

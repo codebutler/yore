@@ -1,0 +1,22 @@
+apps/calendar/store.ts
+  s_8d9d7f59fd1728::t_f542c67fceffa3 342-344
+apps/calendar/index.ts
+  s_8d9d7f59fd1728::t_9e3e47ead79792 13
+  s_8d9d7f59fd1728::t_f542c67fceffa3 333-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3023579d083204a81546f01204d8bc624c227f16",
+  "prompts": {},
+  "sessions": {
+    "s_8d9d7f59fd1728": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-98b6-7160-9f8c-52392c5b4bd0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

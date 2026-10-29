@@ -35,6 +35,7 @@ import {
   loadOrCreate as loadIdentity,
 } from "../../system/identity/internal/keys.ts";
 import { signRoomNonce, verifyRoomNonce, randomNonce } from "./invite.ts";
+import { flagLog } from "../../platform/perf-debug.ts";
 
 // Connection state surfaced to the app via onStatusChange:
 //   'connecting'   — peer joined, no host seen yet (read-only)
@@ -95,6 +96,14 @@ export async function joinSession(opts: {
   await loadIdentity();
   await ensureOnline();
   const trystero = getTrystero();
+  const joinedAt = performance.now();
+  const trace = (event: string, detail: Record<string, unknown> = {}) =>
+    flagLog("yore.yorelink.debug", "yorelink", event, {
+      room: roomId.slice(0, 8),
+      ms: Math.round(performance.now() - joinedAt),
+      ...detail,
+    });
+  trace("join", { role, appId });
   const room = trystero.joinRoom({ appId, password }, roomId);
 
   type Member = { pubkey: string; screenName: string; role: string; docName: string; ts: number };
@@ -112,6 +121,10 @@ export async function joinSession(opts: {
   // Peer connection state. Host is fixed at 'connected'; peers start
   // 'connecting' and resolve once host presence is known.
   let status = role === "host" ? "connected" : "connecting";
+  const setStatus = (next: typeof status) => {
+    if (next !== status) trace("status", { from: status, to: next });
+    status = next;
+  };
   let verifiedHostName = ""; // set once the host passes the challenge/response
   let connectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -184,8 +197,8 @@ export async function joinSession(opts: {
   const recomputeAndFire = () => {
     if (role === "peer") {
       const hostOk = expectHostPubkey ? hostPresent() && !!verifiedHostName : hostPresent();
-      if (hostOk) status = "connected";
-      else if (status === "connected") status = "disconnected";
+      if (hostOk) setStatus("connected");
+      else if (status === "connected") setStatus("disconnected");
     }
     fireStatus();
   };
@@ -240,6 +253,7 @@ export async function joinSession(opts: {
   // encoding produce the bytes; syncProtocol.readSyncMessage consumes
   // them. Same envelope every y-websocket / y-webrtc connector uses.
   const [sendSync, recvSync] = room.makeAction("y-sync");
+  let firstSync = true;
 
   /** @type {Set<string>} */
   const syncStep1SentTo: Set<string> = new Set();
@@ -258,6 +272,10 @@ export async function joinSession(opts: {
 
   recvSync((bytes, peerId) => {
     if (stopped || !(bytes instanceof Uint8Array)) return;
+    if (firstSync) {
+      firstSync = false;
+      trace("first-sync", { peerId, type: bytes[0], bytes: bytes.byteLength });
+    }
     try {
       const decoder = decoding.createDecoder(bytes);
       const replyEnc = encoding.createEncoder();
@@ -296,12 +314,14 @@ export async function joinSession(opts: {
   // On peer-join, kick the handshake.
   room.onPeerJoin((peerId: string) => {
     if (stopped) return;
+    trace("peer-join", { peerId });
     sendSyncStep1To(peerId);
   });
 
   // On peer-leave, clear the step1-sent tracking so a reconnecting
   // peer re-handshakes cleanly.
   room.onPeerLeave((peerId: string) => {
+    trace("peer-leave", { peerId });
     syncStep1SentTo.delete(peerId);
   });
 
@@ -381,6 +401,7 @@ export async function joinSession(opts: {
       peerId: string,
     ) => {
       if (!payload || !payload.pubkey) return;
+      trace("presence", { peerId, role: payload.role, pubkey: payload.pubkey.slice(0, 8) });
       members.set(peerId, {
         pubkey: payload.pubkey,
         screenName: payload.screenName || "",
@@ -435,9 +456,10 @@ export async function joinSession(opts: {
       if (m.pubkey !== expectHostPubkey) return;
       const ok = await verifyRoomNonce(expectHostPubkey, roomId, nonce, sig as BufferSource);
       if (ok) {
+        trace("verify-ok", { peerId });
         verifiedHostName = m.screenName || "";
         recomputeAndFire();
-      }
+      } else trace("verify-failed", { peerId });
     });
   }
 
@@ -449,6 +471,7 @@ export async function joinSession(opts: {
     challenges.set(peerId, nonce);
     try {
       sendChal({ nonce }, peerId);
+      trace("challenge-sent", { peerId });
     } catch {}
   }
 
@@ -456,8 +479,9 @@ export async function joinSession(opts: {
   if (role === "peer") {
     connectTimer = setTimeout(() => {
       connectTimer = null;
+      trace("connect-timer-fired", { status });
       if (!stopped && status === "connecting") {
-        status = "disconnected";
+        setStatus("disconnected");
         fireStatus();
       }
     }, CONNECT_TIMEOUT_MS);

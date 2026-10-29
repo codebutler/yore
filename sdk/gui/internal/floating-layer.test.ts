@@ -1,6 +1,6 @@
 // Pure floating-layer positioning tests — no DOM, safe under bun test.
 import { test, expect } from "bun:test";
-import { computePlacement, Z_BANDS, type Bounds } from "./floating-layer.ts";
+import { computePlacement, slideFrom, Z_BANDS, type Bounds } from "./floating-layer.ts";
 
 const VP = { width: 1000, height: 800 };
 // A small anchor near the middle-top.
@@ -62,4 +62,25 @@ test("z-bands match the yore-window scheme", () => {
   expect(Z_BANDS.alwaysOnTop).toBe(700);
   expect(Z_BANDS.modal).toBe(800);
   expect(Z_BANDS.taskbar).toBe(1000);
+});
+
+test("a floating layer slides out of its anchor, on the side it landed", () => {
+  const box = (left: number, top: number, w: number, h: number): Bounds => ({
+    left,
+    top,
+    right: left + w,
+    bottom: top + h,
+  });
+  // Below: drops down. Above (flipped): rises.
+  expect(slideFrom(mid, box(400, 124, 200, 100))).toEqual({ x: 0, y: -8 });
+  expect(slideFrom(mid, box(400, 0, 200, 100))).toEqual({ x: 0, y: 8 });
+  // Beside (a submenu): right of it from the left, left of it from the right.
+  expect(slideFrom(mid, box(480, 100, 200, 100))).toEqual({ x: -8, y: 0 });
+  expect(slideFrom(mid, box(200, 100, 200, 100))).toEqual({ x: 8, y: 0 });
+  // A point anchor (a context menu) is a zero-size box.
+  const point = { left: 300, right: 300, top: 300, bottom: 300 };
+  expect(slideFrom(point, box(300, 300, 150, 100))).toEqual({ x: 0, y: -8 });
+  expect(slideFrom(point, box(150, 200, 150, 100))).toEqual({ x: 0, y: 8 });
+  // Overlapping it: only a fade.
+  expect(slideFrom(mid, box(380, 90, 200, 100))).toEqual({ x: 0, y: 0 });
 });

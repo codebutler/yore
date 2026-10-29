@@ -63,7 +63,7 @@ export interface SlideShareEntry {
 const collab = createYoreLink<SlideShareEntry>({
   appId: "yore-slide",
   scheme: "slide",
-  createBinding({ ydoc, entry }) {
+  createBinding({ ydoc, entry, trace }) {
     const yCards = ydoc.getMap<ModelUnit>("cards");
     const yBgs = ydoc.getMap<ModelUnit>("bgs");
     const yMeta = ydoc.getMap<ModelUnit>("meta");
@@ -75,12 +75,17 @@ const collab = createYoreLink<SlideShareEntry>({
 
     function publish() {
       if (applyingRemote) return;
+      trace("publish", {
+        cards: entry.stack.cards.length,
+        backgrounds: entry.stack.backgrounds.length,
+      });
       cardsSnap = pushUnits(yCards, cardsSnap, cloneJson(byId(entry.stack.cards)));
       bgsSnap = pushUnits(yBgs, bgsSnap, cloneJson(byId(entry.stack.backgrounds)));
       metaSnap = pushUnits(yMeta, metaSnap, cloneJson(metaOf(entry.stack)));
     }
 
     async function applyRemote() {
+      trace("apply", { origin: "remote" });
       // Commit the open stroke into Yjs before this turn is marked remote.
       // push() no-ops while applyingRemote is set, and the card replace below
       // would otherwise drop a stroke that never left the local stack.

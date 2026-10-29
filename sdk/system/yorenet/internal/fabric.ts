@@ -35,6 +35,9 @@ import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 import { networkHost } from "../../../platform/network-host.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
+import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
+import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
+import { createRelayObserver } from "./relay-observer.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -135,6 +138,15 @@ let connectResolve: (() => void) | null = null;
 let connectReject: ((reason?: unknown) => void) | null = null;
 
 let trysteroMod: typeof trystero | null = null;
+
+const relayObserver = createRelayObserver(
+  () => trystero.getRelaySockets() as Record<string, WebSocket>,
+  () => readLocalStorage("yore.network.relayDebug") === "1",
+  (event, detail) => console.debug("[network-relay]", event, detail),
+);
+(globalThis as { yoreNetRelays?: { dump: typeof relayObserver.dump } }).yoreNetRelays = {
+  dump: relayObserver.dump,
+};
 
 // Persistent opt-in diagnostics for discovery without logging message payloads.
 // Enable with localStorage["yore.network.discoveryDebug"] = "1".
@@ -299,12 +311,11 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
     turnConfig?: unknown;
     rtcConfig?: Record<string, unknown>;
     rtcPolyfill?: unknown;
-    relayConfig?: unknown;
   };
   const rtcPolyfill = given.rtcPolyfill ?? networkHost().peerConnection() ?? undefined;
   return [
     {
-      ...config,
+      ...withRelayConfig(config, TEST_RELAY),
       // Loopback peer tests must not contact public STUN/TURN services or
       // route desktop pixels through one. Trystero's rtcConfig overrides its
       // built-in ICE defaults as well as the turnConfig injected below.
@@ -317,9 +328,6 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
           ? { turnConfig: [turnServer] }
           : {}),
       ...(rtcPolyfill ? { rtcPolyfill } : {}),
-      ...(TEST_RELAY && given.relayConfig == null
-        ? { relayConfig: { urls: [TEST_RELAY], redundancy: 1 } }
-        : {}),
     },
     ...rest,
   ] as JoinRoomArgs;
@@ -333,6 +341,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   if (!mod) throw new Error("network: not online — call ensureOnline() first");
   discoveryDebug("room-join", { appId: (args[0] as { appId?: string })?.appId, roomId });
   const nativeRoom = mod.joinRoom(...withHostConfig(args));
+  relayObserver.observe();
   const room = new Proxy(nativeRoom, {
     get(target, key) {
       if (key === "makeAction") return instrumentedMakeAction;
@@ -739,12 +748,10 @@ async function probeWebrtc(opts: {
   return { ok: false, reason: "no-attempts", candidates: [] };
 }
 
-// Signaling-relay reachability probe. Joins a throwaway room with our
-// own internal appId + random slug to trigger Trystero's relay socket
-// handshakes (sockets only open on first joinRoom), then waits for at
-// least one socket to reach OPEN state. Leaves the room as soon as
-// we've seen reachability — no peers, just relays. Random unguessable
-// slug means the probe room is effectively private.
+// Join a throwaway room to initialize Trystero's fixed relay set, then test
+// actual event delivery on each URL. OPEN alone is insufficient: some relays
+// accept sockets but never deliver ephemeral events. A successful relay puts
+// the desktop online immediately; the remaining probes finish in background.
 async function probeRelays(
   trysteroModule: typeof trystero,
   opts: { timeoutMs?: number; onProgress?: (p: { openCount: number; total: number }) => void },
@@ -757,7 +764,6 @@ async function probeRelays(
     } catch {}
     return true;
   }
-  if (typeof trysteroModule.getRelaySockets !== "function") return true; // can't introspect — assume ok
   const slug = "probe-" + Math.random().toString(36).slice(2, 12);
   let probeRoom;
   discoveryDebug("relay-probe-start", { slug });
@@ -767,43 +773,27 @@ async function probeRelays(
     console.warn("[network] relay probe joinRoom threw:", e);
     return false;
   }
-  // Trystero opens N relay sockets on first joinRoom. We poll their
-  // readyState and fire onProgress({ openCount, total }) each time
-  // another one reaches OPEN — runConnect uses that to drive toast /
-  // Status progress. Resolve as soon as the first socket opens;
-  // remaining ones may still be in flight after we return (they'll keep
-  // negotiating for app rooms).
   try {
-    const start = Date.now();
-    let lastOpen = -1;
-    while (Date.now() - start < timeoutMs) {
-      const sockets = (trysteroModule.getRelaySockets() || {}) as Record<
-        string,
-        { readyState?: number }
-      >;
-      const all = Object.values(sockets);
-      const openCount = all.filter((ws) => ws && ws.readyState === 1).length;
-      if (openCount !== lastOpen && all.length > 0) {
-        lastOpen = openCount;
-        try {
-          onProgress?.({ openCount, total: all.length });
-        } catch {}
-      }
-      if (openCount > 0) {
-        console.log("[network] first relay reachable after", Date.now() - start, "ms");
-        discoveryDebug("relay-probe-reachable", { openCount });
-        return true;
-      }
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    console.warn("[network] no relay reached OPEN within", timeoutMs, "ms");
-    return false;
+    relayObserver.observe();
+    const urls = YORENET_RELAYS;
+    // Keep every probe alive for instrumentation, while online waits only
+    // for the first delivered event or for all attempts to fail.
+    return await firstDeliveredRelay(
+      urls,
+      (url) =>
+        probeRelayDelivery(
+          url,
+          trysteroModule.createEvent,
+          (target) => new WebSocket(target),
+          timeoutMs,
+        ),
+      (url, result) => relayObserver.recordProbe(url, result),
+      onProgress,
+    );
   } finally {
     try {
       discoveryDebug("relay-probe-leaving");
       // Trystero leaves asynchronously (including a 99 ms grace period).
-      // Finish cleanup before online subscribers join application rooms;
-      // otherwise they inherit the probe appId's relay set and offer pool.
       await probeRoom.leave();
       discoveryDebug("relay-probe-left");
     } catch {}

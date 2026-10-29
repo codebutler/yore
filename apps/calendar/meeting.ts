@@ -71,20 +71,3 @@ export function nextReminder<T extends MeetingInstance>(
   }
   return next;
 }
-
-export function peopleInside(
-  roster: readonly { pubkey: string; screenName: string; rooms: readonly string[] }[],
-  room: string,
-  me: string,
-): string[] {
-  return roster
-    .filter((person) => person.pubkey !== me && person.rooms.includes(room))
-    .map((person) => person.screenName || person.pubkey.slice(0, 12));
-}
-
-export function insideText(names: readonly string[]): string {
-  if (!names.length) return "Nobody's there yet";
-  if (names.length === 1) return `${names[0]} is already inside`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are already inside`;
-  return `${names[0]}, ${names[1]} and ${names.length - 2} others are already inside`;
-}

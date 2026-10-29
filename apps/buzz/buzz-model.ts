@@ -85,9 +85,6 @@ export function warnDecayLevel(records: Array<{ ts: number }>, now: number): num
 export function imScope(pubkey: string): string {
   return "dm:" + pubkey;
 }
-export function roomScope(slug: string): string {
-  return "room:" + slug;
-}
 
 // ── smileys ─────────────────────────────────────────────────────────────
 // Emoticon shortcode → vendored Dotto Emoji SVG. Substitution is render-only;

@@ -34,7 +34,7 @@ import { CATEGORIES } from "./categories.ts";
 import { buddies } from "../../sdk/system/presence.ts";
 import { populateAttendeePicker } from "./people-picker.ts";
 import type { CalendarFolder } from "./store.ts";
-import { insideText, meetingPhase, peopleInside, type BuzzMeeting } from "./meeting.ts";
+import { meetingPhase, type BuzzMeeting } from "./meeting.ts";
 import { now } from "../../sdk/std/time.ts";
 
 interface RecurRule {
@@ -587,12 +587,8 @@ export function createEditorDriver(
     for (const fn of attendeeListeners) fn();
   };
 
-  const updatePresence = () => {
-    if (!seed.meeting || !form.meetingPresence) return;
-    form.meetingPresence.text(
-      insideText(peopleInside(buddies.get(), seed.meeting.room, opts.me || "")),
-    );
-  };
+  // Private room names are omitted from the public presence roster.
+  form.meetingPresence?.text("Room members are private");
 
   form.calendar.onChange(() => {
     if (form.calendar.getValue() === "mine") return;
@@ -603,9 +599,7 @@ export function createEditorDriver(
   });
 
   renderChips();
-  updatePresence();
   const stopBuddies = buddies.on(() => {
-    updatePresence();
     if (!opts.attendeeCopy)
       void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
   });

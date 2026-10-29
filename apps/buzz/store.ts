@@ -42,13 +42,7 @@ import {
 } from "../../sdk/net/chat/store.ts";
 import { join as joinChatRoom, curatedRooms, type ChatRoom } from "../../sdk/net/chat.ts";
 import { emit as emitBus } from "../../sdk/system/bus.ts";
-import {
-  containsMentionOf,
-  imScope,
-  roomScope,
-  statusPhrase,
-  warnDecayLevel,
-} from "./buzz-model.ts";
+import { containsMentionOf, imScope, statusPhrase, warnDecayLevel } from "./buzz-model.ts";
 
 export interface ImMsg {
   key: number; // storage ts — stable identity for each() retention
@@ -666,23 +660,31 @@ export function createBuzzStore(): BuzzStore {
 
     async openRoom(slug, password) {
       const convo = store.roomConvo(slug);
+      const joined = await joinChatRoom(slug, password ? { password } : {});
+      if (convo.room) {
+        await joined.leave();
+        return convo;
+      }
+      const room = joined;
       const loadHistory = async () => {
-        const msgs = await messagesFor(roomScope(slug), { limit: 200 });
-        const myPub = current()?.pubkey;
+        const msgs = await room.history(200);
         convo.messages.set(
           msgs.map((m) => ({
             key: m.ts,
             msgId: m.msgId,
-            fromPubkey: m.fromPubkey,
+            fromPubkey: m.from,
             screenName: m.screenName,
-            body: m.body,
+            body: {
+              text: m.text,
+              ...(m.action ? { action: true } : {}),
+              ...(m.style ? { style: m.style } : {}),
+            },
             ts: m.ts,
-            fromSelf: m.fromPubkey === myPub,
+            fromSelf: m.fromSelf,
             proof: m.proof,
           })),
         );
       };
-      const room = convo.room ?? (await joinChatRoom(slug, password ? { password } : {}));
       convo.room = room;
       const system = (text: string) =>
         convo.messages.set([

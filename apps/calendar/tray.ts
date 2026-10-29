@@ -21,9 +21,7 @@ import { startOfDay, addDays } from "./util/date.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setCalendarAwareness, setMeeting, clearMeeting } from "../../sdk/system/awareness.ts";
 import { notify, type Notification } from "../../sdk/system/notify.ts";
-import { buddies } from "../../sdk/system/presence.ts";
-import { publicIdentity } from "../../sdk/system/identity.ts";
-import { insideText, nextReminder, peopleInside, reminderTiming } from "./meeting.ts";
+import { nextReminder, reminderTiming } from "./meeting.ts";
 import { traceCalendar } from "./debug.ts";
 import { currentMeeting, nextMeetingBoundary } from "./busy.ts";
 import type { CalendarEventRecord } from "./store.ts";
@@ -102,26 +100,19 @@ export function createCalendarTray({
         if (!installed) return;
         fired.add(next.key);
         traceCalendar("reminder fired", next.key, next.at);
-        void publicIdentity()
-          .then((me) => {
-            if (!installed) return;
-            const meeting = next.instance.meeting;
-            if (!meeting) return;
-            const timing = reminderTiming(next.instance, now());
-            if (!timing) return;
-            const names = peopleInside(buddies.get(), meeting.room, me.pubkey);
-            reminder?.dismiss();
-            const notice = notify(
-              `${next.instance.title || "(untitled event)"} ${timing}. ${insideText(names)}.`,
-              { title: "Calendar", timeout: 0, actions: ["Join", "Later"] },
-              (label) => {
-                if (reminder === notice) reminder = null;
-                if (label === "Join") openRoom(next.instance);
-              },
-            );
-            reminder = notice;
-          })
-          .catch((error: unknown) => console.error("[calendar] meeting reminder failed:", error));
+        if (!next.instance.meeting) return;
+        const timing = reminderTiming(next.instance, now());
+        if (!timing) return;
+        reminder?.dismiss();
+        const notice = notify(
+          `${next.instance.title || "(untitled event)"} ${timing}.`,
+          { title: "Calendar", timeout: 0, actions: ["Join", "Later"] },
+          (label) => {
+            if (reminder === notice) reminder = null;
+            if (label === "Join") openRoom(next.instance);
+          },
+        );
+        reminder = notice;
         armMeetingReminder();
       },
       Math.max(0, next.at - now()),

@@ -35,8 +35,9 @@ import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 import { networkHost } from "../../../platform/network-host.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
-import { relayConfigFor, YORENET_RELAYS } from "./relays.ts";
-import { probeRelayDelivery, type RelayProbeResult } from "./relay-probe.ts";
+import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
+import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
+import { createRelayObserver } from "./relay-observer.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -138,93 +139,13 @@ let connectReject: ((reason?: unknown) => void) | null = null;
 
 let trysteroMod: typeof trystero | null = null;
 
-type RelaySocket = WebSocket;
-type RelayRow = {
-  readyState: number;
-  probe?: RelayProbeResult;
-  events: number;
-  okAccepted: number;
-  okRejected: number;
-  lastReason?: string;
-  rateLimited: number;
-  closed: number;
-  notices: number;
-};
-const relayRows = new Map<string, RelayRow>();
-const observedSockets = new WeakSet<RelaySocket>();
-const relayDebug = (event: string, detail: unknown) => {
-  if (readLocalStorage("yore.network.relayDebug") === "1")
-    console.debug("[network-relay]", event, detail);
-};
-function relayRow(url: string): RelayRow {
-  let row = relayRows.get(url);
-  if (!row) {
-    row = {
-      readyState: 0,
-      events: 0,
-      okAccepted: 0,
-      okRejected: 0,
-      rateLimited: 0,
-      closed: 0,
-      notices: 0,
-    };
-    relayRows.set(url, row);
-  }
-  return row;
-}
-function observeRelaySockets(): void {
-  const sockets = trystero.getRelaySockets() as Record<string, RelaySocket>;
-  for (const [url, socket] of Object.entries(sockets)) {
-    const row = relayRow(url);
-    row.readyState = socket.readyState;
-    if (observedSockets.has(socket)) continue;
-    observedSockets.add(socket);
-    socket.addEventListener("message", (message) => {
-      try {
-        const frame = JSON.parse(String(message.data));
-        const kind = frame[0];
-        if (kind === "EVENT") row.events++;
-        if (kind === "OK") {
-          if (frame[2]) row.okAccepted++;
-          else {
-            row.okRejected++;
-            row.lastReason = String(frame[3] ?? "");
-            if (row.lastReason.startsWith("rate-limited:")) row.rateLimited++;
-          }
-        }
-        if (kind === "CLOSED") {
-          row.closed++;
-          row.lastReason = String(frame[2] ?? "");
-          if (row.lastReason.startsWith("rate-limited:")) row.rateLimited++;
-        }
-        if (kind === "NOTICE") {
-          row.notices++;
-          row.lastReason = String(frame[1] ?? "");
-        }
-        if (["EVENT", "OK", "CLOSED", "NOTICE"].includes(kind))
-          relayDebug("frame", { url, kind, reason: row.lastReason });
-      } catch {}
-    });
-    socket.addEventListener("open", () => relayDebug("open", { url }));
-    socket.addEventListener("error", () => relayDebug("error", { url }));
-    socket.addEventListener("close", () => relayDebug("close", { url }));
-  }
-}
-function dumpRelays(): Record<string, RelayRow> {
-  observeRelaySockets();
-  return Object.fromEntries(
-    [...relayRows].map(([url, row]) => [
-      url,
-      {
-        ...row,
-        readyState:
-          (trystero.getRelaySockets() as Record<string, RelaySocket>)[url]?.readyState ?? 3,
-      },
-    ]),
-  );
-}
-(globalThis as { yoreNetRelays?: { dump: typeof dumpRelays } }).yoreNetRelays = {
-  dump: dumpRelays,
+const relayObserver = createRelayObserver(
+  () => trystero.getRelaySockets() as Record<string, WebSocket>,
+  () => readLocalStorage("yore.network.relayDebug") === "1",
+  (event, detail) => console.debug("[network-relay]", event, detail),
+);
+(globalThis as { yoreNetRelays?: { dump: typeof relayObserver.dump } }).yoreNetRelays = {
+  dump: relayObserver.dump,
 };
 
 // Persistent opt-in diagnostics for discovery without logging message payloads.
@@ -390,12 +311,11 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
     turnConfig?: unknown;
     rtcConfig?: Record<string, unknown>;
     rtcPolyfill?: unknown;
-    relayConfig?: unknown;
   };
   const rtcPolyfill = given.rtcPolyfill ?? networkHost().peerConnection() ?? undefined;
   return [
     {
-      ...config,
+      ...withRelayConfig(config, TEST_RELAY),
       // Loopback peer tests must not contact public STUN/TURN services or
       // route desktop pixels through one. Trystero's rtcConfig overrides its
       // built-in ICE defaults as well as the turnConfig injected below.
@@ -408,7 +328,6 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
           ? { turnConfig: [turnServer] }
           : {}),
       ...(rtcPolyfill ? { rtcPolyfill } : {}),
-      relayConfig: relayConfigFor(given, TEST_RELAY),
     },
     ...rest,
   ] as JoinRoomArgs;
@@ -422,7 +341,7 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   if (!mod) throw new Error("network: not online — call ensureOnline() first");
   discoveryDebug("room-join", { appId: (args[0] as { appId?: string })?.appId, roomId });
   const nativeRoom = mod.joinRoom(...withHostConfig(args));
-  observeRelaySockets();
+  relayObserver.observe();
   const room = new Proxy(nativeRoom, {
     get(target, key) {
       if (key === "makeAction") return instrumentedMakeAction;
@@ -855,39 +774,22 @@ async function probeRelays(
     return false;
   }
   try {
-    observeRelaySockets();
+    relayObserver.observe();
     const urls = YORENET_RELAYS;
-    let completed = 0;
-    let delivered = 0;
-    const results = urls.map(async (url) => {
-      const result = await probeRelayDelivery(
-        url,
-        trysteroModule.createEvent,
-        (target) => new WebSocket(target),
-        timeoutMs,
-      );
-      relayRow(url).probe = result;
-      completed++;
-      if (result.result === "delivered") delivered++;
-      relayDebug("probe", { url, ...result });
-      onProgress?.({ openCount: delivered, total: urls.length });
-      return result;
-    });
     // Keep every probe alive for instrumentation, while online waits only
     // for the first delivered event or for all attempts to fail.
-    return await new Promise<boolean>((resolve) => {
-      let done = false;
-      for (const result of results)
-        void result.then((value) => {
-          if (!done && value.result === "delivered") {
-            done = true;
-            resolve(true);
-          } else if (!done && completed === urls.length) {
-            done = true;
-            resolve(false);
-          }
-        });
-    });
+    return await firstDeliveredRelay(
+      urls,
+      (url) =>
+        probeRelayDelivery(
+          url,
+          trysteroModule.createEvent,
+          (target) => new WebSocket(target),
+          timeoutMs,
+        ),
+      (url, result) => relayObserver.recordProbe(url, result),
+      onProgress,
+    );
   } finally {
     try {
       discoveryDebug("relay-probe-leaving");

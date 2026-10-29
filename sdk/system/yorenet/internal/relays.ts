@@ -1,5 +1,6 @@
 // Curated with `bun scripts/yorenet-relay-health.ts`. Keep this list identical
 // on every desktop: Trystero initializes one relay set for all joined rooms.
+import type { NostrRoomConfig, RelayConfig } from "../../../../vendor/trystero/trystero.mjs";
 export const YORENET_RELAYS: readonly string[] = [
   "wss://cdn.satellite.earth",
   "wss://0x-nostr-relay.fly.dev",
@@ -14,10 +15,18 @@ export const YORENET_RELAYS: readonly string[] = [
 ];
 
 export function relayConfigFor(
-  given: { relayConfig?: unknown },
+  given: Pick<NostrRoomConfig, "relayConfig">,
   testRelay: string | null,
-): unknown {
+): RelayConfig {
   if (given.relayConfig != null) return given.relayConfig;
   if (testRelay) return { urls: [testRelay], redundancy: 1 };
   return { urls: [...YORENET_RELAYS] };
+}
+
+/** Applied by the fabric's one joinRoom wrapper to every app's room. */
+export function withRelayConfig<T extends NostrRoomConfig>(
+  config: T,
+  testRelay: string | null,
+): T & { relayConfig: RelayConfig } {
+  return { ...config, relayConfig: relayConfigFor(config, testRelay) };
 }

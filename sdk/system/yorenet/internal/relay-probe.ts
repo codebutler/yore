@@ -4,6 +4,44 @@ export type RelayProbeResult = {
   reason?: string;
 };
 
+/** Resolve on the first delivery, while allowing other relay checks to finish
+ * for diagnostics. Progress stops as soon as online can be declared. */
+export function firstDeliveredRelay(
+  urls: readonly string[],
+  probe: (url: string) => Promise<RelayProbeResult>,
+  onResult: (url: string, result: RelayProbeResult) => void,
+  onProgress?: (p: { openCount: number; total: number }) => void,
+): Promise<boolean> {
+  if (urls.length === 0) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    let completed = 0;
+    let delivered = 0;
+    for (const url of urls) {
+      const startedAt = Date.now();
+      void Promise.resolve()
+        .then(() => probe(url))
+        .catch(() => ({ result: "error" as const, ms: Date.now() - startedAt }))
+        .then((result) => {
+          try {
+            onResult(url, result);
+          } catch {}
+          completed++;
+          if (result.result === "delivered") delivered++;
+          if (done) return;
+          if (result.result === "delivered" || completed === urls.length) {
+            done = true;
+            resolve(result.result === "delivered");
+            return;
+          }
+          try {
+            onProgress?.({ openCount: delivered, total: urls.length });
+          } catch {}
+        });
+    }
+  });
+}
+
 type Socket = Pick<WebSocket, "addEventListener" | "close" | "send" | "readyState">;
 
 /** Tests Nostr EVENT delivery through a subscription, not socket OPEN. */

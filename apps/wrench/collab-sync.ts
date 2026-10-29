@@ -164,10 +164,10 @@ export function bindProjectSync({
   let queued = false;
   function onTransaction(tr: Y.Transaction): void {
     if (tr.local && OWN_ORIGINS.has(tr.origin)) return;
-    trace?.("transaction", {
+    trace?.("transaction", () => ({
       origin: tr.local ? "local" : "remote",
       changed: [...tr.changed.keys()].map((type) => type.constructor.name),
-    });
+    }));
     if (tr.local && !(tr.origin instanceof Y.UndoManager)) {
       if (queued) return;
       queued = true;

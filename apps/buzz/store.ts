@@ -268,7 +268,8 @@ export function createBuzzStore(): BuzzStore {
       body: opts.body,
       ts: opts.ts,
       toPubkey: opts.toPubkey,
-      proofVersion: 1,
+      proofVersion: 1 as const,
+      sigv: 2 as const,
     };
     // Local IRC/OSCAR guest — deliver in-process (no Trystero peer).
     if (typeof opts.peerId === "string" && isProxyPeerId(opts.peerId)) {
@@ -431,7 +432,7 @@ export function createBuzzStore(): BuzzStore {
       const ts = Date.now();
       const body: Body = { text, style: outgoingMessageStyle(style) };
       const proof = await createImProof(
-        { msgId, body, ts, toPubkey: pubkey, proofVersion: 1 },
+        { msgId, body, ts, toPubkey: pubkey, proofVersion: 1, sigv: 2 },
         id.pubkey,
       );
       const sc = imScope(pubkey);

@@ -9,9 +9,10 @@ const RAW_SIGNERS: Record<string, string> = {
   "sdk/system/identity/internal/system-signature.ts": "the sole system signing helper",
   "sdk/system/nostr/internal/ensure.ts": "Nostr event id",
   "sdk/system/nostr/internal/blossom.ts": "Blossom Nostr event id",
-  "sdk/net/chat/internal/protocol.ts": "Buzz canonical object",
-  "sdk/system/sync/internal/sign.ts": "sync canonical object",
-  "sdk/system/mail/internal/protocol.ts": "Mail envelope and proof, owned by #2133",
+  "sdk/net/chat/internal/protocol.ts": "canonical.ts, chat envelope sigv 2",
+  "sdk/system/chat-proxy/internal/chat-bridge.ts": "guest-key JWS proofs for chat envelope sigv 2",
+  "sdk/system/sync/internal/sign.ts": "canonical.ts, sync protocol v2",
+  "sdk/system/mail/internal/protocol.ts": "canonical.ts, Mail envelope and proof",
 };
 
 const KEY_IMPL = "sdk/system/identity/internal/keys.ts";

@@ -70,10 +70,12 @@ import {
 import {
   verify,
   signAsMe,
+  checkImEnvelope,
+  traceChatSignatureReject,
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
 } from "../../sdk/net/chat/internal/protocol.ts";
-import { verifyImProof } from "../../sdk/system/chat-proof.ts";
+import { createImProof } from "../../sdk/system/chat-proof.ts";
 import { verifyProof } from "../../sdk/system/proof.ts";
 import type { ImMsg, RoomMsg } from "./store.ts";
 import type {
@@ -90,7 +92,7 @@ import type {
 } from "../../sdk/net/chat/internal/protocol.ts";
 import { sanitizeMessageBody } from "../../sdk/net/chat/message.ts";
 import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts";
-import { log, warn, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
+import { log, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
 import { rooms as chatRooms } from "../../sdk/net/chat.ts";
@@ -454,6 +456,7 @@ export function create() {
       payload?.msgId !== message.msgId ||
       payload?.ts !== (message.signedTs ?? message.ts) ||
       payload?.proofVersion !== 1 ||
+      payload?.sigv !== 2 ||
       JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
     ) {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
@@ -546,6 +549,7 @@ export function create() {
       p.ts !== message.ts ||
       p.screenName !== message.screenName ||
       p.proofVersion !== 1 ||
+      p.sigv !== 2 ||
       JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
     ) {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
@@ -907,6 +911,7 @@ export function create() {
     peerId: PeerTarget,
     inner: object,
     sig: string,
+    kind: string,
   ): Promise<{ pubkey: string; screenName: string } | null> {
     const candidates: { pubkey: string; screenName: string }[] =
       peerId === selfPeerId()
@@ -932,8 +937,9 @@ export function create() {
     for (const r of list) {
       if (seen.has(r.pubkey)) continue;
       seen.add(r.pubkey);
-      if (await verify(inner, sig, r.pubkey)) return r;
+      if (await verify(inner, sig, r.pubkey, kind)) return r;
     }
+    traceChatSignatureReject("bad-sig", list[0]?.pubkey || "", kind);
     return null;
   }
 
@@ -952,10 +958,13 @@ export function create() {
       body: { text: "[Auto-reply] " + awayMsg },
       ts: Date.now(),
       toPubkey: targetPubkey,
+      proofVersion: 1 as const,
+      sigv: 2 as const,
     };
     const sig = await signAsMe(payload);
+    const proof = await createImProof(payload, currentIdentity()!.pubkey);
     try {
-      await actions.sendIm({ ...payload, sig }, peerId);
+      await actions.sendIm({ ...payload, sig, proof }, peerId);
     } catch {}
   }
 
@@ -968,26 +977,30 @@ export function create() {
       const { sig, proof, ...rest } = payload as Partial<ImEnvelope>;
       if (!sig) return;
       const inner = rest as ImPayload;
-      const rec = await senderFor(peerId, inner, sig);
-      if (!rec) {
-        warn("im: signature FAILED (no matching roster pubkey)");
-        return;
-      }
-      if ((inner.proofVersion === 1) !== !!proof) return;
-      if (proof && !(await verifyImProof(proof, inner as Required<ImPayload>, rec.pubkey))) {
-        warn("im: proof does not match signed message");
-        return;
-      }
+      const candidates =
+        peerId === selfPeerId()
+          ? [...getRoster(), currentIdentity()].filter((r): r is NonNullable<typeof r> => !!r)
+          : recordsForPeer(peerId as string);
+      const list = candidates.length ? candidates : getRoster();
+      const checked = await checkImEnvelope(
+        payload,
+        list.map((r) => r.pubkey),
+      );
+      if (!checked.ok) return;
+      const rec = list.find((r) => r.pubkey === checked.pubkey) || {
+        pubkey: checked.pubkey,
+        screenName: "?",
+      };
       // IMs addressed to a proxy guest identity are handled by chat-bridge.
       const me = currentIdentity()!;
-      if (inner.toPubkey && inner.toPubkey !== me.pubkey) return;
+      if (inner.toPubkey !== me.pubkey) return;
       log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       // Verified above over the bytes the peer sent; only now reduce the body
       // to the fields Buzz draws (a malformed style drops, the text shows).
       const body = sanitizeMessageBody(inner.body);
       const { isNew } = await store.receiveIm({
         pubkey: rec.pubkey,
-        screenName: rec.screenName,
+        screenName: rec.screenName || "?",
         msgId: inner.msgId,
         body,
         ts: inner.ts,
@@ -1022,7 +1035,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<AckEnvelope>;
       if (!sig) return;
       const inner = rest as AckPayload;
-      const rec = await senderFor(peerId, inner, sig);
+      const rec = await senderFor(peerId, inner, sig, "ack");
       if (!rec) return;
       dbg("ack recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       await store.ackIm(rec.pubkey, inner.msgId);
@@ -1033,7 +1046,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<ReadEnvelope>;
       if (!sig) return;
       const inner = rest as ReadPayload;
-      const rec = await senderFor(peerId, inner, sig);
+      const rec = await senderFor(peerId, inner, sig, "read");
       if (!rec) return;
       await store.readIm(rec.pubkey, inner.msgIds || []);
     });
@@ -1047,8 +1060,12 @@ export function create() {
           : recordsForPeer(peerId).length
             ? recordsForPeer(peerId)
             : getRoster().filter((r) => r.peerId === peerId);
+      let signedByCandidate = false;
       for (const rec of candidates) {
         if (!rec.ecdhPubkey) continue;
+        const { sig, ...signed } = envelope as Partial<InvitePayload & { sig: string }>;
+        if (!sig || !(await verify(signed, sig, rec.pubkey, "invite"))) continue;
+        signedByCandidate = true;
         let inner: unknown;
         try {
           inner = await decryptFromPeerAsMe(envelope as InvitePayload, rec.ecdhPubkey);
@@ -1065,6 +1082,8 @@ export function create() {
         });
         return;
       }
+      if (!signedByCandidate)
+        traceChatSignatureReject("bad-sig", candidates[0]?.pubkey || "", "invite");
     });
 
     actions.recvWarn(async (payload) => {
@@ -1077,7 +1096,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<TypingEnvelope>;
       if (!sig) return;
       const inner = rest as TypingPayload;
-      const rec = await senderFor(peerId, inner, sig);
+      const rec = await senderFor(peerId, inner, sig, "typing");
       if (!rec) return;
       store.typingPulse(rec.pubkey, rec.screenName);
     });

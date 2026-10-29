@@ -8,7 +8,6 @@ import {
   getJoinedRoom,
   listJoinedRooms,
   sign,
-  verify,
   newMsgId,
 } from "../../../net/chat/lobby.ts";
 import {
@@ -34,14 +33,62 @@ import type { PeerTarget } from "../../../net/chat/lobby.ts";
 import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
 import { dbg, warn } from "../../../net/chat/internal/debug.ts";
-import { verifyImProof, verifyRoomProof } from "../../chat-proof.ts";
 import type { SignedProof } from "../../proof.ts";
+import { createImProof, createRoomProof } from "../../chat-proof.ts";
+import { checkImEnvelope, checkRoomLine } from "../../../net/chat/internal/protocol.ts";
+import { signBytes } from "../../identity/internal/keys.ts";
+import { bytesToHex } from "../../../std/hex.ts";
 
 /** Bus topics consumed by apps/buzz/rooms.ts for local UI ingest. */
 export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";
 export const TOPIC_PROXY_ROOM_PRESENCE = "yore.buzz.proxy.room-presence";
 
 export type ChatStyle = { action?: boolean };
+
+function signGuestProof(identity: GuestIdentity, bytes: Uint8Array): Promise<string> {
+  return signBytes(identity.signingPrivateKey, bytes).then(bytesToHex);
+}
+
+/** Shared guest wire builder; the proof is signed by the ephemeral guest key. */
+export async function signedGuestIm(
+  identity: GuestIdentity,
+  toPubkey: string,
+  body: { text: string; action?: boolean },
+) {
+  const inner = {
+    msgId: newMsgId(),
+    body,
+    ts: Date.now(),
+    toPubkey,
+    proofVersion: 1 as const,
+    sigv: 2 as const,
+  };
+  const sig = await sign(inner, identity.signingPrivateKey);
+  const proof = await createImProof(inner, identity.signingPubkey, (bytes) =>
+    signGuestProof(identity, bytes),
+  );
+  return { ...inner, sig, proof };
+}
+
+export async function signedGuestRoomLine(
+  identity: GuestIdentity,
+  room: string,
+  body: { text: string; action?: boolean },
+) {
+  const inner = {
+    msgId: newMsgId(),
+    ts: Date.now(),
+    fromPubkey: identity.signingPubkey,
+    screenName: identity.screenName || "guest",
+    body,
+    proofVersion: 1 as const,
+    room,
+    sigv: 2 as const,
+  };
+  const sig = await sign(inner, identity.signingPrivateKey);
+  const proof = await createRoomProof(room, inner, (bytes) => signGuestProof(identity, bytes));
+  return { ...inner, sig, proof };
+}
 
 export interface BridgeHandlers {
   /** Guest identity for this TCP session — set before acquireBridge. */
@@ -141,50 +188,24 @@ async function wireLobbyOnce(): Promise<void> {
 
   actions.recvIm(async (payload, peerId) => {
     if (!payload || typeof payload !== "object") return;
-    const { sig, proof, ...rest } = payload as {
-      sig?: string;
-      proof?: SignedProof;
+    const rest = payload as {
       msgId?: string;
       body?: { text?: string; action?: boolean };
       ts?: number;
       toPubkey?: string;
       proofVersion?: number;
     };
-    if (!sig || !rest.body) return;
+    if (!rest.body) return;
     const roster = getRoster();
     const candidates = peerId === selfPeerId() ? roster : roster.filter((r) => r.peerId === peerId);
-    let pubkey: string | undefined;
-    let screenName = "unknown";
-    for (const r of candidates.length ? candidates : roster) {
-      if (await verify(rest as object, sig, r.pubkey)) {
-        pubkey = r.pubkey;
-        screenName = r.screenName || "unknown";
-        break;
-      }
-    }
-    if (!pubkey) {
-      warn("bridge: im sig failed");
-      return;
-    }
-    if ((rest.proofVersion === 1) !== !!proof) return;
-    if (
-      proof &&
-      (!rest.toPubkey ||
-        !rest.msgId ||
-        typeof rest.ts !== "number" ||
-        !(await verifyImProof(
-          proof,
-          {
-            msgId: rest.msgId,
-            body: rest.body,
-            ts: rest.ts,
-            toPubkey: rest.toPubkey,
-            proofVersion: rest.proofVersion,
-          },
-          pubkey,
-        )))
-    )
-      return;
+    const list = candidates.length ? candidates : roster;
+    const checked = await checkImEnvelope(
+      payload,
+      list.map((r) => r.pubkey),
+    );
+    if (!checked.ok) return;
+    const pubkey = checked.pubkey;
+    const screenName = list.find((r) => r.pubkey === pubkey)?.screenName || "unknown";
     const text = rest.body.text || "";
     const action = !!rest.body.action;
     const to = rest.toPubkey;
@@ -288,15 +309,9 @@ export async function sendImToPubkey(
   if (host && pubkey === host.signingPubkey) {
     const body: { text: string; action?: boolean } = { text };
     if (style.action) body.action = true;
-    const payload = {
-      msgId: newMsgId(),
-      body,
-      ts: Date.now(),
-      toPubkey: pubkey,
-    };
-    const sig = await sign(payload, identity.signingPrivateKey);
+    const payload = await signedGuestIm(identity, pubkey, body);
     try {
-      await actions.sendIm({ ...payload, sig }, selfPeerId());
+      await actions.sendIm(payload, selfPeerId());
       return true;
     } catch (e) {
       warn("bridge: sendIm to host failed", String(e));
@@ -333,15 +348,9 @@ export async function sendImToPubkey(
   }
   const body: { text: string; action?: boolean } = { text };
   if (style.action) body.action = true;
-  const payload = {
-    msgId: newMsgId(),
-    body,
-    ts: Date.now(),
-    toPubkey: pubkey,
-  };
-  const sig = await sign(payload, identity.signingPrivateKey);
+  const payload = await signedGuestIm(identity, pubkey, body);
   try {
-    await actions.sendIm({ ...payload, sig }, peerId);
+    await actions.sendIm(payload, peerId);
     return true;
   } catch (e) {
     warn("bridge: sendIm failed", String(e));
@@ -411,39 +420,8 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
         };
         // Skip password-room envelopes for the proxy MVP.
         if (p.ciphertext && !p.fromPubkey) return;
-        if (!p.sig || !p.fromPubkey || !p.body) return;
-        if (
-          !(await verify(
-            {
-              msgId: p.msgId,
-              ts: (p as { ts?: number }).ts,
-              fromPubkey: p.fromPubkey,
-              screenName: p.screenName,
-              body: p.body,
-              proofVersion: p.proofVersion,
-            } as object,
-            p.sig,
-            p.fromPubkey,
-          ))
-        ) {
-          return;
-        }
-        if ((p.proofVersion === 1) !== !!p.proof) return;
-        if (
-          p.proof &&
-          (!p.msgId ||
-            !p.screenName ||
-            typeof (p as { ts?: number }).ts !== "number" ||
-            !(await verifyRoomProof(p.proof, s, {
-              msgId: p.msgId,
-              fromPubkey: p.fromPubkey,
-              screenName: p.screenName,
-              body: p.body,
-              ts: (p as { ts: number }).ts,
-              proofVersion: p.proofVersion,
-            })))
-        )
-          return;
+        const checked = await checkRoomLine(payload, s);
+        if (!checked.ok || !p.body) return;
         const text = p.body.text || "";
         const action = !!p.body.action;
         for (const h of roomHandlers.get(s) || []) {
@@ -539,16 +517,9 @@ export async function sendBridgeChat(
   if (!entry) return false;
   const body: { text: string; action?: boolean } = { text };
   if (style.action) body.action = true;
-  const inner = {
-    msgId: newMsgId(),
-    ts: Date.now(),
-    fromPubkey: identity.signingPubkey,
-    screenName: identity.screenName || "guest",
-    body,
-  };
-  const sig = await sign(inner, identity.signingPrivateKey);
+  const inner = await signedGuestRoomLine(identity, s, body);
   try {
-    await entry.actions.sendChat({ ...inner, sig });
+    await entry.actions.sendChat(inner);
     // Local Buzz room UI — wire has no self-echo for our shared peer.
     busEmit(TOPIC_PROXY_ROOM_CHAT, { slug: s, ...inner });
     // Other guests on this desktop share the same peer too, so they never

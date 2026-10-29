@@ -12,8 +12,9 @@ export interface ImProofFields {
   ts: number;
   /** Intended recipient's public key. */
   toPubkey: string;
-  /** Version of the durable proof required by the legacy wire signature. */
+  /** Version of the durable proof required by the v2 wire envelope. */
   proofVersion?: number;
+  sigv?: 2;
 }
 
 /** Build the context and content signed by a Buzz IM proof. */
@@ -25,8 +26,12 @@ export function imProofPayload(
 }
 
 /** Sign an instant message for durable inspection. */
-export function createImProof(fields: ImProofFields, signer: string): Promise<SignedProof> {
-  return createProof(imProofPayload(fields, signer));
+export function createImProof(
+  fields: ImProofFields,
+  signer: string,
+  sign?: (bytes: Uint8Array) => Promise<string>,
+): Promise<SignedProof> {
+  return createProof(imProofPayload(fields, signer), sign);
 }
 
 /** Check that a proof signs this exact instant-message envelope. */
@@ -54,8 +59,10 @@ export interface RoomProofFields {
   body: object;
   /** Sender's timestamp. */
   ts: number;
-  /** Version of the durable proof required by the legacy wire signature. */
+  /** Version of the durable proof required by the v2 wire envelope. */
   proofVersion?: number;
+  room?: string;
+  sigv?: 2;
 }
 
 /** Build the signed content of a room line, including its room. */
@@ -63,12 +70,32 @@ export function roomProofPayload(
   room: string,
   fields: RoomProofFields,
 ): Record<string, unknown> & { signer: string } {
+  if (fields.room !== undefined && fields.room !== room)
+    throw new Error("Room proof slug mismatch");
   return { v: 1, type: "yore.buzz.room", signer: fields.fromPubkey, room, ...fields };
 }
 
+/** Rebuild a backfill line in the sender's field order for proof comparison. */
+export function roomLineFromProofPayload(p: Record<string, unknown>): RoomProofFields {
+  return {
+    msgId: p.msgId as string,
+    ts: p.ts as number,
+    fromPubkey: p.fromPubkey as string,
+    screenName: p.screenName as string,
+    body: p.body as object,
+    proofVersion: p.proofVersion as number,
+    room: p.room as string,
+    sigv: p.sigv as 2,
+  };
+}
+
 /** Sign a room line for durable inspection and backfill. */
-export function createRoomProof(room: string, fields: RoomProofFields): Promise<SignedProof> {
-  return createProof(roomProofPayload(room, fields));
+export function createRoomProof(
+  room: string,
+  fields: RoomProofFields,
+  sign?: (bytes: Uint8Array) => Promise<string>,
+): Promise<SignedProof> {
+  return createProof(roomProofPayload(room, fields), sign);
 }
 
 /** Check that a proof signs this line in this room. */
@@ -77,6 +104,7 @@ export async function verifyRoomProof(
   room: string,
   fields: RoomProofFields,
 ): Promise<boolean> {
+  if (fields.room !== undefined && fields.room !== room) return false;
   const result = await verifyProof(proof);
   return (
     result.valid &&

@@ -5,7 +5,7 @@
 // password (for private rooms), and an event bus for the view layer.
 
 import { joinChatRoom, leaveChatRoom } from "./room-transport.ts";
-import { verify, newMsgId } from "./protocol.ts";
+import { verify, newMsgId, checkRoomLine } from "./protocol.ts";
 import type { Signed } from "./protocol.ts";
 import {
   outgoingMessageStyle,
@@ -16,7 +16,11 @@ import {
 import { currentIdentity } from "../../../system/identity.ts";
 import { addMessage, getMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
 import { passwordKey, encryptWithKey, signAsMe } from "./protocol.ts";
-import { createRoomProof, verifyRoomProof } from "../../../system/chat-proof.ts";
+import {
+  createRoomProof,
+  verifyRoomProof,
+  roomLineFromProofPayload,
+} from "../../../system/chat-proof.ts";
 import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
@@ -160,6 +164,8 @@ type RoomChatInner = {
   body: MessageBody;
   ts: number;
   proofVersion?: number;
+  room?: string;
+  sigv?: 2;
 };
 type RoomChatPayload = Signed<RoomChatInner> & { proof?: SignedProof };
 
@@ -670,8 +676,11 @@ async function handlePresence(state: RoomState, payload: unknown, peerId: string
   // the signature is verified next — same trust boundary the old `any`-
   // typed payload implicitly relied on, just made explicit.
   const inner = rest as RoomPresenceInner;
-  const ok = await verify(inner, sig, inner.pubkey);
-  if (!ok) return;
+  const ok = await verify(inner, sig, inner.pubkey, "room-presence");
+  if (!ok) {
+    traceReject(state, "bad-sig", inner.pubkey);
+    return;
+  }
   const presenceReason = presenceTimeReason(inner.ts, Date.now());
   if (presenceReason) {
     traceReject(state, presenceReason, inner.pubkey);
@@ -704,17 +713,13 @@ async function handlePresence(state: RoomState, payload: unknown, peerId: string
 async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
   const plain = await openAction(state, payload);
   if (!plain || typeof plain !== "object") return;
-  const { sig, proof, ...rest } = plain as Partial<RoomChatPayload>;
-  if (!sig || !rest.fromPubkey) return;
-  const inner = rest as RoomChatInner;
-  const ok = await verify(inner, sig, inner.fromPubkey);
-  if (!ok) return;
-  if ((inner.proofVersion === 1) !== !!proof) return;
-  if (state.password !== null && !proof) {
-    traceReject(state, "no-proof", inner.fromPubkey);
+  const checked = await checkRoomLine(plain, state.slug);
+  if (!checked.ok) {
+    traceReject(state, checked.reject);
     return;
   }
-  if (proof && !(await verifyRoomProof(proof, state.slug, inner))) return;
+  const { proof, ...rest } = plain as RoomChatPayload;
+  const inner = rest as RoomChatInner;
   // Honor mute list.
   if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
 
@@ -900,15 +905,7 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
         p.fromPubkey === m.fromPubkey &&
         (p.body as MessageBody | undefined)?.text === m.body.text
       ) {
-        messages.push({
-          msgId: p.msgId as string,
-          ts: p.ts as number,
-          fromPubkey: p.fromPubkey as string,
-          screenName: p.screenName as string,
-          body: p.body as MessageBody,
-          proofVersion: 1,
-          proof: m.proof,
-        });
+        messages.push({ ...(roomLineFromProofPayload(p) as RoomChatInner), proof: m.proof });
         continue;
       }
     }
@@ -1081,6 +1078,8 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
     screenName: id.screenName!,
     body,
     proofVersion: 1,
+    room: state.slug,
+    sigv: 2,
   };
   const sig = await signAsMe(inner);
   const proof = await createRoomProof(state.slug, inner);

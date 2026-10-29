@@ -6,6 +6,14 @@ export const manifest = {
   description: "Calendar with events and reminders.",
   keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
   help: "apps/calendar/help.md",
+  mailKinds: [
+    "calendar-invite",
+    "calendar-share",
+    "calendar-update",
+    "calendar-cancel",
+    "calendar-counter",
+    "calendar-rsvp",
+  ],
   module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:

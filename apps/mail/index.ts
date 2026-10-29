@@ -107,7 +107,12 @@ export function create(context: AppFactoryContext) {
     },
     (window) => {
       const v = buildMailView(window, mailViewOpts());
-      preview = createMailPreview(v.previewBodyHost);
+      preview = createMailPreview(v.previewBodyHost, async (kind) => {
+        const owner = context.catalog.list().find((app) => app.mailKinds?.includes(kind));
+        if (!owner) return;
+        const instance = await loadAppModule(owner.id);
+        await instance.registerMailPreviews?.();
+      });
       mailWin = window;
       const me = currentIdentity();
       v.setIdentity(me.pubkey, me.screenName || "");
@@ -193,7 +198,7 @@ export function create(context: AppFactoryContext) {
     }
     selectedEnv = item.envelope;
     view?.showPreview(item.envelope);
-    preview?.setBody(item.envelope);
+    void preview?.setBody(item.envelope);
     if (currentFolder === "Inbox" && !item.envelope.readAt) {
       await markRead(id);
       const read = { ...item, envelope: { ...item.envelope, readAt: Date.now() } };

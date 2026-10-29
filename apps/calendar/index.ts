@@ -71,27 +71,24 @@ import { createFreeBusy } from "./free-busy.ts";
 import { buildFindTimeView } from "./find-a-time-view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
-// Mail-renderer registration — module-level so it survives across Calendar
-// launches (Calendar registering its invite-card renderer with Mail is a
-// once-per-page-load setup, not torn down when the window closes).
-let mailIntegrationInstalled = false;
-async function installMailIntegration(): Promise<void> {
-  if (mailIntegrationInstalled) return;
-  mailIntegrationInstalled = true;
-  try {
-    const { registerPreviewRenderer } = await import("../../sdk/system/mail/previews.ts");
-    registerPreviewRenderer(INVITE_KIND, renderInviteCard);
-    registerPreviewRenderer(SHARE_KIND, renderShareCard);
-    for (const kind of [UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND])
-      registerPreviewRenderer(kind, (envelope) => renderCalendarNotice(kind, envelope));
-  } catch (e) {
-    console.warn("[calendar] could not register Mail preview renderer:", e);
+// Mail can load these renderers before Calendar's window ever opens. Keep
+// registration separate from the inbox listener, which belongs to the launch.
+let mailPreviewsInstall: Promise<void> | null = null;
+function registerMailPreviews(): Promise<void> {
+  if (!mailPreviewsInstall) {
+    mailPreviewsInstall = import("../../sdk/system/mail/previews.ts")
+      .then(({ registerPreviewRenderer }) => {
+        registerPreviewRenderer(INVITE_KIND, renderInviteCard);
+        registerPreviewRenderer(SHARE_KIND, renderShareCard);
+        for (const kind of [UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND])
+          registerPreviewRenderer(kind, (envelope) => renderCalendarNotice(kind, envelope));
+      })
+      .catch((error: unknown) => {
+        mailPreviewsInstall = null;
+        throw error;
+      });
   }
-  try {
-    installInviteListener();
-  } catch (e) {
-    console.warn("[calendar] RSVP listener install failed:", e);
-  }
+  return mailPreviewsInstall;
 }
 
 export function create(context: AppFactoryContext) {
@@ -219,7 +216,14 @@ export function create(context: AppFactoryContext) {
     });
     watchVfs();
     freeBusy.start();
-    void installMailIntegration();
+    void registerMailPreviews().catch(() =>
+      console.warn("[calendar] could not register Mail preview renderers"),
+    );
+    try {
+      installInviteListener();
+    } catch {
+      console.warn("[calendar] RSVP listener install failed");
+    }
   }
 
   async function show(): Promise<void> {
@@ -700,7 +704,7 @@ export function create(context: AppFactoryContext) {
     return result !== "cancelled";
   }
 
-  return { show, hide, isVisible, onQuit, addEvent, eventsBetween, openUrl };
+  return { show, hide, isVisible, onQuit, addEvent, eventsBetween, openUrl, registerMailPreviews };
 }
 
 // The seed handed to the editor for a brand-new (unsaved) event — same

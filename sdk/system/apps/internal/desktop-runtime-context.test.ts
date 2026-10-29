@@ -87,6 +87,7 @@ async function contextHarness(options: {
     category: "tool",
     description: "Projected description",
     help: "docs/context-probe.md",
+    mailKinds: ["probe-letter"],
     verbs: {
       inspect: {
         description: "Inspect a record",
@@ -226,6 +227,7 @@ describe("process-owned desktop application context", () => {
           description: "Projected description",
           help: "docs/context-probe.md",
           dynamic: false,
+          mailKinds: ["probe-letter"],
           verbs: {
             inspect: {
               description: "Inspect a record",
@@ -239,6 +241,7 @@ describe("process-owned desktop application context", () => {
       expect({
         list: Object.isFrozen(first),
         metadata: Object.isFrozen(first[0]),
+        mailKinds: Object.isFrozen(first[0].mailKinds),
         verbs: Object.isFrozen(first[0].verbs),
         verb: Object.isFrozen(first[0].verbs?.inspect),
         args: Object.isFrozen(first[0].verbs?.inspect.args),
@@ -248,6 +251,7 @@ describe("process-owned desktop application context", () => {
       }).toEqual({
         list: true,
         metadata: true,
+        mailKinds: true,
         verbs: true,
         verb: true,
         args: true,

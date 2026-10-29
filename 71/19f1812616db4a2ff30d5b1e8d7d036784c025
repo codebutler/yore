@@ -1,0 +1,23 @@
+apps/calendar/invite-protocol.test.ts
+  s_687da0fb53606f::t_a616880fb81814 1,8-9,17-22,26-31,36-37,44-45,54-57
+  s_687da0fb53606f::t_af4021b20b8542 2-7,10-16,23-25,32-35,38-43,46-53
+apps/calendar/invite-protocol.ts
+  s_687da0fb53606f::t_5241feee74c75a 1-23,28-79,82-95,98-102,110-112,121,127-130,135,142-149,152-154
+  s_687da0fb53606f::t_af4021b20b8542 24-27,80-81,96-97,103-109,113-120,122-126,131-134,136-141,150-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7119f1812616db4a2ff30d5b1e8d7d036784c025",
+  "prompts": {},
+  "sessions": {
+    "s_687da0fb53606f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187a2-9007-7100-a642-91930c70179c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

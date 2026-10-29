@@ -24,7 +24,7 @@ export const TreeKey = defineValue("TreeKey", {
   },
   methods: {
     preventDefault: method({}, t.void, "Takes the key: the tree does not act on it.", {
-      wren: "_called_preventDefault = true",
+      wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")',
     }),
   },
 });

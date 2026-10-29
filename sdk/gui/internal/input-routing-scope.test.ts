@@ -9,6 +9,7 @@ import {
 } from "./input-routing-scope.ts";
 import { forgetBudgetWindow, windowBudget } from "../../platform/window-budget.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
+import { currentKeyHold, deferKeyDefault, type KeyDeferral } from "./key-hold.ts";
 
 const key = (kind: "down" | "up" = "down", repeat = false): KeyInput => ({
   kind,
@@ -39,6 +40,10 @@ const route = (
   ownsFocus: () => true,
   focusEligible: () => true,
   restoreFocus: () => true,
+  keyDefault: () => "none",
+  keyAlive: () => true,
+  replayKeyDefault: () => {},
+  runDeferredCommands: () => false,
   publicKey: () => {
     calls.push(`${name}:public`);
     return response;
@@ -55,6 +60,84 @@ const route = (
 });
 
 describe("InputRoutingScope", () => {
+  for (const splitLead of [false, true])
+    test(`a shortcut re-hold keeps Enter ahead of later typing (${splitLead ? "split lead" : "same root"})`, () => {
+      const answers: KeyDeferral[] = [];
+      const values: string[] = [];
+      let value = "";
+      const shortcut: RootKeyRoute["shortcut"] = (input) => {
+        if (input.key === "Enter") answers.push(deferKeyDefault({ origin: "window" })!);
+        return { type: "ignored" };
+      };
+      const root: RootKeyRoute = {
+        ...route("window", []),
+        shortcut,
+        keyDefault: (_id, input) => (input.key === "b" ? "replay" : "none"),
+        publicKey: () => {
+          answers.push(deferKeyDefault({ origin: "widget" })!);
+          return { type: "ignored" };
+        },
+        replayKeyDefault: (_id, input) => {
+          if (input.key === "b") value += "b";
+          else if (input.key === "Enter") values.push(value);
+        },
+      };
+      const scope = new InputRoutingScope();
+      const lead = splitLead ? { ...route("lead", []), shortcut } : root;
+      scope.focus.observe({ root, id: 7 }, true);
+      scope.selectLead(lead);
+      scope.dispatch(key());
+      scope.dispatch({ ...key(), key: "b", code: "KeyB", inText: true });
+      answers[0]!.answer("default");
+      expect(answers).toHaveLength(3);
+      answers[1]!.answer("default");
+      answers[2]!.answer("default");
+      expect(values).toEqual([""]);
+      expect(value).toBe("b");
+    });
+
+  test("a deferred command runs when a TypeScript response prevents the hold", () => {
+    let runs = 0;
+    let answer: KeyDeferral | null = null;
+    const root: RootKeyRoute = {
+      ...route("window", []),
+      publicKey: () => {
+        answer = deferKeyDefault({ origin: "widget" });
+        currentKeyHold()!.deferCommands();
+        return { type: "prevent-default" };
+      },
+      runDeferredCommands: () => (++runs, true),
+    };
+    const scope = new InputRoutingScope();
+    scope.focus.observe({ root, id: 7 }, true);
+    scope.selectLead(root);
+    scope.dispatch({ ...key(), key: "s", code: "KeyS", ctrl: true });
+    answer!.answer("default");
+    expect(runs).toBe(1);
+  });
+  test("TypeScript consume after a deferral stops replay and window commands", () => {
+    const calls: string[] = [];
+    let answer: KeyDeferral | null = null;
+    const root: RootKeyRoute = {
+      ...route("window", calls),
+      publicKey: () => {
+        answer = deferKeyDefault({ origin: "widget" });
+        currentKeyHold()!.deferCommands();
+        return { type: "consume" };
+      },
+      replayKeyDefault: () => void calls.push("replay"),
+      runDeferredCommands: () => (calls.push("command"), true),
+    };
+    const scope = new InputRoutingScope();
+    scope.focus.observe({ root, id: 7 }, true);
+    scope.selectLead(root);
+    expect(scope.dispatch({ ...key(), key: "s", code: "KeyS", ctrl: true })).toMatchObject({
+      handled: true,
+      nativeDefault: "suppress",
+    });
+    answer!.answer("default");
+    expect(calls).toEqual(["window:default"]);
+  });
   test("uses focused sibling, selected cluster lead, then focused renderer default", () => {
     const calls: string[] = [];
     const focused = route("sibling", calls);

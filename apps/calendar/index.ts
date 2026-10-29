@@ -10,19 +10,26 @@ import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/tool
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
+import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
+import { subscribeSyncStatus } from "../../sdk/system/sync/watch.ts";
 import { now } from "../../sdk/std/time.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
 
 import {
   loadAll,
   getAllSync,
+  getOwnEventsSync,
   onChange,
   watchVfs,
   createEvent,
   updateEvent,
   deleteEvent,
   getEvent,
+  listCalendars,
+  moveEventToCalendar,
+  resolveConflict,
   type CalendarEventRecord,
   type Attendee,
 } from "./store.ts";
@@ -41,6 +48,12 @@ import {
   respondToHeldEvent,
 } from "./invites.ts";
 import { renderInviteCard, renderCalendarNotice } from "./invite-card.ts";
+import { renderShareCard } from "./share-card.ts";
+import { SHARE_KIND } from "./calendar-share.ts";
+import { joinCalendarLink } from "./sharing.ts";
+import { filterByCalendars, reconcileHiddenCalendars, serializeEvent } from "./calendars.ts";
+import { parseConflictName } from "./conflicts.ts";
+import { calendarMenu, newCalendar, shareCalendar } from "./calendar-actions.ts";
 import { sharedContentChanged } from "./invite-protocol.ts";
 import { createCalendarTray } from "./tray.ts";
 import { startOfMonth, startOfDay } from "./util/date.ts";
@@ -65,6 +78,7 @@ async function installMailIntegration(): Promise<void> {
   try {
     const { registerPreviewRenderer } = await import("../../sdk/system/mail/previews.ts");
     registerPreviewRenderer(INVITE_KIND, renderInviteCard);
+    registerPreviewRenderer(SHARE_KIND, renderShareCard);
     for (const kind of [UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND])
       registerPreviewRenderer(kind, (envelope) => renderCalendarNotice(kind, envelope));
   } catch (e) {
@@ -89,13 +103,20 @@ export function create(context: AppFactoryContext) {
     getFocus: () => focusDate,
   });
   let activeCategories: Set<string> | null = null;
+  const initialHidden = getAppValue("calendar", "hiddenCalendars");
+  let hiddenCalendars = new Set<string>(
+    Array.isArray(initialHidden)
+      ? initialHidden.filter((id): id is string => typeof id === "string")
+      : [],
+  );
   let storeUnsub: (() => void) | null = null;
+  let syncUnsub: (() => void) | null = null;
+  const syncingPaths = new Set<string>();
   let storeWired = false;
   let editorCounter = 0;
   const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
-  // Shared-folder events belong to the calendar's group, not this user's
-  // private availability or correspondent history.
-  const ownEvents = () => getAllSync().filter((e) => !e.calendarId || e.calendarId === "mine");
+  // Shared-folder events must never enter free/busy or the correspondent audience.
+  const ownEvents = () => getOwnEventsSync();
   const freeBusy = createFreeBusy({ getEvents: ownEvents });
 
   const app = toolkitApp(
@@ -123,6 +144,23 @@ export function create(context: AppFactoryContext) {
           renderCurrentView();
         },
         onNewEvent: () => void openEditor({ defaultDate: focusDate }),
+        onNewCalendar: () =>
+          void newCalendar().catch((error: unknown) =>
+            console.error("[calendar] new calendar failed:", error),
+          ),
+        onShareCalendar: (id) =>
+          void shareCalendar(id).catch((error: unknown) =>
+            console.error("[calendar] share failed:", error),
+          ),
+        onCalendarMenu: (id, x, y) => void calendarMenu(id, x, y),
+        onCalendarVisibility: (id, visible) => {
+          if (visible) hiddenCalendars.delete(id);
+          else hiddenCalendars.add(id);
+          hiddenCalendars = new Set(hiddenCalendars);
+          setAppValue("calendar", "hiddenCalendars", [...hiddenCalendars]);
+          updateSidebar();
+          renderCurrentView();
+        },
         onFilterChange: (set) => {
           activeCategories = set;
           renderCurrentView();
@@ -141,8 +179,14 @@ export function create(context: AppFactoryContext) {
     if (storeWired) return;
     storeWired = true;
     storeUnsub = onChange(() => {
+      updateSidebar();
       if (app.isVisible()) renderCurrentView();
       driver.refreshMini();
+    });
+    syncUnsub = subscribeSyncStatus((path, state) => {
+      if (state === "idle") syncingPaths.delete(path);
+      else syncingPaths.add(path);
+      updateSidebar();
     });
     watchVfs();
     freeBusy.start();
@@ -154,6 +198,7 @@ export function create(context: AppFactoryContext) {
     tray.ensure();
     await loadAll();
     wireStoreOnce();
+    updateSidebar();
     renderCurrentView();
   }
 
@@ -171,10 +216,37 @@ export function create(context: AppFactoryContext) {
     renderCurrentView();
   }
 
+  function updateSidebar(): void {
+    const folders = listCalendars();
+    const reconciled = reconcileHiddenCalendars(hiddenCalendars, folders);
+    if ([...reconciled].some((id) => !hiddenCalendars.has(id))) {
+      hiddenCalendars = reconciled;
+      setAppValue("calendar", "hiddenCalendars", [...hiddenCalendars]);
+    }
+    view?.setCalendars(
+      folders,
+      hiddenCalendars,
+      new Set(
+        folders
+          .filter(
+            (folder) =>
+              folder.id !== "mine" &&
+              [...syncingPaths].some(
+                (path) => path === folder.path || path.startsWith(folder.path + "/"),
+              ),
+          )
+          .map((folder) => folder.path),
+      ),
+    );
+  }
+
   function renderCurrentView(): void {
     if (!view) return;
     view.setTitle(headerFor(currentViewName, focusDate));
-    const events = filterByCategories(getAllSync(), activeCategories) as CalEvent[];
+    const events = filterByCalendars(
+      filterByCategories(getAllSync(), activeCategories),
+      hiddenCalendars,
+    ) as CalEvent[];
     const widget = buildView(currentViewName, {
       focusDate,
       events,
@@ -209,6 +281,7 @@ export function create(context: AppFactoryContext) {
     let editorClosed = false;
     const editorDriver = createEditorDriver(seed, {
       attendeeCopy,
+      calendars: listCalendars(),
       onFindTime: () =>
         void openFindTime().catch((error: unknown) =>
           console.error("[calendar] Find a Time failed:", error),
@@ -235,6 +308,10 @@ export function create(context: AppFactoryContext) {
           form: editorDriver.root,
           isNew,
           attendeeCopy,
+          conflict: !!parent?.conflict,
+          onChoose: () => {
+            if (parent) void chooseConflict(parent, win);
+          },
           onSave: () => void doSave(),
           onCancel: () => closeWindow(win),
           onDelete: () => void doDelete(),
@@ -320,6 +397,38 @@ export function create(context: AppFactoryContext) {
         // A reply can arrive while the editor is open. Keep the latest RSVP
         // when the organizer saves an otherwise older form snapshot.
         const latest = parent ? getEvent(parent.id) || parent : null;
+        const destination = String(data.calendarId || "mine");
+        if (latest && destination !== (latest.calendarId || "mine")) {
+          if (latest.conflict) {
+            await alertDialog("Choose an event version before moving it to another calendar.", {
+              parent: win,
+              title: "Resolve changes first",
+            });
+            return;
+          }
+          if (latest.attendees?.length) {
+            await alertDialog("Events with invitees stay in My Calendar.", {
+              parent: win,
+              title: "Cannot move event",
+            });
+            return;
+          }
+          if (latest.calendarId !== "mine") {
+            const source =
+              listCalendars().find((item) => item.id === latest.calendarId)?.name ||
+              "the shared calendar";
+            const ok = await confirmDialog(
+              `Move “${latest.title || "(untitled)"}” to ${listCalendars().find((item) => item.id === destination)?.name || "My Calendar"}? It will disappear from ${source} for everyone.`,
+              { parent: win, title: "Move event", okLabel: "Move" },
+            );
+            if (!ok) return;
+          }
+        }
+        if (destination !== "mine") {
+          data.attendees = [];
+          data.organizer = "";
+          data.organizerName = "";
+        }
         if (latest) {
           data.attendees = (data.attendees as Attendee[]).map((attendee) => {
             const current = latest.attendees?.find((a) => a.pubkey === attendee.pubkey);
@@ -330,10 +439,13 @@ export function create(context: AppFactoryContext) {
           ? await updateEvent(latest.id, data as Partial<CalendarEventRecord>)
           : await createEvent(
               data as Partial<CalendarEventRecord> & Pick<CalendarEventRecord, "dtStart" | "dtEnd">,
+              { calendarId: destination },
             );
-        const inviteList = editorDriver.getInvites();
+        if (latest && destination !== (latest.calendarId || "mine"))
+          await moveEventToCalendar(latest.id, destination);
+        const inviteList = destination === "mine" ? editorDriver.getInvites() : [];
         if (inviteList.length > 0) await sendInvite(saved, inviteList);
-        if (latest) {
+        if (latest && destination === "mine") {
           const remaining = new Set((saved.attendees || []).map((a) => a.pubkey));
           const removed = (latest.attendees || []).filter(
             (a) => !remaining.has(a.pubkey) && a.rsvp !== "declined",
@@ -359,6 +471,62 @@ export function create(context: AppFactoryContext) {
       }
       await handleDelete(parent, isRecurring, instanceOriginalStart, win);
     }
+  }
+
+  async function chooseConflict(event: CalendarEventRecord, win: Window): Promise<void> {
+    const versions = event.conflict?.versions;
+    if (!versions?.length) return;
+    let dialog: ReturnType<typeof customDialog>;
+    let resolved = false;
+    const body = new Box().flexCol().gap(10).minW(420);
+    const displayed = new Set<string>();
+    for (const version of versions) {
+      const contents = serializeEvent(version.event);
+      if (displayed.has(contents)) continue;
+      displayed.add(contents);
+      const name = parseConflictName(version.path.split("/").pop() || "");
+      const when = new Date(version.event.updatedAt ?? version.event.createdAt ?? 0);
+      const details = new Box()
+        .flexCol()
+        .gap(2)
+        .w(280)
+        .flexNone()
+        .children([
+          new Text(version.event.title || "(untitled)").weight(700),
+          new Text(new Date(version.event.dtStart).toLocaleString()).size(12),
+          ...(version.event.location ? [new Text(version.event.location).size(12)] : []),
+          ...(version.event.notes?.split("\n")[0]
+            ? [new Text(version.event.notes.split("\n")[0]).size(12)]
+            : []),
+          new Text(`Saved ${when.toLocaleString()} · ${name ? "Saved version" : "Original file"}`)
+            .size(11)
+            .preWrap(),
+        ]);
+      body.child(
+        new Box()
+          .flexRow()
+          .items("start")
+          .gap(8)
+          .children([
+            details,
+            new Button("Keep This One").onClick(() => {
+              void resolveConflict(event.id, version.path).then(() => {
+                resolved = true;
+                dialog.dismiss();
+              });
+            }),
+          ]),
+      );
+    }
+    dialog = customDialog({
+      owner: win,
+      title: "Choose event version",
+      body,
+      okLabel: "Close",
+      cancelLabel: "Cancel",
+    });
+    await dialog.result();
+    if (resolved) closeWindow(win);
   }
 
   async function handleDelete(
@@ -469,11 +637,18 @@ export function create(context: AppFactoryContext) {
       /* ignore */
     }
     storeUnsub = null;
+    syncUnsub?.();
     tray.dispose();
     app.onQuit();
   }
 
-  return { show, hide, isVisible, onQuit, addEvent, eventsBetween };
+  async function openUrl(url: string): Promise<boolean> {
+    const result = await joinCalendarLink(url);
+    if (result === "added" || result === "already-here") await show();
+    return result !== "cancelled";
+  }
+
+  return { show, hide, isVisible, onQuit, addEvent, eventsBetween, openUrl };
 }
 
 // The seed handed to the editor for a brand-new (unsaved) event — same

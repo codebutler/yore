@@ -1,7 +1,9 @@
 // F7: several forms in one run, on the real Wren VM (test-run.ts's host).
 
 import { describe, expect, test } from "bun:test";
-import { addControl, setCode, type FormDoc } from "./form-model.ts";
+import { addControl, setCode, setProp, type FormDoc } from "./form-model.ts";
+import { addCommand, setCommandProp } from "./command-model.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 import {
   STARTUP_MAIN,
   addForm,
@@ -36,6 +38,143 @@ function project(code1: string, code2: string, module = ""): ProjectDoc {
 }
 
 describe("forms in one run", () => {
+  test("a form KeyDown refuses Ctrl+S while its command remains runnable", async () => {
+    let doc = addCommand(blankProject().forms[0]!.doc, {
+      parent: null,
+      index: 0,
+      text: "Save",
+      id: "c_save",
+    }).doc;
+    doc = setCommandProp(doc, "c_save", "shortcut", "Ctrl+S");
+    doc = setCode(
+      doc,
+      `
+import "gui/form" for Form
+class Form1 is Form {
+  Form_KeyDown(e) {
+    if (e.ctrl && e.key == "s") e.preventDefault()
+  }
+  save_Run() { System.print("saved") }
+}
+`,
+    );
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      const sample = {
+        key: "s",
+        code: "KeyS",
+        ctrl: true,
+        meta: false,
+        alt: false,
+        shift: false,
+        inText: false,
+      };
+      await run.fire("Form", "KeyDown", { ...sample, serial: 83 });
+      expect(run.prevented).toEqual([83]);
+      expect(run.vm.output()).not.toContain("saved");
+      expect(windowSystem(run.formWindow()).runCommandKeys(sample)).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(run.vm.output()).toBe("saved\n");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+  test("a placed Input KeyDown filters a digit from typed keys", async () => {
+    let doc = addControl(blankProject().forms[0]!.doc, "Input", {
+      rect: { x: 10, y: 10 },
+      id: "c_input",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  input1_KeyDown(e) {
+    if (e.key == "1") e.preventDefault()
+  }
+}
+`,
+    );
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      for (const letter of "a1b")
+        await run.fire("input1", "KeyDown", {
+          key: letter,
+          code: `Key${letter.toUpperCase()}`,
+          serial: letter.charCodeAt(0),
+        });
+      expect(run.get("input1", "value")).toBe("ab");
+      expect(run.prevented).toEqual([49]);
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("Enter presses a form Default button after its Input KeyDown lets go", async () => {
+    let doc = addControl(blankProject().forms[0]!.doc, "Input", {
+      rect: { x: 10, y: 10 },
+      id: "c_input",
+    }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 10, y: 50 }, id: "c_default" }).doc;
+    doc = setProp(doc, "c_default", "defaultButton", true);
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  input1_KeyDown(e) { System.print("key %(e.key)") }
+  button1_Click() { System.print("default") }
+}
+`,
+    );
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      await run.fire("input1", "KeyDown", { key: "Enter", code: "Enter", serial: 13 });
+      expect(run.vm.output()).toBe("key Enter\ndefault\n");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("a KeyDown may show a dialog while its Input receives another key", async () => {
+    let p = project(
+      `import "gui/form" for Form
+class Form1 is Form {
+  input1_KeyDown(e) {
+    if (e.key == "Enter") {
+      System.print("before dialog")
+      Forms.Form2.showDialog()
+      System.print("after dialog")
+    }
+  }
+  button1_Click() { System.print("outer default") }
+}
+`,
+      `import "gui/form" for Form
+class Form2 is Form {
+  input1_KeyDown(e) { System.print("inner key %(e.key)") }
+  button1_Click() { close("done") }
+}
+`,
+    );
+    let one = addControl(p.forms[0]!.doc, "Input", { rect: { x: 10, y: 50 }, id: "c_input" }).doc;
+    one = setProp(one, "c_1", "defaultButton", true);
+    p = replaceForm(p, "f_1", one);
+    const two = addControl(p.forms[1]!.doc, "Input", { rect: { x: 10, y: 50 }, id: "c_inner" });
+    p = replaceForm(p, "f_2", two.doc);
+    const run = await startTestRun(p);
+    try {
+      run.modal("Form2.input1", "KeyDown", { key: "b", code: "KeyB", serial: 98 });
+      run.modal("Form2.button1", "Click");
+      await run.fire("input1", "KeyDown", { key: "Enter", code: "Enter", serial: 13 });
+      expect(run.vm.output()).toContain("inner key b");
+      expect(run.vm.output()).toContain("outer default");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
   test("Form2's Load timer opens its dialog after show and hide/re-show", async () => {
     const run = await startTestRun(
       project(

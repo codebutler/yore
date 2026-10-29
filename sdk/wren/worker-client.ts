@@ -202,6 +202,7 @@ export async function createWorkerVM(
         case "paused":
           paused = true;
           clock?.debugPaused(true);
+          host.debugPaused?.(true);
           debug?.onPause(data.pause);
           break;
         case "trace":
@@ -329,6 +330,7 @@ export async function createWorkerVM(
             if (!paused || !worker) return;
             paused = false;
             clock?.debugPaused(false);
+            host.debugPaused?.(false);
             // After any command still in flight: the worker clears the resume
             // word once it has read a command.
             void commands.then(() => {

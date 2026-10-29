@@ -50,7 +50,32 @@ Calendar can be driven from scripts — see the
 ## Finding a time
 
 - In an event you organize, choose **Find a Time…** beside the time fields. Each person's lane shows busy blocks for the day. Click a place on the strip to move the event, or choose **Next time everyone's free**. Save in the editor when you're ready.
-- Calendar shares merged, rounded busy blocks only. Event titles, locations, categories, and notes are never sent in an availability answer. All-day events do not block time.
+- Calendar shares busy blocks from **My Calendar** only. Each event rounds outward to 15 minutes before nearby blocks merge. Shared-calendar events, titles, locations, categories, and notes are never sent in an availability answer. All-day events do not block time.
 - **Share My Availability** in Calendar's title menu controls who gets answers: **Nobody**, **My Buddies and People I've Met** (the default), or **Anyone**. Blocked Buzz buddies get a signed refusal. Choosing Nobody leaves the Calendar room while idle; opening Find a Time can join briefly to ask and leaves again when the requests finish.
 - To answer while Calendar runs, your desktop announces that it runs Calendar in a YoreNet room. This exposes the same kind of app presence as the Buzz lobby. Opening Find a Time may connect YoreNet to ask; simply opening Calendar does not connect it for this feature.
-- A person's last answer stays cached on this desktop for up to 30 days. If they are offline, the lighter lane says **as of** followed by when that answer was fetched.
+- A person's last answer stays cached on this desktop for up to 30 days. If they are offline, the lighter lane says **as of** followed by when that answer was fetched. A refusal stays a refusal when cached.
+
+## Shared calendars
+
+- **My Calendar** stays private under `/Home/Library/Calendar`. Create another
+  calendar with the plus beside **Calendars**. Its folder is visible in Filer
+  under `/Home/Library/Calendar/<Name>`; its event files are the calendar.
+- Right-click a calendar to share it through YorePost, copy its invite link,
+  change its color or name, or stop sharing. A recipient opens the YorePost
+  card and chooses **Add to Calendar**. The folder then syncs over YoreNet,
+  including changes made while either desktop was offline.
+- Everyone with the calendar can add, edit, and remove its events. Shared
+  calendars have no individual invitees. An event with invitees stays in
+  My Calendar. Moving an event out of a shared calendar removes it from that
+  calendar on everyone else's desktop.
+- A share link is the calendar's key. Anyone who gets it can read and write
+  the calendar; there is no way to revoke one person's access except by
+  making a new calendar. YorePost carries the link and is signed but not
+  encrypted, so anyone who intercepts the link can join.
+- If two desktops edit the same event while apart, Calendar shows one event
+  with a warning badge. Open it and choose **Changed on two desktops —
+  Choose…**, then **Keep This One** for the version to keep. The other file
+  is deleted and that choice syncs to the group.
+- Uncheck a calendar in the sidebar to hide it only on this desktop. Leaving
+  a shared calendar stops sync here; you can keep its files as a local
+  calendar or move its folder to Trash.

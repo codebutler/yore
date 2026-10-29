@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { Window } from "../../../gui/toolkit.ts";
+import { Button, Input, Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { deferKeyDefault, type KeyDeferral } from "../../../gui/internal/key-hold.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { registerWindowEffects, windowEffects } from "../../../platform/renderer/window-effects.ts";
 import { recordingEnvironment, recordingWindowEnvironment } from "../../../gui/test-environment.ts";
@@ -19,6 +21,62 @@ import {
   removeFromActiveStack,
 } from "./index.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
+
+test("a held Enter replays its parent's Default while a sheet covers that form", () => {
+  const host = recordingWindowEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const field = new Input();
+  const pressed: number[] = [];
+  let answer: KeyDeferral | null = null;
+  field.onKeyDown(() => (answer = deferKeyDefault()));
+  const parent = new Window().children([
+    field,
+    new Button("OK").defaultButton(true).onClick(() => void pressed.push(performance.now())),
+  ]);
+  const sheet = new Window().child(new Input());
+  const parentMount = parent.mount(host.renderer, "desktop");
+  const sheetMount = sheet.mount(host.renderer, "desktop");
+  const parentRegistration = system.register(parent);
+  const sheetRegistration = system.register(sheet);
+  let releaseSheet = () => {};
+  try {
+    windowSystem(parent).reveal(false);
+    parentMount.selectInputLead(true);
+    const inputs = host.renderer.mounts[0]!.inputs;
+    inputs.observeFocus({ id: field.id, focused: true });
+    const result = inputs.key({
+      kind: "down",
+      key: "Enter",
+      code: "Enter",
+      keyCode: 13,
+      location: 0,
+      repeat: false,
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(result.held).toBe(true);
+    releaseSheet = system.presentTransient(sheet, parent);
+    expect(system.inputWindow(parent)).toBe(sheet);
+    const answeredAt = performance.now();
+    answer!.answer("default");
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]! - answeredAt).toBeLessThan(20);
+  } finally {
+    releaseSheet();
+    sheetRegistration.unregister();
+    parentRegistration.unregister();
+    sheetMount.dispose();
+    parentMount.dispose();
+    system.dispose();
+    host.environment.dispose();
+  }
+});
 
 test("transient presence follows semantic sheets and modals without a renderer", () => {
   expect(hasOpenTransientWindow()).toBe(false);

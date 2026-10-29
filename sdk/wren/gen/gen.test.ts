@@ -32,6 +32,16 @@ import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
 
 const REPO = join(import.meta.dir, "../../..");
+
+test("key consume documentation states both TypeScript and Wren behavior", () => {
+  const signatures = readFileSync(join(REPO, "docs/wren/SIGNATURES.md"), "utf8");
+  expect(signatures).toContain(
+    "Stops the key reaching the widgets around this one. From Wren, prevents a held key's default",
+  );
+  expect(signatures).toContain(
+    "Keeps the key from the window's content: the handler took it. From Wren, prevents a held key's default",
+  );
+});
 const roots: string[] = [];
 afterAll(() => {
   for (const r of roots) rmSync(r, { recursive: true, force: true });
@@ -621,6 +631,21 @@ export class Label extends Base {
     };
     expect(problems(misplaced)).toEqual([
       expect.stringContaining("@wren-coalesce is for an on<Stem>(handler) event hook"),
+    ]);
+  });
+
+  test("@wren-hold key requires a local preventDefault flag on its sample", () => {
+    const tagged = {
+      ...files,
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+        "  /** The value changed. */",
+        "  /**\n   * The value changed.\n   * @wren-hold key\n   */",
+      ),
+    };
+    expect(problems(tagged)).toEqual([
+      expect.stringContaining(
+        "Base.onInput: @wren-hold key needs a sample with an @wren-local preventDefault flag",
+      ),
     ]);
   });
 

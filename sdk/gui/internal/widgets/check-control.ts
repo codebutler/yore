@@ -6,11 +6,21 @@ import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { captionContent } from "../mnemonic.ts";
 import { Widget } from "./widget.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
 
 /**
  * The base of Checkbox and Radio: a box the user turns on and off, with a caption.
  */
 export class CheckControl extends Widget {
+  override _keyDefault(sample: KeyInput): "replay" | "none" {
+    return !sample.ctrl && !sample.meta && !sample.alt && sample.key === " " ? "replay" : "none";
+  }
+
+  override _replayKey(_sample: KeyInput): void {
+    if (!this.isEnabled()) return;
+    this.focus();
+    this.activate();
+  }
   #caption: string | null = null;
 
   protected constructor(kind: "checkbox" | "radio", checked = false, label?: string) {

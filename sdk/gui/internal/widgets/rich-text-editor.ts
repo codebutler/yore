@@ -1,4 +1,5 @@
 import { richTextFailure, type RichTextFailure } from "../rich-text-failure.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
 // Renderer-owned rich-text capability widget (#950).
 
 import type { StyledDocument } from "../../styled-document.ts";
@@ -83,6 +84,9 @@ export interface RichTextContextMenuRequest extends RightClickSample {
  * @wren-category Content
  */
 export class RichTextEditor extends Widget {
+  override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
+    return sample.key === "Enter" ? "native" : super._keyDefault(sample);
+  }
   readonly #profile: RichTextProfile;
 
   /** An empty editor with a profile's look and commands (`word-processor`,

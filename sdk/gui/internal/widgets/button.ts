@@ -18,6 +18,7 @@ import { Text } from "./text.ts";
 import { Style, styleOf, styleRefinement } from "../style.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
 import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
 
 /** A button's look: its face and how its glyph and caption are laid out. */
 export type ButtonLook = "standard" | "ghost" | "tool" | "icon" | "iconLabel";
@@ -110,6 +111,20 @@ const same = (a: unknown, b: unknown): boolean =>
  * @wren-category Common
  */
 export class Button extends Widget {
+  override _keyDefault(sample: KeyInput): "replay" | "none" {
+    return !sample.ctrl &&
+      !sample.meta &&
+      !sample.alt &&
+      (sample.key === " " || sample.key === "Enter")
+      ? "replay"
+      : "none";
+  }
+
+  override _replayKey(_sample: KeyInput): void {
+    if (!this.isEnabled()) return;
+    this.focus();
+    this.activate();
+  }
   static {
     menuRowOf = (button) => button.#menuRow();
     recipeOf = (button, recipe) => void button.paint({ recipe });

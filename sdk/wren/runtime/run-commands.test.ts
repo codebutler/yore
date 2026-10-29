@@ -16,7 +16,6 @@ import {
   buildFormCommands,
   desktopKeyRoute,
   desktopVisualTakesKey,
-  matchesLiveCommandKey,
   formTray,
   shortcutChord,
   tidySeparators,
@@ -40,10 +39,11 @@ import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { signal } from "../../std/signal.ts";
 import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
 import { startTestRun as startRun } from "./test-run.ts";
-import { holdForCommandKey } from "./run-bridge.ts";
+import { holdForCommandKey, matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import { wireByName } from "./test-wiring.ts";
 import { setShortcutPlatform } from "../../gui/shortcuts.ts";
 import { Command } from "../../gui/commands.ts";
+import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 
 /** The fixtures name their handlers; test-wiring.ts wires `<name>Run`. */
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
@@ -206,42 +206,51 @@ describe("a form's commands on its window", () => {
   });
 
   test("the form's key handler has first refusal; a held key's command runs once when let go", () => {
-    // runtime.ts's arrangement: the form's listener is the host's first
-    // (hostForm), the commands come at load, and a held key the form's
-    // KeyDown did not prevent runs its command from windowDefault.
     const renderer = new RecordingRenderer();
     const win = new Window({ frame: { name: "form" } });
     const field = new Button("x");
     win.child(field);
     const heard: string[] = [];
-    let prevent = true;
+    let answer: KeyDeferral | null = null;
     win.onKeyStroke((sample) => {
       heard.push(`${sample.kind} ${sample.key}`);
       if (sample.kind !== "down") return;
-      if (!prevent) windowSystem(win).runCommandKeys(sample);
-      return { type: "consume" };
+      answer = deferKeyDefault({ origin: "window" });
     });
     const runs: string[] = [];
     buildFormCommands(commands(), win, { run: (command) => void runs.push(command.id) });
     const mounted = win.mount(renderer, "desktop");
+    windowSystem(win).reveal(false);
+    mounted.selectInputLead(true);
+    field.focus();
+    renderer.mounts[0]!.inputs.observeFocus({ id: field.id, focused: true });
     const key = (kind: "down" | "up") =>
-      renderer.emit({
-        type: "key",
-        id: field.id,
+      renderer.mounts[0]!.inputs.key({
         kind,
         key: "o",
         code: "KeyO",
-        modifiers: { shift: false, ctrl: true, meta: false, alt: false },
+        keyCode: 79,
+        location: 0,
         repeat: false,
         composing: false,
+        shift: false,
+        ctrl: true,
+        meta: false,
+        alt: false,
+        inText: false,
+        preventDefault() {},
+        consume() {},
       });
     key("down");
+    expect(answer).not.toBeNull();
     key("up");
     expect(runs).toEqual([]);
     expect(heard).toEqual(["down o", "up o"]);
-    prevent = false;
+    answer!.answer("prevent");
+    expect(runs).toEqual([]);
     key("down");
     key("up");
+    answer!.answer("default");
     expect(runs).toEqual(["open"]);
     expect(heard).toEqual(["down o", "up o", "down o", "up o"]);
     mounted.dispose();

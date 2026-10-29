@@ -18,6 +18,8 @@ export interface CalendarEditorViewOpts {
   form: Widget;
   isNew: boolean;
   attendeeCopy?: boolean;
+  conflict?: boolean;
+  onChoose?: () => void;
   onRsvp?: (status: "accepted" | "declined") => void;
   onSave: () => void;
   onCancel: () => void;
@@ -34,7 +36,20 @@ function calendarEditorView(
   window: Window,
   opts: CalendarEditorViewOpts,
 ): Omit<CalendarEditorViewHandle, "dispose"> {
-  const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll().child(opts.form);
+  const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll();
+  if (opts.conflict)
+    formHost.child(
+      new Box()
+        .flexRow()
+        .items("center")
+        .gap(6)
+        .p(8)
+        .background(accent(0.12))
+        .children([
+          new Button("Changed on two desktops — Choose…").onClick(() => opts.onChoose?.()),
+        ]),
+    );
+  formHost.child(opts.form);
 
   const deleteBtn = new Button("Delete")
     .foreground(danger())

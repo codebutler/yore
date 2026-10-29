@@ -49,7 +49,7 @@ export const TerminalKeySample = defineValue("TerminalKeySample", {
   },
   methods: {
     consume: method({}, t.void, "Takes the key: the terminal does not send it to its program.", {
-      wren: "_called_consume = true",
+      wren: '_called_consume = Answers_.report_(answer_, "consume")',
     }),
   },
 });

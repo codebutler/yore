@@ -35,6 +35,21 @@
     <content type="text/markdown" src="2026-10-29-the-letter-after-the-hello.md"/>
   </entry>
   <entry>
+    <title>When a key waits for Wren</title>
+    <id>2026-10-29-when-a-key-waits-for-wren</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-29-when-a-key-waits-for-wren.md"/>
+    <published>2026-10-29T17:05:00Z</published>
+    <updated>2026-10-29T17:05:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wren"/>
+    <category term="keyboard"/>
+    <category term="bindings"/>
+    <category term="toolkit"/>
+    <summary>A Wren key handler could record preventDefault without stopping the character. Moving the hold into the toolkit uncovered a second problem in custom event values.</summary>
+    <link rel="related" href="codex://session/01a18882-0b30-77d0-af5b-5fbe55481ef5" title="Session"/>
+    <content type="text/markdown" src="2026-10-29-when-a-key-waits-for-wren.md"/>
+  </entry>
+  <entry>
     <title>Calendar is a buddy list with time in it</title>
     <id>2026-10-29-calendar-is-a-buddy-list-with-time</id>
     <link rel="alternate" type="text/markdown" href="2026-10-29-calendar-is-a-buddy-list-with-time.md"/>

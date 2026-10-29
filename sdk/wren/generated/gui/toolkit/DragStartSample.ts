@@ -32,7 +32,7 @@ export const DragStartSample = defineValue("DragStartSample", {
       {},
       t.void,
       "Stops the drag. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns (a block cannot: use the widget's `cancelDrag()`).",
-      { wren: "_called_preventDefault = true" },
+      { wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")' },
     ),
   },
 });

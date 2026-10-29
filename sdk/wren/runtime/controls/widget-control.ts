@@ -18,7 +18,6 @@ import {
   Radio,
   TextArea,
   foregroundColor,
-  type KeyStrokeSample,
   type Widget,
   markdown,
   Text,
@@ -34,7 +33,6 @@ import type { ClassDesc } from "../../bindings/define.ts";
 import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/designer.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
-import { applyTextKey, textKeyDefault } from "./text-keys.ts";
 import { stateStyles } from "./state-styles.ts";
 import {
   REPEATER_GHOST_ROWS,
@@ -371,51 +369,6 @@ function designOutline(widget: Widget): void {
   else widget.noOutline();
 }
 
-/** Space, and Enter too when `enter` (a Button), with no modifier held. */
-function pressKey(sample: KeyStrokeSample, enter: boolean): boolean {
-  if (sample.ctrl || sample.meta || sample.alt) return false;
-  return sample.key === " " || (enter && sample.key === "Enter");
-}
-
-/** What a widget does with a key Wrench held for a KeyDown handler, and
- *  doing it afterwards (M1.7). */
-function keyReplay(
-  widget: Widget,
-): Pick<AnyControlInstance, "keyDefault" | "applyKey"> | Record<string, never> {
-  const press = () => {
-    if (!widget.isEnabled()) return;
-    widget.focus();
-    widget.activate();
-  };
-  if (widget instanceof Button)
-    return {
-      keyDefault: (sample) => (pressKey(sample, true) ? "replay" : "none"),
-      applyKey: press,
-    };
-  if (widget instanceof Checkbox || widget instanceof Radio)
-    return {
-      keyDefault: (sample) => (pressKey(sample, false) ? "replay" : "none"),
-      applyKey: press,
-    };
-  if (widget instanceof Input || widget instanceof TextArea) {
-    const field = widget;
-    return {
-      keyDefault: (sample) => textKeyDefault(sample, field instanceof TextArea),
-      applyKey: (sample) => {
-        if (field.isReadOnly()) return;
-        const was = field.getValue();
-        const edit = applyTextKey(sample.key, was, field.getSelection());
-        if (!edit) return;
-        const max = field.getMaxLen();
-        if (max !== null && max > 0 && edit.value.length > max && edit.value.length > was.length)
-          return;
-        field.editValue(edit.value, edit.caret);
-      },
-    };
-  }
-  return {};
-}
-
 /** Every generated class by name: a widget's may be in any module of the
  *  toolkit's (`gui/toolkit`, `gui/bars`, `gui/lists`…). */
 const GENERATED_CLASSES = new Map<string, unknown>(
@@ -662,7 +615,6 @@ export function widgetControlType(design: DesignerControl): ControlType {
       press: () => {
         if (widget.isEnabled()) widget.activate();
       },
-      ...keyReplay(widget),
       dispose: () => widget.dispose(),
     };
   };

@@ -618,13 +618,22 @@ export function create() {
     }
     report("suggested");
     let settled = false;
+    let offMembers: (() => void) | null = null;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    const settle = () => {
+      settled = true;
+      offMembers?.();
+      offMembers = null;
+      if (timeout) clearTimeout(timeout);
+      timeout = null;
+    };
     const tryTopic = () => {
       if (settled) return;
       if (room.topic) {
-        settled = true;
+        settle();
         report("skipped", "already set");
       } else if (room.isOp(me)) {
-        settled = true;
+        settle();
         void room
           .setTopic(opts.topic!)
           .then((applied) =>
@@ -633,14 +642,16 @@ export function create() {
           .catch(() => report("skipped", "topic failed"));
       }
     };
-    room.onMembersChange(tryTopic);
+    offMembers = room.onMembersChange(tryTopic);
     tryTopic();
     if (!settled)
-      setTimeout(() => {
+      timeout = setTimeout(() => {
         if (settled) return;
         tryTopic();
-        if (!settled) report("skipped", "op unavailable after 10 seconds");
-        settled = true;
+        if (!settled) {
+          settle();
+          report("skipped", "op unavailable after 10 seconds");
+        }
       }, 10_000);
   }
 

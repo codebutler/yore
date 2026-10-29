@@ -20,10 +20,10 @@ import { expandEvents } from "./recurrence.ts";
 import { startOfDay, addDays } from "./util/date.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setCalendarAwareness } from "../../sdk/system/awareness.ts";
-import { notify } from "../../sdk/system/notify.ts";
+import { notify, type Notification } from "../../sdk/system/notify.ts";
 import { buddies } from "../../sdk/system/presence.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
-import { insideText, nextReminder, peopleInside } from "./meeting.ts";
+import { insideText, nextReminder, peopleInside, reminderTiming } from "./meeting.ts";
 import { traceCalendar } from "./debug.ts";
 import type { CalendarEventRecord } from "./store.ts";
 
@@ -45,6 +45,7 @@ export function createCalendarTray({
   let offChange: (() => void) | null = null;
   let dailyTimer: ReturnType<typeof setTimeout> | null = null;
   let meetingTimer: ReturnType<typeof setTimeout> | null = null;
+  let reminder: Notification | null = null;
   const fired = new Set<string>();
 
   function armMeetingReminder() {
@@ -69,16 +70,22 @@ export function createCalendarTray({
         traceCalendar("reminder fired", next.key, next.at);
         void publicIdentity()
           .then((me) => {
+            if (!installed) return;
             const meeting = next.instance.meeting;
             if (!meeting) return;
+            const timing = reminderTiming(next.instance, now());
+            if (!timing) return;
             const names = peopleInside(buddies.get(), meeting.room, me.pubkey);
-            notify(
-              `${next.instance.title || "(untitled event)"} starts in 5 minutes. ${insideText(names)}.`,
+            reminder?.dismiss();
+            const notice = notify(
+              `${next.instance.title || "(untitled event)"} ${timing}. ${insideText(names)}.`,
               { title: "Calendar", timeout: 0, actions: ["Join", "Later"] },
               (label) => {
+                if (reminder === notice) reminder = null;
                 if (label === "Join") openRoom(next.instance);
               },
             );
+            reminder = notice;
           })
           .catch((error: unknown) => console.error("[calendar] meeting reminder failed:", error));
         armMeetingReminder();
@@ -138,6 +145,8 @@ export function createCalendarTray({
       dailyTimer = null;
       if (meetingTimer) clearTimeout(meetingTimer);
       meetingTimer = null;
+      reminder?.dismiss();
+      reminder = null;
       removeTray("calendar");
     },
   };

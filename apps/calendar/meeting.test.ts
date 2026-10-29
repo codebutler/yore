@@ -6,6 +6,7 @@ import {
   nextReminder,
   parseMeeting,
   peopleInside,
+  reminderTiming,
   roomNameFor,
 } from "./meeting.ts";
 
@@ -35,6 +36,15 @@ test("reminders fire once per occurrence, including late launch", () => {
   expect(nextReminder([instance], 650_000, new Set())?.at).toBe(650_000);
   expect(nextReminder([instance], 650_000, new Set(["event-1:600000"]))).toBeNull();
   expect(nextReminder([instance], 900_000, new Set())).toBeNull();
+});
+
+test("reminder wording follows the meeting phase when Calendar starts late", () => {
+  expect(reminderTiming(instance, 300_000)).toBe("starts in 5 minutes");
+  expect(reminderTiming(instance, 480_000)).toBe("starts in 2 minutes");
+  expect(reminderTiming(instance, 600_000)).toBe("starts now");
+  expect(reminderTiming(instance, 660_000)).toBe("started 1 minute ago");
+  expect(reminderTiming(instance, 780_000)).toBe("started 3 minutes ago");
+  expect(reminderTiming(instance, 900_000)).toBeNull();
 });
 
 test("room presence names only other people inside", () => {

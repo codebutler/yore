@@ -483,6 +483,20 @@ export function createEditorDriver(
   applyAllDay(form);
   applyRecurUI(form);
 
+  let meetingLabelTimer: ReturnType<typeof setTimeout> | null = null;
+  const updateMeetingLabel = () => {
+    if (!form.meetingButton) return;
+    const time = opts.roomTime || seed;
+    const over = meetingPhase(time, now()) === "over";
+    form.meetingButton.text(over ? "Minutes" : "Join Room");
+    if (!over)
+      meetingLabelTimer = setTimeout(
+        updateMeetingLabel,
+        Math.min(60_000, Math.max(1, time.dtEnd - now())),
+      );
+  };
+  updateMeetingLabel();
+
   const renderChips = () => {
     const chips: Widget[] = [];
     for (const [pubkey, name] of selectedAttendees) {
@@ -565,6 +579,7 @@ export function createEditorDriver(
   return {
     root: form.root,
     dispose: () => {
+      if (meetingLabelTimer) clearTimeout(meetingLabelTimer);
       stopBuddies();
     },
     collect: () => collect(form, seed, selectedAttendees),

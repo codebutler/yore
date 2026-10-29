@@ -38,7 +38,13 @@ Keep track of events and reminders, in month, week, day, or agenda views.
   random name is visible through presence; the password is not.
 - The room is as private as the invitation letter. YorePost letters are sealed,
   but anyone who gets an invite and its password can enter. Removing an
-  attendee does not rotate the password they already received.
+  attendee or marking them declined does not rotate the password they already
+  received. To replace the key for future messages, remove that person, turn
+  **Meet in** to **None** and save, then choose **Buzz room** and save again.
+  This mints a new password; everyone who should continue must leave the old
+  room and rejoin with the updated invitation. The old password cannot decrypt
+  new messages, but it does not erase earlier messages or prevent connecting
+  to the room name.
 - After the event ends, **Minutes** opens the same room. Each desktop keeps
   the messages it saw; when joining later, it can receive at most 100 lines
   from the last 24 hours from people currently inside. The complete history
@@ -90,8 +96,8 @@ Calendar can be driven from scripts — see the
   calendar on everyone else's desktop.
 - A share link is the calendar's key. Anyone who gets it can read and write
   the calendar; there is no way to revoke one person's access except by
-  making a new calendar. YorePost carries the link and is signed but not
-  encrypted, so anyone who intercepts the link can join.
+  making a new calendar. YorePost seals the link to its recipient, but
+  anyone who later obtains the link can join.
 - If two desktops edit the same event while apart, Calendar shows one event
   with a warning badge. Open it and choose **Changed on two desktops —
   Choose…**, then **Keep This One** for the version to keep. The other file

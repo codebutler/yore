@@ -41,6 +41,21 @@ export function meetingPhase(
   return at >= instance.dtStart - 5 * 60_000 ? "soon" : "later";
 }
 
+/** Wording for the notice at the moment it actually appears. */
+export function reminderTiming(
+  instance: Pick<MeetingInstance, "dtStart" | "dtEnd">,
+  at: number,
+): string | null {
+  const phase = meetingPhase(instance, at);
+  if (phase === "over") return null;
+  if (phase === "live") {
+    const minutes = Math.floor((at - instance.dtStart) / 60_000);
+    return minutes ? `started ${minutes} minute${minutes === 1 ? "" : "s"} ago` : "starts now";
+  }
+  const minutes = Math.max(1, Math.ceil((instance.dtStart - at) / 60_000));
+  return `starts in ${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
+
 export function nextReminder<T extends MeetingInstance>(
   instances: readonly T[],
   at: number,

@@ -9,7 +9,7 @@ import type {
   WidgetEventResponse,
   WidgetId,
 } from "../../platform/renderer/types.ts";
-import { keyDbg } from "../../platform/tab-routing-debug.ts";
+import { keyDbg, keyDebugEnabled } from "../../platform/tab-routing-debug.ts";
 import { windowBudget } from "../../platform/window-budget.ts";
 import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
 
@@ -307,8 +307,10 @@ export class InputRoutingScope {
       if (!record.valid || !this.#capturedCurrent(record)) {
         record.valid = false;
         record.retirementPending = true;
-        keyDbg("broker", { ...sequenceTrace(record), stale: true, ...routeTrace(input, stale()) });
-        this.#applyResult(input, stale());
+        const result = stale();
+        if (keyDebugEnabled())
+          keyDbg("broker", { ...sequenceTrace(record), stale: true, ...routeTrace(input, result) });
+        this.#applyResult(input, result);
       } else {
         const result = this.#dispatchCaptured(
           record,
@@ -316,7 +318,8 @@ export class InputRoutingScope {
           record.journal,
           () => record.valid && this.#capturedCurrent(record),
         );
-        keyDbg("broker", { ...sequenceTrace(record), ...routeTrace(input, result) });
+        if (keyDebugEnabled())
+          keyDbg("broker", { ...sequenceTrace(record), ...routeTrace(input, result) });
         this.#applyResult(input, result);
         if (!this.#capturedCurrent(record)) {
           record.valid = false;

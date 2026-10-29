@@ -43,11 +43,16 @@ export function tabDbg(stage: string, detail: Record<string, unknown>): void {
 // press should produce ONE line per phase; two lines for the same keydown is
 // a double-routed key. `handled: false` with no owner and no lead is a key
 // nobody was listening for.
-// Read per key (a string lookup), so it adds nothing while the flag is off.
+// Callers check the flag before building detail objects, so disabled tracing
+// only costs a storage read per key.
 
 const KEY_FLAG = "yore.focus.keyDebug";
 
+export function keyDebugEnabled(): boolean {
+  return readPersistentValue(KEY_FLAG) === "1";
+}
+
 export function keyDbg(route: string, detail: Record<string, unknown>): void {
-  if (readPersistentValue(KEY_FLAG) !== "1") return;
+  if (!keyDebugEnabled()) return;
   console.log(`[focus-key] ${route} ${JSON.stringify(detail)}`);
 }

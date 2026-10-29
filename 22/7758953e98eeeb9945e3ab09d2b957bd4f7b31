@@ -1,0 +1,57 @@
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_9672294cc08dbd::t_b99e2987cf2083 40,113-120
+sdk/system/yorenet/internal/relay-probe.test.ts
+  s_9672294cc08dbd::t_f324e7c6ff7b15 1-22,33-45,56-61,68-69
+  s_9672294cc08dbd::t_f4e30bababee3a 23-32,46-55,62-67
+sdk/system/yorenet/internal/relay-probe.ts
+  s_9672294cc08dbd::t_58f68f4013afeb 1-93
+sdk/net/yorelink/doc.ts
+  s_9672294cc08dbd::t_b11606ff0d6f8d 101-105
+  s_9672294cc08dbd::t_e4a8df159180b6 38,99-100,106,124-127,200-201,256,275-278,317,324,404,459,462,474,482,484
+apps/sheet/share.ts
+  s_9672294cc08dbd::t_0b20e5758f42e1 60,69
+  s_9672294cc08dbd::t_9f0534bb1713fa 109
+apps/wrench/collab-sync.ts
+  s_9672294cc08dbd::t_b11606ff0d6f8d 95-101,167-170
+  s_9672294cc08dbd::t_ef59449f057ffa 58
+  s_9672294cc08dbd::t_343fa5dcc6c78c 83-85,197-198
+  s_9672294cc08dbd::t_58f66af82db7d5 61-82,86-94
+  s_9672294cc08dbd::t_b99e2987cf2083 149,196,199
+sdk/system/yorenet/internal/relays.test.ts
+  s_9672294cc08dbd::t_7635ee8e8f37aa 1-22
+sdk/system/yorenet/internal/relays.ts
+  s_9672294cc08dbd::t_7635ee8e8f37aa 1-23
+apps/slide/share.ts
+  s_9672294cc08dbd::t_b11606ff0d6f8d 78-81
+  s_9672294cc08dbd::t_0b20e5758f42e1 66,88
+sdk/system/yorenet/internal/fabric.ts
+  s_9672294cc08dbd::t_b11606ff0d6f8d 162-170,216-223,226-228
+  s_9672294cc08dbd::t_277b13b9659650 832-835,858-890
+  s_9672294cc08dbd::t_114636f77e389b 38-39,141-161,171-215,224-225,229,411,425
+blog/2026-10-29-open-was-not-reachable.md
+  s_9672294cc08dbd::t_b5d218fa22785e 1-20
+apps/brush/share.ts
+  s_9672294cc08dbd::t_9f0534bb1713fa 44,56,58,71,119
+.claude/rules/yorelink.md
+  s_9672294cc08dbd::t_050714f5945cfa 24-47
+apps/wrench/share.ts
+  s_9672294cc08dbd::t_ef59449f057ffa 35,58
+scripts/yorenet-relay-health.ts
+  s_9672294cc08dbd::t_df7796f8a4a092 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "227758953e98eeeb9945e3ab09d2b957bd4f7b31",
+  "prompts": {},
+  "sessions": {
+    "s_9672294cc08dbd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187d8-6090-7eb1-bcd1-568c30b70846",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

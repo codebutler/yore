@@ -1,0 +1,48 @@
+apps/calendar/index.ts
+  s_e5d57fb4b99ec0::t_a714ccf7aaec8f 96-99,208-209,250,258,261,263-264,294,298
+  s_e5d57fb4b99ec0::t_f7495cda1cbaf3 212-215,265-293,295-296
+apps/calendar/help.md
+  s_e5d57fb4b99ec0::t_a3e6d7b2bbc965 54
+apps/calendar/free-busy-protocol.test.ts
+  s_e5d57fb4b99ec0::t_d40d01adeb7d2c 2,6,22-25,76-84,158-159,162,171,173,175-177,180
+  s_e5d57fb4b99ec0::t_45b915f1a9094c 96-98
+  s_e5d57fb4b99ec0::t_794cf593aaa49b 152-157,160-161,163-170,172,174,178-179,250,252-254,256-258,269-280,284-293,297-304
+  s_e5d57fb4b99ec0::t_e698d64ac9b5d2 247-249,262-265,267-268,281-283,294-296,305
+  s_e5d57fb4b99ec0::t_8887ba1b171e33 3-4,85-95,99-116,251,255,259-261,266
+  s_e5d57fb4b99ec0::t_f7495cda1cbaf3 42-43,54,57,67-68,142-144,150,188-189
+apps/calendar/free-busy-protocol.ts
+  s_e5d57fb4b99ec0::t_794cf593aaa49b 218-220
+  s_e5d57fb4b99ec0::t_3b7dcf64c13e13 167-177,194-195,197-198,203-205,229-230
+  s_e5d57fb4b99ec0::t_f7495cda1cbaf3 99-100,121-127,178-193,196,199-202,206-216,223-228,254-260
+  s_e5d57fb4b99ec0::t_42c179c60b55d5 237,241,244,263-277,280-281
+  s_e5d57fb4b99ec0::t_7d47eab3daced5 7,91-94,106,114-119,128,133,136
+  s_e5d57fb4b99ec0::t_47025f168c6653 217,221-222
+apps/calendar/free-busy.ts
+  s_e5d57fb4b99ec0::t_aa2bde2f572d8c 8,23-27,37,50,53,63-65
+  s_e5d57fb4b99ec0::t_2922f2a10408da 152,158,259-274,282-285,288-293,348-352
+  s_e5d57fb4b99ec0::t_b1a48a6fa764ce 75,78,80,83,101,105,142,159-161,166-168,172,246
+  s_e5d57fb4b99ec0::t_f7495cda1cbaf3 59,162-165,253-254,286-287,294-310,313-327,329-331,333-347
+apps/calendar/find-a-time-view.ts
+  s_e5d57fb4b99ec0::t_b932f801170709 56
+  s_e5d57fb4b99ec0::t_6f7122123f8589 240
+  s_e5d57fb4b99ec0::t_794cf593aaa49b 16-22
+  s_e5d57fb4b99ec0::t_f7495cda1cbaf3 72-77,79-81
+blog/2026-10-29-calendar-is-a-buddy-list-with-time.md
+  s_e5d57fb4b99ec0::t_8887ba1b171e33 15,17,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7676acbb78d85f609070b36d63c8bb5ae9bba94a",
+  "prompts": {},
+  "sessions": {
+    "s_e5d57fb4b99ec0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-9dbf-79d3-969c-56bf1220b591",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

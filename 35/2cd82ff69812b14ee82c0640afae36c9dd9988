@@ -1,0 +1,123 @@
+apps/calendar/index.ts
+  s_ef0b2c62725edf::t_57e6503eae4518 435-438
+apps/calendar/calendars.ts
+  s_ef0b2c62725edf::t_721bf519b80478 74
+apps/buzz/prefs.ts
+  s_ef0b2c62725edf::t_97fb598a45b808 9-14
+sdk/system/presence/internal/meeting-wire.ts
+  s_ef0b2c62725edf::t_97fb598a45b808 26-31
+  s_ef0b2c62725edf::t_c91c0b10dc0d65 1-25,32-35
+apps/calendar/invite-protocol.test.ts
+  s_ef0b2c62725edf::t_97fb598a45b808 30-32
+  s_ef0b2c62725edf::t_9daeee82165804 27-29,33-34
+apps/buzz/buddy-list-view.ts
+  s_ef0b2c62725edf::t_97fb598a45b808 168-170,191-196,198,200-208,290-301
+  s_ef0b2c62725edf::t_57b9b809a54ecc 23-24,43,53,99,103-104,190,197,199,209-210,289
+apps/buzz/index.ts
+  s_ef0b2c62725edf::t_57b9b809a54ecc 39
+  s_ef0b2c62725edf::t_3eec88f6ca643d 1317
+  s_ef0b2c62725edf::t_8f751db2723b2d 38,40-41,370,376-378,383,732,763-764,1308
+  s_ef0b2c62725edf::t_97fb598a45b808 371-375,379-382,1309-1316,1318-1336
+docs/wren/declarations/system/presence.wren
+  s_ef0b2c62725edf::t_17f6e31525b483 123-129
+docs/wren/SIGNATURES.md
+  s_ef0b2c62725edf::t_17f6e31525b483 7360-7361
+apps/calendar/invites.ts
+  s_ef0b2c62725edf::t_721bf519b80478 231,316
+apps/buzz/dialogs.ts
+  s_ef0b2c62725edf::t_8f751db2723b2d 43,92,103,117
+  s_ef0b2c62725edf::t_97fb598a45b808 80-82
+apps/buzz/buzz-model.ts
+  s_ef0b2c62725edf::t_57b9b809a54ecc 38,44-46,51-56
+  s_ef0b2c62725edf::t_97fb598a45b808 39-43,47-50
+sdk/wren/generated/system/presence/RosterEntry.ts
+  s_ef0b2c62725edf::t_17f6e31525b483 23-24,38-39
+sdk/system/awareness.test.ts
+  s_ef0b2c62725edf::t_9daeee82165804 17,31-39
+  s_2a950a56db299c::t_b50d7ea5c50e9e 40-41
+sdk/net/chat/internal/protocol.ts
+  s_ef0b2c62725edf::t_c91c0b10dc0d65 88-89
+apps/buzz/help.md
+  s_ef0b2c62725edf::t_66f3514d33d1a2 24-25,51-56
+blog/2026-10-29-meeting-presence-and-the-reload-loop.md
+  s_ef0b2c62725edf::t_0a1c3e628026bd 1-25
+apps/buzz/store.ts
+  s_ef0b2c62725edf::t_8f751db2723b2d 86-87,138,329
+apps/calendar/busy.ts
+  s_ef0b2c62725edf::t_8f751db2723b2d 46
+  s_ef0b2c62725edf::t_721bf519b80478 1-2,15-19,31-45,47-49,55-62
+  s_ef0b2c62725edf::t_97fb598a45b808 3-14,20-30,50-54
+apps/calendar/busy.test.ts
+  s_ef0b2c62725edf::t_9daeee82165804 1-4,13-16,23-24,37-41,46-48
+  s_ef0b2c62725edf::t_97fb598a45b808 5-12,17-22,25-36,42-45
+sdk/system/presence/internal/meeting-wire.test.ts
+  s_ef0b2c62725edf::t_841a0bd1be64df 1-21,30
+  s_ef0b2c62725edf::t_97fb598a45b808 22-29
+apps/calendar/store.ts
+  s_ef0b2c62725edf::t_0dd1711d771acb 102-104
+  s_ef0b2c62725edf::t_721bf519b80478 69
+apps/buzz/buddy-list-view.test.ts
+  s_ef0b2c62725edf::t_9daeee82165804 45,55-56,71,87
+  s_ef0b2c62725edf::t_97fb598a45b808 98-100
+sdk/system/awareness.ts
+  s_ef0b2c62725edf::t_c91c0b10dc0d65 61
+  s_ef0b2c62725edf::t_97fb598a45b808 54-60
+apps/buzz/dialogs.test.ts
+  s_ef0b2c62725edf::t_e582c348e26b8a 95-101
+  s_ef0b2c62725edf::t_8b9f988d03bcbd 55,157
+apps/buzz/buzz-model.test.ts
+  s_ef0b2c62725edf::t_97fb598a45b808 21-23
+  s_ef0b2c62725edf::t_9daeee82165804 6,15-20,24
+  s_ef0b2c62725edf::t_472db080cf16e4 25
+sdk/net/chat/internal/protocol-meeting.test.ts
+  s_ef0b2c62725edf::t_9daeee82165804 1-7,20-22,33
+  s_ef0b2c62725edf::t_97fb598a45b808 8-19,23-32
+apps/calendar/calendar-editor-window.test.ts
+  s_ef0b2c62725edf::t_f80356da0811c1 2,74-91
+  s_ef0b2c62725edf::t_63703eaaf56326 92-94
+sdk/system/awareness/internal/activity.ts
+  s_ef0b2c62725edf::t_97fb598a45b808 47-48
+  s_ef0b2c62725edf::t_c91c0b10dc0d65 11,14-19,23,26-30,43-46,49-58
+  s_ef0b2c62725edf::t_09297bef1bddb2 59
+apps/calendar/help.md
+  s_ef0b2c62725edf::t_66f3514d33d1a2 30-44
+sdk/system/presence/internal/roster.ts
+  s_ef0b2c62725edf::t_bacfc2cc5bcf8d 16-18,61-64,117,170,350,561,598
+  s_ef0b2c62725edf::t_97fb598a45b808 361-363,505-525
+apps/calendar/calendar-editor-window.ts
+  s_ef0b2c62725edf::t_97fb598a45b808 263-281,283,286-288
+  s_ef0b2c62725edf::t_e582c348e26b8a 777
+  s_ef0b2c62725edf::t_57e6503eae4518 60,92-93,126,410,449-450,631
+  s_ef0b2c62725edf::t_3eec88f6ca643d 776
+  s_ef0b2c62725edf::t_069e927b30618d 282,577,582-586
+apps/calendar/tray.ts
+  s_ef0b2c62725edf::t_f29682cf36b951 145
+  s_ef0b2c62725edf::t_477810de8dccc4 50,55,185
+  s_ef0b2c62725edf::t_b03727f27ec44e 56,65-68
+  s_ef0b2c62725edf::t_721bf519b80478 18,22,28,49,54,57-64,69-78,83-84,183-184,186-187
+  s_ef0b2c62725edf::t_97fb598a45b808 79-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "352cd82ff69812b14ee82c0640afae36c9dd9988",
+  "prompts": {},
+  "sessions": {
+    "s_2a950a56db299c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe4a4957-6ab7-430d-a719-0e54b71aafb9",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ef0b2c62725edf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a189dd-ff39-7df1-8a3d-5ad10c0ee00a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

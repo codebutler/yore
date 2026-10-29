@@ -4,7 +4,7 @@
 import { ensureOnline } from "../../yorenet.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem } from "../../identity/internal/system-signature.ts";
-import { getTrystero } from "../../yorenet/internal/fabric.ts";
+import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import {
   start as startLobby,
   getActions,
@@ -14,6 +14,7 @@ import {
 } from "./lobby.ts";
 import { clientLive, onDecide } from "./p2p-wire.ts";
 import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
+import { verifyDecision } from "./auth.ts";
 import { PROTOCOL_VERSION, OFFER_TAG, offerFields, type DecidePayload } from "./protocol.ts";
 import type { ShellSession } from "./types.ts";
 
@@ -23,6 +24,9 @@ const pending = new Map<
     resolve: (d: DecidePayload) => void;
     reject: (e: Error) => void;
     timer: ReturnType<typeof setTimeout>;
+    reqId: string;
+    peerId: string;
+    pubkey: string;
   }
 >();
 
@@ -30,13 +34,27 @@ let decideWired = false;
 
 function ensureDecideWire() {
   if (decideWired) return;
-  onDecide((payload) => {
-    if (!payload || payload.v !== PROTOCOL_VERSION || !payload.reqId) return;
+  onDecide((payload, transportPeerId) => {
+    if (!payload || typeof payload.reqId !== "string") {
+      dbg("decide reject", "malformed");
+      return;
+    }
     const wait = pending.get(payload.reqId);
-    if (!wait) return;
-    clearTimeout(wait.timer);
-    pending.delete(payload.reqId);
-    wait.resolve(payload);
+    if (!wait) {
+      dbg("decide reject", "no pending request");
+      return;
+    }
+    const self = getTrystero().selfId;
+    const from = transportPeerId === SELF ? self : String(transportPeerId);
+    void verifyDecision(payload, from, self, wait.pubkey, wait.reqId).then((valid) => {
+      if (!valid || from !== wait.peerId || pending.get(payload.reqId) !== wait) {
+        if (valid && from !== wait.peerId) dbg("decide reject", from, "unexpected transport peer");
+        return;
+      }
+      clearTimeout(wait.timer);
+      pending.delete(payload.reqId);
+      wait.resolve(payload);
+    });
   });
   decideWired = true;
 }
@@ -99,7 +117,7 @@ export async function openRemoteSession(opts: {
       pending.delete(offerId);
       reject(new Error("remote: offer timed out"));
     }, 60_000);
-    pending.set(offerId, { resolve, reject, timer });
+    pending.set(offerId, { resolve, reject, timer, reqId: offerId, peerId, pubkey });
     const offer = {
       v: PROTOCOL_VERSION,
       reqId: offerId,

@@ -1,14 +1,23 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
-import { verifySystem } from "../../identity/internal/system-signature.ts";
+import { loadOrCreate } from "../../identity/internal/keys.ts";
+import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
 import { askPeer } from "../../yorenet/internal/peer-request.ts";
 import { access } from "./access.ts";
 import { getActions } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
 import { hostLive, onOffer } from "./p2p-wire.ts";
-import { PROTOCOL_VERSION, OFFER_TAG, offerFields, type OfferPayload } from "./protocol.ts";
+import {
+  PROTOCOL_VERSION,
+  OFFER_TAG,
+  DECIDE_TAG,
+  offerFields,
+  decideFields,
+  type OfferPayload,
+  type DecidePayload,
+} from "./protocol.ts";
 import { dbg } from "./debug.ts";
 import type { ByteSurface } from "./types.ts";
 
@@ -24,7 +33,11 @@ const SIG = /^[0-9a-f]{128}$/;
 export function start() {
   if (started) return;
   if (!getActions()) return;
-  unsub = onOffer(handleOffer);
+  unsub = onOffer((payload, peerId) => {
+    void handleOffer(payload, peerId).catch((error: unknown) => {
+      console.warn("[shell-server] offer handler failed:", error);
+    });
+  });
   started = true;
 }
 
@@ -44,12 +57,19 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     return;
   }
 
-  const reject = (error: string) => {
-    actions.sendDecide({ v: PROTOCOL_VERSION, reqId: payload.reqId, ok: false, error }, peerId);
+  const sendDecision = async (decision: Omit<DecidePayload, "sig">) => {
+    const id = await loadOrCreate();
+    const self = getTrystero().selfId;
+    const to = peerId === SELF ? self : String(peerId);
+    const sig = await signSystem(id.nostrPubkey, DECIDE_TAG, decideFields(decision, self, to));
+    actions.sendDecide({ ...decision, sig }, peerId);
+  };
+  const reject = async (error: string) => {
+    await sendDecision({ v: PROTOCOL_VERSION, reqId: payload.reqId, ok: false, error });
   };
 
   if (!getServingEnabledSync()) {
-    reject("EDISABLED");
+    await reject("EDISABLED");
     return;
   }
 
@@ -62,7 +82,7 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     !SIG.test(payload.sig)
   ) {
     dbg("offer reject", peerId, "malformed");
-    reject("EBADOFFER");
+    await reject("EBADOFFER");
     return;
   }
   const self = getTrystero().selfId;
@@ -77,7 +97,7 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
   ).catch(() => false);
   if (!signed) {
     dbg("offer reject", peerId, "bad signature");
-    reject("EBADOFFER");
+    await reject("EBADOFFER");
     return;
   }
   const now = Date.now();
@@ -105,7 +125,7 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     answer = "deny";
   }
   if (answer !== "allow") {
-    reject("EDENIED");
+    await reject("EDENIED");
     return;
   }
 
@@ -121,11 +141,16 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     });
   } catch (err) {
     console.warn("[shell-server] p2p accept failed:", err);
-    reject("EFAIL");
+    await reject("EFAIL");
     return;
   }
 
-  actions.sendDecide({ v: PROTOCOL_VERSION, reqId: payload.reqId, ok: true, sid }, peerId);
+  try {
+    await sendDecision({ v: PROTOCOL_VERSION, reqId: payload.reqId, ok: true, sid });
+  } catch (error) {
+    hostLive.get(sid)?.hangup();
+    throw error;
+  }
 }
 
 async function acceptP2pSession(opts: {

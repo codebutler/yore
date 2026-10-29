@@ -4,7 +4,16 @@ import { bytesToHex } from "../../../std/hex.ts";
 import { sign } from "../../identity.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { systemTranscript, verifySystem } from "../../identity/internal/system-signature.ts";
-import { OFFER_TAG, PROTOCOL_VERSION, offerFields } from "./protocol.ts";
+import {
+  OFFER_TAG,
+  HELLO_TAG,
+  DECIDE_TAG,
+  PROTOCOL_VERSION,
+  offerFields,
+  helloFields,
+  decideFields,
+} from "./protocol.ts";
+import { verifyHello, verifyDecision } from "./auth.ts";
 
 test("a system signed shell offer binds caller, host, key, name and request", async () => {
   const keypair = generateKeypair();
@@ -35,5 +44,119 @@ test("a system signed shell offer binds caller, host, key, name and request", as
   expect(await verifySystem(offer.pubkey, OFFER_TAG, fields, old)).toBe(false);
   await expect(
     sign(systemTranscript(OFFER_TAG, fields), { program: {} as Program }),
+  ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+});
+
+test("a shell hello authenticates the transport peer before joining the roster", async () => {
+  const host = generateKeypair();
+  const hello = {
+    v: PROTOCOL_VERSION,
+    hostname: "Bob",
+    pubkey: host.nostrPubkey,
+    serving: true,
+    ts: Date.now(),
+  };
+  const sig = bytesToHex(
+    await signBytes(
+      host.nostrPrivKey,
+      systemTranscript(HELLO_TAG, helloFields(hello, "host-peer")),
+    ),
+  );
+  const seen = new Map<string, number>();
+  expect(await verifyHello({ ...hello, sig }, "host-peer", seen)).toBe(true);
+  expect(await verifyHello({ ...hello, sig }, "host-peer", seen)).toBe(false);
+  expect(await verifyHello({ ...hello, ts: hello.ts - 1, sig }, "host-peer", seen)).toBe(false);
+  expect(await verifyHello({ ...hello, sig }, "other-peer", new Map())).toBe(false);
+  expect(await verifyHello({ ...hello, hostname: "Eve", sig }, "host-peer", new Map())).toBe(false);
+  expect(
+    await verifyHello(
+      { ...hello, pubkey: generateKeypair().nostrPubkey, sig },
+      "host-peer",
+      new Map(),
+    ),
+  ).toBe(false);
+  expect(await verifyHello({ ...hello, serving: false, sig }, "host-peer", new Map())).toBe(false);
+  expect(await verifyHello({ ...hello, ts: hello.ts - 120_000, sig }, "host-peer", new Map())).toBe(
+    false,
+  );
+  expect(await verifyHello({ ...hello, v: 3, sig }, "host-peer", new Map())).toBe(false);
+  expect(await verifyHello({ ...hello, sig: "" }, "host-peer", new Map())).toBe(false);
+  const oldSig = bytesToHex(
+    await signBytes(
+      host.nostrPrivKey,
+      new TextEncoder().encode(
+        JSON.stringify(["yore-shell-hello-v3", ...helloFields(hello, "host-peer")]),
+      ),
+    ),
+  );
+  expect(await verifyHello({ ...hello, sig: oldSig }, "host-peer", new Map())).toBe(false);
+  await expect(
+    sign(systemTranscript(HELLO_TAG, helloFields(hello, "host-peer")), { program: {} as Program }),
+  ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+});
+
+test("a shell decision authenticates the selected host and pending request", async () => {
+  const host = generateKeypair();
+  const decide = { v: PROTOCOL_VERSION, reqId: "req-1", ok: true, sid: "session-1", sig: "" };
+  const sig = bytesToHex(
+    await signBytes(
+      host.nostrPrivKey,
+      systemTranscript(DECIDE_TAG, decideFields(decide, "host-peer", "client-peer")),
+    ),
+  );
+  const signed = { ...decide, sig };
+  const check = (
+    payload: typeof signed,
+    from = "host-peer",
+    to = "client-peer",
+    pubkey = host.nostrPubkey,
+  ) => verifyDecision(payload, from, to, pubkey, "req-1");
+  expect(await check(signed)).toBe(true);
+  expect(await check(signed, "attacker-peer")).toBe(false);
+  expect(await check(signed, "host-peer", "other-client")).toBe(false);
+  expect(await check(signed, "host-peer", "client-peer", generateKeypair().nostrPubkey)).toBe(
+    false,
+  );
+  expect(await check({ ...signed, reqId: "req-2" })).toBe(false);
+  expect(await check({ ...signed, sid: "session-2" })).toBe(false);
+  expect(await check({ ...signed, ok: false })).toBe(false);
+  expect(await check({ ...signed, error: "EDENIED" })).toBe(false);
+  expect(await check({ ...signed, v: 3 })).toBe(false);
+  expect(
+    await verifyDecision(signed, "host-peer", "client-peer", host.nostrPubkey, "other-request"),
+  ).toBe(false);
+  expect(await check({ ...signed, sig: "" })).toBe(false);
+  const denied = { v: PROTOCOL_VERSION, reqId: "req-1", ok: false, error: "EDENIED" };
+  const deniedSig = bytesToHex(
+    await signBytes(
+      host.nostrPrivKey,
+      systemTranscript(DECIDE_TAG, decideFields(denied, "host-peer", "client-peer")),
+    ),
+  );
+  expect(
+    await verifyDecision(
+      { ...denied, sig: deniedSig },
+      "host-peer",
+      "client-peer",
+      host.nostrPubkey,
+      "req-1",
+    ),
+  ).toBe(true);
+  const oldSig = bytesToHex(
+    await signBytes(
+      host.nostrPrivKey,
+      new TextEncoder().encode(
+        JSON.stringify([
+          "yore-shell-decide-v3",
+          ...decideFields(decide, "host-peer", "client-peer"),
+        ]),
+      ),
+    ),
+  );
+  expect(await check({ ...signed, sig: oldSig })).toBe(false);
+  await expect(
+    sign(systemTranscript(DECIDE_TAG, decideFields(decide, "host-peer", "client-peer")), {
+      program: {} as Program,
+    }),
   ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
 });

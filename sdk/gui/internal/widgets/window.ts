@@ -82,7 +82,13 @@ import {
 } from "../../../platform/renderer/persistent-storage.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
 import { Box } from "./box.ts";
-import { chordMatches, parseChord, shortcutPlatform, type ChordSample } from "../../shortcuts.ts";
+import {
+  availableShortcuts,
+  chordMatches,
+  parseChord,
+  shortcutPlatform,
+  type ChordSample,
+} from "../../shortcuts.ts";
 import { inputRoutingScopeFor } from "../input-routing-scope.ts";
 import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
 import { WindowBody } from "./window-body.ts";
@@ -291,7 +297,12 @@ export interface WindowSystem {
   /** The key the window is cached under in its app (a file's inode, a peer). */
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  selectInputLead(selected: boolean): Window;
+  selectInputLead(selected: boolean, fallback?: Window): Window;
+  /** Record whether a pointer press made this window the key target. */
+  notePointerActivation(pointerId: number, activated: boolean): void;
+  /** Host window policy: the window is no longer where keys go (another
+   *  window was activated), so it gives up the keyboard focus it holds. */
+  releaseInputFocus(): Window;
   /** Read the renderer's complete authored geometry without resolving percentages. */
   authoredGeometry(): WindowFrameAuthoredGeometry;
   /** Moves and sizes the frame in frame lengths (percentages of the desktop included). */
@@ -524,7 +535,10 @@ export class Window extends WindowBody {
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         instanceKey: () => w.instanceKey(),
-        selectInputLead: (selected) => w.selectInputLead(selected),
+        selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
+        notePointerActivation: (pointerId, activated) =>
+          widgetKernel(w.#frame).noteWindowPressActivation(pointerId, activated),
+        releaseInputFocus: () => w.releaseInputFocus(),
         authoredGeometry: () => w.authoredGeometry(),
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),
@@ -712,8 +726,8 @@ export class Window extends WindowBody {
   // under it, on the first press of a click — with no delay — and closes it
   // when it is open. A double-click's second press closes it and rolls a
   // plain window up (a document window renames in place: its handler hears
-  // the same press after this one). The chevron after it shows on hover, on
-  // the active window and on touch. A document's title icon is a proxy for
+  // the same press after this one). The chevron after it shows on hover,
+  // while the palette is open, and on touch. A document's title icon is a proxy for
   // its file (#wireTitleIcon).
   #wireTitle(): void {
     let title: WindowTitle | null = null;
@@ -762,15 +776,18 @@ export class Window extends WindowBody {
       this.#frameStateTick.get();
       return titleChevronShown({
         hovered: hovered.get(),
-        active: this.#active.get(),
         touch: this.environment?.services.pointer?.coarse?.() ?? false,
+        paletteOpen: this.#paletteOpen.get(),
       });
     });
     // Painted only when it changes, not on every frame-state publication.
     this.own(
       effect(() => {
         const on = shown.get();
-        untrack(() => arrow.shown(on));
+        untrack(() => {
+          arrow.shown(on);
+          if (!arrow.reserveSpace) pill.mR(on ? -arrow.slotWidth : 0);
+        });
       }),
     );
   }
@@ -1092,11 +1109,24 @@ export class Window extends WindowBody {
     // A chord that names the Shift a press has beats one that leaves it
     // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
     // never Undo's ⌘Z, even while there is nothing to redo.
+    // A submenu's children run by their keys too (Tile ▸ Left), so the key
+    // a palette row or menu row shows always works.
+    const keyed: Command[] = [];
+    const seen = new Set<Command>();
+    const walk = (commands: readonly Command[]) => {
+      for (const command of commands) {
+        if (seen.has(command)) continue;
+        seen.add(command);
+        keyed.push(command);
+        walk(command.getChildren());
+      }
+    };
+    untrack(() => walk(this.#commands.get()));
     let exactMatch = false;
     for (const exact of [true, false]) {
       if (!exact && exactMatch) break;
-      for (const command of untrack(() => this.#commands.get())) {
-        for (const chord of command.getShortcuts()) {
+      for (const command of keyed) {
+        for (const chord of availableShortcuts(command.getShortcuts())) {
           const parsed = parseChord(chord);
           if (exact !== (parsed.shift === sample.shift)) continue;
           if (!chordMatches(parsed, sample)) continue;
@@ -1119,32 +1149,32 @@ export class Window extends WindowBody {
     return this.#runCommandKeys(sample, focusId)?.type === "consume";
   }
 
-  /** The frame's key handler: the app's (`onKey`), then — when nothing in
-   *  the window has the focus — the commands. Only the fallback path reaches
-   *  this first: normally the content hears the key as a root stroke and a
-   *  command on the chord runs before `onKey` (and consumes the key). */
+  /** The frame's key handler: a command's chord runs before the app's `onKey`.
+   *  A focused widget in this window has already offered the chord to its
+   *  command listener, so only a fallback route scans commands here. */
   #frameKeys(handler: WindowKeyHandler | null): WindowKeyHandler | null {
     if (!this.#commandKeys) return handler;
     return (info) => {
-      const response = handler?.(info);
-      if (response) return response;
       const environment = widgetKernel(this).environment;
       const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
       // (A focus route and a widget root are one object for a mounted root.)
-      if (owner && Object.is(owner.root, this._root)) return;
-      return this.#runCommandKeys(
-        {
-          key: info.key,
-          ...(info.code !== undefined ? { code: info.code } : {}),
-          ctrl: info.ctrl,
-          meta: info.meta,
-          alt: info.alt,
-          shift: info.shift,
-          inText: info.inText,
-          inLocalControl: info.inLocalControl ?? false,
-        },
-        null,
-      );
+      if (!owner || !Object.is(owner.root, this._root)) {
+        const response = this.#runCommandKeys(
+          {
+            key: info.key,
+            ...(info.code !== undefined ? { code: info.code } : {}),
+            ctrl: info.ctrl,
+            meta: info.meta,
+            alt: info.alt,
+            shift: info.shift,
+            inText: info.inText,
+            inLocalControl: info.inLocalControl ?? false,
+          },
+          null,
+        );
+        if (response) return response;
+      }
+      return handler?.(info);
     };
   }
 
@@ -1531,6 +1561,7 @@ export class Window extends WindowBody {
   #titlePill: WindowTitle | null = null;
   readonly #titleBlocks = new Set<() => boolean>();
   #palette: CommandPalette | null = null;
+  readonly #paletteOpen = signal(false);
 
   /**
    * Adds a search to the window's Command Palette: a query that starts with
@@ -1648,6 +1679,7 @@ export class Window extends WindowBody {
       environment,
     );
     this.#palette = palette;
+    this.#paletteOpen.set(true);
     // A window that goes away (closed, hidden, minimized, off its desktop)
     // takes its palette with it: nothing may run on a window nobody sees.
     const stopWatch = root((dispose) => {
@@ -1658,7 +1690,10 @@ export class Window extends WindowBody {
     });
     palette.onDismiss(() => {
       stopWatch();
-      if (this.#palette === palette) this.#palette = null;
+      if (this.#palette === palette) {
+        this.#palette = null;
+        this.#paletteOpen.set(false);
+      }
     });
     return this;
   }
@@ -1668,6 +1703,7 @@ export class Window extends WindowBody {
     const palette = this.#palette;
     this.#palette = null;
     if (!palette) return false;
+    this.#paletteOpen.set(false);
     palette.close();
     return true;
   }
@@ -2015,9 +2051,10 @@ export class Window extends WindowBody {
   #keyHandler: WindowKeyHandler | null = null;
 
   /**
-   * Hears every key pressed while the window is active that its content and
-   * the window's commands did not take (a command's chord runs first, focused
-   * or not); `consume()` takes the key. null removes the handler. A view's
+   * Hears keys left by this window's content and commands while it is
+   * activated (a command's chord runs first, focused or not). In a group,
+   * unconsumed keys from the activated member also reach the group's lead.
+   * `consume()` takes the key. null removes the handler. A view's
    * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
    *
    * @example
@@ -2111,8 +2148,14 @@ export class Window extends WindowBody {
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  private selectInputLead(selected: boolean): this {
-    widgetKernel(this.#frame).setInputRouteLead(selected);
+  private selectInputLead(selected: boolean, fallback?: Window): this {
+    widgetKernel(this.#frame).setInputRouteLead(selected, fallback ? fallback.#frame : undefined);
+    return this;
+  }
+
+  /** Host window policy: give up the keyboard focus held inside the window. */
+  private releaseInputFocus(): this {
+    widgetKernel(this.#frame).releaseInputRouteFocus();
     return this;
   }
 

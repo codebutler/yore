@@ -3,34 +3,16 @@
 // modes). Shared by the run window (run-view.ts) and the printed form image
 // (print-view.ts); the designer gets the same layout from DesignSurface.
 
-import { Box, type Widget } from "../../gui/toolkit.ts";
+import type { Widget } from "../../gui/toolkit.ts";
 import type { PropValue } from "./controls/types.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
-import { frTracksOrNone } from "../../gui/internal/grid-tracks.ts";
+import { applyFlowLayout } from "../../gui/internal/flow-layout.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
-/** Put `flow` onto a box (a new layer, or one already on screen). */
+/** Put `flow` onto a box (a new layer, or one already on screen): the
+ *  designer's rule (`applyFlowLayout`), so design and run agree. */
 export function applyFlow<W extends Widget>(layer: W, flow: FlowProps): W {
-  const flowed =
-    flow.direction === "grid"
-      ? layer.gridCols(flow.columns)
-      : flow.direction === "row"
-        ? layer.flexRow()
-        : layer.flexCol();
-  return flowed
-    .gridRows(flow.direction === "grid" && flow.rowSizes ? frTracksOrNone(flow.rowSizes) : [])
-    .items(flow.align)
-    .justify(flow.justify)
-    .gap(flow.gap)
-    .p(flow.padding);
-}
-
-/** The box a flowing Box's controls flow in (the control's `content`).
- *  It is in flow inside the control (a column), filling it — or, when the
- *  control Hugs, sizing it to the controls (the toolkit turns Fill into Hug
- *  there). The control's own face is drawn behind it. */
-export function flowLayer(): Box {
-  return new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
+  return applyFlowLayout(layer, flow);
 }
 
 /** A control in a Row or Box: in the flow, sized per axis. */

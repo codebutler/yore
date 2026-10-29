@@ -371,3 +371,38 @@ test("a right-click on a document's title icon is reported as the icon's", () =>
     f.dispose();
   }
 });
+
+test("a hovered title arrow stays in the Skia hit path through its palette action", () => {
+  const f = fixture(true);
+  try {
+    const frame = windowFrameNode(f.root);
+    const titlebar = frame.childNodes.find((node) => node.kind === "window-titlebar")!;
+    const title = titlebar.childNodes.find((node) => node.kind === "window-title")!;
+    const arrow = title.childNodes.at(-1)!;
+    const center = (rect: ReturnType<typeof f.tree.rect>) => ({
+      x: (rect.left + rect.right) / 2,
+      y: (rect.top + rect.bottom) / 2,
+    });
+    const send = (type: SkiaPointerSample["type"], point: { x: number; y: number }) =>
+      f.renderer.pointer(f.tree, {
+        type,
+        ...point,
+        pointerId: 1,
+        button: 0,
+        buttons: type === "down" ? 1 : 0,
+        pointerType: "mouse",
+        primary: true,
+      });
+    send("move", center(f.tree.rect(title.id)));
+    expect(arrow.state.layout.hidden).toBe(false);
+    const arrowPoint = center(f.tree.rect(arrow.id));
+    send("move", arrowPoint);
+    expect(arrow.state.layout.hidden).toBe(false);
+    send("down", arrowPoint);
+    // This direct renderer fixture has no UI environment for the overlay.
+    // Reaching that requirement proves the arrow press reached Window.#openPalette.
+    expect(() => send("up", arrowPoint)).toThrow("widget has no owning UI environment");
+  } finally {
+    f.dispose();
+  }
+});

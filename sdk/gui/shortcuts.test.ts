@@ -108,6 +108,29 @@ test("Ctrl+Alt is AltGr: its character never matches by the physical key", async
   expect(chordMatches(parseChord("ctrl+alt+b"), { ...altGr, key: "b" })).toBe(true);
 });
 
+test("a Mac has no AltGr: ⌃⌥ and a letter matches by the physical key", async () => {
+  const { chordMatches, parseChord, setShortcutPlatform, shortcutPlatform } =
+    await import("./shortcuts.ts");
+  const before = shortcutPlatform();
+  const sample = {
+    key: "∑",
+    code: "KeyW",
+    ctrl: true,
+    meta: false,
+    alt: true,
+    shift: false,
+    inText: false,
+  };
+  try {
+    setShortcutPlatform("mac");
+    expect(chordMatches(parseChord("ctrl+alt+w"), sample)).toBe(true);
+    setShortcutPlatform("other");
+    expect(chordMatches(parseChord("ctrl+alt+w"), sample)).toBe(false);
+  } finally {
+    setShortcutPlatform(before);
+  }
+});
+
 test("space names the space bar, which yields to typing", async () => {
   const { chordMatches, parseChord, formatShortcut } = await import("./shortcuts.ts");
   const press = (inText: boolean) => ({

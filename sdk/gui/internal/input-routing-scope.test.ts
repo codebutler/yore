@@ -66,6 +66,31 @@ describe("InputRoutingScope", () => {
     expect(calls).toEqual(["sibling:public", "lead:shortcut", "sibling:default"]);
   });
 
+  test("an activated member hears a key before the group lead fallback", () => {
+    const calls: string[] = [];
+    const member: RootKeyRoute = {
+      ...route("member", calls),
+      rootKey: () => (calls.push("member:key"), { type: "ignored" }),
+    };
+    const lead = route("lead", calls);
+    const scope = new InputRoutingScope();
+    scope.selectLead(member, true, lead);
+    scope.dispatch(key());
+    expect(calls).toEqual(["member:key", "member:shortcut", "lead:shortcut"]);
+  });
+
+  test("a key consumed by the activated member never reaches the group lead", () => {
+    const calls: string[] = [];
+    const member: RootKeyRoute = {
+      ...route("member", calls),
+      shortcut: () => (calls.push("member:shortcut"), { type: "consume" }),
+    };
+    const scope = new InputRoutingScope();
+    scope.selectLead(member, true, route("lead", calls));
+    expect(scope.dispatch(key())).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(calls).toEqual(["member:shortcut"]);
+  });
+
   test("a group lead's shortcut is charged to the lead, the rest to the focused window", () => {
     const busy = (ms: number) => {
       const until = performance.now() + ms;

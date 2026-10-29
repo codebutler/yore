@@ -666,6 +666,10 @@ class RichTextEditor is Widget {
   // snapshots.
   checkpointHtml() as String
 
+  // Resolve after the editor's initial document has been admitted and
+  // presented.
+  whenPresented()
+
   // Await the accepted export snapshot, resolving live theme colors in the
   // host.
   checkpointStandaloneHtml() as String

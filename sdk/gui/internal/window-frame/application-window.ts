@@ -228,9 +228,8 @@ function buildTitlebar(
   }
   if (!options.document) title.uppercase();
   // Every app window's title opens its Command Palette; a dialog's is plain.
-  // `pressable` marks the pill so the frame can synthesize a click: titlebar
-  // pointerdown preventDefaults the native click, and only that marker gets a
-  // replacement, after a press that never became a drag.
+  // `pressable` marks the pill for a title click after a press that never
+  // became a drag.
   const opensPalette = titleOpensPalette(options);
   if (opensPalette) title.pressable();
   if (options.document && options.documentIcon)
@@ -238,8 +237,9 @@ function buildTitlebar(
   title.child(
     new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
   );
-  // Shown on hover, on the active window and on touch (the Window drives it).
-  if (opensPalette) title.child(new WindowTitleChevron().flexNone());
+  // A document keeps its original inline menu slot. A plain title gains the
+  // slot only while shown, with its outside margin keeping the text in place.
+  if (opensPalette) title.child(new WindowTitleChevron(!!options.document, compact ? 2 : 4));
   bar.child(title);
   if (windowCanCollapse(options)) {
     bar.child(

@@ -294,6 +294,15 @@ export class DesktopWindowSystem {
     return this.#raiseWindow(win);
   }
 
+  /** Activate one admitted pointer press and remember whether it changed the
+   * key-receiving member. The renderer later reports the click for this pointer. */
+  activateFromPress(win: Window, pointerId: number): ReturnType<Window["applyFrameState"]> | null {
+    const activated = this.#selectedInputLead !== win;
+    const receipt = this.bringToFront(win);
+    if (receipt?.current()) windowSystem(win).notePointerActivation(pointerId, activated);
+    return receipt;
+  }
+
   #raiseWindow(win: Window): ReturnType<Window["applyFrameState"]> | null {
     const record = this.#registrations.get(win);
     if (!record?.active) return null;
@@ -1033,17 +1042,39 @@ export class DesktopWindowSystem {
 
   #syncInputLead(win: Window, current: () => boolean): void {
     win = this.inputWindow(win);
-    const lead = windowSystem(win).group()
+    const fallback = windowSystem(win).group()
       ? (this.members(win).find((candidate) => windowSystem(candidate).isGroupLead()) ?? win)
       : win;
     if (!current()) return;
-    if (this.#selectedInputLead === lead) return;
+    const nextFallback = fallback === win ? null : fallback;
+    // Reaffirm an already selected root too: its fallback may have retired
+    // and remounted since the last activation.
+    if (this.#selectedInputLead === win) {
+      windowSystem(win).selectInputLead(true, nextFallback ?? undefined);
+      if (current()) this.#releaseFocusOutside(win);
+      return;
+    }
     const previous = this.#selectedInputLead;
     if (previous) windowSystem(previous).selectInputLead(false);
     if (!current()) return;
-    this.#selectedInputLead = lead;
-    windowSystem(lead).selectInputLead(true);
-    if (!current() && this.#selectedInputLead === lead) this.#selectedInputLead = null;
+    this.#selectedInputLead = win;
+    windowSystem(win).selectInputLead(true, nextFallback ?? undefined);
+    if (!current() && this.#selectedInputLead === win) {
+      this.#selectedInputLead = null;
+    } else this.#releaseFocusOutside(win);
+  }
+
+  /** The keys now go to `lead`: a window outside its owner tree gives up the
+   *  keyboard focus it holds, including another member of the same group.
+   *  A native press usually moves focus by itself. A toolbar button or
+   *  calculator key with `focusOnPress(false)`, or a titlebar drag, leaves it
+   *  behind. A floating tool window and its owner, or a sheet and its parent,
+   *  share the keyboard. */
+  #releaseFocusOutside(lead: Window): void {
+    const treeOf = (win: Window): Window => this.#ownerChain(win)[0] ?? win;
+    const tree = treeOf(lead);
+    for (const other of this.windows())
+      if (treeOf(other) !== tree) windowSystem(other).releaseInputFocus();
   }
 
   #clearInputLead(win: Window): void {

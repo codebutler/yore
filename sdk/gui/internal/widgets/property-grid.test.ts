@@ -982,3 +982,34 @@ test("a segmented row commits the option pressed and holds the current one", () 
   expect(edits).toEqual([{ key: "va", value: "bottom", phase: "commit" }]);
   mounted.dispose();
 });
+
+test("a bound row whose last read failed is dimmed and names the reason in its tooltip", () => {
+  const grid = new PropertyGrid().h(200).sections([
+    {
+      id: "s",
+      label: "S",
+      specs: [
+        { key: "text", label: "Text", kind: "text" },
+        { key: "tag", label: "Tag", kind: "text" },
+      ],
+    },
+  ]);
+  const mounted = grid.mount(new RecordingRenderer(), "stale-binding");
+  grid.bound([
+    { key: "text", formula: "Data.boom", stale: "status.Text: kaboom" },
+    { key: "tag", formula: "Data.tag" },
+  ]);
+  const cellOf = (formula: string) =>
+    parentOf(grid, walk(grid).find((n) => n.state.content.text === `= ${formula}`)!);
+  expect(cellOf("Data.boom").state.content.tooltip).toBe(
+    "Not read: status.Text: kaboom. The canvas shows its last value.",
+  );
+  expect(cellOf("Data.tag").state.content.tooltip ?? "").toBe("");
+  expect(cellOf("Data.boom").state.paint.foreground).not.toEqual(
+    cellOf("Data.tag").state.paint.foreground,
+  );
+  // Read again: no longer stale.
+  grid.bound([{ key: "text", formula: "Data.boom" }]);
+  expect(cellOf("Data.boom").state.content.tooltip ?? "").toBe("");
+  mounted.dispose();
+});

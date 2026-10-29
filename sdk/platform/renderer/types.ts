@@ -1642,6 +1642,10 @@ export type WidgetEvent =
       readonly clientY: number;
       /** How many clicks in a row this one completes (2 for a double-click). */
       readonly clickCount: number;
+      /** Physical pointer that began this click; absent for keyboard or assistive presses. */
+      readonly pointerId?: number;
+      /** Whether this press selected a different window as the key target. */
+      readonly activatedWindow?: boolean;
       /** What pointed: "mouse", "pen" or "touch". */
       readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
       /** The widget's rectangle when it happened. */

@@ -76,6 +76,8 @@ describe("the generated base class", () => {
     const bindings = formBindings(doc.controls);
     expect(bindings).toEqual([
       {
+        id: "c_label",
+        key: "text",
         control: "status",
         setter: "text",
         label: "status.Text",
@@ -84,6 +86,8 @@ describe("the generated base class", () => {
         default: "",
       },
       {
+        id: "c_box",
+        key: "checked",
         control: "doneBox",
         setter: "checked",
         label: "doneBox.Checked",

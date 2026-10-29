@@ -130,6 +130,16 @@ export const ButtonDesign: DesignerControl = {
       default: true,
     },
     {
+      key: "focusOnPress",
+      label: "Focus On Press",
+      description:
+        "Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.",
+      kind: "boolean",
+      setter: "focusOnPress",
+      reader: "isFocusOnPress",
+      default: true,
+    },
+    {
       key: "font",
       label: "Font",
       description:

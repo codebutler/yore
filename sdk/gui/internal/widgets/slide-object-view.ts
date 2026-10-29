@@ -17,7 +17,7 @@ import type { VectorCanvasNode, VectorCanvasPaint } from "../../../platform/rend
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Image } from "./image.ts";
-import { RichTextEditor } from "./rich-text-editor.ts";
+import { RichTextEditor, type RichTextContextMenuRequest } from "./rich-text-editor.ts";
 import { Text } from "./text.ts";
 import { VectorCanvas } from "./vector-canvas.ts";
 import {
@@ -97,6 +97,7 @@ export class SlideObjectView extends Widget {
   #editorReady = false;
   readonly #edits: ((edit: SlideTextEdit) => void)[] = [];
   readonly #presses: (() => void)[] = [];
+  #textContextMenu: ((request: RichTextContextMenuRequest) => void) | null = null;
 
   constructor(object: SlideObject) {
     super("box");
@@ -199,6 +200,12 @@ export class SlideObjectView extends Widget {
     return this;
   }
 
+  /** A menu for the in-place rich text editor, supplied by the owning app. */
+  onTextContextMenu(fn: (request: RichTextContextMenuRequest) => void): this {
+    this.#textContextMenu = fn;
+    return this;
+  }
+
   /** A button object was pressed. */
   onPress(fn: () => void): this {
     this.#presses.push(fn);
@@ -208,8 +215,16 @@ export class SlideObjectView extends Widget {
   #begin(): void {
     const object = this.#object;
     if (object.kind !== "text") return;
-    // Given before it is on screen, the text loads with the editor.
+    // Seed before mounting, so the editor's first presentation has its text.
     const editor = new RichTextEditor("text-box").fill().setHtml(richStretchesHtml(this.#runs));
+    if (this.#textContextMenu)
+      editor.onContextMenu((request) => {
+        // The design surface may take focus on the preceding right press.
+        // Return it to the text box before the shared Edit rows ask who owns
+        // Cut, Copy and Paste.
+        editor.focus();
+        this.#textContextMenu?.(request);
+      });
     this.#editor = editor;
     this.#editorReady = false;
     // The format buttons leave the focus in the editor: pressing Bold must
@@ -221,7 +236,7 @@ export class SlideObjectView extends Widget {
         .icon(glyph)
         .tooltip(label)
         .ariaLabel(label)
-        .keepFocusOnPress()
+        .focusOnPress(false)
         .onClick(() => {
           if (this.#editor === editor && this.#editorReady) editor.format(command);
         });
@@ -262,8 +277,19 @@ export class SlideObjectView extends Widget {
     this.afterMount(() => {
       this.flush();
       if (this.#editor !== editor || editor.lifecycle !== "mounted") return;
-      this.#editorReady = true;
-      editor.focus();
+      // The renderer opens its shared owner asynchronously. A mounted text
+      // receiver can precede its first presentation, so focus and formatting
+      // wait for the editor's generic presentation barrier.
+      void editor.whenPresented().then(
+        () => {
+          if (this.#editor !== editor || editor.lifecycle !== "mounted") return;
+          this.#editorReady = true;
+          editor.focus();
+        },
+        (error: unknown) => {
+          if (this.#editor === editor) console.warn("[slide] text edit could not open:", error);
+        },
+      );
     });
   }
 

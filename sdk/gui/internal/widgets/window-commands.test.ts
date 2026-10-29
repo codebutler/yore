@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Command } from "../../commands.ts";
+import { setShortcutPlatform } from "../../shortcuts.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
@@ -54,6 +55,65 @@ test("a chord runs its command once", () => {
   expect(runs).toBe(1);
   expect(response).toMatchObject({ type: "consume" });
   mounted.dispose();
+});
+
+test("a submenu child's chord runs it", () => {
+  const { renderer, button, win, mounted } = setup();
+  const ran: string[] = [];
+  const left = new Command("tile-left", "Left")
+    .shortcut("ctrl+alt+shift+arrowleft")
+    .onRun(() => void ran.push("left"));
+  win.addCommand(new Command("tile", "Tile").submenu([left]));
+  const response = press(renderer, button.id, "ArrowLeft", { ctrl: true, alt: true, shift: true });
+  expect(ran).toEqual(["left"]);
+  expect(response).toMatchObject({ type: "consume" });
+  mounted.dispose();
+});
+
+test("a submenu child's browser-tab alternate runs once and matches its hint", () => {
+  setShortcutPlatform("other", true);
+  const { renderer, button, win, mounted } = setup();
+  try {
+    const ran: string[] = [];
+    const newTab = new Command("tab.new", "New Tab")
+      .shortcut("mod+t")
+      .onRun(() => void ran.push("new tab"));
+    win.addCommand(new Command("tabs", "Tabs").submenu([newTab]));
+    expect(newTab.shortcutHint()).toBe("Ctrl+Alt+T");
+    expect(press(renderer, button.id, "t", { ctrl: true, alt: true })).toMatchObject({
+      type: "consume",
+    });
+    expect(ran).toEqual(["new tab"]);
+  } finally {
+    mounted.dispose();
+    setShortcutPlatform("other");
+  }
+});
+
+test("browser-tab Close Tab and Close Window have separate keys", () => {
+  setShortcutPlatform("other", true);
+  const { renderer, button, win, mounted } = setup();
+  try {
+    const ran: string[] = [];
+    win.addCommand(
+      new Command("window.close", "Close Window")
+        .shortcut("ctrl+alt+shift+w")
+        .onRun(() => void ran.push("window")),
+    );
+    win.addCommand(
+      new Command("tab.close", "Close Tab").shortcut("mod+w").onRun(() => void ran.push("tab")),
+    );
+    expect(press(renderer, button.id, "w", { ctrl: true, alt: true })).toMatchObject({
+      type: "consume",
+    });
+    expect(press(renderer, button.id, "w", { ctrl: true, alt: true, shift: true })).toMatchObject({
+      type: "consume",
+    });
+    expect(ran).toEqual(["tab", "window"]);
+  } finally {
+    mounted.dispose();
+    setShortcutPlatform("other");
+  }
 });
 
 test("a plain-key chord does not fire while typing", () => {
@@ -413,5 +473,45 @@ test("a command and Window.onKey on one chord: the command runs once, onKey neve
   });
   expect(unfocusedRuns).toBe(1);
   expect(unfocusedHeard).toEqual([]);
+  environment.dispose?.();
+});
+
+test("a group lead fallback runs its command before onKey, exactly once", () => {
+  const { keyboard, environment } = brokerEnvironment();
+  const lead = new Window({ frame: { name: "group-lead" } });
+  const member = new Window({ frame: { name: "group-member" } });
+  const order: string[] = [];
+  const command = new Command("go", "Go").shortcut("f5").onRun(() => void order.push("command"));
+  lead.addCommand(command);
+  lead.onKey(() => void order.push("lead key"));
+  member.onKey(() => void order.push("member key"));
+  environment.mount(lead);
+  environment.mount(member);
+  lead.setVisibility(true);
+  member.setVisibility(true);
+  windowSystem(member).selectInputLead(true, lead);
+  const f5 = () =>
+    keyboard.dispatch({
+      kind: "down",
+      key: "F5",
+      code: "F5",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      stopPropagation() {},
+      consume() {},
+    });
+  f5();
+  expect(order).toEqual(["member key", "command"]);
+  command.enabled(false);
+  f5();
+  expect(order).toEqual(["member key", "command", "member key", "lead key"]);
   environment.dispose?.();
 });

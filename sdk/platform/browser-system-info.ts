@@ -39,3 +39,11 @@ export const browserSystemInfo: SystemInfoHost = {
     return /Mac|iPhone|iPad|iPod/i.test(name);
   },
 };
+
+export function isBrowserTabDisplay(
+  matches: (query: string) => boolean = (query) => window.matchMedia?.(query).matches ?? false,
+): boolean {
+  return !["standalone", "minimal-ui", "window-controls-overlay", "fullscreen"].some((mode) =>
+    matches(`(display-mode: ${mode})`),
+  );
+}

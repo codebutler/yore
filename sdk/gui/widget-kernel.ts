@@ -320,6 +320,24 @@ function setRoot(node: WidgetNode, root: WidgetRoot | null, pending?: WidgetNode
   for (const child of node.childNodes) setRoot(child, root, pending);
 }
 
+/** A subtree joined a root with no host services: each waiting
+ *  `whenHostServices` hook's `absent` report runs, once. The hooks stay, so
+ *  a later move onto a hosted root still resolves them. */
+function reportHostAbsent(node: WidgetNode): void {
+  const reports = node._absentHooks;
+  node._absentHooks = null;
+  if (reports && node.lifecycle !== "disposed")
+    for (const report of reports) {
+      flagLog(HOST_DEBUG, "gui-host", "no host services", node.kind, node.id);
+      try {
+        untrack(report);
+      } catch (error) {
+        console.error("[gui-host] a whenHostServices absent report threw", error);
+      }
+    }
+  for (const child of node.childNodes) reportHostAbsent(child);
+}
+
 function collectEnvironmentHooks(node: WidgetNode, pending: WidgetNode[]): void {
   if (node._environmentHooks) pending.push(node);
   for (const child of node.childNodes) collectEnvironmentHooks(child, pending);
@@ -333,6 +351,7 @@ function runEnvironmentHooks(pending: readonly WidgetNode[], services: UiHostSer
   for (const node of pending) {
     const hooks = node._environmentHooks;
     node._environmentHooks = null;
+    node._absentHooks = null;
     if (!hooks || node.lifecycle === "disposed") continue;
     for (const hook of hooks) runEnvironmentHook(node, hook, services);
     ran = true;
@@ -647,7 +666,13 @@ export interface WidgetRoot {
   textUserEdit(id: WidgetId): void;
   /** A programmatic text value supersedes the draft's restore point. */
   textProgramValue(id: WidgetId, value: string): void;
-  selectInputLead(selected: boolean): void;
+  selectInputLead(selected: boolean, fallback?: WidgetRoot): void;
+  keyRoute(): RootKeyRoute | null;
+  noteWindowPressActivation(pointerId: number, activated: boolean): void;
+  /** Give up the keyboard focus a widget of this root holds: its window is
+   *  no longer where the keys go. The root gives it back when it next leads
+   *  (`selectInputLead(true)`) and nothing else in it took the focus. */
+  releaseInputFocus(): void;
   pressAccessKey(key: string): boolean;
   pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
@@ -717,7 +742,7 @@ export class WidgetNode {
           get hostServices() {
             return node.hostServices;
           },
-          whenHostServices: (fn) => node.whenHostServices(fn),
+          whenHostServices: (fn, absent) => node.whenHostServices(fn, absent),
           snapshot: () => node.snapshot(),
           layout: (changes) => node.layout(changes),
           sizing: (value) => node.sizing(value),
@@ -733,7 +758,10 @@ export class WidgetNode {
           fileDropTarget: (target) => node.fileDropTarget(target),
           updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
           beginContentGeneration: () => node.beginContentGeneration(),
-          setInputRouteLead: (selected) => node.setInputRouteLead(selected),
+          setInputRouteLead: (selected, fallback) => node.setInputRouteLead(selected, fallback),
+          noteWindowPressActivation: (pointerId, activated) =>
+            node.noteWindowPressActivation(pointerId, activated),
+          releaseInputRouteFocus: () => node.releaseInputRouteFocus(),
           whenReady: () => node.whenReady(),
           mount: (renderer, target, environment, options) =>
             node.mount(renderer, target, environment, options),
@@ -756,6 +784,8 @@ export class WidgetNode {
   _attachmentGeneration = 0;
   /** `whenHostServices` hooks waiting for this node's first host. */
   _environmentHooks: Array<(services: UiHostServices) => void> | null = null;
+  /** The `absent` reports of those hooks, for a root that has no host. */
+  _absentHooks: Array<() => void> | null = null;
   #cleanups: Dispose[] = [];
   #generations: ContentGeneration[] = [];
   #mountedActions: Array<() => void> = [];
@@ -831,15 +861,27 @@ export class WidgetNode {
    * are not for this hook: resolve `this.hostServices` when they happen, and
    * skip them when there is none.
    *
-   * A widget under a root with no host never runs it; a disposed one drops
+   * A widget under a root with no host never runs it, and calls `absent`
+   * (once per root it joins without one) so it can report the service
+   * unavailable as it would on a host that lacks it; a disposed one drops
    * it. A hook that throws is logged (`console.error`, and `[gui-host]`
    * under `localStorage["yore.gui.hostDebug"]="1"`) and the rest still run.
    */
-  protected whenHostServices(fn: (services: UiHostServices) => void): void {
+  protected whenHostServices(fn: (services: UiHostServices) => void, absent?: () => void): void {
     if (this.lifecycle === "disposed") return;
     const services = this.hostServices;
-    if (services) runEnvironmentHook(this, fn, services);
-    else (this._environmentHooks ??= []).push(fn);
+    if (services) {
+      runEnvironmentHook(this, fn, services);
+      return;
+    }
+    (this._environmentHooks ??= []).push(fn);
+    if (!absent) return;
+    // Already on a root that has no host: report it now (rule 3: an unbound
+    // host seam says so, it never waits silently or reaches for another).
+    if (this._root) {
+      flagLog(HOST_DEBUG, "gui-host", "no host services", this.kind, this.id);
+      untrack(absent);
+    } else (this._absentHooks ??= []).push(absent);
   }
 
   /** Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed". */
@@ -939,7 +981,7 @@ export class WidgetNode {
     if (!parent) return { container: "block" };
     const { mode, align } = parent.state.layout;
     return {
-      container: mode === "row" || mode === "column" ? mode : "block",
+      container: mode === "row" || mode === "column" || mode === "grid" ? mode : "block",
       ...(align !== undefined ? { align } : {}),
       ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
     };
@@ -1594,6 +1636,7 @@ export class WidgetNode {
       const services = newRoot.hostServices;
       const pending: WidgetNode[] | undefined = services ? [] : undefined;
       setRoot(child, newRoot, pending);
+      if (!services) reportHostAbsent(child);
       if (pending?.length) {
         // The patch that introduces the subtree goes first, even inside a
         // replaceChildren batch: a hook's state changes queue patches for
@@ -1836,10 +1879,15 @@ export class WidgetNode {
 
   /** @internal Synchronous semantic window/group selection for the shared
    * environment keyboard route. */
-  protected setInputRouteLead(selected: boolean): this {
+  protected setInputRouteLead(selected: boolean, fallback?: WidgetNode): this {
     if (!this._root) return this;
-    this._root.selectInputLead(selected);
+    this._root.selectInputLead(selected, fallback?._root ?? undefined);
     return this;
+  }
+
+  /** @internal One physical press's accepted window activation. */
+  protected noteWindowPressActivation(pointerId: number, activated: boolean): void {
+    this._root?.noteWindowPressActivation(pointerId, activated);
   }
 
   /** Run once after attachment, with commands flushing the realized renderer tree.
@@ -2107,6 +2155,14 @@ export class WidgetNode {
     return this.mount(renderer, target, environment, options);
   }
 
+  /** @internal Host window policy: the window stopped being where keys go,
+   * so a focus held inside it is released (a press on a control that keeps
+   * the focus, or on a titlebar, moves no native focus by itself). */
+  protected releaseInputRouteFocus(): this {
+    this._root?.releaseInputFocus();
+    return this;
+  }
+
   /** @internal The UI environment's route to `setInputRouteLead`. */
   _selectInputLead(selected: boolean): void {
     this.setInputRouteLead(selected);
@@ -2157,6 +2213,7 @@ export class WidgetNode {
     const late: WidgetNode[] | undefined = environment ? [] : undefined;
     setRoot(this, root, late);
     if (late?.length) runEnvironmentHooks(late, environment!.hostServices);
+    else if (!environment) reportHostAbsent(this);
     try {
       root.finishMount();
       setLifecycle(this, "mounted");
@@ -2190,6 +2247,7 @@ export class WidgetNode {
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
     this._environmentHooks = null;
+    this._absentHooks = null;
     this.#handlers.clear();
     for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
@@ -2519,6 +2577,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #scheduleTicket = 0;
   #flushing = false;
   #cancelScheduled: Dispose | null = null;
+  /** The widget whose focus this root gave up when another window took the
+   *  keys (`releaseInputFocus`), restored when the root leads again. */
+  #releasedFocus: WidgetId | null = null;
+  #cancelLeadRestore: (() => void) | null = null;
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
   // Release patches retain their order, but a later dispose for the same node
@@ -2530,6 +2592,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #disposeQueueCount = 0;
   #disposeQueueMs = 0;
   #inputScope: InputRoutingScope | null = null;
+  #windowPressActivation: { pointerId: number; activated: boolean } | null = null;
   #buttonOperations = 0;
   #buttonStates = new Map<WidgetId, ButtonBehaviorState>();
   #buttonKeyOperations = new Map<WidgetId, number>();
@@ -4266,9 +4329,56 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     complete?.(confirmed);
   }
 
-  selectInputLead(selected: boolean): void {
+  keyRoute(): RootKeyRoute {
+    return this;
+  }
+
+  selectInputLead(selected: boolean, fallback: WidgetRoot | null = null): void {
     if (!this.#inputScope || this.#stopped) return;
-    this.#inputScope.selectLead(this, selected);
+    this.#inputScope.selectLead(this, selected, fallback?.keyRoute() ?? null);
+    this.#cancelLeadRestore?.();
+    this.#cancelLeadRestore = null;
+    if (selected && this.#releasedFocus !== null) this.#scheduleLeadRestore();
+  }
+
+  noteWindowPressActivation(pointerId: number, activated: boolean): void {
+    if (this.#stopped) return;
+    // The click follows pointer-up, and some pointers never produce one. Keep
+    // only the latest admission so an unclicked pointer cannot accumulate.
+    this.#windowPressActivation = { pointerId, activated };
+  }
+
+  releaseInputFocus(): void {
+    if (!this.#inputScope || this.#stopped) return;
+    // Only a focus this root holds: a null request clears the scope's focus
+    // whoever owns it.
+    const current = this.#inputScope.focus.current();
+    if (current?.root !== this) return;
+    this.#releasedFocus = current.id;
+    this.#requestFocus(null, false);
+  }
+
+  /** The window leads again (its titlebar, its taskbar button, a press in
+   *  it): the widget it gave up the focus from gets it back, as a window
+   *  system returns the keys to a window's last focused control. Deferred
+   *  past the activating input, so a press that focuses something in the
+   *  window itself wins and nothing is focused twice. */
+  #scheduleLeadRestore(): void {
+    const run = () => {
+      this.#cancelLeadRestore = null;
+      const id = this.#releasedFocus;
+      this.#releasedFocus = null;
+      if (id === null || this.#stopped || !this.#inputScope) return;
+      if (this.#inputScope.focus.current()?.root === this) return;
+      if (!this.focusEligible(id)) return;
+      this.#requestFocus(id, false, true);
+    };
+    if (this.environment)
+      this.#cancelLeadRestore = this.environment.services.scheduler.delay(0, run);
+    else {
+      const timer = setTimeout(run, 0);
+      this.#cancelLeadRestore = () => clearTimeout(timer);
+    }
   }
 
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
@@ -5689,6 +5799,17 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
+    if (event.type === "press") {
+      const activatedWindow =
+        event.pointerId === undefined
+          ? (event.activatedWindow ?? false)
+          : this.#windowPressActivation?.pointerId === event.pointerId
+            ? this.#windowPressActivation.activated
+            : false;
+      if (this.#windowPressActivation?.pointerId === event.pointerId)
+        this.#windowPressActivation = null;
+      event = { ...event, activatedWindow };
+    }
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
     if (this.environment) {
@@ -5991,6 +6112,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     }
     attempt(() => this.prepareRetirement());
     this.#stopped = true;
+    this.#cancelLeadRestore?.();
+    this.#cancelLeadRestore = null;
+    this.#releasedFocus = null;
     this.#drags.clear();
     attempt(() => this.#inputScope?.removeOutsidePressRoute(this));
     attempt(() => this.#inputScope?.remove(this));
@@ -6099,6 +6223,7 @@ export function attachRemoteRoot(node: WidgetNode, root: WidgetRoot): Dispose {
   setRoot(node, root, pending);
   // Before the root's first flush, so restored state crosses with the mount.
   if (pending?.length) runEnvironmentHooks(pending, services!);
+  else if (!services) reportHostAbsent(node);
   setLifecycle(node, "mounted");
   return () => {
     if (node._root !== root) return;
@@ -6276,6 +6401,13 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     RecordingTree<TTarget>,
     Map<WidgetId, { issued: number; accepted: WindowFrameProjectionInput | null }>
   >();
+  readonly #richTextHtml = new Map<WidgetId, string>();
+
+  #recordRichText(snapshot: RenderSnapshot): void {
+    if (snapshot.kind === "rich-text-editor")
+      this.#richTextHtml.set(snapshot.id, snapshot.state.content.richTextHtml ?? "");
+    for (const child of snapshot.children) this.#recordRichText(child);
+  }
 
   mount(
     root: RenderSnapshot,
@@ -6284,17 +6416,43 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     inputs: WidgetHostInputSink,
   ): RecordingTree<TTarget> {
     const tree = { root, target, events, inputs };
+    this.#recordRichText(root);
     this.mounts.push(tree);
     return tree;
   }
 
   apply(_tree: RecordingTree<TTarget>, patches: readonly RenderPatch[]): void {
     this.batches.push([...patches]);
+    for (const patch of patches) {
+      if (patch.type === "children") {
+        for (const child of patch.children) this.#recordRichText(child);
+      } else if (patch.type === "content" && patch.changes.richTextHtml !== undefined) {
+        this.#richTextHtml.set(patch.id, patch.changes.richTextHtml);
+      } else if (patch.type === "dispose") {
+        this.#richTextHtml.delete(patch.id);
+      }
+    }
   }
 
   command(_tree: RecordingTree<TTarget>, command: RenderCommand): RenderResult {
     this.commands.push(command);
-    return this.commandResults.shift() ?? { type: "none" };
+    const queued = this.commandResults.shift();
+    if (queued) return queued;
+    if (command.type === "rich-text") {
+      const { id, action } = command;
+      if (action.type === "set-html") this.#richTextHtml.set(id, action.html);
+      if (action.type === "read-html")
+        return {
+          type: "rich-text",
+          result: { type: "string", value: this.#richTextHtml.get(id) ?? "" },
+        };
+      if (action.type === "checkpoint-html")
+        return {
+          type: "rich-text",
+          result: { type: "string-task", value: Promise.resolve(this.#richTextHtml.get(id) ?? "") },
+        };
+    }
+    return { type: "none" };
   }
 
   keyDefault(

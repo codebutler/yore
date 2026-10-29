@@ -527,7 +527,7 @@ describe("Wrench collaboration — the model", () => {
     }
   });
 
-  test("a control's state looks sync as one blob per state, and two peers' different states both stick", () => {
+  test("a control's state looks sync one key per field, and two peers' different states both stick", () => {
     const store = createProjectStore(blankProject());
     const button = place(form(store), "Button");
     const base = store.snapshot();
@@ -549,8 +549,9 @@ describe("Wrench collaboration — the model", () => {
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
     for (const doc of [a, b]) {
       expect(formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON()).toMatchObject({
-        "states:hover": { foreground: "accent", underline: true },
-        "states:selected": { background: "accent@0.28" },
+        "states:hover:foreground": "accent",
+        "states:hover:underline": true,
+        "states:selected:background": "accent@0.28",
       });
       const control = readProject(doc)!.forms[0]!.doc.controls[0]!;
       expect(control.states).toEqual({
@@ -558,6 +559,65 @@ describe("Wrench collaboration — the model", () => {
         selected: { background: "accent@0.28" },
       });
     }
+  });
+
+  test("two peers editing different fields of the same state look both stick", () => {
+    const { host, peer, net } = session();
+    const button = place(form(host), "Button");
+    form(host).selection.set([button.id]);
+    expect(form(host).setStateLook("hover", true)).toBeNull();
+    expect(
+      form(host).editProperty({ key: "state:hover:background", value: "accent", phase: "commit" }),
+    ).toBeNull();
+    form(peer).selection.set([button.id]);
+    net.offline();
+    expect(
+      form(host).editProperty({ key: "state:hover:foreground", value: "danger", phase: "commit" }),
+    ).toBeNull();
+    expect(
+      form(peer).editProperty({ key: "state:hover:underline", value: true, phase: "commit" }),
+    ).toBeNull();
+    net.online();
+    for (const p of [host, peer])
+      expect(control(form(p), "button1").states).toEqual({
+        hover: { background: "accent", foreground: "danger", underline: true },
+      });
+    converged(host, peer);
+  });
+
+  test("a state look written as one blob (before leaf keys) still reads, and a later edit replaces it", () => {
+    const store = createProjectStore(blankProject());
+    const button = place(form(store), "Button");
+    const base = store.snapshot();
+    const doc = new Y.Doc();
+    writeProject(doc, null, base);
+    // As a peer of the previous version stored it.
+    formTypes(doc, "f_1")!.controls.get(button.id)!.set("states:hover", { foreground: "accent" });
+    const read = readProject(doc)!;
+    expect(read.forms[0]!.doc.controls[0]!.states).toEqual({ hover: { foreground: "accent" } });
+    const edited = {
+      ...read,
+      forms: read.forms.map((f) => ({
+        id: f.id,
+        doc: {
+          ...f.doc,
+          controls: f.doc.controls.map((c) => ({
+            ...c,
+            states: { hover: { foreground: "accent", underline: true } },
+          })),
+        },
+      })),
+    } as ProjectDoc;
+    writeProject(doc, read, edited);
+    const fields = formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON();
+    expect(
+      Object.keys(fields)
+        .filter((k) => k.startsWith("states:"))
+        .sort(),
+    ).toEqual(["states:hover:foreground", "states:hover:underline"]);
+    expect(readProject(doc)!.forms[0]!.doc.controls[0]!.states).toEqual({
+      hover: { foreground: "accent", underline: true },
+    });
   });
 
   test("a look with no field yet reaches the peer, survives the peer's other edits, and is an undo step", () => {
@@ -616,7 +676,7 @@ describe("Wrench collaboration — the model", () => {
     writeProject(a, both, without);
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
     const fields = formTypes(b, "f_1")!.controls.get(button.id)!.toJSON();
-    expect("states:selected" in fields).toBe(false);
+    expect(Object.keys(fields).filter((k) => k.startsWith("states:selected"))).toEqual([]);
     expect(readProject(b)!.forms[0]!.doc.controls[0]!.states).toEqual({
       hover: { background: "#336699/#88aadd" },
     });

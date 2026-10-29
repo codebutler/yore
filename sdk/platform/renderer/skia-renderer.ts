@@ -346,6 +346,7 @@ export interface SkiaTarget {
     /** Offer plain text and HTML together. A host whose clipboard confirms
      *  writes later answers with a promise of whether it took them. */
     writeClipboardRich?(text: string, html: string): boolean | Promise<boolean>;
+    emptyRichSelection?(): void;
     textInput(rect: Rect | null, active?: boolean): void;
   };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless
@@ -1007,6 +1008,9 @@ export class SkiaTree {
                       writeRich: (text: string, html: string) =>
                         this.editingHost!.writeClipboardRich!(text, html),
                     }
+                  : {}),
+                ...(this.editingHost.emptyRichSelection
+                  ? { emptyRichSelection: () => this.editingHost!.emptyRichSelection!() }
                   : {}),
               }
             : undefined,
@@ -6493,6 +6497,7 @@ export class SkiaWidgetRenderer
         clientX: x,
         clientY: y,
         clickCount,
+        ...(pointerId === undefined ? {} : { pointerId }),
         pointerType: "mouse",
         bounds: tree.visualRect(id),
         modifiers: keys,

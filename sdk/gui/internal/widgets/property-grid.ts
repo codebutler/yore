@@ -323,6 +323,10 @@ export interface PropertyBinding {
   readonly formula: string;
   /** The row writes back to the formula's cell. */
   readonly twoWay?: boolean;
+  /** Why the formula's last read failed (one line naming the error), when
+   *  the value shown elsewhere is an older one: the row is dimmed and the
+   *  reason is its tooltip. */
+  readonly stale?: string;
 }
 
 /** The grid asking its host to edit a row's formula: a click on a bound
@@ -1233,7 +1237,8 @@ export class PropertyGrid extends Widget {
   }
 
   /** A bound row's value: the direction glyph, `= ` and the formula, in the
-   *  accent colour, ellipsized; a click asks the host to edit it. */
+   *  accent colour (dimmed, with the reason as its tooltip, while stale),
+   *  ellipsized; a click asks the host to edit it. */
   #boundCell(key: string, binding: ReadSignal<PropertyBinding | null>): Box {
     const cell = new Box()
       .flexRow()
@@ -1243,8 +1248,16 @@ export class PropertyGrid extends Widget {
       .minW(0)
       .padX(4)
       .cursor("pointer")
-      .foreground(accentColor())
       .bindVisible(computed(() => binding.get() !== null))
+      .bindForeground(
+        computed(() => (binding.get()?.stale !== undefined ? accentColor(0.5) : accentColor())),
+      )
+      .bindTooltip(
+        computed(() => {
+          const stale = binding.get()?.stale;
+          return stale === undefined ? "" : `Not read: ${stale}. The canvas shows its last value.`;
+        }),
+      )
       .onClick(() => {
         this.#select(key);
         const bounds = this.#cells.get(key)?.measure();

@@ -2,13 +2,14 @@
 // headless (palette-model.test.ts): the widget (widgets/command-palette.ts)
 // draws these lists and runs what is picked.
 //
-// With nothing typed the palette shows a window's curated list, in sections
-// told apart by command id: a document window's Undo and Redo (`edit.undo`,
-// `edit.redo`) and the document system's `doc.*` commands, the
-// app's own `titleCommands`, the `toolbar.*` commands, and the `window.*`
-// commands — then All Commands when the sections leave a command out that
-// they do not reach (a child of a placed command is reached through it; the
-// `edit.*` commands are always a search away). A command's submenu, All
+// With nothing typed the palette shows a window's curated list: what the app
+// itself offers. That is a document window's Undo and Redo (`edit.undo`,
+// `edit.redo`) and the document system's `doc.*` commands, then the app's
+// own `titleCommands` — then All Commands, which holds everything else (the
+// `window.*` and `toolbar.*` commands among it), when there is anything else
+// besides the `edit.*` commands (always a search away) and the children of a
+// placed command (reached through it). A window with nothing of its own to
+// offer opens straight on what All Commands lists. A command's submenu, All
 // Commands and a command's `Menu` submenu (its rows are `menu` rows) are
 // lists pushed on top, each with a back row. Typing searches every command,
 // a child as "Parent ▸ Child", disabled ones kept (they show dimmed); a
@@ -121,9 +122,10 @@ function menuRow(item: MenuItem): PaletteRow {
 
 /**
  * A window's curated list: Document (a document window's Undo, Redo and
- * `doc.*` commands), the app's title commands, Toolbar, Window, then All
- * Commands when those sections leave out a command other than an `edit.*`
- * one (typing reaches those).
+ * `doc.*` commands) and the app's title commands, then All Commands when
+ * those leave out a command other than an `edit.*` one (typing reaches
+ * those) — the Window and Toolbar commands are there. With neither section,
+ * it is All Commands' own rows.
  */
 export function curatedList(window: PaletteWindow): PaletteList {
   const commands = listed(window);
@@ -138,7 +140,6 @@ export function curatedList(window: PaletteWindow): PaletteList {
     return kept.length ? [...kept, { kind: "separator" }] : [];
   };
   const top = topLevel(commands);
-  const byPrefix = (prefix: string) => top.filter((c) => c.id.startsWith(prefix)).map(commandRow);
 
   const app: PaletteRow[] = [];
   for (const entry of window.getTitleCommands()) {
@@ -150,16 +151,13 @@ export function curatedList(window: PaletteWindow): PaletteList {
   }
   // A document window's Document section opens with Undo and Redo, as the
   // document menu did, then its `doc.*` commands.
-  const document = byPrefix("doc.");
+  const document = top.filter((c) => c.id.startsWith("doc.")).map(commandRow);
   const undoRedo = document.length
     ? commands.filter((c) => c.id === "edit.undo" || c.id === "edit.redo").map(commandRow)
     : [];
-  const rows = [
-    ...section([...undoRedo, ...document]),
-    ...section(app),
-    ...section(byPrefix("toolbar.")),
-    ...section(byPrefix("window.")),
-  ];
+  const rows = [...section([...undoRedo, ...document]), ...section(app)];
+  // Nothing of the app's own: open on everything, grouped.
+  if (!tidy(rows).length) return { title: null, rows: allCommandsList(window).rows.slice(1) };
   // The Edit commands alone do not earn the row: typing always reaches them.
   // Neither does a child of a placed command: its parent's submenu has it.
   if (top.some((c) => !placed.has(c) && !c.id.startsWith("edit.")))

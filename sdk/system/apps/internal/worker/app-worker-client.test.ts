@@ -17,10 +17,40 @@ import {
 import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import { spawnAppWorker, type AppWorkerHandle } from "./app-worker-client.ts";
+import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 
 const TIPS_ENTRY = new URL("../../../../../apps/tips/index.ts", import.meta.url).href;
 const FIXTURE_ENTRY = new URL("./app-worker.fixture.ts", import.meta.url).href;
+
+test("a worker receives the browser-tab shortcut hint policy", async () => {
+  setShortcutPlatform("mac", true);
+  const desktop = fakeDesktop("fixture-shortcut");
+  const handle = spawnAppWorker({
+    app: "fixture-shortcut",
+    entry: FIXTURE_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context);
+    expect(await instance.reservedShortcutHint!()).toEqual({
+      chords: ["mod+n"],
+      hint: "⌥⌘N",
+    });
+  } finally {
+    await handle.terminate();
+    setShortcutPlatform("other");
+  }
+}, 60_000);
 
 // Generous: CI shares a loaded host, and the first condition includes the
 // worker spawn and Tips' whole import graph.

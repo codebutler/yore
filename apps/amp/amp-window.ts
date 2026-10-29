@@ -78,11 +78,6 @@ export interface AmpDriverOptions {
   readonly openMenu?: (x: number, y: number, menu: Menu, host: Box) => void;
   /** Uniform [0, 1) for the preset shuffle (default: `Math.random`). */
   readonly random?: () => number;
-  /** Whether the Viz window had MilkDrop's keys before the press now being
-   *  handled (default: always). A first click on the MilkDrop picture only
-   *  gives it the keys, as a click activates a desktop window; it changes the
-   *  mode only once the Viz has them. */
-  readonly vizHadFocus?: () => boolean;
 }
 
 export interface AmpDriver {
@@ -136,7 +131,6 @@ export function createAmpDriver(
     ((x: number, y: number, menu: Menu, host: Box) =>
       void openContextMenu(x, y, menu, environmentOf(host)));
   const random = options.random ?? Math.random;
-  const vizHadFocus = options.vizHadFocus ?? (() => true);
   const scheduler = () => desktopEnvironment().services.scheduler;
 
   // Hosts / built surfaces. The marquee and playlist are ordinary retained
@@ -387,7 +381,7 @@ export function createAmpDriver(
       .noPointer()
       .hidden();
     // Clickable like the picture it covers: while MilkDrop loads its clicks
-    // are the MilkDrop canvas's (focus first, the double-click wait); a panel
+    // are the MilkDrop canvas's (activation first, then the double-click wait); a panel
     // with no canvas (an unavailable MilkDrop) cycles to the next mode.
     const status = new Text("")
       .uiFont()
@@ -401,7 +395,7 @@ export function createAmpDriver(
       .cursor("pointer")
       .hidden()
       .onClick((e) => {
-        if (milkdropPointer) milkdropPointer.press(e.clickCount);
+        if (milkdropPointer) milkdropPointer.press(e.clickCount, e.activatedWindow);
         else cycleVizMode();
       })
       .onDoubleClick(() => milkdropPointer?.doubleClick());
@@ -552,7 +546,10 @@ export function createAmpDriver(
   let lastFrameTime: number | null = null;
   // The live MilkDrop canvas's click handling, which the status line over it
   // (while it loads) shares.
-  let milkdropPointer: { press(clickCount: number): void; doubleClick(): void } | null = null;
+  let milkdropPointer: {
+    press(clickCount: number, activatedWindow: boolean): void;
+    doubleClick(): void;
+  } | null = null;
   // The Viz window is suspended (nobody can see it); parked = that, unless
   // full screen shows the picture anyway.
   let vizSuspended = false;
@@ -580,10 +577,9 @@ export function createAmpDriver(
 
   // A Canvas is transferred to a worker once, so every MilkDrop run gets a
   // fresh one. A click on it waits DOUBLE_CLICK_MS to learn it is not the
-  // first half of a double click, which toggles full screen. A click that
-  // gives the Viz the keys (the player was pressed last) changes nothing else.
+  // first half of a double click, which toggles full screen.
   function createMilkdropCanvas(): Canvas {
-    let cycleOnSingle = true;
+    let activatedOnSingle = false;
     const canvas = new Canvas()
       .grow()
       .minH(0)
@@ -594,16 +590,15 @@ export function createAmpDriver(
     const clicks = createClickArbiter({
       delayMs: DOUBLE_CLICK_MS,
       onSingle: () => {
-        if (!fullScreen && cycleOnSingle) cycleVizMode();
+        if (!fullScreen && !activatedOnSingle) cycleVizMode();
       },
       setTimer: (fn, ms) => scheduler().delay(ms, fn),
     });
     // Full screen, single clicks do nothing.
     const pointer = {
-      press(clickCount: number): void {
+      press(clickCount: number, activatedWindow: boolean): void {
         if (fullScreen) return;
-        // Read at the press: by the arbiter's timer the press has given focus.
-        if (clickCount === 1) cycleOnSingle = vizHadFocus();
+        if (clickCount === 1) activatedOnSingle = activatedWindow;
         clicks.press(clickCount);
       },
       doubleClick(): void {
@@ -616,7 +611,7 @@ export function createAmpDriver(
       clicks.dispose();
       if (milkdropPointer === pointer) milkdropPointer = null;
     });
-    canvas.onClick((e) => pointer.press(e.clickCount));
+    canvas.onClick((e) => pointer.press(e.clickCount, e.activatedWindow));
     canvas.onDoubleClick(() => pointer.doubleClick());
     // onResize bubbles: only this canvas's own size is the session's.
     canvas.onResize((e) => {

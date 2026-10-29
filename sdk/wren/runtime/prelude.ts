@@ -106,6 +106,9 @@ export interface PreludeControl {
 
 /** One binding as the form's base class makes it in `bindings_()`. */
 export interface BootBinding {
+  /** The control's id and the bound row's key (what the designer knows it by). */
+  readonly id: string;
+  readonly key: string;
   /** The control's name (a getter on the form). */
   readonly control: string;
   /** The widget's setter (`text`) and the row's label for errors (`status.Text`). */
@@ -165,6 +168,8 @@ function bindingsOf(
       const row = design?.rows.find((r) => r.key === key);
       if (!row?.setter) continue;
       out.push({
+        id: c.id,
+        key,
         control: name(c),
         setter: row.setter,
         label: `${name(c)}.${row.label}`,
@@ -606,6 +611,10 @@ class WrenchBind_ {
     if (message.startsWith("Null does not implement '")) return null
     Fiber.abort(fiber.error)
   }
+  // A design preview isolates its bindings: a formula that fails is
+  // reported with its error and shows its default, and the form's other
+  // bound rows still read (one bad formula must not blank them all).
+  static isolate_=(on) { __isolate = on }
   // A one-way row reads through a cell or computed the formula gives; null
   // (a guarded chain, an empty cell) shows the row's default. A formula
   // that fails tells the designer which binding (the amber cord, F16
@@ -614,6 +623,10 @@ class WrenchBind_ {
     var fiber = Fiber.new { eval_(formula) }
     var v = fiber.try()
     if (fiber.error != null) {
+      if (__isolate == true) {
+        Host.postJSON("wrench.bindingFailed", [fid, label, "%(fiber.error)"])
+        return default
+      }
       Host.postJSON("wrench.bindingFailed", [fid, label])
       Fiber.abort(fiber.error)
     }
@@ -635,8 +648,13 @@ class WrenchBind_ {
       var fiber = Fiber.new { eval_(formula) }
       var v = fiber.try()
       if (fiber.error != null) {
-        Host.postJSON("wrench.bindingFailed", [fid, label])
-        Fiber.abort(fiber.error)
+        if (__isolate == true) {
+          Host.postJSON("wrench.bindingFailed", [fid, label, "%(fiber.error)"])
+          v = null
+        } else {
+          Host.postJSON("wrench.bindingFailed", [fid, label])
+          Fiber.abort(fiber.error)
+        }
       }
       if (v == null) {
         Signal.unlink_(widget, key)
@@ -905,7 +923,11 @@ class WrenchForm_ {
     WrenchHost_.leave_(outer)
   }
   // A load that stops where Load would start (see load_ above).
-  static preview_(form) { load_(form, null, false) }
+  // Its bound rows are isolated: one failing formula leaves the others.
+  static preview_(form) {
+    WrenchBind_.isolate_ = true
+    load_(form, null, false)
+  }
   // The form's Load or Unload, through its wiring, with its event value.
   static lifecycle_(form, event, fields) {
     var method = Host.callJSON("wrench.form", [form.fid_, "route", event])

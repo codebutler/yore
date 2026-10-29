@@ -33,7 +33,7 @@ import type { JsonValue } from "../std/json-value.ts";
 import { effect, signal, untrack, type Dispose, type ReadSignal } from "../std/signal.ts";
 import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
-import { formatShortcut } from "./shortcuts.ts";
+import { availableShortcuts, formatShortcut } from "./shortcuts.ts";
 
 /** How a command's toolbar button looks: "tool", a glyph (or its label when
  *  it has none), or "iconLabel", its glyph over its label. */
@@ -171,7 +171,7 @@ export class Command {
 
   /** The first chord that runs the command, or null. */
   getShortcut(): string | null {
-    return this.#chords.get()[0] ?? null;
+    return this.getShortcuts()[0] ?? null;
   }
 
   /** Every chord that runs the command. */
@@ -181,7 +181,7 @@ export class Command {
 
   /** The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null. */
   shortcutHint(): string | null {
-    const chord = this.getShortcut();
+    const chord = availableShortcuts(this.#chords.get())[0] ?? null;
     return chord === null ? null : formatShortcut(chord);
   }
 
@@ -368,7 +368,7 @@ export class Command {
    * the focus where it was, so the command acts on the focused editor.
    */
   toolButton(look: ToolButtonLook = "tool"): Button {
-    const button = new Button().look(look).keepFocusOnPress();
+    const button = new Button().look(look).focusOnPress(false);
     const submenu = untrack(() => this.#submenu.get());
     let picker = false;
     button.own(

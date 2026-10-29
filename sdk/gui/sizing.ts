@@ -66,10 +66,12 @@ export const Sizing = {
 
 /** What the widget sits in, as far as sizing is concerned. */
 export interface SizingContext {
-  /** `row`/`column`: a flow container (flex); `absolute`: the widget is
-   *  positioned (Fill stretches between its left/right or top/bottom
-   *  offsets); `block`: anything else (Fill is the container's full size). */
-  readonly container: "row" | "column" | "absolute" | "block";
+  /** `row`/`column`: a flow container (flex); `grid`: a grid container
+   *  (sized as `block`, but its rows stretch their items); `absolute`: the
+   *  widget is positioned (Fill stretches between its left/right or
+   *  top/bottom offsets); `block`: anything else (Fill is the container's
+   *  full size). */
+  readonly container: "row" | "column" | "grid" | "absolute" | "block";
   /** The flow container's cross-axis alignment (its `items`); a Hug child
    *  must not be stretched by `stretch`, the flex default. */
   readonly align?: "start" | "center" | "end" | "stretch" | "baseline";
@@ -139,6 +141,13 @@ export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Par
     // Fill implies a zero minimum here too (as across a flow): otherwise a
     // grid item or block child can never shrink below its content's size.
     out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? px(0) : AUTO;
+    if (context.container === "grid" && axis === "height") {
+      // A grid stretches an item across its row like a column stretches
+      // across: Hug takes its content's height there too (the designer
+      // and the run window then agree; both are this rule).
+      const stretches = context.align === undefined || context.align === "stretch";
+      out.alignSelf = mode === "hug" && stretches ? "start" : "auto";
+    }
     if (mode === "fixed" && value.mode === "fixed") out[axis] = px(value.size);
     else if (context.container === "absolute")
       // Positioned: Fill is "stretch between my offsets" (the caller sets

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { addEditCommands } from "../../sdk/gui/internal/edit-commands.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { slideContextMenu } from "./context-menu.ts";
+import { slideContextMenu, slideTextContextMenu } from "./context-menu.ts";
 import { buildSlideView, type SlideViewOpts } from "./view.ts";
 
 function setup(calls: string[]) {
@@ -65,6 +65,31 @@ test("the card's context menu rows are the window's commands, in order", () => {
       expect(items[index]!.getText()).toBe(command.getLabel());
       expect(items[index]!.getIcon()).toBe(command.getIcon());
       expect(items[index]!.isEnabled()).toBe(command.isEnabled());
+      expect(items[index]!.getShortcutHint()).toBe(command.shortcutHint());
+    });
+  } finally {
+    done();
+  }
+});
+
+test("the text box context menu exposes the same edit commands as the palette", () => {
+  const { win, done } = setup([]);
+  try {
+    const ids = [
+      "edit.undo",
+      "edit.redo",
+      null,
+      "edit.cut",
+      "edit.copy",
+      "edit.paste",
+      "edit.select-all",
+    ];
+    const items = slideTextContextMenu(win).items();
+    expect(items).toHaveLength(ids.length);
+    ids.forEach((id, index) => {
+      if (id === null) return expect(items[index]!.isSeparator()).toBe(true);
+      const command = win.command(id)!;
+      expect(items[index]!.getText()).toBe(command.getLabel());
       expect(items[index]!.getShortcutHint()).toBe(command.shortcutHint());
     });
   } finally {

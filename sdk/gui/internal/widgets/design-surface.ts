@@ -27,7 +27,7 @@ import {
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
-import { frTracksOrNone } from "../grid-tracks.ts";
+import { applyFlowLayout } from "../flow-layout.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Text } from "./text.ts";
@@ -208,7 +208,8 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   #onItemNeeded: ((item: T) => void) | null = null;
   #onSelectionChange: ((ids: readonly string[]) => void)[] = [];
   #contents = new Map<Box, Widget>();
-  /** A flow container's children sit in a row/column box over its content. */
+  /** A flow container's children sit in a row/column box: its content when
+   *  that is a Box (`#flowBox`), else one laid over its content. */
   #flowLayers = new Map<Box, Box>();
   #wrappers = new Map<string, Box>();
   /** Each container item's named child containers (`itemSlot`): a widget
@@ -452,9 +453,10 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     if (old) this.#detachKeptFrom(new Set([old]));
     if (old && old.lifecycle !== "disposed") old.dispose();
     this.#contents.set(wrapper, widget);
-    if (this.#flowLayers.has(wrapper)) widget.absolute().inset(0);
     wrapper.replaceChildren([widget, ...wrapper.childNodes.filter((child) => child !== old)]);
-    if (hadSlots) this.#reconcile(this.#itemList.get());
+    // A flow container's children move into (or out of) the new content.
+    const item = this.#items.find((i) => i.id === id);
+    if (hadSlots || (item?.flow && item.container)) this.#reconcile(this.#itemList.get());
     else this.#realize();
     return this;
   }
@@ -599,33 +601,34 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       this.#parents = parents;
       this.#wrappers = wrappers;
       this.#viewCache = null;
-      // A flow container lays its children out in a row/column box
-      // above its own content: the toolkit's flex layout, not ours.
+      // A flow container lays its children out in a row/column box: the
+      // toolkit's flex layout, not ours.
+      const flowing = new Set<string>();
       for (const item of items) {
         const wrapper = wrappers.get(item.id)!;
         if (!item.flow || !item.container) continue;
+        flowing.add(item.id);
+        // In flow, filling the container — or, when the container Hugs,
+        // sizing it (the kernel turns Fill into Hug there).
+        wrapper.flexCol();
+        const own = this.#contents.get(wrapper);
+        if (own instanceof Box) {
+          // A Box content is the flow box, as a running form's Box is: its
+          // own border and padding inset the children.
+          applyFlowLayout(
+            own.relative().boxBorder().widthSizing("fill").heightSizing("fill"),
+            item.flow,
+          );
+          continue;
+        }
+        // Any other content is drawn behind a flow box laid over it.
         let layer = this.#flowLayers.get(wrapper);
         if (!layer) {
-          // In flow, filling the container — or, when the container
-          // Hugs, sizing it (the kernel turns Fill into Hug there).
-          // The container's own content is drawn behind it.
           layer = new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
           this.#flowLayers.set(wrapper, layer);
-          wrapper.flexCol();
-          this.#contents.get(wrapper)?.absolute().inset(0);
         }
-        const flow = item.flow;
-        (flow.direction === "grid"
-          ? layer.gridCols(flow.columns ?? 1)
-          : flow.direction === "row"
-            ? layer.flexRow()
-            : layer.flexCol()
-        )
-          .items(flow.align)
-          .justify(flow.justify)
-          .gridRows(flow.direction === "grid" && flow.rowSizes ? frTracksOrNone(flow.rowSizes) : [])
-          .gap(flow.gap)
-          .p(flow.padding);
+        own?.absolute().inset(0);
+        applyFlowLayout(layer, item.flow);
       }
       const frameHosts = this.#frameHosts;
       const home = (item: DesignItem): Widget => {
@@ -634,7 +637,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         const slot = frameHosts.get(up);
         if (slot) return slot;
         const wrapper = wrappers.get(up)!;
-        return this.#flowLayers.get(wrapper) ?? wrapper;
+        return (flowing.has(up) && this.#flowBox(wrapper)) || wrapper;
       };
       const placedItems = expanded.filter((item) => wrappers.has(item.id));
       // Detach every wrapper that changes container first, so a swap
@@ -650,14 +653,27 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         if (up === null) top.push(wrappers.get(item.id)!);
         else kids.set(up, [...(kids.get(up) ?? []), wrappers.get(item.id)!]);
       }
+      // The surface's wrappers (anything else in a slot or a Box content
+      // is the widget's own).
+      const ours = new Set<WidgetNode>([...this.#retained.values()].map((e) => e.wrapper));
       perfPhase("attach", () => {
         this.#itemsView.replaceChildren(top);
         for (const item of items) {
           const wrapper = wrappers.get(item.id)!;
           const inner = kids.get(item.id);
-          const layer = item.flow && item.container ? this.#flowLayers.get(wrapper) : undefined;
+          const layer = flowing.has(item.id) ? this.#flowBox(wrapper) : undefined;
           if (layer) {
             const own = this.#contents.get(wrapper);
+            if (layer === own) {
+              // The content's own children first, then ours.
+              wrapper.replaceChildren([own]);
+              const others = own.childNodes.filter((child) => !ours.has(child));
+              own.replaceChildren([...others, ...(inner ?? [])]);
+              // A flow box laid over an earlier content is not needed now.
+              this.#flowLayers.get(wrapper)?.dispose();
+              this.#flowLayers.delete(wrapper);
+              continue;
+            }
             wrapper.replaceChildren(own ? [own, layer] : [layer]);
             layer.replaceChildren(inner ?? []);
             continue;
@@ -667,7 +683,6 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
           wrapper.replaceChildren([...(own ? [own] : []), ...(inner ?? [])]);
         }
         // A slot keeps its own children (a toolbar's) first, then ours.
-        const ours = new Set<WidgetNode>([...this.#retained.values()].map((e) => e.wrapper));
         for (const [frame, host] of frameHosts) {
           const others = host.childNodes.filter((child) => !ours.has(child));
           host.replaceChildren([...others, ...(kids.get(frame) ?? [])]);
@@ -681,6 +696,13 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       this.#realize();
     });
     this.#askContent();
+  }
+
+  /** The box a flow container's children sit in: its content when that is
+   *  a Box, else the flow box laid over its content (none before either). */
+  #flowBox(wrapper: Box): Box | undefined {
+    const own = this.#contents.get(wrapper);
+    return own instanceof Box ? own : this.#flowLayers.get(wrapper);
   }
 
   /** Selects the items with these ids (without reporting it). */

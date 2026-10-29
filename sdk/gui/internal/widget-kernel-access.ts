@@ -48,8 +48,9 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   /** The host services of the root the widget is in now; null while detached. */
   readonly hostServices: UiHostServices | null;
   /** Run `fn` once with the host services of the first root the widget joins
-   *  that has them (now, if it is in one). */
-  whenHostServices(fn: (services: UiHostServices) => void): void;
+   *  that has them (now, if it is in one); `absent` runs when it joins a root
+   *  that has none. */
+  whenHostServices(fn: (services: UiHostServices) => void, absent?: () => void): void;
   snapshot(): RenderSnapshot;
   layout(changes: Partial<LayoutState>): N;
   sizing(value: WidgetSizing): N;
@@ -63,7 +64,9 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   fileDropTarget(target: FileDropTarget | null): N;
   updateControlFromRenderer(changes: Partial<ControlState>): void;
   beginContentGeneration(): Dispose;
-  setInputRouteLead(selected: boolean): N;
+  setInputRouteLead(selected: boolean, fallback?: WidgetNode): N;
+  noteWindowPressActivation(pointerId: number, activated: boolean): void;
+  releaseInputRouteFocus(): N;
   whenReady(): Promise<void>;
   mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,

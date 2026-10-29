@@ -10,7 +10,10 @@
 //     arrives for anything but the newest is dropped, so a slow old project
 //     never paints over a newer one.
 //   - Last good: a failed preview (compile error, runtime error, watchdog)
-//     keeps the values of the last good one.
+//     keeps the values of the last good one. A bound row whose own formula
+//     failed (the boot isolates each binding) keeps its last good value
+//     too, and is reported as failed so the designer can mark it stale;
+//     the other rows take their new values.
 //   - Quiet: an error is reported once per distinct message, not once per
 //     keystroke; it can be reported again after a preview has succeeded.
 //
@@ -18,6 +21,7 @@
 // without a worker (live-preview.test.ts). Debug: the same
 // `localStorage["yore.wrench.previewDebug"]="1"` as the preview, `[wrench-preview]`.
 
+import type { PropertyBinding } from "../../sdk/gui/toolkit.ts";
 import type { BoundPreview, BoundPreviewOptions } from "../../sdk/wren/runtime/design-preview.ts";
 import { dbg } from "../../sdk/wren/runtime/design-preview-debug.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
@@ -26,6 +30,9 @@ import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 export const PREVIEW_DEBOUNCE_MS = 300;
 
 type PreviewValues = BoundPreview["values"];
+/** Per control id, the bound rows whose formula failed, with the error. */
+export type PreviewFailures = NonNullable<BoundPreview["failed"]>;
+const NO_FAILURES: PreviewFailures = new Map();
 
 export interface LivePreviewOptions {
   /** The project as it is now (read when the boot starts). */
@@ -34,8 +41,9 @@ export interface LivePreviewOptions {
   form: () => string | null;
   /** What else the boot needs: the project file and its libraries. */
   options?: () => Pick<BoundPreviewOptions, "file" | "libraries">;
-  /** A new set of values has landed. */
-  onValues: (values: PreviewValues) => void;
+  /** A new set of values has landed, with the rows whose formula failed
+   *  (they hold their last good value, when there was one). */
+  onValues: (values: PreviewValues, failed: PreviewFailures) => void;
   /** A preview failed with a message not just reported. */
   onError: (message: string) => void;
   /** The preview (default: the real one, loaded on first use). */
@@ -135,10 +143,16 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
           }
           return;
         }
-        reported = null;
-        good = result.values;
-        dbg("landed", `${Date.now() - started}ms`);
-        opts.onValues(good);
+        const failed = result.failed ?? NO_FAILURES;
+        good = keepLastGood(result.values, failed, good);
+        dbg("landed", `${Date.now() - started}ms`, failed.size ? `${failed.size} failed` : "");
+        // A failed row is told once, like a failed boot.
+        const message = failureText(failed);
+        if (message !== reported) {
+          reported = message;
+          if (message !== null) opts.onError(message);
+        }
+        opts.onValues(good, failed);
       },
       (error) => {
         // An aborted boot (superseded, cancelled, disposed) is no failure.
@@ -179,6 +193,42 @@ export function createLivePreview(opts: LivePreviewOptions): LivePreview {
   };
 }
 
+/** `values`, with each failed row's value from `last` where it had one. */
+export function keepLastGood(
+  values: PreviewValues,
+  failed: PreviewFailures,
+  last: PreviewValues,
+): PreviewValues {
+  if (!failed.size) return values;
+  const out = new Map(values);
+  for (const [id, rows] of failed)
+    for (const key of Object.keys(rows)) {
+      const kept = last.get(id)?.[key];
+      if (kept !== undefined) out.set(id, { ...out.get(id), [key]: kept });
+    }
+  return out;
+}
+
+/** The selection's bound rows, each marked stale with the reason when the
+ *  last preview could not read it (Properties dims the row and names the
+ *  error in its tooltip). One control selected only: a mixed selection
+ *  shows no bindings. */
+export function staleBindings(
+  bound: readonly PropertyBinding[],
+  selected: readonly { readonly id: string }[],
+  failed: PreviewFailures | undefined,
+): readonly PropertyBinding[] {
+  const rows = selected.length === 1 ? failed?.get(selected[0]!.id) : undefined;
+  if (!rows) return bound;
+  return bound.map((b) => (rows[b.key] === undefined ? b : { ...b, stale: rows[b.key]! }));
+}
+
+/** The failed rows as one line (`status.Text: kaboom; …`), or null for none. */
+function failureText(failed: PreviewFailures): string | null {
+  const lines = [...failed.values()].flatMap((rows) => Object.values(rows));
+  return lines.length ? lines.join("; ") : null;
+}
+
 /** Whether two previews read the same values (structurally: a boot returns
  *  new maps every time, so identity says nothing). */
 export function samePreview(a: PreviewValues, b: PreviewValues): boolean {
@@ -191,4 +241,81 @@ export function samePreview(a: PreviewValues, b: PreviewValues): boolean {
     for (const key of keys) if (rowsA[key] !== rowsB[key]) return false;
   }
   return true;
+}
+
+/** The fields of a control (and of a form's own spec, and of either's
+ *  mobile overrides) that only place or size it. */
+const GEOMETRY_FIELDS: ReadonlySet<string> = new Set(["x", "y", "width", "height"]);
+
+/** A member that reads a widget's place or size, in Wren code or a formula
+ *  (`panel.width`, `e.height`, `button.getLeft()`, `box.measure()`). */
+const READS_GEOMETRY =
+  /\.\s*(?:x|y|width|height|left|top|getWidth|getHeight|getLeft|getTop|measure\w*|bounds|rect)\b/;
+
+type Fields = Readonly<Record<string, unknown>>;
+
+/** Whether `a` and `b` differ in a field other than the geometry ones
+ *  (compared one level deep: the mobile overrides are their own record). */
+function differsBeyondGeometry(a: Fields, b: Fields): boolean {
+  if (a === b) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (GEOMETRY_FIELDS.has(key) || a[key] === b[key]) continue;
+    if (key === "mobile" && a[key] && b[key]) {
+      if (differsBeyondGeometry(a[key] as Fields, b[key] as Fields)) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Every string the preview's boot could read: code, formulas, props. */
+function* projectText(value: unknown): Generator<string> {
+  if (typeof value === "string") yield value;
+  else if (Array.isArray(value)) for (const item of value) yield* projectText(item);
+  else if (value && typeof value === "object")
+    for (const item of Object.values(value)) yield* projectText(item);
+}
+
+/**
+ * Whether going from `before` to `after` can change what the preview reads.
+ * A change that only moves or resizes controls (or the form) cannot, unless
+ * some code or formula reads a geometry member — then any change can. Every
+ * other change, and no `before`, does. Conservative: a false "needed" costs
+ * one boot (~0.5 s); a false "not needed" would show stale values.
+ */
+export function previewNeeded(before: ProjectDoc | null, after: ProjectDoc): boolean {
+  if (before === null) return true;
+  if (before === after) return false;
+  const { forms: formsA, ...restA } = before;
+  const { forms: formsB, ...restB } = after;
+  if (formsA.length !== formsB.length) return true;
+  for (const key of new Set([...Object.keys(restA), ...Object.keys(restB)]))
+    if ((restA as Fields)[key] !== (restB as Fields)[key]) return true;
+  for (let i = 0; i < formsA.length; i++) {
+    const a = formsA[i]!;
+    const b = formsB[i]!;
+    if (a === b) continue;
+    if (a.id !== b.id) return true;
+    const { form: specA, controls: controlsA, ...docA } = a.doc;
+    const { form: specB, controls: controlsB, ...docB } = b.doc;
+    for (const key of new Set([...Object.keys(docA), ...Object.keys(docB)]))
+      if ((docA as Fields)[key] !== (docB as Fields)[key]) return true;
+    if (differsBeyondGeometry(specA as unknown as Fields, specB as unknown as Fields)) return true;
+    if (controlsA.length !== controlsB.length) return true;
+    for (let j = 0; j < controlsA.length; j++)
+      if (
+        differsBeyondGeometry(controlsA[j] as unknown as Fields, controlsB[j] as unknown as Fields)
+      )
+        return true;
+  }
+  // Only geometry moved. It matters only if something reads it.
+  for (const text of projectText([after.forms, after.userControls, after.modules, after.records]))
+    if (READS_GEOMETRY.test(text)) {
+      dbg("geometry edit; a code or formula reads geometry, so it boots");
+      return true;
+    }
+  dbg("geometry-only edit: values kept, no boot");
+  return false;
 }

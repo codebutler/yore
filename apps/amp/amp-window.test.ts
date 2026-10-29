@@ -11,7 +11,7 @@ import {
   type MilkdropOptions,
   type MilkdropSession,
 } from "../../sdk/lib/milkdrop.ts";
-import { createAmpDriver, type AmpDriverCallbacks, type AmpDriverOptions } from "./amp-window.ts";
+import { createAmpDriver, type AmpDriverCallbacks } from "./amp-window.ts";
 import { createAmpStore } from "./store.ts";
 import { AUTO_ADVANCE_MS, DOUBLE_CLICK_MS } from "./milkdrop-playlist.ts";
 
@@ -101,7 +101,7 @@ interface Harness {
   /** Run the scheduler `ms` forward (timers, then one display frame). */
   frame(ms?: number): void;
   /** Press the picture shown (in the panel or full screen) with this click count. */
-  click(clickCount?: number): void;
+  click(clickCount?: number, activatedWindow?: boolean): void;
   /** Press it twice, as a double click. */
   doubleClick(): void;
   /** A key pressed somewhere on the desktop. */
@@ -120,7 +120,6 @@ interface Harness {
 function harness(
   start: (canvas: Canvas, options: MilkdropOptions) => Promise<MilkdropSession>,
   storage = new Map<string, string>(),
-  extra: Pick<AmpDriverOptions, "vizHadFocus"> = {},
 ): Harness {
   cleanups.push(bindTestStorage(storage));
   const recording = recordingEnvironment();
@@ -156,7 +155,6 @@ function harness(
     },
     openMenu: (_x, _y, menu) => void menus.push(menu),
     random: () => 0.5,
-    ...extra,
   });
   const host = new Box();
   recording.environment.mount(host);
@@ -191,7 +189,7 @@ function harness(
     );
     return live.find((tree) => tree.root.id === root.id);
   };
-  const click = (clickCount = 1): void => {
+  const click = (clickCount = 1, activatedWindow = false): void => {
     const canvas = target();
     recording.renderer.emit(
       {
@@ -201,6 +199,7 @@ function harness(
         clientX: 10,
         clientY: 10,
         clickCount,
+        activatedWindow,
         bounds: { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 },
         modifiers: { shift: false, alt: false, ctrl: false, meta: false },
       },
@@ -912,30 +911,35 @@ test("Choose Preset… loads the picked preset softly and makes it the playlist'
   expect(fake.log).toEqual([`load ${first} soft`]);
 });
 
-// ── Click to focus ──────────────────────────────────────────────────────────
+// ── MilkDrop picture clicks ─────────────────────────────────────────────────
 
-test("a first click on MilkDrop only gives it the keys; the next one cycles", async () => {
+test("a single click on MilkDrop cycles the visualizer", async () => {
   const fake = fakeSession();
-  let focused = true;
-  const h = harness(async () => fake.session, new Map(), { vizHadFocus: () => focused });
+  const h = harness(async () => fake.session);
   toMilkdrop(h);
   await settle();
-  // The player was pressed last: this click gives the Viz the keys.
-  focused = false;
-  h.click();
-  h.frame(DOUBLE_CLICK_MS * 2);
-  expect(h.store.vizMode.get()).toBe("milkdrop");
-  expect(fake.disposed).toBe(false);
-  // Now it has them: a click changes the mode as before.
-  focused = true;
   h.click();
   h.frame(DOUBLE_CLICK_MS);
   expect(h.store.vizMode.get()).toBe("wave");
 });
 
-test("a double click opens full screen whether or not MilkDrop had the keys", async () => {
+test("a click that activates the Viz leaves MilkDrop showing", async () => {
   const fake = fakeSession();
-  const h = harness(async () => fake.session, new Map(), { vizHadFocus: () => false });
+  const h = harness(async () => fake.session);
+  toMilkdrop(h);
+  await settle();
+  h.click(1, true);
+  h.frame(DOUBLE_CLICK_MS);
+  expect(h.store.vizMode.get()).toBe("milkdrop");
+  expect(fake.disposed).toBe(false);
+  h.click();
+  h.frame(DOUBLE_CLICK_MS);
+  expect(h.store.vizMode.get()).toBe("wave");
+});
+
+test("a double click opens full screen", async () => {
+  const fake = fakeSession();
+  const h = harness(async () => fake.session);
   toMilkdrop(h);
   await settle();
   h.doubleClick();
@@ -944,8 +948,8 @@ test("a double click opens full screen whether or not MilkDrop had the keys", as
   expect(h.store.vizMode.get()).toBe("milkdrop");
 });
 
-test("other modes cycle on the first click, focused or not", () => {
-  const h = harness(() => new Promise(() => {}), new Map(), { vizHadFocus: () => false });
+test("other modes cycle on the first click", () => {
+  const h = harness(() => new Promise(() => {}));
   h.click();
   expect(h.store.vizMode.get()).toBe("circle");
 });
@@ -973,8 +977,7 @@ test("the loading status shows how far MilkDrop has got", () => {
 });
 
 test("while MilkDrop loads, its status line takes the picture's clicks", async () => {
-  let focused = false;
-  const h = harness(() => new Promise(() => {}), new Map(), { vizHadFocus: () => focused });
+  const h = harness(() => new Promise(() => {}));
   toMilkdrop(h);
   const status = h.texts().find((t) => !t.isHidden() && t.getText().startsWith("Loading"))!;
   const press = (clickCount: number) =>
@@ -989,19 +992,12 @@ test("while MilkDrop loads, its status line takes the picture's clicks", async (
       modifiers: { shift: false, alt: false, ctrl: false, meta: false },
     });
   // A double-click over the loading panel: no cycle (twice, before), no full screen.
-  focused = true;
   press(1);
   press(2);
   h.frame(DOUBLE_CLICK_MS * 2);
   expect(h.store.vizMode.get()).toBe("milkdrop");
   expect(h.overlay()).toBeNull();
-  // Without the keys, a single click only gives them.
-  focused = false;
-  press(1);
-  h.frame(DOUBLE_CLICK_MS * 2);
-  expect(h.store.vizMode.get()).toBe("milkdrop");
-  // With them, it changes the mode after the double-click wait.
-  focused = true;
+  // A single click changes the mode after the double-click wait.
   press(1);
   expect(h.store.vizMode.get()).toBe("milkdrop");
   h.frame(DOUBLE_CLICK_MS);
@@ -1009,13 +1005,9 @@ test("while MilkDrop loads, its status line takes the picture's clicks", async (
 });
 
 test("an unavailable MilkDrop's message still cycles on a click", async () => {
-  const h = harness(
-    async () => {
-      throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
-    },
-    new Map(),
-    { vizHadFocus: () => false },
-  );
+  const h = harness(async () => {
+    throw new MilkdropUnavailableError("MilkDrop needs WebGL2");
+  }, new Map());
   toMilkdrop(h);
   await settle();
   const status = h.texts().find((t) => !t.isHidden() && t.getText().startsWith("MilkDrop"))!;

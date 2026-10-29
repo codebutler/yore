@@ -6,9 +6,10 @@ session: paseo://agent/4d7d59d8-15f0-4640-93dd-b91318595a16
 tags: [wrench, toolkit, renderer, design]
 summary: >
   Wrench's own sample Calc spent 25 lines of code styling itself, so its
-  designer canvas showed an unstyled calculator. Sorting those lines led to a
-  plan for designable state looks, and to a first PR that teaches buttons to
-  keep their hover over a tint.
+  designer canvas showed an unstyled calculator. Sorting those lines led to
+  designable state looks, then to a design canvas that runs the project in a
+  sandbox to show bound values, and to moving the toolkit's host services off
+  page globals when that sandbox leaked.
 ---
 
 Open Calc in Wrench, Yore's form designer, and the canvas shows a calculator
@@ -137,6 +138,121 @@ latched look. A control sized to fill its grid cell can now shrink below its
 content width instead of overflowing. Calc itself still styles itself in
 code; that rewrite comes once the designer can say everything Calc needs.
 
+## The canvas that runs your code
+
+Once Calc could style itself in the designer, one thing still looked wrong
+on the canvas: its display read `= CalcState.display`, and no operator key
+was ever selected. Those rows are bound to formulas, and Wrench had a rule
+that no project code runs in the designer, so a bound row could only show
+its formula or its default. The direction to reverse that rule came from
+Eric, for bound rows only, and #2072 did it.
+
+The preview boots the form the way a Run does, up to the point where `Load`
+would start: every module's top-level code, the form's components, its
+bindings. Then it reads each bound row as its widget reports it and throws
+the VM away. Nothing outlives one preview, so a Timer bound into a row reads
+once and never ticks again.
+
+![The Wrench designer with Calc open. Its display reads 42 and the + key paints selected, because the preview booted CalcState with those values.](assets/2026-10-26-the-calculator-that-styled-itself/live-preview.png)
+
+Running a user's code every time they stop typing needs three guards:
+
+- **A watchdog.** The boot runs on a worker VM with a 500 ms compute budget
+  and a 3 s wall-clock deadline that starts once the VM is up, so a slow
+  cold start does not count against the project. A module whose top level
+  loops forever ends in about 650 ms with one line in Output, and the
+  designer never stops responding.
+- **Deny by default.** The preview's desktop services are the Tests
+  panel's stand-ins (fake files, fake network). Every other `system/` or
+  `net/` service refuses every member, with a message naming it. That much
+  was there from the start, and the final review still found a way out:
+  partial stand-ins for Nostr, Mail, Chat and Sharing passed some of their
+  real members through, so a preview could fetch a URL, raise a permission
+  prompt and write relay settings. After that, a member a stand-in shared
+  with the real service was refused too, apart from a short vetted list of
+  pure helpers.
+- **Debounce and supersede.** A preview starts 300 ms after the last edit,
+  and a newer one aborts an older one, so typing in a Code tab boots once
+  and a slow old answer never paints over a newer one.
+
+## A deny-list that missed three
+
+The design preview had a sandbox; the Tests panel, which runs the same
+kind of program, still ran with partial stand-ins. Closing that gap looked
+like a day of adding stand-ins and a deny-list of toolkit members. A
+security review of that first pass found it had missed three ways out on
+its first day, and probing turned up more of the same kind. A test's
+`Window.new().show()` opened a real
+desktop window, and through that window it could reach the clipboard, the
+printer and web views. `DockLayout.float` mounted a real tool window. A
+`persistKey` wrote the page's real storage, where other apps keep their
+saved layouts. `Image.file` read real files.
+
+Every one of those went through a toolkit widget, not a service, and the
+sandbox was a list of member names to refuse. The cause was structural: the
+toolkit reached five page-wide singletons directly: the window presenter
+(`setWindowPresenter`), the dock float host (`setDockFloatHost`), the file
+source, the engine and web-content session registries, and the external-file
+host. `setToolbarCustomizeHost`, which had landed on `main` the same week,
+followed the same pattern and was converted with them. Whatever program
+mounted a widget, the widget found the desktop's. A list of names to deny
+can only cover the members someone thought of.
+
+#2096 moved those services onto the widget's UI environment. Each
+environment carries one closed, typed set (`windows`, `dockFloat`, `files`,
+`sessions`, `externalFiles`, `widgetState`), attached once before anything
+mounts, and a widget reads the set of the root it is in. The desktop
+attaches delegating services, so persisted keys and values stayed
+byte-identical. A test or a preview gets a sandbox environment with
+recorded windows, in-memory widget state, the Files fake, and no float
+host or engines. An absent service is explicit: a widget reports it
+unavailable, and it never falls back to the page's. With that in place the
+deny-list of toolkit members was deleted, because those members now act on
+the sandbox.
+
+The refactor broke one thing that only the Skia renderer could see.
+Widgets now read their services in a `whenHostServices` hook that runs
+before the subtree is drawn, so a restored split width shows from the
+first frame. A hook that sets state queues a patch for its node. Inside a
+`replaceChildren` batch those patches were queued before the patch that
+introduced the subtree, and Skia's retained scene refuses a patch for a
+node it has not been given yet: "unknown scene node". The DOM renderer was
+more forgiving and never complained. The fix was to queue the
+introducing patch first and take child snapshots at flush, without
+re-copying child lists.
+
+## Loose ends
+
+The follow-up PR picked up what the two PRs had written under Known gaps:
+
+- **Row Sizes.** The note said the designer and the run window sized the
+  rows past a grid's Row Sizes differently. Measured on both renderers,
+  they did not. What did differ in that grid was a Hug child: the run
+  window stretched it to its row, and the designer kept it at its content
+  height. Hug now starts across a stretching grid's rows as it already did
+  across a stretching column, and both sides call one `applyFlowLayout`.
+- **Geometry-only edits** no longer reboot the preview (about half a second
+  each), unless some code or formula reads a geometry member.
+- **One bad formula** used to end the whole preview boot. Each binding is
+  now isolated: the others still read, a failed row keeps its last good
+  value, and its Properties row is dimmed with the error as its tooltip.
+
+![Before: one failing formula ends the preview, so the + key is not selected either.](assets/2026-10-26-the-calculator-that-styled-itself/one-bad-formula-before.png)
+
+![After: the display's formula still fails and shows its formula text, but the + key reads its own binding and paints selected.](assets/2026-10-26-the-calculator-that-styled-itself/one-bad-formula-after.png)
+
+![A binding whose formula now fails: the canvas keeps 42, and the Properties row is dimmed with a tooltip naming the error.](assets/2026-10-26-the-calculator-that-styled-itself/stale-binding.png)
+
+- **YoreLink** stored each state look as one blob, so two peers editing
+  different fields of the same look lost one edit. Looks are now stored one
+  key per field.
+- **A PdfPages opened before it was mounted**, then mounted on a root with
+  no host, waited forever without saying anything. The kernel's
+  `whenHostServices` gained an `absent` report for that case.
+- Two notes did not reproduce. A mobile Row Sizes edit was already
+  normalized, and a Fill control shrinking below its content in a tight
+  column is the rule Fill was given on purpose (it lets a Fill text clip).
+
 ## Lessons
 
 - **Sort the code by why it exists before designing anything.** "This should
@@ -150,3 +266,8 @@ code; that rewrite comes once the designer can say everything Calc needs.
 - **A new field means auditing every list of its siblings.** Clears,
   hand-offs and merges that enumerate fields don't fail when a field is
   added; they just stop covering it.
+- **A sandbox built from a list of things to refuse fails open.** The
+  durable fix was to change where a widget finds the host, so the sandbox
+  never contains the real thing to begin with.
+- **"Seen once" is not a bug report until it is measured.** The Row Sizes
+  note pointed at the right grid and the wrong cause.

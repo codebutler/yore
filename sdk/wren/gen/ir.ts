@@ -3,6 +3,8 @@
 // typed host adapters. Plain data, no compiler objects, so it can be printed
 // (`--explain`) and tested.
 
+import type { EventCoalesceTag } from "./tags.ts";
+
 /** A wire type: the `t.*` vocabulary (sdk/wren/bindings/types.ts). */
 export type TypeIR = {
   readonly optional?: boolean;
@@ -193,6 +195,9 @@ export interface EventIR extends DocIR {
   readonly context?: readonly (ContextIR | null)[];
   /** `@wren-design` on the hook: a designer's Events row. */
   readonly design?: boolean;
+  /** `@wren-coalesce` on the hook: a flood of it merges while a block's
+   *  call waits (EventDesc.coalesce). */
+  readonly coalesce?: EventCoalesceTag;
 }
 
 export interface ConstantIR extends DocIR {

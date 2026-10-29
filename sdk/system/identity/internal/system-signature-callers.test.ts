@@ -15,16 +15,79 @@ const RAW_SIGNERS: Record<string, string> = {
   "sdk/system/mail/internal/presence.ts": "Mail presence, owned by #2133",
 };
 
-test("system credentials cannot gain a new raw signBytes caller", async () => {
-  const actual: string[] = [];
-  for (const dir of ["sdk", "apps", "shell"]) {
-    for await (const file of new Glob("**/*.ts").scan({ cwd: resolve(ROOT, dir) })) {
-      if (file.endsWith(".test.ts")) continue;
-      const path = `${dir}/${file}`;
-      if (path === "sdk/system/identity/internal/keys.ts") continue;
-      if (/\bsignBytes\s*\(/.test(await Bun.file(resolve(ROOT, path)).text())) actual.push(path);
+const KEY_IMPL = "sdk/system/identity/internal/keys.ts";
+
+function nobleSignerImport(source: string): boolean {
+  for (const match of source.matchAll(
+    /\bimport\s*\{([^}]*)\}\s*from\s*["'][^"']*noble-secp[^"']*["']/g,
+  )) {
+    for (const specifier of (match[1] ?? "").split(",")) {
+      const named = /^\s*schnorr(?:\s+as\s+([\w$]+))?\s*$/.exec(specifier);
+      if (!named) continue;
+      const local = named[1] ?? "schnorr";
+      if (new RegExp(`\\b${local}\\s*\\.\\s*sign(?:Async)?\\s*\\(`).test(source)) return true;
     }
   }
-  expect(actual.sort()).toEqual(Object.keys(RAW_SIGNERS).sort());
+  for (const match of source.matchAll(
+    /\bimport\s+\*\s+as\s+([\w$]+)\s+from\s*["'][^"']*noble-secp[^"']*["']/g,
+  )) {
+    const local = match[1];
+    if (new RegExp(`\\b${local}\\s*\\.\\s*schnorr\\s*\\.\\s*sign(?:Async)?\\s*\\(`).test(source))
+      return true;
+  }
+  return false;
+}
+
+function unapprovedUses(path: string, source: string): string[] {
+  if (path === KEY_IMPL) return [];
+  const violations: string[] = [];
+  if (/\bsignBytes\b/.test(source) && !(path in RAW_SIGNERS)) violations.push("signBytes");
+  if (nobleSignerImport(source)) violations.push("noble schnorr.sign");
+  return violations;
+}
+
+test("system credentials cannot gain a new raw signer", async () => {
+  const actualRaw: string[] = [];
+  const violations: string[] = [];
+  for (const dir of ["sdk", "apps", "shell"]) {
+    for await (const file of new Glob("**/*.{ts,tsx}").scan({ cwd: resolve(ROOT, dir) })) {
+      if (/\.test\.tsx?$/.test(file)) continue;
+      const path = `${dir}/${file}`;
+      const source = await Bun.file(resolve(ROOT, path)).text();
+      if (path !== KEY_IMPL && /\bsignBytes\b/.test(source)) actualRaw.push(path);
+      for (const violation of unapprovedUses(path, source))
+        violations.push(`${path}: ${violation}`);
+    }
+  }
+  expect(actualRaw.sort()).toEqual(Object.keys(RAW_SIGNERS).sort());
+  expect(violations).toEqual([]);
   expect(Object.values(RAW_SIGNERS).every(Boolean)).toBe(true);
+});
+
+test("aliased raw signing and direct noble signing fixtures fail the guard", () => {
+  const path = "sdk/system/shell-server/internal/evasion.ts";
+  expect(
+    unapprovedUses(
+      path,
+      'import { signBytes as raw } from "../../identity/internal/keys.ts"; raw(key, message)',
+    ),
+  ).toEqual(["signBytes"]);
+  expect(
+    unapprovedUses(
+      path,
+      'import { schnorr } from "../../../../vendor/noble-secp/noble-secp.mjs"; schnorr.sign(message, key)',
+    ),
+  ).toEqual(["noble schnorr.sign"]);
+  expect(
+    unapprovedUses(
+      path,
+      'import { schnorr as raw } from "../../../../vendor/noble-secp/noble-secp.mjs"; raw.signAsync(message, key)',
+    ),
+  ).toEqual(["noble schnorr.sign"]);
+  expect(
+    unapprovedUses(
+      path,
+      'import * as noble from "../../../../vendor/noble-secp/noble-secp.mjs"; noble.schnorr.sign(message, key)',
+    ),
+  ).toEqual(["noble schnorr.sign"]);
 });

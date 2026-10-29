@@ -40,8 +40,14 @@ export async function verifyHello(
   transportPeerId: string,
   seen: Map<string, number>,
   now = Date.now(),
-  warnedSkew?: Set<string>,
+  warnedSkew?: Map<string, number>,
 ): Promise<SignedHello | null> {
+  // Once a timestamp is outside the freshness window, retaining it cannot
+  // reject any hello that the age check would accept. Bound both per-join maps.
+  const cutoff = now - HELLO_MAX_AGE_MS;
+  for (const [peerId, ts] of seen) if (ts < cutoff) seen.delete(peerId);
+  if (warnedSkew)
+    for (const [peerId, warnedAt] of warnedSkew) if (warnedAt < cutoff) warnedSkew.delete(peerId);
   const reject = (reason: string): null => {
     dbg(reason, transportPeerId);
     return null;
@@ -57,7 +63,7 @@ export async function verifyHello(
   if (typeof p.sig !== "string" || !SIG_RE.test(p.sig)) return reject("malformed");
   if (Math.abs(now - p.ts) > HELLO_MAX_AGE_MS) {
     if (warnedSkew && !warnedSkew.has(transportPeerId)) {
-      warnedSkew.add(transportPeerId);
+      warnedSkew.set(transportPeerId, now);
       console.warn("[neighbors] hello clock skew exceeds three minutes for peer", transportPeerId);
     }
     return reject("stale");

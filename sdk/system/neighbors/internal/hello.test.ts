@@ -73,7 +73,7 @@ describe("Neighbors hello authentication", () => {
     expect(await verifyHello(newer, "peer", seen, now)).toEqual(newer);
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
-      const warned = new Set<string>();
+      const warned = new Map<string, number>();
       for (const ts of [now - HELLO_MAX_AGE_MS - 1, now + HELLO_MAX_AGE_MS + 1]) {
         const stale = await signed({ ...body, ts }, id.nostrPrivKey);
         expect(await verifyHello(stale, "peer", new Map(), now, warned)).toBeNull();
@@ -83,5 +83,29 @@ describe("Neighbors hello authentication", () => {
       warn.mockRestore();
     }
     expect(await verifyHello({ ...hello, ts: 1.5 }, "peer", new Map(), now)).toBeNull();
+  });
+
+  test("prunes replay and skew entries once their freshness window expires", async () => {
+    const id = generateKeypair();
+    const body = {
+      v: PROTOCOL_VERSION,
+      hostname: "violet",
+      pubkey: id.nostrPubkey,
+      peerId: "current",
+      ts: now,
+    };
+    const hello = await signed(body, id.nostrPrivKey);
+    const expired = now - HELLO_MAX_AGE_MS - 1;
+    const seen = new Map([
+      ["expired", expired],
+      ["boundary", expired + 1],
+    ]);
+    const warnedSkew = new Map([
+      ["expired", expired],
+      ["boundary", expired + 1],
+    ]);
+    expect(await verifyHello(hello, "current", seen, now, warnedSkew)).toEqual(hello);
+    expect([...seen.keys()]).toEqual(["boundary", "current"]);
+    expect([...warnedSkew.keys()]).toEqual(["boundary"]);
   });
 });

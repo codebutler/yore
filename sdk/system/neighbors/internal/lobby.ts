@@ -76,7 +76,7 @@ export function onPeerLeave(fn: (peerId: string) => void) {
 // Async signature checks that finish after a peer leaves must not resurrect it.
 const peerEpochs = new Map<string, number>();
 const seen = new Map<string, number>();
-const warnedSkew = new Set<string>();
+const warnedSkew = new Map<string, number>();
 
 function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);

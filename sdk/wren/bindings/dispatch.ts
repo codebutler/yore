@@ -275,7 +275,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // queued meanwhile: the backlog goes first, so calls keep their arrival
   // order across blocks). A call merges only into the same block's latest
   // waiting call (the latest with the same `per` value), and only when
-  // both match the rule, so an enter or a leave keeps its place.
+  // both match the rule. A non-mergeable waiting call is an ordering barrier;
+  // mergeable snapshots from other blocks may be passed while searching.
 
   /** How one call of a coalescing event may merge. */
   interface CallMerge {
@@ -304,14 +305,14 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const backlogs = new Map<number, Call[]>();
 
   /** Put `call` on `list`, or merge it into the block's latest waiting
-   *  call there. True when it merged. */
+   *  call without crossing a non-mergeable call. True when it merged. */
   function mergeInto(list: Call[], call: Call, merge: CallMerge | undefined): boolean {
     if (merge?.match) {
       for (let i = list.length - 1; i >= 0; i--) {
         const prior = list[i]!;
         const was = merges.get(prior);
-        if (prior[0] !== call[0] || (merge.per !== null && was?.per !== merge.per)) continue;
         if (!was?.match) break;
+        if (prior[0] !== call[0] || (merge.per !== null && was.per !== merge.per)) continue;
         prior[1] = call[1];
         return true;
       }

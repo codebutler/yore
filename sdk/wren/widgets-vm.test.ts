@@ -453,6 +453,49 @@ b.onMouseDown {|e| System.print("down %(e.x)") }
   expect(vm!.output()).toBe("move 1\nmove 3\ndown 3\nmove 6\n");
 });
 
+test("another block's call parked during a burst stays between the moves", async () => {
+  await boot();
+  const v = vm!;
+  v.reset();
+  const done = v.interpret(`
+import "gui/toolkit" for Box
+var b = Box.new()
+b.onMouseMove {|e| System.print("move %(e.x)") }
+b.onMouseDown {|e| System.print("down %(e.x)") }
+Probe.keep(b)
+System.print("answer: %(Probe.wait())")
+`);
+  for (let i = 0; i < 20 && !kept.length; i++) await tick();
+  const b = kept[0]!;
+  const renderer = new RecordingRenderer();
+  b.mount(renderer, "root");
+  for (let x = 1; x <= 3; x++) move(renderer, b, x);
+  renderer.emit({
+    type: "pointer",
+    id: b.id,
+    phase: "down",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 3,
+    clientY: 1,
+    movementX: 0,
+    movementY: 0,
+    pressure: 0.5,
+    bounds: { left: 0, top: 0, right: 100, bottom: 10, width: 100, height: 10 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  for (let x = 4; x <= 6; x++) move(renderer, b, x);
+  for (let i = 0; i < 20 && !v.output().includes("move 6"); i++) await tick();
+  expect(v.output()).toBe("move 1\nmove 3\ndown 3\nmove 6\n");
+  answer!("yes");
+  await done;
+  expect(v.errors()).toEqual([]);
+  expect(v.output()).toBe("move 1\nmove 3\ndown 3\nmove 6\nanswer: yes\n");
+});
+
 test("a flood of MouseMove while the script waits in a host call runs once more, with the newest", async () => {
   await boot();
   const v = vm!;

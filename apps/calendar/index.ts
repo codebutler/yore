@@ -93,7 +93,10 @@ export function create(context: AppFactoryContext) {
   let storeWired = false;
   let editorCounter = 0;
   const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
-  const freeBusy = createFreeBusy({ getEvents: getAllSync });
+  // Shared-folder events belong to the calendar's group, not this user's
+  // private availability or correspondent history.
+  const ownEvents = () => getAllSync().filter((e) => !e.calendarId || e.calendarId === "mine");
+  const freeBusy = createFreeBusy({ getEvents: ownEvents });
 
   const app = toolkitApp(
     context,
@@ -202,9 +205,14 @@ export function create(context: AppFactoryContext) {
     const identity = await publicIdentity();
     const attendeeCopy = !!parent?.organizer && parent.organizer !== identity.pubkey;
     let findTimeWin: Window | null = null;
+    let findTimePromise: Promise<void> | null = null;
+    let editorClosed = false;
     const editorDriver = createEditorDriver(seed, {
       attendeeCopy,
-      onFindTime: () => void openFindTime(),
+      onFindTime: () =>
+        void openFindTime().catch((error: unknown) =>
+          console.error("[calendar] Find a Time failed:", error),
+        ),
     });
 
     const winTitle = "calendar-editor:" + ++editorCounter + ":" + (seed.id || "new");
@@ -239,6 +247,7 @@ export function create(context: AppFactoryContext) {
         }),
     );
     onWindowClose(win, () => {
+      editorClosed = true;
       if (findTimeWin) closeWindow(findTimeWin);
       editorDriver.dispose();
       editorView?.dispose();
@@ -246,40 +255,47 @@ export function create(context: AppFactoryContext) {
     showWindowGroup(win);
     if (!attendeeCopy) setTimeout(() => editorDriver.focusTitle(), 50);
 
-    async function openFindTime(): Promise<void> {
+    function openFindTime(): Promise<void> {
       if (findTimeWin) {
         showWindowGroup(findTimeWin);
-        return;
+        return Promise.resolve();
       }
-      const { win: fatWin, value } = await mountToolkitWindow(
-        {
-          app: "calendar",
-          title: `${winTitle}:find-time`,
-          label: "FIND A TIME",
-          utility: true,
-          minimized: true,
-          noMaximize: true,
-          isolated: true,
-          width: 640,
-          height: 340,
-          minWidth: 560,
-          minHeight: 280,
-        },
-        (window) =>
-          buildFindTimeView(window, {
-            editor: editorDriver,
-            me: { pubkey: identity.pubkey, name: identity.screenName || "Me" },
-            getEvents: getAllSync,
-            ask: freeBusy.ask,
-          }),
-      );
-      findTimeWin = fatWin;
-      onWindowClose(fatWin, () => {
-        findTimeWin = null;
-        value?.dispose();
+      if (findTimePromise) return findTimePromise;
+      const building = (async () => {
+        const { win: fatWin, value } = await mountToolkitWindow(
+          {
+            app: "calendar",
+            title: `${winTitle}:find-time`,
+            label: "FIND A TIME",
+            utility: true,
+            minimized: true,
+            noMaximize: true,
+            isolated: true,
+            width: 640,
+            height: 340,
+            minWidth: 560,
+            minHeight: 280,
+          },
+          (window) =>
+            buildFindTimeView(window, {
+              editor: editorDriver,
+              me: { pubkey: identity.pubkey, name: identity.screenName || "Me" },
+              getEvents: ownEvents,
+              ask: freeBusy.ask,
+            }),
+        );
+        findTimeWin = fatWin;
+        onWindowClose(fatWin, () => {
+          findTimeWin = null;
+          value?.dispose();
+        });
+        if (editorClosed) closeWindow(fatWin);
+        else showWindowGroup(fatWin);
+      })();
+      findTimePromise = building.finally(() => {
+        findTimePromise = null;
       });
-      onWindowClose(win, () => closeWindow(fatWin));
-      showWindowGroup(fatWin);
+      return findTimePromise;
     }
 
     async function doSave(): Promise<void> {

@@ -5,6 +5,7 @@ import { networkState } from "../../sdk/system/yorenet.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { allBuddies } from "../../sdk/net/chat/store.ts";
+import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import type { CalendarEventRecord } from "./store.ts";
 import {
@@ -19,6 +20,11 @@ import {
   helloBytes,
   requestBytes,
   replyBytes,
+  QUARTER_MS,
+  normalizeCache,
+  cachedAnswerFrom,
+  putCache,
+  type CacheEntry,
   type Audience,
   type Block,
   type Request,
@@ -28,19 +34,12 @@ import {
 const debug = (...args: unknown[]) => {
   if (storage.get("yore.calendar.fbDebug") === "1") console.debug("[calendar-fb]", ...args);
 };
-const DAY = 86_400_000;
+const AUDIENCE_TOPIC = "yore.calendar.free-busy.audience";
 export type Answer = {
   status: "ok" | "refused" | "no-answer" | "cached";
   busy: Block[];
   fetchedAt?: number;
 };
-interface CacheEntry {
-  fetchedAt: number;
-  start: number;
-  end: number;
-  status: "ok" | "refused";
-  busy: Block[];
-}
 const asWire = (value: unknown) => value as JsonValue;
 export function getAudience(): Audience {
   const value = getAppValue("calendar", "freeBusyAudience");
@@ -48,67 +47,22 @@ export function getAudience(): Audience {
 }
 export function setAudience(value: Audience): void {
   setAppValue("calendar", "freeBusyAudience", value);
-  for (const listener of audienceListeners) listener();
+  busEmit(AUDIENCE_TOPIC, value);
 }
-const audienceListeners = new Set<() => void>();
 function readCache(): Record<string, CacheEntry> {
-  const value = getAppValue("calendar", "freeBusyCache");
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const result: Record<string, CacheEntry> = {};
-  for (const [pubkey, raw] of Object.entries(value)) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
-    const e = raw as Record<string, unknown>;
-    if (
-      typeof e.fetchedAt !== "number" ||
-      Date.now() - e.fetchedAt > 30 * DAY ||
-      typeof e.start !== "number" ||
-      typeof e.end !== "number" ||
-      (e.status !== "ok" && e.status !== "refused") ||
-      !Array.isArray(e.busy)
-    )
-      continue;
-    const busy = e.busy.filter(
-      (b): b is Block =>
-        Array.isArray(b) && b.length === 2 && typeof b[0] === "number" && typeof b[1] === "number",
-    );
-    result[pubkey] = {
-      fetchedAt: e.fetchedAt,
-      start: e.start,
-      end: e.end,
-      status: e.status,
-      busy,
-    };
-  }
-  return Object.fromEntries(
-    Object.entries(result)
-      .sort((a, b) => b[1].fetchedAt - a[1].fetchedAt)
-      .slice(0, 50),
-  );
+  return normalizeCache(getAppValue("calendar", "freeBusyCache"), Date.now());
 }
 function saveCache(pubkey: string, entry: CacheEntry): void {
   setAppValue(
     "calendar",
     "freeBusyCache",
-    asWire(
-      Object.fromEntries(
-        Object.entries({ ...readCache(), [pubkey]: entry })
-          .sort((a, b) => b[1].fetchedAt - a[1].fetchedAt)
-          .slice(0, 50),
-      ),
-    ),
+    asWire(putCache(readCache(), pubkey, entry, Date.now())),
   );
 }
 export function cachedAnswer(pubkey: string, start: number, end: number): Answer | null {
-  const e = readCache()[pubkey];
-  if (!e || e.start > start || e.end < end) return null;
-  debug("cache hit", pubkey, e.fetchedAt);
-  return {
-    status: "cached",
-    busy: e.busy
-      .filter(([a, b]) => b > start && a < end)
-      .map(([a, b]) => [Math.max(start, a), Math.min(end, b)]),
-    fetchedAt: e.fetchedAt,
-  };
+  const answer = cachedAnswerFrom(readCache(), pubkey, start, end);
+  if (answer) debug("cache hit", pubkey, answer.fetchedAt, answer.status);
+  return answer;
 }
 
 export function createFreeBusy(opts: {
@@ -118,11 +72,15 @@ export function createFreeBusy(opts: {
   let room: Room | null = null;
   let joining: Promise<Room | null> | null = null;
   let active = false;
+  let askingCount = 0;
   let generation = 0;
   let offNetwork: (() => void) | null = null;
+  let offAudience: (() => void) | null = null;
   const peerByKey = new Map<string, string>();
+  const helloWaiters = new Map<string, Set<() => void>>();
   const seen = new Map<string, number>();
   const recent = new Map<string, number[]>();
+  const globalRecent: number[] = [];
   const pending = new Map<
     string,
     {
@@ -140,10 +98,11 @@ export function createFreeBusy(opts: {
     room?.leave();
     room = null;
     peerByKey.clear();
+    for (const waiters of helloWaiters.values()) for (const wake of waiters) wake();
   };
   const syncRoom = () => {
     if (!active) return;
-    if (policy() === "nobody") leave();
+    if (policy() === "nobody" && askingCount === 0) leave();
     else if (networkState.get() !== "online") {
       // A user-initiated join itself passes through "connecting".
       if (room) leave();
@@ -151,7 +110,6 @@ export function createFreeBusy(opts: {
   };
   async function ensureRoom(userInitiated: boolean): Promise<Room | null> {
     if (room?.joined) return room;
-    if (policy() === "nobody") return null;
     if (!userInitiated && (!active || policy() === "nobody" || networkState.get() !== "online"))
       return null;
     if (joining) return joining;
@@ -181,6 +139,7 @@ export function createFreeBusy(opts: {
           return;
         }
         peerByKey.set(parsed.pubkey, parsed.peerId);
+        for (const wake of helloWaiters.get(parsed.pubkey) ?? []) wake();
         debug("hello accepted", parsed.pubkey, parsed.peerId);
       });
       joined.onLeave((peer) => {
@@ -190,20 +149,27 @@ export function createFreeBusy(opts: {
         const request = parseRequest(message.data);
         if (request) {
           debug("request received", request.id, message.from);
-          const buddies = await allBuddies();
+          const requestPolicy = policy();
           const decision = await checkRequest(request, {
             me: identity.pubkey,
             sender: message.from,
             now: Date.now(),
             verify,
-            policy: policy(),
-            lists: {
-              correspondents: correspondents(opts.getEvents(), identity.pubkey),
-              buddies: new Set(buddies.filter((b) => !b.blocked).map((b) => b.pubkey)),
-              blocked: new Set(buddies.filter((b) => b.blocked).map((b) => b.pubkey)),
+            policy: requestPolicy,
+            lists: async () => {
+              const buddies = await allBuddies();
+              return {
+                correspondents:
+                  requestPolicy === "met"
+                    ? correspondents(opts.getEvents(), identity.pubkey)
+                    : new Set<string>(),
+                buddies: new Set(buddies.filter((b) => !b.blocked).map((b) => b.pubkey)),
+                blocked: new Set(buddies.filter((b) => b.blocked).map((b) => b.pubkey)),
+              };
             },
             seen,
             recent,
+            globalRecent,
           });
           debug("request decision", request.id, decision.action, decision.reason);
           if (decision.action === "drop") return;
@@ -277,17 +243,34 @@ export function createFreeBusy(opts: {
     if (active) return;
     active = true;
     offNetwork = networkState.on(syncRoom);
-    audienceListeners.add(syncRoom);
+    offAudience = busOn(AUDIENCE_TOPIC, syncRoom);
     syncRoom();
   }
   function stop(): void {
     active = false;
     offNetwork?.();
     offNetwork = null;
-    audienceListeners.delete(syncRoom);
+    offAudience?.();
+    offAudience = null;
     leave();
     for (const item of pending.values()) item.resolve({ status: "no-answer", busy: [] });
     pending.clear();
+  }
+  function waitForPeer(pubkey: string, deadline: number): Promise<string | null> {
+    const known = peerByKey.get(pubkey);
+    if (known) return Promise.resolve(known);
+    return new Promise((resolve) => {
+      const waiters = helloWaiters.get(pubkey) ?? new Set<() => void>();
+      helloWaiters.set(pubkey, waiters);
+      const finish = () => {
+        clearTimeout(timer);
+        waiters.delete(finish);
+        if (!waiters.size) helloWaiters.delete(pubkey);
+        resolve(peerByKey.get(pubkey) ?? null);
+      };
+      const timer = setTimeout(finish, Math.max(0, deadline - Date.now()));
+      waiters.add(finish);
+    });
   }
   async function ask(
     pubkeys: string[],
@@ -296,71 +279,77 @@ export function createFreeBusy(opts: {
   ): Promise<Record<string, Answer>> {
     const result: Record<string, Answer> = {};
     const targets = [...new Set(pubkeys)];
-    const joined = await ensureRoom(true);
-    if (!joined)
-      return Object.fromEntries(
-        targets.map((key) => [
-          key,
-          cachedAnswer(key, start, end) ?? { status: "no-answer", busy: [] },
-        ]),
-      );
-    // Hellos use a separate action from requests; let newcomers announce before resolving targets.
-    await new Promise((resolve) => setTimeout(resolve, 1800));
-    const identity = await publicIdentity();
-    const channel = joined.channel("fb");
-    await Promise.all(
-      targets.map(async (pubkey) => {
-        const peerId = peerByKey.get(pubkey);
-        if (!peerId) {
-          result[pubkey] = cachedAnswer(pubkey, start, end) ?? {
-            status: "no-answer",
-            busy: [],
-          };
-          return;
-        }
-        const bytes = new Uint8Array(8);
-        crypto.getRandomValues(bytes);
-        const id = Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
-        const request: Omit<Request, "sig"> = {
-          v: 1,
-          type: "req",
-          id,
-          from: identity.pubkey,
-          peerId: joined.peerId,
-          to: pubkey,
-          start,
-          end,
-          ts: Date.now(),
-        };
-        const answer = new Promise<Answer>((resolve) =>
-          pending.set(id, {
-            pubkey,
-            peerId,
-            me: identity.pubkey,
+    if (!targets.length) return result;
+    start = Math.floor(start / QUARTER_MS) * QUARTER_MS;
+    end = Math.ceil(end / QUARTER_MS) * QUARTER_MS;
+    const deadline = Date.now() + 8000;
+    const fallback = (pubkey: string) =>
+      cachedAnswer(pubkey, start, end) ?? { status: "no-answer" as const, busy: [] };
+    askingCount++;
+    try {
+      const joined = await ensureRoom(true);
+      if (!joined) return Object.fromEntries(targets.map((key) => [key, fallback(key)]));
+      const identity = await publicIdentity();
+      const channel = joined.channel("fb");
+      await Promise.all(
+        targets.map(async (pubkey) => {
+          const peerId = await waitForPeer(pubkey, deadline);
+          if (!peerId || Date.now() >= deadline) {
+            result[pubkey] = fallback(pubkey);
+            return;
+          }
+          const bytes = new Uint8Array(8);
+          crypto.getRandomValues(bytes);
+          const id = Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+          const request: Omit<Request, "sig"> = {
+            v: 1,
+            type: "req",
+            id,
+            from: identity.pubkey,
+            peerId: joined.peerId,
+            to: pubkey,
             start,
             end,
-            resolve,
-          }),
-        );
-        channel.send(asWire({ ...request, sig: await sign(requestBytes(request)) }), peerId);
-        debug("request sent", id, pubkey, peerId);
-        const timeout = setTimeout(() => {
-          const item = pending.get(id);
-          if (item) {
+            ts: Date.now(),
+          };
+          const answer = new Promise<Answer>((resolve) =>
+            pending.set(id, {
+              pubkey,
+              peerId,
+              me: identity.pubkey,
+              start,
+              end,
+              resolve,
+            }),
+          );
+          try {
+            channel.send(asWire({ ...request, sig: await sign(requestBytes(request)) }), peerId);
+          } catch (error) {
             pending.delete(id);
-            item.resolve(
-              cachedAnswer(pubkey, start, end) ?? {
-                status: "no-answer",
-                busy: [],
-              },
-            );
+            debug("request send failed", id, error);
+            result[pubkey] = fallback(pubkey);
+            return;
           }
-        }, 8000);
-        result[pubkey] = await answer;
-        clearTimeout(timeout);
-      }),
-    );
-    return result;
+          debug("request sent", id, pubkey, peerId);
+          const timeout = setTimeout(
+            () => {
+              const item = pending.get(id);
+              if (item) {
+                pending.delete(id);
+                item.resolve(fallback(pubkey));
+              }
+            },
+            Math.max(0, deadline - Date.now()),
+          );
+          result[pubkey] = await answer;
+          clearTimeout(timeout);
+        }),
+      );
+      return result;
+    } finally {
+      askingCount--;
+      if (policy() === "nobody" && askingCount === 0) leave();
+    }
   }
   return { start, stop, ask };
 }

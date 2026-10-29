@@ -13,7 +13,13 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { buddies } from "../../sdk/system/presence.ts";
-import { busyBlocks, laneRects, nextCommonFree, type Block } from "./free-busy-protocol.ts";
+import {
+  allAnswered,
+  busyBlocks,
+  laneRects,
+  nextCommonFree,
+  type Block,
+} from "./free-busy-protocol.ts";
 import { cachedAnswer, type Answer } from "./free-busy.ts";
 import type { CalendarEventRecord } from "./store.ts";
 import type { EditorDriver } from "./calendar-editor-window.ts";
@@ -47,7 +53,7 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
   let disposed = false;
   const dateText = new Text().weight(700).size(15);
   const status = new Text().size(12).foreground(fg(0.65));
-  const ruler = new Box().flexRow().mL(143).h(20);
+  const ruler = new Box().relative().mL(143).h(20);
   const lanes = new Box().flexCol().gap(7).grow().minH(0).scroll();
   const allAttendees = () =>
     opts.editor.attendees().filter((person) => person.pubkey !== opts.me.pubkey);
@@ -63,13 +69,16 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
     dateText.text(dateLabel(day));
     const [start, end] = range();
     ruler.replaceChildren(
-      Array.from({ length: 15 }, (_, h) =>
-        new Text(h === 14 ? "9 PM" : `${((h + 7 - 1) % 12) + 1}${h + 7 < 12 ? " AM" : " PM"}`)
+      Array.from({ length: 15 }, (_, h) => {
+        const label = new Text(
+          h === 14 ? "9 PM" : `${((h + 7 - 1) % 12) + 1}${h + 7 < 12 ? " AM" : " PM"}`,
+        )
+          .absolute()
+          .top(0)
           .size(10)
-          .foreground(fg(0.55))
-          .grow()
-          .textAlign(h === 14 ? "right" : "left"),
-      ),
+          .foreground(fg(0.55));
+        return h === 14 ? label.right(0) : label.left(percent((h / 14) * 100));
+      }),
     );
     const current = opts.editor.timeRange();
     const duration = Math.max(HALF, current.dtEnd - current.dtStart);
@@ -228,10 +237,7 @@ export function buildFindTimeView(window: Window, opts: FindTimeOpts): FindTimeH
           end,
         );
         if (disposed) return;
-        const missing = Object.values(answers).some(
-          (a) => a.status === "no-answer" || a.status === "refused",
-        );
-        if (missing) {
+        if (!allAnswered(Object.values(answers))) {
           status.text("Some people haven't shared availability yet");
           return;
         }

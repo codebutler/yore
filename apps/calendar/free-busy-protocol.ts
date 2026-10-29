@@ -4,6 +4,7 @@ import type { CalEvent } from "./views/common.ts";
 
 export type Block = [number, number];
 export type Audience = "nobody" | "met" | "anyone";
+export const QUARTER_MS = 15 * 60_000;
 export interface Hello {
   v: 1;
   pubkey: string;
@@ -87,18 +88,22 @@ export function parseReply(x: unknown): Reply | null {
     return null;
   return x as unknown as Reply;
 }
-export const helloBytes = (peerId: string) => enc.encode("yore-calendar/hello\n" + peerId);
+// The literal system domain is reserved by identity/internal/signing-domain.ts.
+// Calendar cannot import that internal module; desktop code may sign these bytes,
+// while a program with a general Identity.sign grant is refused.
+export const helloBytes = (peerId: string) => enc.encode("yore-system:calendar/hello\n" + peerId);
 export const requestBytes = (
   m: Pick<Request, "id" | "from" | "peerId" | "to" | "start" | "end" | "ts">,
 ) =>
   enc.encode(
-    "yore-calendar/fb-req\n" + JSON.stringify([m.id, m.from, m.peerId, m.to, m.start, m.end, m.ts]),
+    "yore-system:calendar/fb-req\n" +
+      JSON.stringify([m.id, m.from, m.peerId, m.to, m.start, m.end, m.ts]),
   );
 export const replyBytes = (
   m: Pick<Reply, "re" | "from" | "peerId" | "to" | "start" | "end" | "status" | "busy" | "ts">,
 ) =>
   enc.encode(
-    "yore-calendar/fb-reply\n" +
+    "yore-system:calendar/fb-reply\n" +
       JSON.stringify([m.re, m.from, m.peerId, m.to, m.start, m.end, m.status, m.busy, m.ts]),
   );
 export type Verify = (pubkey: string, bytes: Uint8Array, signature: string) => Promise<boolean>;
@@ -106,21 +111,29 @@ export async function checkHello(hello: Hello, sender: string, verify: Verify): 
   return sender === hello.peerId && verify(hello.pubkey, helloBytes(hello.peerId), hello.sig);
 }
 export function busyBlocks(events: CalEvent[], start: number, end: number): Block[] {
-  const quarter = 15 * 60_000;
-  const raw: Block[] = expandEvents(events, { start, end })
+  // Normalize the caller's bounds before any clip. The wire rejects off-grid
+  // bounds too; this keeps direct callers from creating a minute probe.
+  const lower = Math.floor(start / QUARTER_MS) * QUARTER_MS;
+  const upper = Math.ceil(end / QUARTER_MS) * QUARTER_MS;
+  if (upper <= lower) return [];
+  const raw: Block[] = expandEvents(events, { start: lower, end: upper })
     .filter((e) => !e.allDay && e.dtEnd > e.dtStart)
-    .map((e) => [Math.max(start, e.dtStart), Math.min(end, e.dtEnd)] as Block)
+    .map(
+      (e) =>
+        [
+          Math.max(lower, Math.floor(e.dtStart / QUARTER_MS) * QUARTER_MS),
+          Math.min(upper, Math.ceil(e.dtEnd / QUARTER_MS) * QUARTER_MS),
+        ] as Block,
+    )
+    .filter(([a, b]) => b > a)
     .sort((a, b) => a[0] - b[0]);
   const merged: Block[] = [];
   for (const [a, b] of raw) {
     const last = merged.at(-1);
-    if (last && a - last[1] < quarter) last[1] = Math.max(last[1], b);
+    if (last && a - last[1] < QUARTER_MS) last[1] = Math.max(last[1], b);
     else merged.push([a, b]);
   }
-  return merged.map(([a, b]) => [
-    Math.max(start, Math.floor(a / quarter) * quarter),
-    Math.min(end, Math.ceil(b / quarter) * quarter),
-  ]);
+  return merged;
 }
 export function correspondents(
   events: Array<{ organizer?: string; attendees?: Array<{ pubkey: string }> }>,
@@ -151,19 +164,84 @@ export function audienceAllows(
     (policy === "met" && (lists.correspondents.has(requester) || lists.buddies.has(requester)))
   );
 }
+export interface CacheEntry {
+  fetchedAt: number;
+  start: number;
+  end: number;
+  status: "ok" | "refused";
+  busy: Block[];
+}
+export function normalizeCache(value: unknown, now: number): Record<string, CacheEntry> {
+  if (!obj(value)) return {};
+  const entries: Array<[string, CacheEntry]> = [];
+  for (const [pubkey, raw] of Object.entries(value)) {
+    if (
+      !key(pubkey) ||
+      !obj(raw) ||
+      !num(raw.fetchedAt) ||
+      raw.fetchedAt > now + 120_000 ||
+      now - raw.fetchedAt > 30 * 86_400_000 ||
+      !num(raw.start) ||
+      !num(raw.end) ||
+      raw.end <= raw.start ||
+      (raw.status !== "ok" && raw.status !== "refused") ||
+      !Array.isArray(raw.busy) ||
+      raw.busy.length > 1500 ||
+      !raw.busy.every(block) ||
+      (raw.status === "refused" && raw.busy.length)
+    )
+      continue;
+    entries.push([pubkey, raw as unknown as CacheEntry]);
+  }
+  return Object.fromEntries(entries.sort((a, b) => b[1].fetchedAt - a[1].fetchedAt).slice(0, 50));
+}
+export function cachedAnswerFrom(
+  cache: Record<string, CacheEntry>,
+  pubkey: string,
+  start: number,
+  end: number,
+): { status: "cached" | "refused"; busy: Block[]; fetchedAt: number } | null {
+  const e = cache[pubkey];
+  if (!e || e.start > start || e.end < end) return null;
+  return {
+    status: e.status === "refused" ? "refused" : "cached",
+    busy:
+      e.status === "refused"
+        ? []
+        : e.busy
+            .filter(([a, b]) => b > start && a < end)
+            .map(([a, b]) => [Math.max(start, a), Math.min(end, b)]),
+    fetchedAt: e.fetchedAt,
+  };
+}
+/** A refusal, including a cached one, cannot be treated as an empty lane. */
+export function allAnswered(
+  answers: Array<{ status: "ok" | "cached" | "refused" | "no-answer" }>,
+): boolean {
+  return answers.every((answer) => answer.status === "ok" || answer.status === "cached");
+}
+export function putCache(
+  cache: Record<string, CacheEntry>,
+  pubkey: string,
+  entry: CacheEntry,
+  now: number,
+): Record<string, CacheEntry> {
+  return normalizeCache({ ...cache, [pubkey]: entry }, now);
+}
 export interface RequestContext {
   me: string;
   sender: string;
   now: number;
   verify: Verify;
   policy: Audience;
-  lists: {
+  lists: () => Promise<{
     correspondents: Set<string>;
     buddies: Set<string>;
     blocked: Set<string>;
-  };
+  }>;
   seen: Map<string, number>;
   recent: Map<string, number[]>;
+  globalRecent: number[];
 }
 export async function checkRequest(
   req: Request,
@@ -172,18 +250,35 @@ export async function checkRequest(
   const drop = (reason: string) => ({ action: "drop" as const, reason });
   if (req.to !== ctx.me) return drop("wrong recipient");
   if (req.peerId !== ctx.sender) return drop("peer id mismatch");
-  if (!(await ctx.verify(req.from, requestBytes(req), req.sig))) return drop("bad signature");
   if (Math.abs(ctx.now - req.ts) > 120_000) return drop("stale request");
-  if (req.end <= req.start || req.end - req.start > 14 * 86_400_000) return drop("invalid range");
+  if (
+    req.end <= req.start ||
+    req.end - req.start > 14 * 86_400_000 ||
+    req.start % QUARTER_MS ||
+    req.end % QUARTER_MS
+  )
+    return drop("invalid range");
   for (const [id, ts] of ctx.seen) if (ctx.now - ts > 600_000) ctx.seen.delete(id);
   if (ctx.seen.has(req.id)) return drop("replayed request");
+  // Bound crypto work before verifying a signature. Count even bad signatures.
+  for (const [sender, times] of ctx.recent) {
+    const fresh = times.filter((ts) => ctx.now - ts < 60_000);
+    if (fresh.length) ctx.recent.set(sender, fresh);
+    else ctx.recent.delete(sender);
+  }
+  const fromPeer = ctx.recent.get(ctx.sender) ?? [];
+  const global = ctx.globalRecent.filter((ts) => ctx.now - ts < 60_000);
+  ctx.globalRecent.splice(0, ctx.globalRecent.length, ...global);
+  if (fromPeer.length >= 20 || global.length >= 60) return drop("rate limit");
+  fromPeer.push(ctx.now);
+  ctx.recent.set(ctx.sender, fromPeer);
+  ctx.globalRecent.push(ctx.now);
+  while (ctx.recent.size > 500) ctx.recent.delete(ctx.recent.keys().next().value!);
+  if (!(await ctx.verify(req.from, requestBytes(req), req.sig))) return drop("bad signature");
   ctx.seen.set(req.id, ctx.now);
   while (ctx.seen.size > 500) ctx.seen.delete(ctx.seen.keys().next().value!);
-  const recent = (ctx.recent.get(req.from) ?? []).filter((ts) => ctx.now - ts < 60_000);
-  if (recent.length >= 20) return drop("rate limit");
-  recent.push(ctx.now);
-  ctx.recent.set(req.from, recent);
-  if (!audienceAllows(ctx.policy, req.from, ctx.lists))
+  if (ctx.policy === "nobody") return { action: "refuse", reason: "audience" };
+  if (!audienceAllows(ctx.policy, req.from, await ctx.lists()))
     return { action: "refuse", reason: "audience" };
   return { action: "answer", reason: "allowed" };
 }

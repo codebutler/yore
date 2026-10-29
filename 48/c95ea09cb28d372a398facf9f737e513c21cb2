@@ -1,0 +1,19 @@
+blog/2026-10-29-the-block-remembers-its-caller.md
+  s_b4bc045ead80c2::t_952bcdc79c771e 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48c95ea09cb28d372a398facf9f737e513c21cb2",
+  "prompts": {},
+  "sessions": {
+    "s_b4bc045ead80c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187bc-0f7c-7d20-975c-f566d0e3a840",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

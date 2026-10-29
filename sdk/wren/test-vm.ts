@@ -7,7 +7,7 @@
 // Not imported by app code. Nothing here may become a production seam
 // without moving it out of a *-vm.ts named "test".
 
-import { createVM, type InterpretOptions } from "./index.ts";
+import { createVM, type InterpretOptions, type WrenVM } from "./index.ts";
 import type { VMHosts, VMOptions, WrenDebugger } from "./types.ts";
 
 /** One `onError` callback, as the C shim delivers it. */
@@ -35,6 +35,8 @@ export type TestVM = {
   dispose: () => void;
   /** Present when the VM was made with `debug` (a worker VM). */
   debugger?: WrenDebugger;
+  /** The worker's drawing channel, for transport-order regressions. */
+  drawing?: WrenVM["drawing"];
 };
 
 /**
@@ -100,6 +102,7 @@ export async function createTestVM(
     setRandomSeed: vm.setRandomSeed,
     dispose: vm.dispose,
     ...(vm.debugger ? { debugger: vm.debugger } : {}),
+    ...(vm.drawing ? { drawing: vm.drawing } : {}),
   };
 }
 

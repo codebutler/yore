@@ -186,13 +186,13 @@ the innermost running block. Getting it right took three details:
   are batched, which would deliver a block's start after its own host
   calls. The block post skips the batch.
 - **Wren has no `finally`.** A block that aborts never posts its end. The
-  fallback is that no Wren code runs between interprets, so the running
-  stack is cleared whenever an interpret settles. Wrapping the block in
+  fallback is to clear the running stack as the next interpret starts, in
+  order with that interpret's block posts. Wrapping the block in
   `Fiber.try` would have moved the error off the user's line, so that was
   ruled out.
 - **A recorded caller must not be a snapshot.** Wrench's caller used to give
-  the form's window as a plain value. A form that is hidden and shown again
-  gets a new window, so the old value would be stale. It is now a getter
+  the form's window as a plain value. A block adopted during Form Load would
+  keep `null`, even after the form acquired its window. It is now a getter
   bound to the form, read when the block's call actually runs. The stdlib
   wrapper had to stop spreading the caller object, because spreading
   evaluates getters on the spot.

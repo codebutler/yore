@@ -36,6 +36,38 @@ function project(code1: string, code2: string, module = ""): ProjectDoc {
 }
 
 describe("forms in one run", () => {
+  test("Form2's Load timer opens its dialog after show and hide/re-show", async () => {
+    const run = await startTestRun(
+      project(
+        `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() { Forms.Form2.show() }
+}
+`,
+        `import "gui/form" for Form
+import "std/timers" for Timers
+import "system/dialog" for Dialog
+class Form2 is Form {
+  Form_Load() { Timers.every(100) { Dialog.alert("Form2 tick") } }
+}
+`,
+      ),
+    );
+    try {
+      await run.fire("button1", "Click");
+      const [timer] = run.timers();
+      expect(timer).toMatchObject({ kind: "every" });
+      await run.tick(timer!.id);
+      expect(run.messages).toEqual(["Form2 tick"]);
+      expect(await run.vm.interpret("Forms.Form2.hide()\nForms.Form2.show()")).toBe(0);
+      await run.tick(timer!.id);
+      expect(run.messages).toEqual(["Form2 tick", "Form2 tick"]);
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
   test("show / hide / close: Form_Load once per load, Form_Unload on close", async () => {
     const run = await startTestRun(
       project(

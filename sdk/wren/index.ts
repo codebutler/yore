@@ -112,9 +112,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     disposers: Array<() => void>;
     end: (() => void) | null;
     drawing: DrawingThread | null;
-    interpretEnded: (() => void) | null;
+    interpretStarted: (() => void) | null;
   } = {
-    interpretEnded: null,
+    interpretStarted: null,
     interpretLibrary: null,
     disposers: [],
     end: null,
@@ -314,6 +314,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             opts.mainPath,
             opts.checkAnnotations === true,
             opts.randomSeed,
+            () => vmRef.interpretStarted?.(),
           );
     offset = bootstrapLines;
     vmRef.drawing = engine.drawing ?? null;
@@ -324,10 +325,6 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     let quiet: Promise<unknown> = Promise.resolve();
     const track = (run: Promise<number>) => {
       quiet = run.catch(() => {});
-      // No Wren code runs between interprets: a block that aborted before it
-      // could say it ended is over now.
-      const ended = () => vmRef.interpretEnded?.();
-      run.then(ended, ended);
       return run;
     };
     let swapSerial = 0;

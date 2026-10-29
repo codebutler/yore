@@ -116,8 +116,8 @@ type VmRefLike = {
   end?: (() => void) | null;
   /** Where the VM's program draws (a worker VM's thread; set once made). */
   drawing?: DrawingThread | null;
-  /** Called after every interpret settles (the bindings' block stack). */
-  interpretEnded?: (() => void) | null;
+  /** Called at the start of each interpret (the bindings' block stack). */
+  interpretStarted?: (() => void) | null;
 };
 
 /** `VMHosts.refuseUnfaked`'s rule, by tier, never by service name. A
@@ -334,7 +334,7 @@ export async function stdlibBindings(
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
   vmRef?.disposers.push(() => bindings.dispose());
-  if (vmRef) vmRef.interpretEnded = () => bindings.interpretEnded();
+  if (vmRef) vmRef.interpretStarted = () => bindings.interpretStarted();
   opts.hosts?.onBindings?.(bindings);
   return bindings;
 }

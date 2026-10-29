@@ -219,6 +219,7 @@ export async function createMainVM(
   mainPath?: string,
   checkAnnotations = false,
   randomSeed?: number,
+  beforeInterpret?: () => void,
 ): Promise<WrenEngine> {
   if (randomSeed !== undefined) checkRandomSeed(randomSeed);
   const Module = await loadModule();
@@ -279,6 +280,7 @@ export async function createMainVM(
         pending.add(reject);
         void enqueue(async () => {
           if (h.disposed) throw new Error("wren: VM disposed");
+          beforeInterpret?.();
           // An End names the interpret it was aimed at (its watchTag), so
           // one that arrived as an earlier interpret finished cannot end this
           // one, and one sent before the worker got here is not lost. (This
@@ -369,6 +371,7 @@ export async function createMainVM(
         debug.send,
         debug.stopOnErrors,
         debug.trace,
+        beforeInterpret,
       );
     else Module._wren_debug_enable(id, 0);
     if (watchdog) {

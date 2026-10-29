@@ -30,6 +30,7 @@ import {
 import { BLOCK, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
+import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import type { Params, WrenType } from "./types.ts";
 
 export type JsonMethod = (json: string) => Promise<string>;
@@ -128,9 +129,8 @@ export interface HostBindings {
   /** The host instance a wire ref names (one the VM sent back: a control
    *  code made with `Button.new()` and hands to `this.add`), or undefined. */
   resolve(ref: unknown): Instance<ClassDesc> | undefined;
-  /** An interpret settled: no block runs now (one that aborted never said
-   *  it ended). createVM calls it. */
-  interpretEnded(): void;
+  /** An interpret is starting: clear a block that aborted in the prior one. */
+  interpretStarted(): void;
   dispose(): void;
 }
 
@@ -221,8 +221,17 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function adopt(id: number): void {
     ctx.callbacks?.adopt?.(id);
-    const owner = ctx.caller?.();
+    const top = running.at(-1);
+    const owner = (top !== undefined ? owners.get(top) : undefined) ?? ctx.caller?.();
     if (owner) owners.set(id, owner);
+    if (readPersistentValue("yore.wren.callerDebug") === "1")
+      flagLog(
+        "yore.wren.callerDebug",
+        "wren-caller",
+        "adopt",
+        id,
+        owner?.window?.name ?? "program",
+      );
   }
 
   /** Whether a block's caller has ended (its form unloaded, its program
@@ -743,6 +752,14 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       : allowed;
     const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {
+        if (readPersistentValue("yore.wren.callerDebug") === "1")
+          flagLog(
+            "yore.wren.callerDebug",
+            "wren-caller",
+            "call",
+            wire,
+            caller().window?.name ?? "program",
+          );
         return await body(raw, a);
       } catch (error) {
         throw coded(error);
@@ -968,14 +985,22 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
   }
 
+  const resetBlock = () => {
+    if (running.length) flagLog("yore.wren.callerDebug", "wren-caller", "reset", [...running]);
+    running.length = 0;
+  };
   // A block starts (its id) or ends (minus its id). An end drops anything
   // above it too: a block inside it that aborted never said it ended.
   methods[BLOCK] = async (json) => {
     const n = JSON.parse(json) as number;
-    if (n > 0) running.push(n);
-    else {
+    if (n === 0) resetBlock();
+    else if (n > 0) {
+      running.push(n);
+      flagLog("yore.wren.callerDebug", "wren-caller", "enter", n);
+    } else {
       const at = running.lastIndexOf(-n);
       if (at >= 0) running.length = at;
+      flagLog("yore.wren.callerDebug", "wren-caller", "leave", -n);
     }
     return "null";
   };
@@ -1004,8 +1029,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const id = (ref as WireRef).__ref[1];
       return (live.get(id) ?? owned(id))?.instance as Instance<ClassDesc> | undefined;
     },
-    interpretEnded() {
-      running.length = 0;
+    interpretStarted() {
+      resetBlock();
     },
     eventWire(instance, event, args) {
       const cls = instanceClass(instance);

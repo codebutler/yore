@@ -18,6 +18,8 @@ The engine now keeps the pre-scan entry for each path changed at startup. It can
 
 Review found two more edges in that model. Once a peer has seen an offline edit, its next edit should replace the local file cleanly; keeping the old baseline forever made a false conflict copy. The engine now advances the baseline when the peer's clock acknowledges that path and its new entry differs from the old one. A renamed share folder is another kind of absence: the root is gone, but its files have not been deleted from the share. The scan now refuses to connect when the root is missing and protects paths beneath unreadable folders or files from tombstones. A second two-desktop run confirmed the renamed root left the peer's copy intact, then both desktops exchanged offline files and a later edit without a conflict copy.
 
+One last replay showed that accepting a peer's record with identical bytes also finishes that path's startup merge. Its next edit must use the accepted record as the baseline. The four places that accept peer records now clear the saved pre-pause version together, including the final transfer commit.
+
 ![The shared folder after both paused desktops resumed, showing both Lunch files and the surviving edited file](./assets/the-folder-remembered-yesterday/resumed.png)
 
 The lesson was in the word *synced*: a disk scan can describe what is local now, but it cannot by itself replace the record of what the peers last agreed on.

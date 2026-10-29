@@ -38,6 +38,12 @@ const share = {
 let joins = 0;
 let reads = 0;
 let lists = 0;
+const warnings = [];
+const originalWarn = console.warn;
+console.warn = (...args) => {
+  warnings.push(args.map(String).join(" "));
+  originalWarn(...args);
+};
 
 mock.module("../../files.ts", () => ({
   watch: () => ({ cancel: () => {} }),
@@ -122,6 +128,10 @@ if (mode === "missing-root") {
   assert.equal(joins, 0, "a missing share root must not connect to peers");
   assert.equal(lists, 0, "a missing root must not be listed");
   assert.equal(share.synced["same.txt"].deleted, undefined);
+  assert.ok(
+    warnings.some((line) => line.includes("share root unavailable") && line.includes(root)),
+    "a missing share root must emit a visible warning",
+  );
 } else if (mode === "unlistable-subfolder") {
   assert.equal(share.synced["sub/child.txt"].deleted, undefined);
   assert.equal(share.localSeq, 1);

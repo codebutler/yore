@@ -155,6 +155,13 @@ function sameEntryVersion(a: SyncEntry, b: SyncEntry): boolean {
   );
 }
 
+function acceptRemoteEntry(session: Session, entry: SyncEntry): void {
+  session.share.synced[entry.path] = entry;
+  if (session.startupBaseline.delete(entry.path) && session.resumeDebug) {
+    console.debug("[sync-resume] peer entry accepted", entry.path);
+  }
+}
+
 function pathUnavailable(path: string, unavailable: Set<string>): boolean {
   for (const prefix of unavailable) {
     if (prefix === "" || path === prefix || path.startsWith(prefix + "/")) return true;
@@ -236,7 +243,7 @@ async function applyRemoteEntry(
 
   if (decision.op === "noop" || decision.op === "offer") {
     if (decision.op === "noop" && !remote.deleted) {
-      share.synced[remote.path] = remote;
+      acceptRemoteEntry(session, remote);
       share.vectorClock = mergeClocks(share.vectorClock, { [remote.peer]: remote.seq });
     }
     return;
@@ -248,7 +255,7 @@ async function applyRemoteEntry(
     } catch {
       /* */
     }
-    share.synced[remote.path] = remote;
+    acceptRemoteEntry(session, remote);
     await persist(share);
     return;
   }
@@ -281,7 +288,7 @@ async function applyRemoteEntry(
       } catch {
         /* exists */
       }
-      share.synced[remote.path] = remote;
+      acceptRemoteEntry(session, remote);
       share.vectorClock = mergeClocks(share.vectorClock, { [remote.peer]: remote.seq });
       await persist(share);
       return;
@@ -438,7 +445,7 @@ async function handleChunk(
     peer: session.peerById.get(_peerId)?.pubkey || "",
     seq: 0,
   };
-  session.share.synced[destRel] = { ...src, path: destRel };
+  acceptRemoteEntry(session, { ...src, path: destRel });
   session.share.vectorClock = mergeClocks(session.share.vectorClock, {
     [src.peer]: src.seq,
   });
@@ -624,6 +631,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
   const priorSynced = { ...share.synced };
   const scan = await reconcileLocalTree(share, id.signingPubkey);
   if (!scan) {
+    console.warn("[folder-sync] share root unavailable; session not started", share.localRoot);
     if (resumeDebug) {
       console.debug("[sync-resume] scan aborted: root unavailable", share.localRoot);
     }

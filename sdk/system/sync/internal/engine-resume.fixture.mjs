@@ -41,6 +41,15 @@ const removed = {
   peer: "alice",
   seq: 1,
 };
+const newFolder = {
+  path: "new-folder",
+  type: "folder",
+  size: 0,
+  mtime: 2,
+  hash: "",
+  peer: "alice",
+  seq: 0,
+};
 const share = {
   id: "local-share-id",
   name: "Family",
@@ -72,8 +81,10 @@ let pathsAtJoin = [];
 let persistedPaths = [];
 let roomHooks = null;
 const downloadRequests = [];
+const needPayloads = [];
 const conflicts = [];
 const joined = [];
+const absentPaths = new Set([removed.path]);
 let watcherCount = 0;
 let watcherCancelCount = 0;
 let roomLeaveCount = 0;
@@ -88,11 +99,15 @@ mock.module("../../files.ts", () => ({
     return { cancel: () => watcherCancelCount++ };
   },
   write: async () => {},
-  mkdir: async () => {},
-  moveToTrash: async () => {},
+  mkdir: async (path) => absentPaths.delete(path.slice(share.localRoot.length + 1)),
+  moveToTrash: async (path) => absentPaths.add(path.slice(share.localRoot.length + 1)),
   readBlob: async () => new Blob(),
   openWrite: async () => ({ write: async () => {}, close: async () => {} }),
-  stat: async (path) => (path.endsWith(removed.path) ? null : { type: "file", modifiedAt: 1 }),
+  stat: async (path) => {
+    const rel = path.slice(share.localRoot.length + 1);
+    if (absentPaths.has(rel) || (mode === "folder-adopt" && rel === newFolder.path)) return null;
+    return { type: "file", modifiedAt: 1 };
+  },
 }));
 mock.module("../../identity/internal/keys.ts", () => ({
   loadOrCreate: async () => ({ signingPubkey: "alice", signingPrivateKey: new Uint8Array() }),
@@ -113,18 +128,26 @@ mock.module("./manifest.ts", () => ({
     if (root === secondShare.localRoot) {
       return { entries: new Map(), unavailable: new Set(), rootAvailable: true };
     }
+    const entries = new Map([
+      [existing.path, { ...existing }],
+      [added.path, { ...added }],
+      [modifiedAfter.path, { ...modifiedAfter }],
+    ]);
+    if (mode === "folder-adopt") entries.set(newFolder.path, { ...newFolder });
     return {
-      entries: new Map([
-        [existing.path, { ...existing }],
-        [added.path, { ...added }],
-        [modifiedAfter.path, { ...modifiedAfter }],
-      ]),
+      entries,
       unavailable: new Set(),
       rootAvailable: true,
     };
   },
   hashFileAt: async (path) => ({
-    hash: path.endsWith(modifiedAfter.path) ? modifiedAfter.hash : existing.hash,
+    hash: path.endsWith(modifiedAfter.path)
+      ? mode === "delete-adopt"
+        ? modifiedBefore.hash
+        : modifiedAfter.hash
+      : path.endsWith(added.path)
+        ? added.hash
+        : existing.hash,
     size: 9,
     mtime: 2,
   }),
@@ -143,7 +166,10 @@ mock.module("./lobby.ts", () => ({
         sendHello: () => {},
         sendManGet: () => {},
         sendManPut: () => {},
-        sendNeed: (payload) => downloadRequests.push(payload.path),
+        sendNeed: (payload) => {
+          downloadRequests.push(payload.path);
+          needPayloads.push(payload);
+        },
         sendChunk: () => {},
         sendChg: () => {},
         sendAck: () => {},
@@ -164,7 +190,8 @@ mock.module("../../neighbors/identity.ts", () => ({
   getIdentity: async () => ({ hostname: "pc" }),
 }));
 
-const { reloadShare, startAllSessions, stopAllSessions, stopSession } = await import("./engine.ts");
+const { reloadShare, startAllSessions, stopAllSessions, stopSession, getSessions } =
+  await import("./engine.ts");
 if (mode === "single-flight") {
   await Promise.all([startAllSessions(), startAllSessions()]);
   assert.equal(joined.length, 1, "one share must join one room");
@@ -189,13 +216,14 @@ if (mode === "parallel-shares") {
 
 await reloadShare(share.id);
 const expectedPaths = [existing.path, modifiedBefore.path, removed.path, added.path];
+if (mode === "folder-adopt") expectedPaths.push(newFolder.path);
 assert.deepEqual(pathsAtJoin, expectedPaths, "the room must join after the local scan");
 assert.deepEqual(persistedPaths, expectedPaths);
 assert.equal(share.synced[existing.path].hash, existing.hash);
 assert.equal(share.synced[added.path].hash, added.hash);
 assert.equal(share.synced[modifiedBefore.path].hash, modifiedAfter.hash);
 assert.equal(share.synced[removed.path].deleted, true);
-assert.equal(share.localSeq, 4);
+assert.equal(share.localSeq, mode === "folder-adopt" ? 5 : 4);
 assert.ok(roomHooks);
 roomHooks.onPeer({
   peerId: "bob",
@@ -213,6 +241,82 @@ roomHooks.onManPut(
 );
 await Bun.sleep(20);
 assert.deepEqual(downloadRequests, [], "stale peer entries must not undo offline edits or deletes");
+if (mode === "noop-adopt") {
+  const aliceSeq = share.synced[added.path].seq;
+  const bobSame = { ...added, peer: "bob", seq: 5 };
+  roomHooks.onManPut(
+    { v: 1, reqId: "identical-bytes", shareId: share.roomId, entries: [bobSame] },
+    "bob",
+  );
+  await Bun.sleep(20);
+  assert.equal(share.synced[added.path].peer, "bob");
+  const bobEdit = { ...bobSame, hash: "bob-edited-hash", seq: 6 };
+  roomHooks.onChg(
+    {
+      v: 1,
+      shareId: share.roomId,
+      pubkey: "bob",
+      entries: [bobEdit],
+      vectorClock: { alice: aliceSeq, bob: 6 },
+    },
+    "bob",
+  );
+  await Bun.sleep(20);
+  assert.deepEqual(conflicts, [], "the next peer edit must not make a conflict copy");
+  assert.deepEqual(downloadRequests, [added.path]);
+  assert.equal(getSessions()[0].startupBaseline.has(added.path), false);
+}
+if (mode === "delete-adopt") {
+  const bobDelete = { ...modifiedBefore, deleted: true, peer: "bob", seq: 5 };
+  roomHooks.onManPut(
+    { v: 1, reqId: "peer-deletion", shareId: share.roomId, entries: [bobDelete] },
+    "bob",
+  );
+  await Bun.sleep(20);
+  assert.equal(share.synced[modifiedBefore.path].deleted, true);
+  assert.equal(getSessions()[0].startupBaseline.has(modifiedBefore.path), false);
+}
+if (mode === "folder-adopt") {
+  const bobFolder = { ...newFolder, peer: "bob", seq: 5 };
+  roomHooks.onManPut(
+    { v: 1, reqId: "peer-folder", shareId: share.roomId, entries: [bobFolder] },
+    "bob",
+  );
+  await Bun.sleep(20);
+  assert.equal(share.synced[newFolder.path].peer, "bob");
+  assert.equal(getSessions()[0].startupBaseline.has(newFolder.path), false);
+}
+if (mode === "chunk-adopt") {
+  const bytes = new TextEncoder().encode("restored by Bob");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const bobRestore = { ...removed, size: bytes.byteLength, hash, peer: "bob", seq: 5 };
+  roomHooks.onManPut(
+    { v: 1, reqId: "peer-restore", shareId: share.roomId, entries: [bobRestore] },
+    "bob",
+  );
+  await Bun.sleep(20);
+  const need = needPayloads.find((payload) => payload.path === removed.path);
+  assert.ok(need, "a restored file must request a download");
+  roomHooks.onChunk(
+    bytes,
+    {
+      v: 1,
+      reqId: need.reqId,
+      shareId: share.roomId,
+      path: removed.path,
+      hash,
+      seq: 0,
+      total: 1,
+      done: true,
+      size: bytes.byteLength,
+    },
+    "bob",
+  );
+  await Bun.sleep(20);
+  assert.equal(share.synced[removed.path].peer, "bob");
+  assert.equal(getSessions()[0].startupBaseline.has(removed.path), false);
+}
 if (mode === "peer-manifest-edit") {
   const bobEdit = { ...modifiedAfter, hash: "bob-hash", peer: "bob", seq: 7 };
   roomHooks.onManPut(

@@ -30,6 +30,22 @@ test("a later peer manifest with an acknowledged edit downloads cleanly", async 
   await runFixture("peer-manifest-edit");
 });
 
+test("adopting identical peer bytes clears the offline baseline before the next edit", async () => {
+  await runFixture("noop-adopt");
+});
+
+test("accepting a peer deletion clears the offline baseline", async () => {
+  await runFixture("delete-adopt");
+});
+
+test("accepting a peer folder clears the offline baseline", async () => {
+  await runFixture("folder-adopt");
+});
+
+test("committing a peer transfer clears the offline baseline", async () => {
+  await runFixture("chunk-adopt");
+});
+
 test("concurrent starts open one room and watcher", async () => {
   await runFixture("single-flight");
 });

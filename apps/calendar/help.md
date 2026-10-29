@@ -22,7 +22,36 @@ Keep track of events and reminders, in month, week, day, or agenda views.
 
 ## Reminders
 
-- Events can remind you ahead of time so you don't miss them.
+- The tray shows how many events you have today. An invited event with a Buzz
+  room gets a notice five minutes before it starts, with **Join** and **Later**.
+  Calendar must be running for the notice to appear; it stays in the tray after
+  you close its window. Other events do not yet have advance reminders.
+
+## Meeting rooms
+
+- Add at least one invitee, then choose **Meet in: Buzz room**. Saving gives
+  that event a Buzz room and includes its password in each YorePost invite.
+  Invitees see **Meet in: Buzz room** in Mail, without the password displayed.
+- **Join Room** opens the room in Buzz before or during the meeting. The
+  five-minute notice also has **Join**. If someone inside is broadcasting Buzz
+  presence, Calendar shows their name. While they are inside, the room's
+  random name is visible through presence; the password is not.
+- YorePost seals the invitation, and live room lines are encrypted with its
+  password. The room name is visible through Buzz presence, and someone who
+  knows it can connect without the password. Room membership and history
+  replies are not fully protected yet; history may expose lines to someone
+  without the password. Treat the room as a convenience, not a private space.
+- Removing an attendee or marking them declined does not rotate the password
+  they already received. To replace the key for newly broadcast lines, remove
+  that person, turn **Meet in** to **None** and save, then choose **Buzz room**
+  and save again. This mints a new password; everyone who should continue must
+  leave the old room and rejoin with the updated invitation. The old password
+  cannot decrypt new live lines, but rotation does not erase earlier messages,
+  prevent connecting to the room name, or fix the history exposure.
+- After the event ends, **Minutes** opens the same room. Each desktop keeps
+  the messages it saw; when joining later, it can receive at most 100 lines
+  from the last 24 hours from people currently inside. The complete history
+  is not guaranteed to be available to a newcomer.
 
 ## Scripting
 
@@ -70,8 +99,8 @@ Calendar can be driven from scripts — see the
   calendar on everyone else's desktop.
 - A share link is the calendar's key. Anyone who gets it can read and write
   the calendar; there is no way to revoke one person's access except by
-  making a new calendar. YorePost carries the link and is signed but not
-  encrypted, so anyone who intercepts the link can join.
+  making a new calendar. YorePost seals the link to its recipient, but
+  anyone who later obtains the link can join.
 - If two desktops edit the same event while apart, Calendar shows one event
   with a warning badge. Open it and choose **Changed on two desktops —
   Choose…**, then **Keep This One** for the version to keep. The other file

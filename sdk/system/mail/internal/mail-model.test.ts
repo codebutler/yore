@@ -74,6 +74,29 @@ test("forwardBody builds the forwarded header block", () => {
   expect(out).toContain("orig");
 });
 
+test("reply and forward never quote a custom-kind invite's room password", () => {
+  const password = "secret-room-password";
+  const invite = publicEnvelope({
+    from: HEX,
+    fromName: "Alice",
+    subject: "Design review invitation",
+    kind: "calendar-invite",
+    body: JSON.stringify({ event: "Design review", meeting: { password } }),
+  });
+  const reply = replyBody(invite, "Jan 1");
+  const forward = forwardBody(invite, "Jan 1");
+  expect(reply).toContain("Alice wrote:");
+  expect(forward).toContain("Subject: Design review invitation");
+  for (const body of [reply, forward]) {
+    expect(body).not.toContain(password);
+    expect(body).not.toContain("meeting");
+    expect(body).not.toContain('{"');
+  }
+  expect(
+    forwardBody(publicEnvelope({ ...invite, kind: "future-custom-kind" }), "Jan 1"),
+  ).not.toContain(password);
+});
+
 test("isMailPubkey validates 64-hex", () => {
   expect(isMailPubkey(HEX)).toBe(true);
   expect(isMailPubkey(HEX.toUpperCase())).toBe(false); // lowercase only

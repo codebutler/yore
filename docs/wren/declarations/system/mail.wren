@@ -72,8 +72,8 @@ class Mail {
   // delivered, the Outbox, the known desktops.
   static watch(fn as Fn(MailChange)) as MailWatch
 
-  // A forward's body: a "Forwarded message" header (from, date, subject),
-  // then the letter.
+  // A forward's body: a "Forwarded message" header, then ordinary letter text
+  // if present.
   static forwardBody(env as MailEnvelope, whenText as String) as String
 
   // A forward's subject: "Fwd: " before it, once.
@@ -96,8 +96,8 @@ class Mail {
   // ago", "2d ago", then the date ("" for 0).
   static relTime(ts as Num, nowMs as Num) as String
 
-  // A reply's body: a blank line, "On <whenText>, <sender> wrote:", then the
-  // letter quoted with "> ".
+  // A reply's body: attribution and quoted text for an ordinary letter;
+  // custom-kind payloads are omitted.
   static replyBody(env as MailEnvelope, whenText as String) as String
 
   // A reply's subject: "Re: " before it, once.

@@ -151,17 +151,23 @@ export function forwardSubject(subject: string | undefined): string {
   return s.startsWith("Fwd: ") ? s : "Fwd: " + s;
 }
 
-/** A reply's body: a blank line, "On <whenText>, <sender> wrote:", then the letter quoted with "> ". */
+/** Custom-kind bodies are program payloads, not text to quote into a letter. */
+function quotableBody(env: MailEnvelope): string {
+  return env.kind ? "" : env.body || "";
+}
+
+/** A reply's body: attribution and quoted text for an ordinary letter; custom-kind payloads are omitted. */
 export function replyBody(env: MailEnvelope, whenText: string): string {
-  const quoted = (env.body || "")
+  const body = quotableBody(env);
+  const quoted = body
     .split("\n")
     .map((l) => "> " + l)
     .join("\n");
   const who = env.fromName || shortPub(env.from);
-  return "\n\nOn " + whenText + ", " + who + " wrote:\n" + quoted;
+  return "\n\nOn " + whenText + ", " + who + " wrote:" + (body ? "\n" + quoted : "");
 }
 
-/** A forward's body: a "Forwarded message" header (from, date, subject), then the letter. */
+/** A forward's body: a "Forwarded message" header, then ordinary letter text if present. */
 export function forwardBody(env: MailEnvelope, whenText: string): string {
   const header =
     "---------- Forwarded message ----------\nFrom: " +
@@ -173,7 +179,7 @@ export function forwardBody(env: MailEnvelope, whenText: string): string {
     "\nSubject: " +
     (env.subject || "") +
     "\n\n";
-  return header + (env.body || "");
+  return header + quotableBody(env);
 }
 
 /**

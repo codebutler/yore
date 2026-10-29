@@ -34,6 +34,8 @@ import { CATEGORIES } from "./categories.ts";
 import { buddies } from "../../sdk/system/presence.ts";
 import { populateAttendeePicker } from "./people-picker.ts";
 import type { CalendarFolder } from "./store.ts";
+import { insideText, meetingPhase, peopleInside, type BuzzMeeting } from "./meeting.ts";
+import { now } from "../../sdk/std/time.ts";
 
 interface RecurRule {
   freq: string;
@@ -66,6 +68,7 @@ interface EventSeed {
   organizer?: string;
   organizerName?: string;
   calendarId?: string;
+  meeting?: BuzzMeeting | null;
 }
 
 type RecurrenceEnd = "never" | "on" | "after";
@@ -104,6 +107,9 @@ interface FormWidgets {
   attendeePicker: Box;
   calendar: Select;
   inviteRow: Box;
+  meetIn: Select | null;
+  meetingButton: Button | null;
+  meetingPresence: Text | null;
 }
 
 export interface EditorDriver {
@@ -133,6 +139,8 @@ function buildForm(
   seed: EventSeed,
   calendars: CalendarFolder[],
   onFindTime?: () => void,
+  onOpenRoom?: () => void,
+  roomTime?: { dtStart: number; dtEnd: number },
 ): FormWidgets {
   const root = new Box()
     .flexCol()
@@ -227,6 +235,35 @@ function buildForm(
   calendar.onChange(updateInviteVisibility);
   if (attendeeCopy || seed.attendees?.length)
     calendar.enabled(false).tooltip("Events with invitees stay in My Calendar");
+  const meetIn = attendeeCopy
+    ? null
+    : new Select([
+        { value: "none", label: "None" },
+        { value: "buzz-room", label: "Buzz room" },
+      ])
+        .value(seed.meeting ? "buzz-room" : "none")
+        .grow();
+  const meetingButton = seed.meeting
+    ? new Button(
+        meetingPhase(roomTime || seed, now()) === "over" ? "Minutes" : "Join Room",
+      ).onClick(() => onOpenRoom?.())
+    : null;
+  const meetingPresence = seed.meeting ? new Text("").size(12).foreground(fg(0.65)) : null;
+  const meetingControls = new Box().flexRow().flexWrap("wrap").items("center").gap(6).grow();
+  meetingControls.child(attendeeCopy ? new Text("Buzz room") : meetIn!);
+  if (meetingButton) meetingControls.child(meetingButton);
+  if (meetingPresence) meetingControls.child(meetingPresence);
+  const meetingRow = formRow("Meet in", meetingControls).setHidden(
+    attendeeCopy ? !seed.meeting : calendar.getValue() !== "mine",
+  );
+  calendar.onChange(() => {
+    meetingRow.setHidden(attendeeCopy ? !seed.meeting : calendar.getValue() !== "mine");
+    meetIn?.enabled(calendar.getValue() === "mine" && !!seed.attendees?.length);
+  });
+  meetIn?.onChange((value) => {
+    meetingButton?.setHidden(value !== "buzz-room");
+    meetingPresence?.setHidden(value !== "buzz-room");
+  });
 
   const freq = new Select([
     { value: "none", label: "Does not repeat" },
@@ -341,6 +378,7 @@ function buildForm(
     formRow("Category", categoryControl),
     formRow("Location", location),
     inviteRow,
+    meetingRow,
     formRow("Repeats", repeats),
     rowByday,
     rowRend,
@@ -398,12 +436,22 @@ function buildForm(
     attendeePicker,
     calendar,
     inviteRow,
+    meetIn,
+    meetingButton,
+    meetingPresence,
   };
 }
 
 export function createEditorDriver(
   seedVal: unknown,
-  opts: { attendeeCopy?: boolean; calendars?: CalendarFolder[]; onFindTime?: () => void } = {},
+  opts: {
+    attendeeCopy?: boolean;
+    calendars?: CalendarFolder[];
+    onFindTime?: () => void;
+    onOpenRoom?: () => void;
+    roomTime?: { dtStart: number; dtEnd: number };
+    me?: string;
+  } = {},
 ): EditorDriver {
   const seed = seedVal as EventSeed;
   const form = buildForm(
@@ -411,6 +459,8 @@ export function createEditorDriver(
     seed,
     opts.calendars || [{ v: 1, id: "mine", name: "My Calendar", color: "accent", path: "" }],
     opts.onFindTime,
+    opts.onOpenRoom,
+    opts.roomTime,
   );
 
   const attendeeListeners = new Set<() => void>();
@@ -432,6 +482,20 @@ export function createEditorDriver(
   applyCategory(form.category.getValue());
   applyAllDay(form);
   applyRecurUI(form);
+
+  let meetingLabelTimer: ReturnType<typeof setTimeout> | null = null;
+  const updateMeetingLabel = () => {
+    if (!form.meetingButton) return;
+    const time = opts.roomTime || seed;
+    const over = meetingPhase(time, now()) === "over";
+    form.meetingButton.text(over ? "Minutes" : "Join Room");
+    if (!over)
+      meetingLabelTimer = setTimeout(
+        updateMeetingLabel,
+        Math.min(60_000, Math.max(1, time.dtEnd - now())),
+      );
+  };
+  updateMeetingLabel();
 
   const renderChips = () => {
     const chips: Widget[] = [];
@@ -478,7 +542,20 @@ export function createEditorDriver(
       );
     }
     form.attendeeChips.replaceChildren(chips);
+    form.meetIn?.enabled(selectedAttendees.size > 0 && form.calendar.getValue() === "mine");
+    if (form.meetIn && !selectedAttendees.size) {
+      form.meetIn.value("none");
+      form.meetingButton?.setHidden(true);
+      form.meetingPresence?.setHidden(true);
+    }
     for (const fn of attendeeListeners) fn();
+  };
+
+  const updatePresence = () => {
+    if (!seed.meeting || !form.meetingPresence) return;
+    form.meetingPresence.text(
+      insideText(peopleInside(buddies.get(), seed.meeting.room, opts.me || "")),
+    );
   };
 
   form.calendar.onChange(() => {
@@ -490,17 +567,19 @@ export function createEditorDriver(
   });
 
   renderChips();
-  const stopBuddies = opts.attendeeCopy
-    ? () => false
-    : buddies.on(() => {
-        void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
-      });
+  updatePresence();
+  const stopBuddies = buddies.on(() => {
+    updatePresence();
+    if (!opts.attendeeCopy)
+      void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
+  });
   if (!opts.attendeeCopy)
     void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
 
   return {
     root: form.root,
     dispose: () => {
+      if (meetingLabelTimer) clearTimeout(meetingLabelTimer);
       stopBuddies();
     },
     collect: () => collect(form, seed, selectedAttendees),
@@ -657,6 +736,10 @@ function collect(
     exdates: recur ? seed.exdates || [] : [],
     overrides: recur ? seed.overrides || {} : {},
     attendees,
+    meeting:
+      shared || !attendees.length || form.meetIn?.getValue() === "none"
+        ? null
+        : seed.meeting || "buzz-room",
     organizer: shared ? "" : seed.organizer || "",
     organizerName: shared ? "" : seed.organizerName || "",
   };

@@ -36,6 +36,8 @@ export interface AppCatalogMetadata {
   readonly description?: string;
   readonly help?: string;
   readonly dynamic: boolean;
+  /** Mail envelope kinds whose previews this app can register on demand. */
+  readonly mailKinds?: readonly string[];
   readonly verbs?: Readonly<Record<string, AppCatalogVerbMetadata>>;
 }
 
@@ -112,6 +114,8 @@ export interface AppInstance {
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
   onQuit?(): void | Promise<void>;
+  /** Register renderers for the envelope kinds declared by this app's manifest. */
+  registerMailPreviews?(): void | Promise<void>;
   development?: {
     readonly instance: object;
     owns(win: Window): boolean;
@@ -158,6 +162,8 @@ export interface AppManifest {
   description?: string;
   keywords?: string[];
   module: () => Promise<AppModule>;
+  /** Custom Mail envelope kinds this app can preview. */
+  mailKinds?: readonly string[];
   /** The entry module's URL when the app's program runs in its own worker
    *  (#1973): `create()`, its views and handlers run there, main keeps the
    *  window, layout, paint and input. The module is imported by URL, so

@@ -1,15 +1,15 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
-import { verifyBytes } from "../../identity/internal/keys.ts";
-import { hexToBytes } from "../../../std/hex.ts";
+import { verifySystem } from "../../identity/internal/system-signature.ts";
 import { askPeer } from "../../yorenet/internal/peer-request.ts";
 import { access } from "./access.ts";
 import { getActions } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
 import { hostLive, onOffer } from "./p2p-wire.ts";
-import { PROTOCOL_VERSION, offerTranscript, type OfferPayload } from "./protocol.ts";
+import { PROTOCOL_VERSION, OFFER_TAG, offerFields, type OfferPayload } from "./protocol.ts";
+import { dbg } from "./debug.ts";
 import type { ByteSurface } from "./types.ts";
 
 let started = false;
@@ -38,7 +38,11 @@ export function stop() {
 
 async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) {
   const actions = getActions();
-  if (!actions || !payload || payload.v !== PROTOCOL_VERSION || !payload.reqId) return;
+  if (!actions) return;
+  if (!payload || payload.v !== PROTOCOL_VERSION || !payload.reqId) {
+    dbg("offer reject", peerId, payload?.v !== PROTOCOL_VERSION ? "version" : "malformed");
+    return;
+  }
 
   const reject = (error: string) => {
     actions.sendDecide({ v: PROTOCOL_VERSION, reqId: payload.reqId, ok: false, error }, peerId);
@@ -57,6 +61,7 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
     typeof payload.sig !== "string" ||
     !SIG.test(payload.sig)
   ) {
+    dbg("offer reject", peerId, "malformed");
     reject("EBADOFFER");
     return;
   }
@@ -64,19 +69,24 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
   const from = peerId === SELF ? self : String(peerId);
   const screenName =
     typeof payload.screenName === "string" ? payload.screenName.trim().slice(0, 64) : "";
-  const signed = await verifyBytes(
+  const signed = await verifySystem(
     payload.pubkey,
-    offerTranscript({ ...payload, screenName: payload.screenName ?? null }, from, self),
-    hexToBytes(payload.sig),
+    OFFER_TAG,
+    offerFields({ ...payload, screenName: payload.screenName ?? null }, from, self),
+    payload.sig,
   ).catch(() => false);
   if (!signed) {
+    dbg("offer reject", peerId, "bad signature");
     reject("EBADOFFER");
     return;
   }
   const now = Date.now();
   for (const [key, expires] of seenOffers) if (expires < now) seenOffers.delete(key);
   const seen = `${from}:${payload.reqId}`;
-  if (seenOffers.has(seen)) return;
+  if (seenOffers.has(seen)) {
+    dbg("offer reject", peerId, "replay");
+    return;
+  }
   seenOffers.set(seen, now + 120_000);
 
   let answer: Awaited<ReturnType<typeof askPeer>> = "deny";

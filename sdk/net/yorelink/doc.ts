@@ -34,7 +34,7 @@ import {
   current as currentIdentity,
   loadOrCreate as loadIdentity,
 } from "../../system/identity/internal/keys.ts";
-import { signRoomNonce, verifyRoomNonce, randomNonce } from "./invite.ts";
+import { signRoomNonce, verifyRoomNonce, randomNonce, validChallengeNonce } from "./invite.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 
 // Connection state surfaced to the app via onStatusChange:
@@ -435,11 +435,14 @@ export async function joinSession(opts: {
     recvChal(async (msg, peerId) => {
       if (stopped || !msg || typeof msg !== "object") return;
       const nonce = (msg as { nonce?: unknown }).nonce;
-      if (typeof nonce !== "string") return;
+      if (!validChallengeNonce(nonce)) {
+        trace("challenge-refused", { peerId });
+        return;
+      }
       const id = currentIdentity();
       if (!id) return;
       try {
-        const sig = await signRoomNonce(id.signingPrivateKey, roomId, nonce);
+        const sig = await signRoomNonce(id.signingPubkey, roomId, nonce);
         sendResp(sig, peerId);
       } catch (e) {
         console.warn("[y-session] sign challenge failed:", e);

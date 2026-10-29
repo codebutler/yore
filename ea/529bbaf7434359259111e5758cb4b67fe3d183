@@ -1,0 +1,30 @@
+sdk/wren/widgets-vm.test.ts
+  s_a42372182d1df3::t_3db506c7b613cb 451-453
+  s_a42372182d1df3::t_ebec206fdc2196 416-450,454-455
+sdk/wren/bindings/dispatch.ts
+  s_a42372182d1df3::t_ebec206fdc2196 274-276,328-346,363,374
+  s_a42372182d1df3::t_ab0cb771fb974c 347
+  s_a42372182d1df3::t_a6bcd2209490cb 348-349
+sdk/wren/runtime/runtime.ts
+  s_a42372182d1df3::t_ebfa35dbf8dcdb 206,2665
+.claude/rules/wren.md
+  s_a42372182d1df3::t_048a42787c6254 944
+blog/2026-10-29-mouse-moves-merge-in-the-bindings.md
+  s_a42372182d1df3::t_9ff58480822c2b 103-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea529bbaf7434359259111e5758cb4b67fe3d183",
+  "prompts": {},
+  "sessions": {
+    "s_a42372182d1df3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3cb341c-1878-4f1d-978b-864e0ce1af55",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

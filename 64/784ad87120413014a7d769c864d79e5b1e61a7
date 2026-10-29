@@ -1,0 +1,45 @@
+sdk/system/yorenet/internal/relay-observer.test.ts
+  s_9672294cc08dbd::t_7c7889cd94e4c1 1-66
+sdk/system/yorenet/internal/relays.test.ts
+  s_9672294cc08dbd::t_0602b85e399385 2,4-9
+sdk/system/yorenet/internal/relay-probe.test.ts
+  s_9672294cc08dbd::t_44b9943a2c9c44 2,70-103
+sdk/system/yorenet/internal/relays.ts
+  s_9672294cc08dbd::t_0602b85e399385 3,18,20,25-31
+  s_6a6f8fd4a474a3::t_5d5f257ff9dd31 32
+sdk/system/yorenet/internal/relay-observer.ts
+  s_9672294cc08dbd::t_f412f147554777 1-14,19-133
+  s_9672294cc08dbd::t_31d358f618714a 15-18
+sdk/system/yorenet/internal/fabric.ts
+  s_9672294cc08dbd::t_d352b4bf87a5d2 40,142-148,344,777
+  s_9672294cc08dbd::t_d0cbbece6b438e 38,318
+  s_9672294cc08dbd::t_16dc7434b227f5 39,781-792
+apps/wrench/collab-sync.ts
+  s_9672294cc08dbd::t_0602b85e399385 167,170
+sdk/system/yorenet/internal/relay-probe.ts
+  s_9672294cc08dbd::t_16dc7434b227f5 7-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64784ad87120413014a7d769c864d79e5b1e61a7",
+  "prompts": {},
+  "sessions": {
+    "s_6a6f8fd4a474a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "315fc831-8598-402d-acff-3e997c3cca2a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9672294cc08dbd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187d8-6090-7eb1-bcd1-568c30b70846",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

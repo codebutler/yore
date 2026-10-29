@@ -1,0 +1,19 @@
+sdk/system/yorenet/internal/relay-observer.test.ts
+  s_9672294cc08dbd::t_097a2839f9863d 21-28,59,67,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d3c789b563951989ce82d4376ebe55bdebe0a8a",
+  "prompts": {},
+  "sessions": {
+    "s_9672294cc08dbd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187d8-6090-7eb1-bcd1-568c30b70846",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

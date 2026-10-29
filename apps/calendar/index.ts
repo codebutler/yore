@@ -221,10 +221,12 @@ export function create(context: AppFactoryContext) {
       hiddenCalendars,
       new Set(
         folders
-          .filter((folder) =>
-            [...syncingPaths].some(
-              (path) => path === folder.path || path.startsWith(folder.path + "/"),
-            ),
+          .filter(
+            (folder) =>
+              folder.id !== "mine" &&
+              [...syncingPaths].some(
+                (path) => path === folder.path || path.startsWith(folder.path + "/"),
+              ),
           )
           .map((folder) => folder.path),
       ),

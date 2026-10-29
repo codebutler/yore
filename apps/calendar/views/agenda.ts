@@ -80,20 +80,25 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 
 function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category ?? "other");
-  const swatch = new Box().w(8).h(8).rounded(2).flexNone().background(hex(color));
+  const swatch = new Box().w(8).h(8).rounded(2).flexNone().background(hex(color)).noPointer();
   const timeCell = new Box()
     .foreground(fg(0.75))
     .size(12)
-    .text(formatTimeRange(new Date(ev.dtStart), new Date(ev.dtEnd), !!ev.allDay));
-  const titleCell = new Box().weight(700).text(ev.title || "(untitled)");
+    .text(formatTimeRange(new Date(ev.dtStart), new Date(ev.dtEnd), !!ev.allDay))
+    .noPointer();
+  const titleCell = new Box()
+    .weight(700)
+    .text(ev.title || "(untitled)")
+    .noPointer();
   const children: Widget[] = [swatch, timeCell, titleCell];
-  if (ev.conflict) children.push(new Icon("warning-diamond").size(12));
+  if (ev.conflict) children.push(new Icon("warning-diamond").size(12).noPointer());
   if (ev.location) {
     children.push(
       new Box()
         .foreground(fg(0.6))
         .size(12)
-        .text(" @ " + ev.location),
+        .text(" @ " + ev.location)
+        .noPointer(),
     );
   }
   const row = new Box()

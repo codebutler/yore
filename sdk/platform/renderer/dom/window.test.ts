@@ -91,6 +91,23 @@ describe("windowHandle interning", () => {
   });
 });
 
+test("frame exclusion and departing-sheet input block share one native inert decision", () => {
+  const element = { inert: true };
+  const handle = windowHandle(element);
+  handle.setFrameInputExcluded(false);
+  expect(element.inert).toBe(false);
+  handle.setTransientInputBlocked(true);
+  expect(element.inert).toBe(true);
+  // A frame projection may run while dismissal is awaiting its host effect.
+  handle.setFrameInputExcluded(false);
+  expect(element.inert).toBe(true);
+  handle.setFrameInputExcluded(true);
+  handle.setTransientInputBlocked(false);
+  expect(element.inert).toBe(true);
+  handle.setFrameInputExcluded(false);
+  expect(element.inert).toBe(false);
+});
+
 describe("frame() size is transform-free", () => {
   // frame() asks whether the parent is a canvas host. Bun has no DOM, so the
   // class has to exist for that check; these fakes are not canvases.

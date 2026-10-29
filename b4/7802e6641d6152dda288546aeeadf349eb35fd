@@ -1,0 +1,21 @@
+apps/calendar/help.md
+  s_687da0fb53606f::t_7dcaadee18d868 32-48
+blog/2026-10-29-a-second-letter-for-the-calendar.md
+  s_687da0fb53606f::t_bd6acbae7a95a8 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b47802e6641d6152dda288546aeeadf349eb35fd",
+  "prompts": {},
+  "sessions": {
+    "s_687da0fb53606f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187a2-9007-7100-a642-91930c70179c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

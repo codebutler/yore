@@ -10,6 +10,8 @@ import { rgbColor } from "../../gui/internal/widgets/widget.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Progress } from "../../gui/internal/widgets/progress.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
+import { DesktopWindowSystem } from "../../system/windows/internal/desktop-window-system.ts";
+import type { WindowFrameProjectionState } from "./window-frame-contract.ts";
 import type { KeyInput, KeyboardRegistrationPort } from "../keyboard.ts";
 import { UiKeyboard } from "../ui-keyboard.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
@@ -463,6 +465,80 @@ test("desktop input roots expose exact reverse paint revisions and cancel while 
     expect(() => current.host.renderer.tree(upper.id)).toThrow();
   } finally {
     lowerMount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("Skia roots follow the shared parent, sheet, and other-window activation order", async () => {
+  const current = await hostFixture({ width: 40, height: 20 });
+  const parentRoot = new Box().w(20).h(20);
+  const otherRoot = new Box().w(20).h(20);
+  const sheetRoot = new Box().w(20).h(20);
+  const mounts = [parentRoot, otherRoot, sheetRoot].map((root) =>
+    current.host.environment.mount(root),
+  );
+  const policy = new DesktopWindowSystem(current.scheduler, {
+    windowsChanged() {},
+    windowOpened() {},
+    windowClosing() {},
+    windowClosed() {},
+  });
+  const semantic = (root: Box): Window => {
+    let zIndex = 0;
+    let revision = 0;
+    let state = { active: false } as WindowFrameProjectionState;
+    const tree = current.host.renderer.tree(root.id);
+    return {
+      setGeometry: ({ zIndex: next }: { zIndex?: number | null }) => {
+        if (next != null) {
+          zIndex = next;
+          current.host.renderer.command(tree, {
+            type: "window-frame",
+            id: root.id,
+            command: { type: "set-geometry", geometry: { zIndex } },
+          });
+        }
+      },
+      authoredGeometry: () => ({ zIndex }),
+      frameState: () => state,
+      applyFrameState: (patch: Partial<WindowFrameProjectionState>) => {
+        state = { ...state, ...patch };
+        const accepted = ++revision;
+        return { state, revision: accepted, current: () => revision === accepted };
+      },
+      captureFrameTransition: () => ({ state, revision, current: () => true }),
+      group: () => null,
+      isGroupLead: () => false,
+      usesIndependentStack: () => false,
+      isAlwaysOnTop: () => false,
+      selectInputLead() {},
+      releaseInputFocus() {},
+      label: () => String(root.id),
+      _presentationAlive: () => true,
+    } as unknown as Window;
+  };
+  const parent = semantic(parentRoot);
+  const other = semantic(otherRoot);
+  const sheet = semantic(sheetRoot);
+  try {
+    policy.register(parent);
+    policy.register(other);
+    policy.bringToFront(other);
+    policy.register(sheet);
+    const release = policy.presentTransient(sheet, parent);
+    try {
+      const frontToBack = () => current.host.inputRoots.snapshot().roots.map((root) => root.rootId);
+      expect(frontToBack()).toEqual([otherRoot.id, sheetRoot.id, parentRoot.id]);
+      policy.bringToFront(parent);
+      expect(frontToBack()).toEqual([sheetRoot.id, parentRoot.id, otherRoot.id]);
+      policy.bringToFront(other);
+      expect(frontToBack()).toEqual([otherRoot.id, sheetRoot.id, parentRoot.id]);
+    } finally {
+      release();
+    }
+  } finally {
+    policy.dispose();
+    for (const mount of mounts) mount.dispose();
     current.host.dispose();
   }
 });

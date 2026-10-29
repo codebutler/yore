@@ -55,8 +55,13 @@ async function bootstrapBrowserUi() {
                 sample.pointerId,
               ) && remoteInput.pointer(sample),
         wheel: (sample) =>
-          router.admitExternalTarget(remoteInput.target(sample.x, sample.y), false, admission) &&
-          remoteInput.wheel(sample),
+          router.admitExternalTarget(
+            remoteInput.target(sample.x, sample.y),
+            false,
+            admission,
+            1,
+            "wheel",
+          ) && remoteInput.wheel(sample),
         key: (sample) => {
           router.key(sample, admission, "remote");
           remoteInput.key(sample);

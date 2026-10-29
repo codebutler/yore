@@ -29,6 +29,7 @@ import {
   setWindowClosePrompt,
 } from "./windows/internal/window-policy-state.ts";
 import type { DesktopWindowRegistration } from "./windows/internal/desktop-window-system.ts";
+import { WINDOW_Z } from "./windows/internal/window-system-constants.ts";
 
 // Window policy is DOM-free: these doubles stand in for the semantic Window
 // only. No renderer frame is involved, as on the native desktop.
@@ -156,6 +157,96 @@ test("minimize preserves an unsaved window without entering close policy", () =>
     closed: false,
     unsaved: true,
   });
+});
+
+test("raising another window clears an attached sheet's shared stacking slot", () => {
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  windowSystem.bringToFront(parent);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    expect(z(parent)).toBeLessThan(z(sheet));
+
+    windowSystem.bringToFront(other);
+    expect(z(other)).toBeGreaterThan(z(sheet));
+
+    windowSystem.bringToFront(parent);
+    expect(z(parent)).toBeGreaterThan(z(other));
+    expect(z(sheet)).toBeGreaterThan(z(parent));
+  } finally {
+    release();
+  }
+});
+
+test("raising an ordinary window leaves a screen modal in its higher band", () => {
+  const { window: other } = semanticWindow();
+  const { window: modal } = semanticWindow();
+  const release = windowSystem.presentTransient(modal, null);
+  try {
+    windowSystem.bringToFront(other);
+    expect(other.authoredGeometry().zIndex ?? 0).toBeLessThan(modal.authoredGeometry().zIndex ?? 0);
+  } finally {
+    release();
+  }
+});
+
+test("opening a sheet on a background window keeps it below the foreground window", () => {
+  const { window: parent } = semanticWindow();
+  const { window: foreground } = semanticWindow();
+  windowSystem.bringToFront(foreground);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    expect(z(parent)).toBeLessThan(z(sheet));
+    expect(z(sheet)).toBeLessThan(z(foreground));
+  } finally {
+    release();
+  }
+});
+
+test("pressing a sheet parent's frame can raise parent and sheet while the sheet owns input", () => {
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    windowSystem.bringToFront(other);
+    expect(windowSystem.acceptsWindowInput(parent)).toBe(false);
+    expect(windowSystem.bringToFront(parent)?.current()).toBe(true);
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    expect(z(other)).toBeLessThan(z(parent));
+    expect(z(parent)).toBeLessThan(z(sheet));
+  } finally {
+    release();
+  }
+});
+
+test("repeated raises keep the clicked window above the other and its sheet across z-band wraps", () => {
+  const { window: background } = semanticWindow();
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+    for (let raise = 0; raise < 2000; raise++) {
+      const target = raise % 2 === 0 ? other : parent;
+      expect(windowSystem.bringToFront(target)?.current()).toBe(true);
+      expect(z(parent)).toBeLessThan(z(sheet));
+      expect(z(background)).toBeLessThan(Math.min(z(parent), z(other)));
+      expect(z(target === parent ? sheet : other)).toBeGreaterThan(
+        z(target === parent ? other : sheet),
+      );
+      expect(Math.max(z(background), z(parent), z(other), z(sheet))).toBeLessThan(
+        WINDOW_Z.alwaysOnTop,
+      );
+    }
+  } finally {
+    release();
+  }
 });
 
 test("showSingleWindow does not reopen a window closed by its phase-one observer", () => {

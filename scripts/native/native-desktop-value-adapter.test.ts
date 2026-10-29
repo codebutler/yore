@@ -185,6 +185,7 @@ function semanticWindow(frameId: WidgetId): Window {
       return window;
     },
     selectInputLead: () => window,
+    notePointerActivation: () => {},
   } as unknown as Window;
   return window;
 }

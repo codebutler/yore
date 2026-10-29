@@ -72,11 +72,7 @@ export function slideFrom(
             : { x: 0, y: 0 };
   // localStorage["yore.gui.floatingLayerDebug"] = "1" traces each chosen
   // direction for popovers, menus, and listboxes ([gui-floating-layer]).
-  flagLog(
-    "yore.gui.floatingLayerDebug",
-    "gui-floating-layer",
-    JSON.stringify({ anchor, placed, from }),
-  );
+  flagLog("yore.gui.floatingLayerDebug", "gui-floating-layer", { anchor, placed, from });
   return from;
 }
 

@@ -153,6 +153,17 @@ renderers:
 
 ![The same window drawn by the Skia renderer: "block runs 2, newest x 309"](assets/mouse-moves-merge-in-the-bindings/after-skia.png)
 
+Two runs instead of ten is not a visible difference while the handler is
+fast. The case that matters is a handler slower than a frame, so the same
+script got a 50 ms busy loop in its `onMouseMove`, and the mouse swept the
+pad at one move every 8 ms. When the sweep ended after 7.7 seconds, `main`
+had run the block 138 times and the label still showed x 137 of 319. It
+took until 16.1 seconds to replay the remaining stale positions. On this
+branch, the label already showed x 319 when the sweep ended, after 108
+runs, and nothing ran after that:
+
+![Labels from main at the sweep's end and 10 s later (runs 138, x 137; runs 320, x 319, 16.1 s), then the branch at both moments (runs 108, x 319, 5.5 s)](assets/mouse-moves-merge-in-the-bindings/slow-handler.png)
+
 Arkanoid, a Wrench app whose paddle follows MouseMove, still put its paddle
 under the final pointer position after a 521-move sweep.
 

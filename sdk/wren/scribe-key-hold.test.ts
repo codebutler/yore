@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
-import { Window, windowSystem } from "../../sdk/gui/internal/widgets/window.ts";
-import type { RenderCommand, RenderResult } from "../../sdk/platform/renderer/types.ts";
-import { defineService, implement, method } from "../../sdk/wren/bindings/define.ts";
-import { t } from "../../sdk/wren/bindings/types.ts";
-import { Widget as WidgetDesc } from "../../sdk/wren/generated/gui/toolkit/index.ts";
-import { wrapWidget } from "../../sdk/wren/generated/gui/toolkit/host.ts";
-import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
+import { RecordingRenderer, type WidgetNode } from "../gui/widget-kernel.ts";
+import { Window, windowSystem } from "../gui/internal/widgets/window.ts";
+import type { RenderCommand, RenderResult } from "../platform/renderer/types.ts";
+import { defineService, implement, method } from "./bindings/define.ts";
+import { t } from "./bindings/types.ts";
+import { Widget as WidgetDesc } from "./generated/gui/toolkit/index.ts";
+import { wrapWidget } from "./generated/gui/toolkit/host.ts";
+import { createTestVM, tick } from "./test-vm.ts";
 
 const Probe = defineService("ScribeKeyProbe", {
   description: "Hands a Scribe-created widget to the renderer test.",
@@ -45,10 +45,16 @@ var cancel = Button.new("Cancel").cancelButton(true)
 cancel.onClick {|e| System.print("canceled") }
 var win = Window.new().children([field, cancel])
 win.onKeyDown {|e|
-  if (e.ctrl && e.key == "s") e.preventDefault()
+  if (e.ctrl && e.key == "s") {
+    e.preventDefault()
+    System.print("blocked-save")
+  }
 }
 win.onKey {|e|
-  if (e.key == "Escape") e.preventDefault()
+  if (e.key == "Escape") {
+    e.preventDefault()
+    System.print("blocked-cancel")
+  }
 }
 win.addCommand(Command.new("save", "Save").shortcut("ctrl+s").onRun {|e| System.print("saved") })
 ScribeKeyProbe.keep(field)
@@ -90,15 +96,21 @@ ScribeKeyProbe.keep(win)
           preventDefault() {},
           consume() {},
         });
+      const until = async (ready: () => boolean) => {
+        const deadline = performance.now() + 2000;
+        while (!ready() && performance.now() < deadline) await tick();
+      };
       try {
         for (const letter of "a1b2") send(letter);
-        for (let i = 0; i < 20 && field.getValue() !== "ab"; i++) await tick();
+        await until(() => field.getValue() === "ab");
         expect(field.getValue()).toBe("ab");
         send("s", true);
-        for (let i = 0; i < 5; i++) await tick();
+        await until(() => vm.output().includes("blocked-save"));
+        expect(vm.output()).toContain("blocked-save");
         expect(vm.output()).not.toContain("saved");
         send("Escape");
-        for (let i = 0; i < 5; i++) await tick();
+        await until(() => vm.output().includes("blocked-cancel"));
+        expect(vm.output()).toContain("blocked-cancel");
         expect(vm.output()).not.toContain("canceled");
         expect(vm.errors()).toEqual([]);
       } finally {

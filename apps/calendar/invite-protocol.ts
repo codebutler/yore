@@ -260,25 +260,34 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
   return null;
 }
 
-/** Mail lists newest first. Replay only the latest answer per sender and event. */
+/** Mail lists newest first. Prefer the highest invitation revision, then newest reply. */
 export function selectInboxReplay<
   T extends { envelope: { kind?: string | null; body?: string; from?: string } },
 >(items: readonly T[]): T[] {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    if (item.envelope.kind !== RSVP_KIND) return true;
+  const parsed = items.map((item) => {
+    if (item.envelope.kind !== RSVP_KIND) return null;
     let raw: unknown;
     try {
       raw = JSON.parse(item.envelope.body || "{}");
     } catch {
-      return true;
+      return null;
     }
     const msg = parseCalendarMessage(RSVP_KIND, raw);
-    if (msg?.kind !== RSVP_KIND) return true;
-    const key = JSON.stringify([msg.payload.eventId, item.envelope.from]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+    return msg?.kind === RSVP_KIND ? msg.payload : null;
+  });
+  const best = new Map<string, { index: number; sequence: number }>();
+  parsed.forEach((payload, index) => {
+    if (!payload) return;
+    const key = JSON.stringify([payload.eventId, items[index].envelope.from]);
+    const prior = best.get(key);
+    if (!prior || payload.sequence > prior.sequence)
+      best.set(key, { index, sequence: payload.sequence });
+  });
+  return items.filter((item, index) => {
+    const payload = parsed[index];
+    if (!payload) return true;
+    const key = JSON.stringify([payload.eventId, item.envelope.from]);
+    return best.get(key)?.index === index;
   });
 }
 

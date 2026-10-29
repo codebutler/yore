@@ -212,7 +212,7 @@ describe("invite revision and RSVP replay", () => {
     ).toBe("apply");
   });
 
-  test("startup replay keeps only the newest answer to one invitation", () => {
+  test("startup replay keeps the newest answer at the highest invitation revision", () => {
     const letter = (status: "accepted" | "declined", sequence: number) => ({
       envelope: {
         kind: "calendar-rsvp",
@@ -229,6 +229,7 @@ describe("invite revision and RSVP replay", () => {
     expect(selectInboxReplay([newest, letter("accepted", 3), letter("accepted", 2)])).toEqual([
       newest,
     ]);
+    expect(selectInboxReplay([letter("accepted", 2), newest])).toEqual([newest]);
   });
 
   test("adding an attendee alone preserves revision and does not need an update card", () => {

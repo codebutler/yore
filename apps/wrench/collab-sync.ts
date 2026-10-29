@@ -55,9 +55,50 @@ export interface ProjectSyncOptions {
   readonly role: "host" | "peer";
   /** A document that did not validate arrived (a peer on another version). */
   readonly onError?: (error: unknown) => void;
+  readonly trace?: (...values: unknown[]) => void;
 }
 
-export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOptions): ProjectSync {
+function changedControlFields(before: ProjectDoc | null, after: ProjectDoc): string[] {
+  if (!before) return [];
+  const changes: string[] = [];
+  for (const form of after.forms) {
+    const oldForm = before.forms.find((item) => item.id === form.id);
+    for (const control of form.doc.controls) {
+      const old = oldForm?.doc.controls.find((item) => item.id === control.id);
+      if (!old) {
+        changes.push(`${form.id}/${control.name}:added`);
+        continue;
+      }
+      const oldFields = old as unknown as Record<string, unknown>;
+      const fields = control as unknown as Record<string, unknown>;
+      for (const key of new Set([...Object.keys(oldFields), ...Object.keys(fields)])) {
+        if (key === "states") {
+          const oldStates = (oldFields.states ?? {}) as Record<string, Record<string, unknown>>;
+          const states = (fields.states ?? {}) as Record<string, Record<string, unknown>>;
+          for (const state of new Set([...Object.keys(oldStates), ...Object.keys(states)]))
+            for (const field of new Set([
+              ...Object.keys(oldStates[state] ?? {}),
+              ...Object.keys(states[state] ?? {}),
+            ]))
+              if (
+                JSON.stringify(oldStates[state]?.[field]) !== JSON.stringify(states[state]?.[field])
+              )
+                changes.push(`${form.id}/${control.name}:${state}.${field}`);
+        } else if (JSON.stringify(oldFields[key]) !== JSON.stringify(fields[key]))
+          changes.push(`${form.id}/${control.name}:${key}`);
+      }
+    }
+  }
+  return changes;
+}
+
+export function bindProjectSync({
+  ydoc,
+  project,
+  role,
+  onError,
+  trace,
+}: ProjectSyncOptions): ProjectSync {
   const undo = new Map<string, { um: Y.UndoManager; history: YHistory }>();
   /** The project as the Y.Doc holds it, as far as this peer knows. */
   let synced: ProjectDoc | null = null;
@@ -105,6 +146,7 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
 
   const offEdit = project.onEdit((next, info) => {
     if (applying || info.preview || info.synced || !synced) return;
+    trace?.("publish", () => ({ origin: "local", changed: changedControlFields(synced, next) }));
     writeProject(ydoc, synced, next);
     synced = next;
     attachHistories();
@@ -122,6 +164,10 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
   let queued = false;
   function onTransaction(tr: Y.Transaction): void {
     if (tr.local && OWN_ORIGINS.has(tr.origin)) return;
+    trace?.("transaction", () => ({
+      origin: tr.local ? "local" : "remote",
+      changed: [...tr.changed.keys()].map((type) => type.constructor.name),
+    }));
     if (tr.local && !(tr.origin instanceof Y.UndoManager)) {
       if (queued) return;
       queued = true;
@@ -147,6 +193,10 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
     // keep this copy until the host puts one back.
     if (!read) return;
     const before = synced;
+    trace?.("apply", () => ({
+      origin: local ? "local" : "remote",
+      changed: changedControlFields(before, read),
+    }));
     apply(read, !local);
     if (!local && before) {
       const fixed = repairMerge(before, synced!, role === "host", ydoc);

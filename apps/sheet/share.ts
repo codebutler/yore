@@ -57,7 +57,7 @@ const metaOf = (state: { cols: UnitMap; rows: UnitMap; images: unknown[] }) => (
 const collab = createYoreLink<SheetShareEntry>({
   appId: "yore-sheet",
   scheme: "sheet",
-  createBinding({ ydoc, entry }) {
+  createBinding({ ydoc, entry, trace }) {
     const yCells = ydoc.getMap<ModelUnit>("cells");
     const yMeta = ydoc.getMap<ModelUnit>("meta");
     let cellsSnap = {};
@@ -66,6 +66,7 @@ const collab = createYoreLink<SheetShareEntry>({
     let applyQueued = false;
 
     function applyRemote() {
+      trace("apply", { origin: "remote" });
       applyingRemote = true;
       try {
         entry.state.cells = cloneJson(readUnits(yCells as unknown as ReadUnitsMap));
@@ -105,6 +106,7 @@ const collab = createYoreLink<SheetShareEntry>({
       },
       push() {
         if (applyingRemote) return;
+        trace("publish", { cells: Object.keys(entry.state.cells).length });
         cellsSnap = pushUnits(
           yCells as unknown as PushUnitsMap,
           cellsSnap,

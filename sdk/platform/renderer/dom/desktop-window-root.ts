@@ -117,6 +117,17 @@ export function createDomWindowRoot(
     presentWindow(win: Window, request: WindowPresentationRequest): WindowPresentationPeer {
       const frame = frames.get(win);
       if (!frame) throw new Error("Window DOM peer is not mounted");
+      const nativeFrame = frame._platformElement();
+      let priorInert: boolean | null = null;
+      const setInputBlocked = (blocked: boolean) => {
+        if (blocked) {
+          if (priorInert === null) priorInert = nativeFrame.inert;
+          nativeFrame.inert = true;
+        } else if (priorInert !== null) {
+          nativeFrame.inert = priorInert;
+          priorInert = null;
+        }
+      };
       if (request.modal) {
         const modal = modals.get(win);
         if (!modal) throw new Error("Modal destination is not mounted");
@@ -124,6 +135,7 @@ export function createDomWindowRoot(
         return {
           backdrop: backdrop.place,
           appear() {},
+          setInputBlocked,
           async dismiss(hide) {
             const receipt = hide();
             if (!receipt?.current() || receipt.visible) return false;
@@ -136,11 +148,12 @@ export function createDomWindowRoot(
       }
       const parent = request.sheet && frames.get(request.sheet);
       if (!parent || !request.sheet) throw new Error("Sheet parent DOM peer is not mounted");
-      return attachSheet(frame, parent, {
+      const sheet = attachSheet(frame, parent, {
         onDismiss: request.dismiss,
         genie: () => request.genie(),
         visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
       });
+      return { ...sheet, setInputBlocked };
     },
   };
 }

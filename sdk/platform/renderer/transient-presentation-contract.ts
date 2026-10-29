@@ -55,6 +55,8 @@ export interface WindowPresentationPeer {
     hide: () => { current(): boolean; visible: boolean } | null,
     motion: SheetMotion | null,
   ): boolean | Promise<boolean>;
+  /** Realize the shared rule that a departing transient cannot take input. */
+  setInputBlocked?(blocked: boolean): void;
   setVisible?(visible: boolean): void;
   dispose(): void;
 }

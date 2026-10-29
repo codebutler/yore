@@ -12,6 +12,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
+import { shouldRetryHeavyResult } from "./typecheck-retry.mjs";
 
 /** @param {string} cmd @param {string[]} args */
 function run(cmd, args) {
@@ -127,13 +128,13 @@ const concurrency =
   Math.max(1, Math.min(availableParallelism(), 4, byMemory));
 const heavyResults = await pool(heavy, concurrency);
 
-// A run killed by a signal (the OOM killer) says nothing about the code: rerun
-// it alone, once, before deciding the gate failed.
+// A signal-killed heavy gate, including one whose nested compiler was killed,
+// says nothing about the code: rerun it alone, once, before deciding the gate failed.
 for (let i = 0; i < heavyResults.length; i++) {
   const r = heavyResults[i];
-  if (r.signal) {
+  if (shouldRetryHeavyResult(r)) {
     console.error(
-      `! ${r.cmd} ${r.args.join(" ")} was killed by ${r.signal} (likely out of memory); rerunning alone`,
+      `! ${r.cmd} ${r.args.join(" ")} ${r.signal ? `was killed by ${r.signal}` : "had a signal-killed compiler"} (likely out of memory); rerunning alone`,
     );
     heavyResults[i] = await heavy[i]();
   }

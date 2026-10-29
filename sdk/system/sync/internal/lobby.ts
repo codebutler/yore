@@ -74,26 +74,25 @@ export interface ShareRoom {
   announce: () => void;
 }
 
-export function syncWireDebug(...args: unknown[]): void {
-  try {
-    const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
-      .localStorage;
-    if (storage?.getItem("yore.sync.wireDebug") === "1") {
-      console.debug("[sync-wire]", ...args);
-    }
-  } catch {
-    // Storage may be unavailable in tests or private browsing.
-  }
-}
-
 export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): Promise<ShareRoom> {
   const id = await loadOrCreate();
   const trystero = getTrystero();
   const roomName = roomNameForShare(share.roomId);
   const wireShareId = share.roomId;
+  let wireDebug = false;
+  try {
+    const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
+      .localStorage;
+    wireDebug = storage?.getItem("yore.sync.wireDebug") === "1";
+  } catch {
+    // Storage may be unavailable in tests or private browsing.
+  }
+  const debug = wireDebug
+    ? (...args: unknown[]) => console.debug("[sync-wire]", ...args)
+    : () => {};
   const accepts = (kind: string, incoming: string | undefined): boolean => {
     const accepted = incoming === wireShareId;
-    syncWireDebug(kind, accepted ? "accepted" : "dropped", {
+    debug(kind, accepted ? "accepted" : "dropped", {
       localShareId: share.id,
       incoming,
       roomId: wireShareId,
@@ -139,7 +138,7 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
       ts: Date.now(),
     };
     const sig = await signPayload(base, id.signingPrivateKey);
-    syncWireDebug("hello sent", { localShareId: share.id, roomId: wireShareId });
+    debug("hello sent", { localShareId: share.id, roomId: wireShareId });
     return { ...base, sig };
   }
 

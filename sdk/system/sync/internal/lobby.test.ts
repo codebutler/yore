@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import type { ShareRecord } from "./store.ts";
 import type { ShareRoomHooks } from "./lobby.ts";
 
@@ -133,6 +134,28 @@ describe("folder-sync room identity", () => {
     } finally {
       a.leave();
       b.leave();
+    }
+  });
+
+  test("all six engine senders put the room ID on the wire", () => {
+    // The room test above exercises receivers. Guard each engine call site too:
+    // reverting any sender to the local ShareRecord.id must fail this test.
+    const source = readFileSync(new URL("./engine.ts", import.meta.url), "utf8");
+    const senders = [
+      ["session.room.actions.sendNeed(", "session.share.roomId"],
+      ["await sendFileChunks({", "session.share.roomId"],
+      ["const base = {", "session.share.roomId"],
+      ["session.room.actions.sendManGet(", "session.share.roomId"],
+      ["s.room.actions.sendManPut(", "s.share.roomId"],
+      ["s.room.actions.sendAck(", "s.share.roomId"],
+    ];
+    for (const [marker, expected] of senders) {
+      const start = source.indexOf(marker);
+      expect(start).toBeGreaterThan(-1);
+      const firstShareId = source
+        .slice(start + marker.length, start + marker.length + 160)
+        .match(/shareId:\s*([^,\n]+)/)?.[1];
+      expect(firstShareId).toBe(expected);
     }
   });
 });

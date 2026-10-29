@@ -24,7 +24,7 @@ function build(calls: string[]) {
   });
 }
 
-test("Calendar declares its commands, an empty title list and the old toolbar as default", () => {
+test("Calendar declares its commands, availability title menu and the old toolbar as default", () => {
   const view = build([]);
   const win = view.root;
   const spec: Array<[string, string, string | null, string]> = [
@@ -43,7 +43,8 @@ test("Calendar declares its commands, an empty title list and the old toolbar as
       [chord],
     ]);
   }
-  expect(win.getTitleCommands()).toEqual([]);
+  expect(win.getTitleCommands()).toEqual(["calendar.availability"]);
+  expect(win.command("calendar.availability")?.getLabel()).toBe("Share My Availability");
   expect(win.toolbarEntries()).toEqual([
     "calendar.view",
     "flexible-space",

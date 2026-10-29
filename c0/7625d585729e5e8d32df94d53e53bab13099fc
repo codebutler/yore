@@ -1,0 +1,34 @@
+blog/2026-10-29-the-folder-remembered-yesterday.md
+  s_5c4ac5ec718dff::t_79fe020a9e4139 1-21
+sdk/system/sync/internal/engine-resume.test.ts
+  s_5c4ac5ec718dff::t_b25691523c1152 3
+  s_5c4ac5ec718dff::t_4aef007f0b0442 4
+  s_5c4ac5ec718dff::t_988f13e4f8254c 1-2,5-15
+sdk/system/sync/internal/engine.ts
+  s_5c4ac5ec718dff::t_3edd6242ad8e7b 169
+  s_5c4ac5ec718dff::t_5fe72f5d78a937 50-52,164-168,170-174,199-206
+  s_5c4ac5ec718dff::t_46e64465e136b9 175
+  s_5c4ac5ec718dff::t_5d33dc1c2c0647 425-447,504,551-553,555,559,561-563,566-574
+  s_5c4ac5ec718dff::t_6c8e8af3d23b4f 554,556-558,560,564-565,682-683
+  s_5c4ac5ec718dff::t_6955b046a0e4ae 146-155
+  s_5c4ac5ec718dff::t_919261f98c543c 575
+sdk/system/sync/internal/engine-resume.fixture.mjs
+  s_5c4ac5ec718dff::t_a4cbb724123621 71
+  s_5c4ac5ec718dff::t_4aef007f0b0442 1-70,72-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c07625d585729e5e8d32df94d53e53bab13099fc",
+  "prompts": {},
+  "sessions": {
+    "s_5c4ac5ec718dff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18892-b652-70b0-8548-7797a184879b",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

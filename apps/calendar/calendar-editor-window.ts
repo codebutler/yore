@@ -590,7 +590,8 @@ async function populateAttendeePicker(
     .rows(
       available.map((person) => ({
         id: person.pubkey,
-        label: `${person.screenName || person.pubkey} ${person.online ? "online" : "offline"} ${person.lastSeen}`,
+        label: person.screenName || person.pubkey,
+        detail: person.online ? "online" : "offline",
       })),
     );
   if (!form.pickerWired)

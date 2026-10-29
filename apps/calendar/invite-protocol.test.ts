@@ -5,6 +5,10 @@ import {
   decide,
   describeEventChange,
   parseCalendarMessage,
+  selectInboxReplay,
+  sharedContentChanged,
+  shouldAdvanceSequence,
+  stampInvitationSequence,
 } from "./invite-protocol.ts";
 
 const event = {
@@ -52,7 +56,12 @@ describe("calendar mail protocol", () => {
         null,
         {
           kind: "calendar-rsvp",
-          payload: { eventId: event.id, status: "accepted", respondent: { pubkey: "eli" } },
+          payload: {
+            eventId: event.id,
+            sequence: 0,
+            status: "accepted",
+            respondent: { pubkey: "eli" },
+          },
         },
         { from: "eli", me: "organizer" },
       ).action,
@@ -69,6 +78,22 @@ describe("calendar mail protocol", () => {
     ).toBeNull();
     expect(parseCalendarMessage("calendar-cancel", { eventId: "x", sequence: -1 })).toBeNull();
     expect(parseCalendarMessage("calendar-rsvp", { eventId: "x", status: "maybe" })).toBeNull();
+    expect(
+      parseCalendarMessage("calendar-rsvp", {
+        eventId: "x",
+        sequence: -1,
+        status: "accepted",
+        respondent: { pubkey: "eli" },
+      }),
+    ).toBeNull();
+    expect(
+      parseCalendarMessage("calendar-rsvp", {
+        eventId: "x",
+        sequence: 3,
+        status: "accepted",
+        respondent: { pubkey: "eli" },
+      })?.payload.sequence,
+    ).toBe(3);
     expect(
       parseCalendarMessage("calendar-invite", { ...payload, recur: { freq: "HOURLY" } }),
     ).toBeNull();
@@ -108,7 +133,12 @@ describe("signed sender authorization (regression)", () => {
   const member = { pubkey: "eli", name: "Eli", rsvp: "accepted" };
   const rsvp = {
     kind: "calendar-rsvp" as const,
-    payload: { eventId: event.id, status: "accepted" as const, respondent: { pubkey: "eli" } },
+    payload: {
+      eventId: event.id,
+      sequence: 0,
+      status: "accepted" as const,
+      respondent: { pubkey: "eli" },
+    },
   };
   const counter = {
     kind: "calendar-counter" as const,
@@ -152,5 +182,61 @@ describe("signed sender authorization (regression)", () => {
     const forged = { kind: "calendar-invite" as const, payload: { ...payload, sequence: 999 } };
     expect(decide(event, forged, { from: "mallory", me: "eli" }).action).toBe("ignore");
     expect(decide(null, forged, { from: "mallory", me: "eli" }).action).toBe("ignore");
+  });
+});
+
+describe("invite revision and RSVP replay", () => {
+  test("an RSVP from before a renewed invitation is ignored", () => {
+    const renewed = stampInvitationSequence([], [{ pubkey: "eli", rsvp: "pending" }], 3);
+    expect(renewed[0].invitedSequence).toBe(3);
+    expect(
+      stampInvitationSequence(renewed, [{ pubkey: "eli", rsvp: "accepted" }], 4)[0].invitedSequence,
+    ).toBe(3);
+    const held = { ...event, sequence: 3, attendees: renewed };
+    const answer = {
+      kind: "calendar-rsvp" as const,
+      payload: {
+        eventId: event.id,
+        sequence: 2,
+        status: "accepted" as const,
+        respondent: { pubkey: "eli" },
+      },
+    };
+    expect(decide(held, answer, { from: "eli", me: "organizer" }).action).toBe("ignore");
+    expect(
+      decide(
+        held,
+        { ...answer, payload: { ...answer.payload, sequence: 3 } },
+        { from: "eli", me: "organizer" },
+      ).action,
+    ).toBe("apply");
+  });
+
+  test("startup replay keeps only the newest answer to one invitation", () => {
+    const letter = (status: "accepted" | "declined", sequence: number) => ({
+      envelope: {
+        kind: "calendar-rsvp",
+        from: "eli",
+        body: JSON.stringify({
+          eventId: event.id,
+          sequence,
+          status,
+          respondent: { pubkey: "eli" },
+        }),
+      },
+    });
+    const newest = letter("declined", 3);
+    expect(selectInboxReplay([newest, letter("accepted", 3), letter("accepted", 2)])).toEqual([
+      newest,
+    ]);
+  });
+
+  test("adding an attendee alone preserves revision and does not need an update card", () => {
+    const before = { ...event, attendees: [{ pubkey: "eli" }] };
+    const added = { ...before, attendees: [...before.attendees, { pubkey: "kai" }] };
+    expect(shouldAdvanceSequence(before, added)).toBe(false);
+    expect(sharedContentChanged(before, added)).toBe(false);
+    expect(shouldAdvanceSequence(before, { ...before, attendees: [] })).toBe(true);
+    expect(shouldAdvanceSequence(before, { ...added, location: "Library" })).toBe(true);
   });
 });

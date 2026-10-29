@@ -25,6 +25,7 @@ import {
   parseCalendarMessage,
   decide,
   describeEventChange,
+  selectInboxReplay,
   type EventPayload,
   type CounterPayload,
 } from "./invite-protocol.ts";
@@ -183,6 +184,7 @@ export async function respondToInvite(
       "RE: " + (payload.title || ""),
       {
         eventId: payload.eventId,
+        sequence: payload.sequence,
         status,
         respondent: { pubkey: me.pubkey, name: me.screenName || "" },
       },
@@ -331,7 +333,7 @@ export function installInviteListener(): () => void {
   queue = queue
     .then(() => listMail("Inbox"))
     .then(async (items) => {
-      for (const item of items.reverse()) await ingest(item);
+      for (const item of selectInboxReplay(items).reverse()) await ingest(item);
     })
     .catch((error: unknown) => console.error("[calendar] Inbox scan failed:", error));
   const watcher = watchMail((change) => {

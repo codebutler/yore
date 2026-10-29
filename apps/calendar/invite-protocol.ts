@@ -33,6 +33,7 @@ export interface CounterPayload extends CancelPayload {
 }
 export interface RsvpPayload {
   eventId: string;
+  sequence: number;
   status: "accepted" | "declined";
   respondent: { pubkey: string; name?: string };
 }
@@ -57,6 +58,40 @@ interface EventSource {
   overrides?: Record<string, unknown>;
   organizer?: string;
   organizerName?: string;
+  attendees?: { pubkey: string }[];
+}
+const sharedKeys = [
+  "title",
+  "location",
+  "dtStart",
+  "dtEnd",
+  "allDay",
+  "recur",
+  "exdates",
+  "overrides",
+  "notes",
+  "category",
+] as const;
+export function sharedContentChanged(previous: EventSource, next: EventSource): boolean {
+  return sharedKeys.some((key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]));
+}
+export function shouldAdvanceSequence(previous: EventSource, next: EventSource): boolean {
+  const current = new Set((next.attendees || []).map((a) => a.pubkey));
+  return (
+    sharedContentChanged(previous, next) ||
+    (previous.attendees || []).some((a) => !current.has(a.pubkey))
+  );
+}
+export function stampInvitationSequence<T extends { pubkey: string; invitedSequence?: number }>(
+  previous: readonly T[] | undefined,
+  next: readonly T[],
+  sequence: number,
+): T[] {
+  const old = new Map((previous || []).map((attendee) => [attendee.pubkey, attendee]));
+  return next.map((attendee) => {
+    const prior = old.get(attendee.pubkey);
+    return { ...attendee, invitedSequence: prior ? (prior.invitedSequence ?? 0) : sequence };
+  });
 }
 export function buildEventPayload(event: EventSource): EventPayload {
   return {
@@ -206,6 +241,7 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
     };
   if (
     kind === RSVP_KIND &&
+    (raw.sequence === undefined || sequence(raw.sequence)) &&
     (raw.status === "accepted" || raw.status === "declined") &&
     identity(raw.respondent)
   )
@@ -213,6 +249,7 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
       kind,
       payload: {
         eventId: raw.eventId,
+        sequence: (raw.sequence as number | undefined) ?? 0,
         status: raw.status,
         respondent: {
           pubkey: (raw.respondent as { pubkey: string }).pubkey,
@@ -223,12 +260,34 @@ export function parseCalendarMessage(kind: string, raw: unknown): CalendarMessag
   return null;
 }
 
+/** Mail lists newest first. Replay only the latest answer per sender and event. */
+export function selectInboxReplay<
+  T extends { envelope: { kind?: string | null; body?: string; from?: string } },
+>(items: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (item.envelope.kind !== RSVP_KIND) return true;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(item.envelope.body || "{}");
+    } catch {
+      return true;
+    }
+    const msg = parseCalendarMessage(RSVP_KIND, raw);
+    if (msg?.kind !== RSVP_KIND) return true;
+    const key = JSON.stringify([msg.payload.eventId, item.envelope.from]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function decide(
   local: {
     id: string;
     sequence?: number;
     organizer?: string;
-    attendees?: { pubkey: string; rsvp?: string }[];
+    attendees?: { pubkey: string; rsvp?: string; invitedSequence?: number }[];
   } | null,
   msg: CalendarMessage,
   sender: { from: string; me: string },
@@ -263,6 +322,10 @@ export function decide(
     if (local.organizer !== sender.me) return reject("recipient is not organizer");
     const attendee = local.attendees?.find((a) => a.pubkey === sender.from);
     if (!attendee) return reject("sender is not a current attendee");
+    if (msg.kind === RSVP_KIND && msg.payload.sequence < (attendee.invitedSequence ?? 0))
+      return reject("RSVP predates latest invitation");
+    if (msg.kind === RSVP_KIND && msg.payload.sequence > (local.sequence ?? 0))
+      return reject("RSVP answers an unknown revision");
     if (msg.kind === COUNTER_KIND && attendee.rsvp === "declined")
       return reject("attendee declined");
     if (msg.kind === RSVP_KIND && attendee.rsvp === msg.payload.status)

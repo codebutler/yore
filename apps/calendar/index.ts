@@ -41,6 +41,7 @@ import {
   respondToHeldEvent,
 } from "./invites.ts";
 import { renderInviteCard, renderCalendarNotice } from "./invite-card.ts";
+import { sharedContentChanged } from "./invite-protocol.ts";
 import { createCalendarTray } from "./tray.ts";
 import { startOfMonth, startOfDay } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
@@ -271,17 +272,18 @@ export function create(context: AppFactoryContext) {
             );
         const inviteList = editorDriver.getInvites();
         if (inviteList.length > 0) await sendInvite(saved, inviteList);
-        if (latest && (saved.sequence ?? 0) > (latest.sequence ?? 0)) {
+        if (latest) {
           const remaining = new Set((saved.attendees || []).map((a) => a.pubkey));
           const removed = (latest.attendees || []).filter(
             (a) => !remaining.has(a.pubkey) && a.rsvp !== "declined",
           );
           if (removed.length) await sendCancelTo(latest, removed, saved.sequence ?? 0);
-          await sendUpdate(
-            saved,
-            inviteList.map((a) => a.pubkey),
-            latest,
-          );
+          if (sharedContentChanged(latest, saved))
+            await sendUpdate(
+              saved,
+              inviteList.map((a) => a.pubkey),
+              latest,
+            );
         }
         closeWindow(win);
       } catch (err) {

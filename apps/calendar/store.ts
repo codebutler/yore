@@ -22,6 +22,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import type { CalEvent } from "./views/common.ts";
+import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protocol.ts";
 
 const ROOT = "/Home/Library/Calendar";
 const ROOT_ICON = appFolderIcon("px-calendar-2");
@@ -33,6 +34,7 @@ export interface Attendee {
   pubkey: string;
   name?: string;
   rsvp?: string;
+  invitedSequence?: number;
 }
 
 // A persisted calendar event. CalEvent (views/common.ts) is the loose
@@ -160,6 +162,8 @@ export async function createEvent(
     sequence: partial.sequence ?? 0,
     createdAt: partial.createdAt || Date.now(),
   };
+  if (event.attendees)
+    event.attendees = stampInvitationSequence([], event.attendees, event.sequence ?? 0);
   const name = sanitizeName(event.title);
   const path = await uniquePath(`${ROOT}/${name}`);
   const entry = await vfsWrite(path, recordFor(event));
@@ -178,27 +182,18 @@ export async function updateEvent(
   // Only organizer-owned, attendee-visible changes advance the wire revision.
   // Incoming updates supply their own sequence; RSVP/private notes do not.
   if (
-    (partial.sequence === undefined &&
-      slot.event.attendees?.length &&
-      [
-        "title",
-        "location",
-        "dtStart",
-        "dtEnd",
-        "allDay",
-        "recur",
-        "exdates",
-        "overrides",
-        "notes",
-        "category",
-      ].some((key) => JSON.stringify(slot.event[key]) !== JSON.stringify(next[key]))) ||
-    (partial.sequence === undefined &&
-      !!slot.event.attendees?.length &&
-      JSON.stringify((slot.event.attendees || []).map((a) => a.pubkey).sort()) !==
-        JSON.stringify((next.attendees || []).map((a) => a.pubkey).sort()))
+    partial.sequence === undefined &&
+    slot.event.attendees?.length &&
+    shouldAdvanceSequence(slot.event, next)
   ) {
     next.sequence = (slot.event.sequence ?? 0) + 1;
   }
+  if (next.attendees)
+    next.attendees = stampInvitationSequence(
+      slot.event.attendees,
+      next.attendees,
+      next.sequence ?? 0,
+    );
   await writeById(slot.inodeId, recordFor(next));
   slot.event = next;
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });

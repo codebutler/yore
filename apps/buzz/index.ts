@@ -1,4 +1,5 @@
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
 // the sign-on flow, the singleton buddy-list window, the per-peer IM windows
@@ -606,6 +607,69 @@ export function create() {
     showWindowGroup(winEl);
     value.focusInput();
     return winEl;
+  }
+
+  function traceRoom(...parts: unknown[]): void {
+    if (storage.get("yore.buzz.roomDebug") === "1") console.debug("[buzz-room]", ...parts);
+  }
+
+  async function openRoom(
+    slug: string,
+    password: string | null = null,
+    opts?: {
+      topic?: string;
+      onTopicStatus?: (status: "suggested" | "applied" | "skipped", reason?: string) => void;
+    },
+  ): Promise<void> {
+    await openRoomWindow(slug, password);
+    if (!opts?.topic) return;
+    const report = (status: "suggested" | "applied" | "skipped", reason?: string) => {
+      traceRoom(`topic ${status}`, slug, reason || "");
+      opts.onTopicStatus?.(status, reason);
+    };
+    const room = store.roomConvo(slug).room;
+    const me = currentIdentity()?.pubkey;
+    if (!room || !me) {
+      report("skipped", "room or identity unavailable");
+      return;
+    }
+    report("suggested");
+    let settled = false;
+    let offMembers: (() => void) | null = null;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+    const settle = () => {
+      settled = true;
+      offMembers?.();
+      offMembers = null;
+      if (timeout) clearTimeout(timeout);
+      timeout = null;
+    };
+    const tryTopic = () => {
+      if (settled) return;
+      if (room.topic) {
+        settle();
+        report("skipped", "already set");
+      } else if (room.isOp(me)) {
+        settle();
+        void room
+          .setTopic(opts.topic!)
+          .then((applied) =>
+            report(applied ? "applied" : "skipped", applied ? undefined : "not op"),
+          )
+          .catch(() => report("skipped", "topic failed"));
+      }
+    };
+    offMembers = room.onMembersChange(tryTopic);
+    tryTopic();
+    if (!settled)
+      timeout = setTimeout(() => {
+        if (settled) return;
+        tryTopic();
+        if (!settled) {
+          settle();
+          report("skipped", "op unavailable after 10 seconds");
+        }
+      }, 10_000);
   }
 
   // Scripts subsystem window-attention seam (Chat.flash) — `name` is already
@@ -1329,5 +1393,5 @@ export function create() {
     if (releaseService) await releaseService;
   }
 
-  return { show, hide, isVisible, onQuit, openIm };
+  return { show, hide, isVisible, onQuit, openIm, openRoom };
 }

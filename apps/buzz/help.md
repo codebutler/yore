@@ -38,6 +38,9 @@ name, keep a contact list, and trade messages in real time.
   only people with the password can join.
 - In private rooms, the password protects messages, history, the topic, and room ownership.
 - Rooms have a topic and a member list. Type `/me …` to send an action.
+- Other Yore apps can open a room through Buzz. Calendar's **Join Room** and
+  **Minutes** return to the same room; a suggested topic is set when the room
+  is new and this desktop owns it.
 
 ## Preferences
 

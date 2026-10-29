@@ -7005,14 +7005,14 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 - `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey as String, screenName as String) as MailPeer`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.
 - `static newMsgId()` → `system/mail.Mail.newMsgId` — `newMsgId() as String`. A new letter id (a random UUID).
 - `static watch(_)` → `system/mail.Mail.watch` — `watch(fn as Fn(MailChange)) as MailWatch`. Calls `fn` with each change to the mailbox: a letter received, one delivered, the Outbox, the known desktops.
-- `static forwardBody(_,_)` → `system/mail.Mail.forwardBody` — `forwardBody(env as MailEnvelope, whenText as String) as String`. A forward's body: a "Forwarded message" header (from, date, subject), then the letter.
+- `static forwardBody(_,_)` → `system/mail.Mail.forwardBody` — `forwardBody(env as MailEnvelope, whenText as String) as String`. A forward's body: a "Forwarded message" header, then ordinary letter text if present.
 - `static forwardSubject()` → `system/mail.Mail.forwardSubject` — `forwardSubject() as String`. A forward's subject: "Fwd: " before it, once.
 - `static forwardSubject(_)` → `system/mail.Mail.forwardSubject` — `forwardSubject(subject as String) as String`. A forward's subject: "Fwd: " before it, once.
 - `static fromText(_,_)` → `system/mail.Mail.fromText` — `fromText(item as MailItem, folder as "Inbox" or "Outbox" or "Sent" or "Drafts") as String`. A message list's leading column: the sender in the Inbox, "To: <recipient>" in any other folder.
 - `static isMailPubkey()` → `system/mail.Mail.isMailPubkey` — `isMailPubkey() as Bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
 - `static isMailPubkey(_)` → `system/mail.Mail.isMailPubkey` — `isMailPubkey(s as String) as Bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
 - `static relTime(_,_)` → `system/mail.Mail.relTime` — `relTime(ts as Num, nowMs as Num) as String`. How long ago `ts` was, as a list shows it: "just now", "5m ago", "3h ago", "2d ago", then the date ("" for 0).
-- `static replyBody(_,_)` → `system/mail.Mail.replyBody` — `replyBody(env as MailEnvelope, whenText as String) as String`. A reply's body: a blank line, "On <whenText>, <sender> wrote:", then the letter quoted with "> ".
+- `static replyBody(_,_)` → `system/mail.Mail.replyBody` — `replyBody(env as MailEnvelope, whenText as String) as String`. A reply's body: attribution and quoted text for an ordinary letter; custom-kind payloads are omitted.
 - `static replySubject()` → `system/mail.Mail.replySubject` — `replySubject() as String`. A reply's subject: "Re: " before it, once.
 - `static replySubject(_)` → `system/mail.Mail.replySubject` — `replySubject(subject as String) as String`. A reply's subject: "Re: " before it, once.
 - `static shortPub()` → `system/mail.Mail.shortPub` — `shortPub() as String`. A public key shortened for a list: its first 12 hex digits and an ellipsis.

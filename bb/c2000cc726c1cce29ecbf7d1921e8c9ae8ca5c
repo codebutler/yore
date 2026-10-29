@@ -1,0 +1,27 @@
+apps/calendar/views/week.ts
+  s_8d9d7f59fd1728::t_01f11a1329eaf4 237,289
+apps/calendar/index.ts
+  s_8d9d7f59fd1728::t_7b4fb9d6f224f8 417,428
+  s_8d9d7f59fd1728::t_2fb9a92304660f 425-427,429-440,444,447
+  s_8d9d7f59fd1728::t_28b4e83ecbacb3 458
+apps/calendar/views/month.ts
+  s_8d9d7f59fd1728::t_01f11a1329eaf4 152,178
+apps/calendar/views/agenda.ts
+  s_8d9d7f59fd1728::t_01f11a1329eaf4 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbc2000cc726c1cce29ecbf7d1921e8c9ae8ca5c",
+  "prompts": {},
+  "sessions": {
+    "s_8d9d7f59fd1728": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18869-98b6-7160-9f8c-52392c5b4bd0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+blog/2026-10-29-the-popover-that-became-a-child.md
+  s_97c499d8291509::t_0347496e194994 1-47
+sdk/system/files/path-bar.test.ts
+  s_97c499d8291509::t_909ea69823ea18 1-3,5-17,19,34-62,64-66,69,71-73
+  s_97c499d8291509::t_e0f75a64df4566 4,18,70
+  s_97c499d8291509::t_bfc3fe70e5725d 23-26
+  s_97c499d8291509::t_2a9e129994769d 28-33,63,67
+  s_97c499d8291509::t_4ffe2947e625a9 68
+  s_97c499d8291509::t_45d8db243fdf29 20-22,27
+sdk/gui/widget-kernel.test.ts
+  s_97c499d8291509::t_10997c297286bd 80-96
+sdk/system/files/path-bar.ts
+  s_97c499d8291509::t_28e07074ee83c3 32,204,256-260
+sdk/gui/widget-kernel.ts
+  s_97c499d8291509::t_6da26e73eefa99 1582-1584
+  s_97c499d8291509::t_3a66986928c0dd 645-646
+  s_97c499d8291509::t_28e07074ee83c3 1585
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40bdc65454dd5485b93c691a9e8b79c6ce1fc334",
+  "prompts": {},
+  "sessions": {
+    "s_97c499d8291509": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187ee-404b-7700-9f7a-67b4cdff991e",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

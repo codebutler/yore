@@ -4,6 +4,7 @@ import type { HostBindings } from "./dispatch.ts";
 import { defineService, implement, method, type WrenCallback } from "./index.ts";
 import { emitWren, reachable } from "./emit-wren.ts";
 import { t } from "./types.ts";
+import type { EngineDebugger } from "../types.ts";
 
 const Probe = defineService("CallerProbe", {
   description: "Records the caller seen by a block's host calls.",
@@ -435,6 +436,61 @@ test("a recorded result while a worker block is parked preserves its caller", as
     expect(await vm.interpret("null")).toBe(0);
   } finally {
     wait.resolve();
+    vm.dispose();
+  }
+});
+
+test("a paused block keeps its caller through a stopped-thread interpret", async () => {
+  const adopted = new AbortController();
+  const changed = new AbortController();
+  const paused = deferred<void>();
+  const finished = deferred<number>();
+  const seen: AbortSignal[] = [];
+  let current = adopted.signal;
+  let block: WrenCallback<Record<string, never>> | null = null;
+  let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
+  vm = await createTestVM({
+    thread: "worker",
+    stdlib: true,
+    library: emitWren(reachable([Probe])),
+    debug: { onPause: () => paused.resolve() },
+    hosts: {
+      bindings: [
+        implement(Probe, {
+          keep: ({ fn }) => void (block = fn),
+          see: (_args, caller) => void seen.push(caller.signal),
+          wait: () => {},
+        }),
+      ],
+      caller: () => ({ signal: current }),
+      callbacks: {
+        fire: (id, json) => {
+          const run = vm!.interpret(`Callbacks_.fire(${id}, ${JSON.stringify(json)})`, {
+            library: true,
+            debug: true,
+            stepInto: true,
+          });
+          run.then(finished.resolve, finished.reject);
+          return run;
+        },
+        release: () => {},
+      },
+    },
+  });
+  try {
+    expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("after") }')).toBe(0);
+    current = changed.signal;
+    block!({});
+    await paused.promise;
+    expect(seen).toEqual([]);
+    const debugger_ = vm.debugger as EngineDebugger;
+    expect(await debugger_.interpretStopped("null")).toBe(0);
+    debugger_.resume("continue");
+    expect(await finished.promise).toBe(0);
+    expect(vm.errors()).toEqual([]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toBe(adopted.signal);
+  } finally {
     vm.dispose();
   }
 });

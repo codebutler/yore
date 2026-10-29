@@ -1320,6 +1320,11 @@ export async function startProgramHost(
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
+      "wrench.current": (arg: string): string => {
+        const id: unknown = JSON.parse(arg);
+        currentForm = typeof id === "string" ? id : null;
+        return "null";
+      },
       "wrench.terminalArgs": json(() =>
         attached ? fakes.terminal.args() : (opts.terminal?.args ?? []),
       ),

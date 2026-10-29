@@ -127,7 +127,6 @@ export function createDebugEngine(
   send: (message: DebugMessage) => void,
   stopOnErrors = false,
   tracing = false,
-  beforeInterpret?: () => void,
 ): DebugEngine {
   const words = new Int32Array(control);
   // Polls are reported only when they change, so a long run stays readable.
@@ -243,7 +242,6 @@ export function createDebugEngine(
           result: SET_LINE_RESULTS[module._wren_debug_set_line(id, command.line)] ?? "not-stopped",
         };
       case "interpret":
-        beforeInterpret?.();
         return {
           op: "interpret",
           result: withString(module, command.source, (src) =>

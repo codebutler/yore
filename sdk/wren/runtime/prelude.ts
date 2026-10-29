@@ -349,9 +349,13 @@ const HOST_SOURCE = `class WrenchHost_ {
   static enter_(fid) {
     var outer = __current
     __current = fid
+    Host.postJSON("wrench.current", fid)
     return outer
   }
-  static leave_(outer) { __current = outer }
+  static leave_(outer) {
+    __current = outer
+    Host.postJSON("wrench.current", outer)
+  }
   // preventDefault() on a held key tells the host (it applies the key's
   // default after the handlers, unless told not to); on a press, it is
   // kept here, and the Click that press makes does not run.

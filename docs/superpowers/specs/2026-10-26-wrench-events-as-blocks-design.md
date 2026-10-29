@@ -89,9 +89,12 @@ verified on both renderers.
    ends; the bindings record `BindContext.caller` at adopt (getters kept,
    read when the block's calls run) and answer the innermost running
    block's host calls with it. A block whose recorded signal aborted is not
-   fired. Each interpret clears the stack as it starts (a block that aborts
-   never posts its end; Wren has no `finally`). Wrench's caller binds its window
-   to the form; `blockOwners` stays for "Form1's timer" in error messages
+   fired. Each queued interpret clears the stack as it starts (a block that
+   aborts never posts its end; Wren has no `finally`). A debugger interpret
+   while stopped leaves the paused block's caller intact. Wrench synchronizes
+   the page's current form when Wren enters or leaves a form, so blocks adopted
+   during nested Form Load keep that form's caller. Wrench's caller binds its
+   window to the form; `blockOwners` stays for "Form1's timer" in error messages
    and for a tick queued before its form unloaded, until step 6.
 3. **Held keys in the bindings**, for every program. This is the hardest
    step. It needs the widget-level key-default contract (`keyDefault` /

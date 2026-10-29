@@ -371,7 +371,6 @@ export async function createMainVM(
         debug.send,
         debug.stopOnErrors,
         debug.trace,
-        beforeInterpret,
       );
     else Module._wren_debug_enable(id, 0);
     if (watchdog) {

@@ -186,8 +186,9 @@ the innermost running block. Getting it right took three details:
   are batched, which would deliver a block's start after its own host
   calls. The block post skips the batch.
 - **Wren has no `finally`.** A block that aborts never posts its end. The
-  fallback is to clear the running stack as the next interpret starts, in
-  order with that interpret's block posts. Wrapping the block in
+  fallback is to clear the running stack as the next queued interpret starts,
+  in order with that interpret's block posts. A debugger interpret while
+  stopped does not clear the paused block's caller. Wrapping the block in
   `Fiber.try` would have moved the error off the user's line, so that was
   ruled out.
 - **A recorded caller must not be a snapshot.** Wrench's caller used to give
@@ -201,10 +202,13 @@ One rule became generic along the way: a block whose recorded lifetime has
 ended is not fired. That is Wrench's "a tick for a form that unloaded doesn't
 run", now true for every Wren program.
 
-Step 2 changes nothing visible on its own. Scribe's caller is the same for
-the whole program, and Wrench still sets `current` for blocks it delivers
-itself. It is the groundwork for step 6, when Wrench stops delivering blocks
-at all.
+Step 2 also exposed a form-context gap: when Book opens Card inside Book's
+handler, Wren enters Card's Load while the page still thinks Book is current.
+A timer adopted in Card's Load then opens its alert on Book. Wren now sends
+its current form to the page when it enters and leaves a form; Card's timer
+alert is a sheet on Card, even after Card closes and opens with a new
+window. Wrench still sets `current` for blocks it delivers itself. The
+remaining queue removal belongs to step 6.
 
 ## What's left
 

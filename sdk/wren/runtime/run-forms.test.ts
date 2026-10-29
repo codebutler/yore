@@ -56,7 +56,7 @@ class Form2 is Form {
     try {
       await run.fire("button1", "Click");
       const [timer] = run.timers();
-      expect(timer).toMatchObject({ kind: "every" });
+      expect(timer).toMatchObject({ kind: "every", formId: "f_2" });
       await run.tick(timer!.id);
       expect(run.messages).toEqual(["Form2 tick"]);
       expect(await run.vm.interpret("Forms.Form2.hide()\nForms.Form2.show()")).toBe(0);

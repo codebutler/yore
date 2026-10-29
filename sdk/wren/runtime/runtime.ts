@@ -2413,6 +2413,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
+    // Wren's nested Form Load enters a different form while the outer form's
+    // handler is still running. Keep the page-side caller in step before a
+    // block handed to a host service (for example Timers.every) is adopted.
+    "wrench.current": (json: string) => {
+      const id: unknown = JSON.parse(json);
+      current = typeof id === "string" ? (forms.get(id) ?? null) : null;
+      return "null";
+    },
     "wrench.terminalArgs": json(() => info.terminal?.args ?? []),
     "wrench.terminalReadLine": json(() => info.terminal?.readLine() ?? null),
     "wrench.terminalWrite": json((text: string) => {

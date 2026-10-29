@@ -1,0 +1,139 @@
+sdk/wren/runtime/testing/program-host.ts
+  s_2b9b0ca003c2a1::t_d1bff2c2405f73 1296-1299,1429-1430,1489-1495,1503-1504,1514-1523,1530
+  s_2b9b0ca003c2a1::t_799de7490f9c51 903
+  s_2b9b0ca003c2a1::t_a3df50611d1437 148,646-647,2090-2107
+  s_2b9b0ca003c2a1::t_4ee2021c9b9eb7 2076-2079,2117
+  s_2b9b0ca003c2a1::t_b4726a0e7fd311 954-962
+  s_2b9b0ca003c2a1::t_4887a1ff84cc94 1496-1502,1524-1529,1621-1626,1785-1787,2067-2068,2070-2072,2081-2086,2124-2126,2128-2130
+  s_2b9b0ca003c2a1::t_2255b643622848 1627,2109-2110,2114
+  s_2b9b0ca003c2a1::t_c6f119aa6c13da 2062-2066,2073-2075,2080,2087-2089,2108,2111-2113,2115-2116,2118-2119,2339-2341,2345
+  s_2b9b0ca003c2a1::t_65c35537fb3abf 1155
+  s_2b9b0ca003c2a1::t_b1e4257736a89a 2127
+  s_2b9b0ca003c2a1::t_0002f3560f3717 2123,2131-2136
+  s_2b9b0ca003c2a1::t_764103df6f75eb 2122
+  s_2b9b0ca003c2a1::t_d912551e5ff179 1776,1845,2251,2253
+  s_2b9b0ca003c2a1::t_d101123f23098e 861,1464-1467
+  s_2b9b0ca003c2a1::t_315385e6432740 2120-2121,2137-2138
+sdk/gui/internal/widgets/widget.ts
+  s_2b9b0ca003c2a1::t_a31f96e8342811 44,3207
+sdk/gui/internal/widgets/window.ts
+  s_2b9b0ca003c2a1::t_fcc6a613edff9e 1168-1195,1206-1209
+  s_2b9b0ca003c2a1::t_1b32b7f87f87f8 96,387-389,609
+  s_2b9b0ca003c2a1::t_29b5b8048cacc8 1050,1089,1196-1205
+sdk/wren/runtime/runtime.ts
+  s_2b9b0ca003c2a1::t_352f2cfba1712c 18-20,646-647,1277-1278
+  s_2b9b0ca003c2a1::t_3ec433115720c8 2234-2235
+  s_2b9b0ca003c2a1::t_7d97e37066814c 3112,3120
+  s_2b9b0ca003c2a1::t_3e6d51a74976cf 621,725
+  s_2b9b0ca003c2a1::t_7ac84b98bfffbf 200,204,230,237
+  s_2b9b0ca003c2a1::t_34201478ee8687 229
+  s_2b9b0ca003c2a1::t_90adf37f34f958 2515-2516,2519,2525
+  s_2b9b0ca003c2a1::t_4b93fc2217d1dc 2183,2195-2201,2218-2223,2225-2230,2256,2286-2290,3111,3113-3118
+  s_2b9b0ca003c2a1::t_e73d2a7dbd4fbd 2553-2554
+  s_2b9b0ca003c2a1::t_b91a79df6eb503 1139-1143,1827-1830,1847-1848,1855,1877-1885,1894-1898
+  s_2b9b0ca003c2a1::t_40d7173cc03946 660-661,1092,1557
+  s_2b9b0ca003c2a1::t_102685cc38ecc8 1447,1450-1454,1495
+  s_2b9b0ca003c2a1::t_1b650117b86b9f 1602,1608,1620
+  s_2b9b0ca003c2a1::t_4887a1ff84cc94 1603-1606,2254-2255
+  s_2b9b0ca003c2a1::t_98ff18c1befebf 263
+sdk/wren/bindings/dispatch.ts
+  s_2b9b0ca003c2a1::t_640d3c4eff6a4d 65-67,258,260
+  s_2b9b0ca003c2a1::t_eb85bdae8a96d7 133-135,1142-1145,1148-1153
+  s_2b9b0ca003c2a1::t_4887a1ff84cc94 1146-1147
+  s_2b9b0ca003c2a1::t_df5f3dbb2245b8 1154
+sdk/wren/runtime/edit-continue.test.ts
+  s_2b9b0ca003c2a1::t_4887a1ff84cc94 144-146,286-288,361-363
+docs/wren/SIGNATURES.md
+  s_2b9b0ca003c2a1::t_4616c300067357 1553
+apps/wrench/samples.test.ts
+  s_2b9b0ca003c2a1::t_b1e4257736a89a 685
+sdk/wren/runtime/drag-drop.test.ts
+  s_2b9b0ca003c2a1::t_f4a1a787b401df 93
+docs/superpowers/specs/2026-10-26-wrench-events-as-blocks-design.md
+  s_2b9b0ca003c2a1::t_c71f613a02a3d6 141-150
+sdk/wren/runtime/run-commands.ts
+  s_2b9b0ca003c2a1::t_27020edeaa9641 147
+sdk/gui/form.ts
+  s_2b9b0ca003c2a1::t_5d3c6d9731dd49 31
+  s_2b9b0ca003c2a1::t_272bd8c70cb355 30,47-49,52,61-65,67-70,77-82,92-94,101-105,107,113-115,117,123-127,131,133-135,139,141-159,163-166
+  s_2b9b0ca003c2a1::t_65c35537fb3abf 66
+  s_2b9b0ca003c2a1::t_d181dc8add570f 167-173
+  s_2b9b0ca003c2a1::t_361bb862dc6f17 106,116
+  s_2b9b0ca003c2a1::t_4887a1ff84cc94 33-38,50-51,71-76,83-91,95-100,108-112,118-122,128-130,132,136-138,140,160-162
+  s_aaeacde6509efb::t_0d0600e22ee43e 174
+sdk/wren/runtime/prelude.test.ts
+  s_2b9b0ca003c2a1::t_91796f66cc265b 11,58-69
+  s_2b9b0ca003c2a1::t_f4a1a787b401df 291
+  s_2b9b0ca003c2a1::t_219ddffd98617c 105
+sdk/wren/runtime/prelude.ts
+  s_2b9b0ca003c2a1::t_3bf1a23890f30b 93-95,108,254,280
+  s_2b9b0ca003c2a1::t_e31d4f4f6688a6 1258-1266,1274-1277,1282-1288,1291-1296
+  s_2b9b0ca003c2a1::t_c7cdc7a93a5144 807
+  s_2b9b0ca003c2a1::t_18c4d5339d86b2 399,418
+  s_2b9b0ca003c2a1::t_eaee07ca452192 352-373
+  s_2b9b0ca003c2a1::t_7e3a86a8e9c892 854-856
+  s_2b9b0ca003c2a1::t_36071eaa85a56c 1088-1089,1515-1516,1520-1528
+  s_2b9b0ca003c2a1::t_0ce8250e0ab8ee 473-475,794,931-934,942,955,998,1006-1008
+  s_2b9b0ca003c2a1::t_a1b030a44d27ba 847-853,879-894
+  s_2b9b0ca003c2a1::t_a4c2f2f3eea6a0 1146-1148,1188-1189,1199-1201
+  s_2b9b0ca003c2a1::t_4887a1ff84cc94 1190-1193,1267-1273,1278-1281,1289-1290,1362-1364,1369-1371,1379-1381,1385-1387,1517-1519
+  s_2b9b0ca003c2a1::t_bea903e1655732 1359-1361,1365-1368,1372-1378,1382-1384,1388-1397
+docs/wren/declarations/gui/form.wren
+  s_2b9b0ca003c2a1::t_0ff4d5d19badd2 70-72,74
+  s_2b9b0ca003c2a1::t_4616c300067357 73
+sdk/wren/runtime/libraries.ts
+  s_2b9b0ca003c2a1::t_472043da24a6a0 227-228
+  s_2b9b0ca003c2a1::t_36c9fc4800f6e1 218
+.claude/rules/gui-apps.md
+  s_2b9b0ca003c2a1::t_65c35537fb3abf 2018
+  s_2b9b0ca003c2a1::t_c71f613a02a3d6 2019-2021
+blog/2026-10-29-wired-handlers-are-blocks.md
+  s_2b9b0ca003c2a1::t_da88d10899a036 5
+  s_2b9b0ca003c2a1::t_c71f613a02a3d6 1-4,6-24,26-33
+  s_2b9b0ca003c2a1::t_65c35537fb3abf 25
+sdk/wren/generated/gui/form/Form.ts
+  s_2b9b0ca003c2a1::t_0ff4d5d19badd2 8,82-86
+  s_2b9b0ca003c2a1::t_4616c300067357 81
+sdk/wren/runtime/run-view.ts
+  s_2b9b0ca003c2a1::t_65c35537fb3abf 432
+  s_2b9b0ca003c2a1::t_b236acea2f19a1 543
+  s_2b9b0ca003c2a1::t_1bc4e776be3025 149-150,152-153,156,159
+  s_2b9b0ca003c2a1::t_4887a1ff84cc94 81
+  s_2b9b0ca003c2a1::t_18c86dd67ac4f6 298
+  s_2b9b0ca003c2a1::t_9a9c8cc250d29b 20-21,31,80
+sdk/wren/generated/gui/form/host.ts
+  s_2b9b0ca003c2a1::t_4616c300067357 17-18
+  s_2b9b0ca003c2a1::t_0ff4d5d19badd2 9,19
+sdk/wren/runtime/shared-handlers.test.ts
+  s_2b9b0ca003c2a1::t_f4a1a787b401df 90,111
+  s_2b9b0ca003c2a1::t_19b62feb2a0213 116
+apps/wrench/help.md
+  s_2b9b0ca003c2a1::t_c71f613a02a3d6 474-475,1016
+sdk/wren/runtime/run-bridge.ts
+  s_2b9b0ca003c2a1::t_219ddffd98617c 88,91-102
+  s_2b9b0ca003c2a1::t_12e2ce168229cc 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11b6c3c8845b8f2fc8ca07ab399544b482d79ff5",
+  "prompts": {},
+  "sessions": {
+    "s_2b9b0ca003c2a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18963-9a9d-7700-b34f-fd679cd1e806",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_aaeacde6509efb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18940-cc2d-7c90-bc36-29a7664d7cac",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

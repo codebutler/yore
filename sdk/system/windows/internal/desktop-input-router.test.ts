@@ -1020,6 +1020,26 @@ test("opening a modal cancels a held shell pointer and blocked windows never cli
   }
 });
 
+test("a sheet that is still mounted during dismissal takes no clicks", () => {
+  const host = fixture();
+  try {
+    const parent = host.add(1, "parent", rect(0, 0, 100, 100));
+    const sheet = host.add(2, "dialog", rect(0, 0, 100, 100));
+    const release = host.system.presentTransient(sheet.window, parent.window);
+    const resume = host.system.suspendTransientInput(sheet.window);
+    host.router.pointer({ type: "down", x: 10, y: 10, button: 0, buttons: 1 }, admitted);
+    host.router.pointer({ type: "up", x: 10, y: 10, button: 0, buttons: 0 }, admitted);
+    expect(sheet.root.pointers).toEqual([]);
+    expect(parent.root.pointers).toEqual([]);
+    resume();
+    host.router.pointer({ type: "down", x: 10, y: 10, button: 0, buttons: 1 }, admitted);
+    expect(sheet.root.pointers.map((sample) => sample.type)).toEqual(["down"]);
+    release();
+  } finally {
+    host.dispose();
+  }
+});
+
 test("native-control targets share activation, desktop deactivation and modal admission", () => {
   const scheduler = new ManualUiScheduler();
   const system = new DesktopWindowSystem(scheduler, {

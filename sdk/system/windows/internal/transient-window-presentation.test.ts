@@ -527,6 +527,16 @@ test("a departing transient refuses input while its parent remains admitted", as
   }
 });
 
+test("a suspended input release is inert after the window system is disposed", async () => {
+  const host = fixture();
+  const win = await host.mount("Parent");
+  const release = host.system.suspendTransientInput(win);
+  host.dispose();
+  const revision = host.system.presentationRevision;
+  release();
+  expect(host.system.presentationRevision).toBe(revision);
+});
+
 test("a superseded dismissal gives the sheet back the keys and its focus", async () => {
   let refuse = true;
   const inputBlocked: boolean[] = [];

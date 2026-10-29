@@ -6,8 +6,8 @@ session: paseo://agent/61d6be6f-7eea-4510-aa43-b949d4e82ee8
 pr: https://github.com/codebutler/pc/pull/2125
 tags: [dialogs, keyboard, focus, skia]
 summary: >
-  A closing dialog released its key handler and focus promptly, but its mounted
-  window still admitted input during the departure animation.
+  The Enter trace cleared the dialog's key handler. A separate input admission
+  gap left the still-painted sheet available to pointer and native controls.
 ---
 
 The suspicious interval was short: press Cancel, then press Enter while the sheet was still sliding away. The dialog's own Enter handler looked like the likely thief. It was already gone.
@@ -18,10 +18,10 @@ The `yore.focus.keyDebug` trace made that plain. On the common Text sheet, Cance
 
 That distinction matters. The departing window must remain mounted long enough for its host to capture and animate it. Mounted is not the same as interactive. Before this change, asking `acceptsWindowInput(sheet)` during that interval returned `true`. A held-dismissal test made the gap deterministic: pause the host's dismissal promise, then ask whether the sheet can still receive input. The test failed on main, even though the existing focus-return tests passed.
 
-The shared presentation now suspends input admission at dismissal start, before handing control to the host effect. The DOM host makes the native dialog frame `inert` at the same point so a still-painted button cannot be activated by Enter or Space. If the host rejects a dismissal and the sheet stays, both states are restored before the transient reacquires the key lead. The normal disposal path releases the suspension as well.
+The shared presentation now suspends pointer and wheel admission at dismissal start, before handing control to the host effect. The DOM host also blocks native focus and button activation on a departing sheet. Its window handle keeps the frame's visibility exclusion and the departure block as separate reasons for one `inert` value, so a frame projection cannot accidentally make the sheet interactive again. If the host rejects a dismissal and the sheet stays, both states are restored before the transient reacquires the key lead. The normal disposal path releases the suspension as well.
 
-Browser runs used raw CDP Enter events without `nativeVirtualKeyCode`. On DOM, Cancel and Escape followed by Enter at 30, 80, and 150 milliseconds all left the sheet or modal answer at Cancel and routed Enter to Text. The close-start trace and the broker trace agree on the handoff.
+Browser runs used raw CDP Enter events without `nativeVirtualKeyCode`. On main, Cancel followed by Enter at 30 milliseconds already left the sheet's answer at Cancel and routed Enter to Text while the sheet was mounted. The same was true after Escape and with a custom dialog and file picker. That evidence changed the scope of the pull request: it hardens pointer and native input while a dialog departs. The reported Enter failure still needs a reproducing key route before it can be marked fixed.
 
-Skia exposed a separate testing trap. With the default genie enabled in this software GL session, the sheet could spend tens of seconds in its *arrival* effect. A click before `dialog mounted` logged a resolution request but could not yet start teardown. Turning that effect off allowed a fully mounted sheet to close and confirmed the same key route; the held-promise unit test covered the departure interval without depending on animation speed. An attached sheet also drew behind Text after Text was raised, the stacking issue being handled separately.
+Skia exposed a separate testing trap. With the default genie enabled in this software GL session, the sheet could spend tens of seconds in its *arrival* effect. A click before `dialog mounted` logged a resolution request but could not yet start teardown. Turning that effect off allowed a fully mounted sheet to close. A held-dismissal test covered the pointer admission interval without depending on animation speed. An attached sheet also drew behind Text after Text was raised, the stacking issue being handled separately.
 
-The useful rule is narrow: when a transient begins leaving, retire its input eligibility immediately, even while its pixels remain. A key-stack trace can clear a suspected handler, but the semantic admission state and the host's native focusability need their own checks.
+The useful rule is narrow: when a transient begins leaving, retire its pointer and native input eligibility immediately, even while its pixels remain. A key-stack trace can clear a suspected handler, but it cannot prove that every other input path is safe. It also cannot turn a hardening change into proof that the original key failure was fixed.

@@ -251,6 +251,29 @@ export class WindowHandle {
    *  handle for the same window would break every identity-keyed collection. */
   private constructor(private readonly win: HTMLElement) {}
 
+  // The frame projection and a departing sheet both constrain native focus.
+  // Keep their reasons separate so either can change without clearing the other.
+  #frameInputExcluded = true;
+  #transientInputBlocked = false;
+
+  frameInputExcluded(): boolean {
+    return this.#frameInputExcluded;
+  }
+
+  setFrameInputExcluded(excluded: boolean): void {
+    this.#frameInputExcluded = excluded;
+    this.#syncNativeInput();
+  }
+
+  setTransientInputBlocked(blocked: boolean): void {
+    this.#transientInputBlocked = blocked;
+    this.#syncNativeInput();
+  }
+
+  #syncNativeInput(): void {
+    this.win.inert = this.#frameInputExcluded || this.#transientInputBlocked;
+  }
+
   /** @internal — native realization hook for renderer capabilities. Programs
    * never receive this element; platform adapters use the interned handle to
    * keep native ownership below the semantic window boundary. */

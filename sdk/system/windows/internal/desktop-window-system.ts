@@ -269,6 +269,7 @@ export class DesktopWindowSystem {
     return () => {
       if (!active) return;
       active = false;
+      if (this.#disposed) return;
       this.#departingTransients.delete(win);
       this.#presentationRevision++;
     };

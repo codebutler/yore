@@ -1,0 +1,20 @@
+sdk/wren/scribe-key-hold.test.ts
+  s_8313b926430249::t_f20a390035d65f 48-51,54-57,99-102,105,108-109,112-113
+  s_8313b926430249::t_b3a8443c258408 1-47,52-53,58-98,103-104,106-107,110-111,114-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54377f06df09234aeccc63fdf673deecb4c107a4",
+  "prompts": {},
+  "sessions": {
+    "s_8313b926430249": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18882-0b30-77d0-af5b-5fbe55481ef5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

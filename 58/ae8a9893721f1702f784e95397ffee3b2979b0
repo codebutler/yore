@@ -1,0 +1,24 @@
+sdk/system/mail/internal/protocol.ts
+  s_4ceb39344d7ec4::t_2794b8ef846b18 2
+  s_4ceb39344d7ec4::t_e1d58b533f1e2a 188-189,191,194,211
+sdk/system/mail/internal/sealed-delivery.test.ts
+  s_4ceb39344d7ec4::t_2794b8ef846b18 75-77
+sdk/system/identity/internal/sealed-box.ts
+  s_4ceb39344d7ec4::t_2794b8ef846b18 50-54,61-79,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "58ae8a9893721f1702f784e95397ffee3b2979b0",
+  "prompts": {},
+  "sessions": {
+    "s_4ceb39344d7ec4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a188ac-035e-7701-a9b1-dd9ae78b85d9",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -36,6 +36,7 @@ name, keep a contact list, and trade messages in real time.
 
 - **Join a Chat** opens a named room. Add a password to make it private —
   only people with the password can join.
+- In private rooms, the password protects messages, history, the topic, and room ownership.
 - Rooms have a topic and a member list. Type `/me …` to send an action.
 
 ## Preferences

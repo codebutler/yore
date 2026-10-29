@@ -17,6 +17,8 @@ import {
 
 import type { MessageBody } from "../message.ts";
 import type { SignedProof } from "../../../system/proof.ts";
+import type { InvitePayload } from "./protocol.ts";
+import type { FounderRecord, OpsRecord, TopicRecord } from "./room-records.ts";
 
 // A message's body, as persisted: the wire shape IMs and room lines share.
 type StoredBody = MessageBody;
@@ -33,6 +35,7 @@ export interface StoredMessage {
   state?: string;
   proof?: SignedProof;
   signedTs?: number;
+  privateRoom?: true;
 }
 
 export interface BuddyRecord {
@@ -86,6 +89,7 @@ export async function addMessage(
     state?: string;
     proof?: SignedProof;
     signedTs?: number;
+    privateRoom?: true;
   },
 ) {
   // Peers choose ts: one that is not a finite number is not stored (and
@@ -145,6 +149,11 @@ export async function getRoomMeta<T>(slug: string): Promise<T | undefined> {
 export async function setRoomMeta(
   slug: string,
   rec: {
+    rv?: 2;
+    sealed?: InvitePayload;
+    founderRecord?: FounderRecord | null;
+    opsRecord?: OpsRecord | null;
+    topicRecord?: TopicRecord | null;
     latestTopic?: string | null;
     mutedPubkeys?: string[];
     founderPubkey?: string | null;

@@ -557,9 +557,18 @@ export function create() {
     await inspectProof(message.proof);
   }
 
-  async function openRoomWindow(slug: string, password: string | null = null): Promise<WinHandle> {
+  async function openRoomWindow(slug: string, password?: string | null): Promise<WinHandle> {
     const existing = roomWins.get(slug);
     if (existing) {
+      if (password !== undefined) {
+        try {
+          await store.openRoom(slug, password);
+        } catch (error) {
+          await alertDialog(error instanceof Error ? error.message : "Unable to join the room.", {
+            parent: existing,
+          });
+        }
+      }
       showWindowGroup(existing);
       return existing;
     }
@@ -585,7 +594,15 @@ export function create() {
       value.dispose();
       void store.closeRoom(slug);
     });
-    await store.openRoom(slug, password);
+    try {
+      await store.openRoom(slug, password ?? null);
+    } catch (error) {
+      await alertDialog(error instanceof Error ? error.message : "Unable to join the room.", {
+        parent: winEl,
+      });
+      closeWindow(win);
+      return winEl;
+    }
     showWindowGroup(winEl);
     value.focusInput();
     return winEl;

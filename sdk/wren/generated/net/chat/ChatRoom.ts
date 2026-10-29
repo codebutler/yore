@@ -27,7 +27,7 @@ export const ChatRoom = defineClass("ChatRoom", {
     ),
     isPrivate: prop(
       t.bool,
-      "Whether this is a private room (its lines are encrypted with a password).",
+      "Whether this is a private room (its room actions are encrypted with a password).",
       { readOnly: true },
     ),
   },

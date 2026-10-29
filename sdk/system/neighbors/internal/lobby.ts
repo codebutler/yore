@@ -12,7 +12,6 @@ import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import type { InstrumentedRoom as Room } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
-import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { getIdentity, type NetFsIdentity } from "../identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
 import { emit as busEmit } from "../../bus.ts";
@@ -76,6 +75,8 @@ export function onPeerLeave(fn: (peerId: string) => void) {
 }
 // Async signature checks that finish after a peer leaves must not resurrect it.
 const peerEpochs = new Map<string, number>();
+const seen = new Map<string, number>();
+const warnedSkew = new Set<string>();
 
 function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
@@ -99,7 +100,7 @@ export function isStarted() {
 
 export async function start() {
   if (room) return;
-  const [id, machineIdentity] = await Promise.all([getIdentity(), loadOrCreate()]);
+  const id = await getIdentity();
   _identity = id;
   const trystero = getTrystero();
   const selfPeerId = String(trystero.selfId);
@@ -130,16 +131,13 @@ export async function start() {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
     build: () =>
-      signHello(
-        {
-          v: PROTOCOL_VERSION,
-          hostname: id.hostname,
-          pubkey: id.pubkey,
-          peerId: selfPeerId,
-          ts: Date.now(),
-        },
-        machineIdentity.signingPrivateKey,
-      ),
+      signHello({
+        v: PROTOCOL_VERSION,
+        hostname: id.hostname,
+        pubkey: id.pubkey,
+        peerId: selfPeerId,
+        ts: Date.now(),
+      }),
     recv: (payload, peerId) => {
       noteActivity("rx");
       const epoch = peerEpochs.get(peerId) ?? 0;
@@ -191,11 +189,13 @@ export function stop() {
   roster.clear();
   byPubkey.clear();
   peerEpochs.clear();
+  seen.clear();
+  warnedSkew.clear();
   notify();
 }
 
 async function handleHello(payload: unknown, peerId: string, epoch: number) {
-  const p = await verifyHello(payload, peerId);
+  const p = await verifyHello(payload, peerId, seen, Date.now(), warnedSkew);
   if (!p || (peerEpochs.get(peerId) ?? 0) !== epoch) return;
   // Ignore our own broadcast if it loops back somehow (Trystero shouldn't,
   // but cheap to guard). Self is surfaced in /Neighbors via identity, not

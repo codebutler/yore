@@ -1,4 +1,4 @@
-/** Remote Desktop v2's bounded, canonical wire values. */
+/** Remote Desktop v3's bounded, canonical wire values. */
 import type {
   DesktopKeySample,
   DesktopPointerSample,
@@ -6,7 +6,11 @@ import type {
 } from "../../../platform/desktop-input-routing.ts";
 export const APP = "yore-remote";
 export const LOBBY = "desktop";
-export const VERSION = 2;
+export const VERSION = 3;
+export const HELLO_TAG = "yore-remote-hello-v3";
+export const REQUEST_TAG = "yore-remote-request-v3";
+export const DECISION_TAG = "yore-remote-decision-v3";
+export const BINDING_TAG = "yore-remote-session-bind-v3";
 export const MAX_IMAGE_BYTES = 36 * 1024 * 1024;
 export const CHUNK_BYTES = 16 * 1024;
 export const MAX_PARTS = Math.ceil(MAX_IMAGE_BYTES / CHUNK_BYTES);
@@ -431,19 +435,10 @@ export function parseSessionBinding(
   return value as unknown as SessionBinding;
 }
 
-export function bindingTranscript(
+export function bindingFields(
   value: Pick<SessionBinding, "sid" | "nonce" | "from" | "to" | "pubkey">,
-): Uint8Array {
-  return new TextEncoder().encode(
-    JSON.stringify([
-      "yore-remote-session-bind-v2",
-      value.sid,
-      value.nonce,
-      value.from,
-      value.to,
-      value.pubkey,
-    ]),
-  );
+): [string, string, string, string, string] {
+  return [value.sid, value.nonce, value.from, value.to, value.pubkey];
 }
 
 export function parseFrameMeta(value: unknown, sid: string): FrameMeta | null {
@@ -491,42 +486,38 @@ export function pngMatchesFrame(bytes: Uint8Array, width: number, height: number
   return view.getUint32(16, false) === width && view.getUint32(20, false) === height;
 }
 
-export function helloTranscript(
+export function helloFields(
   value: Pick<HostHello, "name" | "pubkey" | "peerId" | "ts">,
-): Uint8Array {
-  return new TextEncoder().encode(
-    JSON.stringify(["yore-remote-hello-v2", value.name, value.pubkey, value.peerId, value.ts]),
-  );
+): [string, string, string, number] {
+  return [value.name, value.pubkey, value.peerId, value.ts];
 }
 
-export function requestTranscript(value: Omit<Request, "sig">): Uint8Array {
-  return new TextEncoder().encode(
-    JSON.stringify([
-      "yore-remote-request-v2",
-      value.id,
-      value.nonce,
-      value.from,
-      value.to,
-      value.pubkey,
-      value.name,
-      value.invite ?? "",
-    ]),
-  );
+export function requestFields(
+  value: Omit<Request, "sig">,
+): [string, string, string, string, string, string, string] {
+  return [
+    value.id,
+    value.nonce,
+    value.from,
+    value.to,
+    value.pubkey,
+    value.name,
+    value.invite ?? "",
+  ];
 }
 
-export function decisionTranscript(value: Omit<Decision, "sig">): Uint8Array {
-  return new TextEncoder().encode(
-    JSON.stringify([
-      "yore-remote-decision-v2",
-      value.id,
-      value.nonce,
-      value.from,
-      value.to,
-      value.pubkey,
-      value.ok,
-      value.reason,
-      value.sid,
-      value.secret,
-    ]),
-  );
+export function decisionFields(
+  value: Omit<Decision, "sig">,
+): [string, string, string, string, string, boolean, string, string, string] {
+  return [
+    value.id,
+    value.nonce,
+    value.from,
+    value.to,
+    value.pubkey,
+    value.ok,
+    value.reason,
+    value.sid,
+    value.secret,
+  ];
 }

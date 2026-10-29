@@ -46,6 +46,8 @@ export interface Attendee {
 export interface CalendarEventRecord extends CalEvent {
   id: string;
   notes?: string;
+  privateNote?: string;
+  sequence?: number;
   organizer?: string;
   organizerName?: string;
   attendees?: Attendee[];
@@ -155,6 +157,7 @@ export async function createEvent(
   const event: CalendarEventRecord = {
     ...partial,
     id,
+    sequence: partial.sequence ?? 0,
     createdAt: partial.createdAt || Date.now(),
   };
   const name = sanitizeName(event.title);
@@ -172,6 +175,26 @@ export async function updateEvent(
   const slot = cache.get(id);
   if (!slot) throw new Error("Unknown event: " + id);
   const next: CalendarEventRecord = { ...slot.event, ...partial, id };
+  // Only organizer-owned, attendee-visible changes advance the wire revision.
+  // Incoming updates supply their own sequence; RSVP/private notes do not.
+  if (
+    partial.sequence === undefined &&
+    slot.event.attendees?.length &&
+    [
+      "title",
+      "location",
+      "dtStart",
+      "dtEnd",
+      "allDay",
+      "recur",
+      "exdates",
+      "overrides",
+      "notes",
+      "category",
+    ].some((key) => JSON.stringify(slot.event[key]) !== JSON.stringify(next[key]))
+  ) {
+    next.sequence = (slot.event.sequence ?? 0) + 1;
+  }
   await writeById(slot.inodeId, recordFor(next));
   slot.event = next;
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "update", id, event: next });

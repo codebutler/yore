@@ -1,0 +1,20 @@
+apps/calendar/store.ts
+  s_687da0fb53606f::t_af4021b20b8542 180-195
+  s_687da0fb53606f::t_3c9a18e043aa9b 49-50,160,178-179,196-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce40e1ed2b1c9dc19fe51d32dc4a78d952e1f1b9",
+  "prompts": {},
+  "sessions": {
+    "s_687da0fb53606f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a187a2-9007-7100-a642-91930c70179c",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

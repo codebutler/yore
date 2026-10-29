@@ -24,6 +24,14 @@ const payload = buildEventPayload(event);
 const meeting = { kind: "buzz-room" as const, room: "cal-123456789abc", password: "ab".repeat(16) };
 
 describe("calendar mail protocol", () => {
+  test("the local meeting title preference never enters mail or changes sequence", () => {
+    const local = { ...event, showTitleToBuddies: true };
+    expect(buildEventPayload(local)).not.toHaveProperty("showTitleToBuddies");
+    expect(
+      parseCalendarMessage("calendar-invite", { ...payload, showTitleToBuddies: true })?.payload,
+    ).not.toHaveProperty("showTitleToBuddies");
+    expect(shouldAdvanceSequence(event, local)).toBe(false);
+  });
   test("meeting room survives the invite and update parser", () => {
     const withMeeting = buildEventPayload({ ...event, meeting });
     expect(parseCalendarMessage("calendar-invite", withMeeting)).toEqual({

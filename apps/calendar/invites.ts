@@ -228,6 +228,7 @@ export async function respondToInvite(
               )
             : attendees,
           privateNote: existing.privateNote,
+          showTitleToBuddies: existing.showTitleToBuddies,
         });
     } else await createEvent({ id: payload.eventId, ...shared, attendees });
     await reconcileInbox(payload.eventId);
@@ -312,6 +313,7 @@ async function ingest(item: MailItem): Promise<void> {
           organizerName: message.payload.organizer?.name || event.organizerName,
           attendees: event.attendees,
           privateNote: event.privateNote,
+          showTitleToBuddies: event.showTitleToBuddies,
         });
     } else if (message.kind === RSVP_KIND) {
       const next: Attendee[] = (event.attendees || []).map((a) =>

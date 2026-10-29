@@ -35,6 +35,25 @@ export function statusPhrase(next: string): string {
   return STATUS_PHRASE[next] || "is now " + next;
 }
 
+/** Buddy-list wording for a current meeting, using real local wall time. */
+export function meetingText(
+  until: number,
+  label: string | null | undefined,
+  nowMs: number,
+): string {
+  if (!Number.isFinite(until) || until <= nowMs) return "";
+  const end = new Date(until);
+  const today = new Date(nowMs);
+  const sameDay =
+    end.getFullYear() === today.getFullYear() &&
+    end.getMonth() === today.getMonth() &&
+    end.getDate() === today.getDate();
+  const time = end.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const day = sameDay ? "" : end.toLocaleDateString("en-US", { weekday: "short" }) + " ";
+  const clean = typeof label === "string" ? label.trim().slice(0, 80) : "";
+  return clean ? `${clean} · until ${day}${time}` : `In a meeting until ${day}${time}`;
+}
+
 // Receipt state → pixelarticons glyph class (bare name; the Glyph/Icon widget
 // prepends `px-`, so we return the suffix without the px- prefix).
 export function receiptGlyph(state: string | null | undefined): string {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Button, Select } from "../../sdk/gui/toolkit.ts";
+import { Button, Checkbox, Select } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { now } from "../../sdk/std/time.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
@@ -68,6 +68,27 @@ test("an invited event can request a Buzz room from the editor", () => {
   expect(meetIn).not.toBeNull();
   meetIn!.value("buzz-room");
   expect(editor.collect().meeting).toBe("buzz-room");
+  editor.dispose();
+});
+
+test("event title sharing stays local and starts unchecked", () => {
+  const editor = createEditorDriver({
+    title: "Design review",
+    dtStart: Date.now(),
+    dtEnd: Date.now() + 3600000,
+    attendees: [{ pubkey: "eli", name: "Eli" }],
+  });
+  const pending: WidgetNode[] = [editor.root];
+  let showTitle: Checkbox | null = null;
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node instanceof Checkbox && node.getText() === "Show title to buddies") showTitle = node;
+    pending.push(...node.childNodes);
+  }
+  expect(showTitle).not.toBeNull();
+  expect(showTitle!.isChecked()).toBe(false);
+  showTitle!.checked(true);
+  expect(editor.collect().showTitleToBuddies).toBe(true);
   editor.dispose();
 });
 

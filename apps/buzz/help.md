@@ -21,6 +21,8 @@ name, keep a contact list, and trade messages in real time.
 - **Online Now** lists peers who are currently connected.
 - **Contacts** are the people you've saved. Add someone from an open IM
   with **Add Contact**.
+- A calendar glyph beside someone means they are in a meeting until the shown
+  time. The title appears only when they chose to share it.
 - **Rooms** shows group chats you've joined.
 
 ## Instant messages
@@ -46,6 +48,12 @@ name, keep a contact list, and trade messages in real time.
 - Open **Preferences** from the rightmost button below the buddy list.
 - Edit automatic connection, your screen name, profile text, sounds, read receipts, and whether
   to share what you're listening to and playing.
+- **Share my meetings** is on by default. It announces only the current meeting's
+  end time to **everyone signed on to the Buzz lobby on YoreNet**, including
+  people outside your Contacts. Calendar must be running to announce it. Tick
+  **Show title to buddies** on an event to reveal its title too. You can turn
+  sharing off here or from the meeting row beneath your name; Invisible status
+  also omits it.
 - Set an **Away Message** that people see when they message you while
   you're away (`%n` their name, `%d` date, `%t` time).
 

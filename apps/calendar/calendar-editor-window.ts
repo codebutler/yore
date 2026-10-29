@@ -57,6 +57,7 @@ interface EventSeed {
   location?: string;
   notes?: string;
   privateNote?: string;
+  showTitleToBuddies?: boolean;
   category?: string;
   allDay?: boolean;
   dtStart: number;
@@ -88,6 +89,8 @@ interface FormWidgets {
   location: Input;
   notes: TextArea;
   privateNote: TextArea;
+  showTitleToBuddies: Checkbox;
+  showTitleRow: Box;
   freq: Select;
   intervalWrap: Box;
   interval: Input;
@@ -120,6 +123,7 @@ export interface EditorDriver {
   getInvites(): Array<{ pubkey: string; name: string }>;
   focusTitle(): void;
   privateNote(): string;
+  showTitleToBuddies(): boolean;
   proposedTime(): { dtStart: number; dtEnd: number } | null;
   attendees(): { pubkey: string; name: string }[];
   onAttendeesChange(fn: () => void): () => void;
@@ -256,8 +260,32 @@ function buildForm(
   const meetingRow = formRow("Meet in", meetingControls).setHidden(
     attendeeCopy ? !seed.meeting : calendar.getValue() !== "mine",
   );
+  const showTitleToBuddies = new Checkbox("Show title to buddies").checked(
+    !!seed.showTitleToBuddies,
+  );
+  const showTitleRow = formRow(
+    "",
+    new Box()
+      .flexCol()
+      .gap(2)
+      .child(showTitleToBuddies)
+      .child(
+        new Text(
+          "Buzz shows everyone on YoreNet that you're in a meeting until it ends. Tick this to show the title too.",
+        )
+          .size(11)
+          .foreground(fg(0.6))
+          .wrap(),
+      ),
+  );
+  showTitleRow.setHidden(
+    !attendeeCopy && (calendar.getValue() !== "mine" || (!seed.attendees?.length && !seed.meeting)),
+  );
   calendar.onChange(() => {
     meetingRow.setHidden(attendeeCopy ? !seed.meeting : calendar.getValue() !== "mine");
+    showTitleRow.setHidden(
+      !attendeeCopy && (calendar.getValue() !== "mine" || !seed.attendees?.length),
+    );
     meetIn?.enabled(calendar.getValue() === "mine" && !!seed.attendees?.length);
   });
   meetIn?.onChange((value) => {
@@ -379,6 +407,7 @@ function buildForm(
     formRow("Location", location),
     inviteRow,
     meetingRow,
+    showTitleRow,
     formRow("Repeats", repeats),
     rowByday,
     rowRend,
@@ -417,6 +446,8 @@ function buildForm(
     location,
     notes,
     privateNote,
+    showTitleToBuddies,
+    showTitleRow,
     freq,
     intervalWrap,
     interval,
@@ -543,11 +574,16 @@ export function createEditorDriver(
     }
     form.attendeeChips.replaceChildren(chips);
     form.meetIn?.enabled(selectedAttendees.size > 0 && form.calendar.getValue() === "mine");
-    if (form.meetIn && !selectedAttendees.size) {
+    if (form.meetIn && !selectedAttendees.size && !seed.meeting) {
       form.meetIn.value("none");
       form.meetingButton?.setHidden(true);
       form.meetingPresence?.setHidden(true);
     }
+    form.showTitleRow.setHidden(
+      !opts.attendeeCopy &&
+        (form.calendar.getValue() !== "mine" ||
+          (selectedAttendees.size === 0 && form.meetIn?.getValue() !== "buzz-room")),
+    );
     for (const fn of attendeeListeners) fn();
   };
 
@@ -592,6 +628,7 @@ export function createEditorDriver(
           })),
     focusTitle: () => form.title.focus(),
     privateNote: () => form.privateNote.getValue(),
+    showTitleToBuddies: () => form.showTitleToBuddies.isChecked(),
     proposedTime: () => {
       const data = collect(form, seed, selectedAttendees);
       return data.dtStart !== seed.dtStart || data.dtEnd !== seed.dtEnd
@@ -736,10 +773,8 @@ function collect(
     exdates: recur ? seed.exdates || [] : [],
     overrides: recur ? seed.overrides || {} : {},
     attendees,
-    meeting:
-      shared || !attendees.length || form.meetIn?.getValue() === "none"
-        ? null
-        : seed.meeting || "buzz-room",
+    showTitleToBuddies: shared ? undefined : form.showTitleToBuddies.isChecked(),
+    meeting: shared || form.meetIn?.getValue() === "none" ? null : seed.meeting || "buzz-room",
     organizer: shared ? "" : seed.organizer || "",
     organizerName: shared ? "" : seed.organizerName || "",
   };

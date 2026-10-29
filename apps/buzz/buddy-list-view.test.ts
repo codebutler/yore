@@ -42,6 +42,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
     selfStatus: signal("available"),
     me: () => ({ pubkey: "self-key", screenName: "Gordon", profile: "" }),
     shareActivity: () => false,
+    shareMeetings: () => true,
     identiconUri: async (pubkey: string) => `data:image/svg+xml,${pubkey}`,
     isBuddy: (pubkey: string) => pubkey !== "alyx-key",
     warnLevelFor: async (pubkey: string) => (pubkey === "alyx-key" ? 20 : 0),
@@ -51,6 +52,8 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
         screenName: "Alyx",
         status: "available",
         nowPlaying: "Vortal Combat",
+        meetingUntil: Date.now() + 30 * 60_000,
+        meetingLabel: "",
       },
     ],
     roomsList: () => [{ slug: "black-mesa", label: "Black Mesa", isPrivate: false, count: 7 }],
@@ -65,7 +68,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
       calls.push(`${name}:${args.join(":")}`);
   const view = buildBuddyListView(recordingWindow(renderer), {
     store,
-    readActivity: () => ({ music: null, game: null }),
+    readActivity: () => ({ music: null, game: null, meeting: null }),
     cb: {
       onSignOff: call("signoff"),
       onOpenPrefs: call("prefs"),
@@ -81,6 +84,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
       onScriptsMenu: () => calls.push("scripts"),
       onSetStatus: call("status"),
       onAwayPicked: call("away"),
+      onMeetingSharingMenu: () => calls.push("meeting-menu"),
       onBuddyContext: () => calls.push("context"),
     },
   });
@@ -91,6 +95,9 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   expect(nodes.some((node) => node.state.content.text === "Gordon")).toBe(true);
   expect(nodes.some((node) => node.state.content.text === "Alyx")).toBe(true);
   expect(nodes.some((node) => node.state.content.text === "Vortal Combat")).toBe(true);
+  expect(
+    nodes.some((node) => String(node.state.content.text).startsWith("In a meeting until")),
+  ).toBe(true);
   expect(nodes.some((node) => node.state.content.text === "Black Mesa")).toBe(true);
   expect(nodes.some((node) => node.state.content.text === "20%")).toBe(true);
   expect(

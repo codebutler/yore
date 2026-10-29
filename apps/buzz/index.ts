@@ -35,6 +35,10 @@ import {
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { activityProp } from "../../sdk/system/awareness.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
+import { meetingText } from "./buzz-model.ts";
+import { now } from "../../sdk/std/time.ts";
 import {
   publicIdentity as loadIdentity,
   currentIdentity,
@@ -363,6 +367,20 @@ export function create() {
     onScriptsMenu: (bounds: { left: number; bottom: number }) => void openScriptsMenu(bounds),
     onSetStatus: (v: string) => void setMyStatus(v),
     onAwayPicked: () => void openAwayDialog(),
+    onMeetingSharingMenu: (point: { x: number; y: number }) => {
+      openContextMenu(
+        point.x,
+        point.y,
+        new Menu().add(
+          new Menu("Share Meetings on YoreNet").checked(buzzFlag("shareMeetings")).onClick(() => {
+            setBuzzFlag("shareMeetings", !buzzFlag("shareMeetings"));
+            store.refreshIdentity();
+            void broadcastPresence();
+          }),
+        ),
+        desktopEnvironment(),
+      );
+    },
     onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => {
       const name = target.screenName || "";
       const isBuddy = store.isBuddy(target.pubkey);
@@ -711,6 +729,7 @@ export function create() {
       soundsEnabled: buzzFlag("soundsEnabled"),
       sendReadReceipts: buzzFlag("sendReadReceipts"),
       shareActivity: buzzFlag("shareActivity"),
+      shareMeetings: buzzFlag("shareMeetings"),
     };
   }
 
@@ -741,6 +760,8 @@ export function create() {
               setBuzzFlag("soundsEnabled", next.soundsEnabled);
               setBuzzFlag("sendReadReceipts", next.sendReadReceipts);
               setBuzzFlag("shareActivity", next.shareActivity);
+              setBuzzFlag("shareMeetings", next.shareMeetings);
+              store.refreshIdentity();
               if (prefsWin) hideWindowGroup(prefsWin);
               await broadcastPresence();
             },
@@ -1284,7 +1305,35 @@ export function create() {
   }
 
   // ── activity → self-sharing line ────────────────────────────────────────────
-  cleanups.push(activityProp.on(() => store.refreshIdentity()));
+  let previousMeeting = false;
+  cleanups.push(
+    activityProp.on(({ meeting }) => {
+      store.refreshIdentity();
+      const gained = !!meeting && !previousMeeting;
+      previousMeeting = !!meeting;
+      if (
+        !gained ||
+        !buzzFlag("shareMeetings") ||
+        getMyStatus() === "invisible" ||
+        !meeting ||
+        getAppValue("buzz", "meetingNoticeShown")
+      )
+        return;
+      const description = meetingText(meeting.until, null, now());
+      notify(
+        `Buzz is showing everyone on YoreNet that you're ${description.replace(/^In a meeting/, "in a meeting")}.`,
+        { title: "Buzz", timeout: 0, actions: ["OK", "Stop Sharing"] },
+        (action) => {
+          setAppValue("buzz", "meetingNoticeShown", true);
+          if (action === "Stop Sharing") {
+            setBuzzFlag("shareMeetings", false);
+            store.refreshIdentity();
+            void broadcastPresence();
+          }
+        },
+      );
+    }),
+  );
 
   // ── network state watch ─────────────────────────────────────────────────────
   cleanups.push(

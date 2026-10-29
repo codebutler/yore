@@ -20,7 +20,8 @@ import {
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { STATUS_LABEL } from "./buzz-model.ts";
+import { STATUS_LABEL, meetingText } from "./buzz-model.ts";
+import { now } from "../../sdk/std/time.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
 
 export interface BuddyListCallbacks {
@@ -39,6 +40,7 @@ export interface BuddyListCallbacks {
   onScriptsMenu: (bounds: { left: number; bottom: number }) => void;
   onSetStatus: (status: string) => void;
   onAwayPicked: () => void;
+  onMeetingSharingMenu: (point: { x: number; y: number }) => void;
   onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => void;
 }
 
@@ -48,6 +50,7 @@ export interface BuddyListOpts {
   readActivity: () => {
     music: { title: string } | null;
     game: { id: string; label: string } | null;
+    meeting: { until: number; label: string | null } | null;
   };
 }
 
@@ -93,10 +96,12 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     // activityProp is a sdk/system/awareness/internal/activity.ts bus property; the untyped sdk/system/bus.js
     // property() plumbing makes its .get() implicit-any, so cast to the
     // real shape (setMusic's track / detectGame's return in activity.ts).
-    const { music, game } = opts.readActivity();
+    const { music, game, meeting } = opts.readActivity();
     return {
       music: shareActivity && music?.title ? String(music.title) : "",
       game: shareActivity && game?.label ? String(game.label) : "",
+      meeting: meetingText(meeting?.until || 0, meeting?.label, now()),
+      shareMeetings: store.shareMeetings(),
     };
   });
 
@@ -160,7 +165,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     .items("start")
     .gap(2)
     .mT(3)
-    .bindVisible(computed(() => !!(sharing.get().music || sharing.get().game)));
+    .bindVisible(
+      computed(() => !!(sharing.get().music || sharing.get().game || sharing.get().meeting)),
+    );
   {
     const musicRow = new Box()
       .flexRow()
@@ -180,7 +187,27 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .bindVisible(computed(() => !!sharing.get().game))
       .child(new Icon("gamepad").size(10).foreground(accent(0.7)))
       .child(new Text().style("inline").bindText(computed(() => sharing.get().game)));
-    sharingLine.child(musicRow).child(gameRow);
+    const meetingRow = new Box()
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .size(12)
+      .foreground(fg(0.7))
+      .cursor("pointer")
+      .bindVisible(computed(() => !!sharing.get().meeting))
+      .bindOpacity(computed(() => (sharing.get().shareMeetings ? 1 : 0.5)))
+      .child(new Icon("calendar-2").size(10).foreground(accent(0.7)))
+      .child(
+        new Text()
+          .style("inline")
+          .bindText(
+            computed(
+              () => sharing.get().meeting + (sharing.get().shareMeetings ? "" : " (not shared)"),
+            ),
+          ),
+      )
+      .onClick((e) => cb.onMeetingSharingMenu({ x: e.bounds.left, y: e.bounds.bottom }));
+    sharingLine.child(musicRow).child(gameRow).child(meetingRow);
   }
 
   const statusDot = new Badge()
@@ -259,6 +286,19 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .child(new Text().style("inline").text(target.playingGame)),
       );
     }
+    const meeting = meetingText(target.meetingUntil || 0, target.meetingLabel, Date.now());
+    if (meeting)
+      textCol.child(
+        new Box()
+          .flexRow()
+          .items("center")
+          .gap(4)
+          .size(11)
+          .foreground(fg(0.55))
+          .ellipsis()
+          .child(new Icon("calendar-2").size(10).foreground(accent(0.7)))
+          .child(new Text().style("inline").text(meeting)),
+      );
 
     const row = new Box()
       .flexRow()

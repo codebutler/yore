@@ -85,6 +85,8 @@ export interface PresencePayload {
   rooms: string[];
   nowPlaying: string;
   playingGame: string;
+  meetingUntil?: number;
+  meetingLabel?: string;
   ts: number;
 }
 export type PresenceEnvelope = Signed<PresencePayload>;

@@ -11,6 +11,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 import {
   Menu,
   Box,
+  Icon,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -36,6 +37,7 @@ import { expandEvents } from "../recurrence.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { brighten, type CalEvent } from "./common.ts";
+import { Color } from "../../../sdk/std/color.ts";
 
 const HOUR_PX = 30;
 const HOURS = 24;
@@ -224,7 +226,7 @@ function eventCoversDay(ev: CalEvent, day: Date): boolean {
 function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category || "other");
   const label = ev.title || "(untitled)";
-  return new Box()
+  const chip = new Box()
     .background(hex(color))
     .foreground(rgb(255, 255, 255))
     .padX(4)
@@ -232,14 +234,23 @@ function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .size(11)
     .rounded(2)
     .cursor("pointer")
+    .noDrag()
     .ellipsis()
     .hover(new Style().background(hex(brighten(color))))
     .tooltip(label)
-    .text(label)
+    .flexRow()
+    .gap(3)
+    .children([
+      ...(ev.conflict ? [new Icon("warning-diamond").size(10).noPointer()] : []),
+      new Box().ellipsis().text(label).noPointer(),
+    ])
     .onClick((event) => {
       event.consume();
       onEdit(ev);
     });
+  if (ev.calendarId && ev.calendarId !== "mine")
+    chip.borderLeft(Color.parse(String(ev.calendarColor)) ?? Color.share, 3);
+  return chip;
 }
 
 function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void): Widget {
@@ -260,7 +271,7 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .text(formatTime(new Date(ev.dtStart)));
   const titleLbl = new Box().weight(700).ellipsis().text(title);
 
-  return new Box()
+  const block = new Box()
     .absolute()
     .left(2)
     .right(2)
@@ -275,17 +286,28 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .padX(4)
     .padY(2)
     .cursor("pointer")
+    .noDrag()
     .flexCol()
     .items("stretch")
     .gap(1)
     .clip()
     .hover(new Style().background(hex(brighten(color))))
     .tooltip(tip)
-    .children([timeLbl, titleLbl])
+    .children([
+      timeLbl.noPointer(),
+      new Box()
+        .flexRow()
+        .gap(3)
+        .children([...(ev.conflict ? [new Icon("warning-diamond").size(10)] : []), titleLbl])
+        .noPointer(),
+    ])
     .onClick((event) => {
       event.consume();
       onEdit(ev);
     });
+  if (ev.calendarId && ev.calendarId !== "mine")
+    block.borderLeft(Color.parse(String(ev.calendarColor)) ?? Color.share, 3);
+  return block;
 }
 
 function hourLabel(h: number): string {

@@ -20,12 +20,12 @@ class Identity {
   // Changes the user's profile text (Buzz's Get Info shows it).
   static setProfile(text as String)
 
-  // Signs `message` as the user: the BIP-340 Schnorr signature by the user's
-  // key, as 128 hex digits.
+  // Signs `message` as the user, returning a 128-digit hex BIP-340 Schnorr
+  // signature.
   static sign(message as Bytes) as String
 
   // Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of
-  // `message`.
+  // `message` in this caller's context.
   static verify(pubkey as String, message as Bytes, signature as String) as Bool
 }
 

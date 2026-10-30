@@ -39,6 +39,7 @@ import { EmptyNote } from "./empty-note.ts";
 import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { DRAG_DEBUG } from "../drag-drop.ts";
 
 /** A row's identity: a string or a number. */
 export type ListKey = string | number;
@@ -916,7 +917,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
           sample.primary &&
           sample.button === 0
         ) {
-          flagLog("yore.gui.dragDebug", "gui-drag", "select-on-press", this.id, key);
+          flagLog(DRAG_DEBUG, "gui-drag", "select-on-press", this.id, key);
           pick();
         }
       });

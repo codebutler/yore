@@ -24,7 +24,11 @@ test("a ListView draws a row per item, picks by key, and reports the pick", () =
 test("a draggable list picks on press while a plain list still picks on click", () => {
   const dragRenderer = new RecordingRenderer();
   const plainRenderer = new RecordingRenderer();
-  const draggable = new ListView().options(["Apple", "Banana"]).draggable();
+  let dragChanges = 0;
+  const draggable = new ListView()
+    .options(["Apple", "Banana"])
+    .draggable()
+    .onChange(() => dragChanges++);
   const plain = new ListView().options(["Apple", "Banana"]);
   draggable.mount(dragRenderer, "drag-root");
   plain.mount(plainRenderer, "plain-root");
@@ -48,17 +52,22 @@ test("a draggable list picks on press while a plain list still picks on click", 
   down(dragRenderer, draggable.childNodes[1]!.id);
   down(plainRenderer, plain.childNodes[1]!.id);
   expect(draggable.getSelectedIndex()).toBe(1);
+  expect(dragChanges).toBe(1);
   expect(plain.getSelectedIndex()).toBeNull();
-  plainRenderer.emit({
-    type: "press",
-    id: plain.childNodes[1]!.id,
-    button: 0,
-    clientX: 10,
-    clientY: 10,
-    clickCount: 1,
-    bounds: { left: 0, top: 0, right: 100, bottom: 24, width: 100, height: 24 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  });
+  const press = (renderer: RecordingRenderer, id: string) =>
+    renderer.emit({
+      type: "press",
+      id,
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 100, bottom: 24, width: 100, height: 24 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  press(dragRenderer, draggable.childNodes[1]!.id);
+  expect(dragChanges).toBe(1);
+  press(plainRenderer, plain.childNodes[1]!.id);
   expect(plain.getSelectedIndex()).toBe(1);
 });
 

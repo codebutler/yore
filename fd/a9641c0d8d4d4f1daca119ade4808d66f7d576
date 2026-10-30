@@ -1,0 +1,19 @@
+sdk/wren/runtime/prelude.ts
+  s_80865272035c02::t_d68bfc9e09aefe 12,20-21,57-58,61-64,372-380,876,927,936-938
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fda9641c0d8d4d4f1daca119ade4808d66f7d576",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

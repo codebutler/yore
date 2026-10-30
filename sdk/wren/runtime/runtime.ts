@@ -108,7 +108,8 @@ import {
   type DesktopLayer,
   type DesktopLayerKind,
 } from "../../system/wallpaper/internal/desktop-layer.ts";
-import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
+import type { KeyStrokeSample, MouseSample, Widget, Window } from "../../gui/toolkit.ts";
+import type { ResizeSample } from "../../gui/internal/widgets/widget.ts";
 import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
 import { onWindowBlur } from "../../platform/input.ts";
 import { Box, Text } from "../../gui/toolkit.ts";
@@ -235,7 +236,13 @@ import {
   startSource,
   type BootForm,
 } from "./prelude.ts";
-import { errorReports, uncompiledLibrary, mouseData, type ErrorReport } from "./run-bridge.ts";
+import {
+  errorReports,
+  uncompiledLibrary,
+  mouseData,
+  formPress,
+  type ErrorReport,
+} from "./run-bridge.ts";
 import {
   beginKeyHold,
   deferKeyDefault,
@@ -2042,33 +2049,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const [fields] = bindings.eventWire(wrapForm.wrap(f.host), event, args);
     return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
   }
-  /** A click on the form itself, as the PressSample its window's onClick
-   *  would give (where the pointer last was over it). */
-  function formPress(f: RunForm, clickCount: number) {
-    const at = f.pointer ?? { x: 0, y: 0 };
-    const width = f.form.width,
-      height = f.form.height;
-    const bounds = { left: 0, top: 0, right: width, bottom: height, width, height };
-    const modifiers = { shift: false, ctrl: false, alt: false, meta: false };
-    return {
-      type: "press",
-      id: f.host?.id ?? 0,
-      button: 0,
-      clientX: at.x,
-      clientY: at.y,
-      clickCount,
-      pointerType: "mouse",
-      bounds,
-      modifiers,
-      ...bounds,
-      x: at.x,
-      y: at.y,
-      ...modifiers,
-      preventDefault: () => {},
-      consume: () => {},
-    };
-  }
-
   // ── Controls made at run time (Button.new(), this.add, remove) ─────────────
   /** Controls on no form: made with new() and added, then removed. */
   const loose = new Map<string, RunControl>();
@@ -2789,10 +2769,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** The form's Click or DoubleClick, tied to the press that made it. */
   function clickData(f: RunForm, type: "Click" | "DoubleClick"): EventData {
     const press = presses.get("");
+    if (!f.host) return formSample(f, type, {}, press === undefined ? {} : { press });
     return formSample(
       f,
       type,
-      { e: formPress(f, type === "Click" ? 1 : 2) },
+      {
+        e: formPress(
+          { width: f.form.width, height: f.form.height, pointer: f.pointer, id: f.host.id },
+          type === "Click" ? 1 : 2,
+        ),
+      },
       press === undefined ? {} : { press },
     );
   }
@@ -2836,7 +2822,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         if (c) {
           // A control hears its widget's MouseSample (what onMouseDown gives).
           const { button, buttons, x, y, shift, ctrl, alt, meta } = data;
-          const sample = { button, buttons, x, y, shift, ctrl, alt, meta };
+          const sample = {
+            button,
+            buttons: [...buttons],
+            x,
+            y,
+            shift,
+            ctrl,
+            alt,
+            meta,
+          } satisfies Omit<MouseSample, "preventDefault" | "consume">;
           fire(
             f,
             c,
@@ -2846,7 +2841,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         } else {
           // The form hears its window's MouseSample.
           const { button, buttons, x, y, shift, ctrl, alt, meta } = data;
-          const sample = { button, buttons, x, y, shift, ctrl, alt, meta };
+          const sample = {
+            button,
+            buttons: [...buttons],
+            x,
+            y,
+            shift,
+            ctrl,
+            alt,
+            meta,
+          } satisfies Omit<MouseSample, "preventDefault" | "consume">;
           fire(
             f,
             null,
@@ -3064,12 +3068,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (view !== f.view) return;
       f.form.width = width;
       f.form.height = height;
-      fire(
-        f,
-        null,
-        "Resize",
-        formSample(f, "Resize", { e: { type: "resize", id: f.host?.id ?? 0, width, height } }),
-      );
+      const sample: ResizeSample | null = f.host
+        ? { type: "resize", id: f.host.id, width, height }
+        : null;
+      fire(f, null, "Resize", formSample(f, "Resize", sample ? { e: sample } : {}));
     });
     view.onWindowKey((sample) => onWindowKey(f, sample));
   }

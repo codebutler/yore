@@ -5,6 +5,7 @@ import {
   buttonNames,
   canActivateControl,
   errorReports,
+  formPress,
   uncompiledLibrary,
   mouseData,
 } from "./run-bridge.ts";
@@ -66,6 +67,28 @@ describe("errorReports", () => {
 });
 
 describe("events (M1.7)", () => {
+  test("a form click sample passes generated PressSample validation", async () => {
+    const { bindHost } = await import("../bindings/dispatch.ts");
+    const { GENERATED_BINDINGS } = await import("../generated/host.ts");
+    const { wrapForm } = await import("../generated/gui/form/host.ts");
+    const { Form } = await import("../../gui/form.ts");
+    const bindings = bindHost(GENERATED_BINDINGS);
+    const form = new Form();
+    try {
+      for (const [event, count] of [
+        ["Click", 1],
+        ["DoubleClick", 2],
+      ] as const) {
+        const sample = formPress(
+          { width: 400, height: 300, pointer: { x: 12, y: 34 }, id: form.id },
+          count,
+        );
+        expect(() => bindings.eventWire(wrapForm.wrap(form), event, { e: sample })).not.toThrow();
+      }
+    } finally {
+      bindings.dispose();
+    }
+  });
   test("mouse buttons are named; a move names none and lists the held ones", () => {
     const pointer = {
       phase: "down" as const,

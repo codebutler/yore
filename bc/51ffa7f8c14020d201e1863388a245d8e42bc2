@@ -1,0 +1,55 @@
+sdk/system/presence/internal/status-policy.ts
+  s_c70fdd5474bd4b::t_e3a27ad0880d74 2,84
+blog/2026-10-30-meeting-away-without-taking-over.md
+  s_c70fdd5474bd4b::t_b5da36a060611b 23-24
+sdk/system/presence/internal/status-policy.test.ts
+  s_c70fdd5474bd4b::t_e3a27ad0880d74 14,41,77
+sdk/system/presence.ts
+  s_c70fdd5474bd4b::t_d0f1baa599ced4 39
+docs/wren/declarations/system/presence.wren
+  s_c70fdd5474bd4b::t_8aa7b3e27e2d81 69-71
+sdk/system/presence/internal/roster.ts
+  s_c70fdd5474bd4b::t_d0f1baa599ced4 306-307,310-311,315-321,335,498,501-502
+sdk/system/meeting-text.ts
+  s_c70fdd5474bd4b::t_e3a27ad0880d74 1-24
+apps/buzz/help.md
+  s_c70fdd5474bd4b::t_3c703ae0d45a88 67-70
+sdk/wren/generated/system/presence/host.ts
+  s_c70fdd5474bd4b::t_8aa7b3e27e2d81 54-55
+sdk/wren/generated/system/presence/Presence.ts
+  s_c70fdd5474bd4b::t_8aa7b3e27e2d81 101-102,104
+apps/buzz/buzz-model.ts
+  s_c70fdd5474bd4b::t_e3a27ad0880d74 38
+apps/buzz/index.ts
+  s_c70fdd5474bd4b::t_d0f1baa599ced4 65,760-761
+  s_c70fdd5474bd4b::t_3c703ae0d45a88 381,795,1376
+  s_80865272035c02::t_6ae8824c18ce56 762-763
+sdk/system/meeting-text.test.ts
+  s_c70fdd5474bd4b::t_3c703ae0d45a88 1-11
+docs/wren/SIGNATURES.md
+  s_c70fdd5474bd4b::t_8aa7b3e27e2d81 7339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc51ffa7f8c14020d201e1863388a245d8e42bc2",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c70fdd5474bd4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a89-bfee-7fc3-b0f3-2f4764429594",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -120,10 +120,10 @@ forms:
             status.text = "Give it a subject."
             return
           }
+          status.text = "Sent — waiting for it to arrive…"
           Mail.send({"to": _me, "subject": title, "body": body.value})
           subject.value = ""
           body.value = ""
-          status.text = "Sent — waiting for it to arrive…"
         }
 
         forgetButtonClick(e as PressSample(of Button)) {

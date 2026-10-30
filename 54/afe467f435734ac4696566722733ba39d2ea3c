@@ -1,0 +1,40 @@
+apps/calendar/publishing.ts
+  s_e433503a681e94::t_736ae71ed3f57d 3,128-131
+  s_e433503a681e94::t_e6fc28ab0a6153 17,132-133,151,166-168,171,179-185,198
+  s_e433503a681e94::t_c9773c627c41a7 142
+apps/calendar/store.ts
+  s_e433503a681e94::t_9a5db94ec4d102 155
+  s_e433503a681e94::t_7bbc8e21b72f4b 44-45,297,306,350
+apps/calendar/publication-guards.test.ts
+  s_e433503a681e94::t_0361bed06d3e47 16-18,20-29,36-43,48-53
+  s_e433503a681e94::t_8c68a2a3c08d03 1-15,19,30-35,44-47,54-55
+apps/calendar/publication-guards.ts
+  s_e433503a681e94::t_10c0a47934087e 9,18-21,23-24,33-35,41,48-50
+  s_e433503a681e94::t_f91d75c4e30aaf 1,10-17,25-32,42-47,51
+  s_e433503a681e94::t_0361bed06d3e47 22
+  s_e433503a681e94::t_9a5db94ec4d102 36-40
+  s_e433503a681e94::t_6116ea6af488b9 2-8
+apps/calendar/calendar-actions.ts
+  s_e433503a681e94::t_5c87e0c4613483 165,178
+  s_e433503a681e94::t_8b869c414a175e 29-43,133,154,176-177,179,197,199-201,236-237,243-245,251-253
+  s_e433503a681e94::t_0361bed06d3e47 110,219-229,241-242,249-250,260-264,266-268,271-273,278-279
+apps/calendar/index.ts
+  s_e433503a681e94::t_080d507c9f970a 25,82,126,238,779
+  s_e433503a681e94::t_0361bed06d3e47 810-837
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54afe467f435734ac4696566722733ba39d2ea3c",
+  "prompts": {},
+  "sessions": {
+    "s_e433503a681e94": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a189de-00e3-72e2-9df7-2d94024bc5a7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

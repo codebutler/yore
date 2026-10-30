@@ -342,10 +342,13 @@ function dbg3(...args: unknown[]) {
  * `localStorage["yore.canvas.shadow"] = "0"` turns off the composite-drawn
  * window shadow. A kill switch AND a bisect tool: the shadow is the one thing
  * the composite paints that CSS didn't, so if a rendering oddity disappears
- * with this off, it's this code.
+ * with this off, it's this code. Set
+ * `localStorage["yore.canvas.shadowDebug"] = "1"` and reload to log changes to
+ * each hosted window's parsed shadow list.
  */
 let _shadowOn: boolean | null = null;
 let _shadowDebug: boolean | null = null;
+const _shadowDebugLists = new WeakMap<HTMLElement, string>();
 function shadowEnabled() {
   if (_shadowOn === null) {
     try {
@@ -365,6 +368,16 @@ function shadowDebugEnabled() {
     }
   }
   return _shadowDebug;
+}
+
+function logShadowChange(win: HTMLElement, shadows: readonly ParsedShadow[]) {
+  if (!shadowDebugEnabled()) return;
+  const previous = _shadowDebugLists.get(win);
+  if (!shadows.length && previous === undefined) return;
+  const current = JSON.stringify(shadows);
+  if (current === previous) return;
+  _shadowDebugLists.set(win, current);
+  console.log("[canvas-shadow]", winId(win), shadows);
 }
 
 function winId(win: HTMLElement | undefined) {
@@ -1465,12 +1478,12 @@ function paintWindowShadow(
 ) {
   if (!shadowEnabled()) return;
   const shadows = parseBoxShadows(getComputedStyle(win).boxShadow);
+  logShadowChange(win, shadows);
   if (!shadows.length) return;
   const dpr = dprNow();
   const w = host.offsetWidth || parseFloat(host.style.width) || 0;
   const h = host.offsetHeight || parseFloat(host.style.height) || 0;
   if (!(w > 0) || !(h > 0)) return;
-  if (shadowDebugEnabled()) console.log("[canvas-shadow]", winId(win), shadows);
   paintShadowsInCssOrder(shadows, (s) => {
     const sx = (x + s.dx - s.spread) * dpr;
     const sy = (y + s.dy - s.spread) * dpr;

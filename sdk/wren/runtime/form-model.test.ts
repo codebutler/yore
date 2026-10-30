@@ -417,6 +417,12 @@ describe("edit operations", () => {
     expect(setFormProp(doc, "text", "Hello").form.text).toBe("Hello");
   });
 
+  test("setProp rejects a row the built-in control type does not have", () => {
+    const doc = twoControls();
+    expect(() => setProp(doc, "c_a", "default", true)).toThrow(/Button.*default/);
+    expect(setProp(doc, "c_a", "defaultButton", true).controls[0]?.props.defaultButton).toBe(true);
+  });
+
   test("shrinking the form floors at FORM_MIN and pulls controls back inside", () => {
     const doc = twoControls();
     const small = setFormProp(setFormProp(doc, "width", 150), "height", 10);

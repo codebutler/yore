@@ -52,6 +52,7 @@ forms:
           Click: addClick
         props:
           text: "&Add"
+          defaultButton: true
       - id: c_delete
         type: Button
         name: deleteButton

@@ -1,0 +1,30 @@
+sdk/gui/internal/widgets/list-view.test.ts
+  s_96d23af558063d::t_94f40ce192ac1b 52-61
+  s_96d23af558063d::t_f56e0dc63b4ee1 25-26,29-31,48-49
+  s_96d23af558063d::t_35c4ebb203f08a 24,27-28,32-47,50,62-64
+  s_96d23af558063d::t_b9bab891510284 51
+sdk/gui/internal/widgets/list-view.ts
+  s_96d23af558063d::t_b9bab891510284 537-538,876,908,914,918-919,921
+docs/wren/SIGNATURES.md
+  s_96d23af558063d::t_dd5ceb26a8d324 1748-1749
+sdk/wren/generated/gui/lists/ListView.ts
+  s_96d23af558063d::t_dd5ceb26a8d324 177
+docs/wren/declarations/gui/lists.wren
+  s_96d23af558063d::t_dd5ceb26a8d324 621-622,625-626
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3df1c557813f4277c9bac15857048aa5c0b9eb9f",
+  "prompts": {},
+  "sessions": {
+    "s_96d23af558063d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a27-8f47-7902-89d2-5be6a7f43185",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

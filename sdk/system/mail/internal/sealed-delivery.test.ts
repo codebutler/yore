@@ -15,6 +15,7 @@ import {
   openLetter,
   sealLetter,
   signEnvelope,
+  upgradeOutboxLetter,
   wireLetter,
   type SignedAck,
   type SignedMailEnvelope,
@@ -219,21 +220,36 @@ test("only Bob can acknowledge the exact pending letter from its target peer", a
   );
 });
 
-test("a duplicate gets another ack only for the same signed content", () => {
-  expect(inboxDisposition(undefined, "a")).toBe("store");
-  expect(inboxDisposition("a", "a")).toBe("reack");
-  expect(inboxDisposition("a", "b")).toBe("collision");
+test("a duplicate gets another ack only for the same signed content", async () => {
+  const { inner } = await letter();
+  expect(await inboxDisposition(undefined, inner)).toBe("store");
+  expect(await inboxDisposition(inner, inner)).toBe("reack");
+  expect(await inboxDisposition({ ...inner, sig: "other" }, inner)).toBe("collision");
 });
 
-test("Inbox deduplication scopes a program-chosen message id to its sender", () => {
+test("an upgraded retry reacks the already stored legacy copy", async () => {
+  const { alice, inner } = await letter();
+  const legacy = { ...inner, v: 1, proof: undefined };
+  legacy.sig = await signEnvelope(legacy, alice.nostrPrivKey);
+  const upgraded = await upgradeOutboxLetter(legacy, alice.nostrPubkey, alice.nostrPrivKey);
+  expect(await inboxDisposition(legacy, upgraded)).toBe("reack");
+  expect(await inboxDisposition({ ...legacy, body: "changed" }, upgraded)).toBe("collision");
+  expect(await inboxDisposition({ ...legacy, sig: "0".repeat(128) }, upgraded)).toBe("collision");
+});
+
+test("Inbox deduplication scopes a program-chosen message id to its sender", async () => {
   const alice = "a".repeat(64);
   const mallory = "b".repeat(64);
   const msgId = "calendar-event-7";
-  const inbox = new Map([[inboxLetterKey(mallory, msgId), "mallory-sig"]]);
-  expect(inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), "alice-sig")).toBe("store");
-  inbox.set(inboxLetterKey(alice, msgId), "alice-sig");
-  expect(inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), "alice-sig")).toBe("reack");
-  expect(inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), "changed-sig")).toBe(
-    "collision",
-  );
+  const incoming = { v: 2, from: alice, to: mallory, msgId, sig: "alice-sig" };
+  const inbox = new Map([[inboxLetterKey(mallory, msgId), { sig: "mallory-sig" }]]);
+  expect(await inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), incoming)).toBe("store");
+  inbox.set(inboxLetterKey(alice, msgId), incoming);
+  expect(await inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), incoming)).toBe("reack");
+  expect(
+    await inboxDisposition(inbox.get(inboxLetterKey(alice, msgId)), {
+      ...incoming,
+      sig: "changed-sig",
+    }),
+  ).toBe("collision");
 });

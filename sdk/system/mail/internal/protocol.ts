@@ -134,7 +134,7 @@ export async function upgradeOutboxLetter(
   myPubkey: string,
   signingPrivateKey: Uint8Array,
 ): Promise<SignedMailEnvelope> {
-  if (envelope.from !== myPubkey || (envelope.v !== 1 && envelope.v !== 2))
+  if (envelope.from !== myPubkey || envelope.v !== 1)
     throw new Error("legacy Outbox letter is not mine or has an unknown version");
   if (
     !(await verifyBytes(
@@ -144,7 +144,15 @@ export async function upgradeOutboxLetter(
     ))
   )
     throw new Error("legacy Outbox signature is invalid");
-  const upgraded: SignedMailEnvelope = { ...envelope, v: 2 };
+  // v1 did not authenticate display names or program kind. Do not turn those
+  // editable Outbox fields into a new proof under the user's key.
+  const upgraded: SignedMailEnvelope = {
+    ...envelope,
+    v: 2,
+    fromName: undefined,
+    toName: undefined,
+    kind: undefined,
+  };
   upgraded.sig = await signEnvelope(upgraded, signingPrivateKey);
   upgraded.proof = await createMailProof(upgraded, signingPrivateKey);
   return upgraded;
@@ -379,10 +387,28 @@ export function checkAckAsMe(
   );
 }
 
-export function inboxDisposition(
-  existingSig: string | undefined,
-  incomingSig: string,
-): "store" | "reack" | "collision" {
-  if (existingSig === undefined) return "store";
-  return existingSig === incomingSig ? "reack" : "collision";
+export async function inboxDisposition(
+  existing: StoredEnvelope | undefined,
+  incoming: SignedMailEnvelope,
+): Promise<"store" | "reack" | "collision"> {
+  if (!existing) return "store";
+  if (existing.sig === incoming.sig) return "reack";
+  if (existing.v !== 1 || incoming.v !== 2 || typeof existing.sig !== "string") return "collision";
+  // An ack may have been lost before the sender upgraded its v1 Outbox copy.
+  // Compare the fields authenticated by v1, then authenticate its signature.
+  const sameContent = SIGNED_FIELDS.filter((field) => field !== "v").every(
+    (field) => existing[field] === incoming[field],
+  );
+  if (!sameContent) return "collision";
+  try {
+    return (await verifyBytes(
+      incoming.from,
+      enc.encode(canonicalSigned(existing)),
+      hexToBytes(existing.sig),
+    ))
+      ? "reack"
+      : "collision";
+  } catch {
+    return "collision";
+  }
 }

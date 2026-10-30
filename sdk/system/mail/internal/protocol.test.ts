@@ -49,10 +49,33 @@ test("a stored legacy Outbox letter can be upgraded without changing its content
   };
   legacy.sig = await signEnvelope(legacy, alice.nostrPrivKey);
   const upgraded = await upgradeOutboxLetter(legacy, alice.nostrPubkey, alice.nostrPrivKey);
-  const { sig: _sig, ...content } = legacy;
-  expect(upgraded).toMatchObject({ ...content, v: 2 });
+  expect(upgraded).toMatchObject({
+    v: 2,
+    msgId: legacy.msgId,
+    from: legacy.from,
+    to: legacy.to,
+    subject: legacy.subject,
+    body: legacy.body,
+    sentAt: legacy.sentAt,
+    attempts: legacy.attempts,
+  });
+  expect(upgraded.fromName).toBeUndefined();
+  expect(upgraded.toName).toBeUndefined();
+  expect(upgraded.kind).toBeUndefined();
   expect(upgraded.sig).not.toBe(legacy.sig);
   expect(upgraded.proof).toBeDefined();
   expect(await verifyEnvelope(upgraded)).toBe(true);
   expect(legacy.v).toBe(1);
+  await expect(
+    upgradeOutboxLetter(
+      { ...upgraded, proof: undefined, kind: "forged-kind" },
+      alice.nostrPubkey,
+      alice.nostrPrivKey,
+    ),
+  ).rejects.toThrow("legacy Outbox");
+  const edited = { ...legacy, fromName: "Impersonator", toName: "Other", kind: "forged-kind" };
+  const safe = await upgradeOutboxLetter(edited, alice.nostrPubkey, alice.nostrPrivKey);
+  expect(safe.fromName).toBeUndefined();
+  expect(safe.toName).toBeUndefined();
+  expect(safe.kind).toBeUndefined();
 });

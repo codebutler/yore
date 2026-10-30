@@ -231,7 +231,7 @@ try {
   const network = guest("probe.network");
   check("HTTP fetch through Surf TCP transport", network.ok, network);
   report.environment = evaluate(
-    `({userAgent:navigator.userAgent,jitDisabled:!!geckoProbeEngine.mod.ENV.GECKO_NOWASMJIT,gpu:!!geckoProbeEngine.opts.env.GECKO_GPU})`,
+    `({userAgent:navigator.userAgent,jitDisabled:!!geckoProbeEngine.opts.env.GECKO_NOWASMJIT,gpu:!!geckoProbeEngine.opts.env.GECKO_GPU})`,
   );
   check(
     "requested JIT mode applied",

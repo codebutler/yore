@@ -37,8 +37,8 @@
 //   modal   showDialog(arg) parks one host call until the form unloads.
 //           Ordinary blocks answer it early; the window is a sheet on its
 //           caller (or a screen modal). close(result) answers showDialog.
-//   edits   Edit and Continue swaps on the stopped thread, or after running
-//           code (including a parked call) returns.
+//   edits   Edit and Continue swaps on the stopped thread, or when the VM
+//           next goes quiet after running code (including a parked call).
 //           It swaps each edited FORM
 //           class's method bodies into the live VM (edit-continue.ts plans
 //           it per form, WrenVM.hotSwap does it). The forms keep their fields;
@@ -2133,6 +2133,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     };
   }
   function caller(): Omit<Caller, "environment"> {
+    // Code outside a form handler can create a window after the form closes.
+    // Keep those host calls alive for the run; blocks adopted by a form still
+    // use callerOf(f) and end with that form's lifetime.
     return { ...callerOf(currentForm()), signal: runLifetime.signal };
   }
   /** The form each block handed to the host belongs to (a timer's tick
@@ -2147,12 +2150,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   type Wiring = { fid: string; object: string; event: string; method: string; command: boolean };
   let pendingWiring: Wiring | null = null;
   const wirings = new Map<number, Wiring>();
+  const actions: { fid: string; kind: string; op: string | null }[] = [];
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
   };
 
   function labelOf(id: number): string {
+    if (id === dispatcher) {
+      const action = actions.at(-1);
+      if (action) {
+        const name = forms.get(action.fid)?.form.name ?? "the form";
+        return action.kind === "close"
+          ? `${name}'s close box`
+          : `${name}'s ${action.op === "jumpTo" ? "history jump" : (action.op ?? "history action")}`;
+      }
+      return "a program action";
+    }
     const owner = blockOwners.get(id);
     const form = owner ? forms.get(owner) : null;
     const wiring = wirings.get(id);
@@ -2176,6 +2190,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
+    "wrench.actionEnter": (json: string) => {
+      const [fid, kind, op] = JSON.parse(json) as [string, string, string | null];
+      actions.push({ fid, kind, op });
+      return "null";
+    },
+    "wrench.actionLeave": () => {
+      actions.pop();
+      return "null";
+    },
     "wrench.enter": (json: string) => {
       const id: unknown = JSON.parse(json);
       if (typeof id !== "string") return "null";
@@ -2506,7 +2529,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** A form window's × runs its close action as a block, including inside a
    * parked handler. A runaway interpret is bounded until the action starts. */
   function onRunWindowClose(f: RunForm): void {
-    if (f.dropping) return;
+    if (f.dropping || f.closeRequested) return;
     if (f.document) f.userClose = true;
     // Close to tray (Project Properties ▸ App): while the program has an
     // icon in the tray, a form's close box hides it; the program runs on.
@@ -2625,15 +2648,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function applyCode(): Promise<ApplyResult> {
     if (state === "ended") return Promise.resolve({ status: "not-running" });
-    if (applying) return applying;
     if (pause) {
       applyDbg("request", "stopped");
+      // A parked apply may already be waiting for idle. A breakpoint is an
+      // earlier safe swap point, so perform this edit on the stopped VM and
+      // settle the earlier request with the same result.
+      const pending = pendingIdleApply;
+      pendingIdleApply = null;
       const now = applyNow().finally(() => {
         if (applying === now) applying = null;
       });
+      if (pending) void now.then(pending.resolve, pending.reject);
       applying = now;
       return now;
     }
+    if (applying) return applying;
     if (!vmBusy()) {
       applyDbg("request", "idle");
       const now = applyNow().finally(() => {
@@ -2645,22 +2674,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (bindings?.parked()) {
       applyDbg("request", "parked");
       cb.output({ kind: "info", text: "// Changes apply when the program next goes quiet" });
-      const atIdle = new Promise<ApplyResult>((resolve, reject) => {
-        pendingIdleApply = { resolve, reject };
-      });
-      const tracked = atIdle.finally(() => {
-        if (applying === tracked) applying = null;
-      });
-      applying = tracked;
-      return tracked;
+      return queueIdleApply();
     }
     applyDbg("request", "computing");
     cb.output({ kind: "info", text: "// Changes apply when the running code returns" });
-    const after = applyNow().finally(() => {
-      if (applying === after) applying = null;
+    // Read the editor when the running interpret returns. Later typing pauses
+    // share this request, and the last text the user left is the text swapped.
+    return queueIdleApply();
+  }
+
+  function queueIdleApply(): Promise<ApplyResult> {
+    const atIdle = new Promise<ApplyResult>((resolve, reject) => {
+      pendingIdleApply = { resolve, reject };
     });
-    applying = after;
-    return after;
+    const tracked = atIdle.finally(() => {
+      if (applying === tracked) applying = null;
+    });
+    applying = tracked;
+    return tracked;
   }
 
   /** A parked call can finish with a newly queued block already entered, so
@@ -3100,6 +3131,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             if (failed !== null) {
               const runtime = reports.find((r) => r.kind === "runtime");
               if (runtime) void runtimeError(runtime, ` in ${labelOf(failed)}`);
+              actions.length = 0;
             }
             if (kind === "release") {
               blockOwners.delete(id);
@@ -3206,39 +3238,50 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Main.run(). A pause() cannot do it: requested between interprets, the
     // next one discards it, and nothing reads it before the first line.
     stepPending = debugging && info.breakAtFirstLine === true;
-    // Verb calls made while the run started wait for this, then queue.
-    queueMicrotask(() => startupDone());
     // The startup object runs as the first step: the startup form's show()
     // (the form's Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.
+    // Count the whole step, including document/file awaits, so a verb cannot
+    // overtake it and an intermediate empty desktop cannot end the run.
+    busy++;
     guard(async () => {
-      if (state !== "running") return;
-      // A document app starts on its files (its document form is the
-      // startup object): the ones it was launched with, else its drafts.
-      if (docForm && startup === docForm.id) {
-        await startDocuments();
-        return;
-      }
-      dtrace("startup interpret begins", startup, "stepInto", stepPending);
-      const { rc, reports, failedBlock } = await interpret(
-        startSource(startup === STARTUP_MAIN ? "main" : { form: startup }),
-        true,
-      );
-      dtrace("startup interpret returned rc", rc);
-      // A document app whose startup form is another (a launcher): the
-      // files it was launched with open after it.
-      if (docForm) await openLaunched();
-      if (rc === 0) return;
-      const runtime = reports.find((r) => r.kind === "runtime");
-      if (runtime)
-        await runtimeError(
-          runtime,
-          failedBlock !== null
-            ? ` in ${labelOf(failedBlock)}`
-            : startup === STARTUP_MAIN
-              ? " in Main.run()"
-              : ` in ${forms.get(startup)?.form.name ?? ""}'s Load`,
+      try {
+        if (state !== "running") return;
+        // A document app starts on its files (its document form is the
+        // startup object): the ones it was launched with, else its drafts.
+        if (docForm && startup === docForm.id) {
+          await startDocuments();
+          return;
+        }
+        dtrace("startup interpret begins", startup, "stepInto", stepPending);
+        const { rc, reports, failedBlock } = await interpret(
+          startSource(startup === STARTUP_MAIN ? "main" : { form: startup }),
+          true,
         );
+        dtrace("startup interpret returned rc", rc);
+        // A document app whose startup form is another (a launcher): the
+        // files it was launched with open after it.
+        if (docForm) await openLaunched();
+        if (rc === 0) return;
+        const runtime = reports.find((r) => r.kind === "runtime");
+        if (runtime)
+          await runtimeError(
+            runtime,
+            failedBlock !== null
+              ? ` in ${labelOf(failedBlock)}`
+              : startup === STARTUP_MAIN
+                ? " in Main.run()"
+                : ` in ${forms.get(startup)?.form.name ?? ""}'s Load`,
+          );
+      } finally {
+        busy--;
+        startupDone();
+        if (state === "running" && !vmBusy()) {
+          cb.settled?.();
+          maybeEnd();
+          void applyWhenIdle();
+        }
+      }
     });
   }
   start().catch((error: unknown) => {

@@ -635,15 +635,19 @@ modules:
           if (_busy) return 0
           _busy = true
           var removed = 0
-          for (id in _slots.keys.toList) {
-            if (!_slots.containsKey(id)) continue
-            if (_slots[id]["task"]["done"] == true) {
-              Files.removeById(_slots[id]["inode"])
-              _slots.remove(id)
-              removed = removed + 1
+          var work = Fiber.new {
+            for (id in _slots.keys.toList) {
+              if (!_slots.containsKey(id)) continue
+              if (_slots[id]["task"]["done"] == true) {
+                Files.removeById(_slots[id]["inode"])
+                _slots.remove(id)
+                removed = removed + 1
+              }
             }
           }
+          var failure = work.try()
           _busy = false
+          if (failure != null) Fiber.abort(failure)
           if (removed > 0) changed_("clear-completed", null, null)
           return removed
         }

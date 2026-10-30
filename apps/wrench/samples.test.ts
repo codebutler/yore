@@ -489,6 +489,39 @@ class FakeSynth {
   }
 });
 
+test("Tetris can retry music after its synthesizer fails to open", async () => {
+  const project = loadProject("tetris.wrench");
+  const form = project.forms[0]!;
+  const code = `${form.doc.code.replace("Audio.synth()", "MusicTest.synth()")}
+class MusicTest {
+  static synth() {
+    if (__failed != true) {
+      __failed = true
+      Fiber.abort("open failed")
+    }
+    System.print("synth retry")
+    return FakeSynth.new()
+  }
+}
+class FakeSynth {
+  construct new() {}
+  playSong(song, opts) { System.print("playing") }
+  pauseSong() {}
+  resumeSong() {}
+  stopSong() {}
+  close() {}
+}`;
+  const sample = await run({ ...project, forms: [{ ...form, doc: { ...form.doc, code } }] });
+  try {
+    await sample.fire("musicButton", "Click");
+    await sample.fire("musicButton", "Click");
+    await sample.fire("musicButton", "Click");
+    expect(sample.vm.output()).toContain("synth retry");
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
 test("Tic-Tac-Toe disables Host and Join while a session starts", async () => {
   const base = createTestSessionHub();
   let releaseHost: (() => void) | null = null;

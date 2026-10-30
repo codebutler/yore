@@ -1281,6 +1281,8 @@ export async function startProgramHost(
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
+      "wrench.actionEnter": json(() => null),
+      "wrench.actionLeave": json(() => null),
       "wrench.enter": json((fid: string) => {
         entered.enter(fid, bindings?.runningBlocks().at(-1) ?? null);
         return null;

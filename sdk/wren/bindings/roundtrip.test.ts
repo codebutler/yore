@@ -1050,6 +1050,7 @@ describe("coalescing events", () => {
       methods: {
         repaint: method({}, t.void, "Ask for a paint."),
         ping: method({}, t.void, "Raise an ordinary event."),
+        both: method({}, t.void, "Raise ordinary and borrowed events in one call."),
       },
       events: {
         Paint: event({}, "Draw this frame.", { borrowed: true }),
@@ -1066,6 +1067,10 @@ describe("coalescing events", () => {
       methods: {
         repaint: () => fire.Paint({}),
         ping: () => fire.Ping({}),
+        both: () => {
+          fire.Ping({});
+          fire.Paint({});
+        },
       },
       wire: (events) => void (fire = events),
     });
@@ -1092,6 +1097,10 @@ System.print("after ping")`),
       for (let i = 0; i < 100 && !vm.output().includes("ping"); i++) await tick();
       expect(vm.errors()).toEqual([]);
       expect(vm.output()).toBe("paint\nafter paint\nafter ping\nping\n");
+      vm.reset();
+      expect(await vm.interpret('frame.both()\nSystem.print("after both")')).toBe(0);
+      for (let i = 0; i < 100 && !vm.output().includes("ping"); i++) await tick();
+      expect(vm.output()).toBe("paint\nafter both\nping\n");
     } finally {
       vm.dispose();
       binding.dispose();

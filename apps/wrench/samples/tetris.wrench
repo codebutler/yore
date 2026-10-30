@@ -296,13 +296,18 @@ forms:
             }
           } else {
             _synthLoading = true
-            if (_synth == null) _synth = Audio.synth()
-            if (!_music || _phase != "play") {
-              _synthLoading = false
-              return
+            var played = false
+            var opening = Fiber.new {
+              if (_synth == null) _synth = Audio.synth()
+              if (_music && _phase == "play") {
+                _synth.playSong(Program.resource("tetris-theme-a.mid"), {"loop": true})
+                played = true
+              }
             }
-            _synth.playSong(Program.resource("tetris-theme-a.mid"), {"loop": true})
+            var failure = opening.try()
             _synthLoading = false
+            if (failure != null) Fiber.abort(failure)
+            if (!played) return
             if (!_music) {
               _synth.stopSong()
               return

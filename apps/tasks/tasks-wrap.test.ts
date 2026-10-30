@@ -174,6 +174,27 @@ System.print(store.all().count)`,
   }
 });
 
+test("Tasks Clear Done can retry after a file removal fails", async () => {
+  const vm = await tasksVM(REENTRANT_FILES);
+  try {
+    expect(
+      await output(
+        vm,
+        `import "system/files" for Files
+var store = TaskStore.shared
+var id = store.create("First", null)
+store.setDone(id, true)
+Files.onRemove { Fiber.abort("removed elsewhere") }
+System.print(Fiber.new { store.clearCompleted() }.try())
+System.print(store.clearCompleted())
+System.print(store.all().count)`,
+      ),
+    ).toBe("removed elsewhere\n1\n0\n");
+  } finally {
+    vm.dispose();
+  }
+});
+
 test("Tasks merges a checkbox edit into a title edit in flight", async () => {
   const vm = await tasksVM(REENTRANT_FILES);
   try {

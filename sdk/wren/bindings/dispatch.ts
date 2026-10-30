@@ -596,8 +596,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         waited("waited");
         answered = true;
         if (parked.has(ticket)) resuming = ticket;
-        const run = [...(held.get(ticket) ?? []), ...dueOf(ticket).splice(0)];
-        held.delete(ticket);
+        const calls = held.get(ticket) ?? [];
+        const run = [...calls.filter((call) => call[3]), ...dueOf(ticket).splice(0)];
+        const ordinary = calls.filter((call) => !call[3]);
+        if (ordinary.length) held.set(ticket, ordinary);
+        else held.delete(ticket);
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
       };
       const settled = () => {

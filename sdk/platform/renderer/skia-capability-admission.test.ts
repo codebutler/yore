@@ -56,21 +56,8 @@ test("every bounded unsupported domain kind has a closed disposition", () => {
   }
 });
 
-test("Skia names native date and time editing it cannot realize", () => {
-  for (const type of ["date", "time"] as const) {
-    const field = new Input().type(type);
-    const result = admitSkiaSnapshots([field.snapshot()], "initial-snapshot");
-    expect(result).toMatchObject({
-      type: "rejected",
-      issue: {
-        widget: { id: field.id, kind: "text-field" },
-        required: `${type}-field-editing`,
-        owner: "shared-editor:structured-input",
-      },
-    });
-    field.dispose();
-  }
-  for (const type of ["text", "url", "number", "password"] as const) {
+test("Skia admits every Input type as a single-line field", () => {
+  for (const type of ["text", "url", "date", "time", "number", "password"] as const) {
     const field = new Input().type(type);
     expect(admitSkiaSnapshots([field.snapshot()], "initial-snapshot").type).toBe(
       "admitted-for-current-checks",

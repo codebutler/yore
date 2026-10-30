@@ -1,6 +1,7 @@
 // Retained Input widget infrastructure (#950).
 
 import { Style } from "../style.ts";
+import { committedDateInputValue } from "../../../std/date-value.ts";
 import { TextControl } from "./text-control.ts";
 import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
@@ -30,11 +31,33 @@ export interface NumericBounds {
  * @wren-category Common
  */
 export class Input extends TextControl {
+  #typePlaceholder: string | undefined;
+
   /** Makes a text field; `bare` leaves off its border and background. */
   constructor(opts: InputOptions = {}) {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
     if (!opts.bare) this.grow().h(26);
+    this.onFocusEvent((event) => {
+      if (!event.focused) this.value(this.#committedValue(this.getValue()));
+    });
+  }
+
+  #committedValue(value: string): string {
+    const type = this.state.control.inputType;
+    return type === "date" || type === "time" ? committedDateInputValue(type, value) : value;
+  }
+
+  override value(value: string): this {
+    return super.value(this.#committedValue(value));
+  }
+
+  override onCommit(handler: (value: string) => void): this {
+    return super.onCommit((value) => {
+      const committed = this.#committedValue(value);
+      if (committed !== value) this.value(committed);
+      handler(committed);
+    });
   }
 
   /** Makes the field take numbers between min and max (in steps of step). */
@@ -61,11 +84,19 @@ export class Input extends TextControl {
     return this.state.control.inputType === "password";
   }
 
-  /** `"color"` is deliberately absent — use the toolkit's `ColorPicker` —
-   * and so is `"search"`: a search box is a `SearchField`, whose clear
-   * button every renderer draws (a browser's own × drew only in the DOM). */
+  /** Date and time fields edit ISO-shaped text on Skia, validated when the
+   *  draft commits; DOM uses its native segmented controls. `"color"` is
+   *  deliberately absent — use `ColorPicker` — and so is `"search"`: use
+   *  `SearchField`, whose clear button every renderer draws. */
   type(value: "text" | "url" | "date" | "time" | "number" | "password"): this {
-    return this.control({ inputType: value });
+    const placeholder = value === "date" ? "YYYY-MM-DD" : value === "time" ? "HH:MM" : undefined;
+    const current = this.state.control.placeholder;
+    this.control({
+      inputType: value,
+      ...(current === this.#typePlaceholder ? { placeholder } : {}),
+    });
+    this.#typePlaceholder = placeholder;
+    return this.value(this.getValue());
   }
 
   /** Sets the smallest and largest number the field takes, and its step. */

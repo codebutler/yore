@@ -44,6 +44,13 @@ export function parseDateValue(type: DateInputType, value: string): number | nul
   return Number.isFinite(number) && date.getUTCMonth() === month - 1 ? number : null;
 }
 
+/** The value a date or time field commits. Native inputs expose an empty
+ * value for an incomplete or invalid edit; the shared Skia editor keeps its
+ * draft visible until commit and then adopts this same value shape. */
+export function committedDateInputValue(type: "date" | "time", value: string): string {
+  return value === "" || parseDateValue(type, value) !== null ? value : "";
+}
+
 export function dateValueError(value: string, options: DateConstraints): string | null {
   if (!value) return null; // Clearing is allowed even when the form is required.
   const number = parseDateValue(options.type, value);

@@ -19,4 +19,8 @@ Scene layout now supplies a minimum from the field's own line height, padding, a
 
 ![The Skia date field now contains its selected text](./assets/input-shrank-to-padding/after.png)
 
-The other gap deserved an explicit boundary: `Input.type("date")` and `Input.type("time")` still rely on native browser editing semantics in the DOM. Skia now refuses those types at admission with a named reason, including a type switched after mount. The lesson was to follow the value and layout paths separately. The prompt's broken geometry belonged to flex sizing; native date editing remains a distinct capability to build in shared code before Skia can admit it.
+The first patch refused `Input.type("date")` and `Input.type("time")` on Skia because it could not draw the browser's segmented editor. Review caught the consequence: Calendar's New Event window uses those types for four fields, so the refusal prevented the editor from opening. The boundary decision was too broad for a shipped app.
+
+The parser from the shared date dialog moved below the GUI layer. `Input` now gives Skia a format hint, keeps partial text visible while editing, and validates on commit. A valid date or time keeps its ISO-shaped value; an invalid draft commits the empty value a native input exposes. Calendar's New Event and Edit Event both opened on Skia, accepted dates and times typed through the browser keyboard driver, and saved the changed event. The lesson was to follow the layout and value paths separately, then test the app that already consumes the public Input type before declaring a capability unavailable.
+
+![Calendar's edited event saved with its new time on Skia](./assets/input-shrank-to-padding/calendar-edited.png)

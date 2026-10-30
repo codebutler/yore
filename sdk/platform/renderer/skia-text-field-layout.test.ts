@@ -204,7 +204,7 @@ test("a field keeps a height it sets, and leads only with its own line height", 
 });
 
 test("a one-line field keeps its line box when a flex column is compressed", () => {
-  for (const type of ["text", "url", "number", "password"] as const) {
+  for (const type of ["text", "url", "date", "time", "number", "password"] as const) {
     const field = new Input().type(type).value("2003-10-30").w("100%");
     const host = fixture([new Box().flexCol().h(12).child(field)]);
     try {
@@ -222,12 +222,13 @@ test("a one-line field keeps its line box when a flex column is compressed", () 
   }
 });
 
-test("a mounted Skia field refuses a later switch to native date editing", () => {
-  const field = new Input();
-  const host = fixture([field]);
+test("date and time fields paint a format hint when empty", () => {
+  const date = new Input().type("date");
+  const time = new Input().type("time");
+  const host = fixture([date, time]);
   try {
-    field.type("date");
-    expect(() => field.flush()).toThrow("date-field-editing");
+    expect(host.inkIn(date)).toBeGreaterThan(0);
+    expect(host.inkIn(time)).toBeGreaterThan(0);
   } finally {
     host.dispose();
   }

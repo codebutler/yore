@@ -33,11 +33,41 @@ test("Input synchronizes native edits before notifying value observers", () => {
 test("every Input type keeps the shared one-line value contract", () => {
   for (const type of ["text", "url", "date", "time", "number", "password"] as const) {
     const renderer = new RecordingRenderer();
-    const input = new Input().type(type).value("before");
+    const initial = type === "date" ? "2024-02-29" : type === "time" ? "09:30" : "before";
+    const input = new Input().type(type).value(initial);
     const mounted = input.mount(renderer, "root");
-    expect(input.snapshot().state.control).toMatchObject({ inputType: type, value: "before" });
+    expect(input.snapshot().state.control).toMatchObject({ inputType: type, value: initial });
     renderer.emit({ type: "input", id: input.id, value: "after" });
     expect(input.getValue()).toBe("after");
+    mounted.dispose();
+  }
+});
+
+test("date and time Inputs commit native-shaped values after editing", () => {
+  for (const [type, valid, invalid, hint] of [
+    ["date", "2024-02-29", "2025-02-29", "YYYY-MM-DD"],
+    ["time", "09:30", "24:30", "HH:MM"],
+  ] as const) {
+    const renderer = new RecordingRenderer();
+    const commits: string[] = [];
+    const input = new Input().type(type).onCommit((value) => commits.push(value));
+    const mounted = input.mount(renderer, "root");
+    expect(input.getPlaceholder()).toBe(hint);
+    input.value(invalid);
+    expect(input.getValue()).toBe("");
+
+    renderer.emit({ type: "focus", id: input.id, focused: true });
+    renderer.emit({ type: "input", id: input.id, value: invalid });
+    expect(input.getValue()).toBe(invalid); // Keep the draft visible while editing.
+    renderer.emit({ type: "focus", id: input.id, focused: false });
+    expect(input.getValue()).toBe("");
+    expect(commits).toEqual([""]); // Invalid draft commits the native input's empty value.
+
+    renderer.emit({ type: "focus", id: input.id, focused: true });
+    renderer.emit({ type: "input", id: input.id, value: valid });
+    renderer.emit({ type: "focus", id: input.id, focused: false });
+    expect(input.getValue()).toBe(valid);
+    expect(commits).toEqual(["", valid]);
     mounted.dispose();
   }
 });

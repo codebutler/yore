@@ -1,7 +1,12 @@
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Box, Button, Input, accentColor, foregroundColor, Text } from "../../../gui/toolkit.ts";
 import { customDialog, type DialogParent } from "./open-dialog.ts";
-import { dateString, dateValueError, parseDateValue, type DateConstraints } from "./date-value.ts";
+import {
+  dateString,
+  dateValueError,
+  parseDateValue,
+  type DateConstraints,
+} from "../../../std/date-value.ts";
 
 /** How the date/time picker opens: its kind, limits, starting value and owner. */
 export interface DateTimeDialogOptions extends DateConstraints {

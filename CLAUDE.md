@@ -136,7 +136,7 @@ Browser-native chrome breaks the desktop illusion. Every one of these has a tool
 The taskbar (`shell/taskbar/index.ts`: one body-mounted `Surface#yore-taskbar` of feature-owned widget roots), the Start menu (`shell/taskbar/start-menu.ts`) and the desktop (`shell/desktop/index.ts`) are styled by fluent modifiers on their widgets. The few selector-shaped document rules left (media queries, reduced motion, desktop icons) are private to `sdk/platform/renderer/dom/shell-styles.ts`. Do not add selector or stylesheet APIs to `sdk/gui` to reach them.
 
 ### Known gaps
-- No toolkit date picker or disclosure widget yet: `Input.type("date")` renders the browser's date field, and there is no `<details>` equivalent. When a caller needs better, add the widget to the toolkit.
+- No segmented toolkit date input or disclosure widget yet: DOM `Input.type("date")` uses the browser's native field; Skia shows an editable YYYY-MM-DD field and validates its value on commit. `Input.type("time")` follows the same pattern with HH:MM. The shared `Dialog.promptDate` provides a calendar picker. There is no `<details>` equivalent. When a caller needs better, add the widget to the toolkit.
 - **`<input type="color">` is closed** (roadmap I9): `ColorPicker` replaced every use, `"color"` is gone from the input-type unions, and `scripts/check-no-native-color-input.mjs` (in `bun run typecheck`) catches raw markup. Its value is a `Color` (`sdk/std/color.ts`: a theme token, `#rrggbb`, or a `{ light, dark }` pair). **Never freeze a theme colour to its current hex**: store the token and let the renderer resolve it, so dark mode and the user's accent setting repaint it.
 
 ### Reaching another module's state

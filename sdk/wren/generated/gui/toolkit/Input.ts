@@ -40,7 +40,7 @@ export const Input = defineClass("Input", {
     type: method(
       { value: t.enum(["text", "url", "date", "time", "number", "password"]) },
       t.void,
-      '`"color"` is deliberately absent — use the toolkit\'s `ColorPicker` — and so is `"search"`: a search box is a `SearchField`, whose clear button every renderer draws (a browser\'s own × drew only in the DOM).',
+      'Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.',
       { fluent: true },
     ),
     numericBounds: method(

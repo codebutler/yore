@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Spacer,
+  Text,
   accentColor as accent,
   foregroundColor as fg,
   dangerColor as danger,
@@ -18,6 +19,7 @@ export interface CalendarEditorViewOpts {
   form: Widget;
   isNew: boolean;
   attendeeCopy?: boolean;
+  readOnly?: { name: string; host: string; fetchedAt: number };
   conflict?: boolean;
   onChoose?: () => void;
   onRsvp?: (status: "accepted" | "declined") => void;
@@ -37,6 +39,15 @@ function calendarEditorView(
   opts: CalendarEditorViewOpts,
 ): Omit<CalendarEditorViewHandle, "dispose"> {
   const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll();
+  if (opts.readOnly)
+    formHost.child(
+      new Text(
+        `From ${opts.readOnly.name}, published by ${opts.readOnly.host} · as of ${new Date(opts.readOnly.fetchedAt).toLocaleString()}`,
+      )
+        .size(12)
+        .p(8)
+        .background(accent(0.12)),
+    );
   if (opts.conflict)
     formHost.child(
       new Box()
@@ -53,7 +64,7 @@ function calendarEditorView(
 
   const deleteBtn = new Button("Delete")
     .foreground(danger())
-    .enabled(!opts.isNew && !opts.attendeeCopy)
+    .enabled(!opts.isNew && !opts.attendeeCopy && !opts.readOnly)
     .onClick(() => opts.onDelete());
   const cancelBtn = new Button("Cancel").onClick(() => opts.onCancel());
   const saveBtn = new Button("Save").onClick(() => opts.onSave());
@@ -72,7 +83,11 @@ function calendarEditorView(
     .gap(4)
     .p(8)
     .borderTop(accent(0.3))
-    .children([deleteBtn, rsvp, new Spacer(), cancelBtn, saveBtn]);
+    .children(
+      opts.readOnly
+        ? [new Spacer(), new Button("Close").onClick(() => opts.onCancel())]
+        : [deleteBtn, rsvp, new Spacer(), cancelBtn, saveBtn],
+    );
 
   // Escape closes the editor without saving (matches the classic key handler).
   window.onKey((k) => {

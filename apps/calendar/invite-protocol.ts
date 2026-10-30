@@ -126,7 +126,7 @@ const time = (v: unknown): v is number => typeof v === "number" && Number.isFini
 const identity = (v: unknown): v is { pubkey: string; name?: string } =>
   object(v) && text(v.pubkey) && (v.name === undefined || typeof v.name === "string");
 const positive = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
-function recurrence(v: unknown): boolean {
+export function isRecurRule(v: unknown): boolean {
   if (v == null) return true;
   if (!object(v) || !["WEEKLY", "MONTHLY", "YEARLY"].includes(String(v.freq))) return false;
   if (v.interval !== undefined && !positive(v.interval)) return false;
@@ -143,6 +143,7 @@ function recurrence(v: unknown): boolean {
     ["freq", "interval", "count", "until", "bymonthday", "byday"].includes(key),
   );
 }
+const recurrence = isRecurRule;
 function overrides(v: unknown): boolean {
   if (!object(v)) return false;
   return Object.entries(v).every(

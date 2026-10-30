@@ -6,7 +6,7 @@ import { hexToBytes } from "../std/hex.ts";
 import { bindIdentityPersistence } from "./identity/internal/identity-persistence.ts";
 import { generateKeypair } from "./identity/internal/keys.ts";
 import { sign, verify } from "./identity.ts";
-import { verifyEnvelope } from "./mail/internal/protocol.ts";
+import { createMailProof, verifyEnvelope } from "./mail/internal/protocol.ts";
 import { makeProgram } from "./program/internal/program.ts";
 import { verifyPayload as verifySync } from "./sync/internal/sign.ts";
 import { canonicalBytes } from "./identity/internal/canonical.ts";
@@ -56,7 +56,7 @@ test("a program's signature cannot pass system and Nostr verifiers", async () =>
     expect(verifyEvent({ ...event, id, sig: await programSign(hexToBytes(id)) })).toBe(false);
 
     const letter = {
-      v: 1,
+      v: 2,
       msgId: "letter-1",
       from: keys.nostrPubkey,
       to: "a".repeat(64),
@@ -65,8 +65,11 @@ test("a program's signature cannot pass system and Nostr verifiers", async () =>
       sentAt: 1,
     };
     const letterBytes = canonicalBytes(letter);
-    expect(await verifyEnvelope({ ...letter, sig: await sign(letterBytes) })).toBe(true);
-    expect(await verifyEnvelope({ ...letter, sig: await programSign(letterBytes) })).toBe(false);
+    const proof = await createMailProof(letter, keys.nostrPrivKey);
+    expect(await verifyEnvelope({ ...letter, sig: await sign(letterBytes), proof })).toBe(true);
+    expect(await verifyEnvelope({ ...letter, sig: await programSign(letterBytes), proof })).toBe(
+      false,
+    );
 
     const chat = { msgId: "chat-1", body: { text: "Forged" }, ts: 1 };
     const chatBytes = canonicalBytes(chat);

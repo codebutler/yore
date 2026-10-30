@@ -86,6 +86,21 @@ export function errorReports(
 
 // ── Events (key, mouse) ────────────────────────────────────────────────────
 
+/** A malformed host event is an Output error in its program, not a desktop error. */
+export function safeEventWire(
+  wire: () => unknown[],
+  where: string,
+  output: (entry: { kind: "error"; text: string }) => void,
+): unknown[] | null {
+  try {
+    return wire();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
+    return null;
+  }
+}
+
 const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
 
 /** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */

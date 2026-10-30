@@ -1,0 +1,24 @@
+docs/gecko/README.md
+  s_3c144ee810bb6b::t_abfd11c4dc8380 90-125
+blog/2026-10-30-the-stack-the-jit-could-not-see.md
+  s_3c144ee810bb6b::t_d07109f5860c30 1-161,166-184
+  s_3c144ee810bb6b::t_f62f3618f823b1 162-165
+scripts/e2e/surf-gecko-probe.mjs
+  s_3c144ee810bb6b::t_8b7081511f860f 234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e55a90eb78c9008c55b496355079e8d148481eae",
+  "prompts": {},
+  "sessions": {
+    "s_3c144ee810bb6b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76d10d03-108e-4277-8d88-04b217f66c70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

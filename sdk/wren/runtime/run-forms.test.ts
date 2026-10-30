@@ -38,6 +38,33 @@ function project(code1: string, code2: string, module = ""): ProjectDoc {
 }
 
 describe("forms in one run", () => {
+  test("a later click runs while an earlier handler sleeps", async () => {
+    let doc = blankProject().forms[0]!.doc;
+    doc = addControl(doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 10, y: 50 }, id: "c_2" }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+import "std/time" for Time
+class Form1 is Form {
+  button1_Click() {
+    Time.sleep(80)
+    System.print("slept")
+  }
+  button2_Click() { System.print("two") }
+}`,
+    );
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      const first = run.fire("button1", "Click");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const second = run.fire("button2", "Click");
+      await Promise.all([first, second]);
+      expect(run.vm.output()).toBe("two\nslept\n");
+    } finally {
+      run.vm.dispose();
+    }
+  });
   test("a form KeyDown refuses Ctrl+S while its command remains runnable", async () => {
     let doc = addCommand(blankProject().forms[0]!.doc, {
       parent: null,
@@ -245,21 +272,21 @@ class Form2 is Form {
         `import "gui/form" for Form
 class Form1 is Form {
   button1_Click() {
-    System.print([this.toString, WrenchHost_.current_])
+    System.print(this.toString)
     Forms.Form2.show()
-    System.print([toString, WrenchHost_.current_])
+    System.print(toString)
   }
 }
 `,
         `import "gui/form" for Form
 class Form2 is Form {
-  Form_Load() { System.print(["in " + this.toString, WrenchHost_.current_]) }
+  Form_Load() { System.print("in " + this.toString) }
 }
 `,
       ),
     );
     await run.fire("button1", "Click");
-    expect(run.vm.output()).toBe("[Form1, f_1]\n[in Form2, f_2]\n[Form1, f_1]\n");
+    expect(run.vm.output()).toBe("Form1\nin Form2\nForm1\n");
     run.vm.dispose();
   });
 
@@ -321,6 +348,42 @@ class Form2 is Form {
     expect(run.loaded()).toEqual(["Form1"]);
     expect(run.vm.errors()).toEqual([]);
     run.vm.dispose();
+  });
+
+  test("a dialog may park a second dialog and return to the outer caller", async () => {
+    let p = project(
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() { System.print("outer %(Forms.Form2.showDialog())") }
+}`,
+      `import "gui/form" for Form
+class Form2 is Form {
+  button1_Click() {
+    System.print("inner %(Forms.Form3.showDialog())")
+    close("two")
+  }
+}`,
+    );
+    p = addForm(p, "f_3").project;
+    const three = setCode(
+      withButton(p.forms[2]!.doc, "c_3"),
+      `import "gui/form" for Form
+class Form3 is Form {
+  button1_Click() { close("three") }
+}`,
+    );
+    p = replaceForm(p, "f_3", three);
+    const run = await startTestRun(p);
+    try {
+      run.modal("Form2.button1", "Click");
+      run.modal("Form3.button1", "Click");
+      await run.fire("button1", "Click");
+      expect(run.vm.output()).toBe("inner three\nouter two\n");
+      expect(run.loaded()).toEqual(["Form1"]);
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
   });
 
   test("a dialog's close button (or close()) returns null; hide() cannot end it", async () => {

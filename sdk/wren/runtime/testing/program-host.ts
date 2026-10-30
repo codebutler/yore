@@ -2,9 +2,8 @@
 // main-thread VM, or a worker one with a watchdog) with their controls built
 // as runtime.ts builds them and answered by the same generated dispatch and
 // the same control host (control-host.ts) — the same prelude, boot, start
-// and event sources, the same routing (the form's method, then a closure),
-// the same form lifecycle (load / show / hide / unload) and dialog message
-// loop. The windows are flags; what stands in for them here is only what a
+// and event sources, the same form lifecycle (load / show / hide / unload)
+// and one parked call for each dialog. The windows are flags; what stands in for them here is only what a
 // window owns: which forms are loaded and shown, a form's own properties,
 // focus and stacking (nothing to model). The desktop services are the shared
 // fakes (fakes.ts). The test runner drives a program through it, and
@@ -25,6 +24,7 @@ import type { RunPause } from "../runtime.ts";
 import { breakpointLines, runPauseOf, stepsOn, type ProgramLines } from "../debug-lines.ts";
 import { ProgramFailure } from "./program-failure.ts";
 import { wrenLiteral } from "../../bindings/dispatch.ts";
+import { createEnteredForms } from "../current-form.ts";
 import {
   createFakes,
   notSettled,
@@ -76,7 +76,6 @@ import {
   verbMethods,
   verbsSource,
   formObjects,
-  storeHistorySource,
   preludeForms,
   preludeSource,
   runnableUserControlCode,
@@ -207,9 +206,6 @@ export interface TestRunOptions {
   readonly documentPath?: string;
 }
 
-/** A dialog loop entry (runtime.ts's ModalEvent). */
-type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
-
 export type { PrintedDocument };
 
 export interface TestRun {
@@ -293,12 +289,13 @@ export interface TestRun {
   /** The ids of a form's controls in Tab order — its Group `group`, or all
    *  of them (`this.group` / `this.controls`), those code made included. */
   controls(form: string, group?: string): string[];
-  /** Queue an event for the dialog loop that is (or will be) waiting. */
+  /** Queue input for a dialog's next parked wait. A dialog with no queued
+   *  driver action settles in this forgiving test host. */
   modal(object: string, event: string, data?: object, form?: string): void;
-  /** Queue a click on a form window's close button for the modal loop. */
+  /** Queue a click on a form window's close button while a dialog waits. */
   modalClose(form: string): void;
   /** Queue something the user does while a modal form waits (typing into
-   *  it): it runs when the loop next asks for an event. */
+   *  it): it runs at the next parked wait. */
   modalDo(action: () => void): void;
   /** A control's current value (by name, or by id for one code made). */
   get(name: string, key: string): PropValue;
@@ -856,9 +853,11 @@ export async function startProgramHost(
   let bindings: HostBindings | null = null;
   /** The prelude's dispatcher block (WrenchHost_.listen_). */
   let dispatcher: number | null = null;
-  /** Each waiting dialog's settle, by form id. */
-  const dialogWaits = new Map<string, (value: string) => void>();
-  let modalInsert = 0;
+  const hostAction = (event: JsonValue[]): void => {
+    if (dispatcher !== null) bindings?.fire(dispatcher, [event]);
+  };
+  /** A dialog's one parked call settles when its form unloads. */
+  const dialogEnds = new Map<string, (value: string) => void>();
   function widgetRef(c: TestControl): ObjectRef {
     return bindings!.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
   }
@@ -914,15 +913,7 @@ export async function startProgramHost(
     tray = formTray(
       { store: kinds.includes("Store"), share: kinds.includes("Share") },
       {
-        // While a dialog waits the step is its loop's next entry (runtime.ts
-        // hands it to the loop the same way).
-        step: (trayId, op, arg) => {
-          if (dialogWaits.size > 0) pending.unshift([formId, "history", trayId, op, arg]);
-          else
-            void runs.push(
-              vm.interpret(storeHistorySource(formId, trayId, op, arg), { library: true }),
-            );
-        },
+        step: (trayId, op, arg) => hostAction([formId, "history", trayId, op, arg]),
         showHistory: () => {},
         showShare: () => {},
       },
@@ -940,17 +931,19 @@ export async function startProgramHost(
   const storeHistories = new Map<string, unknown>();
   /** Tray Shares' sessions, by `<form id>/<tray id>` (the posts). */
   const shares = new Map<string, unknown>();
-  const pending: (ModalEvent | (() => void))[] = [];
+  const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
-  /** The form whose code runs now (runtime.ts's `current`): a timer made
-   *  now belongs to it. */
+  /** The startup form is entered by the prelude before it starts its Load. */
   const startFormId: string | null = opts.startup
     ? formOf(opts.startup.form)
     : p.project.startup === STARTUP_MAIN
       ? null
       : p.project.startup;
-  let currentForm: string | null = startFormId;
+  const entered = createEnteredForms();
+  const blockOwners = new Map<number, string | null>();
+  const activeForm = (): string | null =>
+    entered.current(bindings?.runningBlocks() ?? [], (id) => blockOwners.get(id) ?? null);
   type Wiring = { fid: string; object: string; event: string; method: string };
   let pendingWiring: Wiring | null = null;
   const wirings = new Map<number, Wiring>();
@@ -1034,8 +1027,6 @@ export async function startProgramHost(
         if (!mainRunning) await finishMain();
       },
     });
-  /** The form a timer's block runs in while it fires. */
-  let blockForm: string | null = null;
   // This host runs the timers the fakes keep: a due timer's block fires in
   // the form whose code made it, and its interpret is awaited.
   /** How many of the program's errors were there when a settle last ended. */
@@ -1060,14 +1051,12 @@ export async function startProgramHost(
     };
   };
   const timerHost: FakeTimerHost = {
-    currentForm: () => currentForm,
+    currentForm: activeForm,
     async fire(t) {
       const before = vm.errors().length;
-      blockForm = t.formId;
       t.fn?.({});
       for (const fire of t.ticks) fire({ e: { source: t.instance } });
-      blockForm = null;
-      // Its block's interpret is queued with the rest (callbacks.fire).
+      // The bindings deliver its block, including into a parked call.
       return settledFrom(before);
     },
     // A fake's callbacks (a Mail.watch block, a session edit's onChange)
@@ -1229,6 +1218,8 @@ export async function startProgramHost(
   };
   const chunks: string[] = [];
   const errors: WrenErrorEvent[] = [];
+  let blockFailed = false;
+  const blockSettlers = new Set<() => void>();
   const engine = await createVM({
     thread: opts.thread ?? (stepInto || debugging || opts.watchdog ? "worker" : "main"),
     modules: resolved.modules,
@@ -1259,6 +1250,7 @@ export async function startProgramHost(
     ...(stepInto
       ? {
           debug: {
+            blocks: { stepInto: () => true },
             onPause: (pause: WrenDebugPause) => {
               if (pause.reason === "step" && pause.line >= 1 && pause.line <= prefixLines)
                 debug!.resume("stepInto");
@@ -1270,6 +1262,7 @@ export async function startProgramHost(
         ? {
             debug: {
               stopOnErrors: true,
+              blocks: { stepInto: () => debugging.stepInto?.() ?? false },
               onPause: (raw: WrenDebugPause) => {
                 const pause = runPauseOf(lines, {
                   ...raw,
@@ -1288,11 +1281,14 @@ export async function startProgramHost(
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
     methods: {
-      "wrench.current": (arg: string): string => {
-        const id: unknown = JSON.parse(arg);
-        currentForm = typeof id === "string" ? id : null;
-        return "null";
-      },
+      "wrench.enter": json((fid: string) => {
+        entered.enter(fid, bindings?.runningBlocks().at(-1) ?? null);
+        return null;
+      }),
+      "wrench.leave": json((fid: string) => {
+        entered.leave(fid);
+        return null;
+      }),
       "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
         pendingWiring = { fid, object, event, method };
         return null;
@@ -1440,10 +1436,9 @@ export async function startProgramHost(
             visible.delete(id);
             formLives.get(id)?.abort();
             formLives.delete(id);
-            // A dialog's parked wait settles when it unloads (runtime.ts's
-            // finishModal) — even from inside one of its own entries.
-            dialogWaits.get(id)?.("null");
-            dialogWaits.delete(id);
+            // A dialog may close inside one of the blocks answered early.
+            dialogEnds.get(id)?.("null");
+            dialogEnds.delete(id);
             formHosts.get(id)?.dispose();
             formHosts.delete(id);
             // Loaded again, its commands are the Commands panel's again.
@@ -1462,24 +1457,21 @@ export async function startProgramHost(
             throw new Error(`form has no ${what}`);
         }
       }),
-      // A dialog's parked wait (runtime.ts's modalWait): each time it waits
-      // it takes the next queued entry through the dispatcher block; it
-      // settles once the form is gone, or when nothing is queued (a test
-      // that forgets to close its dialog ends the wait instead of hanging).
-      "wrench.modalWait": (arg: string) => {
+      // This harness forgives a dialog with no queued driver action by
+      // settling it. A real run waits until the form unloads.
+      "wrench.dialog": (arg: string) => {
         const id = JSON.parse(arg) as string;
         let settle!: (value: string) => void;
         const finished = new Promise<string>((resolve) => (settle = resolve));
-        dialogWaits.set(id, settle);
-        return bindings!.park(finished, (run) => {
+        dialogEnds.set(id, settle);
+        visible.add(id);
+        return bindings!.park(finished, (answered) => {
           if (!loaded.has(id)) return settle("null");
-          while (typeof pending[0] === "function") {
-            modalInsert = 0;
-            (pending.shift() as () => void)();
+          while (pending.length) {
+            pending.shift()!();
+            if (answered()) return;
           }
-          const next = pending.shift() as ModalEvent | undefined;
-          if (next && dispatcher !== null) run(dispatcher, JSON.stringify([next]));
-          else settle("null");
+          settle("null");
         });
       },
       "wrench.dispatcher": json((id: unknown) => {
@@ -1493,53 +1485,44 @@ export async function startProgramHost(
       onBindings: (made) => {
         bindings = made;
       },
-      // The program Program answers for, so a test can hand it launches; the
-      // environment its windows are shown in.
-      caller: () => ({ program, environment: sandbox }),
-      callbacks: {
-        fire: (id, json) => {
-          const wiring = wirings.get(id);
-          const fid = wiring?.fid ?? blockForm ?? currentForm;
-          if (wiring?.event === "Run") {
-            const waiting = [...dialogWaits.keys()].at(-1);
-            if (waiting !== undefined && waiting !== fid) return;
-          }
-          if (dialogWaits.size > 0) {
-            pending.splice(modalInsert++, 0, [
-              fid ?? [...dialogWaits.keys()].at(-1)!,
-              "block",
-              "fire",
-              id,
-              json,
-            ]);
-            return;
-          }
-          // Queued even while Main.run() runs (behind it, as on the
-          // desktop); a settle that would wait for it fails (`notNow`).
-          const blockRun = engine.interpret(
-            `WrenchHost_.block_(${fid === null ? "null" : wrenLiteral(fid)}, "fire", ${id}, ${wrenLiteral(json)})`,
-            debugOptions({ library: true }),
-          );
-          runs.push(blockRun);
-        },
-        // Queued like a block: while Main.run() runs it is freed once it ends.
-        release: (id) => {
+      // A block runs as the form that handed it over, including a timer made
+      // in another form's Load inside a Click handler.
+      caller: () => {
+        const fid = activeForm();
+        return {
+          program,
+          environment: sandbox,
+          ...(fid
+            ? {
+                window: hostForm(hostOfPart.get(fid)?.hostId ?? fid),
+                signal: formLife(fid),
+              }
+            : {}),
+        };
+      },
+      blockCaller: (id) => {
+        const wiring = pendingWiring;
+        pendingWiring = null;
+        if (wiring) wirings.set(id, wiring);
+        const fid = wiring?.fid ?? activeForm();
+        blockOwners.set(id, fid);
+        if (fid === null) return;
+        const owner = hostOfPart.get(fid)?.hostId ?? fid;
+        return {
+          program,
+          environment: sandbox,
+          window: hostForm(owner),
+          signal: formLife(fid),
+        };
+      },
+      onBlockSettled: ({ kind, id, failed }) => {
+        if (kind === "release") {
+          blockOwners.delete(id);
           wirings.delete(id);
-          void engine.interpret(`Callbacks_.release(${id})`, { library: true });
-        },
-        adopt: (id) => {
-          const wiring = pendingWiring;
-          pendingWiring = null;
-          if (!wiring) return;
-          wirings.set(id, wiring);
-          const owner = hostOfPart.get(wiring.fid)?.hostId ?? wiring.fid;
-          return {
-            program,
-            environment: sandbox,
-            window: hostForm(owner),
-            signal: formLife(wiring.fid),
-          };
-        },
+        }
+        if (failed !== null) blockFailed = true;
+        for (const wake of blockSettlers) wake();
+        blockSettlers.clear();
       },
     },
   }).catch((e: unknown) => {
@@ -1556,8 +1539,14 @@ export async function startProgramHost(
     // behind it until the program ends: it is refused at once, naming why
     // (not one of the program's errors). Debugged: every interpret — boot,
     // events, blocks, verbs — runs under the debugger (`debugOptions`).
-    interpret: (source, options) =>
-      mainRunning ? Promise.reject(notNow()) : engine.interpret(source, debugOptions(options)),
+    interpret: async (source, options) => {
+      if (mainRunning) throw notNow();
+      try {
+        return await engine.interpret(source, debugOptions(options));
+      } finally {
+        entered.interpretSettled();
+      }
+    },
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {
@@ -1939,15 +1928,27 @@ export async function startProgramHost(
       if (++rounds >= SETTLE_ROUNDS) throw notSettled();
     };
     for (;;) {
-      while (runs.length) {
+      while (runs.length || bindings?.blocksBusy()) {
         if (mainRunning) throw notNow();
         const done = await Promise.all(runs.splice(0));
         rc ||= done.find((r) => r !== 0) ?? 0;
+        if (bindings?.blocksBusy())
+          await new Promise<void>((resolve) => {
+            blockSettlers.add(resolve);
+            if (!bindings?.blocksBusy()) {
+              blockSettlers.delete(resolve);
+              resolve();
+            }
+          });
+        if (blockFailed) rc = 2;
+        blockFailed = false;
         counted();
       }
       if (!(await fakes.drainNetwork())) break;
       counted();
     }
+    if (blockFailed) rc = 2;
+    blockFailed = false;
     // What just settled unloaded the last form and closed the last window: the program has
     // ended, and nothing it armed fires again (detach is idempotent).
     if (opts.endWhenClosed && booted && hasEnded()) fakes.timers.detach(timerHost);
@@ -2039,16 +2040,18 @@ export async function startProgramHost(
     // Running before its first host call can come back.
     if (attached) mainRunning = true;
     const before = vm.errors().length;
-    const startRun = engine.interpret(
-      startSource(
-        startFormId === null ? "main" : { form: startFormId },
-        opts.stopBeforeLoad === true,
-      ),
-      {
-        ...debugOptions({ library: true }),
-        ...(stepInto ? { debug: true, stepInto: true } : {}),
-      },
-    );
+    const startRun = engine
+      .interpret(
+        startSource(
+          startFormId === null ? "main" : { form: startFormId },
+          opts.stopBeforeLoad === true,
+        ),
+        {
+          ...debugOptions({ library: true }),
+          ...(stepInto ? { debug: true, stepInto: true } : {}),
+        },
+      )
+      .finally(() => entered.interpretSettled());
     if (attached) {
       // Main.run() runs on: the start is over once it waits for input or
       // ends. Its failure is its exit code, not the start's.
@@ -2372,7 +2375,6 @@ export async function startProgramHost(
       })),
     tick: (id) => fakes.timers.tick(id),
     async fire(object, event, data = {}, form) {
-      currentForm = target(object, form);
       dispatchEvent(object, event, data as Record<string, unknown>, form);
       return settled();
     },
@@ -2381,7 +2383,7 @@ export async function startProgramHost(
       pending.push(() => dispatchEvent(object, event, data as Record<string, unknown>, form));
     },
     modalClose(form) {
-      pending.push([formOf(form), "close"]);
+      pending.push(() => hostAction([formOf(form), "close"]));
     },
     modalDo(action) {
       pending.push(action);
@@ -2435,7 +2437,6 @@ export async function startProgramHost(
       const found = hit.find(({ m }) => m.name === name);
       if (!found) throw new Error(`no command ${name}`);
       const command = commandsOf(found.f.id).byId.get(found.m.id)!;
-      currentForm = found.f.id;
       // As the palette, a key or a toolbar button does: the handler is
       // queued by the form's hook, then the blocks code gave its onRun.
       command.run();
@@ -2452,7 +2453,6 @@ export async function startProgramHost(
           .find((m) => m);
       const item = search(last[1]);
       if (!item) throw new Error(`no menu row ${text}`);
-      currentForm = last[0];
       item.click();
       return settled();
     },

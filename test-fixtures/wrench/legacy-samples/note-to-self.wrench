@@ -102,9 +102,11 @@ forms:
       // asks first; Security lists what you answered and can forget it.
       class NoteToSelf is Form {
         _me as String
+        _sending as Bool
 
         formLoad(e as FormLoadEvent) {
           _me = Identity.me().pubkey
+          _sending = false
           Mail.watch {|c as MailChange|
             if (c.kind == "received") {
               status.text = "Arrived: " + c.item.envelope.subject
@@ -115,15 +117,28 @@ forms:
         }
 
         sendButtonClick(e as PressSample(of Button)) {
+          if (_sending) return
           var title = subject.value.trim()
           if (title == "") {
             status.text = "Give it a subject."
             return
           }
-          status.text = "Sent — waiting for it to arrive…"
-          Mail.send({"to": _me, "subject": title, "body": body.value})
+          _sending = true
+          sendButton.enabled = false
+          sendButton.text = "Sending…"
+          status.text = "Sending…"
+          var request = Fiber.new { Mail.send({"to": _me, "subject": title, "body": body.value}) }
+          request.try()
+          _sending = false
+          sendButton.enabled = true
+          sendButton.text = "&Send"
+          if (request.error != null) {
+            status.text = "Could not send: %(request.error)"
+            return
+          }
           subject.value = ""
           body.value = ""
+          if (status.text == "Sending…") status.text = "Sent — waiting for it to arrive…"
         }
 
         forgetButtonClick(e as PressSample(of Button)) {

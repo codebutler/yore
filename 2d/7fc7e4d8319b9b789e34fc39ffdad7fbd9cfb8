@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_2b9b0ca003c2a1::t_2d8477c1c9d635 3,6496-6504,6513-6519
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2d7fc7e4d8319b9b789e34fc39ffdad7fbd9cfb8",
+  "prompts": {},
+  "sessions": {
+    "s_2b9b0ca003c2a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18963-9a9d-7700-b34f-fd679cd1e806",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

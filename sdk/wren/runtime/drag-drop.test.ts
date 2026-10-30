@@ -8,10 +8,11 @@
 
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
-import { addControl, setCode, setHandler, type FormDoc } from "./form-model.ts";
+import { addControl, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
 import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
+import { dragging } from "../../gui/internal/drag-drop.ts";
 
 /** The fixtures write their handlers as `button1_Click`; test-wiring.ts
  *  wires them, as the Events panel would. */
@@ -23,6 +24,7 @@ function twoLists(code: string): ProjectDoc {
   let doc: FormDoc = p.forms[0]!.doc;
   doc = addControl(doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
   doc = addControl(doc, "ListView", { rect: { x: 200, y: 10 }, id: "c_2" }).doc;
+  doc = setProp(doc, "c_1", "draggable", true);
   return replaceForm(p, "f_1", setCode(doc, code));
 }
 
@@ -90,7 +92,19 @@ class Form1 is Form {
     run.vm.dispose();
   });
 
-  test("preventDefault() in DragStart stops the drag (the host hears it after the handler)", async () => {
+  test("preventDefault() in DragStart is handled by the ordinary event block", async () => {
+    const allowed = await startTestRun(
+      twoLists(`import "gui/form" for Form
+class Form1 is Form {
+  listView1_DragStart(e) {}
+}
+`),
+    );
+    await allowed.fire("listView1", "DragStart", { x: 1, y: 1 });
+    expect(dragging(allowed.widget("listView1"))).toBe(true);
+    allowed.widget("listView1").cancelDrag();
+    allowed.vm.dispose();
+
     const run = await startTestRun(
       twoLists(`import "gui/form" for Form
 class Form1 is Form {
@@ -101,8 +115,8 @@ class Form1 is Form {
 `),
     );
     await run.fire("listView1", "DragStart", { x: 1, y: 1, serial: 7 });
+    expect(dragging(run.widget("listView1"))).toBe(false);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.prevented).toEqual([7]);
     run.vm.dispose();
   });
 

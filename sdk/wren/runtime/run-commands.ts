@@ -131,7 +131,6 @@ export function buildFormCommands(
   window: Window | null,
   options: FormCommandOptions = {},
 ): FormCommands {
-  const run = options.run ?? (() => {});
   const byId = new Map<string, Command>();
   const byName = new Map<string, Command>();
   const specOf = new Map<Command, CommandSpec>();
@@ -145,7 +144,7 @@ export function buildFormCommands(
         .checked(spec.toggle ? spec.checked : null)
         .tag(spec.tag);
       if (spec.shortcut) command.shortcut(spec.shortcut);
-      command.onRun(() => run(command, spec));
+      if (options.run) command.onRun(() => options.run!(command, spec));
       byId.set(spec.id, command);
       byName.set(spec.name, command);
       specOf.set(command, spec);

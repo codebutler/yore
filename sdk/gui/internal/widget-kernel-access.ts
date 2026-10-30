@@ -17,6 +17,7 @@ import type {
   RenderSnapshot,
   SemanticsState,
   WidgetEvent,
+  WidgetEventResponse,
   WidgetRenderer,
 } from "../../platform/renderer/types.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
@@ -63,6 +64,8 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   fileDragSource(source: FileDragSource | null): N;
   fileDropTarget(target: FileDropTarget | null): N;
   updateControlFromRenderer(changes: Partial<ControlState>): void;
+  /** Dispatch host-supplied input through the mounted kernel route. */
+  dispatchEvent(event: WidgetEvent): WidgetEventResponse;
   beginContentGeneration(): Dispose;
   setInputRouteLead(selected: boolean, fallback?: WidgetNode): N;
   noteWindowPressActivation(pointerId: number, activated: boolean): void;

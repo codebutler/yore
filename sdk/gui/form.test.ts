@@ -2,6 +2,10 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { Form } from "./form.ts";
+import type { WidgetEvent, WidgetId } from "../platform/renderer/types.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { Button } from "./internal/widgets/button.ts";
+import { Text } from "./internal/widgets/text.ts";
 import { windowsKeptOpen } from "./internal/window-presenter.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 
@@ -10,6 +14,119 @@ const host = recordingEnvironment();
 const env = host.environment;
 const shown = host.windows.presented;
 afterEach(() => void (shown.length = 0));
+
+const bounds = { left: 10, top: 20, right: 210, bottom: 140, width: 200, height: 120 };
+const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+function pointer(id: WidgetId, phase: "down" | "move" | "up"): WidgetEvent {
+  return {
+    type: "pointer",
+    id,
+    phase,
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: phase === "up" ? 0 : 1,
+    clientX: 35,
+    clientY: 55,
+    movementX: 0,
+    movementY: 0,
+    pressure: 0.5,
+    bounds,
+    modifiers,
+  };
+}
+function press(id: WidgetId): WidgetEvent {
+  return {
+    type: "press",
+    id,
+    button: 0,
+    clientX: 35,
+    clientY: 55,
+    clickCount: 1,
+    pointerType: "mouse",
+    bounds,
+    modifiers,
+  };
+}
+
+test("a form surface counts only its own pointer and press events", () => {
+  const local = recordingEnvironment();
+  const button = new Button("button");
+  const label = new Text("label");
+  const surface = new Box().children([button, label]);
+  const form = new Form().child(surface).formSurface(surface);
+  const seen: string[] = [];
+  form.onMouseDown((e) => seen.push(`down ${e.x},${e.y}`));
+  form.onMouseMove((e) => seen.push(`move ${e.x},${e.y}`));
+  form.onMouseUp((e) => seen.push(`up ${e.x},${e.y}`));
+  form.onClick((e) => seen.push(`click ${e.x},${e.y}`));
+  local.environment.mount(form);
+  const tree = local.renderer.mounts.at(-1)!;
+
+  for (const child of [button, label]) {
+    local.renderer.emit(pointer(child.id, "down"), tree);
+    local.renderer.emit(pointer(child.id, "move"), tree);
+    local.renderer.emit(pointer(child.id, "up"), tree);
+    local.renderer.emit(press(child.id), tree);
+  }
+  expect(seen).toEqual([]);
+
+  tree.inputs.pointerDown({
+    press: 1,
+    clientX: 35,
+    clientY: 55,
+    targetWidgets: [surface.id, form.id],
+  });
+  local.renderer.emit(pointer(surface.id, "down"), tree);
+  local.renderer.emit(pointer(surface.id, "move"), tree);
+  local.renderer.emit(pointer(surface.id, "up"), tree);
+  expect(seen).toEqual(["down 25,35", "move 25,35", "up 25,35"]);
+  local.environment.dispose();
+});
+
+test("a form surface counts a press armed on that surface", () => {
+  const local = recordingEnvironment();
+  // A Button surface lets RecordingRenderer deliver a programmatic press;
+  // ordinary form surfaces get the same press after their physical stream.
+  const surface = new Button("surface");
+  const form = new Form().child(surface).formSurface(surface);
+  const seen: string[] = [];
+  form.onClick((e) => seen.push(`${e.x},${e.y}`));
+  local.environment.mount(form);
+  const tree = local.renderer.mounts.at(-1)!;
+  local.renderer.emit(pointer(surface.id, "down"), tree);
+  local.renderer.emit(press(surface.id), tree);
+  expect(seen).toEqual(["25,35"]);
+  local.environment.dispose();
+});
+
+test("a form surface emits no Mouse events while its window is dragging", () => {
+  const local = recordingEnvironment();
+  const source = new Text("drag").draggable(true);
+  const surface = new Box().child(source);
+  const form = new Form().child(surface).formSurface(surface);
+  const moves: number[] = [];
+  form.onMouseMove(() => moves.push(1));
+  local.environment.mount(form);
+  const tree = local.renderer.mounts.at(-1)!;
+
+  local.renderer.emit(pointer(source.id, "down"), tree);
+  local.renderer.emit(
+    {
+      ...pointer(source.id, "move"),
+      clientX: 80,
+      movementX: 45,
+    },
+    tree,
+  );
+  local.renderer.emit(pointer(surface.id, "move"), tree);
+  expect(moves).toEqual([]);
+  local.renderer.emit(pointer(source.id, "up"), tree);
+  local.renderer.emit(pointer(surface.id, "move"), tree);
+  expect(moves).toEqual([1]);
+  local.environment.dispose();
+});
 
 test("a code-built form keeps its program alive and closes when that lifetime ends", () => {
   const lifetime = new AbortController();

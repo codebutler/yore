@@ -67,6 +67,11 @@ class Form is Window {
   // "prefs", "noResize": true}}`).
   construct new(options as WindowOptions)
 
+  // The widget behind the form's own content. Once set, the form's Click,
+  // DoubleClick, MouseDown, MouseUp and MouseMove are that surface's own: a
+  // press or pointer on a child belongs to the child, not the form.
+  formSurface(widget as Widget) as Form
+
   // Loads the form: its Load handlers run, once. `arg` is what they get
   // (showDialog's argument).
   load() as Form

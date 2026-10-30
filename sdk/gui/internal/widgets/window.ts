@@ -93,7 +93,7 @@ import {
 import { inputRoutingScopeFor } from "../input-routing-scope.ts";
 import { claimsEditingKeys, isEditingChord } from "../edit-operations.ts";
 import { WindowBody } from "./window-body.ts";
-import { windowColor, type LengthValue, type Widget } from "./widget.ts";
+import { windowColor, type KeyStrokeSample, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { keepWindow, markWindowOpening, windowSettled } from "../window-presenter.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
@@ -384,6 +384,9 @@ export interface WindowSystem {
    * command ran.
    */
   runCommandKeys(sample: ChordSample): boolean;
+  /** Deliver a host-owned key through the focused widget's handlers and its
+   *  ancestors. This runs no key default or command. */
+  deliverKey(sample: KeyStrokeSample, from?: WidgetNode): WidgetEventResponse;
   /** Hears the Command Palette about to open, before it reads the window's
    *  commands: state that is read live (a policy's predicate, a history's
    *  counts) is brought up to date here; what a handler returns is awaited
@@ -603,6 +606,7 @@ export class Window extends WindowBody {
           return w;
         },
         runCommandKeys: (sample) => w.#runFocusedCommandKeys(sample),
+        deliverKey: (sample, from) => w.#deliverKey(sample, from),
         onPaletteOpening: (handler) => {
           w.#paletteOpening.add(handler);
           return () => void w.#paletteOpening.delete(handler);
@@ -1043,6 +1047,7 @@ export class Window extends WindowBody {
   readonly #systemCommands = new WeakSet<Command>();
   readonly #titleCommands = signal<readonly string[]>([]);
   #commandKeys = false;
+  #deliveringKey = false;
 
   /**
    * Adds a command to the window: its key chords run it (again on every
@@ -1081,6 +1086,7 @@ export class Window extends WindowBody {
       // stroke (rootKey) and the commands run from it too, as they do from a
       // focused widget's bubbling key: before the app's `onKey`.
       this.onKeyEvent((event) => {
+        if (this.#deliveringKey) return;
         if (event.kind !== "down") return;
         const sample = {
           key: event.key,
@@ -1157,6 +1163,42 @@ export class Window extends WindowBody {
     const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
     const focusId = owner && Object.is(owner.root, this._root) ? owner.id : null;
     return this.#runCommandKeys(sample, focusId)?.type === "consume";
+  }
+
+  #deliverKey(sample: KeyStrokeSample, from?: WidgetNode): WidgetEventResponse {
+    const environment = widgetKernel(this).environment;
+    const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
+    const focused = owner && Object.is(owner.root, this._root) ? owner.id : null;
+    const find = (node: WidgetNode): WidgetNode | null => {
+      if (node.id === focused) return node;
+      for (const child of node.childNodes) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const target =
+      from?._root === this._root ? from : focused === null ? this : (find(this) ?? this);
+    const event = {
+      type: "key" as const,
+      id: target.id,
+      kind: sample.kind,
+      key: sample.key,
+      code: sample.code,
+      keyCode: sample.keyCode,
+      location: sample.location,
+      repeat: sample.repeat,
+      composing: sample.composing,
+      inText: sample.inText,
+      inLocalControl: sample.inLocalControl,
+      modifiers: { shift: sample.shift, ctrl: sample.ctrl, alt: sample.alt, meta: sample.meta },
+    };
+    this.#deliveringKey = true;
+    try {
+      return widgetKernel(target).dispatchEvent(event);
+    } finally {
+      this.#deliveringKey = false;
+    }
   }
 
   /** The frame's key handler: a command's chord runs before the app's `onKey`.

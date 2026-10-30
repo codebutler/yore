@@ -231,6 +231,7 @@ forms:
           _left = 0
           _top = 0
           _synth = null
+          _synthLoading = false
           _music = false
           _musicPaused = false
           reset_()
@@ -255,7 +256,7 @@ forms:
             reset_()
           } else if (_phase == "play") {
             _phase = "paused"
-            if (_music) {
+            if (_music && _synth != null && !_synthLoading) {
               _synth.pauseSong()
               _musicPaused = true
             }
@@ -273,7 +274,7 @@ forms:
 
         toggleMusic_() {
           if (_music) {
-            _synth.stopSong()
+            if (_synth != null && !_synthLoading) _synth.stopSong()
             _music = false
             _musicPaused = false
           } else {
@@ -285,12 +286,31 @@ forms:
         }
 
         resumeMusic_() {
-          if (!_music) return
+          if (!_music || _phase != "play" || _synthLoading) return
           if (_musicPaused) {
             _synth.resumeSong()
+            if (!_music || _phase != "play") {
+              _synth.pauseSong()
+              return
+            }
           } else {
+            _synthLoading = true
             if (_synth == null) _synth = Audio.synth()
+            if (!_music || _phase != "play") {
+              _synthLoading = false
+              return
+            }
             _synth.playSong(Program.resource("tetris-theme-a.mid"), {"loop": true})
+            _synthLoading = false
+            if (!_music) {
+              _synth.stopSong()
+              return
+            }
+            if (_phase != "play") {
+              _synth.pauseSong()
+              _musicPaused = true
+              return
+            }
           }
           _musicPaused = false
         }

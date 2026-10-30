@@ -5,7 +5,7 @@
 // password (for private rooms), and an event bus for the view layer.
 
 import { joinChatRoom, leaveChatRoom } from "./room-transport.ts";
-import { verify, newMsgId, checkRoomLine } from "./protocol.ts";
+import { verify, newMsgId, checkRoomLine, checkRoomPresence } from "./protocol.ts";
 import type { Signed } from "./protocol.ts";
 import {
   outgoingMessageStyle,
@@ -154,7 +154,14 @@ type RoomState = {
 // topic/kick/backfill/room-meta actions have no canonical home there), but
 // share protocol.ts's `Signed<T>` envelope shape.
 
-type RoomPresenceInner = { pubkey: string; screenName: string; ts: number; leaving?: boolean };
+type RoomPresenceInner = {
+  pubkey: string;
+  screenName: string;
+  ts: number;
+  leaving?: boolean;
+  room: string;
+  presenceVersion: 2;
+};
 type RoomPresencePayload = Signed<RoomPresenceInner>;
 
 type RoomChatInner = {
@@ -473,6 +480,8 @@ async function finishJoinRoom(slug: string, password: string | null): Promise<Ro
         pubkey: id.pubkey,
         screenName: id.screenName,
         ts: Date.now(),
+        room: state.slug,
+        presenceVersion: 2 as const,
       };
       const sig = await signAsMe(payload);
       return sealRoomPayload({ ...payload, sig }, state.password, state.slug);
@@ -519,6 +528,8 @@ async function broadcastRoomPresence(state: RoomState, leaving = false) {
     screenName: id.screenName,
     ts: Date.now(),
     leaving: leaving || undefined,
+    room: state.slug,
+    presenceVersion: 2 as const,
   };
   const sig = await signAsMe(payload);
   try {
@@ -670,17 +681,12 @@ async function finishDiscovery(state: RoomState) {
 async function handlePresence(state: RoomState, payload: unknown, peerId: string) {
   payload = await openAction(state, payload);
   if (!payload || typeof payload !== "object") return;
-  const { sig, ...rest } = payload as Partial<RoomPresencePayload>;
-  if (!sig || !rest.pubkey) return;
-  // Trusted-shape cast: sig + pubkey presence has been checked above and
-  // the signature is verified next — same trust boundary the old `any`-
-  // typed payload implicitly relied on, just made explicit.
-  const inner = rest as RoomPresenceInner;
-  const ok = await verify(inner, sig, inner.pubkey, "room-presence");
-  if (!ok) {
-    traceReject(state, "bad-sig", inner.pubkey);
+  const checked = await checkRoomPresence(payload, state.slug);
+  if (!checked.ok) {
+    traceReject(state, checked.reject);
     return;
   }
+  const inner = payload as RoomPresencePayload;
   const presenceReason = presenceTimeReason(inner.ts, Date.now());
   if (presenceReason) {
     traceReject(state, presenceReason, inner.pubkey);

@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { generateKeypair } from "../../../system/identity/internal/keys.ts";
 import { encryptForPeer, decryptFromPeer, type InviteInner } from "./protocol.ts";
-import { sign, verify, checkImEnvelope, checkRoomLine } from "./protocol.ts";
+import { sign, verify, checkImEnvelope, checkRoomLine, checkRoomPresence } from "./protocol.ts";
 import {
   createImProof,
   createRoomProof,
@@ -123,4 +123,18 @@ test("room signature and proof bind body and room; v2 backfill reconstructs exac
   const p = (await verifyProof(proof)).payload!;
   const backfill = roomLineFromProofPayload(p);
   expect(await verifyRoomProof(proof, "lobby", backfill)).toBe(true);
+});
+
+test("room presence replay into another room is rejected, including goodbye", async () => {
+  const key = generateKeypair();
+  for (const leaving of [undefined, true]) {
+    const inner = { pubkey: key.nostrPubkey, screenName: "Ada", ts: Date.now(), leaving };
+    const payload = { ...inner, sig: await sign(inner, key.nostrPrivKey) };
+    expect((await checkRoomPresence(payload, "lobby")).ok).toBe(false);
+    expect((await checkRoomPresence(payload, "other")).ok).toBe(false);
+    const bound = { ...inner, room: "lobby", presenceVersion: 2 };
+    const signed = { ...bound, sig: await sign(bound, key.nostrPrivKey) };
+    expect((await checkRoomPresence(signed, "lobby")).ok).toBe(true);
+    expect((await checkRoomPresence(signed, "other")).reject).toBe("wrong-room");
+  }
 });

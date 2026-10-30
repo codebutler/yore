@@ -211,6 +211,28 @@ export async function checkRoomLine(payload: unknown, slug: string): Promise<Che
   return { ok: true, pubkey };
 }
 
+/** Room presence has its own clean-break version and signs the room slug. */
+export async function checkRoomPresence(payload: unknown, slug: string): Promise<Checked> {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return rejected("shape", "", "room-presence");
+  const { sig, ...inner } = payload as Record<string, unknown>;
+  const pubkey = typeof inner.pubkey === "string" ? inner.pubkey : "";
+  if (inner.presenceVersion !== 2) return rejected("legacy", pubkey, "room-presence");
+  if (inner.room !== slug) return rejected("wrong-room", pubkey, "room-presence");
+  if (
+    typeof sig !== "string" ||
+    !pubkey ||
+    typeof inner.screenName !== "string" ||
+    typeof inner.ts !== "number" ||
+    !Number.isFinite(inner.ts) ||
+    (inner.leaving !== undefined && typeof inner.leaving !== "boolean")
+  )
+    return rejected("shape", pubkey, "room-presence");
+  if (!(await verify(inner, sig, pubkey, "room-presence")))
+    return rejected("bad-sig", pubkey, "room-presence");
+  return { ok: true, pubkey };
+}
+
 export interface AckPayload {
   msgId: string;
   ts: number;

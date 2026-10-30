@@ -53,6 +53,7 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
       sendReadReceipts: false,
       shareActivity: true,
       shareMeetings: true,
+      awayDuringMeetings: false,
     }),
     onSave: (next) => calls.push(`save:${JSON.stringify(next)}`),
     onClose: () => calls.push("prefs-close"),
@@ -98,6 +99,7 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
     false,
     true,
     true,
+    false,
   ]);
   prefsRenderer.emit({ type: "input", id: prefsFields[0].id, value: "Gordon" });
   prefsRenderer.emit({ type: "input", id: prefsFields[1].id, value: "Silent professional" });
@@ -154,7 +156,7 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
   joinRenderer.emit(press(goChat!.id));
 
   expect(calls).toEqual([
-    'save:{"screenName":"Gordon","profile":"Silent professional","autoConnect":false,"soundsEnabled":true,"sendReadReceipts":false,"shareActivity":true,"shareMeetings":true}',
+    'save:{"screenName":"Gordon","profile":"Silent professional","autoConnect":false,"soundsEnabled":true,"sendReadReceipts":false,"shareActivity":true,"shareMeetings":true,"awayDuringMeetings":false}',
     "prefs-close",
     "away:Back soon",
     "away-close",

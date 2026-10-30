@@ -16,6 +16,7 @@ import { getAppValue } from "../../prefs.ts";
 import { now } from "../../../std/time.ts";
 import { encodeMeeting, decodeMeeting } from "./meeting-wire.ts";
 import type { ActivityMeeting } from "../../awareness/internal/activity.ts";
+import { initialStatus, reduceStatus, visibleStatus, type StatusEvent } from "./status-policy.ts";
 
 /** The bus signal fired whenever the roster or this user's own status changes. */
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
@@ -129,10 +130,8 @@ let myMeeting: ActivityMeeting | null = null;
 let unsubActivity: (() => void) | null = null;
 const ACTIVITY_DEBOUNCE_MS = 500;
 let pendingActivityRebroadcast: ReturnType<typeof setTimeout> | null = null;
-// When the screensaver flips us to Away, remember what we were before so
-// we can flip back on dismiss. Cleared if the user manually picks a
-// status while the auto-away is in effect.
-let autoAwayPriorStatus: string | null = null;
+// Reducer state keeps manual choice, idle, saver and meeting episode distinct.
+let statusState = initialStatus();
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 const HEARTBEAT_MS = 15_000;
 // Multi-shot retry schedule (ms after peer-join) for re-announcing
@@ -286,53 +285,55 @@ export function getAwayMessage(): string {
  * ```
  */
 export async function setStatus(status: string, awayMsg = ""): Promise<void> {
-  myStatus = status;
-  myAwayMsg = awayMsg;
   lastActivityTs = Date.now();
-  // A manual setStatus invalidates any pending screensaver-restore.
-  autoAwayPriorStatus = null;
+  await applyStatus({ type: "manual", status, awayMsg });
+}
+
+async function applyStatus(event: StatusEvent): Promise<void> {
+  statusState = reduceStatus(statusState, event);
+  const next = visibleStatus(statusState, now());
+  if (myStatus === next.status && myAwayMsg === next.awayMsg) return;
+  myStatus = next.status;
+  myAwayMsg = next.awayMsg;
+  const debugStorage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
+    .localStorage;
+  if (debugStorage?.getItem("yore.buzz.meetingAwayDebug") === "1")
+    console.debug("[buzz-meeting-away]", event.type, next.status, next.awayMsg);
   await broadcastPresence();
-  // Local listeners (e.g. buddy list dropdown / self badge) need to
-  // re-render. handleIncomingPresence only fires for OTHER peers'
-  // presence, so we have to notify ourselves explicitly.
   notify();
 }
 
-// Called by the screensaver bridge. Saves the prior status so we can
-// flip back automatically when the saver dismisses — unless the user
-// manually changes status in the meantime (which clears the saved one).
+/** Set the automatic meeting status policy and whether its generated message may be shared. */
+export async function setMeetingAway(enabled: boolean, shareMeetings: boolean): Promise<void> {
+  await applyStatus({
+    type: "preferences",
+    autoAway: enabled,
+    shareMeetings,
+  });
+}
+
+function storedMeetingAway(): { enabled: boolean; shareMeetings: boolean } {
+  return {
+    enabled: getAppValue("buzz", "awayDuringMeetings") === true,
+    shareMeetings: getAppValue("buzz", "shareMeetings") !== false,
+  };
+}
+
 /** Goes away by itself (the screen saver started), remembering the status to come back to. */
 export async function beginAutoAway(awayMsg: string): Promise<void> {
-  if (autoAwayPriorStatus !== null) return; // already auto-away
-  autoAwayPriorStatus = myStatus;
-  myStatus = "away";
-  myAwayMsg = awayMsg || "";
-  await broadcastPresence();
-  notify();
+  await applyStatus({ type: "saver", active: true, awayMsg });
 }
 
 /** Comes back from an automatic away (unless the status was changed meanwhile). */
 export async function endAutoAway(): Promise<void> {
-  if (autoAwayPriorStatus === null) return;
-  const restore = autoAwayPriorStatus;
-  autoAwayPriorStatus = null;
-  // Only restore if we're still in the auto-away state. If something
-  // else changed the status, leave it alone.
-  if (myStatus === "away") {
-    myStatus = restore;
-    myAwayMsg = "";
-    await broadcastPresence();
-    notify();
-  }
+  await applyStatus({ type: "saver", active: false });
 }
 
 /** The user did something: an idle status turns back to available. */
 export function noteActivity(): void {
   lastActivityTs = Date.now();
-  if (myStatus === "idle") {
-    myStatus = "available";
-    broadcastPresence();
-  }
+  if (!statusState.idle) return;
+  void applyStatus({ type: "activity" });
 }
 
 /** Tells everyone which chat rooms this user is in. */
@@ -494,6 +495,12 @@ export function start(room: LobbyRoom): void {
   // Idempotent — ensureBuzzService and the Buzz app may both call start.
   if (running) return;
   running = true;
+  const meetingAway = storedMeetingAway();
+  statusState = reduceStatus(statusState, {
+    type: "preferences",
+    autoAway: meetingAway.enabled,
+    shareMeetings: meetingAway.shareMeetings,
+  });
   const actions = getLobbyActions();
   actions?.recvPresence?.(handleIncomingPresence);
   room.onPeerJoin(handlePeerJoin);
@@ -504,10 +511,9 @@ export function start(room: LobbyRoom): void {
   suppressDoorUntil = Date.now() + DOOR_BOOT_SUPPRESS_MS;
   heartbeatTimer = setInterval(() => broadcastPresence(), HEARTBEAT_MS);
   idleTimer = setInterval(() => {
-    if (myStatus !== "available") return;
+    if (statusState.chosenStatus !== "available") return;
     if (Date.now() - lastActivityTs > IDLE_MS) {
-      myStatus = "idle";
-      broadcastPresence();
+      void applyStatus({ type: "idle" });
     }
   }, 30_000);
 
@@ -527,6 +533,7 @@ export function start(room: LobbyRoom): void {
     myNowPlaying = nextNow;
     myPlayingGame = nextGame;
     myMeeting = meeting;
+    void applyStatus({ type: "meeting", meeting });
     // Debounce — pause→play and rapid window-focus changes can fire several
     // emits in a row; collapse them into a single broadcast.
     if (pendingActivityRebroadcast) return;
@@ -571,6 +578,7 @@ export function stop(): void {
   myNowPlaying = "";
   myPlayingGame = "";
   myMeeting = null;
+  statusState = initialStatus();
   notify();
 }
 
@@ -609,5 +617,5 @@ export function resetPresenceForTests(): void {
   myNowPlaying = "";
   myPlayingGame = "";
   myMeeting = null;
-  autoAwayPriorStatus = null;
+  statusState = initialStatus();
 }

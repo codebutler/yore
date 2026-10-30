@@ -41,6 +41,7 @@ export interface PrefsSnapshot {
   sendReadReceipts: boolean;
   shareActivity: boolean;
   shareMeetings: boolean;
+  awayDuringMeetings: boolean;
 }
 
 export interface PrefsViewOpts {
@@ -80,6 +81,7 @@ export function buildPrefsView(
     const meetings = new Checkbox(
       'Share my meetings ("In a meeting until 3:00") with everyone on YoreNet',
     );
+    const awayDuringMeetings = new Checkbox("Set me Away during meetings");
 
     function refresh(): void {
       const state = opts.read();
@@ -90,6 +92,7 @@ export function buildPrefsView(
       receipts.checked(state.sendReadReceipts);
       activity.checked(state.shareActivity);
       meetings.checked(state.shareMeetings);
+      awayDuringMeetings.checked(state.awayDuringMeetings);
     }
 
     async function save(): Promise<void> {
@@ -101,6 +104,7 @@ export function buildPrefsView(
         sendReadReceipts: receipts.isChecked(),
         shareActivity: activity.isChecked(),
         shareMeetings: meetings.isChecked(),
+        awayDuringMeetings: awayDuringMeetings.isChecked(),
       });
     }
 
@@ -115,6 +119,7 @@ export function buildPrefsView(
       .child(receipts)
       .child(activity)
       .child(meetings)
+      .child(awayDuringMeetings)
       .child(
         new Box()
           .flexRow()

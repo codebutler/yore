@@ -87,6 +87,42 @@ for them. Scope support therefore reaches guest sockets (the fork's NSPR and
 WasmFS fixtures) and pc's `hostConnect(…, scopeIndex)`, but not HTTP
 navigation.
 
+## Host-stack charge candidate 5c01a87
+
+With the experimental wasm JIT on, YouTube killed the app pthread in every
+trial (#1930): BotGuard's recursion alternates JIT and PBL frames, the JIT's
+depth guard charged only its own frames, and V8's stack overflowed with an
+uncatchable `RangeError` at half the guard's budget. Fork patch 0015
+([firefox-wasm#18](https://github.com/codebutler/firefox-wasm/pull/18))
+charges PBL→JIT edges and PBL activations to the guard, probes the real host
+stack before a deep PBL activation and reports a catchable stackless
+`InternalError` instead, and restricts the JIT to the main runtime. Its
+README section 0015 has the design and the measurements.
+
+The candidate disc is
+`9e65abd33728bda805de707bb6f6849634ebbc4be04050f23bc9fc9578ce997a`
+(70,582,272 bytes), wrapper `5c01a87f409b13578747431dc481e76bc9dc57b7`
+([build 41032774350](https://github.com/codebutler/firefox-wasm/actions/runs/41032774350),
+release [`surf-gecko-candidate-5c01a87`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-5c01a87),
+[packaging run 41048009398](https://github.com/codebutler/pc/actions/runs/41048009398)).
+[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6521856652):
+JIT on 0/6 app-thread deaths and no stalls; JIT off 0/5; the recursion page
+ends in catchable errors with the JIT on; `surf-gecko-probe` webgl-first
+matches the live disc. The pre-merge build of the same source died 1/12
+(an out-of-bounds read after a stackless report, #2185), against 12/12 on
+`56cd1239`.
+
+The JIT stays off by default (`yore.gecko.wasmJit`). Open: #2185 (JIT GC
+stale pointers), #2137 (a JIT-off recursion under JSPI still overflows: the
+probe is a JS import and cannot measure the wasm secondary stack), #2129 and
+#2190 (background-worker deaths; fork patch 0016,
+[firefox-wasm#19](https://github.com/codebutler/firefox-wasm/pull/19), closes
+the worker routes into the JIT's state).
+
+`scripts/e2e/surf-gecko-probe.mjs` reports `jitDisabled` from the engine's
+options again (`opts.env`); it read a stale module field and always reported
+the JIT as on.
+
 ## Live channel
 
 [Promotion run 40239312347](https://github.com/codebutler/pc/actions/runs/40239312347)

@@ -87,37 +87,58 @@ for them. Scope support therefore reaches guest sockets (the fork's NSPR and
 WasmFS fixtures) and pc's `hostConnect(…, scopeIndex)`, but not HTTP
 navigation.
 
-## Host-stack charge candidate 5c01a87
+## Host-stack charge and unwind candidate 7e89da6
 
 With the experimental wasm JIT on, YouTube killed the app pthread in every
-trial (#1930): BotGuard's recursion alternates JIT and PBL frames, the JIT's
-depth guard charged only its own frames, and V8's stack overflowed with an
-uncatchable `RangeError` at half the guard's budget. Fork patch 0015
+trial (#1930). BotGuard's recursion alternates JIT and PBL frames, and the
+JIT's depth guard charged only its own frames, so V8's stack overflowed with
+an uncatchable `RangeError` at half the guard's budget. Fork patch 0015
 ([firefox-wasm#18](https://github.com/codebutler/firefox-wasm/pull/18))
-charges PBL→JIT edges and PBL activations to the guard, probes the real host
-stack before a deep PBL activation and reports a catchable stackless
-`InternalError` instead, and restricts the JIT to the main runtime. Its
-README section 0015 has the design and the measurements.
+charges PBL→JIT edges and PBL activations to the guard. Before a deep PBL
+activation it probes the real host stack and reports a catchable
+`InternalError` instead of overflowing. It also restricts the JIT to the
+main runtime.
+[firefox-wasm#19](https://github.com/codebutler/firefox-wasm/pull/19) adds two
+patches:
+- **0016** closes the remaining worker routes into the JIT's state: GC root
+  tracing, fuse-pop invalidation, depth calibration, and an unlocked static
+  map in `js::Interpret` (#2190).
+- **0017** fixes the out-of-bounds read that was still killing the thread
+  (#2185). PBL's cross-activation unwind re-raised the exception with a stack
+  capture after its exit frame was popped, walking a stale frame pointer, and
+  for a caught exception it replaced the exception with `undefined`.
+
+The fork's `patches/README.md` has the design and the measurements.
 
 The candidate disc is
-`9e65abd33728bda805de707bb6f6849634ebbc4be04050f23bc9fc9578ce997a`
-(70,582,272 bytes), wrapper `5c01a87f409b13578747431dc481e76bc9dc57b7`
-([build 41032774350](https://github.com/codebutler/firefox-wasm/actions/runs/41032774350),
-release [`surf-gecko-candidate-5c01a87`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-5c01a87),
-[packaging run 41048009398](https://github.com/codebutler/pc/actions/runs/41048009398)).
-[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6521856652):
-JIT on 0/6 app-thread deaths and no stalls; JIT off 0/5; the recursion page
-ends in catchable errors with the JIT on; `surf-gecko-probe` webgl-first
-matches the live disc. The pre-merge build of the same source died 1/12
-(an out-of-bounds read after a stackless report, #2185), against 12/12 on
-`56cd1239`.
+`3638db83b1d9b8e08255624420a8857be9f136fe830a14a2a23d4cb7ed500c2e`
+(70,582,272 bytes), wrapper `7e89da64cf93af6bb38eaa6fc622ac8dc7d3edd9`
+([build 41110679917](https://github.com/codebutler/firefox-wasm/actions/runs/41110679917),
+release [`surf-gecko-candidate-7e89da6`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-7e89da6),
+[packaging run 41125703672](https://github.com/codebutler/pc/actions/runs/41125703672)).
+It supersedes the 0015-only candidate `9e65abd3`.
+[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6533648825):
+- JIT on: 0/12 app-thread deaths and no stalls.
+- JIT off: 0/5.
+- The recursion page ends in catchable errors with the JIT on.
+- `surf-gecko-probe`, webgl-first with the JIT on and webgl2-first with it
+  off, matches the live disc.
 
-The JIT stays off by default (`yore.gecko.wasmJit`). Open: #2185 (JIT GC
-stale pointers), #2137 (a JIT-off recursion under JSPI still overflows: the
-probe is a JS import and cannot measure the wasm secondary stack), #2129 and
-#2190 (background-worker deaths; fork patch 0016,
-[firefox-wasm#19](https://github.com/codebutler/firefox-wasm/pull/19), closes
-the worker routes into the JIT's state).
+The JIT-on death rate on YouTube went from 12/12 on `56cd1239` to 3/12 with
+0015 and 0016 but no 0017. A named diagnostic build with 0017 switched off
+died 2/8, both in the re-raise.
+
+Promotion is Eric's step (`gecko-promote.yml` with this image hash, the
+current `56cd1239…` and the validation link).
+
+The JIT stays off by default (`yore.gecko.wasmJit`). Open issues:
+- #2192: a rare cross-compartment value in the JIT's `apply` fast path, about
+  1 in 12–16 JIT-on loads.
+- #2137: a JIT-off recursion under JSPI still overflows. The probe is a JS
+  import, so it cannot measure the wasm secondary stack.
+- #2129: background-worker deaths, with or without the JIT.
+- #2185 is partly settled. 0017 fixes its stack-walk crash. Its GC-time
+  crashes have not been seen since, but nothing shows them fixed.
 
 `scripts/e2e/surf-gecko-probe.mjs` reports `jitDisabled` from the engine's
 options again (`opts.env`); it read a stale module field and always reported

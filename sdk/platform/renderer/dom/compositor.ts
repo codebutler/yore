@@ -342,9 +342,13 @@ function dbg3(...args: unknown[]) {
  * `localStorage["yore.canvas.shadow"] = "0"` turns off the composite-drawn
  * window shadow. A kill switch AND a bisect tool: the shadow is the one thing
  * the composite paints that CSS didn't, so if a rendering oddity disappears
- * with this off, it's this code.
+ * with this off, it's this code. Set
+ * `localStorage["yore.canvas.shadowDebug"] = "1"` and reload to log changes to
+ * each hosted window's parsed shadow list.
  */
 let _shadowOn: boolean | null = null;
+let _shadowDebug: boolean | null = null;
+const _shadowDebugLists = new WeakMap<HTMLElement, string>();
 function shadowEnabled() {
   if (_shadowOn === null) {
     try {
@@ -354,6 +358,26 @@ function shadowEnabled() {
     }
   }
   return _shadowOn;
+}
+function shadowDebugEnabled() {
+  if (_shadowDebug === null) {
+    try {
+      _shadowDebug = localStorage.getItem("yore.canvas.shadowDebug") === "1";
+    } catch {
+      _shadowDebug = false;
+    }
+  }
+  return _shadowDebug;
+}
+
+function logShadowChange(win: HTMLElement, shadows: readonly ParsedShadow[]) {
+  if (!shadowDebugEnabled()) return;
+  const previous = _shadowDebugLists.get(win);
+  if (!shadows.length && previous === undefined) return;
+  const current = JSON.stringify(shadows);
+  if (current === previous) return;
+  _shadowDebugLists.set(win, current);
+  console.log("[canvas-shadow]", winId(win), shadows);
 }
 
 function winId(win: HTMLElement | undefined) {
@@ -1322,6 +1346,11 @@ function watchFrameTransitions(el: HTMLElement) {
 
 type ParsedShadow = { color: string; dx: number; dy: number; blur: number; spread: number };
 
+/** CSS lists the topmost shadow first; canvas draws later calls on top. */
+export function paintShadowsInCssOrder<T>(shadows: readonly T[], paint: (shadow: T) => void): void {
+  for (let i = shadows.length - 1; i >= 0; i--) paint(shadows[i]);
+}
+
 /**
  * Parse a computed `box-shadow` (Chrome's form: `rgba(…) Xpx Ypx Bpx Spx`,
  * comma-separated, `inset` prefixed). Returns only outer shadows — inset ones
@@ -1436,9 +1465,9 @@ export function windowShadow(win: HTMLElement): WindowShadow | null {
  * — which paints OUTSIDE that box — is clipped away entirely: hosted windows
  * lost their shadow. Rather than inflate every host (frame geometry lives on
  * the host, so padding it would shift every rect the WM and the effects read),
- * the screen composite reproduces the shadow behind each window. For pc's
- * `2px 2px 0 0` offset shadow this is exact — a filled, offset rect; blur and
- * spread map onto the canvas shadow parameters if the CSS ever grows them.
+ * the screen composite reproduces the shadow behind each window. The hard
+ * shadows are filled, offset rects; blur and spread map onto canvas shadow
+ * parameters.
  */
 function paintWindowShadow(
   ctx: DrawElementCtx,
@@ -1449,19 +1478,20 @@ function paintWindowShadow(
 ) {
   if (!shadowEnabled()) return;
   const shadows = parseBoxShadows(getComputedStyle(win).boxShadow);
+  logShadowChange(win, shadows);
   if (!shadows.length) return;
   const dpr = dprNow();
   const w = host.offsetWidth || parseFloat(host.style.width) || 0;
   const h = host.offsetHeight || parseFloat(host.style.height) || 0;
   if (!(w > 0) || !(h > 0)) return;
-  for (const s of shadows) {
+  paintShadowsInCssOrder(shadows, (s) => {
     const sx = (x + s.dx - s.spread) * dpr;
     const sy = (y + s.dy - s.spread) * dpr;
     const sw = (w + s.spread * 2) * dpr;
     const sh = (h + s.spread * 2) * dpr;
-    if (!(sw > 0) || !(sh > 0)) continue;
+    if (!(sw > 0) || !(sh > 0)) return;
     fillOuterShadow(ctx, s.color, s.blur * dpr, sx, sy, sw, sh, x * dpr, y * dpr, w * dpr, h * dpr);
-  }
+  });
 }
 
 /**

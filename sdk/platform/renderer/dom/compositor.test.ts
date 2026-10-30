@@ -2,10 +2,17 @@ import { expect, test } from "bun:test";
 import {
   hostsEnabled,
   invalidateHostedDescendant,
+  paintShadowsInCssOrder,
   setScreenHostSaverMode,
   windowEffectsCompositor,
 } from "./compositor.ts";
 import { HOSTED_WINDOW_FILTER } from "./window-host-filter.ts";
+
+test("the first CSS shadow paints over the second", () => {
+  const painted: string[] = [];
+  paintShadowsInCssOrder(["gap", "outer edge"], (shadow) => painted.push(shadow));
+  expect(painted).toEqual(["outer edge", "gap"]);
+});
 
 test("compositor capability is inert without the browser canvas extension", () => {
   expect(hostsEnabled()).toBe(false);

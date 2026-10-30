@@ -815,12 +815,25 @@ export class ShadowTree {
 
   #beginPresentationHold(): void {
     if (this.#presentationHold || this.#presentationTimedOut) return;
-    const expiresAt = performance.now() + APP_WORKER_PRESENTATION_HOLD_MS;
-    this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id, expiresAt);
-    this.#presentationTimer = setTimeout(() => {
+    const root = windowFrameNode(this.window).id;
+    const rearm =
+      (globalThis as typeof globalThis & { __rearmHoldRoot?: number }).__rearmHoldRoot === root;
+    const extensionMs = rearm ? 17 : 0;
+    const expiresAt = performance.now() + APP_WORKER_PRESENTATION_HOLD_MS + extensionMs;
+    this.#presentationHold = holdWindowPresentation(root, expiresAt);
+    const timeOut = () => {
       this.#presentationTimedOut = true;
       flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold timed out", this.ref);
       this.#releasePresentationHold();
+    };
+    this.#presentationTimer = setTimeout(() => {
+      if (rearm && this.#latestInputRound > this.#acknowledgedInputRound) {
+        flagLog("yore.apps.frameMailboxDebug", "apps-mailbox", "presentation hold rearmed", {
+          ref: this.ref,
+          round: this.#latestInputRound,
+        });
+        this.#presentationTimer = setTimeout(timeOut, extensionMs);
+      } else timeOut();
     }, APP_WORKER_PRESENTATION_HOLD_MS);
     flagLog(APP_WORKER_DEBUG, "apps-worker", "presentation hold started", this.ref);
   }
@@ -848,20 +861,20 @@ export class ShadowTree {
    * by the worker's completion watermark. Keep the port ack for all other
    * rounds and for eventual accounting. */
   workerPatchPresented(round: number): boolean {
-    if (
-      this.#disposed ||
-      this.#presentationTimedOut ||
-      !this.#presentationHold ||
-      this.#unpostedInput ||
-      round !== this.#latestInputRound
-    )
-      return false;
-    if (!windowPresentationHeld(windowFrameNode(this.window).id)) {
-      this.#presentationTimedOut = true;
-      this.#releasePresentationHold();
-      return false;
-    }
+    if (this.#disposed || this.#unpostedInput || round !== this.#latestInputRound) return false;
+    const root = windowFrameNode(this.window).id;
+    const held = this.#presentationHold !== null && windowPresentationHeld(root);
+    const candidate =
+      (globalThis as typeof globalThis & { __unheldPatchDrainRoot?: number })
+        .__unheldPatchDrainRoot === root;
+    if (!candidate && (this.#presentationTimedOut || !held)) return false;
     this.#acknowledgedInputRound = Math.max(this.#acknowledgedInputRound, round);
+    this.#presentationTimedOut = false;
+    flagLog("yore.apps.frameMailboxDebug", "apps-mailbox", "patch presented", {
+      ref: this.ref,
+      round,
+      held,
+    });
     this.#releasePresentationHold();
     return true;
   }

@@ -78,3 +78,9 @@ export function ownFrameEndPatchDrain(id: WidgetId, drain: () => boolean): () =>
 export function drainHeldWindowPatch(id: WidgetId): boolean {
   return windowPresentationHeld(id) && (frameEndPatchDrains.get(id)?.() ?? false);
 }
+
+/** At frame start an in-order patch can join the ordinary composition even
+ * after its hold expires. The owner still verifies sequence and window. */
+export function drainWindowFramePatch(id: WidgetId): boolean {
+  return frameEndPatchDrains.get(id)?.() ?? false;
+}

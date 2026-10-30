@@ -161,6 +161,7 @@ import {
 import { windowPictures } from "./skia-picture-budget.ts";
 import {
   drainHeldWindowPatch,
+  drainWindowFramePatch,
   setFramePatchDrainCapable,
   onWindowPresentationResumed,
   windowPresentationHeld,
@@ -4752,7 +4753,15 @@ export class SkiaWidgetRenderer
     // If the worker finished before observation, use its patch in the one
     // ordinary composition. The end-of-frame read below catches later posts.
     for (const tree of trees)
-      if (current(tree) && tree.visible) drainHeldWindowPatch(tree.scene.rootId);
+      if (current(tree) && tree.visible) {
+        const root = tree.scene.rootId;
+        const candidate =
+          (globalThis as typeof globalThis & { __unheldPatchDrainRoot?: number })
+            .__unheldPatchDrainRoot === root;
+        const held = windowPresentationHeld(root);
+        const drained = candidate ? drainWindowFramePatch(root) : drainHeldWindowPatch(root);
+        if (drained) frameDebug("frame-start worker patch", { root, held, candidate });
+      }
     for (const tree of trees) if (!current(tree)) return changed(tree, "frame-start patch");
     const budget = windowBudget();
     try {
@@ -4866,7 +4875,15 @@ export class SkiaWidgetRenderer
             authoredWidth: layout.width,
             authoredHeight: layout.height,
           });
-          if (drainHeldWindowPatch(tree.scene.rootId)) drained.push(tree);
+          const candidate =
+            (globalThis as typeof globalThis & { __rootOnlyDrainRoot?: number })
+              .__rootOnlyDrainRoot === tree.scene.rootId;
+          if (
+            candidate
+              ? drainWindowFramePatch(tree.scene.rootId)
+              : drainHeldWindowPatch(tree.scene.rootId)
+          )
+            drained.push(tree);
         }
       if (drained.length) {
         const patchStarted = performance.now();
@@ -4891,6 +4908,8 @@ export class SkiaWidgetRenderer
           )
             geometryChanged = true;
         }
+        const candidateRoot = (globalThis as typeof globalThis & { __rootOnlyDrainRoot?: number })
+          .__rootOnlyDrainRoot;
         if (regional && !geometryChanged) {
           const damage = new Map<SkiaTree, Rect[] | null>();
           for (const tree of drained) damage.set(tree, tree.framePatchDamage());
@@ -4903,6 +4922,61 @@ export class SkiaWidgetRenderer
               const localRegions = bounded ?? [
                 changedTree.layout.get(changedTree.scene.rootId).rect,
               ];
+              const root = changedTree.scene.rootId;
+              const candidate = root === candidateRoot;
+              const frame = changedTree.layout.get(root).rect;
+              const inFront = trees.slice(trees.indexOf(changedTree) + 1);
+              const frontmost = localRegions.every((rect) =>
+                inFront.every((tree) => {
+                  if (!tree.visible) return true;
+                  const bounds = tree.rect(tree.scene.rootId);
+                  const left = changedTree.left + rect.left - 4;
+                  const top = changedTree.top + rect.top - 4;
+                  const right = changedTree.left + rect.right + 4;
+                  const bottom = changedTree.top + rect.bottom + 4;
+                  return (
+                    bounds.right + 40 <= left ||
+                    bounds.bottom + 40 <= top ||
+                    bounds.left - 40 >= right ||
+                    bounds.top - 40 >= bottom
+                  );
+                }),
+              );
+              const rootOnly =
+                candidate &&
+                frontmost &&
+                bounded !== null &&
+                localRegions.every(
+                  (rect) =>
+                    rect.left >= frame.left + 24 &&
+                    rect.top >= frame.top + 24 &&
+                    rect.right <= frame.right - 24 &&
+                    rect.bottom <= frame.bottom - 24,
+                );
+              if (candidate) {
+                const scope = globalThis as typeof globalThis & {
+                  __rootOnlyReasons?: Record<string, number>;
+                };
+                const reason =
+                  bounded === null
+                    ? "unbounded"
+                    : !frontmost
+                      ? "overlaid"
+                      : rootOnly
+                        ? "rootOnly"
+                        : "edge";
+                const counts = (scope.__rootOnlyReasons ??= {});
+                counts[reason] = (counts[reason] ?? 0) + 1;
+              }
+              if (candidate && !rootOnly) {
+                changedTree.invalidate();
+                frameDebug("frame-end worker patch deferred", {
+                  root,
+                  frontmost,
+                  regions: localRegions.length,
+                });
+                return false;
+              }
               for (const rect of localRegions) {
                 const margin = bounded ? 4 : 40;
                 const region = {
@@ -4924,7 +4998,7 @@ export class SkiaWidgetRenderer
                     false,
                   );
                   canvas.drawPaint(background);
-                  for (const tree of trees) {
+                  for (const tree of rootOnly ? [changedTree] : trees) {
                     if (!tree.visible) continue;
                     const bounds = tree.rect(tree.scene.rootId);
                     // tree.rect() already includes the tree's desktop offset.
@@ -4938,6 +5012,17 @@ export class SkiaWidgetRenderer
                     )
                       paint(tree, canvas);
                   }
+                  if (rootOnly) {
+                    const scope = globalThis as typeof globalThis & {
+                      __midFramePatchDrainCount?: number;
+                    };
+                    scope.__midFramePatchDrainCount = (scope.__midFramePatchDrainCount ?? 0) + 1;
+                    frameDebug("frame-end root-only worker patch", {
+                      root,
+                      region,
+                      otherRootsRepainted: 0,
+                    });
+                  }
                 } finally {
                   canvas.restore();
                 }
@@ -4946,6 +5031,12 @@ export class SkiaWidgetRenderer
           } finally {
             background.delete();
           }
+        } else if (drained.some((tree) => tree.scene.rootId === candidateRoot)) {
+          for (const tree of drained) tree.invalidate();
+          frameDebug("frame-end worker patch deferred after geometry change", {
+            roots: drained.map((tree) => tree.scene.rootId),
+          });
+          return false;
         } else compose();
         const observed = (performance.now() - patchStarted) / drained.length;
         for (const tree of drained)

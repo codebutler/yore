@@ -36,7 +36,7 @@ export {
   getStatus,
   getAwayMessage,
   setStatus,
-  refreshMeetingAway,
+  setMeetingAway,
   beginAutoAway,
   endAutoAway,
   noteActivity,

@@ -64,8 +64,10 @@ name, keep a contact list, and trade messages in real time.
   takes precedence while it is active. The generated Away message names the
   meeting only when its event allows title sharing; turning off **Share my
   meetings** clears that message immediately while keeping the automatic Away
-  status. Everyone signed on to the Buzz lobby on YoreNet can see an Away
-  message, including people outside your Contacts.
+  status. The Away message leaves out the end time so people in other time zones
+  can read their own local time on the meeting row. Everyone signed on to the
+  Buzz lobby on YoreNet can see an Away message, including people outside your
+  Contacts.
 - Set an **Away Message** that people see when they message you while
   you're away (`%n` their name, `%d` date, `%t` time).
 

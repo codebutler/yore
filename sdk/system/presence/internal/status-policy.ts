@@ -1,4 +1,5 @@
 import type { ActivityMeeting } from "../../awareness/internal/activity.ts";
+import { meetingAwayText } from "../../meeting-text.ts";
 
 export interface StatusState {
   chosenStatus: string;
@@ -66,25 +67,6 @@ export function reduceStatus(state: StatusState, event: StatusEvent): StatusStat
   }
 }
 
-/** Format only the event's already-approved label; null never reveals its title. */
-export function meetingText(
-  until: number,
-  label: string | null | undefined,
-  nowMs: number,
-): string {
-  if (!Number.isFinite(until) || until <= nowMs) return "";
-  const end = new Date(until);
-  const today = new Date(nowMs);
-  const sameDay =
-    end.getFullYear() === today.getFullYear() &&
-    end.getMonth() === today.getMonth() &&
-    end.getDate() === today.getDate();
-  const time = end.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const day = sameDay ? "" : end.toLocaleDateString("en-US", { weekday: "short" }) + " ";
-  const clean = typeof label === "string" ? label.trim().slice(0, 80) : "";
-  return clean ? `${clean} · until ${day}${time}` : `In a meeting until ${day}${time}`;
-}
-
 /** Screensaver wins while active; a manual choice wins for the rest of the episode. */
 export function visibleStatus(state: StatusState, at: number): { status: string; awayMsg: string } {
   if (state.chosenStatus === "invisible") return { status: "invisible", awayMsg: "" };
@@ -99,9 +81,7 @@ export function visibleStatus(state: StatusState, at: number): { status: string;
   if (meetingActive)
     return {
       status: "away",
-      awayMsg: state.shareMeetings
-        ? meetingText(state.meeting!.until, state.meeting!.label, at)
-        : "",
+      awayMsg: state.shareMeetings ? meetingAwayText(state.meeting!.label) : "",
     };
   if (state.idle && state.chosenStatus === "available") return { status: "idle", awayMsg: "" };
   return {

@@ -11,7 +11,7 @@ test("meeting auto away is opt-in and restores the prior idle or available statu
   state = reduceStatus(state, { type: "meeting", meeting });
   expect(view(state)).toEqual({ status: "available", awayMsg: "" });
   state = reduceStatus(state, { type: "preferences", autoAway: true, shareMeetings: true });
-  expect(view(state)).toEqual({ status: "away", awayMsg: "In a meeting until 3:00 PM" });
+  expect(view(state)).toEqual({ status: "away", awayMsg: "In a meeting" });
   state = reduceStatus(state, { type: "meeting", meeting: null });
   expect(view(state)).toEqual({ status: "available", awayMsg: "" });
   state = reduceStatus(state, { type: "meeting", meeting });
@@ -38,7 +38,7 @@ test("manual choice suspends auto away through overlapping meeting updates", () 
   expect(view(state)).toEqual({ status: "available", awayMsg: "" });
   state = reduceStatus(state, { type: "meeting", meeting: null });
   state = reduceStatus(state, { type: "meeting", meeting: titled });
-  expect(view(state)).toEqual({ status: "away", awayMsg: "Planning · until 3:00 PM" });
+  expect(view(state)).toEqual({ status: "away", awayMsg: "In a meeting: Planning" });
 });
 
 test("Invisible and manual Away are untouched; title and sharing remain private", () => {
@@ -74,7 +74,7 @@ test("screensaver and idle activity compose with meeting override", () => {
   });
   expect(view(state)).toEqual({ status: "away", awayMsg: "Away from keyboard (screen saver)." });
   state = reduceStatus(state, { type: "saver", active: false });
-  expect(view(state).awayMsg).toBe("In a meeting until 3:00 PM");
+  expect(view(state).awayMsg).toBe("In a meeting");
   state = reduceStatus(state, { type: "meeting", meeting: null });
   state = reduceStatus(state, { type: "idle" });
   state = reduceStatus(state, { type: "activity" });

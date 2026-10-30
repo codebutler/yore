@@ -51,8 +51,8 @@ export const bindings: readonly ServiceBinding[] = [
     setStatus: async (a, _c) => {
       await M.setStatus(a.status, opt(a.awayMsg));
     },
-    refreshMeetingAway: async (_a, _c) => {
-      await M.refreshMeetingAway();
+    setMeetingAway: async (a, _c) => {
+      await M.setMeetingAway(a.enabled, a.shareMeetings);
     },
     beginAutoAway: async (a, _c) => {
       await M.beginAutoAway(a.awayMsg);

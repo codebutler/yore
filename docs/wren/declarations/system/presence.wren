@@ -66,8 +66,9 @@ class Presence {
   // tells everyone.
   static setStatus(status as String, awayMsg as String)
 
-  // Re-read Buzz's independent meeting preferences after a preference change.
-  static refreshMeetingAway()
+  // Set the automatic meeting status policy and whether its generated message
+  // may be shared.
+  static setMeetingAway(enabled as Bool, shareMeetings as Bool)
 
   // Goes away by itself (the screen saver started), remembering the status to
   // come back to.

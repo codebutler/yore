@@ -98,10 +98,10 @@ export const Presence = defineService("Presence", {
         docs: '```wren\nimport "system/presence" for Presence\nPresence.setStatus("away", "Back in five")\nSystem.print(Presence.getStatus()) //> away\n```',
       },
     ),
-    refreshMeetingAway: method(
-      {},
+    setMeetingAway: method(
+      { enabled: t.bool, shareMeetings: t.bool },
       t.void,
-      "Re-read Buzz's independent meeting preferences after a preference change.",
+      "Set the automatic meeting status policy and whether its generated message may be shared.",
     ),
     beginAutoAway: method(
       { awayMsg: t.string },

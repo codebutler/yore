@@ -20,6 +20,8 @@ Calendar does not appear in the policy. It continues to publish the generic meet
 
 The screensaver has its own temporary message while active. When it dismisses, the meeting projection resumes if the meeting is still active. An idle user returns to Idle when the meeting ends, unless actual activity has cleared idle in the meantime.
 
+Review found a less obvious privacy-adjacent presentation error. The first Away message copied the sender's local “until 3:00 PM” wording into a string that travels to every peer. The buddy row already formats the signed end timestamp in each viewer's local time, so someone in another zone could see two different clocks for one meeting. The Away message now says only “In a meeting,” with the title appended only when the event allowed it. The timed buddy-row wording lives in one public pure helper, shared with Buzz, rather than two copies that could drift.
+
 ## Across two desktops
 
 Ada and Bo signed on in separate browser sessions. With the preference enabled, generic meeting activity on Ada made Bo's roster show Away and a meeting end time. An untitled activity sent an empty `meetingLabel`; adding the approved label made the title appear. Disabling sharing cleared both the meeting fields and the generated message on Bo. Choosing Available manually kept that choice through another meeting update. Quitting Calendar cleared activity and restored Available.

@@ -303,13 +303,20 @@ async function applyStatus(event: StatusEvent): Promise<void> {
   notify();
 }
 
-/** Re-read Buzz's independent meeting preferences after a preference change. */
-export async function refreshMeetingAway(): Promise<void> {
+/** Set the automatic meeting status policy and whether its generated message may be shared. */
+export async function setMeetingAway(enabled: boolean, shareMeetings: boolean): Promise<void> {
   await applyStatus({
     type: "preferences",
-    autoAway: getAppValue("buzz", "awayDuringMeetings") === true,
-    shareMeetings: getAppValue("buzz", "shareMeetings") !== false,
+    autoAway: enabled,
+    shareMeetings,
   });
+}
+
+function storedMeetingAway(): { enabled: boolean; shareMeetings: boolean } {
+  return {
+    enabled: getAppValue("buzz", "awayDuringMeetings") === true,
+    shareMeetings: getAppValue("buzz", "shareMeetings") !== false,
+  };
 }
 
 /** Goes away by itself (the screen saver started), remembering the status to come back to. */
@@ -325,6 +332,7 @@ export async function endAutoAway(): Promise<void> {
 /** The user did something: an idle status turns back to available. */
 export function noteActivity(): void {
   lastActivityTs = Date.now();
+  if (!statusState.idle) return;
   void applyStatus({ type: "activity" });
 }
 
@@ -487,10 +495,11 @@ export function start(room: LobbyRoom): void {
   // Idempotent — ensureBuzzService and the Buzz app may both call start.
   if (running) return;
   running = true;
+  const meetingAway = storedMeetingAway();
   statusState = reduceStatus(statusState, {
     type: "preferences",
-    autoAway: getAppValue("buzz", "awayDuringMeetings") === true,
-    shareMeetings: getAppValue("buzz", "shareMeetings") !== false,
+    autoAway: meetingAway.enabled,
+    shareMeetings: meetingAway.shareMeetings,
   });
   const actions = getLobbyActions();
   actions?.recvPresence?.(handleIncomingPresence);

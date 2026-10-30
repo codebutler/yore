@@ -5,6 +5,7 @@ import { defineService, implement, method, type WrenCallback } from "./index.ts"
 import { emitWren, reachable } from "./emit-wren.ts";
 import { t } from "./types.ts";
 import type { EngineDebugger } from "../types.ts";
+import { createVM, WATCHDOG_MESSAGE } from "../index.ts";
 
 const Probe = defineService("CallerProbe", {
   description: "Records the caller seen by a block's host calls.",
@@ -14,6 +15,55 @@ const Probe = defineService("CallerProbe", {
     wait: method({}, t.void, "Park a host call."),
   },
 });
+
+test("watchdog End sweeps an early block's due callbacks", async () => {
+  const blocks: WrenCallback<Record<string, never>>[] = [];
+  const waiting = deferred<void>();
+  const flagged = deferred<void>();
+  const output: string[] = [];
+  const errors: string[] = [];
+  let bindings: HostBindings | null = null;
+  const vm = await createVM({
+    thread: "worker",
+    stdlib: true,
+    library: emitWren(reachable([Probe])),
+    write: (text) => output.push(text),
+    onError: (_type, _module, _line, message) => errors.push(message),
+    watchdog: { budgetMs: 50, onNotResponding: () => flagged.resolve() },
+    hosts: {
+      bindings: [
+        implement(Probe, {
+          keep: ({ fn }) => void blocks.push(fn),
+          see: () => {},
+          wait: () => waiting.promise,
+        }),
+      ],
+      onBindings: (value) => void (bindings = value),
+    },
+  });
+  try {
+    const rc = await vm.interpret(`CallerProbe.keep {
+  while (true) {}
+}
+CallerProbe.keep { System.print("due after End") }
+CallerProbe.keep { CallerProbe.wait() }`);
+    expect(errors).toEqual([]);
+    expect(rc).toBe(0);
+    blocks[2]!({});
+    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+    expect(bindings!.parked()).toBe(true);
+    blocks[0]!({});
+    blocks[1]!({});
+    await flagged.promise;
+    vm.watchdog!.end();
+    for (let i = 0; i < 100 && !output.join("").includes("due after End"); i++) await tick();
+    expect(errors).toContain(WATCHDOG_MESSAGE);
+    expect(output.join("")).toContain("due after End");
+  } finally {
+    waiting.resolve();
+    vm.dispose();
+  }
+}, 15_000);
 
 test("a callback fired by a worker host call does not block the host answer", async () => {
   const Clock = defineService("CallerClock", {
@@ -63,6 +113,122 @@ CallerClock.tick {
 });
 
 describe.each(["main", "worker"] as const)("block caller on %s VM", (thread) => {
+  test("a failed early block does not strand later idle callbacks", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const waiting = deferred<void>();
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([Probe])),
+      hosts: {
+        bindings: [
+          implement(Probe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            see: () => {},
+            wait: () => waiting.promise,
+          }),
+        ],
+        onBindings: (value) => void (bindings = value),
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`CallerProbe.keep { Fiber.abort("early failed") }
+CallerProbe.keep { System.print("later ran") }
+CallerProbe.keep { CallerProbe.wait() }`),
+      ).toBe(0);
+      blocks[2]!({});
+      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      expect(bindings!.parked()).toBe(true);
+      blocks[0]!({});
+      for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
+      expect(vm.errors().some((error) => error.message.includes("early failed"))).toBe(true);
+      blocks[1]!({});
+      for (let i = 0; i < 100 && !vm.output().includes("later ran"); i++) await tick();
+      expect(vm.output()).toContain("later ran");
+    } finally {
+      waiting.resolve();
+      vm.dispose();
+    }
+  });
+  test("a dead early-answer ticket requeues its due blocks in order", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const waiting = deferred<void>();
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([Probe])),
+      hosts: {
+        bindings: [
+          implement(Probe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            see: () => {},
+            wait: () => waiting.promise,
+          }),
+        ],
+        onBindings: (value) => void (bindings = value),
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`CallerProbe.keep { Fiber.abort("early failed") }
+CallerProbe.keep { System.print("due one") }
+CallerProbe.keep { System.print("due two") }
+CallerProbe.keep { CallerProbe.wait() }`),
+      ).toBe(0);
+      blocks[3]!({});
+      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      expect(bindings!.parked()).toBe(true);
+      blocks[0]!({});
+      blocks[1]!({});
+      blocks[2]!({});
+      for (let i = 0; i < 100 && !vm.output().includes("due two"); i++) await tick();
+      expect(vm.output()).toBe("due one\ndue two\n");
+    } finally {
+      waiting.resolve();
+      vm.dispose();
+    }
+  });
+  test("suspending an early block does not strand later callbacks", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const waiting = deferred<void>();
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([Probe])),
+      hosts: {
+        bindings: [
+          implement(Probe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            see: () => {},
+            wait: () => waiting.promise,
+          }),
+        ],
+        onBindings: (value) => void (bindings = value),
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`CallerProbe.keep { Fiber.suspend() }
+CallerProbe.keep { System.print("after suspend") }
+CallerProbe.keep { CallerProbe.wait() }`),
+      ).toBe(0);
+      blocks[2]!({});
+      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      expect(bindings!.parked()).toBe(true);
+      blocks[0]!({});
+      for (let i = 0; i < 100 && bindings!.parked(); i++) await tick();
+      blocks[1]!({});
+      for (let i = 0; i < 100 && !vm.output().includes("after suspend"); i++) await tick();
+      expect(vm.output()).toContain("after suspend");
+    } finally {
+      waiting.resolve();
+      vm.dispose();
+    }
+  });
   test("settlement attributes a failed block and reports idle after queued work", async () => {
     const blocks: WrenCallback<Record<string, never>>[] = [];
     const ids: number[] = [];

@@ -191,7 +191,10 @@ class Form1 is Form {
       while (true) {}
     }
   }
-  go_Click() { Time.sleep(100) }
+  go_Click() {
+    System.print("sleeping")
+    Time.sleep(500)
+  }
   Form_Click() { System.print("later") }
 }
 `,
@@ -201,7 +204,9 @@ class Form1 is Form {
     });
     try {
       const clicking = host.click("go");
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      for (let i = 0; i < 1000 && !host.vm.output().includes("sleeping"); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.vm.output()).toContain("sleeping\n");
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
       const ticking = host.tick(timer!.id);
@@ -640,7 +645,8 @@ class Form1 is Form {
   }
   go_Click() {
     var f = Fiber.new {
-      Time.sleep(80)
+      System.print("sleeping")
+      Time.sleep(500)
       System.print("woke")
       return null
     }
@@ -767,13 +773,15 @@ class Form1 is Form {
     });
     try {
       const clicking = host.click("go");
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      for (let i = 0; i < 1000 && !host.vm.output().includes("sleeping"); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.vm.output()).toContain("sleeping\n");
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
       const ticking = host.tick(timer!.id);
       await Promise.all([clicking, ticking]);
       expect(stops).toEqual([{ reason: "error", unit: "f_1", line: 7 }]);
-      expect(host.vm.output()).toBe("woke\ntry: null\nafter\n");
+      expect(host.vm.output()).toBe("sleeping\nwoke\ntry: null\nafter\n");
     } finally {
       await host.dispose();
     }
@@ -792,7 +800,9 @@ class Form1 is Form {
     });
     try {
       const clicking = host.click("go");
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      for (let i = 0; i < 1000 && !host.vm.output().includes("sleeping"); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.vm.output()).toContain("sleeping\n");
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
       const ticking = host.tick(timer!.id);
@@ -800,10 +810,10 @@ class Form1 is Form {
       expect(stops).toEqual([
         { reason: "breakpoint", unit: "f_1", line: 7 },
         { reason: "error", unit: "f_1", line: 7 },
-        { reason: "step", unit: "f_1", line: 13 },
-        { reason: "step", unit: "f_1", line: 17 },
+        { reason: "step", unit: "f_1", line: 14 },
+        { reason: "step", unit: "f_1", line: 18 },
       ]);
-      expect(host.vm.output()).toBe("woke\ntry: null\nafter\n");
+      expect(host.vm.output()).toBe("sleeping\nwoke\ntry: null\nafter\n");
     } finally {
       await host.dispose();
     }

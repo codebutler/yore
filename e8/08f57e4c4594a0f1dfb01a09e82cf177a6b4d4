@@ -1,0 +1,29 @@
+apps/buzz/sender-candidates.test.ts
+  s_0d134a6ad2410f::t_3f46b32aea2033 24-27
+  s_0d134a6ad2410f::t_623fbcfc4768cd 1,5-15,28
+  s_0d134a6ad2410f::t_caa4e43d5a0b64 2-4,16-23
+blog/2026-10-30-three-places-a-signed-line-could-escape.md
+  s_0d134a6ad2410f::t_ba21504ddb4f92 1-57
+apps/buzz/sender-candidates.ts
+  s_0d134a6ad2410f::t_9f263dc408a5e8 1-3,5-25,27,30-32
+  s_0d134a6ad2410f::t_422ead3d79d4fb 4,26,28-29
+apps/buzz/index.ts
+  s_0d134a6ad2410f::t_295474735ff0ef 83,929-930,938-949,992-996
+  s_0d134a6ad2410f::t_da75be7c516be6 950-954
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e808f57e4c4594a0f1dfb01a09e82cf177a6b4d4",
+  "prompts": {},
+  "sessions": {
+    "s_0d134a6ad2410f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a9c-9127-7c11-88fe-edebb379386f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

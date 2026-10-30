@@ -26,6 +26,26 @@ export interface CalendarInfo {
   id: string;
   name: string;
   color: string;
+  subscription?: { source: string; host: string; fetchedAt: number; error?: string };
+}
+
+export function isSubscription(value: unknown): value is NonNullable<CalendarInfo["subscription"]> {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  const source = typeof item.source === "string" ? item.source : "";
+  const match = /^\/Neighbors\/[^/]+\/.+\.ics$/i.test(source);
+  return (
+    match &&
+    typeof item.host === "string" &&
+    item.host === source.split("/")[2] &&
+    typeof item.fetchedAt === "number" &&
+    Number.isFinite(item.fetchedAt) &&
+    (item.error === undefined || typeof item.error === "string")
+  );
+}
+
+export function assertWritableCalendar(info: Pick<CalendarInfo, "subscription">): void {
+  if (info.subscription) throw new Error("Subscribed calendars are read-only");
 }
 
 export function parseCalendarInfo(text: string): CalendarInfo | null {
@@ -43,7 +63,13 @@ export function parseCalendarInfo(text: string): CalendarInfo | null {
       !Color.parse(info.color)
     )
       return null;
-    return { v: 1, id: info.id, name: info.name, color: info.color };
+    return {
+      v: 1,
+      id: info.id,
+      name: info.name,
+      color: info.color,
+      ...(isSubscription(info.subscription) ? { subscription: info.subscription } : {}),
+    };
   } catch {
     return null;
   }

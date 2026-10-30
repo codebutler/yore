@@ -26,7 +26,7 @@ import {
 } from "../../sdk/net/chat/lobby.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
-import { createImProof } from "../../sdk/system/chat-proof.ts";
+import { createImProof, refreshedImProof } from "../../sdk/system/chat-proof.ts";
 import type { SignedProof } from "../../sdk/system/proof.ts";
 import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
 import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
@@ -291,7 +291,15 @@ export function createBuzzStore(): BuzzStore {
       return;
     }
     const sig = await signAsMe(payload);
-    const proof = opts.proof ?? (await createImProof(payload, current()!.pubkey));
+    const proof = await refreshedImProof(opts.proof, payload, current()!.pubkey);
+    if (proof !== opts.proof) {
+      await updateMessage(imScope(opts.toPubkey), opts.ts, { proof });
+      const convo = imConvos.get(opts.toPubkey);
+      if (convo)
+        convo.messages.set(
+          convo.messages.get().map((m) => (m.msgId === opts.msgId ? { ...m, proof } : m)),
+        );
+    }
     const actions = getLobbyActions();
     if (!actions) return;
     try {

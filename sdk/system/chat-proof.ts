@@ -47,6 +47,22 @@ export async function verifyImProof(
   );
 }
 
+/** Keep a queued proof only when it signs the exact envelope about to be sent. */
+export async function refreshedImProof(
+  stored: SignedProof | undefined,
+  fields: ImProofFields,
+  signer: string,
+  sign?: (bytes: Uint8Array) => Promise<string>,
+): Promise<SignedProof> {
+  if (stored && (await verifyImProof(stored, fields, signer))) return stored;
+  return createImProof(fields, signer, sign);
+}
+
+/** Wire v2 is mandatory for receipt, but older valid proofs remain inspectable. */
+export function storedChatSigvMatches(sigv: unknown): boolean {
+  return sigv === undefined || sigv === 2;
+}
+
 /** The signed fields of a Buzz room line. */
 export interface RoomProofFields {
   /** Line identifier. */

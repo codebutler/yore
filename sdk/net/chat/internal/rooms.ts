@@ -715,7 +715,7 @@ async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
   if (!plain || typeof plain !== "object") return;
   const checked = await checkRoomLine(plain, state.slug);
   if (!checked.ok) {
-    traceReject(state, checked.reject);
+    traceReject(state, checked.reject, (plain as { fromPubkey?: string }).fromPubkey);
     return;
   }
   const { proof, ...rest } = plain as RoomChatPayload;
@@ -778,17 +778,42 @@ async function ingestRoomChatNow(
  */
 export async function ingestProxyRoomChat(
   slug: string,
-  inner: {
-    msgId: string;
-    ts: number;
-    fromPubkey: string;
-    screenName: string;
-    body: MessageBody;
-  },
+  inner: RoomChatInner & { proof?: SignedProof },
 ): Promise<void> {
   const state = rooms.get(slug);
   if (!state || state.password !== null) return;
-  await ingestRoomChat(state, inner);
+  const { proof, ...line } = inner;
+  await ingestRoomChat(state, line, proof);
+}
+
+/** Keep the complete signed line when the local proxy hands it to Buzz. */
+export function proxyRoomChatFromBus(ev: {
+  slug?: string;
+  msgId?: string;
+  ts?: number;
+  fromPubkey?: string;
+  screenName?: string;
+  body?: MessageBody;
+  proofVersion?: number;
+  room?: string;
+  sigv?: 2;
+  proof?: SignedProof;
+}): { slug: string; inner: RoomChatInner & { proof?: SignedProof } } | null {
+  if (!ev?.slug || !ev.fromPubkey || !ev.body || !ev.msgId) return null;
+  return {
+    slug: ev.slug,
+    inner: {
+      msgId: ev.msgId,
+      ts: ev.ts || Date.now(),
+      fromPubkey: ev.fromPubkey,
+      screenName: ev.screenName || "?",
+      body: ev.body,
+      ...(ev.proofVersion !== undefined ? { proofVersion: ev.proofVersion } : {}),
+      ...(ev.room !== undefined ? { room: ev.room } : {}),
+      ...(ev.sigv !== undefined ? { sigv: ev.sigv } : {}),
+      ...(ev.proof !== undefined ? { proof: ev.proof } : {}),
+    },
+  };
 }
 
 /** Ingest room presence for a local proxy guest into the open room UI. */
@@ -825,26 +850,10 @@ let proxyBusWired = false;
 function ensureProxyBusWired(): void {
   if (proxyBusWired) return;
   proxyBusWired = true;
-  busOn(
-    TOPIC_PROXY_ROOM_CHAT,
-    (ev: {
-      slug?: string;
-      msgId?: string;
-      ts?: number;
-      fromPubkey?: string;
-      screenName?: string;
-      body?: MessageBody;
-    }) => {
-      if (!ev?.slug || !ev.fromPubkey || !ev.body || !ev.msgId) return;
-      void ingestProxyRoomChat(ev.slug, {
-        msgId: ev.msgId,
-        ts: ev.ts || Date.now(),
-        fromPubkey: ev.fromPubkey,
-        screenName: ev.screenName || "?",
-        body: ev.body,
-      });
-    },
-  );
+  busOn(TOPIC_PROXY_ROOM_CHAT, (ev: Parameters<typeof proxyRoomChatFromBus>[0]) => {
+    const line = proxyRoomChatFromBus(ev);
+    if (line) void ingestProxyRoomChat(line.slug, line.inner);
+  });
   busOn(
     TOPIC_PROXY_ROOM_PRESENCE,
     (ev: {

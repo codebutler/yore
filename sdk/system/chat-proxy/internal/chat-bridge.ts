@@ -35,19 +35,17 @@ import type { GuestIdentity } from "./guest-identity.ts";
 import { dbg, warn } from "../../../net/chat/internal/debug.ts";
 import type { SignedProof } from "../../proof.ts";
 import { createImProof, createRoomProof } from "../../chat-proof.ts";
-import { checkImEnvelope, checkRoomLine } from "../../../net/chat/internal/protocol.ts";
-import { signBytes } from "../../identity/internal/keys.ts";
-import { bytesToHex } from "../../../std/hex.ts";
+import {
+  checkImEnvelope,
+  checkRoomLine,
+  proofSigner,
+} from "../../../net/chat/internal/protocol.ts";
 
 /** Bus topics consumed by apps/buzz/rooms.ts for local UI ingest. */
 export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";
 export const TOPIC_PROXY_ROOM_PRESENCE = "yore.buzz.proxy.room-presence";
 
 export type ChatStyle = { action?: boolean };
-
-function signGuestProof(identity: GuestIdentity, bytes: Uint8Array): Promise<string> {
-  return signBytes(identity.signingPrivateKey, bytes).then(bytesToHex);
-}
 
 /** Shared guest wire builder; the proof is signed by the ephemeral guest key. */
 export async function signedGuestIm(
@@ -64,8 +62,10 @@ export async function signedGuestIm(
     sigv: 2 as const,
   };
   const sig = await sign(inner, identity.signingPrivateKey);
-  const proof = await createImProof(inner, identity.signingPubkey, (bytes) =>
-    signGuestProof(identity, bytes),
+  const proof = await createImProof(
+    inner,
+    identity.signingPubkey,
+    proofSigner(identity.signingPrivateKey),
   );
   return { ...inner, sig, proof };
 }
@@ -86,7 +86,7 @@ export async function signedGuestRoomLine(
     sigv: 2 as const,
   };
   const sig = await sign(inner, identity.signingPrivateKey);
-  const proof = await createRoomProof(room, inner, (bytes) => signGuestProof(identity, bytes));
+  const proof = await createRoomProof(room, inner, proofSigner(identity.signingPrivateKey));
   return { ...inner, sig, proof };
 }
 

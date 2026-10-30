@@ -75,7 +75,7 @@ import {
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
 } from "../../sdk/net/chat/internal/protocol.ts";
-import { createImProof } from "../../sdk/system/chat-proof.ts";
+import { createImProof, storedChatSigvMatches } from "../../sdk/system/chat-proof.ts";
 import { verifyProof } from "../../sdk/system/proof.ts";
 import type { ImMsg, RoomMsg } from "./store.ts";
 import type {
@@ -456,7 +456,7 @@ export function create() {
       payload?.msgId !== message.msgId ||
       payload?.ts !== (message.signedTs ?? message.ts) ||
       payload?.proofVersion !== 1 ||
-      payload?.sigv !== 2 ||
+      !storedChatSigvMatches(payload?.sigv) ||
       JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
     ) {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
@@ -549,7 +549,7 @@ export function create() {
       p.ts !== message.ts ||
       p.screenName !== message.screenName ||
       p.proofVersion !== 1 ||
-      p.sigv !== 2 ||
+      !storedChatSigvMatches(p.sigv) ||
       JSON.stringify(sanitizeMessageBody(signedBody)) !== JSON.stringify(message.body)
     ) {
       const { alertDialog } = await import("../../sdk/system/dialog.ts");

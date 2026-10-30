@@ -53,6 +53,11 @@ export async function signAsMe<T extends object>(payload: T): Promise<string> {
   return sign(payload, requireCurrent().signingPrivateKey);
 }
 
+/** Adapt a guest's key to the durable proof signer callback. */
+export function proofSigner(privateKey: Uint8Array): (bytes: Uint8Array) => Promise<string> {
+  return async (bytes) => bytesToHex(await signBytes(privateKey, bytes));
+}
+
 export async function verify<T extends object>(
   payload: T,
   sigHex: string,

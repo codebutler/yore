@@ -1,5 +1,5 @@
 // Wrench runtime — one Run of a project. DOM-free orchestration (the no-DOM
-// gate covers it): one VM, a window per shown form, a dispatch queue, and the
+// gate covers it): one VM, a window per shown form, and the
 // host bridge the generated prelude calls.
 //
 //   start   snapshot the project → one worker VM (killable: a runaway loop
@@ -14,12 +14,12 @@
 //           a window sized by contentWidth/contentHeight = the form's client
 //           size, where StartUpPosition puts it; hide() drops the window and
 //           keeps the controls; close() runs the form's Unload, then unloads. When
-//           no form is left loaded after a step, the program has ended.
+//           no form is left loaded when the VM goes quiet, the program ends.
 //   events  generated form classes subscribe their Properties wiring as
 //           ordinary toolkit blocks. No handler means no subscription.
-//           The block delivery joins a promise chain, so a handler parked
-//           in a Dialog is never re-entered and later events wait their
-//           turn. Events whose toolkit descriptor coalesces (MouseMove, Resize,
+//           Bindings deliver blocks into a parked handler's host call, so
+//           other events run during a Dialog, sleep or connection wait.
+//           Events whose toolkit descriptor coalesces (MouseMove, Resize,
 //           DragOver's "over" moves: EventDesc.coalesce) merge: while one is
 //           queued, a newer one only updates it (and a Timer's tick waits
 //           once). Setting a property from
@@ -34,15 +34,12 @@
 //           Mouse* event runs while a drag does. Files from Filer dropped on
 //           a control or form whose AllowDrop takes files raise Drop with
 //           e.paths.
-//   modal   showDialog(arg) runs a message loop in the calling handler: while it
-//           waits (wrench.modalWait) every event is handed to it instead of
-//           the chain, which is blocked behind that handler. The modal form's
-//           window is a sheet on the form that asked (a screen modal when
-//           none did), which the window system blocks until it closes
-//           (close(result) is showDialog's answer).
-//           A timer's tick that comes meanwhile runs in that loop too.
-//   edits   Edit and Continue: `applyCode` joins the same chain, so it waits
-//           for the running handler to return, then swaps each edited FORM
+//   modal   showDialog(arg) parks one host call until the form unloads.
+//           Ordinary blocks answer it early; the window is a sheet on its
+//           caller (or a screen modal). close(result) answers showDialog.
+//   edits   Edit and Continue swaps on the stopped thread, or when the VM
+//           next goes quiet after running code (including a parked call).
+//           It swaps each edited FORM
 //           class's method bodies into the live VM (edit-continue.ts plans
 //           it per form, WrenVM.hotSwap does it). The forms keep their fields;
 //           the next event runs the new code. A form whose handler set changed
@@ -56,7 +53,7 @@
 //           run window when a handler runs past its budget without yielding.
 //           End aborts just that handler: Output says so, and the form keeps
 //           running for the next event.
-//   debug   Every event, the form's Load/Unload, the boot and the startup object run
+//   debug   Every block, the form's Load/Unload, the boot and the startup object run
 //           under the debugger (F18): breakpoints per file, Break, stepping
 //           and Set Next Statement stop the program's own lines (the glue
 //           never stops). A runtime error nothing catches stops at its line
@@ -84,7 +81,7 @@
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
-//           its Unload first when the VM is idle.
+//           its Unload as a block, even while another handler waits.
 //
 // Per-form state (handlers, controls, window) lives in one RunForm
 // each, so a hot swap of one form class can replace just that form's
@@ -96,7 +93,7 @@
 // get the run as their caller (createVM `hosts.caller`): a Dialog sheets onto
 // the form whose code asked, and Printer.print prints from it on the project's
 // Print Setup; a timer belongs to the form that made it, stops when it
-// unloads, and ticks through the dispatch queue (or a dialog's loop) like an
+// unloads, and ticks through the bindings' block delivery like an
 // event; Program answers for the project.
 
 import type { JsonValue } from "../../std/json-value.ts";
@@ -219,14 +216,13 @@ import {
   verbsSource,
   formObjects,
   bootFormParts,
-  closeFormSource,
-  storeHistorySource,
   type ObjectRef,
   preludeForms,
   preludeSource,
   startSource,
   type BootForm,
 } from "./prelude.ts";
+import { createEnteredForms } from "./current-form.ts";
 import { errorReports, uncompiledLibrary, type ErrorReport } from "./run-bridge.ts";
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
@@ -237,7 +233,6 @@ import {
 } from "../../system/program/internal/program.ts";
 import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
-import { wrenLiteral } from "../bindings/dispatch.ts";
 import {
   locateLibraryLine,
   resolveLibraries,
@@ -325,10 +320,9 @@ export interface RunCallbacks {
   diagnostics(list: readonly RunDiagnostic[]): void;
   /** Show Code: put the editor of that form or module on this line. */
   showCode(unit: string, line: number): void;
-  /** After every event handler (and Immediate line) finishes: Watches. */
+  /** When the program goes quiet after running code: refresh Watches. */
   settled?(): void;
-  /** A form's or module's code as the editor has it now (Edit and Continue
-   *  reads it when a queued apply finally runs). */
+  /** A form's or module's current editor code (read when the apply runs). */
   code(unit: string): string;
   /** What the Not Responding sheet calls the program (the project's name). */
   projectName(): string;
@@ -507,15 +501,14 @@ export interface RunHandle {
    *  between events — or, in break mode, in stack frame `frame`. A bare
    *  expression prints its value. */
   evaluate(line: string, frame?: number): void;
-  /** Watches: each expression's value (or error) after the queue settles —
+  /** Watches: each expression's value (or error) after running code settles —
    *  or, in break mode, evaluated in stack frame `frame` at once. */
   watch(expressions: readonly string[], frame?: number): Promise<readonly WatchValue[]>;
   readonly debug: RunDebug;
   /** Resolves when the run has ended, however it ended. */
   readonly ended: Promise<void>;
-  /** Edit and Continue: apply the editor's code to the running program once
-   *  no handler is running. Calls while one is queued share it (it reads the
-   *  latest code when it runs). */
+  /** Edit and Continue: swap now if idle or stopped, otherwise when running
+   *  code goes quiet. Concurrent requests share one apply. */
   applyCode(): Promise<ApplyResult>;
   /** The code the program is running, per form and module id (the
    *  snapshot, then each applied edit). */
@@ -597,6 +590,15 @@ function debugTraceOn(): boolean {
 function dtrace(...args: unknown[]): void {
   if (debugTraceOn()) console.debug("[wrench-debug]", ...args);
 }
+function dialogDbg(...args: unknown[]): void {
+  if (storage.get("yore.wrench.dialogDebug") === "1") console.debug("[wrench-dialog]", ...args);
+}
+function currentDbg(...args: unknown[]): void {
+  if (storage.get("yore.wrench.currentDebug") === "1") console.debug("[wrench-current]", ...args);
+}
+function applyDbg(...args: unknown[]): void {
+  if (storage.get("yore.wrench.applyDebug") === "1") console.debug("[wrench-apply]", ...args);
+}
 
 let runSerial = 0;
 let replSerial = 0;
@@ -632,8 +634,12 @@ interface RunForm {
   dropping: boolean;
   /** Where its window was when it was last hidden: a later show puts it back. */
   lastFrame: { left: number; top: number } | null;
-  /** Shown with showDialog and not yet closed. */
-  modal: boolean;
+  /** A shown dialog settles its parked call when it unloads. */
+  dialog: { readonly closed: Promise<string>; finish(): void } | null;
+  /** The user pressed this form's close box, awaiting its close action. */
+  closeRequested: boolean;
+  /** Its close action entered the form (Unload may itself wait). */
+  closeStarted: boolean;
   /** Keys it heard go down and not yet up: released (KeyUp) when its window
    *  stops being the active one or the page loses focus. */
   readonly heldKeys: HeldKeys<Widget, KeyStrokeSample>;
@@ -660,29 +666,6 @@ interface RunForm {
   share: TrayShareState | null;
 }
 
-/** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
- *  …] — "close" (a window's close button), "block" [op, id, json], or
- *  "history" [tray, op, arg]. */
-type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
-
-interface ModalLoop {
-  readonly formId: string;
-  /** The form whose handler is waiting in showDialog (dialogs sheet onto
-   *  it between the dialog's own events). */
-  readonly owner: RunForm | null;
-  /** Entries waiting for the parked call to wait again (a MouseMove
-   *  coalesces here): it takes one at a time. */
-  readonly queue: ModalEvent[];
-  /** Set while the parked showDialog call waits: hands it one entry. */
-  waiter: ((event: ModalEvent) => void) | null;
-  /** The block handed at the previous wait has run once the call waits again. */
-  inflight: (() => void) | null;
-  /** Settles the parked call: the dialog unloaded (or the run ended). */
-  readonly finish: () => void;
-  readonly finished: Promise<string>;
-  done: boolean;
-}
-
 /** The methods an event can reach on a form's class: name → how many
  *  parameters it declares. Every instance method: a handler is any method
  *  the project wires an event to. The first declared of an overloaded name
@@ -706,7 +689,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const serial = ++runSerial;
   let state: RunState = "starting";
   let vm: WrenVM | null = null;
-  let chain: Promise<void> = Promise.resolve();
   let busy = 0;
   /** Step Into from design, until the first stop (see interpret). */
   let stepPending = false;
@@ -739,7 +721,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dropping: false,
       lastFrame: null,
       layer: null,
-      modal: false,
+      dialog: null,
+      closeRequested: false,
+      closeStarted: false,
       heldKeys: createHeldKeys<Widget, KeyStrokeSample>(),
       commands: null,
       document: null,
@@ -752,14 +736,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           share: (doc.tray ?? []).some((t) => t.kind === "Share"),
         },
         {
-          step: (trayId, op, arg) => {
-            if (state !== "running") return;
-            // A dialog's handler is parked in showDialog: the step goes to
-            // its loop, as events do (an interpret would wait for the close).
-            const loop = activeModal();
-            if (loop) deliverModal(loop, [id, "history", trayId, op, arg]);
-            else void interpret(storeHistorySource(id, trayId, op, arg), true);
-          },
+          step: (trayId, op, arg) => hostAction([id, "history", trayId, op, arg]),
           showHistory: () => {
             if (f.win) showDocumentHistory(f.win);
           },
@@ -977,8 +954,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return sheet;
   }
 
-  /** Open an invite someone sent (`<scheme>:join?…`) in a peer window.
-   *  Runs inside a queued step. */
+  /** Open an invite someone sent (`<scheme>:join?…`) in a peer window. */
   async function joinDocumentNow(invite: string): Promise<boolean> {
     if (!docSpec?.share || !docForm || state !== "running") return false;
     let session;
@@ -1013,7 +989,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** Show `path` in a document window, raising the one that shows it
-   *  already. Runs inside a queued step. False when it could not. */
+   *  already. False when it could not. */
   async function openDocumentNow(path: string): Promise<boolean> {
     if (!docSpec || !docForm || state !== "running") return false;
     const entry = await vfsStat(path).catch(() => null);
@@ -1063,8 +1039,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** The same from outside a step (an open request, the document menu). */
+  // openDocumentNow hands a document copy its inode through pendingDocument;
+  // only document opens serialize that data hand-off.
+  let documentOpens: Promise<unknown> = Promise.resolve();
+  function documentOpen(step: () => Promise<boolean>): Promise<boolean> {
+    const opened = documentOpens.then(step);
+    documentOpens = opened.catch(() => false);
+    return opened;
+  }
   function openDocumentPath(path: string): Promise<boolean> {
-    return new Promise((resolve) => enqueue(async () => resolve(await openDocumentNow(path))));
+    return documentOpen(() => openDocumentNow(path));
   }
 
   /** The startup of a document app whose startup form is its document
@@ -1106,13 +1090,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.win && !f.win.isClosed()) onRunWindowClose(f);
   }
 
-  const modals: ModalLoop[] = [];
-  const modalSettles = new WeakMap<ModalEvent, () => void>();
-  /** The form whose event is being dispatched (a runtime error's sheet). */
-  let current: RunForm | null = null;
-  // Edit and Continue: the code each form and module runs (moves forward
-  // with each applied edit), the handler the chain is running, and an apply
-  // in flight.
+  const entered = createEnteredForms((fid, block) => currentDbg("dropped-stale", fid, block));
+  // Edit and Continue: the code each form and module runs and an apply in flight.
   const live = new Map<string, string>([
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
@@ -1122,14 +1101,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // Print Setup's page: every form window's page setup (this.print() and
   // Printer.print start from it).
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
-  let runningHandler: string | null = null;
   let applying: Promise<ApplyResult> | null = null;
+  let pendingIdleApply: {
+    resolve(result: ApplyResult): void;
+    reject(error: unknown): void;
+  } | null = null;
+  let errorSheetOpen = false;
   /** Lines each applied edit's class compiled at (see applyNow). */
   const swapWindows: { unit: string; start: number; end: number }[] = [];
   /** Whether each form's class declared `construct new()` at boot (its boot
    *  class calls super() then; a re-swap keeps it that way). */
   const userConstructors = new Map<string, boolean>();
   const unregister = proc.registerTeardown(() => end());
+  // The run is an explicit process service while its VM is alive. A form can
+  // close during a waiting handler, which may still show another form. The
+  // registry releases a windowless process only after this run ends.
+  const releaseRun = proc.keepAlive();
 
   /** Read through a call: an await may have ended the run meanwhile. */
   const over = () => state === "ended";
@@ -1142,22 +1129,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function end(): void {
     if (state === "ended") return;
     if (state === "running") cb.output({ kind: "info", text: "// Ended" });
+    pendingIdleApply?.resolve({ status: "not-running" });
+    pendingIdleApply = null;
     if (pause) {
       pause = null;
       cb.paused?.(null);
     }
     setState("ended");
     unregister();
+    releaseRun();
     for (const id of timers) proc.clearTimeout(id);
     timers.clear();
     runLifetime.abort();
     for (const life of formLifetimes.values()) life.abort();
     formLifetimes.clear();
-    blocks.clear();
-    for (const m of modals.splice(0)) {
-      m.inflight?.();
-      for (const event of m.queue) modalSettles.get(event)?.();
-      m.finish();
+    for (const f of forms.values()) {
+      if (f.dialog) dialogDbg("end-settle", f.form.name);
+      endDialog(f);
     }
     for (const waiting of verbWaits.values()) waiting.reject(new Error("The app has ended."));
     startupDone();
@@ -1498,7 +1486,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     if (f.win) {
-      if (modal && !f.modal)
+      if (modal && !f.dialog)
         throw new Error(`${f.form.name} is already showing; hide it before showing it modally.`);
       f.hidden = false;
       showWindowGroup(f.win);
@@ -1537,9 +1525,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     f.win = win;
-    // A modal form elsewhere holds this one: its title opens nothing (the
-    // window system does not know a program's own modal loop).
-    win.own(windowSystem(win).blockTitlePress(() => activeModalBlocks(f)));
     // A key held when another window is clicked is released there: the form
     // hears its KeyUp now, not never.
     win.onActiveChange((active) => {
@@ -1571,19 +1556,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       win.onGeometryChange((frame) => saveGeom(placeKey, frame));
     showWindowGroup(win);
     if (modal) {
-      f.modal = true;
       let finish!: () => void;
-      const finished = new Promise<string>((resolve) => (finish = () => resolve("null")));
-      modals.push({
-        formId: f.id,
-        owner: owner ?? null,
-        queue: [],
-        waiter: null,
-        inflight: null,
-        finish,
-        finished,
-        done: false,
-      });
+      const closed = new Promise<string>((resolve) => (finish = () => resolve("null")));
+      f.dialog = { closed, finish };
+      dialogDbg("show", f.form.name, owner?.form.name ?? "program", sheet ? "sheet" : "screen");
     }
   }
 
@@ -1682,7 +1658,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function closesToTray(f: RunForm): boolean {
     // Closing a document window closes the document, tray or not.
-    return project.project.app.closeToTray && !f.modal && !f.document && proc.record.tray.size > 0;
+    return project.project.app.closeToTray && !f.dialog && !f.document && proc.record.tray.size > 0;
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
@@ -1730,25 +1706,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // A call that starts the app runs after its startup object (the
       // startup form's Load), as the first event would.
       void startupQueued.then(() =>
-        enqueue(async () => {
+        guard(async () => {
           if (state !== "running") {
             verbWaits.delete(serial);
             reject(new Error("The app has ended."));
             return;
           }
-          current = null;
-          runningHandler = what;
-          try {
-            const { reports } = await interpret(source(serial), true);
-            const waiting = verbWaits.get(serial);
-            if (!waiting) return;
-            verbWaits.delete(serial);
-            const runtime = reports.find((r) => r.kind === "runtime");
-            waiting.reject(new Error(runtime?.message ?? `${what} did not answer.`));
-            if (runtime) await runtimeError(runtime, ` in ${what}`);
-          } finally {
-            runningHandler = null;
-          }
+          const { reports, failedBlock } = await interpret(source(serial), true);
+          const waiting = verbWaits.get(serial);
+          if (!waiting) return;
+          verbWaits.delete(serial);
+          const runtime = reports.find((r) => r.kind === "runtime");
+          waiting.reject(new Error(runtime?.message ?? `${what} did not answer.`));
+          if (runtime)
+            await runtimeError(
+              runtime,
+              ` in ${failedBlock === null ? what : labelOf(failedBlock)}`,
+            );
         }),
       );
     });
@@ -1761,11 +1735,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const startup = project.project.startup;
     const f = startup === STARTUP_MAIN ? undefined : forms.get(startup);
     if (!f) return raise();
-    enqueue(async () => {
+    guard(async () => {
       if (state !== "running") return;
-      const { rc, reports } = await interpret(newCopySource(f.form.name), true);
+      const { rc, reports, failedBlock } = await interpret(newCopySource(f.form.name), true);
       const runtime = rc === 0 ? undefined : reports.find((r) => r.kind === "runtime");
-      if (runtime) await runtimeError(runtime, ` in a new ${f.form.name}`);
+      if (runtime)
+        await runtimeError(
+          runtime,
+          ` in ${failedBlock === null ? `a new ${f.form.name}` : labelOf(failedBlock)}`,
+        );
     });
   }
 
@@ -1785,7 +1763,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   function hideForm(f: RunForm): void {
-    if (f.modal)
+    if (f.dialog)
       throw new Error(`${f.form.name} is a dialog: it ends with close(result), not hide().`);
     dbg("hide", f.form.name);
     if (f.layer && !f.hidden) {
@@ -1821,7 +1799,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.inode = null;
       f.userClose = false;
     }
-    finishModal(f);
+    endDialog(f);
+    f.closeRequested = false;
+    f.closeStarted = false;
     // Its toolkit Form is done; the Wren object adopts a fresh one.
     if (f.host && !f.host.isClosed()) f.host.dispose();
     f.host = null;
@@ -1836,95 +1816,28 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     Object.assign(f.form, f.doc.form);
   }
 
-  /** The dialog unloaded: its message loop returns. */
-  function finishModal(f: RunForm): void {
-    if (!f.modal) return;
-    f.modal = false;
-    for (const m of modals)
-      if (m.formId === f.id && !m.done) {
-        dbg("modal finished", f.form.name);
-        m.done = true;
-        // showDialog resumes its caller. Subsequent subscriptions belong to
-        // that form, not the dialog whose last event closed it.
-        current = m.owner;
-        dbg("modal resumes", current?.form.name ?? "program");
-        m.waiter = null;
-        m.inflight?.();
-        m.inflight = null;
-        for (const event of m.queue) modalSettles.get(event)?.();
-        m.queue.length = 0;
-        m.finish();
-      }
+  /** A dialog's one parked call returns after unload. */
+  function endDialog(f: RunForm): void {
+    const dialog = f.dialog;
+    if (!dialog) return;
+    f.dialog = null;
+    dialogDbg("unload → settle", f.form.name);
+    dialog.finish();
   }
 
-  /** The parked showDialog call of the dialog `formId`: each time it waits
-   *  it takes the next entry (the form it belongs to is the one whose event
-   *  runs until it waits again — a dialog sheets onto it); it settles when
-   *  the dialog unloads. */
-  function modalWait(formId: string): Promise<string> {
-    const loop = modals.find((m) => m.formId === formId && !m.done);
-    if (!loop || !bindings || dispatcher === null) {
-      dbg("modal wait: none", formId, { loop: !!loop, dispatcher });
-      return Promise.resolve("null");
+  function vmBusy(): boolean {
+    return busy > 0 || bindings?.blocksBusy() === true;
+  }
+
+  function maybeEnd(): void {
+    if (state !== "running" || vmBusy()) {
+      dbg("maybeEnd", { state, busy, blocksBusy: bindings?.blocksBusy() ?? false });
+      return;
     }
-    const through = dispatcher;
-    return bindings.park(loop.finished, (run) => {
-      loop.inflight?.();
-      loop.inflight = null;
-      // Closed by one of its own entries: the call settles with nothing more.
-      if (loop.done) return;
-      current = loop.owner;
-      dbg("modal waits", formId, { queued: loop.queue.length });
-      const hand = (event: ModalEvent) => {
-        loop.waiter = null;
-        loop.inflight = modalSettles.get(event) ?? null;
-        current = forms.get(event[0]) ?? current;
-        dbg("modal hands", formId, event[1], event[2]);
-        run(through, JSON.stringify([event]));
-      };
-      const next = loop.queue.shift();
-      if (next) hand(next);
-      else loop.waiter = hand;
-    });
-  }
-
-  /** Whether a modal form other than `f` is up (f's window is inert). */
-  function activeModalBlocks(f: RunForm): boolean {
-    const top = activeModal();
-    return top !== undefined && top.formId !== f.id;
-  }
-
-  /** The innermost modal loop that is still waiting on events, if any. */
-  function activeModal(): ModalLoop | undefined {
-    return modals.filter((m) => !m.done).at(-1);
-  }
-
-  /** Hand an entry to a waiting dialog. Its promise settles when the
-   *  parked call waits again, so binding-level coalescing sees the backlog. */
-  function deliverModal(loop: ModalLoop, event: ModalEvent): Promise<void> {
-    return new Promise<void>((resolve) => {
-      if (loop.done) return resolve();
-      modalSettles.set(event, resolve);
-      if (loop.waiter) loop.waiter(event);
-      else loop.queue.push(event);
-    });
-  }
-
-  /** After a step: a modal loop cannot outlive the handler it ran in (an
-   *  error unwound it). When no form is loaded and no window the program
-   *  built in code is open, the program has ended. */
-  function afterStep(): void {
-    if (over()) return;
-    if (modals.length) {
-      for (const m of modals.splice(0)) {
-        m.inflight?.();
-        for (const event of m.queue) modalSettles.get(event)?.();
-        m.finish();
-      }
-      for (const f of forms.values()) f.modal = false;
-    }
-    if (![...forms.values()].some((f) => f.view) && windowsKeptOpen(runLifetime.signal) === 0)
-      end();
+    const loaded = [...forms.values()].some((f) => f.view);
+    const windows = windowsKeptOpen(runLifetime.signal);
+    dbg("maybeEnd", { loaded, windows, busy });
+    if (!loaded && windows === 0) end();
   }
 
   // ── Host bridge (the prelude's WrenchHost_ and the library classes) ──────
@@ -2106,9 +2019,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       case "parts":
         return partsOf(f).map((p) => p.id);
       case "show": {
-        const [modal, ownerId] = Array.isArray(arg) ? arg : [false, null];
         try {
-          await showForm(f, modal === true, typeof ownerId === "string" ? ownerId : null);
+          await showForm(f, false, null);
         } catch (e) {
           dbg("show failed", f.form.name, e instanceof Error ? e.stack : e);
           throw e;
@@ -2131,6 +2043,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           if (wiring) wiringTrace("release", block, wiring);
         }
         unloadForm(f);
+        queueMicrotask(maybeEnd);
         return released.length ? released : null;
       case "visible":
         return (f.win !== null || f.layer !== null) && !f.hidden;
@@ -2146,10 +2059,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  whose code asked, else the one whose event runs, else any showing form. */
   function dialogParent(formId?: unknown): Window | null {
     const asked = typeof formId === "string" ? forms.get(formId)?.win : null;
-    return asked ?? current?.win ?? [...forms.values()].find((f) => f.win)?.win ?? null;
+    return asked ?? currentForm()?.win ?? [...forms.values()].find((f) => f.win)?.win ?? null;
   }
   function titleFor(formId?: unknown): string {
-    const f = (typeof formId === "string" ? forms.get(formId) : null) ?? current;
+    const f = (typeof formId === "string" ? forms.get(formId) : null) ?? currentForm();
     return (f ? titleOf(f) : null) ?? info.title ?? "Wrench";
   }
 
@@ -2167,7 +2080,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // A window code showed outside any form's event (Main.run()'s) keeps the
   // program running; when the last one closes, the next step may end it.
   onKeptWindowClosed(runLifetime.signal, () => {
-    if (!over()) enqueue(async () => {});
+    if (!over()) maybeEnd();
   });
   const formLifetimes = new Map<string, AbortController>();
   function formLifetime(id: string): AbortSignal {
@@ -2215,8 +2128,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  for each block handed over and answer the block's own host calls with
    *  it, so its window is read when they run (a hidden form shown again has
    *  a new one), and the block ends with the form. */
-  function caller(): Omit<Caller, "environment"> {
-    const f = pendingWiring ? (forms.get(pendingWiring.fid) ?? null) : current;
+  function callerOf(f: RunForm | null): Omit<Caller, "environment"> {
     return {
       get window() {
         return f?.win ?? dialogParent();
@@ -2225,80 +2137,52 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       program,
     };
   }
+  function caller(): Omit<Caller, "environment"> {
+    // Code outside a form handler can create a window after the form closes.
+    // Keep those host calls alive for the run; blocks adopted by a form still
+    // use callerOf(f) and end with that form's lifetime.
+    return { ...callerOf(currentForm()), signal: runLifetime.signal };
+  }
   /** The form each block handed to the host belongs to (a timer's tick
    *  runs on it): the form whose code handed it over. */
   const blockOwners = new Map<number, string | null>();
+  function currentForm(): RunForm | null {
+    const running = bindings?.runningBlocks() ?? [];
+    const id = entered.current(running, (block) => blockOwners.get(block) ?? null);
+    currentDbg("current", id, running);
+    return id === null ? null : (forms.get(id) ?? null);
+  }
   type Wiring = { fid: string; object: string; event: string; method: string; command: boolean };
   let pendingWiring: Wiring | null = null;
   const wirings = new Map<number, Wiring>();
+  const actions: { fid: string; kind: string; op: string | null }[] = [];
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
   };
 
-  /** Block calls queued and not yet run, by block and arguments: a timer's
-   *  tick waits once, while calls that say something different (two files
-   *  opened, two bus messages) each run. */
-  const blocks = new Set<string>();
-
-  /** The host calls a Wren block back (a timer's tick) or lets it go. It
-   *  runs like an event on the form it belongs to: in the dispatch queue,
-   *  or — while a dialog waits — in the dialog's loop. */
-  function deliverBlock(
-    op: "fire" | "release",
-    id: number,
-    json: string | null,
-  ): Promise<void> | undefined {
-    if (over()) return;
-    const owner = blockOwners.get(id);
-    const wiring = wirings.get(id);
-    if (op === "release") {
-      blockOwners.delete(id);
-      wirings.delete(id);
-      if (wiring) wiringTrace("release", id, wiring);
-    }
-    const f = (owner != null ? forms.get(owner) : null) ?? current;
-    // Step 5 revisits whether the window's dialog sheet already refuses a
-    // command belonging to another form.
-    if (op === "fire" && wiring?.command && f && activeModalBlocks(f)) {
-      wiringTrace("fire", id, wiring, "refused-by-dialog");
-      return;
-    }
-    dbg("block", op, id, { owner, form: f?.form.name, loaded: !!f?.view });
-    const loop = activeModal();
-    if (loop) {
-      if (wiring) wiringTrace("fire", id, wiring, "modal");
-      return deliverModal(loop, [f?.id ?? loop.formId, "block", op, id, json]);
-    }
-    const glue = `WrenchHost_.block_(${f ? wrenLiteral(f.id) : "null"}, "${op}", ${id}, ${json === null ? "null" : wrenLiteral(json)})`;
-    const queued = `${id}:${json}`;
-    if (op === "fire" && !wiring) {
-      if (blocks.has(queued)) return undefined;
-      blocks.add(queued);
-    }
-    // Settles once the block has run: a coalescing event's later calls wait
-    // for it in the bindings and merge (dispatch.ts).
-    return enqueue(async () => {
-      blocks.delete(queued);
-      if (state !== "running") return;
-      // A tick for a form that unloaded while it waited here does not run
-      // (one fired after the unload never reaches us: its recorded caller's
-      // signal has aborted, dispatch.ts); letting a block go still does
-      // (its closure would otherwise stay in the VM).
-      if (op === "fire" && f && !f.view) return;
-      current = f;
-      runningHandler =
-        wiring && f ? `${f.form.name}.${wiring.method}` : f ? `${f.form.name}'s timer` : "a timer";
-      if (wiring) wiringTrace("fire", id, wiring, "queued");
-      try {
-        const { rc, reports } = await interpret(glue, true);
-        if (rc !== 2) return;
-        const runtime = reports.find((r) => r.kind === "runtime");
-        if (runtime) await runtimeError(runtime, ` in ${runningHandler}`);
-      } finally {
-        runningHandler = null;
+  function labelOf(id: number): string {
+    if (id === dispatcher) {
+      const action = actions.at(-1);
+      if (action) {
+        const name = forms.get(action.fid)?.form.name ?? "the form";
+        return action.kind === "close"
+          ? `${name}'s close box`
+          : `${name}'s ${action.op === "jumpTo" ? "history jump" : (action.op ?? "history action")}`;
       }
-    }, op === "fire");
+      return "a program action";
+    }
+    const owner = blockOwners.get(id);
+    const form = owner ? forms.get(owner) : null;
+    const wiring = wirings.get(id);
+    return wiring && form
+      ? `${form.form.name}.${wiring.method}`
+      : form
+        ? `${form.form.name}'s timer`
+        : "a timer";
+  }
+  function hostAction(event: readonly JsonValue[]): void {
+    if (state === "running" && dispatcher !== null) bindings?.fire(dispatcher, [event]);
   }
 
   const json =
@@ -2311,12 +2195,34 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
-    // Wren's nested Form Load enters a different form while the outer form's
-    // handler is still running. Keep the page-side caller in step before a
-    // block handed to a host service (for example Timers.every) is adopted.
-    "wrench.current": (json: string) => {
+    "wrench.actionEnter": (json: string) => {
+      const [fid, kind, op] = JSON.parse(json) as [string, string, string | null];
+      actions.push({ fid, kind, op });
+      return "null";
+    },
+    "wrench.actionLeave": () => {
+      actions.pop();
+      return "null";
+    },
+    "wrench.enter": (json: string) => {
       const id: unknown = JSON.parse(json);
-      current = typeof id === "string" ? (forms.get(id) ?? null) : null;
+      if (typeof id !== "string") return "null";
+      const block = bindings?.runningBlocks().at(-1) ?? null;
+      entered.enter(id, block);
+      const f = forms.get(id);
+      if (f?.closeRequested && block === dispatcher) {
+        f.closeStarted = true;
+        dbg("close-started", f.form.name);
+      }
+      currentDbg("enter", id, block);
+      return "null";
+    },
+    "wrench.leave": (json: string) => {
+      const id: unknown = JSON.parse(json);
+      if (typeof id === "string") {
+        entered.leave(id);
+        currentDbg("leave", id);
+      }
       return "null";
     },
     "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
@@ -2410,8 +2316,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A form's toolkit Form, as its handle ref: the Wren object adopts it
     // at boot and after each unload.
     "wrench.formRef": json((id: string) => {
-      if (!bindings) throw new Error("The run's bindings are not ready.");
-      return bindings.ref(wrapForm.wrap(hostForm(formById(id))));
+      const b = bindings;
+      if (!b) throw new Error("The run's bindings are not ready.");
+      return b.ref(wrapForm.wrap(hostForm(formById(id))));
     }),
     // this.controls (name null) and this.group(name).
     "wrench.group": json((id: string, name: string | null) => {
@@ -2419,8 +2326,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const b = bindings;
       return groupOf(formById(id), name).map((w) => b.ref(w));
     }),
-    // A dialog's showDialog waits, parked, for its events (prelude wait_).
-    "wrench.modalWait": (arg: string) => modalWait(String(JSON.parse(arg))),
+    // One parked call shows a dialog and settles when its form unloads.
+    "wrench.dialog": (arg: string) => {
+      const fid = String(JSON.parse(arg));
+      const f = formById(fid);
+      const owner = currentForm();
+      const b = bindings;
+      if (!b) throw new Error("The run's bindings are not ready.");
+      const result = (async () => {
+        await showForm(f, true, owner?.id ?? null);
+        dialogDbg("park", f.form.name, owner?.form.name ?? "program");
+        return f.dialog?.closed ?? "null";
+      })();
+      return b.park(result, (answered) => {
+        if (answered()) dialogDbg("answered", f.form.name, b.runningBlocks());
+      });
+    },
     // The held block a waiting dialog's entries run through (listen_).
     "wrench.dispatcher": json((id: unknown) => {
       dispatcher = typeof id === "number" ? id : null;
@@ -2445,10 +2366,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     source: string,
     dispatch: boolean,
     debug = debugging,
-  ): Promise<{ rc: number; reports: ErrorReport[] }> {
+    settles = true,
+  ): Promise<{ rc: number; reports: ErrorReport[]; failedBlock: number | null }> {
     const running = vm;
-    if (!running) return { rc: -1, reports: [] };
-    records = [];
+    if (!running) return { rc: -1, reports: [], failedBlock: null };
     busy++;
     try {
       // The runtime's own lines (boot, dispatch, Immediate) are library
@@ -2465,15 +2386,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           ? { library: true, ...(debug ? { debug: true, ...step } : {}) }
           : { debug, ...step },
       );
-      return { rc, reports: errorReports(records, dispatch) };
+      return {
+        rc,
+        reports: errorReports(records.splice(0), dispatch),
+        failedBlock: rc === 2 ? (bindings?.runningBlocks().at(-1) ?? null) : null,
+      };
     } catch (error) {
       // End disposes the VM, which rejects the interpret it interrupted
       // (a runaway loop, a handler parked in a Dialog). That is the run ending,
       // not an error.
-      if (over()) return { rc: -1, reports: [] };
+      if (over()) return { rc: -1, reports: [], failedBlock: null };
       throw error;
     } finally {
       busy--;
+      entered.interpretSettled();
+      if (state === "running" && busy === 0 && !bindings?.blocksBusy()) {
+        if (settles) cb.settled?.();
+        maybeEnd();
+        void applyWhenIdle();
+      }
     }
   }
 
@@ -2514,7 +2445,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const at = report(r, where);
     if (at) cb.diagnostics([{ ...at, message: r.message }]);
-    if (state === "ended") return;
+    if (state === "ended" || errorSheetOpen) return;
     // The debugger already stopped on this error and asked (End / Debug /
     // Continue); it has unwound since.
     if (errorAsked) {
@@ -2522,6 +2453,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
+    errorSheetOpen = true;
     const choice = await customDialog({
       title: `${titleFor()} — Run-time error`,
       body: new Text(`${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`)
@@ -2535,7 +2467,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       ],
       parent: dialogParent(),
       signal: runLifetime.signal,
-    }).result();
+    })
+      .result()
+      .finally(() => {
+        errorSheetOpen = false;
+      });
     if (choice === true) end();
     else if (choice === "show") {
       // The program keeps running: fix the line and the next event runs the
@@ -2544,21 +2480,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
   }
 
-  /** Queue one step behind every earlier one. A step that fails outside Wren
-   *  (the VM worker died) ends the run and says why; the chain never rejects.
-   *  Settles once the step has run. */
-  function enqueue(step: () => Promise<void>, settles = true): Promise<void> {
-    return (chain = chain
-      .then(step)
-      .catch((error: unknown) => {
-        if (over()) return;
-        cb.output({ kind: "error", text: `The run stopped: ${String(error)}` });
-        end();
-      })
-      .then(() => {
-        afterStep();
-        if (settles && !over() && busy === 0) cb.settled?.();
-      }));
+  /** Run one host-initiated interpret; the VM serializes interprets itself. */
+  function guard(step: () => Promise<void>): void {
+    void step().catch((error: unknown) => {
+      if (over()) return;
+      cb.output({ kind: "error", text: `The run stopped: ${String(error)}` });
+      end();
+    });
   }
 
   /** A window deactivation or page blur releases every key it heard go down.
@@ -2584,12 +2512,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       (f.layer && desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) === "all"
         ? f.host
         : null);
-    if (
-      sample.kind === "down" &&
-      commandHost &&
-      !activeModalBlocks(f) &&
-      windowSystem(commandHost).runCommandKeys(sample)
-    )
+    if (sample.kind === "down" && commandHost && windowSystem(commandHost).runCommandKeys(sample))
       return true;
     return false;
   }
@@ -2608,11 +2531,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     });
   }
 
-  /** A form window's ×. In a modal loop: the loop unloads it. Idle:
-   *  the form's Unload gets its turn (bounded). Busy (a handler parked in a
-   *  dialog, or looping): end at once — waiting could be forever. */
+  /** A form window's × runs its close action as a block, including inside a
+   * parked handler. A runaway interpret is bounded until the action starts. */
   function onRunWindowClose(f: RunForm): void {
-    if (f.dropping) return;
+    if (f.dropping || f.closeRequested) return;
     if (f.document) f.userClose = true;
     // Close to tray (Project Properties ▸ App): while the program has an
     // icon in the tray, a form's close box hides it; the program runs on.
@@ -2622,19 +2544,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     if (state === "starting") end();
     else if (state === "running") {
-      const loop = activeModal();
-      if (loop) deliverModal(loop, [f.id, "close"]);
-      else if (busy > 0) end();
-      else
-        enqueue(async () => {
-          if (state !== "running" || !f.view) return;
-          current = f;
-          const outcome = await Promise.race([
-            interpret(closeFormSource(f.id), true).then(() => "done" as const),
-            new Promise<"late">((resolve) => later(UNLOAD_LIMIT_MS, () => resolve("late"))),
-          ]);
-          if (outcome === "late") end();
-        });
+      f.closeRequested = true;
+      dbg("close-requested", f.form.name);
+      hostAction([f.id, "close"]);
+      later(UNLOAD_LIMIT_MS, () => {
+        if (f.view && f.closeRequested && !f.closeStarted) {
+          dbg("close-bound-ended", f.form.name);
+          end();
+        }
+      });
     }
   }
 
@@ -2655,7 +2573,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     const source = buildInterpretSource(line, ++replSerial);
-    enqueue(async () => {
+    guard(async () => {
       if (state !== "running") return;
       const { rc, reports } = await interpret(source, true, false);
       if (rc === 0) return;
@@ -2706,30 +2624,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return values;
       })();
     }
-    return new Promise((resolve) => {
-      if (state !== "running" || !expressions.length) {
-        resolve(expressions.map(() => ({ value: "", type: null })));
-        return;
-      }
+    if (state !== "running" || !expressions.length)
+      return Promise.resolve(expressions.map(() => ({ value: "", type: null })));
+    return (async () => {
       const values: WatchValue[] = [];
-      enqueue(async () => {
-        for (const expr of expressions) {
-          if (state !== "running") break;
-          captured = [];
-          // A Fiber keeps a failing expression from aborting the others. The
-          // value's class is a fact about a value that exists (§ 4.5).
-          const src = `Fiber.new {\n  var value_ = (${expr})\n  Host.callJSON("wrench.watch", value_.toString)\n  Host.callJSON("wrench.watch", value_.type.name)\n}.try()`;
-          const { rc } = await interpret(src, true, false);
-          values.push(
-            rc === 0 && captured.length
-              ? { value: captured[0]!, type: captured[1] ?? null }
-              : { value: "<error>", type: null },
-          );
-          captured = null;
-        }
-      }, false);
-      void chain.then(() => resolve(values));
-    });
+      for (const expr of expressions) {
+        if (state !== "running") break;
+        captured = [];
+        // A Fiber keeps a failing expression from aborting the others.
+        const src = `Fiber.new {\n  var value_ = (${expr})\n  Host.callJSON("wrench.watch", value_.toString)\n  Host.callJSON("wrench.watch", value_.type.name)\n}.try()`;
+        const { rc } = await interpret(src, true, false, false);
+        values.push(
+          rc === 0 && captured.length
+            ? { value: captured[0]!, type: captured[1] ?? null }
+            : { value: "<error>", type: null },
+        );
+        captured = null;
+      }
+      return values;
+    })();
   }
 
   // ── Edit and Continue ────────────────────────────────────────────────────
@@ -2740,34 +2653,65 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function applyCode(): Promise<ApplyResult> {
     if (state === "ended") return Promise.resolve({ status: "not-running" });
-    // Break mode: the queue waits behind the stopped handler, so the swap
-    // runs now, on the stopped thread (WrenVM.hotSwap goes through the
-    // debugger). The stopped call finishes its old body. An apply queued
-    // before the stop still runs when the handler returns; this one does
-    // not wait for it.
     if (pause) {
+      applyDbg("request", "stopped");
+      // A parked apply may already be waiting for idle. A breakpoint is an
+      // earlier safe swap point, so perform this edit on the stopped VM and
+      // settle the earlier request with the same result.
+      const pending = pendingIdleApply;
+      pendingIdleApply = null;
+      const now = applyNow().finally(() => {
+        if (applying === now) applying = null;
+      });
+      if (pending) void now.then(pending.resolve, pending.reject);
+      applying = now;
+      return now;
+    }
+    if (applying) return applying;
+    if (!vmBusy()) {
+      applyDbg("request", "idle");
       const now = applyNow().finally(() => {
         if (applying === now) applying = null;
       });
       applying = now;
       return now;
     }
-    if (applying) return applying;
-    if (runningHandler)
-      cb.output({ kind: "info", text: `// Changes apply when ${runningHandler} returns` });
-    const queued = new Promise<ApplyResult>((resolve) => {
-      enqueue(async () => {
-        applying = null;
-        try {
-          resolve(await applyNow());
-        } catch (error) {
-          resolve({ status: "not-running" });
-          throw error;
-        }
-      });
+    if (bindings?.parked()) {
+      applyDbg("request", "parked");
+      cb.output({ kind: "info", text: "// Changes apply when the program next goes quiet" });
+      return queueIdleApply();
+    }
+    applyDbg("request", "computing");
+    cb.output({ kind: "info", text: "// Changes apply when the running code returns" });
+    // Read the editor when the running interpret returns. Later typing pauses
+    // share this request, and the last text the user left is the text swapped.
+    return queueIdleApply();
+  }
+
+  function queueIdleApply(): Promise<ApplyResult> {
+    const atIdle = new Promise<ApplyResult>((resolve, reject) => {
+      pendingIdleApply = { resolve, reject };
     });
-    applying = queued;
-    return queued;
+    const tracked = atIdle.finally(() => {
+      if (applying === tracked) applying = null;
+    });
+    applying = tracked;
+    return tracked;
+  }
+
+  /** A parked call can finish with a newly queued block already entered, so
+   * apply after the VM is quiet instead of arming a pause in that block. */
+  async function applyWhenIdle(): Promise<void> {
+    const pending = pendingIdleApply;
+    if (!pending || vmBusy()) return;
+    pendingIdleApply = null;
+    applyDbg("fallback-idle");
+    try {
+      const result = await applyNow();
+      pending.resolve(result);
+    } catch (error) {
+      pending.reject(error);
+    }
   }
 
   /** Swap every edited form's class in turn (each on its own). A module
@@ -2851,7 +2795,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       cb.output({ kind: "info", text: `// Applied changes to ${f.form.name}` });
       applied = true;
     }
-    return applied ? { status: "applied" } : { status: "unchanged" };
+    const result: ApplyResult = applied ? { status: "applied" } : { status: "unchanged" };
+    applyDbg("applied", result.status);
+    return result;
   }
 
   // ── Debugger (F18) ─────────────────────────────────────────────────────
@@ -2931,18 +2877,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // End ends the program. (A stop that moved while already in break mode —
     // Set Next Statement — is not a new error.)
     if (next.reason === "error" && !pause) {
+      if (errorSheetOpen) {
+        vm?.debugger?.resume("continue");
+        return;
+      }
       const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
       // Raised inside a library: say where there, then the call that got it.
       const lib = libraryFrame(raw.frames);
       const where = lib
         ? `In ${lib}, called from ${whereStopped(next)}${loc}.`
         : `In ${whereStopped(next)}${loc}.`;
+      errorSheetOpen = true;
       const choice = await askRuntimeError({
         title: titleFor(),
         message: next.message ?? "Error",
         where,
         parent: dialogParent(),
         signal: runLifetime.signal,
+      }).finally(() => {
+        errorSheetOpen = false;
       });
       if (over()) return;
       errorAsked = true;
@@ -2971,7 +2924,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       vm?.debugger?.resume(action);
     },
     breakNow() {
-      if (state !== "running" || !vm?.debugger || busy === 0) return false;
+      if (state !== "running" || !vm?.debugger || !vmBusy()) return false;
       vm.debugger.pause();
       return true;
     },
@@ -3153,26 +3106,60 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           onBindings: (made) => {
             bindings = made;
           },
-          callbacks: {
-            fire: (id, json) => deliverBlock("fire", id, json),
-            release: (id) => deliverBlock("release", id, null),
-            error: (id, error) => {
-              const wiring = wirings.get(id);
-              const form = wiring ? forms.get(wiring.fid) : null;
-              reportEventSampleError(cb.output, id, wiring, form?.form.name, error);
-            },
-            adopt: (id) => {
-              const wiring = pendingWiring;
-              const owner = wiring ? caller() : undefined;
-              pendingWiring = null;
-              if (wiring) {
-                wirings.set(id, wiring);
-                wiringTrace("adopt", id, wiring, wiring.fid);
+          onEventError: (id, error) => {
+            const wiring = wirings.get(id);
+            const form = wiring ? forms.get(wiring.fid) : null;
+            reportEventSampleError(cb.output, id, wiring, form?.form.name, error);
+          },
+          blockCaller: (id) => {
+            const wiring = pendingWiring;
+            const f = wiring ? (forms.get(wiring.fid) ?? null) : currentForm();
+            pendingWiring = null;
+            if (wiring) {
+              wirings.set(id, wiring);
+              wiringTrace("adopt", id, wiring, wiring.fid);
+            }
+            blockOwners.set(id, f?.id ?? null);
+            dbg("block adopted", id, f?.form.name ?? "program");
+            return f ? callerOf(f) : undefined;
+          },
+          onBlockSettled: ({ kind, id, failed, idle }) => {
+            const reports = errorReports(records.splice(0), true);
+            wiringTrace(
+              "settled",
+              kind,
+              id,
+              failed,
+              idle,
+              failed === null ? null : labelOf(failed),
+            );
+            if (failed !== null) {
+              const runtime = reports.find((r) => r.kind === "runtime");
+              if (runtime) void runtimeError(runtime, ` in ${labelOf(failed)}`);
+              // An Unload error leaves the form open. The dispatcher has
+              // finished, so a later × must be able to request another close.
+              if (kind === "fire" && id === dispatcher) {
+                const action = actions.at(-1);
+                const form = action?.kind === "close" ? forms.get(action.fid) : null;
+                if (form?.view) {
+                  form.closeRequested = false;
+                  form.closeStarted = false;
+                  dbg("close-error-reset", form.form.name);
+                }
               }
-              blockOwners.set(id, wiring?.fid ?? current?.id ?? null);
-              dbg("block adopted", id, current?.form.name ?? "program");
-              return owner;
-            },
+              actions.length = 0;
+            }
+            if (kind === "release") {
+              blockOwners.delete(id);
+              const wiring = wirings.get(id);
+              wirings.delete(id);
+              if (wiring) wiringTrace("release", id, wiring);
+            }
+            if (kind === "fire" && idle && busy === 0 && !over()) cb.settled?.();
+            if (idle && busy === 0) {
+              maybeEnd();
+              void applyWhenIdle();
+            }
           },
         },
         write: (text) => {
@@ -3188,6 +3175,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               debug: {
                 stopOnErrors: true,
                 onPause: (p) => void onPause(p),
+                blocks: { stepInto: () => stepPending },
                 ...(debugTraceOn() ? { trace: (line: string) => dtrace("engine:", line) } : {}),
               },
             }
@@ -3266,36 +3254,50 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Main.run(). A pause() cannot do it: requested between interprets, the
     // next one discards it, and nothing reads it before the first line.
     stepPending = debugging && info.breakAtFirstLine === true;
-    // Verb calls made while the run started wait for this, then queue.
-    queueMicrotask(() => startupDone());
     // The startup object runs as the first step: the startup form's show()
     // (the form's Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.
-    enqueue(async () => {
-      if (state !== "running") return;
-      // A document app starts on its files (its document form is the
-      // startup object): the ones it was launched with, else its drafts.
-      if (docForm && startup === docForm.id) {
-        await startDocuments();
-        return;
-      }
-      current = startup === STARTUP_MAIN ? null : (forms.get(startup) ?? null);
-      dtrace("startup interpret begins", startup, "stepInto", stepPending);
-      const { rc, reports } = await interpret(
-        startSource(startup === STARTUP_MAIN ? "main" : { form: startup }),
-        true,
-      );
-      dtrace("startup interpret returned rc", rc);
-      // A document app whose startup form is another (a launcher): the
-      // files it was launched with open after it.
-      if (docForm) await openLaunched();
-      if (rc === 0) return;
-      const runtime = reports.find((r) => r.kind === "runtime");
-      if (runtime)
-        await runtimeError(
-          runtime,
-          startup === STARTUP_MAIN ? " in Main.run()" : ` in ${current?.form.name ?? ""}'s Load`,
+    // Count the whole step, including document/file awaits, so a verb cannot
+    // overtake it and an intermediate empty desktop cannot end the run.
+    busy++;
+    guard(async () => {
+      try {
+        if (state !== "running") return;
+        // A document app starts on its files (its document form is the
+        // startup object): the ones it was launched with, else its drafts.
+        if (docForm && startup === docForm.id) {
+          await startDocuments();
+          return;
+        }
+        dtrace("startup interpret begins", startup, "stepInto", stepPending);
+        const { rc, reports, failedBlock } = await interpret(
+          startSource(startup === STARTUP_MAIN ? "main" : { form: startup }),
+          true,
         );
+        dtrace("startup interpret returned rc", rc);
+        // A document app whose startup form is another (a launcher): the
+        // files it was launched with open after it.
+        if (docForm) await openLaunched();
+        if (rc === 0) return;
+        const runtime = reports.find((r) => r.kind === "runtime");
+        if (runtime)
+          await runtimeError(
+            runtime,
+            failedBlock !== null
+              ? ` in ${labelOf(failedBlock)}`
+              : startup === STARTUP_MAIN
+                ? " in Main.run()"
+                : ` in ${forms.get(startup)?.form.name ?? ""}'s Load`,
+          );
+      } finally {
+        busy--;
+        startupDone();
+        if (state === "running" && !vmBusy()) {
+          cb.settled?.();
+          maybeEnd();
+          void applyWhenIdle();
+        }
+      }
     });
   }
   start().catch((error: unknown) => {
@@ -3326,7 +3328,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // An invite to a shared document opens a peer window (G7.3).
       if (docForm && docSpec?.share && intent.kind === "url" && intent.rest.startsWith("join?")) {
         if (launchPaths) launchJoins.push(intent.url);
-        else enqueue(async () => void (await joinDocumentNow(intent.url)));
+        else guard(async () => void (await documentOpen(() => joinDocumentNow(intent.url))));
         return;
       }
       // An invite for a form's tray Share (F16 § 7.5): the first Share made

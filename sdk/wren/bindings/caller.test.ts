@@ -15,7 +15,148 @@ const Probe = defineService("CallerProbe", {
   },
 });
 
+test("a callback fired by a worker host call does not block the host answer", async () => {
+  const Clock = defineService("CallerClock", {
+    description: "A timer and a painted frame.",
+    methods: {
+      tick: method({ fn: t.fn({}, { coalesce: {} }) }, t.void, "Keep a repeating tick."),
+      paint: method({ fn: t.fn({}) }, t.void, "Keep a paint block."),
+      refresh: method({}, t.void, "Ask the canvas to paint."),
+    },
+  });
+  let tickBlock: WrenCallback<Record<string, never>> | null = null;
+  let paintBlock: WrenCallback<Record<string, never>> | null = null;
+  const settled: number[] = [];
+  const vm = await createTestVM({
+    thread: "worker",
+    stdlib: true,
+    library: emitWren(reachable([Clock])),
+    hosts: {
+      bindings: [
+        implement(Clock, {
+          tick: ({ fn }) => void (tickBlock = fn),
+          paint: ({ fn }) => void (paintBlock = fn),
+          refresh: () => paintBlock!({}),
+        }),
+      ],
+      onBlockSettled: ({ id }) => void settled.push(id),
+    },
+  });
+  try {
+    expect(
+      await vm.interpret(`CallerClock.paint { System.print("paint") }
+CallerClock.tick {
+  CallerClock.refresh()
+  System.print("tick")
+}`),
+    ).toBe(0);
+    tickBlock!({});
+    for (let i = 0; i < 200 && settled.length < 2; i++) await tick();
+    expect(settled).toHaveLength(2);
+    tickBlock!({});
+    for (let i = 0; i < 200 && settled.length < 4; i++) await tick();
+    expect(settled).toHaveLength(4);
+    expect(vm.output()).toBe("tick\npaint\ntick\npaint\n");
+  } finally {
+    vm.dispose();
+  }
+});
+
 describe.each(["main", "worker"] as const)("block caller on %s VM", (thread) => {
+  test("settlement attributes a failed block and reports idle after queued work", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const ids: number[] = [];
+    const settled: Array<{
+      kind: "fire" | "release";
+      id: number;
+      failed: number | null;
+      idle: boolean;
+    }> = [];
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([Probe])),
+      hosts: {
+        bindings: [
+          implement(Probe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            see: () => {},
+            wait: () => {},
+          }),
+        ],
+        blockCaller: (id) => void ids.push(id),
+        onBlockSettled: (value) => void settled.push(value),
+        onBindings: (value) => void (bindings = value),
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`CallerProbe.keep { Fiber.abort("first") }
+CallerProbe.keep { System.print("second") }`),
+      ).toBe(0);
+      expect(bindings!.blocksBusy()).toBe(false);
+      blocks[0]!({});
+      blocks[1]!({});
+      expect(bindings!.blocksBusy()).toBe(true);
+      for (let i = 0; i < 100 && settled.length < 2; i++) await tick();
+      expect(settled).toEqual([
+        { kind: "fire", id: ids[0]!, failed: ids[0], idle: false },
+        { kind: "fire", id: ids[1]!, failed: null, idle: true },
+      ]);
+      expect(bindings!.blocksBusy()).toBe(false);
+      blocks[1]!.release();
+      for (let i = 0; i < 100 && settled.length < 3; i++) await tick();
+      expect(settled[2]).toEqual({ kind: "release", id: ids[1], failed: null, idle: true });
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a block failing inside a parked block is the reported failure", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const ids: number[] = [];
+    const settled: Array<{
+      kind: "fire" | "release";
+      id: number;
+      failed: number | null;
+      idle: boolean;
+    }> = [];
+    const waiting = deferred<void>();
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([Probe])),
+      hosts: {
+        bindings: [
+          implement(Probe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            see: () => {},
+            wait: () => waiting.promise,
+          }),
+        ],
+        blockCaller: (id) => void ids.push(id),
+        onBlockSettled: (value) => void settled.push(value),
+        onBindings: (value) => void (bindings = value),
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`CallerProbe.keep { CallerProbe.wait() }
+CallerProbe.keep { Fiber.abort("inner") }`),
+      ).toBe(0);
+      blocks[0]!({});
+      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      expect(bindings!.parked()).toBe(true);
+      blocks[1]!({});
+      for (let i = 0; i < 100 && !settled.length; i++) await tick();
+      expect(settled[0]).toEqual({ kind: "fire", id: ids[0], failed: ids[1], idle: true });
+    } finally {
+      waiting.resolve();
+      vm.dispose();
+    }
+  });
   test("queued blocks retain their adopted caller, including nested adoption", async () => {
     const signals = [new AbortController(), new AbortController(), new AbortController()];
     const seen: Array<[string, AbortSignal]> = [];
@@ -214,7 +355,7 @@ CallerProbe.keep {
     }
   });
 
-  test("a callbacks override still uses the bindings' adopted caller", async () => {
+  test("a called block still uses the bindings' adopted caller", async () => {
     const adopted = new AbortController();
     const changed = new AbortController();
     const seen: AbortSignal[] = [];
@@ -234,11 +375,6 @@ CallerProbe.keep {
           }),
         ],
         caller: () => ({ signal: current }),
-        callbacks: {
-          fire: (id, json) =>
-            vm!.interpret(`Callbacks_.fire(${id}, ${JSON.stringify(json)})`, { library: true }),
-          release: () => {},
-        },
       },
     });
     try {
@@ -444,7 +580,7 @@ test("a paused block keeps its caller through a stopped-thread interpret", async
   const adopted = new AbortController();
   const changed = new AbortController();
   const paused = deferred<void>();
-  const finished = deferred<number>();
+  const finished = deferred<void>();
   const seen: AbortSignal[] = [];
   let current = adopted.signal;
   let block: WrenCallback<Record<string, never>> | null = null;
@@ -453,7 +589,7 @@ test("a paused block keeps its caller through a stopped-thread interpret", async
     thread: "worker",
     stdlib: true,
     library: emitWren(reachable([Probe])),
-    debug: { onPause: () => paused.resolve() },
+    debug: { onPause: () => paused.resolve(), blocks: { stepInto: () => true } },
     hosts: {
       bindings: [
         implement(Probe, {
@@ -463,17 +599,8 @@ test("a paused block keeps its caller through a stopped-thread interpret", async
         }),
       ],
       caller: () => ({ signal: current }),
-      callbacks: {
-        fire: (id, json) => {
-          const run = vm!.interpret(`Callbacks_.fire(${id}, ${JSON.stringify(json)})`, {
-            library: true,
-            debug: true,
-            stepInto: true,
-          });
-          run.then(finished.resolve, finished.reject);
-          return run;
-        },
-        release: () => {},
+      onBlockSettled: ({ kind }) => {
+        if (kind === "fire") finished.resolve();
       },
     },
   });
@@ -486,7 +613,7 @@ test("a paused block keeps its caller through a stopped-thread interpret", async
     const debugger_ = vm.debugger as EngineDebugger;
     expect(await debugger_.interpretStopped("null")).toBe(0);
     debugger_.resume("continue");
-    expect(await finished.promise).toBe(0);
+    await finished.promise;
     expect(vm.errors()).toEqual([]);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toBe(adopted.signal);

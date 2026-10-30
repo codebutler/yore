@@ -513,6 +513,7 @@ test("Skia roots follow the shared parent, sheet, and other-window activation or
       isAlwaysOnTop: () => false,
       selectInputLead() {},
       releaseInputFocus() {},
+      blockTitlePress: () => () => {},
       label: () => String(root.id),
       _presentationAlive: () => true,
     } as unknown as Window;

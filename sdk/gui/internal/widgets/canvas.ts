@@ -220,6 +220,7 @@ export class Canvas extends Widget {
    *
    * @wren-design
    * @wren-coalesce
+   * @wren-borrowed
    */
   onPaint(handler: (e: CanvasPaintEvent) => void, drawing?: DrawingThread): this {
     this.#paintingOf().onPaint(handler, drawing);

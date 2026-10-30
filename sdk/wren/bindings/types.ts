@@ -10,7 +10,7 @@
 
 import type { TypeSpec } from "../../system/scripting/dictionary.ts";
 import type { JsonValue } from "../../std/json-value.ts";
-import type { ClassDesc, Instance, ValueDesc } from "./define.ts";
+import type { ClassDesc, EventCoalesce, Instance, ValueDesc } from "./define.ts";
 
 export type WrenKind =
   | "string"
@@ -40,6 +40,8 @@ export interface WrenType<V = unknown> extends TypeSpec {
   readonly cls?: { readonly name: string; readonly kind: "class" | "value" };
   /** `fn`: the block's parameters, in call order. */
   readonly params?: Readonly<Record<string, WrenType>>;
+  /** `fn`: merge calls of a waiting block, keeping the newest arguments. */
+  readonly coalesce?: EventCoalesce;
   /** The only values the member takes (`t.literals`): type information for
    *  the editor. The host's adapter narrows to them; the wire is `type`'s. */
   readonly literals?: readonly (string | number)[];
@@ -163,8 +165,9 @@ export const t = {
    *  `Callbacks_` and sends the id; the host gets a `WrenCallback`. */
   fn<const P extends Params>(
     params: P,
+    options?: { readonly coalesce?: EventCoalesce },
   ): WrenType<WrenCallback<ArgsOf<P>>> & { readonly type: "fn"; readonly params: P } {
-    return { type: "fn", params };
+    return { type: "fn", params, ...options };
   },
 
   /** Several shapes in one parameter, told apart by their Wren class (Wren

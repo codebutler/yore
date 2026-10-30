@@ -54,7 +54,7 @@ export type TypeIR = {
        *  class imports the sample. */
       readonly byName?: true;
     }
-  | { readonly k: "fn"; readonly params: readonly ParamIR[] }
+  | { readonly k: "fn"; readonly params: readonly ParamIR[]; readonly coalesce?: EventCoalesceTag }
   /** The record a field is in, again (`TreeNode.children`): a Map checked
    *  at its top level only, and revived by the adapter as the TypeScript
    *  type `ts` from `file` (plain data: its nulls dropped, all the way down). */
@@ -198,6 +198,8 @@ export interface EventIR extends DocIR {
   /** `@wren-coalesce` on the hook: a flood of it merges while a block's
    *  call waits (EventDesc.coalesce). */
   readonly coalesce?: EventCoalesceTag;
+  /** Its sample is valid only during the current host call's interpret. */
+  readonly borrowed?: boolean;
   readonly hold?: "key";
 }
 

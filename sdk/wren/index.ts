@@ -421,7 +421,19 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     vmRef.end = () => vm.dispose();
     vmRef.interpretLibrary = (source) =>
       interpretLibrarySource(
-        (text) => track(engine.interpret(text)),
+        (text) =>
+          track(
+            engine.interpret(
+              text,
+              opts.debug?.blocks
+                ? {
+                    debug: true,
+                    debugOffset: offset,
+                    ...(opts.debug.blocks.stepInto?.() ? { stepInto: true } : {}),
+                  }
+                : undefined,
+            ),
+          ),
         source,
         () => opts.onLibrarySettled?.(),
       );

@@ -513,6 +513,8 @@ modules:
           _watch = null
           _onChange = null
           _sequence = 0
+          _busy = false
+          _reloadGeneration = 0
         }
 
         onChange(fn) { _onChange = fn }
@@ -528,6 +530,7 @@ modules:
         }
 
         stop() {
+          _reloadGeneration = _reloadGeneration + 1
           if (_watch != null) _watch.cancel()
           _watch = null
           _onChange = null
@@ -535,6 +538,8 @@ modules:
         }
 
         reload() {
+          _reloadGeneration = _reloadGeneration + 1
+          var generation = _reloadGeneration
           var fresh = {}
           for (entry in Files.list(_root)) {
             if (entry.type == "folder" || entry.id == null) continue
@@ -545,6 +550,7 @@ modules:
             task["id"] = "%(task["id"])"
             fresh[task["id"]] = {"inode": entry.id, "task": task}
           }
+          if (generation != _reloadGeneration) return
           _slots = fresh
           changed_("reload", null, null)
         }
@@ -598,10 +604,16 @@ modules:
           var task = {}
           for (key in slot["task"].keys) task[key] = slot["task"][key]
           for (key in patch.keys) task[key] = patch[key]
-          var record = {"type": "task", "creator": "tasks", "body": JSON.stringify(task)}
-          if (patch.containsKey("text")) record["name"] = Files.uniqueName(_root, fileName_(task["text"]))
-          Files.writeById(slot["inode"], record)
+          var name = patch.containsKey("text") ? Files.uniqueName(_root, fileName_(task["text"])) : null
+          if (!_slots.containsKey(id)) return null
+          slot = _slots[id]
+          task = {}
+          for (key in slot["task"].keys) task[key] = slot["task"][key]
+          for (key in patch.keys) task[key] = patch[key]
           slot["task"] = task
+          var record = {"type": "task", "creator": "tasks", "body": JSON.stringify(task)}
+          if (name != null) record["name"] = name
+          Files.writeById(slot["inode"], record)
           changed_("update", id, task)
           return task
         }
@@ -612,7 +624,7 @@ modules:
 
         delete(id) {
           start()
-          if (!_slots.containsKey(id)) return
+          if (_busy || !_slots.containsKey(id)) return
           Files.removeById(_slots[id]["inode"])
           _slots.remove(id)
           changed_("delete", id, null)
@@ -620,14 +632,22 @@ modules:
 
         clearCompleted() {
           start()
+          if (_busy) return 0
+          _busy = true
           var removed = 0
-          for (id in _slots.keys.toList) {
-            if (_slots[id]["task"]["done"] == true) {
-              Files.removeById(_slots[id]["inode"])
-              _slots.remove(id)
-              removed = removed + 1
+          var work = Fiber.new {
+            for (id in _slots.keys.toList) {
+              if (!_slots.containsKey(id)) continue
+              if (_slots[id]["task"]["done"] == true) {
+                Files.removeById(_slots[id]["inode"])
+                _slots.remove(id)
+                removed = removed + 1
+              }
             }
           }
+          var failure = work.try()
+          _busy = false
+          if (failure != null) Fiber.abort(failure)
           if (removed > 0) changed_("clear-completed", null, null)
           return removed
         }

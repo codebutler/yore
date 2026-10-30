@@ -16,6 +16,8 @@ async function session(
     stopOnErrors?: boolean;
     methods?: Record<string, (arg: string) => unknown>;
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
+    stdlib?: boolean;
+    library?: string;
   } = {},
 ): Promise<Session> {
   const stops: WrenDebugPause[] = [];
@@ -28,6 +30,8 @@ async function session(
     onError: (_type, module, line, message) => errors.push(`${module}:${line}: ${message}`),
     ...(opts.methods ? { methods: opts.methods } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
+    ...(opts.stdlib ? { stdlib: true } : {}),
+    ...(opts.library !== undefined ? { library: opts.library } : {}),
     debug: {
       stopOnErrors: opts.stopOnErrors ?? false,
       onPause(pause) {
@@ -382,6 +386,52 @@ System.print("after")
 });
 
 describe("edit and continue in break mode", () => {
+  test("a pause after a parked library call enters the next method before stopping", async () => {
+    let answer!: (value: string) => void;
+    let started!: () => void;
+    const parked = new Promise<void>((resolve) => (started = resolve));
+    const s = await session({
+      stdlib: true,
+      library: `class Bridge_ {
+  static wait_() { Callbacks_.resume_(Host.callJSON("park.wait", null)) }
+}`,
+      methods: {
+        "park.wait": () =>
+          new Promise<string>((resolve) => {
+            answer = resolve;
+            started();
+          }),
+      },
+    });
+    try {
+      const old = `class Handler {
+  construct new() {}
+  run() { System.print("old") }
+}`;
+      expect(await s.vm.interpret(old + "\nvar h = Handler.new()")).toBe(0);
+      const call = s.vm.interpret("Bridge_.wait_()\nh.run()", {
+        library: true,
+        debug: true,
+      });
+      await parked;
+      s.vm.debugger!.pause();
+      answer("null");
+      const stop = await s.next();
+      expect([stop.reason, stop.line]).toEqual(["pause", 3]);
+      expect(s.output()).toBe("");
+      expect(await s.vm.hotSwap(old.replace('"old"', '"new"'), "Handler")).toEqual({
+        status: "ok",
+      });
+      s.vm.debugger!.resume("continue");
+      expect(await call).toBe(0);
+      expect(s.output()).toBe("old\n");
+      expect(await s.vm.interpret("h.run()", { library: true })).toBe(0);
+      expect(s.output()).toBe("old\nnew\n");
+    } finally {
+      s.vm.dispose();
+    }
+  });
+
   test("a swap while stopped: the frame finishes its old body, the next call runs the new", async () => {
     const s = await session();
     try {

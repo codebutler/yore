@@ -1489,10 +1489,20 @@ export function readProgram(
       }
       const tags = tagsOf(m, "member", where);
       if (tags.hidden) continue;
+      if (tags.coalesceParam && !ts.isMethodDeclaration(m)) {
+        problems.push(
+          `${where}: @wren-coalesce ${tags.coalesceParam} is for a block parameter of a method.`,
+        );
+        continue;
+      }
       if (ts.isMethodDeclaration(m)) addSlots(m, tags, where, tsName);
       const hook =
         ts.isMethodDeclaration(m) && !isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName);
-      if (tags.coalesce && !hook) {
+      if (tags.borrowed && !hook) {
+        problems.push(`${where}: @wren-borrowed is for an on<Stem>(handler) event hook.`);
+        continue;
+      }
+      if (tags.coalesce && !hook && !tags.coalesceParam) {
         problems.push(`${where}: @wren-coalesce is for an on<Stem>(handler) event hook.`);
         continue;
       }
@@ -1557,13 +1567,19 @@ export function readProgram(
           }
         }
         if (hook) {
+          if (tags.coalesceParam) {
+            problems.push(
+              `${where}: @wren-coalesce ${tags.coalesceParam} is for a block parameter, not an event hook.`,
+            );
+            continue;
+          }
           const ev = readEvent(ir, m, tsName, where, tags);
           if (ev !== undefined) {
             if (ev) ir.events.push(ev);
             continue;
           }
         }
-        if (tags.coalesce) {
+        if (tags.coalesce && !tags.coalesceParam) {
           problems.push(`${where}: @wren-coalesce is for an on<Stem>(handler) event hook.`);
           continue;
         }
@@ -1907,6 +1923,11 @@ export function readProgram(
       const lifetime = tags.callbacks.get(tsName);
       if (lifetime && mapped.k !== "fn")
         problems.push(`${pWhere}: @wren-callback is for a block parameter.`);
+      if (tags.coalesceParam === tsName) {
+        if (mapped.k !== "fn")
+          problems.push(`${where}: @wren-coalesce ${tsName} is for a block parameter.`);
+        else mapped = { ...mapped, coalesce: tags.coalesce ?? {} };
+      }
       params.push({
         name: tags.paramNames.get(tsName) ?? tsName,
         tsName,
@@ -1920,6 +1941,7 @@ export function readProgram(
       ...tags.paramNames.keys(),
       ...tags.intParams,
       ...tags.textParams,
+      ...(tags.coalesceParam ? [tags.coalesceParam] : []),
     ])
       if (!decl.parameters.some((d) => paramName(d) === p))
         problems.push(`${where}: a tag names a parameter "${p}" it does not have.`);
@@ -2146,6 +2168,7 @@ export function readProgram(
         spread: false,
         ...context,
         ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
+        ...(tags.borrowed ? { borrowed: true } : {}),
         ...(tags.hold ? { hold: tags.hold } : {}),
         ...(tags.design !== undefined ? { design: true } : {}),
         ...doc,
@@ -2193,6 +2216,7 @@ export function readProgram(
       spread: !(only && only.type.k === "record"),
       ...context,
       ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
+      ...(tags.borrowed ? { borrowed: true } : {}),
       ...(tags.hold ? { hold: tags.hold } : {}),
       ...(tags.design !== undefined ? { design: true } : {}),
       ...doc,

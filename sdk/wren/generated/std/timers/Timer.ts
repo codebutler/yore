@@ -35,5 +35,5 @@ export const Timer = defineClass("Timer", {
       docs: "A cancelled `Timers.after` never runs; a cancelled `Timers.every` never\nticks again.",
     }),
   },
-  events: { Tick: event({ e: t.value(TimerTickEvent) }, "The timer ticked.") },
+  events: { Tick: event({ e: t.value(TimerTickEvent) }, "The timer ticked.", { coalesce: {} }) },
 });

@@ -33,6 +33,8 @@ import {
 import { bindHost } from "./dispatch.ts";
 import { emitWren, reachable } from "./emit-wren.ts";
 import { t, type WrenType } from "./types.ts";
+import { Timers } from "../generated/std/timers/Timers.ts";
+import { Timer } from "../generated/std/timers/Timer.ts";
 
 // ── Samples ──────────────────────────────────────────────────────────────
 
@@ -969,19 +971,21 @@ test("host event subscriptions adopt their callback owner before synchronous del
   const adopted: number[] = [];
   const fired: number[] = [];
   const errors: Array<{ id: number; message: string }> = [];
+  let vm: TestVM | null = null;
   const binding = bindHost([world.kit], {
-    callbacks: {
-      adopt: (id) => adopted.push(id),
-      fire: (id) => {
-        expect(adopted).toContain(id);
-        fired.push(id);
-      },
-      release() {},
-      error: (id, error) =>
-        errors.push({ id, message: error instanceof Error ? error.message : String(error) }),
+    blockCaller: (id) => void adopted.push(id),
+    interpretLibrary: (source) => {
+      const id = /^Callbacks_\.fire\((\d+),/.exec(source)?.[1];
+      if (id) {
+        expect(adopted).toContain(Number(id));
+        fired.push(Number(id));
+      }
+      return vm!.interpret(source, { library: true });
     },
+    onEventError: (id, error) =>
+      errors.push({ id, message: error instanceof Error ? error.message : String(error) }),
   });
-  const vm = await createTestVM({
+  vm = await createTestVM({
     stdlib: true,
     library: emitWren(reachable([Kit])),
     methods: binding.methods,
@@ -1040,48 +1044,107 @@ const Pads = defineService("RtPads", {
 });
 
 describe("coalescing events", () => {
-  test("a callbacks promise holds and merges a 200-move modal-style backlog", async () => {
-    let spot: ((a: { e: { state: string; x: number } }) => void) | null = null;
-    const pads = implement(Pads, {
-      make: () =>
-        implement(RtPad, {
-          props: {},
-          methods: {},
-          wire: (fire) => void (spot = fire.Spot as never),
-        }),
-    });
-    const delivered: unknown[][] = [];
-    let finish: (() => void) | null = null;
-    const binding = bindHost([pads], {
-      callbacks: {
-        adopt() {},
-        release() {},
-        fire(_id, json) {
-          delivered.push(JSON.parse(json) as unknown[]);
-          return new Promise<void>((resolve) => void (finish = resolve));
-        },
+  test("a borrowed event runs inside its host call; an ordinary event runs after", async () => {
+    const Frame = defineClass("RtBorrowedFrame", {
+      description: "A frame with a borrowed paint event.",
+      methods: {
+        repaint: method({}, t.void, "Ask for a paint."),
+        ping: method({}, t.void, "Raise an ordinary event."),
+        both: method({}, t.void, "Raise ordinary and borrowed events in one call."),
+      },
+      events: {
+        Paint: event({}, "Draw this frame.", { borrowed: true }),
+        Ping: event({}, "An ordinary event."),
       },
     });
-    const vm = await createTestVM({
+    const Frames = defineService("RtBorrowedFrames", {
+      description: "Makes frames.",
+      methods: { make: method({}, t.handle(Frame), "A new frame.") },
+    });
+    let fire!: Record<"Paint" | "Ping", (args: Record<string, never>) => void>;
+    const hostFrame = implement(Frame, {
+      props: {},
+      methods: {
+        repaint: () => fire.Paint({}),
+        ping: () => fire.Ping({}),
+        both: () => {
+          fire.Ping({});
+          fire.Paint({});
+        },
+      },
+      wire: (events) => void (fire = events),
+    });
+    let vm: TestVM | null = null;
+    const binding = bindHost([implement(Frames, { make: () => hostFrame })], {
+      interpretLibrary: (source) => vm!.interpret(source, { library: true }),
+    });
+    vm = await createTestVM({
+      thread: "worker",
       stdlib: true,
-      library: emitWren(reachable([Pads])),
+      library: emitWren(reachable([Frames])),
       methods: binding.methods,
-      binMethods: binding.binMethods,
     });
     try {
-      await vm.interpret("var pad = RtPads.make()\npad.onSpot {|e| null }");
-      for (let x = 1; x <= 200; x++) spot!({ e: { state: "over", x } });
-      expect(delivered).toHaveLength(1);
-      finish!();
-      await tick();
-      expect(delivered).toHaveLength(2);
-      expect(delivered[1]).toEqual([expect.objectContaining({ x: 200 })]);
+      expect(
+        await vm.interpret(`var frame = RtBorrowedFrames.make()
+frame.onPaint { System.print("paint") }
+frame.onPing { System.print("ping") }
+frame.repaint()
+System.print("after paint")
+frame.ping()
+System.print("after ping")`),
+      ).toBe(0);
+      for (let i = 0; i < 100 && !vm.output().includes("ping"); i++) await tick();
+      expect(vm.errors()).toEqual([]);
+      expect(vm.output()).toBe("paint\nafter paint\nafter ping\nping\n");
+      vm.reset();
+      expect(await vm.interpret('frame.both()\nSystem.print("after both")')).toBe(0);
+      for (let i = 0; i < 100 && !vm.output().includes("ping"); i++) await tick();
+      expect(vm.output()).toBe("paint\nafter both\nping\n");
     } finally {
       vm.dispose();
       binding.dispose();
     }
   });
+  test("timer descriptors merge repeating ticks, but not one-shot callbacks", () => {
+    expect(Timers.methods.every.params.fn.coalesce).toEqual({});
+    expect(Timers.methods.after.params.fn.coalesce).toBeUndefined();
+    expect(Timer.events.Tick.coalesce).toEqual({});
+  });
 
+  test("a coalescing block parameter sends the first and newest calls", async () => {
+    const Clock = defineService("RtClock", {
+      description: "A callback clock.",
+      methods: {
+        keep: method({ fn: t.fn({ n: t.int }, { coalesce: {} }) }, t.void, "Keep a tick."),
+      },
+    });
+    let tickBlock: WrenCallback<{ n: number }> | null = null;
+    const bindingHost = implement(Clock, { keep: ({ fn }) => void (tickBlock = fn) });
+    let vm: TestVM | null = null;
+    const idle: boolean[] = [];
+    const binding = bindHost([bindingHost], {
+      interpretLibrary: (source) => vm!.interpret(source, { library: true }),
+      onBlockSettled: ({ kind, idle: quiet }) => {
+        if (kind === "fire") idle.push(quiet);
+      },
+    });
+    vm = await createTestVM({
+      stdlib: true,
+      library: emitWren(reachable([Clock])),
+      methods: binding.methods,
+    });
+    try {
+      expect(await vm.interpret("RtClock.keep {|n| System.print(n) } ")).toBe(0);
+      for (let n = 1; n <= 100; n++) tickBlock!({ n });
+      for (let i = 0; i < 100 && !vm.output().includes("100"); i++) await tick();
+      expect(vm.output()).toBe("1\n100\n");
+      expect(idle).toEqual([false, true]);
+    } finally {
+      vm.dispose();
+      binding.dispose();
+    }
+  });
   test("only matching calls merge, into the block's latest waiting call", async () => {
     let spot: ((a: { e: { state: string; x: number } }) => void) | null = null;
     const pads = implement(Pads, {

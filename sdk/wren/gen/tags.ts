@@ -81,6 +81,10 @@ export interface Tags {
    *  only those whose sample's `field` is `value`, and with `per` only calls
    *  whose samples agree on that field. */
   readonly coalesce?: EventCoalesceTag;
+  /** A block parameter named by `@wren-coalesce <param>`. */
+  readonly coalesceParam?: string;
+  /** `@wren-borrowed`: an event's sample must run before its host call returns. */
+  readonly borrowed?: boolean;
   /** `@wren-hold key`: the event's key default is held for the block. */
   readonly hold?: "key";
   readonly control?: string;
@@ -127,6 +131,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-reads": { sites: ["member"], arg: "text" },
   "wren-event": { sites: ["member"], arg: "word" },
   "wren-coalesce": { sites: ["member"], arg: "text" },
+  "wren-borrowed": { sites: ["member"], arg: "none" },
   "wren-hold": { sites: ["member"], arg: "word" },
   "wren-callback": { sites: ["member"], arg: "param-word" },
   "wren-nowait": { sites: ["member"], arg: "none" },
@@ -153,6 +158,7 @@ const OPERATOR_CONFLICTS: readonly (readonly [string, (t: Partial<Tags>) => bool
   ["wren-reads", (t) => t.reads !== undefined, "a subscript is not a reader"],
   ["wren-event", (t) => t.event !== undefined, "a subscript is not an event"],
   ["wren-coalesce", (t) => t.coalesce !== undefined, "a subscript is not an event"],
+  ["wren-borrowed", (t) => t.borrowed === true, "a subscript is not an event"],
   ["wren-hold", (t) => t.hold !== undefined, "a subscript is not an event"],
   ["wren-design", (t) => t.design !== undefined, "a subscript is not a designer row"],
   ["wren-default", (t) => t.default !== undefined, "a subscript is not a designer row"],
@@ -299,6 +305,10 @@ export function readTags(
       case "wren-coalesce": {
         // Nothing (every call merges), `field=value` (only calls whose
         // sample has it), `per=field` (only calls agreeing on it), or both.
+        // A leading parameter name applies the rule to a block parameter.
+        if (words[0] && IDENT.test(words[0]) && !words[0].includes("=")) {
+          t.coalesceParam = words.shift();
+        }
         const rule: { -readonly [K in keyof EventCoalesceTag]: EventCoalesceTag[K] } = {};
         for (const w of words) {
           const eq = /^([A-Za-z_]\w*)=([A-Za-z_]\w*)$/.exec(w);
@@ -315,6 +325,9 @@ export function readTags(
         t.coalesce = rule;
         break;
       }
+      case "wren-borrowed":
+        t.borrowed = true;
+        break;
       case "wren-hold":
         if (text === "key") t.hold = "key";
         else fail(`takes key, got "${text}".`);

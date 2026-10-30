@@ -321,32 +321,69 @@ forms:
         _session as Session or Null
         _board as Map(of String, String) or SharedMap
         _me as String or Null
+        _starting as Bool
+        _generation as Num
 
         formLoad(e as FormLoadEvent) {
           _session = null
           _board = {}
           _me = null
+          _starting = false
+          _generation = 0
           draw_()
         }
 
         hostButtonClick(e as PressSample(of Button)) {
-          if (_session != null) return
-          start_(YoreLink.host({"name": "Tic-Tac-Toe"}), "X")
+          if (_session != null || _starting) return
+          var generation = begin_()
+          var session as Session or Null = null
+          var request = Fiber.new { session = YoreLink.host({"name": "Tic-Tac-Toe"}) }
+          request.try()
+          if (request.error != null) {
+            failed_(generation, request.error)
+            return
+          }
+          if (!start_(session, "X", generation)) return
           invite.value = _session.invite
           draw_()
         }
 
         joinButtonClick(e as PressSample(of Button)) {
-          if (_session != null) return
+          if (_session != null || _starting) return
           var text = invite.value.trim()
           if (text == "") {
             status.text = "Paste an invite first"
             return
           }
-          start_(YoreLink.join(text), "O")
+          var generation = begin_()
+          var session as Session or Null = null
+          var request = Fiber.new { session = YoreLink.join(text) }
+          request.try()
+          if (request.error != null) {
+            failed_(generation, request.error)
+            return
+          }
+          if (!start_(session, "O", generation)) return
           draw_()
           _session.waitForHost()
+          if (generation != _generation) return
           draw_()
+        }
+
+        begin_() {
+          _generation = _generation + 1
+          _starting = true
+          hostButton.enabled = false
+          joinButton.enabled = false
+          return _generation
+        }
+
+        failed_(generation as Num, error as String) {
+          if (generation != _generation) return
+          _starting = false
+          hostButton.enabled = true
+          joinButton.enabled = true
+          status.text = "Could not connect: %(error)"
         }
 
         newButtonClick(e as PressSample(of Button)) {
@@ -364,7 +401,12 @@ forms:
         cell7Click(e as PressSample(of Text)) { play_(7) }
         cell8Click(e as PressSample(of Text)) { play_(8) }
 
-        start_(session as Session, mark as String) {
+        start_(session as Session, mark as String, generation as Num) {
+          if (generation != _generation) {
+            session.leave()
+            return false
+          }
+          _starting = false
           _session = session
           _me = mark
           _board = session.map("board")
@@ -373,9 +415,12 @@ forms:
           _session.onStatusChange {|e as SessionStatus| draw_() }
           hostButton.enabled = false
           joinButton.enabled = false
+          return true
         }
 
         localClick(e as PressSample(of Button)) {
+          _generation = _generation + 1
+          _starting = false
           if (_session != null) _session.leave()
           _session = null
           _board = {}

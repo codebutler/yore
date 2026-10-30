@@ -200,6 +200,9 @@ export interface EventDesc<A extends Params = Params> {
   /** A flood of it merges (`@wren-coalesce`): a block's call still waiting
    *  to run takes a newer one's arguments instead of running twice. */
   readonly coalesce?: EventCoalesce;
+  /** A sample borrowed from the current host call must run before that
+   *  interpret settles (for example a Painter's frame). */
+  readonly borrowed?: boolean;
   readonly hold?: "key";
 }
 
@@ -320,6 +323,7 @@ export function event<const A extends Params>(
     readonly subscribable?: boolean;
     readonly docs?: string;
     readonly coalesce?: EventCoalesce;
+    readonly borrowed?: boolean;
     readonly hold?: "key";
   },
 ): EventDesc<A> {
@@ -330,6 +334,7 @@ export function event<const A extends Params>(
     subscribable: options?.subscribable ?? true,
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.coalesce ? { coalesce: options.coalesce } : {}),
+    ...(options?.borrowed ? { borrowed: true } : {}),
     ...(options?.hold ? { hold: options.hold } : {}),
   };
 }

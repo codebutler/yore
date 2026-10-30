@@ -50,6 +50,7 @@ forms:
         _attempt as Num
         _protocol as Telnet
         _input as InputLine
+        _pendingInput as String
         _cols as Num
         _rows as Num
 
@@ -61,6 +62,7 @@ forms:
           _attempt = 0
           _protocol = Telnet.new()
           _input = InputLine.new()
+          _pendingInput = ""
           _cols = 80
           _rows = 24
         }
@@ -77,6 +79,7 @@ forms:
           var size = terminal.fit()
           _protocol.resize(size.cols, size.rows)
           _input = InputLine.new()
+          _pendingInput = ""
           var address = "%(target["host"]):%(target["port"])"
           var opened as Connection or Null = null
           var task = Fiber.new { opened = Socket.connect(target["host"], target["port"]) }
@@ -104,11 +107,17 @@ forms:
               terminal.write(event.error ? "\r\n[Connection lost]\r\n" : "\r\n[Connection closed]\r\n")
             }
           }
+          if (_pendingInput != "") {
+            var pending = _pendingInput
+            _pendingInput = ""
+            sendTyped_(pending)
+          }
           terminal.focusTerminal()
         }
 
         disconnect() as Null {
           _attempt = _attempt + 1
+          _pendingInput = ""
           var old = _connection
           _connection = null
           if (old != null) old.close()
@@ -119,16 +128,24 @@ forms:
         resized(e as TerminalSurfaceSize or TerminalSurfaceReady) as Null {
           _cols = e.cols
           _rows = e.rows
-          if (_connection != null) _connection.send(_protocol.resize(_cols, _rows))
+          var reply = _protocol.resize(_cols, _rows)
+          if (_connection != null) _connection.send(reply)
         }
 
         typed(e as TerminalSurfaceDataEvent) as Null {
-          if (_connection == null) return
-          if (_protocol.remoteEcho) {
-            _connection.send(_protocol.encode(e.bytes))
+          if (_connection == null) {
+            _pendingInput = _pendingInput + e.bytes
             return
           }
-          var edited = _input.feed(e.bytes)
+          sendTyped_(e.bytes)
+        }
+
+        sendTyped_(bytes as String) as Null {
+          if (_protocol.remoteEcho) {
+            _connection.send(_protocol.encode(bytes))
+            return
+          }
+          var edited = _input.feed(bytes)
           if (edited["send"] != "") _connection.send(_protocol.encode(edited["send"]))
           if (edited["echo"] != "") terminal.write(edited["echo"])
         }

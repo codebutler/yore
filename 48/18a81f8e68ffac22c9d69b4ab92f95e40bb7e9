@@ -1,0 +1,218 @@
+apps/buzz/buzz-model.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 6,14-23
+  s_e8489458d8b36e::t_8ab24a97d98ce5 24
+blog/2026-10-29-wired-handlers-are-blocks.md
+  s_e8489458d8b36e::t_677035a1c72f67 1-34
+sdk/system/identity/internal/system-signature.ts
+  s_e8489458d8b36e::t_677035a1c72f67 4,27
+sdk/wren/runtime/run-mode.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 5,15-30
+  s_e8489458d8b36e::t_cb6f4f6c3d5b39 31
+blog/2026-10-30-the-smoke-that-stopped-smoking.md
+  s_e8489458d8b36e::t_54f90d0fb9a251 18-20
+apps/calendar/busy.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-64
+apps/calendar/tray.ts
+  s_e8489458d8b36e::t_677035a1c72f67 18,22,24,27,48-49,53-83,137,175-179
+scripts/e2e/wrench-samples-smoke.mjs
+  s_e8489458d8b36e::t_d18ff4c04e85bf 106-108,315,325-329,368,375-387,528-534,536,706,714,743,762,776,953-956
+sdk/system/awareness.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 17,31-39
+  s_e8489458d8b36e::t_e9628e6ccd44c4 40-41
+apps/calendar/busy.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-58
+sdk/gui/internal/widget-kernel-access.ts
+  s_e8489458d8b36e::t_677035a1c72f67 20,67-68
+sdk/system/chat-proof.ts
+  s_e8489458d8b36e::t_677035a1c72f67 15,17,29-34,50-65,78,80-81,89-90,94-107,109-114,123
+sdk/system/sync/internal/sign.ts
+  s_e8489458d8b36e::t_677035a1c72f67 5-9,11-13,20,24-27,29-33
+sdk/wren/bindings/roundtrip.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 971,980-981,997-1014,1043-1084
+sdk/gui/form.ts
+  s_e8489458d8b36e::t_677035a1c72f67 30-32,34-40,49-54,63-154
+  s_e8489458d8b36e::t_dacfe3a3cb5d28 155
+apps/buzz/index.ts
+  s_e8489458d8b36e::t_677035a1c72f67 38-41,77-78,82,99,372-385,477,570,753,784-785,935,961,963,982-983,986,988,1001-1014,1017,1024,1059,1070,1084,1087-1089,1106-1107,1120,1344-1372
+apps/wrench/help.md
+  s_e8489458d8b36e::t_677035a1c72f67 474-475,1016
+sdk/system/sync/internal/lobby.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 5,109,120,129-132,144-161
+  s_e8489458d8b36e::t_fe8bcb00d10f1e 162-164
+sdk/net/chat/internal/protocol-meeting.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-33
+sdk/net/chat/internal/rooms.ts
+  s_e8489458d8b36e::t_677035a1c72f67 8,19-23,167-168,679-683,716-718,721-722,781,785-816,853-856,917,1090-1091
+sdk/platform/renderer/skia-z-index.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 5,16-54
+  s_e8489458d8b36e::t_c563f2cb96ec7a 55-56
+sdk/system/chat-proof.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 5-12,42-67
+apps/buzz/warnings.ts
+  s_e8489458d8b36e::t_677035a1c72f67 6-10,43-47
+sdk/system/presence/internal/meeting-wire.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-30
+sdk/wren/runtime/edit-continue.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 144-146,286-288,361-363
+sdk/system/identity/internal/canonical.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-89
+sdk/gui/widget-kernel.ts
+  s_e8489458d8b36e::t_677035a1c72f67 719-720,770-778,2594-2597
+docs/wren/SIGNATURES.md
+  s_e8489458d8b36e::t_677035a1c72f67 1553,7361-7362
+sdk/system/identity/internal/system-signature-callers.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 12-14
+apps/calendar/index.ts
+  s_e8489458d8b36e::t_677035a1c72f67 532-535
+sdk/wren/runtime/run-view.ts
+  s_e8489458d8b36e::t_677035a1c72f67 20-21,31,80-81,149-150,152-153,156,159,298,432,543
+sdk/wren/runtime/runtime.ts
+  s_e8489458d8b36e::t_677035a1c72f67 18-20,105,111,201,205,230-231,238,264,424-440,639,664-665,678-679,743,1110,1157-1161,1295-1296,1465,1468-1479,1520,1582,1627-1631,1633,1645,1852-1855,1872-1873,1880,1902-1910,1919-1923,2122-2132,2134,2219,2231-2237,2254-2259,2261-2266,2270-2271,2275,2290-2292,2322-2339,2564-2565,2568,2574,2602-2603,3159-3163,3165-3172,3174
+apps/buzz/buzz-model.ts
+  s_e8489458d8b36e::t_677035a1c72f67 38-56
+sdk/platform/renderer/skia-renderer.ts
+  s_e8489458d8b36e::t_677035a1c72f67 8540-8544,8613,8615
+sdk/gui/internal/widgets/canvas.ts
+  s_e8489458d8b36e::t_677035a1c72f67 222
+sdk/net/chat/internal/protocol.ts
+  s_e8489458d8b36e::t_677035a1c72f67 21-27,45,56-60,65,68,71-73,96-97,110-113,117-212
+  s_e8489458d8b36e::t_343c66f5876ef3 213
+sdk/system/identity/internal/system-signature.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 16-18
+sdk/system/presence/internal/meeting-wire.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-35
+sdk/system/sync/internal/lobby.ts
+  s_e8489458d8b36e::t_677035a1c72f67 152-155,157-161,200-209
+sdk/wren/generated/gui/form/Form.ts
+  s_e8489458d8b36e::t_677035a1c72f67 8,81-86
+sdk/system/mail/internal/protocol.ts
+  s_e8489458d8b36e::t_677035a1c72f67 17,34
+sdk/gui/internal/widgets/widget.ts
+  s_e8489458d8b36e::t_677035a1c72f67 44,264-287,3231,3234
+apps/calendar/calendars.ts
+  s_e8489458d8b36e::t_677035a1c72f67 100
+blog/feed.xml
+  s_e8489458d8b36e::t_677035a1c72f67 8-23,39-53
+apps/calendar/invites.ts
+  s_e8489458d8b36e::t_677035a1c72f67 231,316
+apps/wrench/samples.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 37,664-665,680-681,690-691
+apps/calendar/store.ts
+  s_e8489458d8b36e::t_677035a1c72f67 74,111-112
+blog/2026-10-29-the-keys-that-vanished.md
+  s_e8489458d8b36e::t_677035a1c72f67 1-26
+apps/buzz/store.ts
+  s_e8489458d8b36e::t_677035a1c72f67 29,80-81,132,274-275,297-305,332,447
+apps/buzz/dialogs.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 55,95-101,157
+docs/superpowers/specs/2026-10-26-wrench-events-as-blocks-design.md
+  s_e8489458d8b36e::t_677035a1c72f67 141-150
+sdk/system/identity/internal/canonical.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-105
+sdk/wren/scribe-key-hold.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 9,16-23,137-214
+  s_e8489458d8b36e::t_0fdde730ed6589 215-220
+apps/buzz/dialogs.ts
+  s_e8489458d8b36e::t_677035a1c72f67 43,80-82,92,103,117
+apps/buzz/buddy-list-view.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 3,39,44,47,57-58,73-77,93,104-109
+apps/buzz/prefs.ts
+  s_e8489458d8b36e::t_677035a1c72f67 9-14
+sdk/system/sync/internal/engine-resume.fixture.mjs
+  s_e8489458d8b36e::t_677035a1c72f67 4,240-245,254,262,278,288,301,310,329,340
+sdk/gui/internal/widgets/window-commands.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 168-211
+sdk/wren/generated/system/presence/RosterEntry.ts
+  s_e8489458d8b36e::t_677035a1c72f67 23-24,38-39
+sdk/net/chat/internal/storage.ts
+  s_e8489458d8b36e::t_677035a1c72f67 110-114
+sdk/wren/runtime/prelude.ts
+  s_e8489458d8b36e::t_677035a1c72f67 93-95,108,254,280,352-375,401,420,475-477,796,809,849-858,881-896,933-936,944,957,1000,1005-1006,1009-1011,1091-1092,1149-1151,1191-1196,1202-1204,1261-1299,1362-1400,1518-1531
+sdk/wren/runtime/run-bridge.ts
+  s_e8489458d8b36e::t_677035a1c72f67 88,91-102
+  s_e8489458d8b36e::t_557c9bc2124b8a 103
+sdk/wren/runtime/testing/program-host.ts
+  s_e8489458d8b36e::t_677035a1c72f67 148,646-647,861,903,954-962,1155,1296-1303,1431-1438,1441-1442,1455,1476-1479,1501-1516,1526-1542,1633-1639,1698-1721,1812,1821-1823,1881,2098-2104,2106-2174,2287,2289,2375-2377,2381
+sdk/wren/generated/gui/form/host.ts
+  s_e8489458d8b36e::t_677035a1c72f67 9,17-19
+apps/calendar/calendar-editor-window.ts
+  s_e8489458d8b36e::t_677035a1c72f67 60,92-93,126,266-284,407,468-469,553-558,610,618-622,625,651,796
+sdk/net/chat/internal/protocol.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 4-13,47-126
+sdk/gui/internal/widgets/window.ts
+  s_e8489458d8b36e::t_677035a1c72f67 96,387-389,609,1050,1089,1168-1201
+  s_e8489458d8b36e::t_191a46c2acf253 1202-1203
+sdk/wren/runtime/shared-handlers.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 90,111,116
+sdk/wren/runtime/drag-drop.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 11,15,27,95-107,118
+apps/calendar/help.md
+  s_e8489458d8b36e::t_677035a1c72f67 63-77
+sdk/system/chat-proxy/internal/chat-bridge.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-28
+sdk/wren/generated/gui/pictures/Canvas.ts
+  s_e8489458d8b36e::t_677035a1c72f67 72
+apps/calendar/calendar-editor-window.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 2,4,7-8,77-141
+  s_e8489458d8b36e::t_0fbf13abfdc2dd 142
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_e8489458d8b36e::t_677035a1c72f67 37-42,50-92,191,198,201-208,312,314,351,353,423-424,520,522
+sdk/system/awareness/internal/activity.ts
+  s_e8489458d8b36e::t_677035a1c72f67 11,14-19,23,26-30,43-58
+  s_e8489458d8b36e::t_b566e051b370d5 59
+sdk/system/identity.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 12,67,72,77
+docs/wren/declarations/system/presence.wren
+  s_e8489458d8b36e::t_677035a1c72f67 123-129
+sdk/wren/runtime/prelude.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 11,58-70,106,292
+sdk/wren/bindings/dispatch.ts
+  s_e8489458d8b36e::t_677035a1c72f67 62-64,68-70,131-133,141-142,221-225,243,264,266,301-337,367-370,374,565-570,591-596,681,689,717,1082-1084,1087-1088,1090,1171-1183,1187-1198
+sdk/gui/form.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 5-8,18-129
+  s_e8489458d8b36e::t_176613dfaff2ef 130
+sdk/wren/runtime/run-commands.ts
+  s_e8489458d8b36e::t_677035a1c72f67 147
+sdk/system/awareness.ts
+  s_e8489458d8b36e::t_677035a1c72f67 54-61
+sdk/system/presence/internal/roster.ts
+  s_e8489458d8b36e::t_677035a1c72f67 7,16-18,61-64,128,181,361,372-374,402,404,517-537,573,611
+sdk/system/sync/internal/protocol.ts
+  s_e8489458d8b36e::t_677035a1c72f67 5
+sdk/wren/bindings/bindings.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 277-279
+sdk/wren/runtime/libraries.ts
+  s_e8489458d8b36e::t_677035a1c72f67 218,227-228
+sdk/system/sync/internal/sign.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 1-39
+apps/buzz/help.md
+  s_e8489458d8b36e::t_677035a1c72f67 24-25,52-57
+docs/wren/declarations/gui/form.wren
+  s_e8489458d8b36e::t_677035a1c72f67 70-74
+.claude/rules/gui-apps.md
+  s_e8489458d8b36e::t_677035a1c72f67 2018-2021
+apps/calendar/invite-protocol.test.ts
+  s_e8489458d8b36e::t_677035a1c72f67 27-34
+blog/2026-10-29-meeting-presence-and-the-reload-loop.md
+  s_e8489458d8b36e::t_677035a1c72f67 1-25
+apps/buzz/buddy-list-view.ts
+  s_e8489458d8b36e::t_677035a1c72f67 23-24,43,53,99,103-104,168-170,190-210,289-301
+apps/help/sdk-index.json
+  s_e8489458d8b36e::t_9a344bd2c87eab 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4818a81f8e68ffac22c9d69b4ab92f95e40bb7e9",
+  "prompts": {},
+  "sessions": {
+    "s_e8489458d8b36e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a77-c77f-7580-b59d-e5724fdf4d59",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

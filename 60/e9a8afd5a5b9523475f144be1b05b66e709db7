@@ -1,0 +1,19 @@
+apps/wrench/samples/tetris.wrench
+  s_80865272035c02::t_36724d2b7ef850 234,259,277,289,292-295,297,299-302,304-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60e9a8afd5a5b9523475f144be1b05b66e709db7",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

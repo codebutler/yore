@@ -1,0 +1,20 @@
+scripts/e2e/wrench-samples-smoke.mjs
+  s_e8489458d8b36e::t_157e553d422914 421,1323
+  s_e8489458d8b36e::t_f5ff90242c3852 419,422,699,1324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0104c27430859c24b6cda874a26b57fca55aecd8",
+  "prompts": {},
+  "sessions": {
+    "s_e8489458d8b36e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a77-c77f-7580-b59d-e5724fdf4d59",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

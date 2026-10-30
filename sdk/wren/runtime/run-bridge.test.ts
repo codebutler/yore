@@ -5,7 +5,7 @@ import {
   buttonNames,
   canActivateControl,
   errorReports,
-  formPress,
+  safeEventWire,
   uncompiledLibrary,
   mouseData,
 } from "./run-bridge.ts";
@@ -67,24 +67,39 @@ describe("errorReports", () => {
 });
 
 describe("events (M1.7)", () => {
-  test("a form click sample passes generated PressSample validation", async () => {
+  test("a malformed generated event sample reports the binding error without throwing", async () => {
     const { bindHost } = await import("../bindings/dispatch.ts");
     const { GENERATED_BINDINGS } = await import("../generated/host.ts");
     const { wrapForm } = await import("../generated/gui/form/host.ts");
+    const { wrapWidget } = await import("../generated/gui/toolkit/host.ts");
     const { Form } = await import("../../gui/form.ts");
+    const { Button } = await import("../../gui/toolkit.ts");
     const bindings = bindHost(GENERATED_BINDINGS);
     const form = new Form();
     try {
-      for (const [event, count] of [
-        ["Click", 1],
-        ["DoubleClick", 2],
-      ] as const) {
-        const sample = formPress(
-          { width: 400, height: 300, pointer: { x: 12, y: 34 }, id: form.id },
-          count,
-        );
-        expect(() => bindings.eventWire(wrapForm.wrap(form), event, { e: sample })).not.toThrow();
-      }
+      const output: { kind: "error"; text: string }[] = [];
+      const fields = safeEventWire(
+        () => bindings.eventWire(wrapForm.wrap(form), "Click", { e: {} }),
+        "Form1.Click",
+        (entry) => output.push(entry),
+      );
+      expect(fields).toBeNull();
+      expect(output).toEqual([
+        {
+          kind: "error",
+          text: 'Event sample error in Form1.Click: Form.Click: arg "e" expected value, got object',
+        },
+      ]);
+      const controlFields = safeEventWire(
+        () => bindings.eventWire(wrapWidget.wrap(new Button("Go")), "Click", { e: {} }),
+        "button1.Click",
+        (entry) => output.push(entry),
+      );
+      expect(controlFields).toBeNull();
+      expect(output[1]).toMatchObject({
+        kind: "error",
+        text: expect.stringContaining("Event sample error in button1.Click: Button.Click:"),
+      });
     } finally {
       bindings.dispose();
     }

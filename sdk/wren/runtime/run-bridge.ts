@@ -4,7 +4,6 @@
 // Output and the editor show, and the key and mouse events' data.
 
 import type { MouseButtonName, MouseEventData } from "./prelude.ts";
-import type { PressSample } from "../../gui/toolkit.ts";
 import {
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -87,40 +86,19 @@ export function errorReports(
 
 // ── Events (key, mouse) ────────────────────────────────────────────────────
 
-/** The form's own click uses the window's PressSample at the last pointer position. */
-export function formPress(
-  form: {
-    readonly width: number;
-    readonly height: number;
-    readonly pointer?: { x: number; y: number } | null;
-    readonly id: PressSample["id"];
-  },
-  clickCount: number,
-): PressSample {
-  const at = form.pointer ?? { x: 0, y: 0 };
-  const { width, height } = form;
-  const bounds = { left: 0, top: 0, right: width, bottom: height, width, height };
-  const modifiers = { shift: false, ctrl: false, alt: false, meta: false };
-  return {
-    type: "press",
-    id: form.id,
-    button: 0,
-    clientX: at.x,
-    clientY: at.y,
-    clickCount,
-    // The input router reports a click after activation; it has no press-time
-    // activation bit to pass through to this synthesized form sample.
-    activatedWindow: false,
-    pointerType: "mouse",
-    bounds,
-    modifiers,
-    ...bounds,
-    x: at.x,
-    y: at.y,
-    ...modifiers,
-    preventDefault: () => {},
-    consume: () => {},
-  };
+/** A malformed host event is an Output error in its program, not a desktop error. */
+export function safeEventWire(
+  wire: () => unknown[],
+  where: string,
+  output: (entry: { kind: "error"; text: string }) => void,
+): unknown[] | null {
+  try {
+    return wire();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
+    return null;
+  }
 }
 
 const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];

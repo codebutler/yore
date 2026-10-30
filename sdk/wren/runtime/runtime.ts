@@ -108,7 +108,13 @@ import {
   type DesktopLayer,
   type DesktopLayerKind,
 } from "../../system/wallpaper/internal/desktop-layer.ts";
-import type { KeyStrokeSample, MouseSample, Widget, Window } from "../../gui/toolkit.ts";
+import type {
+  KeyStrokeSample,
+  MouseSample,
+  PressSample,
+  Widget,
+  Window,
+} from "../../gui/toolkit.ts";
 import type { ResizeSample } from "../../gui/internal/widgets/widget.ts";
 import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
 import { onWindowBlur } from "../../platform/input.ts";
@@ -240,7 +246,7 @@ import {
   errorReports,
   uncompiledLibrary,
   mouseData,
-  formPress,
+  safeEventWire,
   type ErrorReport,
 } from "./run-bridge.ts";
 import {
@@ -2032,8 +2038,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   ): EventData {
     const sample = types.type(c.spec.type).sampleOf(event);
     if (!sample || !bindings) return { type: event, ...extra };
-    const [fields] = bindings.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
-    return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
+    const hostBindings = bindings;
+    const wire = safeEventWire(
+      () => hostBindings.eventWire(wrapWidget.wrap(c.instance.widget), event, args),
+      `${nameOf(c)}.${event}`,
+      cb.output,
+    );
+    return wire
+      ? { type: event, sample_: sample, fields_: wire[0] ?? null, ...extra }
+      : { type: event, ...extra };
   }
 
   /** The form's own event as its window's sample (what an on<Event> block
@@ -2046,8 +2059,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   ): EventData {
     const sample = FORM_EVENTS.find((e) => e.name === event)?.sample ?? null;
     if (!sample || !bindings || !f.host) return { type: event, ...extra };
-    const [fields] = bindings.eventWire(wrapForm.wrap(f.host), event, args);
-    return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
+    const hostBindings = bindings;
+    const host = f.host;
+    const wire = safeEventWire(
+      () => hostBindings.eventWire(wrapForm.wrap(host), event, args),
+      `${f.form.name}.${event}`,
+      cb.output,
+    );
+    return wire
+      ? { type: event, sample_: sample, fields_: wire[0] ?? null, ...extra }
+      : { type: event, ...extra };
   }
   // ── Controls made at run time (Button.new(), this.add, remove) ─────────────
   /** Controls on no form: made with new() and added, then removed. */
@@ -2767,20 +2788,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const presses = new Map<string, number>();
 
   /** The form's Click or DoubleClick, tied to the press that made it. */
-  function clickData(f: RunForm, type: "Click" | "DoubleClick"): EventData {
+  function clickData(f: RunForm, type: "Click" | "DoubleClick", sample: PressSample): EventData {
     const press = presses.get("");
-    if (!f.host) return formSample(f, type, {}, press === undefined ? {} : { press });
-    return formSample(
-      f,
-      type,
-      {
-        e: formPress(
-          { width: f.form.width, height: f.form.height, pointer: f.pointer, id: f.host.id },
-          type === "Click" ? 1 : 2,
-        ),
-      },
-      press === undefined ? {} : { press },
-    );
+    return formSample(f, type, { e: sample }, press === undefined ? {} : { press });
   }
 
   function onInput(f: RunForm, id: string, input: RunInput): void {
@@ -2861,10 +2871,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       }
       case "click":
-        if (!swallowsClick(f.win)) fire(f, null, "Click", clickData(f, "Click"));
+        if (!swallowsClick(f.win)) fire(f, null, "Click", clickData(f, "Click", input.sample));
         return;
       case "dblclick":
-        if (!swallowsClick(f.win)) fire(f, null, "DoubleClick", clickData(f, "DoubleClick"));
+        if (!swallowsClick(f.win))
+          fire(f, null, "DoubleClick", clickData(f, "DoubleClick", input.sample));
         return;
     }
   }

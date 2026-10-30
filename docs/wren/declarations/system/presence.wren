@@ -66,6 +66,10 @@ class Presence {
   // tells everyone.
   static setStatus(status as String, awayMsg as String)
 
+  // Set the automatic meeting status policy and whether its generated message
+  // may be shared.
+  static setMeetingAway(enabled as Bool, shareMeetings as Bool)
+
   // Goes away by itself (the screen saver started), remembering the status to
   // come back to.
   static beginAutoAway(awayMsg as String)

@@ -27,7 +27,7 @@ export const ChatRoom = defineClass("ChatRoom", {
     ),
     isPrivate: prop(
       t.bool,
-      "Whether this is a private room (its lines are encrypted with a password).",
+      "Whether this is a private room (its room actions are encrypted with a password).",
       { readOnly: true },
     ),
   },
@@ -45,7 +45,7 @@ export const ChatRoom = defineClass("ChatRoom", {
     history: method(
       { limit: t.optional(t.int) },
       t.list(t.value(ChatLine)),
-      "The lines said in the room that this desktop remembers, oldest first (at most `limit`).",
+      "The lines said in the room that this desktop remembers, oldest first (at most `limit`). Returns [] after this desktop leaves the room.",
     ),
     send: method(
       {

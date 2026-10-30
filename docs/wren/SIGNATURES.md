@@ -5863,11 +5863,11 @@ A room this program is in: its members, topic and history; send lines and hear t
 - `joined` → `net/chat.ChatRoom.joined` — `joined as Bool (read-only)`. Whether this handle is still in the room.
 - `topic` → `net/chat.ChatRoom.topic` — `topic as String (read-only)`. The room's topic ("" when none).
 - `founder` → `net/chat.ChatRoom.founder` — `founder as String or Null (read-only)`. Who founded the room (a public key), or null while nobody has claimed it.
-- `isPrivate` → `net/chat.ChatRoom.isPrivate` — `isPrivate as Bool (read-only)`. Whether this is a private room (its lines are encrypted with a password).
+- `isPrivate` → `net/chat.ChatRoom.isPrivate` — `isPrivate as Bool (read-only)`. Whether this is a private room (its room actions are encrypted with a password).
 - `members()` → `net/chat.ChatRoom.members` — `members() as List(of ChatMember)`. Who is in the room now (not counting this desktop's user).
 - `isOp(_)` → `net/chat.ChatRoom.isOp` — `isOp(pubkey as String) as Bool`. Whether `pubkey` is the room's founder or one of its ops (who may set the topic and kick).
-- `history()` → `net/chat.ChatRoom.history` — `history() as List(of ChatLine)`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
-- `history(_)` → `net/chat.ChatRoom.history` — `history(limit as Int) as List(of ChatLine)`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+- `history()` → `net/chat.ChatRoom.history` — `history() as List(of ChatLine)`. The lines said in the room that this desktop remembers, oldest first (at most `limit`). Returns [] after this desktop leaves the room.
+- `history(_)` → `net/chat.ChatRoom.history` — `history(limit as Int) as List(of ChatLine)`. The lines said in the room that this desktop remembers, oldest first (at most `limit`). Returns [] after this desktop leaves the room.
 - `send(_)` → `net/chat.ChatRoom.send` — `send(text as String)`. Says `text` in the room, signed as the user (nothing once it is left).
 - `send(_,_)` → `net/chat.ChatRoom.send` — `send(text as String, options as ChatSendOptions)`. Says `text` in the room, signed as the user (nothing once it is left).
 - `echo(_)` → `net/chat.ChatRoom.echo` — `echo(text as String)`. Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent.

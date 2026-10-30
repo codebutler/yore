@@ -14,13 +14,14 @@ import {
   type MessageStyle,
 } from "../message.ts";
 import { currentIdentity } from "../../../system/identity.ts";
-import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
-import { passwordKey, encryptWithKey, decryptWithKey, signAsMe } from "./protocol.ts";
+import { addMessage, getMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
+import { passwordKey, encryptWithKey, signAsMe } from "./protocol.ts";
 import { createRoomProof, verifyRoomProof } from "../../../system/chat-proof.ts";
 import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../../system/presence.ts";
+import { markPrivateRoom } from "../../../system/presence/internal/roster.ts";
 import { messageDing } from "./sounds.ts";
 import { installPresenceProtocol } from "../../../system/presence/internal/protocol.ts";
 import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
@@ -32,8 +33,39 @@ import {
   listGuestIdentitiesInRoom,
 } from "../../../system/chat-proxy/internal/chat-bridge.ts";
 import { slugifyRoomName } from "./room-name.ts";
+import { signSystem } from "../../../system/identity/internal/system-signature.ts";
+import {
+  applyRoomRecord,
+  selectFounderCandidate,
+  DISCOVERY_MS,
+  emptyAuthority,
+  isAuthorityOp,
+  type AuthorityState,
+} from "./room-authority.ts";
+import {
+  openRoomPayload,
+  parseStoredAuthorityMeta,
+  presenceTimeReason,
+  isDuplicateLine,
+  roomMessageMatchesMode,
+  legacySelfClaimTs,
+  recordKind,
+  sameRoomPassword,
+  sealRoomPayload,
+  type FounderRecord,
+  type OpsRecord,
+  type TopicRecord,
+  type KickRecord,
+  type RoomMode,
+} from "./room-records.ts";
+import { roomAuthDebug, shortPub } from "./room-auth-debug.ts";
+import { PendingRoomJoins } from "./pending-room-joins.ts";
 
 type RoomMeta = {
+  rv?: 2;
+  founderRecord?: FounderRecord | null;
+  opsRecord?: OpsRecord | null;
+  topicRecord?: TopicRecord | null;
   founderPubkey: string | null;
   ops: string[];
   createdTs: number | null;
@@ -41,6 +73,7 @@ type RoomMeta = {
   isPrivate: boolean;
   latestTopic: string | null;
   mutedPubkeys: string[];
+  kickTsByTarget: Record<string, number>;
 };
 
 export type RoomMember = { pubkey: string; screenName: string; ts: number };
@@ -74,11 +107,11 @@ type RoomActions = {
   recvTopic: (fn: (payload: unknown) => void) => void;
   sendKick: (payload: unknown) => Promise<void>;
   recvKick: (fn: (payload: unknown) => void) => void;
-  sendBackfillReq: (payload: unknown) => Promise<void>;
+  sendBackfillReq: (payload: unknown, target?: string) => Promise<void>;
   recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
   sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
   recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendRoomMeta: (payload: unknown) => Promise<void>;
+  sendRoomMeta: (payload: unknown, target?: string) => Promise<void>;
   recvRoomMeta: (fn: (payload: unknown) => void) => void;
 };
 
@@ -97,9 +130,16 @@ type RoomState = {
   entry: RoomEntry;
   meta: RoomMeta;
   password: string | null;
+  auth: AuthorityState;
+  discovering: boolean;
+  founderCandidates: FounderRecord[];
+  pendingBackfillRecords: (OpsRecord | TopicRecord)[];
+  founderConflicts: Set<string>;
+  peerSyncTimers: Map<string, ReturnType<typeof setTimeout>[]>;
+  recordQueue: Promise<void>;
+  messageQueue: Promise<void>;
   members: Map<string, RoomMember>;
   listeners: Set<RoomListener>;
-  pendingFounderClaim: { founderPubkey: string; createdTs: number } | null;
   receivedAnyBackfill: boolean;
   presence?: { stop: () => void } | null;
 };
@@ -123,67 +163,170 @@ type RoomChatInner = {
 };
 type RoomChatPayload = Signed<RoomChatInner> & { proof?: SignedProof };
 
-type RoomTopicInner = { text: string; ts: number; setterPubkey: string };
-type RoomTopicPayload = Signed<RoomTopicInner>;
-
-type RoomKickInner = { targetPubkey: string; reason: string; ts: number; signerPubkey: string };
-type RoomKickPayload = Signed<RoomKickInner>;
-
 type RoomBackfillReqInner = { sinceTs: number; requesterPubkey: string; ts: number };
 type RoomBackfillReqPayload = Signed<RoomBackfillReqInner>;
 
 type RoomBackfillRespPayload = {
+  rv: 2;
   messages: (RoomChatInner & { proof?: SignedProof })[];
-  roomMeta: { founderPubkey: string; ops: string[]; createdTs: number | null } | null;
-  topic: string | null;
+  founderRecord: FounderRecord | null;
+  opsRecord: OpsRecord | null;
+  topicRecord: TopicRecord | null;
   ts: number;
 };
 
-type RoomMetaInner = { founderPubkey: string; ops: string[]; createdTs: number };
-type RoomMetaPayload = Signed<RoomMetaInner>;
-
 const rooms = new Map<string, RoomState>(); // slug -> RoomState
+const pendingJoins = new PendingRoomJoins<RoomState>((slug, mode) =>
+  roomAuthDebug("join-mismatch", { slug, mode }),
+);
+const PEER_SYNC_RETRY_DELAYS_MS = [100, 1_500, 5_000];
 
 function scopeFor(slug: string) {
   return "room:" + slug;
 }
 
-async function loadOrCreateMeta(slug: string): Promise<RoomMeta> {
-  let meta = await getRoomMeta<RoomMeta>(slug);
-  if (!meta) {
-    meta = {
-      founderPubkey: null,
-      ops: [],
-      createdTs: null,
-      isCurated: isCurated("#" + slug.replace(/^#?/, "")) || isCurated(slug),
-      isPrivate: false,
-      latestTopic: null,
-      mutedPubkeys: [],
-    };
-    if (meta.isCurated) {
-      const owner = curatedOwner("#" + slug.replace(/^#?/, "")) || curatedOwner(slug);
-      meta.founderPubkey = owner;
-      meta.ops = owner ? [owner] : [];
-      meta.createdTs = 0;
-    }
+function modeFor(state: RoomState): RoomMode {
+  return state.password === null ? "public" : "private";
+}
+
+function matchingMessages(state: RoomState, rows: Awaited<ReturnType<typeof messagesFor>>) {
+  return rows.filter((m) => roomMessageMatchesMode(m, modeFor(state)));
+}
+
+export function roomIsPrivate(slug: string): boolean {
+  const state = rooms.get(slug);
+  return !!state && state.password !== null;
+}
+
+export async function roomHistory(slug: string, limit = 200) {
+  const state = rooms.get(slug);
+  if (!state) return [];
+  return matchingMessages(state, await messagesFor(scopeFor(slug), { limit: Infinity })).slice(
+    -limit,
+  );
+}
+
+function curatedFor(slug: string, password: string | null): string | null {
+  return password === null ? curatedOwner(slug) : null;
+}
+
+function projectMeta(state: RoomState): void {
+  state.meta = {
+    rv: 2,
+    founderRecord: state.auth.founder,
+    opsRecord: state.auth.ops,
+    topicRecord: state.auth.topic,
+    founderPubkey: state.auth.founder?.signer ?? curatedFor(state.slug, state.password),
+    ops: state.auth.ops?.ops ?? [],
+    createdTs: state.auth.founder?.createdTs ?? null,
+    isCurated: state.password === null && isCurated(state.slug),
+    isPrivate: state.password !== null,
+    latestTopic: state.auth.topic?.text ?? null,
+    mutedPubkeys: state.auth.muted,
+    kickTsByTarget: state.auth.kickTsByTarget,
+  };
+}
+
+async function persistMeta(state: RoomState): Promise<void> {
+  projectMeta(state);
+  if (state.password !== null) {
+    const sealed = (await sealRoomPayload(state.meta, state.password, state.slug)) as InvitePayload;
+    await setRoomMeta("private:" + state.slug, { rv: 2, sealed });
+  } else {
+    await setRoomMeta(state.slug, state.meta);
   }
-  return meta;
 }
 
-function isOwnerOrOp(meta: RoomMeta | null | undefined, pubkey: string) {
-  if (!meta) return false;
-  if (meta.founderPubkey === pubkey) return true;
-  return (meta.ops || []).includes(pubkey);
+async function loadOrCreateMeta(
+  slug: string,
+  password: string | null,
+  me: string,
+): Promise<{ auth: AuthorityState; legacySelfTs: number | null }> {
+  const key = password === null ? slug : "private:" + slug;
+  const stored = await getRoomMeta<RoomMeta & { sealed?: InvitePayload }>(key);
+  let meta = password === null ? parseStoredAuthorityMeta(stored) : null;
+  if (password !== null && stored?.rv === 2) {
+    const opened = await openRoomPayload(stored.sealed, password, slug);
+    meta = opened.reason ? null : parseStoredAuthorityMeta(opened.value);
+    if (!meta) roomAuthDebug("stored-unseal", { slug, mode: "private" });
+  }
+  const auth = emptyAuthority();
+  const mode: RoomMode = password === null ? "public" : "private";
+  if (meta) {
+    const ctx = {
+      slug,
+      mode,
+      me,
+      now: Date.now(),
+      curatedOwner: curatedFor(slug, password),
+      curated: password === null && isCurated(slug),
+      source: "backfill" as const,
+    };
+    if (meta.founderRecord) {
+      const result = await applyRoomRecord(auth, meta.founderRecord, ctx);
+      if (result.accepted) Object.assign(auth, result.state);
+    }
+    if (meta.opsRecord) {
+      const result = await applyRoomRecord(auth, meta.opsRecord, ctx);
+      if (result.accepted) Object.assign(auth, result.state);
+    }
+    if (meta.topicRecord) {
+      const result = await applyRoomRecord(auth, meta.topicRecord, ctx);
+      if (result.accepted) Object.assign(auth, result.state);
+    }
+    auth.muted = meta.mutedPubkeys;
+    auth.kickTsByTarget = meta.kickTsByTarget;
+    return { auth, legacySelfTs: null };
+  }
+  const legacy =
+    stored?.rv !== 2 && password === null
+      ? stored
+      : password !== null && !stored
+        ? await getRoomMeta<RoomMeta>(slug)
+        : undefined;
+  if (legacy && legacy.rv !== 2) roomAuthDebug("legacy-meta-ignored", { slug, mode });
+  if (password === null && legacy?.rv !== 2) auth.muted = legacy?.mutedPubkeys ?? [];
+  const legacySelfTs = legacySelfClaimTs(legacy, me);
+  return { auth, legacySelfTs };
 }
 
-async function tryDecryptRoomMsg(state: RoomState, payload: InvitePayload): Promise<unknown> {
-  if (!state.password) return null;
-  const key = await passwordKey(state.password, state.slug);
-  try {
-    return await decryptWithKey(payload, key);
-  } catch {
+function traceReject(state: RoomState, reason: string, signer = "") {
+  roomAuthDebug("reject", {
+    slug: state.slug,
+    mode: modeFor(state),
+    signer: shortPub(signer),
+    reason,
+  });
+}
+
+function serialize<T>(
+  state: RoomState,
+  key: "recordQueue" | "messageQueue",
+  run: () => Promise<T>,
+): Promise<T> {
+  const next = state[key].then(run, run);
+  state[key] = next.then(
+    () => {},
+    () => {},
+  );
+  return next;
+}
+
+async function openAction(state: RoomState, payload: unknown): Promise<unknown | null> {
+  const opened = await openRoomPayload(payload, state.password, state.slug);
+  if (opened.reason) {
+    traceReject(state, opened.reason);
     return null;
   }
+  return opened.value;
+}
+
+async function sendAction(
+  state: RoomState,
+  payload: object,
+  send: (value: unknown) => Promise<void>,
+) {
+  await send(await sealRoomPayload(payload, state.password, state.slug));
 }
 
 // Mirror inbound room events onto the system bus as the script-public
@@ -254,34 +397,62 @@ export function isInRoom(slug: string) {
 export async function joinRoom(slug: string, password: string | null = null) {
   slug = slug.startsWith("#") ? slug : slugifyRoomName(slug);
   ensureProxyBusWired();
-  if (rooms.has(slug)) {
-    for (const g of listGuestIdentitiesInRoom(slug)) {
-      ingestProxyRoomPresence(slug, g);
+  const existing = rooms.get(slug);
+  if (existing) {
+    try {
+      sameRoomPassword(existing.password, password, slug);
+    } catch (error) {
+      roomAuthDebug("join-mismatch", { slug, mode: modeFor(existing) });
+      throw error;
     }
-    return rooms.get(slug);
+    return existing;
   }
 
+  return pendingJoins.join(slug, password, () => joinRoomStarted(slug, password));
+}
+
+async function joinRoomStarted(slug: string, password: string | null): Promise<RoomState> {
+  // Register before the first await: the proxy bridge may refresh presence
+  // while the transport and stored metadata are still loading.
+  if (password !== null) markPrivateRoom(slug, true);
+  try {
+    return await finishJoinRoom(slug, password);
+  } catch (error) {
+    if (password !== null && !rooms.has(slug)) markPrivateRoom(slug, false);
+    throw error;
+  }
+}
+
+async function finishJoinRoom(slug: string, password: string | null): Promise<RoomState> {
   const entry = await joinChatRoom(slug);
-  const meta = await loadOrCreateMeta(slug);
+  const me = currentIdentity()!.pubkey;
+  const loaded = await loadOrCreateMeta(slug, password, me);
 
   const state: RoomState = {
     slug,
     entry,
-    meta,
+    meta: {} as RoomMeta,
     password,
+    auth: loaded.auth,
+    discovering: !loaded.auth.founder && !(password === null && isCurated(slug)),
+    founderCandidates: [],
+    pendingBackfillRecords: [],
+    founderConflicts: new Set(),
+    peerSyncTimers: new Map(),
+    recordQueue: Promise.resolve(),
+    messageQueue: Promise.resolve(),
     members: new Map(), // peerId -> { pubkey, screenName, ts }
     listeners: new Set(),
-    pendingFounderClaim: null,
     receivedAnyBackfill: false,
   };
+  projectMeta(state);
   rooms.set(slug, state);
   await wireActions(state);
-  setRoomList([...rooms.keys()]);
+  setRoomList([...rooms.values()].filter((r) => r.password === null).map((r) => r.slug));
 
   // IRC/OSCAR guests already in this room (joined before the Buzz window).
-  for (const g of listGuestIdentitiesInRoom(slug)) {
-    ingestProxyRoomPresence(slug, g);
-  }
+  if (password === null)
+    for (const g of listGuestIdentitiesInRoom(slug)) ingestProxyRoomPresence(slug, g);
 
   // Install the shared presence protocol: targeted hello on each
   // peer-join (so freshly-joined peers see us within ms), retry
@@ -298,18 +469,19 @@ export async function joinRoom(slug: string, password: string | null = null) {
         ts: Date.now(),
       };
       const sig = await signAsMe(payload);
-      return { ...payload, sig };
+      return sealRoomPayload({ ...payload, sig }, state.password, state.slug);
     },
   });
+
+  if (loaded.legacySelfTs !== null)
+    await maybeClaimFounder(state, loaded.legacySelfTs, "legacy-self");
 
   // Request backfill from anyone already in the room.
   await requestBackfill(state);
 
   // After a 3-second grace window, if nobody answered with a room-meta,
   // claim founder ourselves (for non-curated rooms).
-  if (!meta.isCurated && !meta.founderPubkey) {
-    setTimeout(() => maybeClaimFounder(state), 3000);
-  }
+  if (state.discovering) setTimeout(() => void finishDiscovery(state), DISCOVERY_MS);
 
   return state;
 }
@@ -317,6 +489,9 @@ export async function joinRoom(slug: string, password: string | null = null) {
 export async function leaveRoom(slug: string) {
   const state = rooms.get(slug);
   if (!state) return;
+  for (const timers of state.peerSyncTimers.values())
+    for (const timer of timers) clearTimeout(timer);
+  state.peerSyncTimers.clear();
   // Goodbye presence (best-effort) — the leaving=true variant carries
   // an extra `leaving` field that the helper's build() doesn't produce,
   // so we send it directly through the entry actions one more time.
@@ -327,7 +502,8 @@ export async function leaveRoom(slug: string) {
   }
   leaveChatRoom(slug);
   rooms.delete(slug);
-  setRoomList([...rooms.keys()]);
+  if (state.password !== null) markPrivateRoom(slug, false);
+  setRoomList([...rooms.values()].filter((r) => r.password === null).map((r) => r.slug));
 }
 
 async function broadcastRoomPresence(state: RoomState, leaving = false) {
@@ -340,41 +516,153 @@ async function broadcastRoomPresence(state: RoomState, leaving = false) {
   };
   const sig = await signAsMe(payload);
   try {
-    await state.entry.actions.sendPresence({ ...payload, sig });
+    await sendAction(state, { ...payload, sig }, state.entry.actions.sendPresence);
   } catch {}
 }
 
-async function requestBackfill(state: RoomState) {
+async function requestBackfill(state: RoomState, peerId?: string) {
   const id = currentIdentity()!;
   const sc = scopeFor(state.slug);
-  const msgs = await messagesFor(sc, { limit: 1 });
+  const msgs = matchingMessages(state, await messagesFor(sc, { limit: Infinity }));
   const sinceTs = msgs.length > 0 ? msgs[msgs.length - 1].ts : 0;
   const payload = { sinceTs, requesterPubkey: id.pubkey, ts: Date.now() };
   const sig = await signAsMe(payload);
   try {
-    await state.entry.actions.sendBackfillReq({ ...payload, sig });
+    await sendAction(state, { ...payload, sig }, (value) =>
+      state.entry.actions.sendBackfillReq(value, peerId),
+    );
   } catch {}
 }
 
-async function maybeClaimFounder(state: RoomState) {
-  if (state.meta.founderPubkey) return; // somebody answered
+async function maybeClaimFounder(
+  state: RoomState,
+  createdTs = Date.now(),
+  source: "self" | "legacy-self" = "self",
+) {
+  if (state.auth.founder || state.meta.isCurated) return;
+  state.discovering = false;
   const id = currentIdentity()!;
-  const payload = {
-    founderPubkey: id.pubkey,
-    ops: [id.pubkey],
-    createdTs: Date.now(),
+  const mode = modeFor(state);
+  const rec: FounderRecord = {
+    rv: 2,
+    mode,
+    slug: state.slug,
+    signer: id.pubkey,
+    createdTs,
+    sig: await signSystem(id.pubkey, "yore-chat-founder-v1", [
+      mode,
+      state.slug,
+      id.pubkey,
+      createdTs,
+    ]),
   };
-  const sig = await signAsMe(payload);
-  const rec = { ...payload, sig };
-  state.meta = { ...state.meta, ...payload };
-  await setRoomMeta(state.slug, state.meta);
+  if (!(await applyRecord(state, rec, source))) return;
   try {
-    await state.entry.actions.sendRoomMeta(rec);
+    await sendAction(state, rec, state.entry.actions.sendRoomMeta);
   } catch {}
-  emit(state, "meta");
+}
+
+async function applyRecord(
+  state: RoomState,
+  value: unknown,
+  source: "live" | "backfill" | "discovery" | "self" | "legacy-self",
+): Promise<boolean> {
+  return serialize(state, "recordQueue", () => applyRecordNow(state, value, source));
+}
+
+async function applyRecordNow(
+  state: RoomState,
+  value: unknown,
+  source: "live" | "backfill" | "discovery" | "self" | "legacy-self",
+): Promise<boolean> {
+  const kind = recordKind(value);
+  const signer =
+    value && typeof value === "object"
+      ? kind === "ops" && "founder" in value && typeof value.founder === "string"
+        ? value.founder
+        : "signer" in value && typeof value.signer === "string"
+          ? value.signer
+          : ""
+      : "";
+  const ctx = {
+    slug: state.slug,
+    mode: modeFor(state),
+    me: currentIdentity()!.pubkey,
+    now: Date.now(),
+    curatedOwner: curatedFor(state.slug, state.password),
+    curated: state.meta.isCurated,
+    source,
+  };
+  if (kind === "founder" && state.discovering && source !== "self" && source !== "legacy-self") {
+    const result = await applyRoomRecord(emptyAuthority(), value, ctx);
+    if (!result.accepted) {
+      if (result.reason) traceReject(state, result.reason, signer);
+      return false;
+    }
+    state.founderCandidates.push(value as FounderRecord);
+    return true;
+  }
+  const result = await applyRoomRecord(state.auth, value, ctx);
+  if (!result.accepted) {
+    if (result.reason === "founder-conflict") {
+      if (!state.founderConflicts.has(signer)) {
+        state.founderConflicts.add(signer);
+        roomAuthDebug("founder-conflict", {
+          slug: state.slug,
+          mode: ctx.mode,
+          signer: shortPub(signer),
+        });
+      }
+    } else if (result.reason) traceReject(state, result.reason, signer);
+    return false;
+  }
+  state.auth = result.state;
+  await persistMeta(state);
+  if (result.event)
+    roomAuthDebug(result.event, {
+      slug: state.slug,
+      mode: ctx.mode,
+      signer: shortPub(signer),
+      source,
+      createdTs: (value as FounderRecord).createdTs,
+    });
+  if (kind === "founder" || kind === "ops") emit(state, "meta");
+  if (kind === "topic") {
+    const topic = value as TopicRecord;
+    emit(state, "topic", { text: topic.text, setterPubkey: topic.signer });
+  }
+  if (kind === "kick") {
+    const kick = value as KickRecord;
+    emit(state, "kick", {
+      targetPubkey: kick.target,
+      reason: kick.reason,
+      signerPubkey: kick.signer,
+    });
+    if (kick.target === currentIdentity()!.pubkey)
+      emit(state, "kicked-self", {
+        targetPubkey: kick.target,
+        reason: kick.reason,
+        signerPubkey: kick.signer,
+      });
+  }
+  if (result.topicCleared) emit(state, "topic", { text: "" });
+  return true;
+}
+
+async function finishDiscovery(state: RoomState) {
+  await state.recordQueue;
+  if (rooms.get(state.slug) !== state || !state.discovering) return;
+  state.discovering = false;
+  const winner = selectFounderCandidate(state.founderCandidates);
+  if (winner) await applyRecord(state, winner, "discovery");
+  else await maybeClaimFounder(state);
+  for (const record of state.pendingBackfillRecords) await applyRecord(state, record, "backfill");
+  state.pendingBackfillRecords = [];
+  state.founderCandidates = [];
 }
 
 async function handlePresence(state: RoomState, payload: unknown, peerId: string) {
+  payload = await openAction(state, payload);
   if (!payload || typeof payload !== "object") return;
   const { sig, ...rest } = payload as Partial<RoomPresencePayload>;
   if (!sig || !rest.pubkey) return;
@@ -384,6 +672,11 @@ async function handlePresence(state: RoomState, payload: unknown, peerId: string
   const inner = rest as RoomPresenceInner;
   const ok = await verify(inner, sig, inner.pubkey);
   if (!ok) return;
+  const presenceReason = presenceTimeReason(inner.ts, Date.now());
+  if (presenceReason) {
+    traceReject(state, presenceReason, inner.pubkey);
+    return;
+  }
   // Already-known check: same pubkey could have a different peer-id
   // (same user, two tabs) — only emit a 'joined' system row when the
   // pubkey is truly new to us in this room.
@@ -409,21 +702,18 @@ async function handlePresence(state: RoomState, payload: unknown, peerId: string
 }
 
 async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  // Private rooms wrap inside encrypted envelope, but the outer envelope
-  // is still signed.
-  let plain: unknown = payload;
-  if (state.password && "iv" in payload) {
-    const decrypted = await tryDecryptRoomMsg(state, payload as InvitePayload);
-    if (!decrypted || typeof decrypted !== "object") return; // can't decrypt
-    plain = decrypted;
-  }
+  const plain = await openAction(state, payload);
+  if (!plain || typeof plain !== "object") return;
   const { sig, proof, ...rest } = plain as Partial<RoomChatPayload>;
   if (!sig || !rest.fromPubkey) return;
   const inner = rest as RoomChatInner;
   const ok = await verify(inner, sig, inner.fromPubkey);
   if (!ok) return;
   if ((inner.proofVersion === 1) !== !!proof) return;
+  if (state.password !== null && !proof) {
+    traceReject(state, "no-proof", inner.fromPubkey);
+    return;
+  }
   if (proof && !(await verifyRoomProof(proof, state.slug, inner))) return;
   // Honor mute list.
   if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
@@ -440,9 +730,22 @@ async function ingestRoomChat(
   inner: RoomChatInner,
   proof?: SignedProof,
 ): Promise<void> {
+  return serialize(state, "messageQueue", () => ingestRoomChatNow(state, inner, proof));
+}
+
+async function ingestRoomChatNow(
+  state: RoomState,
+  inner: RoomChatInner,
+  proof?: SignedProof,
+): Promise<void> {
   if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
   const body = sanitizeMessageBody(inner.body);
   const sc = scopeFor(state.slug);
+  const existing = await getMessage(sc, inner.ts);
+  if (isDuplicateLine(existing, inner.msgId, state.password !== null)) {
+    traceReject(state, "dup-line", inner.fromPubkey);
+    return;
+  }
   await addMessage(sc, inner.ts, {
     msgId: inner.msgId,
     direction: "in",
@@ -450,6 +753,7 @@ async function ingestRoomChat(
     body,
     screenName: inner.screenName,
     proof,
+    ...(state.password !== null ? { privateRoom: true } : {}),
   });
   emit(state, "message", {
     fromPubkey: inner.fromPubkey,
@@ -478,7 +782,7 @@ export async function ingestProxyRoomChat(
   },
 ): Promise<void> {
   const state = rooms.get(slug);
-  if (!state) return;
+  if (!state || state.password !== null) return;
   await ingestRoomChat(state, inner);
 }
 
@@ -488,7 +792,7 @@ export function ingestProxyRoomPresence(
   inner: { pubkey: string; screenName: string; ts: number; leaving?: boolean },
 ): void {
   const state = rooms.get(slug);
-  if (!state) return;
+  if (!state || state.password !== null) return;
   const peerId = proxyPeerIdFor(inner.pubkey);
   const knownPubkey = [...state.members.values()].some((m) => m.pubkey === inner.pubkey);
   if (inner.leaving) {
@@ -557,188 +861,162 @@ function ensureProxyBusWired(): void {
 }
 
 async function handleTopic(state: RoomState, payload: unknown) {
-  if (!payload || typeof payload !== "object") return;
-  const { sig, ...rest } = payload as Partial<RoomTopicPayload>;
-  if (!sig || !rest.setterPubkey) return;
-  const inner = rest as RoomTopicInner;
-  const ok = await verify(inner, sig, inner.setterPubkey);
-  if (!ok) return;
-  if (!isOwnerOrOp(state.meta, inner.setterPubkey)) return;
-  state.meta.latestTopic = inner.text;
-  await setRoomMeta(state.slug, state.meta);
-  emit(state, "topic", inner);
+  const plain = await openAction(state, payload);
+  if (plain !== null) await applyRecord(state, plain, "live");
 }
 
 async function handleKick(state: RoomState, payload: unknown) {
-  if (!payload || typeof payload !== "object") return;
-  const { sig, ...rest } = payload as Partial<RoomKickPayload>;
-  if (!sig || !rest.signerPubkey) return;
-  const inner = rest as RoomKickInner;
-  const ok = await verify(inner, sig, inner.signerPubkey);
-  if (!ok) return;
-  if (!isOwnerOrOp(state.meta, inner.signerPubkey)) return;
-  state.meta.mutedPubkeys = [...new Set([...(state.meta.mutedPubkeys || []), inner.targetPubkey])];
-  await setRoomMeta(state.slug, state.meta);
-  emit(state, "kick", inner);
-  const id = currentIdentity()!;
-  if (inner.targetPubkey === id.pubkey) {
-    emit(state, "kicked-self", inner);
-  }
+  const plain = await openAction(state, payload);
+  if (plain !== null) await applyRecord(state, plain, "live");
 }
 
 async function handleBackfillReq(state: RoomState, payload: unknown, peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  const { sig, ...rest } = payload as Partial<RoomBackfillReqPayload>;
-  if (!sig || !rest.requesterPubkey) return;
+  const plain = await openAction(state, payload);
+  if (!plain || typeof plain !== "object") return;
+  const { sig, ...rest } = plain as Partial<RoomBackfillReqPayload>;
+  if (!sig || !rest.requesterPubkey) {
+    traceReject(state, "shape");
+    return;
+  }
   const inner = rest as RoomBackfillReqInner;
-  const ok = await verify(inner, sig, inner.requesterPubkey);
-  if (!ok) return;
+  if (!(await verify(inner, sig, inner.requesterPubkey))) {
+    traceReject(state, "bad-sig", inner.requesterPubkey);
+    return;
+  }
   const sc = scopeFor(state.slug);
-  const all = await messagesFor(sc, { limit: 100 });
+  const all = matchingMessages(state, await messagesFor(sc, { limit: Infinity })).slice(-100);
   const cutoff = Date.now() - 24 * 3_600_000;
   const recent = all.filter((m) => m.ts >= cutoff && m.ts > (inner.sinceTs || 0));
+  const messages: RoomBackfillRespPayload["messages"] = [];
+  for (const m of recent) {
+    if (m.proof) {
+      const verified = await verifyProof(m.proof);
+      const p = verified.payload;
+      if (
+        verified.valid &&
+        p?.type === "yore.buzz.room" &&
+        p.room === state.slug &&
+        p.msgId === m.msgId &&
+        p.fromPubkey === m.fromPubkey &&
+        (p.body as MessageBody | undefined)?.text === m.body.text
+      ) {
+        messages.push({
+          msgId: p.msgId as string,
+          ts: p.ts as number,
+          fromPubkey: p.fromPubkey as string,
+          screenName: p.screenName as string,
+          body: p.body as MessageBody,
+          proofVersion: 1,
+          proof: m.proof,
+        });
+        continue;
+      }
+    }
+    if (state.password !== null) {
+      traceReject(state, "no-proof", m.fromPubkey);
+      continue;
+    }
+    messages.push({
+      msgId: m.msgId,
+      ts: m.ts,
+      fromPubkey: m.fromPubkey,
+      screenName: m.screenName || "",
+      body: {
+        text: m.body.text || "",
+        action: m.body.action,
+        style: outgoingMessageStyle(m.body.style),
+      },
+    });
+  }
   const resp: RoomBackfillRespPayload = {
-    messages: await Promise.all(
-      recent.map(async (m) => {
-        if (m.proof) {
-          const verified = await verifyProof(m.proof);
-          const p = verified.payload;
-          if (
-            verified.valid &&
-            p?.type === "yore.buzz.room" &&
-            p.room === state.slug &&
-            p.msgId === m.msgId &&
-            p.fromPubkey === m.fromPubkey &&
-            (p.body as MessageBody | undefined)?.text === m.body.text
-          ) {
-            return {
-              msgId: p.msgId as string,
-              ts: p.ts as number,
-              fromPubkey: p.fromPubkey as string,
-              screenName: p.screenName as string,
-              body: p.body as MessageBody,
-              proofVersion: 1,
-              proof: m.proof,
-            };
-          }
-        }
-        return {
-          msgId: m.msgId,
-          ts: m.ts,
-          fromPubkey: m.fromPubkey,
-          screenName: m.screenName || "",
-          // A stored line may hold a token in `color` (a build between the Color
-          // value and the hex fallback sent one); the backfill goes to peers that
-          // may paint `color` with a hex-only parser, so it leaves as a send does.
-          body: {
-            text: m.body.text || "",
-            action: m.body.action,
-            style: outgoingMessageStyle(m.body.style),
-          },
-        };
-      }),
-    ),
-    roomMeta: state.meta.founderPubkey
-      ? {
-          founderPubkey: state.meta.founderPubkey,
-          ops: state.meta.ops,
-          createdTs: state.meta.createdTs,
-        }
-      : null,
-    topic: state.meta.latestTopic,
+    rv: 2,
+    founderRecord: state.auth.founder,
+    opsRecord: state.auth.ops,
+    topicRecord: state.auth.topic,
+    messages,
     ts: Date.now(),
   };
+  roomAuthDebug("backfill-served", {
+    slug: state.slug,
+    mode: modeFor(state),
+    lines: messages.length,
+    records: Number(!!resp.founderRecord) + Number(!!resp.opsRecord) + Number(!!resp.topicRecord),
+  });
   try {
-    await state.entry.actions.sendBackfillResp(resp, peerId);
+    await sendAction(state, resp, (value) => state.entry.actions.sendBackfillResp(value, peerId));
   } catch {}
 }
 
 async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  const resp = payload as Partial<RoomBackfillRespPayload>;
-  state.receivedAnyBackfill = true;
-  if (resp.roomMeta && !state.meta.founderPubkey) {
-    state.meta.founderPubkey = resp.roomMeta.founderPubkey;
-    state.meta.ops = resp.roomMeta.ops || [resp.roomMeta.founderPubkey];
-    state.meta.createdTs = resp.roomMeta.createdTs;
-    await setRoomMeta(state.slug, state.meta);
-    emit(state, "meta");
+  const plain = await openAction(state, payload);
+  if (!plain || typeof plain !== "object") return;
+  const resp = plain as Partial<RoomBackfillRespPayload>;
+  if (state.password !== null && (resp.rv !== 2 || "roomMeta" in resp || "topic" in resp)) {
+    traceReject(state, "legacy-shape");
+    return;
   }
-  if (resp.topic && !state.meta.latestTopic) {
-    state.meta.latestTopic = resp.topic;
-    await setRoomMeta(state.slug, state.meta);
-    emit(state, "topic", { text: resp.topic });
+  if (!Array.isArray(resp.messages)) {
+    traceReject(state, "legacy-shape");
+    return;
+  }
+  state.receivedAnyBackfill = true;
+  if (resp.rv === 2 && resp.founderRecord) await applyRecord(state, resp.founderRecord, "backfill");
+  if (resp.rv !== 2) {
+    roomAuthDebug("legacy-meta-ignored", { slug: state.slug, mode: modeFor(state) });
+  } else if (state.discovering) {
+    if (resp.opsRecord) state.pendingBackfillRecords.push(resp.opsRecord);
+    if (resp.topicRecord) state.pendingBackfillRecords.push(resp.topicRecord);
+  } else {
+    if (resp.opsRecord) await applyRecord(state, resp.opsRecord, "backfill");
+    if (resp.topicRecord) await applyRecord(state, resp.topicRecord, "backfill");
   }
   const sc = scopeFor(state.slug);
-  const existing = await messagesFor(sc, { limit: 200 });
+  const existing = matchingMessages(state, await messagesFor(sc, { limit: Infinity }));
   const have = new Set(existing.map((m) => m.msgId));
-  for (const m of resp.messages || []) {
+  for (const m of resp.messages) {
+    if (
+      !m ||
+      typeof m !== "object" ||
+      typeof m.msgId !== "string" ||
+      typeof m.ts !== "number" ||
+      !Number.isFinite(m.ts) ||
+      typeof m.fromPubkey !== "string" ||
+      typeof m.screenName !== "string" ||
+      !m.body ||
+      typeof m.body !== "object"
+    ) {
+      traceReject(state, "shape");
+      continue;
+    }
     if (have.has(m.msgId)) continue;
+    if (state.password !== null && !m.proof) {
+      traceReject(state, "no-proof", m.fromPubkey);
+      continue;
+    }
     if (m.proof) {
       const { proof, ...fields } = m;
-      if (!(await verifyRoomProof(proof, state.slug, fields))) continue;
+      if (!(await verifyRoomProof(proof, state.slug, fields))) {
+        traceReject(state, "bad-sig", m.fromPubkey);
+        continue;
+      }
     }
     await addMessage(sc, m.ts, {
       msgId: m.msgId,
       direction: "in",
       fromPubkey: m.fromPubkey,
-      // Backfill is not signed per message: whatever a peer replays is
-      // reduced to the fields Buzz draws.
       body: sanitizeMessageBody(m.body),
       screenName: m.screenName,
       proof: m.proof,
+      ...(state.password !== null ? { privateRoom: true } : {}),
     });
+    have.add(m.msgId);
   }
   emit(state, "history-loaded");
 }
 
 async function handleRoomMeta(state: RoomState, payload: unknown) {
-  if (!payload || typeof payload !== "object") return;
-  const { sig, ...rest } = payload as Partial<RoomMetaPayload>;
-  if (!sig) return;
-  // For curated rooms, only the hardcoded owner's signed metas matter; we
-  // don't accept rewrites.
-  if (state.meta.isCurated) return;
-  // A meta is "first valid claim" until established. Once established,
-  // updates must come from a current op.
-  if (!state.meta.founderPubkey) {
-    if (!rest.founderPubkey) return;
-    const inner = rest as RoomMetaInner;
-    const ok = await verify(inner, sig, inner.founderPubkey);
-    if (!ok) return;
-    // Tiebreak: if we claimed founder ourselves, compare ts then pubkey hash.
-    if (
-      state.pendingFounderClaim &&
-      state.pendingFounderClaim.founderPubkey !== inner.founderPubkey
-    ) {
-      const ours = state.pendingFounderClaim;
-      if (ours.createdTs < inner.createdTs) {
-        // We're earlier, ignore.
-        return;
-      }
-      if (ours.createdTs === inner.createdTs && ours.founderPubkey < inner.founderPubkey) {
-        return;
-      }
-    }
-    state.meta.founderPubkey = inner.founderPubkey;
-    state.meta.ops = inner.ops || [inner.founderPubkey];
-    state.meta.createdTs = inner.createdTs;
-    await setRoomMeta(state.slug, state.meta);
-    emit(state, "meta");
-    return;
-  }
-  if (!rest.founderPubkey) return;
-  const inner = rest as RoomMetaInner;
-  // Subsequent update: signer must be a current op.
-  const signerOk =
-    (state.meta.ops || []).includes(inner.founderPubkey) ||
-    inner.founderPubkey === state.meta.founderPubkey;
-  if (!signerOk) return;
-  const ok = await verify(inner, sig, inner.founderPubkey);
-  if (!ok) return;
-  state.meta.ops = inner.ops;
-  await setRoomMeta(state.slug, state.meta);
-  emit(state, "meta");
+  const plain = await openAction(state, payload);
+  if (plain !== null) await applyRecord(state, plain, "live");
 }
 
 async function wireActions(state: RoomState) {
@@ -752,11 +1030,25 @@ async function wireActions(state: RoomState) {
   a.recvRoomMeta((p) => handleRoomMeta(state, p));
   state.entry.room.onPeerJoin((peerId) => {
     console.log("[Buzz] room", state.slug, "peer joined:", peerId);
-    // Targeted hello + retries + heartbeat all handled by the presence
-    // protocol installed in joinRoom — no manual rebroadcast needed.
+    // Data channels can settle after onPeerJoin. Retry a bounded number of
+    // times, including after the discovery window may have minted our claim.
+    if (state.peerSyncTimers.has(peerId)) return;
+    const timers = PEER_SYNC_RETRY_DELAYS_MS.map((delay) =>
+      setTimeout(() => {
+        if (rooms.get(state.slug) !== state) return;
+        void requestBackfill(state, peerId);
+        if (state.auth.founder)
+          void sendAction(state, state.auth.founder, (value) =>
+            state.entry.actions.sendRoomMeta(value, peerId),
+          ).catch(() => {});
+      }, delay),
+    );
+    state.peerSyncTimers.set(peerId, timers);
   });
   state.entry.room.onPeerLeave((peerId) => {
     console.log("[Buzz] room", state.slug, "peer left:", peerId);
+    for (const timer of state.peerSyncTimers.get(peerId) ?? []) clearTimeout(timer);
+    state.peerSyncTimers.delete(peerId);
     const member = state.members.get(peerId);
     if (!member) return;
     state.members.delete(peerId);
@@ -808,6 +1100,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
     body,
     screenName: id.screenName!,
     proof,
+    ...(state.password !== null ? { privateRoom: true } : {}),
   });
   emit(state, "message", {
     fromPubkey: id.pubkey,
@@ -851,6 +1144,7 @@ export async function localEcho(slug: string, text: string) {
     body,
     screenName: id.screenName!,
     local: true,
+    ...(state.password !== null ? { privateRoom: true } : {}),
   });
   emit(state, "message", {
     fromPubkey: id.pubkey,
@@ -867,14 +1161,21 @@ export async function setTopic(slug: string, text: string) {
   const state = rooms.get(slug);
   if (!state) return false;
   const id = currentIdentity()!;
-  if (!isOwnerOrOp(state.meta, id.pubkey)) return false;
-  const inner = { text, ts: Date.now(), setterPubkey: id.pubkey };
-  const sig = await signAsMe(inner);
-  state.meta.latestTopic = text;
-  await setRoomMeta(state.slug, state.meta);
-  emit(state, "topic", inner);
+  if (!isAuthorityOp(state.auth, id.pubkey, curatedFor(state.slug, state.password))) return false;
+  const mode = modeFor(state);
+  const ts = Date.now();
+  const record: TopicRecord = {
+    rv: 2,
+    mode,
+    slug: state.slug,
+    signer: id.pubkey,
+    ts,
+    text,
+    sig: await signSystem(id.pubkey, "yore-chat-topic-v1", [mode, state.slug, id.pubkey, ts, text]),
+  };
+  if (!(await applyRecord(state, record, "self"))) return false;
   try {
-    await state.entry.actions.sendTopic({ ...inner, sig });
+    await sendAction(state, record, state.entry.actions.sendTopic);
   } catch {}
   return true;
 }
@@ -883,14 +1184,29 @@ export async function kickFromRoom(slug: string, targetPubkey: string, reason = 
   const state = rooms.get(slug);
   if (!state) return false;
   const id = currentIdentity()!;
-  if (!isOwnerOrOp(state.meta, id.pubkey)) return false;
-  const inner = { targetPubkey, reason, ts: Date.now(), signerPubkey: id.pubkey };
-  const sig = await signAsMe(inner);
-  state.meta.mutedPubkeys = [...new Set([...(state.meta.mutedPubkeys || []), targetPubkey])];
-  await setRoomMeta(state.slug, state.meta);
-  emit(state, "kick", inner);
+  if (!isAuthorityOp(state.auth, id.pubkey, curatedFor(state.slug, state.password))) return false;
+  const mode = modeFor(state);
+  const ts = Math.max(Date.now(), (state.auth.kickTsByTarget[targetPubkey] ?? -1) + 1);
+  const record: KickRecord = {
+    rv: 2,
+    mode,
+    slug: state.slug,
+    signer: id.pubkey,
+    ts,
+    target: targetPubkey,
+    reason,
+    sig: await signSystem(id.pubkey, "yore-chat-kick-v1", [
+      mode,
+      state.slug,
+      id.pubkey,
+      ts,
+      targetPubkey,
+      reason,
+    ]),
+  };
+  if (!(await applyRecord(state, record, "self"))) return false;
   try {
-    await state.entry.actions.sendKick({ ...inner, sig });
+    await sendAction(state, record, state.entry.actions.sendKick);
   } catch {}
   return true;
 }
@@ -898,7 +1214,7 @@ export async function kickFromRoom(slug: string, targetPubkey: string, reason = 
 export function isOwnerOrOpOf(slug: string, pubkey: string) {
   const state = rooms.get(slug);
   if (!state) return false;
-  return isOwnerOrOp(state.meta, pubkey);
+  return isAuthorityOp(state.auth, pubkey, curatedFor(state.slug, state.password));
 }
 
 export function listRooms() {

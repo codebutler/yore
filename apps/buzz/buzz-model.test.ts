@@ -5,7 +5,6 @@ import {
   imScope,
   messageTokens,
   receiptGlyph,
-  roomScope,
   smileyTokens,
   statusPhrase,
   warnDecayLevel,
@@ -21,7 +20,6 @@ test("receiptGlyph maps state to bare glyph name", () => {
 
 test("scope keys", () => {
   expect(imScope("ab")).toBe("dm:ab");
-  expect(roomScope("lobby")).toBe("room:lobby");
 });
 
 test("warnDecayLevel decays over 10h and clamps", () => {

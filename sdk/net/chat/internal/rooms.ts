@@ -5,7 +5,7 @@
 // password (for private rooms), and an event bus for the view layer.
 
 import { joinChatRoom, leaveChatRoom } from "./room-transport.ts";
-import { verify, newMsgId, checkRoomLine } from "./protocol.ts";
+import { verify, newMsgId, checkRoomLine, checkRoomPresence } from "./protocol.ts";
 import type { Signed } from "./protocol.ts";
 import {
   outgoingMessageStyle,
@@ -18,8 +18,8 @@ import { addMessage, getMessage, messagesFor, getRoomMeta, setRoomMeta } from ".
 import { passwordKey, encryptWithKey, signAsMe } from "./protocol.ts";
 import {
   createRoomProof,
-  verifyRoomProof,
   roomLineFromProofPayload,
+  checkRoomBackfillLine,
 } from "../../../system/chat-proof.ts";
 import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
@@ -154,7 +154,14 @@ type RoomState = {
 // topic/kick/backfill/room-meta actions have no canonical home there), but
 // share protocol.ts's `Signed<T>` envelope shape.
 
-type RoomPresenceInner = { pubkey: string; screenName: string; ts: number; leaving?: boolean };
+type RoomPresenceInner = {
+  pubkey: string;
+  screenName: string;
+  ts: number;
+  leaving?: boolean;
+  room: string;
+  presenceVersion: 2;
+};
 type RoomPresencePayload = Signed<RoomPresenceInner>;
 
 type RoomChatInner = {
@@ -473,6 +480,8 @@ async function finishJoinRoom(slug: string, password: string | null): Promise<Ro
         pubkey: id.pubkey,
         screenName: id.screenName,
         ts: Date.now(),
+        room: state.slug,
+        presenceVersion: 2 as const,
       };
       const sig = await signAsMe(payload);
       return sealRoomPayload({ ...payload, sig }, state.password, state.slug);
@@ -519,6 +528,8 @@ async function broadcastRoomPresence(state: RoomState, leaving = false) {
     screenName: id.screenName,
     ts: Date.now(),
     leaving: leaving || undefined,
+    room: state.slug,
+    presenceVersion: 2 as const,
   };
   const sig = await signAsMe(payload);
   try {
@@ -670,17 +681,12 @@ async function finishDiscovery(state: RoomState) {
 async function handlePresence(state: RoomState, payload: unknown, peerId: string) {
   payload = await openAction(state, payload);
   if (!payload || typeof payload !== "object") return;
-  const { sig, ...rest } = payload as Partial<RoomPresencePayload>;
-  if (!sig || !rest.pubkey) return;
-  // Trusted-shape cast: sig + pubkey presence has been checked above and
-  // the signature is verified next — same trust boundary the old `any`-
-  // typed payload implicitly relied on, just made explicit.
-  const inner = rest as RoomPresenceInner;
-  const ok = await verify(inner, sig, inner.pubkey, "room-presence");
-  if (!ok) {
-    traceReject(state, "bad-sig", inner.pubkey);
+  const checked = await checkRoomPresence(payload, state.slug);
+  if (!checked.ok) {
+    traceReject(state, checked.reject);
     return;
   }
+  const inner = payload as RoomPresencePayload;
   const presenceReason = presenceTimeReason(inner.ts, Date.now());
   if (presenceReason) {
     traceReject(state, presenceReason, inner.pubkey);
@@ -918,21 +924,7 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
         continue;
       }
     }
-    if (state.password !== null) {
-      traceReject(state, "no-proof", m.fromPubkey);
-      continue;
-    }
-    messages.push({
-      msgId: m.msgId,
-      ts: m.ts,
-      fromPubkey: m.fromPubkey,
-      screenName: m.screenName || "",
-      body: {
-        text: m.body.text || "",
-        action: m.body.action,
-        style: outgoingMessageStyle(m.body.style),
-      },
-    });
+    traceReject(state, "no-proof", m.fromPubkey);
   }
   const resp: RoomBackfillRespPayload = {
     rv: 2,
@@ -995,16 +987,10 @@ async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: s
       continue;
     }
     if (have.has(m.msgId)) continue;
-    if (state.password !== null && !m.proof) {
-      traceReject(state, "no-proof", m.fromPubkey);
+    const backfillReject = await checkRoomBackfillLine(m, state.slug);
+    if (backfillReject) {
+      traceReject(state, backfillReject, m.fromPubkey);
       continue;
-    }
-    if (m.proof) {
-      const { proof, ...fields } = m;
-      if (!(await verifyRoomProof(proof, state.slug, fields))) {
-        traceReject(state, "bad-sig", m.fromPubkey);
-        continue;
-      }
     }
     await addMessage(sc, m.ts, {
       msgId: m.msgId,

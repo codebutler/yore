@@ -1,12 +1,13 @@
 import { test, expect } from "bun:test";
 import { generateKeypair } from "../../../system/identity/internal/keys.ts";
 import { encryptForPeer, decryptFromPeer, type InviteInner } from "./protocol.ts";
-import { sign, verify, checkImEnvelope, checkRoomLine } from "./protocol.ts";
+import { sign, verify, checkImEnvelope, checkRoomLine, checkRoomPresence } from "./protocol.ts";
 import {
   createImProof,
   createRoomProof,
   verifyRoomProof,
   roomLineFromProofPayload,
+  checkRoomBackfillLine,
 } from "../../../system/chat-proof.ts";
 import { signBytes } from "../../../system/identity/internal/keys.ts";
 import { bytesToHex } from "../../../std/hex.ts";
@@ -123,4 +124,41 @@ test("room signature and proof bind body and room; v2 backfill reconstructs exac
   const p = (await verifyProof(proof)).payload!;
   const backfill = roomLineFromProofPayload(p);
   expect(await verifyRoomProof(proof, "lobby", backfill)).toBe(true);
+});
+
+test("room presence replay into another room is rejected, including goodbye", async () => {
+  const key = generateKeypair();
+  for (const leaving of [undefined, true]) {
+    const inner = { pubkey: key.nostrPubkey, screenName: "Ada", ts: Date.now(), leaving };
+    const payload = { ...inner, sig: await sign(inner, key.nostrPrivKey) };
+    expect((await checkRoomPresence(payload, "lobby")).ok).toBe(false);
+    expect((await checkRoomPresence(payload, "other")).ok).toBe(false);
+    const bound = { ...inner, room: "lobby", presenceVersion: 2 };
+    const signed = { ...bound, sig: await sign(bound, key.nostrPrivKey) };
+    expect((await checkRoomPresence(signed, "lobby")).ok).toBe(true);
+    expect((await checkRoomPresence(signed, "other")).reject).toBe("wrong-room");
+  }
+});
+
+test("backfill rejects a guest line without a proof and cross-room proof replay", async () => {
+  const key = generateKeypair();
+  const inner = {
+    msgId: "guest-1",
+    ts: 44,
+    fromPubkey: key.nostrPubkey,
+    screenName: "Guest",
+    body: { text: "forged guest line" },
+    proofVersion: 1,
+    room: "lobby",
+    sigv: 2 as const,
+  };
+  expect(await checkRoomBackfillLine(inner, "lobby")).toBe("no-proof");
+  const proof = await createRoomProof("lobby", inner, async (bytes) =>
+    bytesToHex(await signBytes(key.nostrPrivKey, bytes)),
+  );
+  expect(await checkRoomBackfillLine({ ...inner, proof }, "lobby")).toBeNull();
+  expect(await checkRoomBackfillLine({ ...inner, proof }, "other")).toBe("bad-sig");
+  expect(
+    await checkRoomBackfillLine({ ...inner, body: { text: "rewritten" }, proof }, "lobby"),
+  ).toBe("bad-sig");
 });

@@ -5,6 +5,7 @@ import {
   FRAME_INACTIVE_PAINT,
   FRAME_MOBILE_SEPARATOR,
   FRAME_PAPER,
+  FRAME_SHEET_SHADOWS,
   FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 import {
@@ -74,6 +75,19 @@ test("the frame's own look: full chrome, none for CSD, no edge while maximized",
   expect(frameRootBase(env({ clientDecorated: true })).paint).toEqual({});
   const maximized = frameRootBase(env({ maximized: true })).paint;
   expect(maximized).toEqual({ background: FRAME_DEFAULTS.paint.background });
+});
+
+test("a sheet keeps its edges and uses the double outline outside its border box", () => {
+  const paint = frameRootBase(env({ options: { sheet: true } })).paint;
+  expect(paint.shadows).toBe(FRAME_SHEET_SHADOWS);
+  expect(paint.shadow).toBeUndefined();
+  expect(paint.borderTop).toBe(FRAME_DEFAULTS.paint.borderTop);
+  expect(paint.borderLeft).toBe(FRAME_DEFAULTS.paint.borderLeft);
+  expect(paint.borderRight).toBe(FRAME_DEFAULTS.paint.borderRight);
+  expect(frameRootBase(env()).paint).toEqual(FRAME_DEFAULTS.paint);
+  expect(frameRootBase(env({ options: { sheet: true }, maximized: true })).paint).toEqual({
+    background: FRAME_DEFAULTS.paint.background,
+  });
 });
 
 test("the grip hides while collapsed or maximized; a phone stack draws its separator", () => {

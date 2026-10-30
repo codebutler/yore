@@ -1,0 +1,28 @@
+apps/scribe/index.ts
+  s_72152d84a80715::t_d1b5593851c5d0 263-264
+apps/scribe/block-debug-vm.test.ts
+  s_72152d84a80715::t_f02270ed06a94a 5-12,16,37,79,83-107,131,133,189-209,211-215
+  s_72152d84a80715::t_d1b5593851c5d0 23-24
+  s_72152d84a80715::t_b62bdb9a6c42ed 108-118,210
+  s_72152d84a80715::t_17e4af203e4ca8 19,45,50,132
+apps/scribe/store.ts
+  s_72152d84a80715::t_362e8ba1343d85 384
+  s_72152d84a80715::t_022de692983282 233-237,379-383,386-397,399-400,420-421,465,473-486,493-497,511,534,547,560,562-568,581-583,632,640,650-655
+  s_72152d84a80715::t_582896ee95f538 385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8afb7313e98d62c43237e5992b6ed3613fc0de76",
+  "prompts": {},
+  "sessions": {
+    "s_72152d84a80715": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18baf-11de-7021-96a1-7d54b3a4a2c3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

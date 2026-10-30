@@ -107,7 +107,11 @@ function messageKey(scope: string, ts: number): string | null {
   return part === null ? null : orderedKey(scope, part);
 }
 
-export async function updateMessage(scope: string, ts: number, patch: { state: string }) {
+export async function updateMessage(
+  scope: string,
+  ts: number,
+  patch: Partial<Pick<StoredMessage, "state" | "proof">>,
+) {
   const key = messageKey(scope, ts);
   if (key === null) return;
   await db.transaction(["messages"], "readwrite", async (tx) => {

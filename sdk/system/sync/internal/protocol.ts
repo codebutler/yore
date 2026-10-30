@@ -2,7 +2,7 @@
 // fit the 12-byte limit. Leaf-safe constants + types (no DOM / network).
 
 export const APP_ID = "yore-fsync";
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const ACT_HELLO = "hello";
 export const ACT_MAN_GET = "manGet";

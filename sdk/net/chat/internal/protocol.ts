@@ -18,6 +18,13 @@ import { requireCurrent, signBytes, verifyBytes } from "../../../system/identity
 import type { MessageBody } from "../message.ts";
 import type { SignedProof } from "../../../system/proof.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import {
+  canonicalBytes,
+  CanonicalJsonError,
+  type CanonicalValue,
+} from "../../../system/identity/internal/canonical.ts";
+import { verifyImProof, verifyRoomProof } from "../../../system/chat-proof.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 import { nip44 as nip44Raw } from "../../../../vendor/nostr-tools/nostr-tools.mjs";
 
 const nip44 = nip44Raw as {
@@ -31,18 +38,11 @@ const nip44 = nip44Raw as {
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-// Sign an arbitrary JSON-serializable payload. Returns a hex signature
-// string. The payload is canonicalized via JSON.stringify with sorted
-// keys so signer and verifier see the same bytes.
-function canonical(payload: object): string {
-  return JSON.stringify(payload, Object.keys(payload).sort());
-}
-
 export async function sign<T extends object>(
   payload: T,
   signingPrivateKey: Uint8Array,
 ): Promise<string> {
-  const bytes = enc.encode(canonical(payload));
+  const bytes = canonicalBytes(payload as CanonicalValue);
   const sig = await signBytes(signingPrivateKey, bytes);
   return bytesToHex(sig);
 }
@@ -53,16 +53,24 @@ export async function signAsMe<T extends object>(payload: T): Promise<string> {
   return sign(payload, requireCurrent().signingPrivateKey);
 }
 
+/** Adapt a guest's key to the durable proof signer callback. */
+export function proofSigner(privateKey: Uint8Array): (bytes: Uint8Array) => Promise<string> {
+  return async (bytes) => bytesToHex(await signBytes(privateKey, bytes));
+}
+
 export async function verify<T extends object>(
   payload: T,
   sigHex: string,
   signerPubkeyHex: string,
+  kind = "envelope",
 ): Promise<boolean> {
   try {
-    const bytes = enc.encode(canonical(payload));
+    const bytes = canonicalBytes(payload as CanonicalValue);
     const sig = hexToBytes(sigHex);
     return await verifyBytes(signerPubkeyHex, bytes, sig);
-  } catch {
+  } catch (error) {
+    if (error instanceof CanonicalJsonError)
+      traceChatSignatureReject("non-canonical", signerPubkeyHex, kind);
     return false;
   }
 }
@@ -99,16 +107,109 @@ export interface ImPayload {
   msgId: string;
   body: Body;
   ts: number;
-  proofVersion?: number;
-  /**
-   * Intended recipient pubkey. Optional for backward compat — older peers
-   * omit it (IM is addressed only by Trystero peerId). New senders include
-   * it so a host running IRC/OSCAR guest identities can route the IM to the
-   * matching local session instead of fanning out to every identity.
-   */
-  toPubkey?: string;
+  proofVersion: 1;
+  sigv: 2;
+  /** Intended recipient pubkey, including for IRC/OSCAR guest routing. */
+  toPubkey: string;
 }
 export type ImEnvelope = Signed<ImPayload> & { proof?: SignedProof };
+
+export function traceChatSignatureReject(reason: string, pubkey: string, kind: string): void {
+  try {
+    if (readLocalStorage("yore.chat.sigDebug") === "1")
+      console.debug("[chat-sig] reject", reason, pubkey.slice(0, 8), kind);
+  } catch {
+    /* headless or storage disabled */
+  }
+}
+
+type Checked = { ok: true; pubkey: string } | { ok: false; reject: string };
+const rejected = (reason: string, pubkey: string, kind: string): Checked => {
+  traceChatSignatureReject(reason, pubkey, kind);
+  return { ok: false, reject: reason };
+};
+
+/** Check the received object, excluding only sig and proof, before consuming it. */
+export async function checkImEnvelope(
+  payload: unknown,
+  candidates: readonly string[],
+  me: string | null = null,
+): Promise<Checked> {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return rejected("shape", "", "im");
+  const { sig, proof, ...inner } = payload as Record<string, unknown>;
+  const hint = candidates[0] || "";
+  if (inner.sigv !== 2) return rejected("legacy", hint, "im");
+  if (inner.proofVersion !== 1 || !proof) return rejected("no-proof", hint, "im");
+  if (
+    typeof sig !== "string" ||
+    typeof inner.msgId !== "string" ||
+    typeof inner.ts !== "number" ||
+    typeof inner.toPubkey !== "string" ||
+    !inner.body ||
+    typeof inner.body !== "object" ||
+    Array.isArray(inner.body)
+  )
+    return rejected("shape", hint, "im");
+  try {
+    canonicalBytes(inner as CanonicalValue);
+  } catch (error) {
+    if (error instanceof CanonicalJsonError) return rejected("non-canonical", hint, "im");
+    throw error;
+  }
+  for (const pubkey of candidates) {
+    if (!(await verify(inner, sig, pubkey))) continue;
+    if (
+      !(await verifyImProof(
+        proof as SignedProof,
+        inner as unknown as ImPayload & { toPubkey: string },
+        pubkey,
+      ))
+    )
+      return rejected("proof-mismatch", pubkey, "im");
+    if (me && inner.toPubkey !== me) return rejected("wrong-recipient", pubkey, "im");
+    return { ok: true, pubkey };
+  }
+  return rejected("bad-sig", hint, "im");
+}
+
+/** Room line verification is shared by Buzz and the IRC/OSCAR bridge. */
+export async function checkRoomLine(payload: unknown, slug: string): Promise<Checked> {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return rejected("shape", "", "room");
+  const { sig, proof, ...inner } = payload as Record<string, unknown>;
+  const pubkey = typeof inner.fromPubkey === "string" ? inner.fromPubkey : "";
+  if (inner.sigv !== 2) return rejected("legacy", pubkey, "room");
+  if (inner.room !== slug) return rejected("wrong-room", pubkey, "room");
+  if (inner.proofVersion !== 1 || !proof) return rejected("no-proof", pubkey, "room");
+  if (
+    typeof sig !== "string" ||
+    !pubkey ||
+    typeof inner.msgId !== "string" ||
+    typeof inner.ts !== "number" ||
+    typeof inner.screenName !== "string" ||
+    !inner.body ||
+    typeof inner.body !== "object" ||
+    Array.isArray(inner.body)
+  )
+    return rejected("shape", pubkey, "room");
+  try {
+    canonicalBytes(inner as CanonicalValue);
+  } catch (error) {
+    if (error instanceof CanonicalJsonError) return rejected("non-canonical", pubkey, "room");
+    throw error;
+  }
+  if (!(await verify(inner, sig, pubkey))) return rejected("bad-sig", pubkey, "room");
+  if (
+    !(await verifyRoomProof(
+      proof as SignedProof,
+      slug,
+      inner as unknown as Parameters<typeof verifyRoomProof>[2],
+    ))
+  )
+    return rejected("proof-mismatch", pubkey, "room");
+  return { ok: true, pubkey };
+}
 
 export interface AckPayload {
   msgId: string;

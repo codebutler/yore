@@ -1,6 +1,7 @@
 import { SYSTEM_SIGNING_PREFIX } from "./signing-domain.ts";
 import { loadOrCreate, signBytes, verifyBytes } from "./keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { canonicalJson } from "./canonical.ts";
 
 /** Protocol, message and version of a system credential. */
 export type SystemSignatureTag = `yore-${string}-v${number}`;
@@ -23,7 +24,7 @@ export function systemTranscript(
     )
       throw new Error("Invalid system signature field");
   }
-  return new TextEncoder().encode(SYSTEM_SIGNING_PREFIX + JSON.stringify([tag, ...fields]));
+  return new TextEncoder().encode(SYSTEM_SIGNING_PREFIX + canonicalJson([tag, ...fields]));
 }
 
 /** Sign with the loaded desktop identity, bound to the key named in the credential. */

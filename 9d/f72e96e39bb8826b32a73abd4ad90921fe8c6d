@@ -1,0 +1,21 @@
+sdk/system/presence/internal/status-policy.test.ts
+  s_c70fdd5474bd4b::t_d80803db5820d2 82-86
+sdk/system/presence/internal/status-policy.ts
+  s_c70fdd5474bd4b::t_d80803db5820d2 91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9df72e96e39bb8826b32a73abd4ad90921fe8c6d",
+  "prompts": {},
+  "sessions": {
+    "s_c70fdd5474bd4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a89-bfee-7fc3-b0f3-2f4764429594",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

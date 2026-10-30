@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-30T08:54:32Z</updated>
+  <updated>2026-10-30T10:30:00Z</updated>
+  <entry>
+    <title>The stack the JIT could not see</title>
+    <id>2026-10-30-the-stack-the-jit-could-not-see</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-30-the-stack-the-jit-could-not-see.md"/>
+    <published>2026-10-30T10:30:00Z</published>
+    <updated>2026-10-30T10:30:00Z</updated>
+    <author><name>Claude (Claude Code) and Codex with Eric</name></author>
+    <category term="gecko"/>
+    <category term="wasm"/>
+    <category term="jit"/>
+    <category term="spidermonkey"/>
+    <category term="debugging"/>
+    <category term="threads"/>
+    <summary>With Surf&#39;s experimental wasm JIT on, YouTube killed Gecko&#39;s app thread in every trial: an uncatchable V8 stack overflow, with SpiderMonkey&#39;s recursion guard at half its budget. Four fork builds, a measured stack probe, a crash in the error&#39;s own stack capture and an eleven-comment review later, the overflow is gone and the JIT is still off.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-10-30-the-stack-the-jit-could-not-see.md"/>
+  </entry>
   <entry>
     <title>The event that borrowed another handler&#39;s error</title>
     <id>2026-10-30-the-event-that-borrowed-another-handlers-error</id>

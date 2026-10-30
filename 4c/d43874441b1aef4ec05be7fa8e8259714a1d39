@@ -1,0 +1,31 @@
+sdk/wren/bindings/emit-wren.ts
+  s_648d10412ee830::t_9596441cbbe92a 56,67
+sdk/wren/bindings/dispatch.ts
+  s_648d10412ee830::t_9596441cbbe92a 49,252
+sdk/wren/debug.test.ts
+  s_648d10412ee830::t_f77a9718e3ce71 241,262
+  s_648d10412ee830::t_69290e010c8478 267-269
+sdk/wren/bindings/roundtrip.test.ts
+  s_648d10412ee830::t_4bd912e6cbe1e6 951
+.claude/rules/wren.md
+  s_648d10412ee830::t_7c591589cddcf0 43-45,898-908
+  s_648d10412ee830::t_4bd912e6cbe1e6 937
+sdk/wren/block-caller-vm.test.ts
+  s_648d10412ee830::t_4bd912e6cbe1e6 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4cd43874441b1aef4ec05be7fa8e8259714a1d39",
+  "prompts": {},
+  "sessions": {
+    "s_648d10412ee830": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18bc6-3b52-7752-8aba-1d03beb8d03a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

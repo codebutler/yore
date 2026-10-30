@@ -7,6 +7,7 @@ import {
   createRoomProof,
   verifyRoomProof,
   roomLineFromProofPayload,
+  checkRoomBackfillLine,
 } from "../../../system/chat-proof.ts";
 import { signBytes } from "../../../system/identity/internal/keys.ts";
 import { bytesToHex } from "../../../std/hex.ts";
@@ -137,4 +138,27 @@ test("room presence replay into another room is rejected, including goodbye", as
     expect((await checkRoomPresence(signed, "lobby")).ok).toBe(true);
     expect((await checkRoomPresence(signed, "other")).reject).toBe("wrong-room");
   }
+});
+
+test("backfill rejects a guest line without a proof and cross-room proof replay", async () => {
+  const key = generateKeypair();
+  const inner = {
+    msgId: "guest-1",
+    ts: 44,
+    fromPubkey: key.nostrPubkey,
+    screenName: "Guest",
+    body: { text: "forged guest line" },
+    proofVersion: 1,
+    room: "lobby",
+    sigv: 2 as const,
+  };
+  expect(await checkRoomBackfillLine(inner, "lobby")).toBe("no-proof");
+  const proof = await createRoomProof("lobby", inner, async (bytes) =>
+    bytesToHex(await signBytes(key.nostrPrivKey, bytes)),
+  );
+  expect(await checkRoomBackfillLine({ ...inner, proof }, "lobby")).toBeNull();
+  expect(await checkRoomBackfillLine({ ...inner, proof }, "other")).toBe("bad-sig");
+  expect(
+    await checkRoomBackfillLine({ ...inner, body: { text: "rewritten" }, proof }, "lobby"),
+  ).toBe("bad-sig");
 });

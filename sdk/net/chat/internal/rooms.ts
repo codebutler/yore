@@ -18,8 +18,8 @@ import { addMessage, getMessage, messagesFor, getRoomMeta, setRoomMeta } from ".
 import { passwordKey, encryptWithKey, signAsMe } from "./protocol.ts";
 import {
   createRoomProof,
-  verifyRoomProof,
   roomLineFromProofPayload,
+  checkRoomBackfillLine,
 } from "../../../system/chat-proof.ts";
 import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
@@ -924,21 +924,7 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
         continue;
       }
     }
-    if (state.password !== null) {
-      traceReject(state, "no-proof", m.fromPubkey);
-      continue;
-    }
-    messages.push({
-      msgId: m.msgId,
-      ts: m.ts,
-      fromPubkey: m.fromPubkey,
-      screenName: m.screenName || "",
-      body: {
-        text: m.body.text || "",
-        action: m.body.action,
-        style: outgoingMessageStyle(m.body.style),
-      },
-    });
+    traceReject(state, "no-proof", m.fromPubkey);
   }
   const resp: RoomBackfillRespPayload = {
     rv: 2,
@@ -1001,16 +987,10 @@ async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: s
       continue;
     }
     if (have.has(m.msgId)) continue;
-    if (state.password !== null && !m.proof) {
-      traceReject(state, "no-proof", m.fromPubkey);
+    const backfillReject = await checkRoomBackfillLine(m, state.slug);
+    if (backfillReject) {
+      traceReject(state, backfillReject, m.fromPubkey);
       continue;
-    }
-    if (m.proof) {
-      const { proof, ...fields } = m;
-      if (!(await verifyRoomProof(proof, state.slug, fields))) {
-        traceReject(state, "bad-sig", m.fromPubkey);
-        continue;
-      }
     }
     await addMessage(sc, m.ts, {
       msgId: m.msgId,

@@ -127,3 +127,13 @@ export async function verifyRoomProof(
     JSON.stringify(result.payload) === JSON.stringify(roomProofPayload(room, fields))
   );
 }
+
+/** A backfilled line is accepted only with a proof for its exact room and fields. */
+export async function checkRoomBackfillLine(
+  line: RoomProofFields & { proof?: SignedProof },
+  room: string,
+): Promise<"no-proof" | "bad-sig" | null> {
+  if (!line.proof) return "no-proof";
+  const { proof, ...fields } = line;
+  return (await verifyRoomProof(proof, room, fields)) ? null : "bad-sig";
+}

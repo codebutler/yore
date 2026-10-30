@@ -1,0 +1,35 @@
+sdk/wren/runtime/run-bridge.ts
+  s_fa81705513cd23::t_367e115db7ce74 90-91,94
+  s_fa81705513cd23::t_3a897f7bc15fd7 92-93,98-99
+  s_fa81705513cd23::t_c6a0927db06705 89,95-97,100-101
+sdk/wren/runtime/run-bridge.test.ts
+  s_fa81705513cd23::t_3a897f7bc15fd7 80,83-84,87-92
+  s_fa81705513cd23::t_a05960e934f402 74,76,93-102
+  s_fa81705513cd23::t_367e115db7ce74 8,70,81-82,85-86
+sdk/wren/runtime/run-view.ts
+  s_fa81705513cd23::t_c6a0927db06705 31,95-96,473,476
+sdk/wren/runtime/runtime.ts
+  s_fa81705513cd23::t_03647dc4d5ba6b 111-117
+  s_fa81705513cd23::t_c6a0927db06705 249,2042,2046-2049,2064,2068-2071,2791,2793,2874,2877-2878
+  s_fa81705513cd23::t_3a897f7bc15fd7 2044-2045,2066-2067
+  s_fa81705513cd23::t_5a73128dee4a52 2041,2043,2062-2063,2065
+sdk/wren/runtime/run-view.test.ts
+  s_fa81705513cd23::t_f29f60f569c065 173,193-203
+  s_fa81705513cd23::t_8691f96e2ea8a6 174-192,204-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f90ff99a960312b0155bb4983995ba3b8f3bd4b2",
+  "prompts": {},
+  "sessions": {
+    "s_fa81705513cd23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a27-8d40-7853-99ae-2ee09a168022",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

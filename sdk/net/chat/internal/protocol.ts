@@ -25,6 +25,7 @@ import {
 } from "../../../system/identity/internal/canonical.ts";
 import { verifyImProof, verifyRoomProof } from "../../../system/chat-proof.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+export { senderCandidatesForPeer, resolveSignedSender } from "./sender-candidates.ts";
 import { nip44 as nip44Raw } from "../../../../vendor/nostr-tools/nostr-tools.mjs";
 
 const nip44 = nip44Raw as {
@@ -96,6 +97,9 @@ export interface PresencePayload {
   meetingUntil?: number;
   meetingLabel?: string;
   ts: number;
+  /** Trystero sender id, signed so another peer cannot replay this presence. */
+  peerId: string;
+  presenceVersion: 2;
 }
 export type PresenceEnvelope = Signed<PresencePayload>;
 
@@ -128,6 +132,46 @@ const rejected = (reason: string, pubkey: string, kind: string): Checked => {
   traceChatSignatureReject(reason, pubkey, kind);
   return { ok: false, reject: reason };
 };
+
+const LOBBY_PRESENCE_MAX_AGE_MS = 60_000;
+const LOBBY_PRESENCE_MAX_FUTURE_MS = 5 * 60_000;
+
+/** Bind a signed lobby presence to the transport peer that delivered it. */
+export async function checkLobbyPresence(
+  payload: unknown,
+  peerId: string,
+  now = Date.now(),
+): Promise<Checked> {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return rejected("shape", "", "presence");
+  const { sig, ...inner } = payload as Record<string, unknown>;
+  const pubkey = typeof inner.pubkey === "string" ? inner.pubkey : "";
+  if (inner.presenceVersion !== 2) return rejected("legacy", pubkey, "presence");
+  if (inner.peerId !== peerId) return rejected("wrong-peer", pubkey, "presence");
+  if (
+    typeof sig !== "string" ||
+    !pubkey ||
+    typeof inner.ecdhPubkey !== "string" ||
+    typeof inner.screenName !== "string" ||
+    typeof inner.status !== "string" ||
+    typeof inner.awayMsg !== "string" ||
+    typeof inner.profile !== "string" ||
+    !Array.isArray(inner.rooms) ||
+    !inner.rooms.every((room) => typeof room === "string") ||
+    typeof inner.nowPlaying !== "string" ||
+    typeof inner.playingGame !== "string" ||
+    typeof inner.ts !== "number" ||
+    !Number.isFinite(inner.ts)
+  )
+    return rejected("shape", pubkey, "presence");
+  if (inner.ts < now - LOBBY_PRESENCE_MAX_AGE_MS)
+    return rejected("stale-presence", pubkey, "presence");
+  if (inner.ts > now + LOBBY_PRESENCE_MAX_FUTURE_MS)
+    return rejected("future-ts", pubkey, "presence");
+  if (!(await verify(inner, sig, pubkey, "presence")))
+    return rejected("bad-sig", pubkey, "presence");
+  return { ok: true, pubkey };
+}
 
 /** Check the received object, excluding only sig and proof, before consuming it. */
 export async function checkImEnvelope(

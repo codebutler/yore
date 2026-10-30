@@ -1,4 +1,9 @@
-type Candidate = { pubkey: string; screenName: string | null; peerId?: string };
+type Candidate = {
+  pubkey: string;
+  screenName: string | null;
+  peerId?: string;
+  ecdhPubkey?: string;
+};
 type IsLocalProxyPeer = (peerId: string) => boolean;
 type VerifySignature = (
   inner: object,

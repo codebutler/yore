@@ -41,6 +41,31 @@ identities. Loopback has a deliberate narrower set: the desktop identity and
 locally hosted IRC or OSCAR guests, whose messages use the loopback channel.
 The IM receive path now uses the same mapping.
 
+## The review found two more places to ask who
+
+The first review caught a forged backfill line that our initial proof check
+missed. A responder could add a `signer` field to the line. The proof builder
+spread the line fields after its own signer field, so that extra key replaced
+the author with the responder. The proof was valid for the responder while the
+stored line still named Alice in `fromPubkey`. A test built that exact forged
+proof and passed on the first version of the PR. Verification now rejects
+unknown line fields before building the expected payload and requires the JWS
+signer to equal `fromPubkey`. IM proofs get the same field and signer checks.
+
+The review also found that the proxy bridge still used the whole roster when
+an IM arrived from a peer with no announced identity. The sender-selection
+helper moved into the shared chat layer and now covers Buzz IMs, receipts,
+typing and invites, plus bridge IMs. A bridge test sends a valid guest IM from
+an unannounced peer and confirms that it has no accepted sender.
+
+Finally, the roster announcement itself needed the same binding. A captured
+signed presence could be rebroadcast by another transport peer and overwrite
+Alice's peer mapping, because an equal timestamp still applied. Lobby presence
+now signs its transport peer ID and `presenceVersion: 2`; the receiver checks
+the peer ID and a timestamp window before accepting it. Equal-timestamp
+presence from another peer cannot replace an existing binding. This is a clean
+break for lobby presence as well as room presence.
+
 Each attack got a failing test before its fix. The two-desktop run then checked
 the useful side of the rules: a bold, theme-colored IM, its Signature
 Inspector, an away auto-reply, public-room late-join backfill, and private-room
@@ -48,7 +73,10 @@ late-join backfill all worked. Injecting a private-room goodbye into the public
 room produced `wrong-room` while the member stayed present. Injecting a
 proof-less guest line into public backfill produced `no-proof` and no visible
 line. A legacy IM produced `legacy` and no visible message. Honest traffic
-produced no signature rejection trace.
+produced no signature rejection trace. The review run added a signed presence
+with a deliberately wrong peer ID: Bob logged `wrong-peer` and kept Ada's real
+peer ID. A late join still loaded a proved room line and its Inspector verified
+the signature.
 
 The lesson is to put the context an action depends on inside the signed bytes,
 and then bind those bytes to the transport identity that delivered them. A

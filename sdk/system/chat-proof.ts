@@ -2,6 +2,22 @@
 // payload, including its nested text/style fields.
 import { createProof, verifyProof, type SignedProof } from "./proof.ts";
 
+const IM_PROOF_KEYS = new Set(["msgId", "body", "ts", "toPubkey", "proofVersion", "sigv"]);
+const ROOM_PROOF_KEYS = new Set([
+  "msgId",
+  "ts",
+  "fromPubkey",
+  "screenName",
+  "body",
+  "proofVersion",
+  "room",
+  "sigv",
+]);
+
+function hasOnlyKeys(value: object, keys: ReadonlySet<string>): boolean {
+  return Object.keys(value).every((key) => keys.has(key));
+}
+
 /** The message fields a Buzz instant-message proof covers. */
 export interface ImProofFields {
   /** Message identifier. */
@@ -40,9 +56,12 @@ export async function verifyImProof(
   fields: ImProofFields,
   signer: string,
 ): Promise<boolean> {
+  if (!hasOnlyKeys(fields, IM_PROOF_KEYS)) return false;
   const result = await verifyProof(proof);
   return (
     result.valid &&
+    result.signer === signer &&
+    result.payload?.signer === signer &&
     JSON.stringify(result.payload) === JSON.stringify(imProofPayload(fields, signer))
   );
 }
@@ -120,10 +139,13 @@ export async function verifyRoomProof(
   room: string,
   fields: RoomProofFields,
 ): Promise<boolean> {
+  if (!hasOnlyKeys(fields, ROOM_PROOF_KEYS)) return false;
   if (fields.room !== undefined && fields.room !== room) return false;
   const result = await verifyProof(proof);
   return (
     result.valid &&
+    result.signer === fields.fromPubkey &&
+    result.payload?.signer === fields.fromPubkey &&
     JSON.stringify(result.payload) === JSON.stringify(roomProofPayload(room, fields))
   );
 }

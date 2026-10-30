@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 import { senderCandidatesForPeer, resolveSignedSender } from "./sender-candidates.ts";
-import { generateKeypair } from "../../sdk/system/identity/internal/keys.ts";
-import { sign } from "../../sdk/net/chat/internal/protocol.ts";
-import { verify } from "../../sdk/net/chat/internal/protocol.ts";
+import { generateKeypair } from "../../../system/identity/internal/keys.ts";
+import { sign, verify } from "./protocol.ts";
 
 const isProxy = (peerId: string) => peerId.startsWith("yore-proxy:");
 

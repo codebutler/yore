@@ -2,10 +2,10 @@
 // announced status / screen name / pubkeys are. Also drives the local
 // idle timer that auto-flips Available → Idle after 5 minutes.
 
-import { getLobbyActions } from "../../../net/chat/lobby.ts";
+import { getLobbyActions, selfPeerId } from "../../../net/chat/lobby.ts";
 import type { LobbyRoom } from "../../../net/chat/lobby.ts";
-import { sign, verify, traceChatSignatureReject } from "../../../net/chat/internal/protocol.ts";
-import type { PresencePayload, PresenceEnvelope } from "../../../net/chat/internal/protocol.ts";
+import { sign, checkLobbyPresence } from "../../../net/chat/internal/protocol.ts";
+import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import { current as currentIdentity } from "../../identity/internal/keys.ts";
 import { log, dbg, warn, shortPub } from "../../../net/chat/internal/debug.ts";
 import { doorOpen, doorSlam } from "../../../net/chat/internal/sounds.ts";
@@ -152,12 +152,12 @@ function notify(): void {
   busEmit(TOPIC_PRESENCE_CHANGED);
 }
 
-function putRoster(
+export function putRoster(
   peerId: string,
   inner: PresencePayload,
 ): { isFirst: boolean; applied: boolean; offline: boolean } {
   const prev = roster.get(inner.pubkey);
-  if (prev && prev.ts && inner.ts < prev.ts) {
+  if (prev && prev.ts && (inner.ts < prev.ts || (inner.ts === prev.ts && prev.peerId !== peerId))) {
     dbg("presence: dropping stale ts from", shortPub(inner.pubkey));
     return { isFirst: false, applied: false, offline: false };
   }
@@ -373,6 +373,8 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
       ? encodeMeeting(myMeeting, Date.now(), now())
       : {}),
     ts: Date.now(),
+    peerId: selfPeerId(),
+    presenceVersion: 2,
   };
   const sig = await sign(payload, id.signingPrivateKey);
   dbg(
@@ -390,26 +392,9 @@ async function handleIncomingPresence(payload: unknown, peerId: string): Promise
     warn("presence: malformed payload from", peerId);
     return;
   }
-  const { sig, ...rest } = payload as Partial<PresenceEnvelope>;
-  if (!sig || !rest.pubkey) {
-    warn("presence: missing sig/pubkey from", peerId);
-    return;
-  }
-  // Trusted-shape cast: sig + pubkey presence has been checked above and
-  // the signature is verified next — same trust boundary the old `any`-
-  // typed payload implicitly relied on, just made explicit.
-  const inner = rest as PresencePayload;
-  const ok = await verify(inner, sig, inner.pubkey, "presence");
-  if (!ok) {
-    traceChatSignatureReject("bad-sig", inner.pubkey, "presence");
-    warn(
-      "presence: signature FAILED from peerId",
-      peerId,
-      "claimed pubkey",
-      shortPub(inner.pubkey),
-    );
-    return;
-  }
+  const checked = await checkLobbyPresence(payload, peerId);
+  if (!checked.ok) return;
+  const inner = payload as PresencePayload;
   // Same pubkey from a second tab / re-announce: latest ts wins (putRoster).
   const { isFirst, applied, offline } = putRoster(peerId, inner);
   if (!applied) return;

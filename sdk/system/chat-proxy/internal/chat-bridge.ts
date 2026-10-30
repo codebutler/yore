@@ -38,6 +38,8 @@ import { createImProof, createRoomProof } from "../../chat-proof.ts";
 import {
   checkImEnvelope,
   checkRoomLine,
+  senderCandidatesForPeer,
+  traceChatSignatureReject,
   proofSigner,
 } from "../../../net/chat/internal/protocol.ts";
 
@@ -129,6 +131,8 @@ function guestPresencePayload(id: GuestIdentity, status = id.status): PresencePa
     nowPlaying: "",
     playingGame: "",
     ts: Date.now(),
+    peerId: selfPeerId(),
+    presenceVersion: 2,
   };
 }
 
@@ -180,6 +184,28 @@ function stopGuestHeartbeatIfIdle(): void {
   }
 }
 
+/** The bridge applies the same peer-to-identity rule as the Buzz window. */
+export async function checkBridgeImSender(
+  payload: unknown,
+  peerId: string,
+  ownPeerId: string,
+  roster: readonly { pubkey: string; screenName: string | null; peerId?: string }[],
+  me: { pubkey: string; screenName: string | null } | null,
+): Promise<{ pubkey: string; screenName: string } | null> {
+  const candidates = senderCandidatesForPeer(peerId, ownPeerId, roster, me, isProxyPeerId);
+  if (!candidates.length) {
+    traceChatSignatureReject("unbound-peer", "", "im");
+    return null;
+  }
+  const checked = await checkImEnvelope(
+    payload,
+    candidates.map((candidate) => candidate.pubkey),
+  );
+  if (!checked.ok) return null;
+  const rec = candidates.find((candidate) => candidate.pubkey === checked.pubkey);
+  return { pubkey: checked.pubkey, screenName: rec?.screenName || "unknown" };
+}
+
 async function wireLobbyOnce(): Promise<void> {
   if (lobbyWired) return;
   lobbyWired = true;
@@ -196,16 +222,16 @@ async function wireLobbyOnce(): Promise<void> {
       proofVersion?: number;
     };
     if (!rest.body) return;
-    const roster = getRoster();
-    const candidates = peerId === selfPeerId() ? roster : roster.filter((r) => r.peerId === peerId);
-    const list = candidates.length ? candidates : roster;
-    const checked = await checkImEnvelope(
+    const host = hostIdentity();
+    const rec = await checkBridgeImSender(
       payload,
-      list.map((r) => r.pubkey),
+      peerId,
+      selfPeerId(),
+      getRoster(),
+      host ? { pubkey: host.signingPubkey, screenName: host.screenName } : null,
     );
-    if (!checked.ok) return;
-    const pubkey = checked.pubkey;
-    const screenName = list.find((r) => r.pubkey === pubkey)?.screenName || "unknown";
+    if (!rec) return;
+    const { pubkey, screenName } = rec;
     const text = rest.body.text || "";
     const action = !!rest.body.action;
     const to = rest.toPubkey;

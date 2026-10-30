@@ -66,7 +66,6 @@ import {
   getRecord,
   getByPubkey,
   getRoster,
-  recordsForPeer,
   isProxyPeerId,
   getStatus as getMyStatus,
   setStatus as setMyStatus,
@@ -76,12 +75,13 @@ import {
   verify,
   signAsMe,
   checkImEnvelope,
+  senderCandidatesForPeer,
+  resolveSignedSender,
   traceChatSignatureReject,
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
 } from "../../sdk/net/chat/internal/protocol.ts";
 import { createImProof, storedChatSigvMatches } from "../../sdk/system/chat-proof.ts";
-import { senderCandidatesForPeer, resolveSignedSender } from "./sender-candidates.ts";
 import { verifyProof } from "../../sdk/system/proof.ts";
 import type { ImMsg, RoomMsg } from "./store.ts";
 import type {
@@ -1081,12 +1081,13 @@ export function create() {
     actions.recvInvite(async (envelope, peerId) => {
       if (!envelope || typeof envelope !== "object") return;
       // Try each identity on this peer — invite ECDH key is per-identity.
-      const candidates =
-        peerId === selfPeerId()
-          ? getRoster()
-          : recordsForPeer(peerId).length
-            ? recordsForPeer(peerId)
-            : getRoster().filter((r) => r.peerId === peerId);
+      const candidates = senderCandidatesForPeer(
+        peerId,
+        selfPeerId(),
+        getRoster(),
+        currentIdentity(),
+        isProxyPeerId,
+      );
       let signedByCandidate = false;
       for (const rec of candidates) {
         if (!rec.ecdhPubkey) continue;
@@ -1103,7 +1104,7 @@ export function create() {
         const parsed = inner as Partial<InviteInner>;
         if (!parsed.roomSlug) continue;
         await openInvite({
-          fromName: rec.screenName,
+          fromName: rec.screenName || "?",
           roomSlug: parsed.roomSlug,
           password: parsed.password || null,
         });

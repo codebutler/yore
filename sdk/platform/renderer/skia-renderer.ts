@@ -6490,18 +6490,12 @@ export class SkiaWidgetRenderer
   }
 
   #pointerTarget(tree: SkiaTree, path: readonly WidgetId[]): WidgetId | null {
-    // DOM pointer events target the deepest painted widget, even when that
-    // widget has no listener. The shared kernel then bubbles from that target.
-    // Keeping the target at an interactive ancestor makes an unwired label
-    // indistinguishable from the form background. An entirely inert path is
-    // still not a pointer target: among other things, removing the last
-    // interactive child must clear hover rather than moving it to the root.
-    return path.some((id) => {
-      const node = tree.scene.get(id);
-      return isPressTarget(node.kind, node.state.interactions);
-    })
-      ? (path[0] ?? null)
-      : null;
+    return (
+      path.find((id) => {
+        const node = tree.scene.get(id);
+        return isPressTarget(node.kind, node.state.interactions);
+      }) ?? null
+    );
   }
 
   /** Where a pointer sample is delivered: the nearest widget with a say in
@@ -6510,13 +6504,12 @@ export class SkiaWidgetRenderer
    *  owner, and the same `noDrag()` between it and the press, that the DOM
    *  renderer's deepest-element target gives it. */
   #pointerStreamTarget(tree: SkiaTree, path: readonly WidgetId[]): WidgetId | null {
-    return path.some((id) => {
-      const node = tree.scene.get(id);
-      const { drag, dragBlock } = node.state.interactions;
-      return drag || dragBlock || isPressTarget(node.kind, node.state.interactions);
-    })
-      ? (path[0] ?? null)
-      : null;
+    return (
+      path.find((id) => {
+        const { drag, dragBlock } = tree.scene.get(id).state.interactions;
+        return drag || dragBlock || this.#pointerTarget(tree, [id]) !== null;
+      }) ?? null
+    );
   }
 
   #press(
@@ -8544,6 +8537,11 @@ export class SkiaWidgetRenderer
     // Samples go to the stream target; press and click matching stay with the
     // press target, so a drag blocker never becomes something to click.
     const target = capture?.id ?? currentStreamHit;
+    // Hover, press state and native controls belong to the nearest interactive
+    // widget. Generic pointer samples still report the deepest retained widget
+    // at the physical hit, as DOM events do. Form.formSurface uses that id to
+    // distinguish an unwired Label from the form background.
+    const eventTarget = capture?.id ?? (target === null ? null : (targetWidgets[0] ?? target));
     // Establish default press state before callbacks, so a callback that hides
     // or releases its owner can cancel it through the normal patch path.
     const primaryDown =
@@ -8612,9 +8610,9 @@ export class SkiaWidgetRenderer
           : sliderTarget !== null
             ? ((sliderDelivery = this.#sendSliderPointer(tree, sliderTarget, sample)),
               sliderDelivery?.response)
-            : target === null
+            : eventTarget === null
               ? undefined
-              : this.#sendPointer(tree, target, sample);
+              : this.#sendPointer(tree, eventTarget, sample);
     if (
       primaryDown &&
       tree.pointerId === id &&

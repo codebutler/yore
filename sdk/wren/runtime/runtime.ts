@@ -3139,6 +3139,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           callbacks: {
             fire: (id, json) => deliverBlock("fire", id, json),
             release: (id) => deliverBlock("release", id, null),
+            error: (id, error) => {
+              const wiring = wirings.get(id);
+              const form = wiring ? forms.get(wiring.fid) : null;
+              const object =
+                wiring?.object === "Form" ? (form?.form.name ?? "Form") : wiring?.object;
+              const where = wiring ? `${object}.${wiring.event}` : `callback ${id}`;
+              const message = error instanceof Error ? error.message : String(error);
+              cb.output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
+            },
             adopt: (id) => {
               const wiring = pendingWiring;
               const owner = wiring ? caller() : undefined;

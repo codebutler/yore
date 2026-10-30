@@ -968,6 +968,7 @@ test("host event subscriptions adopt their callback owner before synchronous del
   const world = kitWorld();
   const adopted: number[] = [];
   const fired: number[] = [];
+  const errors: Array<{ id: number; message: string }> = [];
   const binding = bindHost([world.kit], {
     callbacks: {
       adopt: (id) => adopted.push(id),
@@ -976,6 +977,8 @@ test("host event subscriptions adopt their callback owner before synchronous del
         fired.push(id);
       },
       release() {},
+      error: (id, error) =>
+        errors.push({ id, message: error instanceof Error ? error.message : String(error) }),
     },
   });
   const vm = await createTestVM({
@@ -991,6 +994,17 @@ test("host event subscriptions adopt their callback owner before synchronous del
     expect(adopted).toHaveLength(1);
     world.fires.Click!({ at: { button: "left", x: 2, sender: world.widgets[0]! } });
     expect(fired).toEqual(adopted);
+    expect(() =>
+      world.fires.Click!({
+        at: { button: "left", x: "bad" as never, sender: world.widgets[0]! },
+      }),
+    ).not.toThrow();
+    expect(errors).toEqual([
+      {
+        id: adopted[0],
+        message: 'RtWidget.Click: arg "at" expected value, got object',
+      },
+    ]);
     binding.releaseCallback(adopted[0]!);
     world.fires.Click!({ at: { button: "left", x: 3, sender: world.widgets[0]! } });
     expect(fired).toEqual(adopted);

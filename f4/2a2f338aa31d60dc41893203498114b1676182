@@ -1,0 +1,21 @@
+sdk/gui/internal/widgets/list-view.ts
+  s_96d23af558063d::t_6cc96d7ced1091 42,920
+sdk/gui/internal/widgets/list-view.test.ts
+  s_96d23af558063d::t_6cc96d7ced1091 27-31,55,57-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f42a2f338aa31d60dc41893203498114b1676182",
+  "prompts": {},
+  "sessions": {
+    "s_96d23af558063d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a27-8f47-7902-89d2-5be6a7f43185",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

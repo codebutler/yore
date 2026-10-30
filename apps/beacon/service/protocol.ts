@@ -10,6 +10,8 @@
 
 import { verify } from "../../../sdk/system/identity.ts";
 import { bytesToHex } from "../../../sdk/std/hex.ts";
+import { canonicalJson } from "../../../sdk/std/canonical.ts";
+import type { CanonicalValue } from "../../../sdk/std/json-value.ts";
 
 export const ROOM = "yore-beacon";
 export const APP_ID = "yore-beacon";
@@ -34,20 +36,6 @@ export interface BeaconEvent {
   sig: string;
 }
 
-// Deterministic JSON: object keys sorted at EVERY depth, `undefined`
-// dropped, arrays preserved in order.
-function canonicalJSON(value: unknown): string {
-  if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
-  if (value && typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj)
-      .filter((k) => obj[k] !== undefined)
-      .sort();
-    return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJSON(obj[k])).join(",") + "}";
-  }
-  return JSON.stringify(value);
-}
-
 // Canonical JSON over the SIGNED fields (everything but `sig`).
 export function canonicalize(event: Record<string, unknown>): string {
   const signed: Record<string, unknown> = {};
@@ -55,7 +43,7 @@ export function canonicalize(event: Record<string, unknown>): string {
     if (k === "sig") continue;
     signed[k] = event[k];
   }
-  return canonicalJSON(signed);
+  return canonicalJson(signed as CanonicalValue);
 }
 
 export async function eventId(event: Record<string, unknown>): Promise<string> {

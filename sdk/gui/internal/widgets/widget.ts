@@ -41,6 +41,7 @@ import { Sizing, type AxisSizing } from "../../sizing.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import {
   cancelDragOf,
+  dragging,
   forgetDragWidget,
   onDragHandler,
   pressOnDraggable,
@@ -259,6 +260,30 @@ const BUTTON_BITS: readonly [number, MouseButtonName][] = [
   [2, "right"],
   [4, "middle"],
 ];
+
+/** Build and deliver the public mouse sample shared by widgets and Form's
+ * content surface. `at` is the widget whose coordinate space is reported. */
+export function deliverMouseSample(
+  event: Extract<WidgetEvent, { type: "pointer" }>,
+  phase: "down" | "up" | "move",
+  at: Rect,
+  deliver: (sample: MouseSample) => void,
+): WidgetEventResponse | undefined {
+  let response: WidgetEventResponse | undefined;
+  deliver({
+    button: phase === "move" ? null : (BUTTON_NAMES[event.button] ?? null),
+    buttons: BUTTON_BITS.filter(([bit]) => (event.buttons & bit) !== 0).map(([, name]) => name),
+    x: Math.round(event.clientX - at.left),
+    y: Math.round(event.clientY - at.top),
+    shift: event.modifiers.shift,
+    ctrl: event.modifiers.ctrl,
+    alt: event.modifiers.alt,
+    meta: event.modifiers.meta,
+    preventDefault: () => void (response ??= { type: "prevent-default" }),
+    consume: () => void (response = { type: "consume" }),
+  });
+  return response;
+}
 
 export type WheelSample = Extract<WidgetEvent, { type: "wheel" }>;
 export type ResizeSample = Extract<WidgetEvent, { type: "resize" }>;
@@ -3203,23 +3228,10 @@ export class Widget extends WidgetNode {
 
   #onMouse(phase: "down" | "up" | "move", handler: (e: MouseSample) => void): this {
     return this.onPointer((event) => {
-      if (event.phase !== phase) return;
+      if (event.phase !== phase || dragging(this)) return;
       // Its own event carries its bounds; a descendant's is measured here.
       const at = event.id === this.id ? event.bounds : this.#boundsOr(event.bounds);
-      let response: WidgetEventResponse | undefined;
-      handler({
-        button: phase === "move" ? null : (BUTTON_NAMES[event.button] ?? null),
-        buttons: BUTTON_BITS.filter(([bit]) => (event.buttons & bit) !== 0).map(([, n]) => n),
-        x: Math.round(event.clientX - at.left),
-        y: Math.round(event.clientY - at.top),
-        shift: event.modifiers.shift,
-        ctrl: event.modifiers.ctrl,
-        alt: event.modifiers.alt,
-        meta: event.modifiers.meta,
-        preventDefault: () => void (response = { type: "prevent-default" }),
-        consume: () => void (response = { type: "consume" }),
-      });
-      return response;
+      return deliverMouseSample(event, phase, at, handler);
     });
   }
 

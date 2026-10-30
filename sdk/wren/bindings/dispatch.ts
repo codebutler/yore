@@ -59,10 +59,15 @@ export interface BindContext {
      *  calls wait for it and merge (see `fireCallback`). */
     fire(id: number, json: string): void | Promise<unknown>;
     release(id: number): void;
+    /** A subscribed host event could not be encoded. The callback id lets an
+     * embedder name the designed object that owns the subscription. */
+    error?(id: number, error: unknown): void;
     /** A block just crossed to the host (the embedder may note who owns
      *  it: the Wrench form whose code handed it over). The bindings record
      *  `caller` then themselves: the block's host calls are that caller's. */
-    adopt?(id: number): void;
+    /** An embedder may provide the caller of this subscription explicitly
+     *  when it belongs to a nested object with a different lifetime. */
+    adopt?(id: number): Partial<Caller> | void;
   };
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
@@ -123,11 +128,9 @@ export interface HostBindings {
     result: Promise<string>,
     onWait: (run: (id: number, json: string) => void) => void,
   ): Promise<string>;
-  /** One event of an instance's class as a block receives it: the host
-   *  args its hook fired with (`{ e: sample }`), as the positional wire
-   *  list — so an embedder that routes the event itself (Wrench's form
-   *  handlers) hands Wren exactly what an `on<Event>` block gets. */
-  eventWire(instance: object, event: string, args: Record<string, unknown>): unknown[];
+  /** Test harnesses: deliver host arguments to an instance's subscribed
+   *  event blocks, as its generated hook would. */
+  deliverEvent(instance: object, event: string, args: Record<string, unknown>): void;
   /** The host instance a wire ref names (one the VM sent back: a control
    *  code made with `Button.new()` and hands to `this.add`), or undefined. */
   resolve(ref: unknown): Instance<ClassDesc> | undefined;
@@ -135,6 +138,8 @@ export interface HostBindings {
   interpretStarted(): void;
   /** Give an embedder's key sample the bindings' answer token. */
   answerToken(deferral: KeyDeferral): number;
+  /** Drop an adopted callback by id when its embedder-owned lifetime ends. */
+  releaseCallback(id: number): void;
   /** Suspend the key hold ceiling while the VM debugger is stopped. */
   debugPaused(paused: boolean): void;
   dispose(): void;
@@ -213,6 +218,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let nextAnswer = 0;
   const tokens = new Map<number, KeyDeferral>();
   const answerFrames: number[][] = [];
+  /** Wrench callback tokens whose own handler is parked in a host call. A
+   * modal keeps only that key's default pending; unrelated keys keep their
+   * independent one-second ceiling. Ordinary VMs release at the first wait. */
+  const parkedAnswerCounts = new Map<number, number>();
+  const parkedAnswersByTicket = new Map<number, readonly number[]>();
   const answerToken = (deferral: KeyDeferral): number => {
     const token = ++nextAnswer;
     tokens.set(token, deferral);
@@ -230,6 +240,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     for (const token of frame) resolveAnswer(token, "default", source);
   };
   const waited = (source: string): void => {
+    if (ctx.callbacks) return;
     const frame = answerFrames.at(-1);
     if (frame) resolveFrame(frame, source);
   };
@@ -250,9 +261,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const running: number[] = [];
 
   function adopt(id: number): void {
-    ctx.callbacks?.adopt?.(id);
+    const explicit = ctx.callbacks?.adopt?.(id);
     const top = running.at(-1);
-    const owner = (top !== undefined ? owners.get(top) : undefined) ?? ctx.caller?.();
+    const owner = explicit || (top !== undefined ? owners.get(top) : undefined) || ctx.caller?.();
     if (owner) owners.set(id, owner);
     if (readPersistentValue("yore.wren.callerDebug") === "1")
       flagLog(
@@ -287,10 +298,43 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   };
   let nextId = 0;
   const ids = new Map<object, string>();
-  const live = new Map<
-    string,
-    { instance: ErasedInstance; cls: ClassDesc; subs: Map<string, number[]>; unwire?: () => void }
-  >();
+  interface LiveEntry {
+    instance: ErasedInstance;
+    cls: ClassDesc;
+    subs: Map<string, number[]>;
+    wired: Set<string>;
+    unwire?: () => void;
+  }
+  const live = new Map<string, LiveEntry>();
+  /** Event subscriptions by callback id, so a form unload releases only the
+   * subscriptions it owns instead of scanning every live handle. */
+  const subscriptions = new Map<number, Array<{ entry: LiveEntry; event: string }>>();
+
+  function fireEventHook(
+    entry: LiveEntry,
+    name: string,
+    e: EventDesc,
+    args: Record<string, unknown>,
+  ): void {
+    const callbacks = entry.subs.get(name) ?? [];
+    if (!callbacks.length) return;
+    try {
+      const list = blockArgs(
+        e.args,
+        withSource(e, args ?? {}, entry.instance),
+        `${entry.cls.name}.${name}`,
+      );
+      const merge = mergeOf(e.coalesce, args ?? {});
+      for (const id of callbacks) {
+        const [wire, token] = heldBlockArgs(e, list);
+        fireCallback(id, wire, merge, token);
+      }
+    } catch (error) {
+      const id = callbacks[0]!;
+      if (ctx.callbacks?.error) ctx.callbacks.error(id, error);
+      else throw error;
+    }
+  }
 
   // ── Callbacks into the VM ──────────────────────────────────────────────
 
@@ -320,11 +364,14 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** One block gets its own token on the sample carrying the local flag. */
   function heldBlockArgs(e: EventDesc, list: readonly unknown[]): [unknown[], number | undefined] {
     if (e.hold !== "key") return [[...list], undefined];
-    const deferral = deferKeyDefault({ paused: () => paused });
+    let token: number | undefined;
+    const deferral = deferKeyDefault({
+      paused: () => paused || (token !== undefined && parkedAnswerCounts.has(token)),
+    });
     if (!deferral) return [[...list], undefined];
     const index = Object.keys(e.args).indexOf("e");
     if (index < 0) throw new Error("wren bindings: held event has no preventDefault sample.");
-    const token = answerToken(deferral);
+    token = answerToken(deferral);
     const copy = [...list];
     copy[index] = { ...(copy[index] as Record<string, unknown>), __answer: token };
     return [copy, token];
@@ -515,6 +562,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function park(ticket: number): Promise<string> {
     if (resuming === ticket) resuming = null;
     const result = parked.get(ticket)!;
+    if (ctx.callbacks && !parkedAnswersByTicket.has(ticket)) {
+      const frame = (answerFrames.at(-1) ?? []).filter((token) => tokens.has(token));
+      parkedAnswersByTicket.set(ticket, frame);
+      for (const token of frame)
+        parkedAnswerCounts.set(token, (parkedAnswerCounts.get(token) ?? 0) + 1);
+    }
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
       // blocks run (a dialog closed by its own OK) is its answer to the NEXT
@@ -535,6 +588,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
+        for (const token of parkedAnswersByTicket.get(ticket) ?? []) {
+          const count = (parkedAnswerCounts.get(token) ?? 1) - 1;
+          if (count > 0) parkedAnswerCounts.set(token, count);
+          else parkedAnswerCounts.delete(token);
+        }
+        parkedAnswersByTicket.delete(ticket);
         for (const [id, json] of held.get(ticket) ?? [])
           queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
         held.delete(ticket);
@@ -619,6 +678,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         instance: instance as ErasedInstance,
         cls,
         subs: new Map<string, number[]>(),
+        wired: new Set<string>(),
         unwire: undefined as (() => void) | undefined,
       };
       live.set(id, entry);
@@ -626,18 +686,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       if (events.size && cls.listeners === "host" && entry.instance.wire) {
         const fire: Record<string, (args: Record<string, unknown>) => void> = {};
         for (const [name, e] of events) {
-          fire[name] = (args) => {
-            const list = blockArgs(
-              e.args,
-              withSource(e, args ?? {}, entry.instance),
-              `${cls.name}.${name}`,
-            );
-            const merge = mergeOf(e.coalesce, args ?? {});
-            for (const cb of entry.subs.get(name) ?? []) {
-              const [wire, token] = heldBlockArgs(e, list);
-              fireCallback(cb, wire, merge, token);
-            }
-          };
+          fire[name] = (args) => fireEventHook(entry, name, e, args);
         }
         const unwire = entry.instance.wire(fire);
         if (typeof unwire === "function") entry.unwire = unwire as () => void;
@@ -665,6 +714,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       instance: instance as unknown as ErasedInstance,
       cls,
       subs: new Map<string, number[]>(),
+      wired: new Set<string>(),
     };
   }
 
@@ -1029,22 +1079,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const list = entry.subs.get(name) ?? [];
         list.push(a.fn as number);
         entry.subs.set(name, list);
+        const owned = subscriptions.get(a.fn as number) ?? [];
+        owned.push({ entry, event: name });
+        subscriptions.set(a.fn as number, owned);
         // A lazily wired event subscribes its hook on the first block.
         const lazy = entry.instance.events?.[name];
-        if (lazy && list.length === 1) {
+        if (lazy && !entry.wired.has(name)) {
+          entry.wired.add(name);
           const e = allEvents(entry.cls).get(name)!;
-          lazy((args) => {
-            const blockList = blockArgs(
-              e.args,
-              withSource(e, args ?? {}, entry.instance),
-              `${entry.cls.name}.${name}`,
-            );
-            const merge = mergeOf(e.coalesce, args ?? {});
-            for (const cb of entry.subs.get(name) ?? []) {
-              const [wire, token] = heldBlockArgs(e, blockList);
-              fireCallback(cb, wire, merge, token);
-            }
-          }, caller());
+          lazy((args) => fireEventHook(entry, name, e, args), caller());
         }
       });
     }
@@ -1125,14 +1168,34 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       resetBlock();
     },
     answerToken,
+    releaseCallback(id) {
+      owners.delete(id);
+      backlogs.delete(id);
+      for (const { entry, event } of subscriptions.get(id) ?? []) {
+        const ids = entry.subs.get(event);
+        if (ids)
+          entry.subs.set(
+            event,
+            ids.filter((candidate) => candidate !== id),
+          );
+      }
+      subscriptions.delete(id);
+    },
     debugPaused(value) {
       paused = value;
     },
-    eventWire(instance, event, args) {
-      const cls = instanceClass(instance);
-      const e = cls ? allEvents(cls).get(event) : undefined;
-      if (!cls || !e) throw new Error(`wren bindings: ${cls?.name ?? "?"} has no ${event} event.`);
-      return blockArgs(e.args, withSource(e, args, instance), `${cls.name}.${event}`);
+    deliverEvent(instance, event, args) {
+      const ref = intern(instance);
+      const entry = live.get(ref.__ref[1]);
+      const e = entry ? allEvents(entry.cls).get(event) : undefined;
+      if (!entry || !e)
+        throw new Error(`wren bindings: ${entry?.cls.name ?? "?"} has no ${event} event.`);
+      const list = blockArgs(e.args, withSource(e, args, instance), `${entry.cls.name}.${event}`);
+      const merge = mergeOf(e.coalesce, args);
+      for (const id of entry.subs.get(event) ?? []) {
+        const [wire, token] = heldBlockArgs(e, list);
+        fireCallback(id, wire, merge, token);
+      }
     },
     dispose() {
       if (disposed) return;

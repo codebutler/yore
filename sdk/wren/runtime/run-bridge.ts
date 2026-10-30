@@ -3,7 +3,6 @@
 // that do not need them: turning one interpret's error records into what
 // Output and the editor show, and the key and mouse events' data.
 
-import type { MouseButtonName, MouseEventData } from "./prelude.ts";
 import {
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -86,22 +85,21 @@ export function errorReports(
 
 // ── Events (key, mouse) ────────────────────────────────────────────────────
 
-/** A malformed host event is an Output error in its program, not a desktop error. */
-export function safeEventWire(
-  wire: () => unknown[],
-  where: string,
-  output: (entry: { kind: "error"; text: string }) => void,
-): unknown[] | null {
-  try {
-    return wire();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
-    return null;
-  }
-}
-
+export type MouseButtonName = "left" | "right" | "middle";
 const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
+
+export interface MouseEventData {
+  readonly type: "MouseDown" | "MouseUp" | "MouseMove";
+  readonly button: MouseButtonName | null;
+  readonly buttons: readonly MouseButtonName[];
+  readonly x: number;
+  readonly y: number;
+  readonly ctrl: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+  readonly serial?: number;
+}
 
 /** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */
 export function buttonName(button: number): MouseButtonName | null {

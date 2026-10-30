@@ -34,6 +34,7 @@ import { manifest as wrenchManifest } from "./manifest.ts";
 import type { AppWindow } from "../../sdk/system/scripting/apps.ts";
 
 import { Button, Checkbox, Input, Text, type WidgetNode } from "../../sdk/gui/toolkit.ts";
+import { dragging } from "../../sdk/gui/internal/drag-drop.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 const LEGACY_DIR = new URL("../../test-fixtures/wrench/legacy-samples/", import.meta.url);
@@ -660,6 +661,8 @@ describe("Drag and Drop", () => {
     // Banana, pressed and dragged into the Basket.
     sample.type("fruit", "selectedIndex", 1);
     await sample.fire("fruit", "DragStart", { x: 5, y: 5, serial: 1 });
+    expect(dragging(sample.widget("fruit"))).toBe(true);
+    sample.widget("fruit").cancelDrag();
     expect(sample.get("fruit", "dragData")).toBe("Banana");
     await sample.fire("basket", "DragOver", { ...from("fruit"), state: "enter" });
     expect(sample.get("basket", "background")).toBe("#fff3b0");
@@ -674,6 +677,8 @@ describe("Drag and Drop", () => {
     // Drop handler declines, so it stays put.
     sample.type("fruit", "selectedIndex", 0);
     await sample.fire("fruit", "DragStart", { x: 5, y: 5, serial: 2 });
+    expect(dragging(sample.widget("fruit"))).toBe(true);
+    sample.widget("fruit").cancelDrag();
     await sample.fire("fruit", "DragOver", { ...from("fruit"), state: "enter" });
     expect(sample.get("fruit", "background")).toBe(null);
     await sample.fire("fruit", "Drop", from("fruit"));
@@ -682,7 +687,8 @@ describe("Drag and Drop", () => {
     // Nothing picked: DragStart stops the drag.
     sample.type("basket", "selectedIndex", null);
     await sample.fire("basket", "DragStart", { x: 5, y: 5, serial: 3 });
-    expect(sample.prevented).toEqual([3]);
+    expect(dragging(sample.widget("basket"))).toBe(false);
+    expect(sample.get("basket", "dragData")).toBe(null);
     // The note, dropped on the form at 300,250 and then on the Basket at 10,10.
     await sample.fire("Form", "Drop", from("sticker"));
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([245, 235]);
@@ -1156,7 +1162,6 @@ test("Klondike draw option changes stock draws and keeps the deal intact", async
   };
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
-    await sample.fire("Form", "Load");
     const counts = async () => {
       const before = sample.vm.output().length;
       await sample.vm.interpret("System.print(Forms.Solitaire.stockCounts())", { library: true });
@@ -1232,7 +1237,6 @@ test("Solitaire hints do not cycle cards between equivalent piles", async () => 
   };
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
-    await sample.fire("Form", "Load");
     const before = sample.vm.output().length;
     await sample.vm.interpret("System.print(Forms.Solitaire.auditHintCycle())", { library: true });
     expect(sample.vm.output().slice(before).trim()).toBe("true");
@@ -1274,7 +1278,6 @@ test("a delayed first canvas frame still starts the Solitaire deal animation", a
     libraries: new Map([[CARD_TABLE_LIBRARY, library]]),
   });
   try {
-    await sample.fire("Form", "Load");
     const motion = async () => {
       const before = sample.vm.output().length;
       await sample.vm.interpret("System.print(Forms.Solitaire.firstDealMotion())", {
@@ -1345,7 +1348,6 @@ test("generated Klondike deals can win with draw one and draw three", async () =
   };
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
-    await sample.fire("Form", "Load");
     const before = sample.vm.output().length;
     await sample.vm.interpret("System.print(Forms.Solitaire.auditDeals())", { library: true });
     expect(sample.vm.output().slice(before).trim()).toBe("true");
@@ -1407,7 +1409,6 @@ test("Solitaire reports proven dead ends without hiding possible moves", async (
   };
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
-    await sample.fire("Form", "Load");
     const before = sample.vm.output().length;
     await sample.vm.interpret("System.print(Forms.Solitaire.auditDeadEnds())", { library: true });
     expect(sample.vm.output().slice(before).trim()).toBe("true");
@@ -1462,7 +1463,6 @@ class Solitaire is Form {
   };
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
-    await sample.fire("Form", "Load");
     const faces = async () =>
       (await sample.paint("board"))
         .filter(

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { mintGuestIdentity } from "./guest-identity.ts";
-import { signedGuestIm, signedGuestRoomLine } from "./chat-bridge.ts";
+import { signedGuestIm, signedGuestRoomLine, checkBridgeImSender } from "./chat-bridge.ts";
 import { checkImEnvelope, checkRoomLine } from "../../../net/chat/internal/protocol.ts";
 import { proxyRoomChatFromBus } from "../../../net/chat/internal/rooms.ts";
 
@@ -25,4 +25,15 @@ test("local proxy room bus preserves the guest proof for storage and backfill", 
   expect(forwarded?.inner.proof).toEqual(line.proof);
   expect(forwarded?.inner.room).toBe("lobby");
   expect(forwarded?.inner.sigv).toBe(2);
+});
+
+test("bridge IM rejects a valid signature delivered by an unannounced peer", async () => {
+  const guest = mintGuestIdentity("IRC guest");
+  const im = await signedGuestIm(guest, "b".repeat(64), { text: "borrowed identity" });
+  const roster = [{ pubkey: guest.signingPubkey, screenName: "Guest", peerId: "host-peer" }];
+  expect(await checkBridgeImSender(im, "unknown-peer", "self", roster, null)).toBeNull();
+  expect(await checkBridgeImSender(im, "host-peer", "self", roster, null)).toEqual({
+    pubkey: guest.signingPubkey,
+    screenName: "Guest",
+  });
 });

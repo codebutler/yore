@@ -67,7 +67,7 @@ import {
   getRecord,
   getByPubkey,
   getRoster,
-  recordsForPeer,
+  isProxyPeerId,
   getStatus as getMyStatus,
   setStatus as setMyStatus,
   TOPIC_PRESENCE_CHANGED,
@@ -76,6 +76,8 @@ import {
   verify,
   signAsMe,
   checkImEnvelope,
+  senderCandidatesForPeer,
+  resolveSignedSender,
   traceChatSignatureReject,
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
@@ -934,8 +936,8 @@ export function create() {
   /**
    * Resolve the signing identity for an inbound lobby action. One Trystero
    * peer may announce multiple pubkeys (host + IRC/OSCAR guests), so we
-   * try verify against every candidate for that peerId (or the full roster
-   * for a message this desktop sent itself).
+   * verify only against identities announced by that peer. Self-loopback
+   * also carries our own identity and locally hosted proxy guests.
    */
   async function senderFor(
     peerId: PeerTarget,
@@ -943,33 +945,31 @@ export function create() {
     sig: string,
     kind: string,
   ): Promise<{ pubkey: string; screenName: string } | null> {
-    const candidates: { pubkey: string; screenName: string }[] =
-      peerId === selfPeerId()
-        ? getRoster().map((r) => ({ pubkey: r.pubkey, screenName: r.screenName || "?" }))
-        : recordsForPeer(peerId as string).map((r) => ({
-            pubkey: r.pubkey,
-            screenName: r.screenName || "?",
-          }));
-    if (peerId === selfPeerId()) {
-      const me = currentIdentity();
-      if (me) {
-        candidates.push({
-          pubkey: me.pubkey,
-          screenName: me.screenName || "?",
-        });
-      }
-    }
-    const list = candidates.length
-      ? candidates
-      : getRoster().map((r) => ({ pubkey: r.pubkey, screenName: r.screenName || "?" }));
-    // Dedup by pubkey while preserving order.
-    const seen = new Set<string>();
-    for (const r of list) {
-      if (seen.has(r.pubkey)) continue;
-      seen.add(r.pubkey);
-      if (await verify(inner, sig, r.pubkey, kind)) return r;
-    }
-    traceChatSignatureReject("bad-sig", list[0]?.pubkey || "", kind);
+    const roster = getRoster();
+    const rec = await resolveSignedSender(
+      peerId,
+      selfPeerId(),
+      roster,
+      currentIdentity(),
+      inner,
+      sig,
+      kind,
+      isProxyPeerId,
+      verify,
+    );
+    if (rec) return rec;
+    const candidates = senderCandidatesForPeer(
+      peerId,
+      selfPeerId(),
+      roster,
+      currentIdentity(),
+      isProxyPeerId,
+    );
+    traceChatSignatureReject(
+      candidates.length ? "bad-sig" : "unbound-peer",
+      candidates[0]?.pubkey || "",
+      kind,
+    );
     return null;
   }
 
@@ -1007,11 +1007,17 @@ export function create() {
       const { sig, proof, ...rest } = payload as Partial<ImEnvelope>;
       if (!sig) return;
       const inner = rest as ImPayload;
-      const candidates =
-        peerId === selfPeerId()
-          ? [...getRoster(), currentIdentity()].filter((r): r is NonNullable<typeof r> => !!r)
-          : recordsForPeer(peerId as string);
-      const list = candidates.length ? candidates : getRoster();
+      const list = senderCandidatesForPeer(
+        peerId,
+        selfPeerId(),
+        getRoster(),
+        currentIdentity(),
+        isProxyPeerId,
+      );
+      if (!list.length) {
+        traceChatSignatureReject("unbound-peer", "", "im");
+        return;
+      }
       const checked = await checkImEnvelope(
         payload,
         list.map((r) => r.pubkey),
@@ -1084,12 +1090,13 @@ export function create() {
     actions.recvInvite(async (envelope, peerId) => {
       if (!envelope || typeof envelope !== "object") return;
       // Try each identity on this peer — invite ECDH key is per-identity.
-      const candidates =
-        peerId === selfPeerId()
-          ? getRoster()
-          : recordsForPeer(peerId).length
-            ? recordsForPeer(peerId)
-            : getRoster().filter((r) => r.peerId === peerId);
+      const candidates = senderCandidatesForPeer(
+        peerId,
+        selfPeerId(),
+        getRoster(),
+        currentIdentity(),
+        isProxyPeerId,
+      );
       let signedByCandidate = false;
       for (const rec of candidates) {
         if (!rec.ecdhPubkey) continue;
@@ -1106,7 +1113,7 @@ export function create() {
         const parsed = inner as Partial<InviteInner>;
         if (!parsed.roomSlug) continue;
         await openInvite({
-          fromName: rec.screenName,
+          fromName: rec.screenName || "?",
           roomSlug: parsed.roomSlug,
           password: parsed.password || null,
         });

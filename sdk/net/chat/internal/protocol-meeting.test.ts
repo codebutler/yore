@@ -17,6 +17,8 @@ test("top-level meeting fields are included in signed presence", async () => {
     meetingUntil: 123456789,
     meetingLabel: "Review",
     ts: 1,
+    peerId: "ada-peer",
+    presenceVersion: 2,
   };
   const signature = await sign(payload, key.nostrPrivKey);
   expect(await verify(payload, signature, key.nostrPubkey)).toBe(true);

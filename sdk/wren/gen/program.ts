@@ -533,7 +533,7 @@ export function readProgram(
     }
     // sdk/std/json-value.ts's JsonValue: any value a script has (Wren's JSON).
     if (
-      type.aliasSymbol?.name === "JsonValue" &&
+      (type.aliasSymbol?.name === "JsonValue" || type.aliasSymbol?.name === "CanonicalValue") &&
       declFile(type.aliasSymbol) === "sdk/std/json-value.ts"
     )
       return { k: "any" };

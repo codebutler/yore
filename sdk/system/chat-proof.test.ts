@@ -9,6 +9,7 @@ import {
   verifyRoomProof,
   refreshedImProof,
   storedChatSigvMatches,
+  checkRoomBackfillLine,
 } from "./chat-proof.ts";
 
 test("Buzz proofs bind nested text, recipient, and room", async () => {
@@ -64,4 +65,55 @@ test("stored v1 proofs remain inspectable while unknown versions do not", () => 
   expect(storedChatSigvMatches(2)).toBe(true);
   expect(storedChatSigvMatches(1)).toBe(false);
   expect(storedChatSigvMatches(3)).toBe(false);
+});
+
+test("a proof from another key cannot attribute a backfill line to Alice", async () => {
+  const alice = generateKeypair();
+  const mallory = generateKeypair();
+  const signer = async (bytes: Uint8Array) =>
+    bytesToHex(await signBytes(mallory.nostrPrivKey, bytes));
+  const line = {
+    msgId: "forged",
+    ts: 44,
+    fromPubkey: alice.nostrPubkey,
+    screenName: "Alice",
+    body: { text: "Mallory wrote this" },
+    proofVersion: 1,
+    room: "lobby",
+    sigv: 2 as const,
+    signer: mallory.nostrPubkey,
+  };
+  const proof = await createProof(roomProofPayload("lobby", line), signer);
+  expect(await verifyRoomProof(proof, "lobby", line)).toBe(false);
+  expect(await checkRoomBackfillLine({ ...line, proof }, "lobby")).toBe("bad-sig");
+
+  const { signer: _roomSigner, ...cleanLine } = line;
+  const extra = { ...cleanLine, note: "not a room-line field" };
+  const aliceSigner = async (bytes: Uint8Array) =>
+    bytesToHex(await signBytes(alice.nostrPrivKey, bytes));
+  const extraProof = await createProof(roomProofPayload("lobby", extra), aliceSigner);
+  expect(await verifyRoomProof(extraProof, "lobby", extra)).toBe(false);
+});
+
+test("IM proof cannot override its claimed signer or add wire fields", async () => {
+  const alice = generateKeypair();
+  const mallory = generateKeypair();
+  const signer = async (bytes: Uint8Array) =>
+    bytesToHex(await signBytes(mallory.nostrPrivKey, bytes));
+  const fields = {
+    msgId: "im-1",
+    body: { text: "forged" },
+    ts: 44,
+    toPubkey: "b".repeat(64),
+    signer: mallory.nostrPubkey,
+  };
+  const proof = await createProof(imProofPayload(fields, alice.nostrPubkey), signer);
+  expect(await verifyImProof(proof, fields, alice.nostrPubkey)).toBe(false);
+
+  const { signer: _imSigner, ...cleanFields } = fields;
+  const extra = { ...cleanFields, note: "not an IM field" };
+  const aliceSigner = async (bytes: Uint8Array) =>
+    bytesToHex(await signBytes(alice.nostrPrivKey, bytes));
+  const extraProof = await createProof(imProofPayload(extra, alice.nostrPubkey), aliceSigner);
+  expect(await verifyImProof(extraProof, extra, alice.nostrPubkey)).toBe(false);
 });

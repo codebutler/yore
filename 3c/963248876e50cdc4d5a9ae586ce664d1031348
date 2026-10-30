@@ -1,0 +1,28 @@
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_80865272035c02::t_509d58004339bd 123
+apps/wrench/samples.test.ts
+  s_80865272035c02::t_a271d61e8fcaa4 547-548,552
+  s_80865272035c02::t_954ffcea13f4eb 27,321
+  s_80865272035c02::t_0ec770eb46b3b3 29-32,492-527
+  s_80865272035c02::t_7179adf9bf8df8 530-546,553
+  s_80865272035c02::t_f351f74f6cb850 320
+  s_80865272035c02::t_d52e7a5c3b558d 461-491,528,554
+  s_80865272035c02::t_0432a7ca47cc27 549-551
+  s_80865272035c02::t_bbd10cb7286591 529,555
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c963248876e50cdc4d5a9ae586ce664d1031348",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

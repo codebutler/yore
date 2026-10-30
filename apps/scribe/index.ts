@@ -260,6 +260,8 @@ export function create() {
       creator: (entryStat.creator as string | undefined) || null,
       vm: null,
       vmBusy: false,
+      foregroundBusy: false,
+      blockDebugBusy: false,
       vmEpoch: 0,
       replBuffer: "",
       replCounter: 0,

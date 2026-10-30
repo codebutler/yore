@@ -1,0 +1,27 @@
+apps/wrench/telnet.test.ts
+  s_80865272035c02::t_4a550a22b32436 103-105
+  s_80865272035c02::t_dab65fb6af0b8c 24-27,46-49
+  s_80865272035c02::t_709b69cb69c066 13-15
+  s_80865272035c02::t_68badaff4260b3 4,16-23,28-32,34-45,50-100,102,106-109
+  s_80865272035c02::t_748ecb1becf8b0 101
+  s_80865272035c02::t_69c4355fbee58d 33
+  s_80865272035c02::t_292ad585e0453b 110
+apps/telnet/telnet.wap
+  s_80865272035c02::t_19cacef1b7b4dc 53,65,82,110-114,120,131-132,136-143,145,148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3010be15ecb8f5e802131c7040ad44fa4fdd1fad",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

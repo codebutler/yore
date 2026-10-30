@@ -1,0 +1,32 @@
+test-fixtures/wrench/legacy-samples/note-to-self.wrench
+  s_1c6fc2b865412e::t_c7ff83758552c1 105,109,120,126-138,141
+test-fixtures/wrench/legacy-samples/chat-room.wrench
+  s_1c6fc2b865412e::t_3cadfc881bd489 148,150
+  s_1c6fc2b865412e::t_38f55c7f9758d0 121,126,133-136,139-147,149,193
+test-fixtures/wrench/legacy-samples/hashtag-wall.wrench
+  s_1c6fc2b865412e::t_4c376f8cd54c78 81,85,94,98-111,113
+sdk/wren/runtime/fixture-double-submit.test.ts
+  s_1c6fc2b865412e::t_4d0e7b0acb5a20 27
+  s_1c6fc2b865412e::t_e4bbaa5b3efcf0 14-17
+  s_1c6fc2b865412e::t_afc7845c040860 38,43,60-66,111,116,132-141,154,159,176-184
+  s_1c6fc2b865412e::t_e62e5c4b98d609 4,67-98
+  s_1c6fc2b865412e::t_5554ba52af6654 1-3,5-13,18-26,28-30,32,34-36,39-41,44-46,50,52-59,99-110,112-115,117-131,142-153,155-158,160-175,185-189
+  s_1c6fc2b865412e::t_14d02b2eac9929 31,33,51
+  s_1c6fc2b865412e::t_0d3959fa8ebc85 37,42,47-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a3ab56c8d4862a5b54153b4e3d23a27591dc171",
+  "prompts": {},
+  "sessions": {
+    "s_1c6fc2b865412e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18baf-10cf-7211-b52d-4f6895f53977",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

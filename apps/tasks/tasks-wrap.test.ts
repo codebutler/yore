@@ -23,23 +23,23 @@ class Files {
 }
 `;
 
-async function tasksVM(): Promise<TestVM> {
+async function tasksVM(files = MEMORY_FILES): Promise<TestVM> {
   const source = await readFile(new URL("./tasks.wap", import.meta.url), "utf8");
   const project = parseProject(source);
   expect(project.project.app?.entries[0]?.startup).toBe("f_tasks");
   const model = project.modules.find((module) => module.name === "TasksModel");
   expect(model).toBeDefined();
-  const vm = await createTestVM({ stdlib: true, modules: { "system/files": MEMORY_FILES } });
-  expect(await vm.interpret(model!.code)).toBe(0);
-  expect(vm.errors()).toEqual([]);
+  const vm = await createTestVM({ stdlib: true, modules: { "system/files": files } });
+  const rc = await vm.interpret(model!.code);
+  expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
   vm.reset();
   return vm;
 }
 
 async function output(vm: TestVM, source: string): Promise<string> {
   vm.reset();
-  expect(await vm.interpret(source)).toBe(0);
-  expect(vm.errors()).toEqual([]);
+  const rc = await vm.interpret(source);
+  expect({ rc, errors: vm.errors() }).toEqual({ rc: 0, errors: [] });
   return vm.output();
 }
 
@@ -83,6 +83,133 @@ System.print(TaskDates.label(TaskDates.today))
 System.print(TaskDates.label(TaskDates.tomorrow))`,
       ),
     ).toBe("true\ntrue\nfalse\ntrue\nfalse\n99991231\n20040101\nToday\nTomorrow\n");
+  } finally {
+    vm.dispose();
+  }
+});
+
+const REENTRANT_FILES = `
+class FileEntry {
+  construct new(id, path, type) {
+    _id = id
+    _path = path
+    _type = type
+  }
+  id { _id }
+  path { _path }
+  type { _type }
+}
+class FileWatch {
+  construct new() {}
+  cancel() {}
+}
+class Files {
+  __removeHook as Any
+  __uniqueHook as Any
+  __readHook as Any
+  __entries as Any
+  __nextEntries as Any
+  static mkdir(path, opts) { null }
+  static list(path) {
+    var result = __entries == null ? [] : __entries
+    __entries = __nextEntries
+    return result
+  }
+  static setEntries(old, fresh) {
+    __entries = old
+    __nextEntries = fresh
+  }
+  static readText(path) {
+    if (__readHook != null) {
+      var hook = __readHook
+      __readHook = null
+      hook.call()
+    }
+    return path == "old" ? "{\\"id\\":\\"old\\",\\"done\\":false}" : "{\\"id\\":\\"new\\",\\"done\\":false}"
+  }
+  static onRead(fn) { __readHook = fn }
+  static watch(path, fn) { FileWatch.new() }
+  static uniqueName(path, name) {
+    if (__uniqueHook != null) {
+      var hook = __uniqueHook
+      __uniqueHook = null
+      hook.call()
+    }
+    return name
+  }
+  static onUnique(fn) { __uniqueHook = fn }
+  static write(path, record) { FileEntry.new(path, path, "file") }
+  static writeById(id, record) { null }
+  static removeById(id) {
+    if (__removeHook != null) {
+      var hook = __removeHook
+      __removeHook = null
+      hook.call()
+    }
+  }
+  static onRemove(fn) { __removeHook = fn }
+  static entry(id, path) { FileEntry.new(id, path, "file") }
+}
+`;
+
+test("Tasks Clear Done tolerates a Remove during its file wait", async () => {
+  const vm = await tasksVM(REENTRANT_FILES);
+  try {
+    expect(
+      await output(
+        vm,
+        `import "system/files" for Files
+var store = TaskStore.shared
+var first = store.create("First", null)
+var second = store.create("Second", null)
+store.setDone(first, true)
+store.setDone(second, true)
+Files.onRemove { store.delete(second) }
+System.print(store.clearCompleted())
+System.print(store.all().count)`,
+      ),
+    ).toBe("2\n0\n");
+  } finally {
+    vm.dispose();
+  }
+});
+
+test("Tasks merges a checkbox edit into a title edit in flight", async () => {
+  const vm = await tasksVM(REENTRANT_FILES);
+  try {
+    expect(
+      await output(
+        vm,
+        `import "system/files" for Files
+var store = TaskStore.shared
+var id = store.create("First", null)
+Files.onUnique { store.setDone(id, true) }
+store.update(id, {"text": "Renamed"})
+System.print(store.get(id)["text"])
+System.print(store.get(id)["done"])`,
+      ),
+    ).toBe("Renamed\ntrue\n");
+  } finally {
+    vm.dispose();
+  }
+});
+
+test("Tasks ignores an older reload that resumes after a newer one", async () => {
+  const vm = await tasksVM(REENTRANT_FILES);
+  try {
+    expect(
+      await output(
+        vm,
+        `import "system/files" for Files
+var store = TaskStore.shared
+store.start()
+Files.setEntries([Files.entry("old", "old")], [Files.entry("new", "new")])
+Files.onRead { store.reload() }
+store.reload()
+System.print(store.get("old") == null)
+System.print(store.get("new") != null)`,
+      ),
+    ).toBe("true\ntrue\n");
   } finally {
     vm.dispose();
   }

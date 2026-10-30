@@ -80,6 +80,7 @@ import { createFreeBusy } from "./free-busy.ts";
 import { parseCalendar } from "./ics.ts";
 import { published, publicationIsShared, republishAll } from "./publishing.ts";
 import { reportCalendarAction } from "./publication-guards.ts";
+import { settleSubscriptionRefresh } from "./subscription-refresh-guards.ts";
 import { buildFindTimeView } from "./find-a-time-view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -236,7 +237,10 @@ export function create(context: AppFactoryContext) {
     });
     sharedUnsub = sharedFolders.on(updateSidebar);
     fileSharingUnsub = fileSharing.on(updateSidebar);
-    refreshTimer = setInterval(() => void refreshSubscriptions(), 15 * 60_000);
+    refreshTimer = setInterval(
+      () => void refreshSubscriptions().catch((error) => traceRefreshFailure("poll", error)),
+      15 * 60_000,
+    );
     syncUnsub = subscribeSyncStatus((path, state) => {
       if (state === "idle") syncingPaths.delete(path);
       else syncingPaths.add(path);
@@ -260,7 +264,7 @@ export function create(context: AppFactoryContext) {
     await loadAll();
     wireStoreOnce();
     await republishAll(listCalendars());
-    void refreshSubscriptions();
+    void refreshSubscriptions().catch((error) => traceRefreshFailure("show", error));
     updateSidebar();
     renderCurrentView();
   }
@@ -312,6 +316,10 @@ export function create(context: AppFactoryContext) {
     );
   }
 
+  function traceRefreshFailure(id: string, error: unknown): void {
+    traceCalendar("subscription refresh failed", { calendar: id, cause: String(error) });
+  }
+
   async function refreshSubscriptions(): Promise<void> {
     for (const folder of listCalendars()) {
       const source = folder.subscription?.source;
@@ -325,14 +333,22 @@ export function create(context: AppFactoryContext) {
             watchFiles(dir, () => {
               for (const current of listCalendars())
                 if (current.subscription?.source.startsWith(dir + "/"))
-                  void refreshSubscription(current.id);
+                  void settleSubscriptionRefresh(
+                    current.id,
+                    () => refreshSubscription(current.id),
+                    traceRefreshFailure,
+                  );
             }),
           );
         } catch {
           /* polling covers hosts that are currently offline */
         }
       }
-      await refreshSubscription(folder.id);
+      await settleSubscriptionRefresh(
+        folder.id,
+        () => refreshSubscription(folder.id),
+        traceRefreshFailure,
+      );
     }
   }
 

@@ -42,6 +42,7 @@ import { traceCalendar } from "./debug.ts";
 import { createReloadQueue } from "./reload-queue.ts";
 import { parseCalendar } from "./ics.ts";
 import { safeSubscriptionFolderName } from "./publication-guards.ts";
+import { canCommitSubscription } from "./subscription-refresh-guards.ts";
 import { now } from "../../sdk/std/time.ts";
 import type { BuzzMeeting } from "./meeting.ts";
 
@@ -347,6 +348,15 @@ export async function refreshSubscription(id: string): Promise<void> {
     error = `Can't reach ${host}`;
     traceCalendar("subscription refresh failed", { source, cause: String(cause) });
   }
+  if (
+    !(await canCommitSubscription(
+      id,
+      info.path,
+      () => calendars.get(id),
+      async () => (await vfsStat(info.path).catch(() => null))?.type === "folder",
+    ))
+  )
+    return;
   const subscription = { ...info.subscription, ...(error ? { error } : { fetchedAt: now() }) };
   if (!error) delete subscription.error;
   await writeText(

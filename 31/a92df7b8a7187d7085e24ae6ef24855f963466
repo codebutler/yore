@@ -1,0 +1,32 @@
+apps/scribe/block-debug-vm.test.ts
+  s_72152d84a80715::t_6de8bbc2263035 44,62,68,78,80,86-88
+  s_72152d84a80715::t_3894e6c3fce0f5 96-115
+  s_72152d84a80715::t_0a620ea530f0f9 116-142
+  s_72152d84a80715::t_4bcc5a3f28710b 1-4,6-43,45-48,50-61,63-67,69-77,79,81-85,90-95,143
+  s_72152d84a80715::t_fc6ae6437e802f 89
+  s_72152d84a80715::t_577b20d94d941a 5
+  s_72152d84a80715::t_bd2bc7dfddc580 49
+apps/scribe/store.ts
+  s_72152d84a80715::t_6804f51ec8073e 363-366,371-380,382-390,398-400,402-403,405-413,452,456-461,464,483
+  s_72152d84a80715::t_c8b5ac6e1d7157 6,224
+  s_72152d84a80715::t_ff46b60c828c78 369
+  s_72152d84a80715::t_631112a86b9dde 391-395,397,401,404
+  s_72152d84a80715::t_24bab6e5b55125 15
+  s_72152d84a80715::t_59415f2500d46e 367-368,370,381,396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31a92df7b8a7187d7085e24ae6ef24855f963466",
+  "prompts": {},
+  "sessions": {
+    "s_72152d84a80715": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18baf-11de-7021-96a1-7d54b3a4a2c3",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

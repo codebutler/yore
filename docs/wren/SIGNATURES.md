@@ -1550,6 +1550,7 @@ A window that loads once, shows (or shows as a dialog) and closes: build its con
 
 - `static new()` (Wren) — `new()`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
 - `static new(_)` (Wren) — `new(options as WindowOptions)`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
+- `formSurface(_)` → `gui/form.Form.formSurface` — `formSurface(widget as Widget)`. The widget behind the form's own content. Once set, the form's Click, DoubleClick, MouseDown, MouseUp and MouseMove are that surface's own: a press or pointer on a child belongs to the child, not the form.
 - `load()` → `gui/form.Form.load` — `load()`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `load(_)` → `gui/form.Form.load` — `load(arg as Any)`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `isLoaded()` → `gui/form.Form.isLoaded` — `isLoaded() as Bool`. Whether the form is loaded (its Load has run and it is not closed).
@@ -7357,6 +7358,8 @@ Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they
 - `rooms` — `rooms as List(of String)`. The chat rooms they are in.
 - `nowPlaying` — `nowPlaying as String`. What they are listening to ("" when nothing).
 - `playingGame` — `playingGame as String`. The game they are playing ("" when none).
+- `meetingUntil` — `meetingUntil as Num`. When their shared meeting ends in real epoch milliseconds, or 0 when none.
+- `meetingLabel` — `meetingLabel as String`. Its title when they chose to show it, or an empty string.
 - `ts` — `ts as Num`. When they last announced themselves, in milliseconds since 1970.
 - `peerId` — `peerId as String`. The peer id their messages come from.
 

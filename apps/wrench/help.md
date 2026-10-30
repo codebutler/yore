@@ -467,12 +467,12 @@ called anything.
   }
   ```
 
-  In a MouseDown it stops the Click that press would make.
   In a KeyDown, `e.preventDefault()` counts until the handler first waits (a dialog, a sleep, a download), as with `await` in TypeScript; call it before waiting.
   `e.consume()` also prevents a held key's default and commands, but cannot undo delivery to handlers that already ran.
 - Controls also have `Focus`/`Blur`, `MouseMove`/`MouseUp`/`KeyUp` and
   `DoubleClick`; a ListView and a FileList have `ItemDoubleClick`, for a
-  double-click on an option.
+  double-click on an option. A container's key, mouse and focus events also
+  include events from controls inside it.
 - **Events come from the user.** Setting a property from code raises
   nothing: `input1.value = "x"` does not run the Input's handler, and
   `listBox1.selectedIndex = 2` does not run its Change handler. Code that
@@ -1013,7 +1013,7 @@ the UserControl's class, with its own controls and fields.
     `raise("Changed", {"value": 3})` in its code raises one. A placed one
     has an Events row for it, and its handler's `e` is a
     `RatingChangedEvent` (`e.source` is the placed one, `e.value` the
-    field).
+    field). `raise` runs that form handler before it returns.
   - **Methods:** its public methods are the placed one's.
   - **The placing control's own:** `visible`, `enabled`, `width`, `height`
     and `tag`, read and set from the form's code as on any control.

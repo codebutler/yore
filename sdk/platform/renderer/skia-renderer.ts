@@ -8537,6 +8537,11 @@ export class SkiaWidgetRenderer
     // Samples go to the stream target; press and click matching stay with the
     // press target, so a drag blocker never becomes something to click.
     const target = capture?.id ?? currentStreamHit;
+    // Hover, press state and native controls belong to the nearest interactive
+    // widget. Generic pointer samples still report the deepest retained widget
+    // at the physical hit, as DOM events do. Form.formSurface uses that id to
+    // distinguish an unwired Label from the form background.
+    const eventTarget = capture?.id ?? (target === null ? null : (targetWidgets[0] ?? target));
     // Establish default press state before callbacks, so a callback that hides
     // or releases its owner can cancel it through the normal patch path.
     const primaryDown =
@@ -8605,9 +8610,9 @@ export class SkiaWidgetRenderer
           : sliderTarget !== null
             ? ((sliderDelivery = this.#sendSliderPointer(tree, sliderTarget, sample)),
               sliderDelivery?.response)
-            : target === null
+            : eventTarget === null
               ? undefined
-              : this.#sendPointer(tree, target, sample);
+              : this.#sendPointer(tree, eventTarget, sample);
     if (
       primaryDown &&
       tree.pointerId === id &&

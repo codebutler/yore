@@ -90,6 +90,9 @@ import { staticTableRows, type DataTableSpec } from "./datatable-model.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";
 import { completionMembers, inheritedSignatures } from "../bindings/model.ts";
+import { eventOf } from "../bindings/define.ts";
+import { builtinControlType } from "./controls/registry.ts";
+import { Command as CommandDesc } from "../generated/gui/commands/Command.ts";
 
 /** A control as the prelude needs it. */
 export interface PreludeControl {
@@ -102,6 +105,7 @@ export interface PreludeControl {
   /** Its bound rows (F16 § 5); absent: none. */
   readonly binds?: Readonly<Record<string, { readonly formula: string; readonly twoWay?: true }>>;
   readonly table?: DataTableSpec;
+  readonly handlers?: Readonly<Record<string, string>>;
 }
 
 /** One binding as the form's base class makes it in `bindings_()`. */
@@ -247,6 +251,7 @@ export interface PreludeForm {
   readonly popups?: readonly PopupSpec[];
   /** The handlers its base class raises (formHandlers); absent: none. */
   readonly handlers?: readonly BootHandler[];
+  readonly formWires?: Readonly<Record<string, string>>;
   /** A UserControl's own face (F15.3); absent for a form. */
   readonly surface?: PreludeSurface;
   /** The form's component tray (F16 § 4); absent: none. */
@@ -272,6 +277,7 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       commands: f.doc.commands,
       popups: f.doc.popups,
       handlers: formHandlers(f.doc),
+      formWires: f.doc.form.handlers,
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
       ...(f.doc.form.userControl
         ? {
@@ -343,6 +349,30 @@ export function wrenLiteral(value: unknown): string {
 const HOST_SOURCE = `class WrenchHost_ {
   static form_(fid, what) { Host.callJSON("wrench.form", [fid, what]) }
   static form_(fid, what, arg) { Host.callJSON("wrench.form", [fid, what, arg]) }
+  static wire_(form, object, event, method, subscribe, arity) {
+    Host.callJSON("wrench.wiring", [form.fid_, object, event, method])
+    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null]) })
+    if (arity == 1) subscribe.call(Fn.new {|a0| runWired_(form, event, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| runWired_(form, event, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| runWired_(form, event, method, a0) })
+    Host.callJSON("wrench.wiringDone", null)
+  }
+  static runWired_(form, event, method, e) {
+    form.raise_(method, [e])
+    if (event == "DragStart" && e.preventDefaultCalled_) e.source.cancelDrag()
+  }
+  static wireRow_(form, rid, key, object, event, method, subscribe, arity) {
+    Host.callJSON("wrench.wiring", [form.fid_, object, event, method])
+    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)]) })
+    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, key, event, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, key, event, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, key, event, method, a0) })
+    Host.callJSON("wrench.wiringDone", null)
+  }
+  static rowWired_(form, rid, key, event, method, e) {
+    form.raise_(method, [e, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)])
+    if (event == "DragStart" && e.preventDefaultCalled_) e.source.cancelDrag()
+  }
   // The form whose event is running (null between events, and in Main.run()
   // outside any form's event): a dialog it shows has it as its owner.
   static current_ { __current }
@@ -356,45 +386,6 @@ const HOST_SOURCE = `class WrenchHost_ {
     __current = outer
     Host.postJSON("wrench.current", outer)
   }
-  // A press is kept here so its Click does not run; a drag cancels at host.
-  static prevent_(serial, type) {
-    if (type == "MouseDown") {
-      if (__pressed == null) __pressed = {}
-      __pressed[serial] = true
-    } else if (type == "DragStart") {
-      Host.callJSON("wrench.prevent", serial)
-    }
-  }
-  static pressPrevented_(serial) { __pressed != null && __pressed.remove(serial) != null }
-  // One event on form fid: the method it is wired to, with ONE argument, e. A control's, the form's or a
-  // command's event is its object's sample value (what an on<Event> block
-  // on it gets — the bindings deliver those blocks); e.source is the
-  // object, so one handler serves several.
-  // preventDefault() on a sample is recorded in the VM (@wren-local) and
-  // reported here, after the handler.
-  static run_(fid, method, arity, data) {
-    var form = WrenchForms_.byId_(fid)
-    if (data["press"] != null && pressPrevented_(data["press"])) return
-    var sample = data["sample_"]
-    var e = sample != null && data["fields_"] != null ? Refs_.value(sample, data["fields_"]) : null
-    var ts = Answers_.take_()
-    var args = [e]
-    // A Repeater row's event (F16 § 6.4) also passes the row's item and its
-    // index: a handler declares as many of the three as it reads.
-    var row = data["row_"]
-    if (row != null) {
-      args.add(WrenchRepeat_.item_(form, row["repeater"], row["key"]))
-      args.add(row["index"])
-    }
-    var outer = enter_(fid)
-    Answers_.enter_(ts)
-    form.raise_(method, args)
-    Answers_.leave_(ts)
-    leave_(outer)
-    if (sample != null && data["serial"] != null && e != null && e.preventDefaultCalled_ && (data["type"] == "MouseDown" || data["type"] == "DragStart")) {
-      prevent_(data["serial"], data["type"])
-    }
-  }
   // The host calls a block back (a timer's tick) on the form it belongs to
   // (fid null: none), or lets it go.
   static block_(fid, op, id, json) {
@@ -407,8 +398,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     leave_(outer)
   }
   // A dialog's message loop: runs every event the host hands it until the
-  // dialog unloads. Each is [form, kind, …]: "event" [method, arity, data];
-  // "close" (a window's close button: that form
+  // dialog unloads. Each is [form, kind, …]: "close" (a window's close button: that form
   // unloads); "block" ["fire", id, json] / ["release", id] (a block the host
   // calls back — a timer's tick — on its own form); "history"
   // [tray, op, arg] (a tray Store's Undo, Redo or jump, from its window).
@@ -427,9 +417,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
   static dispatch_(ev) {
     var kind = ev[1]
-    if (kind == "event") {
-      run_(ev[0], ev[2], ev[3], ev[4])
-    } else if (kind == "close") {
+    if (kind == "close") {
       WrenchForms_.byId_(ev[0]).close()
     } else if (kind == "block") {
       block_(ev[0], ev[2], ev[3], ev[4])
@@ -484,6 +472,9 @@ class WrenchForms_ {
     __byId[fid] = form
     form.bind_(fid)
     form.init_(Host.callJSON("wrench.formRef", fid))
+    var outer = WrenchHost_.enter_(fid)
+    form.formWire_()
+    WrenchHost_.leave_(outer)
   }
   // A copy of form docId made with its class's constructor: the host gives
   // it an id of its own (and its own controls) the first time it is used.
@@ -802,6 +793,7 @@ class WrenchRepeat_ {
         var item = kept[k]
         var index = keys.indexOf(k)
         s["roots"][k] = Signal.root {|dispose|
+          form.rowWire_(id, row, k)
           form.rowBindings_(id, row, item, index)
           return dispose
         }
@@ -814,6 +806,7 @@ class WrenchRepeat_ {
     var s = state_(form, id)
     return s["items"].containsKey(key) ? s["items"][key] : null
   }
+  static index_(form, id, key) { state_(form, id)["keys"].indexOf(key) }
   // Selected (two-way): the cell picks the row holding its item; a pick
   // writes the row's item to the cell (null: no row).
   static selected_(form, id, widget, cell, label) {
@@ -853,6 +846,16 @@ class WrenchParts_ {
     __makers[docId] = fn
   }
   static make_(docId) { __makers[docId].call() }
+  static on_(part, event, form, method) {
+    if (__partWires == null) __partWires = {}
+    var fid = part.fid_
+    if (!__partWires.containsKey(fid)) __partWires[fid] = {}
+    if (!__partWires[fid].containsKey(event)) __partWires[fid][event] = []
+    __partWires[fid][event].add([form, method])
+  }
+  static drop_(fid) {
+    if (__partWires != null) __partWires.remove(fid)
+  }
   // A forwarded property of UserControl fid: its control's value (F15.3).
   static forward_(fid, name) { decode_(Host.callJSON("wrench.forward", [fid, name])) }
   static forward_(fid, name, value) {
@@ -875,7 +878,22 @@ class WrenchParts_ {
   static raise_(fid, event, fields) {
     if (__applying == true) return
     if (!(fields is Map)) Fiber.abort("raise(event, fields): fields must be a Map.")
-    Host.callJSON("wrench.raise", [fid, event, fields])
+    var part = WrenchForms_.byId_(fid)
+    var declared = part.raises_[event]
+    if (declared == null) Fiber.abort("%(part) does not raise %(event): add it to its Raises list.")
+    for (key in fields.keys) if (!declared.contains(key)) Fiber.abort("%(part)'s %(event) carries no %(key).")
+    var handlers = __partWires == null ? null : __partWires[fid]
+    if (handlers == null || !handlers.containsKey(event)) return
+    var data = {}
+    for (key in fields.keys) data[key] = fields[key]
+    data["source"] = {"part_": fid}
+    var e = Refs_.value("%(part)%(event)Event", data)
+    for (pair in handlers[event]) {
+      var form = pair[0]
+      var outer = WrenchHost_.enter_(form.fid_)
+      form.raise_(pair[1], [e])
+      WrenchHost_.leave_(outer)
+    }
   }
   static apply_(part, m) {
     __applying = true
@@ -912,7 +930,10 @@ class WrenchForm_ {
       for (p in parts) {
         var part = WrenchForms_.byId_(p[0])
         var was = WrenchHost_.enter_(p[0])
-        if (run) lifecycle_(part, "Load", {"arg": null})
+        if (run) {
+          part.wire_()
+          lifecycle_(part, "Load", {"arg": null})
+        }
         WrenchHost_.leave_(was)
       }
     }
@@ -920,6 +941,7 @@ class WrenchForm_ {
     // The form's components (F16 § 4) and its bound rows (§ 5) exist before
     // its Load runs.
     form.tray_()
+    if (run) form.wire_()
     form.bindings_()
     if (run) lifecycle_(form, "Load", {"arg": arg})
     WrenchHost_.leave_(outer)
@@ -932,7 +954,7 @@ class WrenchForm_ {
   }
   // The form's Load or Unload, through its wiring, with its event value.
   static lifecycle_(form, event, fields) {
-    var method = Host.callJSON("wrench.form", [form.fid_, "route", event])
+    var method = form.wired_(event)
     if (method != null) form.raise_(method, [Refs_.value("Form%(event)Event", fields)])
   }
   static show_(form) {
@@ -975,13 +997,18 @@ class WrenchForm_ {
     for (p in parts) {
       var was = WrenchHost_.enter_(p)
       lifecycle_(WrenchForms_.byId_(p), "Unload", {})
+      WrenchParts_.drop_(p)
       WrenchHost_.leave_(was)
     }
     WrenchForms_.loaded_(fid, false)
     for (p in parts) WrenchForms_.loaded_(p, false)
-    WrenchHost_.form_(fid, "unload")
+    var blocks = WrenchHost_.form_(fid, "unload")
+    if (blocks != null) for (id in blocks) Callbacks_.release(id)
     // Its window is gone; a later load shows a fresh one.
     form.init_(Host.callJSON("wrench.formRef", fid))
+    var fresh = WrenchHost_.enter_(fid)
+    form.formWire_()
+    WrenchHost_.leave_(fresh)
   }
   // this.controls (name null) and this.group(name): refs, in Tab order.
   static group_(fid, name) {
@@ -1061,6 +1088,8 @@ class Terminal {
         name: u.name,
         handlers: u.handlers ?? [],
         objects: formObjects(u),
+        controls: u.controls,
+        formWires: u.formWires,
         surface: u.surface ?? { forwarded: [], codeProps: [], raises: [] },
       }),
     ),
@@ -1117,6 +1146,9 @@ export interface BootForm {
   readonly handlers: readonly BootHandler[];
   /** The form's controls, commands and popups: one getter each. */
   readonly objects: readonly { readonly id: string; readonly name: string }[];
+  readonly formWires?: Readonly<Record<string, string>>;
+  readonly controls?: readonly PreludeControl[];
+  readonly commands?: readonly CommandSpec[];
   /** Its component tray (F16 § 4): one getter each, made in `tray_()`. */
   readonly tray?: readonly TrayItemSpec[];
   /** Its bound rows (F16 § 5); absent: none. */
@@ -1156,12 +1188,20 @@ export function bootFormParts(doc: {
   readonly commands?: readonly CommandSpec[];
   readonly popups?: readonly PopupSpec[];
   readonly tray?: readonly TrayItemSpec[];
-}): Pick<BootForm, "objects" | "tray" | "bindings" | "repeaters" | "tables"> {
+  readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
+  readonly formWires?: Readonly<Record<string, string>>;
+}): Pick<
+  BootForm,
+  "objects" | "tray" | "bindings" | "repeaters" | "tables" | "controls" | "commands" | "formWires"
+> {
   const bindings = formBindings(doc.controls);
   const repeaters = formRepeaters(doc.controls);
   const tables = formDataTables(doc.controls);
   return {
     objects: formObjects(doc),
+    controls: doc.controls,
+    commands: doc.commands,
+    formWires: doc.form?.handlers ?? doc.formWires,
     ...(doc.tray?.length ? { tray: doc.tray } : {}),
     ...(bindings.length ? { bindings } : {}),
     ...(repeaters.length ? { repeaters } : {}),
@@ -1216,6 +1256,45 @@ function tableLines(table: BootDataTable): string[] {
           ]
         : []),
   ];
+}
+
+function wireLine(
+  form: string,
+  object: string,
+  target: string,
+  event: string,
+  method: string,
+  arity: number,
+  row?: { rid: string; key: string },
+): string {
+  const label = [
+    form,
+    ...(!row ? [] : [wrenString(row.rid), row.key]),
+    wrenString(object),
+    wrenString(event),
+    wrenString(method),
+  ];
+  const subscription = `Fn.new {|fn| ${target}.on${event}(fn) }`;
+  return `WrenchHost_.${row ? "wireRow_" : "wire_"}(${[...label, subscription, arity].join(", ")})`;
+}
+
+function controlWires(
+  form: Pick<BootForm, "controls">,
+  row?: { rid: string; key: string },
+): string[] {
+  const under = templateMap(form.controls ?? []);
+  return (form.controls ?? []).flatMap((c) => {
+    const rid = under.get(c.id);
+    if (row ? rid !== row.rid : rid !== undefined) return [];
+    const target = row ? `row[${wrenString(c.name)}]` : `this.${c.name}`;
+    return Object.entries(c.handlers ?? {}).map(([event, method]) => {
+      const builtin = builtinControlType(c.type);
+      if (!builtin)
+        return `WrenchParts_.on_(${target}, ${wrenString(event)}, this, ${wrenString(method)})`;
+      const arity = Object.keys(eventOf(builtin.desc, event)?.args ?? {}).length;
+      return wireLine("this", c.name, target, event, method, arity, row);
+    });
+  });
 }
 
 /** A form's base class: what its `is Form` compiles against at run time. */
@@ -1280,6 +1359,45 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `  }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
     ...form.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    "  formWire_() {",
+    ...Object.entries(form.formWires ?? {})
+      .filter(([event]) => event !== "Load" && event !== "Unload")
+      .map(
+        ([event, method]) =>
+          `    ${wireLine("this", "", "this", event, method, Object.keys(eventOf(FormDesc, event)?.args ?? {}).length)}`,
+      ),
+    "  }",
+    "  wired_(event) {",
+    ...["Load", "Unload"].flatMap((event) =>
+      form.formWires?.[event]
+        ? [`    if (event == ${wrenString(event)}) return ${wrenString(form.formWires[event])}`]
+        : [],
+    ),
+    "    return null",
+    "  }",
+    "  wire_() {",
+    ...controlWires(form).map((line) => `    ${line}`),
+    ...(form.commands ?? []).flatMap((c) =>
+      c.handler
+        ? [
+            `    ${wireLine("this", c.name, `this.${c.name}`, "Run", c.handler, Object.keys(eventOf(CommandDesc, "Run")?.args ?? {}).length)}`,
+          ]
+        : [],
+    ),
+    ...(form.tray ?? []).flatMap((t) =>
+      Object.entries(t.handlers ?? {}).map(
+        ([event, method]) =>
+          `    ${wireLine("this", t.name, `this.${t.name}`, event, method, trayKind(t.kind)?.events.find((e) => e.name === event)?.params.length ?? 1)}`,
+      ),
+    ),
+    "  }",
+    "  rowWire_(id, row, key) {",
+    ...(form.repeaters ?? []).flatMap((r) => [
+      `    if (id == ${wrenString(r.id)}) {`,
+      ...controlWires(form, { rid: r.id, key: "key" }).map((line) => `      ${line}`),
+      "    }",
+    ]),
+    "  }",
     // The component tray (F16 § 4): a getter per item, and tray_() making
     // them in order when the form loads (a Computed may name a Signal
     // before it), before any Load. trayDrop_() lets them go at unload.
@@ -1287,10 +1405,6 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     "  tray_() {",
     ...(form.tray ?? []).flatMap((t) => [
       `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
-      ...Object.entries(t.handlers ?? {}).map(
-        ([event, method]) =>
-          `    WrenchTray_.own_(this, ${wrenString(t.id)}).on${event}(Fn.new {|e| this.${method}(e) })`,
-      ),
       // A Store's history shows in the form window's History panel.
       ...(t.kind === "Store" ? [`    WrenchTray_.history_(this, ${wrenString(t.id)})`] : []),
       // A Share's invite shows in the form window's Share… sheet.
@@ -1401,6 +1515,20 @@ export function userControlBaseSource(
     `  controls { WrenchForm_.group_(fid_, null) }`,
     `  group(name) { WrenchForm_.group_(fid_, name) }`,
     ...u.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    "  wired_(event) {",
+    ...["Load", "Unload"].flatMap((event) =>
+      u.formWires?.[event]
+        ? [`    if (event == ${wrenString(event)}) return ${wrenString(u.formWires[event])}`]
+        : [],
+    ),
+    "    return null",
+    "  }",
+    "  wire_() {",
+    ...controlWires(u).map((line) => `    ${line}`),
+    "  }",
+    "  raises_ {",
+    `    return ${wrenLiteral(Object.fromEntries(raises.map((e) => [e.name, e.params.map((p) => p.name)])))}`,
+    "  }",
     // Shown, enabled, its size and its tag: the placing control's (F15).
     ...PLACED_MEMBERS.flatMap((n) => [
       `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
@@ -1557,81 +1685,6 @@ export function startSource(
  *  to "new window"): its run class makes it, as the default copy was made. */
 export function newCopySource(formName: string): string {
   return `${runClassName(formName)}.new().show()`;
-}
-
-/** How one event is handled at run time (runtime.ts decides): the form's
- *  method for it. (An on<Event> block is the widget's own, delivered by the
- *  bindings, so it needs no route.) */
-export interface EventRoute {
-  /** The method the event is wired to (Properties ▸ Events). */
-  readonly method: string;
-  /** How many parameters the method declares: none, `e`, or — a Repeater
-   *  row's event — `e, item, index`. */
-  readonly arity: number;
-}
-
-export type MouseButtonName = "left" | "right" | "middle";
-
-/** A pointer report's fields, as a MouseSample carries them. `serial`
- *  names a press whose preventDefault() stops its click. */
-export interface MouseEventData {
-  readonly type: "MouseDown" | "MouseUp" | "MouseMove";
-  readonly button: MouseButtonName | null;
-  readonly buttons: readonly MouseButtonName[];
-  readonly x: number;
-  readonly y: number;
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-  readonly serial?: number;
-}
-
-/** A control's event: its widget's sample value class and fields (what an
- *  on<Event> block on the widget gets), null fields for an event that
- *  carries nothing. `serial` names a held key or a press whose
- *  preventDefault() the host must hear; `press` ties a Click to its press. */
-export interface SampleEventData {
-  readonly type: string;
-  readonly sample_: string;
-  readonly fields_: unknown;
-  readonly serial?: number;
-  readonly press?: number;
-  readonly row_?: RowEventData;
-}
-
-/** An event that carries nothing but its type (a press may be named, so a
- *  MouseDown's preventDefault() can stop its Click). */
-export interface PlainEventData {
-  readonly type: string;
-  readonly press?: number;
-  readonly row_?: RowEventData;
-}
-
-/** Which Repeater row a control's event came from (F16 § 6.4): the handler
- *  gets the row's item (by its key) and its index now, after the event. */
-export interface RowEventData {
-  readonly repeater: string;
-  readonly key: number;
-  readonly index: number;
-}
-
-/** One event as the host hands it to the Wren side. */
-export type EventData = PlainEventData | SampleEventData;
-
-/** A waiting dialog's entry for one event: [form, "event", method, arity,
- *  data] (the prelude's dispatch_). */
-export function eventTuple(
-  formId: string,
-  route: EventRoute,
-  data: EventData,
-): [string, "event", string, number, EventData] {
-  return [formId, "event", route.method, route.arity, data];
-}
-
-/** One event through its route, on its own form. */
-export function eventSource(formId: string, route: EventRoute, data: EventData): string {
-  return `WrenchHost_.run_(${wrenString(formId)}, ${wrenString(route.method)}, ${route.arity}, ${wrenLiteral(data)})`;
 }
 
 /** The History panel's undo, redo or jumpTo on a tray Store's history

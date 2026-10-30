@@ -71,6 +71,7 @@ export interface CalendarEventRecord extends CalEvent {
   id: string;
   notes?: string;
   privateNote?: string;
+  showTitleToBuddies?: boolean;
   sequence?: number;
   organizer?: string;
   organizerName?: string;
@@ -107,8 +108,8 @@ let loaded = false;
 let loading: Promise<CalendarEventRecord[]> | null = null;
 
 async function ensureRoot(): Promise<void> {
-  // mkdir on an existing folder still emits a VFS change. Once the ROOT watch
-  // is active that would trigger an endless reload of this same folder.
+  // mkdir emits a VFS change even when the folder exists. Avoid a reload loop
+  // once the ROOT watch is active.
   if (await vfsStat(ROOT).catch(() => null)) return;
   try {
     await vfsMkdir(ROOT, { icon: ROOT_ICON });

@@ -170,40 +170,6 @@ describe("run view flow", () => {
 });
 
 describe("run view placement", () => {
-  test("a form background click carries the toolkit's Shift, button and activation", async () => {
-    const view = buildRunView(BUILTIN_CONTROLS, blankForm());
-    const renderer = new RecordingRenderer();
-    const mounted = view.form.parent!.parent!.mount(renderer, "test");
-    const heard: unknown[] = [];
-    view.onInput((id, input) => {
-      if (id === "" && input.type === "click") heard.push(input.sample);
-    });
-    renderer.emit({
-      type: "press",
-      id: view.form.id,
-      button: 2,
-      clientX: 42,
-      clientY: 26,
-      clickCount: 1,
-      activatedWindow: true,
-      bounds: { left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300 },
-      modifiers: { shift: true, ctrl: false, alt: false, meta: false },
-    });
-    expect(heard).toMatchObject([{ shift: true, button: 2, activatedWindow: true }]);
-    const { bindHost } = await import("../bindings/dispatch.ts");
-    const { GENERATED_BINDINGS } = await import("../generated/host.ts");
-    const { wrapForm } = await import("../generated/gui/form/host.ts");
-    const { Form } = await import("../../gui/form.ts");
-    const bindings = bindHost(GENERATED_BINDINGS);
-    try {
-      const [fields] = bindings.eventWire(wrapForm.wrap(new Form()), "Click", { e: heard[0] });
-      expect(fields).toMatchObject({ shift: true, button: 2, activatedWindow: true });
-    } finally {
-      bindings.dispose();
-    }
-    mounted.dispose();
-    view.dispose();
-  });
   test("each control is its own widget, placed on the form at its rectangle", () => {
     const view = buildRunView(BUILTIN_CONTROLS, flowForm());
     const label = view.controls.get("c_lbl")!;

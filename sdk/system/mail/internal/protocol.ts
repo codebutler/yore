@@ -14,6 +14,7 @@ import { StoredEnvelope } from "./mail-model.ts";
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { createProof, verifyProof, type SignedProof } from "../../proof.ts";
+import { canonicalJson, type CanonicalValue } from "../../identity/internal/canonical.ts";
 
 const enc = new TextEncoder();
 
@@ -30,7 +31,7 @@ const SIGNED_FIELDS: (keyof StoredEnvelope)[] = [
 function canonicalSigned(envelope: StoredEnvelope): string {
   const subset: Record<string, unknown> = {};
   for (const k of SIGNED_FIELDS) subset[k] = envelope[k];
-  return JSON.stringify(subset, Object.keys(subset).sort());
+  return canonicalJson(subset as CanonicalValue);
 }
 
 export function mailProofPayload(

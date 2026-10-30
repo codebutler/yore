@@ -6,7 +6,12 @@ import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 
 const APP = "buzz";
 
-export type BuzzFlag = "autoConnect" | "soundsEnabled" | "sendReadReceipts" | "shareActivity";
+export type BuzzFlag =
+  | "autoConnect"
+  | "soundsEnabled"
+  | "sendReadReceipts"
+  | "shareActivity"
+  | "shareMeetings";
 
 export const DEFAULT_AWAY_MESSAGE = "I am away from my computer right now.";
 

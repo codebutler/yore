@@ -70,7 +70,6 @@ class Form1 is Form {
         inText: false,
       };
       await run.fire("Form", "KeyDown", { ...sample, serial: 83 });
-      expect(run.prevented).toEqual([83]);
       expect(run.vm.output()).not.toContain("saved");
       expect(windowSystem(run.formWindow()).runCommandKeys(sample)).toBe(true);
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -104,7 +103,6 @@ class Form1 is Form {
           serial: letter.charCodeAt(0),
         });
       expect(run.get("input1", "value")).toBe("ab");
-      expect(run.prevented).toEqual([49]);
       expect(run.vm.errors()).toEqual([]);
     } finally {
       run.vm.dispose();

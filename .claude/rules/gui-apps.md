@@ -2015,6 +2015,10 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
 
 ## Reference apps
 
+`Form.formSurface(widget)` identifies the form's background content. Form mouse
+events count only reports owned by that surface itself; reports on descendants
+belong to those descendants. Wrench uses this for designed form backgrounds.
+
 - **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
   selection; keymap with modifier chords + inText context; park/unpark.
 - **settings-{screensaver,packages,sharing,network}** — the legacy-port

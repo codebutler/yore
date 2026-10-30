@@ -1,6 +1,16 @@
 import { test, expect } from "bun:test";
 import { generateKeypair } from "../../../system/identity/internal/keys.ts";
 import { encryptForPeer, decryptFromPeer, type InviteInner } from "./protocol.ts";
+import { sign, verify, checkImEnvelope, checkRoomLine } from "./protocol.ts";
+import {
+  createImProof,
+  createRoomProof,
+  verifyRoomProof,
+  roomLineFromProofPayload,
+} from "../../../system/chat-proof.ts";
+import { signBytes } from "../../../system/identity/internal/keys.ts";
+import { bytesToHex } from "../../../std/hex.ts";
+import { verifyProof } from "../../../system/proof.ts";
 
 test("NIP-44 peer invite round-trips", async () => {
   const a = generateKeypair();
@@ -33,4 +43,84 @@ test("NIP-44 decrypt fails with wrong peer key", async () => {
     b.nostrPubkey,
   );
   await expect(decryptFromPeer(envelope, c.nostrPrivKey, a.nostrPubkey)).rejects.toThrow();
+});
+
+test("every nested IM body field is signed and the v2 receiver requires a proof", async () => {
+  const key = generateKeypair();
+  const signProof = async (bytes: Uint8Array) =>
+    bytesToHex(await signBytes(key.nostrPrivKey, bytes));
+  const inner = {
+    msgId: "im-1",
+    body: { text: "hello", action: true, style: { bold: true, color: "red", themeColor: "blue" } },
+    ts: 12,
+    toPubkey: "b".repeat(64),
+    proofVersion: 1,
+    sigv: 2 as const,
+  };
+  const sig = await sign(inner, key.nostrPrivKey);
+  const proof = await createImProof(inner, key.nostrPubkey, signProof);
+  const envelope = { ...inner, sig, proof };
+  expect(await checkImEnvelope(envelope, [key.nostrPubkey], inner.toPubkey)).toEqual({
+    ok: true,
+    pubkey: key.nostrPubkey,
+  });
+  const changes = [
+    { ...inner.body, text: "changed" },
+    { ...inner.body, action: false },
+    { ...inner.body, style: { ...inner.body.style, bold: false } },
+    { ...inner.body, style: { ...inner.body.style, color: "green" } },
+    { ...inner.body, style: { ...inner.body.style, themeColor: "gold" } },
+    { ...inner.body, style: { ...inner.body.style, extra: "added" } },
+  ];
+  for (const body of changes) {
+    expect(await verify({ ...inner, body }, sig, key.nostrPubkey)).toBe(false);
+    expect((await checkImEnvelope({ ...envelope, body }, [key.nostrPubkey])).ok).toBe(false);
+  }
+  expect((await checkImEnvelope({ ...envelope, sigv: undefined }, [key.nostrPubkey])).ok).toBe(
+    false,
+  );
+  expect((await checkImEnvelope({ ...envelope, proof: undefined }, [key.nostrPubkey])).ok).toBe(
+    false,
+  );
+  const ack = { msgId: "ack-1", ts: 13 };
+  const ackSig = await sign(ack, key.nostrPrivKey);
+  expect((await checkImEnvelope({ ...ack, sig: ackSig }, [key.nostrPubkey])).ok).toBe(false);
+  const changed = { ...inner, body: { ...inner.body, text: "signed different text" } };
+  expect(
+    (
+      await checkImEnvelope({ ...changed, sig: await sign(changed, key.nostrPrivKey), proof }, [
+        key.nostrPubkey,
+      ])
+    ).ok,
+  ).toBe(false);
+  expect((await checkImEnvelope({ ...envelope, ts: NaN }, [key.nostrPubkey])).ok).toBe(false);
+});
+
+test("room signature and proof bind body and room; v2 backfill reconstructs exact proof fields", async () => {
+  const key = generateKeypair();
+  const signProof = async (bytes: Uint8Array) =>
+    bytesToHex(await signBytes(key.nostrPrivKey, bytes));
+  const inner = {
+    msgId: "line-1",
+    ts: 44,
+    fromPubkey: key.nostrPubkey,
+    screenName: "Ada",
+    body: { text: "hello", style: { bold: true } },
+    proofVersion: 1,
+    room: "lobby",
+    sigv: 2 as const,
+  };
+  const sig = await sign(inner, key.nostrPrivKey);
+  const proof = await createRoomProof("lobby", inner, signProof);
+  const envelope = { ...inner, sig, proof };
+  expect((await checkRoomLine(envelope, "lobby")).ok).toBe(true);
+  expect((await checkRoomLine(envelope, "other")).ok).toBe(false);
+  expect((await checkRoomLine({ ...envelope, body: { text: "tampered" } }, "lobby")).ok).toBe(
+    false,
+  );
+  expect((await checkRoomLine({ ...envelope, sigv: undefined }, "lobby")).ok).toBe(false);
+  expect((await checkRoomLine({ ...envelope, proof: undefined }, "lobby")).ok).toBe(false);
+  const p = (await verifyProof(proof)).payload!;
+  const backfill = roomLineFromProofPayload(p);
+  expect(await verifyRoomProof(proof, "lobby", backfill)).toBe(true);
 });

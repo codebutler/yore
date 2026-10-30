@@ -2155,7 +2155,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   type Wiring = { fid: string; object: string; event: string; method: string; command: boolean };
   let pendingWiring: Wiring | null = null;
   const wirings = new Map<number, Wiring>();
-  const actions: { fid: string; kind: string; op: string | null }[] = [];
+  const actions: { fid: string; kind: string; op: string | null; block: number | null }[] = [];
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
@@ -2197,7 +2197,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const methods: Record<string, (arg: string) => unknown> = {
     "wrench.actionEnter": (json: string) => {
       const [fid, kind, op] = JSON.parse(json) as [string, string, string | null];
-      actions.push({ fid, kind, op });
+      actions.push({ fid, kind, op, block: bindings?.runningBlocks().at(-1) ?? null });
       return "null";
     },
     "wrench.actionLeave": () => {
@@ -3123,7 +3123,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             dbg("block adopted", id, f?.form.name ?? "program");
             return f ? callerOf(f) : undefined;
           },
-          onBlockSettled: ({ kind, id, failed, idle }) => {
+          onBlockSettled: ({ kind, id, failed, idle, early }) => {
             const reports = errorReports(records.splice(0), true);
             wiringTrace(
               "settled",
@@ -3147,7 +3147,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
                   dbg("close-error-reset", form.form.name);
                 }
               }
-              actions.length = 0;
+              if (early) {
+                const live = new Set(bindings?.runningBlocks() ?? []);
+                for (let i = actions.length - 1; i >= 0; i--) {
+                  const block = actions[i]!.block;
+                  if (block !== null && !live.has(block)) actions.splice(i, 1);
+                }
+              } else {
+                actions.length = 0;
+              }
             }
             if (kind === "release") {
               blockOwners.delete(id);

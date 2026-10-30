@@ -165,7 +165,10 @@ class ScribeWaitProbe {
 }
 import "gui/toolkit" for Input
 var field = Input.new()
-field.onKeyDown {|e| ScribeWaitProbe.wait() }
+field.onKeyDown {|e|
+  if (e.key == "f") Fiber.abort("key failed")
+  ScribeWaitProbe.wait()
+}
 ScribeWaitProbe.keep(field)
 `),
       ).toBe(0);
@@ -209,6 +212,30 @@ ScribeWaitProbe.keep(field)
         expect(waitStarted).toBe(true);
         expect(field.getValue()).toBe("w");
         expect(vm.errors()).toEqual([]);
+        waiting.resolve();
+        await tick();
+        expect(
+          inputs.key({
+            kind: "down",
+            key: "f",
+            code: "KeyF",
+            keyCode: 70,
+            location: 0,
+            repeat: false,
+            composing: false,
+            shift: false,
+            alt: false,
+            ctrl: false,
+            meta: false,
+            inText: true,
+            preventDefault() {},
+            consume() {},
+          }).held,
+        ).toBe(true);
+        const failureDeadline = performance.now() + 900;
+        while (field.getValue() !== "wf" && performance.now() < failureDeadline) await tick();
+        expect(field.getValue()).toBe("wf");
+        expect(vm.errors().some((error) => error.message === "key failed")).toBe(true);
       } finally {
         waiting.resolve();
         await tick();

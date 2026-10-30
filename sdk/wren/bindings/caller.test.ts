@@ -16,6 +16,14 @@ const Probe = defineService("CallerProbe", {
   },
 });
 
+const IsolationProbe = defineService("IsolationProbe", {
+  description: "A callback fired while a host reply is parked.",
+  methods: {
+    keep: method({ fn: t.fn({}) }, t.void, "Keep a block."),
+    wait: method({}, t.string, "Wait for a host reply."),
+  },
+});
+
 test("watchdog End sweeps an early block's due callbacks", async () => {
   const blocks: WrenCallback<Record<string, never>>[] = [];
   const waiting = deferred<void>();
@@ -57,7 +65,7 @@ CallerProbe.keep { CallerProbe.wait() }`);
     await flagged.promise;
     vm.watchdog!.end();
     for (let i = 0; i < 100 && !output.join("").includes("due after End"); i++) await tick();
-    expect(errors).toContain(WATCHDOG_MESSAGE);
+    expect(errors.filter((message) => message === WATCHDOG_MESSAGE)).toEqual([WATCHDOG_MESSAGE]);
     expect(output.join("")).toContain("due after End");
   } finally {
     waiting.resolve();
@@ -112,7 +120,224 @@ CallerClock.tick {
   }
 });
 
+test("the debugger stops on an early block error under a waiting handler's try", async () => {
+  const blocks: WrenCallback<Record<string, never>>[] = [];
+  const waiting = deferred<string>();
+  const stopped = deferred<{ reason: string; line: number }>();
+  let bindings: HostBindings | null = null;
+  const vm = await createTestVM({
+    thread: "worker",
+    stdlib: true,
+    library: emitWren(reachable([IsolationProbe])),
+    debug: {
+      stopOnErrors: true,
+      blocks: {},
+      onPause: (pause) => stopped.resolve(pause),
+    },
+    hosts: {
+      bindings: [
+        implement(IsolationProbe, {
+          keep: ({ fn }) => void blocks.push(fn),
+          wait: () => waiting.promise,
+        }),
+      ],
+      onBindings: (value) => void (bindings = value),
+    },
+  });
+  try {
+    expect(
+      await vm.interpret(
+        `IsolationProbe.keep { Fiber.abort("debug block") }
+IsolationProbe.keep {
+  var f = Fiber.new {
+    System.print(IsolationProbe.wait())
+    return null
+  }
+  System.print("try: %(f.try())")
+}`,
+        { debug: true },
+      ),
+    ).toBe(0);
+    blocks[1]!({});
+    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+    blocks[0]!({});
+    const pause = await stopped.promise;
+    expect(pause).toMatchObject({ reason: "error", line: 1 });
+    expect(vm.output()).toBe("");
+    vm.debugger!.resume("continue");
+    waiting.resolve("real answer");
+    for (let i = 0; i < 100 && !vm.output().includes("try: null"); i++) await tick();
+    expect(vm.output()).toBe("real answer\ntry: null\n");
+  } finally {
+    vm.debugger?.resume("continue");
+    waiting.resolve("real answer");
+    vm.dispose();
+  }
+}, 10_000);
+
 describe.each(["main", "worker"] as const)("block caller on %s VM", (thread) => {
+  test("an early block error is reported without reaching the waiting handler's try", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const waiting = deferred<string>();
+    const settled: Array<{
+      id: number;
+      failed: number | null;
+      idle: boolean;
+      early?: boolean;
+    }> = [];
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([IsolationProbe])),
+      hosts: {
+        bindings: [
+          implement(IsolationProbe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            wait: () => waiting.promise,
+          }),
+        ],
+        onBindings: (value) => void (bindings = value),
+        onBlockSettled: (value) => void settled.push(value),
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`IsolationProbe.keep { Fiber.abort("block blew") }
+IsolationProbe.keep {
+  var waiting = Fiber.new {
+    System.print("reply: %(IsolationProbe.wait())")
+    return null
+  }
+  System.print("try: %(waiting.try())")
+  System.print("outer done")
+}`),
+      ).toBe(0);
+      blocks[1]!({});
+      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      expect(bindings!.parked()).toBe(true);
+      blocks[0]!({});
+      for (let i = 0; i < 100 && !settled.some((value) => value.early); i++) await tick();
+      expect(settled.find((value) => value.early)).toEqual({
+        kind: "fire",
+        id: 1,
+        failed: 1,
+        idle: false,
+        early: true,
+      });
+      expect(vm.errors().some((error) => error.type === 1 && error.message === "block blew")).toBe(
+        true,
+      );
+      expect(vm.errors().some((error) => error.type === 2 && error.line === 1)).toBe(true);
+      waiting.resolve("real answer");
+      for (let i = 0; i < 100 && !vm.output().includes("outer done"); i++) await tick();
+      expect(vm.output()).toBe("reply: real answer\ntry: null\nouter done\n");
+    } finally {
+      waiting.resolve("real answer");
+      vm.dispose();
+    }
+  });
+  test("a failed middle block does not skip the rest of an early batch", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const waiting = deferred<string>();
+    const failed: number[] = [];
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([IsolationProbe])),
+      hosts: {
+        bindings: [
+          implement(IsolationProbe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            wait: () => waiting.promise,
+          }),
+        ],
+        onBindings: (value) => void (bindings = value),
+        onBlockSettled: ({ failed: id, early }) => {
+          if (early && id !== null) failed.push(id);
+        },
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`IsolationProbe.keep { System.print("one") }
+IsolationProbe.keep { Fiber.abort("middle") }
+IsolationProbe.keep { System.print("three") }
+IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
+      ).toBe(0);
+      blocks[3]!({});
+      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      blocks[0]!({});
+      blocks[1]!({});
+      blocks[2]!({});
+      for (let i = 0; i < 100 && !vm.output().includes("three"); i++) await tick();
+      expect(vm.output()).toBe("one\nthree\n");
+      expect(
+        vm
+          .errors()
+          .filter((error) => error.type === 1)
+          .map((error) => error.message),
+      ).toEqual(["middle"]);
+      expect(failed).toEqual([2]);
+      waiting.resolve("answer");
+      for (let i = 0; i < 100 && !vm.output().includes("answer"); i++) await tick();
+      expect(vm.output()).toBe("one\nthree\nanswer\n");
+    } finally {
+      waiting.resolve("answer");
+      vm.dispose();
+    }
+  });
+  test("a try inside an early block catches its error and a yield leaves later blocks runnable", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const waiting = deferred<string>();
+    const failed: number[] = [];
+    let bindings: HostBindings | null = null;
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([IsolationProbe])),
+      hosts: {
+        bindings: [
+          implement(IsolationProbe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            wait: () => waiting.promise,
+          }),
+        ],
+        onBindings: (value) => void (bindings = value),
+        onBlockSettled: ({ failed: id }) => {
+          if (id !== null) failed.push(id);
+        },
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(`IsolationProbe.keep {
+  var f = Fiber.new { Fiber.abort("caught") }
+  System.print(f.try())
+}
+IsolationProbe.keep { Fiber.yield() }
+IsolationProbe.keep { System.print("after yield") }
+IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
+      ).toBe(0);
+      blocks[3]!({});
+      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      blocks[0]!({});
+      blocks[1]!({});
+      blocks[2]!({});
+      for (let i = 0; i < 100 && !vm.output().includes("after yield"); i++) await tick();
+      expect(vm.output()).toBe("caught\nafter yield\n");
+      expect(vm.errors()).toEqual([]);
+      expect(failed).toEqual([]);
+      expect(bindings!.runningBlocks()).toEqual([4]);
+      waiting.resolve("answer");
+      for (let i = 0; i < 100 && !vm.output().includes("answer"); i++) await tick();
+      expect(vm.output()).toBe("caught\nafter yield\nanswer\n");
+    } finally {
+      waiting.resolve("answer");
+      vm.dispose();
+    }
+  });
   test("a failed early block does not strand later idle callbacks", async () => {
     const blocks: WrenCallback<Record<string, never>>[] = [];
     const waiting = deferred<void>();
@@ -279,7 +504,7 @@ CallerProbe.keep { System.print("second") }`),
     }
   });
 
-  test("a block failing inside a parked block is the reported failure", async () => {
+  test("a block failing inside a parked block is reported while the outer block carries on", async () => {
     const blocks: WrenCallback<Record<string, never>>[] = [];
     const ids: number[] = [];
     const settled: Array<{
@@ -287,6 +512,7 @@ CallerProbe.keep { System.print("second") }`),
       id: number;
       failed: number | null;
       idle: boolean;
+      early?: boolean;
     }> = [];
     const waiting = deferred<void>();
     let bindings: HostBindings | null = null;
@@ -309,7 +535,10 @@ CallerProbe.keep { System.print("second") }`),
     });
     try {
       expect(
-        await vm.interpret(`CallerProbe.keep { CallerProbe.wait() }
+        await vm.interpret(`CallerProbe.keep {
+  CallerProbe.wait()
+  System.print("outer finished")
+}
 CallerProbe.keep { Fiber.abort("inner") }`),
       ).toBe(0);
       blocks[0]!({});
@@ -317,7 +546,18 @@ CallerProbe.keep { Fiber.abort("inner") }`),
       expect(bindings!.parked()).toBe(true);
       blocks[1]!({});
       for (let i = 0; i < 100 && !settled.length; i++) await tick();
-      expect(settled[0]).toEqual({ kind: "fire", id: ids[0], failed: ids[1], idle: true });
+      expect(settled[0]).toEqual({
+        kind: "fire",
+        id: ids[1],
+        failed: ids[1],
+        idle: false,
+        early: true,
+      });
+      waiting.resolve();
+      for (let i = 0; i < 100 && !vm.output().includes("outer finished"); i++) await tick();
+      expect(vm.output()).toContain("outer finished");
+      for (let i = 0; i < 100 && settled.length < 2; i++) await tick();
+      expect(settled[1]).toEqual({ kind: "fire", id: ids[0], failed: null, idle: true });
     } finally {
       waiting.resolve();
       vm.dispose();

@@ -27,7 +27,7 @@ import {
   type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
-import { ANSWER, BLOCK, ENDED, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
+import { ANSWER, BLOCK, ENDED, FAILED, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
@@ -46,7 +46,7 @@ export interface WireRef {
 
 export interface BindContext {
   /** Queue glue on the VM as library code: how the host calls a Wren block
-   *  back (`Callbacks_.fire`). Tail-queued behind the running interpret. */
+   *  back (`Callbacks_.fireQueue_`). Tail-queued behind the running interpret. */
   readonly interpretLibrary?: (source: string) => Promise<number> | number;
   /** A callback's glue failed to queue (the VM died). */
   readonly onWarn?: (error: unknown) => void;
@@ -56,13 +56,16 @@ export interface BindContext {
   /** A subscribed event's arguments could not be encoded for this block. */
   readonly onEventError?: (id: number, error: unknown) => void;
   /** A block's interpret settled. `id` is the callback fired or released;
-   *  an aborted block is the innermost one still running; `idle` means no
-   *  block interpret or merged call remains pending. */
+   *  `failed` names the block that failed. `idle` means no block interpret
+   *  or merged call remains pending. An early failure is reported as soon
+   *  as it occurs inside a parked call, while its interpret still runs;
+   *  successful early blocks are not reported. */
   readonly onBlockSettled?: (settled: {
     readonly kind: "fire" | "release";
     readonly id: number;
     readonly failed: number | null;
     readonly idle: boolean;
+    readonly early?: boolean;
   }) => void;
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
@@ -246,14 +249,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   //
   // A block runs as the caller that handed it over: a timer's tick opens
   // its dialog on the form whose code started the timer, and what it starts
-  // ends with that form. Callbacks_.fire posts BLOCK as each block starts
+  // ends with that form. The block runner posts BLOCK as each block starts
   // and ends, so the innermost running block's caller answers.
 
   /** The caller each block was handed over by (`ctx.caller` then). */
   const owners = new Map<number, Partial<Caller>>();
   /** Blocks running now, innermost last. */
   const running: number[] = [];
-  let lastAborted: number | null = null;
+  let nextDispatch = 0;
+  const failedDispatches = new Map<number, number>();
   let inflight = 0;
 
   function adopt(id: number): void {
@@ -335,15 +339,24 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // ── Callbacks into the VM ──────────────────────────────────────────────
 
   /** Queue glue on the VM; settles once it has run (or failed). */
-  function queue(source: string, kind: "fire" | "release", id: number): Promise<void> {
+  function queue(
+    source: string,
+    kind: "fire" | "release",
+    id: number,
+    dispatch?: number,
+  ): Promise<void> {
     if (disposed) return Promise.resolve();
     if (!ctx.interpretLibrary)
       throw new Error("wren bindings: this VM cannot be called back (no interpretLibrary).");
     inflight++;
     const settle = (rc: number): void => {
       inflight--;
-      const failed = rc === 2 ? (running.at(-1) ?? lastAborted ?? null) : null;
-      lastAborted = null;
+      // Ordinary block failures arrive in FAILED even though their reporting
+      // boundary lets this interpret return 0. End re-aborts past that
+      // boundary; its still-running block names the stopped interpret.
+      const reported = dispatch === undefined ? undefined : failedDispatches.get(dispatch);
+      const failed = reported ?? (rc === 2 ? (running.at(-1) ?? null) : null);
+      if (dispatch !== undefined) failedDispatches.delete(dispatch);
       const idle = inflight === 0 && ![...backlogs.values()].some((calls) => calls.length);
       flagLog("yore.wren.blockDebug", "wren-block", "settled", {
         kind,
@@ -367,6 +380,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       inflight--;
       throw error;
     }
+  }
+
+  function queueBlock(id: number, json: string): Promise<void> {
+    const dispatch = ++nextDispatch;
+    return queue(
+      `Callbacks_.fireQueue_(${dispatch}, ${id}, ${wrenLiteral(json)})`,
+      "fire",
+      id,
+      dispatch,
+    );
   }
 
   /** Host args for a block → its positional wire list, validated in wire
@@ -542,7 +565,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     } else {
       flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
-      const ran = queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`, "fire", id);
+      const ran = queueBlock(id, json);
       if (merge) track(id, ran);
     }
   }
@@ -639,8 +662,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
-        for (const [id, json] of held.get(ticket) ?? [])
-          queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`, "fire", id);
+        for (const [id, json] of held.get(ticket) ?? []) queueBlock(id, json);
         held.delete(ticket);
       };
       const me = { ticket, wake: () => early(true) };
@@ -1150,7 +1172,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   const resetBlock = () => {
     if (running.length) flagLog("yore.wren.callerDebug", "wren-caller", "reset", [...running]);
-    lastAborted = running.at(-1) ?? null;
     running.length = 0;
     for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
   };
@@ -1193,6 +1214,20 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       if (at >= 0) running.length = at;
       flagLog("yore.wren.callerDebug", "wren-caller", "leave", -n);
     }
+    return "null";
+  };
+  methods[FAILED] = async (json) => {
+    const [id, early, dispatch] = JSON.parse(json) as [number, boolean, number];
+    const at = running.lastIndexOf(id);
+    if (at >= 0) running.length = at;
+    flagLog("yore.wren.blockDebug", "wren-block", "failed", {
+      id,
+      early,
+      dispatch,
+      running: [...running],
+    });
+    if (early) ctx.onBlockSettled?.({ kind: "fire", id, failed: id, idle: false, early: true });
+    else if (dispatch >= 0) failedDispatches.set(dispatch, id);
     return "null";
   };
   // Wait again on a call answered early (Callbacks_.resume_).

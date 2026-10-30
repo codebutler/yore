@@ -160,6 +160,8 @@ let nextRecordingSurface = 1_000_000;
 let nextHost = 0;
 
 export interface TestRunOptions {
+  /** Keep showDialog parked for tests that deliver its events in separate turns. */
+  readonly holdDialogs?: boolean;
   /** Input and arguments for a terminal project under the in-memory runner. */
   readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
   /** What the Dialog calls that ask return, in order: confirm (true once
@@ -480,6 +482,8 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   /** The name of the control a driver last touched (`click`, `input`,
    *  `type`, `fire` on a control); null before any. */
   focusedControl(): string | null;
+  /** Whether a program host call is parked, for tests that deliver an event into it. */
+  parked(): boolean;
   /** The form `name`'s id; throws when the project has none. */
   formId(name: string): string;
   /** The id of the control named `name` on run form `formId`; null when it
@@ -1473,7 +1477,7 @@ export async function startProgramHost(
             pending.shift()!();
             if (answered()) return;
           }
-          settle("null");
+          if (!opts.holdDialogs) settle("null");
         });
       },
       "wrench.dispatcher": json((id: unknown) => {
@@ -2201,6 +2205,7 @@ export async function startProgramHost(
     shownStop,
     fakes,
     focusedControl: () => focused,
+    parked: () => bindings?.parked() ?? false,
     formId: formOf,
     controlId(name, formId) {
       const exact = all.get(name);

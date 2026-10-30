@@ -168,5 +168,17 @@ queue or a nested modal loop.
 While a handler waits, later events run inside its turn. A KeyDown default
 runs when its handler first waits. The window system keeps a sheet's parent
 title inactive, so Wrench no longer refuses commands from other uncovered
-forms. An error in a nested block unwinds the waiting handler, and one error
-sheet at a time is shown while later errors still reach Output.
+forms. An error in a nested block is reported for that block while the waiting
+handler carries on, and one error sheet at a time is shown while later errors
+still reach Output.
+
+### #2175: errors in events delivered during waits
+
+The first fix (#2188) kept the event queue alive after a failed early block;
+otherwise later events stopped reaching the program. The VM in the
+`codebutler/wren` fork now lets the host mark a fiber with
+`wrenSetFiberReportsErrors`. Each early event runs in its own marked fiber, so
+its uncaught error reaches the error hook and stack trace without unwinding the
+handler waiting for a host call. The host reports that settlement with
+`onBlockSettled({ early: true })`. **End** still aborts the whole interpret,
+including the waiting handler.

@@ -1,0 +1,48 @@
+sdk/std/date-value.ts
+  s_c1d64fae030971::t_ef900fdad7a769 1-95
+sdk/std/date-value.test.ts
+  s_c1d64fae030971::t_b79e9698291fce 1,8-50
+  s_c1d64fae030971::t_9890bd4629a93f 2-7
+sdk/gui/internal/widgets/input.test.ts
+  s_c1d64fae030971::t_4784d1e07c3f65 36-37,39,46-63,65-69
+  s_c1d64fae030971::t_8d5949f708624d 64,70
+  s_c1d64fae030971::t_ae8b5add39f781 71-73
+  s_c1d64fae030971::t_82535bd4028d9f 74
+docs/wren/SIGNATURES.md
+  s_c1d64fae030971::t_6d3f7411a8b1d1 3981
+sdk/system/dialog/internal/date-picker.ts
+  s_c1d64fae030971::t_9890bd4629a93f 4-9
+sdk/platform/renderer/skia-capability-admission.ts
+  s_c1d64fae030971::t_e14948e7e5da63 15,22,30
+sdk/platform/renderer/skia-text-field-layout.test.ts
+  s_c1d64fae030971::t_b79e9698291fce 207,225-228,230-231
+CLAUDE.md
+  s_c1d64fae030971::t_ab21ab3292052a 139
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_c1d64fae030971::t_6d3f7411a8b1d1 43
+sdk/gui/internal/widgets/input.ts
+  s_c1d64fae030971::t_abe688f5fc6fdb 4,34-35,41-60,92-99
+  s_c1d64fae030971::t_ab21ab3292052a 87-90
+blog/2026-10-30-the-input-that-shrank-to-its-padding.md
+  s_c1d64fae030971::t_ab21ab3292052a 22-26
+docs/wren/declarations/gui/toolkit.wren
+  s_c1d64fae030971::t_6d3f7411a8b1d1 3697-3700
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_c1d64fae030971::t_b79e9698291fce 59-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9cbc9ae47f9977989b367416d4b8aa4a62e1ea2",
+  "prompts": {},
+  "sessions": {
+    "s_c1d64fae030971": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18b05-a3a0-7970-915e-8f6b37ccbe0d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

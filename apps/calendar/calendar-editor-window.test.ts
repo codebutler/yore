@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
-import { Button, Select } from "../../sdk/gui/toolkit.ts";
+import { Button, Checkbox, Select } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { now } from "../../sdk/std/time.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
+import { countsAsMeeting } from "./busy.ts";
+import type { CalendarEventRecord } from "./store.ts";
 
 function calendarSelect(root: WidgetNode): Select {
   const pending = [root];
@@ -68,6 +71,72 @@ test("an invited event can request a Buzz room from the editor", () => {
   expect(meetIn).not.toBeNull();
   meetIn!.value("buzz-room");
   expect(editor.collect().meeting).toBe("buzz-room");
+  editor.dispose();
+});
+
+test("removing the last invitee drops the room and stops meeting presence", () => {
+  const editor = createEditorDriver({
+    title: "Design review",
+    dtStart: Date.now(),
+    dtEnd: Date.now() + 3600000,
+    attendees: [{ pubkey: "eli", name: "Eli" }],
+    meeting: { kind: "buzz-room", room: "cal-review", password: "ab".repeat(16) },
+  });
+  const nodes: WidgetNode[] = [editor.root];
+  let remove: Button | null = null;
+  let meetIn: Select | null = null;
+  while (nodes.length) {
+    const node = nodes.pop()!;
+    if (node instanceof Button && node.getTooltip() === "Remove") remove = node;
+    if (
+      node instanceof Select &&
+      node.getEntries().some((entry) => "value" in entry && entry.value === "buzz-room")
+    )
+      meetIn = node;
+    nodes.push(...node.childNodes);
+  }
+  expect(remove).not.toBeNull();
+  const renderer = new RecordingRenderer();
+  const mounted = editor.root.mount(renderer, "editor");
+  renderer.emit({
+    type: "press",
+    id: remove!.id,
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(meetIn?.getValue()).toBe("none");
+  expect(meetIn?.isEnabled()).toBe(false);
+  const saved = editor.collect();
+  expect(saved.meeting).toBeNull();
+  expect(countsAsMeeting({ ...saved, calendarId: "mine" } as CalendarEventRecord, "me")).toBe(
+    false,
+  );
+  mounted.unmount();
+  editor.dispose();
+});
+
+test("event title sharing stays local and starts unchecked", () => {
+  const editor = createEditorDriver({
+    title: "Design review",
+    dtStart: Date.now(),
+    dtEnd: Date.now() + 3600000,
+    attendees: [{ pubkey: "eli", name: "Eli" }],
+  });
+  const pending: WidgetNode[] = [editor.root];
+  let showTitle: Checkbox | null = null;
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node instanceof Checkbox && node.getText() === "Show title to buddies") showTitle = node;
+    pending.push(...node.childNodes);
+  }
+  expect(showTitle).not.toBeNull();
+  expect(showTitle!.isChecked()).toBe(false);
+  showTitle!.checked(true);
+  expect(editor.collect().showTitleToBuddies).toBe(true);
   editor.dispose();
 });
 

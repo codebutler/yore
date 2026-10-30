@@ -13,6 +13,9 @@ import { activityProp } from "../../awareness/internal/activity.ts";
 import { emit as busEmit, property as busProperty } from "../../bus.ts";
 import { onUserActivity } from "../../../platform/input.ts";
 import { getAppValue } from "../../prefs.ts";
+import { now } from "../../../std/time.ts";
+import { encodeMeeting, decodeMeeting } from "./meeting-wire.ts";
+import type { ActivityMeeting } from "../../awareness/internal/activity.ts";
 
 /** The bus signal fired whenever the roster or this user's own status changes. */
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
@@ -55,6 +58,10 @@ export interface RosterEntry {
   nowPlaying: string;
   /** The game they are playing ("" when none). */
   playingGame: string;
+  /** When their shared meeting ends in real epoch milliseconds, or 0 when none. */
+  meetingUntil: number;
+  /** Its title when they chose to show it, or an empty string. */
+  meetingLabel: string;
   /** When they last announced themselves, in milliseconds since 1970. */
   ts: number;
   /** The peer id their messages come from. */
@@ -118,6 +125,7 @@ export function publishedRoomListForTests(): string[] {
 }
 let myNowPlaying = "";
 let myPlayingGame = "";
+let myMeeting: ActivityMeeting | null = null;
 let unsubActivity: (() => void) | null = null;
 const ACTIVITY_DEBOUNCE_MS = 500;
 let pendingActivityRebroadcast: ReturnType<typeof setTimeout> | null = null;
@@ -170,6 +178,7 @@ function putRoster(
     rooms: inner.rooms || [],
     nowPlaying: trimActivity(inner.nowPlaying),
     playingGame: trimActivity(inner.playingGame),
+    ...decodeMeeting(inner, Date.now()),
     ts: inner.ts,
   };
   roster.set(inner.pubkey, entry);
@@ -349,6 +358,7 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
   // Buzz's Preferences keep "share what I'm playing" under Prefs ("buzz");
   // anything but an explicit false is opted in.
   const shareActivity = getAppValue("buzz", "shareActivity") !== false;
+  const shareMeetings = getAppValue("buzz", "shareMeetings") !== false;
   const payload: PresencePayload = {
     pubkey: id.signingPubkey,
     ecdhPubkey: id.ecdhPubkey,
@@ -359,6 +369,9 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
     rooms: myRooms,
     nowPlaying: shareActivity ? myNowPlaying : "",
     playingGame: shareActivity ? myPlayingGame : "",
+    ...(shareMeetings && myStatus !== "invisible"
+      ? encodeMeeting(myMeeting, Date.now(), now())
+      : {}),
     ts: Date.now(),
   };
   const sig = await sign(payload, id.signingPrivateKey);
@@ -500,22 +513,27 @@ export function start(room: LobbyRoom): void {
   // Subscribe to activity. property.on fires immediately with the
   // current value so this also covers the seed case (Amp may have
   // started a track before sign-on).
-  unsubActivity = activityProp.on(
-    ({ music, game }: { music: { title?: string } | null; game: { label?: string } | null }) => {
-      const nextNow = music?.title || "";
-      const nextGame = game?.label || "";
-      if (nextNow === myNowPlaying && nextGame === myPlayingGame) return;
-      myNowPlaying = nextNow;
-      myPlayingGame = nextGame;
-      // Debounce — pause→play and rapid window-focus changes can fire several
-      // emits in a row; collapse them into a single broadcast.
-      if (pendingActivityRebroadcast) return;
-      pendingActivityRebroadcast = setTimeout(() => {
-        pendingActivityRebroadcast = null;
-        broadcastPresence();
-      }, ACTIVITY_DEBOUNCE_MS);
-    },
-  );
+  unsubActivity = activityProp.on(({ music, game, meeting }) => {
+    const nextNow = music?.title || "";
+    const nextGame = game?.label || "";
+    if (
+      nextNow === myNowPlaying &&
+      nextGame === myPlayingGame &&
+      meeting?.until === myMeeting?.until &&
+      meeting?.label === myMeeting?.label
+    )
+      return;
+    myNowPlaying = nextNow;
+    myPlayingGame = nextGame;
+    myMeeting = meeting;
+    // Debounce — pause→play and rapid window-focus changes can fire several
+    // emits in a row; collapse them into a single broadcast.
+    if (pendingActivityRebroadcast) return;
+    pendingActivityRebroadcast = setTimeout(() => {
+      pendingActivityRebroadcast = null;
+      broadcastPresence();
+    }, ACTIVITY_DEBOUNCE_MS);
+  });
 
   stopUserActivity = onUserActivity(noteActivity);
 }
@@ -551,6 +569,7 @@ export function stop(): void {
   myRooms = [];
   myNowPlaying = "";
   myPlayingGame = "";
+  myMeeting = null;
   notify();
 }
 
@@ -588,5 +607,6 @@ export function resetPresenceForTests(): void {
   privateRooms.clear();
   myNowPlaying = "";
   myPlayingGame = "";
+  myMeeting = null;
   autoAwayPriorStatus = null;
 }

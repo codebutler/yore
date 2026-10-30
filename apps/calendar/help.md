@@ -60,6 +60,21 @@ Keep track of events and reminders, in month, week, day, or agenda views.
   Calendar must be running for the notice to appear; it stays in the tray after
   you close its window. Other events do not yet have advance reminders.
 
+## Meeting presence
+
+- While Calendar is running, an in-progress timed event in **My Calendar** with
+  an invitee or a Buzz room can show **In a meeting until 3:00 PM** in Buzz.
+  Shared-calendar events, all-day events, declined invitations, and personal
+  events with no invitees or room do not count. Closing Calendar's window leaves
+  its tray running; quitting Calendar stops the announcement.
+- Buzz sends this status to **everyone signed on to the Buzz lobby on YoreNet**,
+  including people outside your Contacts. By default it sends only the end time:
+  the title, location, attendees, notes, and room details stay hidden.
+- Tick **Show title to buddies** in the event editor to include that event's
+  title. This choice stays on your desktop, even when an invitation is updated.
+  Turn off **Share my meetings** in Buzz Preferences or use the meeting row under
+  your name in Buzz. Invisible status also omits the meeting.
+
 ## Meeting rooms
 
 - Add at least one invitee, then choose **Meet in: Buzz room**. Saving gives

@@ -101,6 +101,44 @@ assert.equal(slow.after, "ended");
 console.log("pass an entered Unload may wait beyond the close request limit");
 
 await reset();
+await probe("idleClickSetup");
+const idleBefore = evaluate(`window.__step56.settled()`);
+await cdpClick(455, 165);
+await delay(400);
+const idleAfter = evaluate(`({settled: window.__step56.settled(), log: window.__step56.log})`);
+assert.equal(idleAfter.settled, idleBefore + 1, JSON.stringify(idleAfter));
+assert.ok(idleAfter.log.includes("clicked"), JSON.stringify(idleAfter));
+console.log("pass an idle click settles once");
+
+await reset();
+await probe("closingSleepSetup");
+const beforeClick = evaluate(`window.__step56.settled()`);
+await cdpClick(455, 165);
+await delay(60);
+evaluate(`window.__step56.closeFirst(); true`);
+await delay(120);
+assert.equal(evaluate(`window.__step56.run.state()`), "running");
+await delay(800);
+const resumed = evaluate(
+  `({state: window.__step56.run.state(), windows: window.__step56.run.windows().map(w => w.getTitle()), log: window.__step56.log, settled: window.__step56.settled()})`,
+);
+assert.equal(resumed.state, "running");
+assert.ok(resumed.windows.includes("Form2"), JSON.stringify(resumed));
+assert.ok(resumed.log.includes("opened two"), JSON.stringify(resumed));
+assert.ok(resumed.settled >= beforeClick + 1, JSON.stringify(resumed));
+console.log("pass the run stays alive until a closed form's sleeping handler opens Form2");
+
+await reset();
+await probe("runawayCloseSetup");
+await cdpClick(455, 165);
+await delay(70);
+evaluate(`window.__step56.closeFirst(); true`);
+for (let n = 0; n < 20 && evaluate(`window.__step56.run.state()`) !== "ended"; n++)
+  await delay(200);
+assert.equal(evaluate(`window.__step56.run.state()`), "ended");
+console.log("pass a runaway handler's close request ends at its bound");
+
+await reset();
 const error = await probe("closeErrorProbe");
 assert.ok(error.log.some((line) => line.includes("Runtime error in Form1's close box")));
 console.log("pass close action error has its action label");

@@ -282,7 +282,8 @@ class Form1 is Form {
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
   void closeWindow(run.windows()[0]!);
-  await new Promise((r) => setTimeout(r, 300));
+  for (let n = 0; n < 15 && !log.some((line) => line.includes("Runtime error in")); n++)
+    await new Promise((r) => setTimeout(r, 200));
   return { log, state: run.state() };
 }
 
@@ -374,4 +375,157 @@ class Form1 is Form {
   const sheets = document.querySelectorAll(".yore-dialog").length;
   run.end();
   return { errors, sheets, log, states };
+}
+
+export async function closingSleepSetup() {
+  let project = blankProject();
+  project = addForm(project, "f_2").project;
+  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  project = replaceForm(
+    project,
+    "f_1",
+    setCode(
+      one.doc,
+      `import "gui/form" for Form
+import "std/time" for Time
+class Form1 is Form {
+  button1_Click() {
+    Time.sleep(450)
+    Forms.Form2.show()
+    System.print("opened two")
+  }
+}`,
+    ),
+  );
+  project = replaceForm(
+    project,
+    "f_2",
+    setCode(
+      project.forms[1]!.doc,
+      `import "gui/form" for Form
+class Form2 is Form {}`,
+    ),
+  );
+  project = wireByName(project);
+  const log: string[] = [];
+  let settled = 0;
+  const run = startRun(
+    project,
+    {
+      output: (entry) => log.push(entry.text),
+      print: (entry) => log.push(entry.text),
+      state: () => {},
+      settled: () => settled++,
+      diagnostics: () => {},
+      showCode: () => {},
+      code: (unit) => project.forms.find((f) => f.id === unit)?.doc.code ?? "",
+      projectName: () => "Close during sleep",
+    },
+    {
+      app: "wrench",
+      mode: "app",
+      title: "Close during sleep",
+      path: "/Home/CloseSleep.wrench",
+      placeKey: "close-sleep",
+    },
+  );
+  (globalThis as unknown as { __step56: unknown }).__step56 = {
+    run,
+    log,
+    settled: () => settled,
+    closeFirst: () => closeWindow(run.windows().find((win) => win.getTitle() === "Form1")!),
+  };
+  while (run.windows().length === 0 && run.state() !== "ended")
+    await new Promise((r) => setTimeout(r, 10));
+  return { state: run.state(), settled };
+}
+
+export async function runawayCloseSetup() {
+  let project = blankProject();
+  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  project = replaceForm(
+    project,
+    "f_1",
+    setCode(
+      one.doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    while (true) {}
+  }
+}`,
+    ),
+  );
+  project = wireByName(project);
+  const log: string[] = [];
+  const run = startRun(
+    project,
+    {
+      output: (entry) => log.push(entry.text),
+      print: () => {},
+      state: () => {},
+      diagnostics: () => {},
+      showCode: () => {},
+      code: (unit) => project.forms.find((f) => f.id === unit)?.doc.code ?? "",
+      projectName: () => "Runaway close",
+    },
+    {
+      app: "wrench",
+      mode: "app",
+      title: "Runaway close",
+      path: "/Home/Runaway.wrench",
+      placeKey: "runaway-close",
+    },
+  );
+  (globalThis as unknown as { __step56: unknown }).__step56 = {
+    run,
+    log,
+    closeFirst: () => closeWindow(run.windows()[0]!),
+  };
+  while (run.windows().length === 0 && run.state() !== "ended")
+    await new Promise((r) => setTimeout(r, 10));
+  return { state: run.state() };
+}
+
+export async function idleClickSetup() {
+  let project = blankProject();
+  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  project = replaceForm(
+    project,
+    "f_1",
+    setCode(
+      one.doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() { System.print("clicked") }
+}`,
+    ),
+  );
+  project = wireByName(project);
+  const log: string[] = [];
+  let settled = 0;
+  const run = startRun(
+    project,
+    {
+      output: (entry) => log.push(entry.text),
+      print: (entry) => log.push(entry.text),
+      state: () => {},
+      settled: () => settled++,
+      diagnostics: () => {},
+      showCode: () => {},
+      code: (unit) => project.forms.find((f) => f.id === unit)?.doc.code ?? "",
+      projectName: () => "Idle click",
+    },
+    {
+      app: "wrench",
+      mode: "app",
+      title: "Idle click",
+      path: "/Home/Idle.wrench",
+      placeKey: "idle-click",
+    },
+  );
+  (globalThis as unknown as { __step56: unknown }).__step56 = { run, log, settled: () => settled };
+  while (run.windows().length === 0 && run.state() !== "ended")
+    await new Promise((r) => setTimeout(r, 10));
+  return { state: run.state(), settled };
 }

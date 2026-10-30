@@ -1,0 +1,31 @@
+sdk/wren/runtime/runtime.ts
+  s_2b9b0ca003c2a1::t_621ddfed390139 432-435
+  s_2b9b0ca003c2a1::t_02c5612922398f 424-431,436-440,3162
+sdk/wren/runtime/run-mode.test.ts
+  s_2b9b0ca003c2a1::t_02c5612922398f 5,15-30
+  s_e8489458d8b36e::t_9c5dd4a1d0d0cc 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f96c6c86077be0378693361637e9e1de452a4f6",
+  "prompts": {},
+  "sessions": {
+    "s_2b9b0ca003c2a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18963-9a9d-7700-b34f-fd679cd1e806",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e8489458d8b36e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a77-c77f-7580-b59d-e5724fdf4d59",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

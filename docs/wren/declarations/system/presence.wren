@@ -120,6 +120,13 @@ class RosterEntry {
   // The game they are playing ("" when none).
   playingGame as String
 
+  // When their shared meeting ends in real epoch milliseconds, or 0 when
+  // none.
+  meetingUntil as Num
+
+  // Its title when they chose to show it, or an empty string.
+  meetingLabel as String
+
   // When they last announced themselves, in milliseconds since 1970.
   ts as Num
 

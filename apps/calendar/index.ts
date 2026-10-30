@@ -529,7 +529,10 @@ export function create(context: AppFactoryContext) {
             if (!confirmed) return;
             await sendCounter(parent, proposed.dtStart, proposed.dtEnd);
           }
-          await updateEvent(parent.id, { privateNote: editorDriver.privateNote() });
+          await updateEvent(parent.id, {
+            privateNote: editorDriver.privateNote(),
+            showTitleToBuddies: editorDriver.showTitleToBuddies(),
+          });
           closeWindow(win);
           return;
         }

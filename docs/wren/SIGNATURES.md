@@ -7357,6 +7357,8 @@ Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they
 - `rooms` — `rooms as List(of String)`. The chat rooms they are in.
 - `nowPlaying` — `nowPlaying as String`. What they are listening to ("" when nothing).
 - `playingGame` — `playingGame as String`. The game they are playing ("" when none).
+- `meetingUntil` — `meetingUntil as Num`. When their shared meeting ends in real epoch milliseconds, or 0 when none.
+- `meetingLabel` — `meetingLabel as String`. Its title when they chose to show it, or an empty string.
 - `ts` — `ts as Num`. When they last announced themselves, in milliseconds since 1970.
 - `peerId` — `peerId as String`. The peer id their messages come from.
 

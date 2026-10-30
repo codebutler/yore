@@ -3,12 +3,24 @@ import {
   clockLabel,
   containsMentionOf,
   imScope,
+  meetingText,
   messageTokens,
   receiptGlyph,
   smileyTokens,
   statusPhrase,
   warnDecayLevel,
 } from "./buzz-model.ts";
+
+test("meeting text hides expired entries and formats title and day", () => {
+  const at = new Date(2026, 9, 29, 14, 0).getTime();
+  const end = new Date(2026, 9, 29, 15, 0).getTime();
+  expect(meetingText(end, null, at)).toBe("In a meeting until 3:00 PM");
+  expect(meetingText(end, "Review", at)).toBe("Review · until 3:00 PM");
+  expect(meetingText(at, "Review", at)).toBe("");
+  expect(meetingText(new Date(2026, 9, 30, 9, 0).getTime(), null, at)).toBe(
+    "In a meeting until Fri 9:00 AM",
+  );
+});
 
 test("receiptGlyph maps state to bare glyph name", () => {
   expect(receiptGlyph("read")).toBe("check-double");

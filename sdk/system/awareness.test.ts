@@ -14,6 +14,7 @@ import {
   setMailUnread,
   setTasksDueToday,
 } from "./awareness/internal/awareness-state.ts";
+import { activityProp, setMeeting, clearMeeting } from "./awareness/internal/activity.ts";
 
 beforeEach(() => {
   awarenessProp.set(emptySnapshot());
@@ -25,6 +26,17 @@ afterEach(() => {
 
 test("truncateDocText leaves short text alone", () => {
   expect(truncateDocText("hello")).toBe("hello");
+});
+
+test("meeting activity validates, trims and clears without duplicate writes", () => {
+  clearMeeting();
+  expect(() => setMeeting({ until: Infinity, label: null })).toThrow();
+  setMeeting({ until: 1000, label: " x ".repeat(100) });
+  expect(activityProp.get().meeting?.label?.length).toBe(80);
+  clearMeeting();
+  const cleared = activityProp.get();
+  clearMeeting();
+  expect(activityProp.get()).toBe(cleared);
 });
 
 test("truncateDocText caps long text", () => {

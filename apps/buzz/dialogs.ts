@@ -40,6 +40,7 @@ export interface PrefsSnapshot {
   soundsEnabled: boolean;
   sendReadReceipts: boolean;
   shareActivity: boolean;
+  shareMeetings: boolean;
 }
 
 export interface PrefsViewOpts {
@@ -76,6 +77,9 @@ export function buildPrefsView(
     const sounds = new Checkbox("Play sounds");
     const receipts = new Checkbox("Send read receipts");
     const activity = new Checkbox("Share what I'm listening to and playing");
+    const meetings = new Checkbox(
+      'Share my meetings ("In a meeting until 3:00") with everyone on YoreNet',
+    );
 
     function refresh(): void {
       const state = opts.read();
@@ -85,6 +89,7 @@ export function buildPrefsView(
       sounds.checked(state.soundsEnabled);
       receipts.checked(state.sendReadReceipts);
       activity.checked(state.shareActivity);
+      meetings.checked(state.shareMeetings);
     }
 
     async function save(): Promise<void> {
@@ -95,6 +100,7 @@ export function buildPrefsView(
         soundsEnabled: sounds.isChecked(),
         sendReadReceipts: receipts.isChecked(),
         shareActivity: activity.isChecked(),
+        shareMeetings: meetings.isChecked(),
       });
     }
 
@@ -108,6 +114,7 @@ export function buildPrefsView(
       .child(sounds)
       .child(receipts)
       .child(activity)
+      .child(meetings)
       .child(
         new Box()
           .flexRow()

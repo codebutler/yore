@@ -51,4 +51,11 @@ export function minutesUntil(dtStart: number, fromMs?: number): number {
 }
 
 // Also for programs, from the implementation:
-export { activityProp, clearMusic, setMusic } from "./awareness/internal/activity.ts";
+export {
+  activityProp,
+  clearMusic,
+  setMusic,
+  clearMeeting,
+  setMeeting,
+} from "./awareness/internal/activity.ts";
+export type { ActivityMeeting } from "./awareness/internal/activity.ts";

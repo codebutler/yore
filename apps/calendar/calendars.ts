@@ -97,6 +97,7 @@ const persistedKeys = new Set([
   "location",
   "notes",
   "privateNote",
+  "showTitleToBuddies",
   "category",
   "allDay",
   "dtStart",

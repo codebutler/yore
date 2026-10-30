@@ -77,6 +77,8 @@ export interface RosterRec {
   rooms?: string[];
   nowPlaying?: string;
   playingGame?: string;
+  meetingUntil?: number;
+  meetingLabel?: string;
   awayMsg?: string;
   profile?: string;
 }
@@ -127,6 +129,7 @@ export interface BuzzStore {
   me(): PublicIdentity | null;
   /** Whether the user shares what they are playing and listening to. */
   shareActivity(): boolean;
+  shareMeetings(): boolean;
   refreshRoster(): void;
   refreshIdentity(): void;
   refreshBuddies(): Promise<void>;
@@ -317,6 +320,7 @@ export function createBuzzStore(): BuzzStore {
     selfStatus,
     me,
     shareActivity: () => buzzFlag("shareActivity"),
+    shareMeetings: () => buzzFlag("shareMeetings"),
 
     refreshRoster() {
       selfStatus.set(getStatus());

@@ -15,14 +15,16 @@ import {
   update as updateTray,
   onClick as onTrayClick,
 } from "../../sdk/system/tray.ts";
-import { onChange, getAllSync, loadAll } from "./store.ts";
+import { onChange, getAllSync, getOwnEventsSync, loadAll } from "./store.ts";
 import { expandEvents } from "./recurrence.ts";
 import { startOfDay, addDays } from "./util/date.ts";
 import { now } from "../../sdk/std/time.ts";
-import { setCalendarAwareness } from "../../sdk/system/awareness.ts";
+import { setCalendarAwareness, setMeeting, clearMeeting } from "../../sdk/system/awareness.ts";
 import { notify, type Notification } from "../../sdk/system/notify.ts";
+import { publicIdentity } from "../../sdk/system/identity.ts";
 import { nextReminder, reminderTiming } from "./meeting.ts";
 import { traceCalendar } from "./debug.ts";
+import { currentMeeting, nextMeetingBoundary } from "./busy.ts";
 import type { CalendarEventRecord } from "./store.ts";
 
 export interface CalendarTray {
@@ -43,8 +45,41 @@ export function createCalendarTray({
   let offChange: (() => void) | null = null;
   let dailyTimer: ReturnType<typeof setTimeout> | null = null;
   let meetingTimer: ReturnType<typeof setTimeout> | null = null;
+  let busyTimer: ReturnType<typeof setTimeout> | null = null;
+  let busyGeneration = 0;
   let reminder: Notification | null = null;
   const fired = new Set<string>();
+
+  async function armBusy(): Promise<void> {
+    const generation = ++busyGeneration;
+    traceCalendar("busy check", generation);
+    if (busyTimer) clearTimeout(busyTimer);
+    busyTimer = null;
+    const at = now();
+    const instances = expandEvents(getOwnEventsSync(), {
+      start: at - 24 * 60 * 60_000,
+      end: at + 24 * 60 * 60_000,
+    }) as CalendarEventRecord[];
+    const me = await publicIdentity();
+    if (!installed || generation !== busyGeneration) {
+      traceCalendar("busy superseded", generation, busyGeneration, installed);
+      return;
+    }
+    const current = currentMeeting(instances, at, me.pubkey);
+    if (current) {
+      setMeeting(current);
+      traceCalendar("busy set", current.until, current.label);
+    } else {
+      clearMeeting();
+      traceCalendar("busy cleared");
+    }
+    const boundary = nextMeetingBoundary(instances, at, me.pubkey);
+    const delay = Math.max(1000, Math.min(60 * 60_000, (boundary ?? at + 60 * 60_000) - now()));
+    busyTimer = setTimeout(
+      () => void armBusy().catch((e) => console.error("[calendar] busy refresh:", e)),
+      delay,
+    );
+  }
 
   function armMeetingReminder() {
     if (meetingTimer) clearTimeout(meetingTimer);
@@ -99,6 +134,7 @@ export function createCalendarTray({
             count > 0 ? `Calendar — ${count} event${count === 1 ? "" : "s"} today` : "Calendar",
         });
         armMeetingReminder();
+        void armBusy().catch((e) => console.error("[calendar] busy refresh:", e));
       })
       .catch((e) => console.error("[calendar] tray refresh:", e));
   }
@@ -136,6 +172,11 @@ export function createCalendarTray({
       dailyTimer = null;
       if (meetingTimer) clearTimeout(meetingTimer);
       meetingTimer = null;
+      if (busyTimer) clearTimeout(busyTimer);
+      busyTimer = null;
+      busyGeneration++;
+      clearMeeting();
+      traceCalendar("busy cleared", "disposed");
       reminder?.dismiss();
       reminder = null;
       removeTray("calendar");

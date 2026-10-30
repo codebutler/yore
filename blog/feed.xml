@@ -122,6 +122,22 @@
     <content type="text/markdown" src="2026-10-29-one-signing-key-four-protocols.md"/>
   </entry>
   <entry>
+    <title>Wired handlers are blocks now</title>
+    <id>2026-10-29-wired-handlers-are-blocks</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-29-wired-handlers-are-blocks.md"/>
+    <published>2026-10-29T17:30:00Z</published>
+    <updated>2026-10-29T17:30:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wren"/>
+    <category term="wrench"/>
+    <category term="events"/>
+    <category term="toolkit"/>
+    <summary>Wrench&#39;s Properties event wiring moved from a parallel host router to the same ordinary toolkit block path used by Wren code.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2153" title="Pull request"/>
+    <link rel="related" href="paseo://agent/3b0bd1c0-86ef-4aa0-b5c2-3857acf3bde2" title="Session"/>
+    <content type="text/markdown" src="2026-10-29-wired-handlers-are-blocks.md"/>
+  </entry>
+  <entry>
     <title>The Letter After the Hello</title>
     <id>2026-10-29-the-letter-after-the-hello</id>
     <link rel="alternate" type="text/markdown" href="2026-10-29-the-letter-after-the-hello.md"/>

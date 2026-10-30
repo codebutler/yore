@@ -1,0 +1,65 @@
+sdk/system/presence/internal/status-policy.test.ts
+  s_c70fdd5474bd4b::t_31e68c7dd4a5bf 1-5,8-16,22-29,35-44,50-63,69,75-82
+  s_c70fdd5474bd4b::t_a56ae27a360443 6-7,30-34,45-49,64-68
+  s_c70fdd5474bd4b::t_917b4999c2d133 70-74
+  s_c70fdd5474bd4b::t_e6dd1f80002b00 17-21
+docs/wren/SIGNATURES.md
+  s_c70fdd5474bd4b::t_a56ae27a360443 7339
+sdk/system/presence.ts
+  s_c70fdd5474bd4b::t_a7c84e6367cd54 39
+sdk/wren/generated/system/presence/host.ts
+  s_c70fdd5474bd4b::t_a56ae27a360443 54-56
+blog/2026-10-30-meeting-away-without-taking-over.md
+  s_c70fdd5474bd4b::t_0e7cffa4f0b342 1-29
+apps/buzz/dialogs.test.ts
+  s_c70fdd5474bd4b::t_13815f9ef9e1a0 102
+  s_c70fdd5474bd4b::t_5e1ea545e6fc7e 159
+  s_c70fdd5474bd4b::t_a7c84e6367cd54 56
+sdk/system/presence/internal/roster.ts
+  s_c70fdd5474bd4b::t_5e1ea545e6fc7e 298-300
+  s_c70fdd5474bd4b::t_d15a73c8ea55f8 19,134,289-297,301,306-313,322,328,504,506,526,571,610
+  s_c70fdd5474bd4b::t_917b4999c2d133 133,317
+  s_c70fdd5474bd4b::t_a7c84e6367cd54 489-493
+  s_180b931969da4b::t_bdb759bbf4066e 314
+apps/buzz/help.md
+  s_c70fdd5474bd4b::t_7445ed1f719a3d 58-68
+sdk/system/presence/internal/status-policy.ts
+  s_c70fdd5474bd4b::t_dda681c4df86b5 1-7,9-17,19-27,29-52,58-69,75-91,93-111
+  s_c70fdd5474bd4b::t_917b4999c2d133 8,18,28,53-57,92
+  s_c70fdd5474bd4b::t_a56ae27a360443 70-74
+docs/wren/declarations/system/presence.wren
+  s_c70fdd5474bd4b::t_a56ae27a360443 69-71
+sdk/wren/generated/system/presence/Presence.ts
+  s_c70fdd5474bd4b::t_a56ae27a360443 101-105
+apps/buzz/prefs.ts
+  s_c70fdd5474bd4b::t_47e8ccd49b1f43 14
+  s_c70fdd5474bd4b::t_a7c84e6367cd54 15,20
+apps/buzz/dialogs.ts
+  s_c70fdd5474bd4b::t_a7c84e6367cd54 44,84,95,107,122
+apps/buzz/index.ts
+  s_c70fdd5474bd4b::t_a7c84e6367cd54 65,379,752,784,787,1353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f478705d8200f2bcf47aca96dbc2db42adaea4a7",
+  "prompts": {},
+  "sessions": {
+    "s_180b931969da4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "46b7c8a1-a3f5-45fc-9fc0-5f876a0654c9",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c70fdd5474bd4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a89-bfee-7fc3-b0f3-2f4764429594",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

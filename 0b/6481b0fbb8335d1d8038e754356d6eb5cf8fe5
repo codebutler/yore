@@ -1,0 +1,47 @@
+sdk/system/chat-proof.ts
+  s_b0d24a782bb2c5::t_31035df8b1ee81 50-65
+sdk/net/chat/internal/rooms.ts
+  s_b0d24a782bb2c5::t_1fb8e040b20907 718,781,785-816
+  s_b0d24a782bb2c5::t_1ec075a053af8f 853-856
+sdk/net/chat/internal/storage.ts
+  s_b0d24a782bb2c5::t_d9e4b1384a9b74 110-114
+apps/buzz/store.ts
+  s_b0d24a782bb2c5::t_6a7d9c9e226888 29,294-302
+sdk/system/chat-proxy/internal/chat-bridge.test.ts
+  s_b0d24a782bb2c5::t_4cab7e22792855 5,20-27
+  s_2b9b0ca003c2a1::t_58e71125110976 28
+sdk/system/chat-proof.test.ts
+  s_b0d24a782bb2c5::t_5499982ca24cbd 5-12,42-53,56-67
+  s_b0d24a782bb2c5::t_9130e7d00cce59 54-55
+apps/buzz/index.ts
+  s_b0d24a782bb2c5::t_20e4a8c3153d9d 78,459,552
+sdk/net/chat/internal/protocol.ts
+  s_b0d24a782bb2c5::t_1e1d9ccae8811e 56-60
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_b0d24a782bb2c5::t_1ec075a053af8f 38-42
+  s_b0d24a782bb2c5::t_22911ce2c8efda 65-68,89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b6481b0fbb8335d1d8038e754356d6eb5cf8fe5",
+  "prompts": {},
+  "sessions": {
+    "s_2b9b0ca003c2a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18963-9a9d-7700-b34f-fd679cd1e806",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b0d24a782bb2c5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a00-d60f-74d1-9378-14401c32601a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

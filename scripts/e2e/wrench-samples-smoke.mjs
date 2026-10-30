@@ -416,8 +416,10 @@ async function click(label, form) {
 
 const results = [];
 const failures = [];
+let matchedSection = false;
 async function check(name, run) {
-  if (only && name !== only) return;
+  if (only !== undefined && name !== only) return;
+  matchedSection = true;
   try {
     await run();
   } catch (error) {
@@ -694,6 +696,7 @@ await check("countdown", async () => {
   await until("time's up", () => /Time's up/.test(window.__smokeDialogText()), 8000);
   assert.match(evaluate(dialogText), /Again[\s\S]*Done/, "Dialog.show's own buttons");
   ab("press", "Escape"); // Dialog.show answers null
+  await until("Escape closes it", () => !document.querySelector(".yore-dialog"));
   assert.match(evaluate(runText), /Start/, "no second countdown: Escape is not Again");
   results.push("countdown: Dialog.prompt → Timers.every counts down → Dialog.show Again/Done");
 });
@@ -1317,6 +1320,8 @@ await check("notes verbs", async () => {
 });
 
 evaluate(killWrench);
+if (only !== undefined && !matchedSection)
+  failures.push({ name: only, detail: `unknown smoke section "${only}"` });
 for (const line of results) console.log(`PASS ${line}`);
 console.log(`Wrench samples smoke: ${results.length} passed, ${failures.length} failed`);
 if (failures.length) {

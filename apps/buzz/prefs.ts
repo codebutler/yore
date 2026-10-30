@@ -11,11 +11,13 @@ export type BuzzFlag =
   | "soundsEnabled"
   | "sendReadReceipts"
   | "shareActivity"
-  | "shareMeetings";
+  | "shareMeetings"
+  | "awayDuringMeetings";
 
 export const DEFAULT_AWAY_MESSAGE = "I am away from my computer right now.";
 
 export function buzzFlag(key: BuzzFlag): boolean {
+  if (key === "awayDuringMeetings") return getAppValue(APP, key) === true;
   return getAppValue(APP, key) !== false;
 }
 

@@ -55,6 +55,19 @@ name, keep a contact list, and trade messages in real time.
   **Show title to buddies** on an event to reveal its title too. You can turn
   sharing off here or from the meeting row beneath your name; Invisible status
   also omits it.
+- **Set me Away during meetings** is off by default. When enabled, Buzz sets
+  Away while Calendar announces a current meeting and returns to your prior
+  Available or Idle status when it ends or Calendar quits. If you choose a
+  status yourself during the meeting, that choice stays until you change it.
+  Overlapping meetings count as one continuous period. Invisible and a manually
+  written Away message stay as you set them. The screensaver's Away message
+  takes precedence while it is active. The generated Away message names the
+  meeting only when its event allows title sharing; turning off **Share my
+  meetings** clears that message immediately while keeping the automatic Away
+  status. The Away message leaves out the end time so people in other time zones
+  can read their own local time on the meeting row. Everyone signed on to the
+  Buzz lobby on YoreNet can see an Away message, including people outside your
+  Contacts.
 - Set an **Away Message** that people see when they message you while
   you're away (`%n` their name, `%d` date, `%t` time).
 

@@ -7337,6 +7337,7 @@ Who is on YoreNet: the buddies online, their status, and this user's own status.
 - `static getAwayMessage()` → `system/presence.Presence.getAwayMessage` — `getAwayMessage() as String`. This user's away message ("" when none).
 - `static setStatus(_)` → `system/presence.Presence.setStatus` — `setStatus(status as String)`. Sets this user's status ("available", "away", …) and away message, and tells everyone.
 - `static setStatus(_,_)` → `system/presence.Presence.setStatus` — `setStatus(status as String, awayMsg as String)`. Sets this user's status ("available", "away", …) and away message, and tells everyone.
+- `static setMeetingAway(_,_)` → `system/presence.Presence.setMeetingAway` — `setMeetingAway(enabled as Bool, shareMeetings as Bool)`. Set the automatic meeting status policy and whether its generated message may be shared.
 - `static beginAutoAway(_)` → `system/presence.Presence.beginAutoAway` — `beginAutoAway(awayMsg as String)`. Goes away by itself (the screen saver started), remembering the status to come back to.
 - `static endAutoAway()` → `system/presence.Presence.endAutoAway` — `endAutoAway()`. Comes back from an automatic away (unless the status was changed meanwhile).
 - `static noteActivity()` → `system/presence.Presence.noteActivity` — `noteActivity()`. The user did something: an idle status turns back to available.

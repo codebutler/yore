@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { ShareRecord } from "./store.ts";
 import type { ShareRoomHooks } from "./lobby.ts";
+import { PROTOCOL_VERSION } from "./protocol.ts";
 
 type Receiver = (payload: unknown, peerId: string, meta?: unknown) => void;
 
@@ -105,7 +106,7 @@ describe("folder-sync room identity", () => {
       expect(aReceived).toContain("hello");
       expect(bReceived).toContain("hello");
 
-      const base = { v: 1, shareId: "same-room-id", reqId: "request" };
+      const base = { v: PROTOCOL_VERSION, shareId: "same-room-id", reqId: "request" };
       a.actions.sendManGet({ ...base }, "bob");
       b.actions.sendManPut({ ...base, entries: [] }, "alice");
       a.actions.sendNeed({ ...base, path: "note.txt", hash: "hash" }, "bob");
@@ -116,7 +117,7 @@ describe("folder-sync room identity", () => {
       );
       a.actions.sendChg(
         {
-          v: 1,
+          v: PROTOCOL_VERSION,
           shareId: "same-room-id",
           pubkey: "alice",
           entries: [],
@@ -125,7 +126,10 @@ describe("folder-sync room identity", () => {
         },
         "bob",
       );
-      b.actions.sendAck({ v: 1, shareId: "same-room-id", pubkey: "bob", vectorClock: {} }, "alice");
+      b.actions.sendAck(
+        { v: PROTOCOL_VERSION, shareId: "same-room-id", pubkey: "bob", vectorClock: {} },
+        "alice",
+      );
       await Bun.sleep(0);
       expect(aReceived).toEqual(expect.arrayContaining(["manPut", "chunk", "ack"]));
       expect(bReceived).toEqual(expect.arrayContaining(["manGet", "need", "chg"]));
@@ -134,6 +138,27 @@ describe("folder-sync room identity", () => {
     } finally {
       a.leave();
       b.leave();
+    }
+  });
+
+  test("v1 hello and change are rejected before signature verification", async () => {
+    rooms.length = 0;
+    const received: string[] = [];
+    activeIdentity = "alice";
+    const room = await joinShareRoom(share("local-a"), hooks(received));
+    try {
+      rooms[0].receivers.get("hello")?.(
+        { v: 1, shareId: "same-room-id", pubkey: "bob", sig: "signature" },
+        "bob",
+      );
+      rooms[0].receivers.get("chg")?.(
+        { v: 1, shareId: "same-room-id", pubkey: "bob", sig: "signature" },
+        "bob",
+      );
+      await Bun.sleep(0);
+      expect(received).toEqual([]);
+    } finally {
+      room.leave();
     }
   });
 

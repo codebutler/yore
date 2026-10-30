@@ -312,6 +312,9 @@ export type VMOptions = {
   debug?: {
     onPause(pause: WrenDebugPause): void;
     stopOnErrors?: boolean;
+    /** Debug host-called blocks like other interprets, stopping in program
+     *  lines rather than glue. Read stepInto for each block interpret. */
+    blocks?: { readonly stepInto?: () => boolean };
     /** Trace lines from the worker's debug engine (arming, polls, stops).
      *  Present only when the embedder's trace flag is on. */
     trace?: (line: string) => void;
@@ -322,8 +325,7 @@ export type VMOptions = {
   /** With `stdlib`: the embedder's own implementations — replacing the
    *  stdlib's for the same descriptor (a Wrench run's Dialog sheets onto its
    *  form) — and its own generated services, bound in ONE host table with
-   *  the stdlib's, so handle ids never collide. `callbacks` delivers the
-   *  blocks they call back (see BindContext). */
+   *  the stdlib's, so handle ids never collide. */
   hosts?: VMHosts;
 };
 
@@ -338,7 +340,9 @@ export type RefuseUnfaked = "all" | "desktop";
 
 export type VMHosts = {
   readonly bindings: readonly ServiceBinding[];
-  readonly callbacks?: BindContext["callbacks"];
+  readonly blockCaller?: BindContext["blockCaller"];
+  readonly onEventError?: BindContext["onEventError"];
+  readonly onBlockSettled?: BindContext["onBlockSettled"];
   /** Classes to dispatch beyond those the services reach, and the
    *  embedder's own instances (see BindContext). */
   readonly classes?: BindContext["classes"];

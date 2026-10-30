@@ -208,7 +208,7 @@ function typeCode(t: TypeIR, refs: Refs): string {
         refs.used.add(t.cls);
         return `t.${t.k}(${t.cls})`;
       case "fn":
-        return `t.fn({ ${t.params.map((p) => `${str(p.name)}: ${typeCode(p.type, refs)}`).join(", ")} })`;
+        return `t.fn({ ${t.params.map((p) => `${str(p.name)}: ${typeCode(p.type, refs)}`).join(", ")} }${t.coalesce ? `, { coalesce: ${JSON.stringify(t.coalesce)} }` : ""})`;
       case "oneOf":
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
       case "any":
@@ -298,6 +298,7 @@ function eventCode(e: EventIR, refs: Refs): string {
   const sample = `t.value(${e.sample === refs.self ? "self" : e.sample})`;
   const extra = [
     ...(e.coalesce ? [`coalesce: ${JSON.stringify(e.coalesce)}`] : []),
+    ...(e.borrowed ? ["borrowed: true"] : []),
     ...(e.hold ? [`hold: ${JSON.stringify(e.hold)}`] : []),
   ];
   return `event({ e: ${nullableSample(e) ? `t.optional(${sample})` : sample} }, ${str(e.description)}${docsOpt(e.docs, extra)})`;

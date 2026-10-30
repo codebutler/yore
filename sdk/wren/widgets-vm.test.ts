@@ -313,12 +313,11 @@ System.print("answer: %(Probe.wait())")
 });
 
 test("an embedder's parked call answers early with its blocks, one per wait, never into a nested call", async () => {
-  // Wrench's showDialog shape: a raw host method parked with the bindings'
-  // `park`, fed one block per wait from the embedder's own queue.
+  // A raw host method parks with the bindings; the embedder fires ordinary
+  // blocks, and a block due for the outer wait stays with that wait.
   const queue = ["nest", "b"];
   answer = null;
   let block = 0;
-  let outerRun: ((id: number, json: string) => void) | null = null;
   let settle!: (value: string) => void;
   let bindings: HostBindings | null = null;
   vm = await createTestVM({
@@ -331,10 +330,9 @@ test("an embedder's parked call answers early with its blocks, one per wait, nev
       },
       "park.wait": () => {
         const finished = new Promise<string>((resolve) => (settle = resolve));
-        return bindings!.park(finished, (run) => {
-          outerRun = run;
+        return bindings!.park(finished, () => {
           const next = queue.shift();
-          if (next) run(block, JSON.stringify([next]));
+          if (next) bindings!.fire(block, [next]);
         });
       },
       // A block settles the call it runs in (a dialog closed by its own OK).
@@ -370,15 +368,11 @@ System.print("result %(Callbacks_.resume_(Host.callJSON("park.wait", null)))")
 `);
   for (let i = 0; i < 40 && !answer; i++) await tick();
   expect(v.output()).toBe("ran nest\n");
-  // The outer call is not waiting now (a block of it runs, parked in a
-  // nested call): a late block for it waits for it, not the nested call.
-  outerRun!(block, JSON.stringify(["late"]));
-  for (let i = 0; i < 10; i++) await tick();
-  expect(v.output()).toBe("ran nest\n");
+  // Its next block is fired when the outer call starts waiting again.
   answer!("x");
   expect(await done).toBe(0);
   expect(v.errors()).toEqual([]);
-  expect(v.output()).toBe("ran nest\ninner x\nran late\nran b\nresult done\n");
+  expect(v.output()).toBe("ran nest\ninner x\nran b\nresult done\n");
 });
 
 /** A mouse move over `b` to (x, 1). */

@@ -170,7 +170,12 @@ describe("tags", () => {
       when: { field: "phase", equals: "move" },
       per: "id",
     });
-    for (const bad of ["over", "state=over phase=move", "per=a per=b", 'state="over"'])
+    expect(read("fn").tags).toMatchObject({ coalesceParam: "fn", coalesce: {} });
+    expect(read("fn state=over").tags).toMatchObject({
+      coalesceParam: "fn",
+      coalesce: { when: { field: "state", equals: "over" } },
+    });
+    for (const bad of ["state=over phase=move", "per=a per=b", 'state="over"'])
       expect(read(bad).errors[0]).toContain("@wren-coalesce takes nothing");
     expect(readTags([tag("wren-coalesce")], "class", "sdk/x.ts: C").errors[0]).toContain(
       "does not apply to a class",
@@ -631,6 +636,52 @@ export class Label extends Base {
     };
     expect(problems(misplaced)).toEqual([
       expect.stringContaining("@wren-coalesce is for an on<Stem>(handler) event hook"),
+    ]);
+  });
+
+  test("@wren-borrowed marks a frame-scoped event and rejects an ordinary method", () => {
+    const tagged = {
+      ...files,
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+        "  /** The value changed. */",
+        "  /**\n   * The value changed.\n   * @wren-borrowed\n   */",
+      ),
+    };
+    const ir = readProgram(fixture(tagged), ["sdk/ui.ts"]);
+    const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
+    expect(base.events.find((e) => e.name === "Input")?.borrowed).toBe(true);
+    const misplaced = {
+      ...files,
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+        "  /** Sets the text. */",
+        "  /**\n   * Sets the text.\n   * @wren-borrowed\n   */",
+      ),
+    };
+    expect(problems(misplaced)).toEqual([
+      expect.stringContaining("@wren-borrowed is for an on<Stem>(handler) event hook"),
+    ]);
+  });
+
+  test("@wren-coalesce names a block parameter and rejects a scalar", () => {
+    const named = {
+      "sdk/ticks.ts": service(`/** Repeats a block.
+ * @wren-coalesce fn
+ */
+export function every(fn: () => void): void { fn(); }`),
+    };
+    const ir = readProgram(fixture(named), ["sdk/ticks.ts"]);
+    expect(ir.modules[0]!.service.functions[0]!.params[0]!.type).toMatchObject({
+      k: "fn",
+      coalesce: {},
+    });
+    const scalar = {
+      "sdk/ticks.ts": service(`/** Repeats a number.
+ * @wren-coalesce ms
+ */
+export function every(ms: number): void {}`),
+    };
+    expect(problems(scalar)).toEqual([
+      expect.stringContaining("@wren-coalesce ms is for a block parameter"),
     ]);
   });
 

@@ -200,6 +200,23 @@ async function captureUnhandled(run: () => Promise<void>) {
 }
 
 describe("application runtime ownership", () => {
+  test("a tracked service keeps a windowless process until its receipt is released", async () => {
+    const { runtime } = harness({
+      probe: manifest(async () => ({ create: () => ({}) })),
+    });
+    try {
+      const first = await runtime.loadAppModule("probe");
+      const release = runtime.getProc("probe").keepAlive();
+      runtime.maybeQuit("probe");
+      expect(await runtime.loadAppModule("probe")).toBe(first);
+      release();
+      await Promise.resolve();
+      expect(await runtime.loadAppModule("probe")).not.toBe(first);
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
   test("importing the core installs no timers, listeners, or ambient runtime", () => {
     const probe = String.raw`
       const originalTimeout = globalThis.setTimeout;

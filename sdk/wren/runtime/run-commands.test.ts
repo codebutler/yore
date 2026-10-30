@@ -873,11 +873,10 @@ class Form2 is Form {
   }
 });
 
-test("a command of the form under a waiting dialog does not run (its window is inert)", async () => {
+test("a command of another form runs while a dialog waits, inside the wait", async () => {
   let p = addForm(blankProject(), "f_2").project;
+  p = addForm(p, "f_3").project;
   let one = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
-  one = addCommand(one, { parent: null, index: 0, text: "Go", id: "c_go" }).doc;
-  one = setCommandProp(one, "c_go", "handler", "goRun");
   p = replaceForm(
     p,
     "f_1",
@@ -885,26 +884,44 @@ test("a command of the form under a waiting dialog does not run (its window is i
       one,
       `import "gui/form" for Form
 class Form1 is Form {
+  Form_Load() { Forms.Form3.show() }
   button1_Click() {
     Forms.Form2.showDialog()
     System.print("closed")
   }
-  goRun(e) { System.print("go") }
 }
 `,
     ),
   );
+  let three = addCommand(p.forms[2]!.doc, {
+    parent: null,
+    index: 0,
+    text: "Go",
+    id: "c_go",
+  }).doc;
+  three = setCommandProp(three, "c_go", "handler", "goRun");
+  p = replaceForm(
+    p,
+    "f_3",
+    setCode(
+      three,
+      `import "gui/form" for Form
+class Form3 is Form {
+  goRun(e) { System.print("go") }
+}`,
+    ),
+  );
   const run = await startTestRun(p);
   try {
-    run.modalDo(() => run.formWindow("Form1").command("go")!.run());
+    run.modalDo(() => run.formWindow("Form3").command("go")!.run());
     run.modalClose("Form2");
     await run.fire("button1", "Click");
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
-    expect(run.vm.output()).toBe("closed\n");
+    expect(run.vm.output()).toBe("go\nclosed\n");
     // With no dialog up it runs.
     expect(await run.command("go")).toBe(0);
-    expect(run.vm.output()).toBe("closed\ngo\n");
+    expect(run.vm.output()).toBe("go\nclosed\ngo\n");
   } finally {
     run.vm.dispose();
   }

@@ -659,8 +659,7 @@ called anything.
   [Timer](help://ref:std/timers:Timer) — keep it to pause
   (`enabled = false`), change `interval` or `cancel()`; `Timer.new({"interval":
   1000})` makes one without a block, and `onTick` gives it one. A tick runs like an
-  event, one at a time with the others; a tick that comes while the last one
-  is still waiting is dropped. A timer stops when the form whose code made it
+  event; a tick that comes while the last one has not run yet is dropped. A timer stops when the form whose code made it
   closes, and every timer stops when the program ends.
 - `Date.now()` is the local date and time (`now.hour`, `now.minute`,
   `now.second`, `year`, `month`, `day`, `weekday`); read it once so the parts
@@ -1312,8 +1311,13 @@ right-click.
   window, exactly the size you drew it, where its StartUpPosition says; or
   `Main.run()` runs. A syntax error in any form or module stops Start and puts
   the caret on the line.
-- Events run one at a time: while a handler waits for a Dialog, or sleeps
-  (`Time.sleep(500)`), later clicks — and timer ticks — wait their turn.
+- A handler runs to its end unless it waits — for a Dialog, `showDialog()`,
+  a sleep (`Time.sleep(500)`), a download or a connection. While it waits,
+  other events and timer ticks run, as with `await` in TypeScript; the waiting
+  handler carries on when its answer comes. Code that must not run twice at
+  once disables its button while it waits. An event that runs while a handler
+  waits shares that handler's turn: if it fails, the waiting handler stops too,
+  and a `Fiber.try` around the waiting call catches its error.
 - Code runs off the desktop's thread, so a runaway loop never freezes the
   desktop. **End** stops it at once. A handler that runs for about five
   seconds without returning brings up "… is not responding": **End** stops
@@ -1336,7 +1340,8 @@ right-click.
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
   is break mode on that line (see Debugging), Continue lets the error end
   the handler and keeps the program running, End ends it. The error shows
-  in Output with its line (click it to jump).
+  in Output with its line (click it to jump). While the sheet is up the program
+  keeps running; a second error goes to Output.
 - **Watches**: add a Wren expression (`Forms.Form1.input1.value.count`) and
   it is re-read after every event while the program runs, and at every stop
   in break mode (where the stopped form's controls are members: `input1`). A
@@ -1347,7 +1352,9 @@ right-click.
   the new code. The running form keeps its state — what you typed into it,
   and its `_fields`. An edit applies when you pause typing, or at once with
   **Apply Code Changes**; Output says "Applied changes to Form1". If a
-  handler is running (or waiting for a Dialog), the edit waits for it to
+  handler is waiting (for a Dialog, a sleep, a download), the edit applies
+  when the program next goes quiet; the waiting handler finishes with the code
+  it started with. If a handler is busy computing, the edit waits for it to
   return. A syntax error marks the line and the old code keeps running.
   Each form's code swaps on its own: edit `Card` while the program runs and
   the next `Card` event runs it. Some edits can't reach a running program:

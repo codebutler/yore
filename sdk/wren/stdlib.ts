@@ -312,7 +312,9 @@ export async function stdlibBindings(
         }
       : {}),
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
-    ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
+    ...(opts.hosts?.blockCaller ? { blockCaller: opts.hosts.blockCaller } : {}),
+    ...(opts.hosts?.onEventError ? { onEventError: opts.hosts.onEventError } : {}),
+    ...(opts.hosts?.onBlockSettled ? { onBlockSettled: opts.hosts.onBlockSettled } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
     // The embedder's caller as it is, getters kept: a block records it when

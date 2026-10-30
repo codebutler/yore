@@ -9,12 +9,12 @@
  * Runs code later, or again and again, while the rest of the program carries on.
  *
  * Each call returns a `Timer`: keep it to pause the timer, change its
- * pace, or cancel it. A block runs only when the script is not busy: a timer
- * never interrupts code that is already running. In a Wrench program a tick
- * runs like an event on the form whose code made the timer, one at a time
- * with the rest; the timer stops when that form unloads, and every timer
- * stops when the program ends. A tick that comes while the last one is
- * still waiting to run is dropped, so a slow block never piles up a queue.
+ * pace, or cancel it. A block runs when the script is free, or inside a host
+ * call the script is waiting for. In a Wrench program a tick runs like an
+ * event on the form whose code made the timer; the timer stops when that form
+ * unloads, and every timer stops when the program ends. A tick that comes
+ * while the last one has not run yet is merged with it, so slow work never
+ * piles up a queue.
  *
  * @example
  * ```wren
@@ -144,7 +144,8 @@ export class Timer {
     this.#arm();
   }
 
-  /** The timer ticked. */
+  /** The timer ticked.
+   * @wren-coalesce */
   onTick(fn: () => void): this {
     this.#ticks.push(fn);
     return this;
@@ -189,6 +190,7 @@ export class Timer {
  * ```
  *
  * @wren-callback fn cancel
+ * @wren-coalesce fn
  */
 export function every(ms: number, fn: () => void, options: TimerOptions = {}): Timer {
   return new Timer({ interval: ms, signal: options.signal }).onTick(fn);

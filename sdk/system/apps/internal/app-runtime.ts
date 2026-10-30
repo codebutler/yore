@@ -296,6 +296,8 @@ export function createAppRuntime({
     intervals: Set<RuntimeTimer>;
     timeouts: Set<RuntimeTimer>;
     frames: Set<() => void>;
+    /** Explicit background work that survives the last window closing. */
+    keepAlives: Set<object>;
     teardowns: Set<() => void>;
     quitting: Promise<void> | null;
     operationRevision: number;
@@ -316,6 +318,7 @@ export function createAppRuntime({
       this.intervals = new Set();
       this.timeouts = new Set();
       this.frames = new Set();
+      this.keepAlives = new Set();
       this.teardowns = new Set();
       this.quitting = null; // exact quit completion, also awaited by relaunch
       this.operationRevision = 0;
@@ -336,6 +339,7 @@ export function createAppRuntime({
       if (this.tray.size) return true;
       if (this.intervals.size || this.timeouts.size) return true;
       if (this.frames.size) return true;
+      if (this.keepAlives.size) return true;
       if (this.teardowns.size) return true;
       if (VISUAL_KINDS.has(this.entry?.kind ?? "") && this.instance) {
         try {
@@ -347,8 +351,8 @@ export function createAppRuntime({
       return false;
     }
     // Should the app keep running once its last window has closed? Only an
-    // EXPLICIT background presence counts — a live window, a tray icon, or an
-    // active visual. Background getProc resources (timers/frame callbacks)
+    // EXPLICIT background presence counts — a live window, a tray icon, a
+    // tracked service, or an active visual. Background getProc resources (timers/frame callbacks)
     // deliberately do NOT: when × closes the last window, those get released
     // by the sweep rather than pinning a window-less, trayless record alive
     // forever (the "shows as running after close" bug in issue #90). Distinct
@@ -356,6 +360,7 @@ export function createAppRuntime({
     keepsRunning() {
       if (this.hasLiveWindow()) return true;
       if (this.tray.size) return true;
+      if (this.keepAlives.size) return true;
       if (VISUAL_KINDS.has(this.entry?.kind ?? "") && this.instance) {
         try {
           return !!this.instance.isActive?.();
@@ -610,6 +615,21 @@ export function createAppRuntime({
         const rec = ensureRecord(id);
         rec.teardowns.add(fn);
         return () => rec.teardowns.delete(fn);
+      },
+
+      /** An explicit service keeps its process alive without a window. */
+      keepAlive() {
+        const rec = ensureRecord(id);
+        const token = {};
+        rec.keepAlives.add(token);
+        notifyProcessesChanged();
+        return () => {
+          if (!rec.keepAlives.delete(token)) return;
+          notifyProcessesChanged();
+          queueMicrotask(() => {
+            if (!disposed && processes.get(id) === rec && !rec.tearingDown) maybeQuit(id);
+          });
+        };
       },
     };
   }
@@ -973,6 +993,7 @@ export function createAppRuntime({
     rec.intervals.clear();
     rec.timeouts.clear();
     rec.frames.clear();
+    rec.keepAlives.clear();
     rec.teardowns.clear();
     const cleanupFailed = (kind: string, error: unknown) => {
       if (cleanupFailures) cleanupFailures.push(error);

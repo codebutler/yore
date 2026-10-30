@@ -24,8 +24,12 @@ import { type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { runTests } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestResult } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { snapshotResourceName } from "../../sdk/wren/runtime/testing/snapshots.ts";
-import { formArg, storeHistorySource } from "../../sdk/wren/runtime/prelude.ts";
+import { formArg } from "../../sdk/wren/runtime/prelude.ts";
 import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
+import type { TestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
+import { stub } from "../../sdk/wren/bindings/define.ts";
+import { YoreLink } from "../../sdk/wren/generated/net/yorelink/YoreLink.ts";
+import { wrapSession } from "../../sdk/wren/generated/net/yorelink/host.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
 import { APPS, bindAppRuntime, type AppManifest } from "../../sdk/system/apps.ts";
 import { createAppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
@@ -313,7 +317,8 @@ describe("Address Book: Store", () => {
           reset: { label: string } | null;
         };
       expect(timeline().steps.map((s) => s.label)).toEqual(["Add", "Edit contact"]);
-      await sample.vm.interpret(storeHistorySource("f_1", "t_rolodex", "undo"), { library: true });
+      await sample.vm.interpret("Forms.Book.rolodex.history.undo()", { library: true });
+      await sample.settled();
       expect(sample.vm.errors()).toEqual([]);
       expect(timeline().position).toBe(1);
       // persist: the save lands 400 ms after the last change.
@@ -451,6 +456,134 @@ test("Tetris embeds its MIDI theme as a windowed app", () => {
   expect(projectResource(project, "tetris-theme-a.mid")).toEqual(
     new Uint8Array(readFileSync(new URL("../../music/tetris-theme-a.mid", import.meta.url))),
   );
+});
+
+test("Tetris can pause while its synthesizer is still opening", async () => {
+  const project = loadProject("tetris.wrench");
+  const form = project.forms[0]!;
+  const code = `${form.doc.code.replace("Audio.synth()", "MusicTest.synth()")}
+class MusicTest {
+  static synth() {
+    Forms.Tetris.togglePause_()
+    return FakeSynth.new()
+  }
+}
+class FakeSynth {
+  construct new() {}
+  playSong(song, opts) { Fiber.abort("music started while paused") }
+  pauseSong() {}
+  resumeSong() {}
+  stopSong() {}
+  close() {}
+}`;
+  const sample = await run({
+    ...project,
+    forms: [{ ...form, doc: { ...form.doc, code } }],
+  });
+  try {
+    await sample.fire("musicButton", "Click");
+    expect(sample.get("pauseButton", "tooltip")).toBe("Resume (P)");
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Tetris can retry music after its synthesizer fails to open", async () => {
+  const project = loadProject("tetris.wrench");
+  const form = project.forms[0]!;
+  const code = `${form.doc.code.replace("Audio.synth()", "MusicTest.synth()")}
+class MusicTest {
+  static synth() {
+    if (__failed != true) {
+      __failed = true
+      Fiber.abort("open failed")
+    }
+    System.print("synth retry")
+    return FakeSynth.new()
+  }
+}
+class FakeSynth {
+  construct new() {}
+  playSong(song, opts) { System.print("playing") }
+  pauseSong() {}
+  resumeSong() {}
+  stopSong() {}
+  close() {}
+}`;
+  const sample = await run({ ...project, forms: [{ ...form, doc: { ...form.doc, code } }] });
+  try {
+    await sample.fire("musicButton", "Click");
+    await sample.fire("musicButton", "Click");
+    await sample.fire("musicButton", "Click");
+    expect(sample.vm.output()).toContain("synth retry");
+  } finally {
+    sample.vm.dispose();
+  }
+});
+
+test("Tic-Tac-Toe disables Host and Join while a session starts", async () => {
+  const base = createTestSessionHub();
+  let releaseHost: (() => void) | null = null;
+  const waiting = new Promise<void>((resolve) => {
+    releaseHost = resolve;
+  });
+  let hostCalls = 0;
+  const sessions: TestSessionHub = {
+    ...base,
+    user(me) {
+      return stub(YoreLink, {
+        host: async ({ options }) => {
+          hostCalls++;
+          await waiting;
+          return wrapSession.wrap(base.sessions(me).host(options ?? {}));
+        },
+        join: ({ invite }) => wrapSession.wrap(base.sessions(me).join(invite)),
+      });
+    },
+  };
+  const sample = await run(loadProject("tic-tac-toe.wrench"), { sessions });
+  try {
+    const first = sample.fire("hostButton", "Click");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sample.get("hostButton", "enabled")).toBe(false);
+    expect(sample.get("joinButton", "enabled")).toBe(false);
+    const second = sample.fire("hostButton", "Click");
+    releaseHost?.();
+    await Promise.all([first, second]);
+    expect(hostCalls).toBe(1);
+    expect(base.hostedBy("ab".repeat(32))).toHaveLength(1);
+    expect(sample.vm.errors()).toEqual([]);
+  } finally {
+    releaseHost?.();
+    sample.vm.dispose();
+  }
+});
+
+test("Tetris and Tic-Tac-Toe guards pass Strict type checking", async () => {
+  const { loadWrenLibrary } = await import("../../sdk/wren/language/library.ts");
+  const { createWrenLanguageService } = await import("../../sdk/wren/language/service.ts");
+  const { wrenchLanguageProvider } = await import("./language-provider.ts");
+  const { APP_TABLE } = await import("../../shell/app-table.ts");
+  const library = await loadWrenLibrary(
+    (path) => Bun.file(new URL(`../../${path}`, import.meta.url)).text(),
+    APP_TABLE,
+  );
+  for (const file of ["tetris.wrench", "tic-tac-toe.wrench"]) {
+    const project = loadProject(file);
+    const service = createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(() => project),
+      typing: () => "strict",
+    });
+    for (const unit of project.forms)
+      expect({
+        file,
+        diagnostics: service
+          .diagnostics(unit.id)
+          .filter((diagnostic) => diagnostic.severity !== "info"),
+      }).toEqual({ file, diagnostics: [] });
+  }
 });
 
 describe("Dinner Review (a Controls pack, F15.5)", () => {

@@ -1,6 +1,6 @@
 # Wrench form events as ordinary event blocks
 
-**Status:** proposal (#1977). **Goal:** the Wren runtime (`sdk/wren/runtime/runtime.ts`)
+**Status:** done (#1977). **Goal:** the Wren runtime (`sdk/wren/runtime/runtime.ts`)
 stops running its own event system. A Wrench form's handlers become what a
 Scribe script or a droplet already uses: `on<Event>` blocks on generated
 widget handles, delivered by the bindings layer (`sdk/wren/bindings/dispatch.ts`).
@@ -148,3 +148,25 @@ is gone. MouseDown prevention no longer suppresses Click (D1), UserControl
 raises are synchronous (D2), container events bubble from descendants (D3),
 and Command Run remains refused behind another form's dialog (D4). The Wrench
 queue and the behavior of events and edits during waits remain for steps 5–6.
+
+### Steps 5–6 done
+
+`showDialog()` now parks one host call until its form unloads. The bindings
+deliver the dialog's events as ordinary blocks inside that wait, and their
+generic `blockCaller`, `onEventError`, and `onBlockSettled` hooks replace
+Wrench's callback override. A small current-form helper tracks the form whose
+raw runtime calls are running. Window close and tray history actions fire
+through a dispatcher block. The bindings' idle signal refreshes Watches and
+ends a run once no form or code-built window keeps it open. Debug options now
+apply to block interprets, and Edit and Continue applies at the next block
+idle point after a wait. A worker test showed that pausing the debugger at a
+parked call reaches the next handler after it has already entered, so the
+planned next-block swap could not be promised without a VM change. The runtime
+and test host no longer keep an event
+queue or a nested modal loop.
+
+While a handler waits, later events run inside its turn. A KeyDown default
+runs when its handler first waits. The window system keeps a sheet's parent
+title inactive, so Wrench no longer refuses commands from other uncovered
+forms. An error in a nested block unwinds the waiting handler, and one error
+sheet at a time is shown while later errors still reach Output.

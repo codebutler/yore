@@ -1,0 +1,19 @@
+apps/wrench/samples/tic-tac-toe.wrench
+  s_80865272035c02::t_2b959963de945c 324-325,331-332,337-346,352,358-366,369,373-388,404-409,418,422-423
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "78414ca68bfff32f27399119a2b669c2a6ee2f12",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

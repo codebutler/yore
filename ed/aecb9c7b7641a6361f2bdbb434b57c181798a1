@@ -1,0 +1,21 @@
+vendor/wren-docs/SOURCE.md
+  s_648d10412ee830::t_c540d156e00d84 7
+vendor/wren-docs/fetch.sh
+  s_648d10412ee830::t_4032ba47cf1675 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edaecb9c7b7641a6361f2bdbb434b57c181798a1",
+  "prompts": {},
+  "sessions": {
+    "s_648d10412ee830": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18bc6-3b52-7752-8aba-1d03beb8d03a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

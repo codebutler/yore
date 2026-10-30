@@ -1,6 +1,7 @@
 // Isolated engine harness: Bun module mocks must not leak into other test files.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
+import { PROTOCOL_VERSION } from "./protocol.ts";
 
 const mode = process.argv[2] || "resume";
 
@@ -236,7 +237,12 @@ roomHooks.onPeer({
   lastSeen: 1,
 });
 roomHooks.onManPut(
-  { v: 1, reqId: "stale-manifest", shareId: share.roomId, entries: [modifiedBefore, removed] },
+  {
+    v: PROTOCOL_VERSION,
+    reqId: "stale-manifest",
+    shareId: share.roomId,
+    entries: [modifiedBefore, removed],
+  },
   "bob",
 );
 await Bun.sleep(20);
@@ -245,7 +251,7 @@ if (mode === "noop-adopt") {
   const aliceSeq = share.synced[added.path].seq;
   const bobSame = { ...added, peer: "bob", seq: 5 };
   roomHooks.onManPut(
-    { v: 1, reqId: "identical-bytes", shareId: share.roomId, entries: [bobSame] },
+    { v: PROTOCOL_VERSION, reqId: "identical-bytes", shareId: share.roomId, entries: [bobSame] },
     "bob",
   );
   await Bun.sleep(20);
@@ -253,7 +259,7 @@ if (mode === "noop-adopt") {
   const bobEdit = { ...bobSame, hash: "bob-edited-hash", seq: 6 };
   roomHooks.onChg(
     {
-      v: 1,
+      v: PROTOCOL_VERSION,
       shareId: share.roomId,
       pubkey: "bob",
       entries: [bobEdit],
@@ -269,7 +275,7 @@ if (mode === "noop-adopt") {
 if (mode === "delete-adopt") {
   const bobDelete = { ...modifiedBefore, deleted: true, peer: "bob", seq: 5 };
   roomHooks.onManPut(
-    { v: 1, reqId: "peer-deletion", shareId: share.roomId, entries: [bobDelete] },
+    { v: PROTOCOL_VERSION, reqId: "peer-deletion", shareId: share.roomId, entries: [bobDelete] },
     "bob",
   );
   await Bun.sleep(20);
@@ -279,7 +285,7 @@ if (mode === "delete-adopt") {
 if (mode === "folder-adopt") {
   const bobFolder = { ...newFolder, peer: "bob", seq: 5 };
   roomHooks.onManPut(
-    { v: 1, reqId: "peer-folder", shareId: share.roomId, entries: [bobFolder] },
+    { v: PROTOCOL_VERSION, reqId: "peer-folder", shareId: share.roomId, entries: [bobFolder] },
     "bob",
   );
   await Bun.sleep(20);
@@ -292,7 +298,7 @@ if (mode === "chunk-adopt") {
   const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
   const bobRestore = { ...removed, size: bytes.byteLength, hash, peer: "bob", seq: 5 };
   roomHooks.onManPut(
-    { v: 1, reqId: "peer-restore", shareId: share.roomId, entries: [bobRestore] },
+    { v: PROTOCOL_VERSION, reqId: "peer-restore", shareId: share.roomId, entries: [bobRestore] },
     "bob",
   );
   await Bun.sleep(20);
@@ -301,7 +307,7 @@ if (mode === "chunk-adopt") {
   roomHooks.onChunk(
     bytes,
     {
-      v: 1,
+      v: PROTOCOL_VERSION,
       reqId: need.reqId,
       shareId: share.roomId,
       path: removed.path,
@@ -320,7 +326,7 @@ if (mode === "chunk-adopt") {
 if (mode === "peer-manifest-edit") {
   const bobEdit = { ...modifiedAfter, hash: "bob-hash", peer: "bob", seq: 7 };
   roomHooks.onManPut(
-    { v: 1, reqId: "later-manifest", shareId: share.roomId, entries: [bobEdit] },
+    { v: PROTOCOL_VERSION, reqId: "later-manifest", shareId: share.roomId, entries: [bobEdit] },
     "bob",
   );
   await Bun.sleep(20);
@@ -331,7 +337,7 @@ if (mode === "peer-edit") {
   const bobEdit = { ...modifiedAfter, hash: "bob-hash", peer: "bob", seq: 7 };
   roomHooks.onChg(
     {
-      v: 1,
+      v: PROTOCOL_VERSION,
       shareId: share.roomId,
       pubkey: "bob",
       entries: [bobEdit],

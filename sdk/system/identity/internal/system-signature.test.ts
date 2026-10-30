@@ -13,6 +13,9 @@ const fields = ["a", 1, true] as const;
 test("system transcript has canonical prefixed bytes and rejects malformed fields", () => {
   const transcript = systemTranscript(tag, fields);
   expect(transcript).toEqual(new TextEncoder().encode('yore-system:["yore-test-v1","a",1,true]'));
+  expect(bytesToHex(transcript)).toBe(
+    "796f72652d73797374656d3a5b22796f72652d746573742d7631222c2261222c312c747275655d",
+  );
   expect(isSystemSigningMessage(transcript)).toBe(true);
   for (const invalid of ["shell-offer", "yore-x", "yore-x-v0", "Yore-x-v1"])
     expect(() => systemTranscript(invalid as typeof tag, fields)).toThrow();

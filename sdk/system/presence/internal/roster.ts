@@ -4,7 +4,7 @@
 
 import { getLobbyActions } from "../../../net/chat/lobby.ts";
 import type { LobbyRoom } from "../../../net/chat/lobby.ts";
-import { sign, verify } from "../../../net/chat/internal/protocol.ts";
+import { sign, verify, traceChatSignatureReject } from "../../../net/chat/internal/protocol.ts";
 import type { PresencePayload, PresenceEnvelope } from "../../../net/chat/internal/protocol.ts";
 import { current as currentIdentity } from "../../identity/internal/keys.ts";
 import { log, dbg, warn, shortPub } from "../../../net/chat/internal/debug.ts";
@@ -399,8 +399,9 @@ async function handleIncomingPresence(payload: unknown, peerId: string): Promise
   // the signature is verified next — same trust boundary the old `any`-
   // typed payload implicitly relied on, just made explicit.
   const inner = rest as PresencePayload;
-  const ok = await verify(inner, sig, inner.pubkey);
+  const ok = await verify(inner, sig, inner.pubkey, "presence");
   if (!ok) {
+    traceChatSignatureReject("bad-sig", inner.pubkey, "presence");
     warn(
       "presence: signature FAILED from peerId",
       peerId,

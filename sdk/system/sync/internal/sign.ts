@@ -2,39 +2,35 @@
 
 import { signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import {
+  canonicalBytes,
+  CanonicalJsonError,
+  type CanonicalValue,
+} from "../../identity/internal/canonical.ts";
 
-const enc = new TextEncoder();
-
-function canonical(obj: Record<string, unknown>): string {
-  const keys = Object.keys(obj).sort();
-  const subset: Record<string, unknown> = {};
-  for (const k of keys) {
-    if (k === "sig") continue;
-    subset[k] = obj[k];
-  }
-  return JSON.stringify(subset);
+function signedBytes(obj: Record<string, unknown>): Uint8Array {
+  const { sig: _sig, ...inner } = obj;
+  return canonicalBytes(inner as CanonicalValue);
 }
 
 export async function signPayload(
   payload: Record<string, unknown>,
   signingPrivateKey: Uint8Array,
 ): Promise<string> {
-  const sig = await signBytes(signingPrivateKey, enc.encode(canonical(payload)));
+  const sig = await signBytes(signingPrivateKey, signedBytes(payload));
   return bytesToHex(sig);
 }
 
-export async function verifyPayload(payload: {
-  pubkey: string;
-  sig: string;
-  [key: string]: unknown;
-}): Promise<boolean> {
+export async function verifyPayload(
+  payload: { pubkey: string; sig: string; [key: string]: unknown },
+  onReject?: (reason: "non-canonical" | "bad-sig") => void,
+): Promise<boolean> {
   try {
-    return await verifyBytes(
-      payload.pubkey,
-      enc.encode(canonical(payload)),
-      hexToBytes(payload.sig),
-    );
-  } catch {
+    const ok = await verifyBytes(payload.pubkey, signedBytes(payload), hexToBytes(payload.sig));
+    if (!ok) onReject?.("bad-sig");
+    return ok;
+  } catch (error) {
+    onReject?.(error instanceof CanonicalJsonError ? "non-canonical" : "bad-sig");
     return false;
   }
 }

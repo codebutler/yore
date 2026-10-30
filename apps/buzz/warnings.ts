@@ -3,7 +3,11 @@
 // hours. We rate-limit (locally) at one warn per target per hour.
 
 import { recordWarning, warningsFor } from "../../sdk/net/chat/store.ts";
-import { signAsMe, verify } from "../../sdk/net/chat/internal/protocol.ts";
+import {
+  signAsMe,
+  verify,
+  traceChatSignatureReject,
+} from "../../sdk/net/chat/internal/protocol.ts";
 import type { WarnEnvelope, WarnPayload } from "../../sdk/net/chat/internal/protocol.ts";
 import { getLobbyActions } from "../../sdk/net/chat/lobby.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
@@ -36,8 +40,11 @@ export async function handleIncomingWarn(payload: unknown) {
   const { sig, ...rest } = payload as Partial<WarnEnvelope>;
   if (!sig || !rest.targetPubkey || !rest.signerPubkey) return;
   const inner = rest as WarnPayload;
-  const ok = await verify(inner, sig, inner.signerPubkey);
-  if (!ok) return;
+  const ok = await verify(inner, sig, inner.signerPubkey, "warn");
+  if (!ok) {
+    traceChatSignatureReject("bad-sig", inner.signerPubkey, "warn");
+    return;
+  }
   // Deduplicate within an hour: see if we've already recorded this
   // (signer,target) within the last hour.
   const existing = await warningsFor(inner.targetPubkey);

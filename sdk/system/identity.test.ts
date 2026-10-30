@@ -9,6 +9,7 @@ import { sign, verify } from "./identity.ts";
 import { verifyEnvelope } from "./mail/internal/protocol.ts";
 import { makeProgram } from "./program/internal/program.ts";
 import { verifyPayload as verifySync } from "./sync/internal/sign.ts";
+import { canonicalBytes } from "./identity/internal/canonical.ts";
 
 const enc = new TextEncoder();
 const program = makeProgram({ title: "Forge", path: "/Home/Scripts", end() {} });
@@ -63,17 +64,17 @@ test("a program's signature cannot pass system and Nostr verifiers", async () =>
       body: "Forged",
       sentAt: 1,
     };
-    const letterBytes = enc.encode(JSON.stringify(letter, Object.keys(letter).sort()));
+    const letterBytes = canonicalBytes(letter);
     expect(await verifyEnvelope({ ...letter, sig: await sign(letterBytes) })).toBe(true);
     expect(await verifyEnvelope({ ...letter, sig: await programSign(letterBytes) })).toBe(false);
 
     const chat = { msgId: "chat-1", body: { text: "Forged" }, ts: 1 };
-    const chatBytes = enc.encode(JSON.stringify(chat, Object.keys(chat).sort()));
+    const chatBytes = canonicalBytes(chat);
     expect(await verifyChat(chat, await sign(chatBytes), keys.nostrPubkey)).toBe(true);
     expect(await verifyChat(chat, await programSign(chatBytes), keys.nostrPubkey)).toBe(false);
 
     const sync = { pubkey: keys.nostrPubkey, type: "chg", seq: 1 };
-    const syncBytes = enc.encode(JSON.stringify(sync, Object.keys(sync).sort()));
+    const syncBytes = canonicalBytes(sync);
     expect(await verifySync({ ...sync, sig: await sign(syncBytes) })).toBe(true);
     expect(await verifySync({ ...sync, sig: await programSign(syncBytes) })).toBe(false);
   } finally {

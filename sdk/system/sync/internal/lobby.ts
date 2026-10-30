@@ -149,8 +149,16 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     recv: (payload, peerId) => {
       void (async () => {
         if (!accepts("hello", payload?.shareId)) return;
+        if (payload.v !== PROTOCOL_VERSION) {
+          debug("reject hello version", { peerId, v: payload.v });
+          return;
+        }
         if (payload.pubkey === id.signingPubkey) return;
-        if (!(await verifyPayload(payload as HelloPayload & Record<string, unknown>))) {
+        if (
+          !(await verifyPayload(payload as HelloPayload & Record<string, unknown>, (reason) =>
+            debug("reject hello", { reason, peerId }),
+          ))
+        ) {
           console.warn("[folder-sync] bad hello sig from", peerId);
           return;
         }
@@ -189,7 +197,16 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   recvChg((p, peerId) => {
     if (!accepts("chg", p?.shareId)) return;
     void (async () => {
-      if (!(await verifyPayload(p as ChgPayload & Record<string, unknown>))) return;
+      if (p.v !== PROTOCOL_VERSION) {
+        debug("reject chg version", { peerId, v: p.v });
+        return;
+      }
+      if (
+        !(await verifyPayload(p as ChgPayload & Record<string, unknown>, (reason) =>
+          debug("reject chg", { reason, peerId }),
+        ))
+      )
+        return;
       hooks.onChg(p, peerId);
     })();
   });

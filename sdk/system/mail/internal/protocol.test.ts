@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { generateKeypair } from "../../identity/internal/keys.ts";
-import { createMailProof, signEnvelope, verifyEnvelope } from "./protocol.ts";
+import { createMailProof, signEnvelope, upgradeOutboxLetter, verifyEnvelope } from "./protocol.ts";
 
 test("Mail proof binds display names and message kind beyond the legacy delivery signature", async () => {
   const key = generateKeypair();
@@ -26,5 +26,33 @@ test("Mail proof binds display names and message kind beyond the legacy delivery
   expect(await verifyEnvelope({ ...envelope, proof: undefined })).toBe(false);
   const legacy = { ...envelope, v: 1 };
   legacy.sig = await signEnvelope(legacy, key.nostrPrivKey);
-  expect(await verifyEnvelope(legacy)).toBe(true); // Existing letters still arrive.
+  expect(await verifyEnvelope(legacy)).toBe(false);
+  expect(await verifyEnvelope({ ...legacy, fromName: "Mallory" })).toBe(false);
+  expect(await verifyEnvelope({ ...legacy, proof: signed.proof })).toBe(false);
+});
+
+test("a stored legacy Outbox letter can be upgraded without changing its content", async () => {
+  const alice = generateKeypair();
+  const legacy = {
+    v: 1,
+    msgId: "queued-id",
+    from: alice.nostrPubkey,
+    fromName: "Alice",
+    to: "b".repeat(64),
+    toName: "Bob",
+    subject: "Queued",
+    body: "Before reload",
+    sentAt: 1234,
+    kind: "letter",
+    sig: "",
+    attempts: 2,
+  };
+  legacy.sig = await signEnvelope(legacy, alice.nostrPrivKey);
+  const upgraded = await upgradeOutboxLetter(legacy, alice.nostrPubkey, alice.nostrPrivKey);
+  const { sig: _sig, ...content } = legacy;
+  expect(upgraded).toMatchObject({ ...content, v: 2 });
+  expect(upgraded.sig).not.toBe(legacy.sig);
+  expect(upgraded.proof).toBeDefined();
+  expect(await verifyEnvelope(upgraded)).toBe(true);
+  expect(legacy.v).toBe(1);
 });

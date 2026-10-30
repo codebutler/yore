@@ -114,14 +114,40 @@ export function isSignedMailEnvelope(v: unknown): v is SignedMailEnvelope {
 }
 
 export async function verifyEnvelope(envelope: SignedMailEnvelope): Promise<boolean> {
+  // All delivered letters must carry the proof that binds display fields.
+  // A legacy signature alone covers only SIGNED_FIELDS above.
+  if (envelope.v !== 2 || !envelope.proof) return false;
   try {
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);
     if (!(await verifyBytes(envelope.from, bytes, sig))) return false;
-    return envelope.v === 2 ? verifyMailProof(envelope) : !envelope.proof;
+    return verifyMailProof(envelope);
   } catch {
     return false;
   }
+}
+
+/** Re-sign a queued letter from an older build before it leaves the Outbox.
+ * Inbox and Sent records are historical copies and are never rewritten. */
+export async function upgradeOutboxLetter(
+  envelope: SignedMailEnvelope,
+  myPubkey: string,
+  signingPrivateKey: Uint8Array,
+): Promise<SignedMailEnvelope> {
+  if (envelope.from !== myPubkey || (envelope.v !== 1 && envelope.v !== 2))
+    throw new Error("legacy Outbox letter is not mine or has an unknown version");
+  if (
+    !(await verifyBytes(
+      envelope.from,
+      enc.encode(canonicalSigned(envelope)),
+      hexToBytes(envelope.sig),
+    ))
+  )
+    throw new Error("legacy Outbox signature is invalid");
+  const upgraded: SignedMailEnvelope = { ...envelope, v: 2 };
+  upgraded.sig = await signEnvelope(upgraded, signingPrivateKey);
+  upgraded.proof = await createMailProof(upgraded, signingPrivateKey);
+  return upgraded;
 }
 
 export function newMsgId(): string {
@@ -227,6 +253,8 @@ export async function openLetter(
   )
     return { reject: "bad inner" };
   if (inner.to !== to) return { reject: "inner/outer recipient mismatch" };
+  if (inner.v !== 2) return { reject: "legacy inner letter" };
+  if (!inner.proof) return { reject: "proof required" };
   if (!(await verifyEnvelope(inner))) return { reject: "bad signature" };
   return { inner, bytes: bytes.length };
 }

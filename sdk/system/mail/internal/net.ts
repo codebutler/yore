@@ -13,6 +13,7 @@ import {
   sealLetter,
   openLetterAsMe,
   inboxDisposition,
+  upgradeOutboxLetter,
   type SignedMailEnvelope,
   type SealedLetter,
   type SignedAck,
@@ -317,9 +318,21 @@ async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
     letterSig: envelope.sig,
   };
   pendingAcks.set(envelope.msgId, pending);
-  let failure = "seal failed";
+  let failure = "upgrade failed";
   try {
-    const sealed = await sealLetter(envelope);
+    let outgoing = envelope;
+    if (envelope.v !== 2 || !envelope.proof) {
+      const me = currentIdentity();
+      outgoing = await upgradeOutboxLetter(envelope, me.signingPubkey, me.signingPrivateKey);
+      if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+      if (!(await updateEnvelope(outboxId, { v: 2, sig: outgoing.sig, proof: outgoing.proof })))
+        throw new Error("Outbox letter disappeared during upgrade");
+      pending.letterSig = outgoing.sig;
+      mailNetDebug("upgraded stored letter", { msgId: envelope.msgId });
+    }
+    if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+    failure = "seal failed";
+    const sealed = await sealLetter(outgoing);
     mailNetDebug("seal", {
       msgId: envelope.msgId,
       to: envelope.to.slice(0, 12),

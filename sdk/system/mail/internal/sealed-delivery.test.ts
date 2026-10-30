@@ -130,6 +130,34 @@ test("a forged sender signature cannot pass after opening", async () => {
   ).toEqual({ reject: "bad signature" });
 });
 
+test("sealed legacy and proofless inner letters are refused before storage or ack", async () => {
+  const { alice, bob, inner } = await letter();
+  const legacy = { ...inner, v: 1, proof: undefined };
+  legacy.sig = await signEnvelope(legacy, alice.nostrPrivKey);
+  const sealInner = async (value: typeof inner) => ({
+    v: 3 as const,
+    to: bob.nostrPubkey,
+    ...(await sealFor(
+      bob.nostrPubkey,
+      new TextEncoder().encode(JSON.stringify(wireLetter(value))),
+      LETTER_LABEL,
+      [3, bob.nostrPubkey],
+    )),
+  });
+  expect(
+    await openLetter(await sealInner(legacy), opener(bob.nostrPrivKey), bob.nostrPubkey),
+  ).toEqual({
+    reject: "legacy inner letter",
+  });
+  expect(
+    await openLetter(
+      await sealInner({ ...inner, proof: undefined }),
+      opener(bob.nostrPrivKey),
+      bob.nostrPubkey,
+    ),
+  ).toEqual({ reject: "proof required" });
+});
+
 test("only Bob can acknowledge the exact pending letter from its target peer", async () => {
   const { alice, bob, inner } = await letter();
   const mallory = generateKeypair();

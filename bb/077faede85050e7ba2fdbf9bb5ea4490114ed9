@@ -1,0 +1,30 @@
+.claude/rules/wren.md
+  s_80865272035c02::t_dd4c76faead676 956-957
+  s_80865272035c02::t_d9ddbf9c3992a6 958
+  s_80865272035c02::t_59460ad1e0fbd2 929-936
+apps/wrench/help.md
+  s_80865272035c02::t_892c6a064cf537 662,1314-1320,1343-1344,1355
+  s_80865272035c02::t_30b21355221bcc 1356-1357
+blog/2026-10-30-the-turn-inside-the-wait.md
+  s_80865272035c02::t_e141450b9612ba 1-21,26
+  s_80865272035c02::t_55d12d44c68300 22-25
+docs/superpowers/specs/2026-10-26-wrench-events-as-blocks-design.md
+  s_80865272035c02::t_974f029e20b15f 162-165
+  s_80865272035c02::t_885f3d71e5338e 3,151-161,166-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb077faede85050e7ba2fdbf9bb5ea4490114ed9",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

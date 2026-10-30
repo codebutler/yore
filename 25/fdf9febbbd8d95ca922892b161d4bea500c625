@@ -1,0 +1,19 @@
+sdk/wren/bindings/dispatch.ts
+  s_80865272035c02::t_a30c8747f86f8c 594,600-604,623-627,632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25fdf9febbbd8d95ca922892b161d4bea500c625",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

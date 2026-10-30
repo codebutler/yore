@@ -78,8 +78,9 @@ test.each([
     expect(s.output).not.toContain(`inside ${_kind}`);
     debugResume(s.state, "continue");
     await running;
-    await tick();
+    for (let i = 0; i < 100 && !s.output.includes(`inside ${_kind}`); i++) await tick();
     expect(s.output).toContain(`inside ${_kind}`);
+    for (let i = 0; i < 100 && s.state.debugState !== "idle"; i++) await tick();
     expect(s.state.debugState).toBe("idle");
     expect(s.state.vmBusy).toBe(false);
     expect(s.statuses.at(-1)).toBe("VM ready");
@@ -105,17 +106,25 @@ test("Stop ends a timer block paused after Run returned", async () => {
   }
 });
 
-test("Scribe Run prints a timer block error raised during Time.sleep", async () => {
+test("Scribe Run reports a timer failure without unwinding a try around Time.sleep", async () => {
   const s = entry(`import "std/timers" for Timers
 import "std/time" for Time
 Timers.after(5) { null.boom() }
-Time.sleep(60)
+var waiting = Fiber.new {
+  Time.sleep(60)
+  System.print("after sleep")
+  return null
+}
+System.print("try: %(waiting.try())")
 `);
   try {
     await runEditor(s.state);
     expect(s.output).toContain(
       "main:3: Runtime error in after(_,_) block argument: Null does not implement 'boom()'.",
     );
+    expect(s.output.join("")).toContain("after sleep");
+    expect(s.output.join("")).toContain("try: null");
+    expect(s.statuses.at(-1)).toBe("Run finished with errors");
   } finally {
     releaseVM(s.state);
   }
@@ -204,9 +213,9 @@ import "std/time" for Time
 Timers.after(5) { null.boom() }
 Time.sleep(60)
 `),
-      ).toBe(2);
-      // Scribe flushes errors when an editor Run returns, even if the block
-      // did not get its own settlement callback.
+      ).toBe(0);
+      // The timer's reporting fiber keeps the waiting Run alive. Its trace
+      // still reaches Scribe's block error printer.
       hooks.flush();
       expect(s.output[0]).toContain("Runtime error in after(_,_) block argument");
     } finally {

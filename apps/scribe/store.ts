@@ -452,7 +452,11 @@ function guardedWatchdog(
 /** The status after an interpret: an End is not an error in the script. */
 function finishedStatus(entry: ScribeRuntimeState, result: number, failed: string): void {
   if (entry.watchdogEnded) entry.view.setVmStatus("Ended (not responding)", null);
-  else entry.view.setVmStatus(result === 0 ? "VM ready" : failed, result === 0 ? null : "error");
+  else {
+    const clean =
+      result === 0 && !entry.runErrors?.some((record) => record.type === WREN_ERROR_RUNTIME);
+    entry.view.setVmStatus(clean ? "VM ready" : failed, clean ? null : "error");
+  }
   entry.watchdogEnded = false;
 }
 

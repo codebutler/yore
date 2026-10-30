@@ -35,6 +35,8 @@ Wine:
   compiler-recorded variable names, and the stack/variable inspection calls;
   and `wrenSetInterruptHook`, the safepoint every N loop iterations and calls
   that the watchdog ends runaway scripts from (`docs/wren-watchdog.md`).
+  `wrenSetFiberReportsErrors` marks a fiber whose uncaught errors reach the
+  error hook and trace even when its caller uses `try`.
   The interpreter loop lives in `src/vm/wren_interpreter.inc` and is compiled
   twice (plain and hooked) so a VM without a hook pays nothing for it.
 - **pc bridge (`vendor/wren/wren_host.c`):** the multi-VM table, the
@@ -894,8 +896,13 @@ reader-backed property that an event of its class reports (`Slider.value`
 by `onInput`, `checked` by `onChange`) is LIVE — a computed that reads it
 subscribes to that event and runs again. A block the host fires while the
 script is parked in a host call (`dialog.result()`) no longer waits: the
-call answers early with the due blocks, Wren runs them and waits again
-(`Callbacks_.resume_`, `__wren.resume` in `dispatch.ts`). `Window.new()`
+call answers early with the due blocks, Wren runs each in its own fiber marked
+with the fork's `wrenSetFiberReportsErrors`, then waits again
+(`Callbacks_.resume_`, `__wren.resume` in `dispatch.ts`). An uncaught block
+error reaches the error hook and trace while the waiting code carries on; the
+host hears that failure through `__wren.failed` and
+`onBlockSettled({ early: true })`. `__wren.ended` marks an ended interpret.
+`Window.new()`
 builds a window in code; `show()` hands it to the window host of the
 caller's environment (`Caller.environment`; the desktop's is
 `shell/desktop-host-services.ts` → `sdk/system/windows/mount.ts`), as a

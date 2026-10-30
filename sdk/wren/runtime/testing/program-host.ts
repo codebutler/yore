@@ -160,6 +160,8 @@ let nextRecordingSurface = 1_000_000;
 let nextHost = 0;
 
 export interface TestRunOptions {
+  /** Keep showDialog parked for tests that deliver its events in separate turns. */
+  readonly holdDialogs?: boolean;
   /** Input and arguments for a terminal project under the in-memory runner. */
   readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
   /** What the Dialog calls that ask return, in order: confirm (true once
@@ -1473,7 +1475,7 @@ export async function startProgramHost(
             pending.shift()!();
             if (answered()) return;
           }
-          settle("null");
+          if (!opts.holdDialogs) settle("null");
         });
       },
       "wrench.dispatcher": json((id: unknown) => {

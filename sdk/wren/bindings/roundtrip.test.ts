@@ -975,7 +975,8 @@ test("host event subscriptions adopt their callback owner before synchronous del
   const binding = bindHost([world.kit], {
     blockCaller: (id) => void adopted.push(id),
     interpretLibrary: (source) => {
-      const id = /^Callbacks_\.fire\((\d+),/.exec(source)?.[1];
+      const match = /^Callbacks_\.(?:fire\((\d+),|fireQueue_\(\d+,\s*(\d+),)/.exec(source);
+      const id = match?.[1] ?? match?.[2];
       if (id) {
         expect(adopted).toContain(Number(id));
         fired.push(Number(id));
@@ -1075,8 +1076,10 @@ describe("coalescing events", () => {
       wire: (events) => void (fire = events),
     });
     let vm: TestVM | null = null;
+    const settled: Array<{ failed: number | null; early?: boolean }> = [];
     const binding = bindHost([implement(Frames, { make: () => hostFrame })], {
       interpretLibrary: (source) => vm!.interpret(source, { library: true }),
+      onBlockSettled: (value) => void settled.push(value),
     });
     vm = await createTestVM({
       thread: "worker",
@@ -1087,7 +1090,14 @@ describe("coalescing events", () => {
     try {
       expect(
         await vm.interpret(`var frame = RtBorrowedFrames.make()
-frame.onPaint { System.print("paint") }
+var fail = false
+frame.onPaint {
+  if (fail) {
+    Fiber.abort("paint failed")
+  } else {
+    System.print("paint")
+  }
+}
 frame.onPing { System.print("ping") }
 frame.repaint()
 System.print("after paint")
@@ -1098,9 +1108,11 @@ System.print("after ping")`),
       expect(vm.errors()).toEqual([]);
       expect(vm.output()).toBe("paint\nafter paint\nafter ping\nping\n");
       vm.reset();
-      expect(await vm.interpret('frame.both()\nSystem.print("after both")')).toBe(0);
+      expect(await vm.interpret('fail = true\nframe.both()\nSystem.print("after both")')).toBe(0);
       for (let i = 0; i < 100 && !vm.output().includes("ping"); i++) await tick();
-      expect(vm.output()).toBe("paint\nafter both\nping\n");
+      expect(vm.output()).toBe("after both\nping\n");
+      expect(vm.errors().some((error) => error.message === "paint failed")).toBe(true);
+      expect(settled.some((value) => value.failed !== null && value.early)).toBe(true);
     } finally {
       vm.dispose();
       binding.dispose();

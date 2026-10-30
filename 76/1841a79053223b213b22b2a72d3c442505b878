@@ -1,0 +1,29 @@
+scripts/e2e/wrench-runtime-probes.ts
+  s_80865272035c02::t_4538b2e055c2ef 294-298
+scripts/e2e/wrench-runtime-review.mjs
+  s_80865272035c02::t_bab5334a24d734 100-108,223,225
+  s_80865272035c02::t_b76940080afe07 209-210,214-215,221,234-237
+  s_80865272035c02::t_ccc5bfd4f2587d 211-213,216-219,227-229
+  s_80865272035c02::t_8ca882a3f8ddbc 222
+  s_80865272035c02::t_9dac50f6a1ba62 224,226,230-233
+  s_80865272035c02::t_24a71c87da635d 220
+  s_80865272035c02::t_8af255cd99aa92 208
+sdk/wren/runtime/runtime.ts
+  s_80865272035c02::t_1c2c88ce9e3c41 3139-3149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "761841a79053223b213b22b2a72d3c442505b878",
+  "prompts": {},
+  "sessions": {
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

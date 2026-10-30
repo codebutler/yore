@@ -62,6 +62,7 @@ import {
   broadcastPresence,
   beginAutoAway,
   endAutoAway,
+  refreshMeetingAway,
   findPeerByPubkey,
   getRecord,
   getByPubkey,
@@ -375,6 +376,7 @@ export function create() {
           new Menu("Share Meetings on YoreNet").checked(buzzFlag("shareMeetings")).onClick(() => {
             setBuzzFlag("shareMeetings", !buzzFlag("shareMeetings"));
             store.refreshIdentity();
+            void refreshMeetingAway();
             void broadcastPresence();
           }),
         ),
@@ -747,6 +749,7 @@ export function create() {
       sendReadReceipts: buzzFlag("sendReadReceipts"),
       shareActivity: buzzFlag("shareActivity"),
       shareMeetings: buzzFlag("shareMeetings"),
+      awayDuringMeetings: buzzFlag("awayDuringMeetings"),
     };
   }
 
@@ -778,8 +781,10 @@ export function create() {
               setBuzzFlag("sendReadReceipts", next.sendReadReceipts);
               setBuzzFlag("shareActivity", next.shareActivity);
               setBuzzFlag("shareMeetings", next.shareMeetings);
+              setBuzzFlag("awayDuringMeetings", next.awayDuringMeetings);
               store.refreshIdentity();
               if (prefsWin) hideWindowGroup(prefsWin);
+              await refreshMeetingAway();
               await broadcastPresence();
             },
             onClose: () => {
@@ -1345,6 +1350,7 @@ export function create() {
           if (action === "Stop Sharing") {
             setBuzzFlag("shareMeetings", false);
             store.refreshIdentity();
+            void refreshMeetingAway();
             void broadcastPresence();
           }
         },

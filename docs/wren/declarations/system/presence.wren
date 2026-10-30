@@ -66,6 +66,9 @@ class Presence {
   // tells everyone.
   static setStatus(status as String, awayMsg as String)
 
+  // Re-read Buzz's independent meeting preferences after a preference change.
+  static refreshMeetingAway()
+
   // Goes away by itself (the screen saver started), remembering the status to
   // come back to.
   static beginAutoAway(awayMsg as String)

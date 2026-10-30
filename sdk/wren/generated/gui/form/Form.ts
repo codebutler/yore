@@ -5,6 +5,7 @@ import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { FormLoadEvent } from "./FormLoadEvent.ts";
 import { FormUnloadEvent } from "./FormUnloadEvent.ts";
+import { Widget } from "../toolkit/Widget.ts";
 import { Window } from "../toolkit/Window.ts";
 
 export const Form = defineClass("Form", {
@@ -77,6 +78,12 @@ export const Form = defineClass("Form", {
     ),
   },
   methods: {
+    formSurface: method(
+      { widget: t.handle(Widget) },
+      t.void,
+      "The widget behind the form's own content. Once set, the form's Click, DoubleClick, MouseDown, MouseUp and MouseMove are that surface's own: a press or pointer on a child belongs to the child, not the form.",
+      { fluent: true },
+    ),
     load: method(
       { arg: t.optional(t.any) },
       t.void,

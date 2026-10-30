@@ -716,6 +716,8 @@ export interface WidgetRoot {
   /** A text widget's editing session as the Edit commands see it, or null
    *  when its renderer edits it natively (`WidgetNode.textEditState`). */
   textEditState(node: WidgetNode): TextEditState | null;
+  /** Host input that did not arrive from this root's renderer. */
+  dispatchHostEvent?(event: WidgetEvent): WidgetEventResponse;
 }
 
 /** A widget state area a patch names. */
@@ -765,6 +767,15 @@ export class WidgetNode {
           fileDragSource: (source) => node.fileDragSource(source),
           fileDropTarget: (target) => node.fileDropTarget(target),
           updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
+          dispatchEvent: (event) => {
+            if (node._root?.dispatchHostEvent) return node._root.dispatchHostEvent(event);
+            // A headless host may own a detached Window. It still has one
+            // kernel node, so preserve capture/bubble and response merging.
+            const capture = node._dispatch(event, "capture");
+            return stopsPropagation(capture)
+              ? capture
+              : strongerEventResponse(capture, node._dispatch(event, "bubble"));
+          },
           beginContentGeneration: () => node.beginContentGeneration(),
           setInputRouteLead: (selected, fallback) => node.setInputRouteLead(selected, fallback),
           noteWindowPressActivation: (pointerId, activated) =>
@@ -2580,6 +2591,10 @@ export class WidgetNode {
 const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
 class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePressRoute {
+  dispatchHostEvent(event: WidgetEvent): WidgetEventResponse {
+    return this.#dispatch(event, false);
+  }
+
   static readonly MAX_FLUSH_GENERATIONS = 100;
   get hostServices(): UiHostServices | undefined {
     return this.environment?.hostServices;

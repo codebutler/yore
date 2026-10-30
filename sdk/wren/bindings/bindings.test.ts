@@ -274,6 +274,8 @@ test("an optional event sample that is null stays null (RichTextEditor's EmbedCl
   const { RichTextEditor } = await import("../../gui/internal/widgets/rich-text-editor.ts");
   const bindings = bindHost(GENERATED_BINDINGS);
   const page = new RichTextEditor();
-  expect(bindings.eventWire(wrapWidget.wrap(page), "EmbedClick", { e: null })).toEqual([null]);
+  expect(() =>
+    bindings.deliverEvent(wrapWidget.wrap(page), "EmbedClick", { e: null }),
+  ).not.toThrow();
   bindings.dispose();
 });

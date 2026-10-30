@@ -87,7 +87,7 @@ class Form1 is Form {
     sample.vm.dispose();
   });
 
-  test("preventDefault() on a held key reports its serial; on a press it swallows that press's Click", async () => {
+  test("preventDefault() stays local to held keys; MouseDown does not swallow Click", async () => {
     const sample = await run(
       keypad(`import "gui/form" for Form
 class Form1 is Form {
@@ -107,17 +107,13 @@ class Form1 is Form {
     );
     await sample.fire("Form", "KeyDown", { key: "s", ctrl: true, serial: 7 });
     await sample.fire("Form", "KeyDown", { key: "x", ctrl: true, serial: 8 });
-    // A control's KeySample: preventDefault() is recorded in the VM and
-    // reported after the handler.
     await sample.fire("button1", "KeyDown", { key: "q", serial: 11 });
-    expect(sample.prevented).toEqual([7, 11]);
-    // A Shift press: its Click (carrying the press's serial) does not run; a
-    // plain one's does.
+    // A MouseDown and its later Click are independent toolkit events.
     await sample.fire("button1", "MouseDown", { button: "left", shift: true, serial: 9 });
     await sample.fire("button1", "Click", { press: 9 });
     await sample.fire("button1", "MouseDown", { button: "left", serial: 10 });
     await sample.fire("button1", "Click", { press: 10 });
-    expect(sample.vm.output()).toBe("s\nx\nclicked\n");
+    expect(sample.vm.output()).toBe("s\nx\nq\nclicked\nclicked\n");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

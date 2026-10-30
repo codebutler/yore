@@ -6,6 +6,7 @@ import { compact, handleClass, literal, opt } from "../../../bindings/marshal.ts
 import * as M from "../../../../gui/form.ts";
 import * as D from "./index.ts";
 import { membersWindow } from "../toolkit/host.ts";
+import { wrapWidget } from "../toolkit/host.ts";
 
 export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
   const base = membersWindow(o);
@@ -13,6 +14,9 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      formSurface: (a, _c) => {
+        o.formSurface(wrapWidget.unwrap(a.widget));
+      },
       load: (a, _c) => {
         o.load(opt(a.arg));
       },

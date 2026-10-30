@@ -17,9 +17,8 @@
 // RadioButtons of one container are one native group. A Row or Box lays
 // its controls out in a flow box (the toolkit's row/column layout); every
 // other control stays where its anchors put it as its container — the form,
-// when the user resizes its window — changes size. Input (keys,
-// pointer, focus) is reported as values, once, for the innermost control it
-// reached; what an input MEANS (an event, an access key, the Default button) is runtime.ts's call.
+// when the user resizes its window — changes size. The toolkit reports
+// input through each widget's own event subscriptions.
 
 import {
   Box,
@@ -27,10 +26,9 @@ import {
   foregroundColor as fg,
   transparentColor,
   windowColor as bgWindow,
-  type KeyStrokeSample,
-  type PressSample,
   Window,
 } from "../../gui/toolkit.ts";
+import { Form } from "../../gui/form.ts";
 import { colorOf } from "./controls/appearance.ts";
 import {
   controlShape,
@@ -72,29 +70,6 @@ export interface RunControl {
   rect: Rect;
 }
 
-/** One input on a control or the form, as values. `x`/`y` are relative to
- *  the control (or form) it landed on; `clientX`/`clientY` are the same
- *  point in the page's coordinates. */
-export type RunInput =
-  | { readonly type: "key"; readonly sample: KeyStrokeSample }
-  | { readonly type: "focus"; readonly focused: boolean }
-  | {
-      readonly type: "pointer";
-      readonly phase: "down" | "up" | "move";
-      readonly button: number;
-      readonly buttons: number;
-      readonly shift: boolean;
-      readonly ctrl: boolean;
-      readonly alt: boolean;
-      readonly meta: boolean;
-      readonly x: number;
-      readonly y: number;
-      readonly clientX: number;
-      readonly clientY: number;
-    }
-  | { readonly type: "click"; readonly sample: PressSample }
-  | { readonly type: "dblclick"; readonly sample: PressSample };
-
 export interface RunView {
   readonly controls: ReadonlyMap<string, RunControl>;
   /** The form-sized box the controls sit on (the body's only child). */
@@ -102,18 +77,8 @@ export interface RunView {
   /** Put the content in a window (a show), or in another host: a made
    *  visual's full-desktop layer (G5), which the form fills. `seeThrough`:
    *  a form with no BackColor of its own lets what is behind it show (a
-   *  wallpaper's desktop) instead of the window colour. `hostKeys`: the
-   *  host hands the view its key strokes itself (`windowKey`), from a
-   *  listener it registered first — a run window's, so the form hears a key
-   *  before the window's command chords do. */
-  attach(
-    window: Window | Widget,
-    options?: { readonly seeThrough?: boolean; readonly hostKeys?: boolean },
-  ): void;
-  /** A key stroke in the window it is attached to, for the onWindowKey
-   *  handlers (a host that registered its own listener: `hostKeys`). True
-   *  when one consumed it. */
-  windowKey(sample: KeyStrokeSample): boolean;
+   *  wallpaper's desktop) instead of the window colour. */
+  attach(window: Window | Widget, options?: { readonly seeThrough?: boolean }): void;
   /** Take the content out of its window, keeping it alive (a hide). */
   detach(): void;
   setRect(id: string, rect: Rect): void;
@@ -142,11 +107,6 @@ export interface RunView {
   /** The form's client area changed size (its window was resized, or code
    *  set Width/Height): the form's anchored controls have followed. */
   onFormResize(fn: (width: number, height: number) => void): void;
-  /** Input on one control (id) or the form itself (id = ""). */
-  onInput(fn: (id: string, input: RunInput) => void): void;
-  /** Every key stroke in the window, after the focused control saw it. Return
-   *  true to consume it (an access key, Enter on the Default button). */
-  onWindowKey(fn: (sample: KeyStrokeSample) => boolean): void;
   dispose(): void;
 }
 
@@ -184,32 +144,19 @@ function formPaint(color: string | null) {
   return colorOf(color) ?? bgWindow();
 }
 
-type PointerSample = Parameters<Parameters<Widget["onPointer"]>[0]>[0];
-
-/** Where a placed control's input goes: the view it is on now. */
-interface InputRoute {
-  key(sample: KeyStrokeSample): void;
-  focus(focused: boolean): void;
-  pointer(event: PointerSample): void;
-  resize(width: number, height: number): void;
-}
-
 // A control's widget outlives its place on a form (code takes it off one
 // form and adds it to another), and a widget's handlers cannot be taken
-// back: they are wired once and follow this.
-const routes = new WeakMap<Widget, InputRoute>();
+// back: resize follows its current placement.
+const resizeRoutes = new WeakMap<Widget, (width: number, height: number) => void>();
 
-function route(widget: Widget, to: InputRoute): void {
-  if (!routes.has(widget)) {
-    widget.onKeyStroke((sample) => routes.get(widget)?.key(sample));
-    widget.onFocusChange((focused) => routes.get(widget)?.focus(focused));
-    widget.onPointer((event) => routes.get(widget)?.pointer(event));
+function routeResize(widget: Widget, to: (width: number, height: number) => void): void {
+  if (!resizeRoutes.has(widget)) {
     // Resize bubbles: only the control's own size is its resize.
     widget.onResize(({ id, width, height }) => {
-      if (id === widget.id) routes.get(widget)?.resize(width, height);
+      if (id === widget.id) resizeRoutes.get(widget)?.(width, height);
     });
   }
-  routes.set(widget, to);
+  resizeRoutes.set(widget, to);
 }
 
 export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
@@ -228,48 +175,10 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   /** Each placed control's widget. */
   const hosts = new Map<string, Widget>();
   const controls = new Map<string, RunControl>();
-  const inputs: ((id: string, input: RunInput) => void)[] = [];
-  const keys: ((sample: KeyStrokeSample) => boolean)[] = [];
-  const emit = (id: string, input: RunInput) => {
-    for (const fn of inputs) fn(id, input);
-  };
   let front = doc.controls.length;
   let back = -1;
   /** Each placed control's z-index (document order, then bringToFront / sendToBack). */
   const zs = new Map<string, number>();
-
-  // Input bubbles from a control out through the containers around it: the
-  // innermost host claims it for the rest of this dispatch, so a Frame
-  // does not hear its children's keys, focus and presses as its own.
-  let claimed: string | null = null;
-  function claim(key: string): boolean {
-    if (claimed === key) return false;
-    claimed = key;
-    queueMicrotask(() => {
-      if (claimed === key) claimed = null;
-    });
-    return true;
-  }
-
-  function pointerInput(target: Widget, id: string, event: PointerSample): void {
-    if (event.phase !== "down" && event.phase !== "up" && event.phase !== "move") return;
-    if (id && !claim(`p:${event.phase}:${event.pointerId}`)) return;
-    const bounds = target.measure();
-    emit(id, {
-      type: "pointer",
-      phase: event.phase,
-      button: event.button,
-      buttons: event.buttons,
-      shift: event.modifiers.shift,
-      ctrl: event.modifiers.ctrl,
-      alt: event.modifiers.alt,
-      meta: event.modifiers.meta,
-      x: Math.round(event.clientX - bounds.left),
-      y: Math.round(event.clientY - bounds.top),
-      clientX: event.clientX,
-      clientY: event.clientY,
-    });
-  }
 
   // TabIndex order for the tree; z-order (document order) for paint.
   const byTab = doc.controls
@@ -386,16 +295,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
           });
       });
     }
-    route(host, {
-      key: (sample) => {
-        if (claim(`k:${sample.kind}:${sample.code}`)) emit(spec.id, { type: "key", sample });
-      },
-      focus: (focused) => {
-        if (claim(`f:${focused}`)) emit(spec.id, { type: "focus", focused });
-      },
-      pointer: (event) => pointerInput(host, spec.id, event),
-      resize: (width, height) => resized(spec.id, width, height),
-    });
+    routeResize(host, (width, height) => resized(spec.id, width, height));
     // A container clips what is drawn into it.
     if (kind.container) host.overflow("hidden");
     hosts.set(spec.id, host);
@@ -463,18 +363,6 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     [...hosts].filter(([other]) => parents.get(other) === id).map(([, host]) => host);
   for (const spec of doc.controls)
     if (spec.props.enabled === false) for (const host of childHosts(spec.id)) host.inert(true);
-  // The form's own Click/DblClick/Mouse* land only on its background: a press
-  // on a control bubbles through the form box too, and is the control's.
-  const own = (targetId: unknown) => targetId === form.id;
-  form.onPointer((event) => {
-    if (own(event.id)) pointerInput(form, "", event);
-  });
-  form.onClick((event) => {
-    if (own(event.id)) emit("", { type: "click", sample: event });
-  });
-  form.onDoubleClick((event) => {
-    if (own(event.id)) emit("", { type: "dblclick", sample: event });
-  });
   // A printed subtree's root flows to its content's height, and the form's
   // content is all absolutely placed — printed itself it would collapse to
   // nothing. The sheet wraps the fixed-size form, so this.print() gets the
@@ -541,11 +429,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     form,
     attach(next, options) {
       window = next;
-      if (!options?.hostKeys)
-        next.onKeyStroke((sample) => {
-          if (window !== next) return;
-          for (const fn of keys) if (fn(sample)) return { type: "consume" };
-        });
+      if (next instanceof Form) next.formSurface(form);
       next
         .flexCol()
         .fill()
@@ -656,7 +540,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       // The widget is the code's control: it leaves this form alive.
       if (host) {
         frameOf(id).remove(host);
-        routes.delete(host);
+        resizeRoutes.delete(host);
       }
       controls.delete(id);
       hosts.delete(id);
@@ -680,17 +564,6 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     },
     onFormResize(fn) {
       formResized.push(fn);
-    },
-    onInput(fn) {
-      inputs.push(fn);
-    },
-    onWindowKey(fn) {
-      keys.push(fn);
-    },
-    windowKey(sample) {
-      if (!window) return false;
-      for (const fn of keys) if (fn(sample)) return true;
-      return false;
     },
     dispose() {
       window?.remove(content);

@@ -219,6 +219,7 @@ export class Canvas extends Widget {
    * The canvas needs its picture: draw all of it with `e.painter`.
    *
    * @wren-design
+   * @wren-coalesce
    */
   onPaint(handler: (e: CanvasPaintEvent) => void, drawing?: DrawingThread): this {
     this.#paintingOf().onPaint(handler, drawing);

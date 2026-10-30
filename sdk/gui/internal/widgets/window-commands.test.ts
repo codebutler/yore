@@ -165,6 +165,50 @@ test("a focused widget that consumes the key keeps it", () => {
   mounted.dispose();
 });
 
+test("deliverKey uses kernel capture, propagation and response merging without commands", () => {
+  const { button, win, mounted } = setup();
+  const calls: string[] = [];
+  let commands = 0;
+  win.addCommand(
+    new Command("go", "Go").shortcut("mod+p").onRun(() => {
+      commands++;
+    }),
+  );
+  widgetKernel(win).onKeyEvent(() => {
+    calls.push("window capture");
+    return { type: "prevent-default" };
+  }, "capture");
+  button.onKeyStroke(() => {
+    calls.push("button bubble");
+    return { type: "stop-propagation" };
+  });
+  win.onKeyStroke(() => void calls.push("window bubble"));
+
+  const response = windowSystem(win).deliverKey(
+    {
+      kind: "down",
+      key: "p",
+      code: "KeyP",
+      keyCode: 80,
+      location: 0,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      shift: false,
+      ctrl: true,
+      alt: false,
+      meta: false,
+    },
+    button,
+  );
+
+  expect(calls).toEqual(["window capture", "button bubble"]);
+  expect(response).toEqual({ type: "consume" });
+  expect(commands).toBe(0);
+  mounted.dispose();
+});
+
 test("every chord of a multi-chord command runs it", () => {
   const { renderer, button, win, mounted } = setup();
   let runs = 0;

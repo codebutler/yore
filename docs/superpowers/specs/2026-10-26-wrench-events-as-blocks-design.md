@@ -138,3 +138,13 @@ verified on both renderers.
 
 Design-time behaviour (the designer, Properties, the Toolbox), made-app
 packaging, and the Wren VM fork. Nothing here needs a VM change.
+
+### Step 4 done
+
+Properties ▸ Events wiring now subscribes ordinary toolkit blocks when a form
+loads. Form surfaces and key delivery are toolkit primitives, UserControl
+raises stay synchronous in the VM, and Wrench's `fire`/`routeOf` event router
+is gone. MouseDown prevention no longer suppresses Click (D1), UserControl
+raises are synchronous (D2), container events bubble from descendants (D3),
+and Command Run remains refused behind another form's dialog (D4). The Wrench
+queue and the behavior of events and edits during waits remain for steps 5–6.

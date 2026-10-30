@@ -69,6 +69,7 @@ export const Canvas = defineClass("Canvas", {
     Paint: event(
       { e: t.value(CanvasPaintEvent) },
       "The canvas needs its picture: draw all of it with `e.painter`.",
+      { coalesce: {} },
     ),
     Update: event(
       { e: t.value(CanvasUpdateEvent) },

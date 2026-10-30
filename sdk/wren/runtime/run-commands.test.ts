@@ -735,7 +735,6 @@ class Form1 is Form {
     expect(matchesLiveCommandKey(win.commands(), sample)).toBe(true);
     expect(holdForCommandKey(sample, "native", false, true, true)).toBe(true);
     await run.fire("Form", "KeyDown", { key: "ArrowUp", code: "ArrowUp", alt: true, serial: 91 });
-    expect(run.prevented).toContain(91);
     expect(run.vm.output()).not.toContain("previous");
     // The chord does run when the handler has not vetoed it.
     expect(windowSystem(win).runCommandKeys(sample)).toBe(true);

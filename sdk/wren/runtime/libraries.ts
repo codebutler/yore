@@ -215,7 +215,7 @@ export function libraryOfControl(resolved: ResolvedLibraries, name: string): Lib
 export function libraryBaseSource(project: ProjectDoc, path: string): string | null {
   if (!project.userControls.length) return null;
   return [
-    'import "main" for WrenchForms_, WrenchParts_, WrenchForm_, Refs_',
+    'import "main" for WrenchForms_, WrenchParts_, WrenchForm_, WrenchHost_, WrenchRepeat_, Refs_',
     // A UserControl's `live { … }` is a Computed (prelude.ts, F16 § 2.1).
     'import "std/signal" for Signal',
     ...preludeForms(libraryControls(project, path)).map((u) =>
@@ -224,6 +224,8 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
         name: u.name,
         handlers: u.handlers ?? [],
         objects: formObjects(u),
+        controls: u.controls,
+        formWires: u.formWires,
         surface: u.surface ?? { forwarded: [], codeProps: [], raises: [] },
       }),
     ),

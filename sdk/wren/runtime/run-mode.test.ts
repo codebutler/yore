@@ -2,7 +2,7 @@
 // must never get one: without a debug engine no interpret can install the
 // line hook, which costs loop- and call-heavy code 60-95%.
 import { describe, expect, test } from "bun:test";
-import { runDebugs } from "./runtime.ts";
+import { reportEventSampleError, runDebugs } from "./runtime.ts";
 
 describe("runDebugs", () => {
   test("the IDE debugs its runs", () => {
@@ -11,4 +11,21 @@ describe("runDebugs", () => {
   test("a made app never does", () => {
     expect(runDebugs("app")).toBe(false);
   });
+});
+
+test("a malformed form event sample names the form in Output", () => {
+  const output: { kind: string; text: string }[] = [];
+  reportEventSampleError(
+    (entry) => output.push(entry),
+    7,
+    { object: "", event: "Click" },
+    "Form1",
+    new Error('Form.Click: arg "e" expected value, got object'),
+  );
+  expect(output).toEqual([
+    {
+      kind: "error",
+      text: 'Event sample error in Form1.Click: Form.Click: arg "e" expected value, got object',
+    },
+  ]);
 });

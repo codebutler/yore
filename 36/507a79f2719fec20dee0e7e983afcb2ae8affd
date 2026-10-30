@@ -1,0 +1,19 @@
+sdk/gui/internal/widgets/input.ts
+  s_c1d64fae030971::t_562fc370c4a8de 42-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36507a79f2719fec20dee0e7e983afcb2ae8affd",
+  "prompts": {},
+  "sessions": {
+    "s_c1d64fae030971": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18b05-a3a0-7970-915e-8f6b37ccbe0d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

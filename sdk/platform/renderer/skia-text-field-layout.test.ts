@@ -203,6 +203,37 @@ test("a field keeps a height it sets, and leads only with its own line height", 
   }
 });
 
+test("a one-line field keeps its line box when a flex column is compressed", () => {
+  for (const type of ["text", "url", "date", "time", "number", "password"] as const) {
+    const field = new Input().type(type).value("2003-10-30").w("100%");
+    const host = fixture([new Box().flexCol().h(12).child(field)]);
+    try {
+      expect(host.tree.rect(field.id).height).toBeGreaterThanOrEqual(26);
+    } finally {
+      host.dispose();
+    }
+  }
+  const bare = new Input({ bare: true });
+  const host = fixture([new Box().flexCol().h(12).child(bare)]);
+  try {
+    expect(host.tree.rect(bare.id).height).toBeGreaterThanOrEqual(24);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("date and time fields paint a format hint when empty", () => {
+  const date = new Input().type("date");
+  const time = new Input().type("time");
+  const host = fixture([date, time]);
+  try {
+    expect(host.inkIn(date)).toBeGreaterThan(0);
+    expect(host.inkIn(time)).toBeGreaterThan(0);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("a field's line style drops inherited leading and keeps its own", () => {
   expect(textFieldLineStyle({ family: "ui", size: 14, lineHeight: 2 }, undefined)).toEqual({
     family: "ui",

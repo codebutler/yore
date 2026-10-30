@@ -1,5 +1,18 @@
 import { expect, test } from "bun:test";
-import { dateString, dateValueError, parseDateValue } from "./date-value.ts";
+import {
+  committedDateInputValue,
+  dateString,
+  dateValueError,
+  parseDateValue,
+} from "./date-value.ts";
+
+test("date and time fields commit only native-shaped values", () => {
+  expect(committedDateInputValue("date", "2024-02-29")).toBe("2024-02-29");
+  expect(committedDateInputValue("date", "2025-02-29")).toBe("");
+  expect(committedDateInputValue("time", "09:30")).toBe("09:30");
+  expect(committedDateInputValue("time", "24:30")).toBe("");
+  expect(committedDateInputValue("time", "09:")).toBe("");
+});
 
 test("HTML dates reject rollover and retain years before 100", () => {
   expect(parseDateValue("date", "2025-02-29")).toBeNull();

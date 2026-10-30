@@ -1,0 +1,62 @@
+apps/buzz/index.ts
+  s_0d134a6ad2410f::t_185d92e5346a44 78-79,1084-1090,1107
+sdk/net/chat/internal/sender-candidates.test.ts
+  s_0d134a6ad2410f::t_a2d9ceced1c3f8 1-36
+sdk/system/presence/internal/roster-signature.test.ts
+  s_0d134a6ad2410f::t_e5514135e2e30c 1-7,9-18,20-23,50-56
+  s_0d134a6ad2410f::t_07b1381d07ad07 8,19,24-26,28-49
+  s_0d134a6ad2410f::t_0873ae8eec43a0 27
+blog/2026-10-30-three-places-a-signed-line-could-escape.md
+  s_0d134a6ad2410f::t_520fe1875c53da 44-68,76-79
+sdk/system/presence/internal/roster.ts
+  s_0d134a6ad2410f::t_51a2fd976cb677 5,7,155,376-377,395-396
+  s_0d134a6ad2410f::t_f3f51b4ed70bce 8
+  s_0d134a6ad2410f::t_97edd13d6c5c1d 397
+  s_0d134a6ad2410f::t_0873ae8eec43a0 160
+sdk/net/chat/internal/protocol.ts
+  s_0d134a6ad2410f::t_79b1e86fc576c1 100-102,136-174
+  s_0d134a6ad2410f::t_dc5026c2b19532 28
+  s_80865272035c02::t_58995aa3647b19 175
+sdk/net/chat/internal/sender-candidates.ts
+  s_0d134a6ad2410f::t_603f977afc0f2e 1-50
+sdk/system/chat-proof.ts
+  s_0d134a6ad2410f::t_0873ae8eec43a0 5
+  s_0d134a6ad2410f::t_dbe933bb65c077 6-20,59,63-64,142,147-148
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_0d134a6ad2410f::t_cad0f4d096b012 41-42,187-208,225-226,228-231,233-234
+  s_0d134a6ad2410f::t_a380be535e6f52 134-135
+sdk/system/chat-proxy/internal/chat-bridge.test.ts
+  s_0d134a6ad2410f::t_0873ae8eec43a0 33
+  s_0d134a6ad2410f::t_e5341cd3d9f972 3,29-32,34-38
+  s_0d134a6ad2410f::t_9e94a56bcd508c 39
+sdk/net/chat/internal/protocol-meeting.test.ts
+  s_0d134a6ad2410f::t_07c72462dfea70 20-21
+sdk/system/chat-proof.test.ts
+  s_0d134a6ad2410f::t_919d6b50911c1d 12,69-88,96-111,119
+  s_0d134a6ad2410f::t_052b06116ef335 89,92-95,112,115-118
+  s_0d134a6ad2410f::t_e8b9cbd2bcbafb 90-91,113-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24136b22550d7f55435b05547bc104e96a14b048",
+  "prompts": {},
+  "sessions": {
+    "s_0d134a6ad2410f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a9c-9127-7c11-88fe-edebb379386f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

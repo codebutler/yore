@@ -394,8 +394,8 @@ export interface WindowSystem {
   onPaletteOpening(handler: () => void | Promise<void>): Dispose;
   /**
    * Keeps a press on the title from doing anything while `blocked` answers
-   * true (a modal the window system does not know of, like a Wren program's
-   * own modal form, holds the window), until the returned disposer runs.
+   * true (a sheet, or a modal the window system does not know of, holds the
+   * window), until the returned disposer runs.
    */
   blockTitlePress(blocked: () => boolean): Dispose;
   /**

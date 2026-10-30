@@ -238,10 +238,14 @@ export class DesktopWindowSystem {
     const previousRegistration = previous ? this.registration(previous) : null;
     this.#transients.push(record);
     this.#presentationRevision++;
+    const releaseTitleBlock = parent
+      ? windowSystem(parent).blockTitlePress(() => record.current())
+      : () => {};
     let active = true;
     const release = () => {
       if (!active) return;
       active = false;
+      releaseTitleBlock();
       const index = this.#transients.indexOf(record);
       if (index >= 0) {
         this.#transients.splice(index, 1);

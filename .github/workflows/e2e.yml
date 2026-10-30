@@ -152,6 +152,9 @@ jobs:
               - 'test-fixtures/wrench/**'
               - 'scripts/e2e/wrench-samples-smoke.mjs'
               - 'scripts/e2e/run-wrench-samples-smoke.sh'
+              - 'scripts/e2e/wrench-runtime-review.mjs'
+              - 'scripts/e2e/wrench-runtime-probes.ts'
+              - 'scripts/e2e/run-wrench-runtime-review.sh'
 
   # Run the committed Wrench samples in a fresh DOM browser profile. The
   # script gathers section failures so a stale sample does not hide later ones.
@@ -179,10 +182,11 @@ jobs:
             curl -sf -o /dev/null http://localhost:8981/ && break
             sleep 1
           done
-      - name: Wrench samples smoke (DOM)
+      - name: Wrench samples and runtime probes (DOM)
         run: |
           node scripts/e2e/run-parallel.mjs --jobs 1 --retries 0 --job-timeout 720 \
-            "wrench-samples=bash scripts/e2e/run-wrench-samples-smoke.sh 8981"
+            "wrench-samples=bash scripts/e2e/run-wrench-samples-smoke.sh 8981" \
+            "wrench-runtime=bash scripts/e2e/run-wrench-runtime-review.sh 8981"
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).

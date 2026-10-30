@@ -1113,6 +1113,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  class calls super() then; a re-swap keeps it that way). */
   const userConstructors = new Map<string, boolean>();
   const unregister = proc.registerTeardown(() => end());
+  // The run is an explicit process service while its VM is alive. A form can
+  // close during a waiting handler, which may still show another form. The
+  // registry releases a windowless process only after this run ends.
+  const releaseRun = proc.keepAlive();
 
   /** Read through a call: an await may have ended the run meanwhile. */
   const over = () => state === "ended";
@@ -1133,6 +1137,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     setState("ended");
     unregister();
+    releaseRun();
     for (const id of timers) proc.clearTimeout(id);
     timers.clear();
     runLifetime.abort();

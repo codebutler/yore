@@ -467,10 +467,17 @@ class WrenchForms_ {
       if (__own != null) __own.remove(fid)
     }
   }
-  static closing_(fid) { __closing != null && __closing.containsKey(fid) }
+  static closing_(fid) {
+    if (__closing == null) return false
+    var fiber = __closing[fid]
+    if (fiber == null) return false
+    if (!fiber.isDone) return true
+    __closing.remove(fid)
+    return false
+  }
   static closing_(fid, on) {
     if (__closing == null) __closing = {}
-    if (on) __closing[fid] = true else __closing.remove(fid)
+    if (on) __closing[fid] = Fiber.current else __closing.remove(fid)
   }
   static ensure_(fid) {
     // A control made with new() and not yet added belongs to no form.
@@ -956,35 +963,31 @@ class WrenchForm_ {
     if (!WrenchForms_.loaded_(fid) || WrenchForms_.closing_(fid)) return
     WrenchForms_.closing_(fid, true)
     form.result_ = result
-    var fiber = Fiber.new {
-      var outer = WrenchHost_.enter_(fid)
-      lifecycle_(form, "Unload", {})
-      WrenchBind_.drop_(form)
-      WrenchTable_.drop_(form)
-      WrenchRepeat_.drop_(form)
-      form.trayDrop_()
-      WrenchHost_.leave_(outer)
-      // Its UserControls go with it: their Unload, then they are let go.
-      var parts = WrenchHost_.form_(fid, "parts")
-      for (p in parts) {
-        var was = WrenchHost_.enter_(p)
-        lifecycle_(WrenchForms_.byId_(p), "Unload", {})
-        WrenchParts_.drop_(p)
-        WrenchHost_.leave_(was)
-      }
-      WrenchForms_.loaded_(fid, false)
-      for (p in parts) WrenchForms_.loaded_(p, false)
-      var blocks = WrenchHost_.form_(fid, "unload")
-      if (blocks != null) for (id in blocks) Callbacks_.release(id)
-      // Its window is gone; a later load shows a fresh one.
-      form.init_(Host.callJSON("wrench.formRef", fid))
-      var fresh = WrenchHost_.enter_(fid)
-      form.formWire_()
-      WrenchHost_.leave_(fresh)
+    var outer = WrenchHost_.enter_(fid)
+    lifecycle_(form, "Unload", {})
+    WrenchBind_.drop_(form)
+    WrenchTable_.drop_(form)
+    WrenchRepeat_.drop_(form)
+    form.trayDrop_()
+    WrenchHost_.leave_(outer)
+    // Its UserControls go with it: their Unload, then they are let go.
+    var parts = WrenchHost_.form_(fid, "parts")
+    for (p in parts) {
+      var was = WrenchHost_.enter_(p)
+      lifecycle_(WrenchForms_.byId_(p), "Unload", {})
+      WrenchParts_.drop_(p)
+      WrenchHost_.leave_(was)
     }
-    var error = fiber.try()
+    WrenchForms_.loaded_(fid, false)
+    for (p in parts) WrenchForms_.loaded_(p, false)
+    var blocks = WrenchHost_.form_(fid, "unload")
+    if (blocks != null) for (id in blocks) Callbacks_.release(id)
+    // Its window is gone; a later load shows a fresh one.
+    form.init_(Host.callJSON("wrench.formRef", fid))
+    var fresh = WrenchHost_.enter_(fid)
+    form.formWire_()
+    WrenchHost_.leave_(fresh)
     WrenchForms_.closing_(fid, false)
-    if (error != null) Fiber.abort(error)
   }
   // this.controls (name null) and this.group(name): refs, in Tab order.
   static group_(fid, name) {

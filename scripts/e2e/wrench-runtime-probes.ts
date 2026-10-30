@@ -1,9 +1,15 @@
-import { documentProject, addModule, setModuleCode } from "/sdk/wren/runtime/project-model.ts";
+import {
+  codeOnlyProject,
+  documentProject,
+  addModule,
+  setModuleCode,
+} from "/sdk/wren/runtime/project-model.ts";
 import { startRun } from "/sdk/wren/runtime/runtime.ts";
 import { addForm, blankProject, replaceForm } from "/sdk/wren/runtime/project-model.ts";
 import { addControl, setCode } from "/sdk/wren/runtime/form-model.ts";
 import { wireByName } from "/sdk/wren/runtime/test-wiring.ts";
 import { closeWindow } from "/sdk/system/windows.ts";
+import { appWindows } from "/sdk/system/apps.ts";
 
 export async function coldVerbProbe() {
   const added = addModule(documentProject(), "m_verbs");
@@ -107,8 +113,9 @@ export async function computingApplySetup() {
 import "std/time" for Time
 class Form1 is Form {
   button1_Click() {
+    System.print("computing")
     var start = Time.now()
-    while (Time.now() - start < 1200) {}
+    while (Time.now() - start < 2000) {}
     System.print("old")
   }
 }`,
@@ -155,6 +162,7 @@ class Form1 is Form {
   const probe = {
     run,
     log,
+    project,
     edit: (message: string) => {
       edited = edited.replace(
         /System\.print\("(?:old|first|latest)"\)/,
@@ -229,6 +237,7 @@ class Form2 is Form {
   const probe = {
     run,
     log,
+    project,
     edit: (message: string) => {
       edited = edited.replace(
         /System\.print\("(?:old|first|latest)"\)/,
@@ -244,7 +253,7 @@ class Form2 is Form {
   return { state: run.state(), windows: run.windows().length, log };
 }
 
-export async function closeErrorProbe() {
+export async function closeErrorProbe(mode: "app" | "ide" = "app") {
   let project = blankProject();
   project = replaceForm(
     project,
@@ -253,11 +262,14 @@ export async function closeErrorProbe() {
       project.forms[0]!.doc,
       `import "gui/form" for Form
 class Form1 is Form {
-  Form_Unload() { null.unloadBoom() }
+  formUnload() { null.unloadBoom() }
 }`,
     ),
   );
-  project = wireByName(project);
+  project = replaceForm(project, "f_1", {
+    ...project.forms[0]!.doc,
+    form: { ...project.forms[0]!.doc.form, handlers: { Unload: "formUnload" } },
+  });
   const log: string[] = [];
   const run = startRun(
     project,
@@ -265,6 +277,7 @@ class Form1 is Form {
       output: (entry) => log.push(`output: ${entry.text}`),
       print: (entry) => log.push(entry.text),
       state: (s) => log.push(`state: ${s}`),
+      paused: (p) => log.push(`paused: ${p?.unit ?? "no"}:${p?.line ?? ""}`),
       diagnostics: () => {},
       showCode: () => {},
       code: (unit) => project.forms.find((f) => f.id === unit)?.doc.code ?? "",
@@ -272,7 +285,7 @@ class Form1 is Form {
     },
     {
       app: "wrench",
-      mode: "app",
+      mode,
       title: "Close error",
       path: "/Home/CloseError.wrench",
       placeKey: "close-error",
@@ -390,7 +403,8 @@ export async function closingSleepSetup() {
 import "std/time" for Time
 class Form1 is Form {
   button1_Click() {
-    Time.sleep(450)
+    System.print("sleep started")
+    Time.sleep(2000)
     Forms.Form2.show()
     System.print("opened two")
   }
@@ -432,6 +446,7 @@ class Form2 is Form {}`,
   (globalThis as unknown as { __step56: unknown }).__step56 = {
     run,
     log,
+    project,
     settled: () => settled,
     closeFirst: () => closeWindow(run.windows().find((win) => win.getTitle() === "Form1")!),
   };
@@ -451,6 +466,7 @@ export async function runawayCloseSetup() {
       `import "gui/form" for Form
 class Form1 is Form {
   button1_Click() {
+    System.print("runaway started")
     while (true) {}
   }
 }`,
@@ -462,7 +478,7 @@ class Form1 is Form {
     project,
     {
       output: (entry) => log.push(entry.text),
-      print: () => {},
+      print: (entry) => log.push(entry.text),
       state: () => {},
       diagnostics: () => {},
       showCode: () => {},
@@ -480,6 +496,7 @@ class Form1 is Form {
   (globalThis as unknown as { __step56: unknown }).__step56 = {
     run,
     log,
+    project,
     closeFirst: () => closeWindow(run.windows()[0]!),
   };
   while (run.windows().length === 0 && run.state() !== "ended")
@@ -524,8 +541,117 @@ class Form1 is Form {
       placeKey: "idle-click",
     },
   );
-  (globalThis as unknown as { __step56: unknown }).__step56 = { run, log, settled: () => settled };
+  (globalThis as unknown as { __step56: unknown }).__step56 = {
+    run,
+    log,
+    project,
+    settled: () => settled,
+  };
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
   return { state: run.state(), settled };
+}
+
+export async function failingDialogSetup() {
+  let project = blankProject();
+  project = addForm(project, "f_2").project;
+  const one = addControl(project.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" });
+  const two = addControl(project.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  project = replaceForm(
+    project,
+    "f_1",
+    setCode(
+      one.doc,
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    Forms.Form2.showDialog()
+    System.print("caller returned")
+  }
+}`,
+    ),
+  );
+  project = replaceForm(
+    project,
+    "f_2",
+    setCode(
+      two.doc,
+      `import "gui/form" for Form
+class Form2 is Form {
+  button1_Click() {
+    System.print("failing click")
+    null.boom()
+  }
+}`,
+    ),
+  );
+  project = wireByName(project);
+  const log: string[] = [];
+  const run = startRun(
+    project,
+    {
+      output: (entry) => log.push(entry.text),
+      print: (entry) => log.push(entry.text),
+      state: () => {},
+      diagnostics: () => {},
+      showCode: () => {},
+      code: (unit) => project.forms.find((f) => f.id === unit)?.doc.code ?? "",
+      projectName: () => "Failing dialog",
+    },
+    {
+      app: "wrench",
+      mode: "app",
+      title: "Failing dialog",
+      path: "/Home/FailingDialog.wrench",
+      placeKey: "failing-dialog",
+    },
+  );
+  (globalThis as unknown as { __step56: unknown }).__step56 = { run, log, project };
+  while (run.windows().length === 0 && run.state() !== "ended")
+    await new Promise((r) => setTimeout(r, 10));
+  return { state: run.state() };
+}
+
+export async function codeWindowProbe() {
+  const project = setModuleCode(
+    codeOnlyProject(),
+    "m_main",
+    `import "gui/toolkit" for Window, Box
+class Main {
+  static run() { Window.new().title("Side").setBodySize(100, 60).children([Box.new()]).show() }
+}`,
+  );
+  const log: string[] = [];
+  const run = startRun(
+    project,
+    {
+      output: (entry) => log.push(entry.text),
+      print: (entry) => log.push(entry.text),
+      state: () => {},
+      diagnostics: () => {},
+      showCode: () => {},
+      code: (unit) => project.modules.find((m) => m.id === unit)?.code ?? "",
+      projectName: () => "Code window",
+    },
+    {
+      app: "wrench",
+      mode: "app",
+      title: "Code window",
+      path: "/Home/CodeWindow.wrench",
+      placeKey: "code-window",
+    },
+  );
+  for (let n = 0; n < 100 && !appWindows("wrench").some((win) => win.getTitle() === "Side"); n++)
+    await new Promise((r) => setTimeout(r, 20));
+  const side = appWindows("wrench").find((win) => win.getTitle() === "Side");
+  const during = {
+    state: run.state(),
+    codeWindow: !!side,
+    windowCount: run.windows().length,
+    formCount: project.forms.length,
+  };
+  if (side) void closeWindow(side);
+  for (let n = 0; n < 100 && run.state() !== "ended"; n++)
+    await new Promise((r) => setTimeout(r, 20));
+  return { during, after: run.state(), log };
 }

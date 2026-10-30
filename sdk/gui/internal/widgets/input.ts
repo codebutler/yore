@@ -32,18 +32,13 @@ export interface NumericBounds {
  */
 export class Input extends TextControl {
   #typePlaceholder: string | undefined;
+  #dateFocusInstalled = false;
 
   /** Makes a text field; `bare` leaves off its border and background. */
   constructor(opts: InputOptions = {}) {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
     if (!opts.bare) this.grow().h(26);
-    this.onFocusEvent((event) => {
-      if (event.focused) return;
-      const draft = this.getValue();
-      const committed = this.#committedValue(draft);
-      if (committed !== draft) this.value(committed);
-    });
   }
 
   #committedValue(value: string): string {
@@ -92,6 +87,15 @@ export class Input extends TextControl {
    *  deliberately absent — use `ColorPicker` — and so is `"search"`: use
    *  `SearchField`, whose clear button every renderer draws. */
   type(value: "text" | "url" | "date" | "time" | "number" | "password"): this {
+    if ((value === "date" || value === "time") && !this.#dateFocusInstalled) {
+      this.#dateFocusInstalled = true;
+      this.onFocusEvent((event) => {
+        if (event.focused) return;
+        const draft = this.getValue();
+        const committed = this.#committedValue(draft);
+        if (committed !== draft) this.value(committed);
+      });
+    }
     const placeholder = value === "date" ? "YYYY-MM-DD" : value === "time" ? "HH:MM" : undefined;
     const current = this.state.control.placeholder;
     this.control({

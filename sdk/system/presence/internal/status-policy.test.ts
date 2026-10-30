@@ -79,4 +79,9 @@ test("screensaver and idle activity compose with meeting override", () => {
   state = reduceStatus(state, { type: "idle" });
   state = reduceStatus(state, { type: "activity" });
   expect(view(state).status).toBe("available");
+  state = reduceStatus(state, { type: "manual", status: "idle", awayMsg: "" });
+  state = reduceStatus(state, { type: "saver", active: true, awayMsg: "Screen saver" });
+  expect(view(state)).toEqual({ status: "away", awayMsg: "Screen saver" });
+  state = reduceStatus(state, { type: "saver", active: false });
+  expect(view(state)).toEqual({ status: "idle", awayMsg: "" });
 });

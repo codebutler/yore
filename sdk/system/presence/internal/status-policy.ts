@@ -88,7 +88,7 @@ export function meetingText(
 /** Screensaver wins while active; a manual choice wins for the rest of the episode. */
 export function visibleStatus(state: StatusState, at: number): { status: string; awayMsg: string } {
   if (state.chosenStatus === "invisible") return { status: "invisible", awayMsg: "" };
-  if (state.saver && state.chosenStatus === "available")
+  if (state.saver && (state.chosenStatus === "available" || state.chosenStatus === "idle"))
     return { status: "away", awayMsg: state.saverAwayMsg };
   const meetingActive =
     state.autoAway &&

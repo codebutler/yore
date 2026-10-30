@@ -22,6 +22,9 @@ test("only own timed meetings with another person or room count", () => {
   ).toBe(true);
   expect(countsAsMeeting({ ...base, allDay: true }, "me")).toBe(false);
   expect(countsAsMeeting({ ...base, calendarId: "shared" }, "me")).toBe(false);
+  expect(countsAsMeeting({ ...base, calendarId: "sub-neighbor", readOnly: true }, "me")).toBe(
+    false,
+  );
   expect(
     countsAsMeeting(
       { ...base, attendees: [{ pubkey: "me", rsvp: "declined" }, { pubkey: "other" }] },
@@ -34,6 +37,13 @@ test("only own timed meetings with another person or room count", () => {
       "me",
     ),
   ).toBe(true);
+});
+
+test("subscribed read-only events never enter meeting activity", () => {
+  const subscribed = { ...base, calendarId: "sub-neighbor", readOnly: true };
+  expect(currentMeeting([subscribed], 150, "me")).toBeNull();
+  expect(nextMeetingBoundary([subscribed], 100, "me")).toBeNull();
+  expect(countsAsMeeting({ ...subscribed, calendarId: "mine" }, "me")).toBe(false);
 });
 
 test("most recently started meeting wins and title is private by default", () => {

@@ -3,6 +3,7 @@ import type { CalendarEventRecord } from "./store.ts";
 type Instance = Pick<
   CalendarEventRecord,
   | "calendarId"
+  | "readOnly"
   | "allDay"
   | "dtStart"
   | "dtEnd"
@@ -15,6 +16,7 @@ type Instance = Pick<
 
 /** Whether this desktop can announce an instance as its own meeting. */
 export function countsAsMeeting(instance: Instance, me: string): boolean {
+  if (instance.readOnly) return false;
   if (instance.calendarId && instance.calendarId !== "mine") return false;
   if (instance.allDay || instance.dtEnd <= instance.dtStart) return false;
   if (instance.attendees?.some((person) => person.pubkey === me && person.rsvp === "declined"))

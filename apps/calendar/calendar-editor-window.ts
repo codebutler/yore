@@ -140,6 +140,7 @@ function formRow(label: string, control: Widget | Widget[], align: "center" | "s
 
 function buildForm(
   attendeeCopy: boolean,
+  readOnly: boolean,
   seed: EventSeed,
   calendars: CalendarFolder[],
   onFindTime?: () => void,
@@ -174,7 +175,9 @@ function buildForm(
       new Text("→").style("inline").foreground(fg(0.5)),
       endDate,
       endTime,
-      ...(attendeeCopy ? [] : [new Button("Find a Time…").onClick(() => onFindTime?.())]),
+      ...(attendeeCopy || readOnly
+        ? []
+        : [new Button("Find a Time…").onClick(() => onFindTime?.())]),
     ]);
 
   const allDay = new Checkbox("All-day").gap(4).size(13);
@@ -426,6 +429,28 @@ function buildForm(
     attendeePicker.setHidden(true);
     // Time fields stay available solely for a counterproposal; Save confirms it.
   }
+  if (readOnly) {
+    for (const control of [
+      title,
+      startDate,
+      startTime,
+      endDate,
+      endTime,
+      allDay,
+      category,
+      location,
+      notes,
+      privateNote,
+      freq,
+      interval,
+      until,
+      count,
+      calendar,
+      ...bydayBoxes,
+    ])
+      control.enabled(false);
+    attendeePicker.setHidden(true);
+  }
 
   return {
     root,
@@ -471,6 +496,7 @@ export function createEditorDriver(
   seedVal: unknown,
   opts: {
     attendeeCopy?: boolean;
+    readOnly?: boolean;
     calendars?: CalendarFolder[];
     onFindTime?: () => void;
     onOpenRoom?: () => void;
@@ -481,6 +507,7 @@ export function createEditorDriver(
   const seed = seedVal as EventSeed;
   const form = buildForm(
     !!opts.attendeeCopy,
+    !!opts.readOnly,
     seed,
     opts.calendars || [{ v: 1, id: "mine", name: "My Calendar", color: "accent", path: "" }],
     opts.onFindTime,
@@ -507,6 +534,7 @@ export function createEditorDriver(
   applyCategory(form.category.getValue());
   applyAllDay(form);
   applyRecurUI(form);
+  if (opts.readOnly) for (const control of [form.startTime, form.endTime]) control.enabled(false);
 
   let meetingLabelTimer: ReturnType<typeof setTimeout> | null = null;
   const updateMeetingLabel = () => {
@@ -598,10 +626,10 @@ export function createEditorDriver(
 
   renderChips();
   const stopBuddies = buddies.on(() => {
-    if (!opts.attendeeCopy)
+    if (!opts.attendeeCopy && !opts.readOnly)
       void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
   });
-  if (!opts.attendeeCopy)
+  if (!opts.attendeeCopy && !opts.readOnly)
     void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
 
   return {

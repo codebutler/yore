@@ -12,13 +12,16 @@
 //   { ext: "zip" }                → extension match on the entry's filename
 //   { ext: ["zip", "rar", ".gz"] }→ any of several extensions (dot optional)
 //   { type: "file", ext: "zip" }  → BOTH the type and an extension must match
+//   { ext: "ics", under: "/Neighbors" } → extension within a path prefix
 //
 // Extension matching reads the entry's `origName` (the imported filename,
 // preserved through VFS writes) falling back to `name` / `label`.
 
 // Minimal structural shapes this leaf module matches against — kept
 // local (no registry/vfs imports) so it stays bun-test importable.
-export type OpenerMatcher = string | { type?: string | null; ext?: string | string[] | null };
+export type OpenerMatcher =
+  | string
+  | { type?: string | null; ext?: string | string[] | null; under?: string | string[] | null };
 
 interface NamedEntry {
   type?: string;
@@ -52,10 +55,19 @@ export function matchesOpener(matcher: OpenerMatcher, entry: NamedEntry) {
   if (typeof matcher === "string") return entry.type === matcher;
   if (typeof matcher === "object") {
     if (matcher.type != null && entry.type !== matcher.type) return false;
+    if (matcher.under != null) {
+      const prefixes = Array.isArray(matcher.under) ? matcher.under : [matcher.under];
+      if (
+        !prefixes.some(
+          (prefix) => prefix && (entry.path === prefix || entry.path?.startsWith(prefix + "/")),
+        )
+      )
+        return false;
+    }
     if (matcher.ext != null) return extMatches(entry, matcher.ext);
     // Type-only object form ({ type: "file" }) — already passed the
     // type gate above; an object with neither field matches nothing.
-    return matcher.type != null;
+    return matcher.type != null || matcher.under != null;
   }
   return false;
 }

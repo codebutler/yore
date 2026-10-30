@@ -34,11 +34,16 @@ import {
   eventFromText,
   serializeEvent,
   fileNameFor,
+  assertWritableCalendar,
   type CalendarInfo,
 } from "./calendars.ts";
 import { collapseById } from "./conflicts.ts";
 import { traceCalendar } from "./debug.ts";
 import { createReloadQueue } from "./reload-queue.ts";
+import { parseCalendar } from "./ics.ts";
+import { safeSubscriptionFolderName } from "./publication-guards.ts";
+import { canCommitSubscription } from "./subscription-refresh-guards.ts";
+import { now } from "../../sdk/std/time.ts";
 import type { BuzzMeeting } from "./meeting.ts";
 
 const ROOT = CALENDAR_ROOT;
@@ -77,6 +82,8 @@ export interface CalendarEventRecord extends CalEvent {
   /** Derived from the event file's folder; never written into the file. */
   calendarId?: string;
   calendarColor?: string;
+  uid?: string;
+  readOnly?: boolean;
   conflict?: { versions: Array<{ path: string; event: CalendarEventRecord }> };
 }
 
@@ -90,6 +97,8 @@ interface CacheSlot {
 export interface CalendarFolder extends CalendarInfo {
   path: string;
   pending?: boolean;
+  publishedPath?: string;
+  publishedShared?: boolean;
 }
 
 // Event ids can have several sync conflict copies. Only the selected version is shown.
@@ -99,8 +108,8 @@ let loaded = false;
 let loading: Promise<CalendarEventRecord[]> | null = null;
 
 async function ensureRoot(): Promise<void> {
-  // mkdir emits a VFS change even when the folder already exists. A watched
-  // reload must not create another watched change or it loops indefinitely.
+  // mkdir emits a VFS change even when the folder exists. Avoid a reload loop
+  // once the ROOT watch is active.
   if (await vfsStat(ROOT).catch(() => null)) return;
   try {
     await vfsMkdir(ROOT, { icon: ROOT_ICON });
@@ -145,7 +154,7 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
     const next = new Map<string, CacheSlot[]>();
     const nextCalendars = new Map<string, CalendarFolder>();
     nextCalendars.set(MINE, { v: 1, id: MINE, name: "My Calendar", color: "accent", path: ROOT });
-    const items = await vfsList(ROOT).catch(() => []);
+    const items = await vfsList(ROOT);
     const folders = items.filter((item) => item.type === "folder" && !!item.path);
     for (const folder of folders) {
       const folderPath = folder.path!;
@@ -177,6 +186,24 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
             pending: true,
           };
       nextCalendars.set(calendar.id, calendar);
+      if (calendar.subscription) {
+        const saved = await readText(`${folderPath}/subscribed.ics`).catch(() => "");
+        const parsed = parseCalendar(saved);
+        for (const source of parsed?.events || []) {
+          const id = `sub:${calendar.id}:${source.id}`;
+          const event: CalendarEventRecord = {
+            ...source,
+            id,
+            uid: source.id,
+            calendarId: calendar.id,
+            readOnly: true,
+          };
+          next.set(id, [
+            { inodeId: "", path: `${folderPath}/subscribed.ics`, calendarId: calendar.id, event },
+          ]);
+        }
+        continue;
+      }
       for (const entry of entries) {
         if (
           entry.type === "folder" ||
@@ -255,7 +282,92 @@ export function listCalendars(): CalendarFolder[] {
 function folderFor(id: string): CalendarFolder {
   const folder = calendars.get(id);
   if (!folder || folder.pending) throw new Error(`Calendar is not ready: ${id}`);
+  assertWritableCalendar(folder);
   return folder;
+}
+
+export async function createSubscription(
+  source: string,
+  host: string,
+  text: string,
+): Promise<CalendarFolder> {
+  const parsed = parseCalendar(text);
+  if (!parsed || !/^\/Neighbors\/[^/]+\/.+\.ics$/i.test(source) || source.split("/")[2] !== host)
+    throw new Error("Invalid calendar subscription");
+  await loadAll();
+  const name = parsed.name || "Subscribed Calendar";
+  const folderName = await uniqueName(ROOT, safeSubscriptionFolderName(name));
+  const path = `${ROOT}/${folderName}`;
+  await vfsMkdir(path);
+  const info: CalendarFolder = {
+    v: 1,
+    id: newId(),
+    name,
+    color: parsed.color,
+    path,
+    subscription: { source, host, fetchedAt: now() },
+  };
+  await vfsWrite(`${path}/subscribed.ics`, {
+    type: "txt",
+    creator: "calendar",
+    body: text,
+    versioning: false,
+  });
+  await writeText(
+    `${path}/calendar.json`,
+    JSON.stringify({
+      v: 1,
+      id: info.id,
+      name,
+      color: parsed.color,
+      subscription: info.subscription,
+    }),
+  );
+  loaded = false;
+  await loadAll();
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "subscription-create", id: info.id });
+  return info;
+}
+
+export async function refreshSubscription(id: string): Promise<void> {
+  const info = calendars.get(id);
+  if (!info?.subscription) return;
+  const { source, host } = info.subscription;
+  let error: string | undefined;
+  try {
+    // A remote read may return an inline body cached before the publisher
+    // removed the file. Listing the containing folder checks that it exists.
+    const parent = source.slice(0, source.lastIndexOf("/"));
+    const entries = await vfsList(parent);
+    if (!entries.some((entry) => entry.path === source)) throw new Error("Published file missing");
+    const text = await readText(source);
+    if (!parseCalendar(text)) throw new Error("Unsupported calendar file");
+    const path = `${info.path}/subscribed.ics`;
+    if (text !== (await readText(path).catch(() => "")))
+      await vfsWrite(path, { type: "txt", creator: "calendar", body: text, versioning: false });
+  } catch (cause) {
+    error = `Can't reach ${host}`;
+    traceCalendar("subscription refresh failed", { source, cause: String(cause) });
+  }
+  if (
+    !(await canCommitSubscription(
+      id,
+      info.path,
+      () => calendars.get(id),
+      async () => (await vfsStat(info.path).catch(() => null))?.type === "folder",
+    ))
+  )
+    return;
+  const subscription = { ...info.subscription, ...(error ? { error } : { fetchedAt: now() }) };
+  if (!error) delete subscription.error;
+  await writeText(
+    `${info.path}/calendar.json`,
+    JSON.stringify({ v: 1, id, name: info.name, color: info.color, subscription }),
+  );
+  calendars.set(id, { ...info, subscription });
+  loaded = false;
+  await loadAll();
+  busEmit(TOPIC_EVENTS_CHANGED, { kind: "subscription-refresh", id });
 }
 
 export async function createCalendar(name: string, color = "share"): Promise<CalendarFolder> {
@@ -324,6 +436,7 @@ export async function updateEvent(
 ): Promise<CalendarEventRecord> {
   const slot = collapseById(cache.get(id) || []).shown;
   if (!slot) throw new Error("Unknown event: " + id);
+  assertWritableCalendar(calendars.get(slot.calendarId)!);
   const next: CalendarEventRecord = { ...slot.event, ...partial, id };
   // Only organizer-owned, attendee-visible changes advance the wire revision.
   // Incoming updates supply their own sequence; RSVP/private notes do not.
@@ -353,6 +466,7 @@ export async function updateEvent(
 export async function deleteEvent(id: string): Promise<void> {
   const slots = cache.get(id) || [];
   if (!slots.length) return;
+  for (const slot of slots) assertWritableCalendar(calendars.get(slot.calendarId)!);
   try {
     for (const slot of slots) await removeById(slot.inodeId);
   } catch (err) {
@@ -368,6 +482,7 @@ export async function moveEventToCalendar(id: string, calendarId: string): Promi
   if (slots.length > 1) throw new Error("Choose a conflict version before moving this event");
   const slot = collapseById(slots).shown;
   if (!slot) throw new Error(`Unknown event: ${id}`);
+  assertWritableCalendar(calendars.get(slot.calendarId)!);
   if (slot.calendarId === calendarId) return;
   const folder = folderFor(calendarId);
   const name = fileNameFor(slot.event.title, id, calendarId !== MINE);
@@ -381,6 +496,7 @@ export async function moveEventToCalendar(id: string, calendarId: string): Promi
 export async function resolveConflict(id: string, keepPath: string): Promise<void> {
   const slots = cache.get(id) || [];
   if (!slots.some((slot) => slot.path === keepPath)) throw new Error("Unknown conflict version");
+  for (const slot of slots) assertWritableCalendar(calendars.get(slot.calendarId)!);
   for (const slot of slots) if (slot.path !== keepPath) await removeById(slot.inodeId);
   cache.set(
     id,

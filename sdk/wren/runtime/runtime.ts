@@ -421,6 +421,23 @@ export function runDebugs(mode: RunMode): boolean {
   return mode === "ide";
 }
 
+/** Report a host event sample that could not be encoded for its Wren block. */
+export function reportEventSampleError(
+  output: RunCallbacks["output"],
+  id: number,
+  wiring: { readonly object: string; readonly event: string } | undefined,
+  formName: string | undefined,
+  error: unknown,
+): void {
+  const object =
+    wiring && (wiring.object === "" || wiring.object === "Form")
+      ? (formName ?? "Form")
+      : wiring?.object;
+  const where = wiring ? `${object}.${wiring.event}` : `callback ${id}`;
+  const message = error instanceof Error ? error.message : String(error);
+  output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
+}
+
 export interface RunInfo {
   /** The registry app the run belongs to: its windows, timers and process
    *  record ("wrench" in the IDE, the made app's own id). */
@@ -3142,11 +3159,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             error: (id, error) => {
               const wiring = wirings.get(id);
               const form = wiring ? forms.get(wiring.fid) : null;
-              const object =
-                wiring?.object === "Form" ? (form?.form.name ?? "Form") : wiring?.object;
-              const where = wiring ? `${object}.${wiring.event}` : `callback ${id}`;
-              const message = error instanceof Error ? error.message : String(error);
-              cb.output({ kind: "error", text: `Event sample error in ${where}: ${message}` });
+              reportEventSampleError(cb.output, id, wiring, form?.form.name, error);
             },
             adopt: (id) => {
               const wiring = pendingWiring;

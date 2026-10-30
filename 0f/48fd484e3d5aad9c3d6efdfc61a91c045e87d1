@@ -1,0 +1,27 @@
+sdk/wren/runtime/testing/program-host.test.ts
+  s_648d10412ee830::t_e11a6ab4b54bfd 780-788,790-802,805-810
+  s_648d10412ee830::t_ea7de5b476c403 636-640,775
+  s_648d10412ee830::t_9e5668bfa792a6 789,803
+  s_648d10412ee830::t_e94fd058e6f790 14,177-188,194-208,212-216
+  s_648d10412ee830::t_66521e5c0e6cdd 623-635,641-655,756-774,776-779
+  s_648d10412ee830::t_da8d4df17121ff 189-193
+  s_648d10412ee830::t_47f96d7fdebb2f 804
+  s_648d10412ee830::t_7fac9d317a12bd 209-211
+  s_648d10412ee830::t_5feb1f3d89f923 217-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f48fd484e3d5aad9c3d6efdfc61a91c045e87d1",
+  "prompts": {},
+  "sessions": {
+    "s_648d10412ee830": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18bc6-3b52-7752-8aba-1d03beb8d03a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -204,9 +204,9 @@ class Form1 is Form {
     });
     try {
       const clicking = host.click("go");
-      for (let i = 0; i < 1000 && !host.vm.output().includes("sleeping"); i++)
+      for (let i = 0; i < 1000 && !host.parked(); i++)
         await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(host.vm.output()).toContain("sleeping\n");
+      expect(host.parked()).toBe(true);
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
       const ticking = host.tick(timer!.id);
@@ -646,7 +646,7 @@ class Form1 is Form {
   go_Click() {
     var f = Fiber.new {
       System.print("sleeping")
-      Time.sleep(500)
+      Time.sleep(2000)
       System.print("woke")
       return null
     }
@@ -773,9 +773,9 @@ class Form1 is Form {
     });
     try {
       const clicking = host.click("go");
-      for (let i = 0; i < 1000 && !host.vm.output().includes("sleeping"); i++)
+      for (let i = 0; i < 1000 && !host.parked(); i++)
         await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(host.vm.output()).toContain("sleeping\n");
+      expect(host.parked()).toBe(true);
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
       const ticking = host.tick(timer!.id);
@@ -800,9 +800,9 @@ class Form1 is Form {
     });
     try {
       const clicking = host.click("go");
-      for (let i = 0; i < 1000 && !host.vm.output().includes("sleeping"); i++)
+      for (let i = 0; i < 1000 && !host.parked(); i++)
         await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(host.vm.output()).toContain("sleeping\n");
+      expect(host.parked()).toBe(true);
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
       const ticking = host.tick(timer!.id);

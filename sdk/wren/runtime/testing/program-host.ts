@@ -482,6 +482,8 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   /** The name of the control a driver last touched (`click`, `input`,
    *  `type`, `fire` on a control); null before any. */
   focusedControl(): string | null;
+  /** Whether a program host call is parked, for tests that deliver an event into it. */
+  parked(): boolean;
   /** The form `name`'s id; throws when the project has none. */
   formId(name: string): string;
   /** The id of the control named `name` on run form `formId`; null when it
@@ -2203,6 +2205,7 @@ export async function startProgramHost(
     shownStop,
     fakes,
     focusedControl: () => focused,
+    parked: () => bindings?.parked() ?? false,
     formId: formOf,
     controlId(name, formId) {
       const exact = all.get(name);

@@ -21,6 +21,47 @@ test("a ListView draws a row per item, picks by key, and reports the pick", () =
   expect(list.indexOfKey("b")).toBe(0);
 });
 
+test("a draggable list picks on press while a plain list still picks on click", () => {
+  const dragRenderer = new RecordingRenderer();
+  const plainRenderer = new RecordingRenderer();
+  const draggable = new ListView().options(["Apple", "Banana"]).draggable();
+  const plain = new ListView().options(["Apple", "Banana"]);
+  draggable.mount(dragRenderer, "drag-root");
+  plain.mount(plainRenderer, "plain-root");
+  const down = (renderer: RecordingRenderer, id: string) =>
+    renderer.emit({
+      type: "pointer",
+      id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 100, bottom: 24, width: 100, height: 24 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+
+  down(dragRenderer, draggable.childNodes[1]!.id);
+  down(plainRenderer, plain.childNodes[1]!.id);
+  expect(draggable.getSelectedIndex()).toBe(1);
+  expect(plain.getSelectedIndex()).toBeNull();
+  plainRenderer.emit({
+    type: "press",
+    id: plain.childNodes[1]!.id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 100, bottom: 24, width: 100, height: 24 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(plain.getSelectedIndex()).toBe(1);
+});
+
 test("marked label stays one text node with bold accent ranges", () => {
   const list = new ListView([{ id: "symbol", label: "Go to Symbol", marks: [6, 7, 8] }]);
   const label = list.childNodes[0]!.childNodes[0]!;

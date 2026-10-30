@@ -618,12 +618,12 @@ class ListView is Widget {
   // off and keeps the hover wash.
   picking(on as Bool) as ListView
 
-  // Picks a row when the button goes down on it, as desktop list boxes do, so
-  // a press that goes on to drag has already picked its row.
+  // Picks a row when the button goes down on it, as desktop list boxes do.
+  // Draggable lists also pick on press so DragStart can read the row.
   selectOnPress() as ListView
 
-  // Picks a row when the button goes down on it, as desktop list boxes do, so
-  // a press that goes on to drag has already picked its row.
+  // Picks a row when the button goes down on it, as desktop list boxes do.
+  // Draggable lists also pick on press so DragStart can read the row.
   selectOnPress(value as Bool) as ListView
 
   // The text shown when there are no items.

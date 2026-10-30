@@ -534,8 +534,8 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     return this;
   }
 
-  /** Picks a row when the button goes down on it, as desktop list boxes do,
-   *  so a press that goes on to drag has already picked its row. */
+  /** Picks a row when the button goes down on it, as desktop list boxes do.
+   *  Draggable lists also pick on press so DragStart can read the row. */
   selectOnPress(value = true): this {
     this.#selectOnPress = value;
     return this;
@@ -873,6 +873,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
    *  label row. Wired for picking and double-clicks. */
   #buildRow(item: unknown, index: number, key: K): BuiltRow {
     const pick = () => this.#pick(key);
+    const pickOnPress = () => this.#selectOnPress || this.isDraggable();
     const current = this.#value;
     const selected = computed(() => current.get() === key);
     let node: WidgetNode;
@@ -904,18 +905,20 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     if (this.#picking) widget.bindSelected(selected);
     widget
       .onClick((sample) => {
-        if (this.#picking && !this.#selectOnPress) pick();
+        if (this.#picking && !pickOnPress()) pick();
         if (sample.clickCount > 1) for (const fn of this.#doubleClick) fn(key);
       })
       .onPointer((sample) => {
         if (
           this.#picking &&
-          this.#selectOnPress &&
+          pickOnPress() &&
           sample.phase === "down" &&
           sample.primary &&
           sample.button === 0
-        )
+        ) {
+          flagLog("yore.gui.dragDebug", "gui-drag", "select-on-press", this.id, key);
           pick();
+        }
       });
     return { node, update, dispose: () => dispose() };
   }

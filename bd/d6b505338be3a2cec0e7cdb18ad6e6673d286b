@@ -1,0 +1,28 @@
+apps/calendar/subscription-refresh-guards.test.ts
+  s_e433503a681e94::t_58efac2cc0efd2 1-4,11,15-17,27-31,44-47,55-56
+  s_e433503a681e94::t_9fe04e32e9ec9a 5-10,12-14,18-22,24-26,48-54
+  s_e433503a681e94::t_ac171c535f6f69 23,32-43
+apps/calendar/index.ts
+  s_e433503a681e94::t_c146444d0a8212 83,240-243,267,319-322,336-340,347-351
+apps/calendar/store.ts
+  s_e433503a681e94::t_c146444d0a8212 45,351-359
+apps/calendar/subscription-refresh-guards.ts
+  s_e433503a681e94::t_58efac2cc0efd2 1-6,12-18,28
+  s_e433503a681e94::t_c146444d0a8212 7-11,19-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bdd6b505338be3a2cec0e7cdb18ad6e6673d286b",
+  "prompts": {},
+  "sessions": {
+    "s_e433503a681e94": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a189de-00e3-72e2-9df7-2d94024bc5a7",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

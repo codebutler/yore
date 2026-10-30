@@ -1139,9 +1139,15 @@ export function deleteControls(doc: FormDoc, ids: readonly string[]): FormDoc {
 }
 
 export function setProp(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
-  return mapControl(doc, id, (c) =>
-    c.props[key] === value ? c : { ...c, props: { ...c.props, [key]: value } },
-  );
+  return mapControl(doc, id, (c) => {
+    const kind = builtinControlType(c.type);
+    // UserControl rows are supplied by the project or a library, outside this
+    // form model. Built-in rows are known here, so stale names must fail now.
+    // Anchor is a placement row supplied by Wrench for every placed control.
+    if (kind && key !== "anchor" && !kind.props.some((row) => row.key === key))
+      throw new Error(`${c.type} has no property row "${key}".`);
+    return c.props[key] === value ? c : { ...c, props: { ...c.props, [key]: value } };
+  });
 }
 
 /** Forget one stored value, so the control reads the row's default again. */

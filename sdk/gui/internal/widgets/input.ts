@@ -39,7 +39,10 @@ export class Input extends TextControl {
     this.minW(0);
     if (!opts.bare) this.grow().h(26);
     this.onFocusEvent((event) => {
-      if (!event.focused) this.value(this.#committedValue(this.getValue()));
+      if (event.focused) return;
+      const draft = this.getValue();
+      const committed = this.#committedValue(draft);
+      if (committed !== draft) this.value(committed);
     });
   }
 

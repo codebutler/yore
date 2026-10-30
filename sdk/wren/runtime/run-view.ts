@@ -28,6 +28,7 @@ import {
   transparentColor,
   windowColor as bgWindow,
   type KeyStrokeSample,
+  type PressSample,
   Window,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
@@ -91,8 +92,8 @@ export type RunInput =
       readonly clientX: number;
       readonly clientY: number;
     }
-  | { readonly type: "click" }
-  | { readonly type: "dblclick" };
+  | { readonly type: "click"; readonly sample: PressSample }
+  | { readonly type: "dblclick"; readonly sample: PressSample };
 
 export interface RunView {
   readonly controls: ReadonlyMap<string, RunControl>;
@@ -469,10 +470,10 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     if (own(event.id)) pointerInput(form, "", event);
   });
   form.onClick((event) => {
-    if (own(event.id)) emit("", { type: "click" });
+    if (own(event.id)) emit("", { type: "click", sample: event });
   });
   form.onDoubleClick((event) => {
-    if (own(event.id)) emit("", { type: "dblclick" });
+    if (own(event.id)) emit("", { type: "dblclick", sample: event });
   });
   // A printed subtree's root flows to its content's height, and the form's
   // content is all absolutely placed — printed itself it would collapse to

@@ -13,18 +13,19 @@ import {
   sealLetter,
   openLetterAsMe,
   inboxDisposition,
+  upgradeOutboxLetter,
   type SignedMailEnvelope,
   type SealedLetter,
   type SignedAck,
 } from "./protocol.ts";
 import { mailNetDebug } from "./net-debug.ts";
-import { inboxLetterKey } from "./mail-model.ts";
+import { inboxLetterKey, type StoredEnvelope } from "./mail-model.ts";
 import { acceptHello, signHello } from "./presence.ts";
 import {
   ensureAllFolders,
   writeMessage,
   moveMessage,
-  findInboxLetterSigs,
+  findInboxLetters,
   findOutboxEnvelopes,
   updateEnvelope,
 } from "./store.ts";
@@ -79,7 +80,7 @@ interface PendingAck {
 let room: MailRoom | null = null;
 let actions: MailActions | null = null;
 let presence: { stop: () => void } | null = null;
-let inboxLetters: Map<string, string> | null = null;
+let inboxLetters: Map<string, StoredEnvelope> | null = null;
 const roster = new Map<string, RosterRec>(); // peerId → { pubkey, screenName, lastSeen }
 const pubkeyIndex = new Map<string, string>(); // pubkey → peerId
 const knownPeers = new Map<string, KnownPeerRec>(); // pubkey → { screenName, lastSeen }
@@ -100,7 +101,7 @@ export async function start() {
   if (room) return;
   await loadIdentity();
   await ensureAllFolders();
-  inboxLetters = await findInboxLetterSigs();
+  inboxLetters = await findInboxLetters();
   await ensureOnline();
   const trystero = getTrystero();
   const joinedRoom = trystero.joinRoom({ appId: APP_ID }, ROOM_ID) as unknown as MailRoom;
@@ -235,9 +236,9 @@ async function handleMail(payload: unknown, peerId: string) {
     msgId: envelope.msgId,
     bytes: opened.bytes,
   });
-  if (!inboxLetters) inboxLetters = await findInboxLetterSigs();
+  if (!inboxLetters) inboxLetters = await findInboxLetters();
   const letterKey = inboxLetterKey(envelope.from, envelope.msgId);
-  const disposition = inboxDisposition(inboxLetters.get(letterKey), envelope.sig);
+  const disposition = await inboxDisposition(inboxLetters.get(letterKey), envelope);
   if (disposition === "collision") {
     mailNetDebug("rejected letter", { reason: "msgId collision", peerId });
     return;
@@ -248,7 +249,7 @@ async function handleMail(payload: unknown, peerId: string) {
   }
   const stored = { ...envelope, receivedAt: Date.now(), readAt: undefined };
   const { id } = await writeMessage("Inbox", stored);
-  inboxLetters.set(letterKey, envelope.sig);
+  inboxLetters.set(letterKey, stored);
   if (envelope.fromName) {
     knownPeers.set(envelope.from, { screenName: envelope.fromName, lastSeen: Date.now() });
   }
@@ -317,9 +318,34 @@ async function attemptDelivery(outboxId: string, envelope: SignedMailEnvelope) {
     letterSig: envelope.sig,
   };
   pendingAcks.set(envelope.msgId, pending);
-  let failure = "seal failed";
+  let failure = "upgrade failed";
   try {
-    const sealed = await sealLetter(envelope);
+    let outgoing = envelope;
+    if (envelope.v === 1) {
+      const me = currentIdentity();
+      outgoing = await upgradeOutboxLetter(envelope, me.signingPubkey, me.signingPrivateKey);
+      if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+      if (
+        !(await updateEnvelope(outboxId, {
+          v: 2,
+          fromName: undefined,
+          toName: undefined,
+          kind: undefined,
+          sig: outgoing.sig,
+          proof: outgoing.proof,
+        }))
+      )
+        throw new Error("Outbox letter disappeared during upgrade");
+      pending.letterSig = outgoing.sig;
+      mailNetDebug("upgraded stored letter", { msgId: envelope.msgId });
+    } else if (envelope.v !== 2 || !envelope.proof) {
+      mailNetDebug("rejected stored letter", { reason: "proof required", msgId: envelope.msgId });
+      pendingAcks.delete(envelope.msgId);
+      return;
+    }
+    if (!actions || room !== joinedRoom || pendingAcks.get(envelope.msgId) !== pending) return;
+    failure = "seal failed";
+    const sealed = await sealLetter(outgoing);
     mailNetDebug("seal", {
       msgId: envelope.msgId,
       to: envelope.to.slice(0, 12),

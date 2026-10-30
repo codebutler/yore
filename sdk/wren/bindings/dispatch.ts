@@ -33,6 +33,7 @@ import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
+import type { JsonValue } from "../../std/json-value.ts";
 import type { Params, WrenType } from "./types.ts";
 
 export type JsonMethod = (json: string) => Promise<string>;
@@ -49,26 +50,20 @@ export interface BindContext {
   readonly interpretLibrary?: (source: string) => Promise<number> | number;
   /** A callback's glue failed to queue (the VM died). */
   readonly onWarn?: (error: unknown) => void;
-  /** Deliver blocks yourself instead of through `interpretLibrary` — for an
-   *  embedder whose VM may be parked in a message loop that must run them
-   *  in place (a Wrench dialog). `fire` gets the block's Callbacks_ id and
-   *  its positional args as JSON (`Callbacks_.fire(id, json)`), `release`
-   *  the id (`Callbacks_.release(id)`). */
-  readonly callbacks?: {
-    /** May return when the block has run: then a coalescing event's later
-     *  calls wait for it and merge (see `fireCallback`). */
-    fire(id: number, json: string): void | Promise<unknown>;
-    release(id: number): void;
-    /** A subscribed host event could not be encoded. The callback id lets an
-     * embedder name the designed object that owns the subscription. */
-    error?(id: number, error: unknown): void;
-    /** A block just crossed to the host (the embedder may note who owns
-     *  it: the Wrench form whose code handed it over). The bindings record
-     *  `caller` then themselves: the block's host calls are that caller's. */
-    /** An embedder may provide the caller of this subscription explicitly
-     *  when it belongs to a nested object with a different lifetime. */
-    adopt?(id: number): Partial<Caller> | void;
-  };
+  /** The caller of a block just handed to the host, when the embedder knows
+   *  its owner better than the running block's caller. */
+  readonly blockCaller?: (id: number) => Partial<Caller> | void;
+  /** A subscribed event's arguments could not be encoded for this block. */
+  readonly onEventError?: (id: number, error: unknown) => void;
+  /** A block's interpret settled. `id` is the callback fired or released;
+   *  an aborted block is the innermost one still running; `idle` means no
+   *  block interpret or merged call remains pending. */
+  readonly onBlockSettled?: (settled: {
+    readonly kind: "fire" | "release";
+    readonly id: number;
+    readonly failed: number | null;
+    readonly idle: boolean;
+  }) => void;
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
    *  signal aborted when these bindings are disposed (the VM ends). A block
@@ -116,18 +111,21 @@ export interface HostBindings {
    *  turns into its proxy — for an embedder handing the VM an object it did
    *  not ask for (a form's controls), and for tests. */
   ref(instance: object): WireRef;
+  /** Fire a block made in the VM through the normal callback delivery path. */
+  fire(id: number, args: readonly JsonValue[]): void;
+  /** Running blocks, outermost first. */
+  runningBlocks(): readonly number[];
+  /** A block's interpret is queued or running (including one parked in a host call). */
+  blocksBusy(): boolean;
+  /** The VM is waiting in a host call parked by the bindings. */
+  parked(): boolean;
   /** Park the reply of an embedder's OWN host call (not a binding's) so it
    *  can be answered early with blocks, as a binding's promise is: the
    *  Wren side waits on it through `Callbacks_.resume_(Host.callJSON(…))`.
-   *  Each time the call starts waiting (first, and again after every early
-   *  answer) `onWait(run)` is called; `run(id, json)` — now, or later while
-   *  it still waits — answers it early with the block `id` (a
-   *  `Callbacks_.fire` argument list as JSON). `result` settles the call
-   *  (Wrench's modal form: its events, then null when it unloads). */
-  park(
-    result: Promise<string>,
-    onWait: (run: (id: number, json: string) => void) => void,
-  ): Promise<string>;
+   *  Each time the call starts waiting, `onWait` can drive a harness; its
+   *  `answered` function reports whether that wait was answered early.
+   *  `result` settles the call. */
+  park(result: Promise<string>, onWait?: (answered: () => boolean) => void): Promise<string>;
   /** Test harnesses: deliver host arguments to an instance's subscribed
    *  event blocks, as its generated hook would. */
   deliverEvent(instance: object, event: string, args: Record<string, unknown>): void;
@@ -218,11 +216,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let nextAnswer = 0;
   const tokens = new Map<number, KeyDeferral>();
   const answerFrames: number[][] = [];
-  /** Wrench callback tokens whose own handler is parked in a host call. A
-   * modal keeps only that key's default pending; unrelated keys keep their
-   * independent one-second ceiling. Ordinary VMs release at the first wait. */
-  const parkedAnswerCounts = new Map<number, number>();
-  const parkedAnswersByTicket = new Map<number, readonly number[]>();
   const answerToken = (deferral: KeyDeferral): number => {
     const token = ++nextAnswer;
     tokens.set(token, deferral);
@@ -240,7 +233,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     for (const token of frame) resolveAnswer(token, "default", source);
   };
   const waited = (source: string): void => {
-    if (ctx.callbacks) return;
     const frame = answerFrames.at(-1);
     if (frame) resolveFrame(frame, source);
   };
@@ -259,9 +251,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const owners = new Map<number, Partial<Caller>>();
   /** Blocks running now, innermost last. */
   const running: number[] = [];
+  let lastAborted: number | null = null;
+  let inflight = 0;
 
   function adopt(id: number): void {
-    const explicit = ctx.callbacks?.adopt?.(id);
+    const explicit = ctx.blockCaller?.(id);
     const top = running.at(-1);
     const owner = explicit || (top !== undefined ? owners.get(top) : undefined) || ctx.caller?.();
     if (owner) owners.set(id, owner);
@@ -327,11 +321,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const merge = mergeOf(e.coalesce, args ?? {});
       for (const id of callbacks) {
         const [wire, token] = heldBlockArgs(e, list);
-        fireCallback(id, wire, merge, token);
+        fireCallback(id, wire, merge, token, e.borrowed);
       }
     } catch (error) {
       const id = callbacks[0]!;
-      if (ctx.callbacks?.error) ctx.callbacks.error(id, error);
+      if (ctx.onEventError) ctx.onEventError(id, error);
       else throw error;
     }
   }
@@ -339,14 +333,38 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // ── Callbacks into the VM ──────────────────────────────────────────────
 
   /** Queue glue on the VM; settles once it has run (or failed). */
-  function queue(source: string): Promise<void> {
+  function queue(source: string, kind: "fire" | "release", id: number): Promise<void> {
     if (disposed) return Promise.resolve();
     if (!ctx.interpretLibrary)
       throw new Error("wren bindings: this VM cannot be called back (no interpretLibrary).");
-    return Promise.resolve(ctx.interpretLibrary(source)).then(
-      () => undefined,
-      (e: unknown) => ctx.onWarn?.(e),
-    );
+    inflight++;
+    const settle = (rc: number): void => {
+      inflight--;
+      const failed = rc === 2 ? (running.at(-1) ?? lastAborted ?? null) : null;
+      lastAborted = null;
+      const idle = inflight === 0 && ![...backlogs.values()].some((calls) => calls.length);
+      flagLog("yore.wren.blockDebug", "wren-block", "settled", {
+        kind,
+        id,
+        rc,
+        failed,
+        inflight,
+        idle,
+      });
+      ctx.onBlockSettled?.({ kind, id, failed, idle });
+    };
+    try {
+      return Promise.resolve(ctx.interpretLibrary(source)).then(
+        (rc) => settle(rc),
+        (error: unknown) => {
+          ctx.onWarn?.(error);
+          settle(-1);
+        },
+      );
+    } catch (error) {
+      inflight--;
+      throw error;
+    }
   }
 
   /** Host args for a block → its positional wire list, validated in wire
@@ -366,7 +384,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (e.hold !== "key") return [[...list], undefined];
     let token: number | undefined;
     const deferral = deferKeyDefault({
-      paused: () => paused || (token !== undefined && parkedAnswerCounts.has(token)),
+      paused: () => paused,
     });
     if (!deferral) return [[...list], undefined];
     const index = Object.keys(e.args).indexOf("e");
@@ -428,7 +446,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return merge;
   }
 
-  type Call = [id: number, json: string, answer?: number];
+  type Call = [id: number, json: string, answer?: number, borrowed?: boolean];
   /** The merge rule of each waiting call that has one. */
   const merges = new WeakMap<Call, CallMerge>();
   /** Coalescing blocks with a queued interpret not yet run: the calls that
@@ -486,9 +504,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     list: readonly unknown[],
     merge?: CallMerge,
     answer?: number,
+    borrowed?: boolean,
   ): void {
     if (disposed) return;
-    deliver([id, JSON.stringify(list), answer], merge);
+    deliver([id, JSON.stringify(list), answer, borrowed], merge);
   }
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
@@ -502,21 +521,26 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return;
     }
     const backlog = merge ? backlogs.get(id) : undefined;
-    if (backlog) mergeInto(backlog, call, merge);
-    else if (ctx.callbacks) {
-      flushOthers(id);
-      const ran = ctx.callbacks.fire(id, json);
-      if (merge) track(id, ran);
+    if (backlog) {
+      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "backlog" });
+      mergeInto(backlog, call, merge);
     } else if (waiting) {
       // The VM is parked in a host call: answer it early with the block, so
       // the script runs it now and goes back to waiting (Callbacks_.resume_).
+      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
       if (!mergeInto(dueOf(waiting.ticket), call, merge)) waiting.wake();
-    } else if (calling !== null) mergeInto(heldOf(calling), call, merge);
+    } else if (calling !== null) {
+      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "held" });
+      mergeInto(heldOf(calling), call, merge);
+    }
     // Answered early and not yet waiting again: it is the next wait's.
-    else if (resuming !== null) mergeInto(dueOf(resuming), call, merge);
-    else {
+    else if (resuming !== null) {
+      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
+      mergeInto(dueOf(resuming), call, merge);
+    } else {
+      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
-      const ran = queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+      const ran = queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`, "fire", id);
       if (merge) track(id, ran);
     }
   }
@@ -534,7 +558,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let nextTicket = 0;
   const parked = new Map<number, Promise<string>>();
   /** What an embedder's park does each time it starts waiting (`park`). */
-  const onWaits = new Map<number, (run: (id: number, json: string) => void) => void>();
+  const onWaits = new Map<number, (answered: () => boolean) => void>();
   /** The one host call the VM is waiting on now. */
   let waiting: { ticket: number; wake(): void } | null = null;
 
@@ -562,12 +586,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function park(ticket: number): Promise<string> {
     if (resuming === ticket) resuming = null;
     const result = parked.get(ticket)!;
-    if (ctx.callbacks && !parkedAnswersByTicket.has(ticket)) {
-      const frame = (answerFrames.at(-1) ?? []).filter((token) => tokens.has(token));
-      parkedAnswersByTicket.set(ticket, frame);
-      for (const token of frame)
-        parkedAnswerCounts.set(token, (parkedAnswerCounts.get(token) ?? 0) + 1);
-    }
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
       // blocks run (a dialog closed by its own OK) is its answer to the NEXT
@@ -583,23 +601,26 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
       };
       const settled = () => {
+        flagLog("yore.wren.blockDebug", "wren-block", "park-settled", {
+          ticket,
+          held: (held.get(ticket) ?? []).map(([id]) => id),
+        });
         if (waiting === me) waiting = null;
         if (resuming === ticket) resuming = null;
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
-        for (const token of parkedAnswersByTicket.get(ticket) ?? []) {
-          const count = (parkedAnswerCounts.get(token) ?? 1) - 1;
-          if (count > 0) parkedAnswerCounts.set(token, count);
-          else parkedAnswerCounts.delete(token);
-        }
-        parkedAnswersByTicket.delete(ticket);
         for (const [id, json] of held.get(ticket) ?? [])
-          queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+          queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`, "fire", id);
         held.delete(ticket);
       };
       const me = { ticket, wake: early };
       if (dueOf(ticket).length) return early();
+      // A borrowed event carries a value whose lifetime ends with this
+      // interpret (a Painter's frame). Run it inside the host call before
+      // the worker flushes that frame. Ordinary held events remain queued
+      // after the call, preserving their post-call ordering.
+      if (held.get(ticket)?.some((call) => call[3])) return early();
       waiting = me;
       if (answerFrames.at(-1)?.some((token) => tokens.has(token)))
         setTimeout(() => {
@@ -607,6 +628,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         }, 0);
       result.then(
         (value) => {
+          flagLog("yore.wren.blockDebug", "wren-block", "park-result", {
+            ticket,
+            answered,
+            held: (held.get(ticket) ?? []).map(([id]) => id),
+          });
           if (answered) return;
           settled();
           resolve(value);
@@ -618,10 +644,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         },
       );
       // The embedder hands its next block now, or later while this waits.
-      onWaits.get(ticket)?.((id, json) => {
-        dueOf(ticket).push([id, json]);
-        if (waiting === me) early();
-      });
+      onWaits.get(ticket)?.(() => answered);
     });
   }
 
@@ -645,11 +668,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return park(ticket);
   }
 
-  function callback(id: number, params: Params, where: string) {
+  function callback(id: number, params: Params, where: string, rule?: EventCoalesce) {
     adopt(id);
     let released = false;
     const call = (args: Record<string, unknown>) => {
-      if (!released) fireCallback(id, blockArgs(params, args ?? {}, where));
+      if (!released)
+        fireCallback(id, blockArgs(params, args ?? {}, where), mergeOf(rule, args ?? {}));
     };
     return Object.assign(call, {
       release: () => {
@@ -657,8 +681,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         released = true;
         owners.delete(id);
         if (disposed) return;
-        if (ctx.callbacks) ctx.callbacks.release(id);
-        else queue(`Callbacks_.release(${id})`);
+        queue(`Callbacks_.release(${id})`, "release", id);
       },
     });
   }
@@ -786,7 +809,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       case "handle":
         return resolve(value, ty.cls!, where).instance;
       case "fn":
-        return callback(value as number, ty.params ?? {}, where);
+        return callback(value as number, ty.params ?? {}, where, ty.coalesce);
       case "list":
         return (value as unknown[]).map((v) => fromWire(v, ty.of!, where));
       case "bytes":
@@ -1095,6 +1118,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   const resetBlock = () => {
     if (running.length) flagLog("yore.wren.callerDebug", "wren-caller", "reset", [...running]);
+    lastAborted = running.at(-1) ?? null;
     running.length = 0;
     for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
   };
@@ -1152,11 +1176,17 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   return {
     methods,
     binMethods,
+    fire(id, args) {
+      fireCallback(id, args);
+    },
+    runningBlocks: () => [...running],
+    blocksBusy: () => inflight > 0 || [...backlogs.values()].some((calls) => calls.length),
+    parked: () => waiting !== null,
     ref: (instance) => intern(instance),
     park(result, onWait) {
       const ticket = ++nextTicket;
       parked.set(ticket, result);
-      onWaits.set(ticket, onWait);
+      if (onWait) onWaits.set(ticket, onWait);
       return park(ticket);
     },
     resolve(ref) {
@@ -1194,7 +1224,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const merge = mergeOf(e.coalesce, args);
       for (const id of entry.subs.get(event) ?? []) {
         const [wire, token] = heldBlockArgs(e, list);
-        fireCallback(id, wire, merge, token);
+        fireCallback(id, wire, merge, token, e.borrowed);
       }
     },
     dispose() {

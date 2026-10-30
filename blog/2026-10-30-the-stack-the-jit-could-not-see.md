@@ -169,6 +169,43 @@ fuse pops cleared the JIT's tables, and every thread's calibration overwrote
 the JIT's depth limit. It also found a static map in `js::Interpret` that every
 thread mutated, JIT off included. Those are patch 0016, in their own PR.
 
+## The walker was ours
+
+Patch 0016 made things worse. Once the worker routes were closed, JIT-on
+YouTube deaths went from 1 in 12 to 3 in 12, every one an out-of-bounds read a
+few lines after a headroom report. That turned a rare crash into a reproducer.
+
+The named build had been cancelled twice to fold more into it, so the first
+names came from an older binary: an earlier diagnostic build whose function
+indices matched the new crash's frame for frame. Its name section turned the
+top frames into
+`JSJitFrameIter::operator++ ← … ← JSContext::setPendingException(v, ShouldCaptureStack) ← PortableBaselineInterpret`.
+That is a capturing throw from the interpreter itself, not from the
+stackless report. The interpreter calls that overload in only two places: the
+two re-raises in its cross-activation unwind. By the time either runs, the
+exit frame that `HandleException` ran under has been popped, so the capture
+walks from a stale frame pointer. Reading the surrounding code turned up two
+more faults. The exception the re-raise sets is `rfe.exception`, which
+`HandleException` fills only for a `finally`, so every caught exception that
+crossed an activation boundary arrived as `undefined`. And a catch resumed in
+the same activation left the "re-raise pending" flag set over an untraced
+value.
+
+One build carried the fix behind an A/B switch. The fix arm had no deaths in
+12. The old path died twice in 8, both named all the way down to the new
+`PBLReraiseUnwindException` frame. A debug line showed all 320 logged
+re-raises with the exception still pending and the saved value `undefined`.
+
+The same chain was in the very first named crash, the one 0015 blamed on its
+own over-recursion report. The stackless report had been treating a symptom.
+With the re-raise fixed, a 12-trial run that captured a stack at every report
+had no deaths, so the follow-up patch restores the normal stack.
+
+The merged candidate, `3638db83`, went 12 for 12 with the JIT on and no
+stalls. The JIT still ships off. A rarer crash remains: one element of an
+array handed to `apply` belongs to another compartment, about once in a dozen
+loads (#2192).
+
 ## What carries over
 
 - **Count what the guard does not charge.** A depth guard that charges one
@@ -179,6 +216,12 @@ thread mutated, JIT off included. Those are patch 0016, in their own PR.
   measures the compiler.
 - **Know which stack you are measuring.** Under JSPI one wasm thread has two,
   and a JS-hosted probe only sees one of them.
+- **A name map from a near-identical build is still a name map.** When the
+  indices match, a function table from yesterday's diagnostic build turns
+  today's anonymous stack into a diagnosis without waiting for a rebuild.
+- **Suspect the code that reports the error before the error.** The crash
+  sat in the interpreter's own error plumbing, and every guess that blamed the
+  recursion's stack depth was treating a symptom.
 - **Count every thread, not just the one you are fixing.** "The app thread
   survived" says nothing about a race that kills or slows a worker. The review
   caught what the harness was not counting.

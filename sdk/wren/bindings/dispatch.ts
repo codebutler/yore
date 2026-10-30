@@ -591,14 +591,17 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // blocks run (a dialog closed by its own OK) is its answer to the NEXT
       // wait, when Wren asks again (RESUME), so the call stays parked.
       let answered = false;
-      const early = () => {
+      const early = (includeOrdinary: boolean) => {
         if (waiting?.ticket === ticket) waiting = null;
         waited("waited");
         answered = true;
         if (parked.has(ticket)) resuming = ticket;
         const calls = held.get(ticket) ?? [];
-        const run = [...calls.filter((call) => call[3]), ...dueOf(ticket).splice(0)];
-        const ordinary = calls.filter((call) => !call[3]);
+        const run = [
+          ...calls.filter((call) => includeOrdinary || call[3]),
+          ...dueOf(ticket).splice(0),
+        ];
+        const ordinary = includeOrdinary ? [] : calls.filter((call) => !call[3]);
         if (ordinary.length) held.set(ticket, ordinary);
         else held.delete(ticket);
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
@@ -617,13 +620,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
           queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`, "fire", id);
         held.delete(ticket);
       };
-      const me = { ticket, wake: early };
-      if (dueOf(ticket).length) return early();
+      const me = { ticket, wake: () => early(true) };
+      // A later event waking the call follows ordinary events it fired
+      // before waiting. A borrowed event is special: it alone answers early
+      // to finish before its frame is flushed.
+      if (dueOf(ticket).length) return early(true);
       // A borrowed event carries a value whose lifetime ends with this
       // interpret (a Painter's frame). Run it inside the host call before
       // the worker flushes that frame. Ordinary held events remain queued
       // after the call, preserving their post-call ordering.
-      if (held.get(ticket)?.some((call) => call[3])) return early();
+      if (held.get(ticket)?.some((call) => call[3])) return early(false);
       waiting = me;
       if (answerFrames.at(-1)?.some((token) => tokens.has(token)))
         setTimeout(() => {

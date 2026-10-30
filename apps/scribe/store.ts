@@ -3,6 +3,7 @@
 
 import type {
   createVM,
+  VMOptions,
   WrenDebugAction,
   WrenDebugPause,
   WrenWatchdogOptions,
@@ -11,6 +12,7 @@ import { WATCHDOG_MESSAGE } from "../../sdk/wren/debug-protocol.ts";
 import { needsMore, buildInterpretSource } from "../../sdk/wren/repl.ts";
 import { USER_MODULE } from "../../sdk/wren/source-lines.ts";
 import { compileErrorSpan } from "../../sdk/wren/diagnostics.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind, Window } from "../../sdk/gui/toolkit.ts";
 
 export function pathLabel(path: string | null | undefined): string {
@@ -219,6 +221,7 @@ export function createScribeDiagnostics(opts: {
 // The compile checks (createScribeDiagnostics) run in their own scratch
 // workers and are unaffected by either lifecycle.
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
+type HostBindings = Parameters<NonNullable<NonNullable<VMOptions["hosts"]>["onBindings"]>>[0];
 
 /** Idle: no editor Run. Running: an editor Run the debugger can pause.
  *  Paused: that Run is stopped at a line (REPL lines are never debugged). */
@@ -357,6 +360,57 @@ function flushErrorPrinter(entry: ScribeRuntimeState): void {
   for (const text of entry.errorPrinter.flush()) entry.view.appendOutput(text, "error");
 }
 
+/** Hold callback errors until the bindings identify the failed block. */
+export function createScribeBlockErrors(entry: ScribeRuntimeState, epoch: number) {
+  let bindings: HostBindings | null = null;
+  const errors = new Map<number, WrenErrorRecord[]>();
+  // localStorage["yore.scribe.blockDebug"]="1" traces callback attribution.
+  const trace = (...args: unknown[]) => {
+    if (storage.get("yore.scribe.blockDebug") === "1") console.debug("[scribe-block]", ...args);
+  };
+  const print = (record: WrenErrorRecord) => {
+    for (const text of entry.errorPrinter.push(record)) entry.view.appendOutput(text, "error");
+  };
+  return {
+    onBindings(value: HostBindings) {
+      bindings = value;
+    },
+    onError(record: WrenErrorRecord) {
+      if (entry.vmEpoch !== epoch) return;
+      const id = bindings?.runningBlocks().at(-1);
+      trace("error", { id, type: record.type, module: record.module, line: record.line });
+      if (id === undefined) print(record);
+      else {
+        const held = errors.get(id) ?? [];
+        held.push(record);
+        errors.set(id, held);
+      }
+      if (record.message === WATCHDOG_MESSAGE) entry.watchdogEnded = true;
+      entry.runErrors?.push(record);
+    },
+    onBlockSettled({ id, failed }: { readonly id: number; readonly failed: number | null }) {
+      if (entry.vmEpoch !== epoch) return;
+      const errorId = failed ?? id;
+      const held = errors.get(errorId) ?? [];
+      errors.delete(errorId);
+      trace("settled", { id, failed, records: held.length });
+      if (!held.length) return;
+      const block = held.find(
+        (record) => record.type === WREN_ERROR_STACK_TRACE && record.message.includes("block"),
+      );
+      const label = block?.message ?? `block #${errorId}`;
+      for (const record of held) {
+        print(
+          failed !== null && record.type === WREN_ERROR_RUNTIME
+            ? { ...record, message: `Runtime error in ${label}: ${record.message}` }
+            : record,
+        );
+      }
+      flushErrorPrinter(entry);
+    },
+  };
+}
+
 /** A worker can die without Stop. A non-null dead handle must not be reused. */
 export function dropDeadVM<T extends { alive(): boolean }>(vm: T | null): T | null {
   return vm && vm.alive() ? vm : null;
@@ -395,12 +449,19 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
   if (entry.vm) return entry.vm;
   entry.view.setVmStatus("VM starting…", "running");
   const { createVM } = await import("../../sdk/wren/index.ts");
+  const blockErrors = createScribeBlockErrors(entry, epoch);
   const vm = await createVM({
     thread: "worker",
     stdlib: true,
-    hosts: { bindings: [], caller: () => ({ window: entry.callerWindow ?? null }) },
+    hosts: {
+      bindings: [],
+      caller: () => ({ window: entry.callerWindow ?? null }),
+      onBindings: blockErrors.onBindings,
+      onBlockSettled: blockErrors.onBlockSettled,
+    },
     ...(entry.program ? { program: entry.program } : {}),
     debug: {
+      blocks: {},
       onPause: (pause) => {
         if (entry.vmEpoch !== epoch) return;
         setDebugState(entry, "paused");
@@ -419,15 +480,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
       flushErrorPrinter(entry);
     },
     onError: (type: number, module: string, line: number, message: string) => {
-      if (entry.vmEpoch !== epoch) return;
-      // A runtime error's own record has no location (module "", line -1);
-      // the printer holds it until the first user frame supplies one.
-      for (const text of entry.errorPrinter.push({ type, module, line, message })) {
-        entry.view.appendOutput(text, "error");
-      }
-      if (message === WATCHDOG_MESSAGE) entry.watchdogEnded = true;
-      // Only an editor Run has a buffer open — see ScribeRuntimeState.runErrors.
-      entry.runErrors?.push({ type, module, line, message });
+      blockErrors.onError({ type, module, line, message });
     },
   });
   // Stop/close can happen during async startup. Dispose that late result

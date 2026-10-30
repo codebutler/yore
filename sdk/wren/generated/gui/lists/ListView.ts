@@ -174,7 +174,7 @@ export const ListView = defineClass("ListView", {
     selectOnPress: method(
       { value: t.optional(t.bool) },
       t.void,
-      "Picks a row when the button goes down on it, as desktop list boxes do, so a press that goes on to drag has already picked its row.",
+      "Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.",
       { fluent: true },
     ),
     empty: method({ text: t.string }, t.void, "The text shown when there are no items.", {

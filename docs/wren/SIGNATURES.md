@@ -1746,8 +1746,8 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `getValue()` → `gui/lists.ListView.getValue` — `getValue() as String or Num or Null`. The selected row's key, or null.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String or Num) or Computed(of String or Num) or (Fn() as String or Num))`. `value()` that follows a signal.
 - `picking(_)` → `gui/lists.ListView.picking` — `picking(on as Bool)`. Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.
-- `selectOnPress()` → `gui/lists.ListView.selectOnPress` — `selectOnPress()`. Picks a row when the button goes down on it, as desktop list boxes do, so a press that goes on to drag has already picked its row.
-- `selectOnPress(_)` → `gui/lists.ListView.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do, so a press that goes on to drag has already picked its row.
+- `selectOnPress()` → `gui/lists.ListView.selectOnPress` — `selectOnPress()`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
+- `selectOnPress(_)` → `gui/lists.ListView.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
 - `empty(_)` → `gui/lists.ListView.empty` — `empty(text as String)`. The text shown when there are no items.
 - `getEmpty()` → `gui/lists.ListView.getEmpty` — `getEmpty() as String`. The text shown when there are no items.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `empty()` that follows a signal.

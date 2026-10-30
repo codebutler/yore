@@ -15,6 +15,14 @@ export const manifest = {
     "calendar-rsvp",
   ],
   module: () => import("./index.ts"),
+  fileActions: [
+    {
+      id: "subscribe",
+      label: "Subscribe in Calendar",
+      icon: "px-calendar-2",
+      match: { ext: "ics", under: "/Neighbors" },
+    },
+  ],
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
   // verbs work whether or not the window is open. Times are ISO strings

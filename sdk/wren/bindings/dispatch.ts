@@ -128,11 +128,6 @@ export interface HostBindings {
     result: Promise<string>,
     onWait: (run: (id: number, json: string) => void) => void,
   ): Promise<string>;
-  /** One event of an instance's class as a block receives it: the host
-   *  args its hook fired with (`{ e: sample }`), as the positional wire
-   *  list — so an embedder that routes the event itself (Wrench's form
-   *  handlers) hands Wren exactly what an `on<Event>` block gets. */
-  eventWire(instance: object, event: string, args: Record<string, unknown>): unknown[];
   /** Test harnesses: deliver host arguments to an instance's subscribed
    *  event blocks, as its generated hook would. */
   deliverEvent(instance: object, event: string, args: Record<string, unknown>): void;
@@ -1188,12 +1183,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     },
     debugPaused(value) {
       paused = value;
-    },
-    eventWire(instance, event, args) {
-      const cls = instanceClass(instance);
-      const e = cls ? allEvents(cls).get(event) : undefined;
-      if (!cls || !e) throw new Error(`wren bindings: ${cls?.name ?? "?"} has no ${event} event.`);
-      return blockArgs(e.args, withSource(e, args, instance), `${cls.name}.${event}`);
     },
     deliverEvent(instance, event, args) {
       const ref = intern(instance);

@@ -1,7 +1,25 @@
 import { expect, test } from "bun:test";
-import { canonicalBytes, canonicalJson, CanonicalJsonError } from "./canonical.ts";
+import { canonicalBytes, canonicalJson } from "./canonical.ts";
+import { CanonicalJsonError } from "./canonical/internal/error.ts";
 import { Glob } from "bun";
 import { resolve } from "node:path";
+import { createVM } from "../wren/index.ts";
+import { bindHost } from "../wren/bindings/dispatch.ts";
+import { stub } from "../wren/bindings/define.ts";
+import { Identity } from "../wren/generated/system/identity/Identity.ts";
+import {
+  canonicalJson as systemCanonicalJson,
+  canonicalBytes as systemCanonicalBytes,
+} from "../system/identity/internal/canonical.ts";
+
+test("system signing uses the same encoder and golden bytes", () => {
+  const value = { body: { text: "日本" }, a: [1, { z: "é", a: -0 }] };
+  const golden = '{"a":[1,{"a":0,"z":"é"}],"body":{"text":"日本"}}';
+  expect(systemCanonicalJson).toBe(canonicalJson);
+  expect(systemCanonicalBytes).toBe(canonicalBytes);
+  expect(systemCanonicalJson(value)).toBe(golden);
+  expect(systemCanonicalBytes(value)).toEqual(new TextEncoder().encode(golden));
+});
 
 test("nested fields survive canonical encoding while an array replacer loses them", () => {
   const value = { a: [1, { b: 2, a: 3 }], c: { d: 3 }, body: { text: "hi" } };
@@ -16,6 +34,44 @@ test("recursive ordering includes arrays of objects and integer-like keys", () =
     '{"10":[{"x":4,"y":3}],"9":{"a":2,"z":1}}',
   );
   expect(new TextDecoder().decode(canonicalBytes({ b: "é", a: -0 }))).toBe('{"a":0,"b":"é"}');
+});
+
+test("UTF-16 key order and JSON number spelling", () => {
+  expect(canonicalJson({ "\u{1f600}": 1, "\uffff": 2 })).toBe('{"😀":1,"￿":2}');
+  expect(canonicalJson({ a: 1e21, b: 0.1 + 0.2, c: -0 })).toBe(
+    '{"a":1e+21,"b":0.30000000000000004,"c":0}',
+  );
+});
+
+test("Wren canonical text reaches Identity.sign as the same UTF-8 bytes as TypeScript", async () => {
+  let received: Uint8Array | undefined;
+  const bindings = bindHost([
+    stub(Identity, {
+      sign: ({ message }) => {
+        received = new Uint8Array(message);
+        return "signature";
+      },
+    }),
+  ]);
+  const errors: string[] = [];
+  const vm = await createVM({
+    stdlib: true,
+    methods: bindings.methods,
+    binMethods: bindings.binMethods,
+    onError: (_kind, _module, _line, message) => errors.push(message),
+  });
+  try {
+    await vm.interpret(`
+import "std/canonical" for Canonical
+import "system/identity" for Identity
+Identity.sign(Canonical.json({"é": "日本"}))
+`);
+    expect(errors).toEqual([]);
+    expect(received).toEqual(canonicalBytes({ é: "日本" }));
+  } finally {
+    vm.dispose();
+    bindings.dispose();
+  }
 });
 
 test("omits undefined object fields but rejects lossy values with paths", () => {
@@ -91,7 +147,7 @@ test("flat signed payloads retain the old bytes", () => {
 });
 
 test("production source has no sorted-key array replacer", async () => {
-  const root = resolve(import.meta.dir, "../../../..");
+  const root = resolve(import.meta.dir, "../..");
   const violations: string[] = [];
   for (const dir of ["sdk", "apps", "shell"]) {
     for await (const file of new Glob("**/*.{ts,tsx,js}").scan({ cwd: resolve(root, dir) })) {

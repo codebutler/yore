@@ -3,6 +3,45 @@ import { makeEvent, verifyEvent, eventId, canonicalize, EVENT_KINDS } from "./pr
 import { generateKeypair, signBytes } from "../../../sdk/system/identity/internal/keys.ts";
 import { bytesToHex } from "../../../sdk/std/hex.ts";
 
+// The event encoder before the shared std module; keep its output as a wire fixture.
+function oldCanonicalJSON(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(oldCanonicalJSON).join(",") + "]";
+  if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj)
+      .filter((key) => obj[key] !== undefined)
+      .sort();
+    return (
+      "{" +
+      keys.map((key) => JSON.stringify(key) + ":" + oldCanonicalJSON(obj[key])).join(",") +
+      "}"
+    );
+  }
+  return JSON.stringify(value);
+}
+
+test("signed event bytes match the old encoder with nested media and Unicode", () => {
+  const event = {
+    v: 1,
+    kind: "post",
+    author: "é",
+    ts: 1e21,
+    title: "日本",
+    body: "雪",
+    sig: "excluded",
+    media: { hash: "a", mime: "image/png", w: 0.1 + 0.2 },
+    extra: undefined,
+  };
+  const { sig: _sig, ...signed } = event;
+  expect(canonicalize(event)).toBe(oldCanonicalJSON(signed));
+});
+
+test("a peer event with a lossy array is rejected without throwing", async () => {
+  const { priv, pubHex } = makeKeypair();
+  const event = await makeEvent(postFields(pubHex), priv);
+  expect(await verifyEvent({ ...event, extra: [undefined] })).toBe(false);
+});
+
 // Generate a throwaway secp keypair + its raw-hex public key.
 function makeKeypair() {
   const kp = generateKeypair();

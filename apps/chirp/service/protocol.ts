@@ -14,6 +14,8 @@
 import { ChirpEvent } from "../store.js";
 import { verify } from "../../../sdk/system/identity.ts";
 import { bytesToHex } from "../../../sdk/std/hex.ts";
+import { canonicalJson } from "../../../sdk/std/canonical.ts";
+import type { CanonicalValue } from "../../../sdk/std/json-value.ts";
 
 export const ROOM = "yore-feed";
 export const APP_ID = "yore-chirp";
@@ -40,23 +42,6 @@ export const PROFILE_LIMITS = { name: 40, bio: 200, link: 200, links: 4 };
 
 const enc = new TextEncoder();
 
-// Deterministic JSON: object keys sorted at EVERY depth, `undefined`
-// dropped, arrays preserved in order. Unlike a JSON array-replacer (which
-// filters nested keys too), this keeps nested objects like `media` intact.
-function canonicalJSON(value: unknown): string {
-  if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
-  if (value && typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj)
-      .filter((k) => obj[k] !== undefined)
-      .sort();
-    return (
-      "{" + keys.map((k): string => JSON.stringify(k) + ":" + canonicalJSON(obj[k])).join(",") + "}"
-    );
-  }
-  return JSON.stringify(value);
-}
-
 // Canonical JSON over the SIGNED fields (everything but `sig`). Accepts any
 // event-shaped record — a fresh event under construction (no id/sig yet), a
 // fully-formed one, or a signed-fields-only slice — so it's typed as the
@@ -67,7 +52,7 @@ export function canonicalize(event: Record<string, unknown>): string {
     if (k === "sig") continue;
     signed[k] = event[k];
   }
-  return canonicalJSON(signed);
+  return canonicalJson(signed as CanonicalValue);
 }
 
 export async function eventId(event: Record<string, unknown>): Promise<string> {

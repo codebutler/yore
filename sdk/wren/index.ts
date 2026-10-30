@@ -3,7 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
-import { ANSWER, BLOCK } from "./bindings/emit-wren.ts";
+import { ANSWER, BLOCK, ENDED } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
@@ -113,9 +113,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     end: (() => void) | null;
     drawing: DrawingThread | null;
     interpretStarted: (() => void) | null;
+    interpretEnded: (() => void) | null;
     debugPaused: ((paused: boolean) => void) | null;
   } = {
     interpretStarted: null,
+    interpretEnded: null,
     debugPaused: null,
     interpretLibrary: null,
     disposers: [],
@@ -221,7 +223,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         opts.onPost?.(member, json);
       };
-      if (name === BLOCK || name === ANSWER) {
+      if (name === BLOCK || name === ANSWER || name === ENDED) {
         if (methods[name]) apply(name, arg);
         return;
       }
@@ -318,6 +320,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             opts.checkAnnotations === true,
             opts.randomSeed,
             () => vmRef.interpretStarted?.(),
+            () => vmRef.interpretEnded?.(),
           );
     offset = bootstrapLines;
     vmRef.drawing = engine.drawing ?? null;

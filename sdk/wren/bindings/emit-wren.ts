@@ -56,6 +56,8 @@ export const RESUME = "__wren.resume";
  *  ends (minus its id): the host answers the block's own host calls as the
  *  caller that handed the block over (dispatch.ts). */
 export const BLOCK = "__wren.block";
+/** An interpret finished: any early-answer ticket it never resumed is dead. */
+export const ENDED = "__wren.ended";
 /** A key sample's immediate answer, or the boundary where its block waited. */
 export const ANSWER = "__wren.answer";
 

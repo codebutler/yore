@@ -1,7 +1,7 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
-import { BLOCK } from "./bindings/emit-wren.ts";
+import { BLOCK, ENDED } from "./bindings/emit-wren.ts";
 import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
 import { registerSurface, unregisterSurface } from "../platform/drawing/surfaces.ts";
@@ -221,6 +221,7 @@ scope.onmessage = ({ data }) => {
           data.checkAnnotations === true,
           data.randomSeed,
           () => scope.postMessage({ type: "post", name: BLOCK, arg: "0" }),
+          () => scope.postMessage({ type: "post", name: ENDED, arg: "0" }),
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");

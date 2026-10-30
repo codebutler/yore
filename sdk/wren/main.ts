@@ -220,6 +220,7 @@ export async function createMainVM(
   checkAnnotations = false,
   randomSeed?: number,
   beforeInterpret?: () => void,
+  afterInterpret?: () => void,
 ): Promise<WrenEngine> {
   if (randomSeed !== undefined) checkRandomSeed(randomSeed);
   const Module = await loadModule();
@@ -299,6 +300,7 @@ export async function createMainVM(
             }
           } finally {
             h.running = 0;
+            afterInterpret?.();
           }
         })
           .then(resolve, reject)

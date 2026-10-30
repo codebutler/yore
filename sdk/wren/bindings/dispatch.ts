@@ -27,7 +27,7 @@ import {
   type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
-import { ANSWER, BLOCK, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
+import { ANSWER, BLOCK, ENDED, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
@@ -134,6 +134,8 @@ export interface HostBindings {
   resolve(ref: unknown): Instance<ClassDesc> | undefined;
   /** An interpret is starting: clear a block that aborted in the prior one. */
   interpretStarted(): void;
+  /** Sweep an early-answer ticket whose interpret ended before RESUME. */
+  interpretEnded(): void;
   /** Give an embedder's key sample the bindings' answer token. */
   answerToken(deferral: KeyDeferral): number;
   /** Drop an adopted callback by id when its embedder-owned lifetime ends. */
@@ -582,6 +584,27 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** A call answered early whose script has not asked to wait on it again
    *  yet (RESUME): a block fired in that gap is due on its next wait. */
   let resuming: number | null = null;
+
+  function interpretEnded(): void {
+    flagLog("yore.wren.blockDebug", "wren-block", "ended", { resuming });
+    if (waiting !== null)
+      flagLog("yore.wren.blockDebug", "wren-block", "ended-while-waiting", {
+        ticket: waiting.ticket,
+      });
+    const ticket = resuming;
+    if (ticket === null) return;
+    resuming = null;
+    parked.delete(ticket);
+    onWaits.delete(ticket);
+    const calls = [...(held.get(ticket) ?? []), ...(due.get(ticket) ?? [])];
+    held.delete(ticket);
+    due.delete(ticket);
+    flagLog("yore.wren.blockDebug", "wren-block", "dead-ticket", {
+      ticket,
+      requeued: calls.map(([id]) => id),
+    });
+    for (const call of calls) deliver(call, merges.get(call));
+  }
 
   function park(ticket: number): Promise<string> {
     if (resuming === ticket) resuming = null;
@@ -1178,6 +1201,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (!parked.has(ticket)) throw new Error("wren bindings: nothing is waiting on that call.");
     return park(ticket);
   };
+  methods[ENDED] = async () => {
+    interpretEnded();
+    return "null";
+  };
   for (const b of services) bindService(b);
   for (const d of reachable([...services.map((b) => b.desc as AnyDesc), ...(ctx.classes ?? [])]))
     if (d.kind === "class") bindClass(d);
@@ -1206,6 +1233,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     interpretStarted() {
       resetBlock();
     },
+    interpretEnded,
     answerToken,
     releaseCallback(id) {
       owners.delete(id);

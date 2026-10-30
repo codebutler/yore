@@ -22,7 +22,7 @@ import {
   watch as watchFiles,
   type FileWatch,
 } from "../../sdk/system/files.ts";
-import { sharedFolders } from "../../sdk/system/sharing.ts";
+import { fileSharing, sharedFolders } from "../../sdk/system/sharing.ts";
 
 import {
   loadAll,
@@ -79,6 +79,7 @@ import { createEditorDriver } from "./calendar-editor-window.ts";
 import { createFreeBusy } from "./free-busy.ts";
 import { parseCalendar } from "./ics.ts";
 import { published, publicationIsShared, republishAll } from "./publishing.ts";
+import { reportCalendarAction } from "./publication-guards.ts";
 import { buildFindTimeView } from "./find-a-time-view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -122,6 +123,7 @@ export function create(context: AppFactoryContext) {
   );
   let storeUnsub: (() => void) | null = null;
   let sharedUnsub: (() => void) | null = null;
+  let fileSharingUnsub: (() => void) | null = null;
   let republishTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   const sourceWatches = new Map<string, FileWatch>();
@@ -233,6 +235,7 @@ export function create(context: AppFactoryContext) {
       republishTimer = setTimeout(() => void republishAll(listCalendars()), 2000);
     });
     sharedUnsub = sharedFolders.on(updateSidebar);
+    fileSharingUnsub = fileSharing.on(updateSidebar);
     refreshTimer = setInterval(() => void refreshSubscriptions(), 15 * 60_000);
     syncUnsub = subscribeSyncStatus((path, state) => {
       if (state === "idle") syncingPaths.delete(path);
@@ -773,6 +776,7 @@ export function create(context: AppFactoryContext) {
     }
     storeUnsub = null;
     sharedUnsub?.();
+    fileSharingUnsub?.();
     if (republishTimer) clearTimeout(republishTimer);
     if (refreshTimer) clearInterval(refreshTimer);
     for (const watch of sourceWatches.values()) watch.cancel();
@@ -803,30 +807,35 @@ export function create(context: AppFactoryContext) {
 
 export async function runFileAction(id: string, ctx: { entry: unknown }): Promise<void> {
   if (id !== "subscribe") return;
-  const path = (ctx.entry as { path?: string } | null)?.path || "";
-  const match = /^\/Neighbors\/([^/]+)\/.+\.ics$/i.exec(path);
-  if (!match) {
-    await alertDialog("Only a calendar in Neighbors can be subscribed.");
-    return;
-  }
-  const text = await readText(path).catch(() => "");
-  const parsed = parseCalendar(text);
-  if (!parsed) {
-    await alertDialog("That file isn't a calendar Calendar can read.");
-    return;
-  }
-  await loadAll();
-  if (listCalendars().some((folder) => folder.subscription?.source === path)) {
-    await openApp("calendar");
-    return;
-  }
-  const ok = await confirmDialog(
-    `Subscribe to “${parsed.name}” from ${match[1]}? It stays read-only and updates when ${match[1]} changes it.`,
-    { title: "Subscribe in Calendar", okLabel: "Subscribe" },
+  await reportCalendarAction(
+    async () => {
+      const path = (ctx.entry as { path?: string } | null)?.path || "";
+      const match = /^\/Neighbors\/([^/]+)\/.+\.ics$/i.exec(path);
+      if (!match) {
+        await alertDialog("Only a calendar in Neighbors can be subscribed.");
+        return;
+      }
+      const text = await readText(path).catch(() => "");
+      const parsed = parseCalendar(text);
+      if (!parsed) {
+        await alertDialog("That file isn't a calendar Calendar can read.");
+        return;
+      }
+      await loadAll();
+      if (listCalendars().some((folder) => folder.subscription?.source === path)) {
+        await openApp("calendar");
+        return;
+      }
+      const ok = await confirmDialog(
+        `Subscribe to “${parsed.name}” from ${match[1]}? It stays read-only and updates when ${match[1]} changes it.`,
+        { title: "Subscribe in Calendar", okLabel: "Subscribe" },
+      );
+      if (!ok) return;
+      await createSubscription(path, match[1], text);
+      await openApp("calendar");
+    },
+    (message) => alertDialog(`Calendar could not subscribe: ${message}`),
   );
-  if (!ok) return;
-  await createSubscription(path, match[1], text);
-  await openApp("calendar");
 }
 
 // The seed handed to the editor for a brand-new (unsaved) event — same

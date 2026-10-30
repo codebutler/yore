@@ -1,6 +1,6 @@
 import { Box, Checkbox, Radio, Text } from "../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
-import { mkdir, moveToTrash, readText, write } from "../../sdk/system/files.ts";
+import { mkdir, moveToTrash, readText, stat, uniqueName, write } from "../../sdk/system/files.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
@@ -14,6 +14,7 @@ import { now } from "../../sdk/std/time.ts";
 import { serializeCalendar, type IcsOptions } from "./ics.ts";
 import { getAllSync, type CalendarFolder } from "./store.ts";
 import { traceCalendar } from "./debug.ts";
+import { forgetPublication, stalePublicationIds } from "./publication-guards.ts";
 
 export interface Published {
   path: string;
@@ -48,7 +49,6 @@ const save = (value: Record<string, Published>) =>
       ]),
     ),
   );
-const lastText = new Map<string, string>();
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
 export function publicationIsShared(path: string): boolean {
@@ -125,8 +125,12 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
   const roots = sharedFolders.get();
   const root = roots.includes("/Shared") ? "/Shared" : roots[0];
   const dir = `/Home${root}/Calendars`;
-  await mkdir(dir);
-  const path = `${dir}/${safeName(folder.name)}.ics`;
+  const existing = await stat(dir);
+  if (existing && existing.type !== "folder")
+    throw new Error(`${dir} is a file. Move or rename it before publishing.`);
+  if (!existing) await mkdir(dir);
+  const filename = await uniqueName(dir, `${safeName(folder.name)}-${folder.id}.ics`);
+  const path = `${dir}/${filename}`;
   const next = {
     ...published(),
     [folder.id]: {
@@ -135,7 +139,7 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
       notes: notes.isChecked(),
     },
   };
-  if (!(await writePublication(folder, next[folder.id]))) return false;
+  if (!(await writePublication(folder, next[folder.id], true))) return false;
   save(next);
   traceCalendar("published", { calendar: folder.id, path });
   return true;
@@ -144,6 +148,7 @@ export async function publishCalendar(folder: CalendarFolder): Promise<boolean> 
 export async function writePublication(
   folder: CalendarFolder,
   settings: Published,
+  interactive = false,
 ): Promise<boolean> {
   const t = now();
   const owner = await publicIdentity();
@@ -158,24 +163,26 @@ export async function writePublication(
     options,
   );
   if (new TextEncoder().encode(body).length > 900 * 1024) {
-    await alertDialog("This calendar is over 900 KiB and cannot be published to Neighbors.");
+    if (interactive)
+      await alertDialog("This calendar is over 900 KiB and cannot be published to Neighbors.");
+    else traceCalendar("publication too large", { calendar: folder.id, path: settings.path });
     return false;
   }
-  if (
-    lastText.get(settings.path) === body ||
-    (await readText(settings.path).catch(() => "")) === body
-  ) {
-    lastText.set(settings.path, body);
-    return true;
-  }
+  if ((await readText(settings.path).catch(() => "")) === body) return true;
   await write(settings.path, { type: "txt", creator: "calendar", body, versioning: false });
-  lastText.set(settings.path, body);
   traceCalendar("republished", { path: settings.path, bytes: body.length });
   return true;
 }
 
 export async function republishAll(folders: CalendarFolder[]): Promise<void> {
   const settings = published();
+  for (const id of stalePublicationIds(settings, folders)) {
+    try {
+      await stopPublishing(id);
+    } catch (error) {
+      traceCalendar("orphan cleanup failed", { calendar: id, error: String(error) });
+    }
+  }
   for (const folder of folders)
     if (settings[folder.id] && !folder.subscription) {
       try {
@@ -188,9 +195,5 @@ export async function republishAll(folders: CalendarFolder[]): Promise<void> {
 
 export async function stopPublishing(id: string): Promise<void> {
   const settings = published();
-  if (!settings[id]) return;
-  await moveToTrash(settings[id].path);
-  lastText.delete(settings[id].path);
-  delete settings[id];
-  save(settings);
+  await forgetPublication(id, settings, moveToTrash, () => save(settings));
 }

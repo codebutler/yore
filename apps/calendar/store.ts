@@ -41,6 +41,8 @@ import { collapseById } from "./conflicts.ts";
 import { traceCalendar } from "./debug.ts";
 import { createReloadQueue } from "./reload-queue.ts";
 import { parseCalendar } from "./ics.ts";
+import { safeSubscriptionFolderName } from "./publication-guards.ts";
+import { now } from "../../sdk/std/time.ts";
 import type { BuzzMeeting } from "./meeting.ts";
 
 const ROOT = CALENDAR_ROOT;
@@ -150,7 +152,7 @@ export async function loadAll(): Promise<CalendarEventRecord[]> {
     const next = new Map<string, CacheSlot[]>();
     const nextCalendars = new Map<string, CalendarFolder>();
     nextCalendars.set(MINE, { v: 1, id: MINE, name: "My Calendar", color: "accent", path: ROOT });
-    const items = await vfsList(ROOT).catch(() => []);
+    const items = await vfsList(ROOT);
     const folders = items.filter((item) => item.type === "folder" && !!item.path);
     for (const folder of folders) {
       const folderPath = folder.path!;
@@ -292,7 +294,7 @@ export async function createSubscription(
     throw new Error("Invalid calendar subscription");
   await loadAll();
   const name = parsed.name || "Subscribed Calendar";
-  const folderName = await uniqueName(ROOT, name);
+  const folderName = await uniqueName(ROOT, safeSubscriptionFolderName(name));
   const path = `${ROOT}/${folderName}`;
   await vfsMkdir(path);
   const info: CalendarFolder = {
@@ -301,7 +303,7 @@ export async function createSubscription(
     name,
     color: parsed.color,
     path,
-    subscription: { source, host, fetchedAt: Date.now() },
+    subscription: { source, host, fetchedAt: now() },
   };
   await vfsWrite(`${path}/subscribed.ics`, {
     type: "txt",
@@ -345,7 +347,7 @@ export async function refreshSubscription(id: string): Promise<void> {
     error = `Can't reach ${host}`;
     traceCalendar("subscription refresh failed", { source, cause: String(cause) });
   }
-  const subscription = { ...info.subscription, ...(error ? { error } : { fetchedAt: Date.now() }) };
+  const subscription = { ...info.subscription, ...(error ? { error } : { fetchedAt: now() }) };
   if (!error) delete subscription.error;
   await writeText(
     `${info.path}/calendar.json`,

@@ -3694,9 +3694,10 @@ class Input is TextControl {
   // Whether what is typed is hidden.
   isPassword() as Bool
 
-  // `"color"` is deliberately absent — use the toolkit's `ColorPicker` — and
-  // so is `"search"`: a search box is a `SearchField`, whose clear button
-  // every renderer draws (a browser's own × drew only in the DOM).
+  // Date and time fields edit ISO-shaped text on Skia, validated when the
+  // draft commits; DOM uses its native segmented controls. `"color"` is
+  // deliberately absent — use `ColorPicker` — and so is `"search"`: use
+  // `SearchField`, whose clear button every renderer draws.
   type(value as "text" or "url" or "date" or "time" or "number" or "password") as Input
 
   // Sets the smallest and largest number the field takes, and its step.

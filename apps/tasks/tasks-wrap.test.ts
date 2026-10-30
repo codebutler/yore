@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
-import { createTestVM, type TestVM } from "../../sdk/wren/test-vm.ts";
+import { createTestVM, deferred, tick, type TestVM } from "../../sdk/wren/test-vm.ts";
 import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  defineService,
+  implement,
+  method,
+  type WrenCallback,
+} from "../../sdk/wren/bindings/index.ts";
+import { emitWren, reachable } from "../../sdk/wren/bindings/emit-wren.ts";
+import { t } from "../../sdk/wren/bindings/types.ts";
+import type { HostBindings } from "../../sdk/wren/bindings/dispatch.ts";
 
 const MEMORY_FILES = `
 class FileEntry {
@@ -151,6 +160,82 @@ class Files {
   static entry(id, path) { FileEntry.new(id, path, "file") }
 }
 `;
+
+test("Tasks file work ignores a different block's errors during reads and removals", async () => {
+  const Probe = defineService("TasksProbe", {
+    description: "Keeps an event for a parked file read.",
+    methods: {
+      keep: method({ fn: t.fn({}) }, t.void, "Keep a block."),
+      read: method({}, t.string, "Read a task file."),
+      remove: method({}, t.void, "Remove a task file."),
+    },
+  });
+  const source = await readFile(new URL("./tasks.wap", import.meta.url), "utf8");
+  const model = parseProject(source).modules.find((module) => module.name === "TasksModel")!;
+  const reading = deferred<string>();
+  const removing = deferred<void>();
+  let block: WrenCallback<Record<string, never>> | null = null;
+  let bindings: HostBindings | null = null;
+  const files = REENTRANT_FILES.replace(
+    /^    return path == "old".*$/m,
+    "    return TasksProbe.read()",
+  ).replace("static removeById(id) {", "static removeById(id) {\n    TasksProbe.remove()");
+  expect(files).toContain("TasksProbe.read()");
+  const vm = await createTestVM({
+    stdlib: true,
+    library: emitWren(reachable([Probe])),
+    hosts: {
+      bindings: [
+        implement(Probe, {
+          keep: ({ fn }) => void (block = fn),
+          read: () => reading.promise,
+          remove: () => removing.promise,
+        }),
+      ],
+      onBindings: (value) => void (bindings = value),
+    },
+  });
+  try {
+    const compiled = await vm.interpret(
+      `${files}\n${model.code.replace('import "system/files" for Files', "")}`,
+    );
+    expect({ compiled, errors: vm.errors() }).toEqual({ compiled: 0, errors: [] });
+    expect(await vm.interpret("TaskStore.shared.start()")).toBe(0);
+    const running = vm.interpret(`Files.setEntries([Files.entry("one", "one")], null)
+TasksProbe.keep { Fiber.abort("other event") }
+TaskStore.shared.reload()
+System.print(TaskStore.shared.get("one") != null)`);
+    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+    expect({ parked: bindings!.parked(), errors: vm.errors(), output: vm.output() }).toEqual({
+      parked: true,
+      errors: [],
+      output: "",
+    });
+    block!({});
+    for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
+    expect(vm.errors().map((error) => error.message)).toContain("other event");
+    reading.resolve('{"id":"one","done":false}');
+    expect(await running).toBe(0);
+    expect(vm.output()).toBe("true\n");
+    expect(await vm.interpret('TaskStore.shared.setDone("one", true)')).toBe(0);
+    vm.reset();
+    const clearing = vm.interpret(`TasksProbe.keep { Fiber.abort("other removal event") }
+System.print(TaskStore.shared.clearCompleted())
+System.print(TaskStore.shared.get("one") == null)`);
+    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+    expect(bindings!.parked()).toBe(true);
+    block!({});
+    for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
+    expect(vm.errors().map((error) => error.message)).toContain("other removal event");
+    removing.resolve();
+    expect(await clearing).toBe(0);
+    expect(vm.output()).toBe("1\ntrue\n");
+  } finally {
+    reading.resolve('{"id":"one","done":false}');
+    removing.resolve();
+    vm.dispose();
+  }
+});
 
 test("Tasks Clear Done tolerates a Remove during its file wait", async () => {
   const vm = await tasksVM(REENTRANT_FILES);

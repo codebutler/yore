@@ -462,6 +462,11 @@ static WrenForeignClassMethods bindForeignClass(WrenVM* vm, const char* module,
   return methods;
 }
 
+static void fn_report_errors(WrenVM* vm) {
+  wrenSetFiberReportsErrors(vm, 1, true);
+  wrenSetSlotNull(vm, 0);
+}
+
 static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
     const char* className, bool isStatic, const char* signature) {
   (void)vm;
@@ -472,6 +477,8 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
       strcmp(signature, "encodeLists(_,_,_,_,_)") == 0) return fn_encode_lists;
   if (isStatic && strcmp(className, "LocalHost_") == 0 && isLocalSignature(signature))
     return fn_local;
+  if (isStatic && strcmp(className, "Callbacks_") == 0 &&
+      strcmp(signature, "reportErrors_(_)") == 0) return fn_report_errors;
   return NULL;
 }
 
@@ -501,16 +508,31 @@ static void writeFn(WrenVM* vm, const char* text) {
   host_write((int)(intptr_t)wrenGetUserData(vm), text);
 }
 
+#define MAX_VMS 256
+// Must match WATCHDOG_MESSAGE in sdk/wren/debug-protocol.ts.
+#define WATCHDOG_MESSAGE "Ended: the script was not responding."
+static bool g_ending[MAX_VMS];
+static bool g_watchdog_reported[MAX_VMS];
+static bool g_drop_trace[MAX_VMS];
+
 static void errorFn(WrenVM* vm, WrenErrorType type, const char* module,
     int line, const char* message) {
-  host_error((int)(intptr_t)wrenGetUserData(vm), (int)type,
-      module ? module : "", line, message ? message : "");
+  int id = (int)(intptr_t)wrenGetUserData(vm);
+  const char* text = message ? message : "";
+  if (type == WREN_ERROR_RUNTIME) {
+    bool watchdog = g_ending[id] && strcmp(text, WATCHDOG_MESSAGE) == 0;
+    g_drop_trace[id] = watchdog && g_watchdog_reported[id];
+    if (watchdog) g_watchdog_reported[id] = true;
+    if (g_drop_trace[id]) return;
+  } else if (type == WREN_ERROR_STACK_TRACE && g_drop_trace[id]) {
+    return;
+  }
+  host_error(id, (int)type, module ? module : "", line, text);
 }
 
 // ── Persistent, isolated VM table ─────────────────────────────────────────
 // Slot index == the id handed to JS and stashed in the VM's userData. Each
 // slot holds an independent WrenVM; freeing a slot makes the id reusable.
-#define MAX_VMS 256
 static WrenVM* g_vms[MAX_VMS];
 
 // [checkAnnotations]: the fork's run-time type checks (WrenConfiguration
@@ -530,6 +552,9 @@ int wren_vm_new(int checkAnnotations) {
       config.resolveModuleFn = resolveModuleFn;
       WrenVM* vm = wrenNewVM(&config);
       wrenSetUserData(vm, (void*)(intptr_t)id);
+      g_ending[id] = false;
+      g_watchdog_reported[id] = false;
+      g_drop_trace[id] = false;
       g_vms[id] = vm;
       return id;
     }
@@ -598,10 +623,7 @@ EM_JS(int, host_watchdog_poll, (int id), {
 });
 
 #define WATCHDOG_INTERVAL 4096
-static bool g_ending[MAX_VMS];
 static bool g_watchdog_on[MAX_VMS];
-// Must match WATCHDOG_MESSAGE in js/wren/debug-protocol.ts.
-#define WATCHDOG_MESSAGE "Ended: the script was not responding."
 
 // The debugger's half of the interrupt hook, and whether it needs one (below).
 static void debugInterrupt(WrenVM* vm, int id);
@@ -622,6 +644,8 @@ static void vmInterrupt(WrenVM* vm) {
     }
     if (g_ending[id]) wrenSetInterruptHook(vm, vmInterrupt, WATCHDOG_INTERVAL);
     g_ending[id] = false;
+    g_watchdog_reported[id] = false;
+    g_drop_trace[id] = false;
   }
   debugInterrupt(vm, id);
 }
@@ -638,6 +662,8 @@ EMSCRIPTEN_KEEPALIVE
 void wren_watchdog_enable(int id) {
   if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return;
   g_ending[id] = false;
+  g_watchdog_reported[id] = false;
+  g_drop_trace[id] = false;
   g_watchdog_on[id] = true;
   install_interrupt(id);
 }

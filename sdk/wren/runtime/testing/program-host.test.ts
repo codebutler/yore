@@ -11,6 +11,7 @@ import { installDesktopEnvironment } from "../../../system/environment/internal/
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { installSpiedDesktop } from "./spied-desktop.ts";
 import { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { WATCHDOG_MESSAGE } from "../../index.ts";
 
 // `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
 // runtime's own tests do.
@@ -171,6 +172,53 @@ class Form1 is Form {
     });
     expect(await host.fire("Form", "Click")).not.toBe(0);
     await host.dispose();
+  }, 10000);
+
+  test("End during an early timer reports once and leaves the form receiving events", async () => {
+    let doc = addControl(blankProject().forms[0]!.doc, "Button", {
+      rect: { x: 10, y: 10, width: 80, height: 24 },
+      id: "c_go",
+      name: "go",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+import "std/time" for Time
+import "std/timers" for Timers
+class Form1 is Form {
+  Form_Load() {
+    Timers.after(1000) {
+      while (true) {}
+    }
+  }
+  go_Click() {
+    System.print("sleeping")
+    Time.sleep(500)
+  }
+  Form_Click() { System.print("later") }
+}
+`,
+    );
+    const host = await startProgramHost(wireByName(replaceForm(blankProject(), "f_1", doc)), {
+      watchdog: { budgetMs: 50, onNotResponding: (control) => control.end() },
+    });
+    try {
+      const clicking = host.click("go");
+      for (let i = 0; i < 1000 && !host.parked(); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.parked()).toBe(true);
+      const timer = host.fakes.timers.list()[0];
+      expect(timer).toBeDefined();
+      const ticking = host.tick(timer!.id);
+      await Promise.all([clicking, ticking]);
+      expect(host.vm.errors().filter((error) => error.message === WATCHDOG_MESSAGE)).toHaveLength(
+        1,
+      );
+      await host.fire("Form", "Click");
+      expect(host.vm.output()).toContain("later\n");
+    } finally {
+      await host.dispose();
+    }
   }, 10000);
 
   test("a project that fails to start leaves no timer host or VM behind", async () => {
@@ -577,6 +625,40 @@ class Form1 is Form {
 });
 
 describe("startProgramHost with debug", () => {
+  function waitingTimerProject() {
+    const p = blankProject();
+    let doc = addControl(p.forms[0]!.doc, "Button", {
+      rect: { x: 10, y: 10, width: 80, height: 24 },
+      id: "c_go",
+      name: "go",
+    }).doc;
+    doc = setCode(
+      doc,
+      `import "gui/form" for Form
+import "std/time" for Time
+import "std/timers" for Timers
+class Form1 is Form {
+  Form_Load() {
+    Timers.after(1000) {
+      Fiber.abort("tick failed")
+    }
+  }
+  go_Click() {
+    var f = Fiber.new {
+      System.print("sleeping")
+      Time.sleep(2000)
+      System.print("woke")
+      return null
+    }
+    System.print("try: %(f.try())")
+    System.print("after")
+  }
+}
+`,
+    );
+    return wireByName(replaceForm(p, "f_1", doc));
+  }
+
   // Lines of Form1's own code: go_Click's body is 4–6, bad_Click is 8.
   function debugProject() {
     const p = blankProject();
@@ -676,5 +758,64 @@ class Form1 is Form {
       { reason: "error", unit: "f_1", line: 8, message: "Null does not implement 'count'." },
     ]);
     await host.dispose();
+  }, 20000);
+
+  test("an early timer error stops on its own line despite the waiting handler's try", async () => {
+    const stops: { reason: string; unit: string | null; line: number }[] = [];
+    const host = await startProgramHost(waitingTimerProject(), {
+      debug: {
+        breakpoints: () => new Map(),
+        onPause: (pause, debug) => {
+          stops.push({ reason: pause.reason, unit: pause.unit, line: pause.line });
+          debug.debugger.resume("continue");
+        },
+      },
+    });
+    try {
+      const clicking = host.click("go");
+      for (let i = 0; i < 1000 && !host.parked(); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.parked()).toBe(true);
+      const timer = host.fakes.timers.list()[0];
+      expect(timer).toBeDefined();
+      const ticking = host.tick(timer!.id);
+      await Promise.all([clicking, ticking]);
+      expect(stops).toEqual([{ reason: "error", unit: "f_1", line: 7 }]);
+      expect(host.vm.output()).toBe("sleeping\nwoke\ntry: null\nafter\n");
+    } finally {
+      await host.dispose();
+    }
+  }, 20000);
+
+  test("Step Out of an early timer returns to the waiting handler", async () => {
+    const stops: { reason: string; unit: string | null; line: number }[] = [];
+    const host = await startProgramHost(waitingTimerProject(), {
+      debug: {
+        breakpoints: () => new Map([["f_1", [7]]]),
+        onPause: (pause, debug) => {
+          stops.push({ reason: pause.reason, unit: pause.unit, line: pause.line });
+          debug.debugger.resume(stops.length === 2 || stops.length === 3 ? "stepOut" : "continue");
+        },
+      },
+    });
+    try {
+      const clicking = host.click("go");
+      for (let i = 0; i < 1000 && !host.parked(); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.parked()).toBe(true);
+      const timer = host.fakes.timers.list()[0];
+      expect(timer).toBeDefined();
+      const ticking = host.tick(timer!.id);
+      await Promise.all([clicking, ticking]);
+      expect(stops).toEqual([
+        { reason: "breakpoint", unit: "f_1", line: 7 },
+        { reason: "error", unit: "f_1", line: 7 },
+        { reason: "step", unit: "f_1", line: 14 },
+        { reason: "step", unit: "f_1", line: 18 },
+      ]);
+      expect(host.vm.output()).toBe("sleeping\nwoke\ntry: null\nafter\n");
+    } finally {
+      await host.dispose();
+    }
   }, 20000);
 });

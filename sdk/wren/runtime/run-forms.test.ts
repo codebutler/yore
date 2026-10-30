@@ -350,6 +350,131 @@ class Form2 is Form {
     run.vm.dispose();
   });
 
+  test("a failed dialog event leaves its waiting caller alive and a later click closes it", async () => {
+    const run = await startTestRun(
+      project(
+        `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    System.print("before")
+    System.print("answer: %(Forms.Form2.showDialog())")
+  }
+  Form_Click() { System.print("later") }
+}`,
+        `import "gui/form" for Form
+class Form2 is Form {
+  __clicks as Num
+  button1_Click() {
+    __clicks = (__clicks == null ? 0 : __clicks) + 1
+    if (__clicks == 1) Fiber.abort("dialog failed")
+    close("ok")
+  }
+}`,
+      ),
+      { holdDialogs: true },
+    );
+    try {
+      const waiting = run.fire("button1", "Click");
+      for (let i = 0; i < 100 && !run.shown().includes("Form2"); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(run.shown()).toContain("Form2");
+      const failedClick = run.fire("Form2.button1", "Click");
+      for (let i = 0; i < 100 && !run.vm.errors().length; i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(run.vm.errors().some((error) => error.message.includes("dialog failed"))).toBe(true);
+      expect(run.shown()).toContain("Form2");
+      expect(run.vm.output()).toBe("before\n");
+      const closingClick = run.fire("Form2.button1", "Click");
+      await Promise.all([waiting, failedClick, closingClick]);
+      expect(run.vm.output()).toBe("before\nanswer: ok\n");
+      await run.fire("Form", "Click", {}, "Form1");
+      expect(run.vm.output()).toContain("later");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("a timer failure during a handler's tried sleep leaves the handler waiting", async () => {
+    const run = await startTestRun(
+      project(
+        `import "gui/form" for Form
+import "std/time" for Time
+import "std/timers" for Timers
+class Form1 is Form {
+  Form_Load() { Timers.after(1000) { Fiber.abort("tick failed") } }
+  button1_Click() {
+    var f = Fiber.new {
+      Time.sleep(80)
+      System.print("woke")
+      return null
+    }
+    System.print("try: %(f.try())")
+  }
+}`,
+        `import "gui/form" for Form
+class Form2 is Form {}`,
+      ),
+    );
+    try {
+      const waiting = run.fire("button1", "Click");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const timer = run.timers()[0];
+      expect(timer).toBeDefined();
+      const ticking = run.tick(timer!.id);
+      for (let i = 0; i < 100 && !run.vm.errors().length; i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(run.vm.errors().some((error) => error.message.includes("tick failed"))).toBe(true);
+      expect(run.vm.output()).not.toContain("woke");
+      await Promise.all([waiting, ticking]);
+      expect(run.vm.output()).toBe("woke\ntry: null\n");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("a failed early Unload permits a second close and guards it while waiting", async () => {
+    const run = await startTestRun(
+      project(
+        `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() { System.print("answer: %(Forms.Form2.showDialog())") }
+}`,
+        `import "gui/form" for Form
+import "std/time" for Time
+class Form2 is Form {
+  __tries as Num
+  button1_Click() { close() }
+  Form_Unload() {
+    __tries = (__tries == null ? 0 : __tries) + 1
+    System.print("unload %(__tries)")
+    if (__tries == 1) Fiber.abort("unload failed")
+    Time.sleep(80)
+  }
+}`,
+      ),
+      { holdDialogs: true },
+    );
+    try {
+      run.modalClose("Form2");
+      const waiting = run.fire("button1", "Click");
+      for (let i = 0; i < 100 && !run.shown().includes("Form2"); i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(run.shown()).toContain("Form2");
+      for (let i = 0; i < 100 && !run.vm.errors().length; i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(run.vm.errors().some((error) => error.message.includes("unload failed"))).toBe(true);
+      expect(run.shown()).toContain("Form2");
+      const secondClose = run.fire("Form2.button1", "Click");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const guardedClose = run.fire("Form2.button1", "Click");
+      await Promise.all([waiting, secondClose, guardedClose]);
+      expect(run.shown()).not.toContain("Form2");
+      expect(run.vm.output()).toBe("unload 1\nunload 2\nanswer: null\n");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
   test("a dialog may park a second dialog and return to the outer caller", async () => {
     let p = project(
       `import "gui/form" for Form

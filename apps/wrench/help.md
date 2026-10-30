@@ -1316,13 +1316,15 @@ right-click.
   other events and timer ticks run, as with `await` in TypeScript; the waiting
   handler carries on when its answer comes. Code that must not run twice at
   once disables its button while it waits. An event that runs while a handler
-  waits shares that handler's turn: if it fails, the waiting handler stops too,
-  and a `Fiber.try` around the waiting call catches its error.
+  waits runs on its own: if it fails, Output and the error sheet name it, and
+  the waiting handler carries on waiting. A `Fiber.try` around the waiting
+  call catches only that call's own errors.
 - Code runs off the desktop's thread, so a runaway loop never freezes the
   desktop. **End** stops it at once. A handler that runs for about five
   seconds without returning brings up "… is not responding": **End** stops
-  just that handler (Output says "Ended (not responding)") and the form keeps
-  running; **Wait** gives it more time.
+  that handler (Output says "Ended (not responding)") and the form keeps
+  running; **Wait** gives it more time. If the stopped event ran during another
+  handler's wait, **End** stops that waiting handler too.
 - `System.print` writes to the **Immediate** window. Its command line runs a
   line of Wren inside the running program, between events:
   `Forms.Form1.input1.value = "hi"` changes the live form, and a bare

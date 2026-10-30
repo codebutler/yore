@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseProject } from "../../sdk/wren/runtime/project-model.ts";
-import { createTestVM } from "../../sdk/wren/test-vm.ts";
+import { createTestVM, deferred, tick } from "../../sdk/wren/test-vm.ts";
+import {
+  defineService,
+  implement,
+  method,
+  type WrenCallback,
+} from "../../sdk/wren/bindings/index.ts";
+import { emitWren, reachable } from "../../sdk/wren/bindings/emit-wren.ts";
+import { t } from "../../sdk/wren/bindings/types.ts";
+import type { HostBindings } from "../../sdk/wren/bindings/dispatch.ts";
 
 const project = parseProject(
   readFileSync(
@@ -72,6 +81,86 @@ class Socket {
 class SocketData {}
 class SocketClose {}
 `;
+
+test("Telnet keeps connecting while a typed block fails and later sends buffered input", async () => {
+  const Probe = defineService("TelnetProbe", {
+    description: "Parks a real socket connect and keeps a typing block.",
+    methods: {
+      wait: method({}, t.void, "Wait for the connection."),
+      keep: method({ fn: t.fn({}) }, t.void, "Keep typing."),
+    },
+  });
+  const connected = deferred<void>();
+  let block: WrenCallback<Record<string, never>> | null = null;
+  let bindings: HostBindings | null = null;
+  const form = TEST_FORM.replace("construct new() {}", "construct new() { _writes = [] }").replace(
+    "write(text) { null }",
+    "write(text) { _writes.add(text) }\n  writes { _writes }",
+  );
+  const socket = TEST_SOCKET.replace(
+    "static connect(host, port) {",
+    "static connect(host, port) {\n    TelnetProbe.wait()",
+  );
+  const vm = await createTestVM({
+    stdlib: true,
+    modules: {
+      "gui/form": form,
+      "gui/engines": `class TerminalSurfaceSize {}\nclass TerminalSurfaceReady {}\nclass TerminalSurfaceDataEvent {}\nclass TerminalSurfaceErrorEvent {}`,
+    },
+    library: emitWren(reachable([Probe])),
+    hosts: {
+      bindings: [
+        implement(Probe, {
+          wait: () => connected.promise,
+          keep: ({ fn }) => void (block = fn),
+        }),
+      ],
+      onBindings: (value) => void (bindings = value),
+    },
+  });
+  try {
+    expect(
+      await vm.interpret(
+        `${socket}\n${shipped.modules[0]!.code.replace('import "net/socket" for Socket, Connection, SocketData, SocketClose', "")}`,
+      ),
+    ).toBe(0);
+    const formCompiled = await vm.interpret(
+      shipped.forms[0]!.doc.code.replace(
+        'import "net/socket" for Socket, Connection, SocketData, SocketClose',
+        "",
+      ),
+    );
+    expect({ formCompiled, errors: vm.errors() }).toEqual({ formCompiled: 0, errors: [] });
+    expect(
+      await vm.interpret(`var client = Client.new()
+client.formLoad(null)
+TelnetProbe.keep {
+  client.typed(Data.new("hello\\r"))
+  Fiber.abort("typed failed")
+}`),
+    ).toBe(0);
+    vm.reset();
+    const connecting = vm.interpret(`client.connect()
+System.print(Socket.last.sent.contains("hello\\r\\n"))`);
+    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+    expect(bindings!.parked()).toBe(true);
+    block!({});
+    for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
+    expect(vm.errors().map((error) => error.message)).toContain("typed failed");
+    connected.resolve();
+    expect(await connecting).toBe(0);
+    expect(vm.output()).toBe("true\n");
+    expect(
+      await vm.interpret(
+        'import "gui/form" for FakeTerminal\nSystem.print(FakeTerminal.shared.writes)',
+      ),
+    ).toBe(0);
+    expect(vm.output()).not.toContain("[Connection failed:");
+  } finally {
+    connected.resolve();
+    vm.dispose();
+  }
+});
 
 test("Telnet buffers typing and remembers a resize during connection", async () => {
   const vm = await createTestVM({

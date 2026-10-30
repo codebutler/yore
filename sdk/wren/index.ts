@@ -3,7 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
-import { ANSWER, BLOCK, ENDED } from "./bindings/emit-wren.ts";
+import { ANSWER, BLOCK, ENDED, FAILED } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
@@ -223,7 +223,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         opts.onPost?.(member, json);
       };
-      if (name === BLOCK || name === ANSWER || name === ENDED) {
+      if (name === BLOCK || name === FAILED || name === ANSWER || name === ENDED) {
         if (methods[name]) apply(name, arg);
         return;
       }

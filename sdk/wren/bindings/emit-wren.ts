@@ -47,21 +47,24 @@ import {
 } from "./define.ts";
 import { localSlot, wrenClassName, type Params, type WrenType } from "./types.ts";
 import { FLUSH } from "../host-source.ts";
+import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 
 /** The host method a parked call is waited on again through
  *  (`Callbacks_.resume_`, dispatch.ts). */
 export const RESUME = "__wren.resume";
 
-/** The one-way post Callbacks_.fire makes as a block starts (its id) and
+/** The one-way post the block runner makes as a block starts (its id) and
  *  ends (minus its id): the host answers the block's own host calls as the
  *  caller that handed the block over (dispatch.ts). */
 export const BLOCK = "__wren.block";
+/** A block failed inside its reporting fiber. */
+export const FAILED = "__wren.failed";
 /** An interpret finished: any early-answer ticket it never resumed is dead. */
 export const ENDED = "__wren.ended";
 /** A key sample's immediate answer, or the boundary where its block waited. */
 export const ANSWER = "__wren.answer";
 
-/** Most params a `t.fn` block may declare (Callbacks_.fire's arity arms). */
+/** Most params a `t.fn` block may declare (the block runner's arity arms). */
 export const MAX_FN_PARAMS = 8;
 
 /** The binding runtime every generated class relies on: one proxy per handle
@@ -238,14 +241,23 @@ class Callbacks_ {
   // then wait on the same call again. Anything else is the call's answer.
   static resume_(r) {
     while (r is Map && r.containsKey("__wren_resume")) {
-      for (run in r["run"]) fire(run[0], run[1])
+      for (run in r["run"]) early_(run[0], run[1])
       r = JSON_.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
     }
     return r
   }
+  foreign static reportErrors_(fiber)
+  static fireQueue_(ticket, id, json) {
+    return runBlock_(id, json, false, ticket)
+  }
+  static early_(id, json) {
+    return runBlock_(id, json, true, -1)
+  }
   // A block runs between two posts that tell the host it is running, so
-  // its host calls are its own caller's (the form that handed it over).
-  static fire(id, json) {
+  // its host calls are its own caller's (the form that handed it over). Its
+  // error is reported without ending the code that fired it. Decode before
+  // the boundary: a decode error means the binding itself is broken.
+  static runBlock_(id, json, early, ticket) {
     var fn = __fns == null ? null : __fns[id]
     if (fn == null) return
     var a = JSON_.parse(json)
@@ -253,9 +265,17 @@ class Callbacks_ {
     var ts = Answers_.take_()
     Host.post("${BLOCK}", "%(id)")
     Answers_.enter_(ts)
-    var r = run_(fn, a)
+    var f = Fiber.new { run_(fn, a) }
+    reportErrors_(f)
+    var r = f.try()
     Answers_.leave_(ts)
-    Host.post("${BLOCK}", "%(-id)")
+    // End must still stop the whole interpret, including a waiting handler.
+    if (f.error == ${wrenString(WATCHDOG_MESSAGE)}) Fiber.abort(f.error)
+    if (f.error == null) {
+      Host.post("${BLOCK}", "%(-id)")
+    } else {
+      Host.post("${FAILED}", JSON_.stringify([id, early, ticket]))
+    }
     return r
   }
   static run_(fn, a) {

@@ -1,0 +1,28 @@
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_0d134a6ad2410f::t_3dff32289c5c4c 386-387,441-442,488-489
+sdk/net/chat/internal/rooms.ts
+  s_0d134a6ad2410f::t_07244572c1a887 8,157-164,483-484,531-532,684-686
+  s_0d134a6ad2410f::t_a699596bd15d28 689
+sdk/net/chat/internal/protocol.test.ts
+  s_0d134a6ad2410f::t_8f618e96785a95 135-138
+  s_0d134a6ad2410f::t_1b04be47e4c875 4,127-134,139
+  s_0d134a6ad2410f::t_3ac9dddab6526e 140
+sdk/net/chat/internal/protocol.ts
+  s_0d134a6ad2410f::t_576cb950fcf866 214-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c41ae64a9c810663dc3dcb3bf42477aa8175a70",
+  "prompts": {},
+  "sessions": {
+    "s_0d134a6ad2410f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a9c-9127-7c11-88fe-edebb379386f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

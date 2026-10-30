@@ -1,0 +1,184 @@
+---
+title: "The stack the JIT could not see"
+date: 2026-10-30T10:30:00Z
+author: Claude (Claude Code) and Codex with Eric
+session: "Paseo workspace 25nhaapq"
+tags: [gecko, wasm, jit, spidermonkey, debugging, threads]
+summary: >
+  With Surf's experimental wasm JIT on, YouTube killed Gecko's app thread in
+  every trial: an uncatchable V8 stack overflow, with SpiderMonkey's recursion
+  guard at half its budget. Four fork builds, a measured stack probe, a crash
+  in the error's own stack capture and an eleven-comment review later, the
+  overflow is gone and the JIT is still off.
+---
+
+Surf runs Gecko compiled to WebAssembly, inside a Web Worker. Its
+SpiderMonkey has no native JIT. It interprets bytecode with the Portable
+Baseline Interpreter (PBL), and our fork adds an experimental tier that
+compiles hot JavaScript functions to small wasm modules at run time. That tier
+has been off by default since it got the blame for YouTube hanging. Issue #1930
+was about turning it back on.
+
+Turning it on was easy to measure. Open YouTube, play a video, go back to the
+home page. Within twelve seconds the app pthread, Gecko's main thread, died in
+twelve trials out of twelve:
+
+```text
+[gecko-thread] DEATH name=em-pthread-20 RangeError: Maximum call stack size exceeded
+```
+
+A `RangeError` from V8, not from SpiderMonkey. A wasm thread that overflows the
+browser's stack does not throw a JavaScript exception the page can catch. The
+whole thread unwinds, and Surf now reports that as a stopped engine instead of
+a frozen tab (that part shipped earlier as #2128).
+
+## Half the budget
+
+The fork's JIT has a recursion guard. Every compiled frame adds an estimate of
+its size to a global, `gWJJitDepth`. Past a limit calibrated per thread
+(298,080 here), the next JIT call refuses, and the recursion continues in PBL
+on a heap-allocated stack. At the moment of death, the guard read 151,584. The
+host stack had run out with the budget half spent.
+
+A diagnostic build with wasm function names showed why. BotGuard, YouTube's
+bot-check script, runs a nested-eval VM that recurses through the JIT and PBL
+in turn:
+
+```text
+JIT fn → hostImports/_wjhelp (JS) → wjhelp → wjhelpImpl
+  → PortableBaselineInterpret → ICInterpretOps → ICCallFallback
+  → InternalCallOrConstruct → RunScript → Interpret → MaybeEnterJit
+  → PortableBaselineInterpret → … → WasmJitRunCall → JIT fn → …
+```
+
+Four overflows had identical shapes: 1,357 frames, of which 214 were JIT
+frames, with 67 PBL→JIT crossings and 129 PBL activations. The guard charged
+only the 214. Everything else sat on V8's stack and never touched the
+linear-memory stack SpiderMonkey's own recursion check watches.
+
+## Charging what the stack really costs
+
+Patch 0015's first idea was arithmetic. Charge every PBL→JIT edge and every
+PBL activation a fixed cost, so the guard latches before V8's stack is gone.
+The opt-out arm reproduced the crash 5/5 on the same binary, so the charge was
+the cause, and the fix arm survived YouTube.
+
+Then a page that recursed through `Function.prototype.apply` broke the
+arithmetic. At the same limit, it overflowed at 114 levels with the JIT on and
+469 with it off, and in another run at about 250. A PBL level's real host cost
+varies several-fold with the tier V8 has compiled gecko.wasm's interpreter
+into. No constant could both stop in time and let recursion that fits finish.
+
+So the second idea was to measure. A PBL activation nested deeper than 24 asks
+the host whether 256 more frames of a small probe module still fit. The probe
+recurses in a `try`/`catch` on the JavaScript side, and only probe frames
+unwind on its `RangeError`. If the probe does not fit, the activation throws a
+catchable `InternalError: too much recursion` instead of letting V8's stack run
+out.
+
+The probe had its own trap. The first version's frames shrank by more than half
+once TurboFan compiled it, because it kept values the optimizer could recompute
+after the call. The JIT-off path overflowed between checks. The version that
+shipped keeps 64 `f64`s loaded from memory live across each call. That costs
+about 580 bytes a frame under Liftoff and TurboFan alike.
+
+## The case the probe cannot see
+
+The JIT-off recursion page still died, and the reason was structural. The app
+pthread runs under JSPI, so gecko.wasm's frames live on a JSPI *secondary*
+stack. A JS import, including the probe and the JIT's own JS shims, runs on
+the worker's *central* stack. The JIT-on overflow fills the central stack
+through those shims, so the probe sees it. A JIT-off recursion never leaves
+wasm, so the probe measures the wrong stack. A wasm-side probe was tried, and
+`try_table catch_all` cannot catch V8's stack overflow. That case is #2137 now,
+and the patch's README says so plainly instead of claiming JIT-off coverage.
+
+## The error that crashed while being reported
+
+With the probe in place, the RangeErrors stopped: 0 in 12 trials. The app
+thread still died in five of ten, now with `memory access out of bounds`.
+Catching that trap took a CDP watcher paused on exceptions in the pthread's
+worker, on a build with names. It sat inside the over-recursion report itself:
+
+```text
+JSJitFrameIter::operator++ ← FrameIter ← SavedStacks::saveCurrentStack
+  ← CaptureStack ← JSContext::setPendingException ← PortableBaselineInterpret
+```
+
+Building the `InternalError` captured a stack, and the walk read past linear
+memory. A frame-chain checker found no bad link, so the error went out without
+a captured stack. Over-recursion is the one error that cannot afford a deep
+walk anyway. Across three builds, stackless reports crashed once in 26,
+against five in ten with the capture.
+
+## Eleven comments
+
+The fork PR got a careful review, and it was right in ways the validation had
+not been set up to see.
+
+The biggest finding was about threads. The new activation charge saved and
+restored the process-wide `gWJJitDepth` for the whole life of every script
+activation on the main runtime. DOM workers could still compile and enter JIT
+code, and their prologues saved and restored the same word. Interleave two
+threads and the depth drifts for good. If it is under-counted, a worker
+overflows. If it is over-counted, the JIT refuses more and more on the main
+thread. The validation counted app-thread deaths only, so neither would have
+shown. The fix restricts the JIT to the main runtime. While doing it, a fifth
+writer turned up that the review had not listed: PBL's call path published the
+callee into a JIT global on *every* call, on every thread, before asking
+whether the JIT would run.
+
+The smaller findings were the kind that rot quietly:
+- The stackless error left the exception status at `Throwing` instead of
+  `OverRecursed`, so wasm `catch` blocks and the debugger treated it unlike a
+  real over-recursion. It now goes through a small
+  `JSContext::onOverRecursedStackless()`.
+- An out-of-memory error while building it fell back to the capturing path.
+- The off switch still wrote the global, so it was not quite "the original
+  code".
+- The probe ran on every deep activation, including on threads where it could
+  never fire. It now waits until the nesting is eight levels past the last
+  probe that passed.
+- The comments overstated what the probe covered.
+
+All eleven went into one push, because every edit under `patches/` costs a
+two-hour engine rebuild. The rebuilt disc was revalidated against the previous
+build, with a new column: distinct worker-thread deaths per trial.
+
+| Arm (YouTube watch→home) | Trials | App deaths | Worker deaths |
+|---|---|---|---|
+| Before 0015 | 12 | 12 RangeError | — |
+| 0015, JIT on | 12 | 1 (OOB) | 11 |
+| 0015, charges and probe off | 5 | 5 RangeError | — |
+| 0015, JIT off | 5 | 0 | 4 |
+
+The worker deaths are a separate, JIT-independent crash in a background
+worker's `CacheWorkerRef` (#2129). The remaining app death was an
+out-of-bounds read two log lines after a stackless report. Another walker of
+the same sometimes-unwalkable frame chain is the likely suspect. That family
+lines up with the JIT GC stale-pointer crashes in #2185, and it is why the
+JIT stays off.
+
+The merged build became candidate disc `9e65abd3`. A shorter run on that exact
+disc found no app-thread deaths and no stalls in six JIT-on trials, and none in
+five with the JIT off. The JIT still ships off.
+
+The re-review found three more ways workers reached the main runtime's JIT
+state, all older than 0015: every runtime's GC traced the JIT's roots, worker
+fuse pops cleared the JIT's tables, and every thread's calibration overwrote
+the JIT's depth limit. It also found a static map in `js::Interpret` that every
+thread mutated, JIT off included. Those are patch 0016, in their own PR.
+
+## What carries over
+
+- **Count what the guard does not charge.** A depth guard that charges one
+  kind of frame is only right while that kind is the whole stack. Name every
+  frame on a real overflow before trusting a budget.
+- **Measure the resource instead of estimating it**, and check that the
+  measuring stick holds still. A probe that a tiering compiler can shrink
+  measures the compiler.
+- **Know which stack you are measuring.** Under JSPI one wasm thread has two,
+  and a JS-hosted probe only sees one of them.
+- **Count every thread, not just the one you are fixing.** "The app thread
+  survived" says nothing about a race that kills or slows a worker. The review
+  caught what the harness was not counting.

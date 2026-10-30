@@ -118,6 +118,7 @@ type VmRefLike = {
   drawing?: DrawingThread | null;
   /** Called at the start of each interpret (the bindings' block stack). */
   interpretStarted?: (() => void) | null;
+  interpretEnded?: (() => void) | null;
   debugPaused?: ((paused: boolean) => void) | null;
 };
 
@@ -338,6 +339,7 @@ export async function stdlibBindings(
   });
   vmRef?.disposers.push(() => bindings.dispose());
   if (vmRef) vmRef.interpretStarted = () => bindings.interpretStarted();
+  if (vmRef) vmRef.interpretEnded = () => bindings.interpretEnded();
   if (vmRef) vmRef.debugPaused = (paused) => bindings.debugPaused(paused);
   opts.hosts?.onBindings?.(bindings);
   return bindings;

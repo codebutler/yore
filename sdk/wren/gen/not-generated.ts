@@ -51,6 +51,11 @@ export const AFTER_RELEASE: readonly NotGenerated[] = [
  */
 export const TS_ONLY: readonly NotGenerated[] = [
   {
+    entry: "canonicalBytes",
+    reason:
+      "Wren signs the UTF-8 bytes of Canonical.json directly; TypeScript needs a byte array helper.",
+  },
+  {
     entry: "IconGrid.data",
     reason:
       "The renderer needs a widget synchronously as an item enters view; a Wren worker cannot answer a widget factory during that render. Wren uses the existing tile methods.",

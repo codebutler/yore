@@ -6393,6 +6393,12 @@ What a Session's MembersChange event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Canonical (service, import "std/canonical")
+
+Deterministic JSON for signed records and content addresses. Object keys are sorted recursively using JavaScript's UTF-16 order; numbers use JSON's spelling. Undefined object properties are omitted. Values JSON would lose are rejected so a signer and verifier cannot disagree about their meaning.
+
+- `static json(_)` → `std/canonical.Canonical.json` — `json(value as Any) as String`. Encode an object or array as deterministic JSON text.
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.

@@ -37,6 +37,7 @@ import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
 import { MODULE as m_net_socket } from "./net/socket/index.ts";
 import { MODULE as m_net_testing } from "./net/testing/index.ts";
 import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
+import { MODULE as m_std_canonical } from "./std/canonical/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_number_format } from "./std/number-format/index.ts";
@@ -107,6 +108,7 @@ export const GENERATED_MODULES = [
   m_net_socket,
   m_net_testing,
   m_net_yorelink,
+  m_std_canonical,
   m_std_color,
   m_std_font,
   m_std_number_format,

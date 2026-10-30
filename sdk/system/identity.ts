@@ -125,6 +125,7 @@ export interface SignOptions {
  * A program signs `utf8("yore-program:") + message`; its signature verifies
  * through a program's `verify`, but cannot sign a desktop or Nostr credential.
  * Desktop TypeScript calls with no program sign the original message bytes.
+ * For a structured message, sign `Canonical.json(record)` so both sides use the same bytes.
  * Anyone with the user's public key can check the signature with `verify` in
  * the matching context. The key itself never leaves the desktop. The first
  * time a program signs, the user is asked whether it may (Always, Once or

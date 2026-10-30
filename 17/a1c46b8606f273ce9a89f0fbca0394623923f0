@@ -1,0 +1,19 @@
+sdk/wren/runtime/testing/program-host.test.ts
+  s_648d10412ee830::t_d2c8f90aee111c 194-197,207-209,648-649,776-778,784,803-805,813-814,816
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17a1c46b8606f273ce9a89f0fbca0394623923f0",
+  "prompts": {},
+  "sessions": {
+    "s_648d10412ee830": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18bc6-3b52-7752-8aba-1d03beb8d03a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

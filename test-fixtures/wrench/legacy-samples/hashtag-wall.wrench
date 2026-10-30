@@ -78,9 +78,11 @@ forms:
       // signed with your key.
       class HashtagWall is Form {
         _lines as List(of String)
+        _posting as Bool
 
         formLoad(e as FormLoadEvent) {
           _lines = []
+          _posting = false
           Nostr.subscribe([{"kinds": [1], "hashtags": ["yore"], "limit": 50}]) {|n as NostrNote|
             _lines.insert(0, "%(Nostr.encodeNpub(n.pubkey)[0...12])…: %(n.content)")
             wall.options = _lines
@@ -89,11 +91,26 @@ forms:
         }
 
         postButtonClick(e as PressSample(of Button)) {
+          if (_posting) return
           var text = message.value.trim()
           if (text == "") return
           if (!text.contains("#yore")) text = text + " #yore"
-          Nostr.publish({"kind": 1, "content": text, "tags": [["t", "yore"]]})
+          _posting = true
+          postButton.enabled = false
+          postButton.text = "Posting…"
+          var idleStatus = status.text
+          status.text = "Posting…"
+          var request = Fiber.new { Nostr.publish({"kind": 1, "content": text, "tags": [["t", "yore"]]}) }
+          request.try()
+          _posting = false
+          postButton.enabled = true
+          postButton.text = "&Post"
+          if (request.error != null) {
+            status.text = "Could not post: %(request.error)"
+            return
+          }
           message.value = ""
+          status.text = idleStatus
         }
       }
 modules: []

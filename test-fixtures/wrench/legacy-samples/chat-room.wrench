@@ -118,19 +118,36 @@ forms:
         _raw as Bool
         _name as String or Null
         _chat as RoomChannel
+        _connecting as Bool
 
         formLoad(e as FormLoadEvent) {
           _room = null
           _generation = 0
+          _connecting = false
           connect_()
         }
 
         connectClick(e as PressSample(of Button)) { connect_() }
 
         connect_() {
+          if (_connecting) return
+          _connecting = true
+          connectButton.enabled = false
+          connectButton.text = "Connecting…"
           _generation = _generation + 1
           var generation = _generation
-          if (_room != null) _room.leave()
+          var request = Fiber.new { connectWork_(generation) }
+          request.try()
+          _connecting = false
+          connectButton.enabled = true
+          connectButton.text = "Connect"
+          if (request.error != null) status.text = "Could not connect: %(request.error)"
+        }
+
+        connectWork_(generation as Num) {
+          var previous = _room
+          _room = null
+          if (previous != null) previous.leave()
           _lines = []
           log.options = []
           _raw = transport.selectedIndex == 1
@@ -173,6 +190,7 @@ forms:
         }
 
         sendButtonClick(e as PressSample(of Button)) {
+          if (_room == null || _connecting) return
           var text = message.value.trim()
           if (text == "") return
           if (_raw) {

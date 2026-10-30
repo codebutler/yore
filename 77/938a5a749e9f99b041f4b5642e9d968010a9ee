@@ -1,0 +1,43 @@
+sdk/system/mail/internal/protocol.test.ts
+  s_cfcf12e27994c9::t_3702201531c641 69-75
+  s_cfcf12e27994c9::t_ad29f21f8697a7 52-64,76-80
+sdk/system/mail/internal/store.ts
+  s_cfcf12e27994c9::t_7668e162134984 148,150,152,154
+sdk/system/mail/internal/net.ts
+  s_cfcf12e27994c9::t_58e5fdd1d3bc29 328-337
+  s_cfcf12e27994c9::t_6dd26f16220c04 22,28,83,104,239,241,252,324,341-344
+sdk/system/mail/internal/protocol.ts
+  s_cfcf12e27994c9::t_80462c7299049b 147-155,398-401
+  s_cfcf12e27994c9::t_6a7dfeb63b3b3f 396
+  s_cfcf12e27994c9::t_83f9e44b1fde56 137,390-395,397,402-413
+sdk/system/mail/internal/sealed-delivery.test.ts
+  s_cfcf12e27994c9::t_6a7dfeb63b3b3f 249-254
+  s_cfcf12e27994c9::t_27c84e84b8ec04 237
+  s_cfcf12e27994c9::t_19b2f3e223b3e0 223-227,240,244-248
+  s_cfcf12e27994c9::t_f4108209471eba 18,230-236
+  s_c70fdd5474bd4b::t_8f9abd226e64fc 238-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77938a5a749e9f99b041f4b5642e9d968010a9ee",
+  "prompts": {},
+  "sessions": {
+    "s_c70fdd5474bd4b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a89-bfee-7fc3-b0f3-2f4764429594",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_cfcf12e27994c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a9c-947c-7113-8d59-7ef431d06ea4",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -291,7 +291,11 @@ class Form1 is Form {
       placeKey: "close-error",
     },
   );
-  (globalThis as unknown as { __step56: unknown }).__step56 = { run, log };
+  (globalThis as unknown as { __step56: unknown }).__step56 = {
+    run,
+    log,
+    requestClose: () => closeWindow(run.windows()[0]!),
+  };
   while (run.windows().length === 0 && run.state() !== "ended")
     await new Promise((r) => setTimeout(r, 10));
   void closeWindow(run.windows()[0]!);

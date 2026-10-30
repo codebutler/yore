@@ -97,6 +97,15 @@ async function waitFor(label, expression, timeoutMs = 5000) {
     `Timed out waiting for ${label}: ${JSON.stringify(evaluate(`window.__step56?.log`))}`,
   );
 }
+async function waitForSnapshot(label, pattern, timeoutMs = 5000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const snapshot = ab("snapshot");
+    if (pattern.test(snapshot.snapshot)) return snapshot;
+    await delay(30);
+  }
+  throw new Error(`Timed out waiting for ${label}`);
+}
 
 async function clickButton(formName) {
   const point = await waitFor(
@@ -195,6 +204,36 @@ assert.ok(debugRef, "Unload error sheet has Debug");
 ab("click", `@${debugRef}`);
 await waitFor("debugger stopped on Unload", `window.__step56.log.includes('paused: f_1:3')`);
 console.log("pass Unload error retains its line and Debug stops on it");
+
+await reset();
+await probe("closeErrorProbe", "ide");
+const firstError = ab("snapshot");
+const continueRef = Object.entries(firstError.refs).find(
+  ([, item]) => item.name === "Continue",
+)?.[0];
+assert.ok(continueRef, "Unload error sheet has Continue");
+ab("click", `@${continueRef}`);
+await waitFor(
+  "first Unload error unwound",
+  `window.__step56.log.some(x => x.includes('Runtime error in Form1'))`,
+);
+await waitForSnapshot("first error sheet closed", /^(?![\s\S]*button "Continue")[\s\S]*$/);
+assert.equal(evaluate(`window.__step56.run.windows().length`), 1);
+evaluate(`window.__step56.requestClose(); true`);
+const secondError = await waitForSnapshot(
+  "second close reaches the Unload error",
+  /In Form1\.formUnload at line 3 of Form1/,
+);
+const secondContinueRef = Object.entries(secondError.refs).find(
+  ([, item]) => item.name === "Continue",
+)?.[0];
+assert.ok(secondContinueRef, "second Unload error sheet has Continue");
+ab("click", `@${secondContinueRef}`);
+await waitFor(
+  "second Unload error unwound",
+  `window.__step56.log.filter(x => x.includes('Runtime error in Form1')).length === 2`,
+);
+console.log("pass close box can retry after an Unload error and Continue");
 
 await reset();
 const storm = await probe("oneErrorSheetProbe");

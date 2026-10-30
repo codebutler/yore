@@ -3136,6 +3136,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             if (failed !== null) {
               const runtime = reports.find((r) => r.kind === "runtime");
               if (runtime) void runtimeError(runtime, ` in ${labelOf(failed)}`);
+              // An Unload error leaves the form open. The dispatcher has
+              // finished, so a later × must be able to request another close.
+              if (kind === "fire" && id === dispatcher) {
+                const action = actions.at(-1);
+                const form = action?.kind === "close" ? forms.get(action.fid) : null;
+                if (form?.view) {
+                  form.closeRequested = false;
+                  form.closeStarted = false;
+                  dbg("close-error-reset", form.form.name);
+                }
+              }
               actions.length = 0;
             }
             if (kind === "release") {

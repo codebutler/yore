@@ -1495,7 +1495,6 @@ export async function startProgramHost(
           ...(fid
             ? {
                 window: hostForm(hostOfPart.get(fid)?.hostId ?? fid),
-                signal: formLife(fid),
               }
             : {}),
         };
@@ -1933,12 +1932,24 @@ export async function startProgramHost(
         const done = await Promise.all(runs.splice(0));
         rc ||= done.find((r) => r !== 0) ?? 0;
         if (bindings?.blocksBusy())
-          await new Promise<void>((resolve) => {
-            blockSettlers.add(resolve);
-            if (!bindings?.blocksBusy()) {
-              blockSettlers.delete(resolve);
+          await new Promise<void>((resolve, reject) => {
+            const baseline = fakes.networkDeliveries();
+            const wake = () => {
+              clearInterval(watch);
+              blockSettlers.delete(wake);
               resolve();
-            }
+            };
+            // A network handler can answer itself early in one parked turn.
+            // Its recursive deliveries may never let that block settle, so
+            // count the same bounded rounds while it is still running.
+            const watch = setInterval(() => {
+              if (fakes.networkDeliveries() - baseline < SETTLE_ROUNDS) return;
+              clearInterval(watch);
+              blockSettlers.delete(wake);
+              reject(notSettled());
+            }, 1);
+            blockSettlers.add(wake);
+            if (!bindings?.blocksBusy()) wake();
           });
         if (blockFailed) rc = 2;
         blockFailed = false;

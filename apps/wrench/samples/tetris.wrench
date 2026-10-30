@@ -208,6 +208,7 @@ forms:
         _left as Num
         _top as Num
         _synth as Synth or Null
+        _synthLoading as Bool
         _music as Bool
         _musicPaused as Bool
 

@@ -378,7 +378,7 @@ forms:
           return _generation
         }
 
-        failed_(generation, error) {
+        failed_(generation as Num, error as String) {
           if (generation != _generation) return
           _starting = false
           hostButton.enabled = true

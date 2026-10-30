@@ -2133,7 +2133,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     };
   }
   function caller(): Omit<Caller, "environment"> {
-    return callerOf(currentForm());
+    return { ...callerOf(currentForm()), signal: runLifetime.signal };
   }
   /** The form each block handed to the host belongs to (a timer's tick
    *  runs on it): the form whose code handed it over. */

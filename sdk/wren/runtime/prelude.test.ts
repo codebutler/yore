@@ -5,7 +5,6 @@ import {
   bootClassSource,
   runnableFormCode,
   bootSource,
-  closeFormSource,
   eventObjects,
   formObjects,
   formBaseSource,
@@ -119,7 +118,6 @@ describe("prelude source", () => {
     expect(runnableFormCode("class Form1 is Object {}", "Form1")).toBeNull();
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
-    expect(closeFormSource("f_2")).toBe('WrenchForms_.byId_("f_2").close()');
   });
 
   test("event objects: the form first, then each control with its events, wiring and types", () => {

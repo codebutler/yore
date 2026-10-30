@@ -9,7 +9,7 @@
 // runtime.ts and test-run.ts answer their host members through the
 // generated dispatcher; completion and Help read the same descriptors
 // (Help's API Reference). What is left here is the glue no descriptor describes:
-// the event loop's Wren side, the modal loop, one drag's state, the
+// the host-action dispatcher, one drag's state, the
 // project's forms, and every control, command and popup the designer drew.
 //
 // The prelude is LIBRARY code (createVM's `library` option): it compiles with
@@ -17,9 +17,8 @@
 // to the library, never to a line of the user's code. It declares:
 //
 //   the descriptors' classes   emitted by sdk/wren/bindings/emit-wren.ts
-//   class WrenchHost_          which form's event is running, the event
-//                              dispatcher, a block's delivery, the dialog
-//                              message loop, placing a control
+//   class WrenchHost_          form entry posts, the host-action dispatcher,
+//                              and control placement
 //   class WrenchForms_         every form instance by id, which are loaded,
 //                              and the designer's controls, commands and popups
 //   class WrenchForm_          Wrench's lifecycle around each form's toolkit
@@ -55,18 +54,14 @@
 // host decides which exist; the prelude only calls them. Events come from the
 // user only: code setting a property raises nothing.
 //
-// `this` is the form inside its own code; there is no `Me`. The form whose
-// event is running is tracked here (WrenchHost_.current_) for what needs an
-// owner — a timer, a dialog's parent window.
+// `this` is the form inside its own code; there is no `Me`. The host tracks
+// form entry and the running block for timers and dialog parent windows.
 //
 // Dialogs: showDialog(arg) loads the form fresh (its Load, e.arg), shows it
-// modally and waits INSIDE the calling handler on one parked host call
-// (wrench.modalWait, the bindings' park). While it waits the host answers
-// that call early with each event for the dialog, as a run of the one held
-// dispatcher block (WrenchHost_.dispatch_), which Callbacks_.resume_ runs in
-// place before waiting again — the mechanism a script parked in any host
-// call gets its widgets' blocks through. The event queue stays blocked
-// behind the caller. It returns when the dialog unloads — with what it
+// modally and waits inside the calling handler on one parked host call
+// (wrench.dialog). While it waits the bindings answer it early with ordinary
+// event blocks through Callbacks_.resume_, as for any parked host call.
+// It returns when the dialog unloads — with what it
 // passed to close(result), or null when the user closed its window.
 
 import type { FormDoc, CommandSpec, PopupSpec, RaisedEvent } from "./form-model.ts";
@@ -373,44 +368,16 @@ const HOST_SOURCE = `class WrenchHost_ {
     form.raise_(method, [e, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)])
     if (event == "DragStart" && e.preventDefaultCalled_) e.source.cancelDrag()
   }
-  // The form whose event is running (null between events, and in Main.run()
-  // outside any form's event): a dialog it shows has it as its owner.
-  static current_ { __current }
   static enter_(fid) {
-    var outer = __current
-    __current = fid
-    Host.postJSON("wrench.current", fid)
-    return outer
+    Host.postJSON("wrench.enter", fid)
+    return fid
   }
-  static leave_(outer) {
-    __current = outer
-    Host.postJSON("wrench.current", outer)
+  static leave_(fid) {
+    Host.postJSON("wrench.leave", fid)
   }
-  // The host calls a block back (a timer's tick) on the form it belongs to
-  // (fid null: none), or lets it go.
-  static block_(fid, op, id, json) {
-    var outer = enter_(fid)
-    if (op == "fire") {
-      Callbacks_.fire(id, json)
-    } else {
-      Callbacks_.release(id)
-    }
-    leave_(outer)
-  }
-  // A dialog's message loop: runs every event the host hands it until the
-  // dialog unloads. Each is [form, kind, …]: "close" (a window's close button: that form
-  // unloads); "block" ["fire", id, json] / ["release", id] (a block the host
-  // calls back — a timer's tick — on its own form); "history"
-  // [tray, op, arg] (a tray Store's Undo, Redo or jump, from its window).
-  // A dialog's wait: one host call (wrench.modalWait) parked until the
-  // dialog unloads. While it waits the host answers it early with its
-  // events — each a run of the dispatcher block below — so they run here,
-  // inside the handler that called showDialog, and it waits again.
-  static wait_(form) {
-    Callbacks_.resume_(Host.callJSON("wrench.modalWait", form.fid_))
-  }
-  // The block the host hands a waiting dialog its entries through: an
-  // event, a window's close or a held block.
+  // The block the host runs the program's own actions through: a window's
+  // close box or a tray Store's Undo, Redo or jump. Like any block it runs
+  // now, or inside a parked call.
   static listen_() {
     var id = Callbacks_.add(Fn.new {|ev| WrenchHost_.dispatch_(ev) }, null)
     Host.callJSON("wrench.dispatcher", id)
@@ -419,8 +386,6 @@ const HOST_SOURCE = `class WrenchHost_ {
     var kind = ev[1]
     if (kind == "close") {
       WrenchForms_.byId_(ev[0]).close()
-    } else if (kind == "block") {
-      block_(ev[0], ev[2], ev[3], ev[4])
     } else if (kind == "history") {
       WrenchTray_.historyStep_(ev[0], ev[2], ev[3], ev[4])
     }
@@ -908,7 +873,7 @@ class WrenchParts_ {
 // Load runs here, in the VM, before the host shows the window (its event's
 // arg is what showDialog(arg) was given); its Unload before it goes. Each
 // runs the method the form's handlers: wire it to. A dialog waits on the
-// parked call (WrenchHost_.wait_).
+// parked call (wrench.dialog).
 class WrenchForm_ {
   static load_(form, arg) { load_(form, arg, true) }
   // run is false for a design-time preview (design-preview.ts): everything
@@ -959,7 +924,7 @@ class WrenchForm_ {
   }
   static show_(form) {
     load_(form, null)
-    WrenchHost_.form_(form.fid_, "show", [false, WrenchHost_.current_])
+    WrenchHost_.form_(form.fid_, "show")
   }
   static showDialog_(form, arg) {
     var fid = form.fid_
@@ -968,11 +933,9 @@ class WrenchForm_ {
     }
     form.result_ = null
     load_(form, arg)
-    // A dialog that closed itself in its Load never shows.
-    if (WrenchForms_.loaded_(fid)) {
-      WrenchHost_.form_(fid, "show", [true, WrenchHost_.current_])
-      WrenchHost_.wait_(form)
-    }
+    // A dialog that closed itself in Load never shows. Otherwise one parked
+    // call shows it and settles when it unloads; its events run inside.
+    if (WrenchForms_.loaded_(fid)) Callbacks_.resume_(Host.callJSON("wrench.dialog", fid))
     var result = form.result_
     form.result_ = null
     return result
@@ -1685,23 +1648,6 @@ export function startSource(
  *  to "new window"): its run class makes it, as the default copy was made. */
 export function newCopySource(formName: string): string {
   return `${runClassName(formName)}.new().show()`;
-}
-
-/** The History panel's undo, redo or jumpTo on a tray Store's history
- *  (F16 § 10.5): the step runs in the VM, which posts the new timeline. */
-export function storeHistorySource(
-  formId: string,
-  trayId: string,
-  op: "undo" | "redo" | "jumpTo",
-  arg: number | null = null,
-): string {
-  return `WrenchTray_.historyStep_(${wrenString(formId)}, ${wrenString(trayId)}, ${wrenString(op)}, ${wrenLiteral(arg)})`;
-}
-
-/** A click on a form window's close button while the program is idle:
- *  its Unload, then the window goes. */
-export function closeFormSource(formId: string): string {
-  return `WrenchForms_.byId_(${wrenString(formId)}).close()`;
 }
 
 /** A form's own events and the value each passes its handler (its

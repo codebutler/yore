@@ -46,7 +46,7 @@ export interface WireRef {
 
 export interface BindContext {
   /** Queue glue on the VM as library code: how the host calls a Wren block
-   *  back (`Callbacks_.fire`). Tail-queued behind the running interpret. */
+   *  back (`Callbacks_.fireQueue_`). Tail-queued behind the running interpret. */
   readonly interpretLibrary?: (source: string) => Promise<number> | number;
   /** A callback's glue failed to queue (the VM died). */
   readonly onWarn?: (error: unknown) => void;
@@ -249,7 +249,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   //
   // A block runs as the caller that handed it over: a timer's tick opens
   // its dialog on the form whose code started the timer, and what it starts
-  // ends with that form. Callbacks_.fire posts BLOCK as each block starts
+  // ends with that form. The block runner posts BLOCK as each block starts
   // and ends, so the innermost running block's caller answers.
 
   /** The caller each block was handed over by (`ctx.caller` then). */

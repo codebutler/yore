@@ -53,7 +53,7 @@ import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
  *  (`Callbacks_.resume_`, dispatch.ts). */
 export const RESUME = "__wren.resume";
 
-/** The one-way post Callbacks_.fire makes as a block starts (its id) and
+/** The one-way post the block runner makes as a block starts (its id) and
  *  ends (minus its id): the host answers the block's own host calls as the
  *  caller that handed the block over (dispatch.ts). */
 export const BLOCK = "__wren.block";
@@ -64,7 +64,7 @@ export const ENDED = "__wren.ended";
 /** A key sample's immediate answer, or the boundary where its block waited. */
 export const ANSWER = "__wren.answer";
 
-/** Most params a `t.fn` block may declare (Callbacks_.fire's arity arms). */
+/** Most params a `t.fn` block may declare (the block runner's arity arms). */
 export const MAX_FN_PARAMS = 8;
 
 /** The binding runtime every generated class relies on: one proxy per handle
@@ -247,9 +247,6 @@ class Callbacks_ {
     return r
   }
   foreign static reportErrors_(fiber)
-  static fire(id, json) {
-    return runBlock_(id, json, false, -1)
-  }
   static fireQueue_(ticket, id, json) {
     return runBlock_(id, json, false, ticket)
   }

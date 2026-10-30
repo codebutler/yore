@@ -40,8 +40,9 @@ Wine:
   The interpreter loop lives in `src/vm/wren_interpreter.inc` and is compiled
   twice (plain and hooked) so a VM without a hook pays nothing for it.
 - **pc bridge (`vendor/wren/wren_host.c`):** the multi-VM table, the
-  `__Host.call`/`callBin` foreign bridge, and `wren_debug_*` — breakpoints,
-  stepping, value display — over the fork's API.
+  `__Host.call`/`callBin` foreign bridge, `Callbacks_.reportErrors_` over
+  `wrenSetFiberReportsErrors`, watchdog trace deduplication, and `wren_debug_*`
+  — breakpoints, stepping, value display — over the fork's API.
 - **pc JS (`sdk/wren/`):** `createVM`, the worker backend
   (`docs/wren-workers.md`), the debugger engine/protocol (`debug-engine.ts`,
   `debug-protocol.ts`), and user-line attribution (`source-lines.ts`).
@@ -894,14 +895,17 @@ property, released with the scope that made it), where TypeScript's
 `replaceChildren` on the host, a removed row disposed); and a
 reader-backed property that an event of its class reports (`Slider.value`
 by `onInput`, `checked` by `onChange`) is LIVE — a computed that reads it
-subscribes to that event and runs again. A block the host fires while the
-script is parked in a host call (`dialog.result()`) no longer waits: the
-call answers early with the due blocks, Wren runs each in its own fiber marked
-with the fork's `wrenSetFiberReportsErrors`, then waits again
-(`Callbacks_.resume_`, `__wren.resume` in `dispatch.ts`). An uncaught block
-error reaches the error hook and trace while the waiting code carries on; the
-host hears that failure through `__wren.failed` and
-`onBlockSettled({ early: true })`. `__wren.ended` marks an ended interpret.
+subscribes to that event and runs again. Every host-fired block runs in its own
+fiber marked with the fork's `wrenSetFiberReportsErrors`: queued blocks enter
+through `Callbacks_.fireQueue_`, and blocks fired while the script is parked
+in a host call (`dialog.result()`) enter through `Callbacks_.early_`. The call
+answers early with due blocks, then waits again (`Callbacks_.resume_`,
+`__wren.resume` in `dispatch.ts`). An uncaught block error reaches the error
+hook and trace while waiting code carries on. Even a failed queued block's
+interpret returns rc 0; `__wren.failed` carries its failure to the host.
+Early failures also send `onBlockSettled({ early: true })`. A block that calls
+`Fiber.yield` yields its own fiber without taking the waiting fiber out of its
+host call. `__wren.ended` marks an ended interpret.
 `Window.new()`
 builds a window in code; `show()` hands it to the window host of the
 caller's environment (`Caller.environment`; the desktop's is
@@ -930,7 +934,7 @@ lifetime (`Caller`, `BindContext.caller` in `sdk/wren/bindings/`). So
 `every(ms, fn, { signal })` stops when the script ends, and a dialog is
 owned by the program's window, without the script passing either. A block runs as the caller that handed it over:
 the bindings record `BindContext.caller` when a block crosses to the host,
-and `Callbacks_.fire` posts `__wren.block` as the block starts and ends, so
+the block runner posts `__wren.block` as the block starts and ends, so
 its host calls get that caller (getters read when they run: a Wrench form's
 window). A block whose recorded signal has aborted is not fired.
 An embedder can supply `blockCaller` when a newly handed block belongs to a

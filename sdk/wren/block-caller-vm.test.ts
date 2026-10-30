@@ -1,6 +1,6 @@
 // A block runs as the caller that handed it over (#1977 step 2): the
 // bindings record `BindContext.caller` when a block crosses to the host, and
-// answer the block's own host calls with it while Callbacks_.fire says the
+// answer the block's own host calls with it while the block runner says the
 // block runs. End to end on the real VM, through the generated toolkit.
 
 import { afterEach, expect, test } from "bun:test";

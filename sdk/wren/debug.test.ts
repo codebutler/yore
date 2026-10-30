@@ -238,7 +238,7 @@ describe("stepping", () => {
 var id = Callbacks_.add(Fn.new {|event|
   seen = event["a"]
 }, null)
-Callbacks_.fire(id, "[{\\"a\\": 7}]")
+Callbacks_.fireQueue_(0, id, "[{\\"a\\": 7}]")
 System.print(seen)
 `;
     const s = await debugSession(source, [5], { stdlib: true });
@@ -259,12 +259,14 @@ System.print(seen)
       });
       expect(frames.at(-1)).toEqual({ module: "main", library: false, function: "(script)" });
       expect(inside.frames.at(-1)!.line).toBe(5);
-      // Between them: the binding runtime's Callbacks_.fire (at its own bootstrap
+      // Between them: the binding runtime's Callbacks_.fireQueue_ (at its bootstrap
       // line) and whatever core code it called.
       const between = frames.slice(1, -1);
       expect(between.length).toBeGreaterThan(0);
       expect(between.every((f) => f.library)).toBe(true);
-      expect(between.some((f) => f.module === "stdlib" && f.function === "fire(_,_)")).toBe(true);
+      expect(between.some((f) => f.module === "stdlib" && f.function === "fireQueue_(_,_,_)")).toBe(
+        true,
+      );
       expect(vars(inside.frames[0]!.variables)).toEqual({ event: "Map {1 entry}" });
 
       s.vm.debugger!.resume("stepOut");

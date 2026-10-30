@@ -948,7 +948,7 @@ var check = Fn.new {|tag, b|
   test("a block's bytes arg arrives intact, fired idle and while a call waits", async () => {
     const { vm, binding, fire, release } = await wireVM();
     await vm.interpret(`${CHECK}RtWire.listen {|data, tag| check.call(tag, data) }\n`);
-    // Idle: the block runs through a queued Callbacks_.fire literal.
+    // Idle: the block runs through a queued Callbacks_.fireQueue_ literal.
     fire("idle");
     await tick();
     // Parked: the call answers early and the block rides the resume reply.

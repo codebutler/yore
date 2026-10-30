@@ -1,0 +1,24 @@
+sdk/net/chat/internal/protocol.test.ts
+  s_0d134a6ad2410f::t_de680da989b80e 10,142-163
+  s_0d134a6ad2410f::t_90a61e75448a2f 164
+sdk/system/chat-proof.ts
+  s_0d134a6ad2410f::t_dc97bd54b12c44 130-139
+sdk/net/chat/internal/rooms.ts
+  s_0d134a6ad2410f::t_9dffd4c132d953 22,927,990-992
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05a256c55bb167ef513f40fd387f42a72a7bfd4b",
+  "prompts": {},
+  "sessions": {
+    "s_0d134a6ad2410f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a9c-9127-7c11-88fe-edebb379386f",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

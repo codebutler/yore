@@ -100,7 +100,10 @@ async function mouseDrag([x1, y1], [x2, y2], button = "left") {
       button,
       buttons,
     });
-    await sleep(16);
+    // A Wrench DragStart block runs asynchronously in the VM and sets the
+    // payload that makes a widget drag droppable. Let that first block answer
+    // before crossing into the target; ordinary designer drags need no data.
+    await sleep(i === 2 ? 300 : 16);
   }
   await send("Input.dispatchMouseEvent", {
     type: "mouseReleased",
@@ -283,7 +286,7 @@ async function writeKeysProject() {
     ["Text", "l2", 130],
   ])
     doc = fm.addControl(doc, type, { rect: { x: 20, y, width: 260, height: 26 }, id }).doc;
-  doc = fm.setProp(doc, "b1", "default", true);
+  doc = fm.setProp(doc, "b1", "defaultButton", true);
   doc = fm.setProp(doc, "l1", "text", "");
   doc = fm.setProp(doc, "l2", "text", "");
   doc = fm.setCode(
@@ -307,6 +310,7 @@ class Form1 is Form {
       text1.text = "saved " + input1.value
     }
   }
+  formClick(e) { text1.text = "wrong form click" }
   clicked(e as PressSample(of Button)) {
     _clicks = _clicks + 1
     button1.text = "clicks %(_clicks)"
@@ -316,7 +320,11 @@ class Form1 is Form {
   );
   // Every event runs the method its Events row wires (a method's name means
   // nothing).
-  doc = fm.setFormHandler(fm.setFormHandler(doc, "Load", "formLoad"), "KeyDown", "formKeyDown");
+  doc = fm.setFormHandler(
+    fm.setFormHandler(fm.setFormHandler(doc, "Load", "formLoad"), "KeyDown", "formKeyDown"),
+    "Click",
+    "formClick",
+  );
   // A handler is wired through the control types the project can use.
   const { BUILTIN_CONTROLS: types } = await import("/sdk/wren/runtime/controls/registry.ts");
   doc = fm.setHandler(
@@ -355,9 +363,22 @@ async function killWrench() {
 }
 
 // ── Driver ───────────────────────────────────────────────────────────────
-async function start(file) {
+async function start(file, resetPersisted = true) {
   evaluate(killWrench);
   await sleep(500);
+  const persisted = {
+    "rolodex.wrench": "/Home/Documents/Rolodex.json",
+    "tasks-form.wrench": "/Home/Documents/Tasks.json",
+    "tasks-code.wrench": "/Home/Documents/Tasks.json",
+    "address-book.wrench": "/Home/Documents/Contacts.json",
+    "bill-splitter.wrench": "/Home/Documents/Dinner.json",
+  }[file];
+  if (persisted && resetPersisted) {
+    await evaluate(async (path) => {
+      const vfs = await import("/sdk/system/files.ts");
+      if (await vfs.exists(path)) await vfs.remove(path);
+    }, persisted);
+  }
   if (file === "smoke-keys.wrench") {
     await evaluate(writeKeysProject);
     await evaluate(async (path) => {
@@ -369,6 +390,18 @@ async function start(file) {
   } else await evaluate(openSample, file);
   await sleep(2500);
   ab("press", "F5");
+  if (file === "chat-room.wrench") {
+    await until(
+      "the Chat as you prompt or remembered identity",
+      () =>
+        !!document.querySelector('.yore-window[name^="wrench-run"]') ||
+        /Chat as you/i.test(window.__smokeDialogText()),
+    );
+    if (/Chat as you/i.test(evaluate(dialogText))) {
+      ab("keyboard", "type", "Smoke");
+      ab("press", "Enter");
+    }
+  }
   await until("the run window", runWindow);
   await sleep(800);
 }
@@ -453,8 +486,15 @@ await until("one Click from Enter on the Button", () =>
 );
 await sleep(600);
 assert.match(evaluate(runText), /clicks 4(?!\d)/, "exactly one Click each");
+const [keysLeft, keysTop] = evaluate(formOrigin);
+await mouseDrag([keysLeft + 100, keysTop + 143], [keysLeft + 100, keysTop + 143]);
+assert.doesNotMatch(
+  evaluate(runText),
+  /wrong form click/,
+  "an unwired Label remains a hit target instead of becoming the form background",
+);
 results.push(
-  "keys: text from code fires no Change; KeyDown preventDefault; Ctrl+S taken; Enter/click/Space/Enter = one Click each",
+  "keys: text from code fires no Change; KeyDown preventDefault; Ctrl+S taken; Enter/click/Space/Enter = one Click each; an unwired Label does not click the form",
 );
 
 await start("stopwatch.wrench");
@@ -504,7 +544,7 @@ results.push(
 await start("rolodex.wrench");
 // A tray Store: Add makes a contact and selects it; the linked Name box
 // writes its cell, so the Repeater row shows the name.
-ab("press", "Enter"); // Add is the Default button
+await click("Add");
 await until("a row", () => /\(no name\)/.test(window.__smokeRunText()));
 evaluate(focusField, 0);
 ab("keyboard", "type", "Ada Lovelace");
@@ -603,33 +643,23 @@ ab("press", "Enter");
 await until("time's up", () => /Time's up/.test(window.__smokeDialogText()), 8000);
 assert.match(evaluate(dialogText), /Again[\s\S]*Done/, "Dialog.show's own buttons");
 ab("press", "Escape"); // Dialog.show answers null
-await sleep(500);
-assert.equal(
-  evaluate(() => !!document.querySelector(".yore-dialog")),
-  false,
-  "Escape closes it",
-);
+await until("Escape closes it", () => !document.querySelector(".yore-dialog"));
 assert.match(evaluate(runText), /Start/, "no second countdown: Escape is not Again");
 results.push("countdown: Dialog.prompt → Timers.every counts down → Dialog.show Again/Done");
 
 // Address Book: one Store, linked fields, modal edit, library operations.
-await evaluate(async () => {
-  const vfs = await import("/sdk/system/files.ts");
-  if (await vfs.exists("/Home/Documents/Contacts.json"))
-    await vfs.remove("/Home/Documents/Contacts.json");
-});
 await start("address-book.wrench");
 await click("Add");
-evaluate(focusField, 1); // search, then the selected contact's name
-ab("keyboard", "type", "Ada Lovelace");
-await click("Edit");
 await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
+await sleep(500); // its modal controls mount after the window frame
+evaluate(focusField, 0, "f_card");
+ab("keyboard", "type", "Ada Lovelace");
 evaluate(focusField, 1, "f_card");
 ab("keyboard", "type", "555-0199");
 await click("OK", "f_card");
 await until("the edited contact", () => /Ada Lovelace/.test(window.__smokeRunText()));
 assert.match(evaluate(runText), /1 contacts/);
-await start("address-book.wrench");
+await start("address-book.wrench", false);
 await until("saved contact restored", () => /Ada Lovelace/.test(window.__smokeRunText()));
 results.push("address-book: linked fields, modal edit, Store persistence and split layout");
 
@@ -656,7 +686,7 @@ function toolbarButtons() {
   return found;
 }
 await start("notes.wrench");
-await click("Format Text");
+if (/Format Text/.test(evaluate(runText))) await click("Format Text");
 const memoButtons = evaluate(toolbarButtons);
 assert.deepEqual(
   memoButtons.map((b) => b.label),
@@ -673,7 +703,7 @@ results.push("notes: the Toolbar lays out its five ToolButtons in order on one r
 evaluate(() => {
   localStorage["yore.print.hold"] = "1";
 });
-await start("address-book.wrench");
+await start("address-book.wrench", false);
 async function paletteCommand(label) {
   // The title opens the window's Command Palette; typing the row's label
   // finds it (the form's File ▸ commands are searchable as "File ▸ Print …"), Enter runs it.
@@ -685,11 +715,29 @@ async function paletteCommand(label) {
   await sleep(200);
 }
 for (const label of ["Print Directory", "Print Contact"]) {
+  if (label === "Print Contact") {
+    const [x, y] = evaluate(() => {
+      const win = document.querySelector('.yore-window[name^="wrench-run"]');
+      let found = null;
+      const walk = (node) => {
+        for (const child of node.children ?? []) {
+          if (!found && child.children.length === 0 && child.textContent.trim() === "Ada Lovelace")
+            found = child;
+          walk(child);
+          if (child.shadowRoot) walk(child.shadowRoot);
+        }
+      };
+      walk(win);
+      const r = found.getBoundingClientRect();
+      return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+    });
+    ab("mouse", "move", String(x), String(y));
+    ab("mouse", "down");
+    ab("mouse", "up");
+    await sleep(300);
+  }
   await paletteCommand(label);
-  assert.equal(
-    evaluate(() => window.yorePrint?.held()),
-    true,
-  );
+  await until("the held print job", () => window.yorePrint?.held());
   evaluate(() => window.yorePrint.release());
 }
 evaluate(() => {
@@ -851,21 +899,17 @@ results.push(
 // held (Draggable starts after 4 px), let go.
 async function dragAt(from, to) {
   const [left, top] = evaluate(formOrigin);
-  ab("mouse", "move", String(left + from[0]), String(top + from[1]));
-  ab("mouse", "down");
-  for (let i = 1; i <= 6; i++) {
-    const x = from[0] + ((to[0] - from[0]) * i) / 6;
-    const y = from[1] + ((to[1] - from[1]) * i) / 6;
-    ab("mouse", "move", String(Math.round(left + x)), String(Math.round(top + y)));
-  }
-  await sleep(300);
-  ab("mouse", "up");
-  await sleep(800);
+  await mouseDrag(
+    [Math.round(left + from[0]), Math.round(top + from[1])],
+    [Math.round(left + to[0]), Math.round(top + to[1])],
+  );
 }
 
 await start("drag-and-drop.wrench");
-// Fruit is at (20, 38); its second row (Banana) is pressed without being
-// picked first: the ListBox picks on the press, so the drag carries Banana.
+// Fruit is at (20, 38). Pick its second row first: selection is the press's
+// Click, while a real drag begins before that release and carries the
+// already-selected Banana.
+await clickAt(60, 70);
 await dragAt([60, 70], [265, 110]);
 await until("Banana moved to the Basket", () =>
   /Moved Banana to basket/.test(window.__smokeRunText()),
@@ -1141,7 +1185,7 @@ results.push(
 // ── G6b: a YoreNet room (needs ?mocknet=1; peers need real relays) ──────
 await start("chat-room.wrench");
 await until("joined", () => /here/.test(window.__smokeRunText()), 30000);
-evaluate(focusField, 1);
+evaluate(focusField, 0);
 ab("keyboard", "type", "hello from the smoke");
 ab("press", "Enter"); // the Default button: Send
 await until("our own line, looped back", () =>

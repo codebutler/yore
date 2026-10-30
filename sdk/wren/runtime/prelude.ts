@@ -355,6 +355,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (arity == 1) subscribe.call(Fn.new {|a0| runWired_(form, event, method, a0) })
     if (arity == 2) subscribe.call(Fn.new {|a0, a1| runWired_(form, event, method, a0) })
     if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| runWired_(form, event, method, a0) })
+    Host.callJSON("wrench.wiringDone", null)
   }
   static runWired_(form, event, method, e) {
     form.raise_(method, [e])
@@ -366,6 +367,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, key, event, method, a0) })
     if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, key, event, method, a0) })
     if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, key, event, method, a0) })
+    Host.callJSON("wrench.wiringDone", null)
   }
   static rowWired_(form, rid, key, event, method, e) {
     form.raise_(method, [e, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)])
@@ -1000,7 +1002,8 @@ class WrenchForm_ {
     }
     WrenchForms_.loaded_(fid, false)
     for (p in parts) WrenchForms_.loaded_(p, false)
-    WrenchHost_.form_(fid, "unload")
+    var blocks = WrenchHost_.form_(fid, "unload")
+    if (blocks != null) for (id in blocks) Callbacks_.release(id)
     // Its window is gone; a later load shows a fresh one.
     form.init_(Host.callJSON("wrench.formRef", fid))
     var fresh = WrenchHost_.enter_(fid)

@@ -991,6 +991,13 @@ test("host event subscriptions adopt their callback owner before synchronous del
     expect(adopted).toHaveLength(1);
     world.fires.Click!({ at: { button: "left", x: 2, sender: world.widgets[0]! } });
     expect(fired).toEqual(adopted);
+    binding.releaseCallback(adopted[0]!);
+    world.fires.Click!({ at: { button: "left", x: 3, sender: world.widgets[0]! } });
+    expect(fired).toEqual(adopted);
+    await vm.interpret("owned.onClick {|e| System.print(e.x) }");
+    expect(adopted).toHaveLength(2);
+    world.fires.Click!({ at: { button: "left", x: 4, sender: world.widgets[0]! } });
+    expect(fired).toEqual([adopted[0], adopted[1]]);
   } finally {
     vm.dispose();
     binding.dispose();
@@ -1019,6 +1026,48 @@ const Pads = defineService("RtPads", {
 });
 
 describe("coalescing events", () => {
+  test("a callbacks promise holds and merges a 200-move modal-style backlog", async () => {
+    let spot: ((a: { e: { state: string; x: number } }) => void) | null = null;
+    const pads = implement(Pads, {
+      make: () =>
+        implement(RtPad, {
+          props: {},
+          methods: {},
+          wire: (fire) => void (spot = fire.Spot as never),
+        }),
+    });
+    const delivered: unknown[][] = [];
+    let finish: (() => void) | null = null;
+    const binding = bindHost([pads], {
+      callbacks: {
+        adopt() {},
+        release() {},
+        fire(_id, json) {
+          delivered.push(JSON.parse(json) as unknown[]);
+          return new Promise<void>((resolve) => void (finish = resolve));
+        },
+      },
+    });
+    const vm = await createTestVM({
+      stdlib: true,
+      library: emitWren(reachable([Pads])),
+      methods: binding.methods,
+      binMethods: binding.binMethods,
+    });
+    try {
+      await vm.interpret("var pad = RtPads.make()\npad.onSpot {|e| null }");
+      for (let x = 1; x <= 200; x++) spot!({ e: { state: "over", x } });
+      expect(delivered).toHaveLength(1);
+      finish!();
+      await tick();
+      expect(delivered).toHaveLength(2);
+      expect(delivered[1]).toEqual([expect.objectContaining({ x: 200 })]);
+    } finally {
+      vm.dispose();
+      binding.dispose();
+    }
+  });
+
   test("only matching calls merge, into the block's latest waiting call", async () => {
     let spot: ((a: { e: { state: string; x: number } }) => void) | null = null;
     const pads = implement(Pads, {

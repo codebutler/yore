@@ -167,6 +167,7 @@ class Form2 is Form {
       run.modal("Form2.button1", "Click");
       await run.fire("input1", "KeyDown", { key: "Enter", code: "Enter", serial: 13 });
       expect(run.vm.output()).toContain("inner key b");
+      expect(run.vm.output()).toContain("outer default");
       expect(run.vm.errors()).toEqual([]);
     } finally {
       run.vm.dispose();

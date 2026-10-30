@@ -1,6 +1,5 @@
 import { SkiaVideos, type SkiaVideoProvider } from "./skia-video.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
-import { isPressTarget } from "./interaction-tracker.ts";
 import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../clipboard.ts";
 import { interactionKeyIsLocal } from "../local-keys.ts";
 import type { TypographyState } from "./types.ts";
@@ -6490,12 +6489,11 @@ export class SkiaWidgetRenderer
   }
 
   #pointerTarget(tree: SkiaTree, path: readonly WidgetId[]): WidgetId | null {
-    return (
-      path.find((id) => {
-        const node = tree.scene.get(id);
-        return isPressTarget(node.kind, node.state.interactions);
-      }) ?? null
-    );
+    // DOM pointer events target the deepest painted widget, even when that
+    // widget has no listener. The shared kernel then bubbles from that target.
+    // Keeping the target at an interactive ancestor makes an unwired label
+    // indistinguishable from the form background.
+    return path[0] ?? null;
   }
 
   /** Where a pointer sample is delivered: the nearest widget with a say in
@@ -6504,12 +6502,7 @@ export class SkiaWidgetRenderer
    *  owner, and the same `noDrag()` between it and the press, that the DOM
    *  renderer's deepest-element target gives it. */
   #pointerStreamTarget(tree: SkiaTree, path: readonly WidgetId[]): WidgetId | null {
-    return (
-      path.find((id) => {
-        const { drag, dragBlock } = tree.scene.get(id).state.interactions;
-        return drag || dragBlock || this.#pointerTarget(tree, [id]) !== null;
-      }) ?? null
-    );
+    return path[0] ?? null;
   }
 
   #press(

@@ -386,7 +386,7 @@ export interface WindowSystem {
   runCommandKeys(sample: ChordSample): boolean;
   /** Deliver a host-owned key through the focused widget's handlers and its
    *  ancestors. This runs no key default or command. */
-  deliverKey(sample: KeyStrokeSample): WidgetEventResponse;
+  deliverKey(sample: KeyStrokeSample, from?: WidgetNode): WidgetEventResponse;
   /** Hears the Command Palette about to open, before it reads the window's
    *  commands: state that is read live (a policy's predicate, a history's
    *  counts) is brought up to date here; what a handler returns is awaited
@@ -606,7 +606,7 @@ export class Window extends WindowBody {
           return w;
         },
         runCommandKeys: (sample) => w.#runFocusedCommandKeys(sample),
-        deliverKey: (sample) => w.#deliverKey(sample),
+        deliverKey: (sample, from) => w.#deliverKey(sample, from),
         onPaletteOpening: (handler) => {
           w.#paletteOpening.add(handler);
           return () => void w.#paletteOpening.delete(handler);
@@ -1165,7 +1165,7 @@ export class Window extends WindowBody {
     return this.#runCommandKeys(sample, focusId)?.type === "consume";
   }
 
-  #deliverKey(sample: KeyStrokeSample): WidgetEventResponse {
+  #deliverKey(sample: KeyStrokeSample, from?: WidgetNode): WidgetEventResponse {
     const environment = widgetKernel(this).environment;
     const owner = environment ? inputRoutingScopeFor(environment).focus.current() : null;
     const focused = owner && Object.is(owner.root, this._root) ? owner.id : null;
@@ -1177,7 +1177,8 @@ export class Window extends WindowBody {
       }
       return null;
     };
-    const target = focused === null ? this : (find(this) ?? this);
+    const target =
+      from?._root === this._root ? from : focused === null ? this : (find(this) ?? this);
     const event = {
       type: "key" as const,
       id: target.id,
@@ -1192,19 +1193,12 @@ export class Window extends WindowBody {
       inLocalControl: sample.inLocalControl,
       modifiers: { shift: sample.shift, ctrl: sample.ctrl, alt: sample.alt, meta: sample.meta },
     };
-    let response: WidgetEventResponse = { type: "ignored" };
     this.#deliveringKey = true;
     try {
-      for (let node: WidgetNode | null = target; node; node = node.parent) {
-        const next = node._dispatch(event, "bubble");
-        if (next.type === "consume") return next;
-        if (next.type !== "ignored") response = next;
-        if (node === this) break;
-      }
+      return widgetKernel(target).dispatchEvent(event);
     } finally {
       this.#deliveringKey = false;
     }
-    return response;
   }
 
   /** The frame's key handler: a command's chord runs before the app's `onKey`.

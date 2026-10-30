@@ -102,6 +102,7 @@
 import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import {
   mountDesktopLayer,
   type DesktopLayer,
@@ -618,7 +619,7 @@ interface RunForm {
   modal: boolean;
   /** Keys it heard go down and not yet up: released (KeyUp) when its window
    *  stops being the active one or the page loses focus. */
-  readonly heldKeys: HeldKeys<null, KeyStrokeSample>;
+  readonly heldKeys: HeldKeys<Widget, KeyStrokeSample>;
   /** Its Commands-panel commands on its window, while it is loaded. */
   commands: FormCommands | null;
   /** The file it shows, when it is a document window (G7): a copy of the
@@ -722,7 +723,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       lastFrame: null,
       layer: null,
       modal: false,
-      heldKeys: createHeldKeys<null, KeyStrokeSample>(),
+      heldKeys: createHeldKeys<Widget, KeyStrokeSample>(),
       commands: null,
       document: null,
       inode: null,
@@ -1449,8 +1450,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     setWindowDrawing(host, vm?.drawing ?? null);
     // The held-key policy listens without routing. Wired KeyDown blocks are
     // installed on the form at boot, before its commands are added at Load.
+    let keyFrom: Widget = host;
+    widgetKernel(host).onKeyEvent((event) => {
+      keyFrom =
+        [...(f.view?.controls.values() ?? [])].find(
+          (control) => control.instance.widget.id === event.id,
+        )?.instance.widget ?? host;
+    }, "capture");
     host.onKeyStroke((sample) => {
-      if (f.host === host && state === "running") f.heldKeys.note(sample, null);
+      if (f.host === host && state === "running") f.heldKeys.note(sample, keyFrom);
     });
     if (doc) {
       attachDocument(host, doc.document);
@@ -2094,8 +2102,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         hideForm(f);
         return null;
       case "unload":
+        const owners = new Set([f.id, ...partsOf(f).map((part) => part.id)]);
+        const released: number[] = [];
+        for (const [block, owner] of blockOwners) {
+          if (owner === null || !owners.has(owner)) continue;
+          released.push(block);
+          blockOwners.delete(block);
+          bindings?.releaseCallback(block);
+          const wiring = wirings.get(block);
+          wirings.delete(block);
+          if (wiring) wiringTrace("release", block, wiring);
+        }
         unloadForm(f);
-        return null;
+        return released.length ? released : null;
       case "visible":
         return (f.win !== null || f.layer !== null) && !f.hidden;
       case "key":
@@ -2192,7 +2211,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** The form each block handed to the host belongs to (a timer's tick
    *  runs on it): the form whose code handed it over. */
   const blockOwners = new Map<number, string | null>();
-  type Wiring = { fid: string; object: string; event: string; method: string };
+  type Wiring = { fid: string; object: string; event: string; method: string; command: boolean };
   let pendingWiring: Wiring | null = null;
   const wirings = new Map<number, Wiring>();
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
@@ -2224,7 +2243,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const f = (owner != null ? forms.get(owner) : null) ?? current;
     // Step 5 revisits whether the window's dialog sheet already refuses a
     // command belonging to another form.
-    if (op === "fire" && wiring?.event === "Run" && f && activeModalBlocks(f)) {
+    if (op === "fire" && wiring?.command && f && activeModalBlocks(f)) {
       wiringTrace("fire", id, wiring, "refused-by-dialog");
       return;
     }
@@ -2236,7 +2255,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const glue = `WrenchHost_.block_(${f ? wrenLiteral(f.id) : "null"}, "${op}", ${id}, ${json === null ? "null" : wrenLiteral(json)})`;
     const queued = `${id}:${json}`;
-    if (op === "fire") {
+    if (op === "fire" && !wiring) {
       if (blocks.has(queued)) return undefined;
       blocks.add(queued);
     }
@@ -2284,8 +2303,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return "null";
     },
     "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
-      pendingWiring = { fid, object, event, method };
+      const form = forms.get(fid);
+      pendingWiring = {
+        fid,
+        object,
+        event,
+        method,
+        command: event === "Run" && !!form?.doc.commands.some((c) => c.name === object),
+      };
       wiringTrace("subscribe", pendingWiring);
+      return null;
+    }),
+    // Some host-backed subscriptions keep the block inside the VM instead
+    // of adopting it. Do not let their label attach to the next subscription.
+    "wrench.wiringDone": json(() => {
+      pendingWiring = null;
       return null;
     }),
     "wrench.terminalArgs": json(() => info.terminal?.args ?? []),
@@ -2522,7 +2554,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.form.name,
       held.map((h) => h.sample.key),
     );
-    for (const { sample } of held) windowSystem(f.host).deliverKey(sample);
+    for (const { sample, from } of held) windowSystem(f.host).deliverKey(sample, from);
   }
 
   /** A desktop visual's commands are on its unshown host; ordinary run

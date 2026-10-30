@@ -140,6 +140,8 @@ export interface HostBindings {
   interpretStarted(): void;
   /** Give an embedder's key sample the bindings' answer token. */
   answerToken(deferral: KeyDeferral): number;
+  /** Drop an adopted callback by id when its embedder-owned lifetime ends. */
+  releaseCallback(id: number): void;
   /** Suspend the key hold ceiling while the VM debugger is stopped. */
   debugPaused(paused: boolean): void;
   dispose(): void;
@@ -234,10 +236,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const resolveFrame = (frame: readonly number[], source: string): void => {
     for (const token of frame) resolveAnswer(token, "default", source);
   };
-  const waited = (source: string): void => {
-    const frame = answerFrames.at(-1);
-    if (frame) resolveFrame(frame, source);
-  };
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
   // What the embedder does not say defaults to: no window, the VM's lifetime.
@@ -294,7 +292,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const ids = new Map<object, string>();
   const live = new Map<
     string,
-    { instance: ErasedInstance; cls: ClassDesc; subs: Map<string, number[]>; unwire?: () => void }
+    {
+      instance: ErasedInstance;
+      cls: ClassDesc;
+      subs: Map<string, number[]>;
+      wired: Set<string>;
+      unwire?: () => void;
+    }
   >();
 
   // ── Callbacks into the VM ──────────────────────────────────────────────
@@ -325,7 +329,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** One block gets its own token on the sample carrying the local flag. */
   function heldBlockArgs(e: EventDesc, list: readonly unknown[]): [unknown[], number | undefined] {
     if (e.hold !== "key") return [[...list], undefined];
-    const deferral = deferKeyDefault({ paused: () => paused });
+    const deferral = deferKeyDefault({
+      paused: () => paused || waiting !== null || resuming !== null,
+    });
     if (!deferral) return [[...list], undefined];
     const index = Object.keys(e.args).indexOf("e");
     if (index < 0) throw new Error("wren bindings: held event has no preventDefault sample.");
@@ -527,7 +533,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       let answered = false;
       const early = () => {
         if (waiting?.ticket === ticket) waiting = null;
-        waited("waited");
         answered = true;
         if (parked.has(ticket)) resuming = ticket;
         const run = [...(held.get(ticket) ?? []), ...dueOf(ticket).splice(0)];
@@ -547,10 +552,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const me = { ticket, wake: early };
       if (dueOf(ticket).length) return early();
       waiting = me;
-      if (answerFrames.at(-1)?.some((token) => tokens.has(token)))
-        setTimeout(() => {
-          if (waiting === me) waited("waited");
-        }, 0);
       result.then(
         (value) => {
           if (answered) return;
@@ -624,6 +625,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         instance: instance as ErasedInstance,
         cls,
         subs: new Map<string, number[]>(),
+        wired: new Set<string>(),
         unwire: undefined as (() => void) | undefined,
       };
       live.set(id, entry);
@@ -670,6 +672,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       instance: instance as unknown as ErasedInstance,
       cls,
       subs: new Map<string, number[]>(),
+      wired: new Set<string>(),
     };
   }
 
@@ -1036,7 +1039,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         entry.subs.set(name, list);
         // A lazily wired event subscribes its hook on the first block.
         const lazy = entry.instance.events?.[name];
-        if (lazy && list.length === 1) {
+        if (lazy && !entry.wired.has(name)) {
+          entry.wired.add(name);
           const e = allEvents(entry.cls).get(name)!;
           lazy((args) => {
             const blockList = blockArgs(
@@ -1130,6 +1134,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       resetBlock();
     },
     answerToken,
+    releaseCallback(id) {
+      owners.delete(id);
+      backlogs.delete(id);
+      for (const entry of live.values())
+        for (const [event, ids] of entry.subs)
+          entry.subs.set(
+            event,
+            ids.filter((candidate) => candidate !== id),
+          );
+    },
     debugPaused(value) {
       paused = value;
     },

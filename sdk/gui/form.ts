@@ -29,9 +29,11 @@ import type { ProgramContext } from "../std/program-context.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { WidgetEventResponse } from "../platform/renderer/types.ts";
 import { flagLog } from "../platform/perf-debug.ts";
+import { dragging } from "./internal/drag-drop.ts";
 import { Window, type WindowOptions } from "./internal/widgets/window.ts";
 import {
   Widget,
+  deliverMouseSample,
   type MouseSample,
   type PressSample,
   type ResizeSample,
@@ -75,50 +77,29 @@ export class Form extends Window {
         event.id,
       );
       if (event.phase === "down") this.#surfacePress = own;
+      if (dragging(widget)) return;
       if (!own || !this.#mouse.has(event.phase as "down" | "up" | "move")) return;
       if (event.phase !== "down" && event.phase !== "up" && event.phase !== "move") return;
-      const at = widget.lifecycle === "mounted" ? widget.measure() : event.bounds;
-      let response: WidgetEventResponse | undefined;
-      const sample: MouseSample = {
-        button:
-          event.phase === "move"
-            ? null
-            : ((["left", "middle", "right"][event.button] as MouseSample["button"]) ?? null),
-        buttons: ([1, 4, 2] as const).flatMap((bit, i) =>
-          event.buttons & bit
-            ? [["left", "middle", "right"][i] as NonNullable<MouseSample["button"]>]
-            : [],
-        ),
-        x: Math.round(event.clientX - at.left),
-        y: Math.round(event.clientY - at.top),
-        ...event.modifiers,
-        preventDefault: () => {
-          response ??= { type: "prevent-default" };
-        },
-        consume: () => {
-          response = { type: "consume" };
-        },
-      };
-      for (const handler of this.#mouse.get(event.phase) ?? []) handler(sample);
-      return response;
+      return deliverMouseSample(event, event.phase, event.bounds, (sample) => {
+        for (const handler of this.#mouse.get(event.phase as "down" | "up" | "move") ?? [])
+          handler(sample);
+      });
     });
     widget.onClick((event) => {
       if (this.#surface !== widget || !this.#surfacePress || event.id !== widget.id) return;
-      const at = widget.lifecycle === "mounted" ? widget.measure() : event.bounds;
       const sample = {
         ...event,
-        x: Math.round(event.clientX - at.left),
-        y: Math.round(event.clientY - at.top),
+        x: Math.round(event.clientX - event.bounds.left),
+        y: Math.round(event.clientY - event.bounds.top),
       };
       for (const handler of this.#click) void handler(sample);
     });
     widget.onDoubleClick((event) => {
       if (this.#surface !== widget || !this.#surfacePress || event.id !== widget.id) return;
-      const at = widget.lifecycle === "mounted" ? widget.measure() : event.bounds;
       const sample = {
         ...event,
-        x: Math.round(event.clientX - at.left),
-        y: Math.round(event.clientY - at.top),
+        x: Math.round(event.clientX - event.bounds.left),
+        y: Math.round(event.clientY - event.bounds.top),
       };
       for (const handler of this.#doubleClick) void handler(sample);
     });

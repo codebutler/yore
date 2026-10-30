@@ -1297,6 +1297,10 @@ export async function startProgramHost(
         pendingWiring = { fid, object, event, method };
         return null;
       }),
+      "wrench.wiringDone": json(() => {
+        pendingWiring = null;
+        return null;
+      }),
       "wrench.terminalArgs": json(() =>
         attached ? fakes.terminal.args() : (opts.terminal?.args ?? []),
       ),
@@ -1424,6 +1428,14 @@ export async function startProgramHost(
             visible.delete(id);
             return null;
           case "unload":
+            const owners = new Set([id, ...partsOf(id)]);
+            const released = [...wirings]
+              .filter(([, wiring]) => owners.has(wiring.fid))
+              .map(([block]) => block);
+            for (const block of released) {
+              wirings.delete(block);
+              bindings?.releaseCallback(block);
+            }
             loaded.delete(id);
             visible.delete(id);
             formLives.get(id)?.abort();
@@ -1440,7 +1452,7 @@ export async function startProgramHost(
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
-            return null;
+            return released.length ? released : null;
           case "visible":
             return visible.has(id);
           case "key":
@@ -1681,6 +1693,30 @@ export async function startProgramHost(
           },
           tree,
         );
+        return true;
+      }
+      case "DragStart": {
+        const x = Number(data.x ?? 5);
+        const y = Number(data.y ?? 5);
+        const pointer = (phase: "down" | "move", clientX: number) => ({
+          type: "pointer" as const,
+          id: w.id,
+          phase,
+          pointerId: 1,
+          pointerType: "mouse" as const,
+          primary: true,
+          button: 0,
+          buttons: 1,
+          clientX,
+          clientY: y,
+          movementX: phase === "move" ? clientX - x : 0,
+          movementY: 0,
+          pressure: 0.5,
+          bounds: BOUNDS,
+          modifiers,
+        });
+        renderer.emit(pointer("down", x), tree);
+        renderer.emit(pointer("move", x + 20), tree);
         return true;
       }
       case "KeyDown":

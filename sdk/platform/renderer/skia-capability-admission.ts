@@ -12,14 +12,17 @@ export type SkiaRequiredCapability =
   | "rich-text-surface"
   | "code-editor-surface"
   | "media-player-surface"
-  | "terminal-surface";
+  | "terminal-surface"
+  | "date-field-editing"
+  | "time-field-editing";
 
 export type SkiaCapabilityOwner =
   | "native-renderer:canvas"
   | "native-editor:rich-text"
   | "native-editor:code"
   | "native-runtime:media"
-  | "native-runtime:terminal";
+  | "native-runtime:terminal"
+  | "shared-editor:structured-input";
 
 export type SkiaAdmissionPhase = "initial-snapshot" | "inserted-subtree";
 
@@ -27,7 +30,10 @@ export interface SkiaAdmissionIssue {
   readonly type: "unsupported-renderer-capability";
   readonly renderer: "skia";
   readonly phase: SkiaAdmissionPhase;
-  readonly widget: { readonly id: WidgetId; readonly kind: SkiaUnsupportedDomainKind };
+  readonly widget: {
+    readonly id: WidgetId;
+    readonly kind: SkiaUnsupportedDomainKind | "text-field";
+  };
   readonly operation: { readonly type: "realize-widget"; readonly kind: WidgetKind };
   readonly required: SkiaRequiredCapability;
   readonly owner: SkiaCapabilityOwner;
@@ -122,6 +128,22 @@ export function admitSkiaSnapshots(
       snapshot.kind === "media-player" &&
       (snapshot.state.content.mediaType === "audio" ||
         (snapshot.state.content.mediaType === "video" && videoMedia));
+    // DOM delegates date/time segments to its native input. Skia's plain
+    // editor cannot provide that behavior or its value semantics yet.
+    if (
+      snapshot.kind === "text-field" &&
+      (snapshot.state.control.inputType === "date" || snapshot.state.control.inputType === "time")
+    )
+      return {
+        type: "unsupported-renderer-capability",
+        renderer: "skia",
+        phase,
+        widget: { id: snapshot.id, kind: "text-field" },
+        operation: { type: "realize-widget", kind: "text-field" },
+        required:
+          snapshot.state.control.inputType === "date" ? "date-field-editing" : "time-field-editing",
+        owner: "shared-editor:structured-input",
+      };
     const requirement =
       snapshot.kind === "canvas" || supportedEditor || supportedMedia
         ? null

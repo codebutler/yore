@@ -30,6 +30,18 @@ test("Input synchronizes native edits before notifying value observers", () => {
   mounted.dispose();
 });
 
+test("every Input type keeps the shared one-line value contract", () => {
+  for (const type of ["text", "url", "date", "time", "number", "password"] as const) {
+    const renderer = new RecordingRenderer();
+    const input = new Input().type(type).value("before");
+    const mounted = input.mount(renderer, "root");
+    expect(input.snapshot().state.control).toMatchObject({ inputType: type, value: "before" });
+    renderer.emit({ type: "input", id: input.id, value: "after" });
+    expect(input.getValue()).toBe("after");
+    mounted.dispose();
+  }
+});
+
 test("Input commits user edits once on Enter or blur, not programmatic values", () => {
   const renderer = new RecordingRenderer();
   const commits: string[] = [];

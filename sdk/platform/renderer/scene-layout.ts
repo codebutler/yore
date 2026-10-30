@@ -7,6 +7,7 @@ import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
+import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { storageHost } from "../storage-host.ts";
 import {
   NO_SCROLLBAR_GUTTER,
@@ -1243,6 +1244,41 @@ export class SceneLayout implements LaidOutScene {
               if (typeof value === "number") minimum = Math.min(minimum, Math.max(0, value));
             }
             resolved.layout = { ...resolved.layout, minWidth: { unit: "px", value: minimum } };
+          }
+          if (node.kind === "text-field" && resolved.layout.minHeight === undefined) {
+            // A browser input has an automatic block-axis content minimum in a
+            // flex column. Yoga does not: a dialog can squeeze a 26px field
+            // down to its 8px padding, leaving the editor's glyphs outside.
+            // The editing value is not a text leaf, so measure one line in the
+            // field's own type, for every Input type and even an empty field.
+            const line = environment.measureText(
+              "0",
+              textFieldLineStyle(paint.typography!, resolved.paint.typography),
+            ).height;
+            const padding =
+              (resolved.layout.paddingTop ?? resolved.layout.padding?.top ?? 0) +
+              (resolved.layout.paddingBottom ?? resolved.layout.padding?.bottom ?? 0);
+            const border =
+              (paint.borderTop?.width ?? paint.border?.width ?? 0) +
+              (paint.borderBottom?.width ?? paint.border?.width ?? 0);
+            const defaultHeight =
+              node.state.layout.height === undefined && resolved.layout.height?.unit === "px"
+                ? resolved.layout.height.value
+                : 0;
+            const minimum = Math.max(line + padding + border, defaultHeight);
+            textMeasureTrace("field-min-height", {
+              id,
+              inputType: node.state.control.inputType ?? "text",
+              line,
+              padding,
+              border,
+              defaultHeight,
+              minimum,
+            });
+            resolved.layout = {
+              ...resolved.layout,
+              minHeight: { unit: "px", value: minimum },
+            };
           }
           if (
             parentStyle &&

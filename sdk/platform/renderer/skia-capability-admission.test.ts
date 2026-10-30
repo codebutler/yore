@@ -3,6 +3,7 @@ import { canvasBlitTarget, claimCanvasDrawing } from "../../gui/canvas-surface.t
 import { WidgetNode } from "../../gui/widget-kernel.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { EngineSurface } from "../../gui/internal/widgets/engine-surface.ts";
+import { Input } from "../../gui/internal/widgets/input.ts";
 import { RichTextEditor } from "../../gui/internal/widgets/rich-text-editor.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { VectorCanvas } from "../../gui/internal/widgets/vector-canvas.ts";
@@ -52,6 +53,29 @@ test("every bounded unsupported domain kind has a closed disposition", () => {
     const result = admitSkiaSnapshots([node.snapshot()], "initial-snapshot");
     expect(result.type).toBe("rejected");
     if (result.type === "rejected") expect(result.issue.widget).toEqual({ id: node.id, kind });
+  }
+});
+
+test("Skia names native date and time editing it cannot realize", () => {
+  for (const type of ["date", "time"] as const) {
+    const field = new Input().type(type);
+    const result = admitSkiaSnapshots([field.snapshot()], "initial-snapshot");
+    expect(result).toMatchObject({
+      type: "rejected",
+      issue: {
+        widget: { id: field.id, kind: "text-field" },
+        required: `${type}-field-editing`,
+        owner: "shared-editor:structured-input",
+      },
+    });
+    field.dispose();
+  }
+  for (const type of ["text", "url", "number", "password"] as const) {
+    const field = new Input().type(type);
+    expect(admitSkiaSnapshots([field.snapshot()], "initial-snapshot").type).toBe(
+      "admitted-for-current-checks",
+    );
+    field.dispose();
   }
 });
 

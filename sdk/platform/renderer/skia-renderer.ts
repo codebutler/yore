@@ -4240,6 +4240,23 @@ export class SkiaWidgetRenderer
       "inserted-subtree",
       tree.target.videoMedia?.available() === true,
     );
+    for (const patch of patches) {
+      if (patch.type !== "control" || !("inputType" in patch.changes)) continue;
+      if (!tree.scene.has(patch.id)) continue;
+      const node = tree.scene.get(patch.id);
+      if (node.kind !== "text-field") continue;
+      requireSkiaSnapshots(
+        [
+          {
+            id: node.id,
+            kind: node.kind,
+            state: { ...node.state, control: { ...node.state.control, ...patch.changes } },
+            children: [],
+          },
+        ],
+        "inserted-subtree",
+      );
+    }
     // Ids a `preserve` release takes out of this tree: another root may adopt them.
     const preserved = new Set<WidgetId>();
     const collectPreserved = (id: WidgetId): void => {

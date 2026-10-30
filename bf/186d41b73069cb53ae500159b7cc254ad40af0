@@ -1,0 +1,45 @@
+sdk/gui/internal/widgets/input.test.ts
+  s_c1d64fae030971::t_49b4f0ffbe4d76 33-44
+blog/2026-10-30-the-input-that-shrank-to-its-padding.md
+  s_c1d64fae030971::t_dade6eda018121 1-22
+sdk/platform/renderer/skia-capability-admission.ts
+  s_c1d64fae030971::t_eb87b7bc1a3949 15-17,24-25,131-132,134
+  s_c1d64fae030971::t_88d2d3f43406ab 133,135-143,145-146
+  s_c1d64fae030971::t_fbb47b380efa60 33-36,144
+sdk/platform/renderer/skia-renderer.ts
+  s_c1d64fae030971::t_3f473d3f18eab6 4243-4259
+sdk/platform/renderer/skia-text-field-layout.test.ts
+  s_c1d64fae030971::t_b31e689fb1b031 207,215-228,231-232
+  s_c1d64fae030971::t_580ea885e4c3d3 229-230
+  s_c1d64fae030971::t_8161d184d9a850 206,208-214,233-235
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_c1d64fae030971::t_b0407ae8aa3aa3 6,59-79
+  s_2eff8377f255d8::t_98559d73002107 80-81
+sdk/platform/renderer/scene-layout.ts
+  s_c1d64fae030971::t_6a0a322770d9e4 1248-1267,1278-1279,1281-1282
+  s_c1d64fae030971::t_56262fca7f2826 10,1268-1277,1280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf186d41b73069cb53ae500159b7cc254ad40af0",
+  "prompts": {},
+  "sessions": {
+    "s_2eff8377f255d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aa266738-2b66-4681-a0bb-58ecf32b9396",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c1d64fae030971": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18b05-a3a0-7970-915e-8f6b37ccbe0d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

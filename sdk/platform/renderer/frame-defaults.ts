@@ -13,6 +13,14 @@ export const FRAME_SHADOW = {
   spread: 0,
   color: { token: "accent", opacity: 0.2 },
 } as const satisfies ShadowState;
+/** A sheet's edge, a window-coloured gap, and a second accent rule outside
+ * its border box. The hard drop shadow sits beyond the ring. First shadow
+ * paints on top, as in CSS. */
+export const FRAME_SHEET_SHADOWS = [
+  { offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: { token: "window" } },
+  { offsetX: 0, offsetY: 0, blur: 0, spread: 2, color: FRAME_EDGE.color },
+  { offsetX: 4, offsetY: 4, blur: 0, spread: 0, color: { token: "accent", opacity: 0.25 } },
+] as const satisfies readonly ShadowState[];
 export const FRAME_DEFAULTS = {
   layout: { boxSizing: "border-box", overflowX: "hidden", overflowY: "hidden" },
   paint: {

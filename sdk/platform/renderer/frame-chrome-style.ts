@@ -10,6 +10,7 @@ import {
   FRAME_INACTIVE_PAINT,
   FRAME_MOBILE_SEPARATOR,
   FRAME_PAPER,
+  FRAME_SHEET_SHADOWS,
   FRAME_UNSAVED_CLOSE,
 } from "./frame-defaults.ts";
 
@@ -67,7 +68,7 @@ import { presenceTarget } from "./window-presence.ts";
 import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
 
 export interface FrameChromeEnvironment {
-  readonly options: Pick<WindowFrameOptions, "paper" | "dialog">;
+  readonly options: Pick<WindowFrameOptions, "paper" | "dialog" | "sheet">;
   /** The accepted active state; undefined before the frame has one. */
   readonly active: boolean | undefined;
   readonly unsaved: boolean;
@@ -107,6 +108,13 @@ export function frameRootBase(frame: FrameChromeEnvironment): {
       ...paint
     } = FRAME_DEFAULTS.paint;
     return { layout: FRAME_DEFAULTS.layout, paint: { ...paint, ...opacity } };
+  }
+  if (frame.options.sheet) {
+    const { shadow: _shadow, ...paint } = FRAME_DEFAULTS.paint;
+    return {
+      layout: FRAME_DEFAULTS.layout,
+      paint: { ...paint, shadows: FRAME_SHEET_SHADOWS, ...opacity },
+    };
   }
   return {
     layout: FRAME_DEFAULTS.layout,

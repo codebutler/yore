@@ -1,0 +1,35 @@
+sdk/gui/internal/widgets/window.ts
+  s_80865272035c02::t_62c0b3822b9283 397-398
+sdk/system/windows/internal/window-title.test.ts
+  s_80865272035c02::t_0056e586c6983a 63-67
+  s_80865272035c02::t_8bc9d8bacf0d5e 7-8,60-62,68-104
+  s_24a03879ffe176::t_2f37f061869357 105-107
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_80865272035c02::t_2c437407498de3 237
+sdk/system/windows/internal/desktop-window-system.ts
+  s_80865272035c02::t_62c0b3822b9283 241-243,248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d524cd95a91edbece33f6e69869ee1ebfb1ff48f",
+  "prompts": {},
+  "sessions": {
+    "s_24a03879ffe176": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18a9f-719c-7081-ada3-7a8218157bb0",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_80865272035c02": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18aa2-efb0-7bb3-a0e2-9ef5248e5b4d",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

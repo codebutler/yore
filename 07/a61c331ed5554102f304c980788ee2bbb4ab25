@@ -1,0 +1,70 @@
+apps/calendar/calendar-editor-window.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 143,178-180,432-453,499,510,537,629,632
+apps/calendar/calendars.test.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 10,22-30,58-77,102
+apps/calendar/help.md
+  s_ef0b2c62725edf::t_506604a4cc7be1 12-44
+apps/calendar/ics.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-259
+apps/calendar/view.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 200-222,236-256
+apps/calendar/calendars.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 29-48,66-72
+apps/calendar/index.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 12,19-25,41-42,80-83,126-130,205,235-236,238-243,266-267,287-296,319-354,391,397-400,436-448,517,624,797-802,814-857
+apps/calendar/calendar-actions.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 21-43,54,74,110,133,154,165,176-179,184-189,191-192,197,199-201,211-275,278-279
+apps/calendar/busy.test.ts
+  s_ef0b2c62725edf::t_00cbf3742227a3 42-46
+  s_ef0b2c62725edf::t_afb49c09d73ca9 25-27
+  s_ef0b2c62725edf::t_7f1cd8b5b5ec4f 47-48
+apps/calendar/publishing.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-199
+apps/calendar/editor-view.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 8,22,42-50,67,86-90
+sdk/system/files/internal/file-handlers.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 15,22-24,58-66,70
+apps/calendar/busy.ts
+  s_ef0b2c62725edf::t_00cbf3742227a3 6,19
+apps/calendar/store.ts
+  s_ef0b2c62725edf::t_c64ebfdcd3b966 111-112
+  s_ef0b2c62725edf::t_506604a4cc7be1 37,43-46,85-86,100-101,157,189-206,285,289-372,439,469,485,499
+apps/calendar/publication-guards.test.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-55
+apps/calendar/subscription-refresh-guards.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-28
+blog/2026-10-29-calendar-through-the-neighbors-door.md
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-51
+blog/feed.xml
+  s_ef0b2c62725edf::t_506604a4cc7be1 8-23
+apps/calendar/invite-protocol.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 129,146
+apps/calendar/manifest.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 18-25
+apps/calendar/subscription-refresh-guards.test.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-56
+apps/calendar/publication-guards.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-51
+sdk/system/neighbors/internal/client.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 134-158
+apps/calendar/ics.test.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 1-118
+sdk/system/files/internal/file-handlers.test.ts
+  s_ef0b2c62725edf::t_506604a4cc7be1 48-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "07a61c331ed5554102f304c980788ee2bbb4ab25",
+  "prompts": {},
+  "sessions": {
+    "s_ef0b2c62725edf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a189dd-ff39-7df1-8a3d-5ad10c0ee00a",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

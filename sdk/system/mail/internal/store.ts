@@ -145,13 +145,13 @@ export async function markRead(id: string, ts = Date.now()) {
   return updateEnvelope(id, { readAt: ts });
 }
 
-export async function findInboxLetterSigs(): Promise<Map<string, string>> {
+export async function findInboxLetters(): Promise<Map<string, StoredEnvelope>> {
   const items = await listFolder("Inbox");
-  const found = new Map<string, string>();
+  const found = new Map<string, StoredEnvelope>();
   for (const item of items) {
-    const { from, msgId, sig } = item.envelope;
+    const { from, msgId } = item.envelope;
     if (typeof from === "string" && typeof msgId === "string")
-      found.set(inboxLetterKey(from, msgId), typeof sig === "string" ? sig : "");
+      found.set(inboxLetterKey(from, msgId), item.envelope);
   }
   return found;
 }

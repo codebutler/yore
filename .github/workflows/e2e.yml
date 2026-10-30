@@ -1,6 +1,6 @@
 name: E2E
 
-# System-level Playwright e2e (issues #400 + #437): everything runs against
+# Browser and system e2e (issues #400 + #437): everything runs against
 # committed same-origin fixtures or a cached, sha256-pinned artifact — no live
 # Worker/R2 dependency, so green here never depends on production hosting.
 
@@ -32,6 +32,7 @@ jobs:
       guest: ${{ steps.filter.outputs.guest }}
       wine: ${{ steps.filter.outputs.wine }}
       hostdriver: ${{ steps.filter.outputs.hostdriver }}
+      wrench: ${{ steps.filter.outputs.wrench }}
     steps:
       # On push, paths-filter fetches enough history to find the merge base.
       # Keep checkout shallow so this job does not download the full history.
@@ -143,6 +144,45 @@ jobs:
               - 'scripts/e2e/fixtures/ws2probe.c'
               - 'apps/wine/**'
               - 'vendor/wine-assembly/**'
+            wrench:
+              - *shared
+              - 'apps/wrench/**'
+              - 'sdk/wren/**'
+              - 'sdk/gui/**'
+              - 'test-fixtures/wrench/**'
+              - 'scripts/e2e/wrench-samples-smoke.mjs'
+              - 'scripts/e2e/run-wrench-samples-smoke.sh'
+
+  # Run the committed Wrench samples in a fresh DOM browser profile. The
+  # script gathers section failures so a stale sample does not hide later ones.
+  wrench-samples:
+    needs: changes
+    if: ${{ needs.changes.outputs.wrench == 'true' }}
+    runs-on: [self-hosted, linux, ARM64, lima]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # agent-browser is a Node CLI, and run-parallel uses ambient node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Install agent-browser Chromium
+        run: bunx agent-browser install --with-deps
+      - name: Start dev server
+        run: |
+          python3 dev-server.py 8981 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8981/ && break
+            sleep 1
+          done
+      - name: Wrench samples smoke (DOM)
+        run: |
+          node scripts/e2e/run-parallel.mjs --jobs 1 --retries 0 --job-timeout 720 \
+            "wrench-samples=bash scripts/e2e/run-wrench-samples-smoke.sh 8981"
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).

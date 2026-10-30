@@ -114,14 +114,48 @@ export function isSignedMailEnvelope(v: unknown): v is SignedMailEnvelope {
 }
 
 export async function verifyEnvelope(envelope: SignedMailEnvelope): Promise<boolean> {
+  // All delivered letters must carry the proof that binds display fields.
+  // A legacy signature alone covers only SIGNED_FIELDS above.
+  if (envelope.v !== 2 || !envelope.proof) return false;
   try {
     const bytes = enc.encode(canonicalSigned(envelope));
     const sig = hexToBytes(envelope.sig);
     if (!(await verifyBytes(envelope.from, bytes, sig))) return false;
-    return envelope.v === 2 ? verifyMailProof(envelope) : !envelope.proof;
+    return verifyMailProof(envelope);
   } catch {
     return false;
   }
+}
+
+/** Re-sign a queued letter from an older build before it leaves the Outbox.
+ * Inbox and Sent records are historical copies and are never rewritten. */
+export async function upgradeOutboxLetter(
+  envelope: SignedMailEnvelope,
+  myPubkey: string,
+  signingPrivateKey: Uint8Array,
+): Promise<SignedMailEnvelope> {
+  if (envelope.from !== myPubkey || envelope.v !== 1)
+    throw new Error("legacy Outbox letter is not mine or has an unknown version");
+  if (
+    !(await verifyBytes(
+      envelope.from,
+      enc.encode(canonicalSigned(envelope)),
+      hexToBytes(envelope.sig),
+    ))
+  )
+    throw new Error("legacy Outbox signature is invalid");
+  // v1 did not authenticate display names or program kind. Do not turn those
+  // editable Outbox fields into a new proof under the user's key.
+  const upgraded: SignedMailEnvelope = {
+    ...envelope,
+    v: 2,
+    fromName: undefined,
+    toName: undefined,
+    kind: undefined,
+  };
+  upgraded.sig = await signEnvelope(upgraded, signingPrivateKey);
+  upgraded.proof = await createMailProof(upgraded, signingPrivateKey);
+  return upgraded;
 }
 
 export function newMsgId(): string {
@@ -227,6 +261,8 @@ export async function openLetter(
   )
     return { reject: "bad inner" };
   if (inner.to !== to) return { reject: "inner/outer recipient mismatch" };
+  if (inner.v !== 2) return { reject: "legacy inner letter" };
+  if (!inner.proof) return { reject: "proof required" };
   if (!(await verifyEnvelope(inner))) return { reject: "bad signature" };
   return { inner, bytes: bytes.length };
 }
@@ -351,10 +387,28 @@ export function checkAckAsMe(
   );
 }
 
-export function inboxDisposition(
-  existingSig: string | undefined,
-  incomingSig: string,
-): "store" | "reack" | "collision" {
-  if (existingSig === undefined) return "store";
-  return existingSig === incomingSig ? "reack" : "collision";
+export async function inboxDisposition(
+  existing: StoredEnvelope | undefined,
+  incoming: SignedMailEnvelope,
+): Promise<"store" | "reack" | "collision"> {
+  if (!existing) return "store";
+  if (existing.sig === incoming.sig) return "reack";
+  if (existing.v !== 1 || incoming.v !== 2 || typeof existing.sig !== "string") return "collision";
+  // An ack may have been lost before the sender upgraded its v1 Outbox copy.
+  // Compare the fields authenticated by v1, then authenticate its signature.
+  const sameContent = SIGNED_FIELDS.filter((field) => field !== "v").every(
+    (field) => existing[field] === incoming[field],
+  );
+  if (!sameContent) return "collision";
+  try {
+    return (await verifyBytes(
+      incoming.from,
+      enc.encode(canonicalSigned(existing)),
+      hexToBytes(existing.sig),
+    ))
+      ? "reack"
+      : "collision";
+  } catch {
+    return "collision";
+  }
 }

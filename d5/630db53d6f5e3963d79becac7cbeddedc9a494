@@ -1,0 +1,49 @@
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_7ccb968dcbb940::t_56bdf3c292c2dc 87-103,106
+  s_7ccb968dcbb940::t_2417e5e11cabae 104-105,107
+sdk/platform/renderer/skia-pointer.test.ts
+  s_7ccb968dcbb940::t_bd5ce9948e9100 461-463
+  s_7ccb968dcbb940::t_56bdf3c292c2dc 448-460,464-465
+sdk/platform/renderer/skia-editor-controls.test.ts
+  s_7ccb968dcbb940::t_5a602e6664713f 21-22,93-96,99,107-113,121-123,125-131
+  s_7ccb968dcbb940::t_44f7f28c2ca7ca 119-120
+  s_7ccb968dcbb940::t_d6bff1af08f505 157-184
+  s_7ccb968dcbb940::t_41a99356040652 44
+  s_7ccb968dcbb940::t_687cea28ac404e 69-70,72,153,155,186
+  s_7ccb968dcbb940::t_f4149f9ad755d3 98,100-106,132-149,151-152,185
+  s_7ccb968dcbb940::t_80316562d62474 124
+  s_7ccb968dcbb940::t_c34535a34762a5 15,43,71,114-118
+  s_7ccb968dcbb940::t_52406feada1774 97,150,154
+  s_7ccb968dcbb940::t_eb4c9b6b3d17f0 156,187
+sdk/platform/renderer/skia-renderer.ts
+  s_7ccb968dcbb940::t_08b77b0fba6723 569-573,575-578,861-863,865-867,3147-3151,3153-3154
+  s_7ccb968dcbb940::t_bdc8ced55f36f1 574,864,3128-3129,3135-3145,3152
+  s_7ccb968dcbb940::t_c1b7c63134f873 3130-3134
+  s_7ccb968dcbb940::t_2090a1cb48ce06 6348-6349,6535-6536
+  s_7ccb968dcbb940::t_f98951744f25de 29,579-580,859,3176
+  s_7ccb968dcbb940::t_ff026dd37d6e0d 3124-3125
+  s_7ccb968dcbb940::t_3a33f28a27ddfa 3112-3123,3126-3127,3146,3155-3157
+  s_7ccb968dcbb940::t_736d7d9d84e0b0 4134-4135
+  s_7ccb968dcbb940::t_5d28bb891149e8 2925-2926,2937-2939,3163-3175,3219
+  s_7ccb968dcbb940::t_ec241a7484e17c 3158-3159
+sdk/platform/renderer/skia-picture-cache.test.ts
+  s_7ccb968dcbb940::t_56bdf3c292c2dc 27-30,33-38,41-49,56-71,96-106,109,112-119,124-125,127-129,135-139
+  s_7ccb968dcbb940::t_18def2c18dba70 22-26,31-32,39-40,50-55,72-95,107-108,110-111,120-123,126,130-133,140-147
+  s_7ccb968dcbb940::t_bd5ce9948e9100 134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5630db53d6f5e3963d79becac7cbeddedc9a494",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

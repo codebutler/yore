@@ -748,3 +748,76 @@ test("a cached window composites active opacity like a direct full paint", async
     surface.dispose();
   }
 });
+
+test("a quiet atlas requests a frame and replaces a fallback window raster once", async () => {
+  const asset = "img/icons/pixelarticons/quiet-window.svg";
+  const svg = new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>');
+  const root = new Window({ frame: { name: "Quiet", width: 180, height: 140 } }).child(
+    new Box().w(24).h(24).mask(asset),
+  );
+  const surface = kit.MakeSurface(400, 300)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  let frameRequested = false;
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    assets: { read: async () => svg },
+    invalidate: () => {
+      frameRequested = true;
+    },
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 400,
+        viewportHeight: 300,
+        containingWidth: 400,
+        containingHeight: 300,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const mounted = root.mount(renderer, target);
+  const tree = renderer.tree(root.frameId());
+  try {
+    root.setVisibility(true);
+    for (let i = 0; i < 40; i++) {
+      mounted.flush();
+      renderer.draw(tree);
+      if (tree.masks.cache.atlas(asset, 24, 24, 1)) break;
+      await Bun.sleep(5);
+    }
+    const cache = tree.masks.cache;
+    expect(cache.atlas(asset, 24, 24, 1)).not.toBeNull();
+    renderer.draw(tree);
+    const fallback = tree.cachedPicture;
+    expect(fallback).not.toBeNull();
+    const hits = cache.stats.atlasHits;
+    frameRequested = false;
+    // No draw, scene update or other invalidation while the atlas goes quiet.
+    await Bun.sleep(250);
+    expect(frameRequested).toBe(true);
+    renderer.draw(tree);
+    expect(tree.cachedPicture).not.toBe(fallback);
+    expect(cache.stats.atlasHits).toBeGreaterThan(hits);
+    const converged = tree.cachedPicture,
+      snapshots = cache.stats.atlasSnapshots;
+    const total = cache.stats.drawHits,
+      atlas = cache.stats.atlasHits;
+    renderer.draw(tree);
+    expect(tree.cachedPicture).toBe(converged);
+    expect(cache.stats.drawHits).toBe(total);
+    expect(cache.stats.atlasHits).toBe(atlas);
+    expect(cache.stats.atlasSnapshots).toBe(snapshots);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

@@ -221,3 +221,27 @@ unbounded layer's clip reproduced them: quantization depended on layer origin.
 The test now requires exact shadow-edge pixels and compares interior differences
 against that measured control. Opus and Fable repeatedly challenged the evidence,
 including several predictions we all had to retract when the pixels disagreed.
+
+Glyphs exposed a different kind of slowness. Its first grid took about six hundred
+milliseconds to appear; then a queue allowed only four mask jobs per frame.
+Roughly seventeen milliseconds of recording work stretched across hundreds of
+milliseconds of waiting. A smaller time budget with a larger job ceiling let
+cheap icons share a slice while expensive work still yielded.
+
+Faster completion exposed another dependency on timing. Atlas snapshots were
+lazy: they became eligible after two hundred quiet milliseconds, but needed an
+unrelated repaint to happen. The faster queue could finish before that repaint
+and leave the window on its fallback images indefinitely. A shared quiet timer
+now settles the pages together and requests a frame. Clipped icons do not prepare
+atlas sprites during that record, avoiding a second round for the prefetch
+buffer. The initial grid build and the remaining full-window atlas transition
+are still visible costs. Faster population does not make those hitches disappear.
+
+Deterministic atlas settling also found a hole in the earlier glyph test. Its
+timed warm-up had usually compared fallback images, while a settled sprite in
+a rotated, quarter-size thumbnail lost pixels under the small filter bound.
+Making the margin enormous hid the failure without explaining it. The final
+scope is narrower: bound axis-aligned glyph filters, preserve the original
+path under rotation, and check the transform again before replaying a cached
+picture. The oracle now chooses both image routes deliberately instead of
+letting machine load choose for it.

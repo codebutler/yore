@@ -19,6 +19,73 @@ const kit = await init({
 const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
 
+test("display lists replay only under positive scale and translation", () => {
+  const surface = kit.MakeSurface(80, 80)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Box()
+    .w(40)
+    .h(40)
+    .background(Color.rgb(40, 80, 120));
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 80,
+        viewportHeight: 80,
+        containingWidth: 80,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const canvas = surface.getCanvas();
+  const drawPicture = canvas.drawPicture;
+  const getTotalMatrix = canvas.getTotalMatrix;
+  let replays = 0;
+  canvas.drawPicture = function (...args) {
+    replays++;
+    return drawPicture.apply(this, args);
+  };
+  try {
+    tree.flush();
+    tree.paintCached(canvas);
+    tree.paintCached(canvas);
+    expect(replays).toBe(2);
+    canvas.save();
+    canvas.translate(10, 10);
+    canvas.scale(0.1, 0.1);
+    tree.paintCached(canvas);
+    expect(replays).toBe(3);
+    canvas.rotate(17, 0, 0);
+    tree.paintCached(canvas);
+    expect(replays).toBe(3);
+    canvas.restore();
+    tree.paintCached(canvas);
+    expect(replays).toBe(4);
+    // Native canvases omit this query and record unbounded glyph layers;
+    // their display lists must remain reusable.
+    Object.defineProperty(canvas, "getTotalMatrix", { value: undefined, configurable: true });
+    tree.paintCached(canvas);
+    tree.paintCached(canvas);
+    expect(replays).toBe(6);
+  } finally {
+    Object.defineProperty(canvas, "getTotalMatrix", { value: getTotalMatrix, configurable: true });
+    canvas.drawPicture = drawPicture;
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
 test("window placement reuses local layout and pixel-aligned rasters", () => {
   for (const scale of [1, 1.5, 2]) {
     const surface = kit.MakeSurface(600, 480)!;

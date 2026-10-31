@@ -1,3 +1,4 @@
+import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type {
   SkiaApi,
@@ -173,6 +174,19 @@ class MaskAtlas implements PictureOwner {
     this.onChange();
     return true;
   }
+  snapshot(): readonly string[] {
+    if (!this.surface || !this.dirty) return [];
+    const added = [...this.slots.keys()].slice(this.snapshotSlots);
+    const image = this.surface.makeImageSnapshot();
+    if (!image) return [];
+    this.image?.delete();
+    this.image = image;
+    this.snapshotSlots = this.nextSlot;
+    this.dirty = false;
+    this.onChange();
+    this.onSnapshot(added);
+    return added;
+  }
   sprite(
     source: string,
     forceSnapshot = false,
@@ -188,16 +202,10 @@ class MaskAtlas implements PictureOwner {
     } else if (!forceSnapshot && this.dirty && performance.now() - this.lastAddAt < 200) {
       if (!this.image || slot >= this.snapshotSlots) return null;
     } else if (!this.image || this.dirty) {
-      const added = [...this.slots.keys()].slice(this.snapshotSlots);
-      this.image?.delete();
-      this.image = this.surface.makeImageSnapshot();
-      if (!this.image) return null;
-      this.snapshotSlots = this.nextSlot;
-      this.dirty = false;
-      this.onChange();
-      this.onSnapshot(added);
+      this.snapshot();
     }
-    if (!this.image) return null;
+    // A failed snapshot retains the old image, which contains only old slots.
+    if (!this.image || slot >= this.snapshotSlots) return null;
     iconAtlasPictures.touch(this);
     const left = (slot % this.columns) * this.strideX + 1;
     const top = Math.floor(slot / this.columns) * this.strideY + 1;
@@ -210,45 +218,7 @@ class MaskAtlas implements PictureOwner {
 
 const caches = new WeakMap<SkiaApi, SharedMasks>();
 
-const vectorJobs: Array<{
-  run: () => Promise<void>;
-  resolve: () => void;
-  reject: (error: unknown) => void;
-}> = [];
-let vectorFramePending = false;
-function queueVector(run: () => Promise<void>, priority = false): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    if (priority) vectorJobs.unshift({ run, resolve, reject });
-    else vectorJobs.push({ run, resolve, reject });
-    if (!vectorFramePending) scheduleVectorFrame();
-  });
-}
-function scheduleVectorFrame(): void {
-  vectorFramePending = true;
-  let fired = false;
-  let frameId: number | undefined;
-  const frame = () => {
-    if (fired) return;
-    fired = true;
-    clearTimeout(timeout);
-    if (frameId !== undefined && typeof cancelAnimationFrame === "function")
-      cancelAnimationFrame(frameId);
-    const start = performance.now();
-    let built = 0;
-    // Keep source parsing/recording under one frame's idle slice. Resolve
-    // each job only after its native recording has finished.
-    while (vectorJobs.length && built < 4 && performance.now() - start < 6) {
-      const job = vectorJobs.shift()!;
-      void job.run().then(job.resolve, job.reject);
-      built++;
-    }
-    vectorFramePending = false;
-    if (vectorJobs.length) scheduleVectorFrame();
-  };
-  // Hidden tabs and stalled frame clocks still make progress in small slices.
-  const timeout = setTimeout(frame, 50);
-  if (typeof requestAnimationFrame === "function") frameId = requestAnimationFrame(frame);
-}
+const vectorJobs = new SkiaMaskJobs();
 
 /** Shared per CanvasKit instance and JS realm. Worker and main each own their
  * native Skia context; neither may pass native pictures across that boundary. */
@@ -258,7 +228,10 @@ class SharedMasks {
   readonly tokens = new Map<string, object>();
   readonly ready = new Map<string, Entry>();
   readonly rebuilding = new Map<string, Promise<void>>();
-  readonly owners = new Set<{ restored(source: string): void }>();
+  readonly owners = new Set<{
+    restored(source: string): void;
+    atlasReady(sources: ReadonlySet<string>): void;
+  }>();
   readonly references = new Map<string, number>();
   readonly idleIcons = new Map<string, number>();
   idleBytes = 0;
@@ -269,6 +242,8 @@ class SharedMasks {
   #atlasCollector: Set<string> | null = null;
   #atlasSnapshotFreeze = 0;
   readonly atlases = new Map<string, MaskAtlas[]>();
+  readonly #atlasNotifications = new Set<string>();
+  #atlasQuietTimer: ReturnType<typeof setTimeout> | undefined;
   readonly atlasJobs = new Map<string, Promise<void>>();
   readonly atlasFailures = new Set<string>();
   readonly drawMisses: Array<{ source: string; width: number; height: number; dpr: number }> = [];
@@ -306,10 +281,12 @@ class SharedMasks {
           globalThis as { localStorage?: { getItem(key: string): string | null } }
         ).localStorage?.getItem("yore.skia.iconCacheDebug") === "1"
       ) {
+        vectorJobs.profiling = true;
         (globalThis as { yoreSkiaIconCache?: unknown }).yoreSkiaIconCache = {
           dump: () => {
             const snapshot = {
               ...this.stats,
+              queue: vectorJobs.snapshot(),
               sources: this.entries.size,
               ownerCount: this.owners.size,
               activeSources: this.references.size,
@@ -332,6 +309,7 @@ class SharedMasks {
             return snapshot;
           },
           reset: () => {
+            vectorJobs.resetDiagnostics();
             for (const key of Object.keys(this.stats) as (keyof typeof this.stats)[])
               this.stats[key] = 0;
             this.drawMisses.length = 0;
@@ -459,6 +437,7 @@ class SharedMasks {
           for (const source of sources) {
             const variant = this.atlasVariant(source, width, height, dpr);
             this.atlasVersions.set(variant, this.atlasVersion(variant) + 1);
+            this.#atlasNotifications.add(source);
           }
         },
       );
@@ -476,12 +455,42 @@ class SharedMasks {
     if (!page) return false;
     this.stats.atlasMisses++;
     const added = page.add(entry);
+    if (added) this.#scheduleAtlasSnapshot();
     if (!added && !page.slots.size) {
       iconAtlasPictures.forget(page);
       page.releasePicture();
       this.#removePage(`${width}x${height}@${dpr}`, page);
     }
     return added;
+  }
+  #scheduleAtlasSnapshot(): void {
+    clearTimeout(this.#atlasQuietTimer);
+    this.#atlasQuietTimer = setTimeout(() => {
+      this.#atlasQuietTimer = undefined;
+      if (this.disposed) return;
+      if (this.atlasSnapshotsFrozen) {
+        this.#scheduleAtlasSnapshot();
+        return;
+      }
+      // Finish every dirty page before notifying owners. A cold grid then
+      // changes generations together, rather than re-recording once per page.
+      for (const pages of this.atlases.values()) {
+        for (const page of pages) {
+          const added = page.snapshot();
+          if (added.length) this.stats.atlasSnapshots++;
+        }
+      }
+      const sources = new Set(this.#atlasNotifications);
+      this.#atlasNotifications.clear();
+      if (sources.size)
+        for (const owner of this.owners) {
+          try {
+            owner.atlasReady(sources);
+          } catch (error) {
+            console.error("[skia-icon-cache] Unable to notify atlas owner", error);
+          }
+        }
+    }, 200);
   }
   requestAtlas(entry: Entry, width: number, height: number, dpr: number): Promise<void> {
     if (this.disposed) return Promise.resolve();
@@ -490,10 +499,15 @@ class SharedMasks {
     if (this.atlasFailures.has(jobKey)) return Promise.resolve();
     const pending = this.atlasJobs.get(jobKey);
     if (pending) return pending;
-    const job = queueVector(async () => {
-      if (this.disposed) return;
-      if (!this.#fillAtlas(entry, width, height, dpr)) this.atlasFailures.add(jobKey);
-    }, true)
+    const job = vectorJobs
+      .enqueue(
+        async () => {
+          if (this.disposed) return;
+          if (!this.#fillAtlas(entry, width, height, dpr)) this.atlasFailures.add(jobKey);
+        },
+        "atlas",
+        true,
+      )
       .catch((error: unknown) => console.error("[skia-icon-cache] Unable to fill atlas", error))
       .finally(() => this.atlasJobs.delete(jobKey));
     this.atlasJobs.set(jobKey, job);
@@ -542,7 +556,7 @@ class SharedMasks {
         },
       };
       if (this.disposed || this.tokens.get(source) !== token) return entry;
-      if (parsed) await queueVector(() => this.realize(entry, svg, rasterizeSvg));
+      if (parsed) await vectorJobs.enqueue(() => this.realize(entry, svg, rasterizeSvg), "source");
       else await this.realize(entry, svg, rasterizeSvg);
       if (this.disposed || this.tokens.get(source) !== token) {
         windowPictures.forget(entry);
@@ -682,6 +696,8 @@ class SharedMasks {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    clearTimeout(this.#atlasQuietTimer);
+    this.#atlasQuietTimer = undefined;
     caches.delete(this.kit);
     for (const entry of this.ready.values()) {
       windowPictures.forget(entry);
@@ -700,11 +716,13 @@ class SharedMasks {
     this.atlases.clear();
     this.atlasVersions.clear();
     this.atlasFailures.clear();
+    this.#atlasNotifications.clear();
   }
 }
 
 export class SkiaMasks<TKey = WidgetId> {
   readonly #sources = new Map<TKey, string>();
+  readonly #clipRect = new Float32Array(4);
   #revision = 0;
   #disposed = false;
   constructor(
@@ -718,6 +736,7 @@ export class SkiaMasks<TKey = WidgetId> {
     ) => Promise<CanvasPixels>,
     private readonly invalidate: (id: TKey) => void = () => {},
     private readonly rasterScale: () => number = () => 1,
+    private readonly invalidateAtlas?: () => void,
   ) {
     this.cache.owners.add(this);
   }
@@ -779,6 +798,20 @@ export class SkiaMasks<TKey = WidgetId> {
     cache.owners.delete(this);
     if (!cache.owners.size) cache.dispose();
   }
+  atlasReady(sources: ReadonlySet<string>): void {
+    if (this.#disposed) return;
+    const ids = [...this.#sources].filter(([, source]) => sources.has(source)).map(([id]) => id);
+    if (!ids.length) return;
+    this.#revision++;
+    if (this.invalidateAtlas) {
+      this.invalidateAtlas();
+      return;
+    }
+    for (const id of ids) {
+      if (this.#disposed) break;
+      if (sources.has(this.#sources.get(id)!)) this.invalidate(id);
+    }
+  }
   restored(source: string): void {
     for (const [id, current] of this.#sources)
       if (current === source) {
@@ -788,16 +821,28 @@ export class SkiaMasks<TKey = WidgetId> {
   }
   draw(id: TKey, canvas: SkiaCanvas, rect: Rect, color: RgbColor): void {
     if (this.#disposed || rect.width <= 0 || rect.height <= 0) return;
+    this.#clipRect[0] = rect.left;
+    this.#clipRect[1] = rect.top;
+    this.#clipRect[2] = rect.right;
+    this.#clipRect[3] = rect.bottom;
+    // Clipped masks cannot contribute pixels or sample an atlas generation.
+    // Avoid building offscreen sprites during a full window re-record.
+    if (canvas.quickReject(this.#clipRect)) return;
     const source = this.#sources.get(id);
     if (!source) return;
     const cache = this.cache;
     const entry = cache.ready.get(source);
     const mask = entry?.mask;
     if (entry && !mask && !cache.rebuilding.has(source)) {
-      const task = queueVector(async () => {
-        if (cache.ready.get(source) === entry)
-          await cache.realize(entry, this.svg, this.rasterizeSvg);
-      }, true)
+      const task = vectorJobs
+        .enqueue(
+          async () => {
+            if (cache.ready.get(source) === entry)
+              await cache.realize(entry, this.svg, this.rasterizeSvg);
+          },
+          "restore",
+          true,
+        )
         .then(() => {
           if (cache.ready.get(source) !== entry) {
             windowPictures.forget(entry);

@@ -288,13 +288,115 @@ native input-to-presentation latency. Raw data and traces are under
 The complete 2880×1800 WebGL desktop screenshot is byte-identical to the baseline,
 including glyphs, shadows, taskbar and Sheet. Additional desktop screenshots at
 real DPR 1 and 1.5, and dark-mode screenshots at DPR 1/1.5/2, also match byte-for-byte.
-CPU oracles cover 48 cases: direct
-paint and picture playback, fractional origins, 17-degree rotation, scales
-0.25/1/1.5/2, 16/48/128-pixel glyphs and both themes. Atlas changes are frozen and
-two unbounded reference draws must match before comparison. Pixels outside the
-inverse-transformed content rectangles plus one device pixel of antialiasing
-are exact, catching clipped shadow tails. Inside content, each case is bounded
-by its own unbounded clip-origin control, capped at four channel levels for
-filtered layers and one for plain layers. The existing nested tint layers also
-change quantization with their origin; a blanket image tolerance would hide
-real cropping and is not used.
+The original 48-case CPU oracle used a timed warm-up, which did not reliably
+exercise settled atlas sprites. Deterministic atlas convergence exposed a real
+failure in the warm, rotated 0.25-scale case (up to 31 channel levels). The
+bound now applies only under positive scale plus translation; rotation, skew,
+perspective and hosts without a matrix query keep unbounded glyph filters.
+Display-list replay enforces the same condition, painting directly when a known
+replay matrix cannot safely preserve recorded bounds. Hosts without a matrix
+query record unbounded filters and retain their display-list cache. Desktop placement and
+normal previews remain eligible; window warps operate on raster snapshots.
+
+The revised oracle explicitly tests both fallback images and settled sprites:
+112 cases across direct paint and picture playback, fractional origins,
+17-degree rotation, scales 0.1/0.25/1/1.5/2, 16/48/128-pixel glyphs and both
+themes. Rotated cases assert no bounded layers and byte equality. Atlas changes
+are frozen and two unbounded reference draws must match. For bounded cases,
+pixels outside the content plus one device pixel remain exact. Interior
+quantization is limited to the clip-origin control (hard cap four), with a
+one-level interior quantization floor also observed in the plain/tint route,
+which is not always reproduced by integer clip shifts. Plain layers are capped at one. Independent
+x/y clip phases are tested when the diagonal sample is insufficient. No image-
+wide tolerance hides cropped shadow tails.
+
+A final real-WebGL check after the transform guard compared three forced
+re-records (unbounded, repeated unbounded, guarded bounds) of the 2880×1800
+desktop: both comparisons were byte-identical. A separate 150-frame GL census
+still found zero 3072×2048 viewport sets or clears and 69.05 framebuffer binds
+per frame. These are pixel/operation checks, not instrumented timing claims.
+
+## Glyphs cold population: job budget and atlas convergence
+
+The first capture separated two delays. Numeric tile-mask requests did not begin
+until about 583 ms after open. Earlier mask requests belonged to named toolbar
+icons, not tiles. Building the grid, first layout and hydration preceded those
+requests. Once requested, 214 tile masks consumed about 17 ms of synchronous
+recording work but finished around 1.43 s: the four-jobs-per-rAF ceiling, rather
+than the six-millisecond slice budget, limited throughput.
+
+The queue now permits up to 32 jobs in a two-millisecond synchronous slice, with
+at least one job making progress. Async completion is measured separately.
+Atlas pages also converge after one shared 200 ms quiet period. Previously,
+snapshots depended on an unrelated later repaint; the faster queue exposed a
+window that could remain on source-image fallback indefinitely. The quiet pass
+snapshots dirty pages before requesting a frame from each affected owner.
+Fully clipped mask draws neither prepare nor sample atlas variants. Source
+prefetch still completes for the hydration buffer. Without that last guard, the
+convergence record prepared 60 offscreen sprites and caused a second full record.
+
+Final captures use fresh headed Chrome 156 sessions, ANGLE Metal on M1 Pro,
+1440×900 CSS pixels, real DPR 2 and a 2880×1800 backing. Companion traces report
+an 8,333 µs interval (120 Hz); these are not physical-60-Hz measurements. Each
+session reloads with identical diagnostics, waits for app registration and then
+five seconds for desktop boot to settle. No trace, profiler, other benchmark or
+test ran during scoring. The source/HTTP cache is fresh per browser session;
+server and OS caches are not flushed. Both arms use the same diagnostic queue
+implementation; the baseline retains the old 4-job/6-ms defaults and no atlas
+convergence change. Captures a7/d6, a8/d7 and a9/d8 are interleaved baseline/after.
+
+Every capture requests 216 numeric masks and observes 156 visible masks. Times
+below end at a CPU-presented desktop frame, not physical display feedback.
+
+| Pair | First icons, before → after ms | Viewport complete, before → after ms | Request-to-viewport tail, before → after ms |
+| --- | ---: | ---: | ---: |
+| 1 | 603.5 → 590.4 | 1238.0 → 678.8 | 699.6 → 158.6 |
+| 2 | 579.6 → 580.7 | 1219.9 → 655.7 | 706.5 → 137.4 |
+| 3 | 648.7 → 591.7 | 1287.2 → 675.2 | 720.3 → 151.1 |
+
+Viewport completion improves about 45–48%; the post-request tail improves about
+77–81%. First-paint latency is substantially unchanged. Average source queue wait
+in the first two pairs falls from 396/391 ms to 24/25 ms. All 216 prefetched sources
+still finish. After-arm slice p95 is 1.64–1.96 ms, maximum 2.005–2.015 ms: the budget
+can overrun by one synchronous job. Renderer-frame p95 within population increases
+from 4.28–4.68 ms to 5.75–6.20 ms as batches get larger and the number of small
+population frames falls. Maximum renderer frame remains about 27–29 ms. The
+initial app-side long tasks, roughly 70 and 85 ms, remain.
+
+Each after run has one atlas-convergence window record, at 874–895 ms, costing
+35.0–37.9 ms. The baseline also records during later atlas changes, but its timing
+is incidental (the paired captures have records around 1.34–1.39 s costing
+41.9–44.2 ms). A deliberate 35–38 ms record is still a hitch, not a claim of minimum
+60 fps. Initial grid construction and reducing this full-record transition are
+the next measured work items. Continuous additions postpone convergence by design.
+
+Settled screenshots require matching atlas routes. Scrolling the actual grid
+away and back warms the baseline. Two baseline runs differ by at most two channel
+levels on 33 window pixels; baseline versus after differs by the same maximum on
+about 90 pixels. Atlas insertion order changes with arrival timing. Within each
+after run, natural convergence and the additional warm scroll-back are
+byte-identical. These are small edge variations already present between baseline
+runs, not a whole-image byte-equality claim. Raw captures and images are in
+`/tmp/pc-skia-perf/queue-{a7,a8,a9,d6,d7,d8}*`. Earlier a1/b1, traced pairs and c*
+experiments are diagnostic only and are excluded from this table.
+
+A separate functional capture scrolled during population and then stopped at
+360, 720 and 0 CSS pixels, with `yore.skia.damageVerify=1`. Ten verified damage
+repaints matched a full repaint exactly (maximum delta zero), with no browser
+errors. The already-warmed 360-pixel stop drew 169/169 masks through the atlas and
+created no snapshots. The new 720-pixel stop took six snapshots and recorded at
+38, 212 and 433 ms after the scroll; returning to zero took four snapshots and
+recorded at 32 and 265 ms. These include the immediate scroll record and later
+resource transitions. Damage verification adds work, so their durations are not
+performance scores. The count shows that post-scroll resource changes can still
+cause multiple records, despite cold-open convergence now taking one. This
+remains a follow-up, not a claim that every gesture has one settling record.
+
+The identical baseline verification sequence recorded only once immediately
+after each stop (15, 33 and 26 ms), and still drew 71, 1900 and 50 masks through
+the source fallback across those intervals. The after run drew 0, 605 and 76
+fallback masks respectively (`drawHits - atlasHits`). Thus the later post-stop
+records are introduced by deterministic convergence; they must not be described
+as unchanged baseline behavior. They trade incidental/incomplete atlas uptake
+for an explicit transition. Reducing those transitions to bounded damage remains
+necessary work toward consistent interaction frame budgets.

@@ -443,3 +443,238 @@ test("fill-opacity is applied once without also matching the opacity attribute",
     surface.dispose();
   }
 });
+
+test("batched source and atlas jobs preserve generations and retire after disposal", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const cache = masks.cache;
+  const surface = kit.MakeSurface(24, 24)!;
+  const assets = Array.from({ length: 32 }, (_, i) => `img/icons/pixelarticons/batch-${i}.svg`);
+  try {
+    const results = await Promise.all(assets.map((asset, i) => masks.set(i, asset)));
+    expect(results.every((result) => result.state === "ready")).toBe(true);
+    for (const [i] of assets.entries()) masks.draw(i, surface.getCanvas(), rect, color);
+    await Promise.all(cache.atlasJobs.values());
+    const variants = new Set<string>();
+    cache.collectAtlasVariants(variants, () => {
+      for (const [i] of assets.entries()) masks.draw(i, surface.getCanvas(), rect, color);
+    });
+    expect(variants.size).toBe(32);
+    const before = new Map([...variants].map((v) => [v, cache.atlasVersion(v)]));
+    for (const asset of assets) {
+      const atlas = cache.atlas(asset, 24, 24, 1)!;
+      expect(cache.withoutAtlasChanges(() => atlas.sprite(asset, false, true))).toBeNull();
+    }
+    for (const asset of assets)
+      expect(cache.atlas(asset, 24, 24, 1)!.sprite(asset, true)).not.toBeNull();
+    for (const variant of variants)
+      expect(cache.atlasVersion(variant)).toBeGreaterThan(before.get(variant)!);
+    // Queue both a restore and a previously unseen atlas size, then retire the
+    // last owner before their frame slice can touch any native resources.
+    const entry = cache.ready.get(assets[0]!)!;
+    windowPictures.forget(entry);
+    entry.releasePicture();
+    masks.draw(0, surface.getCanvas(), rect, color);
+    const larger = { ...rect, right: 30, bottom: 30, width: 30, height: 30 };
+    masks.draw(1, surface.getCanvas(), larger, color);
+    const pending = [...cache.rebuilding.values(), ...cache.atlasJobs.values()];
+    expect(pending.length).toBeGreaterThanOrEqual(2);
+    masks.dispose();
+    await Promise.all(pending);
+    expect(cache.rebuilding.size).toBe(0);
+    expect(cache.atlasJobs.size).toBe(0);
+    expect(cache.ready.size).toBe(0);
+    expect(entry.mask).toBeNull();
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("quiet atlas additions converge once, defer under verification, and cancel on disposal", async () => {
+  const invalidated: number[] = [];
+  const masks = new SkiaMasks(
+    kit,
+    async () => svg,
+    undefined,
+    undefined,
+    (id) => invalidated.push(id),
+  );
+  const cache = masks.cache;
+  const surface = kit.MakeSurface(24, 24)!;
+  const first = "img/icons/pixelarticons/quiet-first.svg";
+  const second = "img/icons/pixelarticons/quiet-second.svg";
+  await Promise.all([masks.set(1, first), masks.set(2, second)]);
+  const originalSet = globalThis.setTimeout,
+    originalClear = globalThis.clearTimeout;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  let now = 0,
+    next = 1;
+  globalThis.setTimeout = ((run: () => void, ms: number) => {
+    const id = next++;
+    timers.set(id, { at: now + ms, run });
+    return id;
+  }) as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => {
+    timers.delete(id);
+  }) as typeof clearTimeout;
+  const advance = (to: number) => {
+    for (;;) {
+      const due = [...timers]
+        .filter(([, timer]) => timer.at <= to)
+        .sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      timers.delete(due[0]);
+      now = due[1].at;
+      due[1].run();
+    }
+    now = to;
+  };
+  try {
+    masks.draw(1, surface.getCanvas(), rect, color);
+    advance(50);
+    await Promise.all(cache.atlasJobs.values());
+    expect(timers.size).toBe(1);
+    advance(100);
+    masks.draw(2, surface.getCanvas(), rect, color);
+    advance(150);
+    await Promise.all(cache.atlasJobs.values());
+    advance(250);
+    expect(cache.stats.atlasSnapshots).toBe(0);
+    cache.withoutAtlasChanges(() => advance(350));
+    expect(cache.stats.atlasSnapshots).toBe(0);
+    advance(550);
+    expect(cache.stats.atlasSnapshots).toBe(1);
+    expect(invalidated).toEqual([1, 2]);
+    const hits = cache.stats.atlasHits;
+    for (const id of [1, 2]) masks.draw(id, surface.getCanvas(), rect, color);
+    expect(cache.stats.atlasHits - hits).toBe(2);
+    advance(1000);
+    expect(cache.stats.atlasSnapshots).toBe(1);
+    const larger = { ...rect, right: 30, bottom: 30, width: 30, height: 30 };
+    masks.draw(1, surface.getCanvas(), larger, color);
+    advance(1050);
+    await Promise.all(cache.atlasJobs.values());
+    expect(timers.size).toBe(1);
+    masks.dispose();
+    expect(timers.size).toBe(0);
+    advance(2000);
+    expect(invalidated).toEqual([1, 2]);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+    globalThis.setTimeout = originalSet;
+    globalThis.clearTimeout = originalClear;
+  }
+});
+
+test("failed atlas snapshots retain old sprites without exposing unsnapshotted slots", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const second = "img/icons/pixelarticons/snapshot-second.svg";
+  try {
+    await Promise.all([masks.set(1, source), masks.set(2, second)]);
+    await masks.cache.requestAtlas(masks.cache.ready.get(source)!, 24, 24, 1);
+    const page = masks.cache.atlas(source, 24, 24, 1)!;
+    const old = page.sprite(source, true)!;
+    expect(old).not.toBeNull();
+    await masks.cache.requestAtlas(masks.cache.ready.get(second)!, 24, 24, 1);
+    const surface = page.surface!;
+    const snapshot = surface.makeImageSnapshot;
+    surface.makeImageSnapshot = () => null;
+    try {
+      expect(page.sprite(second, true)).toBeNull();
+      expect(page.sprite(source, true)?.image).toBe(old.image);
+      expect(page.dirty).toBe(true);
+    } finally {
+      surface.makeImageSnapshot = snapshot;
+    }
+    expect(page.sprite(second, true)).not.toBeNull();
+    expect(page.dirty).toBe(false);
+  } finally {
+    masks.dispose();
+  }
+});
+
+test("clipped masks neither restore resources nor enqueue offscreen atlas variants", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    await masks.set(1, source);
+    const entry = masks.cache.ready.get(source)!;
+    windowPictures.forget(entry);
+    entry.releasePicture();
+    const variants = new Set<string>();
+    const outside = { ...rect, left: 30, right: 54 };
+    masks.cache.collectAtlasVariants(variants, () =>
+      masks.draw(1, surface.getCanvas(), outside, color),
+    );
+    expect(variants.size).toBe(0);
+    expect(masks.cache.rebuilding.size).toBe(0);
+    expect(masks.cache.atlasJobs.size).toBe(0);
+    masks.draw(1, surface.getCanvas(), rect, color);
+    expect(masks.cache.rebuilding.size).toBe(1);
+    await Promise.all(masks.cache.rebuilding.values());
+    masks.draw(1, surface.getCanvas(), rect, color);
+    await Promise.all(masks.cache.atlasJobs.values());
+    expect(masks.cache.atlas(source, 24, 24, 1)).not.toBeNull();
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("mask rejection matches unclipped submission through transforms and filter input clips", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const surface = kit.MakeSurface(96, 96)!;
+  const canvas = surface.getCanvas();
+  try {
+    await masks.set(1, source);
+    masks.draw(1, canvas, rect, color);
+    await Promise.all(masks.cache.atlasJobs.values());
+    masks.cache.atlas(source, 24, 24, 1)!.sprite(source, true);
+    for (const scale of [1, 1.5, 2])
+      for (const mode of ["visible", "partial", "outside", "rotated", "shadow"]) {
+        const render = (reject: boolean) => {
+          canvas.clear(kit.TRANSPARENT);
+          canvas.save();
+          const paint = new kit.Paint();
+          let filter: ReturnType<typeof kit.ImageFilter.MakeDropShadow> | undefined;
+          const original = canvas.quickReject;
+          try {
+            canvas.scale(scale, scale);
+            canvas.clipRect(kit.LTRBRect(10, 10, 40, 40), kit.ClipOp.Intersect, false);
+            if (mode === "rotated") canvas.rotate(17, 24, 24);
+            if (mode === "shadow") {
+              filter = kit.ImageFilter.MakeDropShadow(20, 0, 1, 1, kit.BLACK, null);
+              paint.setImageFilter(filter);
+              canvas.saveLayer(paint);
+            }
+            const left =
+              mode === "outside" ? 50 : mode === "partial" ? 30 : mode === "shadow" ? -12 : 12;
+            const box = { ...rect, left, top: 12, right: left + 24, bottom: 36 };
+            if (!reject) canvas.quickReject = () => false;
+            masks.cache.withoutAtlasChanges(() => masks.draw(1, canvas, box, color));
+            if (mode === "shadow") canvas.restore();
+          } finally {
+            canvas.quickReject = original;
+            canvas.restore();
+            paint.delete();
+            filter?.delete();
+          }
+          return surface.getCanvas().readPixels(0, 0, {
+            width: 96,
+            height: 96,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!;
+        };
+        const unculled = render(false),
+          culled = render(true);
+        expect(Array.from(culled)).toEqual(Array.from(unculled));
+        if (mode === "shadow") expect(unculled.some((channel) => channel !== 0)).toBe(true);
+      }
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});

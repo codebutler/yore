@@ -413,12 +413,14 @@ test("composite Glyph lays out base, inside, and overlay using shared metrics", 
 });
 
 for (const { scale, size, scheme } of [
-  ...[0.25, 1, 1.5, 2].map((scale) => ({ scale, size: 48, scheme: "light" as const })),
+  ...[0.1, 0.25, 1, 1.5, 2].map((scale) => ({ scale, size: 48, scheme: "light" as const })),
   { scale: 1, size: 16, scheme: "dark" as const },
   { scale: 2, size: 128, scheme: "dark" as const },
 ])
   test(`bounded glyph filter inputs preserve ${size}px ${scheme} shadow and halo pixels at scale ${scale}`, async () => {
-    const side = 180 * scale;
+    const side = (scale < 0.25 ? 240 : 180) * scale;
+    const originX = scale < 0.25 ? 100 : 35;
+    const originY = scale < 0.25 ? 100 : 31.25;
     const surface = kit.MakeSurface(side, side)!;
     const text = new SkiaText(kit, {});
     const renderer = new SkiaWidgetRenderer();
@@ -463,6 +465,7 @@ for (const { scale, size, scheme } of [
       offset: number,
       clipShift = 0,
       noFilters = false,
+      clipShiftY = clipShift,
     ) => {
       const recorder = recorded ? new kit.PictureRecorder() : null;
       const target = recorder
@@ -477,14 +480,14 @@ for (const { scale, size, scheme } of [
       };
       canvas.clear(kit.Color(220, 230, 240));
       canvas.save();
-      if (clipShift)
+      if (clipShift || clipShiftY)
         canvas.clipRect(
-          kit.LTRBRect(clipShift, clipShift, side, side),
+          kit.LTRBRect(clipShift, clipShiftY, side, side),
           kit.ClipOp.Intersect,
           false,
         );
       canvas.scale(scale, scale);
-      canvas.translate(35 + offset, 31.25 + offset);
+      canvas.translate(originX + offset, originY + offset);
       try {
         tree.masks.cache.withoutAtlasChanges(() =>
           tree.painter.paint(target, tree.scene, tree.layout),
@@ -515,99 +518,139 @@ for (const { scale, size, scheme } of [
     try {
       renderer.draw(tree);
       await Promise.all(reads);
-      // Plain SVG masks load on bounded asynchronous jobs, not inline in read().
-      for (let i = 0; i < 20; i++) {
-        await Bun.sleep(10);
-        renderer.draw(tree);
-      }
-      for (const rotation of [0, 17]) {
-        glyph.rotate(rotation);
-        mounted.flush();
-        tree.flush();
-        for (const recorded of [false, true])
-          for (const offset of [0, 7.25]) {
-            const reference = draw(true, recorded, offset);
-            const repeated = draw(true, recorded, offset);
-            expect(repeated.pixels.every((v, i) => v === reference.pixels[i])).toBe(true);
-            const result = draw(false, recorded, offset);
-            expect(result.bounded).toBe(3);
-            const item = tree.layout.get(glyph.id);
-            const [a, b, c, d, e, f] = item.transform;
-            const contentRects = glyphIconLayers(glyph.state.content.glyph!, item.contentRect).map(
-              (layer) => layer.rect,
-            );
-            const insideContent = (x: number, y: number) => {
-              const localX = (x + 0.5) / scale - 35 - offset - e;
-              const localY = (y + 0.5) / scale - 31.25 - offset - f;
-              const determinant = a * d - b * c;
-              const px = (d * localX - c * localY) / determinant;
-              const py = (-b * localX + a * localY) / determinant;
-              // One device pixel covers edge antialiasing, including rotation.
-              const fringe = 1 / scale;
-              return contentRects.some(
-                (r) =>
-                  px >= r.left - fringe &&
-                  px <= r.right + fringe &&
-                  py >= r.top - fringe &&
-                  py <= r.bottom + fringe,
-              );
-            };
-            let maximum = 0,
-              exteriorMaximum = 0,
-              painted = 0;
-            for (let i = 0; i < result.pixels.length; i++) {
-              const delta = Math.abs(result.pixels[i]! - reference.pixels[i]!);
-              maximum = Math.max(maximum, delta);
-              const x = Math.floor(i / 4) % side,
-                y = Math.floor(i / 4 / side);
-              if (!insideContent(x, y)) exteriorMaximum = Math.max(exteriorMaximum, delta);
-              if (i % 4 === 0 && reference.pixels[i] !== 220) painted++;
-            }
-            expect(painted).toBeGreaterThan((size * size * scale * scale) / 25);
-            expect(
-              exteriorMaximum,
-              JSON.stringify({ scale, rotation, recorded, offset, kind: "outside-content" }),
-            ).toBe(0);
-            const plain = draw(true, recorded, offset, 0, true);
-            const boundedPlain = draw(false, recorded, offset, 0, true);
-            let plainMax = 0,
-              plainExterior = 0;
-            for (let i = 0; i < plain.pixels.length; i++) {
-              const delta = Math.abs(plain.pixels[i]! - boundedPlain.pixels[i]!);
-              plainMax = Math.max(plainMax, delta);
-              if (!insideContent(Math.floor(i / 4) % side, Math.floor(i / 4 / side)))
-                plainExterior = Math.max(plainExterior, delta);
-            }
-            expect(plainExterior).toBe(0);
-            // Changing the clip origin already changes quantization inside
-            // unbounded glyph layers. Compare against that measured envelope;
-            // shadow pixels outside content must remain exact above.
-            let clipMaximum = 0,
-              plainClipMaximum = 0;
-            for (const shift of [1, 2, 3, 4]) {
-              const shifted = draw(true, recorded, offset, shift);
-              const shiftedPlain = draw(true, recorded, offset, shift, true);
-              for (let i = 0; i < reference.pixels.length; i++) {
-                clipMaximum = Math.max(
-                  clipMaximum,
-                  Math.abs(reference.pixels[i]! - shifted.pixels[i]!),
-                );
-                plainClipMaximum = Math.max(
-                  plainClipMaximum,
-                  Math.abs(plain.pixels[i]! - shiftedPlain.pixels[i]!),
-                );
+      // Wait for actual source/atlas work, not a wall-clock interval near the
+      // 200 ms quiet timer. Both oracle arms must use the same settled sprites.
+      await Promise.all(tree.masks.cache.entries.values());
+      renderer.draw(tree);
+      await Promise.all(tree.masks.cache.atlasJobs.values());
+      for (const pages of tree.masks.cache.atlases.values())
+        for (const page of pages) page.snapshot();
+      renderer.draw(tree);
+      for (const atlas of [false, true]) {
+        Object.defineProperty(tree.masks.cache, "atlasEnabled", {
+          value: atlas,
+          configurable: true,
+        });
+        for (const rotation of [0, 17]) {
+          glyph.rotate(rotation);
+          mounted.flush();
+          tree.flush();
+          for (const recorded of [false, true])
+            for (const offset of [0, 7.25]) {
+              const beforeHits = tree.masks.cache.stats.drawHits;
+              const beforeAtlas = tree.masks.cache.stats.atlasHits;
+              const reference = draw(true, recorded, offset);
+              const hits = tree.masks.cache.stats.drawHits - beforeHits;
+              expect(hits).toBeGreaterThan(0);
+              const atlasHits = tree.masks.cache.stats.atlasHits - beforeAtlas;
+              if (atlas) {
+                expect(atlasHits).toBeGreaterThan(0);
+                if (size * 0.75 * scale <= 128) expect(atlasHits).toBe(hits);
+              } else expect(atlasHits).toBe(0);
+              const repeated = draw(true, recorded, offset);
+              expect(repeated.pixels.every((v, i) => v === reference.pixels[i])).toBe(true);
+              const result = draw(false, recorded, offset);
+              expect(result.bounded).toBe(rotation === 0 ? 3 : 0);
+              if (rotation !== 0) {
+                expect(result.pixels.every((v, i) => v === reference.pixels[i])).toBe(true);
+                continue;
               }
+              const item = tree.layout.get(glyph.id);
+              const [a, b, c, d, e, f] = item.transform;
+              const contentRects = glyphIconLayers(
+                glyph.state.content.glyph!,
+                item.contentRect,
+              ).map((layer) => layer.rect);
+              const insideContent = (x: number, y: number) => {
+                const localX = (x + 0.5) / scale - originX - offset - e;
+                const localY = (y + 0.5) / scale - originY - offset - f;
+                const determinant = a * d - b * c;
+                const px = (d * localX - c * localY) / determinant;
+                const py = (-b * localX + a * localY) / determinant;
+                // One device pixel covers edge antialiasing, including rotation.
+                const fringe = 1 / scale;
+                return contentRects.some(
+                  (r) =>
+                    px >= r.left - fringe &&
+                    px <= r.right + fringe &&
+                    py >= r.top - fringe &&
+                    py <= r.bottom + fringe,
+                );
+              };
+              const interior = Uint8Array.from({ length: side * side }, (_, pixel) =>
+                Number(insideContent(pixel % side, Math.floor(pixel / side))),
+              );
+              let maximum = 0,
+                exteriorMaximum = 0,
+                painted = 0;
+              for (let i = 0; i < result.pixels.length; i++) {
+                const delta = Math.abs(result.pixels[i]! - reference.pixels[i]!);
+                maximum = Math.max(maximum, delta);
+                if (!interior[Math.floor(i / 4)])
+                  exteriorMaximum = Math.max(exteriorMaximum, delta);
+                if (i % 4 === 0 && reference.pixels[i] !== 220) painted++;
+              }
+              expect(painted).toBeGreaterThan((size * size * scale * scale) / 25);
+              expect(
+                exteriorMaximum,
+                JSON.stringify({ scale, rotation, recorded, offset, kind: "outside-content" }),
+              ).toBe(0);
+              const plain = draw(true, recorded, offset, 0, true);
+              const boundedPlain = draw(false, recorded, offset, 0, true);
+              let plainMax = 0,
+                plainExterior = 0;
+              for (let i = 0; i < plain.pixels.length; i++) {
+                const delta = Math.abs(plain.pixels[i]! - boundedPlain.pixels[i]!);
+                plainMax = Math.max(plainMax, delta);
+                if (!interior[Math.floor(i / 4)]) plainExterior = Math.max(plainExterior, delta);
+              }
+              expect(plainExterior).toBe(0);
+              // Changing the clip origin already changes quantization inside
+              // unbounded glyph layers. Compare against that measured envelope;
+              // shadow pixels outside content must remain exact above.
+              let clipMaximum = 0,
+                plainClipMaximum = 0;
+              const shifts = [
+                [1, 1],
+                [2, 2],
+                [3, 3],
+                [4, 4],
+              ];
+              for (let x = 0; x < 8; x++)
+                for (let y = 0; y < 8; y++) if (x !== y || x > 4) shifts.push([x, y]);
+              const safeShift = Math.floor((originY + offset - 4) * scale);
+              const safeShifts = shifts.filter(([x, y]) => x! < safeShift && y! < safeShift);
+              for (const [index, [x, y]] of safeShifts.entries()) {
+                // Expand to independent phases when the quick diagonal sample
+                // does not cover this raster path's observed quantization.
+                if (index >= 4 && maximum <= Math.max(1, clipMaximum) && plainMax <= 1) break;
+                const shifted = draw(true, recorded, offset, x!, false, y!);
+                const shiftedPlain = draw(true, recorded, offset, x!, true, y!);
+                for (let i = 0; i < reference.pixels.length; i++) {
+                  clipMaximum = Math.max(
+                    clipMaximum,
+                    Math.abs(reference.pixels[i]! - shifted.pixels[i]!),
+                  );
+                  plainClipMaximum = Math.max(
+                    plainClipMaximum,
+                    Math.abs(plain.pixels[i]! - shiftedPlain.pixels[i]!),
+                  );
+                }
+              }
+              expect(clipMaximum).toBeLessThanOrEqual(4);
+              expect(plainClipMaximum).toBeLessThanOrEqual(1);
+              // The nested tint layer can change quantization by one even when
+              // integer clip shifts do not reach its layer-space phase.
+              expect(plainMax).toBeLessThanOrEqual(1);
+              expect(
+                maximum,
+                JSON.stringify({ scale, rotation, recorded, offset, atlas }),
+              ).toBeLessThanOrEqual(Math.max(1, clipMaximum));
             }
-            expect(clipMaximum).toBeLessThanOrEqual(4);
-            expect(plainClipMaximum).toBeLessThanOrEqual(1);
-            expect(plainMax).toBeLessThanOrEqual(plainClipMaximum);
-            expect(
-              maximum,
-              JSON.stringify({ scale, rotation, recorded, offset }),
-            ).toBeLessThanOrEqual(clipMaximum);
-          }
+        }
       }
     } finally {
+      Object.defineProperty(tree.masks.cache, "atlasEnabled", { value: true, configurable: true });
       mounted.dispose();
       text.dispose();
       surface.dispose();

@@ -146,6 +146,22 @@ export function spinMatrix(
   ];
 }
 
+/** Bounded glyph filters are only proved for positive scale plus translation.
+ * A rotated/downscaled filter can resample beyond its local source bound. */
+export function glyphFilterBoundsSupported(canvas: Canvas): boolean {
+  const m = canvas.getTotalMatrix?.();
+  return (
+    m !== undefined &&
+    m[0]! > 0 &&
+    m[4]! > 0 &&
+    m[1] === 0 &&
+    m[3] === 0 &&
+    m[6] === 0 &&
+    m[7] === 0 &&
+    m[8] === 1
+  );
+}
+
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
 export class SkiaPainter {
   readonly #icons: SkiaIcons;
@@ -1244,6 +1260,7 @@ export class SkiaPainter {
           if (node.kind === "icon" && node.state.content.glyph) {
             const glyph = node.state.content.glyph;
             const metrics = glyphMetrics(glyph);
+            const boundFilters = glyphFilterBoundsSupported(canvas);
             for (const layer of glyphIconLayers(glyph, content)) {
               const color =
                 layer.role === "base" && glyph.inheritForeground
@@ -1286,16 +1303,20 @@ export class SkiaPainter {
                 }
                 // Bound the source of each glyph's filter. Without this a
                 // cached desktop picture replays a desktop-sized scratch
-                // layer for every small icon. Skia expands filter output.
+                // layer for every small icon. Rotated filter layers need an
+                // additional resampling footprint, so keep them unbounded.
+                // Tree display-list playback enforces the same matrix rule.
                 const margin = 1;
                 canvas.saveLayer(
                   layerPaint,
-                  this.kit.LTRBRect(
-                    layer.rect.left - margin,
-                    layer.rect.top - margin,
-                    layer.rect.right + margin,
-                    layer.rect.bottom + margin,
-                  ),
+                  boundFilters
+                    ? this.kit.LTRBRect(
+                        layer.rect.left - margin,
+                        layer.rect.top - margin,
+                        layer.rect.right + margin,
+                        layer.rect.bottom + margin,
+                      )
+                    : undefined,
                 );
                 try {
                   this.#icons.draw(canvas, layer.icon, layer.rect, color);

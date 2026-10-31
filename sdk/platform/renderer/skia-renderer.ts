@@ -185,7 +185,7 @@ import {
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
-import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
+import { SkiaPainter, glyphFilterBoundsSupported, type ThemePalette } from "./skia-painter.ts";
 import {
   ownPaintExtent,
   paintExtents,
@@ -2359,6 +2359,10 @@ export class SkiaTree {
       !pictureCachingEnabled() ||
       !kit.PictureRecorder ||
       !canvas.drawPicture ||
+      // A list may contain bounded glyph filters. Replaying it rotated would
+      // invalidate their source bounds; paint under the actual matrix instead.
+      // Hosts without matrix queries never record bounded glyph filters.
+      (canvas.getTotalMatrix !== undefined && !glyphFilterBoundsSupported(canvas)) ||
       this.windowMirrors.size > 0 ||
       this.painter.animating ||
       this.motionActive ||
@@ -2547,6 +2551,7 @@ export class SkiaTree {
       target.assets?.rasterizeSvg,
       (id) => this.invalidateNode(id),
       () => target.scale,
+      () => target.invalidate?.(),
     );
     let cachedBase: ThemePalette | null = null;
     let cachedPaper: WindowFramePaperPalette | undefined;

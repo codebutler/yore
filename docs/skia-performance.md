@@ -299,7 +299,12 @@ the GPU queue, so never include them in per-frame query-cost claims.
 
 Bounding glyph filter inputs removes desktop-sized scratch work from picture
 replay. This is separate from group-opacity bounds: it needs no scene extent
-walk, and the filter expands its output beyond the local source bound. Keep the
+walk. Bounds are used only under positive scale plus translation: rotated
+filter resampling can need input beyond the local bound, especially in small
+previews. Unknown matrices, skew, reflection and perspective stay unbounded.
+Tree display-list replay checks this rule too and falls back to direct painting
+under a known unsupported matrix; hosts without matrix queries keep unbounded
+filters and display-list reuse. Effects warp raster snapshots. Keep the
 glyph-specific pixel oracle, stable atlas and clip-origin controls when changing
 CanvasKit versions. Display-list reuse still executes native filter commands;
 only retained raster reuse avoids that work entirely.
@@ -333,3 +338,50 @@ Use native input-to-presentation events for interaction latency and distinguish
 those from the scripted renderer-throughput steps in this laboratory. Preserve
 raw outliers and identify their cause; neither a low median nor an idle callback
 clock proves a minimum frame rate.
+
+## Cold icon population
+
+Use `scripts/renderer/mask-population.ts` through the pinned agent-browser CLI.
+Open a fresh browser session with `?user=Perf&saver=0&welcome=0&renderer=skia`,
+set `yore.skia.iconCacheDebug=1` before reloading, and wait for the app registry
+and desktop boot to settle. Keep that wait, viewport, DPR and network state the
+same in both arms. The capture adds no rAF heartbeat:
+
+```js
+const { captureMaskPopulation } = await import('/scripts/renderer/mask-population.ts');
+const { agentOpen } = await import('/scripts/e2e/agent-open.ts');
+await captureMaskPopulation(() => agentOpen({ app: 'glyphs' }));
+```
+
+`firstPainted` and `viewportPainted` are ends of CPU-presented desktop frames
+containing successful mask draws, not compositor feedback. The visible cohort
+contains requested numeric widget IDs encountered under a non-rejecting paint
+clip. It excludes the offscreen hydration buffer; use an unobscured window fully
+inside the desktop. Named toolbar icons are excluded. Readiness alone is not a
+paint. The capture fails if its bounded observations or renderer ring overflow.
+
+The icon debug dump includes queue slices and source/atlas/restore aggregates.
+Queue wait, synchronous job time and asynchronous completion time are separate.
+A slice checks its elapsed time before starting the next job, so its maximum can
+exceed the budget by one job plus bookkeeping. Do not interpret 2 ms as a hard
+preemption deadline. The queue retains the existing last-in-first-out priority
+for atlas and restore jobs and a 50 ms timeout fallback when rAF stalls.
+
+Measure initial grid construction separately from mask population. Also retain
+frames after population: atlas pages switch from source images to immutable
+sprites after a shared 200 ms quiet interval. That switch can invalidate a window
+raster. Count those records and their duration rather than hiding them outside
+the first-viewport metric. A sustained stream of additions keeps using valid
+source images until it goes quiet. Fully clipped masks still prefetch their
+sources but do not prepare or sample an atlas variant.
+
+Run timings without tracing; use a separate trace to verify the actual frame
+interval and scheduling. For settled pixel comparisons, warm the actual icon-grid
+scroller in the baseline (not its sidebar). Compare repeated baseline captures
+as well: atlas packing can introduce tiny edge quantization differences even
+without a code change. Retain the raw screenshots and report those differences.
+
+Clipped masks also stop touching their source image in the picture LRU. Under
+memory pressure they can be evicted before visible masks; scrolling back queues
+restoration. This matches subtree viewport culling, and should be included when
+checking low-memory scrolling.

@@ -1,0 +1,21 @@
+blog/2026-10-30-the-stack-the-jit-could-not-see.md
+  s_aca093c46da282::t_bf395e654d4ff2 209-238,255-257
+docs/gecko/README.md
+  s_aca093c46da282::t_b7626d779b94cb 90,111-117,121-130,132,134,138-140,146-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ab68c73e14667dfd235e389c19e3d81d54d52dc",
+  "prompts": {},
+  "sessions": {
+    "s_aca093c46da282": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a30f233-98a6-4524-9174-d6e29096e244",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

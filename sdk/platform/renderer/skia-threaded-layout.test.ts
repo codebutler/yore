@@ -357,3 +357,68 @@ test("a bulk picture hold expires during continuous scene edits", async () => {
     surface.delete();
   }
 }, 60_000);
+
+test("viewport culling follows threaded scroll projection and a later worker delta", async () => {
+  const make = (unculled: boolean) => {
+    const rows = Array.from({ length: 300 }, (_, i) =>
+      new Box()
+        .w(120)
+        .h(20)
+        .flexNone()
+        .background(Color.rgb(i % 255, 80, 100)),
+    );
+    const scroller = new Box().w(160).h(100).scrollY().flexCol().children(rows);
+    const f = mountWindow(scroller);
+    f.tree.visible = true;
+    if (unculled) {
+      const paint = f.tree.painter.paint.bind(f.tree.painter);
+      f.tree.painter.paint = (...args) => {
+        args[7] = false;
+        return paint(...args);
+      };
+    }
+    return { ...f, rows, scroller };
+  };
+  const a = make(false),
+    b = make(true);
+  const settled = async (f: typeof a) => {
+    f.mounted.flush();
+    f.tree.flush();
+    for (let i = 0; i < 400 && !(f.tree.layout as ThreadedSceneLayout).current; i++)
+      await Bun.sleep(25);
+    expect((f.tree.layout as ThreadedSceneLayout).current).toBe(true);
+  };
+  const pixels = (f: typeof a) => {
+    f.renderer.draw(f.tree);
+    return f.surface.getCanvas().readPixels(0, 0, {
+      width: 640,
+      height: 480,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
+  };
+  try {
+    await firstLayout(a.tree);
+    await firstLayout(b.tree);
+    for (const top of [0, 40, 100, 200]) {
+      a.tree.scrollTo(a.scroller.id, 0, top);
+      b.tree.scrollTo(b.scroller.id, 0, top);
+      await settled(a);
+      await settled(b);
+      expect(pixels(a)).toEqual(pixels(b));
+      await Bun.sleep(0);
+    }
+    a.rows[0]!.h(60);
+    b.rows[0]!.h(60);
+    await settled(a);
+    await settled(b);
+    expect(pixels(a)).toEqual(pixels(b));
+  } finally {
+    for (const f of [a, b]) {
+      f.mounted.dispose();
+      f.text.dispose();
+      f.surface.dispose();
+    }
+  }
+}, 60_000);

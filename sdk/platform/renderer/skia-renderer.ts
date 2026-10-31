@@ -1,3 +1,9 @@
+import {
+  installSkiaPerformance,
+  skiaFrameProfiler,
+  profileSkiaFrame,
+  noteSkiaPhase,
+} from "./skia-performance.ts";
 import { SkiaVideos, type SkiaVideoProvider } from "./skia-video.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { isPressTarget } from "./interaction-tracker.ts";
@@ -1739,8 +1745,17 @@ export class SkiaTree {
 
   /** Reuse only a complete presentation. Animated paints continue sampling
    * their clock; asynchronous producers invalidate this tree alone. */
-  paintCached(canvas: SkiaCanvas): void {
-    const paint = (canvas: SkiaCanvas, cull?: PaintCull, cacheRootOpacity = false) =>
+  paintCached(canvas: SkiaCanvas, fullVisibility = true): void {
+    const paint = (canvas: SkiaCanvas, cull?: PaintCull, cacheRootOpacity = false) => {
+      // Do not move the deferred O(n) extent index back into ordinary fresh
+      // records. Scrolled trees are where rejecting hidden rows pays for it.
+      let viewportExtent: false | ((id: WidgetId) => PaintExtent | undefined) = false;
+      if (fullVisibility)
+        for (const offset of this.scrollOffsets.values())
+          if (offset.left !== 0 || offset.top !== 0) {
+            viewportExtent = (id) => this.#paintExtent(id);
+            break;
+          }
       this.painter.paint(
         canvas,
         this.scene,
@@ -1749,7 +1764,9 @@ export class SkiaTree {
         this.progressStarts,
         cull,
         cacheRootOpacity,
+        viewportExtent,
       );
+    };
     const { kit, scale } = this.target;
     // Other roots may intentionally paint outside their layout bounds. Window
     // frames use the same 16px capture gutter as window-effect snapshots; any
@@ -1768,6 +1785,7 @@ export class SkiaTree {
       (windowWorkDeferred(this.scene.rootId) || windowPresentationHeld(this.scene.rootId)) &&
       this.cachedPicture
     ) {
+      noteWindowPicture(this.scene.rootId, "held");
       this.#drawCachedPicture(canvas);
       return;
     }
@@ -1813,6 +1831,7 @@ export class SkiaTree {
           // worker places new children. A continuously changing window must
           // eventually present the new scene even if no reply wins a frame.
           hold.frames++;
+          noteWindowPicture(this.scene.rootId, "held");
           this.#drawCachedPicture(canvas);
           return;
         }
@@ -2325,7 +2344,7 @@ export class SkiaTree {
       this.#samplesSurfaces;
     if (direct) {
       this.#releaseDisplayList();
-      noteWindowPicture(this.scene.rootId, "direct");
+      noteWindowPicture(this.scene.rootId, "direct", "displayList");
       const sampled = this.#surfaceSamples;
       paint(canvas);
       this.#samplesSurfaces = this.#surfaceSamples > sampled;
@@ -2333,7 +2352,7 @@ export class SkiaTree {
     }
     const inputs = this.#presentationInputs();
     if (this.#displayList && plainEqual(inputs, this.#displayListInputs)) {
-      noteWindowPicture(this.scene.rootId, "reused");
+      noteWindowPicture(this.scene.rootId, "reused", "displayList");
       windowPictures.touch(this);
       canvas.drawPicture!(this.#displayList);
       return;
@@ -2355,7 +2374,7 @@ export class SkiaTree {
       // A sampled surface's pixels are in this picture, not in its inputs: a
       // replay would show this frame of the video forever (#2017 regressed
       // the VideoPlayer gate case this way). Draw it once and keep nothing.
-      noteWindowPicture(this.scene.rootId, "direct");
+      noteWindowPicture(this.scene.rootId, "direct", "displayList");
       canvas.drawPicture!(recorded);
       recorded.delete();
       return;
@@ -2363,14 +2382,14 @@ export class SkiaTree {
     const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
     if (!windowPictures.reserve(this, bytes)) {
       // Too big for the whole budget: draw it once and keep nothing.
-      noteWindowPicture(this.scene.rootId, "allocationFailed");
+      noteWindowPicture(this.scene.rootId, "allocationFailed", "displayList");
       canvas.drawPicture!(recorded);
       recorded.delete();
       return;
     }
     this.#displayList = recorded;
     this.#displayListInputs = plainClone(inputs);
-    noteWindowPicture(this.scene.rootId, "recorded");
+    noteWindowPicture(this.scene.rootId, "recorded", "displayList");
     canvas.drawPicture!(recorded);
   }
 
@@ -4729,6 +4748,16 @@ export class SkiaWidgetRenderer
     trees: readonly SkiaTree[],
     effects?: SkiaWindowEffects,
   ): boolean {
+    installSkiaPerformance();
+    if (!skiaFrameProfiler.enabled) return this.#drawSurface(target, trees, effects);
+    return profileSkiaFrame(trees.length, () => this.#drawSurface(target, trees, effects));
+  }
+
+  #drawSurface(
+    target: Pick<SkiaTarget, "kit" | "surface" | "scale" | "palette">,
+    trees: readonly SkiaTree[],
+    effects?: SkiaWindowEffects,
+  ): boolean {
     const frameStarted = performance.now();
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
@@ -4797,7 +4826,11 @@ export class SkiaWidgetRenderer
     const presented = new Set<SkiaTree>();
     for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
     this.#presented = presented;
-    const paint = (tree: SkiaTree, canvas: ReturnType<typeof surface.getCanvas>) => {
+    const paint = (
+      tree: SkiaTree,
+      canvas: ReturnType<typeof surface.getCanvas>,
+      fullVisibility = true,
+    ) => {
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return;
       presented.add(tree);
       const charge = budget.begin(tree.scene.rootId, "paint");
@@ -4805,7 +4838,7 @@ export class SkiaWidgetRenderer
       try {
         canvas.scale(scale, scale);
         canvas.translate(tree.left, tree.top);
-        tree.paintCached(canvas);
+        tree.paintCached(canvas, fullVisibility);
       } finally {
         canvas.restore();
         budget.end(charge);
@@ -4830,6 +4863,8 @@ export class SkiaWidgetRenderer
       const composeStarted = performance.now();
       compose();
       const firstComposeMs = performance.now() - composeStarted;
+      noteSkiaPhase("observe", frameStarted, composeStarted - frameStarted);
+      noteSkiaPhase("compose", composeStarted, firstComposeMs);
       // The worker can finish while we compose other windows. A completed
       // patch in its shared mailbox can still make this same frame. Repaint
       // only its region, before flush/present, if an ordered patch fits the
@@ -4936,7 +4971,7 @@ export class SkiaWidgetRenderer
                       bounds.right + 40 > region.left &&
                       bounds.bottom + 40 > region.top
                     )
-                      paint(tree, canvas);
+                      paint(tree, canvas, false);
                   }
                 } finally {
                   canvas.restore();
@@ -4947,7 +4982,9 @@ export class SkiaWidgetRenderer
             background.delete();
           }
         } else compose();
-        const observed = (performance.now() - patchStarted) / drained.length;
+        const patchMs = performance.now() - patchStarted;
+        noteSkiaPhase("patch", patchStarted, patchMs);
+        const observed = patchMs / drained.length;
         for (const tree of drained)
           this.#framePatchCosts.set(
             tree.scene.rootId,
@@ -4956,10 +4993,9 @@ export class SkiaWidgetRenderer
       }
       const flushStarted = performance.now();
       surface.flush();
-      this.#surfaceFlushCost = Math.max(
-        0.5,
-        this.#surfaceFlushCost * 0.75 + (performance.now() - flushStarted) * 0.25,
-      );
+      const flushMs = performance.now() - flushStarted;
+      noteSkiaPhase("submit", flushStarted, flushMs);
+      this.#surfaceFlushCost = Math.max(0.5, this.#surfaceFlushCost * 0.75 + flushMs * 0.25);
     } finally {
       this.#presented = null;
       budget.end(shared);

@@ -73,7 +73,7 @@ import {
   type SkiaScrollbarMetrics,
 } from "./skia-scrollbar.ts";
 import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
-import { rectsMeet, type PaintCull } from "./paint-extent.ts";
+import { rectsMeet, type PaintCull, type PaintExtent } from "./paint-extent.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -555,6 +555,12 @@ export class SkiaPainter {
   }
 
   #fillBox(canvas: Canvas, rect: Rect, style: PaintState, paint: Paint): void {
+    // Most widget backgrounds are square. Avoid allocating/normalizing eight
+    // corner radii just to discover that drawRect was sufficient.
+    if (style.radius === undefined || style.radius === 0) {
+      canvas.drawRect(this.#rect(rect), paint);
+      return;
+    }
     const box = roundedBox(rect, style, "border");
     if (box.radii.some((radius) => radius > 0)) canvas.drawRRect(this.#rrect(box), paint);
     else canvas.drawRect(this.#rect(rect), paint);
@@ -943,10 +949,20 @@ export class SkiaPainter {
     /** A cached window raster keeps root opacity at one; composition applies
      *  the current window opacity without repainting its body on activation. */
     cacheRootOpacity = false,
+    /** False when the canvas clip is damage, rather than actual visibility. */
+    viewportExtent?: false | ((id: WidgetId) => PaintExtent | undefined),
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
     const controlTime = () => (sampledControlTime ??= this.now?.() ?? performance.now());
+    // During large, otherwise static full paints, reject whole subtrees
+    // against the *current* canvas clip (including nested scroll viewports).
+    // Previously sampled active animations keep their full walk. Unseen
+    // offscreen controls begin in their settled state when first painted.
+    // Extents under authored transforms/animations are unbounded and never
+    // rejected. Existing sparse damage paints already have their own index.
+    const visibleExtent =
+      !cull && viewportExtent && scene.size > 128 && !this.animating ? viewportExtent : null;
     const seenControls = new Set<WidgetId>();
     // A partial paint sees only some nodes: what it did not visit keeps its
     // animation state, and the flags only gain.
@@ -970,6 +986,11 @@ export class SkiaPainter {
         const extent = cull.extent(id);
         if (extent === undefined || (extent !== null && !rectsMeet(extent, cull.rect))) return;
       }
+      if (visibleExtent) {
+        const extent = visibleExtent(id);
+        if (extent !== undefined && extent !== null && canvas.quickReject(this.#rect(extent)))
+          return;
+      }
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
@@ -987,7 +1008,10 @@ export class SkiaPainter {
       let ownOverflowClip = false;
       try {
         const [a, b, c, d, e, f] = item.transform;
-        canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
+        // Identity is overwhelmingly common. In CanvasKit concat crosses the
+        // JS/Wasm boundary and copies a matrix even when it changes nothing.
+        if (a !== 1 || b !== 0 || c !== 0 || d !== 1 || e !== 0 || f !== 0)
+          canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
         if (style.animation && this.reducedMotion() !== true) {
           if (!this.now) throw new Error("Skia animation requires a host clock");
           const time = this.now();

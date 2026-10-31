@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "vite",
+    "bench:skia": "bun scripts/renderer/benchmark.ts",
+    "profile:skia": "bun --cpu-prof --cpu-prof-dir=/tmp scripts/renderer/benchmark.ts",
     "render:calc": "bun scripts/render-calc.mjs",
     "native:desktop": "bun scripts/native/launch-macos-native-desktop.mjs --desktop",
     "native:brush": "bun scripts/native/launch-macos-native-desktop.mjs --app brush",

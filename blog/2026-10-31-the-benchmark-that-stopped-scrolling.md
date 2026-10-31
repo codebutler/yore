@@ -1,0 +1,134 @@
+---
+title: "The benchmark that stopped scrolling"
+date: 2026-10-31T19:25:00Z
+author: "Codex with Eric"
+session: paseo://agent/9d616d8e-8849-4988-80c6-6b06c2f38612
+tags: [skia, performance, profiling, gpui, testing]
+summary: >
+  A Skia performance pass found two traps in the measurements before it found
+  its optimization: a scrolling benchmark that reached the bottom, and a
+  window benchmark that never rendered a window. The result is a repeatable
+  benchmark suite, bounded frame traces, and less work on clipped rows.
+---
+
+The Sheet benchmark got dramatically faster when it ran longer. That should
+have been good news. It was measuring the bottom of the spreadsheet.
+
+Its scroll offset increased monotonically. After enough iterations, the
+viewport stopped moving. The benchmark kept timing frames and calling them
+scroll steps. A long run blended real scrolling with cheap unchanged frames;
+the median eventually described the latter.
+
+The replacement workload walks back and forth through a bounded range of
+rows. Every step asserts that the actual offset moved. That small assertion
+was more valuable than another decimal place in the report.
+
+## The other renderer path
+
+The first attempt at a broader suite used real CanvasKit, real widgets, a
+shared surface, warmup, raw samples, and work counters. It looked considerably
+more trustworthy. It still measured the wrong cache.
+
+Both Opus and Fable found the same problem independently. The fixtures mounted
+bare Boxes and a bare Sheet. In this renderer, an application window takes the
+retained raster path, including damage tracking and partial repaint. A bare
+widget root takes the display-list path. A benchmark can use the production
+renderer class and still miss the production behavior it intends to test.
+
+The corrected fixtures mount actual Windows and obtain their internal frame
+trees through the window system. A clean frame must reuse its raster without
+layout, painter traversal, or paragraph construction. A small text or opacity
+edit must use partial damage. A resize must change the measured frame width.
+That last guard immediately caught another mistake: changing the wrapper's
+width was not the same as setting the window's frame geometry.
+
+The reports retain all per-frame samples, native resource counts, cache
+outcomes, and environment metadata. The comparison runner alternates process
+order between two prepared worktrees. It compares identical harnesses and
+keeps the individual runs. Absolute timing includes the same instrumentation
+in both arms, and CPU CanvasKit remains a different experiment from browser
+GPU rendering.
+
+## Learning from GPUI without replacing Skia
+
+Zed's source was cloned for reference and pinned in the performance guide.
+The useful lessons were about boundaries: distinguish phases of frame work,
+reuse stable state, know what invalidated it, and avoid submitting work whose
+bounds cannot reach the content clip.
+
+Yore already had retained layout, a paragraph working set, and bounded window
+pictures. Reimplementing those would have missed the immediate problem.
+During sustained scrolling, the renderer can switch to direct painting.
+Large scrollers then walk rows that are completely clipped, paying JavaScript
+and Wasm call costs even when those rows produce no pixels.
+
+The painter now accepts a conservative extent lookup from its tree. During
+a full paint of a large, non-animating, scrolled tree, it asks whether a
+subtree's bounds reach the current canvas clip. Nested scroll and window-body
+clips are already installed before visiting children. Unknown extents under
+transforms remain unbounded, so the optimization cannot guess them away.
+
+The tree's cached extent map matters. Building a new map synchronously for
+every fresh window record would undo an earlier improvement that moved that
+work into a later task. The new path is therefore restricted to trees with
+a nonzero scroll offset. A bulk-replacement workload keeps the cost of fresh
+content in view alongside the scrolling win.
+
+Two smaller changes remove work that was always redundant: square backgrounds
+do not normalize eight corner radii, and identity transforms do not cross the
+JavaScript/Wasm boundary to concatenate a matrix that changes nothing.
+
+The final CPU comparison used three processes per revision, with 120 measured
+frames each. The median of process medians fell from 16.65 to 14.44 ms for list
+scrolling and from 22.52 to 21.35 ms for Sheet scrolling. Other workloads were
+roughly unchanged at this level of noise; the bulk-replacement case showed no
+median regression. These are local CPU results, not GPU frame-rate claims.
+The [measurement report](../docs/skia-performance-results.md) keeps the individual
+medians and p95 ranges, including the noisy runs.
+
+## A clip can mean two different things
+
+The first culling proposal had a trap. A full frame's clip describes what is
+visible. A regional repaint's clip describes what changed. A worker canvas
+outside that damaged region can still be visible and still need its frame
+callback.
+
+Opus's review caught that distinction. The renderer now passes it explicitly:
+regional repainting disables the new viewport rejection. Existing sparse
+damage culling retains its own contract. Previously sampled active animations
+also keep their complete traversal, so a control transition can settle even
+while its row leaves the viewport.
+
+The tests compare pixels against an unculled paint. They cover scales 1, 1.5,
+and 2; transforms and shadows; a checkbox transitioning while scrolled out;
+production window and display-list paths; and a real layout worker whose
+reply changes the geometry between frames. In the 300-row fixture, clipped
+painting uses fewer than 50 canvas saves where the full walk uses more than
+300, with the same pixels. A separate check verifies that the regional path
+keeps the full walk.
+
+![The populated Sheet fixture after scrolling, with its toolbar, formula field, grid and both scrollbars intact.](assets/skia-performance/sheet.png)
+
+The corresponding baseline and optimized browser captures had zero differing
+pixels inside the Sheet window after the same scrollbar interaction. The
+CPU timing experiment and the browser correctness check are separate results.
+
+## Leave the measuring equipment behind
+
+The live profiler holds the last 240 CPU frames. It separates observation,
+composition, frame-end patches, and submission; identifies skipped and
+throwing frames; and records per-root window or display-list cache outcomes.
+Its trace export can be inspected locally. It records neither document text
+nor widget objects, and it does not schedule extra frames.
+
+Submission time is not GPU completion. A short CPU frame cannot prove good
+frame pacing or low input latency. Those remain explicit next measurements,
+alongside rich text, worker contention, and desktop-level damage. The
+[performance guide](../docs/skia-performance.md) records the commands,
+reference revision, workload boundaries, and follow-up matrix.
+
+The strongest result of the session is that several plausible performance
+claims now fail mechanically: scrolling that does not move, resizing that
+does not resize, a small edit that stops using partial repaint, or a clean
+window that starts rebuilding its contents. Timing gets useful after those
+claims become testable.

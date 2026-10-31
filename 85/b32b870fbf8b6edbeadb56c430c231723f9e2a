@@ -1,0 +1,32 @@
+scripts/gecko-stubs.mjs
+  s_f0ed49ae38bc45::t_3deb3649f7b0df 1-11
+scripts/gecko-release.mjs
+  s_f0ed49ae38bc45::t_38d1adb05ab6b3 43-46,49-52
+  s_f0ed49ae38bc45::t_34c3d20108753b 5-6,47-48,53-54
+  s_f0ed49ae38bc45::t_fde79de7f924c0 55
+scripts/gecko-stubs-baseline.txt
+  s_f0ed49ae38bc45::t_3d6d6e5a98cd35 1-37
+scripts/gecko-stubs.test.mjs
+  s_f0ed49ae38bc45::t_e4f7c7e234602a 1-20
+docs/gecko/README.md
+  s_f0ed49ae38bc45::t_7a0932bbe69317 17-31
+scripts/gecko-release.test.mjs
+  s_f0ed49ae38bc45::t_a52e2c0db5c7d7 22,26,61-68
+  s_f0ed49ae38bc45::t_06af0ca600e834 69-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85b32b870fbf8b6edbeadb56c430c231723f9e2a",
+  "prompts": {},
+  "sessions": {
+    "s_f0ed49ae38bc45": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19325-805e-7143-8a83-a89d5ec4e3c5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

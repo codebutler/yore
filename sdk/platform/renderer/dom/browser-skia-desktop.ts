@@ -1,3 +1,4 @@
+import { profileSkiaPhase } from "../skia-performance.ts";
 import { browserVideoSurfaces } from "./browser-video-surface.ts";
 import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
 import {
@@ -450,7 +451,7 @@ export async function createBrowserSkiaDesktop(
               frame.surface.flush();
               frame.present();
               syncEditing();
-              syncCursorAtPointer();
+              profileSkiaPhase("cursor", syncCursorAtPointer);
               for (const listener of paintListeners) listener();
             },
             release() {},

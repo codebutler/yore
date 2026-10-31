@@ -5,6 +5,7 @@ import {
   profileSkiaFrame,
   noteSkiaPhase,
   noteSkiaPicture,
+  profileSkiaPhase,
 } from "./skia-performance.ts";
 
 const sample = (start: number) => ({
@@ -76,5 +77,53 @@ test("disabled capture never reads a clock or swallows errors", () => {
     ).toThrow("original");
   } finally {
     performance.now = now;
+  }
+});
+
+test("desktop capture includes host work and folds renderer samples into one frame", () => {
+  skiaFrameProfiler.reset();
+  skiaFrameProfiler.enabled = true;
+  try {
+    profileSkiaFrame(
+      3,
+      () => {
+        profileSkiaPhase("acquire", () => {});
+        profileSkiaFrame(3, () => {
+          noteSkiaPicture(1, "window", "reused");
+          profileSkiaPhase("compose", () => {});
+          return true;
+        });
+        profileSkiaPhase("present", () => profileSkiaPhase("cursor", () => {}));
+        return true;
+      },
+      "desktop",
+      4,
+    );
+    const frames = skiaFrameProfiler.frames();
+    expect(frames).toHaveLength(1);
+    const frame = frames[0]!;
+    expect(frame.scope).toBe("desktop");
+    expect(frame.scheduleDelay).toBe(4);
+    expect(frame.pictures).toEqual({ reused: 1 });
+    for (const phase of Object.values(frame.phases)) {
+      expect(phase!.start).toBeGreaterThanOrEqual(frame.start);
+      expect(phase!.start + phase!.duration).toBeLessThanOrEqual(frame.start + frame.duration);
+    }
+    expect(frame.phases.present!.duration).toBeGreaterThanOrEqual(frame.phases.cursor!.duration);
+    expect(() =>
+      profileSkiaFrame(
+        1,
+        () =>
+          profileSkiaPhase("present", () => {
+            throw new Error("host present failed");
+          }),
+        "desktop",
+      ),
+    ).toThrow("host present failed");
+    expect(skiaFrameProfiler.frames().at(-1)!.outcome).toBe("error");
+    expect(skiaFrameProfiler.frames().at(-1)!.phases.present).toBeDefined();
+  } finally {
+    skiaFrameProfiler.enabled = false;
+    skiaFrameProfiler.reset();
   }
 });

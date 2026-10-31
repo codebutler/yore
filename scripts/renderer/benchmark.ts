@@ -28,12 +28,13 @@ const { values } = parseArgs({
     output: { type: "string" },
     compare: { type: "string" },
     scale: { type: "string", default: "1" },
+    inactive: { type: "boolean", default: false },
     help: { type: "boolean" },
   },
 });
 if (values.help) {
   console.log(
-    "bun run bench:skia [--samples 60] [--warmup 12] [--scale 1|2] [--scenario NAME] [--output FILE] [--compare FILE]",
+    "bun run bench:skia [--samples 60] [--warmup 12] [--scale 1|2] [--inactive] [--scenario NAME] [--output FILE] [--compare FILE]",
   );
   process.exit(0);
 }
@@ -55,6 +56,8 @@ const names = [
   "sheet",
   "many-windows",
   "bulk",
+  "drag",
+  "drag-fractional",
 ] as const;
 type Name = (typeof names)[number];
 if (values.scenario && !names.includes(values.scenario as Name))
@@ -96,8 +99,9 @@ async function run(name: Name) {
       typography: { family: "ui" as const, size: 14 },
     },
   };
-  const labels = Array.from({ length: name === "scroll" ? 240 : 40 }, (_, i) =>
-    new Text(`Row ${i}: retained text and layout`).h(22).flexNone(),
+  const labels = Array.from(
+    { length: name === "scroll" || name.startsWith("drag") ? 240 : 40 },
+    (_, i) => new Text(`Row ${i}: retained text and layout`).h(22).flexNone(),
   );
   const box = new Box().flexCol().w(600).h(450).scrollY();
   for (const label of labels) box.child(label);
@@ -154,6 +158,8 @@ async function run(name: Name) {
   );
   const trees = roots.map((root) => renderer.tree(windowSystem(root).frameId()));
   for (const root of roots) windowSystem(root).reveal(false);
+  for (const [i, root] of roots.entries())
+    root.setActive(!values.inactive && i === roots.length - 1);
   skiaFrameProfiler.enabled = true;
   const counts = { layouts: 0, paints: 0, paragraphs: 0, submits: 0 };
   let layoutMs = 0;
@@ -224,6 +230,10 @@ async function run(name: Name) {
       if (name === "paint") labels[4]!.opacity(frame % 2 ? 0.6 : 1);
       if (name === "text") labels[4]!.text(`Edited ${frame}: retained text and layout`);
       if (name === "resize") roots[0]!.setGeometry({ width: frame % 2 ? 740 : 760 });
+      if (name.startsWith("drag")) {
+        const step = name === "drag" ? 2 : 1.5;
+        roots[0]!.setGeometry({ left: 10 + (frame % 40) * step, top: 10 + (frame % 20) * step });
+      }
       if (name === "scroll" || name === "sheet") {
         if (!scroller) throw new Error("Missing scroller");
         trees[0]!.scrollTo(scroller.id, 0, scrollStep(frame));
@@ -234,6 +244,14 @@ async function run(name: Name) {
       const updated = performance.now();
       draw();
       const end = performance.now();
+      if (name.startsWith("drag")) {
+        const step = name === "drag" ? 2 : 1.5;
+        if (
+          trees[0]!.left !== 10 + (frame % 40) * step ||
+          trees[0]!.top !== 10 + (frame % 20) * step
+        )
+          throw new Error("Drag did not move the window");
+      }
       if (name === "resize") {
         const width = trees[0]!.layout.get(trees[0]!.scene.rootId).rect.width;
         if (width === previousWidth) throw new Error("Resize did not change frame width");
@@ -310,7 +328,7 @@ for (const name of names)
   }
 const report = {
   schema: 1,
-  workload: "skia-window-cpu-v3",
+  workload: "skia-window-cpu-v5",
   createdAt: new Date().toISOString(),
   environment: {
     backend: "CanvasKit CPU",
@@ -328,6 +346,7 @@ const report = {
     width: W,
     height: H,
     scale,
+    inactive: values.inactive,
   },
   samples,
   warmup,
@@ -335,7 +354,17 @@ const report = {
 };
 if (values.compare) {
   const previous = JSON.parse(readFileSync(values.compare, "utf8")) as typeof report;
-  const keys = ["backend", "bun", "platform", "arch", "cpu", "width", "height", "scale"] as const;
+  const keys = [
+    "backend",
+    "bun",
+    "platform",
+    "arch",
+    "cpu",
+    "width",
+    "height",
+    "scale",
+    "inactive",
+  ] as const;
   if (
     previous.schema !== report.schema ||
     previous.workload !== report.workload ||

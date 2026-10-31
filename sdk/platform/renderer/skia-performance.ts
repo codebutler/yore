@@ -1,10 +1,22 @@
 // Opt-in bounded CPU frame capture. This measures submission, NOT GPU completion.
 import { storageHost } from "../storage-host.ts";
 
-export type SkiaFramePhase = "observe" | "compose" | "patch" | "submit";
+export type SkiaFramePhase =
+  | "observe"
+  | "compose"
+  | "patch"
+  | "submit"
+  | "acquire"
+  | "effects"
+  | "post"
+  | "present"
+  | "cursor";
 export type SkiaPictureKind = "window" | "displayList";
 type PictureRoots = Record<string, { kind: SkiaPictureKind; outcomes: Record<string, number> }>;
 export interface SkiaFrameSample {
+  readonly scope?: "renderer" | "desktop";
+  /** Scheduler clock arrival minus the host's callback timestamp; absent for drawNow. */
+  readonly scheduleDelay?: number;
   readonly start: number;
   readonly duration: number;
   readonly roots: number;
@@ -56,7 +68,7 @@ export class SkiaFrameProfiler {
       displayTimeUnit: "ms",
       traceEvents: this.frames().flatMap((sample) => [
         {
-          name: "Skia CPU frame",
+          name: sample.scope === "desktop" ? "Skia desktop CPU frame" : "Skia CPU frame",
           cat: "skia",
           ph: "X",
           pid: 1,
@@ -68,6 +80,8 @@ export class SkiaFrameProfiler {
             outcome: sample.outcome,
             pictures: sample.pictures,
             pictureRoots: sample.pictureRoots,
+            scope: sample.scope ?? "renderer",
+            scheduleDelay: sample.scheduleDelay,
           },
         },
         ...Object.entries(sample.phases).map(([name, phase]) => ({
@@ -87,6 +101,7 @@ export class SkiaFrameProfiler {
 export const skiaFrameProfiler = new SkiaFrameProfiler();
 let installed = false;
 let active: {
+  scope: "renderer" | "desktop";
   phases: SkiaFrameSample["phases"];
   pictures: Record<string, number>;
   pictureRoots: PictureRoots;
@@ -118,6 +133,17 @@ export function installSkiaPerformance(): void {
 export function noteSkiaPhase(phase: SkiaFramePhase, start: number, duration: number): void {
   if (active) active.phases[phase] = { start, duration };
 }
+
+/** Host phases are nested within the desktop sample; cursor is inside present. */
+export function profileSkiaPhase<T>(phase: SkiaFramePhase, run: () => T): T {
+  if (!active) return run();
+  const start = performance.now();
+  try {
+    return run();
+  } finally {
+    noteSkiaPhase(phase, start, performance.now() - start);
+  }
+}
 export function noteSkiaPicture(id: number, kind: SkiaPictureKind, outcome: string): void {
   if (!active) return;
   active.pictures[outcome] = (active.pictures[outcome] ?? 0) + 1;
@@ -126,10 +152,18 @@ export function noteSkiaPicture(id: number, kind: SkiaPictureKind, outcome: stri
 }
 
 /** Nest-safe and exception-safe; the disabled path does not read a clock. */
-export function profileSkiaFrame(roots: number, draw: () => boolean): boolean {
+export function profileSkiaFrame(
+  roots: number,
+  draw: () => boolean,
+  scope: "renderer" | "desktop" = "renderer",
+  scheduleDelay?: number,
+): boolean {
   if (!skiaFrameProfiler.enabled) return draw();
+  // drawSurface also runs standalone in CPU hosts. Inside a desktop frame it
+  // contributes its phases to that frame instead of creating a duplicate row.
+  if (scope === "renderer" && active?.scope === "desktop") return draw();
   const previous = active;
-  const frame = { phases: {}, pictures: {}, pictureRoots: {} };
+  const frame = { scope, phases: {}, pictures: {}, pictureRoots: {} };
   active = frame;
   const start = performance.now();
   let outcome: SkiaFrameSample["outcome"] = "error";
@@ -144,6 +178,7 @@ export function profileSkiaFrame(roots: number, draw: () => boolean): boolean {
       duration: performance.now() - start,
       roots,
       outcome,
+      scheduleDelay,
       ...frame,
     });
   }

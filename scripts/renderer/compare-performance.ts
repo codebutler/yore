@@ -13,6 +13,7 @@ const { values } = parseArgs({
     runs: { type: "string", default: "3" },
     samples: { type: "string", default: "120" },
     scenario: { type: "string" },
+    inactive: { type: "boolean", default: false },
   },
 });
 const runs = Number(values.runs),
@@ -57,6 +58,7 @@ for (let run = 0; run < runs; run++) {
       output,
     ];
     if (values.scenario) args.push("--scenario", values.scenario);
+    if (values.inactive) args.push("--inactive");
     const child = Bun.spawn(args, { cwd: directories[side], stdout: "inherit", stderr: "inherit" });
     const code = await child.exited;
     if (code !== 0) throw new Error(`${side} benchmark failed (${code})`);
@@ -73,6 +75,7 @@ const comparable = [
   "width",
   "height",
   "scale",
+  "inactive",
   "layoutWorkers",
   "textRasterWorkers",
   "frameProfiling",

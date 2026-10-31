@@ -400,3 +400,11 @@ records are introduced by deterministic convergence; they must not be described
 as unchanged baseline behavior. They trade incidental/incomplete atlas uptake
 for an explicit transition. Reducing those transitions to bounded damage remains
 necessary work toward consistent interaction frame budgets.
+
+A final unpaired check after the transform guard (`queue-d9`) presented all
+156 visible tiles at 815.8 ms, with the first request later at 653.3 ms and
+first painted tile at 721.9 ms. The post-request tail remained 162.6 ms; all
+216 sources completed. This check is not substituted into the three pairs:
+the initial-open pipeline still varies. Natural convergence versus scroll-back
+was byte-identical in the Glyphs window. Against `a9`'s settled window, 72 pixels
+differed by at most one channel level, within the measured atlas-packing noise.

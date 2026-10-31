@@ -84,6 +84,27 @@ const resize = (tree: SkiaTree, width: number) =>
     { type: "layout", id: tree.scene.rootId, changes: { width: { unit: "px", value: width } } },
   ]);
 
+test("moving a threaded window does not request a new local layout", async () => {
+  const { root, tree, mounted, text, surface } = mountWindow();
+  try {
+    await firstLayout(tree);
+    tree.flush();
+    const layout = tree.layout as ThreadedSceneLayout;
+    const requests = layout.stats.requests;
+    for (let step = 1; step <= 8; step++) {
+      root.setGeometry({ left: step * 2, top: step * 3 });
+      tree.flush();
+      expect(root.rect().left).toBe(step * 2);
+      expect(root.rect().top).toBe(step * 3);
+      expect(layout.stats.requests).toBe(requests);
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
 test("an exact read reaches a layout the tree already asked the worker for", async () => {
   const { renderer, tree, mounted, text, surface } = mountWindow();
   try {

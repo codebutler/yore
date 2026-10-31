@@ -445,6 +445,24 @@ test("the prepared cursor path is reused and retired after a scene change", () =
   }
 });
 
+test("a stationary pointer resolves a fresh cursor after root placement changes", () => {
+  const app = fixture();
+  try {
+    app.child.cursor("crosshair").flush();
+    app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 41 });
+    expect(app.renderer.pointerCursor(app.tree)).toBe("crosshair");
+    const observation = app.tree.pointerPresentation;
+    app.tree.authoredLeft = 30;
+    // No draw or new pointer observation between the move and the query.
+    expect(app.renderer.pointerCursor(app.tree)).toBeNull();
+    expect(app.tree.pointerPresentation).toBe(observation);
+    app.tree.authoredLeft = 0;
+    expect(app.renderer.pointerCursor(app.tree)).toBe("crosshair");
+  } finally {
+    app.dispose();
+  }
+});
+
 test("a reentrant outside-press pointer observation supersedes the older hover", () => {
   const app = fixture();
   try {

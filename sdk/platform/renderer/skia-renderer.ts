@@ -26,6 +26,7 @@ import {
   type EditingAccessibilityAction,
 } from "./editing-accessibility.ts";
 import { SkiaEditorSurface } from "./skia-editor.ts";
+import type { EditorChrome } from "./editor-chrome-contract.ts";
 import { SkiaRichText } from "./skia-rich-text.ts";
 import { RICH_TEXT_PROFILE_LOOKS } from "./rich-text-profiles.ts";
 import type { EditingInput } from "./editing-contract.ts";
@@ -565,6 +566,18 @@ export class SkiaTree {
   readonly terminals = new Map<WidgetId, SkiaTerminal>();
   terminalDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly editors = new Map<WidgetId, SkiaEditorSurface>();
+  readonly #editorChrome = new WeakMap<
+    SkiaEditorSurface,
+    {
+      chrome: EditorChrome;
+      rect: Rect;
+      contentRect: Rect;
+      left: number;
+      top: number;
+    }
+  >();
+  #chromePlacement: { left: number; top: number } | null = null;
+  #chromePlacementPending = false;
   /** Each mounted rich-text editor's projection of its shared owner. */
   readonly richTexts = new Map<WidgetId, SkiaRichText>();
   editorDrag: { id: WidgetId; pointerId: number } | null = null;
@@ -843,7 +856,15 @@ export class SkiaTree {
           : undefined,
       );
       if (this.scene.get(id).kind === "code-editor") {
+        const owner = surface;
         surface.onChrome = (chrome) => {
+          this.#editorChrome.set(owner, {
+            chrome,
+            rect: { ...this.layout.get(id).rect },
+            contentRect: { ...this.layout.get(id).contentRect },
+            left: this.left,
+            top: this.top,
+          });
           const project = (bounds: CodeEditorBounds) =>
             this.editorFrame(id, {
               ...bounds,
@@ -2901,9 +2922,8 @@ export class SkiaTree {
    * test, the desktop's per-root `measure`) each flush first, so one pointer
    * move asks many times; when nothing here changed the layout already is
    * what a flush would make, and it is skipped. Captured by value, so a field
-   * mutated in place still counts as a change. `left`/`top` are what the
-   * flush derived: a direct write to them is undone by the next flush, as
-   * before.
+   * mutated in place still counts as a change. Desktop placement is resolved
+   * separately: moving a root does not change its local layout.
    */
   #layoutInputs(expandedOnly: boolean): Record<string, unknown> {
     return {
@@ -2914,9 +2934,9 @@ export class SkiaTree {
       images: this.images.revision,
       environment: this.target.environment,
       expandedOnly,
-      authoredLeft: this.authoredLeft,
-      authoredTop: this.authoredTop,
-      effectGeometry: this.effectGeometry,
+      effectGeometry: this.effectGeometry
+        ? { width: this.effectGeometry.width, height: this.effectGeometry.height }
+        : null,
       active: this.active,
       collapsed: this.collapsed,
       unsaved: this.frameProjectionState?.unsaved ?? false,
@@ -2933,8 +2953,6 @@ export class SkiaTree {
         id,
         this.documentScroller(id)?.scrollExtent ?? null,
       ]),
-      left: this.left,
-      top: this.top,
     };
   }
 
@@ -3091,9 +3109,71 @@ export class SkiaTree {
     return painted;
   }
 
+  /** Floating editor chrome is desktop-relative even when its pixels stay cached. */
+  #notifyEditorPlacement(): void {
+    if (this.#chromePlacement?.left === this.left && this.#chromePlacement.top === this.top) return;
+    this.#chromePlacement = { left: this.left, top: this.top };
+    if (!this.editors.size || this.#chromePlacementPending) return;
+    this.#chromePlacementPending = true;
+    // Keep user event handlers out of flush. A handler may read geometry, move
+    // the window again, or retire another editor; only live, unchanged local
+    // geometry can borrow a previous paint's chrome.
+    queueMicrotask(() => {
+      this.#chromePlacementPending = false;
+      if (this.stopped) return;
+      // Snapshot: an event handler may add/remove editors during this delivery.
+      // oxlint-disable-next-line unicorn/no-useless-spread
+      for (const [id, editor] of [...this.editors]) {
+        if (this.stopped) return;
+        if (!attachedSceneNode(this, id)) continue;
+        let ready = true;
+        for (
+          let parent: WidgetId | null = id;
+          parent !== null;
+          parent = this.scene.get(parent).parent
+        ) {
+          if (!this.layout.has(parent)) {
+            ready = false;
+            break;
+          }
+          const item = this.layout.get(parent);
+          if (item.layout.hidden || item.paint.visibility === "hidden") {
+            ready = false;
+            break;
+          }
+        }
+        if (!ready) continue;
+        const cached = this.#editorChrome.get(editor);
+        if (
+          this.editors.get(id) === editor &&
+          this.scene.has(id) &&
+          cached &&
+          plainEqual(cached.rect, this.layout.get(id).rect) &&
+          plainEqual(cached.contentRect, this.layout.get(id).contentRect) &&
+          (cached.left !== this.left || cached.top !== this.top)
+        )
+          editor.onChrome?.(cached.chrome);
+      }
+    });
+  }
+
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
     if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) return;
+    // Resolve placement even when local layout is reusable, including percent
+    // positions and temporary window effects. Rects/hit tests add this origin;
+    // raster reuse still checks the physical-pixel sampling phase separately.
+    const left = resolveWindowFrameLength(
+      this.authoredLeft,
+      this.target.environment.metrics.containingWidth,
+    );
+    const top = resolveWindowFrameLength(
+      this.authoredTop,
+      this.target.environment.metrics.containingHeight,
+    );
+    this.left = this.effectGeometry?.left ?? left ?? this.defaultLeft;
+    this.top = this.effectGeometry?.top ?? top ?? this.defaultTop;
+    this.#notifyEditorPlacement();
     const motionWasActive = this.motionActive;
     if (motionWasActive) this.#motionTime = this.target.clock?.now() ?? performance.now();
     const inputs = this.#layoutInputs(expandedOnly);
@@ -3136,7 +3216,7 @@ export class SkiaTree {
       budget.end(charge);
     }
     this.#layoutRevision++;
-    this.#flushedInputs = plainClone({ ...inputs, left: this.left, top: this.top });
+    this.#flushedInputs = plainClone(inputs);
     if (started) noteFlush(performance.now() - started, this.layout.size);
     // Shows this layout until the worker's first one lands; the next flush
     // (forced: `#escalate` forgets the inputs) sends the worker its request.
@@ -3145,16 +3225,6 @@ export class SkiaTree {
   }
 
   #flush(expandedOnly: boolean, motionTimeSampled: boolean): void {
-    const left = resolveWindowFrameLength(
-      this.authoredLeft,
-      this.target.environment.metrics.containingWidth,
-    );
-    const top = resolveWindowFrameLength(
-      this.authoredTop,
-      this.target.environment.metrics.containingHeight,
-    );
-    this.left = this.effectGeometry?.left ?? left ?? this.defaultLeft;
-    this.top = this.effectGeometry?.top ?? top ?? this.defaultTop;
     const presentationPath = new Set(this.presentationPath);
     let motionReduced: boolean | null = null;
     const reducedMotionForWidget = () => {
@@ -4061,6 +4131,8 @@ export class SkiaWidgetRenderer
   readonly #preparedPath = new WeakMap<
     SkiaTree,
     {
+      left: number;
+      top: number;
       observation: SkiaTree["pointerPresentation"];
       scene: number;
       layout: number;
@@ -6273,6 +6345,8 @@ export class SkiaWidgetRenderer
       tree.layout === layoutObject
     )
       this.#preparedPath.set(tree, {
+        left: tree.left,
+        top: tree.top,
         observation: tree.pointerPresentation,
         scene: tree.scene.revision,
         layout: tree.hitRevision,
@@ -6458,6 +6532,8 @@ export class SkiaWidgetRenderer
     const prepared = this.#preparedPath.get(tree);
     const path =
       prepared &&
+      prepared.left === tree.left &&
+      prepared.top === tree.top &&
       prepared.observation === tree.pointerPresentation &&
       prepared.scene === tree.scene.revision &&
       prepared.layout === tree.hitRevision &&

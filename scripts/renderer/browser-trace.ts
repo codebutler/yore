@@ -26,6 +26,134 @@ export interface TraceEvent {
     name?: string;
     frame_reporter?: Reporter;
     send_begin_mainframe_to_commit_breakdown?: Record<string, number>;
+    args?: {
+      frame_time_us?: number;
+      deadline_us?: number;
+      interval_us?: number;
+      sequence_number?: string | number;
+      source_id?: string | number;
+    };
+    main_thread_missed_last_deadline?: boolean;
+    begin_frame_id?: string | number;
+    "deadline mode"?: string;
+    "new deadline"?: number;
+  };
+}
+
+/** Scheduler observations, not a diagnosis of why a deadline was missed.
+ * Select by BeginImplFrame event time; unlike presentation selection this
+ * includes frames whose presentation falls beyond the end of the capture. */
+export function summarizeScheduler(events: TraceEvent[], start: number, end: number) {
+  if (!(Number.isFinite(start) && end > start)) throw new Error("Invalid capture interval");
+  type Sample = {
+    pid: number;
+    tid: number;
+    sequence: string;
+    source: string;
+    begin: number;
+    frameTime: number;
+    intervalMs: number | null;
+    deadlineMs: number | null;
+    missedLastDeadline: boolean | null;
+    deliveryDelayMs: number;
+    sendDelaysMs: number[];
+    drawOffsetsMs: number[];
+    ackOffsetsMs: number[];
+    sendAfterAckMs: number[];
+    deadlineUpdates: { atMs: number; mode: string; deadlineMs: number | null }[];
+  };
+  const samples: Sample[] = [];
+  const current = new Map<string, Sample>();
+  const pendingAck = new Map<string, number>();
+  let unmatchedSends = 0;
+  let invalidBegins = 0;
+  const delta = (value: number | undefined, base: number) =>
+    Number.isFinite(value) ? (value! - base) / 1000 : null;
+  for (const event of [...events].sort((a, b) => a.ts - b.ts)) {
+    const key = `${event.pid}:${event.tid}`;
+    const inside = event.ts >= start && event.ts < end;
+    if (event.name === "Scheduler::BeginImplFrame") {
+      const args = event.args?.args;
+      if (!Number.isFinite(args?.frame_time_us) || args?.sequence_number === undefined) {
+        current.delete(key);
+        if (inside) invalidBegins++;
+        continue;
+      }
+      const sample: Sample = {
+        pid: event.pid,
+        tid: event.tid,
+        sequence: String(args.sequence_number),
+        source: String(args.source_id ?? "unknown"),
+        begin: event.ts,
+        frameTime: args.frame_time_us!,
+        intervalMs:
+          Number.isFinite(args.interval_us) && args.interval_us! > 0
+            ? args.interval_us! / 1000
+            : null,
+        deadlineMs: delta(args.deadline_us, args.frame_time_us!),
+        missedLastDeadline: event.args?.main_thread_missed_last_deadline ?? null,
+        deliveryDelayMs: (event.ts - args.frame_time_us!) / 1000,
+        sendDelaysMs: [],
+        drawOffsetsMs: [],
+        ackOffsetsMs: [],
+        sendAfterAckMs: [],
+        deadlineUpdates: [],
+      };
+      current.set(key, sample);
+      if (inside) samples.push(sample);
+    } else if (event.name === "ProxyImpl::ScheduledActionSendBeginMainFrame") {
+      const sample = current.get(key);
+      // begin_frame_id is the sequence, without its source. Match only the
+      // current frame on this scheduler thread to avoid reuse across sources.
+      if (sample && String(event.args?.begin_frame_id) === sample.sequence) {
+        sample.sendDelaysMs.push((event.ts - sample.frameTime) / 1000);
+        const ack = pendingAck.get(key);
+        if (ack !== undefined) sample.sendAfterAckMs.push((event.ts - ack) / 1000);
+      } else if (inside) unmatchedSends++;
+      pendingAck.delete(key);
+    } else if (event.name === "ProxyImpl::DidReceiveCompositorFrameAckOnImplThread") {
+      // No submitted-frame id is exposed here. Associate by time on the
+      // compositor thread, not by the frame that originally submitted it.
+      pendingAck.set(key, event.ts);
+      const sample = current.get(key);
+      if (sample) sample.ackOffsetsMs.push((event.ts - sample.frameTime) / 1000);
+    } else if (event.name === "ProxyImpl::ScheduledActionDraw") {
+      const sample = current.get(key);
+      if (sample) sample.drawOffsetsMs.push((event.ts - sample.frameTime) / 1000);
+    } else if (event.name === "Scheduler::ScheduleBeginImplFrameDeadline") {
+      const sample = current.get(key);
+      const mode = event.args?.["deadline mode"];
+      if (sample && mode)
+        sample.deadlineUpdates.push({
+          atMs: (event.ts - sample.frameTime) / 1000,
+          mode,
+          deadlineMs: delta(event.args?.["new deadline"], sample.frameTime),
+        });
+    }
+  }
+  const stats = (values: number[]) => (values.length ? summarize(values) : null);
+  const modes: Record<string, number> = {};
+  for (const sample of samples)
+    for (const update of sample.deadlineUpdates) modes[update.mode] = (modes[update.mode] ?? 0) + 1;
+  const known = samples.filter((sample) => sample.missedLastDeadline !== null);
+  return {
+    selection: "BeginImplFrame event in the capture interval",
+    frames: samples.length,
+    invalidBegins,
+    unmatchedSends,
+    missedLastDeadline: known.filter((sample) => sample.missedLastDeadline).length,
+    knownDeadlineStates: known.length,
+    framesWithoutMainSend: samples.filter((sample) => !sample.sendDelaysMs.length).length,
+    beginFrameDeliveryDelayMs: stats(samples.map((sample) => sample.deliveryDelayMs)),
+    intervalMs: stats(
+      samples.flatMap((sample) => (sample.intervalMs === null ? [] : [sample.intervalMs])),
+    ),
+    beginMainFrameSendDelayMs: stats(samples.flatMap((sample) => sample.sendDelaysMs)),
+    ackOffsetMs: stats(samples.flatMap((sample) => sample.ackOffsetsMs)),
+    sendAfterAckMs: stats(samples.flatMap((sample) => sample.sendAfterAckMs)),
+    // Multiple updates per frame are normal. This counts updates, not frames.
+    deadlineModeUpdates: modes,
+    samples,
   };
 }
 

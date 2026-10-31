@@ -1,0 +1,125 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Canvas presentation control</title>
+<style>html,body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas aria-label="Animated canvas presentation control"></canvas>
+<script type="module">
+// No toolkit, layout, text, CanvasKit, or application scheduler. Use the same
+// viewport/DPR as Yore to isolate the browser's own presentation baseline.
+const canvas = document.querySelector("canvas");
+const params = new URLSearchParams(location.search);
+const mode = params.get("mode") ?? "2d";
+if (!["2d", "gl-direct", "gl-copy"].includes(mode)) throw Error("Invalid control mode");
+const preserve = params.get("preserve") !== "0";
+const context = mode === "gl-direct" ? null : canvas.getContext("2d");
+const backing = mode === "gl-copy" ? document.createElement("canvas") : canvas;
+const gl = mode === "2d" ? null : backing.getContext("webgl2", {
+  alpha: true, antialias: false, depth: true, stencil: true,
+  premultipliedAlpha: true, preserveDrawingBuffer: preserve,
+});
+if (mode !== "2d" && !gl) throw Error("WebGL2 unavailable");
+const probe = gl ?? document.createElement("canvas").getContext("webgl");
+const info = probe?.getExtension("WEBGL_debug_renderer_info");
+const renderer = info ? probe.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
+if (!gl) probe?.getExtension("WEBGL_lose_context")?.loseContext();
+let paint;
+if (gl) {
+  const shader = (type, source) => {
+    const result = gl.createShader(type);
+    gl.shaderSource(result, source);
+    gl.compileShader(result);
+    if (!gl.getShaderParameter(result, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(result));
+    return result;
+  };
+  const vertex = shader(gl.VERTEX_SHADER, `#version 300 es
+    out vec2 uv;
+    void main() {
+      vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+      uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    }`);
+  const fragment = shader(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    uniform sampler2D image;
+    uniform float position;
+    in vec2 uv;
+    out vec4 color;
+    void main() {
+      color = texture(image, uv);
+      if (abs(uv.x - position) < 0.04 && uv.y > 0.6 && uv.y < 0.8)
+        color = vec4(0.15, 0.30, 0.57, 1.0);
+    }`);
+  const program = gl.createProgram();
+  gl.attachShader(program, vertex); gl.attachShader(program, fragment); gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([223,231,240,255]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const position = gl.getUniformLocation(program, "position");
+  paint = index => {
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1f(position, (index % 120) / 120);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.flush();
+    if (context) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(backing, 0, 0, canvas.width, canvas.height);
+    }
+  };
+} else {
+  paint = index => {
+    context.fillStyle = "#dfe7f0";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#274c91";
+    context.fillRect((index * 12) % Math.max(1, canvas.width - 160), 100, 160, 160);
+  };
+}
+let running = false;
+function resize() {
+  canvas.width = Math.round(innerWidth * devicePixelRatio);
+  canvas.height = Math.round(innerHeight * devicePixelRatio);
+  if (backing !== canvas) { backing.width = canvas.width; backing.height = canvas.height; }
+  gl?.viewport(0, 0, canvas.width, canvas.height);
+}
+resize();
+addEventListener("resize", resize);
+window.capturePresentation = async ({ frames = 120, warmup = 30 } = {}) => {
+  if (running || document.visibilityState !== "visible") throw Error("Control must be visible and idle");
+  if (![frames, warmup].every(n => Number.isInteger(n) && n > 0 && n <= 300)) throw Error("Invalid frame count");
+  running = true;
+  performance.clearMarks("yore-skia-capture-start");
+  performance.clearMarks("yore-skia-capture-end");
+  const dimensions = { width: canvas.width, height: canvas.height, devicePixelRatio };
+  const timestamps = [], arrivals = [], drawMs = [];
+  let handle, timeout;
+  try {
+    await new Promise((resolve, reject) => {
+      let index = 0;
+      timeout = setTimeout(() => reject(Error("Presentation control timed out")), 30000);
+      const tick = timestamp => {
+        if (document.visibilityState !== "visible" || canvas.width !== dimensions.width || canvas.height !== dimensions.height) {
+          reject(Error("Control visibility or size changed")); return;
+        }
+        if (index === warmup) performance.mark("yore-skia-capture-start");
+        if (index >= warmup) { timestamps.push(timestamp); arrivals.push(performance.now()); }
+        if (index === warmup + frames) {
+          performance.mark("yore-skia-capture-end"); resolve(); return;
+        }
+        const started = performance.now();
+        paint(index);
+        if (index >= warmup) drawMs.push(performance.now() - started);
+        index++;
+        handle = requestAnimationFrame(tick);
+      };
+      handle = requestAnimationFrame(tick);
+    });
+    return { mode, preserve, frames, warmup, dimensions, timestamps, arrivals, drawMs,
+      renderer, userAgent: navigator.userAgent, focused: document.hasFocus(), context: (gl ?? context).getContextAttributes?.() };
+  } finally {
+    cancelAnimationFrame(handle);
+    clearTimeout(timeout);
+    running = false;
+  }
+};
+</script>

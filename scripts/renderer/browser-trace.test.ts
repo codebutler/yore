@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { parseBrowserTrace, summarizePresentation, type TraceEvent } from "./browser-trace.ts";
+import {
+  parseBrowserTrace,
+  summarizePresentation,
+  summarizeScheduler,
+  type TraceEvent,
+} from "./browser-trace.ts";
 
 const event = (name: string, ph: string, ts: number, id: string, args = {}): TraceEvent => ({
   name,
@@ -88,4 +93,78 @@ test("missing display ids and wrapped timing fields do not become plausible metr
   expect(result.invalidBreakdowns).toBe(1);
   expect(result.missingDisplayIds).toBe(1);
   expect(result.displayFrames).toBe(1);
+});
+
+test("scheduler samples preserve refresh intervals and pair sends only with the current thread and sequence", () => {
+  const begin = (ts: number, seq: number, missed: boolean) =>
+    event("Scheduler::BeginImplFrame", "X", ts, "unused", {
+      args: {
+        frame_time_us: ts - 1000,
+        deadline_us: ts + 7333,
+        interval_us: 8333,
+        sequence_number: seq,
+        source_id: 9,
+      },
+      main_thread_missed_last_deadline: missed,
+    });
+  const events = [
+    begin(1000, 10, true),
+    event("ProxyImpl::ScheduledActionSendBeginMainFrame", "X", 2000, "unused", {
+      begin_frame_id: 10,
+    }),
+    event("Scheduler::ScheduleBeginImplFrameDeadline", "X", 2500, "unused", {
+      "deadline mode": "REGULAR",
+      "new deadline": 7000,
+    }),
+    event("Scheduler::ScheduleBeginImplFrameDeadline", "X", 3000, "unused", {
+      "deadline mode": "IMMEDIATE",
+      "new deadline": 3000,
+    }),
+    event("ProxyImpl::ScheduledActionDraw", "X", 3100, "unused"),
+    event("ProxyImpl::DidReceiveCompositorFrameAckOnImplThread", "X", 3200, "unused"),
+    begin(9333, 11, false),
+    event("ProxyImpl::ScheduledActionSendBeginMainFrame", "X", 9500, "unused", {
+      begin_frame_id: 10,
+    }),
+    {
+      ...event("ProxyImpl::ScheduledActionSendBeginMainFrame", "X", 9600, "unused", {
+        begin_frame_id: 11,
+      }),
+      tid: 3,
+    },
+    begin(17666, 12, false),
+    event("ProxyImpl::DidReceiveCompositorFrameAckOnImplThread", "X", 17700, "unused"),
+    event("ProxyImpl::ScheduledActionSendBeginMainFrame", "X", 18000, "unused", {
+      begin_frame_id: 12,
+    }),
+  ].reverse();
+  const result = summarizeScheduler(events, 1000, 17000);
+  expect(result.frames).toBe(2);
+  expect(result.intervalMs!.median).toBe(8.333);
+  expect(result.missedLastDeadline).toBe(1);
+  expect(result.knownDeadlineStates).toBe(2);
+  expect(result.framesWithoutMainSend).toBe(1);
+  expect(result.unmatchedSends).toBe(2);
+  expect(result.beginMainFrameSendDelayMs!.median).toBe(2);
+  expect(result.beginFrameDeliveryDelayMs!.median).toBe(1);
+  expect(result.deadlineModeUpdates).toEqual({ REGULAR: 1, IMMEDIATE: 1 });
+  expect(result.samples[0]!.drawOffsetsMs).toEqual([3.1]);
+  expect(result.samples[0]!.ackOffsetsMs).toEqual([3.2]);
+  expect(result.sendAfterAckMs).toBeNull();
+  expect(result.samples[0]!.deadlineUpdates[0]!.deadlineMs).toBe(7);
+  expect(() => summarizeScheduler(events, 20, 10)).toThrow("Invalid capture interval");
+  const complete = summarizeScheduler(events, 1000, 19000);
+  expect(complete.sendAfterAckMs!.median).toBe(0.3);
+});
+
+test("scheduler malformed begins do not inherit a previous frame's identity", () => {
+  const events = [
+    event("Scheduler::BeginImplFrame", "X", 1, "unused", { args: { sequence_number: 3 } }),
+    event("ProxyImpl::ScheduledActionSendBeginMainFrame", "X", 2, "unused", { begin_frame_id: 3 }),
+  ];
+  const result = summarizeScheduler(events, 0, 3);
+  expect(result.frames).toBe(0);
+  expect(result.invalidBegins).toBe(1);
+  expect(result.unmatchedSends).toBe(1);
+  expect(result.intervalMs).toBeNull();
 });

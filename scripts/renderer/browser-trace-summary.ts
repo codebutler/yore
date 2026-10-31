@@ -4,7 +4,8 @@ import { summarize } from "./performance-stats.ts";
 
 const path = process.argv[2];
 if (!path) throw new Error("Usage: bun scripts/renderer/browser-trace-summary.ts TRACE.json");
-const { parseBrowserTrace, summarizePresentation } = await import("./browser-trace.ts");
+const { parseBrowserTrace, summarizePresentation, summarizeScheduler } =
+  await import("./browser-trace.ts");
 const events = parseBrowserTrace(await Bun.file(path).text());
 const starts = events.filter((event) => event.name === "yore-skia-capture-start");
 const ends = events.filter((event) => event.name === "yore-skia-capture-end");
@@ -40,12 +41,13 @@ for (const event of events) {
 console.log(
   JSON.stringify(
     {
-      schema: "skia-chrome-trace-summary-v2",
+      schema: "skia-chrome-trace-summary-v3",
       intervalMs: (end - start) / 1000,
       // Reporter instances can describe main/compositor partial frames separately;
       // counts must not be divided into a display-FPS or dropped-frame percentage.
       pipelineReporters: { states, highLatency, missingContent },
       presentation: summarizePresentation(events, start, end),
+      scheduler: summarizeScheduler(events, start, end),
       inclusiveThreadSpans: [...groups]
         .map(([event, values]) => ({
           event,

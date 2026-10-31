@@ -253,3 +253,83 @@ that gap, used CDP `Input.dispatchMouseEvent` with explicit x/y on the existing
 isolated test page, and returned to agent-browser for inspection/screenshots.
 Check event coordinates before interpreting a zero-layout wheel probe. Do not
 replace the normal browser driver with a separate automation stack.
+
+## Browser pipeline controls and GL census
+
+`presentation-control.html` is a standalone, self-driven control with `mode=2d`,
+`mode=gl-direct` or `mode=gl-copy`, and `preserve=0|1`. Open it with agent-browser
+at the same viewport and real device scale as the desktop, then call
+`capturePresentation({frames:120,warmup:30})`. It records actual context attributes,
+GPU renderer, dimensions and raw callback times. Compare headed with headed and
+headless with headless; presentation feedback in headless is not display time.
+Confirm all negotiated GL attributes match before attributing differences to
+canvas topology. Keep the window visible and avoid screenshot tracing categories.
+
+The trace summary includes scheduler samples selected by BeginImplFrame time:
+refresh interval, delivery delay, BeginMainFrame send delay, missed-deadline state,
+draw offsets and deadline-mode updates. Deadline updates are assigned by time on
+the compositor thread, since they carry no sequence. Ack offsets similarly mean
+an ack *arriving during* that impl frame, not an identified submission. Send-after-
+ack pairs the most recent preceding ack on that thread at most once, including
+across impl frames. Small gaps alone do not prove throttling. Presentation reports
+still select by termination, so their interval has a latency-sized edge bias.
+Use steady-state captures and inspect raw samples before explaining a scheduler
+state; `missedLastDeadline` alone does not diagnose CPU over-budget work.
+
+For operation attribution, import `captureWebGLCalls` from `webgl-performance.ts`.
+Read `canvasPresentationInfo` before the wrapper, then run:
+
+```ts
+await captureWebGLCalls(() => captureBrowserPerformance({
+  frames: 120,
+  warmup: 30,
+  describePresentation: false,
+  step,
+}));
+```
+
+This is diagnostic instrumentation: its timings and dropped-frame counts are
+not performance measurements. Normalize counts by measured **plus warmup**
+compositions, checking the renderer sample count. Workers and previously copied
+GL method references are unobserved. `bufferUploadBytes` honors typed-array
+offset/length overloads; `suppliedViewBytes` is only an upper bound and may include
+the entire Wasm heap. `clearsByLastViewport` labels command order, not cleared
+pixel area or verified framebuffer size. Metadata queries can synchronously drain
+the GPU queue, so never include them in per-frame query-cost claims.
+
+Bounding glyph filter inputs removes desktop-sized scratch work from picture
+replay. This is separate from group-opacity bounds: it needs no scene extent
+walk, and the filter expands its output beyond the local source bound. Keep the
+glyph-specific pixel oracle, stable atlas and clip-origin controls when changing
+CanvasKit versions. Display-list reuse still executes native filter commands;
+only retained raster reuse avoids that work entirely.
+
+## Architecture and the frame budget
+
+GPUI owns a native primitive scene and its GPU submission path. Yore retains
+widget state and local layout, then uses Skia pictures, raster caches and damage
+repaint. Both can avoid work for unchanged views; the important distinction is
+what reuse preserves. A Yore raster cache reuses pixels, while a picture replays
+GPU operations, including filters. The glyph experiment demonstrates why a low
+JavaScript paint count alone is not enough to establish cheap composition.
+
+The browser adds CanvasKit's JavaScript/Wasm boundary and Chrome's commit,
+compositor and presentation scheduling. Native timing needs its own capture;
+headless browser feedback cannot stand in for it. A renderer rewrite is not
+justified by that architectural difference alone: bounding an accidental large
+layer removed most of the measured queue without replacing Skia or the host.
+
+For a 60 Hz target, 16.67 ms is the entire interval, not a safe CPU-draw budget.
+Keep ordinary update plus draw comfortably below it, inspect p95/p99 and long
+pauses, and verify actual presentation alongside CPU work. At 120 Hz the interval
+is only 8.33 ms. The same workload can therefore be smooth at 60 and miss deadlines
+at 120. Arbitrarily large synchronous scene replacement cannot have a universal
+60-fps guarantee. Virtualize large collections, bound visible work, move expensive
+preparation off the main thread, and keep damage local before adding more caches.
+
+Acceptance should cover real wheel/drag/typing input, overlapping active and
+inactive windows, resize, text churn and one animated or worker-driven neighbor.
+Use native input-to-presentation events for interaction latency and distinguish
+those from the scripted renderer-throughput steps in this laboratory. Preserve
+raw outliers and identify their cause; neither a low median nor an idle callback
+clock proves a minimum frame rate.

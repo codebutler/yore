@@ -16,6 +16,9 @@ export async function captureBrowserPerformance(
     warmup?: number;
     label?: string;
     step?: (frame: number) => void;
+    /** Disable inside a GL census: driver metadata queries can synchronously
+     * drain queued work. Read canvasPresentationInfo separately beforehand. */
+    describePresentation?: boolean;
   } = {},
 ) {
   const frames = options.frames ?? 120;
@@ -115,10 +118,13 @@ export async function captureBrowserPerformance(
         focused: document.hasFocus(),
         longTasksSupported,
         visibilityChanges: visibility,
-        presentations: Array.from(document.querySelectorAll("canvas")).flatMap((canvas) => {
-          const info = canvasPresentationInfo(canvas);
-          return info ? [info] : [];
-        }),
+        presentations:
+          options.describePresentation === false
+            ? []
+            : Array.from(document.querySelectorAll("canvas")).flatMap((canvas) => {
+                const info = canvasPresentationInfo(canvas);
+                return info ? [info] : [];
+              }),
       },
       cadence: frameCadence(timestamps, refreshHz),
       // Headless begin-frame timestamps can stay regular while JS arrives late.

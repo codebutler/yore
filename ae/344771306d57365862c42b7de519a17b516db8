@@ -1,0 +1,21 @@
+docs/gecko/README.md
+  s_f0ed49ae38bc45::t_e6515bc4d62458 22-23,26-27,29
+package.json
+  s_f0ed49ae38bc45::t_618625da534f3a 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae344771306d57365862c42b7de519a17b516db8",
+  "prompts": {},
+  "sessions": {
+    "s_f0ed49ae38bc45": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19325-805e-7143-8a83-a89d5ec4e3c5",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

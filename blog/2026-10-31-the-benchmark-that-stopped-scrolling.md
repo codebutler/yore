@@ -189,3 +189,11 @@ trailing layout reduced two passes to one, including for a real browser wheel
 event. Update time fell a few tenths of a millisecond; total-frame timing remained
 within noise. The distinction matters: removing known work is evidence, while a
 sixty-fps claim still needs presentation measurements.
+
+The active profile then justified a smaller text-cache change: stop JSON-escaping
+the same text on every draw. A delimiter-safe key preserves typography and colour
+identity while avoiding the replacer callback. Paragraph-build counts matched
+frame by frame, and three paired CPU runs improved about 3.4 percent. The browser
+also spent less CPU time drawing. Yet its presentation queue hardly moved. That
+was the signal to stop polishing JavaScript and isolate the browser's presentation
+path, starting with a plain 2D control and headed versus headless traces.

@@ -186,3 +186,33 @@ whole-frame speedup claim. Reports: `/tmp/pc-skia-perf/scroll-layout-ab/`.
 The plain-list benchmark remains one layout per scroll. A native browser wheel
 event at the Sheet grid also produces one layout, and the final 721×461 window
 pixels match baseline exactly at the same scroll offset.
+
+## Follow-up: plain-text draw cache keys
+
+The active profile made draw-key serialization a meaningful main-thread cost.
+The key now stringifies typography without a replacer and appends text verbatim
+after an unambiguous NUL separator. Finite width/colour checks and a conservative
+`null` scan prevent invalid values from hitting a cached paragraph. Styles that
+legitimately contain `null` decline caching; no renderer typography producer was
+found to emit those values. Cache borrowing, eviction and lifetime are unchanged.
+
+Three alternating 240-sample process pairs against `a15469c74` produced total
+medians 12.164/11.726/11.828 → 11.380/11.424/11.444 ms (−3.4% aggregate).
+Every per-frame paragraph-build count matches, not merely the totals. Draw-key
+`stringify` self time fell from about 136 to 14 ms in the 240-step profiles;
+measure-key serialization remains unchanged. Reports: `/tmp/pc-skia-perf/text-key-ab/`.
+
+Six alternating browser captures used verified 2880×1800 backings, DPR 2, ANGLE
+Metal on M1 Pro, 30 warmups and 120 measured frames. Desktop CPU medians were
+7.450/7.770/7.135 ms before and 6.985/6.565/6.645 ms after. Main-update lag remained
+median 1 / p95 2 frame sequences in every run, with impl-only presentation
+latency around 65–68 ms. Dropped-reporter counts varied in both arms. The CPU
+saving is retained; this is not a demonstrated presentation-latency improvement.
+The next investigation must isolate browser presentation and headless behaviour,
+not infer more CPU work from the queueing. Raw browser reports and traces are
+`/tmp/pc-skia-perf/browser-text-key-{before,after}-{1,2,3}*`.
+
+At-rest browser Sheet pixels match byte-for-byte across 1442×922 physical pixels
+at DPR 2. Cache tests cover raw delimiters, mutated typography, non-finite nested
+style values and each colour component, as well as the existing pixel and resource
+lifetime oracles.

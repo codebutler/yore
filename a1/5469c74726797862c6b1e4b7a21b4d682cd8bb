@@ -1,0 +1,32 @@
+sdk/platform/renderer/skia-scroll.test.ts
+  s_7ccb968dcbb940::t_e764367735aace 302-312
+  s_7ccb968dcbb940::t_fa76601449f05c 206,214
+  s_7ccb968dcbb940::t_67045d500f56aa 207-209
+sdk/platform/renderer/skia-sheet.test.ts
+  s_7ccb968dcbb940::t_3ada450f2228a2 133-154
+sdk/platform/renderer/skia-renderer.ts
+  s_7ccb968dcbb940::t_a2b9e417734b6e 3770-3783
+  s_7ccb968dcbb940::t_d8f3b6e9968fba 3767-3769,3784
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_52fc1e3efcca32 184-191
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_0260e4ab91d003 171-188
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_93adec4f29b7cf 248-255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a15469c74726797862c6b1e4b7a21b4d682cd8bb",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

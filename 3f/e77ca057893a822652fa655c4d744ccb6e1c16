@@ -1,0 +1,84 @@
+scripts/renderer/browser-trace.ts
+  s_7ccb968dcbb940::t_40047d04ae0541 60-65,89-93,101-104,114-117,128-129,137-141,149,152-154
+  s_7ccb968dcbb940::t_5b4a6696398bbd 1-59,66-88,94-100,105-113,118-127,130-136,142-148,150-151,155-170
+scripts/renderer/compare-performance.ts
+  s_7ccb968dcbb940::t_c9c04c5fa294f7 16,61,78
+sdk/platform/renderer/skia-performance.test.ts
+  s_7ccb968dcbb940::t_34d969d26f8561 8,82-115
+  s_7ccb968dcbb940::t_7b2fa88ed8798b 116-129
+scripts/renderer/browser-performance.ts
+  s_7ccb968dcbb940::t_4367edbb66e0e7 5,35-36,82-84,91,118-121,124-125,132-133
+  s_7ccb968dcbb940::t_6dfb0b07a07c6d 1-4,6-11,21-22,24-27,30-34,37-40,43-44,47-52,54-64,66-67,81,85,90,93-94,98-101,103-104,107-117,122-123,126-131,134-148
+  s_7ccb968dcbb940::t_cdc1d208f0e6e8 16
+  s_7ccb968dcbb940::t_d47e73f6a12038 69-70
+  s_7ccb968dcbb940::t_062ffa3a4199ed 12-15,17-20,41-42,86-89,95-97
+  s_7ccb968dcbb940::t_a82ea037f35fd6 23,28-29,45-46,53,65,68,71-80,92,102,105-106
+scripts/renderer/browser-performance.test.ts
+  s_7ccb968dcbb940::t_1640774c74b6ed 11-15,17-27,43-50
+  s_7ccb968dcbb940::t_d47e73f6a12038 1-10,16,28-42,51-63
+scripts/renderer/performance-stats.ts
+  s_7ccb968dcbb940::t_6dfb0b07a07c6d 23-27,32-38,43-44
+  s_7ccb968dcbb940::t_062ffa3a4199ed 28-31,39-42
+sdk/platform/renderer/skia-performance.ts
+  s_7ccb968dcbb940::t_496c08e9e29623 4-13,141-145
+  s_7ccb968dcbb940::t_e41256a4171e0f 17-19,71,83-84,104,136-140,146,155-160,162-164,166,181
+scripts/renderer/browser-trace.test.ts
+  s_7ccb968dcbb940::t_40047d04ae0541 1-77,80-91
+  s_7ccb968dcbb940::t_7f3796fb956229 78-79
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_7ccb968dcbb940::t_e41256a4171e0f 454
+  s_7ccb968dcbb940::t_32f13474471fc1 1
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_7ccb968dcbb940::t_c7fb72cc304bde 25,1390-1418
+  s_c5d56e78d89691::t_be6cc58290b50f 1419
+sdk/platform/renderer/dom/canvas-presentation.ts
+  s_7ccb968dcbb940::t_f394f7a840f66f 9-17,124
+  s_7ccb968dcbb940::t_dc3400f59f1f80 18-23,123,125-133,145
+scripts/renderer/benchmark.ts
+  s_7ccb968dcbb940::t_c572ca4bc73aca 59-60,233-236,247-248,253-254
+  s_7ccb968dcbb940::t_2ea393425b6a40 102-104,249-252
+  s_7ccb968dcbb940::t_c1b7c63134f873 161-162,357-367
+  s_7ccb968dcbb940::t_b352a2666125a4 31,37,331,349
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_7ccb968dcbb940::t_496c08e9e29623 28-33,741-748,823-828
+  s_7ccb968dcbb940::t_e41256a4171e0f 400,403,405,696,713,716,761-765,818-822,829
+scripts/renderer/browser-trace-summary.ts
+  s_7ccb968dcbb940::t_40047d04ae0541 7-8,43,48
+  s_7ccb968dcbb940::t_a82ea037f35fd6 1-6,9-12,15,21-22,25-36,38-39
+  s_7ccb968dcbb940::t_cdc1d208f0e6e8 13-14,16-20,23-24,37,40-42,44-47,49-61
+scripts/renderer/performance-stats.test.ts
+  s_7ccb968dcbb940::t_6dfb0b07a07c6d 2,27-37
+  s_2541cc69f91286::t_a002bbcc5b3b51 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fe77ca057893a822652fa655c4d744ccb6e1c16",
+  "prompts": {},
+  "sessions": {
+    "s_2541cc69f91286": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bcb1284f-e83e-4fa1-926b-0df503f35af8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c5d56e78d89691": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbfeb54f-6644-4725-9893-2d5b957aa9ba",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

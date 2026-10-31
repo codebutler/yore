@@ -79,9 +79,12 @@ function pthreadPreludeDetailed(name: string): void {
     construct(target, args) {
       reportProbe();
       if (!memory && args[1] && typeof args[1] === "object")
-        for (const ns of Object.values(args[1] as Record<string, unknown>))
+        scan: for (const ns of Object.values(args[1] as Record<string, unknown>))
           for (const value of Object.values((ns ?? {}) as Record<string, unknown>))
-            if (!memory && value instanceof WebAssembly.Memory) memory = value;
+            if (value instanceof WebAssembly.Memory) {
+              memory = value;
+              break scan;
+            }
       const instance = Reflect.construct(target, args, target);
       const exports = instance.exports as Record<string, unknown>;
       if (typeof exports.r === "function" && typeof exports.d === "function")

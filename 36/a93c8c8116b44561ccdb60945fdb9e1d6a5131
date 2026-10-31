@@ -1,0 +1,82 @@
+sdk/platform/renderer/skia-painter.ts
+  s_7ccb968dcbb940::t_b1aa763c252b62 558-563,1011-1014
+  s_7ccb968dcbb940::t_0bf047319b86fb 952-953,958-965,989-990
+  s_7ccb968dcbb940::t_737ee790922834 76,991-993
+scripts/renderer/profile-summary.ts
+  s_7ccb968dcbb940::t_7e9a42599b89ad 1-58
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_e14aced185e5e3 58-64
+  s_7ccb968dcbb940::t_536eb375f64d3d 1-57
+scripts/renderer/performance-stats.test.ts
+  s_7ccb968dcbb940::t_975cae4f10aaf0 1-5,13,15-26
+  s_7ccb968dcbb940::t_c9030f99e2e712 6-12,14
+scripts/renderer/benchmark.ts
+  s_7ccb968dcbb940::t_c9030f99e2e712 31-32,34-109,118,124-208,214-259,261-311,313-347,352,360-361
+  s_7ccb968dcbb940::t_34eed7db73927a 1-30,33,110-117,119-123,209-213,260,312,348-351,353-359,362-366
+scripts/renderer/performance-stats.ts
+  s_7ccb968dcbb940::t_975cae4f10aaf0 1-22
+scripts/renderer/compare-performance.ts
+  s_7ccb968dcbb940::t_6def57b7ae2868 1-107
+scripts/renderer/sheet-scroll-benchmark.ts
+  s_7ccb968dcbb940::t_c9030f99e2e712 128-129
+  s_7ccb968dcbb940::t_d3c72cd82c5078 11,25-26,80-81,84-85,120,126-127,130,163-165
+sdk/platform/renderer/skia-performance.ts
+  s_7ccb968dcbb940::t_c9030f99e2e712 21,26-128
+  s_7ccb968dcbb940::t_a64a4b70e60812 1-20,22-25,129-150
+package.json
+  s_7ccb968dcbb940::t_d3c72cd82c5078 6-7
+sdk/platform/renderer/skia-composition.test.ts
+  s_7ccb968dcbb940::t_1260b14f0462af 65-70,104-106
+sdk/platform/renderer/skia-renderer.ts
+  s_7ccb968dcbb940::t_0bf047319b86fb 1748,4829-4833,4841,4866-4867,4974
+  s_7ccb968dcbb940::t_c9030f99e2e712 1-6
+  s_7ccb968dcbb940::t_1479617805007b 1749-1758,1767,1769,1788,1834,2347,2355,2377,2385,2392,4750-4759,4985-4987,4996-4998
+sdk/platform/renderer/skia-performance.test.ts
+  s_7ccb968dcbb940::t_c9030f99e2e712 2-8,10-17,37-52,58-61,65-67,70-77
+  s_7ccb968dcbb940::t_d3c72cd82c5078 1,9,18-36,53-57,62-64,68-69,78
+  s_7ccb968dcbb940::t_579e65fe7bc533 79-80
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_19b53e12a28067 1-13,15-22,29-34,39-40,43-45,51-83,88-116,141,145-163
+  s_7ccb968dcbb940::t_5fc9867b1f9040 42,120,122-123,131-133
+  s_7ccb968dcbb940::t_6d0d6447f99b93 142-144
+  s_7ccb968dcbb940::t_cae70f50fbd1d3 14,23-28,35-38,41,46-50,84-87,117-119,121,124-130,134-140
+sdk/platform/renderer/skia-viewport-cull.test.ts
+  s_1905656a6efa3f::t_4b9f454ce976cf 2-5,7-24,26-39,42-64,66-70,72-75,82-108,136-137,139-148
+  s_7ccb968dcbb940::t_ee1d0fa7299e74 138
+  s_7ccb968dcbb940::t_1260b14f0462af 149-164,168-178,181-248,250-261
+  s_7ccb968dcbb940::t_d702c0dc6efff9 165-167,179-180
+  s_7ccb968dcbb940::t_44276fa56cfb59 6,25,40-41,112-135
+  s_7ccb968dcbb940::t_64c91f6510b91c 1,65,71,76-81,109-111,249
+sdk/platform/renderer/skia-threaded-layout.test.ts
+  s_7ccb968dcbb940::t_821a0eab7f4c7f 360-424
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_e14aced185e5e3 110-115
+  s_7ccb968dcbb940::t_6d0d6447f99b93 81-88
+  s_7ccb968dcbb940::t_fea361d6bf6405 1-80,89-109,116-134
+sdk/platform/renderer/skia-picture-debug.ts
+  s_7ccb968dcbb940::t_7ac30bb8c8793f 1,8,55-60,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36a93c8c8116b44561ccdb60945fdb9e1d6a5131",
+  "prompts": {},
+  "sessions": {
+    "s_1905656a6efa3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ad84c28-b384-4015-8fef-95d13c578332",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

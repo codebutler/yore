@@ -412,6 +412,208 @@ test("composite Glyph lays out base, inside, and overlay using shared metrics", 
   }
 });
 
+for (const { scale, size, scheme } of [
+  ...[0.25, 1, 1.5, 2].map((scale) => ({ scale, size: 48, scheme: "light" as const })),
+  { scale: 1, size: 16, scheme: "dark" as const },
+  { scale: 2, size: 128, scheme: "dark" as const },
+])
+  test(`bounded glyph filter inputs preserve ${size}px ${scheme} shadow and halo pixels at scale ${scale}`, async () => {
+    const side = 180 * scale;
+    const surface = kit.MakeSurface(side, side)!;
+    const text = new SkiaText(kit, {});
+    const renderer = new SkiaWidgetRenderer();
+    const reads: Promise<Uint8Array>[] = [];
+    const glyph = new Icon(
+      { base: "px-folder", inside: "px-mail", overlay: "px-play" },
+      { box: size, icon: size * 0.75, overlay: (size * 20) / 48, shadow: Color.rgb(30, 50, 90) },
+    );
+    const root = new Box().w(Math.max(100, size)).h(Math.max(100, size)).child(glyph);
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale,
+      palette: themePalette(scheme),
+      assets: {
+        read: (source: string) => {
+          const pending = readIcon(source);
+          reads.push(pending);
+          return pending;
+        },
+        rasterizeSvg,
+      },
+      environment: {
+        metrics: {
+          viewportWidth: 180,
+          viewportHeight: 180,
+          containingWidth: 180,
+          containingHeight: 180,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+        typography: { family: "ui", size: 14 },
+      },
+    });
+    const tree = renderer.tree(root.id);
+    const canvas = surface.getCanvas();
+    const draw = (
+      unbounded: boolean,
+      recorded: boolean,
+      offset: number,
+      clipShift = 0,
+      noFilters = false,
+    ) => {
+      const recorder = recorded ? new kit.PictureRecorder() : null;
+      const target = recorder
+        ? recorder.beginRecording(kit.LTRBRect(-100, -100, 200, 200))
+        : canvas;
+      const saveLayer = target.saveLayer;
+      let bounded = 0;
+      target.saveLayer = function (paint, bounds, ...rest) {
+        if (bounds) bounded++;
+        if (noFilters) paint?.setImageFilter(null);
+        return saveLayer.call(this, paint, unbounded ? undefined : bounds, ...rest);
+      };
+      canvas.clear(kit.Color(220, 230, 240));
+      canvas.save();
+      if (clipShift)
+        canvas.clipRect(
+          kit.LTRBRect(clipShift, clipShift, side, side),
+          kit.ClipOp.Intersect,
+          false,
+        );
+      canvas.scale(scale, scale);
+      canvas.translate(35 + offset, 31.25 + offset);
+      try {
+        tree.masks.cache.withoutAtlasChanges(() =>
+          tree.painter.paint(target, tree.scene, tree.layout),
+        );
+        if (recorder) {
+          const picture = recorder.finishRecordingAsPicture();
+          try {
+            canvas.drawPicture(picture);
+          } finally {
+            picture.delete();
+          }
+        }
+      } finally {
+        target.saveLayer = saveLayer;
+        recorder?.delete();
+        canvas.restore();
+      }
+      surface.flush();
+      const pixels = canvas.readPixels(0, 0, {
+        width: side,
+        height: side,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+      return { bounded, pixels };
+    };
+    try {
+      renderer.draw(tree);
+      await Promise.all(reads);
+      // Plain SVG masks load on bounded asynchronous jobs, not inline in read().
+      for (let i = 0; i < 20; i++) {
+        await Bun.sleep(10);
+        renderer.draw(tree);
+      }
+      for (const rotation of [0, 17]) {
+        glyph.rotate(rotation);
+        mounted.flush();
+        tree.flush();
+        for (const recorded of [false, true])
+          for (const offset of [0, 7.25]) {
+            const reference = draw(true, recorded, offset);
+            const repeated = draw(true, recorded, offset);
+            expect(repeated.pixels.every((v, i) => v === reference.pixels[i])).toBe(true);
+            const result = draw(false, recorded, offset);
+            expect(result.bounded).toBe(3);
+            const item = tree.layout.get(glyph.id);
+            const [a, b, c, d, e, f] = item.transform;
+            const contentRects = glyphIconLayers(glyph.state.content.glyph!, item.contentRect).map(
+              (layer) => layer.rect,
+            );
+            const insideContent = (x: number, y: number) => {
+              const localX = (x + 0.5) / scale - 35 - offset - e;
+              const localY = (y + 0.5) / scale - 31.25 - offset - f;
+              const determinant = a * d - b * c;
+              const px = (d * localX - c * localY) / determinant;
+              const py = (-b * localX + a * localY) / determinant;
+              // One device pixel covers edge antialiasing, including rotation.
+              const fringe = 1 / scale;
+              return contentRects.some(
+                (r) =>
+                  px >= r.left - fringe &&
+                  px <= r.right + fringe &&
+                  py >= r.top - fringe &&
+                  py <= r.bottom + fringe,
+              );
+            };
+            let maximum = 0,
+              exteriorMaximum = 0,
+              painted = 0;
+            for (let i = 0; i < result.pixels.length; i++) {
+              const delta = Math.abs(result.pixels[i]! - reference.pixels[i]!);
+              maximum = Math.max(maximum, delta);
+              const x = Math.floor(i / 4) % side,
+                y = Math.floor(i / 4 / side);
+              if (!insideContent(x, y)) exteriorMaximum = Math.max(exteriorMaximum, delta);
+              if (i % 4 === 0 && reference.pixels[i] !== 220) painted++;
+            }
+            expect(painted).toBeGreaterThan((size * size * scale * scale) / 25);
+            expect(
+              exteriorMaximum,
+              JSON.stringify({ scale, rotation, recorded, offset, kind: "outside-content" }),
+            ).toBe(0);
+            const plain = draw(true, recorded, offset, 0, true);
+            const boundedPlain = draw(false, recorded, offset, 0, true);
+            let plainMax = 0,
+              plainExterior = 0;
+            for (let i = 0; i < plain.pixels.length; i++) {
+              const delta = Math.abs(plain.pixels[i]! - boundedPlain.pixels[i]!);
+              plainMax = Math.max(plainMax, delta);
+              if (!insideContent(Math.floor(i / 4) % side, Math.floor(i / 4 / side)))
+                plainExterior = Math.max(plainExterior, delta);
+            }
+            expect(plainExterior).toBe(0);
+            // Changing the clip origin already changes quantization inside
+            // unbounded glyph layers. Compare against that measured envelope;
+            // shadow pixels outside content must remain exact above.
+            let clipMaximum = 0,
+              plainClipMaximum = 0;
+            for (const shift of [1, 2, 3, 4]) {
+              const shifted = draw(true, recorded, offset, shift);
+              const shiftedPlain = draw(true, recorded, offset, shift, true);
+              for (let i = 0; i < reference.pixels.length; i++) {
+                clipMaximum = Math.max(
+                  clipMaximum,
+                  Math.abs(reference.pixels[i]! - shifted.pixels[i]!),
+                );
+                plainClipMaximum = Math.max(
+                  plainClipMaximum,
+                  Math.abs(plain.pixels[i]! - shiftedPlain.pixels[i]!),
+                );
+              }
+            }
+            expect(clipMaximum).toBeLessThanOrEqual(4);
+            expect(plainClipMaximum).toBeLessThanOrEqual(1);
+            expect(plainMax).toBeLessThanOrEqual(plainClipMaximum);
+            expect(
+              maximum,
+              JSON.stringify({ scale, rotation, recorded, offset }),
+            ).toBeLessThanOrEqual(clipMaximum);
+          }
+      }
+    } finally {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  });
+
 test("alias badge wins modifier precedence and retains theme-specific pixels", async () => {
   for (const scheme of ["light", "dark"] as const) {
     const surface = kit.MakeSurface(48, 48)!;

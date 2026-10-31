@@ -216,3 +216,85 @@ At-rest browser Sheet pixels match byte-for-byte across 1442×922 physical pixel
 at DPR 2. Cache tests cover raw delimiters, mutated typography, non-finite nested
 style values and each colour component, as well as the existing pixel and resource
 lifetime oracles.
+
+## Follow-up: desktop glyph filter layers
+
+The presentation queue came from small glyphs in cached desktop pictures. Each
+base/inside/overlay layer used an unbounded `saveLayer`; replay on a full desktop
+made its filtered input as large as the desktop clip. A cached picture preserves
+commands, so these filter passes still ran on every composition. The painter now
+bounds each glyph layer to its source rectangle plus one local pixel. The
+vendored Skia expands the shadow and halo output beyond that source bound.
+
+The isolation sequence mattered. A plain 2D control at the same physical size
+had about 1.9 ms headless feedback latency and 12 ms headed feedback latency.
+Minimal direct-WebGL and WebGL-to-2D controls were also much faster than Yore.
+Those early GL controls had depth disabled; the durable control now requests the
+actual backing's depth/stencil attributes, and captures the negotiated values.
+Skipping ordinary icons or box blur did not remove the large scratch targets.
+Painting only the window did; replaying only desktop/display-list roots retained
+them. Forced picture re-recording exposed the glyph filter layers that a
+JavaScript paint census could not see during native picture replay.
+
+A main-thread GL census, normalized by **150 composed frames including warmup**,
+showed framebuffer binds fall from about 103 to 69 per frame and 3072×2048 viewport
+sets fall from 14 to zero. Total clears stayed near 50, now associated with small
+viewports. A viewport is a target-size proxy, not proof of framebuffer attachment
+size: `clear` ignores the viewport. Actual buffer uploads were about 113 KB per
+frame, with no steady texture uploads or synchronous queries. Counting the whole
+Wasm heap supplied to an offset/length overload would have overstated uploads by
+orders of magnitude. The one expensive driver query in the first census came
+from post-capture metadata; the final census excludes that query.
+
+Three isolated browser pairs compare `67ab40670` with only the glyph-layer change.
+Order: AB, BA, AB. Each capture has 30 warmups and 120 measured frames, ANGLE Metal
+on M1 Pro, a 1440×900 viewport and a verified 2880×1800 backing. These are Chrome
+BeginImplFrame-to-presentation-feedback timings, not GPU timers or photon times.
+Headless feedback describes offscreen presentation. No tests or other benchmarks
+ran concurrently; unrelated machine contention remains possible.
+
+| Headless 60 Hz pair | Main feedback median, before → after ms | Impl-only feedback median, before → after ms | Dropped intervals, before → after |
+| --- | ---: | ---: | ---: |
+| 1 | 83.786 → 19.295 | 64.984 → 2.629 | 16 → 0 |
+| 2 | 84.139 → 11.557 | 65.273 → absent | 16 → 0 |
+| 3 | 83.609 → 19.270 | 64.713 → 2.604 | 15 → 0 |
+
+After pair 2 has no impl-only reporters: all 120 display groups contain only a
+complete main update, with observed lag zero. Pairs 1 and 3 have observed lag one,
+without dropped intervals. Main rAF work, including the harness update, remains
+roughly 8 ms. The improvement is in the GPU/compositor path. The difference
+between the two post-fix scheduling states is observed, not attributed here to
+a particular Chromium scheduler rule.
+
+| Headed 120 Hz pair | Main feedback median, before → after ms | Impl-only feedback median, before → after ms | Dropped intervals, before → after |
+| --- | ---: | ---: | ---: |
+| 1 | 94.166 → 27.496 | 77.489 → 19.161 | 124 → 44 |
+| 2 | 37.369 → 27.494 | 27.429 → 19.162 | 86 → 1 |
+| 3 | 94.158 → 27.611 | 77.133 → 19.162 | 120 → 48 |
+
+Headed captures retain substantial variability, including a 166 ms main-thread
+outlier in after pair 1. Capture durations also differ as throughput changes;
+dropped-interval counts are not percentages of the 120 main updates. This is a
+large queue reduction, not a sustained-120-fps or worst-case-60-fps guarantee.
+
+A post-fix 30-scroll/10-idle pattern had 124 all-only display groups, no dropped
+intervals and 11.375 ms median main feedback headless. Headed, it had 73 all-only
+and 50 mixed groups, one dropped interval and 27.493 ms median main feedback.
+These steps call `scrollTo`; they measure renderer throughput and recovery, not
+native input-to-presentation latency. Raw data and traces are under
+`/tmp/pc-skia-perf/glyph-{before,after}-{1,2,3}*`, `glyph-headed-*` and
+`glyph-*-bursts*`.
+
+The complete 2880×1800 WebGL desktop screenshot is byte-identical to the baseline,
+including glyphs, shadows, taskbar and Sheet. Additional desktop screenshots at
+real DPR 1 and 1.5, and dark-mode screenshots at DPR 1/1.5/2, also match byte-for-byte.
+CPU oracles cover 48 cases: direct
+paint and picture playback, fractional origins, 17-degree rotation, scales
+0.25/1/1.5/2, 16/48/128-pixel glyphs and both themes. Atlas changes are frozen and
+two unbounded reference draws must match before comparison. Pixels outside the
+inverse-transformed content rectangles plus one device pixel of antialiasing
+are exact, catching clipped shadow tails. Inside content, each case is bounded
+by its own unbounded clip-origin control, capped at four channel levels for
+filtered layers and one for plain layers. The existing nested tint layers also
+change quantization with their origin; a blanket image tolerance would hide
+real cropping and is not used.

@@ -1284,7 +1284,19 @@ export class SkiaPainter {
                   }
                   layerPaint.setImageFilter(filters.at(-1)!);
                 }
-                canvas.saveLayer(layerPaint);
+                // Bound the source of each glyph's filter. Without this a
+                // cached desktop picture replays a desktop-sized scratch
+                // layer for every small icon. Skia expands filter output.
+                const margin = 1;
+                canvas.saveLayer(
+                  layerPaint,
+                  this.kit.LTRBRect(
+                    layer.rect.left - margin,
+                    layer.rect.top - margin,
+                    layer.rect.right + margin,
+                    layer.rect.bottom + margin,
+                  ),
+                );
                 try {
                   this.#icons.draw(canvas, layer.icon, layer.rect, color);
                 } finally {

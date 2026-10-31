@@ -197,3 +197,27 @@ frame by frame, and three paired CPU runs improved about 3.4 percent. The browse
 also spent less CPU time drawing. Yet its presentation queue hardly moved. That
 was the signal to stop polishing JavaScript and isolate the browser's presentation
 path, starting with a plain 2D control and headed versus headless traces.
+
+The decisive cost was elsewhere on the desktop. A scrolling Sheet forced the
+whole desktop to compose, including pictures of small desktop glyphs. Those
+pictures cached commands, not pixels. Every replay opened an unbounded filtered
+layer for each glyph, so an icon-sized shadow repeatedly used a desktop-sized
+scratch surface. The WebGL census made this visible: roughly fourteen
+3072-by-2048 viewport selections per frame, despite almost no texture uploads.
+Skipping the Sheet did not remove them. Skipping desktop pictures did.
+
+Bounding each glyph layer's source rectangle removed those large scratch targets.
+Three paired 60 Hz headless traces went from about 65 milliseconds of impl-only
+feedback latency to about 2.6, with dropped intervals falling from fifteen or
+sixteen to zero. The complete WebGL desktop screenshot stayed byte-identical.
+Headed Chrome on the 120 Hz display also lost most of its queue, although timing
+outliers and missed 8.3-millisecond deadlines remained. We kept those outliers in
+the report rather than turning an improvement into a universal frame-rate promise.
+
+Even the pixel test needed debugging. An atlas that warmed between reference and
+candidate paints created large false differences. Freezing atlas changes fixed
+that. Small differences remained inside filtered glyphs, and shifting the original
+unbounded layer's clip reproduced them: quantization depended on layer origin.
+The test now requires exact shadow-edge pixels and compares interior differences
+against that measured control. Opus and Fable repeatedly challenged the evidence,
+including several predictions we all had to retract when the pixels disagreed.

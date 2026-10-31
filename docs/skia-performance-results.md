@@ -168,3 +168,21 @@ has median 1 and p95 2 frame sequences. These diagnostic observations justify
 investigating both main-thread cost and presentation queueing; they are not a
 new controlled speedup measurement. The parser retains exact 64-bit identifiers,
 which ordinary JavaScript JSON parsing otherwise rounds into duplicate ids.
+
+## Follow-up: layout after virtualized scroll handlers
+
+`scrollTo` now dispatches its synchronous event before its trailing layout flush.
+The widget kernel already commits scroll-handler mutations before returning, so
+Sheet replaces its cells before layout places them. A `finally` preserves layout
+and repaint invalidation if a handler throws; geometry reads inside a handler
+still flush on demand. Plain scrolling, visibility delivery and threaded layouts
+retain their synchronous contracts.
+
+Against `ed0ce6f1f`, three interleaved active Sheet pairs changed layout passes
+from 2 to 1. Update medians changed 2.764/2.747/2.788 ms →
+2.446/2.512/2.632 ms; total-frame median-of-medians changed only −0.4%, within
+draw-time variation. This is a work-count and update-phase improvement, not a
+whole-frame speedup claim. Reports: `/tmp/pc-skia-perf/scroll-layout-ab/`.
+The plain-list benchmark remains one layout per scroll. A native browser wheel
+event at the Sheet grid also produces one layout, and the final 721×461 window
+pixels match baseline exactly at the same scroll offset.

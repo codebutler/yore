@@ -3764,16 +3764,24 @@ export class SkiaTree {
     };
     if (previous.left === next.left && previous.top === next.top) return;
     this.scrollOffsets.set(id, next);
-    this.flush();
-    this.#observeVisibility();
-    this.events({
-      type: "scroll",
-      id,
-      ...next,
-      width: metrics.scrollWidth,
-      height: metrics.scrollHeight,
-    });
-    if (!this.stopped) this.invalidate();
+    // Virtualized views replace their visible children in the scroll handler.
+    // Let that mutation precede layout instead of placing the old children at
+    // the new offset first. Geometry reads inside a handler still flush lazily.
+    try {
+      this.events({
+        type: "scroll",
+        id,
+        ...next,
+        width: metrics.scrollWidth,
+        height: metrics.scrollHeight,
+      });
+    } finally {
+      if (!this.stopped) {
+        this.flush();
+        this.#observeVisibility();
+        this.invalidate();
+      }
+    }
   }
 
   scrollIntoView(id: WidgetId, block: "nearest" | "start" | "center" | "end"): void {

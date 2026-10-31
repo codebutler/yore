@@ -245,3 +245,11 @@ also when changing composition: background windows apply group opacity, which
 can dominate CPU raster cost. The comparison runner forwards `--inactive` and
 rejects mixed activation policies. Results from earlier workload versions are
 historical inactive-window measurements, not active-window throughput.
+
+Browser-driver caveat found with agent-browser 0.38.2: `mouse wheel 88` delivered
+client coordinates (0,0), even after `mouse move 300 300` and in a batch. `scroll`
+did not deliver a wheel event. For the one native-wheel verification we documented
+that gap, used CDP `Input.dispatchMouseEvent` with explicit x/y on the existing
+isolated test page, and returned to agent-browser for inspection/screenshots.
+Check event coordinates before interpreting a zero-layout wheel probe. Do not
+replace the normal browser driver with a separate automation stack.

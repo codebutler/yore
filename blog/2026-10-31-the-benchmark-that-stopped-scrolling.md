@@ -181,3 +181,11 @@ runs of the inactive Sheet fell from about 21.1 to 16.5 milliseconds, a 22-perce
 median improvement. Fractional-scale and damage-repaint pixel oracles agree with
 the unbounded reference. The browser Sheet was active, so its remaining pacing
 cost still needs its own explanation.
+
+With active windows measured separately, the next redundant operation became
+visible: scrolling placed the old Sheet cells, then its scroll handler replaced
+them and placed the new cells. Dispatching that synchronous handler before the
+trailing layout reduced two passes to one, including for a real browser wheel
+event. Update time fell a few tenths of a millisecond; total-frame timing remained
+within noise. The distinction matters: removing known work is evidence, while a
+sixty-fps claim still needs presentation measurements.

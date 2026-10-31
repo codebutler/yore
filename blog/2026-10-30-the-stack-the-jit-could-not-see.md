@@ -236,6 +236,67 @@ The next step is the same checker inside the browser, on YouTube, where the
 crash lives: a diagnostic build with zeal enabled is running as this is
 written.
 
+## The removal that compiled away
+
+The browser build with the verifier ran on YouTube, verified hundreds of minor
+collections per load, and found nothing there either. Worker threads kept
+dying, though, in about three loads out of four, and the theory had drifted
+toward native-heap corruption. That is a theory that explains everything and
+predicts nothing, so the next build only counted. Every crash at a worker's
+shutdown came from one place: `CacheWorkerRef::Notify`, the DOM Cache's
+callback that tells each of its actors the worker is going away, making a
+virtual call on an actor whose vtable word was garbage. Across every log from
+the investigation, 226 named worker deaths, it was always that call.
+
+The next build logged each actor's life: added to a ref, removed, destroyed.
+One trace told the whole story. An actor was added to a ref as its only member,
+removed from it (`contained=1 n=1`), and destroyed. At shutdown the same ref
+still listed it, with vtable word `0x20021`, and the worker died calling it.
+Across two loads there were 132 removals and not one ref destructor. Removing
+the last actor empties the list and frees the ref, so a removal that frees
+nothing is a removal that did not happen. The code read:
+
+```cpp
+#if defined(RELEASE_OR_BETA)
+  mActorList.RemoveElement(&aActor);
+#else
+  MOZ_DIAGNOSTIC_ASSERT(mActorList.RemoveElement(&aActor));
+#endif
+```
+
+Upstream, a non-release build always has diagnostic asserts, so the second
+branch is safe there. This embedding turns them off on purpose: its
+`build/defines.sh` leaves `EARLY_BETA_OR_EARLIER` empty, to keep assertion
+cost out of the interpreter's hot paths and benign nightly-only assertions
+from killing the engine on real sites. On this build the macro expands to
+nothing, the removal with it. Extracting `RemoveActor` from the shipped wasm
+settled it: there was no `RemoveElement` code in the function at all. The
+fix removes unconditionally and asserts on the result. With it, worker deaths
+went from 12–15 in 16 loads to none at that site in 76.
+
+## The object the GC had already moved
+
+That left the JIT's own stale pointers, #2185 and #2192, at about one load in
+twenty. #2192 had been filed as a value from another compartment reaching the
+`apply` fast path. The diagnostic print of that value crashed on it, which
+says what it really was: a pointer whose class word was garbage. Two hits in
+different builds had the same low 20 bits, `0xfff68`, 0x98 bytes below the end
+of a 1 MiB chunk. That is not what random corruption looks like.
+
+The next build logged everything at the hit without dereferencing anything.
+The element's first word had its low bit set, which is how a minor GC marks an
+object it has moved and left a forwarding address behind. The array holding it
+was the first allocation in a fresh nursery chunk. So an object was the last
+allocation to fit in a chunk, the next allocation found the nursery full and
+ran a minor GC that moved it, and then the old address went into the new array.
+One more build gave every JIT helper call an id and recorded the calls that ran
+a collection. The moving GC ran inside the slow path of the JIT's inline
+call-object allocation, the branch it takes when the bump pointer hits the end
+of the chunk. The stale copy was not in any local the JIT spills as a root.
+The search is now in the JIT's rooting rules. One A/B already has a correction
+against it: the "root everything" switch quietly turned off the rule that roots
+values arriving through a join, so its result never covered that case.
+
 ## What carries over
 
 - **Count what the guard does not charge.** A depth guard that charges one
@@ -255,6 +316,15 @@ written.
 - **Give a clean result a positive control.** A verifier that finds nothing
   is only evidence once you have watched it find something. Breaking the
   thing it checks, on purpose and behind a switch, costs one rebuild.
+- **Never put a side effect inside an assertion,** and do not trust that a
+  build's assertions are what its version number suggests. A configuration
+  that turns them off quietly deletes whatever work hid inside one. When a
+  trace says an operation ran and its effect never appeared, read the
+  compiled function.
+- **A repeating address is evidence.** Random corruption does not land on the
+  same offset below a chunk boundary twice; an allocator's edge case does.
+- **Read what an A/B switch actually changes.** A "root everything" flag that
+  also disables one rooting rule cannot rule out the bug that rule exists for.
 - **Count every thread, not just the one you are fixing.** "The app thread
   survived" says nothing about a race that kills or slows a worker. The review
   caught what the harness was not counting.

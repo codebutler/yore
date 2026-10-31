@@ -19,13 +19,14 @@ imports before building the ISO. Its [baseline](../../scripts/gecko-stubs-baseli
 contains 37 names extracted from the verified `surf-gecko-candidate-765a993`
 release (wrapper `765a99367e05bc55002aeadee6023a5d623c8c2c`, candidate disc
 `10cbd74a7922188631175c7597b6c3889edd38bf272f715b3054a6c596833fc5`).
-To regenerate the list from that release archive after reviewing an intentional
-change, run:
+To regenerate the list after verifying a candidate with an intentional stub
+change, substitute that candidate's release tag for `TAG` and run:
 
 ```sh
-curl --fail --location https://github.com/codebutler/firefox-wasm/releases/download/surf-gecko-candidate-765a993/gecko.js-v0.0.9.tar.gz -o /tmp/gecko-stub-baseline.tar.gz
+TAG=surf-gecko-candidate-765a993
+curl --fail --location "https://github.com/codebutler/firefox-wasm/releases/download/$TAG/gecko.js-v0.0.9.tar.gz" -o /tmp/gecko-stub-baseline.tar.gz
 tar -xOzf /tmp/gecko-stub-baseline.tar.gz gecko.js/dist/gecko.js \
-  | rg -o 'missing function: [A-Za-z0-9_$.]+' \
+  | grep -o 'missing function: [A-Za-z0-9_$.]*' \
   | sed 's/^missing function: //' | sort -u > scripts/gecko-stubs-baseline.txt
 ```
 

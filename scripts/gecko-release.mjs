@@ -2,7 +2,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { findNewMissingFunctionStubs } from "./gecko-stubs.mjs";
 
 export const GECKO_BASE = "https://pc-previews.eric-c6b.workers.dev/packages/gecko";
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -38,6 +39,19 @@ export function verifyProvenance(dist, expectedCommit) {
     if (identity.bytes !== bytes.length || identity.sha256 !== sha256(bytes)) {
       throw new Error(`Candidate file failed integrity verification: ${name}`);
     }
+  }
+  const baseline = readFileSync(
+    fileURLToPath(new URL("./gecko-stubs-baseline.txt", import.meta.url)),
+    "utf8",
+  )
+    .split(/\r?\n/)
+    .filter(Boolean);
+  const newStubs = findNewMissingFunctionStubs(
+    readFileSync(join(dist, "gecko.js"), "utf8"),
+    baseline,
+  );
+  if (newStubs.length) {
+    throw new Error(`Gecko glue has new missing function stubs:\n${newStubs.join("\n")}`);
   }
   return provenance;
 }

@@ -1,0 +1,19 @@
+sdk/lib/gecko/internal/thread-debug.ts
+  s_d26ea5b35e31f0::t_285013bbfe567f 17,28-30,55,81-84,219-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cdf5110a10e8fa75f06d6d40188e0385295044ee",
+  "prompts": {},
+  "sessions": {
+    "s_d26ea5b35e31f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "974ffa7c-08d4-4ae2-8017-fc1a4227e8f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

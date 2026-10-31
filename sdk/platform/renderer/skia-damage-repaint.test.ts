@@ -55,6 +55,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
       .h(28)
       .flexNone()
       .m(4)
+      .opacity(0.7)
       .foreground(Color.rgb(20, 40, 200))
       .background(Color.rgb(240, 240, 250))
       .mask(`tile-${i}.png`);

@@ -132,3 +132,52 @@ claims now fail mechanically: scrolling that does not move, resizing that
 does not resize, a small edit that stops using partial repaint, or a clean
 window that starts rebuilding its contents. Timing gets useful after those
 claims become testable.
+
+## A moving window need not lay itself out again
+
+The next pass moved from scrolling to placement. A window's internal rectangles
+are local, but changing its desktop position still entered the layout pipeline
+and advanced a revision. Resolving placement before the layout-cache check
+removed that pass. Three interleaved benchmark pairs went from one layout per
+movement to zero, with a roughly five-percent median CPU improvement. Fractional
+pixel placement still invalidates raster sampling when it should.
+
+Opus caught an associated cache detail: a stationary pointer could reuse a cursor
+path computed before the window moved. The prepared path now includes the window
+origin. Tests cover that immediate query, percent placement, effect geometry,
+threaded movement, resizing, and fractional pixel comparisons.
+Another Opus review found that code-editor popovers had relied on painting to
+refresh their desktop-relative anchors. A test passed on the baseline and failed
+with the optimization. Reprojecting the last editor chrome in a coalesced microtask
+keeps those anchors current without repainting; reentrant handlers and disposal
+before delivery now have tests too.
+
+Fable then pointed beyond the renderer's measurement boundary. The browser copies
+the Skia backing into its visible canvas and synchronizes editing and cursor state
+after `drawSurface` returns. The profiler now encloses the complete desktop frame.
+The standalone CPU benchmark still records its narrower renderer scope, without
+counting nested desktop draws twice.
+
+That led to another measurement trap. The browser's frame timestamps could look
+regular while JavaScript callbacks arrived late. And changing emulated device
+scale reported 2× before the backing was actually rebuilt at that scale. The
+capture now keeps both arrival times and timestamps, plus the real backing's
+dimensions and GPU backend. Chrome traces are restricted to a warmed interval;
+their inclusive thread waits are not labelled GPU execution time.
+
+Experiments with buffer preservation and direct presentation did not establish
+a clear enough win to keep, and later measurements encountered unrelated host
+contention. Those rendering changes were removed. The useful result was a smaller
+proven placement fix and better evidence for the next investigation, rather than
+a claim that a regular callback clock guarantees sixty displayed frames a second.
+
+The next profile exposed another assumption: the headless windows were all
+inactive. Their 92-percent opacity made each scrolling direct paint allocate and
+blend a layer covering the desktop. More than half the sampled CPU time was in
+restoring that layer. The harness now measures active and inactive windows
+explicitly. We borrowed the existing conservative paint bounds to size opacity
+layers, retaining unbounded fallback for transforms and animation. Three paired
+runs of the inactive Sheet fell from about 21.1 to 16.5 milliseconds, a 22-percent
+median improvement. Fractional-scale and damage-repaint pixel oracles agree with
+the unbounded reference. The browser Sheet was active, so its remaining pacing
+cost still needs its own explanation.

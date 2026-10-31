@@ -62,3 +62,109 @@ agent-browser sessions for both revisions. The full Sheet window rectangle
 interaction. The optimized session had `yore.skia.damageVerify` enabled and
 reported no damage-verification errors. The bounded live capture also showed
 separate per-root window and display-list outcomes.
+
+> Historical CPU results above used inactive windows. Workload v5 explicitly splits
+> active and inactive windows; use that split for current performance decisions.
+> The historical before/after comparisons remain valid for the inactive workload.
+
+## Follow-up: placement and complete desktop measurements
+
+The next isolated baseline is commit `36a93c8c8`, with the same v4 measurement
+scripts copied into `/tmp/pc-skia-placement-before`. Three interleaved process
+pairs (120 samples, 12 warmups) measured a 240-row window moving by two CSS pixels:
+
+| Process | Before median ms | After median ms |
+| --- | ---: | ---: |
+| 1 | 9.825 | 9.388 |
+| 2 | 9.723 | 9.228 |
+| 3 | 9.806 | 9.292 |
+
+Median-of-process-medians decreased 5.2%. More decisively, each measured frame
+went from one local layout pass to zero; both arms already reused the raster.
+This is a placement optimization, not a claim that every pointer drag reuses its
+raster. Fractional device-pixel phase changes still repaint for correct sampling.
+Tests cover exact cursor queries under a stationary pointer, percent positions,
+effect placement, resizing, and zero worker requests during threaded movement.
+An advisor also found that editor chrome relied on repainting to refresh its
+desktop-relative anchors. A test passed on the baseline and failed after the
+placement split. The fix reprojects cached editor chrome in a coalesced microtask,
+with tests for reentrant geometry reads/moves and retirement before delivery.
+
+Browser capture now encloses the full desktop draw, including host presentation.
+A 1× Sheet scroll sample reported about 7.2 ms median desktop CPU time, including
+about 0.15 ms issuing presentation and 0.05 ms synchronizing the cursor. Those
+small issue times do not measure the queued GPU work. At a verified 2880×1800
+ANGLE Metal backing, another sample reported about 8.5 ms desktop CPU time and
+20 ms mean callback arrival intervals. These are diagnostic observations, not
+interleaved speedup results or a physical-display FPS guarantee.
+
+We tried discardable backings, copy compositing, omitting the output copy as a
+diagnostic control, and layered direct presentation. None established a sufficiently
+clear improvement to retain. Direct presentation also changes capture and context
+loss behavior. All experimental behavior was removed; the patch and raw traces
+remain under `/tmp/pc-skia-perf/` for follow-up. Later runs encountered substantial
+unrelated CPU/filesystem activity, so small deltas are inconclusive.
+
+The durable browser tools record actual backing dimensions (DPR emulation alone
+initially left a 1× backing), callback arrival times as well as browser timestamps,
+warmup exclusion, raw CPU samples, and a marked interval for Chrome trace analysis.
+The trace tool now also pairs async reporters and groups their lossless display
+ids, distinguishing late main updates from impl-only presentations. Native Metal remains unmeasured here: no verified native FFI library was
+available in the checked cache locations. The existing native host already traces
+presentation timestamps and admits work only below two in-flight frames.
+
+The retained placement/instrumentation changes matched the original Sheet window
+rectangle byte-for-byte at the same 40-pixel scroll offset (721×461 pixels).
+
+## Follow-up: bounded opacity layers
+
+A fresh real-window profile attributed 52.5% of sampled CPU time to restoring
+an inactive window's opacity layer. Workloads through v4 never activated their
+windows. V5 activates the final window by default; `--inactive` reproduces the
+background-window case, and the flag is part of report compatibility checks.
+The earlier browser Sheet was active, so its pacing issue is separate.
+
+The painter now supplies conservative subtree bounds for group-opacity and
+colour-filter layers when the culling extent index is already needed. It leaves
+transformed/animated subtrees unbounded and does not build an index solely for
+an opacity layer. Image-filter layers are unchanged. Skia describes these bounds
+as an allocation hint; correctness still requires that they contain all painting
+([SkCanvas reference](https://api.skia.org/classSkCanvas.html)).
+
+Three interleaved process pairs, 120 samples and 12 warmups, compare identical
+v5 harnesses with only this layer change. The window remains 760×520 on a
+960×640 CPU surface. Raw reports: `/tmp/pc-skia-perf/opacity-ab/`.
+
+| Process | Before median / p95 ms | After median / p95 ms |
+| --- | ---: | ---: |
+| 1 | 21.088 / 23.764 | 16.467 / 19.660 |
+| 2 | 21.452 / 24.177 | 16.692 / 19.849 |
+| 3 | 21.117 / 23.854 | 16.372 / 19.691 |
+
+The median-of-process-medians improves 22.0%, with identical layout, paint and
+cache-outcome counts. The active arm varies by +3.0%; it has no root opacity
+layer and establishes no active-window improvement. Larger desktops may save
+more area, but that GPU effect has not been measured. A median below 16.7 ms is
+not a minimum-60-fps guarantee: the inactive CPU p95 remains above that budget.
+
+Pixel oracles compare bounded and unbounded layers at scales 1, 1.5 and 2,
+including fractional desktop translation, transformed groups, overflowing
+children, shadows/outlines, brightness and regional damage repaint. The
+production direct path asserts a bounded inactive root layer. Editor-anchor
+tests also cover unrelated sibling layout, hidden editors and missing ancestor
+layout while a worker reply is pending.
+
+The inactive browser Sheet window also matches the baseline byte-for-byte over
+721×461 pixels after matching pointer hover state. Captures are
+`/tmp/pc-skia-perf/opacity-before.png` and `opacity-after.png`.
+
+
+The original unmarked 2× trace, analyzed over its entire recorded interval rather
+than as a warmed benchmark, contains 122 unique display ids (matching its 122
+GPU-process SwapBuffers events), 119 mixed main/partial groups and 24 untyped
+dropped reporters. Main-update presentation latency has an 86.54 ms median;
+impl-only presentation latency has a 66.77 ms median. Observed main-update lag
+has median 1 and p95 2 frame sequences. These diagnostic observations justify
+investigating both main-thread cost and presentation queueing; they are not a
+new controlled speedup measurement. The parser retains exact 64-bit identifiers,
+which ordinary JavaScript JSON parsing otherwise rounds into duplicate ids.

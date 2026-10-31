@@ -13,6 +13,7 @@ bun run bench:skia --samples 120 --output /tmp/skia-before.json
 bun run bench:skia --samples 120 --output /tmp/skia-after.json --compare /tmp/skia-before.json
 bun scripts/renderer/compare-performance.ts --before /tmp/pc-skia-baseline --after . --out /tmp/skia-ab --runs 3 --samples 120
 bun run bench:skia --scenario sheet --scale 2 --samples 120 --output /tmp/skia-sheet-2x.json
+bun run bench:skia --scenario sheet --inactive --samples 120 --output /tmp/skia-sheet-inactive.json
 bun --cpu-prof --cpu-prof-dir=/tmp scripts/renderer/benchmark.ts --scenario sheet --samples 240 --output /tmp/skia-profile-run.json
 bun scripts/renderer/profile-summary.ts /tmp/CPU.REPLACE.cpuprofile
 ```
@@ -40,6 +41,8 @@ between-frame task work: use warmed timing samples for speedup claims.
 | sheet | Move the real 100-row Sheet | Virtualized scene and shaping work |
 | many-windows | Compose eight real unchanged windows | Eight reused rasters; no layout/paint/shaping |
 | bulk | Replace 2,000 visible colored tiles | Stress full records/direct paint and structural layout |
+| drag | Move a 240-row window by integral device pixels | Position changes; layout/paint counters expose unnecessary rebuilds |
+| drag-fractional | Move that window by 1.5 CSS pixels | Sampling-phase changes remain correct; local layout stays reusable |
 
 The idle cases measure the cost **when a composition is requested**, not the
 host's idle scheduler. These are deterministic widget workloads, not full app
@@ -79,13 +82,88 @@ recent 240 frames; starting clears it, stopping freezes it. `frames()` returns
 structured samples without clearing. To capture startup, set
 `localStorage['yore.skia.performance'] = '1'` before reloading. The profiler does
 not request frames, print per-node logs, record text, or retain widget objects.
-It records CPU observation, composition, optional frame-end patch repaint,
-and submission, plus recorded/reused/damaged/direct/allocation-failed picture
+Desktop samples now cover acquisition, CPU observation, composition, optional
+frame-end patch repaint, submission, effects, post-draw hooks and host presentation.
+The `cursor` phase is nested inside `present`: do not add those durations together.
+Scheduled frames include callback delay on the scheduler's own clock; explicit
+`drawNow` frames leave it absent. Standalone `drawSurface` calls remain `renderer`
+samples, while calls inside a desktop frame contribute to one `desktop` sample.
+Host presentation still measures issuing work, not GPU completion. Samples also
+include recorded/reused/damaged/direct/allocation-failed picture
 counts. Each root also has a window/display-list kind and per-outcome counters;
 held windows are explicit and repeated regional draws remain separate counts.
 Observation includes pre-composition bookkeeping such as text frame setup.
 Skipped and throwing frames have separate outcomes. The total also
 includes bookkeeping and worker-frame delivery outside the named phases.
+
+## Browser callback and compositor captures
+
+Import the bounded capture in an isolated, booted browser through agent-browser:
+
+```js
+const { captureBrowserPerformance } = await import('/scripts/renderer/browser-performance.ts');
+await captureBrowserPerformance({ frames: 120, warmup: 12, refreshHz: 60, label: 'idle-control' });
+```
+
+Pass a synchronous `step(frame)` to drive a deterministic semantic workload.
+It runs during warmup as well as measurement. `scrollTo` and `setGeometry` exercise
+renderer throughput; they bypass input routing and the drag gesture. Test real
+pointer input separately. This harness requests heartbeat callbacks, so an idle
+capture does not measure idle wakeups or power consumption.
+
+The report keeps browser rAF timestamps **and actual callback arrivals**, step
+start times/durations, full desktop samples, long tasks and visibility changes.
+Do not align updates and draws by array index: rAF callbacks execute in registration
+order, and drawing can precede a step in the same callback round. In particular,
+callback delay can already include drawing; adding it to CPU draw time double-counts
+work. Neither callback cadence is proof of display presentation.
+
+Environment metadata includes the actual presentation backend and backing pixel
+dimensions. With `bunx agent-browser set viewport 1440 900 2`, verify both DPR 2
+and a 2880×1800 backing; reload after changing emulated DPR if needed. A scratch
+WebGL context alone would not prove that the desktop avoided software fallback.
+Hidden captures are rejected at startup; discard any run with visibility changes
+or a wrapped renderer ring when evaluating complete-frame accounting.
+
+For compositor evidence, surround exactly one capture with
+`bunx agent-browser --session NAME trace start` and
+`bunx agent-browser --session NAME trace stop /tmp/skia-trace.json`, then run:
+
+```sh
+bun scripts/renderer/browser-trace-summary.ts /tmp/skia-trace.json
+```
+
+User Timing marks restrict the summary to the warmed capture interval. Chrome's
+PipelineReporter counts can contain separate main/compositor reports for the same
+frame; they are not a dropped-frame percentage. The `presentation` summary pairs
+recycled async ids by time and groups reporters by losslessly parsed 64-bit
+`display_trace_id`, separately for each layer-tree host. It selects reporters
+whose termination/presentation is inside the warmed interval. A forked partial
+report follows an impl-only frame while its original follows the main update to
+its eventual presentation. See Chromium's [reporter](https://github.com/chromium/chromium/blob/main/cc/metrics/compositor_frame_reporter.cc)
+and [controller](https://github.com/chromium/chromium/blob/main/cc/metrics/compositor_frame_reporting_controller.cc).
+
+The summary reports unique display ids, mixed main/partial groups, presentation
+latency, rAF animation time and observed main-update lag in frame sequences.
+Observed lag is a lower bound: an all-only group cannot prove no newer update
+was missed. Missing display ids, incomplete reporters and invalid timing fields
+are counted explicitly. Neither these metrics nor headless cadence establish
+physical-display FPS. Thread spans are inclusive wall durations, including waits,
+and nested spans must not be summed. They are not GPU hardware execution timers.
+Keep the original trace for causal analysis.
+
+Interpret latency as BeginImplFrame → presentation feedback (offscreen compositor
+presentation under headless), not photon time. `animateMs` includes every rAF
+callback, including the harness update. `mainScheduleDelayMs` measures the
+BeginMainFrame IPC handoff, not the harness's timestamp-to-callback delay.
+Termination-based selection includes work begun before the interval and excludes
+work still in flight at its end; use steady-state captures. Treat nonzero
+`incompleteReporters` as a warning that pairing is incomplete and the summary
+needs inspection. Multi-surface grouping is designed into the key but only a
+single-host trace has been validated here. Lossless numeric ids require JSON.parse
+source-text access, verified in the repository's Bun runtime; unsupported runtimes
+fail explicitly instead of silently rounding ids.
+
 
 Existing complementary diagnostics remain useful:
 
@@ -161,3 +239,9 @@ Prioritize by measured p95 and work counts:
 
 Use operation-count assertions for stable regression gates, real pixel tests
 for correctness, and repeated local timing for optimization acceptance.
+
+Workload v5 activates the last window by default. Always measure `--inactive`
+also when changing composition: background windows apply group opacity, which
+can dominate CPU raster cost. The comparison runner forwards `--inactive` and
+rejects mixed activation policies. Results from earlier workload versions are
+historical inactive-window measurements, not active-window throughput.

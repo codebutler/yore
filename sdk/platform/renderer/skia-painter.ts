@@ -1078,7 +1078,12 @@ export class SkiaPainter {
             layer.setColorFilter(filter);
             filter.delete();
           }
-          canvas.saveLayer(layer);
+          const extent = cull ? cull.extent(id) : visibleExtent ? visibleExtent(id) : null;
+          // Group opacity needs only this subtree's conservative paint bounds.
+          // Transforms/animations have a null extent and keep Skia's fallback.
+          // Borrow only an index already needed for culling; building one just
+          // for a small opacity group can cost more than its layer saves.
+          canvas.saveLayer(layer, extent ? this.#rect(extent) : undefined);
         }
         const shadows = style.shadows ?? (style.shadow ? [style.shadow] : []);
         for (let i = shadows.length - 1; i >= 0; i--)

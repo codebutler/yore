@@ -24,12 +24,29 @@ for (const scale of [1, 1.5, 2])
     const renderer = new SkiaWidgetRenderer();
     let time = 0;
     const rows = Array.from({ length: 300 }, (_, i) => new Text(`Row ${i}`).h(22).flexNone());
+    rows[0]!.shadow(Color.rgb(0, 0, 0), 8, 6, 14, 3).outline(Color.rgb(200, 0, 0), 2, 3);
     // Clipping is smaller than the window and the backing: window-bounds-only
     // culling would still visit rows between the scroller and window bottoms.
     const scroller = new Box().w(180).h(90).scrollY().flexCol().children(rows);
     const transformed = new Box().w(160).h(20).translate(2, 3).child(new Text("Transformed child"));
+    transformed.opacity(0.7);
+    scroller.opacity(0.8);
+    scroller.brightness(0.9);
+    const overflowing = new Box()
+      .w(20)
+      .h(20)
+      .opacity(0.6)
+      .child(
+        new Box()
+          .w(20)
+          .h(20)
+          .move(45, 0)
+          .background(Color.rgb(200, 60, 40))
+          .shadow(Color.rgb(0, 0, 0), 8, 6, 14, 3)
+          .outline(Color.rgb(30, 100, 200), 2, 3),
+      );
     const root = new Window({ frame: { name: "Cull", width: 300, height: 240 } }).child(
-      new Box().flexCol().children([scroller, transformed]),
+      new Box().flexCol().children([scroller, transformed, overflowing]),
     );
     const mount = root.mount(renderer, {
       kit,
@@ -62,12 +79,23 @@ for (const scale of [1, 1.5, 2])
       return save();
     };
     const reject = canvas.quickReject.bind(canvas);
+    const saveLayer = canvas.saveLayer.bind(canvas);
+    let boundedLayers = 0;
+    let unboundedLayers = 0;
     const paint = (unculled: boolean, fullVisibility = true) => {
       saves = 0;
+      boundedLayers = unboundedLayers = 0;
       canvas.quickReject = unculled ? () => false : reject;
+      // The reference also forces unbounded layers, independently of culling.
+      canvas.saveLayer = (paint, bounds, ...rest) => {
+        if (bounds) boundedLayers++;
+        else unboundedLayers++;
+        return saveLayer(paint, unculled ? undefined : bounds, ...rest);
+      };
       canvas.clear(kit.WHITE);
       canvas.save();
       canvas.scale(scale, scale);
+      canvas.translate(13.25, 7.5);
       const extents = paintExtents(tree.scene, tree.layout);
       try {
         tree.painter.paint(
@@ -86,6 +114,8 @@ for (const scale of [1, 1.5, 2])
       surface.flush();
       return {
         saves,
+        boundedLayers,
+        unboundedLayers,
         pixels: canvas.readPixels(0, 0, {
           width: 400 * scale,
           height: 300 * scale,
@@ -105,6 +135,8 @@ for (const scale of [1, 1.5, 2])
         expect(culled.pixels).toEqual(full.pixels);
         expect(full.saves).toBeGreaterThan(300);
         expect(culled.saves).toBeLessThan(50);
+        expect(culled.boundedLayers).toBeGreaterThan(0);
+        expect(culled.unboundedLayers).toBeGreaterThan(0); // Transformed group.
       }
       const regional = paint(false, false);
       expect(regional.saves).toBeGreaterThan(300);
@@ -196,18 +228,25 @@ for (const windowed of [true, false])
       tree.visible = true;
       const paint = tree.painter.paint.bind(tree.painter);
       let saves = 0;
+      let boundedLayers = 0;
       tree.painter.paint = (...args) => {
         if (unculled) args[7] = false;
         const canvas = args[0],
-          save = canvas.save;
+          save = canvas.save,
+          saveLayer = canvas.saveLayer;
         canvas.save = function () {
           saves++;
           return save.call(this);
+        };
+        canvas.saveLayer = function (paint, bounds, ...rest) {
+          if (bounds) boundedLayers++;
+          return saveLayer.call(this, paint, bounds, ...rest);
         };
         try {
           return paint(...args);
         } finally {
           canvas.save = save;
+          canvas.saveLayer = saveLayer;
         }
       };
       return {
@@ -216,11 +255,13 @@ for (const windowed of [true, false])
         rows,
         draw() {
           saves = 0;
+          boundedLayers = 0;
           mount.flush();
           tree.flush();
           renderer.drawSurface(target, [tree]);
           return {
             saves,
+            boundedLayers,
             pixels: surface.getCanvas().readPixels(0, 0, {
               width: 400,
               height: 300,
@@ -247,6 +288,7 @@ for (const windowed of [true, false])
           b = full.draw();
         expect(a.pixels).toEqual(b.pixels);
         if (top > 0) expect(a.saves).toBeLessThan(50);
+        if (windowed && top >= 66) expect(a.boundedLayers).toBe(1);
         expect(b.saves).toBeGreaterThan(300);
         await Bun.sleep(0);
       }

@@ -19,11 +19,11 @@ afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
 });
 const commit = "a".repeat(40);
-function candidate(compressed = false) {
+function candidate(compressed = false, glue = "export class Gecko {}") {
   const dist = mkdtempSync(join(tmpdir(), "gecko-release-"));
   directories.push(dist);
   const contents = {
-    "gecko.js": "export class Gecko {}",
+    "gecko.js": glue,
     [compressed ? "gecko.wasm.zst" : "gecko.wasm"]: "wasm fixture",
   };
   const provenance = {
@@ -56,6 +56,16 @@ test("a changed artifact or wrong requested source cannot be packaged", () => {
   expect(() => verifyProvenance(dist, "c".repeat(40))).toThrow("provenance");
   writeFileSync(join(dist, "gecko.wasm"), "tampered wasm");
   expect(() => verifyProvenance(dist, commit)).toThrow("integrity");
+});
+
+test("verified candidate rejects every new glue import stub", () => {
+  const { dist } = candidate(
+    false,
+    "missing function: _Unwind_GetIP; missing function: _ZN7mozilla2gl2js13HostNestDepthEv; missing function: _anotherNewStub",
+  );
+  expect(() => verifyProvenance(dist, commit)).toThrow(
+    "Gecko glue has new missing function stubs:\n_ZN7mozilla2gl2js13HostNestDepthEv\n_anotherNewStub",
+  );
 });
 
 test("an unrecorded compressed file cannot silently override the verified raw engine", () => {

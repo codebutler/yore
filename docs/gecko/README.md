@@ -14,6 +14,22 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Engine session (read before validating a candidate)
 
+The candidate packaging gate checks `dist/gecko.js` for Emscripten `missing function:`
+imports before building the ISO. Its [baseline](../../scripts/gecko-stubs-baseline.txt)
+contains 37 names extracted from the verified `surf-gecko-candidate-765a993`
+release (wrapper `765a99367e05bc55002aeadee6023a5d623c8c2c`, candidate disc
+`10cbd74a7922188631175c7597b6c3889edd38bf272f715b3054a6c596833fc5`).
+To regenerate the list after verifying a candidate with an intentional stub
+change, substitute that candidate's release tag for `TAG` and run:
+
+```sh
+TAG=surf-gecko-candidate-765a993
+curl --fail --location "https://github.com/codebutler/firefox-wasm/releases/download/$TAG/gecko.js-v0.0.9.tar.gz" -o /tmp/gecko-stub-baseline.tar.gz
+tar -xOzf /tmp/gecko-stub-baseline.tar.gz gecko.js/dist/gecko.js \
+  | grep -o 'missing function: [A-Za-z0-9_$.]*' \
+  | sed 's/^missing function: //' | sort -u > scripts/gecko-stubs-baseline.txt
+```
+
 Since 2026-10-16 Surf runs Gecko in a worker engine session on every renderer
 (`sdk/lib/gecko/session.ts`; see
 [the Skia migration plan](../legacy-engine-skia-plan.md)). The probes were

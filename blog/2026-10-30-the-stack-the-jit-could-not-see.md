@@ -272,7 +272,10 @@ from killing the engine on real sites. On this build the macro expands to
 nothing, the removal with it. Extracting `RemoveActor` from the shipped wasm
 settled it: there was no `RemoveElement` code in the function at all. The
 fix removes unconditionally and asserts on the result. With it, worker deaths
-went from 12–15 in 16 loads to none at that site in 76.
+went from 12–15 in 16 loads to none at that site in 76. One worker
+death remains, once in 17 loads and somewhere else entirely: a service
+worker's handler read a stale environment, on a thread the JIT never touches
+(#2197).
 
 ## The object the GC had already moved
 

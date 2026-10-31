@@ -166,7 +166,7 @@ The JIT stays off by default (`yore.gecko.wasmJit`). Open issues:
   rooting of values that arrive through a join are under way.
 - #2137: a JIT-off recursion under JSPI still overflows. The probe is a JS
   import, so it cannot measure the wasm secondary stack.
-- One worker death in the 17 validation loads, at a different site: a
+- #2197: one worker death in the 17 validation loads, at a different site: a
   service worker's event handler, running in PBL, read out of bounds in
   `EnvironmentObject::setAliasedBinding` (a stale environment on a thread
   where the JIT does not run). Seen once so far.

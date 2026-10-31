@@ -87,7 +87,7 @@ for them. Scope support therefore reaches guest sockets (the fork's NSPR and
 WasmFS fixtures) and pc's `hostConnect(…, scopeIndex)`, but not HTTP
 navigation.
 
-## Host-stack charge and unwind candidate 7e89da6
+## Host-stack charge and unwind candidate da86cfc
 
 With the experimental wasm JIT on, YouTube killed the app pthread in every
 trial (#1930). BotGuard's recursion alternates JIT and PBL frames, and the
@@ -108,37 +108,54 @@ patches:
   capture after its exit frame was popped, walking a stale frame pointer, and
   for a caught exception it replaced the exception with `undefined`.
 
+[firefox-wasm#20](https://github.com/codebutler/firefox-wasm/pull/20) adds
+**0018**. It makes PBL's unwind carry per thread, because a DOM worker's catch
+could clear or replace the main thread's saved exception. It clears the
+carried values together with the flag. The headroom over-recursion report has
+a normal stack again: 0015 had made it stackless after a crash that turned out
+to be 0017's re-raise. `GECKO_WJ_OVERSTACKLESS=1` keeps the stackless form.
+
 The fork's `patches/README.md` has the design and the measurements.
 
 The candidate disc is
-`3638db83b1d9b8e08255624420a8857be9f136fe830a14a2a23d4cb7ed500c2e`
-(70,582,272 bytes), wrapper `7e89da64cf93af6bb38eaa6fc622ac8dc7d3edd9`
-([build 41110679917](https://github.com/codebutler/firefox-wasm/actions/runs/41110679917),
-release [`surf-gecko-candidate-7e89da6`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-7e89da6),
-[packaging run 41125703672](https://github.com/codebutler/pc/actions/runs/41125703672)).
-It supersedes the 0015-only candidate `9e65abd3`.
-[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6533648825):
-- JIT on: 0/12 app-thread deaths and no stalls.
+`dcea9656013a80fb26be3d51506628969325dd7d88bb96f35d31d6f5efbdae30`
+(70,516,736 bytes), wrapper `da86cfcacd37af0e28b6269621beb0127cb847b4`
+([build 41145011838](https://github.com/codebutler/firefox-wasm/actions/runs/41145011838),
+release [`surf-gecko-candidate-da86cfc`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-da86cfc),
+[packaging run 41153665546](https://github.com/codebutler/pc/actions/runs/41153665546)).
+It supersedes `3638db83` (wrapper `7e89da6`, 0015–0017), which was never
+promoted.
+[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6537271093):
+- JIT on: 0/12 app-thread deaths and no stalls. The 11 headroom reports all
+  carried a stack and none was fatal.
 - JIT off: 0/5.
-- The recursion page ends in catchable errors with the JIT on.
+- The recursion page ends in catchable errors, with stacks, with the JIT on.
 - `surf-gecko-probe`, webgl-first with the JIT on and webgl2-first with it
-  off, matches the live disc.
+  off, matches `3638db83`.
 
 The JIT-on death rate on YouTube went from 12/12 on `56cd1239` to 3/12 with
 0015 and 0016 but no 0017. A named diagnostic build with 0017 switched off
-died 2/8, both in the re-raise.
+died 2/8, both in the re-raise. On the pre-merge 0018 build, 3 of 40 JIT-on
+loads still died, all in the GC stale-pointer family of #2185, so the clean
+12 above does not show that family gone.
 
 Promotion is Eric's step (`gecko-promote.yml` with this image hash, the
 current `56cd1239…` and the validation link).
 
 The JIT stays off by default (`yore.gecko.wasmJit`). Open issues:
-- #2192: a rare cross-compartment value in the JIT's `apply` fast path, about
-  1 in 12–16 JIT-on loads.
+- #2185: GC-time crashes with stale object slots, about 1 in 13 JIT-on loads.
+  One hit an idle-time nursery collection with no JIT frames on the stack, so
+  the heap was already corrupt. SpiderMonkey's post-barrier verifier (GC zeal
+  5) found no unbarriered edge in the JS-only shell across the micro-benches,
+  Octane, JetStream and the real-app suite. A deliberately dropped JIT barrier
+  is caught, so the verifier works there; a browser build with it enabled is
+  next.
+- #2192: a rare cross-compartment value in the JIT's `apply` fast path. Its
+  detailed `GECKO_WJ_CALLDBG` print has not fired in 52 loads since it was
+  added.
 - #2137: a JIT-off recursion under JSPI still overflows. The probe is a JS
   import, so it cannot measure the wasm secondary stack.
 - #2129: background-worker deaths, with or without the JIT.
-- #2185 is partly settled. 0017 fixes its stack-walk crash. Its GC-time
-  crashes have not been seen since, but nothing shows them fixed.
 
 `scripts/e2e/surf-gecko-probe.mjs` reports `jitDisabled` from the engine's
 options again (`opts.env`); it read a stale module field and always reported

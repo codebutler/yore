@@ -206,6 +206,36 @@ stalls. The JIT still ships off. A rarer crash remains: one element of an
 array handed to `apply` belongs to another compartment, about once in a dozen
 loads (#2192).
 
+## A verifier with nothing to say
+
+The follow-up, 0018, made the unwind carry per thread and gave the
+over-recursion report its stack back. Its candidate, `dcea9656`, also went 12
+for 12. The pre-merge build of the same source had told a less tidy story,
+though: 3 deaths in 40 loads, all in the other half of #2185. A minor GC
+promotes an object, follows one of its slots, and finds garbage where an
+object should be. One of the three hit an idle-time collection with no JIT
+frames on the stack at all, so the heap was already broken before the GC ran.
+
+That shape usually means a missing post-write barrier. Some store put a
+nursery pointer into a tenured object without recording it, a minor GC moved
+the target without updating the slot, and a later collection followed the
+stale slot into reused memory. SpiderMonkey ships a checker for exactly that:
+GC zeal mode 5 walks the heap after every minor collection and names any
+unrecorded edge into the nursery. The JS-only shell builds with zeal, so the
+JIT's stores could be checked without a browser.
+
+Every run came back clean: a micro-benchmark that does `replace` with `$1`
+and `$<name>` substitutions while storing fresh objects into old ones, the
+real-app suite, all of Octane and the JetStream subset. A clean result from a
+checker you have never seen fire proves little, so one more build disabled
+the JIT's barrier helper behind a local switch. The verifier stopped the first
+run, printing the exact fixed-slot and element edges that had gone unrecorded.
+The tool works. The shell just does not reproduce the bug.
+
+The next step is the same checker inside the browser, on YouTube, where the
+crash lives: a diagnostic build with zeal enabled is running as this is
+written.
+
 ## What carries over
 
 - **Count what the guard does not charge.** A depth guard that charges one
@@ -222,6 +252,9 @@ loads (#2192).
 - **Suspect the code that reports the error before the error.** The crash
   sat in the interpreter's own error plumbing, and every guess that blamed the
   recursion's stack depth was treating a symptom.
+- **Give a clean result a positive control.** A verifier that finds nothing
+  is only evidence once you have watched it find something. Breaking the
+  thing it checks, on purpose and behind a switch, costs one rebuild.
 - **Count every thread, not just the one you are fixing.** "The app thread
   survived" says nothing about a race that kills or slows a worker. The review
   caught what the harness was not counting.

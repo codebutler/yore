@@ -1,0 +1,19 @@
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_d4147a41fcd7df 403-410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed9bb52d16aab88497d616114102bb7b8e1ebdb4",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

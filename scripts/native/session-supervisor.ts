@@ -1,6 +1,7 @@
 import { mkdir, rmdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { SessionAction } from "../../sdk/platform/session.ts";
+import type { NativeSessionConfig } from "./desktop-session.ts";
 import { resetNativeProfile } from "./session-profile.ts";
 
 export async function superviseNativeSessions(options: {
@@ -36,36 +37,28 @@ export async function superviseNativeSessions(options: {
   await rmdir(lock);
 }
 
-export async function launchNativeSession(config: {
-  library: string;
-  libraryArtifact?: { path: string; sha256: string };
-  profile: string;
-  repository: string;
-  loggedOut: boolean;
-  appId?: string;
-  trace?: string;
-}): Promise<SessionAction | null> {
+export async function launchNativeSession(
+  config: NativeSessionConfig,
+  command = [process.execPath, resolve(import.meta.dir, "desktop-session.ts")],
+): Promise<SessionAction | null> {
   let receipt: { action: SessionAction | null } | null = null;
   let invalid = false;
-  const child = Bun.spawn(
-    [process.execPath, resolve(import.meta.dir, "desktop-session.ts"), JSON.stringify(config)],
-    {
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-      ipc(message) {
-        if (
-          receipt ||
-          message?.kind !== "session-ended" ||
-          ![null, "logoff", "restart", "reset"].includes(message.action)
-        ) {
-          invalid = true;
-          return;
-        }
-        receipt = message;
-      },
+  const child = Bun.spawn([...command, JSON.stringify(config)], {
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+    ipc(message) {
+      if (
+        receipt ||
+        message?.kind !== "session-ended" ||
+        ![null, "logoff", "restart", "reset"].includes(message.action)
+      ) {
+        invalid = true;
+        return;
+      }
+      receipt = message;
     },
-  );
+  });
   let interrupted = false;
   const forward = (signal: NodeJS.Signals) => {
     interrupted = true;

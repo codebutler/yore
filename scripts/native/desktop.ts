@@ -980,7 +980,9 @@ export async function startNativeDesktop(options: {
     let angleDirectory: string | undefined;
     if (libraryManifest.angle?.cache) {
       const { verifyAngleArtifacts } = await import("../../sdk/platform/native/webgl/artifacts.ts");
-      angleDirectory = await verifyAngleArtifacts(libraryManifest.angle.cache);
+      angleDirectory = await verifyAngleArtifacts(
+        resolve(dirname(options.library), libraryManifest.angle.cache),
+      );
     }
     const assets = checkoutAssets(repository, fetch, options.profile);
     const renderer = await createNativeRenderer({
@@ -1098,7 +1100,7 @@ export async function startNativeDesktop(options: {
     );
     // A headless desktop makes no sound on this machine's speakers.
     if (options.headless) process.env.SDL_AUDIODRIVER ??= "dummy";
-    const audio = createSdlAudio(audioManifest.sdl.path);
+    const audio = createSdlAudio(resolve(dirname(options.library), audioManifest.sdl.path));
     cleanups.push(() => audio.dispose());
     const { createSdlCursor } = await import("../../sdk/platform/native/cursor/sdl.ts");
     const kit = renderer.native.kit;

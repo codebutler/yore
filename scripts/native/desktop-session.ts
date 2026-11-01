@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
-// One fresh runtime per session, launched by the verified development launcher.
+// One fresh runtime per session, shared by development and packaged launchers.
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { startNativeDesktop, type NativeTrace } from "./desktop.ts";
 import type { SessionAction } from "../../sdk/platform/session.ts";
 
-const config = JSON.parse(process.argv[2]) as {
+export type NativeSessionConfig = {
   library: string;
   libraryArtifact?: { path: string; sha256: string };
   profile: string;
@@ -13,65 +13,71 @@ const config = JSON.parse(process.argv[2]) as {
   loggedOut: boolean;
   appId?: string;
   trace?: string;
+  rtcLibrary?: string;
 };
-const records: NativeTrace[] = [];
-let dropped = 0;
-let action: SessionAction | null = null;
-try {
-  const failures: unknown[] = [];
-  let desktop: Awaited<ReturnType<typeof startNativeDesktop>> | null = null;
+
+export async function runNativeSession(config: NativeSessionConfig): Promise<void> {
+  const records: NativeTrace[] = [];
+  let dropped = 0;
+  let action: SessionAction | null = null;
   try {
-    desktop = await startNativeDesktop({
-      ...config,
-      onSessionEnd(next) {
-        action = next;
-      },
-      trace: config.trace
-        ? (record) => {
-            if (records.length >= 20000) {
-              records.shift();
-              dropped++;
+    const failures: unknown[] = [];
+    let desktop: Awaited<ReturnType<typeof startNativeDesktop>> | null = null;
+    try {
+      desktop = await startNativeDesktop({
+        ...config,
+        onSessionEnd(next) {
+          action = next;
+        },
+        trace: config.trace
+          ? (record) => {
+              if (records.length >= 20000) {
+                records.shift();
+                dropped++;
+              }
+              records.push(record);
             }
-            records.push(record);
-          }
-        : undefined,
-    });
-    await desktop.ready;
-    if (desktop.active) console.log("Native desktop ready.");
-    if (config.appId && desktop.active) await desktop.owner.runtime.openApp(config.appId);
-    await desktop.closed;
-    await desktop.transition;
-  } catch (error) {
-    failures.push(error);
-  }
-  try {
-    await desktop?.dispose();
-  } catch (error) {
-    if (!failures.includes(error)) failures.push(error);
-  }
-  try {
-    if (config.trace) {
-      await mkdir(resolve(config.trace, ".."), { recursive: true });
-      await writeFile(
-        config.trace,
-        JSON.stringify({
-          schema: 1,
-          backend: "native-skia-metal",
-          library: config.libraryArtifact ?? { path: config.library },
-          repository: config.repository,
-          dropped,
-          records,
-        }) + "\n",
-      );
+          : undefined,
+      });
+      await desktop.ready;
+      if (desktop.active) console.log("Native desktop ready.");
+      if (config.appId && desktop.active) await desktop.owner.runtime.openApp(config.appId);
+      await desktop.closed;
+      await desktop.transition;
+    } catch (error) {
+      failures.push(error);
     }
-  } catch (error) {
-    failures.push(error);
+    try {
+      await desktop?.dispose();
+    } catch (error) {
+      if (!failures.includes(error)) failures.push(error);
+    }
+    try {
+      if (config.trace) {
+        await mkdir(resolve(config.trace, ".."), { recursive: true });
+        await writeFile(
+          config.trace,
+          JSON.stringify({
+            schema: 1,
+            backend: "native-skia-metal",
+            library: config.libraryArtifact ?? { path: config.library },
+            repository: config.repository,
+            dropped,
+            records,
+          }) + "\n",
+        );
+      }
+    } catch (error) {
+      failures.push(error);
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Native session failed");
+    process.send?.({ kind: "session-ended", action });
+  } finally {
+    // Release only our IPC channel. The launcher still waits for natural exit;
+    // remaining timers/resources cannot be hidden by this receipt.
+    process.disconnect?.();
   }
-  if (failures.length === 1) throw failures[0];
-  if (failures.length) throw new AggregateError(failures, "Native session failed");
-  process.send?.({ kind: "session-ended", action });
-} finally {
-  // Release only our IPC channel. The launcher still waits for natural exit;
-  // remaining timers/resources cannot be hidden by this receipt.
-  process.disconnect?.();
 }
+
+if (import.meta.main) await runNativeSession(JSON.parse(process.argv[2]));

@@ -1,0 +1,22 @@
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_7ccb968dcbb940::t_2c662634043531 29-38,40,53
+  s_7ccb968dcbb940::t_b3ad24938f7e72 1-28,39,41-52,54-84
+sdk/platform/renderer/skia-window-effects.ts
+  s_7ccb968dcbb940::t_06022ccd7a0007 291-294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b9f349c8e679012c0558cebabf5c13ebdd7bf5c",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

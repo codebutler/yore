@@ -94,3 +94,21 @@ native libraries it needs. It runs without an installed Bun, source checkout or
 compiler. It is not yet a notarized release, and local launch verification does
 not replace clean-machine acceptance. Relocation and resource loading were only
 part of the job; an app must also disappear when its session is over.
+
+The next real-world check was resizing the window. Direct SDL resizes passed,
+but AppKit's animated resizing reproduced an immediate shutdown. Flag-gated
+`YORE_NATIVE_RESIZE_DEBUG` logs showed the desktop checking one geometry and
+acquiring a frame after macOS had already moved to another. That expected race
+was treated as fatal. The native adapter now identifies geometry-only failures,
+releases the obsolete receipt, and retries after the next geometry update.
+Other GPU errors still propagate. GPU regressions cover both acquisition and
+presentation races, and the compiled smoke command can exercise real animated
+resizing and maximize/restore with a temporary AppKit helper.
+
+The longer resize test also exposed a second transport lifetime issue that the
+short smoke had missed: after real peers connected, Trystero retained physical
+connections and 123-second idle timers after all rooms left. Lifetime traces
+identified both those timers and the native RTC poller. The readable dependency
+patch now destroys an app's shared peers when its final room leaves, preserving
+sharing while any room remains. A subprocess regression checks both behaviors
+and natural exit.

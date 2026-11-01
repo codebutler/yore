@@ -88,3 +88,23 @@ entrypoint records timer creation stacks and prints remaining referenced timers
 after teardown (and again ten seconds later if the process is still running).
 A “disposed” log line is not an exit check: an external smoke-test watchdog must
 observe exit status 0. Do not use `process.exit()` to hide retained resources.
+
+Resize diagnostics are enabled with `YORE_NATIVE_RESIZE_DEBUG=1`. They report
+geometry revisions and failed acquisition/presentation receipts. A size change
+while macOS animates a window discards that frame and retries after the desktop
+receives the new geometry; unrelated rendering errors still terminate the session.
+
+To exercise the compiled app with real AppKit animations and maximize/restore:
+
+```sh
+clang++ -dynamiclib -fobjc-arc -framework Cocoa scripts/native/resize-smoke.mm -o /tmp/yore-resize-smoke.dylib
+YORE_NATIVE_RESIZE_DEBUG=1 /tmp/yore-release/Yore.app/Contents/MacOS/Yore --resize-smoke-test /tmp/yore-resize-smoke.dylib /tmp/yore-resize-smoke
+```
+
+This uses a temporary profile, verifies fresh frames after 20 animated resizes
+and four maximize/restore transitions, saves a screenshot, and checks the PDF
+worker before shutting down. The helper is test tooling, not a runtime dependency.
+
+`YORE_NATIVE_LIFETIME_DEBUG=1` reports referenced timers after shutdown. The
+transport releases relay clients and cached physical peers when the final room
+closes, so successful disposal can also become a natural process exit.

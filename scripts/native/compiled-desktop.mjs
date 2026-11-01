@@ -16,6 +16,9 @@ const dumpLifetime =
 if (process.argv[2] === "--session") {
   const { runNativeSession } = await import("./desktop-session.ts");
   await runNativeSession(JSON.parse(process.argv[3]));
+} else if (process.argv[2] === "--resize-smoke-test") {
+  const { smokePackagedDesktop } = await import("./compiled-desktop-smoke.mjs");
+  await smokePackagedDesktop(contents, repository, process.argv[4], process.argv[3]);
 } else if (process.argv[2] === "--smoke-test") {
   const { smokePackagedDesktop } = await import("./compiled-desktop-smoke.mjs");
   await smokePackagedDesktop(contents, repository, process.argv[3]);

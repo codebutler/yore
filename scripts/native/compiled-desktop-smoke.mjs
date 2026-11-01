@@ -6,7 +6,7 @@ import { startNativeDesktop, createNativeStorage } from "./desktop.ts";
 
 // Runs the packaged desktop itself, including a Wren app and a native worker.
 // Temporary user data never touches the person's normal profile.
-export async function smokePackagedDesktop(contents, repository, output) {
+export async function smokePackagedDesktop(contents, repository, output, resizeHelper) {
   assert.ok(output, "--smoke-test requires an output directory");
   output = resolve(output);
   await mkdir(output, { recursive: true });
@@ -24,7 +24,7 @@ export async function smokePackagedDesktop(contents, repository, output) {
       bootUser: "Package Test",
       library: join(contents, "Resources/native/libyore-skia.dylib"),
       rtcLibrary: join(contents, "Resources/native/libyore-rtc.dylib"),
-      headless: { scale: 1 },
+      headless: resizeHelper ? undefined : { scale: 1 },
       osPreferences: { dark: false, reducedMotion: true },
     });
     await desktop.ready;
@@ -38,6 +38,30 @@ export async function smokePackagedDesktop(contents, repository, output) {
     }
     console.log("[package-smoke] Calc window ready");
     await Bun.sleep(500);
+    if (resizeHelper) {
+      const { dlopen } = await import("bun:ffi");
+      const helper = dlopen(resolve(resizeHelper), {
+        resizeWindow: { args: ["i32", "i32", "i32"], returns: "void" },
+        zoomWindow: { args: ["i32"], returns: "void" },
+      });
+      try {
+        const window = desktop.renderer.window;
+        const id = window.windowInfo().id;
+        for (let i = 0; i < 24; i++) {
+          const before = window.poll().submitted;
+          if (i < 20) helper.symbols.resizeWindow(id, 800 + (i % 7) * 53, 600 + (i % 5) * 37);
+          else helper.symbols.zoomWindow(id);
+          await Bun.sleep(600);
+          assert.ok(desktop.active, `Desktop stopped during resize ${i}`);
+          assert.ok(window.poll().submitted > before, `No fresh frame after resize ${i}`);
+        }
+        console.log(
+          "[package-smoke] survived 20 animated resizes and 4 maximize/restore transitions",
+        );
+      } finally {
+        helper.close();
+      }
+    }
     await writeFile(join(output, "desktop.png"), desktop.renderer.screenshot());
     const { createPdfKitEngine } = await import("../../sdk/platform/native/pdfkit/engine.ts");
     console.log("[package-smoke] starting PDF worker");

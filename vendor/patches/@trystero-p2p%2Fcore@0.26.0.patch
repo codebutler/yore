@@ -1,7 +1,11 @@
+diff --git a/node_modules/@trystero-p2p/core/.bun-tag-164df7cc8b028fc2 b/.bun-tag-164df7cc8b028fc2
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/dist/signal-handler.mjs b/dist/signal-handler.mjs
+index 9b51f9051bfb08d18b68a9c608ed7016bb8a8272..e330752da49ecd39919ffb15c6765588430f1bcb 100644
 --- a/dist/signal-handler.mjs
 +++ b/dist/signal-handler.mjs
-@@ -280,7 +280,18 @@
+@@ -280,7 +280,18 @@ const handleOffer = async (ctx, relayId, peerId, offer, offerId, signalPeer) =>
  	const hasTrackedOutgoingOffer = Boolean(state.offerPeer || state.offerRelays.some(Boolean));
  	if (hasTrackedOutgoingOffer && selfId < peerId) return;
  	if (hasTrackedOutgoingOffer) resetOfferState(state);
@@ -21,7 +25,7 @@ diff --git a/dist/signal-handler.mjs b/dist/signal-handler.mjs
  	const replay = {
  		offer,
  		offerId,
-@@ -312,6 +323,7 @@
+@@ -312,6 +323,7 @@ const handleOffer = async (ctx, relayId, peerId, offer, offerId, signalPeer) =>
  			sdp: offer
  		});
  	} catch {
@@ -29,3 +33,50 @@ diff --git a/dist/signal-handler.mjs b/dist/signal-handler.mjs
  		clearAnswering(state, answerPeer);
  		ctx.onJoinError?.({
  			error: "incorrect room password when decrypting offer",
+diff --git a/dist/utils.d.mts b/dist/utils.d.mts
+index 5896014300081987a177617a53f7d99a3c0985e6..2d241448286714fbff7c2f1927109792733da205 100644
+--- a/dist/utils.d.mts
++++ b/dist/utils.d.mts
+@@ -53,6 +53,7 @@ export declare const createRelayManager: <TRelay extends object>(getSocket: (rel
+   keyOf: (relay: TRelay) => string;
+   scoped: <T>() => RelayScopedStore<T, TRelay>;
+   getSockets: () => Record<string, WebSocket>;
++  clear: () => TRelay[];
+ };
+ //#endregion
+ export { entries, keys, values };
+diff --git a/dist/utils.mjs b/dist/utils.mjs
+index 9236d0f88af98cfc8efdf4a1747e2fa4a72977d7..6675442f932e77130eadd0e4b49fccfc2b4348ef 100644
+--- a/dist/utils.mjs
++++ b/dist/utils.mjs
+@@ -120,6 +120,7 @@ const makeSocket = (url, onMessage, onReconnect) => {
+ const socketGetter = (clientMap) => () => fromEntries(entries(clientMap).map(([url, client]) => [url, client.socket]));
+ const createRelayManager = (getSocket) => {
+ 	const relays = {};
++	const scopedStores = [];
+ 	const keysByRelay = /* @__PURE__ */ new WeakMap();
+ 	const keyOf = (relay) => {
+ 		const key = keysByRelay.get(relay);
+@@ -128,6 +129,7 @@ const createRelayManager = (getSocket) => {
+ 	};
+ 	const scoped = () => {
+ 		const store = {};
++		scopedStores.push(store);
+ 		const forKey = (key) => store[key] ??= {};
+ 		return {
+ 			forKey,
+@@ -147,6 +149,14 @@ const createRelayManager = (getSocket) => {
+ 		},
+ 		keyOf,
+ 		scoped,
++		clear: () => {
++			const clients = values(relays);
++			for (const key of keys(relays)) {
++				delete relays[key];
++				for (const store of scopedStores) delete store[key];
++			}
++			return clients;
++		},
+ 		getSockets: () => fromEntries(entries(relays).flatMap(([key, relay]) => {
+ 			const socket = getSocket(relay);
+ 			return socket ? [[key, socket]] : [];

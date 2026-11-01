@@ -8,6 +8,11 @@ const contents = resolve(dirname(process.execPath), "..");
 const repository = join(contents, "Resources/runtime");
 globalThis[Symbol.for("yore.packaged.resources")] = pathToFileURL(repository + "/").href;
 
+const dumpLifetime =
+  process.env.YORE_NATIVE_LIFETIME_DEBUG === "1"
+    ? (await import("./lifetime-debug.mjs")).installLifetimeDebug()
+    : null;
+
 if (process.argv[2] === "--session") {
   const { runNativeSession } = await import("./desktop-session.ts");
   await runNativeSession(JSON.parse(process.argv[3]));
@@ -50,3 +55,6 @@ if (process.argv[2] === "--session") {
     },
   });
 }
+
+dumpLifetime?.();
+if (dumpLifetime) setTimeout(dumpLifetime, 10_000).unref();

@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+
+// Exercise the actual vendored transport against a local relay. A subprocess
+// makes an uncancelled retry or retained socket an observable failure to exit.
+test("relay shutdown closes clients and a subsequent room gets fresh sockets", async () => {
+  const module = new URL("../../../../vendor/trystero/trystero.mjs", import.meta.url).href;
+  const script = `
+    import assert from "node:assert/strict";
+    const { joinRoom, getRelaySockets, disconnectRelays } = await import(${JSON.stringify(module)});
+    let opened = 0, closed = 0;
+    const server = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      fetch(request, server) { if (server.upgrade(request)) return; return new Response("upgrade", {status:400}); },
+      websocket: {
+        open(socket) { opened++; if (opened === 2) socket.close(); }, close() { closed++; },
+        message(socket, data) {
+          const message = JSON.parse(String(data));
+          if (message[0] === "REQ") socket.send(JSON.stringify(["EOSE", message[1]]));
+        },
+      },
+    });
+    try {
+      for (let cycle = 1; cycle <= 2; cycle++) {
+        const room = joinRoom({ appId: "relay-lifetime", passive: true,
+          relayConfig: { urls: ["ws://127.0.0.1:" + server.port] },
+        }, "room");
+        const deadline = Date.now() + 2000;
+        while (opened < cycle) { assert.ok(Date.now() < deadline, "relay did not reconnect"); await Bun.sleep(5); }
+        if (cycle === 2) {
+          while (Object.values(getRelaySockets()).some(socket => socket.readyState !== 3)) {
+            assert.ok(Date.now() < deadline, "relay did not drop before retry"); await Bun.sleep(5);
+          }
+        }
+        await room.leave();
+        await disconnectRelays();
+        assert.deepEqual(getRelaySockets(), {});
+        while (closed < cycle) { assert.ok(Date.now() < deadline, "relay did not close"); await Bun.sleep(5); }
+      }
+      console.log("RELAY_CYCLES_CLOSED");
+    } finally { server.stop(true); }
+  `;
+  const child = Bun.spawn([process.execPath, "--eval", script], { stdout: "pipe", stderr: "pipe" });
+  const watchdog = setTimeout(() => child.kill(), 5000);
+  try {
+    const [exit, out, err] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(err).toBe("");
+    expect(out).toContain("RELAY_CYCLES_CLOSED");
+    expect(exit).toBe(0);
+  } finally {
+    clearTimeout(watchdog);
+    child.kill();
+  }
+}, 10_000);

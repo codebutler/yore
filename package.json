@@ -64,6 +64,7 @@
     "zod": "4.0.5"
   },
   "patchedDependencies": {
-    "@trystero-p2p/core@0.26.0": "patches/@trystero-p2p%2Fcore@0.26.0.patch"
+    "@trystero-p2p/core@0.26.0": "patches/@trystero-p2p%2Fcore@0.26.0.patch",
+    "@trystero-p2p/nostr@0.26.0": "patches/@trystero-p2p%2Fnostr@0.26.0.patch"
   }
 }

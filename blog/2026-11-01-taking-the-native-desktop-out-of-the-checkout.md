@@ -64,9 +64,33 @@ the same relocated executable outside that sandbox parsed the bundled PDF and
 completed worker and desktop disposal. The native service boundary mattered more
 than the compiler in that failure.
 
+## Disposal was not process exit
+
+The first packaging report made a more consequential mistake: it treated a
+completed disposal log as evidence that the process had exited. It had not.
+Opening the app through LaunchServices then failed with error -600 while old
+headless verification processes were still registered under its bundle identity.
+A new instance could launch, but ordinary activation encountered stale instances.
+
+Timer tracing identified a peer-statistics poller that continued after the last
+YoreNet room left. Stopping that timer exposed a second retained resource:
+Trystero kept relay sockets alive for reuse. Those are invisible after a browser
+page closes, but a supervised native session has to release them itself.
+
+The fix stops polling when the last room leaves, waits for room transport cleanup,
+and closes relay clients through a small patched dependency API that also cancels
+reconnection attempts. A local WebSocket test exercises a fresh connection after
+shutdown and a dropped relay with a pending retry. The changes are saved as Bun
+patches and the vendor bundle is rebuilt from them.
+
+An external watchdog now observes the actual executable exit. With the shutdown
+fixes it exited naturally with status 0 after 8.73 seconds, including boot, Calc,
+PDF parsing and disposal. No forced exit hides resources left behind. The
+lesson is concrete: a log line names a stage, while process termination is a
+separate event that needs its own evidence.
+
 The result is a local `Yore.app`: one compiled executable plus the resources and
 native libraries it needs. It runs without an installed Bun, source checkout or
-compiler. It is not yet a notarized release, and the headless smoke test does not
-stand in for Finder or clean-machine acceptance. The useful milestone is that
-relocation, resource loading and orderly shutdown are now things we exercise,
-rather than assumptions hidden behind a successful compile.
+compiler. It is not yet a notarized release, and local launch verification does
+not replace clean-machine acceptance. Relocation and resource loading were only
+part of the job; an app must also disappear when its session is over.

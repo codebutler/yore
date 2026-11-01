@@ -82,3 +82,9 @@ abort inside a worker when denied access to its system services. The tested
 local bundle is ad-hoc signed, not Developer ID signed or notarized. Finder
 launch, clean-machine acceptance and release signing remain release gates;
 passing this smoke test does not establish support for every catalog app.
+
+For lifetime diagnostics, launch with `YORE_NATIVE_LIFETIME_DEBUG=1`. The packaged
+entrypoint records timer creation stacks and prints remaining referenced timers
+after teardown (and again ten seconds later if the process is still running).
+A “disposed” log line is not an exit check: an external smoke-test watchdog must
+observe exit status 0. Do not use `process.exit()` to hide retained resources.

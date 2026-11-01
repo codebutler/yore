@@ -1,0 +1,63 @@
+sdk/system/yorenet/internal/relay-lifetime.test.ts
+  s_c189c73aa46229::t_d7935f5dd69c24 46-56
+  s_c189c73aa46229::t_a97c66cb2a45f5 1-45,57
+package.json
+  s_c189c73aa46229::t_fda7d622ca9728 67-68
+patches/@trystero-p2p%2Fnostr@0.26.0.patch
+  s_c189c73aa46229::t_fda7d622ca9728 1-50
+sdk/system/yorenet-lifetime.test.ts
+  s_c189c73aa46229::t_3aa7293c6bd761 39-41
+  s_c189c73aa46229::t_08c11744462d4d 1-38,42-50
+sdk/system/yorenet/internal/fabric.ts
+  s_c189c73aa46229::t_d7935f5dd69c24 947-955,966-975
+  s_c189c73aa46229::t_3a13cb7d367c14 250-251,478,480,482-491,493,926,945-946,976
+scripts/native/compiled-desktop.mjs
+  s_c189c73aa46229::t_3aa7293c6bd761 11-14
+  s_c189c73aa46229::t_6b9fb027e63ccd 15,58-60
+patches/@trystero-p2p%2Fcore@0.26.0.patch
+  s_c189c73aa46229::t_fda7d622ca9728 1-3,5,8,28,36-82
+blog/2026-11-01-taking-the-native-desktop-out-of-the-checkout.md
+  s_c189c73aa46229::t_5f6ece422217e3 67-91,94-96
+bun.lock
+  s_c189c73aa46229::t_418cbbccdae06d 48
+docs/native-desktop-packaging.md
+  s_c189c73aa46229::t_476cd25066729a 85-90
+scripts/native/lifetime-debug.mjs
+  s_c189c73aa46229::t_c1fa54fbc46abe 1-28
+vendor/package.json
+  s_c189c73aa46229::t_52f13009f5c367 25,32,54-55,65,79,81
+vendor/patches/@trystero-p2p%2Fcore@0.26.0.patch
+  s_c189c73aa46229::t_275f178005a2d3 1-3,5,8,28,36-82
+vendor/patches/@trystero-p2p%2Fnostr@0.26.0.patch
+  s_c189c73aa46229::t_a18806c33440bb 1-50
+vendor/trystero/SOURCE.md
+  s_844d2e56e0bf09::t_d1824514988d56 3
+vendor/trystero/build.json
+  s_c189c73aa46229::t_745d16dd9468dc 3
+vendor/trystero/trystero.mjs
+  s_844d2e56e0bf09::t_90ff144f5abc5d 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3f59d9cde45faa6016da4d76312ec092c8daed4",
+  "prompts": {},
+  "sessions": {
+    "s_844d2e56e0bf09": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f6-b8ad-7171-aab2-02e667f528c4",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c189c73aa46229": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f1-b29f-7d51-8614-7cb308e86f10",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

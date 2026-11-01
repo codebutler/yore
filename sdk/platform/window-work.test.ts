@@ -7,6 +7,7 @@ import {
   onWindowPresentationResumed,
   ownFrameEndPatchDrain,
   windowPresentationHeld,
+  windowFramePatchPending,
 } from "./window-work.ts";
 
 test("presentation holds are per window and resume only after the last lease", () => {
@@ -65,10 +66,22 @@ test("an expired lease is ignored at paint time even before its timer runs", () 
 test("frame-end drain can read an owner's patch after the hold expires", () => {
   const id = 1006 as WidgetId;
   let reads = 0;
-  const stop = ownFrameEndPatchDrain(id, () => ++reads === 1);
+  let pending = true;
+  const stop = ownFrameEndPatchDrain(
+    id,
+    () => {
+      reads++;
+      pending = false;
+      return true;
+    },
+    () => pending,
+  );
   expect(drainHeldWindowPatch(id)).toBe(false);
+  expect(windowFramePatchPending(id)).toBe(true);
   expect(drainWindowFramePatch(id)).toBe(true);
-  expect(drainWindowFramePatch(id)).toBe(false);
+  expect(reads).toBe(1);
+  expect(windowFramePatchPending(id)).toBe(false);
   stop();
+  expect(windowFramePatchPending(id)).toBe(false);
   expect(drainWindowFramePatch(id)).toBe(false);
 });

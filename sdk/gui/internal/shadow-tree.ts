@@ -847,8 +847,12 @@ export class ShadowTree {
   /** The mailbox's patch was the last worker update for this input, proven
    * by the worker's completion watermark. Keep the port ack for all other
    * rounds and for eventual accounting. */
+  workerPatchPresentable(round: number): boolean {
+    return !this.#disposed && !this.#unpostedInput && round === this.#latestInputRound;
+  }
+
   workerPatchPresented(round: number): boolean {
-    if (this.#disposed || this.#unpostedInput || round !== this.#latestInputRound) return false;
+    if (!this.workerPatchPresentable(round)) return false;
     this.#acknowledgedInputRound = Math.max(this.#acknowledgedInputRound, round);
     this.#presentationTimedOut = false;
     this.#releasePresentationHold();

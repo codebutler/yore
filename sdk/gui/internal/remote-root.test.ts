@@ -426,10 +426,13 @@ test("a complete frame-end patch releases only its own pending input round", asy
   h.remote.child(tile);
   await h.settle();
   h.emit(press(h.shadowOf(tile.id).id));
+  expect(h.shadow.workerPatchPresentable(h.lastMainSeq())).toBe(false); // input not posted
   h.shadow.flushPendingEvents();
   const round = h.lastMainSeq();
   const frame = windowFrameNode(h.real).id;
   expect(windowPresentationHeld(frame)).toBe(true);
+  expect(h.shadow.workerPatchPresentable(round - 1)).toBe(false);
+  expect(h.shadow.workerPatchPresentable(round)).toBe(true);
   expect(h.shadow.workerPatchPresented(round - 1)).toBe(false);
   expect(windowPresentationHeld(frame)).toBe(true);
   expect(h.shadow.workerPatchPresented(round)).toBe(true);

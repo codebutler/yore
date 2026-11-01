@@ -29,7 +29,11 @@ The boundary matters more than the shortcut. A 24-pixel inset keeps rounded
 corners, shadows, and the picture gutter out of the opacity claim; the claim
 comes from the resolved frame paint, without reading pixels. Tests exercise the
 classification, the inset, the late-patch round check, and a headless
-composition that enters the new path. A short browser smoke showed Glyphs
-painting normally, but its software-rendered host exhausted the frame budget
-before any late drain. The quiet-host paired measurements remain the decision
-point for whether this code actually improves the tail.
+composition that enters the new path. Review found two more boundaries: reject
+stale mailbox rounds before applying them, and use the already composed bounds
+so classification cannot flush a held window. The regional fallback also needs
+to replay non-window roots that paint outside their layout boxes. A short browser
+smoke showed Glyphs painting normally; after correcting a counter that counted
+idle windows as budget skips, the run showed no ready patch at frame end. The
+quiet-host paired measurements remain the decision point for whether this code
+improves the tail.

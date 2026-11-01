@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
 import { bindTestStorage } from "../storage-test-fixture.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -66,21 +67,51 @@ test("expired interior patch repaints its window and retained overlay in the sam
   const win = new Window({ frame: { name: "Interior", width: 220, height: 180 } }).child(
     new Box().p(50).child(tile),
   );
-  const overlay = new Box().w(300).h(220);
+  const overlay = new Box()
+    .w(300)
+    .h(220)
+    .background(Color.rgb(255, 255, 255).withOpacity(0.1));
+  const distant = new Window({ frame: { name: "Distant", width: 40, height: 40 } });
   const mounts = [
     below.mount(renderer, target),
-    win.mount(renderer, target),
+    win.mount(renderer, { ...target, left: 20, top: 10 }),
     overlay.mount(renderer, target),
+    distant.mount(renderer, { ...target, left: 250, top: 150 }),
   ];
   const frameId = windowSystem(win).frameId();
-  const trees = [renderer.tree(below.id), renderer.tree(frameId), renderer.tree(overlay.id)];
+  const trees = [
+    renderer.tree(below.id),
+    renderer.tree(frameId),
+    renderer.tree(overlay.id),
+    renderer.tree(windowSystem(distant).frameId()),
+  ];
   for (const tree of trees) tree.visible = true;
   trees[1]!.active = true;
   trees[1]!.framePatchDamage = () => [
     { left: 50, top: 70, right: 70, bottom: 90, width: 20, height: 20 },
   ];
+  const pixels = () => {
+    const shot = surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        shot.readPixels(0, 0, {
+          width: 300,
+          height: 220,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!,
+      );
+    } finally {
+      shot.delete();
+    }
+  };
   try {
     renderer.drawSurface(target, trees);
+    trees[3]!.rect = () => {
+      throw new Error("classification flushed the distant window");
+    };
+    const initial = pixels();
     const before =
       (
         globalThis as typeof globalThis & { yoreExpiredDrain?: { dump(): { rootOnly: number } } }
@@ -100,6 +131,28 @@ test("expired interior patch repaints its window and retained overlay in the sam
           globalThis as typeof globalThis & { yoreExpiredDrain?: { dump(): { rootOnly: number } } }
         ).yoreExpiredDrain?.dump().rootOnly,
       ).toBeGreaterThan(before);
+      expect(
+        (
+          globalThis as typeof globalThis & {
+            yoreExpiredDrain?: { dump(): { overlayMs: Record<string, { count: number }> } };
+          }
+        ).yoreExpiredDrain?.dump().overlayMs.box.count,
+      ).toBeGreaterThan(0);
+      const fast = pixels();
+      let changedPixels = 0;
+      for (let i = 0; i < fast.length; i += 4)
+        if (
+          fast[i] !== initial[i] ||
+          fast[i + 1] !== initial[i + 1] ||
+          fast[i + 2] !== initial[i + 2]
+        )
+          changedPixels++;
+      expect(changedPixels).toBe(400);
+      stop();
+      renderer.drawSurface(target, trees);
+      expect(fast).toEqual(pixels());
+      const tilePixel = (85 * 300 + 75) * 4;
+      expect(fast[tilePixel + 1]).toBeGreaterThan(fast[tilePixel + 2]);
     } finally {
       stop();
     }
@@ -110,6 +163,150 @@ test("expired interior patch repaints its window and retained overlay in the sam
     releaseStorage();
   }
 });
+
+for (const scenario of [
+  { name: "covering window", reason: "window-occluder:application-window" },
+  { name: "inactive opacity", reason: "not-opaque:opacity" },
+  { name: "edge damage", reason: "not-opaque:edge" },
+  { name: "direct overlay", reason: "overlay-direct:" },
+  { name: "transparent frame", reason: "not-opaque:background-alpha" },
+  { name: "outside overlay", reason: "not-opaque:opacity" },
+])
+  test(`expired patch falls back and presents with ${scenario.name}`, () => {
+    const releaseStorage = bindTestStorage(new Map([["yore.skia.expiredDrainDebug", "1"]]));
+    const surface = kit.MakeSurface(300, 220)!;
+    const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+    const renderer = new SkiaWidgetRenderer();
+    const target = {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      palette: themePalette("light"),
+      environment: {
+        metrics: {
+          viewportWidth: 300,
+          viewportHeight: 220,
+          containingWidth: 300,
+          containingHeight: 220,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+        typography: { family: "ui" as const, size: 14 },
+      },
+    };
+    const below = new Box()
+      .w(300)
+      .h(220)
+      .background(Color.rgb(200, 0, 0));
+    const tile = new Box()
+      .w(20)
+      .h(20)
+      .background(Color.rgb(0, 0, 200));
+    const win = new Window({ frame: { name: "Fallback", width: 220, height: 180 } }).child(
+      new Box().p(50).child(tile),
+    );
+    const overlay =
+      scenario.name === "outside overlay" ? new Box().w(10).h(10) : new Box().w(300).h(220);
+    const mounts = [
+      below.mount(renderer, target),
+      win.mount(renderer, { ...target, left: 20, top: 10 }),
+      overlay.mount(renderer, target),
+    ];
+    const root = renderer.tree(windowSystem(win).frameId());
+    const top = renderer.tree(overlay.id);
+    const trees = [renderer.tree(below.id), root, top];
+    for (const tree of trees) tree.visible = true;
+    root.active = scenario.name !== "inactive opacity" && scenario.name !== "outside overlay";
+    if (scenario.name === "outside overlay") {
+      const original = top.paintCached.bind(top);
+      top.paintCached = (canvas) => {
+        original(canvas);
+        const ink = new kit.Paint();
+        try {
+          ink.setColor(kit.Color(255, 255, 255, 0.3));
+          canvas.drawRect(kit.LTRBRect(70, 80, 90, 100), ink);
+        } finally {
+          ink.delete();
+        }
+      };
+    }
+    root.framePatchDamage = () =>
+      scenario.name === "edge damage"
+        ? [{ left: 0, top: 70, right: 20, bottom: 90, width: 20, height: 20 }]
+        : [{ left: 50, top: 70, right: 70, bottom: 90, width: 20, height: 20 }];
+    if (scenario.name === "transparent frame")
+      windowFrameNode(win).background(Color.rgb(0, 0, 0).withOpacity(0.5));
+    if (scenario.name === "covering window") {
+      const cover = new Window({ frame: { name: "Cover", width: 80, height: 70 } });
+      mounts.push(cover.mount(renderer, { ...target, left: 60, top: 55 }));
+      const tree = renderer.tree(windowSystem(cover).frameId());
+      tree.visible = true;
+      trees.push(tree);
+    }
+    try {
+      renderer.drawSurface(target, trees);
+      if (scenario.name === "direct overlay") top.replaysRetained = () => false;
+      const dump = () =>
+        (
+          globalThis as typeof globalThis & {
+            yoreExpiredDrain?: { dump(): { fallbacks: Record<string, number> } };
+          }
+        ).yoreExpiredDrain!.dump();
+      const before = dump().fallbacks;
+      const stop = ownFrameEndPatchDrain(windowSystem(win).frameId(), () => {
+        tile.background(Color.rgb(0, 200, 0));
+        win.flush();
+        return true;
+      });
+      try {
+        withinFrameBudget(() => expect(renderer.drawSurface(target, trees)).toBe(true));
+        const after = dump().fallbacks;
+        const reason = Object.keys(after).find((key) => key.startsWith(scenario.reason));
+        expect(reason).toBeDefined();
+        expect(after[reason!] ?? 0).toBe((before[reason!] ?? 0) + 1);
+        if (scenario.name === "covering window" || scenario.name === "outside overlay") {
+          const shot = surface.makeImageSnapshot();
+          const fallback = Array.from(
+            shot.readPixels(0, 0, {
+              width: 300,
+              height: 220,
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Unpremul,
+              colorSpace: kit.ColorSpace.SRGB,
+            })!,
+          );
+          shot.delete();
+          stop();
+          renderer.drawSurface(target, trees);
+          const full = surface.makeImageSnapshot();
+          try {
+            expect(fallback).toEqual(
+              Array.from(
+                full.readPixels(0, 0, {
+                  width: 300,
+                  height: 220,
+                  colorType: kit.ColorType.RGBA_8888,
+                  alphaType: kit.AlphaType.Unpremul,
+                  colorSpace: kit.ColorSpace.SRGB,
+                })!,
+              ),
+            );
+          } finally {
+            full.delete();
+          }
+        }
+      } finally {
+        stop();
+      }
+    } finally {
+      for (const mount of mounts) mount.dispose();
+      text.dispose();
+      surface.dispose();
+      releaseStorage();
+    }
+  });
 
 test("a completed held-window patch is repainted before the same surface presents", () => {
   const surface = kit.MakeSurface(260, 180)!;

@@ -256,7 +256,20 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
   const ownFrameDrain = (ref: WindowRef, win: Window): void => {
     if (!canDrainHeldWindowPatch(windowFrameNode(win).id) || !enableFrameMailbox()) return;
     frameDrainOwners.get(ref)?.();
-    const release = ownFrameEndPatchDrain(windowFrameNode(win).id, () => drainFramePatch(ref));
+    const release = ownFrameEndPatchDrain(
+      windowFrameNode(win).id,
+      () => drainFramePatch(ref),
+      () => {
+        if (!frameMailbox || !shadows.has(ref) || retired || !worker) return false;
+        const ready = framePatchReady(frameMailbox.mailbox);
+        return (
+          !!ready &&
+          ready.window === ref &&
+          ready.seq === orderedMessages.expected &&
+          shadows.get(ref)!.workerPatchPresentable(ready.round)
+        );
+      },
+    );
     frameDrainOwners.set(ref, release);
     win.own(() => {
       release();
@@ -778,11 +791,17 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
           expected,
         }),
       );
+    if (!shadow.workerPatchPresentable(ready.round)) return false;
     const bundle = takeWindowFramePatch(mailbox, expected, ref);
     if (!bundle) return false;
-    for (const message of bundle.messages) if (!deliver(message)) return false;
-    if (!shadow.workerPatchPresented(bundle.round)) return false;
-    stats.frameMailboxWins++;
+    let applied = false;
+    for (const message of bundle.messages) {
+      if (!deliver(message)) return applied;
+      applied = true;
+    }
+    if (shadow.workerPatchPresented(bundle.round)) stats.frameMailboxWins++;
+    // A callback during delivery may post another input round. The applied
+    // patch still changed the tree, so the renderer must repaint this frame.
     return true;
   };
 

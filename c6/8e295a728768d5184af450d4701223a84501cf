@@ -1,0 +1,38 @@
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_ce0d7635219993 476-483
+  s_7ccb968dcbb940::t_06f83f279252f7 411-468,475,484-489
+  s_7ccb968dcbb940::t_6783824867bfa8 469-474
+sdk/platform/renderer/skia-layout-thread.ts
+  s_7ccb968dcbb940::t_acd122358da3cf 132-134,220-221,231,264-286,299
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_7ccb968dcbb940::t_6ca105adcea911 17,255
+  s_7ccb968dcbb940::t_54e3f579600e75 16,246-254,256-269
+  s_7ccb968dcbb940::t_0b450598dafabf 270
+sdk/platform/renderer/skia-layout-thread.test.ts
+  s_7ccb968dcbb940::t_218a9cb91dc9c0 1-144
+scripts/renderer/capture-glyphs-startup.py
+  s_7ccb968dcbb940::t_3c7885448cb2db 1-81
+scripts/renderer/layout-preload-diagnostics.js
+  s_7ccb968dcbb940::t_6a0b3bf8c070d5 9-21
+  s_7ccb968dcbb940::t_93f95fa63fa633 1-8,22-60
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_2015dc67165733 248-274
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_1ebe6304a2cd56 388-424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c68e295a728768d5184af450d4701223a84501cf",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

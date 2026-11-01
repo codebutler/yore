@@ -13,6 +13,8 @@ import { cssCursor } from "./css-cursor.ts";
 import { createBrowserWorkerSurfaces } from "./browser-worker-surfaces.ts";
 import type { SkiaPointerLockHost } from "../skia-renderer.ts";
 import { SkiaText } from "../skia-text.ts";
+import { preloadLayoutThread } from "../skia-layout-thread.ts";
+import { layoutThreadMode } from "../threaded-scene-layout.ts";
 import { consoleMissingGlyphSink } from "../skia-paragraph.ts";
 import {
   createSkiaDesktopEnvironment,
@@ -240,6 +242,31 @@ export async function createBrowserSkiaDesktop(
     cleanups.push(async () => {
       await text.layoutsSettled();
       text.dispose();
+    });
+    // The first large window otherwise pays for the worker module graph,
+    // CanvasKit and fonts before its first layout can start. Do this only
+    // after an actual desktop presentation, outside that frame's work.
+    let preloadIdle: number | null = null;
+    let releasePreload = () => {};
+    const afterFirstPaint = () => {
+      paintListeners.delete(afterFirstPaint);
+      preloadIdle = view.requestIdleCallback(() => {
+        preloadIdle = null;
+        if (layoutThreadMode() === "off") return;
+        try {
+          releasePreload = preloadLayoutThread(text.fontAssets, text.fontRevision);
+        } catch (error) {
+          // Speculative startup must not prevent a later ordinary attach.
+          console.warn("[skia-layout] preload failed", error);
+        }
+      });
+    };
+    // Hosts without an idle callback retain on-demand initialization.
+    if (typeof view.requestIdleCallback === "function") paintListeners.add(afterFirstPaint);
+    cleanups.push(() => {
+      paintListeners.delete(afterFirstPaint);
+      if (preloadIdle !== null) view.cancelIdleCallback(preloadIdle);
+      releasePreload();
     });
     const keyboard = new UiKeyboard();
     const browser = createBrowserUiServices(canvas, {

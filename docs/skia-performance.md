@@ -385,3 +385,40 @@ Clipped masks also stop touching their source image in the picture LRU. Under
 memory pressure they can be evicted before visible masks; scrolling back queues
 restoration. This matches subtree viewport culling, and should be included when
 checking low-memory scrolling.
+
+### Glyphs startup and layout preload
+
+Use a fresh worktree-scoped browser session per run and alternate the two
+servers. The driver uses only the pinned agent-browser CLI and closes its
+session even on failure:
+
+```sh
+python3 scripts/renderer/capture-glyphs-startup.py --port 8387 \
+  --session pc-worktree-startup-after-1 --expect-threads 1 \
+  --output /tmp/skia-startup-after-1.json
+```
+
+Use `--expect-threads 0` for a baseline without preload. The assertion runs
+before opening Glyphs, so a silently missing preload cannot masquerade as a
+warm arm. Output includes boot CPU frames, measured callback intervals,
+per-window layout counters, mask population, GPU metadata and host load.
+The companion PNG and console file preserve the whole window and worker
+initialization/reuse evidence. The five-second boot settle keeps preload
+outside the open interval. Fresh sessions do not flush network/OS caches.
+
+For preload's own main-thread cost, launch a separate diagnostic session
+with `--init-script scripts/renderer/layout-preload-diagnostics.js` and read
+`yoreLayoutPreloadDiagnostics` after boot. It times idle callbacks and worker
+`init` posts carrying fonts, records distinct backing-buffer bytes and
+captures long tasks. It is bounded, installed only in that disposable
+session, and must not be used for scoring frame pacing.
+
+Preload starts only in the browser Skia host, after presentation and when
+idle; a busy page or a browser without idle callbacks retains on-demand
+startup. An unused worker persists until host teardown, so there is a memory
+cost even if no large app is opened. Chrome attributed 7.2 MiB of JavaScript
+memory to the idle worker in the measured configuration; the same page's
+total fell by 7.9 MiB after ending it. This is browser API accounting, not
+total OS residency. Once used, the worker follows the ordinary 30-second
+idle reaper. Layout mode `off` disables preload too. Results and limitations
+are recorded in [the measurements](skia-performance-results.md#layout-worker-preload--2026-11-01).

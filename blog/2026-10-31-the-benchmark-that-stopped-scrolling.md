@@ -245,3 +245,30 @@ scope is narrower: bound axis-aligned glyph filters, preserve the original
 path under rotation, and check the transform again before replaying a cached
 picture. The oracle now chooses both image routes deliberately instead of
 letting machine load choose for it.
+
+The remaining wait began before any tile requested an icon. Glyphs builds a
+5,495-node scene, large enough to move layout into a worker. On a cold open,
+that worker first loads its module graph, CanvasKit and fonts. The grid waits
+while the main thread is often idle. Preloading one worker after the desktop's
+first presentation moved that startup out of the app's critical path.
+
+The first control looked spectacular, but it mixed two effects. Its cold arm
+held the old window picture for eight frames, then gave up and laid out the
+whole scene on main for 148 milliseconds. The late worker result was discarded.
+That was a separate stall, not part of an honest preload comparison. Three
+later production pairs had no fallback in either arm. Worker layout stayed
+around 165 milliseconds, while the visible grid completed in 617–643
+milliseconds instead of 753–770. The saved work was waiting for startup.
+
+This comes with a standing memory cost. Chrome attributed about 7.2 MiB of
+JavaScript memory to the unused worker; its total page accounting fell by
+about 7.9 MiB when the worker was ended. Those figures do not measure all native
+residency. The worker remains available until first use, after which ordinary
+pool eviction resumes. The font copy cost about 1.5 milliseconds on main in a
+separate diagnostic run. Moving initialization earlier is useful only if its
+new location and lifetime are measured too.
+
+The eight-frame hold is still a distinct problem. A frame count is a short
+deadline on a fast display, and forcing duplicate work when that deadline
+expires defeats the reason for using a worker. Preloading reduces the wait;
+it does not make that policy correct.

@@ -408,3 +408,82 @@ first painted tile at 721.9 ms. The post-request tail remained 162.6 ms; all
 the initial-open pipeline still varies. Natural convergence versus scroll-back
 was byte-identical in the Glyphs window. Against `a9`'s settled window, 72 pixels
 differed by at most one channel level, within the measured atlas-packing noise.
+
+## Layout worker preload — 2026-11-01
+
+The next delay precedes all tile-mask requests. A startup trace found grid
+construction, worker startup (module loading, CanvasKit and fonts), placement
+of 5,495 scene nodes, and main-thread visibility/hydration. Initial worker
+startup partly overlaps other work; its full traced duration is not the
+preload's predicted saving. A separate outlier held the old window picture
+for eight frames, then synchronously laid out the scene for 148 ms. That
+fallback is a separate renderer-policy issue, not evidence of preload speed.
+
+The browser Skia desktop now initializes one pooled layout worker in an idle
+callback after its first actual presentation. No scene is mounted by the
+preload. The existing font-revision messages still precede layout. An unused
+worker stays available until host teardown; after first attach/detach the
+ordinary 30-second pool reaper applies. DOM/native hosts and layout mode
+`off` do not preload. If an idle callback never runs, initialization remains
+on demand.
+
+Three fresh-session pairs, AB/BA/AB, used the same committed mask capture on
+baseline `ed9bb52d1` and the preload candidate. Both arms reloaded with the same
+diagnostic flags and waited five seconds after boot. Warm network/OS caches,
+Chrome 156, headed Apple M1 Pro ANGLE Metal, 1440×900 CSS, DPR 2, measured
+8.33 ms callback interval (120 Hz). This is not a headed 60 Hz result. No
+test suite or profiler ran during the pairs. This remains a shared machine;
+one-minute load averages at run start were 8.3–9.7.
+
+| Pair | First request, before → after (ms) | First painted icon (ms) | Visible grid complete (ms) |
+| --- | ---: | ---: | ---: |
+| 1 | 594.8 → 451.6 | 664.9 → 579.0 | 769.8 → 616.5 |
+| 2 | 586.3 → 453.2 | 659.2 → 584.6 | 752.8 → 642.7 |
+| 3 | 592.8 → 443.3 | 666.5 → 575.0 | 755.9 → 629.5 |
+
+All six runs requested 216 sources and painted all 156 visible tiles. Each
+had two layout requests, two deltas, no dropped delta and no synchronous
+settle. Worker layout was 161.6–163.1 ms before and 165.7–169.5 ms after;
+round-trip time fell from 402.5–407.6 to 247.1–251.5 ms. The work did not get
+smaller or faster: startup moved before the open. The candidate had one
+worker before open, reused worker 0, and logged only one initialization.
+
+Boot's first CPU-presented frame ended at 3,857–3,885 ms before and
+3,889–3,915 ms after; maximum boot CPU-frame duration was 86.5–92.1 and
+88.2–89.0 ms respectively. These are not boot-to-interactive or input latency
+measurements. Both new static imports were already in the renderer's module
+graph. The preload callback runs after the first presentation.
+
+The complete Glyphs window was inspected: filter, all-set count 2,477,
+category sidebar, visible icon grid, scrollbar and status bar. Settled
+baseline-to-baseline screenshots differed by at most two channel levels on
+106/109 pixels. Before/after pairs differed by at most 2/1/1 on 120/59/42
+pixels, confined to icon edges, consistent with the existing atlas insertion
+order variation. These are not byte-identical screenshots.
+
+On a separate idle page, `measureUserAgentSpecificMemory()` attributed
+7,574,433 bytes (7.2 MiB) of JavaScript memory to the single preloaded worker.
+Ending the unused worker removed that attribution; total reported memory
+fell from 140,881,926 to 132,621,337 bytes (7.9 MiB). Shared/window accounting
+also moved during collection. This API result is not an OS resident-memory
+or complete native/Wasm allocation measurement: it does not establish the
+resident cost of CanvasKit's linear memory, compiled code or native objects.
+It neither confirms nor refutes the earlier approximately 50 MB estimate
+for a worker with a mounted large scene. The worker retains its copied fonts
+for the session if no large window ever uses it; the page keeps its own font
+buffers too.
+
+A separate instrumented boot timed the preload idle callback at 1.07 ms.
+The worker's `loaded` message later triggered the `init` post: copying
+3,730,840 distinct font-buffer bytes took 1.49 ms on main. Neither operation
+overlapped an observed long task. That boot did contain unrelated long tasks
+before and after these operations; it is not evidence of a stall-free boot,
+nor a low-core-count hardware result. The diagnostic wrapper changes timing
+and was absent from all six scoring runs.
+
+Reproduce with `scripts/renderer/capture-glyphs-startup.py`; the raw pairs,
+console evidence and screenshots are `/tmp/pc-skia-perf/preload-{a1,b1,b2,a2,a3,b3}*`.
+The earlier scratch prewarm experiment is not substituted into this table.
+The remaining startup costs are node construction, full worker placement,
+and hydration. The eight-frame bulk hold can still expire before a warm
+worker answers; preload does not repair that occasional main-thread stall.

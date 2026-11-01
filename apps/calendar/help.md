@@ -83,17 +83,15 @@ Keep track of events and reminders, in month, week, day, or agenda views.
 - **Join Room** opens the room in Buzz before or during the meeting. The
   five-minute notice also has **Join**. Member names appear in Buzz after you
   join; private room names are not announced in public presence.
-- YorePost seals the invitation. Live room lines, topic, member presence and
-  history replies are protected by the room password. Someone who learns the
-  room name can still connect to the transport, but cannot read or author those
-  records without the password. Anyone with the password can read the room.
+- YorePost seals the invitation. The room password hides the room itself,
+  including its members and activity, and protects live lines, topic, presence,
+  and history replies. The room name alone no longer leads to the room.
 - Removing an attendee or marking them declined does not rotate the password
   they already received. To replace the key for newly broadcast lines, remove
   that person, turn **Meet in** to **None** and save, then choose **Buzz room**
   and save again. This mints a new password; everyone who should continue must
   leave the old room and rejoin with the updated invitation. The old password
-  cannot decrypt new live lines, but rotation does not erase earlier messages,
-  prevent connecting to the room name or erase older messages.
+  is cut off from the new room entirely. Rotation does not erase earlier messages.
 - After the event ends, **Minutes** opens the same room. Each desktop keeps
   the messages it saw; when joining later, it can receive at most 100 lines
   from the last 24 hours from people currently inside. The complete history

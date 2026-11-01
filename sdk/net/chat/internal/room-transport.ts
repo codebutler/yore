@@ -1,4 +1,6 @@
-// The Trystero half of a chat room: joining `yore-buzz-room-<slug>` with its
+// The Trystero half of a chat room: public rooms use `yore-buzz-room-<slug>`;
+// private rooms use a password-derived transport name and signaling secret.
+// Each room has
 // seven actions (chat, presence, topic, kick, backfill request/response,
 // room meta), refcounted so the Buzz coordinator and the IRC/OSCAR proxy
 // share one room. The room protocol on top is rooms.ts.
@@ -26,6 +28,15 @@ type ChatRoomHandle = {
   onPeerLeave: (fn: (peerId: string) => void) => void;
 };
 
+type ChatRoomDriver = {
+  ensureOnline: () => Promise<unknown>;
+  joinRoom: (config: { appId: string; password?: string }, name: string) => ChatRoomHandle;
+};
+const liveDriver: ChatRoomDriver = {
+  ensureOnline,
+  joinRoom: (config, name) => getTrystero().joinRoom(config, name) as unknown as ChatRoomHandle,
+};
+
 type ChatRoomActions = {
   sendChat: (payload: unknown) => Promise<void>;
   recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
@@ -44,13 +55,14 @@ type ChatRoomActions = {
 };
 export type JoinedRoomEntry = {
   slug: string;
+  transportName: string;
   room: ChatRoomHandle;
   actions: ChatRoomActions;
   /** Join refcount — app + proxy sessions share one Trystero room. */
   refs: number;
 };
 
-/** slug → joined room. */
+/** Transport name → joined room. Public and private rooms with one slug stay separate. */
 const joinedRooms = new Map<string, JoinedRoomEntry>();
 
 /** Multi-subscriber recv for chat-room actions (app rooms.ts + proxy bridge). */
@@ -78,18 +90,22 @@ function multiRecv<T>(
 // Join (or rejoin) a chat room. Returns the room handle + action senders.
 // Refcounted: the Buzz app and IRC/OSCAR proxy sessions share one Trystero
 // room; leaveChatRoom only tears it down when the last holder releases.
-export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
-  const existing = joinedRooms.get(slug);
+export async function joinChatRoom(
+  slug: string,
+  privateRoom?: { transportName: string; signalSecret: string },
+  driver: ChatRoomDriver = liveDriver,
+): Promise<JoinedRoomEntry> {
+  const transportName = privateRoom?.transportName ?? ROOM_PREFIX + slug;
+  const existing = joinedRooms.get(transportName);
   if (existing) {
     existing.refs += 1;
     return existing;
   }
-  await ensureOnline();
-  const trystero = getTrystero();
-  const room = trystero.joinRoom(
-    { appId: APP_ID },
-    ROOM_PREFIX + slug,
-  ) as unknown as ChatRoomHandle;
+  await driver.ensureOnline();
+  const room = driver.joinRoom(
+    privateRoom ? { appId: APP_ID, password: privateRoom.signalSecret } : { appId: APP_ID },
+    transportName,
+  );
   console.log("[Buzz] joined room", slug);
   const [sendChat, recvChat] = room.makeAction<unknown>("chat");
   const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");
@@ -100,6 +116,7 @@ export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
   const [sendRoomMeta, recvRoomMeta] = room.makeAction<unknown>("rmeta");
   const entry: JoinedRoomEntry = {
     slug,
+    transportName,
     room,
     refs: 1,
     actions: {
@@ -119,12 +136,12 @@ export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
       recvRoomMeta,
     },
   };
-  joinedRooms.set(slug, entry);
+  joinedRooms.set(transportName, entry);
   return entry;
 }
 
-export function leaveChatRoom(slug: string) {
-  const entry = joinedRooms.get(slug);
+export function leaveChatRoom(slug: string, transportName = ROOM_PREFIX + slug) {
+  const entry = joinedRooms.get(transportName);
   if (!entry) return;
   entry.refs = Math.max(0, entry.refs - 1);
   if (entry.refs > 0) {
@@ -134,15 +151,17 @@ export function leaveChatRoom(slug: string) {
   try {
     entry.room.leave();
   } catch {}
-  joinedRooms.delete(slug);
+  joinedRooms.delete(transportName);
 }
 
 export function listJoinedRooms() {
-  return [...joinedRooms.keys()];
+  return [...joinedRooms.values()]
+    .filter((entry) => entry.transportName === ROOM_PREFIX + entry.slug)
+    .map((entry) => entry.slug);
 }
 
 export function getJoinedRoom(slug: string) {
-  return joinedRooms.get(slug);
+  return joinedRooms.get(ROOM_PREFIX + slug);
 }
 
 /** Leaves every joined chat room at once (signing off). */

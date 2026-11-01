@@ -1,4 +1,6 @@
-import { decryptWithKey, encryptWithKey, passwordKey, type InvitePayload } from "./protocol.ts";
+import { decryptWithKey, type InvitePayload } from "./protocol.ts";
+import { deriveRoomSecrets, legacyRoomKey } from "./room-key.ts";
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { MAX_SKEW_MS, ROOM_PRESENCE_MAX_AGE_MS } from "./room-timing.ts";
 
 export type RoomMode = "public" | "private";
@@ -51,7 +53,12 @@ export type StoredAuthorityMeta = {
 export type RecordKind = "founder" | "ops" | "topic" | "kick";
 export type OpenResult =
   | { value: unknown; reason?: never }
-  | { value?: never; reason: "plaintext-in-private" | "unseal" };
+  | { value?: never; reason: "plaintext-in-private" | "key-version" | "unseal" };
+
+export type SealedRoomPayload = { v: 3; iv: string; ciphertext: string };
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const aad = (action: string) => encoder.encode("yore-chat-room-v3|" + action);
 
 const hex64 = /^[0-9a-f]{64}$/;
 const hex128 = /^[0-9a-f]{128}$/;
@@ -156,28 +163,82 @@ export async function sealRoomPayload<T extends object>(
   value: T,
   password: string | null,
   slug: string,
-): Promise<T | InvitePayload> {
-  return password === null ? value : encryptWithKey(value, await passwordKey(password, slug));
+  action: string,
+): Promise<T | SealedRoomPayload> {
+  if (password === null) return value;
+  const key = (await deriveRoomSecrets(password, slug)).sealKey;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: aad(action) },
+    key,
+    encoder.encode(JSON.stringify(value)),
+  );
+  return { v: 3, iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ciphertext)) };
 }
 
 export async function openRoomPayload(
   value: unknown,
   password: string | null,
   slug: string,
+  action: string,
 ): Promise<OpenResult> {
   if (password === null) return { value };
   if (!obj(value) || typeof value.iv !== "string" || typeof value.ciphertext !== "string")
     return { reason: "plaintext-in-private" };
+  if (value.v !== 3) return { reason: "key-version" };
+  try {
+    const key = (await deriveRoomSecrets(password, slug)).sealKey;
+    const plaintext = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: hexToBytes(value.iv), additionalData: aad(action) },
+      key,
+      hexToBytes(value.ciphertext),
+    );
+    return {
+      value: JSON.parse(decoder.decode(plaintext)) as unknown,
+    };
+  } catch {
+    return { reason: "unseal" };
+  }
+}
+
+/** Read only during the one-time migration of v2 room metadata. */
+export async function openLegacyRoomMeta(
+  value: unknown,
+  password: string,
+  slug: string,
+): Promise<OpenResult> {
+  if (!obj(value) || typeof value.iv !== "string" || typeof value.ciphertext !== "string")
+    return { reason: "unseal" };
   try {
     return {
       value: await decryptWithKey(
-        { iv: value.iv, ciphertext: value.ciphertext },
-        await passwordKey(password, slug),
+        value as unknown as InvitePayload,
+        await legacyRoomKey(password, slug),
       ),
     };
   } catch {
     return { reason: "unseal" };
   }
+}
+
+/** Upgrade stored v2 metadata without changing its signed authority records. */
+export async function loadSealedRoomMeta(
+  stored: { rv?: number; kv?: number; sealed?: unknown } | undefined,
+  password: string,
+  slug: string,
+  write: (sealed: SealedRoomPayload) => Promise<void>,
+): Promise<{ meta: StoredAuthorityMeta | null; migrated: boolean }> {
+  if (stored?.rv !== 2) return { meta: null, migrated: false };
+  const opened =
+    stored.kv === 3
+      ? await openRoomPayload(stored.sealed, password, slug, "meta-at-rest")
+      : stored.kv === undefined
+        ? await openLegacyRoomMeta(stored.sealed, password, slug)
+        : { reason: "key-version" as const };
+  const meta = opened.reason ? null : parseStoredAuthorityMeta(opened.value);
+  if (!meta || stored.kv === 3) return { meta, migrated: false };
+  await write((await sealRoomPayload(meta, password, slug, "meta-at-rest")) as SealedRoomPayload);
+  return { meta, migrated: true };
 }
 
 export function sameRoomPassword(

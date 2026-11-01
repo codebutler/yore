@@ -288,6 +288,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     } catch (e) {
       errors.push(e);
     }
+    // The last animated frame still drew a snapshot. Content may have changed
+    // during the effect without another invalidation remaining after it ends.
+    // Present the live tree on the next frame, even if the desktop is now idle.
+    if (played && !this.#disposed) this.invalidate();
     run.resolve(played);
     if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
   }

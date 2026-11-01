@@ -1,35 +1,49 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
+import {
+  joinChatRoom,
+  getJoinedRoom,
+  listJoinedRooms,
+  leaveChatRoom,
+  leaveAllChatRooms,
+} from "./room-transport.ts";
 
 const joins: { config: Record<string, string>; name: string; left: boolean }[] = [];
-mock.module("../../../system/yorenet.ts", () => ({ ensureOnline: async () => {} }));
-mock.module("../../../system/yorenet/internal/fabric.ts", () => ({
-  getTrystero: () => ({
-    joinRoom(config: Record<string, string>, name: string) {
-      const join = { config, name, left: false };
-      joins.push(join);
-      return {
-        leave: () => {
-          join.left = true;
-        },
-        makeAction: () => [async () => {}, () => {}],
-        onPeerJoin: () => {},
-        onPeerLeave: () => {},
-      };
-    },
-  }),
-}));
+const driver = {
+  ensureOnline: async () => {},
+  joinRoom(config: Record<string, string>, name: string) {
+    const join = { config, name, left: false };
+    joins.push(join);
+    return {
+      leave: () => {
+        join.left = true;
+      },
+      makeAction: <T>() =>
+        [
+          async (_payload: T, _target?: string) => {},
+          (_fn: (payload: T, peerId: string) => void) => {},
+        ] as [
+          (payload: T, target?: string) => Promise<void>,
+          (fn: (payload: T, peerId: string) => void) => void,
+        ],
+      onPeerJoin: (_fn: (peerId: string) => void) => {},
+      onPeerLeave: (_fn: (peerId: string) => void) => {},
+    };
+  },
+};
 
 test("public and private transports of one slug remain separate; bridge sees public only", async () => {
-  const { joinChatRoom, getJoinedRoom, listJoinedRooms, leaveChatRoom, leaveAllChatRooms } =
-    await import("./room-transport.ts");
   try {
-    const privateRoom = await joinChatRoom("foo", {
-      transportName: "yore-buzz-private-abc",
-      signalSecret: "signal",
-    });
+    const privateRoom = await joinChatRoom(
+      "foo",
+      {
+        transportName: "yore-buzz-private-abc",
+        signalSecret: "signal",
+      },
+      driver,
+    );
     expect(getJoinedRoom("foo")).toBeUndefined();
     expect(listJoinedRooms()).toEqual([]);
-    const publicRoom = await joinChatRoom("foo");
+    const publicRoom = await joinChatRoom("foo", undefined, driver);
     expect(publicRoom).not.toBe(privateRoom);
     expect(getJoinedRoom("foo")).toBe(publicRoom);
     expect(listJoinedRooms()).toEqual(["foo"]);

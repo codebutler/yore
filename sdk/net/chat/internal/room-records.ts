@@ -163,7 +163,7 @@ export async function sealRoomPayload<T extends object>(
   value: T,
   password: string | null,
   slug: string,
-  action = "meta-at-rest",
+  action: string,
 ): Promise<T | SealedRoomPayload> {
   if (password === null) return value;
   const key = (await deriveRoomSecrets(password, slug)).sealKey;
@@ -180,7 +180,7 @@ export async function openRoomPayload(
   value: unknown,
   password: string | null,
   slug: string,
-  action = "meta-at-rest",
+  action: string,
 ): Promise<OpenResult> {
   if (password === null) return { value };
   if (!obj(value) || typeof value.iv !== "string" || typeof value.ciphertext !== "string")

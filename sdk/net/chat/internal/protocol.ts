@@ -391,19 +391,6 @@ export async function decryptFromPeer(
   return JSON.parse(dec.decode(pt));
 }
 
-export async function encryptWithKey<T extends object>(
-  payload: T,
-  key: CryptoKey,
-): Promise<InvitePayload> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
-    key,
-    enc.encode(JSON.stringify(payload)),
-  );
-  return { v: 1, iv: bytesToHex(iv), ciphertext: bytesToHex(new Uint8Array(ct)) };
-}
-
 // Same "peer-controlled plaintext" reasoning as decryptFromPeer above —
 // callers narrow before trusting fields.
 export async function decryptWithKey(envelope: InvitePayload, key: CryptoKey): Promise<unknown> {

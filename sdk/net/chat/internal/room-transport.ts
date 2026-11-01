@@ -28,6 +28,15 @@ type ChatRoomHandle = {
   onPeerLeave: (fn: (peerId: string) => void) => void;
 };
 
+type ChatRoomDriver = {
+  ensureOnline: () => Promise<unknown>;
+  joinRoom: (config: { appId: string; password?: string }, name: string) => ChatRoomHandle;
+};
+const liveDriver: ChatRoomDriver = {
+  ensureOnline,
+  joinRoom: (config, name) => getTrystero().joinRoom(config, name) as unknown as ChatRoomHandle,
+};
+
 type ChatRoomActions = {
   sendChat: (payload: unknown) => Promise<void>;
   recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
@@ -84,6 +93,7 @@ function multiRecv<T>(
 export async function joinChatRoom(
   slug: string,
   privateRoom?: { transportName: string; signalSecret: string },
+  driver: ChatRoomDriver = liveDriver,
 ): Promise<JoinedRoomEntry> {
   const transportName = privateRoom?.transportName ?? ROOM_PREFIX + slug;
   const existing = joinedRooms.get(transportName);
@@ -91,12 +101,11 @@ export async function joinChatRoom(
     existing.refs += 1;
     return existing;
   }
-  await ensureOnline();
-  const trystero = getTrystero();
-  const room = trystero.joinRoom(
+  await driver.ensureOnline();
+  const room = driver.joinRoom(
     privateRoom ? { appId: APP_ID, password: privateRoom.signalSecret } : { appId: APP_ID },
     transportName,
-  ) as unknown as ChatRoomHandle;
+  );
   console.log("[Buzz] joined room", slug);
   const [sendChat, recvChat] = room.makeAction<unknown>("chat");
   const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");

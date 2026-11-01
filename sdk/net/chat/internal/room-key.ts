@@ -1,3 +1,6 @@
+// Private room v3 key schedule: one slug-salted PBKDF2 master, then separate
+// HKDF outputs for action sealing, the opaque Trystero room name, and its
+// signaling password. The legacy key below only reads stored v2 metadata.
 import { bytesToHex } from "../../../std/hex.ts";
 
 const enc = new TextEncoder();

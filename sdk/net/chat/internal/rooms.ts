@@ -253,6 +253,7 @@ async function persistMeta(state: RoomState): Promise<void> {
       state.meta,
       state.password,
       state.slug,
+      "meta-at-rest",
     )) as SealedRoomPayload;
     await setRoomMeta("private:" + state.slug, { rv: 2, kv: 3, sealed });
   } else {
@@ -707,7 +708,7 @@ async function finishDiscovery(state: RoomState) {
   state.founderCandidates = [];
 }
 
-async function handlePresence(state: RoomState, payload: unknown, peerId: string) {
+export async function handlePresence(state: RoomState, payload: unknown, peerId: string) {
   payload = await openAction(state, payload, "presence");
   if (!payload || typeof payload !== "object") return;
   const checked = await checkRoomPresence(payload, state.slug, peerId);
@@ -1047,7 +1048,10 @@ async function handleRoomMeta(state: RoomState, payload: unknown) {
 
 async function wireActions(state: RoomState) {
   const a = state.entry.actions;
-  a.recvPresence((p, peerId) => handlePresence(state, p, peerId));
+  a.recvPresence((p, peerId) => {
+    roomAuthDebug("recv-presence", { slug: state.slug, mode: modeFor(state) });
+    void handlePresence(state, p, peerId);
+  });
   a.recvChat((p, peerId) => handleChat(state, p, peerId));
   a.recvTopic((p) => handleTopic(state, p));
   a.recvKick((p) => handleKick(state, p));

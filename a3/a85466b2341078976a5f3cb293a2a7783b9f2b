@@ -1,0 +1,56 @@
+scripts/native/session-supervisor.ts
+  s_c189c73aa46229::t_2ea3210d340042 4,40-41
+  s_c189c73aa46229::t_67046b1a459bc9 42-43,46-59,61
+scripts/native/desktop-session.ts
+  s_c189c73aa46229::t_2ea3210d340042 2
+  s_c189c73aa46229::t_60cb78af059db7 8,16,18-22,24-38,40-53,55-79,82-83
+scripts/native/compiled-desktop-smoke.mjs
+  s_c189c73aa46229::t_e0832b89b6c55d 2,42,45-47,49-56
+  s_c189c73aa46229::t_268cb563ad945b 25-26,44
+  s_c189c73aa46229::t_bf7fef9840c12b 1,3-24,27-41,57-67
+  s_c189c73aa46229::t_c8c8094b730378 43,48
+scripts/native/compiled-resource-paths.test.mjs
+  s_c189c73aa46229::t_d054d8918fd043 1,3-11,13-14,16-19,21-58,60-74,76-79,81-86,88-92
+  s_c189c73aa46229::t_8b529e81bfea17 2,12,15,20,59,75,80,87,93-96
+scripts/native/compiled-desktop.mjs
+  s_c189c73aa46229::t_e57d7e31bc6554 31
+  s_c189c73aa46229::t_bf7fef9840c12b 1-25,27-30,32-44,47,49-52
+  s_c189c73aa46229::t_268cb563ad945b 45-46
+  s_c189c73aa46229::t_137d6a709120ae 26,48
+scripts/native/package-compiled-desktop.mjs
+  s_c189c73aa46229::t_268cb563ad945b 119
+  s_c189c73aa46229::t_e57d7e31bc6554 132
+  s_c189c73aa46229::t_e0832b89b6c55d 1-12,14-46,48-76,78-105,107-113,115-118,120-131,133-138,140-148,150-153,155-167,169-183,185-200,203-209,211-229,231-232,234-236,242-243,246-265,267-269
+  s_c189c73aa46229::t_0f0d8d04e4a3d4 13,47,77,106,114,139,149,154,168,184,201-202,210,230,233,237-241,244-245,266,270-273
+blog/2026-11-01-taking-the-native-desktop-out-of-the-checkout.md
+  s_c189c73aa46229::t_a447d485cd6b50 1-72
+scripts/native/compiled-resource-paths.mjs
+  s_c189c73aa46229::t_30604770576bdf 1,3-25,27-42,44-58
+  s_c189c73aa46229::t_0186fcb3f34886 2,43
+  s_c189c73aa46229::t_2fdb701e41a603 26
+package.json
+  s_c189c73aa46229::t_e0832b89b6c55d 7
+  s_c189c73aa46229::t_1c0a457daef1f2 26
+docs/native-desktop-manual.md
+  s_c189c73aa46229::t_836f4bd106ec35 75-80
+docs/native-desktop-packaging.md
+  s_c189c73aa46229::t_b720bc783b5110 1-84
+scripts/native/desktop.ts
+  s_c189c73aa46229::t_f7828fdba8f0c3 983-985,1103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3a85466b2341078976a5f3cb293a2a7783b9f2b",
+  "prompts": {},
+  "sessions": {
+    "s_c189c73aa46229": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f1-b29f-7d51-8614-7cb308e86f10",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

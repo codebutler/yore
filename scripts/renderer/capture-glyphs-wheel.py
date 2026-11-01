@@ -12,6 +12,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--port', type=int, required=True)
 parser.add_argument('--session', required=True)
 parser.add_argument('--output', type=Path, required=True)
+parser.add_argument('--presentation-probe', choices=['copy', 'direct'],
+                    help='Diagnostic only: resize both arms; direct exposes the GL backing')
 args = parser.parse_args()
 base = ['bunx', 'agent-browser', '--session', args.session]
 
@@ -30,6 +32,17 @@ try:
     browser('reload')
     browser('wait', '--fn', '!!globalThis.yoreSkiaPerformance')
     browser('wait', '5000')
+    if args.presentation_probe:
+        if args.presentation_probe == 'direct':
+            browser('eval', """(async()=>{
+              const {installDirectPresentationProbe}=await import('/scripts/renderer/direct-presentation-probe.js');
+              installDirectPresentationProbe();
+            })()""")
+        # Both arms recreate the presentation surface before the capture.
+        browser('set', 'viewport', '1439', '900', '2')
+        browser('wait', '250')
+        browser('set', 'viewport', '1440', '900', '2')
+        browser('wait', '1000')
     wheel = subprocess.Popen(['bun', 'scripts/renderer/dispatch-input.mjs', args.session,
         'wheel', '120', '50', '500', '400', 'wait'], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -75,6 +88,13 @@ try:
       return {result,changes:p.changes,requests:p.requests,layout:globalThis.yoreSkiaLayout?.rows()??null};
     })()"""))
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    capture['presentationProbe'] = args.presentation_probe
+    if args.presentation_probe == 'direct':
+        capture['presentationProbeStats'] = json.loads(browser('eval', 'globalThis.directPresentationProbe'))
+        if (capture['presentationProbeStats']['backings'] != 2 or
+                not capture['presentationProbeStats']['omittedCopies'] or
+                capture['presentationProbeStats']['omittedClears'] != capture['presentationProbeStats']['omittedCopies']):
+            raise RuntimeError('Direct probe must observe two resized backings and omit matched clears/copies')
     args.output.with_suffix('.json').write_text(json.dumps(capture, indent=2))
     browser('trace', 'stop', str(args.output)+'-trace.json')
     browser('screenshot', str(args.output)+'.png')

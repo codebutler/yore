@@ -577,3 +577,19 @@ the requested task. It labels the capture thread and other worker profiles
 separately. Sampled inclusive rows overlap and are not elapsed stage timings.
 The pinned profiler exporter remains unsuitable for compositor/display-id joins;
 use the standard trace exporter for presentation scoring.
+
+For repeatable standalone topology controls, run
+`capture-presentation-control.py --port PORT --session SESSION --mode gl-copy --output /tmp/copy`
+and the corresponding `gl-direct` arm in fresh sessions, alternating order.
+The driver records actual context attributes, dimensions, renderer and host load;
+it exports a standard trace and takes its screenshot after the capture.
+
+`capture-glyphs-wheel.py --presentation-probe copy|direct` repeats the same real
+input workload with two matched viewport resizes before scoring. The direct
+probe attaches the existing GL backing below the transparent input canvas and
+omits its output clear and copy. Version 2 asserts two replacement backings and
+matched nonzero counts of omitted clears/copies. **Desktop capture is deliberately unsupported in this probe:**
+the production capture source still refers to the now-empty input canvas.
+Compositor screenshots remain valid. The hook is page-local; close/reload the
+session to remove it. Never use it as a production setting or a correctness
+claim for capture, context recovery or software fallback.

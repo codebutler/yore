@@ -786,3 +786,92 @@ also passed its three focused tests. The first suite attempt stopped on a Wren
 worker test that observed output before its block-settled notification. That
 test passed in isolation on both this branch and the unchanged baseline, and
 passed in the complete rerun; no Wren code or assertion was changed.
+
+### Recheck direct browser presentation after removing the GPU queue
+
+The earlier direct-presentation experiment preceded the glyph-layer and loading
+fixes. A fresh check uses Chrome 156, headed M1 Pro/ANGLE Metal, actual DPR 2,
+2880×1800 backing and the 120 Hz panel. The standalone GL controls negotiate
+identical attributes (alpha, depth, stencil and preserved drawing buffer on;
+antialiasing off). Three fresh-session pairs alternate copy/direct, direct/copy,
+copy/direct, with 30 warmup and 120 measured draws and standard trace export.
+
+| Pair | Copy main feedback median (ms) | Direct main feedback median (ms) | Dropped intervals, copy / direct |
+| --- | ---: | ---: | ---: |
+| 1 | 19.247 | 11.578 | 0 / 0 |
+| 2 | 18.816 | 11.510 | 0 / 0 |
+| 3 | 18.759 | 19.136 | 0 / 0 |
+
+The direct control saves approximately one interval in two pairs, but not the
+third. CPU issue times are only 0.10–0.14 ms for copy and 0.025–0.060 ms for direct.
+This does not establish a mandatory extra vsync for the copy topology.
+
+A diagnostic then exposes the real desktop's existing GL backing as a visible
+browser layer and omits its drawImage into the 2D input canvas (the first probe still clears
+that transparent canvas on each presentation). It preserves
+input routing and painting but intentionally does **not** implement desktop
+capture; it is a page-local probe, not a production option. Both arms perform
+the same two viewport resizes before capture. Three real-wheel-during-open
+pairs alternate direct/copy, copy/direct, direct/copy on the same build.
+
+| Pair | Wheel median, copy → direct (ms) | Wheel p95, copy → direct (ms) | Main feedback median, copy → direct (ms) | Dropped intervals, copy → direct |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 53.534 → 47.231 | 58.497 → 56.383 | 28.733 → 28.755 | 69 → 65 |
+| 2 | 51.833 → 50.448 | 61.571 → 66.771 | 29.152 → 28.285 | 63 → 63 |
+| 3 | 52.197 → 47.733 | 60.496 → 67.272 | 29.089 → 28.621 | 65 → 60 |
+
+All six runs observed 40 wheel inputs, 1,740 mask set calls, at most 1,009 scene
+nodes, no long tasks and no incomplete presentation/input reporters. Each
+direct run observed exactly two replacement backings and omitted 104–107 copies.
+Presented wheel reporter counts were 23–28 per run; these are not all dispatched
+events. Renderer frame p95 remained approximately 9–11 ms in both arms. Settled
+window crops differed by at most 2/channel on 39, 72 and 83 pixels, within the
+previously observed atlas-order class, not byte-exact parity.
+
+The first probe alone does not justify a production presentation change. Median
+input feedback improves modestly, but p95 worsens in two pairs and frame
+feedback/drops barely change. Artifacts: `presentation-{copy,direct}{1,2,3}*` and
+`topology-{copy,direct}{1,2,3}*` under `/tmp/pc-skia-perf/`.
+
+Local review then identified the remaining clear of the transparent input canvas
+as another possible compositor update. Probe version 2 skips both clear and copy;
+three additional pairs alternate copy/direct, direct/copy, copy/direct. Counters
+verify two replacement backings and 107–127 matched omitted clears/copies.
+
+| Pair | Wheel median, copy → direct (ms) | Wheel p95, copy → direct (ms) | Main feedback median, copy → direct (ms) | Dropped intervals, copy → direct |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 49.408 → 48.369 | 61.459 → 58.482 | 28.795 → 27.511 | 61 → 61 |
+| 2 | 53.779 → 49.610 | 60.920 → 59.999 | 28.576 → 28.535 | 69 → 65 |
+| 3 | 51.822 → 46.970 | 60.214 → 56.314 | 28.446 → 27.963 | 61 → 60 |
+
+The return-scroll phase, after opening, also improves wheel median feedback:
+48.568/52.429/51.117 → 46.801/48.811/45.661 ms. Its main feedback remains
+35.4–35.8 ms, with 19/25/20 → 20/22/20 dropped intervals. Phase boundaries use
+the capture's page-clock offsets mapped to the trace's start mark; reporter
+selection remains by termination. Counts are small (15–19 presented wheel
+reporters per return phase), and phase p95 is often the maximum.
+
+All six version-2 runs again observe 40 inputs and 1,740 mask set calls, no long
+tasks and no incomplete reporters/events. Settled window crops differ by at most
+1, 2 and 2/channel on 60, 71 and 106 pixels. Raw captures use the prefix
+`topology2-{copy,direct}{1,2,3}`. The refined probe establishes a modest latency
+benefit; it does not remove the frame pacing problem or prove a fixed extra
+vsync in the copy path. No production mode is retained: capture, context-loss
+and software-fallback behavior would still need implementation and validation.
+Full-window recording costs remain the higher-impact next target.
+
+Across the first three normal-copy captures, compose median/p95 was 2.715/8.715 ms,
+submit 0.930/1.665 ms, and copy issue 0.085/0.105 ms. Frames associated with a
+window `recorded` outcome (86 samples) took 8.827 ms median / 17.500 ms p95,
+versus 4.030/6.730 ms for `damaged` (53) and 2.037/3.660 ms for `reused` (20).
+Those are whole-frame durations grouped by the window's outcome, not isolated
+record costs; opening-effect frames need not have a window picture outcome.
+The next attribution should explain why scrolling causes those full records
+before changing raster policy.
+
+Validation: all four gates passed, including 14,127 tests / 114 skipped / zero
+failures. A recurring unrelated Wren test race was fixed separately: wait for
+the final output newline and the early block's leave before checking completion.
+Its assertions remain unchanged; both VM variants passed 30 repetitions each
+and then the full suite. The final diagnostic-only clear hook also passes lint,
+format checking and the six real-browser runs above; no production code changed.

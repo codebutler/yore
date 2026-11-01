@@ -346,3 +346,14 @@ from the long-task observer. The last resource sometimes arrived later; the
 complete visible grid still appeared near the end of the same opening effect.
 That distinction matters: moving work between frames improves responsiveness
 without making the work itself disappear. The settled pictures matched exactly.
+
+Removing the final canvas copy looked like the obvious next win. In a tiny
+control it saved a display interval twice, then saved nothing on the third run.
+With the real desktop and wheel input, bypassing the copy lowered the median a
+little but made the tail worse in two of three pairs. Review caught a gap in
+that experiment: it still cleared the now-transparent input canvas each frame.
+Skipping both operations gave a consistent but smaller one-to-five-millisecond
+median improvement. Frame feedback and drops still barely moved. The experiment
+stayed an experiment: capture and recovery need a real presentation owner, while
+the expensive full-window records remain the next target. A plausible extra
+copy is a candidate to measure, not a diagnosis by itself.

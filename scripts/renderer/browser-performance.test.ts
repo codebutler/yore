@@ -1,17 +1,28 @@
 import { expect, test } from "bun:test";
 import { captureBrowserPerformance } from "./browser-performance.ts";
 import { skiaFrameProfiler } from "../../sdk/platform/renderer/skia-performance.ts";
+import {
+  beginInteractionCapture,
+  finishInteractionCapture,
+  cancelInteractionCapture,
+  markInteractionPhase,
+} from "./browser-interaction.ts";
 
 test("idle captures complete warmup without a step and restore state after errors", async () => {
   const saved = new Map<string, PropertyDescriptor | undefined>();
   let callbacks = 0;
+  const listeners = new Map<string, (event: Event) => void>();
   const globals = {
     window: { setTimeout, clearTimeout },
     document: {
       visibilityState: "visible",
       hasFocus: () => true,
-      addEventListener() {},
-      removeEventListener() {},
+      addEventListener(type: string, listener: (event: Event) => void) {
+        listeners.set(type, listener);
+      },
+      removeEventListener(type: string) {
+        listeners.delete(type);
+      },
       querySelectorAll: () => [],
     },
     PerformanceObserver: class {
@@ -39,6 +50,42 @@ test("idle captures complete warmup without a step and restore state after error
     expect(idle.timestamps).toHaveLength(4);
     expect(idle.updates).toHaveLength(3);
     expect(idle.cpuDraw).toBeNull();
+    expect(skiaFrameProfiler.enabled).toBe(false);
+    const beforePassive = callbacks;
+    beginInteractionCapture("idle");
+    await expect(captureBrowserPerformance({ frames: 2 })).rejects.toThrow("already active");
+    const passive = finishInteractionCapture();
+    expect(callbacks).toBe(beforePassive);
+    expect(passive.rendererFrames).toEqual([]);
+    expect(passive.cpuDraw).toBeNull();
+    expect(passive.ended).toBeGreaterThanOrEqual(passive.started);
+    expect(skiaFrameProfiler.enabled).toBe(false);
+    beginInteractionCapture("phases");
+    markInteractionPhase("typing");
+    listeners.get("keydown")!(Object.assign(new Event("keydown"), { key: "a", code: "KeyA" }));
+    skiaFrameProfiler.record({
+      start: performance.now(),
+      duration: 1,
+      roots: 1,
+      outcome: "presented",
+      phases: {},
+      pictures: {},
+      pictureRoots: {},
+    });
+    markInteractionPhase("idle");
+    const phases = finishInteractionCapture();
+    expect(phases.perPhase.find((p) => p.label === "typing")).toMatchObject({
+      rendererFrames: 1,
+      inputs: [{ type: "keydown", key: "a", code: "KeyA", at: expect.any(Number) }],
+    });
+    expect(phases.perPhase.find((p) => p.label === "idle")!.cpuDraw).toBeNull();
+    expect(listeners.size).toBe(0);
+    const heartbeat = captureBrowserPerformance({ frames: 2 });
+    expect(() => beginInteractionCapture()).toThrow("already active");
+    await heartbeat;
+    expect(() => beginInteractionCapture("bad", 0)).toThrow("capacity");
+    beginInteractionCapture("cancel");
+    cancelInteractionCapture();
     expect(skiaFrameProfiler.enabled).toBe(false);
     await expect(
       captureBrowserPerformance({

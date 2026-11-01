@@ -26,10 +26,27 @@ export interface SkiaFrameSample {
   readonly pictureRoots: PictureRoots;
 }
 
+function copySample(sample: SkiaFrameSample): SkiaFrameSample {
+  return {
+    ...sample,
+    phases: Object.fromEntries(
+      Object.entries(sample.phases).map(([key, phase]) => [key, { ...phase }]),
+    ),
+    pictures: { ...sample.pictures },
+    pictureRoots: Object.fromEntries(
+      Object.entries(sample.pictureRoots).map(([id, root]) => [
+        id,
+        { kind: root.kind, outcomes: { ...root.outcomes } },
+      ]),
+    ),
+  };
+}
+
 /** Fixed storage: long captures overwrite old frames without growing memory. */
 export class SkiaFrameProfiler {
   #samples: SkiaFrameSample[] = [];
   #next = 0;
+  readonly #listeners = new Set<(sample: SkiaFrameSample) => void>();
   enabled = false;
   constructor(readonly capacity = 240) {
     if (!Number.isInteger(capacity) || capacity < 1) throw new Error("Invalid frame capacity");
@@ -38,6 +55,24 @@ export class SkiaFrameProfiler {
     if (!this.enabled) return;
     this.#samples[this.#next] = sample;
     this.#next = (this.#next + 1) % this.capacity;
+    for (const listener of this.#listeners) {
+      try {
+        listener(copySample(sample));
+      } catch (error) {
+        // A diagnostic consumer must not turn a successful presentation into
+        // a renderer failure. Remove it so one bad listener cannot spam frames.
+        this.#listeners.delete(listener);
+        console.error("[skia-performance] frame subscriber failed", error);
+      }
+    }
+  }
+  /** Observe enabled recordings without polling or losing samples at ring wrap.
+   * Each consumer owns its copy. Unsubscribing does not change profiling state. */
+  subscribe(listener: (sample: SkiaFrameSample) => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
   }
   reset(): void {
     this.#samples = [];
@@ -49,19 +84,7 @@ export class SkiaFrameProfiler {
         ? this.#samples
         : [...this.#samples.slice(this.#next), ...this.#samples.slice(0, this.#next)];
     // Diagnostic callers cannot mutate the retained ring.
-    return ordered.map((sample) => ({
-      ...sample,
-      phases: Object.fromEntries(
-        Object.entries(sample.phases).map(([key, phase]) => [key, { ...phase }]),
-      ),
-      pictures: { ...sample.pictures },
-      pictureRoots: Object.fromEntries(
-        Object.entries(sample.pictureRoots).map(([id, root]) => [
-          id,
-          { kind: root.kind, outcomes: { ...root.outcomes } },
-        ]),
-      ),
-    }));
+    return ordered.map(copySample);
   }
   trace() {
     return {

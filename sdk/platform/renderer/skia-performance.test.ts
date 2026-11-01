@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   SkiaFrameProfiler,
   skiaFrameProfiler,
@@ -16,6 +16,32 @@ const sample = (start: number) => ({
   phases: { compose: { start, duration: 1 } },
   pictures: { reused: 1 },
   pictureRoots: { 1: { kind: "window" as const, outcomes: { reused: 1 } } },
+});
+test("subscribers own their samples and a failed consumer cannot break presentation", () => {
+  const profiler = new SkiaFrameProfiler(2);
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  const seen: number[] = [];
+  profiler.enabled = true;
+  profiler.subscribe((frame) => {
+    frame.phases.compose!.duration = 99;
+  });
+  profiler.subscribe(() => {
+    throw new Error("consumer failed");
+  });
+  const stop = profiler.subscribe((frame) => {
+    seen.push(frame.phases.compose!.duration);
+  });
+  try {
+    profiler.record(sample(1));
+    profiler.record(sample(2));
+    stop();
+    profiler.record(sample(3));
+    expect(seen).toEqual([1, 1]);
+    expect(profiler.frames()[0]!.phases.compose!.duration).toBe(1);
+    expect(errors).toHaveBeenCalledTimes(1);
+  } finally {
+    errors.mockRestore();
+  }
 });
 test("bounded frame capture retains chronological samples and returns owned snapshots", () => {
   const profiler = new SkiaFrameProfiler(2);

@@ -545,3 +545,70 @@ Validation: all four repository gates passed; the full sharded suite reported
 14,091 passes, 114 skips and zero failures. The 17 targeted threaded-window
 tests passed, including an exact pixel comparison rerun after its nonempty
 readback assertion was added. The Python driver also passed compilation.
+
+## Real-key filtering attribution — 2026-11-01
+
+The first valid real-input trace used a passive subscription instead of polling
+the 240-frame ring. Seven keydowns produced seven presented `KEY_PRESSED`
+reporters and seven non-presented releases. On the headed 120 Hz M1 Pro / Metal
+DPR 2 setup, search-field feedback was 23.3–34.4 ms, median 25.8 ms. Pairing was
+complete, with 48 unique display frames and median inferred update lag one.
+This is an instrumented diagnostic, **not a performance score**: the exploratory
+driver included a screenshot readback during its idle gap. The durable driver
+now takes both screenshots outside the marked interval and separates optional
+verbose attribution from ordinary capture.
+
+Clearing `arrow` replaced 315 scene nodes with 5,495. Applying that structural
+patch took 27 ms; a further 211 ms elapsed before a CPU-presented non-held
+paint of the root. This is a delay between events, not a 211 ms draw. It excludes
+the preceding key/debounce interval and does not establish when all replacement
+masks reached the display. Typing was slow enough for the 120 ms debounce to
+fire between keys; it does not represent rapid typing that coalesces to one
+filter change. The trace contained long tasks of 53, 74 and 55 ms.
+
+Two subsequent attribution captures saved the console with longer stacks.
+The explicit search-focus shortcut, issued after opening and before capture,
+forced a 107–115 ms synchronous layout through the kernel's `#revealFocus`
+exact geometry read. This is a focus cost, not a startup measurement. During
+filtering, one run had no extra settles; another had a 30 ms settle for a
+3,629-node scene. Its log explicitly reports the existing two-stale-reply limit
+at 80 ms, not a missing pending request or a failed `canHold` condition. Earlier
+captures saw two extra settles. The limit is working as designed under repeated
+bulk changes; no new hold-policy change follows from this measurement.
+
+Skipping the focus measurement was considered and rejected: toolbar defaults
+clip their children, and checking stale overflow before the exact read would
+not preserve reveal semantics. Reducing the number of realized tiles through
+the toolkit's virtual grid is the next app/toolkit item. Generic asynchronous
+focus reveal would be a separate behavior change if other large apps justify it.
+
+The profiler exporter was also a measurement trap: its rounded uint64 ids
+reported hundreds of updates on only a few displays. Those presentation/lag
+figures are discarded. Standard trace start/stop preserves exact ids and the
+summary now rejects known corruption signatures. Artifact prefixes under
+`/tmp/pc-skia-perf/`: `glyphs-filter-trace` (valid exploratory trace),
+`glyphs-filter-settles` and `glyphs-filter-callers` (branch attribution),
+`glyphs-filter-current` and `glyphs-filter-keys` (lossy exports, not scoring).
+
+The finalized driver was then verified with verbose attribution disabled and
+both screenshots outside the capture. The `glyphs-filter-final` run recorded
+seven named/code-checked keydowns, seven presented key reporters at 20.8–31.6 ms
+(median 29.1), and seven non-presented releases. All reporter/event/stage pairs
+were complete. The measured interval was 8.333 ms; actual letter spacing was
+141–165 ms. There were 40 display frames. Clearing the filter took 25.7 ms in
+structural apply and another 212.6 ms to the next non-held CPU paint, confirming
+the deferred-work finding. The clear phase contained 67 and 55 ms long tasks;
+the typing phase's largest renderer frame was 45.6 ms. This single traced run
+establishes the protocol and a baseline, not a statistical performance gate.
+Both post-capture screenshots were inspected: search/clear state, sidebar and
+counts, complete filtered arrow set (including emoji), full first viewport
+after clear, scrollbar and status bar all render.
+
+This final trace also corrected the corruption guard: exact **negative** ids
+are legitimate. It contained 651 distinct large signed identities. The guard
+now tests float64 lattice alignment across a population rather than the sign;
+fixtures cover the rounded exports, exact signed ids and mixed alignment.
+The v3 and v4 presentation outputs match field-for-field on the earlier valid
+66 MB trace; v4 additionally pairs 22 input stage names. Full repository gates
+passed (14,092 tests, 114 skips, zero failures), along with the focused capture
+and trace tests. No focus or hold semantics changed in this instrumentation stage.

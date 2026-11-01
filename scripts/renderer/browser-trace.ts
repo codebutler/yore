@@ -16,6 +16,7 @@ interface Reporter {
 }
 export interface TraceEvent {
   name: string;
+  cat?: string;
   ph: string;
   pid: number;
   tid: number;
@@ -23,6 +24,7 @@ export interface TraceEvent {
   dur?: number;
   id2?: { local?: string; global?: string };
   args?: {
+    [key: string]: unknown;
     name?: string;
     frame_reporter?: Reporter;
     send_begin_mainframe_to_commit_breakdown?: Record<string, number>;
@@ -40,10 +42,27 @@ export interface TraceEvent {
   };
 }
 
+function asyncId(event: TraceEvent): string | null {
+  const id =
+    event.id2?.global !== undefined
+      ? `global:${event.id2.global}`
+      : event.id2?.local !== undefined
+        ? `${event.pid}:${event.id2.local}`
+        : null;
+  return id === null ? null : `${event.cat ?? ""}:${id}`;
+}
+const orderedEvents = (events: TraceEvent[], alreadySorted: boolean) =>
+  alreadySorted ? events : [...events].sort((a, b) => a.ts - b.ts);
+
 /** Scheduler observations, not a diagnosis of why a deadline was missed.
  * Select by BeginImplFrame event time; unlike presentation selection this
  * includes frames whose presentation falls beyond the end of the capture. */
-export function summarizeScheduler(events: TraceEvent[], start: number, end: number) {
+export function summarizeScheduler(
+  events: TraceEvent[],
+  start: number,
+  end: number,
+  alreadySorted = false,
+) {
   if (!(Number.isFinite(start) && end > start)) throw new Error("Invalid capture interval");
   type Sample = {
     pid: number;
@@ -69,7 +88,7 @@ export function summarizeScheduler(events: TraceEvent[], start: number, end: num
   let invalidBegins = 0;
   const delta = (value: number | undefined, base: number) =>
     Number.isFinite(value) ? (value! - base) / 1000 : null;
-  for (const event of [...events].sort((a, b) => a.ts - b.ts)) {
+  for (const event of orderedEvents(events, alreadySorted)) {
     const key = `${event.pid}:${event.tid}`;
     const inside = event.ts >= start && event.ts < end;
     if (event.name === "Scheduler::BeginImplFrame") {
@@ -160,14 +179,63 @@ export function summarizeScheduler(events: TraceEvent[], start: number, end: num
 export function parseBrowserTrace(source: string): TraceEvent[] {
   // Trace ids are 64-bit integers. Ordinary JSON.parse merges adjacent display
   // ids above 2^53, producing plausible but incorrect frame counts.
+  const ids = new Set<bigint>();
+  let largeOccurrences = 0;
+  const identityFields = new Set([
+    "display_trace_id",
+    "event_latency_id",
+    "surface_frame_trace_id",
+  ]);
+  const badIds = (field: string) =>
+    new Error(
+      `Invalid or possibly rounded ${field} (profiler export); capture with agent-browser trace start/stop`,
+    );
   const parsed = JSON.parse(source, (key, value, context) => {
-    if (["display_trace_id", "frame_source", "frame_sequence"].includes(key)) {
-      if (typeof value === "string") return value;
-      if (typeof value === "number" && context?.source) return context.source;
-      throw new Error("Trace parsing requires lossless JSON source context for numeric frame ids");
+    if (
+      [
+        "display_trace_id",
+        "frame_source",
+        "frame_sequence",
+        "event_latency_id",
+        "surface_frame_trace_id",
+      ].includes(key)
+    ) {
+      const text =
+        typeof value === "string" ? value : typeof value === "number" ? context?.source : undefined;
+      if (text === undefined)
+        throw new Error(
+          "Trace parsing requires lossless JSON source context for numeric frame ids",
+        );
+      if (identityFields.has(key)) {
+        // Both signed and unsigned decimal identities occur in valid exports;
+        // -1 is also used for a missing surface frame. Preserve all exactly.
+        if (!/^-?\d+$/.test(text)) throw badIds(key);
+        const id = BigInt(text);
+        ids.add(id);
+        if (id > BigInt(Number.MAX_SAFE_INTEGER) || id < -BigInt(Number.MAX_SAFE_INTEGER))
+          largeOccurrences++;
+      }
+      return text;
     }
     return value;
   });
+  // The CLI's profiler export has been observed to round these 64-bit ids.
+  // Chrome's stream writer preserves them. Reject suspiciously
+  // aligned large populations rather than publishing a plausible false join.
+  // Count occurrences too: thousands of rounded reports can collapse to only
+  // a few distinct ids. This remains a tripwire, not a proof of corruption.
+  const tested = [...ids].flatMap((id) => {
+    const magnitude = id < 0n ? -id : id;
+    const exponent = magnitude.toString(2).length - 53;
+    // At least 64 integer values map onto each double in this range.
+    return exponent >= 6 ? [{ id, spacing: 1n << BigInt(exponent) }] : [];
+  });
+  if (
+    largeOccurrences >= 8 &&
+    tested.length >= 3 &&
+    tested.every(({ id, spacing }) => id % spacing === 0n)
+  )
+    throw badIds("display/input trace ids");
   if (!Array.isArray(parsed.traceEvents)) throw new Error("Expected Chrome traceEvents");
   return parsed.traceEvents;
 }
@@ -179,18 +247,18 @@ interface Frame {
   main?: Record<string, number>;
 }
 
-export function summarizePresentation(events: TraceEvent[], start: number, end: number) {
+export function summarizePresentation(
+  events: TraceEvent[],
+  start: number,
+  end: number,
+  alreadySorted = false,
+) {
   if (!(Number.isFinite(start) && end > start)) throw new Error("Invalid capture interval");
   const open = new Map<string, Omit<Frame, "end">>();
   const completed: Frame[] = [];
   let incomplete = 0;
-  for (const event of [...events].sort((a, b) => a.ts - b.ts)) {
-    const id =
-      event.id2?.global !== undefined
-        ? `global:${event.id2.global}`
-        : event.id2?.local !== undefined
-          ? `${event.pid}:${event.id2.local}`
-          : null;
+  for (const event of orderedEvents(events, alreadySorted)) {
+    const id = asyncId(event);
     if (id === null) continue;
     if (event.name === "PipelineReporter") {
       if (event.ph === "b" && event.args?.frame_reporter) {
@@ -220,10 +288,15 @@ export function summarizePresentation(events: TraceEvent[], start: number, end: 
     schedule: number[] = [],
     lag: number[] = [];
   let invalidBreakdowns = 0;
+  const idle = new Set<string>();
   const isAll = (f: Frame) => f.reporter.state === "STATE_PRESENTED_ALL";
   const isPartial = (f: Frame) => f.reporter.state === "STATE_PRESENTED_PARTIAL";
   for (const frame of selected) {
     const r = frame.reporter;
+    if (r.state === "STATE_NO_UPDATE_DESIRED" && !r.frame_type)
+      idle.add(
+        `${frame.event.pid}:${r.layer_tree_host_id}:${r.frame_source}:${r.frame_sequence ?? frame.event.ts}`,
+      );
     if (r.state === "STATE_DROPPED" && !r.frame_type) droppedIntervals++;
     if (!isAll(frame) && !isPartial(frame)) continue;
     if (r.display_trace_id === undefined) {
@@ -252,7 +325,14 @@ export function summarizePresentation(events: TraceEvent[], start: number, end: 
     if (isPartial(frame) && r.frame_type === "FORKED") implLatency.push(duration);
   }
   const states = { allOnly: 0, allAndPartial: 0, partialOnly: 0 };
+  let sharedDisplayMainUpdates = 0;
   for (const group of displays.values()) {
+    // Presentation feedback can terminate several pending updates together.
+    // Sharing a display id alone is not evidence of a lossy trace export.
+    sharedDisplayMainUpdates += Math.max(
+      0,
+      group.filter((f) => isAll(f) && !f.reporter.frame_type && f.main).length - 1,
+    );
     const all = group.some(isAll),
       partial = group.some(isPartial);
     states[all && partial ? "allAndPartial" : all ? "allOnly" : "partialOnly"]++;
@@ -281,8 +361,10 @@ export function summarizePresentation(events: TraceEvent[], start: number, end: 
       [...displays.values()].map((group) => group[0]!.reporter.display_trace_id),
     ).size,
     surfaceDisplayGroups: displays.size,
+    sharedDisplayMainUpdates,
     states,
     droppedIntervals,
+    idleIntervals: idle.size,
     missingDisplayIds,
     incompleteReporters: incomplete,
     invalidBreakdowns,
@@ -294,5 +376,136 @@ export function summarizePresentation(events: TraceEvent[], start: number, end: 
     // group cannot establish that no newer update was missed.
     observedMainUpdateLagFrames: stats(lag),
     observedLateMainUpdates: lag.filter((frames) => frames > 0).length,
+  };
+}
+
+/** Input trace durations use only Chrome's trace clock. A non-presented event
+ * can terminate without display feedback, so report those separately. Child
+ * stage names are discovered, never inferred from a fixed Chromium version. */
+export function summarizeEventLatency(
+  events: TraceEvent[],
+  start: number,
+  end: number,
+  alreadySorted = false,
+) {
+  if (!(Number.isFinite(start) && end > start)) throw new Error("Invalid capture interval");
+  type Input = {
+    begin: TraceEvent;
+    end: number;
+    stages: Record<string, number[]>;
+    pending: Map<string, number[]>;
+    incompleteStages: number;
+  };
+  const open = new Map<string, Input>();
+  const completed: Input[] = [];
+  let incomplete = 0;
+  let firstArgs: TraceEvent["args"] | null = null;
+  for (const event of orderedEvents(events, alreadySorted)) {
+    const id = asyncId(event);
+    if (id === null) continue;
+    if (event.name === "EventLatency") {
+      if (event.ph === "b") {
+        firstArgs ??= event.args ?? {};
+        if (open.has(id)) incomplete++;
+        open.set(id, {
+          begin: event,
+          end: NaN,
+          stages: {},
+          pending: new Map(),
+          incompleteStages: 0,
+        });
+      } else if (event.ph === "e") {
+        const input = open.get(id);
+        if (input && event.ts >= input.begin.ts) {
+          input.end = event.ts;
+          input.incompleteStages += [...input.pending.values()].reduce(
+            (n, starts) => n + starts.length,
+            0,
+          );
+          completed.push(input);
+        } else incomplete++;
+        open.delete(id);
+      }
+      continue;
+    }
+    const input = open.get(id);
+    if (!input || (event.ph !== "b" && event.ph !== "e")) continue;
+    const pending = input.pending.get(event.name) ?? [];
+    if (event.ph === "b") {
+      pending.push(event.ts);
+      input.pending.set(event.name, pending);
+    } else {
+      const began = pending.pop();
+      if (began !== undefined && event.ts >= began)
+        (input.stages[event.name] ??= []).push((event.ts - began) / 1000);
+      else input.incompleteStages++;
+    }
+  }
+  incomplete += open.size;
+  const selected = completed.filter((input) => input.end >= start && input.end < end);
+  if (!selected.length)
+    return {
+      eventLatency: null,
+      reason:
+        firstArgs === null
+          ? "No EventLatency events: input or trace categories may be absent"
+          : "No complete EventLatency event terminated inside the capture interval",
+      firstEventArgs: firstArgs,
+      incompleteEvents: incomplete,
+      presentationStagesSeen: [],
+    };
+  const types = new Map<
+    string,
+    {
+      durations: number[];
+      presented: number[];
+      stages: Map<string, number[]>;
+      incompleteStages: number;
+    }
+  >();
+  const names = new Set<string>();
+  const object = (value: unknown): Record<string, unknown> =>
+    value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  for (const input of selected) {
+    const args = input.begin.args ?? {};
+    const metadata = object(args.event_latency);
+    const type = String(metadata.event_type ?? object(args.event).type ?? "unknown");
+    let group = types.get(type);
+    if (!group)
+      types.set(
+        type,
+        (group = { durations: [], presented: [], stages: new Map(), incompleteStages: 0 }),
+      );
+    const duration = (input.end - input.begin.ts) / 1000;
+    group.durations.push(duration);
+    if (metadata.display_trace_id !== undefined) group.presented.push(duration);
+    group.incompleteStages += input.incompleteStages;
+    for (const [name, values] of Object.entries(input.stages)) {
+      names.add(name);
+      const merged = group.stages.get(name) ?? [];
+      merged.push(...values);
+      group.stages.set(name, merged);
+    }
+  }
+  return {
+    eventLatency: Object.fromEntries(
+      [...types].map(([type, group]) => [
+        type,
+        {
+          count: group.durations.length,
+          terminationLatencyMs: summarize(group.durations),
+          presentedCount: group.presented.length,
+          presentationLatencyMs: group.presented.length ? summarize(group.presented) : null,
+          stagesMs: Object.fromEntries(
+            [...group.stages].map(([name, values]) => [name, summarize(values)]),
+          ),
+          incompleteStages: group.incompleteStages,
+        },
+      ]),
+    ),
+    reason: null,
+    firstEventArgs: firstArgs,
+    incompleteEvents: incomplete,
+    presentationStagesSeen: [...names].sort(),
   };
 }

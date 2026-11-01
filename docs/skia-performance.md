@@ -462,3 +462,67 @@ It records paints, layout counters and long tasks, validates that the delayed
 path ran and eventually became current, and restores all wrappers. This is a
 controlled correctness reproduction, **not** a cold-open speed or idle-power
 benchmark. Physical display cadence and GPU metadata accompany the capture.
+
+## Passive input captures
+
+`browser-interaction.ts` exports `beginInteractionCapture(label)`,
+`markInteractionPhase(label)`, `finishInteractionCapture()` and
+`cancelInteractionCapture()`. Import by the stable module path, after desktop
+boot. The capture subscribes to enabled profiler recordings, keeps at most
+5,000 samples, and rejects overflow or non-increasing timestamps at finish.
+It creates no timer or rAF heartbeat, so a quiet desktop contributes no renderer
+frames. It restores the previous profiler enabled state on finish/cancel; do
+not change that state through another consumer during a capture. Heartbeat and
+passive captures exclude each other. Per-phase statistics select samples by
+start time and retain their full duration, including work crossing a boundary.
+
+Presentation metadata is queried before the start mark. Capture records page
+arrival times and key/code for keydowns, visibility changes, long tasks and
+actual desktop draws. Chrome's `EventLatency` uses the trace clock separately:
+never subtract a driver timestamp from it. Its type and child stages are
+observed from the trace, not assumed from a Chromium version. Events carrying
+a display id contribute to `presentationLatencyMs`; all completed events also
+contribute to `terminationLatencyMs`. Key-release termination is not display
+feedback. Missing EventLatency yields null plus a reason, never zero latency.
+`idleIntervals` counts unique no-update reporters outside display-frame stats.
+Incomplete reporter/event/stage pairing needs inspection before using a run.
+
+Use **`agent-browser trace start/stop`**, not `profiler --categories`, for joins.
+The pinned 0.38.2 profiler exporter was observed to round 64-bit ids,
+collapsing hundreds of reports into a few display ids. The parser preserves signed and unsigned decimal identities, including the
+missing-surface sentinel `-1`. It rejects suspicious populations of aligned
+large ids (at least eight large occurrences, three distinct tested ids, all
+on the float64 integer lattice for their magnitude, with spacing at least 64). Negative ids alone are valid: the final standard trace contained
+hundreds of exact signed identities. This is a corruption tripwire,
+not proof that every accepted file is lossless. Multiple main updates sharing
+a display can be legitimate; `sharedDisplayMainUpdates` counts the extra
+updates rather than rejecting them. Keep raw Chrome trace bytes.
+
+A repeatable slow-typing Glyphs diagnostic is:
+
+```sh
+python3 scripts/renderer/capture-glyphs-interaction.py \
+  --port 8387 --session pc-WORKTREE-glyphs-filter \
+  --output /tmp/glyphs-filter
+bun scripts/renderer/browser-trace-summary.ts /tmp/glyphs-filter-trace.json
+```
+
+It uses a fresh headed Metal session at DPR 2 and records the actual display
+interval in the trace. No 60 Hz result is implied. Each `press` waits for the
+CLI acknowledgement; the target spacing is 125 ms but command overhead can
+make it longer. Read the recorded input timestamps. This intentionally lets
+the app's 120 ms debounce fire between keys, stressing repeated rebuilds;
+it is not a fast-typing/coalesced-filter scenario. `keyboard type` did not emit
+per-character keydowns in the pinned CLI; `press` does. The driver validates
+the five letters, select-all and Backspace by key, and records code as well.
+
+Add `--attribution` for damage/layout logging and longer caller stacks. These
+runs explain branches, not performance scores. Screenshots are taken only after
+finish/trace stop; readback must not perturb the marked interval. Filtered
+screenshots come from a second unmeasured filter operation. The structural
+probe records scene-size-changing apply start/end; the next presented frame
+with a `recorded`, `damaged` or `direct` outcome for that root gives a CPU paint
+boundary. This is not the app search-signal commit, nor proof that every new
+icon was displayed. The search field's key feedback and the later debounced
+grid rebuild must be reported separately. Faster typing and wheel during
+population remain separate scenarios.

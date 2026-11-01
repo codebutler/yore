@@ -287,3 +287,23 @@ tasks. Removing duplicate work does not make building thousands of widgets
 free, and keeping the old picture longer has a cost too: visual feedback can
 wait for that answer. The useful change is that a fast display no longer
 turns an ordinary worker wait into a second copy of the work.
+
+Real typing exposed the next distinction. The search field could show a key
+in roughly 23–34 milliseconds on the 120 Hz panel, while clearing the filter
+still waited another 211 milliseconds after the large replacement patch had
+reached the renderer. Those are different events. The field repaint is not
+evidence that thousands of replacement tiles have appeared.
+
+Even that measurement needed a repair. One trace export rounded Chromium's
+64-bit display identities, collapsing hundreds of reports onto a handful of
+frames and inventing enormous lag. The ordinary trace export preserved the
+identities. We kept the parser guard and a passive capture that records only
+frames the interaction actually causes, with screenshots outside its interval.
+
+The remaining synchronous layouts also needed names. A search-focus shortcut
+measured geometry exactly to reveal the field inside its clipping toolbar.
+Repeated filters could exhaust the hold's two-reply limit. Neither was the
+missing-worker-request bug we had suspected. Changing reveal semantics or
+relaxing the fallback would trade behavior for speed. Building fewer tiles is
+the next experiment; the captures now distinguish that work from the typing
+feedback around it.

@@ -3,8 +3,125 @@ import {
   parseBrowserTrace,
   summarizePresentation,
   summarizeScheduler,
+  summarizeEventLatency,
   type TraceEvent,
 } from "./browser-trace.ts";
+
+test("lossy profiler-export identities fail before display grouping", () => {
+  expect(
+    parseBrowserTrace(
+      '{"traceEvents":[{"args":{"frame_reporter":{"surface_frame_trace_id":-1}}}]}',
+    ),
+  ).toHaveLength(1);
+  // Raw profiler values: many occurrences collapse onto a few aligned ids.
+  const rounded = [-5594062355553525760n, 4710507060686360576n, 4710507060686361600n];
+  const repeated = Array.from(
+    { length: 9 },
+    (_, i) => `{"args":{"event_latency":{"display_trace_id":${rounded[i % 3]}}}}`,
+  );
+  expect(() => parseBrowserTrace(`{"traceEvents":[${repeated.join(",")}]}`)).toThrow(
+    "trace start/stop",
+  );
+  expect(
+    parseBrowserTrace(
+      '{"traceEvents":[{"args":{"event_latency":{"display_trace_id":-3343252412289354617,"event_latency_id":-1617172208273539935}}}]}',
+    )[0]!.args!.event_latency,
+  ).toEqual({
+    display_trace_id: "-3343252412289354617",
+    event_latency_id: "-1617172208273539935",
+  });
+  const aligned = Array.from(
+    { length: 8 },
+    (_, i) =>
+      `{"args":{"frame_reporter":{"display_trace_id":${1152921504606846976n + BigInt(i) * 256n}}}}`,
+  );
+  expect(() => parseBrowserTrace(`{"traceEvents":[${aligned.join(",")}]}`)).toThrow(
+    "trace start/stop",
+  );
+  const exact = '{"args":{"frame_reporter":{"display_trace_id":1152921504606847040}}}';
+  expect(parseBrowserTrace(`{"traceEvents":[${[...aligned, exact].join(",")}]}`)).toHaveLength(9);
+});
+
+test("EventLatency discovers stages, separates termination from presentation and pairs recycled ids", () => {
+  const events = [
+    event("EventLatency", "b", 0, "reused", {
+      event_latency: { event_type: "KEY_PRESSED", display_trace_id: "7" },
+    }),
+    event("NewChromiumStage", "b", 10, "reused"),
+    event("NewChromiumStage", "e", 20, "reused"),
+    event("EventLatency", "e", 40, "reused"),
+    event("EventLatency", "b", 50, "reused", { event: { type: "KEY_RELEASED" } }),
+    event("UnknownTermination", "b", 51, "reused"),
+    event("UnknownTermination", "e", 59, "reused"),
+    event("EventLatency", "e", 60, "reused"),
+    event("EventLatency", "b", 65, "outside", { event_latency: { event_type: "KEY_PRESSED" } }),
+    event("EventLatency", "e", 90, "outside"),
+  ].reverse();
+  const result = summarizeEventLatency(events, 30, 80);
+  expect(result.incompleteEvents).toBe(0);
+  expect(result.eventLatency!.KEY_PRESSED).toMatchObject({
+    count: 1,
+    presentedCount: 1,
+    presentationLatencyMs: { median: 0.04 },
+    incompleteStages: 0,
+  });
+  expect(result.eventLatency!.KEY_RELEASED).toMatchObject({
+    count: 1,
+    presentedCount: 0,
+    presentationLatencyMs: null,
+  });
+  expect(result.presentationStagesSeen).toEqual(["NewChromiumStage", "UnknownTermination"]);
+  expect(result.firstEventArgs).toEqual({
+    event_latency: { event_type: "KEY_PRESSED", display_trace_id: "7" },
+  });
+  expect(summarizeEventLatency([], 0, 10)).toMatchObject({
+    eventLatency: null,
+    reason: expect.any(String),
+  });
+  expect(summarizeEventLatency(events, 100, 200)).toMatchObject({
+    eventLatency: null,
+    reason: expect.any(String),
+  });
+});
+
+test("idle reporters do not become presented frames or input latency", () => {
+  const events = [
+    event("PipelineReporter", "b", 0, "idle", {
+      frame_reporter: { state: "STATE_NO_UPDATE_DESIRED", frame_sequence: "1" },
+    }),
+    event("PipelineReporter", "e", 10, "idle"),
+  ];
+  expect(summarizePresentation(events, 0, 20)).toMatchObject({
+    idleIntervals: 1,
+    displayFrames: 0,
+    mainUpdateLatencyMs: null,
+  });
+});
+
+test("input pairing isolates categories and reports unfinished children and roots", () => {
+  const input = (name: string, ph: string, ts: number, cat = "input") => ({
+    ...event(name, ph, ts, "same", { event_latency: { event_type: "MOUSE_WHEEL" } }),
+    cat,
+  });
+  const result = summarizeEventLatency(
+    [
+      input("EventLatency", "b", 0),
+      input("UnfinishedStage", "b", 1),
+      input("UnrelatedStage", "e", 2, "other"),
+      input("EventLatency", "b", 3, "other"),
+      input("EventLatency", "e", 4),
+    ],
+    0,
+    10,
+  );
+  expect(result.eventLatency!.MOUSE_WHEEL).toMatchObject({
+    count: 1,
+    incompleteStages: 1,
+    presentedCount: 0,
+  });
+  expect(result.incompleteEvents).toBe(1);
+  expect(result.presentationStagesSeen).toEqual([]);
+});
 
 const event = (name: string, ph: string, ts: number, id: string, args = {}): TraceEvent => ({
   name,
@@ -93,6 +210,17 @@ test("missing display ids and wrapped timing fields do not become plausible metr
   expect(result.invalidBreakdowns).toBe(1);
   expect(result.missingDisplayIds).toBe(1);
   expect(result.displayFrames).toBe(1);
+});
+
+test("presentation feedback may complete multiple main updates on one display", () => {
+  const result = summarizePresentation(
+    [...frame("first", 0, 40, "10", "100"), ...frame("second", 10, 40, "11", "100")],
+    0,
+    50,
+  );
+  expect(result.displayFrames).toBe(1);
+  expect(result.sharedDisplayMainUpdates).toBe(1);
+  expect(result.incompleteReporters).toBe(0);
 });
 
 test("scheduler samples preserve refresh intervals and pair sends only with the current thread and sequence", () => {

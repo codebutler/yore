@@ -3,8 +3,7 @@
 import { skiaFrameProfiler } from "../../sdk/platform/renderer/skia-performance.ts";
 import { frameCadence, summarize } from "./performance-stats.ts";
 import { canvasPresentationInfo } from "../../sdk/platform/renderer/dom/canvas-presentation.ts";
-
-let capturing = false;
+import { claimBrowserCapture } from "./frame-capture.ts";
 
 /** A bounded capture of browser callback cadence, long tasks and Skia CPU work.
  * `step` runs on the page thread; its time is included separately from drawing.
@@ -30,9 +29,8 @@ export async function captureBrowserPerformance(
     throw new Error("Expected a positive refresh rate");
   if (!Number.isInteger(warmup) || warmup < 0 || warmup > 120)
     throw new Error("Warmup requires 0–120 frames");
-  if (capturing) throw new Error("A browser performance capture is already active");
   if (document.visibilityState !== "visible") throw new Error("Capture requires a visible page");
-  capturing = true;
+  const release = claimBrowserCapture("heartbeat");
   const wasEnabled = skiaFrameProfiler.enabled;
   const timestamps: number[] = [];
   const arrivals: number[] = [];
@@ -149,6 +147,6 @@ export async function captureBrowserPerformance(
     observer?.disconnect();
     document.removeEventListener("visibilitychange", onVisibility);
     skiaFrameProfiler.enabled = wasEnabled;
-    capturing = false;
+    release();
   }
 }

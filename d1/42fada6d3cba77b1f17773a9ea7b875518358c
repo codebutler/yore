@@ -1,0 +1,66 @@
+sdk/platform/window-work.test.ts
+  s_ced128027422ad::t_7b9d1c5c594a08 5,64-73
+  s_844d2e56e0bf09::t_c74b9af050340c 74
+sdk/platform/renderer/skia-renderer.ts
+  s_ced128027422ad::t_f7950282f771ce 167-180,184-189
+  s_ced128027422ad::t_30ab0f1db9802c 4897,4942,5027,5082,5084-5086
+  s_ced128027422ad::t_4723dc934361ed 4916-4919
+  s_ced128027422ad::t_8ecbe02917b17c 2338-2355,2365-2366
+  s_ced128027422ad::t_80c9a2ff743d99 4915,4923-4924,4938-4941,4943-4946,4983-4984,4986,4992-5009,5013-5017,5019-5026,5028,5041,5043,5062-5073
+  s_ced128027422ad::t_6112804f42c10d 5083
+  s_ced128027422ad::t_87b7b90323a2a8 181-183,5010-5012,5018
+  s_ced128027422ad::t_81c258b0ac3314 5042,5057-5061
+  s_ced128027422ad::t_1cb64d0013f183 162-166,2356,2359-2364
+  s_ced128027422ad::t_a585db95ecf8fd 2357-2358
+  s_ced128027422ad::t_7df84fa5ea7556 192
+  s_ced128027422ad::t_4e9042e9967f71 193,4920-4922
+sdk/platform/window-work.ts
+  s_ced128027422ad::t_0b674d4c7ebf2b 81-85
+  s_ced128027422ad::t_4e9042e9967f71 86-89
+sdk/platform/renderer/expired-drain.ts
+  s_ced128027422ad::t_3d5f8207415f48 2-5,19-38,40-48,51-72
+  s_ced128027422ad::t_1cb64d0013f183 1,6-18
+  s_ced128027422ad::t_543c334d0a3c81 39,49-50
+sdk/platform/renderer/skia-composition.test.ts
+  s_ced128027422ad::t_327da70b606f2c 58-65,70-74,79-81,84-87
+  s_ced128027422ad::t_0c81bef4b636cb 67
+  s_ced128027422ad::t_c7b208b0380205 281
+  s_ced128027422ad::t_d9137587952473 9,34-57,66,68-69,75-78,82-83,88-89,91-96,98-112
+  s_ced128027422ad::t_35f875afd061f9 90,97
+  s_ced128027422ad::t_c9a4e9993c1f04 113
+sdk/gui/internal/remote-root.test.ts
+  s_ced128027422ad::t_b5abdb5e1137ea 647,661-662,665
+blog/2026-11-01-the-overlay-was-not-a-window.md
+  s_ced128027422ad::t_066b53cd9a4540 1-35
+sdk/platform/renderer/expired-drain.test.ts
+  s_ced128027422ad::t_7b9d1c5c594a08 1-2,8-53,64
+  s_ced128027422ad::t_87b7b90323a2a8 54
+  s_ced128027422ad::t_1cb64d0013f183 3-7,55-63
+sdk/gui/internal/shadow-tree.ts
+  s_ced128027422ad::t_0b674d4c7ebf2b 851,853
+  s_ced128027422ad::t_a076a1387ed287 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d142fada6d3cba77b1f17773a9ea7b875518358c",
+  "prompts": {},
+  "sessions": {
+    "s_844d2e56e0bf09": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f6-b8ad-7171-aab2-02e667f528c4",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ced128027422ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f8-862a-7b71-8a9d-d5956e8d2a17",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

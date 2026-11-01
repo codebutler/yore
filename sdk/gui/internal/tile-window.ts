@@ -2,6 +2,7 @@
 // content and its lifetime policy; this controller owns only placement frames.
 import { uniformWindow } from "./row-window.ts";
 import { untrack } from "../../std/signal.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import { Box } from "./widgets/box.ts";
 import type { Widget } from "./widgets/widget.ts";
 
@@ -168,15 +169,24 @@ export class TileWindow<T> {
   }
 
   #place(entry: TileFrame<T>, columns: number): void {
-    entry.frame
-      .left(this.inset + (entry.index % columns) * (this.width + this.gap))
-      .top(this.inset + Math.floor(entry.index / columns) * this.rowHeight)
-      .w(this.width);
+    // Retained tiles keep the same content coordinates while scrolling. The
+    // setters enqueue patches even for equal values, so compare authored
+    // geometry before touching it (also repairs a caller's changed size).
+    const frame = widgetKernel(entry.frame).state.layout;
+    const content = widgetKernel(entry.content).state.layout;
+    const left = this.inset + (entry.index % columns) * (this.width + this.gap);
+    const top = this.inset + Math.floor(entry.index / columns) * this.rowHeight;
+    if (frame.left?.unit !== "px" || frame.left.value !== left) entry.frame.left(left);
+    if (frame.top?.unit !== "px" || frame.top.value !== top) entry.frame.top(top);
+    if (frame.width?.unit !== "px" || frame.width.value !== this.width) entry.frame.w(this.width);
     if (this.height !== null) {
-      entry.frame.h(this.height);
-      entry.content.h(this.height);
+      if (frame.height?.unit !== "px" || frame.height.value !== this.height)
+        entry.frame.h(this.height);
+      if (content.height?.unit !== "px" || content.height.value !== this.height)
+        entry.content.h(this.height);
     }
-    entry.content.w(this.width);
+    if (content.width?.unit !== "px" || content.width.value !== this.width)
+      entry.content.w(this.width);
   }
 
   visible(record: T): Widget | undefined {

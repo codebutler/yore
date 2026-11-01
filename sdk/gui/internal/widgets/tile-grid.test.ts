@@ -6,6 +6,46 @@ import type { Widget } from "./widget.ts";
 
 const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i));
 
+test("TileGrid scroll does not repatch retained geometry, but resize and size repair do", () => {
+  const grid = new TileGrid().overscan(36).keys(keys(1000));
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "tile-placement");
+  renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
+  const spacer = grid.childNodes[0]!;
+  const retained = spacer.childNodes[24]!;
+  const content = retained.childNodes[0]! as Widget;
+  mounted.flush();
+  renderer.batches.length = 0;
+  renderer.emit({ type: "scroll", id: grid.id, top: 80, left: 0, width: 320, height: 4500 });
+  expect(retained.lifecycle).toBe("mounted");
+  expect(
+    renderer.batches
+      .flat()
+      .filter(
+        (patch) => patch.type === "layout" && (patch.id === retained.id || patch.id === content.id),
+      ),
+  ).toHaveLength(0);
+
+  // Repeat the same viewport: no structural or placement work remains.
+  renderer.batches.length = 0;
+  renderer.emit({ type: "scroll", id: grid.id, top: 80, left: 0, width: 320, height: 4500 });
+  expect(renderer.batches.flat()).toHaveLength(0);
+
+  renderer.emit({ type: "resize", id: grid.id, width: 156, height: 200 });
+  mounted.flush();
+  expect(grid.columnCount()).toBe(4);
+  expect(retained.state.layout.top).toEqual({ unit: "px", value: 224 });
+  grid.tileSize(30, 28);
+  mounted.flush();
+  expect(retained.state.layout.width).toEqual({ unit: "px", value: 30 });
+  expect(content.state.layout.height).toEqual({ unit: "px", value: 28 });
+  content.wFull().h(99);
+  renderer.emit({ type: "scroll", id: grid.id, top: 80, left: 0, width: 320, height: 4500 });
+  expect(content.state.layout.width).toEqual({ unit: "px", value: 30 });
+  expect(content.state.layout.height).toEqual({ unit: "px", value: 28 });
+  mounted.dispose();
+});
+
 test("TileGrid bounds realization, retains overlapping content and reveals model keys", () => {
   const made = new Map<string, Widget>();
   const grid = new TileGrid()

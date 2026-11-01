@@ -875,3 +875,78 @@ the final output newline and the early block's leave before checking completion.
 Its assertions remain unchanged; both VM variants passed 30 repetitions each
 and then the full suite. The final diagnostic-only clear hook also passes lint,
 format checking and the six real-browser runs above; no production code changed.
+
+
+## Retained tile placement during scrolling
+
+Full-record attribution used `capture-glyphs-wheel.py --attribution`, which stores
+bounded damage-decision logs alongside the capture. These are diagnostic runs,
+not latency scores. The normal path recorded the Glyphs window 27 times; only
+four records followed an atlas change. Scrolling increments the global paint
+revision, so most scroll records bypass scene-damage calculation.
+
+Changing only the scroller's final invalidation to `invalidateNode(id)` still
+produced 27 records. It exposed two conservative fallbacks: 217–253 changed
+nodes exceed the 128-node damage limit, and the spacer's raw paint extent is
+7,468 pixels tall even though its ancestor clips it to the viewport. The
+one-line experiment was reverted. Neither threshold was widened.
+
+A separate `--profile` capture then attributed the return-scroll phase. Of
+2,656 ms sampled on the main thread, 2,015 ms was idle and 101 ms was unattributed
+browser/V8 program time. Wheel handling accounted for about 221 ms, including
+207 ms beneath `scrollTo`; drawing accounted for about 200 ms. Within scrolling,
+layout accounted for 95 ms, kernel patch flushing 53 ms, and tile-window rendering
+50 ms, including 29 ms reapplying tile geometry. Inclusive values overlap and
+must not be added. These are statistical attribution, not wall-clock scores.
+Profiler exports are used only for CPU attribution, never presentation-id joins.
+
+The narrower candidate compares each tile's authored pixel position and size
+before calling its setters. Retained tiles keep their content coordinates while
+scrolling; equal setters previously still queued layout patches and invalidated
+tooltips. Checking the actual authored state, rather than a cached last value,
+also preserves correction of a caller-modified tile size. Both TileGrid and
+IconGrid use the same placement controller. Tests cover no patches for retained
+geometry, resize/reflow, changed tile size, and restoring externally changed
+content dimensions. The existing navigation, held-tile and raster tests pass.
+
+Attribution artifacts: `record-attribution1*`, `record-node-attribution1*`, and
+`record-cpu1*` under `/tmp/pc-skia-perf/`.
+
+
+Three unprofiled pairs used headed Chrome/Metal at actual DPR 2 and 120 Hz,
+in before/after, after/before, before/after order. The two arms differ only in
+`tile-window.ts`; both retain the same disabled diagnostic code. Each used a
+fresh session, normal copy presentation, 40 real wheel inputs, 1,740 mask set
+calls, no long tasks and zero incomplete presentation/input reporters.
+
+| Pair | Whole-capture wheel median before → after (ms) | Whole-capture wheel p95 (ms) | Dropped intervals | Return-scroll median (ms) | Return-scroll p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 49.847 → 49.683 | 58.474 → 67.276 | 62 → 53 | 48.402 → 48.292 | 57.998 → 53.846 |
+| 2 | 52.201 → 46.444 | 67.030 → 60.005 | 60 → 53 | 52.177 → 46.210 | 68.967 → 53.403 |
+| 3 | 48.333 → 47.439 | 64.371 → 59.964 | 62 → 54 | 47.453 → 46.414 | 63.708 → 54.920 |
+
+Return-scroll main feedback stayed about 36 ms. Its renderer-frame median stayed
+about 8 ms, while p95 moved 9.460/10.330/9.735 → 9.200/9.755/9.495 ms. Full records
+in that phase stayed 17/17/17 → 16/17/17. Return-scroll presented wheel counts
+were only 16–19 per run, so p95 is often the maximum. Whole-capture p95 worsened
+in pair 1; this is not a claim of uniformly improved latency or smooth 120 Hz.
+
+The separate candidate CPU profile supports the intended mechanism: sampled
+`TileWindow.#place` fell 29.33 → 4.63 ms; `scrollTo` fell 207.40 → 175.03 ms.
+Layout stayed 95.13 → 94.75 ms, while draw-frame attribution was 199.58 → 209.43 ms.
+The optimization removes redundant setters and patches, not the layout or paint
+work needed for new rows. Inclusive values overlap; these are one attribution
+run per arm, separate from the three scoring pairs.
+
+Settled window crops differed by at most 2/channel on 104, 99 and 81 pixels,
+within the previously measured atlas-order variation. The before/after windows
+were inspected: title, search field, sidebar counts, complete visible grid,
+scrollbar and status bar remain present and aligned. Artifacts use
+`place-{before,after}{1,2,3}*` and `place-after-cpu*` under `/tmp/pc-skia-perf/`.
+
+Validation: lint, format checking, type checking and the full four-shard test
+suite all passed. The focused placement/navigation/damage/cache run passed
+35 tests; the full suite also includes the byte-exact grid-versus-auto-fill
+oracle at scales 1/1.5/2, four widths and three offsets. Python compilation and
+`git diff --check` passed. No production raster-cache or presentation policy
+change is retained in this stage.

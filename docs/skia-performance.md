@@ -593,3 +593,17 @@ the production capture source still refers to the now-empty input canvas.
 Compositor screenshots remain valid. The hook is page-local; close/reload the
 session to remove it. Never use it as a production setting or a correctness
 claim for capture, context recovery or software fallback.
+
+
+`capture-glyphs-wheel.py --attribution` enables damage-decision logging and
+stores up to 5,000 structured decisions in the capture. Overflow fails the run.
+The renderer logs changed cache inputs, atlas changes, record decisions, and
+why scene damage fell back to a full repaint (change count, missing snapshot,
+or an extent that exceeds the damage budget). These logs add overhead: use a
+separate normal capture for scores.
+
+`capture-glyphs-wheel.py --profile` instead records a CPU profile trace; it does
+not start the standard presentation trace alongside it. Use `profile-summary.ts`
+with offsets from the capture start to attribute a phase. The output is labelled
+`profiled`, and its trace has the suffix `-profile.trace.json`; its rounded
+profiler-export identities must not be used for presentation or input joins.

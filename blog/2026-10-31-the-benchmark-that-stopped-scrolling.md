@@ -357,3 +357,22 @@ median improvement. Frame feedback and drops still barely moved. The experiment
 stayed an experiment: capture and recovery need a real presentation owner, while
 the expensive full-window records remain the next target. A plausible extra
 copy is a candidate to measure, not a diagnosis by itself.
+
+
+The full-record investigation found a real obstacle, but no one-line escape.
+Making scroll invalidation local still produced the same number of records:
+too many children changed for the bounded-damage path, and the spacer's raw
+extent covered thousands of pixels behind the scroller's clip. That experiment
+was reverted rather than loosening correctness limits until it benchmarked well.
+
+A CPU profile supplied a smaller fix. Every scroll set the same position and
+size on every tile that remained visible. The setters still queued patches and
+invalidated tooltips. Comparing the authored geometry first cut that placement
+work from about 29 sampled milliseconds to 5 across the return scroll. Resizing
+still updates geometry, and a caller-modified size is still corrected.
+
+Three paired runs showed fewer dropped intervals and a better return-scroll
+latency tail, while full records and roughly eight-millisecond draw frames
+remained. One whole-capture latency tail got worse. The useful result is narrower
+than “scrolling fixed”: retained content now avoids redundant patches, and the
+remaining layout and painting costs are still visible in the measurements.

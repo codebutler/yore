@@ -1590,7 +1590,14 @@ export class SkiaTree {
     const changed = this.scene.changesSince(previousScene);
     const before = this.#pictureNodes;
     const oldExtents = this.#pictureExtents;
-    if (!changed || !before || !oldExtents || changed.size > 128) return null;
+    if (!changed || !before || !oldExtents || changed.size > 128) {
+      noteDamageDebug(
+        this.scene.rootId,
+        "full repaint",
+        !changed ? "scene log" : !before || !oldExtents ? "snapshot" : `changed ${changed.size}`,
+      );
+      return null;
+    }
     const nodes = this.#laidOutNodes();
     const extents = this.#extentMap();
     const affected = new Set(changed);
@@ -1603,8 +1610,18 @@ export class SkiaTree {
     const add = (extent: PaintExtent | undefined): boolean =>
       extent !== null && (extent === undefined || addBoundedDamage(damage, extent, maxArea));
     for (const id of affected)
-      if (!add(oldExtents.get(id)) || !add(extents.get(id)))
+      if (!add(oldExtents.get(id)) || !add(extents.get(id))) {
+        if (damageDebugEnabled())
+          noteDamageDebug(this.scene.rootId, "full repaint extent", {
+            id,
+            kind: this.scene.has(id) ? this.scene.get(id).kind : "removed",
+            affected: affected.size,
+            maxArea,
+            before: oldExtents.get(id),
+            after: extents.get(id),
+          });
         return { damage: null, nodes, extents };
+      }
     this.#pictureIndex = new PaintExtentIndex(this.scene, extents);
     return { damage, nodes, extents };
   }
@@ -2054,6 +2071,11 @@ export class SkiaTree {
           this.#pictureMisses >= 3));
     if (damageDebugEnabled())
       noteDamageDebug(this.scene.rootId, "paint", {
+        at: performance.now(),
+        atlasChanged,
+        stale: this.#pictureStale,
+        cached: this.cachedPicture !== null,
+        invalidatedNodes: this.#damaged.size,
         changed: previous
           ? Object.keys(inputs).filter(
               (key) =>
@@ -2148,6 +2170,16 @@ export class SkiaTree {
         this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
     }
     if (!reuse) {
+      if (damageDebugEnabled())
+        noteDamageDebug(this.scene.rootId, "record", {
+          at: performance.now(),
+          atlasChanged,
+          unchanged,
+          stale: this.#pictureStale,
+          cached: this.cachedPicture !== null,
+          sceneDamage: sceneChange?.damage ?? null,
+          invalidatedNodes: this.#damaged.size,
+        });
       if (
         this.#pictureBacking &&
         (this.#pictureBacking.width() !== width || this.#pictureBacking.height() !== height)

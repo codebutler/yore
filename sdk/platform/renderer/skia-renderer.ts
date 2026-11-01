@@ -160,7 +160,37 @@ import {
 } from "./skia-picture-debug.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
 import {
+  classifyAboveRoots,
+  declaredOpaqueInteriorReason,
+  insideOpaqueInterior,
+} from "./expired-drain.ts";
+
+const expiredDrainCounts = {
+  attempted: 0,
+  taken: 0,
+  budgetSkipped: 0,
+  rootOnly: 0,
+  fallbacks: {} as Record<string, number>,
+};
+function expiredDrainDebug(event: string, detail: unknown): void {
+  try {
+    if (storageHost().local.get("yore.skia.expiredDrainDebug") !== "1") return;
+  } catch {
+    return;
+  }
+  (
+    globalThis as typeof globalThis & { yoreExpiredDrain?: { dump(): typeof expiredDrainCounts } }
+  ).yoreExpiredDrain ??= { dump: () => structuredClone(expiredDrainCounts) };
+  console.debug("[skia-expired-drain]", event, detail);
+}
+function expiredDrainFallback(reason: string): void {
+  expiredDrainCounts.fallbacks[reason] = (expiredDrainCounts.fallbacks[reason] ?? 0) + 1;
+  expiredDrainDebug("fallback", reason);
+}
+import {
   drainHeldWindowPatch,
+  drainWindowFramePatch,
+  hasWindowFramePatchDrain,
   setFramePatchDrainCapable,
   onWindowPresentationResumed,
   windowPresentationHeld,
@@ -2303,6 +2333,35 @@ export class SkiaTree {
       focusVisible: this.focusVisible,
       active: this.active,
     };
+  }
+
+  /** Whether a second clipped paint can replay the picture already shown. */
+  replaysRetained(): boolean {
+    return (
+      this.#displayList !== null &&
+      plainEqual(this.#presentationInputs(), this.#displayListInputs) &&
+      pictureCachingEnabled() &&
+      !!this.target.kit.PictureRecorder &&
+      !!this.target.surface.getCanvas().drawPicture &&
+      !this.windowMirrors.size &&
+      !this.painter.animating &&
+      !this.motionActive &&
+      !this.#samplesSurfaces
+    );
+  }
+
+  /** A declared solid frame fill is enough to skip roots below its interior. */
+  opaqueInteriorReason(): string | null {
+    const paint = this.layout.get(this.scene.rootId).paint;
+    const backgroundOpacity = paint.background
+      ? resolveThemeColor(paint.background, this.target.palette, this.target.palette.foreground)
+          .opacity
+      : null;
+    return declaredOpaqueInteriorReason(
+      paint,
+      backgroundOpacity,
+      !!(this.windowMirrors.size || this.motionActive || this.frameProjectionState?.notResponding),
+    );
   }
 
   /** Paint a non-window root from its display list, recording one when its
@@ -4835,6 +4894,7 @@ export class SkiaWidgetRenderer
       // only its region, before flush/present, if an ordered patch fits the
       // remaining shared frame budget. Otherwise the port path presents it.
       const drained: SkiaTree[] = [];
+      const expiredDrained = new Set<SkiaTree>();
       const regional = !effects || effects.canRepaintRegion;
       const geometryBeforeDrain = new Map<
         SkiaTree,
@@ -4852,7 +4912,16 @@ export class SkiaWidgetRenderer
           const estimate =
             this.#framePatchCosts.get(tree.scene.rootId) ??
             (regional ? Math.max(2, firstComposeMs * 0.4) : firstComposeMs + 3);
-          if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) continue;
+          if (performance.now() - frameStarted + estimate + this.#surfaceFlushCost > 16.7) {
+            if (
+              hasWindowFramePatchDrain(tree.scene.rootId) &&
+              !windowPresentationHeld(tree.scene.rootId)
+            ) {
+              expiredDrainCounts.budgetSkipped++;
+              expiredDrainDebug("budget skip", { root: tree.scene.rootId });
+            }
+            continue;
+          }
           // A frame command in the bundle can move or resize a root without
           // changing any content node. Save its geometry before the drain.
           const root = tree.scene.rootId;
@@ -4866,7 +4935,15 @@ export class SkiaWidgetRenderer
             authoredWidth: layout.width,
             authoredHeight: layout.height,
           });
-          if (drainHeldWindowPatch(tree.scene.rootId)) drained.push(tree);
+          const held = windowPresentationHeld(root);
+          if (drainWindowFramePatch(root)) {
+            drained.push(tree);
+            if (!held) {
+              expiredDrained.add(tree);
+              expiredDrainCounts.attempted++;
+              expiredDrainDebug("expired patch accepted", { root });
+            }
+          }
         }
       if (drained.length) {
         const patchStarted = performance.now();
@@ -4903,14 +4980,52 @@ export class SkiaWidgetRenderer
               const localRegions = bounded ?? [
                 changedTree.layout.get(changedTree.scene.rootId).rect,
               ];
-              for (const rect of localRegions) {
+              const frame = changedTree.layout.get(changedTree.scene.rootId).rect;
+              const regions = localRegions.map((rect) => {
                 const margin = bounded ? 4 : 40;
-                const region = {
+                return {
                   left: changedTree.left + rect.left - margin,
                   top: changedTree.top + rect.top - margin,
                   right: changedTree.left + rect.right + margin,
                   bottom: changedTree.top + rect.bottom + margin,
                 };
+              });
+              const interior = regions.map((rect) => ({
+                ...rect,
+                left: rect.left - changedTree.left,
+                top: rect.top - changedTree.top,
+                right: rect.right - changedTree.left,
+                bottom: rect.bottom - changedTree.top,
+                width: rect.right - rect.left,
+                height: rect.bottom - rect.top,
+              }));
+              const above = trees.slice(trees.indexOf(changedTree) + 1).map((tree) => ({
+                id: tree.scene.rootId,
+                kind: tree.scene.get(tree.scene.rootId).kind,
+                visible: tree.visible,
+                bounds: tree.rect(tree.scene.rootId),
+                retained: tree.replaysRetained(),
+              }));
+              const classified = regions.map((region) => classifyAboveRoots(region, above));
+              const reason = !expiredDrained.has(changedTree)
+                ? "held"
+                : !bounded
+                  ? "unbounded"
+                  : changedTree.opaqueInteriorReason()
+                    ? `not-opaque:${changedTree.opaqueInteriorReason()}`
+                    : !insideOpaqueInterior(frame, interior)
+                      ? "not-opaque:edge"
+                      : (classified.find((item) => item.fallback)?.fallback ?? null);
+              const rootOnly = reason === null;
+              if (rootOnly) {
+                expiredDrainCounts.rootOnly++;
+                expiredDrainCounts.taken++;
+                expiredDrainDebug("root-only", {
+                  root: changedTree.scene.rootId,
+                  overlays: classified.map((item) => item.overlays),
+                });
+              } else if (expiredDrained.has(changedTree)) expiredDrainFallback(reason);
+              for (const [index, region] of regions.entries()) {
                 canvas.save();
                 try {
                   canvas.clipRect(
@@ -4923,8 +5038,9 @@ export class SkiaWidgetRenderer
                     kit.ClipOp.Intersect,
                     false,
                   );
-                  canvas.drawPaint(background);
-                  for (const tree of trees) {
+                  if (!rootOnly) canvas.drawPaint(background);
+                  const rootPaintStarted = performance.now();
+                  for (const tree of rootOnly ? [changedTree] : trees) {
                     if (!tree.visible) continue;
                     const bounds = tree.rect(tree.scene.rootId);
                     // tree.rect() already includes the tree's desktop offset.
@@ -4938,6 +5054,23 @@ export class SkiaWidgetRenderer
                     )
                       paint(tree, canvas);
                   }
+                  if (rootOnly)
+                    expiredDrainDebug("root replay", {
+                      root: changedTree.scene.rootId,
+                      ms: performance.now() - rootPaintStarted,
+                    });
+                  if (rootOnly)
+                    for (const id of classified[index].overlays) {
+                      const overlay = trees.find((tree) => tree.scene.rootId === id);
+                      if (!overlay) continue;
+                      const started = performance.now();
+                      paint(overlay, canvas);
+                      expiredDrainDebug("overlay replay", {
+                        root: id,
+                        kind: overlay.scene.get(id).kind,
+                        ms: performance.now() - started,
+                      });
+                    }
                 } finally {
                   canvas.restore();
                 }
@@ -4946,7 +5079,11 @@ export class SkiaWidgetRenderer
           } finally {
             background.delete();
           }
-        } else compose();
+        } else {
+          for (let i = 0; i < expiredDrained.size; i++)
+            expiredDrainFallback(geometryChanged ? "geometry" : "effects");
+          compose();
+        }
         const observed = (performance.now() - patchStarted) / drained.length;
         for (const tree of drained)
           this.#framePatchCosts.set(

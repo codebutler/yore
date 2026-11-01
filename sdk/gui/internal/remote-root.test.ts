@@ -644,7 +644,7 @@ test("window-key presentation hold ends on its worker ack", async () => {
   h.dispose();
 });
 
-test("a timeout latches until a later input ack covers the pending watermark", async () => {
+test("an expired hold still presents its matching patch and rejects older rounds", async () => {
   const h = harness(CALC_FRAME_OPTIONS, false);
   const tile = new Box().onClick(() => {});
   h.remote.child(tile);
@@ -658,10 +658,11 @@ test("a timeout latches until a later input ack covers the pending watermark", a
     expect(windowPresentationHeld(id)).toBe(true);
     jest.advanceTimersByTime(APP_WORKER_PRESENTATION_HOLD_MS);
     expect(windowPresentationHeld(id)).toBe(false);
-    expect(h.shadow.workerPatchPresented(h.lastMainSeq())).toBe(false);
+    expect(h.shadow.workerPatchPresented(h.lastMainSeq() - 1)).toBe(false);
+    expect(h.shadow.workerPatchPresented(h.lastMainSeq())).toBe(true);
     h.emit(press(target));
     h.shadow.flushPendingEvents();
-    expect(windowPresentationHeld(id)).toBe(false);
+    expect(windowPresentationHeld(id)).toBe(true);
     h.shadow.workerAck(h.lastMainSeq());
     h.emit(press(target));
     expect(windowPresentationHeld(id)).toBe(true);

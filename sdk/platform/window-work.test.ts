@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { WidgetId } from "./renderer/types.ts";
 import {
   drainHeldWindowPatch,
+  drainWindowFramePatch,
   holdWindowPresentation,
   onWindowPresentationResumed,
   ownFrameEndPatchDrain,
@@ -59,4 +60,15 @@ test("an expired lease is ignored at paint time even before its timer runs", () 
   release();
   expect(resumed).toBe(1);
   stop();
+});
+
+test("frame-end drain can read an owner's patch after the hold expires", () => {
+  const id = 1006 as WidgetId;
+  let reads = 0;
+  const stop = ownFrameEndPatchDrain(id, () => ++reads === 1);
+  expect(drainHeldWindowPatch(id)).toBe(false);
+  expect(drainWindowFramePatch(id)).toBe(true);
+  expect(drainWindowFramePatch(id)).toBe(false);
+  stop();
+  expect(drainWindowFramePatch(id)).toBe(false);
 });

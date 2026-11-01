@@ -38,7 +38,7 @@ import {
 import { chordMatches, parseChord, type Chord } from "../shortcuts.ts";
 import { isEditingChord } from "./edit-operations.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import { holdWindowPresentation, windowPresentationHeld } from "../../platform/window-work.ts";
+import { holdWindowPresentation } from "../../platform/window-work.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { answerSyncRectRead } from "./app-worker-sync-read.ts";
 import { windowSystem, type Window, type WorkerChromeIntent } from "./widgets/window.ts";
@@ -848,20 +848,9 @@ export class ShadowTree {
    * by the worker's completion watermark. Keep the port ack for all other
    * rounds and for eventual accounting. */
   workerPatchPresented(round: number): boolean {
-    if (
-      this.#disposed ||
-      this.#presentationTimedOut ||
-      !this.#presentationHold ||
-      this.#unpostedInput ||
-      round !== this.#latestInputRound
-    )
-      return false;
-    if (!windowPresentationHeld(windowFrameNode(this.window).id)) {
-      this.#presentationTimedOut = true;
-      this.#releasePresentationHold();
-      return false;
-    }
+    if (this.#disposed || this.#unpostedInput || round !== this.#latestInputRound) return false;
     this.#acknowledgedInputRound = Math.max(this.#acknowledgedInputRound, round);
+    this.#presentationTimedOut = false;
     this.#releasePresentationHold();
     return true;
   }

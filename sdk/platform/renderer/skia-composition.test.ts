@@ -6,6 +6,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
+import { bindTestStorage } from "../storage-test-fixture.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -29,6 +30,86 @@ function withinFrameBudget(run: () => void) {
     performance.now = now;
   }
 }
+
+test("expired interior patch repaints its window and retained overlay in the same frame", () => {
+  const releaseStorage = bindTestStorage(new Map([["yore.skia.expiredDrainDebug", "1"]]));
+  const surface = kit.MakeSurface(300, 220)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      metrics: {
+        viewportWidth: 300,
+        viewportHeight: 220,
+        containingWidth: 300,
+        containingHeight: 220,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui" as const, size: 14 },
+    },
+  };
+  const below = new Box()
+    .w(300)
+    .h(220)
+    .background(Color.rgb(200, 0, 0));
+  const tile = new Box()
+    .w(20)
+    .h(20)
+    .background(Color.rgb(0, 0, 200));
+  const win = new Window({ frame: { name: "Interior", width: 220, height: 180 } }).child(
+    new Box().p(50).child(tile),
+  );
+  const overlay = new Box().w(300).h(220);
+  const mounts = [
+    below.mount(renderer, target),
+    win.mount(renderer, target),
+    overlay.mount(renderer, target),
+  ];
+  const frameId = windowSystem(win).frameId();
+  const trees = [renderer.tree(below.id), renderer.tree(frameId), renderer.tree(overlay.id)];
+  for (const tree of trees) tree.visible = true;
+  trees[1]!.active = true;
+  trees[1]!.framePatchDamage = () => [
+    { left: 50, top: 70, right: 70, bottom: 90, width: 20, height: 20 },
+  ];
+  try {
+    renderer.drawSurface(target, trees);
+    const before =
+      (
+        globalThis as typeof globalThis & { yoreExpiredDrain?: { dump(): { rootOnly: number } } }
+      ).yoreExpiredDrain?.dump().rootOnly ?? 0;
+    let reads = 0;
+    const stop = ownFrameEndPatchDrain(frameId, () => {
+      reads++;
+      tile.background(Color.rgb(0, 200, 0));
+      win.flush();
+      return true;
+    });
+    try {
+      withinFrameBudget(() => expect(renderer.drawSurface(target, trees)).toBe(true));
+      expect(reads).toBe(1);
+      expect(
+        (
+          globalThis as typeof globalThis & { yoreExpiredDrain?: { dump(): { rootOnly: number } } }
+        ).yoreExpiredDrain?.dump().rootOnly,
+      ).toBeGreaterThan(before);
+    } finally {
+      stop();
+    }
+  } finally {
+    for (const mount of mounts) mount.dispose();
+    text.dispose();
+    surface.dispose();
+    releaseStorage();
+  }
+});
 
 test("a completed held-window patch is repainted before the same surface presents", () => {
   const surface = kit.MakeSurface(260, 180)!;
@@ -197,7 +278,7 @@ for (const scale of [1, 2])
         return true;
       });
       try {
-        withinFrameBudget(() => renderer.drawSurface(target, trees));
+        withinFrameBudget(() => expect(renderer.drawSurface(target, trees)).toBe(true));
         expect(fallbackDrains).toBe(2);
         const fallback = pixels();
         const changedPixel = (40 * scale * (400 * scale) + 160 * scale) * 4;

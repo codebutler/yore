@@ -78,3 +78,12 @@ export function ownFrameEndPatchDrain(id: WidgetId, drain: () => boolean): () =>
 export function drainHeldWindowPatch(id: WidgetId): boolean {
   return windowPresentationHeld(id) && (frameEndPatchDrains.get(id)?.() ?? false);
 }
+
+/** Read an in-order worker patch at frame end even if its short hold expired. */
+export function drainWindowFramePatch(id: WidgetId): boolean {
+  return frameEndPatchDrains.get(id)?.() ?? false;
+}
+
+export function hasWindowFramePatchDrain(id: WidgetId): boolean {
+  return frameEndPatchDrains.has(id);
+}

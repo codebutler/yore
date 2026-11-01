@@ -15,7 +15,9 @@ import {
 } from "../message.ts";
 import { currentIdentity } from "../../../system/identity.ts";
 import { addMessage, getMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
-import { passwordKey, encryptWithKey, signAsMe } from "./protocol.ts";
+import { signAsMe } from "./protocol.ts";
+import { deriveRoomSecrets } from "./room-key.ts";
+import { selfPeerId } from "../lobby.ts";
 import {
   createRoomProof,
   roomLineFromProofPayload,
@@ -48,6 +50,7 @@ import {
 } from "./room-authority.ts";
 import {
   openRoomPayload,
+  loadSealedRoomMeta,
   parseStoredAuthorityMeta,
   presenceTimeReason,
   isDuplicateLine,
@@ -61,6 +64,7 @@ import {
   type TopicRecord,
   type KickRecord,
   type RoomMode,
+  type SealedRoomPayload,
 } from "./room-records.ts";
 import { roomAuthDebug, shortPub } from "./room-auth-debug.ts";
 import { PendingRoomJoins } from "./pending-room-joins.ts";
@@ -121,6 +125,7 @@ type RoomActions = {
 
 type RoomEntry = {
   slug: string;
+  transportName: string;
   room: {
     makeAction: (action: string) => readonly unknown[];
     onPeerJoin: (fn: (peerId: string) => void) => void;
@@ -160,7 +165,8 @@ type RoomPresenceInner = {
   ts: number;
   leaving?: boolean;
   room: string;
-  presenceVersion: 2;
+  peerId: string;
+  presenceVersion: 3;
 };
 type RoomPresencePayload = Signed<RoomPresenceInner>;
 
@@ -243,8 +249,12 @@ function projectMeta(state: RoomState): void {
 async function persistMeta(state: RoomState): Promise<void> {
   projectMeta(state);
   if (state.password !== null) {
-    const sealed = (await sealRoomPayload(state.meta, state.password, state.slug)) as InvitePayload;
-    await setRoomMeta("private:" + state.slug, { rv: 2, sealed });
+    const sealed = (await sealRoomPayload(
+      state.meta,
+      state.password,
+      state.slug,
+    )) as SealedRoomPayload;
+    await setRoomMeta("private:" + state.slug, { rv: 2, kv: 3, sealed });
   } else {
     await setRoomMeta(state.slug, state.meta);
   }
@@ -256,12 +266,17 @@ async function loadOrCreateMeta(
   me: string,
 ): Promise<{ auth: AuthorityState; legacySelfTs: number | null }> {
   const key = password === null ? slug : "private:" + slug;
-  const stored = await getRoomMeta<RoomMeta & { sealed?: InvitePayload }>(key);
+  const stored = await getRoomMeta<
+    RoomMeta & { kv?: number; sealed?: InvitePayload | SealedRoomPayload }
+  >(key);
   let meta = password === null ? parseStoredAuthorityMeta(stored) : null;
   if (password !== null && stored?.rv === 2) {
-    const opened = await openRoomPayload(stored.sealed, password, slug);
-    meta = opened.reason ? null : parseStoredAuthorityMeta(opened.value);
+    const loaded = await loadSealedRoomMeta(stored, password, slug, async (sealed) => {
+      await setRoomMeta(key, { rv: 2, kv: 3, sealed });
+    });
+    meta = loaded.meta;
     if (!meta) roomAuthDebug("stored-unseal", { slug, mode: "private" });
+    if (loaded.migrated) roomAuthDebug("meta-migrated", { slug, mode: "private" });
   }
   const auth = emptyAuthority();
   const mode: RoomMode = password === null ? "public" : "private";
@@ -325,8 +340,12 @@ function serialize<T>(
   return next;
 }
 
-async function openAction(state: RoomState, payload: unknown): Promise<unknown | null> {
-  const opened = await openRoomPayload(payload, state.password, state.slug);
+async function openAction(
+  state: RoomState,
+  payload: unknown,
+  action: string,
+): Promise<unknown | null> {
+  const opened = await openRoomPayload(payload, state.password, state.slug, action);
   if (opened.reason) {
     traceReject(state, opened.reason);
     return null;
@@ -338,8 +357,9 @@ async function sendAction(
   state: RoomState,
   payload: object,
   send: (value: unknown) => Promise<void>,
+  action: string,
 ) {
-  await send(await sealRoomPayload(payload, state.password, state.slug));
+  await send(await sealRoomPayload(payload, state.password, state.slug, action));
 }
 
 // Mirror inbound room events onto the system bus as the script-public
@@ -437,7 +457,11 @@ async function joinRoomStarted(slug: string, password: string | null): Promise<R
 }
 
 async function finishJoinRoom(slug: string, password: string | null): Promise<RoomState> {
-  const entry = await joinChatRoom(slug);
+  const start = performance.now();
+  const secrets = password === null ? null : await deriveRoomSecrets(password, slug);
+  if (secrets)
+    roomAuthDebug("kdf-ms", { slug, mode: "private", ms: Math.round(performance.now() - start) });
+  const entry = await joinChatRoom(slug, secrets ?? undefined);
   const me = currentIdentity()!.pubkey;
   const loaded = await loadOrCreateMeta(slug, password, me);
 
@@ -481,10 +505,11 @@ async function finishJoinRoom(slug: string, password: string | null): Promise<Ro
         screenName: id.screenName,
         ts: Date.now(),
         room: state.slug,
-        presenceVersion: 2 as const,
+        peerId: selfPeerId(),
+        presenceVersion: 3 as const,
       };
       const sig = await signAsMe(payload);
-      return sealRoomPayload({ ...payload, sig }, state.password, state.slug);
+      return sealRoomPayload({ ...payload, sig }, state.password, state.slug, "presence");
     },
   });
 
@@ -515,7 +540,7 @@ export async function leaveRoom(slug: string) {
     state.presence.stop();
     state.presence = null;
   }
-  leaveChatRoom(slug);
+  leaveChatRoom(slug, state.entry.transportName);
   rooms.delete(slug);
   if (state.password !== null) markPrivateRoom(slug, false);
   setRoomList([...rooms.values()].filter((r) => r.password === null).map((r) => r.slug));
@@ -529,11 +554,12 @@ async function broadcastRoomPresence(state: RoomState, leaving = false) {
     ts: Date.now(),
     leaving: leaving || undefined,
     room: state.slug,
-    presenceVersion: 2 as const,
+    peerId: selfPeerId(),
+    presenceVersion: 3 as const,
   };
   const sig = await signAsMe(payload);
   try {
-    await sendAction(state, { ...payload, sig }, state.entry.actions.sendPresence);
+    await sendAction(state, { ...payload, sig }, state.entry.actions.sendPresence, "presence");
   } catch {}
 }
 
@@ -545,8 +571,11 @@ async function requestBackfill(state: RoomState, peerId?: string) {
   const payload = { sinceTs, requesterPubkey: id.pubkey, ts: Date.now() };
   const sig = await signAsMe(payload);
   try {
-    await sendAction(state, { ...payload, sig }, (value) =>
-      state.entry.actions.sendBackfillReq(value, peerId),
+    await sendAction(
+      state,
+      { ...payload, sig },
+      (value) => state.entry.actions.sendBackfillReq(value, peerId),
+      "bfReq",
     );
   } catch {}
 }
@@ -575,7 +604,7 @@ async function maybeClaimFounder(
   };
   if (!(await applyRecord(state, rec, source))) return;
   try {
-    await sendAction(state, rec, state.entry.actions.sendRoomMeta);
+    await sendAction(state, rec, state.entry.actions.sendRoomMeta, "rmeta");
   } catch {}
 }
 
@@ -679,9 +708,9 @@ async function finishDiscovery(state: RoomState) {
 }
 
 async function handlePresence(state: RoomState, payload: unknown, peerId: string) {
-  payload = await openAction(state, payload);
+  payload = await openAction(state, payload, "presence");
   if (!payload || typeof payload !== "object") return;
-  const checked = await checkRoomPresence(payload, state.slug);
+  const checked = await checkRoomPresence(payload, state.slug, peerId);
   if (!checked.ok) {
     traceReject(state, checked.reject);
     return;
@@ -717,7 +746,7 @@ async function handlePresence(state: RoomState, payload: unknown, peerId: string
 }
 
 async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
-  const plain = await openAction(state, payload);
+  const plain = await openAction(state, payload, "chat");
   if (!plain || typeof plain !== "object") return;
   const checked = await checkRoomLine(plain, state.slug);
   if (!checked.ok) {
@@ -881,17 +910,17 @@ function ensureProxyBusWired(): void {
 }
 
 async function handleTopic(state: RoomState, payload: unknown) {
-  const plain = await openAction(state, payload);
+  const plain = await openAction(state, payload, "topic");
   if (plain !== null) await applyRecord(state, plain, "live");
 }
 
 async function handleKick(state: RoomState, payload: unknown) {
-  const plain = await openAction(state, payload);
+  const plain = await openAction(state, payload, "kick");
   if (plain !== null) await applyRecord(state, plain, "live");
 }
 
 async function handleBackfillReq(state: RoomState, payload: unknown, peerId: string) {
-  const plain = await openAction(state, payload);
+  const plain = await openAction(state, payload, "bfReq");
   if (!plain || typeof plain !== "object") return;
   const { sig, ...rest } = plain as Partial<RoomBackfillReqPayload>;
   if (!sig || !rest.requesterPubkey) {
@@ -941,12 +970,17 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
     records: Number(!!resp.founderRecord) + Number(!!resp.opsRecord) + Number(!!resp.topicRecord),
   });
   try {
-    await sendAction(state, resp, (value) => state.entry.actions.sendBackfillResp(value, peerId));
+    await sendAction(
+      state,
+      resp,
+      (value) => state.entry.actions.sendBackfillResp(value, peerId),
+      "bfResp",
+    );
   } catch {}
 }
 
 async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: string) {
-  const plain = await openAction(state, payload);
+  const plain = await openAction(state, payload, "bfResp");
   if (!plain || typeof plain !== "object") return;
   const resp = plain as Partial<RoomBackfillRespPayload>;
   if (state.password !== null && (resp.rv !== 2 || "roomMeta" in resp || "topic" in resp)) {
@@ -1007,7 +1041,7 @@ async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: s
 }
 
 async function handleRoomMeta(state: RoomState, payload: unknown) {
-  const plain = await openAction(state, payload);
+  const plain = await openAction(state, payload, "rmeta");
   if (plain !== null) await applyRecord(state, plain, "live");
 }
 
@@ -1030,8 +1064,11 @@ async function wireActions(state: RoomState) {
         if (rooms.get(state.slug) !== state) return;
         void requestBackfill(state, peerId);
         if (state.auth.founder)
-          void sendAction(state, state.auth.founder, (value) =>
-            state.entry.actions.sendRoomMeta(value, peerId),
+          void sendAction(
+            state,
+            state.auth.founder,
+            (value) => state.entry.actions.sendRoomMeta(value, peerId),
+            "rmeta",
           ).catch(() => {});
       }, delay),
     );
@@ -1079,13 +1116,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
   const sig = await signAsMe(inner);
   const proof = await createRoomProof(state.slug, inner);
   const signed: RoomChatPayload = { ...inner, sig, proof };
-  let payload: RoomChatPayload | InvitePayload = signed;
-  if (state.password) {
-    // Encrypt the SIGNED line: handleChat decrypts and then verifies, so a
-    // bare `inner` (no sig) was dropped by every receiver.
-    const key = await passwordKey(state.password, state.slug);
-    payload = await encryptWithKey(signed, key);
-  }
+  const payload = await sealRoomPayload(signed, state.password, state.slug, "chat");
   const sc = scopeFor(slug);
   await addMessage(sc, ts, {
     msgId,
@@ -1169,7 +1200,7 @@ export async function setTopic(slug: string, text: string) {
   };
   if (!(await applyRecord(state, record, "self"))) return false;
   try {
-    await sendAction(state, record, state.entry.actions.sendTopic);
+    await sendAction(state, record, state.entry.actions.sendTopic, "topic");
   } catch {}
   return true;
 }
@@ -1200,7 +1231,7 @@ export async function kickFromRoom(slug: string, targetPubkey: string, reason = 
   };
   if (!(await applyRecord(state, record, "self"))) return false;
   try {
-    await sendAction(state, record, state.entry.actions.sendKick);
+    await sendAction(state, record, state.entry.actions.sendKick, "kick");
   } catch {}
   return true;
 }

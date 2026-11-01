@@ -410,7 +410,8 @@ export async function renameBridgeGuest(
       screenName,
       ts: Date.now(),
       room: slug,
-      presenceVersion: 2 as const,
+      peerId: selfPeerId(),
+      presenceVersion: 3 as const,
     };
     const entry = getJoinedRoom(slug);
     if (entry) {
@@ -465,7 +466,8 @@ export async function joinBridgeRoom(slug: string, handlers: BridgeHandlers): Pr
       screenName: identity.screenName,
       ts: Date.now(),
       room: s,
-      presenceVersion: 2 as const,
+      peerId: selfPeerId(),
+      presenceVersion: 3 as const,
     };
     const psig = await sign(pres, identity.signingPrivateKey);
     try {
@@ -512,7 +514,8 @@ export async function leaveBridgeRoom(
       ts: Date.now(),
       leaving: true as const,
       room: s,
-      presenceVersion: 2 as const,
+      peerId: selfPeerId(),
+      presenceVersion: 3 as const,
     };
     try {
       const psig = await sign(pres, id.signingPrivateKey);

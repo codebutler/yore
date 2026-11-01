@@ -256,13 +256,18 @@ export async function checkRoomLine(payload: unknown, slug: string): Promise<Che
 }
 
 /** Room presence has its own clean-break version and signs the room slug. */
-export async function checkRoomPresence(payload: unknown, slug: string): Promise<Checked> {
+export async function checkRoomPresence(
+  payload: unknown,
+  slug: string,
+  peerId: string,
+): Promise<Checked> {
   if (!payload || typeof payload !== "object" || Array.isArray(payload))
     return rejected("shape", "", "room-presence");
   const { sig, ...inner } = payload as Record<string, unknown>;
   const pubkey = typeof inner.pubkey === "string" ? inner.pubkey : "";
-  if (inner.presenceVersion !== 2) return rejected("legacy", pubkey, "room-presence");
+  if (inner.presenceVersion !== 3) return rejected("legacy", pubkey, "room-presence");
   if (inner.room !== slug) return rejected("wrong-room", pubkey, "room-presence");
+  if (inner.peerId !== peerId) return rejected("wrong-peer", pubkey, "room-presence");
   if (
     typeof sig !== "string" ||
     !pubkey ||
@@ -384,32 +389,6 @@ export async function decryptFromPeer(
   const ct = hexToBytes(envelope.ciphertext);
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
   return JSON.parse(dec.decode(pt));
-}
-
-// Symmetric key from a password + slug. Used by private chat rooms.
-const passwordKeyCache = new Map<string, CryptoKey>();
-
-export async function passwordKey(password: string, slug: string): Promise<CryptoKey> {
-  const cacheKey = password + ":" + slug;
-  const cached = passwordKeyCache.get(cacheKey);
-  if (cached) return cached;
-  const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, [
-    "deriveKey",
-  ]);
-  const key = await crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: enc.encode("yore-buzz-room:" + slug),
-      iterations: 100_000,
-      hash: "SHA-256",
-    },
-    baseKey,
-    { name: "AES-GCM", length: 128 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-  passwordKeyCache.set(cacheKey, key);
-  return key;
 }
 
 export async function encryptWithKey<T extends object>(

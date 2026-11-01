@@ -612,3 +612,125 @@ The v3 and v4 presentation outputs match field-for-field on the earlier valid
 66 MB trace; v4 additionally pairs 22 input stage names. Full repository gates
 passed (14,092 tests, 114 skips, zero failures), along with the focused capture
 and trace tests. No focus or hold semantics changed in this instrumentation stage.
+
+## Glyphs: realize the viewport, then present the live window
+
+The next stage replaces Glyphs' full `each()` grid with public `TileGrid`.
+`TileGrid` and `IconGrid` share the extracted tile-window controller and
+`uniformWindow`; IconGrid keeps its selection, marquee, drag retention and
+measured-row behavior. TileGrid has fixed dimensions, keyed content requests,
+pixel overscan, and model-index reveal. Glyphs keeps its own selection and
+styling, fixed 32 px tracks, 4 px gaps, 8 px inset and 200 px prefetch margin.
+Content outside the window is disposed; overlapping tiles survive scrolling.
+This is windowing, not a new pool that rebinds arbitrary content to different ids.
+
+The default 640×540 Glyphs window falls from **5,495 to 757 scene nodes**.
+A real wheel capture reached 1,009 nodes with both overscan margins populated.
+It no longer escalates to a layout worker at those sizes. The initial structural
+apply in the filter captures went directly from 34 to 757 nodes, without a
+second column-correction bulk insert. Requests for visible resources precede
+overscan requests; whole extra rows account for 228 mask requests versus 216.
+
+Fresh sessions, headed Chrome 156 / Metal on M1 Pro, DPR 2, 1440×900 viewport,
+120 Hz panel. Baseline is `3b1e21025`; the candidate combines windowing and the
+animation-completion repair below. No tests or profiles ran during scoring.
+Three startup pairs (BA, AB, BA), five-second desktop idle before opening:
+
+| Pair | First mask request, before → after (ms) | Visible grid CPU-painted (ms) | Last mask ready (ms) |
+| --- | --- | --- | --- |
+| 1 | 468 → 88 | 658 → 563 | 691 → 234 |
+| 2 | 395 → 93 | 1283 → 568 | 530 → 253 |
+| 3 | 437 → 94 | 611 → 564 | 635 → 258 |
+
+Baseline worker layout was 150–181 ms; candidate Glyphs had no threaded layout.
+Cold opening still has a 64–66 ms main-thread long task (baseline had two
+77–89 ms tasks, plus one later 57 ms task). Maximum renderer frame was
+28–29 ms after versus 40–57 ms before. This is not a stall-free startup claim.
+
+The first windowed run exposed a presentation bug: masks were ready at 365 ms,
+but first painted at 1238 ms. Reveal effects paint a snapshot; the final effect
+frame still used it, and ending the animation requested no live frame. The
+next unrelated timer finally painted the grid. The baseline's second run hit
+the same race. Effect completion now requests one live frame. A regression test
+changes content after capture and verifies that the completed effect requests
+and paints it without input or a timer. The normal opening animation now limits
+first visible grid completion to about 565 ms; mask readiness is earlier.
+
+A single `--realize-all` diagnostic keeps the TileGrid structure but sets
+overscan to encompass the model. Its scene grew to 7,973 nodes, escalated,
+settled synchronously once and completed the viewport at 3,625 ms; not every
+mask had settled within the capture. This is an intentionally overloaded
+control, not another score: changing placement alone is not the source of the
+win, and the extra placement wrappers make realizing everything more expensive.
+
+Three slow-stress filter pairs, with screenshots and logging outside scoring:
+
+| Pair | Clear structural apply (ms), before → after | Apply end → next non-held CPU paint (ms) | Capture maximum renderer frame (ms) |
+| --- | --- | --- | --- |
+| 1 | 27.6 → 13.3 | 223.1 → 12.6 | 39.3 → 12.9 |
+| 2 | 26.1 → 16.4 | 216.8 → 14.2 | 52.3 → 11.7 |
+| 3 | 26.4 → 14.2 | 224.3 → 13.7 | 43.6 → 11.3 |
+
+The candidate had no long tasks during these captures; baseline had two or
+three per capture. Actual letter spacing was about 150–200 ms, so the unchanged
+120 ms debounce could fire between letters. Presented key latency medians
+were 21.7/25.7/25.7 ms before and 29.8/32.5/28.4 ms after: the large improvement
+is deferred grid work, not a demonstrated improvement in slow-typing field
+feedback. Display dropped intervals remained 48/52/42 before and 42/28/37 after
+on this 120 Hz panel. This does not establish minimum 60 fps.
+
+One faster-typing pair uses acknowledged CDP key events at a requested 70 ms
+cadence (candidate actual spacing 69–72 ms; baseline 38–104 ms, all below the
+debounce). Each coalesced to one filter rebuild. Presented key latency median /
+p95 was 52.9 / 87.8 ms before and 24.2 / 31.8 ms after, seven presented keys in
+each arm. Clear-all long tasks were 65/53 ms before and absent after. It is one
+pair, not a distribution across runs.
+
+One wheel pair connects the input driver before opening, then sends twenty
+120 px steps at 50 ms spacing and twenty back after a pause. Forty page wheel
+events were observed. Candidate first wheel arrived 219 ms after capture start,
+while population was ongoing. Renderer-frame p95 was 20.7 → 11.0 ms during
+open/forward scrolling, and 26.3 → 9.7 ms on the return. The candidate had one
+78 ms opening task and no return-scroll long tasks; baseline had 80/216/82 ms
+opening tasks. Presented wheel-event latency p95 was 99.4 → 75.8 ms (33 and 27
+presented reporters respectively; termination-only reporters are excluded).
+Dropped intervals were 155 → 84. All ten interaction traces had zero incomplete
+presentation reporters and input events. These results retain browser input
+and presentation cost; a faster painter is not proof of low display latency.
+
+Correctness: the real Skia oracle matches the old fixed auto-fill grid exactly
+at widths 120/132/156/320, scales 1/1.5/2, and scroll offsets 0/37/365, including
+scroll extents. A separate case filters a deeply scrolled grid and verifies
+clamping and pixels. Unit coverage includes viewport-first resource requests,
+owned reactive scopes, distant reveal, overlapping tile reuse, disposal, and
+geometry validation, plus existing IconGrid drag/selection/navigation coverage.
+Settled browser Glyphs window crops differed by at most 1/channel on 42 pixels
+at startup, 54 filtered, and 92 after clearing, within the already documented
+atlas-order class. Filer's parity window was byte-identical; the file picker
+had at most 1/channel on 23 pixels. All screenshots were inspected for complete
+chrome, content, sidebars, controls, scrollbars and status areas.
+
+At real DPR 1.5, separate headed functional comparisons were byte-identical
+inside the window for selection/hover, End and Home navigation, an awkward
+541 × 421 resize, dark theme, and a settled close/reopen. Both arms reported
+no browser errors. Reopen screenshots waited for completion; they do not
+measure startup and do not claim a park/unpark test.
+
+Validation finished with lint, format, and type checks passing, and 14,122
+passing / 114 skipped / zero failing tests across all four suite shards. A
+final range correction accounts for the fixed grid inset at zero overscan;
+all 34 focused grid tests then passed, including the partial-row regression
+and the pixel oracle now running with zero overscan.
+
+A final unpaired wheel verification after that correction still realized at
+most 1,009 nodes, captured all 40 wheel inputs, and had zero incomplete trace
+reporters/events. CPU-frame p95 was 11.2 ms forward and 10.2 ms returning, with
+one 78 ms opening task and no return-phase long task. It retained 91 dropped
+display intervals at 120 Hz; this is verification, not an additional A/B pair.
+
+DOM validation used the same DPR-1.5 selection, End/Home, resize, theme and
+close/reopen sequence, with complete content and no browser errors. It is
+not pixel-identical: the previous auto-sized tiles measured 32 × 33⅓ px
+(the 24 px glyph, 8 px padding and two ⅔ px borders set an automatic minimum).
+TileGrid enforces the authored 32 × 32 px contract, matching Skia and making
+DOM rows slightly denser. The column count and selection behavior are retained.

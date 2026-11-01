@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--port", type=int, required=True)
 parser.add_argument("--session", required=True)
 parser.add_argument("--output", type=Path, required=True)
+parser.add_argument("--cadence-ms", type=int, default=125)
 parser.add_argument("--attribution", action="store_true",
                     help="Enable damage logs and longer caller stacks; not a scoring run")
 args = parser.parse_args()
@@ -57,12 +58,15 @@ try:
     # trace start/stop preserves Chrome's exact bytes.
     browser('trace','start')
     browser('eval',"(async()=>{const m=await import('/scripts/renderer/browser-interaction.ts');globalThis.glyphsInputProbe.before=globalThis.yoreSkiaLayout?.rows()??null;const start=m.beginInteractionCapture('glyphs-filter');m.markInteractionPhase('typing');return start;})()")
-    deadline=time.monotonic()
-    # keyboard type inserts text without per-character keydown in CLI 0.38.2.
-    for char in 'arrow':
-        browser('press',char)
-        deadline+=.125
-        time.sleep(max(0,deadline-time.monotonic()))
+    if args.cadence_ms < 120:
+        subprocess.run(['bun', 'scripts/renderer/dispatch-input.mjs', session, 'keys', 'arrow', str(args.cadence_ms)], check=True, timeout=30)
+    else:
+        deadline=time.monotonic()
+        # keyboard type inserts text without per-character keydown in CLI 0.38.2.
+        for char in 'arrow':
+            browser('press',char)
+            deadline+=args.cadence_ms/1000
+            time.sleep(max(0,deadline-time.monotonic()))
     browser('eval',"(async()=>{(await import('/scripts/renderer/browser-interaction.ts')).markInteractionPhase('filter-settle');})()")
     browser('wait','1200')
     browser('eval',"(async()=>{(await import('/scripts/renderer/browser-interaction.ts')).markInteractionPhase('clear');})()")
@@ -73,7 +77,8 @@ try:
     keys = [i.get('key') for i in capture['result']['inputs'] if i['type'] == 'keydown']
     if keys != ['a', 'r', 'r', 'o', 'w', 'a', 'Backspace']:
         raise RuntimeError(f'Unexpected key sequence: {keys}')
-    capture['protocol']='headed-metal-dpr2-glyphs-filter-slow-keys-v2'
+    capture['protocol']='headed-metal-dpr2-glyphs-filter-keys-v3'
+    capture['requestedCadenceMs']=args.cadence_ms
     capture['attribution']=args.attribution
     Path(str(out)+'.json').write_text(json.dumps(capture,indent=2))
     browser('trace','stop',str(out)+'-trace.json')

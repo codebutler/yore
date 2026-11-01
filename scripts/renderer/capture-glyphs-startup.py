@@ -15,6 +15,8 @@ parser.add_argument("--port", type=int, required=True)
 parser.add_argument("--session", required=True)
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--expect-threads", type=int, required=True)
+parser.add_argument("--realize-all", action="store_true",
+                    help="Diagnostic TileGrid control: realize the whole model, separating structure from node count")
 parser.add_argument(
     "--bulk-hold", action="store_true",
     help="Reproduce a delayed bulk layout; not a timing score",
@@ -67,6 +69,12 @@ try:
     })()"""))
     if boot["threads"] != args.expect_threads:
         raise RuntimeError(f"Expected {args.expect_threads} worker(s) before open, got {boot['threads']}")
+    if args.realize_all:
+        browser("eval", """(async()=>{
+          const {TileGrid}=await import('/sdk/gui/lists.ts');
+          const keys=TileGrid.prototype.keys;
+          TileGrid.prototype.keys=function(ids){this.overscan(1e9);return keys.call(this,ids);};
+        })()""")
     if args.bulk_hold:
         capture = json.loads(browser("eval", """(async()=>{
           const {captureBulkLayoutHold}=await import('/scripts/renderer/bulk-layout-hold.js');
@@ -79,6 +87,7 @@ try:
           const result=await captureMaskPopulation(()=>agentOpen({app:'glyphs'}));
           return {result,layout:globalThis.yoreSkiaLayout.rows()};
         })()"""))
+    capture["realizeAll"] = args.realize_all
     capture["boot"] = boot
     capture["hostLoad"] = {"before": load_before, "after": os.getloadavg()}
     capture["protocol"] = ("controlled-bulk-hold-v1" if args.bulk_hold else

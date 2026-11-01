@@ -307,3 +307,30 @@ missing-worker-request bug we had suspected. Changing reveal semantics or
 relaxing the fallback would trade behavior for speed. Building fewer tiles is
 the next experiment; the captures now distinguish that work from the typing
 feedback around it.
+
+## Stop building the invisible tiles
+
+Glyphs finally supplied the simpler answer. Its viewport needed a few hundred
+tiles, but its scene contained 5,495 nodes. Clipping made the painter skip most
+of them; it did not make construction, layout or hydration skip them.
+
+A shared tile-window controller now serves IconGrid and a smaller public
+TileGrid layout. Glyphs keeps its own appearance and selection, realizes nearby
+rows, and reveals keyboard destinations by model index. The default window has
+757 nodes. Clearing the filter went from another 217–224 milliseconds after the
+structural patch to 13–14 milliseconds. Neither renderer fallback policy nor
+focus behavior needed to change for that improvement.
+
+Making the data ready sooner exposed one more timing dependency. The opening
+animation had captured an empty window. Its last frame still drew that snapshot,
+and completion did not request a live frame. The fast grid waited for an unrelated
+timer to become visible. The repair is one final repaint, with a test that changes
+content during the effect and requires it to appear without another input.
+
+The distinction between ready, painted and presented kept mattering. Resources
+now arrive around 90 milliseconds and finish around 250; the opening animation
+still puts the visible grid near 565. Filtering has no long tasks in the new
+captures, but cold opening still has one around 65 milliseconds. Real wheel
+presentation latency also remains higher than renderer CPU time. Those are the
+next costs to measure, rather than declaring the desktop smooth because the
+layout worker disappeared from this particular window.

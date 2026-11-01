@@ -526,3 +526,32 @@ boundary. This is not the app search-signal commit, nor proof that every new
 icon was displayed. The search field's key feedback and the later debounced
 grid rebuild must be reported separately. Faster typing and wheel during
 population remain separate scenarios.
+
+`TileGrid` is the selection-free public layout for fixed-size, windowed tiles.
+It shares `TileWindow` with IconGrid and the collection row-window math. A
+program supplies unique `keys` and fills `onTileNeeded`'s tile; state belongs in
+the model because offscreen content is disposed. `revealIndex` realizes a model
+position before scrolling. `overscan` is pixels, converted to whole rows.
+Visible rows request content first. `IconGrid` retains its existing geometry,
+measured rows, focus, selection, marquee and held drag sources.
+
+For Glyphs, fixed 32 px tiles, gap 4, inset 8 and overscan 200 preserve the old
+auto-fill layout. The spacer's resize gives client width excluding the gutter;
+tile height is a contract, not an estimate. Very large windows can still cross
+the threaded-layout threshold because their visible content itself is large.
+
+The startup diagnostic accepts `--realize-all` as an intentionally overloaded
+TileGrid control, separating node count from the new placement structure. Do
+not mix that control into ordinary startup summaries. Window effect completion
+requests a final live frame: its last animated frame may still contain a
+snapshot taken before resources loaded.
+
+The filter diagnostic now accepts `--cadence-ms 70` for coalesced typing. The
+CLI's per-command overhead prevented that cadence, so `dispatch-input.mjs`
+uses acknowledged CDP key events in the existing agent-browser session.
+`capture-glyphs-wheel.py --port PORT --session SESSION --output /tmp/glyphs-wheel`
+connects its wheel driver before opening and captures forward/return scrolling.
+Raw CDP handles only these demonstrated input gaps; navigation, inspection,
+trace export and screenshots still use the pinned agent-browser CLI. Compare
+recorded input timestamps with mask readiness before calling a wheel run
+"during population". No tests or profiler runs should overlap scoring.

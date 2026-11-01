@@ -1908,6 +1908,21 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `onSelectionChange(_)` → `gui/lists.Repeater.onSelectionChange` — `onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))`. The user picked a row (a click, or a navigation key), or the picked row left: its index, or null.
 - `onItemActivate(_)` → `gui/lists.Repeater.onItemActivate` — `onItemActivate(fn as Fn(RepeaterItemActivateEvent))`. The user activated a row: Enter on the picked row, or a double-click.
 
+## TileGrid (class is Widget, import "gui/lists")
+
+A scrolling layout of fixed-size tiles, realized only near the viewport. Content owns its appearance, focus and selection. Keep item state in the model: content is disposed outside the window and built again on return.
+
+- `static new()` (Wren) — `new()`. An empty grid with 32 px square tiles.
+- `tileSize(_,_)` → `gui/lists.TileGrid.tileSize` — `tileSize(width as Num, height as Num)`. Sets the uniform tile width and height, in pixels (32 × 32 by default).
+- `tileGap(_)` → `gui/lists.TileGrid.tileGap` — `tileGap(value as Num)`. The space between tiles, in pixels (4 by default).
+- `tileInset(_)` → `gui/lists.TileGrid.tileInset` — `tileInset(value as Num)`. Space around the whole grid, in pixels (8 by default).
+- `overscan(_)` → `gui/lists.TileGrid.overscan` — `overscan(value as Num)`. Pixels of content to keep beyond each viewport edge (200 by default).
+- `columnCount()` → `gui/lists.TileGrid.columnCount` — `columnCount() as Num`. Column count from the last observed viewport size.
+- `keys(_)` → `gui/lists.TileGrid.keys` — `keys(ids as List(of String))`. Replaces the model with unique keys. Only nearby tiles ask for content.
+- `revealIndex(_)` → `gui/lists.TileGrid.revealIndex` — `revealIndex(index as Num) as Bool`. Brings a model index into view, realizing it before returning.
+- `reveal(_)` → `gui/lists.TileGrid.reveal` — `reveal(id as String) as Bool`. Brings the item with this id into view.
+- `onTileNeeded(_)` → `gui/lists.TileGrid.onTileNeeded` — `onTileNeeded(fn as Fn(TileGridTileNeededEvent))`. Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.
+
 ## Sidebar (class is Widget, import "gui/lists")
 
 A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` is the picked row's id; a pick — even of the row already picked — reports it through `onChange`.
@@ -2270,6 +2285,14 @@ What a Repeater's SelectionChange event carries.
 What a Repeater's ItemActivate event carries.
 
 - `index` — `index as Num`. The user activated a row: Enter on the picked row, or a double-click.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TileGridTileNeededEvent (value, import "gui/lists")
+
+What a TileGrid's TileNeeded event carries.
+
+- `id` — `id as String`. Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.
+- `tile` — `tile as Widget`. Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarChangeEvent (value, import "gui/lists")

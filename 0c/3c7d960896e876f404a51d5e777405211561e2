@@ -1,0 +1,50 @@
+sdk/gui/internal/shadow-tree.ts
+  s_ced128027422ad::t_823209d1983107 850-853,855
+blog/2026-11-01-the-overlay-was-not-a-window.md
+  s_ced128027422ad::t_d6cbb588c946fd 35-39
+  s_ced128027422ad::t_141f4ea8d73a31 32-34
+sdk/platform/renderer/skia-composition.test.ts
+  s_ced128027422ad::t_76f920c8cf8b9b 144-148,199-206
+  s_ced128027422ad::t_7dbe4ab4fb2105 70-73,77,93-108,141,152-153,155
+  s_ced128027422ad::t_4a828599fa09d8 8,167-172,174-198,207-209,212-220,235-268,300-309
+  s_ced128027422ad::t_b759606de4552d 74,79,82-87,111-113
+  s_ced128027422ad::t_21976b121d88a1 114,143
+  s_ced128027422ad::t_690cf936f5432e 151
+  s_ced128027422ad::t_5aec102127e328 134-140,270-299
+  s_ced128027422ad::t_d0a0c2832866f1 142,149-150,154
+  s_ced128027422ad::t_537b70e48ceb9f 173,210-211,221-234,269
+  s_ced128027422ad::t_1136d1210d3faf 310
+sdk/platform/renderer/skia-renderer.ts
+  s_ced128027422ad::t_3bc9e47845025a 5017-5035,5054-5058,5060,5066-5067,5082,5108-5113,5116,5118,5123,5125-5130,5141-5143
+  s_ced128027422ad::t_2af120c9098129 4812-4813,4939-4941,4966-4969
+  s_ced128027422ad::t_eeafa8aef491ff 5036-5053,5085-5095
+  s_ced128027422ad::t_ac87cfb028a957 168,175
+  s_ced128027422ad::t_220907ccb2ec89 174,176,178,180,182,184-185,189-190,197-209,213
+sdk/platform/window-work.ts
+  s_ced128027422ad::t_8851b8d28fe689 7,70-74,76-77,79,84,89,92-94
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_ced128027422ad::t_cccb70a4899fab 797-801
+  s_ced128027422ad::t_823209d1983107 265-270,794,802-804
+  s_ced128027422ad::t_8851b8d28fe689 259-264,271-272
+sdk/platform/window-work.test.ts
+  s_ced128027422ad::t_1cba0e0858fc2e 10,69-78,80,83,85
+  s_ced128027422ad::t_efe14311a600ed 82
+sdk/gui/internal/remote-root.test.ts
+  s_ced128027422ad::t_63cdbde447e3f7 429,434-435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c3c7d960896e876f404a51d5e777405211561e2",
+  "prompts": {},
+  "sessions": {
+    "s_ced128027422ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f8-862a-7b71-8a9d-d5956e8d2a17",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

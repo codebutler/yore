@@ -334,3 +334,15 @@ captures, but cold opening still has one around 65 milliseconds. Real wheel
 presentation latency also remains higher than renderer CPU time. Those are the
 next costs to measure, rather than declaring the desktop smooth because the
 layout worker disappeared from this particular window.
+
+The next trace made “asynchronous” less reassuring. The smaller grid still
+started 228 mask requests in one update. Fetch returns a promise, but creating
+those requests took about 25 milliseconds on the main thread. Alongside layout
+and tile construction, that was enough to make one more long task.
+
+Request startup now shares the same small slices as mask recording and atlas
+work. In three fresh-session pairs the 67–69 millisecond cold-open task vanished
+from the long-task observer. The last resource sometimes arrived later; the
+complete visible grid still appeared near the end of the same opening effect.
+That distinction matters: moving work between frames improves responsiveness
+without making the work itself disappear. The settled pictures matched exactly.

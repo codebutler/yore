@@ -289,15 +289,60 @@ test("arbitrary URL sources are released at their last widget reference", async 
 
 test("disposing during a source read cannot install an unowned mask", async () => {
   let finish!: (bytes: Uint8Array) => void;
-  const read = () => new Promise<Uint8Array>((resolve) => (finish = resolve));
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => (started = resolve));
+  const read = () =>
+    new Promise<Uint8Array>((resolve) => {
+      finish = resolve;
+      started();
+    });
   const masks = new SkiaMasks(kit, read);
   const cache = masks.cache;
   const pending = masks.set(1, "data:late");
+  await reading;
   masks.dispose();
   finish(svg);
   expect((await pending).state).toBe("cancelled");
   expect(cache.ready.size).toBe(0);
   expect(cache.entries.size).toBe(0);
+});
+
+test("disposing before a queued source starts skips the read and settles cancellation", async () => {
+  let reads = 0;
+  const masks = new SkiaMasks(kit, async () => {
+    reads++;
+    return svg;
+  });
+  const cache = masks.cache;
+  const pending = masks.set(1, "data:queued");
+  expect(reads).toBe(0);
+  masks.dispose();
+  expect((await pending).state).toBe("cancelled");
+  expect(reads).toBe(0);
+  expect(cache.entries.size).toBe(0);
+  expect(cache.ready.size).toBe(0);
+});
+
+test("a failed queued read is shared, cleaned up, and retryable", async () => {
+  let attempts = 0;
+  const failure = new Error("read failed");
+  const masks = new SkiaMasks(kit, async () => {
+    if (++attempts === 1) throw failure;
+    return svg;
+  });
+  try {
+    const results = await Promise.all([masks.set(1, source), masks.set(2, source)]);
+    expect(results).toEqual([
+      { state: "error", error: failure },
+      { state: "error", error: failure },
+    ]);
+    expect(attempts).toBe(1);
+    expect(masks.cache.entries.size).toBe(0);
+    expect((await masks.set(3, source)).state).toBe("ready");
+    expect(attempts).toBe(2);
+  } finally {
+    masks.dispose();
+  }
 });
 
 test("a native facade without drawPicture uses the raster decoder", async () => {

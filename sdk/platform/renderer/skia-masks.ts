@@ -531,8 +531,13 @@ class SharedMasks {
     const token = {};
     this.tokens.set(source, token);
     const task = (async () => {
-      this.stats.sourceReads++;
-      const bytes = await read(source, new AbortController().signal);
+      // Starting hundreds of asynchronous fetches still has synchronous cost.
+      // Share the recording/atlas budget; warm entries above remain immediate.
+      const bytes = await vectorJobs.enqueue(async () => {
+        if (this.disposed || this.tokens.get(source) !== token) return new Uint8Array();
+        this.stats.sourceReads++;
+        return read(source, new AbortController().signal);
+      }, "read");
       const head = new TextDecoder().decode(bytes.subarray(0, 1024));
       const isSvg = /<svg[\s>]/.test(head);
       const parsed =

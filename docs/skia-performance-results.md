@@ -734,3 +734,55 @@ not pixel-identical: the previous auto-sized tiles measured 32 × 33⅓ px
 (the 24 px glyph, 8 px padding and two ⅔ px borders set an automatic minimum).
 TileGrid enforces the authored 32 × 32 px contract, matching Skia and making
 DOM rows slightly denser. The column count and selection behavior are retained.
+
+### Glyphs: budget request startup as well as mask recording
+
+A CPU attribution capture of the remaining cold-open task found a 79.6 ms
+main-thread task containing 77.5 ms of microtasks. Sampled inclusive attribution
+put 24.9 ms under `readAsset` (including 14.3 ms in `fetch`) and 23.2 ms under
+scene layout; these overlap their parent callback and are not additive benchmark
+scores. The 228 mask requests were asynchronous, but starting their fetches was
+synchronous work inside scene apply. A separate-queue diagnostic removed that
+fetch burst from the callback: the profiled task became 53.9 ms, with layout
+unchanged at 23.2 ms. Three unprofiled diagnostic pairs then removed the baseline
+65–67 ms long task without delaying the completed visible grid.
+
+Production uses the existing 2 ms / 32-job mask queue for **read starts, source
+recording, atlas fills and restores together**, rather than giving reads an
+additional budget. Pending/cache hits still share their original promise;
+completed source hits do not enqueue another read. Reads awaiting the network
+do not occupy the synchronous slice, and a disposed cache skips reads that
+have not started. Hosts without an animation-frame clock yield with a zero-delay
+task; a browser whose clock stalls retains the 50 ms fallback.
+
+Three interleaved headed 120 Hz Metal DPR-2 production pairs against `6fc7687fe`
+(BA, AB, BA; fresh session and five-second idle as before):
+
+| Pair | Cold-open long task, before → after | Visible grid CPU-painted (ms) | Last resource ready (ms) |
+| --- | --- | --- | --- |
+| 1 | 69 ms → none ≥50 ms | 572 → 568 | 261 → 270 |
+| 2 | 67 ms → none ≥50 ms | 565 → 580 | 273 → 336 |
+| 3 | 67 ms → none ≥50 ms | 567 → 575 | 260 → 358 |
+
+All three settled window crops were byte-identical. Each candidate started 227
+uncached reads for 228 requested masks and painted all 156 visible masks. Read
+startup consumed 18.6–20.0 ms total, now spread across slices; maximum shared
+slice duration was 2.08–2.61 ms (the time check permits one job of overshoot).
+This is a responsiveness tradeoff: resource completion can be later, while the
+opening effect still limits visible completion. It is not a faster-network claim.
+Boot first-CPU-frame timestamps varied in both directions and maximum boot CPU
+frames remained 76–86 ms; this stage does not establish stall-free desktop boot.
+
+One real-wheel-during-open pair also removed its 75 ms opening task, with all
+40 input events observed in each arm. CPU-frame p95 changed from 11.95 to
+10.60 ms forward and 8.84 to 9.50 ms returning. Presented wheel median/p95 was
+52.1/68.5 → 52.4/63.8 ms; dropped intervals 80 → 57 at 120 Hz, with zero
+incomplete reporters/events. This single pair shows the opening stall removed,
+not a meaningful change to the roughly 52 ms median browser presentation path.
+
+Validation: lint, formatting and type checks passed. The full sharded rerun
+passed 14,127 tests with 114 skipped and zero failures; the CPU-profile extractor
+also passed its three focused tests. The first suite attempt stopped on a Wren
+worker test that observed output before its block-settled notification. That
+test passed in isolation on both this branch and the unchanged baseline, and
+passed in the complete rerun; no Wren code or assertion was changed.

@@ -15,6 +15,10 @@ parser.add_argument("--port", type=int, required=True)
 parser.add_argument("--session", required=True)
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--expect-threads", type=int, required=True)
+parser.add_argument("--profile", action="store_true",
+                    help="Capture CPU attribution; profiled timings are not startup scores")
+parser.add_argument("--immediate-reads", action="store_true",
+                    help="Diagnostic control: bypass the mask request-start budget after boot")
 parser.add_argument("--realize-all", action="store_true",
                     help="Diagnostic TileGrid control: realize the whole model, separating structure from node count")
 parser.add_argument(
@@ -75,6 +79,18 @@ try:
           const keys=TileGrid.prototype.keys;
           TileGrid.prototype.keys=function(ids){this.overscan(1e9);return keys.call(this,ids);};
         })()""")
+    if args.immediate_reads:
+        browser("eval", """(async()=>{
+          const {SkiaMaskJobs}=await import('/sdk/platform/renderer/skia-mask-jobs.ts');
+          const enqueue=SkiaMaskJobs.prototype.enqueue;
+          SkiaMaskJobs.prototype.enqueue=function(run,kind,priority){
+            return kind==='read' ? run() : enqueue.call(this,run,kind,priority);
+          };
+        })()""")
+    if args.profile:
+        browser("profiler", "start", "--categories",
+                "devtools.timeline,disabled-by-default-devtools.timeline,"
+                "disabled-by-default-v8.cpu_profiler,blink.user_timing,v8.execute")
     if args.bulk_hold:
         capture = json.loads(browser("eval", """(async()=>{
           const {captureBulkLayoutHold}=await import('/scripts/renderer/bulk-layout-hold.js');
@@ -87,11 +103,17 @@ try:
           const result=await captureMaskPopulation(()=>agentOpen({app:'glyphs'}));
           return {result,layout:globalThis.yoreSkiaLayout.rows()};
         })()"""))
+    if args.profile:
+        browser("profiler", "stop", str(args.output.with_suffix('.profile.trace.json')))
+    capture["profiled"] = args.profile
+    capture["immediateReads"] = args.immediate_reads
     capture["realizeAll"] = args.realize_all
     capture["boot"] = boot
     capture["hostLoad"] = {"before": load_before, "after": os.getloadavg()}
     capture["protocol"] = ("controlled-bulk-hold-v1" if args.bulk_hold else
                            "headed-metal-dpr2-fresh-session-reload-5s-idle-v1")
+    if args.profile:
+        capture["protocol"] += "-profiled-attribution-only"
     args.output.write_text(json.dumps(capture, indent=2) + "\n")
     args.output.with_suffix(".console.json").write_text(browser("console", "--json"))
     browser("screenshot", str(args.output.with_suffix(".png")))

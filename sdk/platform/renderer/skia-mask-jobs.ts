@@ -1,10 +1,10 @@
-/** Small main-thread slices for mask recording and atlas fills. Async completion
+/** Small main-thread slices for mask request starts, recording and atlas fills. Async completion
  * is separate from synchronous slice time; a single job cannot be preempted. */
-type Kind = "source" | "atlas" | "restore";
+type Kind = "read" | "source" | "atlas" | "restore";
 type Job = {
   kind: Kind;
-  run: () => Promise<void>;
-  resolve: () => void;
+  run: () => Promise<unknown>;
+  resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
   queuedAt?: number;
 };
@@ -37,8 +37,11 @@ function scheduleSlice(run: () => void): void {
       cancelAnimationFrame(frameId);
     run();
   };
-  const timeout = setTimeout(fire, 50);
-  if (typeof requestAnimationFrame === "function") frameId = requestAnimationFrame(fire);
+  const hasFrames = typeof requestAnimationFrame === "function";
+  // Native/worker hosts without rAF still yield between slices, but do not
+  // wait for a frame clock that does not exist. Browsers retain the stall cap.
+  const timeout = setTimeout(fire, hasFrames ? 50 : 0);
+  if (hasFrames) frameId = requestAnimationFrame(fire);
 }
 
 export class SkiaMaskJobs {
@@ -57,9 +60,15 @@ export class SkiaMaskJobs {
     if (!Number.isInteger(maxJobs) || maxJobs < 1 || !(budgetMs > 0) || !Number.isFinite(budgetMs))
       throw new Error("Invalid mask work budget");
   }
-  enqueue(run: () => Promise<void>, kind: Kind, priority = false): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      const job = { run, kind, resolve, reject, queuedAt: this.profiling ? this.now() : undefined };
+  enqueue<T>(run: () => Promise<T>, kind: Kind, priority = false): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const job: Job = {
+        run,
+        kind,
+        resolve: (value) => resolve(value as T),
+        reject,
+        queuedAt: this.profiling ? this.now() : undefined,
+      };
       if (priority) this.#jobs.unshift(job);
       else this.#jobs.push(job);
       this.#request();
@@ -97,12 +106,12 @@ export class SkiaMaskJobs {
         job.reject(error);
       };
       try {
-        void job.run().then(() => {
+        void job.run().then((value) => {
           if (stats) {
             stats.completed++;
             stats.completionMs += this.now() - jobStart;
           }
-          job.resolve();
+          job.resolve(value);
         }, failed);
       } catch (error) {
         failed(error);

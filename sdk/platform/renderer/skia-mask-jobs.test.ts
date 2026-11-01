@@ -21,6 +21,35 @@ function fixture() {
   };
 }
 
+test("read starts share the slice budget and return their own asynchronous values", async () => {
+  const f = fixture();
+  let finish!: (value: Uint8Array) => void;
+  const bytes = new Uint8Array([1, 2, 3]);
+  const read = f.queue.enqueue(() => {
+    f.cost(1.5);
+    return new Promise<Uint8Array>((resolve) => (finish = resolve));
+  }, "read");
+  let sources = 0;
+  const jobs = Array.from({ length: 2 }, () =>
+    f.queue.enqueue(async () => {
+      f.cost(1.5);
+      sources++;
+    }, "source"),
+  );
+  f.frame();
+  expect(sources).toBe(1);
+  expect(f.queue.snapshot().kinds.read).toMatchObject({
+    started: 1,
+    completed: 0,
+    synchronousMs: 1.5,
+  });
+  f.frame();
+  await Promise.all(jobs);
+  finish(bytes);
+  expect(await read).toBe(bytes);
+  expect(f.queue.snapshot().kinds.read!.completed).toBe(1);
+});
+
 test("cheap masks share a frame while expensive jobs bound synchronous slices", async () => {
   for (const [cost, expected] of [
     [0.01, 32],
@@ -123,6 +152,38 @@ test("stalled frame clocks fall back to a timeout and cannot run a slice twice",
     await done;
     expect(built).toBe(1);
     expect(cancelled).toBe(1);
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+test("hosts without a frame clock yield without the stalled-clock delay", async () => {
+  const saved = new Map<string, PropertyDescriptor | undefined>();
+  let timer!: () => void;
+  for (const [key, value] of Object.entries({
+    requestAnimationFrame: undefined,
+    setTimeout: (run: () => void, milliseconds: number) => {
+      expect(milliseconds).toBe(0);
+      timer = run;
+      return 1;
+    },
+    clearTimeout: () => {},
+  })) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  try {
+    let ran = false;
+    const done = new SkiaMaskJobs().enqueue(async () => {
+      ran = true;
+      return 42;
+    }, "read");
+    expect(ran).toBe(false);
+    timer();
+    expect(await done).toBe(42);
   } finally {
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

@@ -555,3 +555,25 @@ Raw CDP handles only these demonstrated input gaps; navigation, inspection,
 trace export and screenshots still use the pinned agent-browser CLI. Compare
 recorded input timestamps with mask readiness before calling a wheel run
 "during population". No tests or profiler runs should overlap scoring.
+
+The mask queue also budgets synchronous request startup (`read` in its kind
+statistics). Network completion is separate from synchronous slice time. A warm
+entry is still immediate. `capture-glyphs-startup.py --immediate-reads` is a
+same-build diagnostic control that bypasses only those read-start jobs after
+boot; use isolated revisions for final scoring.
+
+For CPU attribution, add `--profile` to that driver. It writes a
+`.profile.trace.json` and labels its timings as attribution-only. Summarize a
+specific task, in milliseconds after the capture-start mark, with:
+
+```sh
+bun scripts/renderer/profile-summary.ts /tmp/open.profile.trace.json 83.64 163.27
+```
+
+The extractor joins ProfileChunk by process/profile identity, not thread: Chrome
+emits chunks on sampler threads different from the profiled thread. It rebuilds
+absolute sample times, sorts negative-delta corrections, and clips intervals to
+the requested task. It labels the capture thread and other worker profiles
+separately. Sampled inclusive rows overlap and are not elapsed stage timings.
+The pinned profiler exporter remains unsuitable for compositor/display-id joins;
+use the standard trace exporter for presentation scoring.

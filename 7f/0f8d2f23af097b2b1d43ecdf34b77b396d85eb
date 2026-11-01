@@ -1,0 +1,19 @@
+sdk/wren/bindings/caller.test.ts
+  s_7ccb968dcbb940::t_41f860a7c2fcff 328-336,342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f0f8d2f23af097b2b1d43ecdf34b77b396d85eb",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

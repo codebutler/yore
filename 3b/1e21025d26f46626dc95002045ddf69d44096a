@@ -1,0 +1,78 @@
+scripts/renderer/browser-trace.test.ts
+  s_7ccb968dcbb940::t_45678d7e3b97cb 26,33-35,37-40,47-49,62-72,74-84,89-91,94-97,121
+  s_7ccb968dcbb940::t_7dc2c1c1d930ec 6,10,43-46,50-61,73,85-88,92-93,124
+  s_7ccb968dcbb940::t_70de58d2e0b52e 106-116,118-120
+  s_7ccb968dcbb940::t_ec4146f9b50baf 11-15,98-105,117,122-123
+  s_7ccb968dcbb940::t_9616f4d8b73796 36,41-42
+  s_7ccb968dcbb940::t_7d0a09d852c9ed 215-218,220-225
+  s_7ccb968dcbb940::t_142ef7bcba6639 16-25,27-32
+  s_7ccb968dcbb940::t_04a41aa1b48d01 125,219
+sdk/platform/renderer/skia-performance.test.ts
+  s_7ccb968dcbb940::t_0376153c888c5f 25-33,39,42-44
+  s_7ccb968dcbb940::t_3a89158f7e1b3e 1,20-24,34-38,40-41
+  s_7ccb968dcbb940::t_ec9324d7579036 45
+scripts/renderer/frame-capture.test.ts
+  s_7ccb968dcbb940::t_dee89054b0f78f 1-5,13-21,24-26,32-39,44,50-51,57-58
+  s_7ccb968dcbb940::t_bd9e008643b454 6-12,22-23,27-31,40-43,45-49,52-56
+scripts/renderer/frame-capture.ts
+  s_7ccb968dcbb940::t_bd9e008643b454 1-4,16-19
+  s_7ccb968dcbb940::t_7e904f6b40ab8b 5-15,20-43
+scripts/renderer/browser-trace.ts
+  s_7ccb968dcbb940::t_42138ba39e1c82 46-51,55,60-65,194-202,250-255,297-299,385-390,392-398,410-416,421-424,446-465,467-468,474-478,491-508,510
+  s_7ccb968dcbb940::t_04294755f29794 328,330-335,364
+  s_7ccb968dcbb940::t_70de58d2e0b52e 238
+  s_7ccb968dcbb940::t_f99eb18e53a843 191,228-232
+  s_7ccb968dcbb940::t_a8093184e6fd40 183,210-216,222-223,225-226
+  s_7ccb968dcbb940::t_84797b6a12fc54 189
+  s_7ccb968dcbb940::t_7dc2c1c1d930ec 182,205,209,217-218,224
+  s_7ccb968dcbb940::t_48d9e3908ad932 19,27,45,52-54,56,91,260-261,291,296,367,381-384,391,399-409,417-420,425-445,466,469-473,479-490,509,511
+  s_7ccb968dcbb940::t_45678d7e3b97cb 184-188,190,192,203-204,206-208
+  s_7ccb968dcbb940::t_9616f4d8b73796 227,233-237
+scripts/renderer/capture-glyphs-interaction.py
+  s_7ccb968dcbb940::t_84797b6a12fc54 1-16,19-30,32-36,38-56,60-61,64,88-89
+  s_7ccb968dcbb940::t_96edb16d6f2dd9 17-18,31,37,59,66,72-77,82-86
+  s_7ccb968dcbb940::t_c53b93bd1c26a1 57-58,62-63,65,67-71,78-81,87
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_d11d7f452890bc 548-591
+  s_7ccb968dcbb940::t_2a3d10325dcacf 592-614
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_9616f4d8b73796 494-495
+  s_7ccb968dcbb940::t_142ef7bcba6639 491-493,496
+  s_7ccb968dcbb940::t_d11d7f452890bc 465-490,497-528
+scripts/renderer/browser-interaction.ts
+  s_7ccb968dcbb940::t_bd9e008643b454 39-44,67-68,114-119,121-125,127-129
+  s_7ccb968dcbb940::t_02ae622051cfee 12,20-30,97-99,101-106,110-111,120
+  s_7ccb968dcbb940::t_dee89054b0f78f 1-11,13-19,31-38,45-66,69-96,112-113,126,130-158
+  s_7ccb968dcbb940::t_8fd4b169b4a214 100,107-109
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_d11d7f452890bc 290-309
+sdk/platform/renderer/skia-performance.ts
+  s_7ccb968dcbb940::t_7e904f6b40ab8b 29-37,40-44,49,58-72,87
+  s_7ccb968dcbb940::t_bd9e008643b454 38-39,73-75
+scripts/renderer/browser-trace-summary.ts
+  s_7ccb968dcbb940::t_42138ba39e1c82 9
+  s_7ccb968dcbb940::t_48d9e3908ad932 7,13,44,49-51
+scripts/renderer/browser-performance.test.ts
+  s_7ccb968dcbb940::t_f3ff5752b3fc4a 54-62,83-89
+  s_7ccb968dcbb940::t_0376153c888c5f 4-7,9
+  s_7ccb968dcbb940::t_439594758b6526 8,14,20-25,63-72,74-76,78-80,82
+  s_7ccb968dcbb940::t_905acb01a9a837 73,77,81
+scripts/renderer/browser-performance.ts
+  s_7ccb968dcbb940::t_7e904f6b40ab8b 6,33,150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b1e21025d26f46626dc95002045ddf69d44096a",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

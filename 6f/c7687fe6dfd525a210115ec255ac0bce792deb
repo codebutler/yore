@@ -1,0 +1,93 @@
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_3d25ba2407da6a 529-557
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_7ccb968dcbb940::t_7566a7acf52116 223
+sdk/gui/internal/widgets/icon-grid.ts
+  s_7ccb968dcbb940::t_e2ae6f5af80c37 3,199-204,260-261,266-267,272-273,278,288,324,361,406,410,430,436,440-441,493-495,500-501,592-595,655-656,690,700,757-758,877
+  s_7ccb968dcbb940::t_bf579427e794e2 16,371-382
+  s_7ccb968dcbb940::t_056557cc807439 368
+sdk/gui/internal/tile-window.ts
+  s_7ccb968dcbb940::t_20cfb10ac71aa4 128-133,138-141,163
+  s_7ccb968dcbb940::t_948be57e855e90 1-16,18-20,22,24-41,46-51,55-59,64-96,116-127,142-146,154-162,164-170,179-182,184-195,200-212
+  s_7ccb968dcbb940::t_bb6bd892f4669a 104-107,111,113
+  s_7ccb968dcbb940::t_e2ae6f5af80c37 42-45,97-103,108-110,112,114-115,147-153,171-174,183,196-199
+  s_7ccb968dcbb940::t_bf579427e794e2 52-54,134-137
+  s_7ccb968dcbb940::t_fee33ff438c0dc 17,21,23
+  s_7ccb968dcbb940::t_18b1d80cb70891 60-63
+  s_7ccb968dcbb940::t_2c662634043531 175-178
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_3d25ba2407da6a 310-336
+scripts/renderer/dispatch-input.mjs
+  s_7ccb968dcbb940::t_177d1268c060ce 7-8,52-55
+  s_7ccb968dcbb940::t_2c90544f1a2263 1-6,9-51,56-86
+scripts/renderer/capture-glyphs-wheel.py
+  s_7ccb968dcbb940::t_177d1268c060ce 1-88
+scripts/renderer/capture-glyphs-startup.py
+  s_7ccb968dcbb940::t_e154a0da5a6611 18-19,72-77,90
+scripts/renderer/capture-glyphs-interaction.py
+  s_7ccb968dcbb940::t_2c90544f1a2263 17,61-69,80-81
+sdk/gui/internal/row-window.ts
+  s_7ccb968dcbb940::t_e6e30f6ba2a348 36,42-43
+sdk/gui/internal/widgets/tile-grid.test.ts
+  s_7ccb968dcbb940::t_bf579427e794e2 1-21,23-76,78-82,99-110,112-115,117-118
+  s_7ccb968dcbb940::t_ba53e20be2f9c3 22
+  s_7ccb968dcbb940::t_040c01c5eaf2fd 77,111,116
+  s_7ccb968dcbb940::t_544cdf586a262d 83-98
+sdk/platform/renderer/skia-tile-grid.test.ts
+  s_7ccb968dcbb940::t_4f7ce3fd2beae4 101,106,113,133,138-139
+  s_7ccb968dcbb940::t_040c01c5eaf2fd 1-41,43-87,92,96,99-100,102-105,107-112,114-132,134-137,140-151
+  s_7ccb968dcbb940::t_4490251548ee78 88-91,93-95,97-98,152-169
+  s_7ccb968dcbb940::t_f751db9d708b05 42
+sdk/gui/internal/widgets/tile-grid.ts
+  s_7ccb968dcbb940::t_18b1d80cb70891 159-162
+  s_7ccb968dcbb940::t_bf579427e794e2 31,123,131
+  s_7ccb968dcbb940::t_702054c100a1db 22-30
+  s_7ccb968dcbb940::t_1e14df25d6341f 1-21,32-117,124-130,132-158,163-165
+  s_7ccb968dcbb940::t_381d9cd4cbbe87 118-122
+sdk/wren/gen/designer.test.ts
+  s_7ccb968dcbb940::t_7566a7acf52116 91
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_8f7c0e897f179c 730-736
+  s_7ccb968dcbb940::t_529f5f8e179f76 712-717
+  s_7ccb968dcbb940::t_45974ae146bad0 718-723
+  s_7ccb968dcbb940::t_3d25ba2407da6a 615-711
+  s_7ccb968dcbb940::t_ad0ce4340174f2 724-729
+apps/glyphs/view.ts
+  s_7ccb968dcbb940::t_702054c100a1db 298
+  s_7ccb968dcbb940::t_bf579427e794e2 176,196-198,201-209
+  s_7ccb968dcbb940::t_25814b22ad51f6 8-10,24,51,165-167,169,210,302,317
+sdk/gui/lists.ts
+  s_7ccb968dcbb940::t_a897956af7652d 78
+docs/wren/SIGNATURES.md
+  s_7ccb968dcbb940::t_8de52239d68dfb 1911-1925,2290-2297
+docs/wren/declarations/gui/lists.wren
+  s_7ccb968dcbb940::t_8e40f1b000910b 1159-1194,1831-1844
+sdk/wren/generated/designer/TileGrid.ts
+  s_7ccb968dcbb940::t_8c57b78dbc9d1a 1-220
+sdk/wren/generated/designer/index.ts
+  s_7ccb968dcbb940::t_c2fbc60b008de5 65,137
+sdk/wren/generated/gui/lists/TileGrid.ts
+  s_7ccb968dcbb940::t_b19f579b2331cd 1-62
+sdk/wren/generated/gui/lists/TileGridTileNeededEvent.ts
+  s_7ccb968dcbb940::t_d66b25cbca3231 1-23
+sdk/wren/generated/gui/lists/host.ts
+  s_7ccb968dcbb940::t_a770befa9285ae 767-802,910
+sdk/wren/generated/gui/lists/index.ts
+  s_7ccb968dcbb940::t_c3702b4b21291c 17,60,75,118,122,139,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fc7687fe6dfd525a210115ec255ac0bce792deb",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

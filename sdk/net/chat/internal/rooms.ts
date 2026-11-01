@@ -195,6 +195,11 @@ type RoomBackfillRespPayload = {
 };
 
 const rooms = new Map<string, RoomState>(); // slug -> RoomState
+
+/** Install a synthetic coordinator state for headless lifecycle tests. */
+export function installRoomStateForTest(state: RoomState): void {
+  rooms.set(state.slug, state);
+}
 const pendingJoins = new PendingRoomJoins<RoomState>((slug, mode) =>
   roomAuthDebug("join-mismatch", { slug, mode }),
 );
@@ -548,18 +553,19 @@ export async function leaveRoom(slug: string) {
 }
 
 async function broadcastRoomPresence(state: RoomState, leaving = false) {
-  const id = currentIdentity()!;
-  const payload = {
-    pubkey: id.pubkey,
-    screenName: id.screenName,
-    ts: Date.now(),
-    leaving: leaving || undefined,
-    room: state.slug,
-    peerId: selfPeerId(),
-    presenceVersion: 3 as const,
-  };
-  const sig = await signAsMe(payload);
   try {
+    const peerId = selfPeerId();
+    const id = currentIdentity()!;
+    const payload = {
+      pubkey: id.pubkey,
+      screenName: id.screenName,
+      ts: Date.now(),
+      leaving: leaving || undefined,
+      room: state.slug,
+      peerId,
+      presenceVersion: 3 as const,
+    };
+    const sig = await signAsMe(payload);
     await sendAction(state, { ...payload, sig }, state.entry.actions.sendPresence, "presence");
   } catch {}
 }

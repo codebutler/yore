@@ -508,16 +508,16 @@ export async function leaveBridgeRoom(
   // In-room goodbye while we still hold a join ref.
   const entry = getJoinedRoom(s);
   if (entry) {
-    const pres = {
-      pubkey: id.signingPubkey,
-      screenName: id.screenName,
-      ts: Date.now(),
-      leaving: true as const,
-      room: s,
-      peerId: selfPeerId(),
-      presenceVersion: 3 as const,
-    };
     try {
+      const pres = {
+        pubkey: id.signingPubkey,
+        screenName: id.screenName,
+        ts: Date.now(),
+        leaving: true as const,
+        room: s,
+        peerId: selfPeerId(),
+        presenceVersion: 3 as const,
+      };
       const psig = await sign(pres, id.signingPrivateKey);
       await entry.actions.sendPresence({ ...pres, sig: psig });
     } catch {

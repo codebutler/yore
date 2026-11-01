@@ -422,3 +422,43 @@ total fell by 7.9 MiB after ending it. This is browser API accounting, not
 total OS residency. Once used, the worker follows the ordinary 30-second
 idle reaper. Layout mode `off` disables preload too. Results and limitations
 are recorded in [the measurements](skia-performance-results.md#layout-worker-preload--2026-11-01).
+
+### Pending bulk layout
+
+A cached window can keep its complete previous raster while its layout worker
+answers a bulk update. The hold follows outstanding work for the latest inputs,
+not a frame count. It ends when layout becomes current, two replies arrive
+without catching up, or one second elapses. The one-second cap is a safety
+policy with margin above the measured 684 ms cold round trip, not a target
+latency. Completed replies are counted independently of resettable debug stats;
+an accepted reply can still answer an older scene.
+
+Failure, expiry, exact geometry reads and windows that cannot hold still use
+the synchronous fallback. Video and canvas surfaces bypass the hold so a cached
+raster cannot park their producers. A held static window can show old pixels
+for up to one second; removed nodes are no longer interactive and new nodes
+await layout. This preserves the existing input policy and does not promise
+immediate typing or hover feedback during a bulk update. The cap is checked
+when painting; it does not add a heartbeat to idle windows. A worker that never
+answers and never reports failure falls back on the next presentation after
+the cap. Continuous scene changes can still reach the expensive synchronous
+fallback. Font invalidation can also clear the pending request and take that
+fallback on the next paint.
+
+Enable `yore.skia.damageDebug` for expiry reason, elapsed time, completed replies,
+pending duration, reasons a window cannot hold, and synchronous settle duration.
+The deterministic regression driver is:
+
+```sh
+python3 scripts/renderer/capture-glyphs-startup.py --bulk-hold --port 8387 \
+  --session pc-worktree-hold-after --expect-threads 1 \
+  --output /tmp/skia-hold-after.json
+```
+
+Copy the same `bulk-layout-hold.js` into the baseline checkout before comparison.
+The driver waits for Glyphs' empty cached window before releasing the manifest,
+delays its first layout post by 300 ms, and invalidates on every animation frame.
+It records paints, layout counters and long tasks, validates that the delayed
+path ran and eventually became current, and restores all wrappers. This is a
+controlled correctness reproduction, **not** a cold-open speed or idle-power
+benchmark. Physical display cadence and GPU metadata accompany the capture.

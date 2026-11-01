@@ -1097,7 +1097,7 @@ export class SkiaTree {
   #pictureOrigin = { left: 0, top: 0 };
   #pictureMisses = 0;
   #pictureStale = true;
-  #bulkPictureHold: { since: number; frames: number } | null = null;
+  #bulkPictureHold: { since: number; frames: number; replies: number } | null = null;
   #paintRevision = 0;
   #layoutRevision = 0;
 
@@ -1834,37 +1834,72 @@ export class SkiaTree {
             this.#pictureLargeChildren.has(id) ||
             (this.scene.has(id) && this.scene.get(id).children.length > 128),
         ));
-    const pendingBulkLayout =
-      bulkChange && this.layout instanceof ThreadedSceneLayout && !this.layout.current;
-    if (pendingBulkLayout) {
+    if (bulkChange && this.layout instanceof ThreadedSceneLayout && !this.layout.current) {
       const canHold =
         this.cachedPicture &&
         !this.#pictureStale &&
         !this.motionActive &&
         !this.painter.animating &&
+        !this.#samplesSurfaces &&
+        this.workerCanvases.size === 0 &&
+        this.drawingCanvases.size === 0 &&
+        this.canvasSurfaces.size === 0 &&
+        this.videoIds.size === 0 &&
         this.windowMirrors.size === 0 &&
         pictureCachingEnabled();
       const now = performance.now();
       if (canHold) {
-        const hold = (this.#bulkPictureHold ??= { since: now, frames: 0 });
-        if (hold.frames < 8 && now - hold.since < 250) {
-          // Show the last complete picture for at most a few frames while the
-          // worker places new children. A continuously changing window must
-          // eventually present the new scene even if no reply wins a frame.
+        const pending = this.layout.pendingRequest;
+        const hold = (this.#bulkPictureHold ??= {
+          since: now,
+          frames: 0,
+          replies: pending?.completedReplies ?? 0,
+        });
+        const replies = pending ? pending.completedReplies - hold.replies : 0;
+        // Eight frames expire in 67 ms at 120 Hz, before even a warm bulk
+        // layout can answer. Cover the pending request instead. Two replies
+        // that still leave us stale bound a continuously changing scene;
+        // one second is a safety cap above the measured 684 ms cold trip,
+        // including startup, for a worker that stops answering altogether.
+        if (pending && replies < 2 && now - hold.since < 1000) {
           hold.frames++;
           noteWindowPicture(this.scene.rootId, "held");
           this.#drawCachedPicture(canvas);
           return;
         }
         noteDamageDebug(this.scene.rootId, "bulk picture hold expired", {
+          reason: !pending ? "no pending request" : replies >= 2 ? "stale replies" : "time cap",
           frames: hold.frames,
           ms: Math.round(now - hold.since),
+          replies,
+          pendingMs: pending ? Math.round(now - pending.posted) : null,
+        });
+      } else if (damageDebugEnabled()) {
+        noteDamageDebug(this.scene.rootId, "bulk picture cannot hold", {
+          cached: this.cachedPicture !== null,
+          stale: this.#pictureStale,
+          motion: this.motionActive,
+          animation: this.painter.animating,
+          surfaces:
+            this.#samplesSurfaces ||
+            this.workerCanvases.size > 0 ||
+            this.drawingCanvases.size > 0 ||
+            this.canvasSurfaces.size > 0 ||
+            this.videoIds.size > 0,
+          mirrors: this.windowMirrors.size,
+          caching: pictureCachingEnabled(),
         });
       }
       this.#bulkPictureHold = null;
       // The hold expired (or this window paints directly): complete the
       // pending layout before recording, never expose half-restored children.
+      const settleStart = damageDebugEnabled() ? performance.now() : null;
       this.exactLayout(() => this.flush());
+      if (settleStart !== null)
+        noteDamageDebug(this.scene.rootId, "bulk picture layout settled", {
+          ms: performance.now() - settleStart,
+          nodes: this.scene.size,
+        });
     } else this.#bulkPictureHold = null;
     // A threaded window whose first layout has not landed draws nothing yet.
     if (!this.layout.has(this.scene.rootId)) return;

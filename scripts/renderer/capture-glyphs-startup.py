@@ -15,6 +15,10 @@ parser.add_argument("--port", type=int, required=True)
 parser.add_argument("--session", required=True)
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--expect-threads", type=int, required=True)
+parser.add_argument(
+    "--bulk-hold", action="store_true",
+    help="Reproduce a delayed bulk layout; not a timing score",
+)
 args = parser.parse_args()
 args.output.parent.mkdir(parents=True, exist_ok=True)
 base = ["bunx", "agent-browser", "--session", args.session]
@@ -63,19 +67,27 @@ try:
     })()"""))
     if boot["threads"] != args.expect_threads:
         raise RuntimeError(f"Expected {args.expect_threads} worker(s) before open, got {boot['threads']}")
-    capture = json.loads(browser("eval", """(async()=>{
-      const {captureMaskPopulation}=await import('/scripts/renderer/mask-population.ts');
-      const {agentOpen}=await import('/scripts/e2e/agent-open.ts');
-      const result=await captureMaskPopulation(()=>agentOpen({app:'glyphs'}));
-      return {result,layout:globalThis.yoreSkiaLayout.rows()};
-    })()"""))
+    if args.bulk_hold:
+        capture = json.loads(browser("eval", """(async()=>{
+          const {captureBulkLayoutHold}=await import('/scripts/renderer/bulk-layout-hold.js');
+          return await captureBulkLayoutHold();
+        })()"""))
+    else:
+        capture = json.loads(browser("eval", """(async()=>{
+          const {captureMaskPopulation}=await import('/scripts/renderer/mask-population.ts');
+          const {agentOpen}=await import('/scripts/e2e/agent-open.ts');
+          const result=await captureMaskPopulation(()=>agentOpen({app:'glyphs'}));
+          return {result,layout:globalThis.yoreSkiaLayout.rows()};
+        })()"""))
     capture["boot"] = boot
     capture["hostLoad"] = {"before": load_before, "after": os.getloadavg()}
-    capture["protocol"] = "headed-metal-dpr2-fresh-session-reload-5s-idle-v1"
+    capture["protocol"] = ("controlled-bulk-hold-v1" if args.bulk_hold else
+                           "headed-metal-dpr2-fresh-session-reload-5s-idle-v1")
     args.output.write_text(json.dumps(capture, indent=2) + "\n")
     args.output.with_suffix(".console.json").write_text(browser("console", "--json"))
     browser("screenshot", str(args.output.with_suffix(".png")))
-    print(json.dumps({"output": str(args.output), "metrics": capture["result"]["metrics"],
-                      "layout": capture["layout"]}), flush=True)
+    print(json.dumps({"output": str(args.output),
+                      "metrics": capture.get("result", {}).get("metrics", capture.get("stats")),
+                      "layout": capture.get("layout", capture.get("current"))}), flush=True)
 finally:
     browser("close")

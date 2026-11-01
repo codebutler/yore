@@ -1,7 +1,7 @@
 // A threaded window through SkiaTree and the renderer's commands (#1974): an
 // exact read reaches a layout the tree already asked for, and a worker that
 // dies leaves the window laying out on the main thread, not stale.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -13,6 +13,7 @@ import { bindModuleWorkerFactory } from "../make-worker.ts";
 import { bindTestStorage } from "../storage-test-fixture.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
 import { endLayoutThreads } from "./skia-layout-thread.ts";
@@ -312,11 +313,21 @@ test("painting newly attached scroll children waits for the layout worker", asyn
   const first = new Box().w(100).h(150).flexNone();
   scroller.child(first);
   const { renderer, tree, mounted, text, surface, root } = mountWindow(scroller);
+  const pixels = () =>
+    surface.getCanvas().readPixels(0, 0, {
+      width: 640,
+      height: 480,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
   try {
     await firstLayout(tree);
     root.reveal(false);
     renderer.draw(tree);
     const previousPicture = tree.cachedPicture;
+    const previousPixels = pixels();
+    expect(previousPixels?.length).toBe(640 * 480 * 4);
     expect(previousPicture).not.toBeNull();
     const before = tree.scrollMetrics(scroller.id).scrollHeight;
     const added = Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone());
@@ -329,6 +340,12 @@ test("painting newly attached scroll children waits for the layout worker", asyn
     renderer.draw(tree);
     expect(layout.stats.settles).toBe(settles);
     expect(tree.cachedPicture).toBe(previousPicture);
+    // More than eight presentations may pass before a valid worker answer.
+    // Refresh rate must not turn that wait into a synchronous duplicate.
+    for (let frame = 0; frame < 20; frame++) renderer.draw(tree);
+    expect(pixels()).toEqual(previousPixels);
+    expect(layout.stats.settles).toBe(settles);
+    expect(tree.cachedPicture).toBe(previousPicture);
     expect(tree.painter.scrollMetrics(scroller.id)?.scrollHeight).toBe(before);
     for (let i = 0; i < 400 && !layout.has(added[0]!.id); i++)
       await new Promise((resolve) => setTimeout(resolve, 25));
@@ -336,6 +353,15 @@ test("painting newly attached scroll children waits for the layout worker", asyn
     renderer.draw(tree);
     expect(tree.cachedPicture).not.toBe(previousPicture);
     expect(tree.scrollMetrics(scroller.id).scrollHeight).toBeGreaterThan(before);
+    const workerPixels = pixels();
+    // Recompute the same final scene synchronously, forcing a fresh raster.
+    resize(tree, 481);
+    tree.flush();
+    resize(tree, 480);
+    tree.exactLayout(() => tree.flush());
+    tree.releasePicture();
+    renderer.draw(tree);
+    expect(pixels()).toEqual(workerPixels);
   } finally {
     mounted.unmount();
     text.dispose();
@@ -343,36 +369,204 @@ test("painting newly attached scroll children waits for the layout worker", asyn
   }
 }, 60_000);
 
-test("a bulk picture hold expires during continuous scene edits", async () => {
+for (const ending of ["worker failure", "exact read", "live surface", "blit surface"] as const)
+  test(`a bulk hold ends safely on ${ending}`, async () => {
+    const scroller = new Box().w(100).h(100).scroll().flexCol();
+    const { renderer, tree, mounted, text, surface, root } = mountWindow(scroller);
+    try {
+      await firstLayout(tree);
+      root.reveal(false);
+      renderer.draw(tree);
+      const previous = tree.cachedPicture;
+      const added = Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone());
+      scroller.replaceChildren(added);
+      mounted.flush();
+      tree.flush();
+      const layout = tree.layout as ThreadedSceneLayout;
+      const settles = layout.stats.settles;
+      renderer.draw(tree);
+      expect(tree.cachedPicture).toBe(previous);
+      expect(layout.pendingRequest).not.toBeNull();
+      if (ending === "worker failure") {
+        for (const worker of workers)
+          worker.onerror?.(new ErrorEvent("error", { message: "held worker lost" }));
+        expect(layout.pendingRequest).toBeNull();
+      } else if (ending === "exact read") {
+        expect(renderer.command(tree, { type: "measure-layout", id: added[0]!.id })).toMatchObject({
+          type: "rect",
+          rect: { height: 12 },
+        });
+      } else if (ending === "live surface") {
+        // The surface registry must prevent a stale raster parking its producer.
+        tree.videoIds.add(scroller.id);
+      } else {
+        tree.canvasSurfaces.set(
+          scroller.id,
+          new SkiaCanvasSurface(
+            kit,
+            1,
+            1,
+            () => true,
+            () => tree.invalidate(),
+          ),
+        );
+      }
+      renderer.draw(tree);
+      expect(layout.current).toBe(true);
+      expect(layout.has(added.at(-1)!.id)).toBe(true);
+      expect(layout.stats.settles).toBeGreaterThan(settles);
+      expect(tree.cachedPicture).not.toBe(previous);
+      tree.videoIds.clear();
+      mounted.unmount();
+      expect(layout.pendingRequest).toBeNull();
+    } finally {
+      mounted.unmount();
+      text.dispose();
+      surface.delete();
+    }
+  }, 60_000);
+
+test("a completed bulk hold gives the next episode a fresh time budget", async () => {
   const scroller = new Box().w(100).h(100).scroll().flexCol();
-  const first = new Box().w(100).h(12).flexNone();
-  scroller.child(first);
   const { renderer, tree, mounted, text, surface, root } = mountWindow(scroller);
+  let clock: ReturnType<typeof spyOn<typeof performance, "now">> | undefined;
+  try {
+    await firstLayout(tree);
+    root.reveal(false);
+    renderer.draw(tree);
+    let now = Math.ceil(performance.now());
+    clock = spyOn(performance, "now").mockImplementation(() => now);
+    const layout = tree.layout as ThreadedSceneLayout;
+    const settles = layout.stats.settles;
+    for (let episode = 0; episode < 2; episode++) {
+      const previous = tree.cachedPicture;
+      now += 2000;
+      scroller.replaceChildren(
+        Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone()),
+      );
+      mounted.flush();
+      tree.flush();
+      renderer.draw(tree);
+      expect(tree.cachedPicture).toBe(previous);
+      expect(layout.stats.settles).toBe(settles);
+      for (let i = 0; i < 400 && !layout.current; i++) await Bun.sleep(5);
+      expect(layout.current).toBe(true);
+      renderer.draw(tree);
+      expect(layout.stats.settles).toBe(settles);
+    }
+  } finally {
+    clock?.mockRestore();
+    mounted.unmount();
+    text.dispose();
+    surface.delete();
+  }
+}, 60_000);
+
+for (const hz of [60, 120])
+  test(`a bulk hold at ${hz} Hz reaches its time cap during continuous scene edits`, async () => {
+    const scroller = new Box().w(100).h(100).scroll().flexCol();
+    const first = new Box().w(100).h(12).flexNone();
+    scroller.child(first);
+    const { renderer, tree, mounted, text, surface, root } = mountWindow(scroller);
+    let clock: ReturnType<typeof spyOn<typeof performance, "now">> | undefined;
+    try {
+      await firstLayout(tree);
+      root.reveal(false);
+      renderer.draw(tree);
+      const previousPicture = tree.cachedPicture;
+      expect(previousPicture).not.toBeNull();
+      const added = Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone());
+      scroller.replaceChildren([first, ...added]);
+      const layout = tree.layout as ThreadedSceneLayout;
+      const settles = layout.stats.settles;
+      const start = Math.ceil(performance.now());
+      let now = start;
+      clock = spyOn(performance, "now").mockImplementation(() => now);
+      for (let frame = 0; frame < hz; frame++) {
+        now = start + (frame * 1000) / hz;
+        first.background(Color.rgb(40 + frame, 50, 60));
+        mounted.flush();
+        tree.flush();
+        renderer.draw(tree);
+        expect(tree.cachedPicture).toBe(previousPicture);
+        expect(layout.stats.settles).toBe(settles);
+      }
+      now = start + 1000;
+      first.background(Color.rgb(44, 50, 60));
+      mounted.flush();
+      tree.flush();
+      renderer.draw(tree);
+      expect(layout.stats.settles).toBeGreaterThan(settles);
+      expect(tree.cachedPicture).not.toBe(previousPicture);
+    } finally {
+      clock?.mockRestore();
+      mounted.unmount();
+      text.dispose();
+      surface.delete();
+    }
+  }, 60_000);
+
+test("two accepted but stale replies end a bulk hold even when dropped remains zero", async () => {
+  const first = new Box().w(100).h(12).flexNone();
+  const scroller = new Box().w(100).h(100).scroll().flexCol().child(first);
+  const { renderer, tree, mounted, text, surface, root } = mountWindow(scroller);
+  const restore: Array<() => void> = [];
+  const replies: Array<() => void> = [];
+  let clock: ReturnType<typeof spyOn<typeof performance, "now">> | undefined;
   try {
     await firstLayout(tree);
     root.reveal(false);
     renderer.draw(tree);
     const previousPicture = tree.cachedPicture;
     expect(previousPicture).not.toBeNull();
-    const added = Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone());
-    scroller.replaceChildren([first, ...added]);
-    const layout = tree.layout as ThreadedSceneLayout;
-    const settles = layout.stats.settles;
-    for (let frame = 0; frame < 8; frame++) {
-      first.background(Color.rgb(40 + frame, 50, 60));
-      mounted.flush();
-      tree.flush();
-      renderer.draw(tree);
-      expect(tree.cachedPicture).toBe(previousPicture);
-      expect(layout.stats.settles).toBe(settles);
+    const now = performance.now();
+    clock = spyOn(performance, "now").mockImplementation(() => now);
+    for (const worker of workers) {
+      const received = worker.onmessage;
+      worker.onmessage = (event) => {
+        const deliver = () => received?.call(worker, event);
+        if (event.data.type === "laid-out" && event.data.window === tree.scene.rootId)
+          replies.push(deliver);
+        else deliver();
+      };
+      restore.push(() => {
+        worker.onmessage = received;
+      });
     }
-    first.background(Color.rgb(44, 50, 60));
+    scroller.replaceChildren([
+      first,
+      ...Array.from({ length: 129 }, () => new Box().w(100).h(12).flexNone()),
+    ]);
     mounted.flush();
     tree.flush();
+    const layout = tree.layout as ThreadedSceneLayout;
+    const settles = layout.stats.settles;
+    const dropped = layout.stats.dropped;
     renderer.draw(tree);
-    expect(layout.stats.settles).toBeGreaterThan(settles);
+    for (let reply = 0; reply < 2; reply++) {
+      for (let i = 0; i < 400 && replies.length === 0; i++) await Bun.sleep(5);
+      expect(replies.length).toBeGreaterThan(0);
+      first.h(20 + reply);
+      mounted.flush();
+      tree.flush(); // Queue newer inputs before delivering the old answer.
+      replies.shift()!();
+      expect(layout.current).toBe(false);
+      expect(layout.stats.dropped).toBe(dropped);
+      renderer.draw(tree);
+      if (reply === 0) {
+        expect(tree.cachedPicture).toBe(previousPicture);
+        expect(layout.stats.settles).toBe(settles);
+        // The policy counter must survive diagnostic resets.
+        layout.stats.deltas = 0;
+        layout.stats.dropped = 0;
+      }
+    }
+    expect(layout.stats.settles).toBe(settles + 1);
     expect(tree.cachedPicture).not.toBe(previousPicture);
+    expect(layout.current).toBe(true);
   } finally {
+    clock?.mockRestore();
+    for (const undo of restore) undo();
     mounted.unmount();
     text.dispose();
     surface.delete();

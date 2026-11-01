@@ -268,7 +268,22 @@ pool eviction resumes. The font copy cost about 1.5 milliseconds on main in a
 separate diagnostic run. Moving initialization earlier is useful only if its
 new location and lifetime are measured too.
 
-The eight-frame hold is still a distinct problem. A frame count is a short
-deadline on a fast display, and forcing duplicate work when that deadline
-expires defeats the reason for using a worker. Preloading reduces the wait;
-it does not make that policy correct.
+The eight-frame hold needed a separate fix. We made the race repeatable:
+record the empty window, release the icon manifest, delay a valid worker
+request, and keep drawing. On the 120 Hz display, eight frames bought only
+about 67 milliseconds. The old policy then produced a 234-millisecond long
+task and discarded the worker's answer.
+
+The hold now follows pending work. A current answer ends it; two answers
+that still cannot catch up or a one-second safety cap trigger the old fallback.
+Counting rejected answers alone would have been wrong: the worker can return
+an accepted layout for inputs that are already stale. Live canvas and video
+content bypasses the hold, and exact geometry reads still settle immediately.
+
+The controlled after run accepted both worker replies without a synchronous
+layout. Its initial worker layout took essentially the same time, about
+223 milliseconds. Construction and hydration still produced 105-millisecond
+tasks. Removing duplicate work does not make building thousands of widgets
+free, and keeping the old picture longer has a cost too: visual feedback can
+wait for that answer. The useful change is that a fast display no longer
+turns an ordinary worker wait into a second copy of the work.

@@ -131,12 +131,19 @@ test("room presence replay into another room is rejected, including goodbye", as
   for (const leaving of [undefined, true]) {
     const inner = { pubkey: key.nostrPubkey, screenName: "Ada", ts: Date.now(), leaving };
     const payload = { ...inner, sig: await sign(inner, key.nostrPrivKey) };
-    expect((await checkRoomPresence(payload, "lobby")).ok).toBe(false);
-    expect((await checkRoomPresence(payload, "other")).ok).toBe(false);
-    const bound = { ...inner, room: "lobby", presenceVersion: 2 };
+    expect((await checkRoomPresence(payload, "lobby", "peer-a")).ok).toBe(false);
+    expect((await checkRoomPresence(payload, "other", "peer-a")).ok).toBe(false);
+    const bound = { ...inner, room: "lobby", peerId: "peer-a", presenceVersion: 3 };
     const signed = { ...bound, sig: await sign(bound, key.nostrPrivKey) };
-    expect((await checkRoomPresence(signed, "lobby")).ok).toBe(true);
-    expect((await checkRoomPresence(signed, "other")).reject).toBe("wrong-room");
+    expect((await checkRoomPresence(signed, "lobby", "peer-a")).ok).toBe(true);
+    expect((await checkRoomPresence(signed, "other", "peer-a")).reject).toBe("wrong-room");
+    expect((await checkRoomPresence(signed, "lobby", "peer-b")).reject).toBe("wrong-peer");
+    expect(
+      (await checkRoomPresence({ ...signed, peerId: undefined }, "lobby", "peer-a")).reject,
+    ).toBe("wrong-peer");
+    expect(
+      (await checkRoomPresence({ ...signed, presenceVersion: 2 }, "lobby", "peer-a")).reject,
+    ).toBe("legacy");
   }
 });
 

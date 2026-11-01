@@ -25,8 +25,8 @@ class Chat {
   // The rooms this desktop is in now, by name.
   static rooms() as List(of String)
 
-  // A room name as it goes on the wire: lowercase, with runs of anything else
-  // made one dash.
+  // Normalize a room name: lowercase, with runs of anything else made one
+  // dash.
   static slugifyRoomName(name as String) as String
 
   // The rooms the desktop ships, with their fixed owners (Buzz lists them

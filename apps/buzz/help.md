@@ -38,7 +38,10 @@ name, keep a contact list, and trade messages in real time.
 
 - **Join a Chat** opens a named room. Add a password to make it private —
   only people with the password can join.
-- In private rooms, the password protects messages, history, the topic, and room ownership.
+- Private rooms are invisible without the password: others cannot find the
+  room, see its members, or tell how busy it is. The password also protects
+  messages, history replies, the topic, and room ownership. Older Yore desktops
+  must reload before they can reach a private room.
 - Rooms have a topic and a member list. Type `/me …` to send an action.
 - Other Yore apps can open a room through Buzz. Calendar's **Join Room** and
   **Minutes** return to the same room; a suggested topic is set when the room

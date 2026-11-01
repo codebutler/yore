@@ -5852,7 +5852,7 @@ Chat rooms, as the user: join one by name, read what was said, and talk.
 - `static join(_)` → `net/chat.Chat.join` — `join(name as String) as ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
 - `static join(_,_)` → `net/chat.Chat.join` — `join(name as String, options as ChatJoinOptions) as ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
 - `static rooms()` → `net/chat.Chat.rooms` — `rooms() as List(of String)`. The rooms this desktop is in now, by name.
-- `static slugifyRoomName(_)` → `net/chat.Chat.slugifyRoomName` — `slugifyRoomName(name as String) as String`. A room name as it goes on the wire: lowercase, with runs of anything else made one dash.
+- `static slugifyRoomName(_)` → `net/chat.Chat.slugifyRoomName` — `slugifyRoomName(name as String) as String`. Normalize a room name: lowercase, with runs of anything else made one dash.
 - `static curatedRooms()` → `net/chat.Chat.curatedRooms` — `curatedRooms() as List(of CuratedRoom)`. The rooms the desktop ships, with their fixed owners (Buzz lists them even when empty).
 
 ## ChatRoom (class, import "net/chat")

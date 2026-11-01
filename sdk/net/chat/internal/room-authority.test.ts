@@ -201,10 +201,18 @@ test("discovery chooses the earliest signed claim, then lexical signer", async (
 // Original failure: a self-signed non-holder claim was accepted as founder on a fresh desktop.
 test("a non-holder's plaintext and wrong-key founder forgery cannot found a private room", async () => {
   const record = await founder(mallory);
-  expect((await openRoomPayload(record, password, slug)).reason).toBe("plaintext-in-private");
+  expect((await openRoomPayload(record, password, slug, "rmeta")).reason).toBe(
+    "plaintext-in-private",
+  );
   expect(
-    (await openRoomPayload(await sealRoomPayload(record, "wrong password", slug), password, slug))
-      .reason,
+    (
+      await openRoomPayload(
+        await sealRoomPayload(record, "wrong password", slug, "rmeta"),
+        password,
+        slug,
+        "rmeta",
+      )
+    ).reason,
   ).toBe("unseal");
   expect(emptyAuthority().founder).toBeNull();
 });
@@ -213,11 +221,22 @@ test("plaintext and wrong-key topic and kick never reach authority", async () =>
   const initial = (
     await apply(emptyAuthority(), await founder(alice), alice.nostrPubkey, now, "self")
   ).state;
-  for (const record of [await topic(mallory), await kick(mallory)]) {
-    expect((await openRoomPayload(record, password, slug)).reason).toBe("plaintext-in-private");
+  for (const [record, action] of [
+    [await topic(mallory), "topic"],
+    [await kick(mallory), "kick"],
+  ] as const) {
+    expect((await openRoomPayload(record, password, slug, action)).reason).toBe(
+      "plaintext-in-private",
+    );
     expect(
-      (await openRoomPayload(await sealRoomPayload(record, "wrong password", slug), password, slug))
-        .reason,
+      (
+        await openRoomPayload(
+          await sealRoomPayload(record, "wrong password", slug, action),
+          password,
+          slug,
+          action,
+        )
+      ).reason,
     ).toBe("unseal");
   }
   expect(initial.topic).toBeNull();
@@ -228,11 +247,15 @@ test("a password holder without op rights cannot set topic or kick", async () =>
   const initial = (
     await apply(emptyAuthority(), await founder(alice), alice.nostrPubkey, now, "self")
   ).state;
-  for (const record of [await topic(bob), await kick(bob)]) {
+  for (const [record, action] of [
+    [await topic(bob), "topic"],
+    [await kick(bob), "kick"],
+  ] as const) {
     const opened = await openRoomPayload(
-      await sealRoomPayload(record, password, slug),
+      await sealRoomPayload(record, password, slug, action),
       password,
       slug,
+      action,
     );
     expect(opened.reason).toBeUndefined();
     expect((await apply(initial, opened.value)).reason).toBe("not-op");
@@ -298,9 +321,10 @@ test("cross-room topic and sealed public founder replay fail", async () => {
   expect((await apply(base, await topic(alice, now + 1, "x", "other"))).reason).toBe("wrong-room");
   const publicClaim = await founder(alice, now, slug, "public");
   const opened = await openRoomPayload(
-    await sealRoomPayload(publicClaim, password, slug),
+    await sealRoomPayload(publicClaim, password, slug, "rmeta"),
     password,
     slug,
+    "rmeta",
   );
   expect((await apply(emptyAuthority(), opened.value)).reason).toBe("wrong-room");
 });
@@ -357,12 +381,17 @@ test("ops from a yielded founder cannot attach to the winner", async () => {
 
 test("private record envelopes open only under the matching password", async () => {
   const record = await founder(alice);
-  const sealed = await sealRoomPayload({ rv: 2, founderRecord: record }, password, slug);
-  expect((await openRoomPayload(sealed, password, slug)).value).toEqual({
+  const sealed = await sealRoomPayload(
+    { rv: 2, founderRecord: record },
+    password,
+    slug,
+    "meta-at-rest",
+  );
+  expect((await openRoomPayload(sealed, password, slug, "meta-at-rest")).value).toEqual({
     rv: 2,
     founderRecord: record,
   });
-  expect((await openRoomPayload(sealed, "another", slug)).reason).toBe("unseal");
+  expect((await openRoomPayload(sealed, "another", slug, "meta-at-rest")).reason).toBe("unseal");
 });
 
 test("stored authority records are parsed before they can be restored", async () => {

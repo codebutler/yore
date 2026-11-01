@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-30T10:30:00Z</updated>
+  <updated>2026-11-01T21:18:50Z</updated>
+  <entry>
+    <title>The room name was the leak</title>
+    <id>2026-11-01-the-room-name-was-the-leak</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-01-the-room-name-was-the-leak.md"/>
+    <published>2026-11-01T21:18:50Z</published>
+    <updated>2026-11-01T21:18:50Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="chat"/>
+    <category term="security"/>
+    <category term="cryptography"/>
+    <summary>A private Buzz room encrypted its messages but still exposed its room name and activity to anyone who knew the slug. The transport now comes from the password, and presence binds to its sender.</summary>
+    <link rel="related" href="codex://thread/01a198f6-b8ad-7171-aab2-02e667f528c4" title="Session"/>
+    <content type="text/markdown" src="2026-11-01-the-room-name-was-the-leak.md"/>
+  </entry>
   <entry>
     <title>The stack the JIT could not see</title>
     <id>2026-10-30-the-stack-the-jit-could-not-see</id>

@@ -1,0 +1,46 @@
+sdk/platform/native/skia/ffi.ts
+  s_c189c73aa46229::t_89c04b0b940e46 1564-1571,1575-1576,1653,1671,1700-1715,1722-1733
+  s_c189c73aa46229::t_0af18afb3a13ac 416-419,1572-1574
+scripts/native/desktop.test.ts
+  s_c189c73aa46229::t_ee38b281aa86e4 488-493,502-549,551
+  s_c189c73aa46229::t_db3158067d8fcd 494-501,550
+sdk/system/yorenet/internal/shared-peer-lifetime.test.ts
+  s_c189c73aa46229::t_004a0af2c63cdb 14
+  s_c189c73aa46229::t_04de4e8cd5a8de 1-13,15-42
+blog/2026-11-01-taking-the-native-desktop-out-of-the-checkout.md
+  s_c189c73aa46229::t_f5ba03b6e238cb 97-114
+docs/native-desktop-packaging.md
+  s_c189c73aa46229::t_47cec5989bc1ca 91-110
+patches/@trystero-p2p%2Fcore@0.26.0.patch
+  s_c189c73aa46229::t_923c3c0334b8b0 4-20
+scripts/native/compiled-desktop-smoke.mjs
+  s_c189c73aa46229::t_42cd0397e48de1 9,27,41-64
+scripts/native/compiled-desktop.mjs
+  s_c189c73aa46229::t_77d2e9e9377094 19-21
+scripts/native/desktop.ts
+  s_c189c73aa46229::t_31f6f5f8cbddf8 495,706-714,757-765,811-816,1896
+scripts/native/resize-smoke.mm
+  s_c189c73aa46229::t_c09885d5c7eef4 1-17
+vendor/patches/@trystero-p2p%2Fcore@0.26.0.patch
+  s_c189c73aa46229::t_6067b47500550c 4-20
+vendor/trystero/SOURCE.md
+  s_c189c73aa46229::t_78ece7e7dbec1c 3
+vendor/trystero/trystero.mjs
+  s_c189c73aa46229::t_aa798e0375a16b 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a0cfb1853ba914cf3f9e14912c3cfb8860b716a",
+  "prompts": {},
+  "sessions": {
+    "s_c189c73aa46229": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f1-b29f-7d51-8614-7cb308e86f10",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

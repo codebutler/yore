@@ -537,3 +537,17 @@ browser pairs had higher forward input and draw medians, despite the smaller
 layout total. I reverted that version too. The call-level diagnostic remains,
 with nested durations labelled explicitly: moving work out of one named phase
 is not the same as removing it from the frame.
+
+The next measurement separated each window's paint from the desktop's replay.
+The scrolling Glyphs window took about four milliseconds; all the other roots
+together took less than one. That made the window the better target. It also
+exposed a native paint object created for every visited widget, even an empty
+container that never used it.
+
+Allocating that object on first use passed the full suite and saved a little
+drawing time in most Glyphs comparisons. A text-heavy Sheet control did not
+show a repeatable saving, and four of its six latency tails worsened. The
+accessor had replaced some native allocations with work in every visit. I
+removed the prototype rather than turn a small, workload-dependent result into
+a general renderer claim. The per-root measurement stays in the driver, so the
+next attempt can start from where the time actually goes.

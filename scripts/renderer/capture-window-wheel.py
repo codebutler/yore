@@ -32,6 +32,8 @@ parser.add_argument('--profile', action='store_true',
                     help='Collect CPU attribution instead of a presentation trace; not scoring')
 parser.add_argument('--layout-probe', action='store_true',
                     help='Record synchronous layout work per scroll/flush; diagnostic, not scoring')
+parser.add_argument('--paint-probe', action='store_true',
+                    help='Time each root paint/replay separately; diagnostic, not scoring')
 parser.add_argument('--presentation-probe', choices=['copy', 'direct'],
                     help='Diagnostic only: resize both arms; direct exposes the GL backing')
 args = parser.parse_args()
@@ -189,6 +191,24 @@ try:
             SkiaTree.prototype.scrollTo=scroll;stop();
           };
         })()""")
+    if args.paint_probe:
+        browser('eval', """(async()=>{
+          const {SkiaTree}=await import('/sdk/platform/renderer/skia-renderer.ts');
+          const p=globalThis.windowWheelProbe;
+          const paint=SkiaTree.prototype.paintCached,stop=p.stop;
+          p.paintWork=[];p.paintOverflow=false;
+          SkiaTree.prototype.paintCached=function(...args){
+            const at=performance.now();
+            try{return paint.apply(this,args);}
+            finally{
+              const ms=performance.now()-at,root=this.scene.rootId;
+              if(p.paintWork.length<20000)p.paintWork.push({at,ms,root,
+                kind:this.scene.get(root).kind,nodes:this.scene.size});
+              else p.paintOverflow=true;
+            }
+          };
+          p.stop=()=>{SkiaTree.prototype.paintCached=paint;stop();};
+        })()""")
     open_call = "await (await import('/scripts/e2e/agent-open.ts')).agentOpen(" + json.dumps(open_target) + ");"
     if args.settled:
         browser('eval', '(async()=>{' + open_call + '})()')
@@ -236,15 +256,17 @@ try:
       if(p.damageOverflow)throw new Error('Damage attribution capacity exceeded');
       if(p.scrollOverflow)throw new Error('Scroll observation capacity exceeded');
       if(p.layoutOverflow)throw new Error('Layout observation capacity exceeded');
+      if(p.paintOverflow)throw new Error('Paint observation capacity exceeded');
       const {validateWheelTravel}=await import('/scripts/renderer/performance-stats.ts');
       const scrollValidation=validateWheelTravel(p.scrolls,result.started,
         result.phases.find(p=>p.label==='scroll-back').at,result.ended,%s);
-      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null,layoutWork:p.layoutWork??null};
+      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null,layoutWork:p.layoutWork??null,paintWork:p.paintWork??null};
     })()""" % json.dumps(args.ticks * args.delta if args.settled else None)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    capture['attribution'] = args.attribution or args.layout_probe
+    capture['attribution'] = args.attribution or args.layout_probe or args.paint_probe
     capture['profiled'] = args.profile
     capture['layoutProbe'] = args.layout_probe
+    capture['paintProbe'] = args.paint_probe
     capture['workload'] = args.workload
     capture['settled'] = args.settled
     capture['warmTravel'] = warm_travel

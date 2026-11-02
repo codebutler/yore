@@ -1794,3 +1794,107 @@ Artifacts under `/tmp/pc-skia-perf/`: `scroll-layout-probe*`,
 `scroll-projection-{lint,format-check,typecheck,test,tests}.log`.
 Production is restored exactly to the preceding validated implementation;
 only the opt-in driver diagnostic, its documentation and these results remain.
+
+## Per-root paint attribution and rejected lazy traversal paints
+
+The opt-in `capture-window-wheel.py --paint-probe` times each root's
+`paintCached` call, including cache maintenance and replay. A separate
+headless diagnostic attributed 483.905 ms over 121 forward paints to the
+Glyphs window (median 3.975 ms), versus 64.170 ms to the largest surface root
+(median 0.475 ms). The other roots had medians of 0.135, 0.125 and 0.010 ms.
+On return, the window's median was 3.435 ms. These instrumented times identify
+the larger cost; they are not scores. The probe records root kind and node
+count, restores its wrapper, and rejects overflow beyond 20,000 entries.
+
+The painter allocated and deleted a native `Paint` for every visited node,
+including containers and masks that never used it. The candidate creates that
+visit's paint on its first use instead. Ownership remains per visit; there is
+no cross-widget reuse or retained cache. Optional cleanup preserves disposal
+when a native acquisition throws, including gradients created before the paint.
+
+Three headless pairs against `f5df1b730`, in AB/BA/AB order, used the unchanged
+120 × 10 px wheel workload in each direction, nominal 60 Hz input and two
+commands in flight. Chrome 156 / ANGLE Metal / DPR 2 measured a 16.666 ms
+interval. No paint probe, layout probe or CPU profile was enabled while scoring.
+
+| Pair | Forward CPU draw median (ms), before → after | Return CPU draw median (ms) | Forward wheel p95 (ms) | Return wheel p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 6.300 → 5.755 | 5.645 → 5.000 | 60.700 → 44.487 | 46.755 → 43.595 |
+| 2 | 6.010 → 6.055 | 5.175 → 4.955 | 49.929 → 57.274 | 45.385 → 36.591 |
+| 3 | 6.085 → 5.925 | 5.310 → 5.280 | 52.407 → 48.151 | 45.605 → 39.429 |
+
+Forward active display rates were 54.025/58.438/54.450 →
+59.513/57.497/59.509 Hz, with presented wheel counts 83/93/85 → 92/86/96.
+Drawing fell in five of six directions; forward latency remained mixed.
+These active display counts include resource updates, not just distinct scroll
+positions. No physical 60 Hz or native-host performance claim follows from
+these headless runs.
+
+The first headless window comparison differed at 81 pixels by at most 2/channel.
+Baseline 1 versus baseline 2 and baseline 3 reproduced exactly those same
+81 pixels; all three candidate windows were byte-identical to each other and
+to baselines 2 and 3. This is the existing atlas-order nondeterminism, not a new
+pixel tolerance. Full-desktop differences also included the live clock. Visual
+inspection confirmed the grid, sidebar, search field, scrollbar, status and
+window/desktop chrome.
+
+Three further AB/BA/AB pairs on the headed **120 Hz** panel measured an 8.333 ms
+interval, with the same nominal 60 Hz input:
+
+| Pair | Forward CPU draw median (ms), before → after | Return CPU draw median (ms) | Forward wheel p95 (ms) | Return wheel p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 5.790 → 5.890 | 4.975 → 4.890 | 46.259 → 48.124 | 44.762 → 39.623 |
+| 2 | 5.915 → 5.560 | 5.055 → 4.870 | 47.868 → 50.246 | 49.298 → 44.876 |
+| 3 | 5.855 → 5.685 | 5.125 → 4.945 | 52.060 → 48.665 | 48.223 → 46.054 |
+
+Headed forward dropped intervals were 2/3/7 → 0/0/1; return drops were
+0/0/1 → 0/0/0. Active display rates, which can exceed the input cadence due to
+resource-driven updates, were 65.615/63.983/70.318 → 62.543/64.287/63.019 Hz.
+Forward presented wheel counts were 96/91/94 → 98/100/95. All three headed
+window crops were byte-identical; the desktop differed only in 104/72/122 live
+clock pixels (maximum 170/169/170 per channel).
+
+All twelve Glyphs captures completed 1,200 px in each direction and delivered
+240 wheel inputs. Actual input delivery ranged from 59.509 to 60.063 Hz.
+There were no long tasks, console errors or incomplete reporters/events. Every forward run
+started 389 source reads and vector builds, and atlas/restore queues were empty
+at the turn and finish. The smaller draw cost did not come from skipping
+travel or resource work.
+
+Because the change affects every widget, three headed Sheet pairs used the
+same wheel delivery against a 1,000-cell document. The first pair's return draw
+slowdown prompted the additional BA/AB pairs:
+
+| Pair | Forward CPU draw median (ms), before → after | Return CPU draw median (ms) | Forward wheel p95 (ms) | Return wheel p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 5.685 → 5.435 | 5.425 → 5.715 | 38.271 → 39.389 | 39.651 → 43.924 |
+| 2 | 5.790 → 5.715 | 5.215 → 5.150 | 44.867 → 44.423 | 38.793 → 43.889 |
+| 3 | 5.690 → 5.705 | 5.135 → 5.260 | 38.794 → 44.897 | 40.839 → 38.596 |
+
+Sheet showed no repeatable drawing benefit, and wheel p95 rose in four of six
+directions. Its forward dropped intervals were 0/1/2 → 0/1/0; return drops
+were 0/0/0 → 2/0/1. All six completed the full travel with 240 inputs, no long
+tasks, incomplete events/reporters or console errors. All Sheet window crops
+were byte-identical. Full desktops differed in the live clock in pair 1
+(101 pixels, maximum 170/channel), a taskbar status icon in pair 2 (364 pixels,
+maximum 93, bounds 2351,1759–2379,1787), and nowhere in pair 3.
+
+**The lazy-allocation prototype and its changed tests were reverted.** Its
+modest Glyphs drawing saving was insufficient to justify another accessor in
+every widget's hot paint path without a repeatable benefit in the text-heavy
+control. This does not prove that native allocations are free; it rejects this
+particular way of removing them. The per-root probe and the evidence remain.
+
+The prototype passed lint, format, type checking and the full test suite:
+14,134 passed, 114 skipped, zero failures. The first suite attempt stopped on
+a Wren worker output assertion that observed `three` before its newline;
+that file passed in isolation, and the complete rerun passed. The focused
+painter/recipe/viewport tests also passed (28 tests, 1,847 assertions), including
+native error cleanup and repeated empty/filled paints. After the experiment,
+both production and test files were restored byte-for-byte to `7872badff`.
+
+Artifacts under `/tmp/pc-skia-perf/`: `root-paint-probe*`,
+`painter-profile-breakdown*`, `lazy-node-paint-candidate.patch`,
+`lazy-node-paint-{headless,headed}-{before,after}{1,2,3}*`,
+`lazy-node-paint-sheet-{before,after}{1,2,3}*`, `lazy-node-paint-audit.txt`,
+`lazy-node-paint-sheet-audit.txt`, and `lazy-node-paint-*-final.log`.

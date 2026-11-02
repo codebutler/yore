@@ -685,6 +685,14 @@ observes main-thread synchronous layout, not worker execution. It restores the
 wrappers on finish and fails the capture if its 20,000-entry limit is exceeded.
 These captures are labelled attribution-only and must not be used as scores.
 
+`capture-window-wheel.py --paint-probe` times `SkiaTree.paintCached` separately
+for each root. Its `paintWork` entries contain the start, duration, root id,
+root kind and scene node count. These include replay and cache maintenance as
+well as direct painting. Slice by phase before grouping by root; startup is
+also observed. The wrappers are restored on finish, and exceeding 20,000 entries
+fails the capture. Like the layout probe, it marks the capture as attribution
+only and must stay off during scoring.
+
 For repeatable standalone topology controls, run
 `capture-presentation-control.py --port PORT --session SESSION --mode gl-copy --output /tmp/copy`
 and the corresponding `gl-direct` arm in fresh sessions, alternating order.

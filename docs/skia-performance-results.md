@@ -1719,3 +1719,78 @@ Artifacts under `/tmp/pc-skia-perf/`: `computed-boxes-candidate.patch`,
 `computed-boxes-tint-reuse-profile-totals*`, `computed-boxes-audit.txt` and
 `computed-boxes-pixels.txt`. Only this evidence and the session narrative are
 retained; the full production gates from the preceding commit remain applicable.
+
+## Wheel layout attribution and rejected read-time projection
+
+The new `capture-window-wheel.py --layout-probe` distinguishes tree flush calls
+from actual synchronous layout. A baseline capture had 1,881 forward tree
+flush calls but only 120 `SceneLayout.flush` calls, exactly one per delivered
+wheel step. All 120 ran inside scroll commands. There was no second layout
+after each handler to remove by deferring it. Offset reconciliation also nests
+scroll commands; their inclusive durations must not be added together.
+
+Those 120 layouts visited 116,904 nodes while restyling only 1,308. There were
+87 one-pass and 33 two-pass layouts; ordinary steps between row changes visited
+757–1,009 unchanged nodes. The diagnostic attributed 265.820 ms to forward
+layout and 233.440 ms on return. These instrumented times are attribution,
+not performance scores.
+
+A prototype reused the layout worker's existing identity: lay out at zero
+scroll offsets, then shift stored rectangles when they are read. A synchronous
+adapter reused `scrollShift`/`shiftLaidOut`, memoized the projected nodes until
+the next flush, and kept scroll offsets out of the style-input key. It preserved
+immediate layout reads, geometry revisions, viewport projection and disposal.
+The same diagnostic then visited 19,848 nodes forward and 19,488 on return,
+with layout totals 152.420 and 140.540 ms. The number of layouts and their pass
+distribution stayed unchanged.
+
+Correctness checks passed: exact fractional-offset comparison with fresh layout,
+640 additional mixed-mutation steps, and existing nested-scroll, transformed
+overflow, focus-reveal and hit-geometry tests. The full gates passed with the
+prototype (14,135 tests passed, 114 skipped, zero failures). A separate CPU
+profile attributed 162.587 ms to layout versus 269.005 ms in the earlier baseline
+profile, but the adapter's `get` path accounted for 59.430 ms, including ancestor-shift
+and node-projection work. Sampled `scrollTo` fell 489.061 → 425.297 ms while
+`drawFrame` rose 764.065 → 774.125 ms. These overlapping sampled totals are not
+paired timing evidence and cannot establish an overall speedup.
+
+Three isolated headless pairs against `f5df1b730`, in AB/BA/AB order, used the
+same 120 × 10 px wheel workload each way, nominal 60 Hz input, two commands in
+flight, Chrome 156 / ANGLE Metal / DPR 2. Every trace measured a 16.666 ms
+interval. The scored runs had no layout probe or CPU profile.
+
+| Pair | Forward renderer input median (ms), before → after | Forward CPU draw median (ms) | Forward wheel p95 (ms) | Forward active display rate (Hz) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 5.942 → 6.427 | 5.975 → 6.365 | 56.641 → 61.652 | 58.539 → 58.021 |
+| 2 | 5.975 → 6.660 | 6.120 → 6.645 | 49.448 → 60.529 | 58.021 → 54.474 |
+| 3 | 6.202 → 6.325 | 6.295 → 6.420 | 51.726 → 46.224 | 59.035 → 59.023 |
+
+Return draw medians also rose in all three pairs: 5.085/5.250/5.525 →
+5.625/5.925/5.580 ms. Return input medians and latency were mixed; wheel p95
+was 46.299/46.202/47.239 → 47.302/48.973/40.852 ms. Forward presented wheel
+counts were 88/90/93 → 76/74/97; active display counts include resource updates
+and should not be interpreted as distinct presented scroll positions. Actual
+input delivery across both directions ranged from 59.471 to 60.062 Hz.
+
+All six captures completed 1,200 px both ways and 240 inputs, with zero long
+tasks, dropped intervals, incomplete reporters/events or console errors.
+Each forward traversal still started 389 source reads and vector builds;
+atlas/restore queues were empty at the turn and end. All three Glyphs window
+crops were byte-identical. Two full-desktop pairs were also byte-identical;
+pair 1 differed only in 136 clock pixels, up to 172/channel. The complete grid,
+sidebar, search field, scrollbar, status and desktop chrome were inspected.
+
+**The projection adapter, renderer integration and adapter-specific tests were
+reverted.** Fewer layout visits did not produce lower input or drawing medians
+in the real workload, and retaining another projected copy of the scene was
+not justified. No headed or native performance claim is made for this rejected
+prototype. The diagnostic remains available; the next experiment must measure
+the complete input-and-draw budget, not treat traversal count as the objective.
+
+Artifacts under `/tmp/pc-skia-perf/`: `scroll-layout-probe*`,
+`scroll-projection-candidate.patch`, `scroll-projection-diagnostic*`,
+`scroll-projection-headless-{before,after}{1,2,3}*`,
+`scroll-projection-profile*`, `scroll-projection-audit.txt`, and
+`scroll-projection-{lint,format-check,typecheck,test,tests}.log`.
+Production is restored exactly to the preceding validated implementation;
+only the opt-in driver diagnostic, its documentation and these results remain.

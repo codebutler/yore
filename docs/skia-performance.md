@@ -673,6 +673,18 @@ separately. Sampled inclusive rows overlap and are not elapsed stage timings.
 The pinned profiler exporter remains unsuitable for compositor/display-id joins;
 use the standard trace exporter for presentation scoring.
 
+`capture-window-wheel.py --layout-probe` separately attributes synchronous
+layout to scroll commands. Its bounded `layoutWork` stream records scroll
+commands, tree flushes and actual `SceneLayout.flush` calls, including scene
+revisions, visited/restyled nodes and convergence passes. Slice it by the
+capture's phase timestamps and root id; installation also observes startup.
+Scroll commands can nest during offset reconciliation: `parentScroll` and
+`scroll` identify that nesting. Durations are inclusive, so do not add a parent
+scroll's time to its children or a tree flush to its engine calls. The probe
+observes main-thread synchronous layout, not worker execution. It restores the
+wrappers on finish and fails the capture if its 20,000-entry limit is exceeded.
+These captures are labelled attribution-only and must not be used as scores.
+
 For repeatable standalone topology controls, run
 `capture-presentation-control.py --port PORT --session SESSION --mode gl-copy --output /tmp/copy`
 and the corresponding `gl-direct` arm in fresh sessions, alternating order.

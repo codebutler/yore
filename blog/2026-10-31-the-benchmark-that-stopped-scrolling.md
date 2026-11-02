@@ -523,3 +523,17 @@ another retained cache. I removed it and kept the measurements. The useful
 boundary was between a settled test tree and the real grid's changing rows,
 resources and layout work; eliminating reads in the former had not made the
 latter reliably faster.
+
+Counting the calls exposed another misleading distinction. A forward gesture
+called the tree's flush method nearly nineteen hundred times, but only 120
+calls actually laid anything out: one per wheel step. There was no duplicate
+layout to remove. Those real layouts still visited about 117,000 nodes while
+restyling only 1,300.
+
+The layout worker already handles scrolling by shifting geometry when it is
+read. Trying that on the synchronous path reduced visits to about 20,000 and
+passed the full test suite. It also put work into every geometry reader. Three
+browser pairs had higher forward input and draw medians, despite the smaller
+layout total. I reverted that version too. The call-level diagnostic remains,
+with nested durations labelled explicitly: moving work out of one named phase
+is not the same as removing it from the frame.

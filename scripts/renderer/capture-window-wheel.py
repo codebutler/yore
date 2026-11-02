@@ -30,6 +30,8 @@ parser.add_argument('--attribution', action='store_true',
                     help='Collect damage decisions; diagnostic timings are not scores')
 parser.add_argument('--profile', action='store_true',
                     help='Collect CPU attribution instead of a presentation trace; not scoring')
+parser.add_argument('--layout-probe', action='store_true',
+                    help='Record synchronous layout work per scroll/flush; diagnostic, not scoring')
 parser.add_argument('--presentation-probe', choices=['copy', 'direct'],
                     help='Diagnostic only: resize both arms; direct exposes the GL backing')
 args = parser.parse_args()
@@ -137,6 +139,56 @@ try:
       };
       probe.stop=()=>{SkiaWidgetRenderer.prototype.apply=apply;SkiaMasks.prototype.set=set;SkiaTree.prototype.scrollTo=scroll;console.info=info;};
     })()""")
+    if args.layout_probe:
+        browser('eval', """(async()=>{
+          const {SkiaTree}=await import('/sdk/platform/renderer/skia-renderer.ts');
+          const {SceneLayout}=await import('/sdk/platform/renderer/scene-layout.ts');
+          const p=globalThis.windowWheelProbe;
+          const flush=SkiaTree.prototype.flush, layout=SceneLayout.prototype.flush;
+          const scroll=SkiaTree.prototype.scrollTo, stop=p.stop;
+          const stack=[];let activeScroll=null, sequence=0;
+          p.layoutWork=[];p.layoutOverflow=false;
+          const record=entry=>{
+            if(p.layoutWork.length<20000)p.layoutWork.push(entry);
+            else p.layoutOverflow=true;
+          };
+          SkiaTree.prototype.scrollTo=function(id,left,top){
+            const previous=activeScroll, at=performance.now();
+            activeScroll=++sequence;
+            const entry={kind:'scroll',sequence:activeScroll,parentScroll:previous,at,root:this.scene.rootId,
+              structureBefore:this.scene.structureRevision,revisionBefore:this.scene.revision};
+            try{return scroll.call(this,id,left,top);}
+            finally{
+              record({...entry,ms:performance.now()-at,structureAfter:this.scene.structureRevision,
+                revisionAfter:this.scene.revision});
+              activeScroll=previous;
+            }
+          };
+          SkiaTree.prototype.flush=function(...args){
+            const at=performance.now();
+            const entry={kind:'flush',sequence:++sequence,scroll:activeScroll,at,
+              root:this.scene.rootId,engineCalls:0,engineMs:0};
+            stack.push(entry);
+            try{return flush.apply(this,args);}
+            finally{stack.pop();record({...entry,ms:performance.now()-at});}
+          };
+          SceneLayout.prototype.flush=function(scene,...args){
+            const at=performance.now(),parent=stack.at(-1);
+            try{return layout.call(this,scene,...args);}
+            finally{
+              const ms=performance.now()-at;
+              if(parent){parent.engineCalls++;parent.engineMs+=ms;}
+              record({kind:'layout',at,ms,scroll:activeScroll,flush:parent?.sequence??null,
+                root:scene.rootId,revision:scene.revision,structure:scene.structureRevision,
+                nodes:scene.size,styled:this.lastFlushStyled,visited:this.lastFlushVisited,
+                passes:this.lastFlushPasses});
+            }
+          };
+          p.stop=()=>{
+            SkiaTree.prototype.flush=flush;SceneLayout.prototype.flush=layout;
+            SkiaTree.prototype.scrollTo=scroll;stop();
+          };
+        })()""")
     open_call = "await (await import('/scripts/e2e/agent-open.ts')).agentOpen(" + json.dumps(open_target) + ");"
     if args.settled:
         browser('eval', '(async()=>{' + open_call + '})()')
@@ -183,14 +235,16 @@ try:
       const p=globalThis.windowWheelProbe;p.sampleMasks('end');p.stop();
       if(p.damageOverflow)throw new Error('Damage attribution capacity exceeded');
       if(p.scrollOverflow)throw new Error('Scroll observation capacity exceeded');
+      if(p.layoutOverflow)throw new Error('Layout observation capacity exceeded');
       const {validateWheelTravel}=await import('/scripts/renderer/performance-stats.ts');
       const scrollValidation=validateWheelTravel(p.scrolls,result.started,
         result.phases.find(p=>p.label==='scroll-back').at,result.ended,%s);
-      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null};
+      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null,layoutWork:p.layoutWork??null};
     })()""" % json.dumps(args.ticks * args.delta if args.settled else None)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    capture['attribution'] = args.attribution
+    capture['attribution'] = args.attribution or args.layout_probe
     capture['profiled'] = args.profile
+    capture['layoutProbe'] = args.layout_probe
     capture['workload'] = args.workload
     capture['settled'] = args.settled
     capture['warmTravel'] = warm_travel

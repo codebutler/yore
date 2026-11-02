@@ -1898,3 +1898,96 @@ Artifacts under `/tmp/pc-skia-perf/`: `root-paint-probe*`,
 `lazy-node-paint-{headless,headed}-{before,after}{1,2,3}*`,
 `lazy-node-paint-sheet-{before,after}{1,2,3}*`, `lazy-node-paint-audit.txt`,
 `lazy-node-paint-sheet-audit.txt`, and `lazy-node-paint-*-final.log`.
+
+## Scroll raster copying: useful mechanism, insufficient eligibility
+
+An opt-in experiment now lives entirely under `scripts/renderer/`. It owns an
+aligned offscreen window raster, copies the overlapping viewport pixels after
+an integer-pixel scroll, then clears and repaints the exposed strip and the
+scrollbar. The `full` arm uses the same raster but always repaints; the ordinary
+renderer is a third control. Global scene/resource revisions and non-scroll
+invalidations conservatively reject copying. This is not production eligibility
+for arbitrary backgrounds, overlap, clips, transforms or live content, and the
+probe's raster is not integrated with the production memory budget.
+
+Two initial screens used Chrome 156, ANGLE Metal, DPR 2, 1440×900 CSS pixels,
+**headless 60 Hz**, 120 wheel steps of 10 px each way, nominal 16.667 ms cadence
+and at most two outstanding commands. These are **single runs per arm, not
+three-pair acceptance results**. No pixel readbacks or attribution probes ran
+inside these timing intervals. “Warm range” traversed down and back before the
+capture; “first range” only settled the initial viewport.
+
+| Range / arm | Forward CPU draw mean / median (ms) | Return mean / median (ms) | Forward wheel p95 (ms) | Return wheel p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| First / ordinary | 6.192 / 6.125 | 5.223 / 5.120 | 53.807 | 44.615 |
+| First / full | 6.588 / 6.295 | 5.502 / 5.290 | 42.162 | 38.197 |
+| First / copy | 6.565 / 6.510 | 4.874 / 5.445 | 45.263 | 44.869 |
+| Warm / ordinary | 5.074 / 4.965 | 5.042 / 4.930 | 46.347 | 45.162 |
+| Warm / full | 5.505 / 5.205 | 5.420 / 5.065 | 47.023 | 40.809 |
+| Warm / copy | 4.556 / 4.920 | 4.506 / 4.795 | 51.780 | 45.758 |
+
+Only 55 of 245 first-range paints and 86 of 242 warm-range paints copied.
+In the first return phase, the enclosing renderer frame's median was 2.760 ms
+for 39 copied paints versus 5.630 ms for 85 full paints. That is a conditional
+cost comparison, not proof of halving the whole workload: the full frames also
+contain the changes that disqualify copying. Warm forward active display rate
+was 60.017 Hz ordinary, 59.511 Hz full, and 56.527 Hz copy. The lower mean draw
+cost did not establish a presentation improvement.
+
+The warm captures performed **zero new source reads or vector builds**, but
+still evicted 24 atlas pages in the ordinary arm and 25 in each experimental
+arm. The latter had 551 atlas fills during the scored traversal. This is a
+warm source cache, not a stable atlas. Atlas pages have an 8 MiB LRU budget;
+page release and rebuilding advance its revisions. Independently,
+`SkiaMasks.set/delete` advance the owner's revision as virtualized rows are
+recreated. Both experimental warm arms observed 120 scene changes, 125 mask
+revision changes and 50 atlas revision changes between paints. Broad revision
+guards therefore discard reusable pixels even when a change might lie outside
+the copied region. Making that narrower requires proving visible damage and
+resource dependencies; simply ignoring the revisions is not safe.
+
+All six screens delivered 240 inputs and travelled 1,200 px each way, with no
+long tasks, console errors, incomplete reporters/events or dropped intervals.
+First-range forward reads/builds were 389 in every arm; return reads/builds were
+zero. Atlas and restore queues were empty at each sampled turn and finish.
+The warm window screenshots were byte-identical across all three arms. In the
+first-range screen, both experimental windows differed from ordinary at the
+same 81 pixels, maximum 2/channel, matching the previously measured atlas-order
+class. Visual inspection checked the icon grid, sidebar and counts, search,
+scrollbar, status, window chrome and desktop.
+
+A subsequent normal-renderer parity test caught a probe error: window opacity
+was applied while painting the backing rather than when compositing it. The
+probe now follows production's opaque backing plus composite opacity. The
+screens above predate that correction and remain exploratory, not acceptance
+of the final probe. Unit coverage at DPR 1, 1.5 and 2 checks full-control parity,
+copying in both directions at integer edges, changed-content fallback,
+fractional-edge fallback, and restoration of all hooks. At DPR 1.5 this
+fixture's client edges are fractional, so it correctly takes no copy path.
+
+The final real-WebGL verification, after the opacity correction, completed the
+whole warm-range gesture and compared **42 copied frames against fresh full
+renders: zero differing pixels**. Another 135 frames used the full path.
+Verification is not scored: GPU readbacks and reference paints perturb pacing.
+Earlier checks also found zero differing pixels across 35 short warm-travel
+copies and 37 first-range copies. The final capture rejects missing readbacks,
+an empty verification run, pixel differences and observation overflow, and
+saves its screenshot before removing the experimental renderer.
+
+**No production renderer change is accepted from this experiment.** The
+mechanism is promising for stable content, but neither this eligibility policy
+nor the first timing screens justify enabling it generally. The reusable probe
+makes a subsequent bounded-damage integration measurable against both an
+identical full-raster control and the existing renderer. Atlas eviction churn
+is also now an explicit observation to investigate, not a claim that increasing
+the budget would improve latency.
+
+Validation: lint, formatting, type checking and the full suite passed
+(14,133 tests, 114 skipped, zero failures). The probe's separate CanvasKit
+tests passed at all three DPRs (3 tests, 43 assertions); the Python driver
+parsed successfully. No SDK or application production file changed.
+
+Artifacts under `/tmp/pc-skia-perf/`: `scroll-raster-screen-{standard,full,copy}*`,
+`scroll-raster-warm-screen-{standard,full,copy}*`, `scroll-copy-verify*`,
+`scroll-copy-cold-verify*`, `scroll-raster-final-verify*`, and
+`scroll-raster-probe-tests.log`.

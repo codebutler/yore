@@ -36,7 +36,15 @@ parser.add_argument('--paint-probe', action='store_true',
                     help='Time each root paint/replay separately; diagnostic, not scoring')
 parser.add_argument('--presentation-probe', choices=['copy', 'direct'],
                     help='Diagnostic only: resize both arms; direct exposes the GL backing')
+parser.add_argument('--scroll-raster-probe', choices=['full', 'copy'],
+                    help='Experimental fixed-fixture raster control; not production rendering')
+parser.add_argument('--verify-scroll-raster', action='store_true',
+                    help='Compare each copied image with a full GPU render; diagnostic only')
 args = parser.parse_args()
+if args.scroll_raster_probe and not args.settled:
+    parser.error('--scroll-raster-probe requires --settled')
+if args.verify_scroll_raster and args.scroll_raster_probe != 'copy':
+    parser.error('--verify-scroll-raster requires --scroll-raster-probe copy')
 if args.warm_travel and not args.settled:
     parser.error('--warm-travel requires --settled')
 if args.delta <= 0:
@@ -232,6 +240,14 @@ try:
         })()""" % (started, turning, args.ticks * args.delta)))
         if not warm_travel['valid']:
             raise RuntimeError('Warm-up missed its requested travel: ' + json.dumps(warm_travel))
+    if args.scroll_raster_probe:
+        browser('eval', """(async()=>{
+          const p=globalThis.windowWheelProbe;
+          const {installScrollRasterProbe}=await import('/scripts/renderer/scroll-raster-probe.ts');
+          const probe=installScrollRasterProbe(p.tree,()=>p.scrolls.at(-1)?.id,%s,%s);
+          p.scrollRaster=probe.stats;
+          p.stopScrollRaster=()=>probe.stop();
+        })()""" % (json.dumps(args.scroll_raster_probe),json.dumps(args.verify_scroll_raster)))
     browser('eval', """(async()=>{
       const m=await import('/scripts/renderer/browser-interaction.ts');
       globalThis.windowWheelProbe.sampleMasks('start');
@@ -257,16 +273,19 @@ try:
       if(p.scrollOverflow)throw new Error('Scroll observation capacity exceeded');
       if(p.layoutOverflow)throw new Error('Layout observation capacity exceeded');
       if(p.paintOverflow)throw new Error('Paint observation capacity exceeded');
+      if(p.scrollRaster?.overflow)throw new Error('Scroll raster capture capacity exceeded');
       const {validateWheelTravel}=await import('/scripts/renderer/performance-stats.ts');
       const scrollValidation=validateWheelTravel(p.scrolls,result.started,
         result.phases.find(p=>p.label==='scroll-back').at,result.ended,%s);
-      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null,layoutWork:p.layoutWork??null,paintWork:p.paintWork??null};
+      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null,layoutWork:p.layoutWork??null,paintWork:p.paintWork??null,scrollRaster:p.scrollRaster??null};
     })()""" % json.dumps(args.ticks * args.delta if args.settled else None)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    capture['attribution'] = args.attribution or args.layout_probe or args.paint_probe
+    capture['attribution'] = args.attribution or args.layout_probe or args.paint_probe or args.verify_scroll_raster
     capture['profiled'] = args.profile
     capture['layoutProbe'] = args.layout_probe
     capture['paintProbe'] = args.paint_probe
+    capture['scrollRasterProbe'] = args.scroll_raster_probe
+    capture['verifyScrollRaster'] = args.verify_scroll_raster
     capture['workload'] = args.workload
     capture['settled'] = args.settled
     capture['warmTravel'] = warm_travel
@@ -288,7 +307,13 @@ try:
     else:
         browser('trace', 'stop', str(args.output)+'-trace.json')
     browser('screenshot', str(args.output)+'.png')
+    if args.scroll_raster_probe:
+        browser('eval', 'globalThis.windowWheelProbe.stopScrollRaster()')
     args.output.with_suffix('.console.json').write_text(browser('console','--json'))
+    if args.verify_scroll_raster and (not capture['scrollRaster']['verified'] or
+                                     capture['scrollRaster']['maximumDelta']):
+        raise RuntimeError('Copied frames did not match full renders: ' +
+                           json.dumps({k:v for k,v in capture['scrollRaster'].items() if k != 'frames'}))
     if not capture['scrollValidation']['valid']:
         raise RuntimeError('Wheel workload missed or clamped its requested scroll distance: ' + json.dumps(capture['scrollValidation']))
     print(json.dumps({'output':str(args.output),'frames':len(capture['result']['rendererFrames']),

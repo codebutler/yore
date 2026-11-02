@@ -1,0 +1,115 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../vendor/canvaskit/canvaskit.cjs";
+import { Box, Text } from "../../sdk/gui/toolkit.ts";
+import { Window, windowSystem } from "../../sdk/gui/internal/widgets/window.ts";
+import { Color } from "../../sdk/std/color.ts";
+import { themePalette } from "../../sdk/platform/theme-palette.ts";
+import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
+import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
+import { installScrollRasterProbe } from "./scroll-raster-probe.ts";
+
+const kit = await init({
+  locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+for (const scale of [1, 1.5, 2])
+  test(`scroll raster experiment preserves pixels and restores hooks at DPR ${scale}`, () => {
+    const rows = Array.from({ length: 30 }, (_, i) =>
+      new Text(`Row ${i}`)
+        .h(24)
+        .flexNone()
+        .background(Color.rgb(i % 2 ? 210 : 230, 220, 240)),
+    );
+    const scroller = new Box().w(160).h(120).scrollY().flexCol().children(rows);
+    const root = new Window({ frame: { name: "Scroll copy", width: 250, height: 220 } }).child(
+      scroller,
+    );
+    const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
+    const text = new SkiaText(kit, { ui: face });
+    const renderer = new SkiaWidgetRenderer();
+    const mount = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale,
+      palette: themePalette("light"),
+      reducedMotion: true,
+      environment: {
+        typography: { family: "ui", size: 14 },
+        metrics: {
+          viewportWidth: 400,
+          viewportHeight: 300,
+          containingWidth: 400,
+          containingHeight: 300,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { top: 0, left: 0, bottom: 0, right: 0 },
+        },
+      },
+    });
+    const tree = renderer.tree(windowSystem(root).frameId());
+    root.reveal(false);
+    renderer.draw(tree);
+    const methods = [tree.paintCached, tree.scrollTo, tree.invalidate, tree.invalidateNode];
+    const probe = installScrollRasterProbe(tree, () => scroller.id, "copy", true);
+    const draw = (top: number) => {
+      tree.scrollTo(scroller.id, 0, top);
+      renderer.draw(tree);
+    };
+    try {
+      for (const offset of [0, 10, 30, 50, 70, 60, 30, 0]) draw(offset);
+      if (scale === 1.5) {
+        // This fixture's client edges land between physical pixels. Keep the
+        // full route rather than move an antialiased edge by image sampling.
+        expect(probe.stats.copied).toBe(0);
+        expect(probe.stats.fullReasons.fractional).toBeGreaterThan(0);
+      } else expect(probe.stats.copied).toBeGreaterThan(3);
+      expect(probe.stats.verified).toBe(probe.stats.copied);
+      expect(probe.stats.maximumDelta).toBe(0);
+      expect(probe.stats.differingPixels).toBe(0);
+      const full = probe.stats.full;
+      rows[0].background(Color.rgb(220, 40, 10));
+      mount.flush();
+      draw(10);
+      expect(probe.stats.full).toBe(full + 1);
+      // A subpixel displacement cannot be copied without resampling.
+      draw(10.25);
+      expect(probe.stats.fullReasons.fractional).toBeGreaterThan(0);
+      probe.stop();
+      probe.stop();
+      expect([tree.paintCached, tree.scrollTo, tree.invalidate, tree.invalidateNode]).toEqual(
+        methods,
+      );
+      for (const key of ["paintCached", "scrollTo", "invalidate", "invalidateNode"])
+        expect(Object.hasOwn(tree, key)).toBe(false);
+      renderer.draw(tree);
+      const pixels = () =>
+        surface.getCanvas().readPixels(0, 0, {
+          width: surface.width(),
+          height: surface.height(),
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        });
+      const expected = pixels();
+      const control = installScrollRasterProbe(tree, () => scroller.id, "full");
+      try {
+        renderer.draw(tree);
+        const actual = pixels()!;
+        expect(actual.every((value, i) => value === expected![i])).toBe(true);
+        expect(control.stats.full).toBe(1);
+        expect(control.stats.copied).toBe(0);
+      } finally {
+        control.stop();
+      }
+    } finally {
+      probe.stop();
+      mount.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  });

@@ -1,0 +1,325 @@
+// Experiment only, for the fixed wheel fixture. This is NOT a production
+// eligibility check: translucent backgrounds, overlapping siblings, live
+// surfaces and transformed/rounded clips need a separate correctness policy.
+// `verify` compares every copied image with a full paint on the same GPU.
+import { clientBoxRect } from "../../sdk/platform/renderer/box-geometry.ts";
+import { paintExtents, type PaintCull } from "../../sdk/platform/renderer/paint-extent.ts";
+import { noteWindowPicture } from "../../sdk/platform/renderer/skia-picture-debug.ts";
+import type { SkiaTree } from "../../sdk/platform/renderer/skia-renderer.ts";
+import type { SkiaImage, SkiaSurface } from "../../sdk/platform/renderer/skia-api.ts";
+import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
+
+const box = (left: number, top: number, right: number, bottom: number): Rect => ({
+  left,
+  top,
+  right,
+  bottom,
+  width: right - left,
+  height: bottom - top,
+});
+
+export function installScrollRasterProbe(
+  tree: SkiaTree,
+  scroller: () => WidgetId | undefined,
+  mode: "full" | "copy",
+  verify = false,
+) {
+  const { kit, scale } = tree.target;
+  const originalPaint = tree.paintCached,
+    originalScroll = tree.scrollTo,
+    originalInvalidate = tree.invalidate,
+    originalInvalidateNode = tree.invalidateNode;
+  const ownMethods = new Set(
+    ["paintCached", "scrollTo", "invalidate", "invalidateNode"].filter((key) =>
+      Object.hasOwn(tree, key),
+    ),
+  );
+  // The experiment owns its raster. Do not keep a second, stale production
+  // raster alive, or let its hit-test snapshot represent experimental frames.
+  tree.releasePicture();
+  let depth = 0,
+    invalidations = 0,
+    previousKey = "",
+    previousTop = 0;
+  let surface: SkiaSurface | null = null,
+    image: SkiaImage | null = null;
+  let stopped = false;
+  const sourcePaint = new kit.Paint();
+  sourcePaint.setBlendMode(kit.BlendMode.Src);
+  const stats = {
+    full: 0,
+    copied: 0,
+    verified: 0,
+    maximumDelta: 0,
+    differingPixels: 0,
+    failures: [] as { top: number; delta: number; pixels: number; bounds: number[] }[],
+    fullReasons: {} as Record<string, number>,
+    inputsChanged: {} as Record<string, number>,
+    frames: [] as { at: number; copied: boolean; top: number }[],
+    overflow: false,
+  };
+  tree.scrollTo = function (...args) {
+    depth++;
+    try {
+      return originalScroll.apply(this, args);
+    } finally {
+      depth--;
+    }
+  };
+  tree.invalidate = function () {
+    if (!depth) invalidations++;
+    return originalInvalidate.call(this);
+  };
+  tree.invalidateNode = function (id) {
+    if (!depth) invalidations++;
+    return originalInvalidateNode.call(this, id);
+  };
+  tree.paintCached = function (canvas) {
+    const at = performance.now();
+    const rect = tree.layout.get(tree.scene.rootId).rect;
+    const pixelLeft = Math.floor((tree.left + rect.left - 16) * scale);
+    const pixelTop = Math.floor((tree.top + rect.top - 16) * scale);
+    const origin = { left: pixelLeft / scale - tree.left, top: pixelTop / scale - tree.top };
+    const width = Math.ceil((tree.left + rect.right + 16) * scale) - pixelLeft;
+    const height = Math.ceil((tree.top + rect.bottom + 16) * scale) - pixelTop;
+    const info = {
+      width,
+      height,
+      alphaType: kit.AlphaType.Premul,
+      colorType: kit.ColorType.RGBA_8888,
+      colorSpace: kit.ColorSpace.SRGB,
+    };
+    if (!surface || surface.width() !== width || surface.height() !== height) {
+      image?.delete();
+      image = null;
+      surface?.dispose();
+      surface = canvas.makeSurface(info);
+      if (!surface) throw new Error("Scroll probe surface allocation failed");
+    }
+    const id = scroller();
+    const item = id === undefined || !tree.layout.has(id) ? null : tree.layout.get(id);
+    const client = item ? clientBoxRect(item.rect, item.paint, item.scrollbarGutter) : null;
+    const offset = id === undefined ? null : tree.scrollOffsets.get(id);
+    const top = offset?.top ?? 0,
+      dy = (top - previousTop) * scale;
+    const pixels = client
+      ? [
+          (client.left - origin.left) * scale,
+          (client.top - origin.top) * scale,
+          (client.right - origin.left) * scale,
+          (client.bottom - origin.top) * scale,
+        ]
+      : null;
+    const key = JSON.stringify([
+      tree.scene.revision,
+      invalidations,
+      id,
+      client,
+      origin,
+      width,
+      height,
+      tree.masks.revision,
+      tree.masks.cache.atlasRevision,
+      tree.images.revision,
+      tree.target.text.fontRevision,
+      tree.hover,
+      tree.hoverLink,
+      tree.scrollbarHover,
+      tree.focus,
+      tree.focusVisible,
+      tree.active,
+      tree.target.palette,
+      tree.target.colorScheme,
+      tree.target.reducedMotion,
+      offset?.left ?? 0,
+    ]);
+    if (previousKey && key !== previousKey) {
+      const before = JSON.parse(previousKey),
+        after = JSON.parse(key);
+      const names = [
+        "scene",
+        "invalidations",
+        "scroller",
+        "client",
+        "origin",
+        "width",
+        "height",
+        "masks",
+        "atlas",
+        "images",
+        "fonts",
+        "hover",
+        "hoverLink",
+        "scrollbarHover",
+        "focus",
+        "focusVisible",
+        "active",
+        "palette",
+        "scheme",
+        "reducedMotion",
+        "horizontal",
+      ];
+      for (let i = 0; i < names.length; i++)
+        if (JSON.stringify(before[i]) !== JSON.stringify(after[i]))
+          stats.inputsChanged[names[i]] = (stats.inputsChanged[names[i]] ?? 0) + 1;
+    }
+    const reason =
+      mode === "full"
+        ? "control"
+        : !image
+          ? "initial"
+          : key !== previousKey
+            ? "inputs"
+            : tree.motionActive || tree.painter.animating
+              ? "animation"
+              : !pixels || !pixels.every(Number.isInteger) || !Number.isInteger(dy)
+                ? "fractional"
+                : !dy || Math.abs(dy) >= pixels[3] - pixels[1]
+                  ? "distance"
+                  : null;
+    const target = surface.getCanvas();
+    const extents = paintExtents(tree.scene, tree.layout);
+    const draw = (destination: typeof target, damage?: Rect) => {
+      destination.save();
+      try {
+        destination.scale(scale, scale);
+        destination.translate(-origin.left, -origin.top);
+        let cull: PaintCull | undefined;
+        if (damage) {
+          destination.clipRect(
+            kit.LTRBRect(damage.left, damage.top, damage.right, damage.bottom),
+            kit.ClipOp.Intersect,
+            false,
+          );
+          cull = { rect: damage, extent: (id) => extents.get(id) };
+        }
+        destination.clear(kit.TRANSPARENT);
+        tree.painter.paint(
+          destination,
+          tree.scene,
+          tree.layout,
+          tree.pendingSliderProjections,
+          tree.progressStarts,
+          cull,
+          true,
+          damage ? false : (id) => extents.get(id),
+        );
+      } finally {
+        destination.restore();
+      }
+    };
+    tree.masks.cache.withoutAtlasChanges(() => {
+      if (reason) {
+        stats.full++;
+        stats.fullReasons[reason] = (stats.fullReasons[reason] ?? 0) + 1;
+        image?.delete();
+        image = null;
+        draw(target);
+      } else {
+        const [left, upper, right, lower] = pixels!;
+        const destTop = upper + Math.max(0, -dy),
+          destBottom = lower - Math.max(0, dy);
+        target.drawImageRectOptions(
+          image!,
+          [left, destTop + dy, right, destBottom + dy],
+          [left, destTop, right, destBottom],
+          kit.FilterMode.Nearest,
+          kit.MipmapMode.None,
+          sourcePaint,
+        );
+        image!.delete();
+        image = null;
+        draw(
+          target,
+          dy > 0
+            ? box(client!.left, client!.bottom - dy / scale, client!.right, client!.bottom)
+            : box(client!.left, client!.top, client!.right, client!.top - dy / scale),
+        );
+        // The scrollbar belongs to the viewport and must not move with content.
+        draw(
+          target,
+          box(client!.right, item!.rect.top, item!.rect.right + 2, item!.rect.bottom + 2),
+        );
+        stats.copied++;
+      }
+      image = surface!.makeImageSnapshot();
+      if (!image) throw new Error("Scroll probe snapshot failed");
+      if (!reason && verify) {
+        const reference = canvas.makeSurface(info);
+        if (!reference) throw new Error("Scroll probe reference allocation failed");
+        try {
+          draw(reference.getCanvas());
+          const a = image.readPixels(0, 0, info);
+          const b = reference.getCanvas().readPixels(0, 0, info);
+          if (!a || !b || a.length !== width * height * 4 || b.length !== a.length)
+            throw new Error("Scroll probe readback failed");
+          let delta = 0,
+            changed = 0,
+            left = width,
+            upper = height,
+            right = 0,
+            lower = 0;
+          for (let i = 0; i < a.length; i += 4) {
+            let value = 0;
+            for (let c = 0; c < 4; c++) value = Math.max(value, Math.abs(a[i + c] - b[i + c]));
+            if (!value) continue;
+            changed++;
+            delta = Math.max(delta, value);
+            const x = (i / 4) % width,
+              y = Math.floor(i / 4 / width);
+            left = Math.min(left, x);
+            upper = Math.min(upper, y);
+            right = Math.max(right, x + 1);
+            lower = Math.max(lower, y + 1);
+          }
+          stats.verified++;
+          stats.maximumDelta = Math.max(stats.maximumDelta, delta);
+          stats.differingPixels += changed;
+          if (delta && stats.failures.length < 32)
+            stats.failures.push({
+              top,
+              delta,
+              pixels: changed,
+              bounds: [left, upper, right, lower],
+            });
+        } finally {
+          reference.dispose();
+        }
+      }
+    });
+    previousKey = key;
+    previousTop = top;
+    if (stats.frames.length < 5000) stats.frames.push({ at, copied: reason === null, top });
+    else stats.overflow = true;
+    noteWindowPicture(tree.scene.rootId, reason ? "recorded" : "damaged");
+    const opacity = tree.layout.get(tree.scene.rootId).paint.opacity ?? 1;
+    const composite = opacity === 1 ? null : new kit.Paint();
+    canvas.save();
+    try {
+      composite?.setAlphaf(opacity);
+      canvas.translate(origin.left, origin.top);
+      canvas.scale(1 / scale, 1 / scale);
+      canvas.drawImage(image!, 0, 0, composite);
+    } finally {
+      composite?.delete();
+      canvas.restore();
+    }
+  };
+  return {
+    stats,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      tree.paintCached = originalPaint;
+      tree.scrollTo = originalScroll;
+      tree.invalidate = originalInvalidate;
+      tree.invalidateNode = originalInvalidateNode;
+      for (const key of ["paintCached", "scrollTo", "invalidate", "invalidateNode"])
+        if (!ownMethods.has(key)) Reflect.deleteProperty(tree, key);
+      image?.delete();
+      surface?.dispose();
+      sourcePaint.delete();
+      tree.invalidate();
+    },
+  };
+}

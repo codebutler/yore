@@ -551,3 +551,18 @@ accessor had replaced some native allocations with work in every visit. I
 removed the prototype rather than turn a small, workload-dependent result into
 a general renderer claim. The per-root measurement stays in the driver, so the
 next attempt can start from where the time actually goes.
+
+Copying pixels that had merely moved offered a larger saving. An experimental
+window raster shifted the old viewport and painted only the newly exposed
+strip. The final GPU check compared 42 such frames with fresh full renders:
+not one pixel differed. A unit comparison also caught a mistake in the probe's
+window opacity, which had to match the renderer before its control was useful.
+
+The fast path was fast when it ran. It just did not run often enough. Even a
+fully revisited range kept changing rows and atlas generations, forcing most
+frames back through a full paint. The source cache made no new reads, yet the
+ordinary renderer evicted 24 atlas pages during the same down-and-back gesture.
+“Warm” had described only one cache. The first timing screens lowered some CPU
+averages without improving input latency consistently. The copying mechanism
+stays in an opt-in probe; production stays unchanged until a narrower damage
+policy can preserve both the pixels and the saving.

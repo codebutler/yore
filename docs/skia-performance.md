@@ -693,6 +693,29 @@ also observed. The wrappers are restored on finish, and exceeding 20,000 entries
 fails the capture. Like the layout probe, it marks the capture as attribution
 only and must stay off during scoring.
 
+`capture-window-wheel.py --settled --scroll-raster-probe full|copy` is an
+experimental raster control for the fixed wheel fixture, not a production
+rendering mode. Both arms own an offscreen window image. `full` repaints it;
+`copy` moves unchanged, integer-pixel viewport contents and paints the exposed
+strip and scrollbar. Scene, resource, focus, palette, geometry or non-scroll
+invalidation changes fall back to a full paint. `scrollRaster` reports fallback
+reasons, changed input fields and up to 5,000 paint timestamps for joining to
+the enclosing renderer frame. Overflow fails the capture.
+
+Add `--verify-scroll-raster` to the copy arm to compare every copied image with
+a fresh full render on the same GPU. Failed readbacks throw immediately. A
+completed capture with no copied frames or any differing pixel fails after
+its artifacts are saved. Verification
+is attribution-only: allocation and pixel readback make its timings unsuitable
+for scoring. The screenshot is taken while the probe still owns the image;
+only then are its instance hooks restored and resources released. Tests cover
+both scroll directions, changed content, fractional fallback, hook cleanup and
+full-control parity with normal window opacity. This fixture does **not** prove
+copy eligibility for translucent backgrounds, overlapping siblings, live
+surfaces, transformed or rounded clips, or a shared raster memory budget.
+Use an ordinary-renderer arm as well as `full`; the experiment's full repaint
+and global revision checks have their own cost and alter atlas usage.
+
 For repeatable standalone topology controls, run
 `capture-presentation-control.py --port PORT --session SESSION --mode gl-copy --output /tmp/copy`
 and the corresponding `gl-direct` arm in fresh sessions, alternating order.

@@ -1,0 +1,19 @@
+docs/experiments/worker-expired-hold-tail.md
+  s_ced128027422ad::t_a28657459bcf7d 107-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9e8c6244857116bc38a322d729aef596743299b",
+  "prompts": {},
+  "sessions": {
+    "s_ced128027422ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f8-862a-7b71-8a9d-d5956e8d2a17",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+scripts/native/scriptc/README.md
+  s_c189c73aa46229::t_97be8ac28bffce 1-83
+scripts/native/scriptc/widgets.ts
+  s_c189c73aa46229::t_e4f5351e2b2a4b 1-9
+scripts/native/scriptc/build-probe.mjs
+  s_c189c73aa46229::t_617dd775538478 1-48
+blog/2026-11-01-taking-the-native-desktop-out-of-the-checkout.md
+  s_c189c73aa46229::t_1287a171c458da 115-143
+scripts/native/scriptc/bridge.c
+  s_c189c73aa46229::t_e4f5351e2b2a4b 1-4
+scripts/native/scriptc/drag.ts
+  s_c189c73aa46229::t_e4f5351e2b2a4b 1-11
+scripts/native/scriptc/signals.ts
+  s_c189c73aa46229::t_e4f5351e2b2a4b 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ecc3246940fb8e2fa58416c85da3dc3accc92d0f",
+  "prompts": {},
+  "sessions": {
+    "s_c189c73aa46229": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a198f1-b29f-7d51-8614-7cb308e86f10",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

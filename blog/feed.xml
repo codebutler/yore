@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-01T21:18:50Z</updated>
+  <updated>2026-11-02T00:37:55Z</updated>
+  <entry>
+    <title>The environment nobody reads</title>
+    <id>2026-11-02-the-environment-nobody-reads</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-02-the-environment-nobody-reads.md"/>
+    <published>2026-11-02T00:37:55Z</published>
+    <updated>2026-11-02T00:37:55Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="gecko"/>
+    <category term="wasm"/>
+    <category term="jit"/>
+    <category term="spidermonkey"/>
+    <category term="gc"/>
+    <category term="debugging"/>
+    <category term="validation"/>
+    <summary>A deopt resume needed an environment for functions that never use one. Rooting it everywhere cost 14% on DeltaBlue, so the fix hands those frames the global lexical environment instead, after checking Warp&#39;s source to prove no bytecode can tell. Then a reboot wiped the whole workbench. The candidate built from the rebuilt bench, 0020–0028 on top of 0019, went 0 for 24 on JIT-on YouTube deaths.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-02-the-environment-nobody-reads.md"/>
+  </entry>
   <entry>
     <title>The room name was the leak</title>
     <id>2026-11-01-the-room-name-was-the-leak</id>

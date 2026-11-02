@@ -2463,6 +2463,76 @@ one 20 s timeout in the unrelated Wren design-preview mid-boot abort test;
 the runner's serial retry passed all 31 tests in that file, including the
 timed-out test. There were no remaining failures. Python driver syntax passed too.
 Logs: `/tmp/pc-skia-perf/atlas-notify-{lint,format,types,full-tests}.log`.
-External advisor review remains pending explicit authorization to share the
-workspace evidence. This stage does not promote experimental scroll copying
+External advisor sharing is now explicitly authorized. Requests to all three
+existing Opus/Fable advisors were delivered, but each returned a provider weekly
+quota limit without reviewing the evidence. Review remains pending for that
+reason, not permission. This stage does not promote experimental scroll copying
 into production or close the broader presentation goal.
+
+### Scroll-copy refresh after the atlas fixes
+
+Three fresh AB/BA/AB pairs compare ordinary production scrolling at `23b628171`
+with the existing sampled-dependency copy probe on that same revision. Headed
+Chrome 156 / ANGLE Metal / M1 Pro, DPR 2, physical 120 Hz (trace interval
+8.333 ms); 120 wheel events of 10 px per direction, target 16.667 ms spacing,
+two commands in flight. All six captures delivered 240 events and travelled
+1,200 px out and back. Delivered rates were 59.75–60.07/s. Scoring had no
+attribution flags, per-copy readback, or screenshot inside the marked interval.
+There were no long tasks or incomplete presentation/input reporters.
+
+Ordinary → copy, milliseconds except drops:
+
+| Pair / direction | CPU mean | CPU p95 | Presented wheel median | Presented wheel p95 | Dropped intervals |
+| --- | --- | --- | --- | --- | --- |
+| 1 forward | 6.44 → 4.01 | 8.02 → 5.23 | 43.79 → 38.51 | 52.32 → 46.23 | 3 → 1 |
+| 1 return | 5.16 → 3.79 | 5.74 → 4.16 | 38.92 → 41.62 | 46.93 → 43.71 | 1 → 0 |
+| 2 forward | 6.04 → 4.05 | 7.34 → 5.28 | 41.07 → 43.75 | 49.42 → 51.57 | 0 → 1 |
+| 2 return | 5.07 → 3.87 | 5.73 → 4.29 | 43.72 → 38.70 | 44.97 → 39.76 | 0 → 0 |
+| 3 forward | 6.09 → 4.11 | 7.33 → 5.27 | 43.13 → 41.63 | 52.25 → 49.60 | 0 → 0 |
+| 3 return | 5.19 → 3.89 | 5.88 → 4.62 | 43.64 → 40.63 | 45.16 → 41.83 | 1 → 0 |
+
+Copying still saves CPU after removing unrelated root records, but is not a
+consistent presentation improvement. Five of six wheel p95 values improve;
+pair 2 forward worsens, and pair 1 return's median worsens. Overall dropped
+intervals are 4/0/1 → 1/1/0. Extra forward resource frames also change the
+per-frame denominator: active-input CPU draw counts are 120/122/122 →
+154/143/140. Summing CPU duration over that same first-to-last-input interval
+still improves, 779/742/751 → 608/578/565 ms (22–25%). Return counts remain
+119 in both arms, with totals 616/604/624 → 443/452/454 ms (25–28%).
+
+Active-input display-frame rates rise from 60.0/61.0/61.0 to
+76.6/71.4/69.3 Hz forward, while return stays 59.2–59.6 Hz. These are all
+display updates, including resource paints; they do not establish more distinct
+scroll positions or 120 Hz scrolling. CPU draw-start gap p95 remains roughly
+21–23 ms in both arms. These interval selections have presentation-latency
+edge bias and are not input-to-frame identity joins.
+
+The copy runs used 235/232/232 copies, 38/30/27 reuses and 8/9/9 full paints.
+Each had seven sampled-atlas dependency fallbacks; the other full paints were
+initialization or changed inputs. Two raster surfaces account for 12,300,288
+bytes (11.73 MiB) in this fixture. That remains experimental allocation, not
+an integration with the production picture budget.
+
+A separate headless GPU correctness run checked 90 copies and 13 reuses during
+800 px out-and-back travel, all byte-identical to a fresh full render. Headless
+is a correctness control, not a physical 60 Hz score. Each headed scoring run
+then checked its final retained reuse against a fresh GPU render after capture:
+all three were byte-identical. Cross-session ordinary/copy screenshots differ
+at 45/54/54 Glyphs pixels by at most 1/2/2 levels, plus the advancing clock.
+The within-session exact checks distinguish these from accumulated copy error;
+the cross-session differences are not claimed byte-exact or newly attributed.
+Representative ordinary/copy and oracle screenshots were visually inspected:
+titlebar, search, sidebar counts, complete visible grid, scrollbars, status,
+desktop icons and taskbar are present.
+
+Decision: keep the probe experimental. The CPU reduction merits a generic
+eligibility investigation, but these pairs do not justify enabling it for all
+windows. Production still needs proven handling of stationary backgrounds and
+overlaps, transformed/rounded clips, live surfaces, scrollbar geometry,
+resource generations, hit geometry, allocation failure and budget/lifecycle
+accounting. No app-name special case or general smoothness claim follows from
+this fixed fixture. Advisor review was requested with authorization and could
+not run because of the provider quota; no endorsement is implied.
+
+Artifacts: `/tmp/pc-skia-perf/copy-refresh-{standard,copy}{1,2,3}*`,
+`copy-refresh-verify*`, `copy-refresh-pairs.log`, and `copy-refresh-report.txt`.

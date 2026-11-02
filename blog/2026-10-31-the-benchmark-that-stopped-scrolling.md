@@ -664,3 +664,12 @@ three comparisons. The full window pixels matched exactly; only the clock
 advanced between screenshots. Drops improved, while latency tails still varied.
 Resource identity needed to mean the same thing to the cache, its users and
 the notification that connected them.
+
+Repeating the copying experiment after those fixes kept the CPU saving, but
+not a uniform latency win. It also exposed a reporting trap: the faster path
+could present more resource updates between wheel events. Counting all those
+frames made the rate look better without proving that scroll positions arrived
+more evenly. Summing the work over the actual input interval still showed a
+saving, and checking the retained pixels against a fresh GPU render stayed
+exact. That is enough to keep investigating the mechanism. It is not enough
+to turn a controlled copying fixture into a general window-cache policy.

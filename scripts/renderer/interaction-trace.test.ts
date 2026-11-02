@@ -50,14 +50,27 @@ test("standalone wheel controls share trace phases without pretending to be Skia
     1100000,
     capture({
       schema: "canvas-wheel-control-v1",
+      inputs: [
+        { type: "wheel", at: 140, workDuration: 1.25 },
+        { type: "wheel", at: 150, workDuration: 4.5 },
+        { type: "wheel", at: 170, workDuration: 5 },
+        { type: "wheel", at: 190, workDuration: 4 },
+      ],
       controlDraws: [
         { start: 140, duration: 1, offset: 10 },
-        { start: 150, duration: 2, offset: 20 },
+        { start: 150, duration: 8.5, offset: 20, workDuration: 8.25 },
       ],
     }),
   );
   expect(phases[0]!.controlDraw).toMatchObject({ count: 1, cpuDraw: { median: 1 } });
-  expect(phases[1]!.controlDraw).toMatchObject({ count: 1, cpuDraw: { median: 2 } });
+  expect(phases[1]!.controlDraw).toMatchObject({
+    count: 1,
+    cpuDraw: { median: 8.5 },
+    syntheticWork: { median: 8.25 },
+  });
+  expect(phases[0]!.controlDraw).not.toHaveProperty("syntheticWork");
+  expect(phases[0]!.controlInputWork).toMatchObject({ count: 1, median: 1.25 });
+  expect(phases[1]!.controlInputWork).toMatchObject({ count: 3, median: 4.5 });
   expect(phases[1]!.renderer.count).toBe(0);
   expect(phases[1]!.inputDelivery.wheel!.meanRateHz).toBe(50);
 });
@@ -109,6 +122,14 @@ test("phase summaries keep full-window work separate and attribute input by term
   expect(result[1]!.longTasks).toEqual([]);
   expect(result[1]!.inputs).toHaveLength(3);
   expect(result[0]!.inputDelivery).toEqual({});
+  expect(result[0]).not.toHaveProperty("activeInput");
+  expect(result[1]!.activeInput).toMatchObject({
+    started: 150,
+    ended: 190,
+    durationMs: 40,
+    drawCount: 2,
+    cpuDrawStartGapsMs: { count: 1, median: 10 },
+  });
   expect(result[1]!.inputDelivery.wheel).toMatchObject({
     count: 3,
     meanRateHz: 50,

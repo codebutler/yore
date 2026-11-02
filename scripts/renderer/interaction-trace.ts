@@ -10,9 +10,12 @@ import { summarize } from "./performance-stats.ts";
 
 type InteractionCapture = Pick<
   ReturnType<typeof finishInteractionCapture>,
-  "schema" | "started" | "ended" | "phases" | "inputs" | "longTasks" | "rendererFrames"
+  "schema" | "started" | "ended" | "phases" | "longTasks" | "rendererFrames"
 > & {
-  controlDraws?: { start: number; duration: number; offset: number }[];
+  inputs: (ReturnType<typeof finishInteractionCapture>["inputs"][number] & {
+    workDuration?: number;
+  })[];
+  controlDraws?: { start: number; duration: number; offset: number; workDuration?: number }[];
 };
 
 /** Map page performance times through the shared capture mark, never the driver
@@ -84,6 +87,43 @@ export function summarizeInteractionTrace(
     const inside = (at: number) => at >= phase.started && at < phase.ended;
     const frames = capture.rendererFrames.filter((frame) => inside(frame.start));
     const inputs = capture.inputs.filter((input) => inside(input.at));
+    const controlDraws = capture.controlDraws?.filter((draw) => inside(draw.start));
+    const controlWork = controlDraws?.flatMap((draw) =>
+      draw.workDuration === undefined ? [] : [draw.workDuration],
+    );
+    const inputWork = inputs.flatMap((input) =>
+      input.workDuration === undefined ? [] : [input.workDuration],
+    );
+    // Whole phases include a deliberate settle wait. Measure sustained update
+    // cadence only between the first and last delivered inputs; this has a
+    // presentation-latency edge bias and is not an input-to-frame identity join.
+    const inputStart = inputs[0]?.at;
+    const inputEnd = inputs.at(-1)?.at;
+    let activeInput;
+    if (inputStart !== undefined && inputEnd !== undefined && inputEnd > inputStart) {
+      const activeFrames = (controlDraws ?? frames).filter(
+        (frame) => frame.start >= inputStart && frame.start < inputEnd,
+      );
+      const gaps = activeFrames.slice(1).map((frame, i) => frame.start - activeFrames[i]!.start);
+      const presentation = summarizePresentation(
+        events,
+        start + (inputStart - capture.started) * 1000,
+        start + (inputEnd - capture.started) * 1000,
+        true,
+      );
+      activeInput = {
+        started: inputStart,
+        ended: inputEnd,
+        durationMs: inputEnd - inputStart,
+        selection: "first to last delivered input; draw starts and reporter terminations",
+        drawCount: activeFrames.length,
+        cpuDrawStartGapsMs: gaps.length ? summarize(gaps) : null,
+        displayFrames: presentation.displayFrames,
+        displayFrameRateHz: (presentation.displayFrames * 1000) / (inputEnd - inputStart),
+        droppedIntervals: presentation.droppedIntervals,
+        incompleteReporters: presentation.incompleteReporters,
+      };
+    }
     const inputTimes = new Map<string, number[]>();
     for (const input of inputs) {
       const times = inputTimes.get(input.type) ?? [];
@@ -111,18 +151,20 @@ export function summarizeInteractionTrace(
         withFullWindowPaint: frameStats(full),
         withoutFullWindowPaint: frameStats(other),
       },
-      ...(capture.controlDraws
+      ...(controlDraws
         ? {
-            controlDraw: (() => {
-              const draws = capture.controlDraws!.filter((draw) => inside(draw.start));
-              return {
-                count: draws.length,
-                cpuDraw: draws.length ? summarize(draws.map((draw) => draw.duration)) : null,
-              };
-            })(),
+            controlDraw: {
+              count: controlDraws.length,
+              cpuDraw: controlDraws.length
+                ? summarize(controlDraws.map((draw) => draw.duration))
+                : null,
+              ...(controlWork?.length ? { syntheticWork: summarize(controlWork) } : {}),
+            },
+            ...(inputWork.length ? { controlInputWork: summarize(inputWork) } : {}),
           }
         : {}),
       inputs,
+      ...(activeInput ? { activeInput } : {}),
       // Measured delivery, not the driver's requested cadence. Never bridge
       // phase gaps (which include deliberate settle waits) into input spacing.
       inputDelivery: Object.fromEntries(

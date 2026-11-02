@@ -125,8 +125,10 @@ window.capturePresentation = async ({ frames = 120, warmup = 30 } = {}) => {
 // Passive real-input control. One outstanding rAF only when wheel input dirties
 // the scene; no heartbeat, toolkit imports, or metadata queries during capture.
 let wheelCapture = null;
-window.beginWheelControl = () => {
+window.beginWheelControl = ({ workMs = 0, inputWorkMs = 0 } = {}) => {
   if (running || document.visibilityState !== "visible") throw Error("Control must be visible and idle");
+  if (![workMs, inputWorkMs].every(ms => Number.isFinite(ms) && ms >= 0 && ms <= 20))
+    throw Error("Work must be between 0 and 20 ms");
   running = true;
   const dimensions = { width: canvas.width, height: canvas.height, devicePixelRatio };
   const contextAttributes = (gl ?? context).getContextAttributes?.();
@@ -143,12 +145,17 @@ window.beginWheelControl = () => {
   observer?.observe({ type: "longtask" });
   const visibility = () => append(visibilityChanges, { state: document.visibilityState, at: performance.now() });
   const wheel = event => {
+    const at = performance.now();
     event.preventDefault();
     if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || !Number.isFinite(event.deltaY)) {
       failure = "Wheel control requires finite pixel deltas"; return;
     }
+    // Keep arrival timestamps before the synthetic handler work. This arm
+    // separates input processing from equally costly work in the rAF callback.
+    if (inputWorkMs) while (performance.now() - at < inputWorkMs) { /* synthetic CPU work */ }
     offset += event.deltaY;
-    append(inputs, { type: "wheel", at: performance.now(), deltaY: event.deltaY, offset });
+    append(inputs, { type: "wheel", at, deltaY: event.deltaY, offset,
+      workDuration: performance.now() - at });
     if (handle) return;
     handle = requestAnimationFrame(() => {
       handle = 0;
@@ -156,10 +163,15 @@ window.beginWheelControl = () => {
         failure = "Control resized during capture"; return;
       }
       const start = performance.now();
+      // Deliberately occupy the main thread before drawing. Record the actual
+      // elapsed work; a target is not a measurement and preemption can overshoot.
+      if (workMs) while (performance.now() - start < workMs) { /* synthetic CPU work */ }
+      const workEnded = performance.now();
       // Ten CSS pixels changes the visual position by one animation step.
       paint(offset / 10);
       paintedOffset = offset;
-      append(controlDraws, { start, duration: performance.now() - start, offset });
+      append(controlDraws, { start, duration: performance.now() - start,
+        workDuration: workEnded - start, offset });
     });
   };
   // Warm shader/copy state before the start mark, as the settled app runs do.
@@ -182,7 +194,7 @@ window.beginWheelControl = () => {
           throw Error(failure ?? "Control overflow, visibility change, or pending paint");
         return { schema: "canvas-wheel-control-v1", started, ended, phases, inputs,
           longTasks, rendererFrames: [], controlDraws, offset, paintedOffset,
-          mode, preserve, dimensions, context: contextAttributes, renderer,
+          mode, preserve, workMs, inputWorkMs, dimensions, context: contextAttributes, renderer,
           environment: { userAgent: navigator.userAgent, focused: document.hasFocus(), visibilityChanges } };
       } finally {
         cancelAnimationFrame(handle);

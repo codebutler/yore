@@ -18,7 +18,14 @@ parser.add_argument('--preserve', choices=['0', '1'], default='1')
 parser.add_argument('--headless', action='store_true')
 parser.add_argument('--wheel', action='store_true',
                     help='Passive 120 ticks × 10 px each way, 16.667 ms target, two in flight')
+parser.add_argument('--work-ms', type=float, default=0,
+                    help='Synthetic main-thread work before each wheel-driven draw (0–20 ms)')
+parser.add_argument('--input-work-ms', type=float, default=0,
+                    help='Synthetic work in each wheel handler, before scheduling rAF (0–20 ms)')
 args = parser.parse_args()
+if any(not 0 <= work <= 20 or (work and not args.wheel)
+       for work in [args.work_ms, args.input_work_ms]):
+    parser.error('Work options require --wheel and must be between 0 and 20 ms')
 base = ['bunx', 'agent-browser', '--session', args.session]
 
 
@@ -49,7 +56,9 @@ try:
         if wheel.stdout.readline().strip() != 'ready':
             raise RuntimeError('Wheel driver failed to connect: ' + wheel.stderr.read())
         browser('trace', 'start')
-        browser('eval', "beginWheelControl();markWheelControl('scroll-forward')")
+        browser('eval', 'beginWheelControl(' + json.dumps({
+            'workMs': args.work_ms, 'inputWorkMs': args.input_work_ms}) +
+                ");markWheelControl('scroll-forward')")
         wheel.stdin.close()
         wheel.wait(timeout=40)
         if wheel.returncode:
@@ -70,7 +79,9 @@ try:
                  all(i['deltaY'] == -10 for i in backward) and
                  forward[-1]['offset'] == 1200 and backward[-1]['offset'] == 0 and
                  bool(forward_draws) and forward_draws[-1]['offset'] == 1200 and
-                 bool(backward_draws) and backward_draws[-1]['offset'] == 0)
+                 bool(backward_draws) and backward_draws[-1]['offset'] == 0 and
+                 all(d['workDuration'] >= args.work_ms for d in result['controlDraws']) and
+                 all(i['workDuration'] >= args.input_work_ms for i in result['inputs']))
         capture = {'result': result, 'valid': valid, 'wheelTicksPerDirection': 120,
                    'wheelDelta': 10, 'wheelCadenceMs': 16.667, 'wheelInFlight': 2}
     else:
@@ -85,7 +96,7 @@ try:
     browser('screenshot', str(args.output) + '.png')
     args.output.with_suffix('.console.json').write_text(browser('console', '--json'))
     if args.wheel and not capture['valid']:
-        raise RuntimeError('Wheel control did not paint the complete forward and return travel')
+        raise RuntimeError('Wheel control missed its requested travel or synthetic work')
     print(json.dumps({'output': str(args.output), 'mode': result['mode'],
                       'dimensions': result['dimensions'], 'context': result['context'],
                       'renderer': result['renderer']}), flush=True)

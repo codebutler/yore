@@ -668,6 +668,29 @@ end mark. Read the trace's measured interval; headless results are not physical
 display latency. Do not subtract independent stage medians or treat an earlier
 desktop capture and a later control as a matched A/B.
 
+For a controlled work sweep, `--wheel --work-ms 8` occupies the main thread
+for a target 8 ms at the start of each requested rAF, before drawing.
+`--input-work-ms 4` instead adds work inside each wheel handler before it
+schedules the draw; the two options can be combined. Each accepts 0–20 ms and
+requires wheel mode when nonzero. These are explicit diagnostic busy loops,
+not a simulation of Skia's algorithms, GPU passes, resource jobs or allocation.
+They measure elapsed main-thread occupancy, including any OS preemption.
+
+Input timestamps are captured before the handler work. Each input and draw
+records its actual `workDuration`; phase summaries expose `controlInputWork`
+and `controlDraw.syntheticWork` separately from the complete draw duration.
+Always check actual duration, delivered cadence, coalescing, travel and trace
+stages before attributing a latency change to the requested work budget.
+
+Phase summaries also include `activeInput` when at least two inputs arrive.
+It selects CPU draw starts and unique display-frame reporter terminations
+between the first and last input timestamps, excluding the settle wait.
+`displayFrameRateHz` is a rate within that observed interval, not a guarantee
+that every event produced a distinct frame. The interval has presentation-
+latency edge bias, and CPU draw gaps are not presentation gaps. Report these
+alongside delivered input rate, coalescing and dropped intervals: zero dropped
+reporters can coexist with only about 50 displayed updates per second.
+
 `capture-glyphs-wheel.py --presentation-probe copy|direct` repeats the same real
 input workload with two matched viewport resizes before scoring. The direct
 probe attaches the existing GL backing below the transparent input canvas and

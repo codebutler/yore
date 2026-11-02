@@ -84,6 +84,30 @@ test("EventLatency discovers stages, separates termination from presentation and
   });
 });
 
+test("presented input stages exclude coalesced events of the same type", () => {
+  const events = [
+    event("EventLatency", "b", 0, "input", {
+      event_latency: { event_type: "MOUSE_WHEEL", display_trace_id: "7" },
+    }),
+    event("RendererMainProcessing", "b", 1000, "input"),
+    event("RendererMainProcessing", "e", 11000, "input"),
+    event("EventLatency", "e", 20000, "input"),
+    event("EventLatency", "b", 21000, "input", {
+      event_latency: { event_type: "MOUSE_WHEEL" },
+    }),
+    event("RendererMainProcessing", "b", 22000, "input"),
+    event("RendererMainProcessing", "e", 22010, "input"),
+    event("CoalescedOnly", "b", 22020, "input"),
+    event("CoalescedOnly", "e", 22030, "input"),
+    event("EventLatency", "e", 23000, "input"),
+  ];
+  const group = summarizeEventLatency(events.reverse(), 0, 30000).eventLatency!.MOUSE_WHEEL!;
+  expect(group).toMatchObject({ count: 2, presentedCount: 1 });
+  expect(group.stagesMs.RendererMainProcessing).toMatchObject({ count: 2, min: 0.01, max: 10 });
+  expect(group.presentationStagesMs.RendererMainProcessing).toMatchObject({ count: 1, median: 10 });
+  expect(group.presentationStagesMs.CoalescedOnly).toBeUndefined();
+});
+
 test("idle reporters do not become presented frames or input latency", () => {
   const events = [
     event("PipelineReporter", "b", 0, "idle", {

@@ -12,6 +12,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--port', type=int, required=True)
 parser.add_argument('--session', required=True)
 parser.add_argument('--output', type=Path, required=True)
+parser.add_argument('--headless', action='store_true',
+                    help='Use offscreen presentation; measure its interval from the trace')
 parser.add_argument('--attribution', action='store_true',
                     help='Collect damage decisions; diagnostic timings are not scores')
 parser.add_argument('--profile', action='store_true',
@@ -29,7 +31,8 @@ def browser(*command):
 
 wheel = None
 try:
-    browser('--headed', '--args', '--force-device-scale-factor=2,--use-angle=metal', 'open',
+    browser('--headed', 'false' if args.headless else 'true',
+            '--args', '--force-device-scale-factor=2,--use-angle=metal', 'open',
             f'http://localhost:{args.port}/?user=Perf&saver=0&welcome=0&renderer=skia')
     browser('set', 'viewport', '1440', '900', '2')
     browser('eval', "localStorage['yore.skia.performance']='1';localStorage['yore.skia.damageDebug']='" + ('1' if args.attribution else '0') + "'")
@@ -108,6 +111,7 @@ try:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     capture['attribution'] = args.attribution
     capture['profiled'] = args.profile
+    capture['windowMode'] = 'headless' if args.headless else 'headed'
     capture['presentationProbe'] = args.presentation_probe
     if args.presentation_probe == 'direct':
         capture['presentationProbeStats'] = json.loads(browser('eval', 'globalThis.directPresentationProbe'))

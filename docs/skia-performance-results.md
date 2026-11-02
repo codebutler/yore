@@ -1062,3 +1062,63 @@ test suite all passed: 14,130 passed, 114 skipped, zero failures.
 Artifacts: `border-{before,after}{1,2,3}*`, `border-*-cpu*`, and
 `border-profile-frames.txt` under `/tmp/pc-skia-perf/`. The profile exporter is used
 only for CPU samples; presentation joins use the lossless standard trace path.
+
+## Headless 60 Hz Glyphs wheel score after the border change
+
+Three fresh sessions ran the unchanged production renderer at `d55cc0c6c`, with
+the wheel driver's new `--headless` option. Chrome 156 reported Metal on the
+Apple M1 Pro, DPR 2, a 1440×900 viewport and 2880×1800 GPU backing. Every scheduler
+interval was 16.666 ms. These are **headless feedback results, not physical 60 Hz
+display measurements**; the earlier headed 120 Hz results remain separate.
+Scoring used standard traces, normal copy presentation, no damage logging, no
+CPU profiler and no concurrent test runs. All three captures had 40 real wheel
+inputs, zero long tasks, no visibility changes, and zero incomplete input or
+presentation reporters.
+
+| Run | Opening display frames / dropped intervals | Return display frames / dropped intervals | Return CPU median / p95 (ms) | Return presented wheel median / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 58 / 2 | 27 / 0 | 8.280 / 10.430 | 39.793 / 58.151 |
+| 2 | 56 / 2 | 26 / 0 | 8.705 / 11.265 | 51.022 / 56.355 |
+| 3 | 55 / 3 | 28 / 0 | 8.315 / 9.950 | 41.895 / 58.056 |
+
+Opening includes forward scrolling while resources populate, followed by the
+settle wait. Its largest renderer frame was 31.755/33.220/28.935 ms. All dropped
+intervals occurred in that phase. Return scrolling had 22 full-painted window
+frames in each run; their desktop compose medians were 6.680/7.210/6.825 ms and
+p95s 8.805/9.325/8.285 ms. The remaining return frames were accounted separately,
+so cheap reuse does not stand in for painting speed. The table's CPU numbers
+include every renderer frame in the phase.
+
+Chrome reported 16/16/18 presented wheel events on return, versus 20 dispatched
+ticks, and 9/9/7 during opening. Coalesced events remain in termination counts but
+are excluded from the new `presentationStagesMs` breakdown. For return inputs,
+stage medians were:
+
+| Stage | Run 1 (ms) | Run 2 (ms) | Run 3 (ms) |
+| --- | ---: | ---: | ---: |
+| Generation → browser main | 1.928 | 13.434 | 3.063 |
+| Renderer compositor → main | 15.414 | 14.343 | 14.840 |
+| Renderer main processing | 9.816 | 10.335 | 9.859 |
+| Renderer main finished → commit | 9.390 | 9.390 | 9.070 |
+| Submit display tree → presentation feedback | 3.082 | 3.186 | 3.263 |
+
+These are separately summarized spans, not additive medians or a causal proof
+about Chrome scheduling. They locate the remaining latency before GPU/display
+submission; the large GPU queue seen before bounded glyph layers is not the
+shape of these runs. Steady return scrolling has no measured dropped intervals,
+but opening still drops and the input tail remains 56–58 ms. This does not
+establish a general smooth-60-Hz result, nor cover ordinary workloads outside
+Glyphs or native Metal presentation.
+
+The reusable trace summary now accepts the matching interaction capture and
+emits phase-specific renderer, presentation, scheduler and input results.
+It maps clocks using the common marks, checks duration agreement, and preserves
+the existing whole-capture presentation/scheduler/span results field for field
+on the first saved trace. Tests cover phase boundaries, mismatched captures and
+presented versus non-presented stages for the same input type. Screenshots after
+capture show the complete title, search, set counts, grid, scrollbar and status
+bar. Artifacts are `score60-glyphs{1,2,3}*` under `/tmp/pc-skia-perf/`.
+
+Validation passed: lint, formatting, type checking, the full four-shard suite
+(14,130 passed, 114 skipped, zero failed), and the separate renderer-tooling suite
+(35 passed, zero failed). `git diff --check` also passed.

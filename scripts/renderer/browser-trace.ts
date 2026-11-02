@@ -460,6 +460,7 @@ export function summarizeEventLatency(
       durations: number[];
       presented: number[];
       stages: Map<string, number[]>;
+      presentationStages: Map<string, number[]>;
       incompleteStages: number;
     }
   >();
@@ -474,17 +475,29 @@ export function summarizeEventLatency(
     if (!group)
       types.set(
         type,
-        (group = { durations: [], presented: [], stages: new Map(), incompleteStages: 0 }),
+        (group = {
+          durations: [],
+          presented: [],
+          stages: new Map(),
+          presentationStages: new Map(),
+          incompleteStages: 0,
+        }),
       );
     const duration = (input.end - input.begin.ts) / 1000;
     group.durations.push(duration);
-    if (metadata.display_trace_id !== undefined) group.presented.push(duration);
+    const presented = metadata.display_trace_id !== undefined;
+    if (presented) group.presented.push(duration);
     group.incompleteStages += input.incompleteStages;
     for (const [name, values] of Object.entries(input.stages)) {
       names.add(name);
       const merged = group.stages.get(name) ?? [];
       merged.push(...values);
       group.stages.set(name, merged);
+      if (presented) {
+        const presentedValues = group.presentationStages.get(name) ?? [];
+        presentedValues.push(...values);
+        group.presentationStages.set(name, presentedValues);
+      }
     }
   }
   return {
@@ -498,6 +511,11 @@ export function summarizeEventLatency(
           presentationLatencyMs: group.presented.length ? summarize(group.presented) : null,
           stagesMs: Object.fromEntries(
             [...group.stages].map(([name, values]) => [name, summarize(values)]),
+          ),
+          // Coalesced or otherwise non-presented inputs can have near-zero main
+          // processing spans. Keep those out of the presented-input breakdown.
+          presentationStagesMs: Object.fromEntries(
+            [...group.presentationStages].map(([name, values]) => [name, summarize(values)]),
           ),
           incompleteStages: group.incompleteStages,
         },

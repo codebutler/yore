@@ -1,0 +1,101 @@
+import { expect, test } from "bun:test";
+import { interactionTracePhases, summarizeInteractionTrace } from "./interaction-trace.ts";
+import type { SkiaFrameSample } from "../../sdk/platform/renderer/skia-performance.ts";
+import type { TraceEvent } from "./browser-trace.ts";
+
+type Capture = Parameters<typeof interactionTracePhases>[0];
+function capture(overrides: Partial<Capture> = {}): Capture {
+  return {
+    schema: "skia-browser-interaction-v1",
+    label: "test",
+    started: 100,
+    ended: 200,
+    environment: {} as Capture["environment"],
+    phases: [
+      { label: "loading", at: 100 },
+      { label: "scrolling", at: 150 },
+    ],
+    inputs: [{ type: "wheel", at: 150 }],
+    longTasks: [{ start: 140, duration: 60 }],
+    perPhase: [],
+    rendererFrames: [],
+    cpuDraw: null,
+    ...overrides,
+  };
+}
+
+test("phase mapping uses the shared mark, rejects mismatches and skips empty intervals", () => {
+  expect(interactionTracePhases(capture(), 1000000, 1100000)).toEqual([
+    { label: "loading", started: 100, ended: 150, traceStart: 1000000, traceEnd: 1050000 },
+    { label: "scrolling", started: 150, ended: 200, traceStart: 1050000, traceEnd: 1100000 },
+  ]);
+  expect(() => interactionTracePhases(capture(), 1000000, 1110000)).toThrow("duration");
+  for (const phases of [
+    [{ label: "early", at: 99 }],
+    [{ label: "late", at: 201 }],
+    [
+      { label: "one", at: 160 },
+      { label: "two", at: 150 },
+    ],
+    [{ label: "bad", at: NaN }],
+  ])
+    expect(() => interactionTracePhases(capture({ phases }), 1000000, 1100000)).toThrow("ordered");
+  expect(() => interactionTracePhases(capture({ ended: Infinity }), 0, 1)).toThrow("interval");
+});
+
+test("phase summaries keep full-window work separate and attribute input by termination", () => {
+  const frame = (
+    start: number,
+    duration: number,
+    kind: "window" | "displayList",
+    outcome: string,
+  ): SkiaFrameSample => ({
+    start,
+    duration,
+    outcome: "presented",
+    roots: 1,
+    phases: { compose: { start, duration: duration - 1 } },
+    pictures: { [outcome]: 1 },
+    pictureRoots: { root: { kind, outcomes: { [outcome]: 1 } } },
+  });
+  const events: TraceEvent[] = [
+    {
+      name: "EventLatency",
+      ph: "b",
+      ts: 1040000,
+      pid: 1,
+      tid: 1,
+      id2: { local: "wheel" },
+      args: { event_latency: { event_type: "MOUSE_WHEEL", display_trace_id: "7" } },
+    },
+    { name: "EventLatency", ph: "e", ts: 1050000, pid: 1, tid: 1, id2: { local: "wheel" } },
+  ];
+  const result = summarizeInteractionTrace(
+    events,
+    1000000,
+    1100000,
+    capture({
+      rendererFrames: [
+        frame(120, 20, "window", "recorded"),
+        frame(150, 10, "window", "direct"),
+        frame(160, 2, "displayList", "direct"),
+      ],
+    }),
+  );
+  expect(result[0]!.renderer.count).toBe(1);
+  expect(result[0]!.input.eventLatency).toBeNull();
+  expect(result[0]!.inputs).toEqual([]);
+  // Tasks are assigned by start and remain whole, even across the boundary.
+  expect(result[0]!.longTasks).toEqual([{ start: 140, duration: 60 }]);
+  expect(result[1]!.longTasks).toEqual([]);
+  expect(result[1]!.inputs).toHaveLength(1);
+  expect(result[1]!.input.eventLatency!.MOUSE_WHEEL!.presentationLatencyMs!.median).toBe(10);
+  expect(result[1]!.renderer.withFullWindowPaint).toMatchObject({
+    count: 1,
+    compose: { median: 9 },
+  });
+  expect(result[1]!.renderer.withoutFullWindowPaint).toMatchObject({
+    count: 1,
+    compose: { median: 1 },
+  });
+});

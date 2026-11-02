@@ -504,7 +504,7 @@ A repeatable slow-typing Glyphs diagnostic is:
 python3 scripts/renderer/capture-glyphs-interaction.py \
   --port 8387 --session pc-WORKTREE-glyphs-filter \
   --output /tmp/glyphs-filter
-bun scripts/renderer/browser-trace-summary.ts /tmp/glyphs-filter-trace.json
+bun scripts/renderer/browser-trace-summary.ts /tmp/glyphs-filter-trace.json /tmp/glyphs-filter.json
 ```
 
 It uses a fresh headed Metal session at DPR 2 and records the actual display
@@ -555,6 +555,32 @@ Raw CDP handles only these demonstrated input gaps; navigation, inspection,
 trace export and screenshots still use the pinned agent-browser CLI. Compare
 recorded input timestamps with mask readiness before calling a wheel run
 "during population". No tests or profiler runs should overlap scoring.
+
+The wheel driver defaults to headed. `--headless` selects offscreen presentation
+and records `windowMode` in the artifact; read the actual scheduler interval from
+the trace. A 16.666 ms headless interval is not a physical 60 Hz display result.
+
+The trace summary's optional second argument is the matching passive interaction
+capture, either a direct export or the driver's `{ result: ... }` wrapper. Version
+5 maps each phase through the shared start mark and rejects duration differences
+over 0.1 ms or unordered/out-of-range phases. Supply the matching files: duration
+agreement is a sanity check, not proof of artifact identity. The trace is sorted
+once for the whole capture and every phase.
+
+Phase renderer frames, input observations and long tasks are selected by start
+time; durations are not clipped. Trace presentation/input reporters are selected
+by termination time, so an input crossing a phase boundary belongs to the later
+trace phase. Do not equate these populations. Each phase also separates desktop
+frames containing a `recorded`/`direct` window paint from the other frames; these
+are whole desktop composition timings, not isolated window costs. Display-list
+work can occur in either group.
+
+For input attribution, use `presentationStagesMs`, which includes only events
+with a display id, matching `presentationLatencyMs`. `stagesMs` retains all
+terminated input events, including coalesced events that may spend almost no
+time on the main thread. A median across those events cannot explain the main
+processing time of presented inputs. Stage medians must not be summed to infer
+an end-to-end median.
 
 The mask queue also budgets synchronous request startup (`read` in its kind
 statistics). Network completion is separate from synchronous slice time. A warm

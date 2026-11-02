@@ -406,3 +406,17 @@ return-scroll latency tail got worse. Counting reused frames separately mattered
 a baseline with many cheap reuses otherwise appeared faster than one doing less
 work on each actual repaint. Presentation still gets the last word, even when
 the invisible border is plainly unnecessary.
+
+Separating the phases changed the next result's meaning. Three headless runs
+with a measured 16.666-millisecond interval dropped two, two and three intervals
+while opening and populating Glyphs, then none on the return scroll. That is
+useful evidence for the steady workload, but it is neither a clean startup nor
+a physical 60 Hz display test.
+
+The input breakdown had another population trap. Chrome terminates coalesced
+wheel events with almost no main-thread processing, so averaging their stages
+alongside presented inputs made the main thread look nearly free. Restricting
+the breakdown to inputs with display feedback revealed about ten milliseconds
+of processing and substantial waits on either side. The return-scroll tail was
+still 56–58 milliseconds. The durable improvement this time was in the measuring
+tool: phase boundaries and input populations now travel with the numbers.

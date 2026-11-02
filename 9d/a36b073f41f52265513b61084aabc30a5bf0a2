@@ -1,0 +1,21 @@
+blog/2026-11-02-the-environment-nobody-reads.md
+  s_390685797d98e1::t_c841aeda07dec3 12,36-38,133-134,147,162
+docs/gecko/README.md
+  s_390685797d98e1::t_b91b32ea842c2b 110-111,122-129,149-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9da36b073f41f52265513b61084aabc30a5bf0a2",
+  "prompts": {},
+  "sessions": {
+    "s_390685797d98e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "20ba1471-3437-4fd1-8c1b-291787272cac",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

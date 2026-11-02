@@ -950,3 +950,115 @@ suite all passed. The focused placement/navigation/damage/cache run passed
 oracle at scales 1/1.5/2, four widths and three offsets. Python compilation and
 `git diff --check` passed. No production raster-cache or presentation policy
 change is retained in this stage.
+
+
+## Scroll offsets and synchronous style visits (reverted experiment)
+
+`SkiaTree` includes scroll offsets in the external-input key alongside image
+sizes and document extents. A wheel step therefore disables the synchronous
+layout's sparse style pass. A candidate separated offsets into `scrollInputs`
+while still forcing geometry projection and scrollbar updates. Simply removing
+offsets from the style key failed the regression: the boxes did not move.
+
+With the geometry guard, 33 focused layout/threaded/grid tests passed. A
+4,015-node scroll matched fresh layout at fractional offsets and on return to
+zero, while visiting no unchanged styles. The mixed-window oracle compared 320
+changes per case, including nested scrolling, images, structural changes and
+resize. This established correctness for the experiment, not a pacing benefit.
+
+Three fresh headed Chrome/Metal pairs at DPR 2 and 120 Hz gave mixed results:
+
+| Pair | Whole-capture wheel median before → candidate (ms) | Wheel p95 (ms) | Dropped intervals | Return-scroll median (ms) | Return-scroll p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 47.411 → 50.848 | 57.073 → 68.652 | 80 → 55 | 47.384 → 50.848 | 57.073 → 68.652 |
+| 2 | 50.807 → 49.695 | 57.679 → 58.262 | 49 → 48 | 50.741 → 49.695 | 52.155 → 58.018 |
+| 3 | 47.123 → 47.659 | 57.574 → 57.416 | 53 → 51 | 45.996 → 45.385 | 52.960 → 54.997 |
+
+Every run used 40 wheel inputs, 1,740 mask requests and at most 1,009 scene nodes;
+all presentation/input summaries had zero incomplete reporters. Baseline 1
+included an unexplained 151 ms long task near capture start and a 150 ms renderer
+frame. It remains in the results; its drop reduction is not attributed to the
+candidate. Return-scroll main feedback stayed near 36 ms.
+
+Separate CPU profiles attributed 94.20 → 86.39 ms to synchronous layout and
+181.03 → 169.34 ms to `scrollTo` over the whole return phase. These overlapping,
+sampled totals are not per-frame savings. Settled window crops differed by at
+most 2/2/1 channel levels on 121/137/32 pixels; baseline-to-baseline differences
+were at most 2 on 98/111 pixels. The amplitude matches the existing atlas-order
+variation, while the changed-pixel counts are not identical.
+
+The production candidate and its additional API were reverted: the small CPU
+reduction did not produce a consistent pacing improvement. Artifacts are
+`scroll-style-{before,after}{1,2,3}*`, separate `scroll-style-*-cpu*` profiles and
+`scroll-style-experiment.patch` under `/tmp/pc-skia-perf/`. The focused tests passed
+for the candidate; full gates were not run for code that was then removed.
+
+
+A subsequent Bun-only geometry-read probe performed one `bounds()` and two
+`contentBounds()` calls on each of 1,000 already-laid-out boxes, 200 times per
+sample after warm-up. Seven samples took 25.59–31.79 ms each (0.128–0.159 ms per
+1,000-box pass). This is an isolated local probe, not browser timing or evidence
+that a cache improves presentation. No geometry cache was added. The scratch
+probe is `/tmp/pc-skia-perf/yoga-read-bench.ts`.
+
+
+## Skip fully transparent border painting
+
+Glyphs tiles reserve a rounded border for hover and selection. Their ordinary
+border resolves to zero opacity, but the painter still allocated native paints
+and constructed rounded border geometry. `SkiaPainter` now checks the effective
+side colors before doing that work. It retains the authored border widths for
+layout, padding, background geometry and overflow clipping. Opaque side
+overrides still paint, and four transparent overrides still suppress an opaque
+base. Theme tokens, inherited colors, adaptive colors and mixes are resolved at
+paint time; no color cache or app-specific branch is involved.
+
+Three pairs used the same fresh headed Chrome 156 / Metal / DPR 2 / 120 Hz
+wheel protocol, ordered before/after, after/before, before/after. Each arm had
+40 real wheel inputs, 1,740 mask
+requests, at most 1,009 scene nodes, no long tasks, and zero incomplete
+presentation/input reporters. Both arms used the normal copy presentation.
+
+| Pair | Full-painted return-frame compose median before → after (ms) | Compose p95 (ms) | Whole-capture wheel median (ms) | Wheel p95 (ms) | Dropped intervals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 6.567 → 6.205 | 8.040 → 7.810 | 51.623 → 47.021 | 58.744 → 57.916 | 49 → 44 |
+| 2 | 6.515 → 5.905 | 9.380 → 7.660 | 50.918 → 49.348 | 58.536 → 57.429 | 49 → 43 |
+| 3 | 7.260 → 5.713 | 8.745 → 7.860 | 51.588 → 46.522 | 60.319 → 59.134 | 51 → 53 |
+
+The compose selection is explicitly desktop frames in the return-scroll phase
+where the window outcome was `recorded` or `direct`: 22/21/21 frames before and
+21/23/22 after. Reused frames vary substantially between runs (one baseline had
+29 in that phase), so a whole-phase CPU median does not isolate painting cost.
+The input figures remain whole-capture results, including population. Presented
+wheel counts were 22–28 despite 40 dispatched inputs; Chrome coalesces input.
+Return-only wheel p95 was 58.744/58.545/60.319 → 54.935/57.557/68.897 ms, so the
+third return tail worsened. Drops also worsened in the third whole capture.
+This is reduced painting cost, not smooth 120 Hz or uniformly improved latency.
+
+Separate CPU profiles, restricted to full-painted return frames, attributed
+17.258 → 3.328 ms to `#borders` across 23 → 22 frames: about 0.750 → 0.151 ms per
+such frame. Whole painter attribution was 6.368 → 5.153 ms per full-painted
+frame. These are sampled, inclusive attribution numbers from one profile per
+arm, not additional timing scores; the entire painter reduction is not claimed
+as border work. Scoring captures ran without CPU profiling or damage logging.
+
+Settled window crops differed by at most 2/2/1 channel levels on 117/69/12 pixels.
+Baseline-to-baseline comparisons differed by at most 2 on 111/84 pixels, matching
+the existing atlas-order variation in magnitude. Both screenshots were inspected:
+title, search, sidebar counts, visible grid, scrollbar and status bar remain
+complete and aligned. No change to the atlas or raster-cache policy was needed.
+
+The regression test first failed on the old implementation's extra border paint.
+It now proves no border paint allocation while content insets remain 3 px and
+pixels match the no-border reference, covering solid/dashed/dotted borders,
+resolved transparent colors, and transparent per-side overrides of an opaque
+base. A separate opaque-side case prevents skipping a visible override. The
+focused painter/corner/grid/damage suite passed 49 tests and 5,124 assertions.
+The existing grid pixel oracle covers scales 1/1.5/2, four widths and three
+scroll positions. Lint, format checking, type checking and the full four-shard
+test suite all passed: 14,130 passed, 114 skipped, zero failures.
+`git diff --check` also passed.
+
+Artifacts: `border-{before,after}{1,2,3}*`, `border-*-cpu*`, and
+`border-profile-frames.txt` under `/tmp/pc-skia-perf/`. The profile exporter is used
+only for CPU samples; presentation joins use the lossless standard trace path.

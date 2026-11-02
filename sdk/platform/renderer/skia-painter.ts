@@ -692,8 +692,20 @@ export class SkiaPainter {
 
   #borders(canvas: Canvas, rect: Rect, style: PaintState, inherited: RgbColor): void {
     const overrides = [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft];
-    if (!overrides.some((border) => border !== undefined) && style.border?.pattern !== "solid") {
-      if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
+    const visible = (border: BorderState | undefined): border is BorderState =>
+      border !== undefined &&
+      border.width > 0 &&
+      resolveThemeColor(border.color, this.#themePalette(), inherited, this.colorScheme())
+        .opacity !== 0;
+    if (!overrides.some((border) => border !== undefined)) {
+      // Transparent borders still reserve layout space and shape the padding
+      // clip. They need no native paint or rounded-ring geometry, however.
+      if (!visible(style.border)) return;
+      if (style.border.pattern !== "solid") {
+        this.#border(canvas, rect, style.border, inherited, style.radius);
+        return;
+      }
+    } else if (!overrides.some((border) => visible(border ?? style.border))) {
       return;
     }
     const borders = overrides.map((border) => border ?? style.border);

@@ -376,3 +376,33 @@ latency tail, while full records and roughly eight-millisecond draw frames
 remained. One whole-capture latency tail got worse. The useful result is narrower
 than “scrolling fixed”: retained content now avoids redundant patches, and the
 remaining layout and painting costs are still visible in the measurements.
+
+
+The next candidate passed its correctness tests and still did not earn its
+place. Scroll offsets shared an input key with image sizes, so every wheel step
+made layout reconsider styles. Separating the keys preserved geometry and saved
+about eight sampled milliseconds of layout across a whole return-scroll phase.
+Three paired browser runs showed mixed latency and essentially unchanged return
+scroll drops. The extra API went away again. One baseline also contained a
+151-millisecond task near startup; keeping that outlier visible prevented its
+drop count from turning into a false victory for the candidate.
+
+The useful distinction is between finding unnecessary work and finding enough
+unnecessary work to change presentation. The former makes a plausible patch.
+The latter still needs the browser experiment.
+
+
+The next useful paint was one that should never have happened. Every ordinary
+Glyphs tile had a rounded border with zero opacity, ready to become visible on
+hover or selection. Layout needed its width. Painting did not need its native
+paint object or rounded ring. Resolving the effective side colors before that
+work kept the geometry and removed the invisible drawing.
+
+The regression test caught the extra allocation before the change and checked
+that transparent side overrides still suppressed an opaque base. In the browser
+profiles, border work fell from about 0.75 to 0.15 milliseconds per full-painted
+return-scroll frame. Three paired runs also lowered composition time, but one
+return-scroll latency tail got worse. Counting reused frames separately mattered:
+a baseline with many cheap reuses otherwise appeared faster than one doing less
+work on each actual repaint. Presentation still gets the last word, even when
+the invisible border is plainly unnecessary.

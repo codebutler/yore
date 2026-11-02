@@ -139,6 +139,7 @@ const faultFixture = (paintState: Parameters<Box["paint"]>[0]) => {
     },
   });
   return {
+    contentRect: layout.get(root.id).contentRect,
     paint: () => painter.paint(surface.getCanvas(), scene, layout),
     pixels: () =>
       surface.getCanvas().readPixels(0, 0, {
@@ -255,6 +256,75 @@ test("an overlay is not painted over a ruled-lines fill, as in the DOM", () => {
   } finally {
     plain.dispose();
     washed.dispose();
+  }
+});
+
+test("transparent borders keep layout but allocate no border paint", () => {
+  const clear = { rgb: [90, 140, 210], opacity: 0 } as const;
+  const sample = new kit.Paint();
+  const prototype = Object.getPrototypeOf(sample) as Pick<Paint, "delete">;
+  sample.delete();
+  const originalDelete = prototype.delete;
+  const reference = faultFixture({ background: white, radius: 3 });
+  try {
+    reference.paint();
+    const expected = reference.pixels();
+    for (const pattern of ["solid", "dashed", "dotted"] as const)
+      for (const color of [
+        clear,
+        { token: "accent", opacity: 0 } as const,
+        { token: "inherit" } as const,
+        { light: clear, dark: black },
+        { mix: [clear, clear], ratio: 0.4 } as const,
+      ]) {
+        const border = { width: 3, pattern, color };
+        for (const explicit of [false, true]) {
+          const fixture = faultFixture({
+            foreground: clear,
+            background: white,
+            radius: 3,
+            // Explicit transparent sides must also suppress an opaque base.
+            border: explicit ? { ...border, color: black } : border,
+            ...(explicit
+              ? { borderTop: border, borderRight: border, borderBottom: border, borderLeft: border }
+              : {}),
+          });
+          let deletes = 0;
+          prototype.delete = function () {
+            deletes++;
+            originalDelete.call(this);
+          };
+          try {
+            fixture.paint();
+            expect(deletes).toBe(1); // Only the traversal paint.
+            expect(fixture.contentRect).toMatchObject({ left: 3, top: 3, width: 14, height: 14 });
+            expect(fixture.pixels()).toEqual(expected);
+          } finally {
+            prototype.delete = originalDelete;
+            fixture.dispose();
+          }
+        }
+      }
+  } finally {
+    prototype.delete = originalDelete;
+    reference.dispose();
+  }
+});
+
+test("an opaque border side still paints over a transparent base", () => {
+  const fixture = faultFixture({
+    background: white,
+    border: { width: 3, pattern: "solid", color: { ...black, opacity: 0 } },
+    borderTop: { width: 3, pattern: "solid", color: black },
+  });
+  try {
+    fixture.paint();
+    const pixels = fixture.pixels();
+    expect(pixels[(1 * 20 + 10) * 4]).toBe(0);
+    expect(pixels[(18 * 20 + 10) * 4]).toBe(255);
+    expect(fixture.contentRect).toMatchObject({ left: 3, top: 3, width: 14, height: 14 });
+  } finally {
+    fixture.dispose();
   }
 });
 

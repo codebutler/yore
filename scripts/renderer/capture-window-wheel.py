@@ -42,7 +42,11 @@ parser.add_argument('--verify-scroll-raster', action='store_true',
                     help='Compare each copied image with a full GPU render; diagnostic only')
 parser.add_argument('--atlas-budget-mib', type=int,
                     help='Experimental session-only atlas budget (8–64 MiB); production default is 8')
+parser.add_argument('--scroll-copy-policy', choices=['strict', 'offscreen'], default='strict',
+                    help='Experimental raster eligibility: global revisions or unchanged copied region')
 args = parser.parse_args()
+if args.scroll_copy_policy != 'strict' and not args.scroll_raster_probe:
+    parser.error('--scroll-copy-policy requires --scroll-raster-probe')
 if args.atlas_budget_mib is not None and not 8 <= args.atlas_budget_mib <= 64:
     parser.error('--atlas-budget-mib must be between 8 and 64')
 if args.scroll_raster_probe and not args.settled:
@@ -259,10 +263,10 @@ try:
         browser('eval', """(async()=>{
           const p=globalThis.windowWheelProbe;
           const {installScrollRasterProbe}=await import('/scripts/renderer/scroll-raster-probe.ts');
-          const probe=installScrollRasterProbe(p.tree,()=>p.scrolls.at(-1)?.id,%s,%s);
+          const probe=installScrollRasterProbe(p.tree,()=>p.scrolls.at(-1)?.id,%s,%s,%s);
           p.scrollRaster=probe.stats;
           p.stopScrollRaster=()=>probe.stop();
-        })()""" % (json.dumps(args.scroll_raster_probe),json.dumps(args.verify_scroll_raster)))
+        })()""" % (json.dumps(args.scroll_raster_probe),json.dumps(args.verify_scroll_raster),json.dumps(args.scroll_copy_policy)))
     browser('eval', """(async()=>{
       const m=await import('/scripts/renderer/browser-interaction.ts');
       globalThis.windowWheelProbe.sampleMasks('start');
@@ -302,6 +306,7 @@ try:
     capture['scrollRasterProbe'] = args.scroll_raster_probe
     capture['verifyScrollRaster'] = args.verify_scroll_raster
     capture['atlasBudgetMiB'] = args.atlas_budget_mib
+    capture['scrollCopyPolicy'] = args.scroll_copy_policy
     capture['workload'] = args.workload
     capture['settled'] = args.settled
     capture['warmTravel'] = warm_travel

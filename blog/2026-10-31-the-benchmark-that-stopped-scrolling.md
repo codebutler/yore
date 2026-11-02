@@ -576,3 +576,23 @@ the frames qualified, and the return gesture still lost cadence. Capacity was
 a real cause of cache churn without being the whole cause of uneven scrolling.
 The default budget stays unchanged. The next boundary to prove is which row
 and resource changes actually affect the pixels being reused.
+
+Comparing the old and new rows in content coordinates let changes outside the
+copied area pass without trusting a global revision counter. The GPU check
+then found a hundred copied frames identical to full repaints. Correctness
+was no longer the immediate obstacle, but the first timing run brought a new
+one: a 305 ms frame, almost all of it waiting for shader programs during submit.
+A cheap-looking image operation had introduced expensive first-use work.
+
+Changing the copy to alternate between two surfaces let it use ordinary image
+draws. The first copied frames in three later runs took about six milliseconds
+and showed none of those shader-link waits. Their final window screenshots
+matched the ordinary renderer exactly. Average drawing cost fell by roughly
+another millisecond, at the cost of a second surface.
+
+Input latency still refused to follow the CPU result consistently. Forward
+scrolling dropped more intervals in all three comparisons. Atlas changes
+and frames with no new scroll displacement still forced full paints, while the
+new eligibility comparison had its own cost. The experiment stays separate
+from production. Knowing which pixels can be reused is necessary; arranging
+the work so those saved milliseconds reach the screen is the remaining test.

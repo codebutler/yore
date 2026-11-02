@@ -716,6 +716,24 @@ surfaces, transformed or rounded clips, or a shared raster memory budget.
 Use an ordinary-renderer arm as well as `full`; the experiment's full repaint
 and global revision checks have their own cost and alter atlas usage.
 
+`--scroll-copy-policy offscreen` narrows only the experimental scene/mask
+guards. It snapshots node state, layout, mask identity and retained-child order
+in content coordinates, rejecting changes that touch the copied overlap or
+stationary chrome. Added, removed or invalidated nodes entirely outside that
+overlap may be ignored. Global invalidation, atlas revisions and the other
+resource/geometry guards still force a full paint. Unsupported embedded text
+geometry or more than 5,000 nodes rejects the comparison. The `full` control
+also performs this comparison so its bookkeeping cost remains measurable.
+`regionChecks`, `ignoredChanges` and `regionRejections` expose the decisions.
+
+The probe alternates two surfaces: ordinary image draws read the previous
+surface while clears and strip paints write the other. This avoids the first
+copy's new shader-link waits observed with the same-surface source-blend
+experiment; it does not promise that future shader compilation cannot stall.
+`rasterBytes` accounts for both RGBA surfaces, excluding extra backend storage.
+These allocations remain outside the production raster budget. Keep GPU pixel
+verification separate from timing, and retain first-use stalls in the scores.
+
 `--atlas-budget-mib N` overrides the atlas budget in that fresh browser session
 only (8–64 MiB). It runs before opening the workload and does not persist a
 setting or change the production default. Use an explicit `8` control against

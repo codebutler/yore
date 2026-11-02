@@ -2058,3 +2058,98 @@ remain as validated by the preceding full suite and pixel tests.
 
 Artifacts: `/tmp/pc-skia-perf/atlas-budget-screen-{8,32}*`,
 `atlas-budget-{full,copy}-32*`, and `atlas-budget-verify-32*`.
+
+## Scroll copying across offscreen changes: correct pixels, mixed pacing
+
+The next opt-in policy compares the scene in content coordinates. Changes to
+rows entirely outside the copied overlap can pass; changed visible state,
+geometry, retained-child order, mask identity or explicit node damage cannot.
+Stationary chrome must also match. Global invalidation and atlas/resource
+revisions retain their full-paint guards. The same comparison runs in the
+`full` control. This remains a fixed-fixture experiment under `scripts/renderer`,
+not a production policy for arbitrary overlap, clips, effects or live surfaces.
+
+A warm, stable-atlas headless screen (32 MiB session limit, measured 60 Hz)
+raised copying to 237 of 241 paints, with 4,320 offscreen changes ignored and
+no region rejection. Forward/return CPU draw means were 3.914/3.692 ms versus
+ordinary 4.734/4.657 and full-control 6.201/5.901. However, wheel medians were
+40.457/40.494 ms versus ordinary 33.109/37.661. The full comparison itself costs
+about 1.2–1.5 ms here. This single screen did not establish a latency win.
+
+The first headed attempt exposed a separate first-use cost. Copying a snapshot
+back into its own surface with a source-blend subrect draw produced a **305.160
+ms first-copy frame**, including **299.785 ms in submit**. Renderer
+`GetProgramiv` waits of 217.480 and 76.499 ms align with GPU program-link waits
+of 216.987 and 75.952 ms. The 309 ms long task and 58 forward dropped intervals
+remain in that result; they are not trimmed as warm-up. A clipped whole-image
+source-blend variant shortened the stall but still linked two programs, so
+that run could not prove the problem removed rather than driver-cache warmed.
+
+The retained probe now alternates two surfaces. It clears the destination,
+draws the previous window image with ordinary image blending, then clears and
+copies the moving overlap before painting the strip and scrollbar. None of
+the first copied frames in the three subsequent pairs had `GetShaderiv`,
+`GetProgramiv` or `MainLinkLoadEvent::wait` spans. They took 6.730, 6.325 and
+5.830 ms, including 0.685, 0.930 and 0.665 ms in submit. This demonstrates the
+absence of those waits in these captures, not a guarantee against all future
+shader compilation. Both surfaces account for 12,300,288 bytes (11.73 MiB),
+excluding extra backend storage and outside the production raster budget.
+
+Three fresh-session pairs used headed Chrome 156, ANGLE Metal, M1 Pro, DPR 2,
+1440×900 CSS pixels and the physical **120 Hz** panel (8.333 ms trace interval).
+The initial viewport was settled, but the travelled range was not prewarmed.
+The atlas limit was the production 8 MiB. Each direction received 120 real wheel
+inputs of 10 px, nominally every 16.667 ms, with at most two commands in flight.
+Order was copy/ordinary, ordinary/copy, copy/ordinary. No tests, readbacks or
+attribution probes ran alongside scoring. Each pair compares the complete
+experimental route with the ordinary renderer, not just the copy operation.
+
+| Pair / direction | CPU draw mean, ordinary → copy (ms) | CPU median (ms) | Presented wheel median / p95, ordinary → copy (ms) | Dropped intervals, ordinary → copy |
+| --- | ---: | ---: | --- | ---: |
+| 1 forward | 6.092 → 5.264 | 5.910 → 4.310 | 40.754 / 49.166 → 41.995 / 49.915 | 0 → 2 |
+| 1 return | 5.185 → 4.432 | 5.130 → 3.725 | 37.729 / 45.899 → 41.916 / 43.942 | 2 → 3 |
+| 2 forward | 6.104 → 5.402 | 6.000 → 4.705 | 38.967 / 47.364 → 43.867 / 52.325 | 0 → 10 |
+| 2 return | 5.238 → 4.254 | 5.160 → 3.710 | 39.907 / 41.139 → 38.023 / 39.137 | 1 → 0 |
+| 3 forward | 6.066 → 5.304 | 5.880 → 4.570 | 40.864 / 50.509 → 40.958 / 49.808 | 3 → 6 |
+| 3 return | 5.111 → 4.315 | 5.115 → 3.680 | 41.033 / 50.049 → 37.505 / 45.430 | 0 → 1 |
+
+Copied paints were 185/268, 180/275 and 184/284. Atlas/input changes forced
+62/62/63 full paints; zero-distance or oversized displacement forced another
+20/32/36. Ordinary forward active display rates were 62.0–64.6 Hz versus
+69.4–77.7 for the experiment; return rates were about 59 Hz in both. More
+resource-driven draws do not establish smoother delivery of the 60 Hz inputs.
+The single full-control screen had CPU means 7.328/6.338 ms and wheel medians
+43.921/39.234, reinforcing that comparison and raster management add work.
+The experimental runs' largest frames (17.830, 19.455 and 19.070 ms) were full
+paints at the 1,200 px endpoint, with 15.425–16.675 ms in compose. They were not
+copied frames or a repeat of the initial shader stall. Endpoint resource work
+and the probe's lack of zero-displacement reuse remain in these scores.
+
+All six timing captures delivered 240 inputs and travelled 1,200 px in each
+direction, with no long tasks or incomplete presentation reporters. The three
+settled Glyphs-window screenshot comparisons were **byte-identical**. Visual
+inspection checked the grid, sidebar and counts, search, scrollbar, status,
+window chrome and surrounding desktop. A separate final real-WebGL oracle
+compared **100 copied frames with full paints: zero differing pixels**, with
+68 full fallbacks. Earlier same-surface region checks were also exact (125
+warm/stable-atlas copies and 99 first-traversal/default-budget copies).
+
+**The CPU saving is repeatable; a presentation improvement is not established.**
+No production renderer or atlas-budget change is accepted. The next measurable
+items are the coarse atlas revision guard and full paints when the scroll
+position is unchanged. Narrowing either requires preserving dependencies of
+pixels already in the raster, not merely ignoring a counter.
+
+Validation: lint, formatting, type checking and the full suite passed
+(14,133 tests, 114 skipped, zero failures). The separate scroll probe suite
+passed six DPR/policy cases with 104 assertions, including offscreen mutation,
+insertion and invalidation, visible changes, geometry and order changes,
+fractional fallback and hook cleanup. Python syntax and the policy argument
+guard passed. All seven timing runs and the final GPU oracle had no console
+errors. No SDK or application production file changed.
+
+Artifacts under `/tmp/pc-skia-perf/`: `scroll-region-screen-*`,
+`scroll-region-headed-*`, `scroll-region-clipped-*`,
+`scroll-region-alternate-{standard,copy}{1,2,3}*`,
+`scroll-region-alternate-full1*`, `scroll-region-alternate-verify*`, and
+`scroll-region-alternate-report.txt`.

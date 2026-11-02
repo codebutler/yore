@@ -8,6 +8,11 @@ import { noteWindowPicture } from "../../sdk/platform/renderer/skia-picture-debu
 import type { SkiaTree } from "../../sdk/platform/renderer/skia-renderer.ts";
 import type { SkiaImage, SkiaSurface } from "../../sdk/platform/renderer/skia-api.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import {
+  captureScrollRasterState,
+  scrollRasterChange,
+  type ScrollRasterState,
+} from "./scroll-raster-state.ts";
 
 const box = (left: number, top: number, right: number, bottom: number): Rect => ({
   left,
@@ -23,6 +28,7 @@ export function installScrollRasterProbe(
   scroller: () => WidgetId | undefined,
   mode: "full" | "copy",
   verify = false,
+  policy: "strict" | "offscreen" = "strict",
 ) {
   const { kit, scale } = tree.target;
   const originalPaint = tree.paintCached,
@@ -39,14 +45,19 @@ export function installScrollRasterProbe(
   tree.releasePicture();
   let depth = 0,
     invalidations = 0,
+    globalInvalidations = 0,
     previousKey = "",
+    previousEligibilityKey = "",
     previousTop = 0;
+  let previousState: ScrollRasterState | null = null;
+  const invalidatedNodes = new Set<WidgetId>();
   let surface: SkiaSurface | null = null,
+    spare: SkiaSurface | null = null,
     image: SkiaImage | null = null;
   let stopped = false;
-  const sourcePaint = new kit.Paint();
-  sourcePaint.setBlendMode(kit.BlendMode.Src);
   const stats = {
+    strategy: "alternate-surfaces",
+    rasterBytes: 0,
     full: 0,
     copied: 0,
     verified: 0,
@@ -55,6 +66,9 @@ export function installScrollRasterProbe(
     failures: [] as { top: number; delta: number; pixels: number; bounds: number[] }[],
     fullReasons: {} as Record<string, number>,
     inputsChanged: {} as Record<string, number>,
+    regionChecks: 0,
+    ignoredChanges: 0,
+    regionRejections: {} as Record<string, number>,
     frames: [] as { at: number; copied: boolean; top: number }[],
     overflow: false,
   };
@@ -67,11 +81,15 @@ export function installScrollRasterProbe(
     }
   };
   tree.invalidate = function () {
-    if (!depth) invalidations++;
+    if (!depth) {
+      invalidations++;
+      globalInvalidations++;
+    }
     return originalInvalidate.call(this);
   };
   tree.invalidateNode = function (id) {
     if (!depth) invalidations++;
+    invalidatedNodes.add(id);
     return originalInvalidateNode.call(this, id);
   };
   tree.paintCached = function (canvas) {
@@ -93,8 +111,16 @@ export function installScrollRasterProbe(
       image?.delete();
       image = null;
       surface?.dispose();
+      spare?.dispose();
       surface = canvas.makeSurface(info);
-      if (!surface) throw new Error("Scroll probe surface allocation failed");
+      spare = canvas.makeSurface(info);
+      if (!surface || !spare) {
+        surface?.dispose();
+        spare?.dispose();
+        surface = spare = null;
+        throw new Error("Scroll probe surface allocation failed");
+      }
+      stats.rasterBytes = width * height * 8;
     }
     const id = scroller();
     const item = id === undefined || !tree.layout.has(id) ? null : tree.layout.get(id);
@@ -110,7 +136,7 @@ export function installScrollRasterProbe(
           (client.bottom - origin.top) * scale,
         ]
       : null;
-    const key = JSON.stringify([
+    const inputs = [
       tree.scene.revision,
       invalidations,
       id,
@@ -132,7 +158,15 @@ export function installScrollRasterProbe(
       tree.target.colorScheme,
       tree.target.reducedMotion,
       offset?.left ?? 0,
-    ]);
+    ];
+    const key = JSON.stringify(inputs);
+    const eligibility = [...inputs];
+    if (policy === "offscreen") {
+      eligibility[0] = 0; // The region comparison checks scene changes.
+      eligibility[1] = globalInvalidations;
+      eligibility[7] = 0; // Mask identity and node invalidations are checked below.
+    }
+    const eligibilityKey = JSON.stringify(eligibility);
     if (previousKey && key !== previousKey) {
       const before = JSON.parse(previousKey),
         after = JSON.parse(key);
@@ -163,22 +197,40 @@ export function installScrollRasterProbe(
         if (JSON.stringify(before[i]) !== JSON.stringify(after[i]))
           stats.inputsChanged[names[i]] = (stats.inputsChanged[names[i]] ?? 0) + 1;
     }
-    const reason =
-      mode === "full"
-        ? "control"
-        : !image
-          ? "initial"
-          : key !== previousKey
-            ? "inputs"
-            : tree.motionActive || tree.painter.animating
-              ? "animation"
-              : !pixels || !pixels.every(Number.isInteger) || !Number.isInteger(dy)
-                ? "fractional"
-                : !dy || Math.abs(dy) >= pixels[3] - pixels[1]
-                  ? "distance"
-                  : null;
-    const target = surface.getCanvas();
     const extents = paintExtents(tree.scene, tree.layout);
+    const state =
+      policy === "offscreen" && id !== undefined
+        ? captureScrollRasterState(tree, id, top, extents)
+        : null;
+    let reason = !image
+      ? "initial"
+      : eligibilityKey !== previousEligibilityKey
+        ? "inputs"
+        : tree.motionActive || tree.painter.animating
+          ? "animation"
+          : !pixels || !pixels.every(Number.isInteger) || !Number.isInteger(dy)
+            ? "fractional"
+            : !dy || Math.abs(dy) >= pixels[3] - pixels[1]
+              ? "distance"
+              : null;
+    if (!reason && policy === "offscreen") {
+      const overlap = box(
+        client!.left,
+        client!.top + Math.max(0, -dy / scale) + top,
+        client!.right,
+        client!.bottom - Math.max(0, dy / scale) + top,
+      );
+      const result = scrollRasterChange(previousState, state, overlap, invalidatedNodes);
+      stats.regionChecks++;
+      stats.ignoredChanges += result.ignored;
+      if (result.reason) {
+        const key = result.reason + (result.id === undefined ? "" : ` #${result.id}`);
+        stats.regionRejections[key] = (stats.regionRejections[key] ?? 0) + 1;
+        reason = "region";
+      }
+    }
+    if (mode === "full") reason = "control";
+    const target = surface.getCanvas();
     const draw = (destination: typeof target, damage?: Rect) => {
       destination.save();
       try {
@@ -219,14 +271,19 @@ export function installScrollRasterProbe(
         const [left, upper, right, lower] = pixels!;
         const destTop = upper + Math.max(0, -dy),
           destBottom = lower - Math.max(0, dy);
-        target.drawImageRectOptions(
-          image!,
-          [left, destTop + dy, right, destBottom + dy],
-          [left, destTop, right, destBottom],
-          kit.FilterMode.Nearest,
-          kit.MipmapMode.None,
-          sourcePaint,
-        );
+        // Read from the previous surface, never from this destination's own
+        // snapshot. Clearing permits the ordinary SrcOver image program even
+        // when the copied pixels have alpha. Preserve stationary chrome too.
+        target.clear(kit.TRANSPARENT);
+        target.drawImage(image!, 0, 0);
+        target.save();
+        try {
+          target.clipRect([left, destTop, right, destBottom], kit.ClipOp.Intersect, false);
+          target.clear(kit.TRANSPARENT);
+          target.drawImage(image!, 0, -dy);
+        } finally {
+          target.restore();
+        }
         image!.delete();
         image = null;
         draw(
@@ -287,7 +344,11 @@ export function installScrollRasterProbe(
         }
       }
     });
+    [surface, spare] = [spare!, surface];
     previousKey = key;
+    previousEligibilityKey = eligibilityKey;
+    previousState = state;
+    invalidatedNodes.clear();
     previousTop = top;
     if (stats.frames.length < 5000) stats.frames.push({ at, copied: reason === null, top });
     else stats.overflow = true;
@@ -318,7 +379,7 @@ export function installScrollRasterProbe(
         if (!ownMethods.has(key)) Reflect.deleteProperty(tree, key);
       image?.delete();
       surface?.dispose();
-      sourcePaint.delete();
+      spare?.dispose();
       tree.invalidate();
     },
   };

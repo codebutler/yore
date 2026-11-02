@@ -709,3 +709,17 @@ forward scrolling remained mixed. The new feedback-gap measurement made the
 distinction clearer: near-60 average updates could still include 25 ms gaps.
 Removing a copy is a defensible way to reduce work. It is not, by itself, a
 promise that frames will arrive evenly.
+
+Making that experiment complete meant moving capture to the visible backing,
+keeping input on a stable transparent canvas, and testing resize, context loss,
+software fallback and recovery. All 36 capture comparisons were exact. The
+ordinary desktop screenshots matched too, apart from the advancing clock.
+
+Then Sheet supplied the reason to stop. Across three pairs, in both scrolling
+directions, feedback-gap p95 rose from 16.7 to 25 ms. The compositor saving
+survived every comparison. So did the less even feedback. That does not prove
+what a physical panel displayed, but it does fail the evidence needed to make
+this the default presentation path. The complete candidate now lives on a
+local experiment branch; the ordinary renderer keeps the copy. A successful
+lifecycle test and a smaller stage in a trace can both be true while the
+optimization still fails the goal that motivated it.

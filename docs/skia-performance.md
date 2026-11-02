@@ -905,6 +905,23 @@ Compositor screenshots remain valid. The hook is page-local; close/reload the
 session to remove it. Never use it as a production setting or a correctness
 claim for capture, context recovery or software fallback.
 
+The lifecycle-complete direct-layer candidate is preserved locally on
+`perf/skia-direct-layer-experiment` at `af0d3a1a8` (baseline `9f9b2f465`). It
+passed capture, resize, context recovery, software fallback and input checks,
+but is not the default: three Sheet pairs repeat a feedback-gap p95 increase
+from 16.7 to 25 ms. See the results document for all six workload pairs and
+the distinction between browser feedback and physical scanout.
+
+To reproduce its correctness checks, create an isolated checkout of that
+commit, serve it with `dev-server.py`, and run the candidate's
+`scripts/renderer/check-presentation-layer.py --port PORT --session SESSION
+--output /tmp/presentation-check`. This headed Metal/DPR-2 driver performs
+readbacks and deliberate context failures; never run it during scoring.
+Its `verify-presentation-layer.ts` compares captured pixels, bitmaps and encoded
+PNGs against the visible backing at three scales. Candidate diagnostics label
+the topology `layer`; its legacy presentation probe rejects that topology
+instead of silently labelling an already-direct desktop as the copy arm.
+
 
 `capture-glyphs-wheel.py --attribution` enables damage-decision logging and
 stores up to 5,000 structured decisions in the capture. Overflow fails the run.

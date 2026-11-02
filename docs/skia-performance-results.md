@@ -2746,3 +2746,98 @@ Fable advisors were asked to review this stage and again returned provider
 quota errors; no external approval is claimed. Artifacts:
 `/tmp/pc-skia-perf/current-topology-{copy,direct}{1,2,3}*`,
 `current-topology-{report,feedback}.txt` and `current-topology-tests.log`.
+
+### Direct desktop layer candidate: correct pixels, failed Sheet pacing gate
+
+The lifecycle-complete candidate is preserved locally at `af0d3a1a8`
+(`perf/skia-direct-layer-experiment`), based on `9f9b2f465`. It is **not enabled
+on this branch**. The ordinary desktop keeps copy presentation. The candidate
+removes the copy from the browser desktop only; embedded canvases keep their
+existing presentation path. A stable transparent canvas owns input, while a
+sibling canvas presents the Skia backing. Capture reads that visible backing.
+
+The candidate passed its correctness checks before scoring:
+
+- The real-browser lifecycle driver checked initial GPU presentation, viewport
+  resize, forced WebGL loss/restoration, forced software fallback, a return to
+  GPU, and pointer focus followed by typing into Glyphs. Each of those six
+  states checked pixel and bitmap capture at scales 1, 0.75 and 0.5, including
+  delayed PNG encoding: **36 exact capture comparisons**. The retained text
+  field contained `arrow`; the input canvas remained transparent, with zero
+  frame copies to it. Capture was unavailable during context loss.
+- Unit coverage checks ownership and disposal order, acquisition failures at
+  each GPU step, software fallback, replacement diagnostics, failed attachment,
+  cleanup after native disposal errors, and the unchanged embedded-copy path.
+  The focused presentation/embedded suites passed 12 tests / 89 assertions.
+- Lint, formatting and typecheck passed. The full suite passed 14,151 tests,
+  with 114 skips and zero failures. The final diagnostics metadata refinement
+  was followed by the focused tests and static gates.
+
+This does not promise preservation of the last visible frame while a context
+is lost: the visible GL canvas can clear, unlike the old copied 2D image.
+Recovery and capture availability were verified. No advisor approval is
+claimed; the existing advisors remained unavailable at their provider quota.
+
+Three fresh before/after Glyphs pairs and then three Sheet pairs used AB/BA/AB
+order per workload. The extra two Sheet pairs were added because its first pair
+showed worse feedback gaps. Baseline and candidate ran the same ordinary wheel
+driver, with no presentation or raster probe. Environment: headed Chrome 156,
+ANGLE Metal / Apple M1 Pro, ten reported cores, physical 120 Hz, DPR 2,
+1440×900 CSS / 2880×1800 backing. Each run delivered 240 inputs, moving 1,200 px
+forward and back at a target 60 inputs/s with two commands permitted in flight.
+All travel checks passed. All twelve runs had zero long tasks, incomplete
+input/presentation reporters, and console warnings/errors. Verification,
+screenshots, tests and trace parsing did not overlap the scoring intervals.
+
+Copy → direct layer, milliseconds except dropped intervals. Feedback-gap p95
+uses the first-to-last-input interval; wheel latency uses presented events.
+
+| Workload / pair / direction | CPU draw mean | Wheel median | Wheel p95 | Draw-to-swap median | Feedback-gap p95 | Dropped intervals |
+| --- | --- | --- | --- | --- | --- | --- |
+| Glyphs 1 forward | 6.17 → 6.00 | 39.36 → 42.32 | 47.88 → 44.32 | 3.28 → 0.91 | 25.00 → 16.67 | 0 → 1 |
+| Glyphs 1 back | 5.17 → 5.05 | 38.49 → 36.82 | 39.56 → 44.38 | 3.60 → 1.21 | 16.67 → 25.00 | 0 → 0 |
+| Glyphs 2 forward | 6.03 → 5.94 | 43.91 → 40.87 | 52.26 → 49.77 | 3.53 → 0.95 | 25.00 → 16.67 | 1 → 2 |
+| Glyphs 2 back | 5.16 → 4.99 | 38.59 → 41.05 | 47.26 → 42.02 | 3.74 → 1.21 | 25.00 → 25.00 | 1 → 0 |
+| Glyphs 3 forward | 6.12 → 5.90 | 40.67 → 43.69 | 49.25 → 45.32 | 3.41 → 0.96 | 25.00 → 16.67 | 4 → 3 |
+| Glyphs 3 back | 5.09 → 5.09 | 41.19 → 41.39 | 50.30 → 42.90 | 3.71 → 1.26 | 25.00 → 25.00 | 0 → 1 |
+| Sheet 1 forward | 5.66 → 5.66 | 41.46 → 40.97 | 42.90 → 42.44 | 3.59 → 1.03 | 16.67 → 25.00 | 2 → 1 |
+| Sheet 1 back | 5.17 → 5.12 | 40.98 → 39.05 | 42.59 → 39.95 | 3.58 → 1.04 | 16.67 → 25.00 | 0 → 0 |
+| Sheet 2 forward | 6.00 → 5.76 | 37.16 → 38.36 | 44.67 → 45.21 | 3.38 → 1.08 | 16.67 → 25.00 | 0 → 2 |
+| Sheet 2 back | 5.28 → 5.17 | 42.78 → 41.58 | 43.98 → 43.87 | 3.60 → 1.05 | 16.67 → 25.00 | 0 → 0 |
+| Sheet 3 forward | 5.78 → 5.77 | 41.45 → 40.40 | 43.14 → 41.55 | 3.62 → 1.05 | 16.67 → 25.00 | 1 → 1 |
+| Sheet 3 back | 5.22 → 5.22 | 40.32 → 41.22 | 40.82 → 42.62 | 3.59 → 1.06 | 16.67 → 25.00 | 0 → 0 |
+
+The compositor-stage saving repeats in every direction (2.30–2.58 ms), while
+main-update feedback stays about 27.5 ms. Glyphs forward feedback-gap p95
+improves, but Sheet goes from 16.667 to approximately 25 ms in **all six
+directions**. Sheet's input delivery remains approximately 60/s, and its
+feedback groups have no conflicting timestamps. This is a repeatable change
+in browser feedback pacing, not a physical-scanout measurement. It is enough
+to withhold a default change whose goal is consistent smoothness. Lower
+compositor work and some lower input-latency quantiles do not cancel that gate.
+
+All six complete desktop screenshot pairs are byte-identical outside the
+changing clock; Sheet pair 2 is identical everywhere. The first four pairs
+have 116/104/72 Glyphs clock pixels and 122 Sheet clock pixels differing.
+Representative images were inspected: Glyphs has the filter, sidebar/counts,
+grid, scrollbar, status and window chrome; Sheet has the toolbar, formula bar,
+selected cell, row/column headers, data, both scrollbars and status. Desktop
+icons and the taskbar are complete in both arms.
+
+The next question is why replacing the presentation surface changes feedback
+cadence despite less compositor work. It needs a trace comparison of matched
+input delivery, main-frame scheduling and submission/latch timing, with an
+independent content-progress check before calling feedback gaps visible jank.
+The production switch is withheld, and the broader smoothness goal remains
+open. Reproduce the candidate from its local experiment commit rather than
+reinstalling a partial monkey patch.
+
+After restoring the default, a fresh browser session confirmed GPU copy
+presentation, a nonblank half-scale desktop capture and the complete Glyphs
+window. Lint and formatting passed again for the results-only change.
+
+Artifacts: `/tmp/pc-skia-perf/direct-layer-{glyphs,sheet}-{before,after}{1,2,3}*`,
+`direct-layer-lifecycle6*`, `direct-layer-{report,pixels}.txt`,
+`direct-layer-final-table.md`, `direct-layer-{full-tests,tests,lint,format,types}.log`
+and `direct-layer-candidate.patch`. The lifecycle driver and pixel verifier
+are included in the experiment commit.

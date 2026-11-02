@@ -4,6 +4,7 @@ import type {
   SkiaApi,
   SkiaCanvas,
   SkiaImage,
+  SkiaPaint,
   SkiaPicture,
   SkiaSurface,
   SkiaSvgDocument,
@@ -728,6 +729,8 @@ class SharedMasks {
 export class SkiaMasks<TKey = WidgetId> {
   readonly #sources = new Map<TKey, string>();
   readonly #clipRect = new Float32Array(4);
+  #paint: SkiaPaint | null = null;
+  #tint: readonly [number, number, number, number] | null = null;
   #revision = 0;
   #disposed = false;
   constructor(
@@ -797,6 +800,9 @@ export class SkiaMasks<TKey = WidgetId> {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#paint?.delete();
+    this.#paint = null;
+    this.#tint = null;
     const cache = this.cache;
     for (const source of this.#sources.values()) cache.release(source);
     this.#sources.clear();
@@ -885,12 +891,28 @@ export class SkiaMasks<TKey = WidgetId> {
         ? cache.atlasVariant(source, pixelWidth, pixelHeight, dpr)
         : null;
     if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
-    const filter = this.kit.ColorFilter.MakeBlend(
-      this.kit.Color(...color.rgb, color.opacity),
-      this.kit.BlendMode.SrcIn,
-    );
-    const paint = new this.kit.Paint();
-    paint.setColorFilter(filter);
+    const paint = (this.#paint ??= new this.kit.Paint());
+    const [r, g, b] = color.rgb;
+    if (
+      !this.#tint ||
+      this.#tint[0] !== r ||
+      this.#tint[1] !== g ||
+      this.#tint[2] !== b ||
+      this.#tint[3] !== color.opacity
+    ) {
+      const filter = this.kit.ColorFilter.MakeBlend(
+        this.kit.Color(r, g, b, color.opacity),
+        this.kit.BlendMode.SrcIn,
+      );
+      try {
+        // SkPaint retains the filter; recorded draws copy the paint. Keep one
+        // paint per owner, with value-based tint tracking for mutable colours.
+        paint.setColorFilter(filter);
+        this.#tint = [r, g, b, color.opacity];
+      } finally {
+        filter.delete();
+      }
+    }
     let painted = false;
     try {
       if (atlasVariant && canvas.drawAtlas) {
@@ -933,8 +955,6 @@ export class SkiaMasks<TKey = WidgetId> {
       );
       painted = true;
     } finally {
-      paint.delete();
-      filter.delete();
       if (painted) {
         cache.stats.drawHits++;
         cache.stats.drawCalls++;

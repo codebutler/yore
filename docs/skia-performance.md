@@ -373,6 +373,14 @@ it does not guarantee that the GPU has presented. The task and stall timeout
 race through one guard, so they cannot drain twice. Hosts without rAF retain
 their zero-delay task path. The 32-job/2-ms budgets are unchanged.
 
+Each mask owner also retains one tint paint. Repeated draws with the same RGBA
+values reuse its color filter; a changed value replaces the filter, and owner
+disposal releases the paint. This is bounded to one current tint per owner,
+not a map of every color encountered. SkPaint retains the filter and recorded
+draws copy the paint, so later tint changes must not recolor existing pictures.
+The mask tests compare recorded replay with fresh paints on both atlas and
+fallback paths, including mutable color objects and fractional transforms.
+
 Measure initial grid construction separately from mask population. Also retain
 frames after population: atlas pages switch from source images to immutable
 sprites after a shared 200 ms quiet interval. That switch can invalidate a window

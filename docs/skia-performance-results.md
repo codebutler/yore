@@ -1564,3 +1564,82 @@ without rAF. The queue, mask and damage tests passed 34 tests, 357 assertions.
 Lint, formatting, typecheck and the full suite passed: 14,131 tests, 114 skips,
 zero failures. All captured browser console logs were free of errors, all
 twelve scored wheel trace/capture joins passed, and `git diff --check` passed.
+
+## Reusing a mask owner's tint paint
+
+A fresh first-traversal profile after the scheduler change attributed
+149.287 ms to mask draws, including 25.327 ms under `ColorFilter.MakeBlend`,
+across the forward phase. Each painted mask constructed and deleted a paint
+and color filter even when its tint was unchanged. The candidate keeps one
+paint per `SkiaMasks` owner, replaces its filter only when an RGBA value changes,
+and deletes it on disposal. The remembered components are copied values, so
+mutating an existing color object does not preserve an obsolete tint. There
+is no growing color cache.
+
+The resource regression test fails on baseline `a02982cfe`: 100 identical-tint
+draws allocate and delete 100 paints and filters. The candidate creates one of
+each, retains the paint until disposal, replaces filters for RGB and opacity
+changes, and tolerates repeated disposal and post-disposal draws. The pixel
+oracle records with one tint, changes the retained paint, then compares replay
+against a fresh owner's draw. It requires exact pixels at scales 1, 1.5 and 2,
+fractional translation, and rotations 0°/17°, on explicitly asserted atlas and
+fallback routes. The native binding's `ys_paint_color_filter` retains the filter
+reference; native performance was not measured in this stage.
+
+Three headless pairs and three headed pairs used isolated fresh sessions,
+AB/BA/AB order, baseline `a02982cfe`, and the same wheel driver and workload:
+120 × 10 px inputs each way, nominal 60 Hz, two commands in flight, Chrome 156,
+ANGLE Metal, DPR 2 and a 2,880×1,800 backing. No attribution hook or CPU profiler
+ran during scoring. The headless trace interval was 16.666 ms; the headed panel
+was 120 Hz (8.333 ms), not physical 60 Hz.
+
+| Environment / pair | Forward CPU draw median (ms), before → after | Forward CPU draw p95 (ms) | Presented-wheel p95 (ms) | Whole-capture dropped intervals |
+| --- | ---: | ---: | ---: | ---: |
+| Headless 1 | 6.480 → 6.060 | 7.880 → 7.570 | 51.103 → 48.932 | 0 → 0 |
+| Headless 2 | 6.530 → 5.935 | 7.850 → 7.635 | 58.250 → 49.924 | 0 → 0 |
+| Headless 3 | 6.370 → 6.075 | 8.055 → 7.780 | 44.535 → 61.223 | 0 → 0 |
+| Headed 1 | 6.315 → 6.035 | 7.810 → 7.620 | 49.190 → 48.241 | 3 → 5 |
+| Headed 2 | 6.375 → 6.005 | 8.020 → 7.465 | 55.963 → 49.399 | 7 → 3 |
+| Headed 3 | 6.345 → 5.990 | 8.020 → 7.780 | 49.620 → 51.847 | 10 → 0 |
+
+Return draw medians also fell in every pair: headless 5.450/5.470/5.430 →
+5.165/5.120/5.195 ms, headed 5.440/5.510/5.465 → 5.115/5.145/5.205 ms.
+The consistent result is less CPU drawing work. Latency is not consistently
+better: headless forward medians increased from 37.908/40.722/39.967 to
+44.139/43.734/43.579 ms, and pair 3's p95 worsened substantially. Headed forward
+medians improved from 40.605/45.857/40.890 to 39.341/40.464/37.337 ms, but drops
+and tails remained mixed. Do not describe this as a general latency win.
+
+Headless forward active display rates were 57.987/55.927/59.021 →
+58.981/58.995/58.555 Hz. Headed rates were 62.114/63.581/66.134 →
+63.602/63.110/61.471 Hz; these include resource updates between wheel events.
+Forward presented wheel-event counts were headless 90/87/93 → 91/91/92 and
+headed 99/97/104 → 100/95/94, out of 120 inputs. Neither rate is proof that every
+input position was displayed. Consistently smooth first-use scrolling remains
+unfinished.
+
+All twelve runs completed 1,200 px in both directions and delivered 240 inputs,
+with no long tasks, incomplete reporters/events, or browser console errors.
+Actual delivery ranged from 59.501 to 60.094 Hz. Each forward traversal still
+started 389 source reads and vector builds; atlas/restore queues were empty at
+the turn and end. All six Glyphs window screenshot crops are byte-identical.
+Complete desktops differ only in the clock: 225/116/104 pixels headless and
+72/122/132 headed, at up to 172/channel. Visual inspection checked the complete
+grid, sidebar counts, filter field, scrollbar, status and window/desktop chrome.
+
+A separate candidate CPU profile attributed 117.357 ms to mask drawing versus
+149.287 before; no `MakeBlend` samples appeared under mask draws in the extracted
+profile. Layout flush remained substantial (259.387 → 269.005 ms), as did
+`scrollTo` (484.966 → 489.061 ms). These are overlapping sampled totals from
+separate attribution runs, not paired wall-clock timing or a sum of frame cost.
+They identify layout/input work as the next remaining area, while the unprofiled
+pairs establish the drawing-cost reduction.
+
+Artifacts under `/tmp/pc-skia-perf/`: `post-frame-profile*`,
+`mask-allocation-profile*`, `tint-reuse-{headless,headed}-{before,after}{1,2,3}*`,
+`tint-reuse-profile*`, `tint-reuse-allocation-profile*`, `tint-reuse-pixels.txt`,
+`tint-reuse-audit.txt` and `tint-reuse-baseline-test.log`.
+Lint, formatting, typecheck and the full test suite passed (14,133 tests,
+114 skips, zero failures), as did `git diff --check`. The full suite includes
+the explicit atlas/fallback route assertions and the existing glyph-filter,
+damage-repaint and disposal coverage.

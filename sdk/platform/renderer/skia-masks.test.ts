@@ -14,6 +14,152 @@ const svg = new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v
 const rect = { left: 0, top: 0, right: 24, bottom: 24, width: 24, height: 24 };
 const color = { rgb: [23, 45, 67] as [number, number, number], opacity: 1 };
 
+test("mask tint resources are reused by value and released once with their owner", async () => {
+  let paints = 0,
+    paintDeletes = 0,
+    filters = 0,
+    filterDeletes = 0;
+  const tracked = Object.create(kit) as typeof kit;
+  Object.defineProperty(tracked, "Paint", {
+    value: new Proxy(kit.Paint, {
+      construct(target, args) {
+        const paint = Reflect.construct(target, args) as InstanceType<typeof kit.Paint>;
+        paints++;
+        const remove = paint.delete.bind(paint);
+        paint.delete = () => {
+          paintDeletes++;
+          remove();
+        };
+        return paint;
+      },
+    }),
+  });
+  Object.defineProperty(tracked, "ColorFilter", {
+    value: {
+      ...kit.ColorFilter,
+      MakeBlend: (...args: Parameters<typeof kit.ColorFilter.MakeBlend>) => {
+        const filter = kit.ColorFilter.MakeBlend(...args);
+        filters++;
+        const remove = filter.delete.bind(filter);
+        filter.delete = () => {
+          filterDeletes++;
+          remove();
+        };
+        return filter;
+      },
+    },
+  });
+  const masks = new SkiaMasks(tracked, async () => svg);
+  const surface = kit.MakeSurface(24, 24)!;
+  try {
+    masks.cache.atlasEnabled = false;
+    await masks.set(1, source);
+    paints = paintDeletes = filters = filterDeletes = 0;
+    const tint = { rgb: [...color.rgb] as [number, number, number], opacity: 1 };
+    for (let i = 0; i < 100; i++) masks.draw(1, surface.getCanvas(), rect, { ...tint });
+    expect({ paints, paintDeletes, filters, filterDeletes }).toEqual({
+      paints: 1,
+      paintDeletes: 0,
+      filters: 1,
+      filterDeletes: 1,
+    });
+    // Mutating the same object must invalidate the remembered tint values.
+    tint.rgb[0] = 90;
+    masks.draw(1, surface.getCanvas(), rect, tint);
+    tint.opacity = 0.5;
+    masks.draw(1, surface.getCanvas(), rect, tint);
+    expect({ paints, filters, filterDeletes }).toEqual({ paints: 1, filters: 3, filterDeletes: 3 });
+    masks.dispose();
+    masks.dispose();
+    masks.draw(1, surface.getCanvas(), rect, color);
+    expect({ paints, paintDeletes, filters, filterDeletes }).toEqual({
+      paints: 1,
+      paintDeletes: 1,
+      filters: 3,
+      filterDeletes: 3,
+    });
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("reused mask tints match fresh paints and recorded pictures retain their original tint", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const surface = kit.MakeSurface(80, 80)!;
+  const canvas = surface.getCanvas();
+  const pixels = () =>
+    Array.from(
+      canvas.readPixels(0, 0, {
+        width: 80,
+        height: 80,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!,
+    );
+  try {
+    await masks.set(1, source);
+    masks.draw(1, canvas, rect, color);
+    await Promise.all(masks.cache.atlasJobs.values());
+    masks.cache.atlas(source, 24, 24, 1)!.sprite(source, true);
+    for (const atlas of [false, true]) {
+      masks.cache.atlasEnabled = atlas;
+      const hits = masks.cache.stats.atlasHits;
+      for (const scale of [1, 1.5, 2])
+        for (const rotation of [0, 17]) {
+          const fresh = new SkiaMasks(kit, async () => svg);
+          const recorder = new kit.PictureRecorder();
+          try {
+            await fresh.set(2, source);
+            const tint = { rgb: [91, 37, 203] as [number, number, number], opacity: 0.65 };
+            const recorded = recorder.beginRecording(kit.LTRBRect(0, 0, 80, 80));
+            recorded.translate(13.5, 7.25);
+            recorded.scale(scale, scale);
+            recorded.rotate(rotation, 12, 12);
+            masks.cache.withoutAtlasChanges(() => masks.draw(1, recorded, rect, tint));
+            const picture = recorder.finishRecordingAsPicture();
+            try {
+              // A later draw mutates the retained paint before picture replay.
+              tint.rgb[0] = 7;
+              tint.opacity = 0.2;
+              masks.draw(1, canvas, rect, tint);
+              canvas.clear(kit.TRANSPARENT);
+              canvas.drawPicture(picture);
+              const reused = pixels();
+              canvas.clear(kit.TRANSPARENT);
+              canvas.save();
+              try {
+                canvas.translate(13.5, 7.25);
+                canvas.scale(scale, scale);
+                canvas.rotate(rotation, 12, 12);
+                masks.cache.withoutAtlasChanges(() =>
+                  fresh.draw(2, canvas, rect, {
+                    rgb: [91, 37, 203],
+                    opacity: 0.65,
+                  }),
+                );
+              } finally {
+                canvas.restore();
+              }
+              expect(reused.some((channel) => channel !== 0)).toBe(true);
+              expect(reused).toEqual(pixels());
+            } finally {
+              picture.delete();
+            }
+          } finally {
+            fresh.dispose();
+            recorder.delete();
+          }
+        }
+      expect(masks.cache.stats.atlasHits > hits).toBe(atlas);
+    }
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
 test("Glyphs masks share one source parse and vector across windows and tile lifetimes", async () => {
   let reads = 0;
   const read = async () => {

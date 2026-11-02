@@ -499,3 +499,16 @@ More displayed frames included resource updates between wheel inputs; they
 were not proof of more distinct scroll positions. The scheduler change is a
 useful latency improvement in the measured headless workload, with a narrower
 claim than consistently smooth scrolling everywhere.
+
+There was still repeated work inside each icon draw: construct a paint, make
+the same color filter, draw, delete both. Keeping one current tint paint per
+owner removed that repetition without retaining a growing palette of colors.
+The test had to cover more than matching a screenshot. It changed a color
+object in place, checked disposal, and replayed a picture after its original
+paint had been retinted. Both the atlas and fallback paths stayed byte-exact.
+
+Six browser pairs then lowered forward draw medians by roughly three to six
+tenths of a millisecond. Latency did not move consistently with that saving;
+one headless tail got substantially worse. The smaller CPU budget is real,
+but the presentation result still needs its own evidence. Layout and input
+processing remain substantial costs in the next profile.

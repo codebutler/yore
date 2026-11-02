@@ -484,3 +484,18 @@ then showed mixed pacing and worse forward latency in two pairs, with identical
 screenshots. I reverted the change. The new warm-traversal control stays: it
 gives the next experiment a way to distinguish first-use work from steady
 scrolling without mistaking a smaller internal counter for smoother output.
+
+The next distinction was between finishing our draw and letting the browser
+finish its frame. Most icon-preparation callbacks ran immediately after our
+draw, but still inside the animation-callback phase. Posting that same bounded
+work to a task gave the browser an opportunity to finish rendering first.
+Across three headless pairs, first-trip wheel p95 fell from 54–63 milliseconds
+to about 49 without reducing the draw's CPU cost. Visible cold-open completion
+and settled window pixels stayed unchanged.
+
+The real 120 Hz display was less decisive: latency improved modestly, while
+drops improved in one pair, stayed equal in another, and worsened in the third.
+More displayed frames included resource updates between wheel inputs; they
+were not proof of more distinct scroll positions. The scheduler change is a
+useful latency improvement in the measured headless workload, with a narrower
+claim than consistently smooth scrolling everywhere.

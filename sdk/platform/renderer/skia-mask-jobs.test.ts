@@ -160,6 +160,57 @@ test("stalled frame clocks fall back to a timeout and cannot run a slice twice",
   }
 });
 
+test("frame-paced jobs yield to a task and race the fallback without running twice", async () => {
+  for (const first of ["task", "fallback"] as const) {
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    const timers = new Map<number, { run: () => void; ms: number }>();
+    let nextId = 1,
+      frame!: () => void,
+      built = 0;
+    const replacements = {
+      requestAnimationFrame: (run: () => void) => {
+        frame = run;
+        return 7;
+      },
+      cancelAnimationFrame: () => {},
+      setTimeout: (run: () => void, ms: number) => {
+        const id = nextId++;
+        timers.set(id, { run, ms });
+        return id;
+      },
+      clearTimeout: (id: number) => timers.delete(id),
+    };
+    for (const [key, value] of Object.entries(replacements)) {
+      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    }
+    try {
+      const done = new SkiaMaskJobs().enqueue(async () => {
+        built++;
+      }, "source");
+      const fallback = [...timers.values()].find((timer) => timer.ms === 50)!.run;
+      frame();
+      expect(built).toBe(0);
+      const task = [...timers.values()].find((timer) => timer.ms === 0)!.run;
+      if (first === "task") {
+        task();
+        fallback();
+      } else {
+        fallback();
+        task();
+      }
+      await done;
+      expect(built).toBe(1);
+      expect(timers.size).toBe(0);
+    } finally {
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  }
+});
+
 test("hosts without a frame clock yield without the stalled-clock delay", async () => {
   const saved = new Map<string, PropertyDescriptor | undefined>();
   let timer!: () => void;

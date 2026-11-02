@@ -1463,3 +1463,104 @@ After reverting the experiment, lint, formatting, typecheck and the full suite
 passed (14,130 tests, 114 skips, zero failures), along with all 37 renderer-tooling
 tests. Python syntax, rejection of warm-up without `--settled`, the twelve
 trace/capture joins, empty browser error logs and `git diff --check` passed.
+
+## Yielding the rendering opportunity before mask preparation
+
+The mask queue still admits at most 32 jobs or 2 ms of synchronous work per
+slice, with one-job overshoot and a 50 ms stalled-clock fallback. Its browser
+rAF callback now posts a zero-delay task instead of draining the queue inside
+the callback. Even a slice after the renderer's own draw previously ran before
+the browser could finish that rendering opportunity. This changes scheduling,
+not the amount of icon work or the drawing algorithm. Hosts without rAF keep
+their existing task scheduling.
+
+Three headless before/after pairs used the same first-traversal wheel workload
+as above, in AB/BA/AB order: Chrome 156, Metal, DPR 2, 2,880×1,800 backing,
+120 × 10 px ticks each way at a target 60 Hz, two outstanding input commands.
+The baseline was `1480b4adf`; `0be17a97a` adds tooling and documentation only.
+The candidate differed in the queue scheduler. Optional diagnostic draw hooks
+were disabled in all scored runs.
+
+| Pair | Forward active display rate (Hz), before → after | Forward presented-wheel p95 (ms) | Forward CPU draw p95 (ms) | Return presented-wheel p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 51.443 → 59.030 | 63.436 → 49.035 | 8.010 → 7.895 | 47.419 → 38.791 |
+| 2 | 53.455 → 54.021 | 54.238 → 49.585 | 8.105 → 8.155 | 42.644 → 47.003 |
+| 3 | 52.457 → 57.021 | 61.699 → 48.981 | 7.760 → 8.260 | 46.536 → 46.785 |
+
+All runs completed 1,200 px each way and delivered 240 inputs. Actual input
+rates were 59.498–60.058 Hz, the trace interval was 16.666 ms, and every run
+had zero drops, long tasks and incomplete reporters/events. Both arms started
+389 additional reads and vector builds during the forward traversal, with no
+pending atlas or restore work at the turn or end. The forward latency result
+is consistent; CPU drawing cost is not reduced, return latency is mixed, and
+first traversal still does not consistently reach 60 displayed updates/s.
+Presented wheel-event counts were 94/100/100 before and 95/82/88 after;
+latencies describe that population, not all 120 input events. Median wheel
+latency was also mixed (44.719 → 43.887, 37.229 → 42.140,
+43.531 → 35.147 ms), so the consistent result is specifically the p95 tail.
+
+A post-hoc CPU-side check mapped each forward presented renderer frame to the
+last completed scroll observation at or before its start, excluding held
+pictures. Distinct positions rose from 102/106/104 to 118/108/113, out of 120
+requested steps. This suggests the extra frames were not solely resource
+updates, but it is not a join to compositor presentation and cannot establish
+how many positions actually reached the screen.
+
+Three further AB/BA/AB pairs used the real **120 Hz headed panel**, with the
+same approximately 60 Hz input. They are not physical-60-Hz measurements.
+
+| Pair | Forward presented-wheel p95 (ms), before → after | Return presented-wheel p95 (ms) | Whole-capture dropped intervals |
+| --- | ---: | ---: | ---: |
+| 1 | 53.861 → 53.442 | 50.345 → 47.195 | 17 → 8 |
+| 2 | 53.038 → 49.755 | 49.450 → 48.889 | 9 → 9 |
+| 3 | 53.607 → 53.564 | 47.427 → 44.846 | 11 → 15 |
+
+Headed travel and input counts all passed, with no long tasks or incomplete
+reporters/events. Delivered input ranged from 59.748 to 60.068 Hz; the display
+interval was 8.333 ms. Forward active display rates rose from 58.744–59.853 to
+64.042–67.571 Hz, but these counts include resource updates between inputs:
+they do not prove more distinct scroll positions. Forward presented wheel
+event counts also fell from 112/111/117 to 97/104/103. Report the latency
+population and drops alongside the rate; this is not a claim of uniformly
+smoother headed output. Main-update latency medians remained about 27.5 ms.
+
+The existing cold-open harness then ran three headed pairs in fresh sessions,
+with warm network/OS caches and the same diagnostics in both arms. It measures
+CPU-presented mask draws, not display feedback. Every run requested 228 masks,
+painted all 156 visible masks, used no threaded window layout, and recorded no
+long tasks.
+
+| Pair | First/complete visible paint (ms), before → after | Last requested mask ready (ms) |
+| --- | ---: | ---: |
+| 1 | 559.455 → 558.685 | 251.990 → 261.650 |
+| 2 | 563.750 → 559.850 | 256.010 → 347.735 |
+| 3 | 566.845 → 566.645 | 251.255 → 252.245 |
+
+Visible loading did not regress in these pairs. The second candidate's longer
+readiness tail is retained; moving work into a task does not promise unchanged
+resource-completion time. These absolute open times include the normal window
+opening path and should not be substituted for earlier harnesses' timings.
+
+All three headless desktop screenshot pairs were byte-identical. All six
+headed/ startup pairs had byte-identical Glyphs window crops; headed pair 3
+and startup pair 2 differed only in the desktop clock (132 and 101 pixels,
+respectively, at up to 170/channel). Visual inspection checked the populated
+grid, sidebar counts, search, scrollbar, status, window chrome and desktop.
+
+A separate experimental missing-mask draw observer reported zero misses in
+both settled arms and an open-and-scroll control. That control did not establish
+positive detection, so the observer was removed and its zero is not evidence
+that every intermediate frame was complete. Its scratch patch and captures
+remain diagnostic artifacts only. Settled pixels and the existing population
+capture are the correctness evidence for this stage.
+
+Artifacts under `/tmp/pc-skia-perf/`: `post-frame-{before,after}{1,2,3}*`,
+`post-frame-headed-{before,after}{1,2,3}*`,
+`post-frame-startup-{before,after}{1,2,3}*`, `post-frame-final-pixels.txt`, and
+`post-frame-mask-*`. The new scheduler test fails on the old implementation
+because jobs run inside rAF. It passes with the task scheduler and checks both
+task/fallback race orders; existing tests cover a stalled frame clock and hosts
+without rAF. The queue, mask and damage tests passed 34 tests, 357 assertions.
+Lint, formatting, typecheck and the full suite passed: 14,131 tests, 114 skips,
+zero failures. All captured browser console logs were free of errors, all
+twelve scored wheel trace/capture joins passed, and `git diff --check` passed.

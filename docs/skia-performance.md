@@ -366,6 +366,12 @@ A slice checks its elapsed time before starting the next job, so its maximum can
 exceed the budget by one job plus bookkeeping. Do not interpret 2 ms as a hard
 preemption deadline. The queue retains the existing last-in-first-out priority
 for atlas and restore jobs and a 50 ms timeout fallback when rAF stalls.
+On a browser frame clock, rAF schedules a zero-delay task for the slice rather
+than running its jobs inside the animation callback. This lets the browser
+finish that rendering opportunity before starting more icon preparation;
+it does not guarantee that the GPU has presented. The task and stall timeout
+race through one guard, so they cannot drain twice. Hosts without rAF retain
+their zero-delay task path. The 32-job/2-ms budgets are unchanged.
 
 Measure initial grid construction separately from mask population. Also retain
 frames after population: atlas pages switch from source images to immutable

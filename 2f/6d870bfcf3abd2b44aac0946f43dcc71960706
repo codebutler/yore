@@ -1,0 +1,21 @@
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_c32fbb448b80f9 515-525
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_c32fbb448b80f9 1646-1721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f6d870bfcf3abd2b44aac0946f43dcc71960706",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

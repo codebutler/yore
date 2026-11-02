@@ -1,7 +1,7 @@
 // Experiment only, for the fixed wheel fixture. This is NOT a production
 // eligibility check: translucent backgrounds, overlapping siblings, live
 // surfaces and transformed/rounded clips need a separate correctness policy.
-// `verify` compares every copied image with a full paint on the same GPU.
+// `verify` compares every copied/reused image with a full paint on the same GPU.
 import { clientBoxRect } from "../../sdk/platform/renderer/box-geometry.ts";
 import { paintExtents, type PaintCull } from "../../sdk/platform/renderer/paint-extent.ts";
 import { noteWindowPicture } from "../../sdk/platform/renderer/skia-picture-debug.ts";
@@ -28,9 +28,18 @@ export function installScrollRasterProbe(
   scroller: () => WidgetId | undefined,
   mode: "full" | "copy",
   verify = false,
-  policy: "strict" | "offscreen" = "strict",
+  policy: "strict" | "offscreen" | "sampled" = "strict",
 ) {
   const { kit, scale } = tree.target;
+  const regional = policy !== "strict";
+  const sampled = policy === "sampled";
+  const cache = tree.masks.cache;
+  const atlasVersions = new Map<string, number>();
+  const atlasChanged = () => {
+    for (const [variant, version] of atlasVersions)
+      if (cache.atlasVersion(variant) !== version) return true;
+    return false;
+  };
   const originalPaint = tree.paintCached,
     originalScroll = tree.scrollTo,
     originalInvalidate = tree.invalidate,
@@ -60,7 +69,11 @@ export function installScrollRasterProbe(
     rasterBytes: 0,
     full: 0,
     copied: 0,
+    reused: 0,
     verified: 0,
+    verifiedCopies: 0,
+    verifiedReuses: 0,
+    sampledVariants: 0,
     maximumDelta: 0,
     differingPixels: 0,
     failures: [] as { top: number; delta: number; pixels: number; bounds: number[] }[],
@@ -69,7 +82,7 @@ export function installScrollRasterProbe(
     regionChecks: 0,
     ignoredChanges: 0,
     regionRejections: {} as Record<string, number>,
-    frames: [] as { at: number; copied: boolean; top: number }[],
+    frames: [] as { at: number; copied: boolean; reused: boolean; top: number }[],
     overflow: false,
   };
   tree.scrollTo = function (...args) {
@@ -161,11 +174,12 @@ export function installScrollRasterProbe(
     ];
     const key = JSON.stringify(inputs);
     const eligibility = [...inputs];
-    if (policy === "offscreen") {
+    if (regional) {
       eligibility[0] = 0; // The region comparison checks scene changes.
       eligibility[1] = globalInvalidations;
       eligibility[7] = 0; // Mask identity and node invalidations are checked below.
     }
+    if (sampled) eligibility[8] = 0; // Check the raster's sampled variants instead.
     const eligibilityKey = JSON.stringify(eligibility);
     if (previousKey && key !== previousKey) {
       const before = JSON.parse(previousKey),
@@ -199,21 +213,21 @@ export function installScrollRasterProbe(
     }
     const extents = paintExtents(tree.scene, tree.layout);
     const state =
-      policy === "offscreen" && id !== undefined
-        ? captureScrollRasterState(tree, id, top, extents)
-        : null;
+      regional && id !== undefined ? captureScrollRasterState(tree, id, top, extents) : null;
     let reason = !image
       ? "initial"
       : eligibilityKey !== previousEligibilityKey
         ? "inputs"
-        : tree.motionActive || tree.painter.animating
-          ? "animation"
-          : !pixels || !pixels.every(Number.isInteger) || !Number.isInteger(dy)
-            ? "fractional"
-            : !dy || Math.abs(dy) >= pixels[3] - pixels[1]
-              ? "distance"
-              : null;
-    if (!reason && policy === "offscreen") {
+        : sampled && atlasChanged()
+          ? "atlas dependency"
+          : tree.motionActive || tree.painter.animating
+            ? "animation"
+            : !pixels || !pixels.every(Number.isInteger) || !Number.isInteger(dy)
+              ? "fractional"
+              : (!dy && !sampled) || Math.abs(dy) >= pixels[3] - pixels[1]
+                ? "distance"
+                : null;
+    if (!reason && regional) {
       const overlap = box(
         client!.left,
         client!.top + Math.max(0, -dy / scale) + top,
@@ -230,6 +244,7 @@ export function installScrollRasterProbe(
       }
     }
     if (mode === "full") reason = "control";
+    const reuse = !reason && dy === 0;
     const target = surface.getCanvas();
     const draw = (destination: typeof target, damage?: Rect) => {
       destination.save();
@@ -260,46 +275,69 @@ export function installScrollRasterProbe(
         destination.restore();
       }
     };
-    tree.masks.cache.withoutAtlasChanges(() => {
-      if (reason) {
-        stats.full++;
-        stats.fullReasons[reason] = (stats.fullReasons[reason] ?? 0) + 1;
-        image?.delete();
-        image = null;
-        draw(target);
-      } else {
-        const [left, upper, right, lower] = pixels!;
-        const destTop = upper + Math.max(0, -dy),
-          destBottom = lower - Math.max(0, dy);
-        // Read from the previous surface, never from this destination's own
-        // snapshot. Clearing permits the ordinary SrcOver image program even
-        // when the copied pixels have alpha. Preserve stationary chrome too.
-        target.clear(kit.TRANSPARENT);
-        target.drawImage(image!, 0, 0);
-        target.save();
-        try {
-          target.clipRect([left, destTop, right, destBottom], kit.ClipOp.Intersect, false);
+    cache.withoutAtlasChanges(() => {
+      const drawnVariants = new Set<string>();
+      const paintImage = () => {
+        if (reuse) {
+          stats.reused++;
+        } else if (reason) {
+          stats.full++;
+          stats.fullReasons[reason] = (stats.fullReasons[reason] ?? 0) + 1;
+          image?.delete();
+          image = null;
+          draw(target);
+        } else {
+          const [left, upper, right, lower] = pixels!;
+          const destTop = upper + Math.max(0, -dy),
+            destBottom = lower - Math.max(0, dy);
+          // Read from the previous surface, never from this destination's own
+          // snapshot. Clearing permits the ordinary SrcOver image program even
+          // when the copied pixels have alpha. Preserve stationary chrome too.
           target.clear(kit.TRANSPARENT);
-          target.drawImage(image!, 0, -dy);
-        } finally {
-          target.restore();
+          target.drawImage(image!, 0, 0);
+          target.save();
+          try {
+            target.clipRect([left, destTop, right, destBottom], kit.ClipOp.Intersect, false);
+            target.clear(kit.TRANSPARENT);
+            target.drawImage(image!, 0, -dy);
+          } finally {
+            target.restore();
+          }
+          image!.delete();
+          image = null;
+          draw(
+            target,
+            dy > 0
+              ? box(client!.left, client!.bottom - dy / scale, client!.right, client!.bottom)
+              : box(client!.left, client!.top, client!.right, client!.top - dy / scale),
+          );
+          // The scrollbar belongs to the viewport and must not move with content.
+          draw(
+            target,
+            box(client!.right, item!.rect.top, item!.rect.right + 2, item!.rect.bottom + 2),
+          );
+          stats.copied++;
         }
-        image!.delete();
-        image = null;
-        draw(
-          target,
-          dy > 0
-            ? box(client!.left, client!.bottom - dy / scale, client!.right, client!.bottom)
-            : box(client!.left, client!.top, client!.right, client!.top - dy / scale),
-        );
-        // The scrollbar belongs to the viewport and must not move with content.
-        draw(
-          target,
-          box(client!.right, item!.rect.top, item!.rect.right + 2, item!.rect.bottom + 2),
-        );
-        stats.copied++;
-      }
-      image = surface!.makeImageSnapshot();
+        // A draw can evict or replace a sampled atlas entry. As in production's
+        // damage path, never retain pixels from two generations in one image.
+        if (sampled && !reason && atlasChanged()) {
+          if (reuse) stats.reused--;
+          else stats.copied--;
+          reason = "atlas changed during paint";
+          stats.full++;
+          stats.fullReasons[reason] = (stats.fullReasons[reason] ?? 0) + 1;
+          image?.delete();
+          image = null;
+          drawnVariants.clear();
+          draw(target);
+        }
+      };
+      if (sampled) cache.collectAtlasVariants(drawnVariants, paintImage);
+      else paintImage();
+      if (reason) atlasVersions.clear();
+      for (const variant of drawnVariants) atlasVersions.set(variant, cache.atlasVersion(variant));
+      stats.sampledVariants = atlasVersions.size;
+      if (!reuse || reason) image = surface!.makeImageSnapshot();
       if (!image) throw new Error("Scroll probe snapshot failed");
       if (!reason && verify) {
         const reference = canvas.makeSurface(info);
@@ -330,6 +368,8 @@ export function installScrollRasterProbe(
             lower = Math.max(lower, y + 1);
           }
           stats.verified++;
+          if (reuse) stats.verifiedReuses++;
+          else stats.verifiedCopies++;
           stats.maximumDelta = Math.max(stats.maximumDelta, delta);
           stats.differingPixels += changed;
           if (delta && stats.failures.length < 32)
@@ -344,15 +384,16 @@ export function installScrollRasterProbe(
         }
       }
     });
-    [surface, spare] = [spare!, surface];
+    if (!reuse || reason) [surface, spare] = [spare!, surface];
     previousKey = key;
     previousEligibilityKey = eligibilityKey;
     previousState = state;
     invalidatedNodes.clear();
     previousTop = top;
-    if (stats.frames.length < 5000) stats.frames.push({ at, copied: reason === null, top });
+    if (stats.frames.length < 5000)
+      stats.frames.push({ at, copied: !reason && !reuse, reused: !reason && reuse, top });
     else stats.overflow = true;
-    noteWindowPicture(tree.scene.rootId, reason ? "recorded" : "damaged");
+    noteWindowPicture(tree.scene.rootId, reason ? "recorded" : reuse ? "reused" : "damaged");
     const opacity = tree.layout.get(tree.scene.rootId).paint.opacity ?? 1;
     const composite = opacity === 1 ? null : new kit.Paint();
     canvas.save();
@@ -368,6 +409,16 @@ export function installScrollRasterProbe(
   };
   return {
     stats,
+    verifyNextPaint() {
+      if (stopped || !tree.target.invalidate)
+        throw new Error("Scroll probe cannot request verification");
+      const before = stats.verified;
+      verify = true;
+      // Request a frame without declaring the cached pixels invalid. Otherwise
+      // this would verify a replacement full paint instead of the scored image.
+      tree.target.invalidate();
+      return before;
+    },
     stop() {
       if (stopped) return;
       stopped = true;

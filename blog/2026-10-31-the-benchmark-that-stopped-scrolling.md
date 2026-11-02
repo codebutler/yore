@@ -596,3 +596,19 @@ and frames with no new scroll displacement still forced full paints, while the
 new eligibility comparison had its own cost. The experiment stays separate
 from production. Knowing which pixels can be reused is necessary; arranging
 the work so those saved milliseconds reach the screen is the remaining test.
+
+The next version kept the atlas entries used by the cached pixels, instead of
+rejecting the image whenever any atlas counter moved. It also stopped repainting
+an unchanged viewport merely because another frame was requested. The GPU
+oracle found 131 copies and 22 reuses identical to full renders; only seven
+frames needed a full paint. Three timing pairs saved about two milliseconds
+forward and a little over one on return, with fewer dropped intervals overall.
+One forward latency result still worsened.
+
+Separate-run screenshots differed at 63 icon pixels by at most two channel
+levels. That was small enough to resemble the known atlas variation, but size
+alone was not proof. A check after the timed run requested a frame without
+invalidating the cached image and compared that reuse with a fresh full paint.
+It was exact. The check now lives in the driver, outside the scoring interval:
+correctness applies to the image the benchmark actually kept, not only to a
+separate run slowed down by reading every frame back.

@@ -16,7 +16,7 @@ const kit = await init({
 const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
 
-for (const policy of ["strict", "offscreen"] as const)
+for (const policy of ["strict", "offscreen", "sampled"] as const)
   for (const scale of [1, 1.5, 2])
     test(`scroll raster experiment preserves pixels and restores hooks at DPR ${scale} (${policy})`, () => {
       const rows = Array.from({ length: 30 }, (_, i) =>
@@ -32,6 +32,7 @@ for (const policy of ["strict", "offscreen"] as const)
       const surface = kit.MakeSurface(400 * scale, 300 * scale)!;
       const text = new SkiaText(kit, { ui: face });
       const renderer = new SkiaWidgetRenderer();
+      let frameRequests = 0;
       const mount = root.mount(renderer, {
         kit,
         surface,
@@ -39,6 +40,7 @@ for (const policy of ["strict", "offscreen"] as const)
         scale,
         palette: themePalette("light"),
         reducedMotion: true,
+        invalidate: () => frameRequests++,
         environment: {
           typography: { family: "ui", size: 14 },
           metrics: {
@@ -69,10 +71,10 @@ for (const policy of ["strict", "offscreen"] as const)
           expect(probe.stats.copied).toBe(0);
           expect(probe.stats.fullReasons.fractional).toBeGreaterThan(0);
         } else expect(probe.stats.copied).toBeGreaterThan(3);
-        expect(probe.stats.verified).toBe(probe.stats.copied);
+        expect(probe.stats.verified).toBe(probe.stats.copied + probe.stats.reused);
         expect(probe.stats.maximumDelta).toBe(0);
         expect(probe.stats.differingPixels).toBe(0);
-        if (policy === "offscreen" && scale !== 1.5) {
+        if (policy !== "strict" && scale !== 1.5) {
           const copied = probe.stats.copied;
           rows[29].background(Color.rgb(40, 200, 10));
           mount.flush();
@@ -95,7 +97,7 @@ for (const policy of ["strict", "offscreen"] as const)
         mount.flush();
         draw(40);
         expect(probe.stats.full).toBe(full + 1);
-        if (policy === "offscreen" && scale !== 1.5) {
+        if (policy !== "strict" && scale !== 1.5) {
           const full = probe.stats.full;
           rows[3].h(26);
           mount.flush();
@@ -111,6 +113,87 @@ for (const policy of ["strict", "offscreen"] as const)
           tree.invalidate();
           draw(80);
           expect(probe.stats.full).toBe(full + 4);
+        }
+        if (policy === "sampled" && scale !== 1.5) {
+          // Use the real paint collector with controlled dependency versions.
+          // The WebGL oracle separately exercises actual atlas transitions.
+          const cache = tree.masks.cache;
+          const paint = tree.painter.paint;
+          tree.painter.paint = function (...args) {
+            cache.noteAtlasVariant("scroll-probe-visible");
+            return paint.apply(this, args);
+          };
+          try {
+            tree.invalidate();
+            draw(80);
+            const full = probe.stats.full,
+              reused = probe.stats.reused;
+            draw(80);
+            expect(probe.stats.reused).toBe(reused + 1);
+            cache.atlasRevision++;
+            cache.atlasVersions.set("scroll-probe-unrelated", 1);
+            draw(80);
+            expect(probe.stats.reused).toBe(reused + 2);
+            expect(probe.stats.full).toBe(full);
+            cache.atlasRevision++;
+            cache.atlasVersions.set("scroll-probe-visible", 1);
+            draw(80);
+            expect(probe.stats.full).toBe(full + 1);
+            expect(probe.stats.fullReasons["atlas dependency"]).toBe(1);
+            // Partial copies must retain dependencies of untouched pixels.
+            tree.painter.paint = paint;
+            draw(90);
+            cache.atlasRevision++;
+            cache.atlasVersions.set("scroll-probe-visible", 2);
+            draw(90);
+            expect(probe.stats.full).toBe(full + 2);
+            const reuseCount = probe.stats.reused;
+            draw(90);
+            expect(probe.stats.reused).toBe(reuseCount + 1);
+            rows[4].background(Color.rgb(10, 40, 220));
+            mount.flush();
+            draw(90);
+            expect(probe.stats.full).toBe(full + 3);
+            tree.painter.paint = function (...args) {
+              cache.noteAtlasVariant("scroll-probe-visible");
+              return paint.apply(this, args);
+            };
+            tree.invalidate();
+            draw(90);
+            let changeDuringPaint = true;
+            tree.painter.paint = function (...args) {
+              cache.noteAtlasVariant("scroll-probe-visible");
+              if (args[5] && changeDuringPaint) {
+                changeDuringPaint = false;
+                cache.atlasRevision++;
+                cache.atlasVersions.set("scroll-probe-visible", 3);
+              }
+              return paint.apply(this, args);
+            };
+            const copies = probe.stats.copied;
+            draw(100);
+            expect(probe.stats.full).toBe(full + 5);
+            expect(probe.stats.copied).toBe(copies);
+            expect(probe.stats.fullReasons["atlas changed during paint"]).toBe(1);
+            expect(probe.stats.verifiedReuses).toBe(probe.stats.reused);
+            expect(probe.stats.verifiedCopies).toBe(probe.stats.copied);
+            expect(probe.stats.maximumDelta).toBe(0);
+          } finally {
+            tree.painter.paint = paint;
+            cache.atlasVersions.delete("scroll-probe-visible");
+            cache.atlasVersions.delete("scroll-probe-unrelated");
+          }
+          // Drop the synthetic dependency before testing the next independent guard.
+          draw(100);
+          const requested = frameRequests,
+            verified = probe.stats.verified,
+            full = probe.stats.full;
+          expect(probe.verifyNextPaint()).toBe(verified);
+          expect(frameRequests).toBe(requested + 1);
+          renderer.draw(tree);
+          expect(probe.stats.verified).toBe(verified + 1);
+          expect(probe.stats.frames.at(-1)?.reused).toBe(true);
+          expect(probe.stats.full).toBe(full);
         }
         // A subpixel displacement cannot be copied without resampling.
         draw(10.25);

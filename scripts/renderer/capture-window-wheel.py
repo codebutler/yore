@@ -42,8 +42,8 @@ parser.add_argument('--verify-scroll-raster', action='store_true',
                     help='Compare each copied image with a full GPU render; diagnostic only')
 parser.add_argument('--atlas-budget-mib', type=int,
                     help='Experimental session-only atlas budget (8–64 MiB); production default is 8')
-parser.add_argument('--scroll-copy-policy', choices=['strict', 'offscreen'], default='strict',
-                    help='Experimental raster eligibility: global revisions or unchanged copied region')
+parser.add_argument('--scroll-copy-policy', choices=['strict', 'offscreen', 'sampled'], default='strict',
+                    help='Experimental eligibility: global, offscreen changes, or sampled atlas dependencies plus idle reuse')
 args = parser.parse_args()
 if args.scroll_copy_policy != 'strict' and not args.scroll_raster_probe:
     parser.error('--scroll-copy-policy requires --scroll-raster-probe')
@@ -265,6 +265,7 @@ try:
           const {installScrollRasterProbe}=await import('/scripts/renderer/scroll-raster-probe.ts');
           const probe=installScrollRasterProbe(p.tree,()=>p.scrolls.at(-1)?.id,%s,%s,%s);
           p.scrollRaster=probe.stats;
+          p.verifyScrollRaster=()=>probe.verifyNextPaint();
           p.stopScrollRaster=()=>probe.stop();
         })()""" % (json.dumps(args.scroll_raster_probe),json.dumps(args.verify_scroll_raster),json.dumps(args.scroll_copy_policy)))
     browser('eval', """(async()=>{
@@ -328,12 +329,28 @@ try:
     else:
         browser('trace', 'stop', str(args.output)+'-trace.json')
     browser('screenshot', str(args.output)+'.png')
+    if args.scroll_copy_policy == 'sampled' and args.scroll_raster_probe == 'copy':
+        # Outside both scoring marks and tracing: verify the image retained by
+        # the actual timed run, not only a separate readback-heavy oracle run.
+        before = json.loads(browser('eval', 'globalThis.windowWheelProbe.verifyScrollRaster()'))
+        browser('wait', '--fn', 'globalThis.windowWheelProbe.scrollRaster.verified > ' + str(before))
+        final = json.loads(browser('eval', '''(()=>{
+          const s=globalThis.windowWheelProbe.scrollRaster;
+          return {before:%s,verified:s.verified,verifiedReuses:s.verifiedReuses,
+            maximumDelta:s.maximumDelta,differingPixels:s.differingPixels,
+            failures:s.failures,lastPaint:s.frames.at(-1)};
+        })()''' % json.dumps(before)))
+        capture['finalRasterVerification'] = final
+        args.output.with_suffix('.json').write_text(json.dumps(capture, indent=2))
+        if final['maximumDelta'] or not final['lastPaint']['reused']:
+            raise RuntimeError('Final scored raster was not reused byte-exactly: ' + json.dumps(final))
     if args.scroll_raster_probe:
         browser('eval', 'globalThis.windowWheelProbe.stopScrollRaster()')
     args.output.with_suffix('.console.json').write_text(browser('console','--json'))
-    if args.verify_scroll_raster and (not capture['scrollRaster']['verified'] or
+    if args.verify_scroll_raster and (not capture['scrollRaster']['verifiedCopies'] or
+                                     (args.scroll_copy_policy == 'sampled' and not capture['scrollRaster']['verifiedReuses']) or
                                      capture['scrollRaster']['maximumDelta']):
-        raise RuntimeError('Copied frames did not match full renders: ' +
+        raise RuntimeError('Copy/reuse verification was empty or differed from full renders: ' +
                            json.dumps({k:v for k,v in capture['scrollRaster'].items() if k != 'frames'}))
     if not capture['scrollValidation']['valid']:
         raise RuntimeError('Wheel workload missed or clamped its requested scroll distance: ' + json.dumps(capture['scrollValidation']))

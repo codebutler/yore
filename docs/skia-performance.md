@@ -734,6 +734,29 @@ experiment; it does not promise that future shader compilation cannot stall.
 These allocations remain outside the production raster budget. Keep GPU pixel
 verification separate from timing, and retain first-use stalls in the scores.
 
+`--scroll-copy-policy sampled` adds dependency tracking and unchanged-frame
+reuse to the offscreen policy. Full paints collect atlas variants; partial
+copies retain the old dependencies and add those drawn in the exposed region.
+A changed sampled version forces a full paint, including a version that changes
+during the partial paint. Unrelated global atlas revisions can pass. The union
+is conservative: it may retain entries whose pixels have scrolled away until
+the next full paint, but it cannot forget dependencies of untouched pixels.
+With zero displacement and unchanged content, it composites the existing image
+without painting, taking another snapshot, or swapping surfaces. Global
+invalidation and all other region/resource guards still apply.
+
+`reused`, `sampledVariants`, `verifiedCopies` and `verifiedReuses` supplement the
+existing counters. Per-paint timestamps distinguish `copied` and `reused`.
+Verification in this policy requires both paths to execute and compares every
+copy and reuse against a full GPU render. The other policies retain their
+earlier eligibility behavior for direct comparisons.
+After a sampled-policy timing capture and its trace have ended, the driver
+requests one verified reuse without invalidating the cached pixels. It saves
+`finalRasterVerification` separately from the scored counters and fails if the
+retained image differs or the check paints a replacement instead of reusing it.
+This catches stale final pixels in the actual timed run without inserting a
+readback into its measurement interval.
+
 `--atlas-budget-mib N` overrides the atlas budget in that fresh browser session
 only (8–64 MiB). It runs before opening the workload and does not persist a
 setting or change the production default. Use an explicit `8` control against

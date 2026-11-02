@@ -2153,3 +2153,91 @@ Artifacts under `/tmp/pc-skia-perf/`: `scroll-region-screen-*`,
 `scroll-region-alternate-{standard,copy}{1,2,3}*`,
 `scroll-region-alternate-full1*`, `scroll-region-alternate-verify*`, and
 `scroll-region-alternate-report.txt`.
+
+## Sampled atlas dependencies and unchanged-frame reuse
+
+The `sampled` scroll-probe policy retains atlas dependencies with the pixels
+that use them. A full paint replaces the set; a partial copy keeps its old
+entries and adds those drawn in the strip and scrollbar. Changes to sampled
+versions force a full paint, including changes detected during painting.
+Unrelated global atlas revision increments no longer discard the whole image.
+The set is deliberately conservative until the next full paint: entries whose
+pixels have scrolled away may still cause a fallback. Zero-displacement frames
+with unchanged content composite the existing snapshot without another paint,
+snapshot or surface swap. Global invalidation and the other guards remain.
+This is still experimental code, not a production renderer change.
+
+A separate real-WebGL oracle at the default 8 MiB atlas limit completed the
+1,200 px round trip with **131 copies and 22 unchanged-frame reuses, all
+byte-exact against full renders**. Only seven paints were full: initialization
+and six sampled-atlas changes. The preceding global-atlas policy's oracle had
+68 full paints. Reference paints/readbacks alter scheduling, so these counts
+show coverage and the guard's effect, not scored latency.
+
+Three fresh headed Chrome 156 / ANGLE Metal / M1 Pro / DPR-2 pairs used the
+same initial-viewport-only warm-up, 120 × 10 px wheel ticks each way, nominal
+16.667 ms input cadence and two outstanding commands. The physical panel's
+trace interval was 8.333 ms (120 Hz). Order was ordinary/candidate,
+candidate/ordinary, ordinary/candidate, with one old-policy control after the
+first pair. No tests, reference paints or profilers ran alongside scoring.
+
+| Pair / direction | CPU draw mean, ordinary → sampled (ms) | CPU p95 (ms) | Presented wheel median / p95, ordinary → sampled (ms) | Dropped intervals, ordinary → sampled |
+| --- | ---: | ---: | --- | ---: |
+| 1 forward | 6.163 → 4.108 | 7.840 → 5.295 | 40.814 / 50.134 → 39.108 / 46.612 | 4 → 1 |
+| 1 return | 5.094 → 3.986 | 5.915 → 5.250 | 39.693 / 40.863 → 38.579 / 39.575 | 0 → 2 |
+| 2 forward | 6.080 → 4.070 | 7.785 → 5.295 | 37.801 / 46.574 → 42.051 / 49.832 | 3 → 0 |
+| 2 return | 5.246 → 3.899 | 6.045 → 4.680 | 40.959 / 50.191 → 40.640 / 41.724 | 1 → 0 |
+| 3 forward | 6.107 → 4.103 | 7.820 → 5.255 | 40.973 / 50.019 → 38.192 / 46.456 | 8 → 1 |
+| 3 return | 5.160 → 3.858 | 5.835 → 4.115 | 42.877 / 50.635 → 38.640 / 39.922 | 1 → 0 |
+
+The CPU reduction is consistent: about 2 ms forward and 1.1–1.35 ms on return.
+Wheel medians and p95 improve in five of six phases, but pair 2 forward is worse;
+this is not uniformly lower latency. Whole forward/return dropped intervals
+fall from 4/4/9 to 3/0/1 per pair, with pair 1 return individually worse.
+Candidate forward active display rates are 72.6–73.7 Hz versus ordinary
+63.6–67.1; return is about 59.5 Hz in both. Extra resource-driven updates make
+that forward rate different from the 60 Hz input cadence and from panel refresh.
+
+Candidate counts are 235/236/236 copies, 33/33/34 reuses and 7/6/6 full paints.
+The interleaved old-policy control copied 182 times and fully painted 103,
+with CPU means 5.482/4.377 ms, wheel medians 39.231/38.125 ms and 3/1 dropped
+intervals. Its largest forward/return frames were 20.170/17.590 ms. Candidate
+maxima are 11.950–12.695 ms forward and 11.190–13.885 ms return. The largest
+candidate frames now reuse the image but still have 8.5–11.7 ms in desktop
+compose; this phase includes more than the window image operation and needs
+separate attribution before calling the remaining cost solved.
+
+All six paired runs complete 240 inputs and the requested travel, with no long
+tasks or incomplete presentation reporters. Each final window comparison
+against its ordinary arm differs at the same **63 pixels, at most 2/channel**,
+inside icon artwork (desktop bounds x=1034–1337, y=386–996). This magnitude is
+consistent with the previously observed atlas-order variation, but these pairs
+alone do not prove its cause. No tolerance is applied to the copy/reuse oracle.
+
+A further headed timed run adds a check after both the capture marks and trace
+end: request a frame without invalidating the raster, require a reuse, and
+compare it with a fresh full paint on that same GPU and cache state. It passes
+with **zero differing pixels**; its screenshot has the same 63-pixel difference
+against the separate ordinary run. Thus the timed run's retained image is not
+stale relative to its own full render. This post-capture check is now automatic
+for sampled-policy copy runs. The full UI was visually inspected: complete grid,
+sidebar counts, search, scrollbar, status and chrome remain aligned.
+
+The mechanism now has a meaningful CPU saving and substantially fewer full
+paints. Production integration still needs generic eligibility, budgeted raster
+ownership and broader workload coverage. Shared paint-extent correctness also
+needs review before it can become an eligibility boundary outside this fixture.
+The production atlas budget and renderer remain unchanged.
+
+Validation: lint, formatting and type checking passed; the full suite passed
+14,133 tests with 114 skips and no failures. The final separate probe suite
+passed nine DPR/policy cases and 203 assertions, covering sampled versus
+unrelated version changes, dependencies retained across partial copies,
+generation changes during paint, unchanged-frame reuse, visible mutations and
+post-capture verification that does not invalidate the image. Python syntax
+and argument validation passed. All timing and oracle console logs were free
+of errors. No SDK or application production file changed.
+
+Artifacts: `/tmp/pc-skia-perf/scroll-sampled-{standard,sampled}{1,2,3}*`,
+`scroll-sampled-offscreen1*`, `scroll-sampled-verify*`,
+`scroll-sampled-final-check*`, and `scroll-sampled-report.txt`.

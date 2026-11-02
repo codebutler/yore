@@ -112,3 +112,32 @@ identified both those timers and the native RTC poller. The readable dependency
 patch now destroys an app's shared peers when its final room leaves, preserving
 sharing while any room remains. A subprocess regression checks both behaviors
 and natural exit.
+
+## A single file without unpacking
+
+The next packaging constraint changed the question again: could the executable
+contain its native dependencies without unpacking them at launch? A resource
+directory inside an app bundle does not answer that. Neither does embedding a
+dynamic library only to write it back to disk before loading it.
+
+We tested scriptc 0.4.7 while keeping Yore's toolkit. The smallest positive
+result uses the existing drag math, compiles it to native code, and calls a C
+function linked from a static archive. A relocated copy ran under a macOS
+sandbox denying every filesystem write and all networking. Its only dynamic
+dependency was the system library. That is useful evidence for the mechanism,
+but it is not a desktop rendering result.
+
+The real widget and reactive probes failed earlier. Box and Button construction
+reached browser worker declarations absent from scriptc's type environment.
+The signal wrapper failed at imports from our vendored Solid module. A minimal
+reproduction narrowed the latter: an adjacent `.d.mts` declaration made a
+two-line `.mjs` import fail compilation; removing the declaration let that tiny
+case compile. Sending the real Solid source through a scratch copy got further,
+then hit another getter type conversion error. Replacing the toolkit would have
+hidden the compatibility question we actually needed to answer.
+
+The probes now preserve that boundary: static FFI works, the unchanged reactive
+seam and widgets still need compiler integration, and Skia, SDL, embedded assets,
+and the full application's dynamic loading remain unverified. A no-extraction
+claim should come from an executable tested with writes denied, not from the
+name of a compiler option.

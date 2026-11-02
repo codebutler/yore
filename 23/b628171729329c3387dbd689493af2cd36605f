@@ -1,0 +1,37 @@
+scripts/renderer/capture-window-wheel.py
+  s_7ccb968dcbb940::t_8c2f56ca2c02b5 234,236-237
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_362183a630ae98 402,408-417
+  s_7ccb968dcbb940::t_684e94ffae5a0b 418
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_4249131dd20c4b 657-666
+sdk/platform/renderer/skia-masks.ts
+  s_7ccb968dcbb940::t_8c2f56ca2c02b5 234,457,500,502,505,747-750,795,808,818,832,836,838-848,855,857,991-995
+sdk/platform/renderer/skia-masks.test.ts
+  s_7ccb968dcbb940::t_03d24bbfe77450 799,811-852,860-884
+  s_7ccb968dcbb940::t_07b223e59b0520 800-810,853-859
+sdk/platform/renderer/skia-damage-repaint.test.ts
+  s_7ccb968dcbb940::t_51ab269169746a 753,819-822,826,829-836
+  s_7ccb968dcbb940::t_019baea90533e3 17
+  s_7ccb968dcbb940::t_07b223e59b0520 823-825,827-828
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_030aeb8324abe2 2459-2460,2465-2468
+  s_7ccb968dcbb940::t_4249131dd20c4b 2400-2458
+  s_7ccb968dcbb940::t_4a9b68658853cf 2461-2464
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "23b628171729329c3387dbd689493af2cd36605f",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

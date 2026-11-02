@@ -2268,3 +2268,24 @@ before and after cells. This does not establish a new frame-time result.
 
 Local artifacts: `/tmp/pc-skia-perf/glyph-extent-{before,after,targeted,types}.log`,
 `glyph-extent-browser.json`, and `glyph-extent-webgl.png` in the same directory.
+
+### Review follow-up: subpixel tile tracks
+
+`TileGrid.tileSize(32, 0.5)` accepts a positive half-pixel height, but shared
+`uniformWindow` clamped the row pitch to one pixel. With zero gap/inset/overscan,
+a 100 px viewport realized 100 rows instead of 200; scrolling selected the
+wrong model range. The helper now retains every finite positive pitch, using
+its one-pixel fallback only for invalid/nonpositive input. Existing whole-pixel
+collection geometry is unchanged.
+
+Both new tests failed on the original code. After the fix, 27 row-window,
+TileGrid and IconGrid tests passed. A real WebGL TileGrid with 1,000 rows at
+DPR 2, after resize observations settled, realized 200/201/200 rows at scroll
+positions 0/50.25/400, versus 100/101/100 before. The first realized row tops
+were 0/50/400 after, versus 0/25/200 before. Screenshots show the previous blank
+viewport area filled with rows after the fix. The initial browser attempt did
+not await resize observations and retained the fallback ten-column layout;
+that attempt was discarded and both arms repeated with the same settled
+protocol. Local artifacts: `/tmp/pc-skia-perf/subpixel-row-{before,after}.log`
+and `subpixel-grid-{before,after}.{json,png}`. This is correctness coverage,
+not a performance score.

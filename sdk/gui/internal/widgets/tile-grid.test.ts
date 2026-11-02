@@ -6,6 +6,37 @@ import type { Widget } from "./widget.ts";
 
 const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i));
 
+test("TileGrid realizes all visible subpixel rows and reveals the correct model index", () => {
+  const made = new Map<string, Widget>();
+  const grid = new TileGrid()
+    .tileSize(32, 0.5)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => made.set(id, tile))
+    .keys(keys(1000));
+  const renderer = new RecordingRenderer();
+  const mounted = grid.mount(renderer, "subpixel-tiles");
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 100 });
+    const spacer = grid.childNodes[0]!;
+    expect(grid.columnCount()).toBe(1);
+    expect(spacer.childNodes).toHaveLength(200);
+    expect(made.get("199")?.lifecycle).toBe("mounted");
+    expect(spacer.state.layout.height).toEqual({ unit: "px", value: 500 });
+    renderer.emit({ type: "scroll", id: grid.id, top: 50.25, left: 0, width: 32, height: 500 });
+    expect(spacer.childNodes).toHaveLength(201); // Partial rows at both edges.
+    expect(made.get("99")?.lifecycle).toBe("disposed");
+    expect(made.get("100")?.lifecycle).toBe("mounted");
+    expect(made.get("300")?.lifecycle).toBe("mounted");
+    expect(grid.revealIndex(999)).toBe(true);
+    expect(made.get("999")?.lifecycle).toBe("mounted");
+    expect(spacer.childNodes).toHaveLength(200);
+  } finally {
+    mounted.dispose();
+  }
+});
+
 test("TileGrid scroll does not repatch retained geometry, but resize and size repair do", () => {
   const grid = new TileGrid().overscan(36).keys(keys(1000));
   const renderer = new RecordingRenderer();

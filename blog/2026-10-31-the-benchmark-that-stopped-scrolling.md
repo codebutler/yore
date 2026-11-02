@@ -621,3 +621,10 @@ painter's layer geometry fixed both viewport rejection and partial damage.
 Nine WebGL edge comparisons went from missing artwork to exact full-render
 matches. Before relying on a retained image, we also have to prove that the
 full paint put every visible pixel there.
+
+The row-window helper had a similar mismatch between an accepted input and
+its optimization: it allowed half-pixel tiles but counted them as one-pixel
+rows. The viewport could be half empty even though the tiles were ready.
+Preserving the actual positive pitch fixed both realization and model-index
+reveal. Browser comparisons made the mistake visible without needing a
+performance graph.

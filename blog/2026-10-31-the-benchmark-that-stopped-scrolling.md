@@ -566,3 +566,13 @@ ordinary renderer evicted 24 atlas pages during the same down-and-back gesture.
 averages without improving input latency consistently. The copying mechanism
 stays in an opt-in probe; production stays unchanged until a narrower damage
 policy can preserve both the pixels and the saving.
+
+A larger atlas control made the distinction concrete. Five more megabytes of
+accounted pages held the whole travelled range and eliminated every eviction,
+refill and snapshot on the next trip. Drawing became about two tenths of a
+millisecond cheaper; latency still moved in both directions. Combining the
+stable atlas with pixel copying saved more drawing time, but only about half
+the frames qualified, and the return gesture still lost cadence. Capacity was
+a real cause of cache churn without being the whole cause of uneven scrolling.
+The default budget stays unchanged. The next boundary to prove is which row
+and resource changes actually affect the pixels being reused.

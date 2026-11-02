@@ -716,6 +716,16 @@ surfaces, transformed or rounded clips, or a shared raster memory budget.
 Use an ordinary-renderer arm as well as `full`; the experiment's full repaint
 and global revision checks have their own cost and alter atlas usage.
 
+`--atlas-budget-mib N` overrides the atlas budget in that fresh browser session
+only (8–64 MiB). It runs before opening the workload and does not persist a
+setting or change the production default. Use an explicit `8` control against
+a larger value to distinguish atlas eviction from source-cache misses.
+`maskSamples` includes the limit, accounted bytes, page count and sprite counts
+by size at start, turn and finish. These bytes conservatively count surface plus
+snapshot storage; they are not an OS memory measurement. The top-level
+`atlasBudgetMiB` field labels an override, including when combined with the
+scroll-raster experiment. A higher limit alone is not an accepted optimization.
+
 For repeatable standalone topology controls, run
 `capture-presentation-control.py --port PORT --session SESSION --mode gl-copy --output /tmp/copy`
 and the corresponding `gl-direct` arm in fresh sessions, alternating order.

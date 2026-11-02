@@ -40,7 +40,11 @@ parser.add_argument('--scroll-raster-probe', choices=['full', 'copy'],
                     help='Experimental fixed-fixture raster control; not production rendering')
 parser.add_argument('--verify-scroll-raster', action='store_true',
                     help='Compare each copied image with a full GPU render; diagnostic only')
+parser.add_argument('--atlas-budget-mib', type=int,
+                    help='Experimental session-only atlas budget (8–64 MiB); production default is 8')
 args = parser.parse_args()
+if args.atlas_budget_mib is not None and not 8 <= args.atlas_budget_mib <= 64:
+    parser.error('--atlas-budget-mib must be between 8 and 64')
 if args.scroll_raster_probe and not args.settled:
     parser.error('--scroll-raster-probe requires --settled')
 if args.verify_scroll_raster and args.scroll_raster_probe != 'copy':
@@ -71,6 +75,13 @@ try:
     browser('reload')
     browser('wait', '--fn', '!!globalThis.yoreSkiaPerformance')
     browser('wait', '5000')
+    if args.atlas_budget_mib is not None:
+        browser('eval', """(async()=>{
+          const {iconAtlasPictures}=await import('/sdk/platform/renderer/skia-masks.ts');
+          // A session-only experiment. Do not expose a mutable production budget API.
+          if(!Reflect.set(iconAtlasPictures,'limit',%s*1024*1024))
+            throw new Error('Atlas budget override failed');
+        })()""" % args.atlas_budget_mib)
     if args.workload == 'sheet':
         # A normal document opened through the file service, not a renderer fixture.
         browser('eval', """(async()=>{
@@ -107,12 +118,16 @@ try:
         browser('trace', 'start')
     browser('eval', """(async()=>{
       const {SkiaWidgetRenderer,SkiaTree}=await import('/sdk/platform/renderer/skia-renderer.ts');
-      const {SkiaMasks}=await import('/sdk/platform/renderer/skia-masks.ts');
+      const {SkiaMasks,iconAtlasPictures}=await import('/sdk/platform/renderer/skia-masks.ts');
       const apply=SkiaWidgetRenderer.prototype.apply, set=SkiaMasks.prototype.set, scroll=SkiaTree.prototype.scrollTo;
       const probe=globalThis.windowWheelProbe={changes:[],requests:[],damage:[],scrolls:[],maskSamples:[],damageOverflow:false,scrollOverflow:false,tree:null};
       probe.sampleMasks=label=>{
         const cache=probe.tree?.masks.cache;
         if(cache)probe.maskSamples.push({label,at:performance.now(),...cache.stats,
+          atlasBudgetLimit:iconAtlasPictures.limit,atlasBudgetBytes:iconAtlasPictures.bytes,
+          atlasPages:iconAtlasPictures.size,
+          atlasSizes:[...cache.atlases].map(([key,pages])=>({key,pages:pages.length,
+            sprites:pages.reduce((sum,page)=>sum+page.slots.size,0)})),
           pendingAtlas:cache.atlasJobs.size,pendingRestore:cache.rebuilding.size});
       };
       const info=console.info;
@@ -286,6 +301,7 @@ try:
     capture['paintProbe'] = args.paint_probe
     capture['scrollRasterProbe'] = args.scroll_raster_probe
     capture['verifyScrollRaster'] = args.verify_scroll_raster
+    capture['atlasBudgetMiB'] = args.atlas_budget_mib
     capture['workload'] = args.workload
     capture['settled'] = args.settled
     capture['warmTravel'] = warm_travel

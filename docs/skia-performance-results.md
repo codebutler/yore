@@ -1991,3 +1991,70 @@ Artifacts under `/tmp/pc-skia-perf/`: `scroll-raster-screen-{standard,full,copy}
 `scroll-raster-warm-screen-{standard,full,copy}*`, `scroll-copy-verify*`,
 `scroll-copy-cold-verify*`, `scroll-raster-final-verify*`, and
 `scroll-raster-probe-tests.log`.
+
+## Atlas-budget control: eviction explained, latency benefit unproven
+
+The follow-up changes only the atlas limit inside a fresh browser session:
+explicit 8 MiB control versus 32 MiB, applied after desktop boot and before
+opening Glyphs. No production setting or budget changes. The driver now records
+accounted atlas bytes, pages and sprites by size at start, turn and finish.
+Both arms traverse the entire 1,200 px range down and back before scoring the
+same warm traversal. Environment and input remain headless Chrome 156 / Metal /
+DPR 2, measured 60 Hz, 120 × 10 px ticks each way, two commands in flight.
+
+The 8 MiB arm retained 16 pages accounting for **7.625 MiB**. Thirteen pages
+held 302 sprites of the grid's 44×44@2 variant. During the scored round trip it
+evicted 24 pages, refilled 526 sprites and took 26 snapshots, despite zero new
+source reads or vector builds. The 32 MiB arm retained 26 pages accounting for
+**12.625 MiB**, including 23 grid pages with 552 sprites. Its warm round trip
+performed **zero evictions, atlas fills or snapshots**, also with zero new
+source reads/builds. This isolates the warm atlas churn to capacity in this
+range. The extra accounted storage is 5 MiB, not the 24 MiB difference between
+the limits. Accounting conservatively includes surface and snapshot; it does
+not measure physical residency or process RSS.
+
+These are single screens, not repeated acceptance pairs:
+
+| Arm | Forward CPU draw mean / median (ms) | Return mean / median (ms) | Forward wheel median / p95 (ms) | Return median / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary, 8 MiB | 5.085 / 4.965 | 4.960 / 4.960 | 41.647 / 45.482 | 38.345 / 44.760 |
+| Ordinary, 32 MiB | 4.859 / 4.760 | 4.800 / 4.710 | 40.568 / 44.102 | 41.240 / 44.935 |
+| Full-raster probe, 32 MiB | 4.866 / 4.795 | 4.835 / 4.715 | 41.914 / 46.575 | 41.848 / 45.974 |
+| Copy probe, 32 MiB | 4.003 / 4.610 | 3.885 / 4.530 | 34.307 / 38.076 | 38.471 / 46.841 |
+
+The stable-atlas copy arm copied 113 of 237 paints. It still observed 119 scene
+and mask revision changes and 60 non-scroll invalidation batches; 119 paints
+fell back because inputs changed. The full arm observed 120 scene/mask changes
+and the same 60 invalidation batches. Atlas stability improves eligibility but
+does not remove the broader row/resource invalidation problem. The copy arm's
+active display rates were 59.553 Hz forward and 57.027 Hz back, versus
+59.505/59.944 Hz for full and 60.035/60.026 Hz for ordinary at 32 MiB. Its smaller
+CPU mean and better forward latency did not produce a consistent whole-gesture
+presentation win.
+
+All four captures completed the full travel and 240 wheel inputs, with no long
+tasks, console errors, incomplete reporters/events or dropped intervals. Atlas
+and restore queues were empty at all three sampling points. The three 32 MiB
+window crops were byte-identical to each other. Relative to the 8 MiB window,
+they differed at the same 100 pixels by at most 2/channel within the icon grid;
+this is recorded rather than presented as byte parity between budgets. Visual
+inspection confirmed the grid, sidebar, search, scrollbar, status and desktop
+chrome. The timing captures did not run per-frame pixel verification.
+
+A separate 32 MiB warm-range GPU oracle completed the same travel and verified
+all 49 copied frames against fresh full renders with zero differing pixels;
+116 frames took the full route. Its readback-perturbed timings are not scores.
+
+**Keep the production budget at 8 MiB.** The control establishes why the atlas
+keeps rebuilding, but the measured draw saving alone does not justify increasing
+the default, and one screen cannot establish a latency benefit. A stable atlas
+is now an explicit experimental control for the next copied-region damage
+investigation, rather than an assumption based on zero source reads.
+
+The Python driver passed syntax and invalid-budget checks (7 and 65 MiB reject
+before browser startup), and lint/format checks passed. This stage changes only
+the Python driver and documentation; the production code and TypeScript probe
+remain as validated by the preceding full suite and pixel tests.
+
+Artifacts: `/tmp/pc-skia-perf/atlas-budget-screen-{8,32}*`,
+`atlas-budget-{full,copy}-32*`, and `atlas-budget-verify-32*`.

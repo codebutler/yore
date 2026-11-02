@@ -761,14 +761,24 @@ both scroll directions, changed content, fractional fallback, hook cleanup and
 full-control parity with normal window opacity. This fixture does **not** prove
 copy eligibility for translucent backgrounds, overlapping siblings, live
 surfaces, transformed or rounded clips, or a shared raster memory budget.
-The probe now rejects known stationary-pixel hazards before copying: nonuniform
-ancestor fills, overlapping stationary subtree extents, rounded or partial
-ancestor clips, group effects, unbounded paint and live surfaces. `hazards`
+The probe rejects known stationary-pixel hazards before copying: nonuniform
+ancestor fills, rounded or partial ancestor clips, group effects, unbounded
+paint and live surfaces. Bounded stationary sibling subtrees are repaired at
+both their original intersection and where the copy carries their old pixels.
+The exposed strip joins these repairs, snapped outward to the backing's pixel
+grid. Rectangles merge only without increasing their union area, preserving
+thin L-shaped edge regions. More than eight regions or a summed repaint area
+over half the viewport falls back to full paint; these are cost limits, not
+pixel tolerances. A stationary node's changed state still forces a full paint.
+`repairedCopies` counts accepted copies needing stationary repairs;
+`repaintRects`/`repaintArea` count actual in-viewport partial work, including
+the exposed strip and work subsequently superseded by an atlas fallback,
+excluding the separately repainted scrollbar. `hazards`
 counts decisions; `hazardDetails` saves the first 32 distinct reason/node
 geometries. These are conservative checks, not a complete production contract.
-An adjacent toolbar's 2 px paint fringe currently rejects the Glyphs fixture,
-even though the older fixed-scene oracle passed. Earlier copying scores remain
-historical measurements of the unguarded fixture, not scores for this fallback.
+The initial guard rejected Glyphs at the toolbar's 2 px paint fringe; repairing
+stationary intersections makes it eligible again. Earlier copying scores are
+historical measurements of the unguarded fixture, not this repair implementation.
 Use the strict policy without verification to diagnose wholly rejected scenes;
 sampled copy scoring fails explicitly when no copy ran, after saving artifacts,
 rather than waiting for a verified reuse that cannot happen.

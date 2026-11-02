@@ -8,6 +8,7 @@ import { noteWindowPicture } from "../../sdk/platform/renderer/skia-picture-debu
 import type { SkiaTree } from "../../sdk/platform/renderer/skia-renderer.ts";
 import type { SkiaImage, SkiaSurface } from "../../sdk/platform/renderer/skia-api.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import { scrollRasterRepairs } from "./scroll-raster-repair.ts";
 import {
   captureScrollRasterState,
   scrollRasterHazard,
@@ -84,6 +85,9 @@ export function installScrollRasterProbe(
     full: 0,
     copied: 0,
     reused: 0,
+    repairedCopies: 0,
+    repaintRects: 0,
+    repaintArea: 0,
     verified: 0,
     verifiedCopies: 0,
     verifiedReuses: 0,
@@ -246,8 +250,12 @@ export function installScrollRasterProbe(
     const state =
       regional && id !== undefined ? captureScrollRasterState(tree, id, top, extents) : null;
     const stateEnd = measure ? performance.now() : 0;
+    const stationary: Rect[] = [];
     const hazard =
-      id !== undefined && client ? scrollRasterHazard(tree, id, client, extents) : null;
+      id !== undefined && client ? scrollRasterHazard(tree, id, client, extents, stationary) : null;
+    const repairs = client
+      ? scrollRasterRepairs(client, stationary, dy / scale, scale, origin)
+      : null;
     if (hazard) {
       const key = hazard.reason + (hazard.id === undefined ? "" : ` #${hazard.id}`);
       if (!stats.hazards[key] && stats.hazardDetails.length < 32)
@@ -278,7 +286,9 @@ export function installScrollRasterProbe(
                 ? "fractional"
                 : (!dy && !sampled) || Math.abs(dy) >= pixels[3] - pixels[1]
                   ? "distance"
-                  : null;
+                  : repairs === null
+                    ? "repair budget"
+                    : null;
     if (!reason && regional) {
       const overlap = box(
         client!.left,
@@ -358,24 +368,25 @@ export function installScrollRasterProbe(
           }
           image!.delete();
           image = null;
-          draw(
-            target,
-            dy > 0
-              ? box(client!.left, client!.bottom - dy / scale, client!.right, client!.bottom)
-              : box(client!.left, client!.top, client!.right, client!.top - dy / scale),
-          );
+          for (const repair of repairs!) draw(target, repair);
           // The scrollbar belongs to the viewport and must not move with content.
           draw(
             target,
             box(client!.right, item!.rect.top, item!.rect.right + 2, item!.rect.bottom + 2),
           );
           stats.copied++;
+          if (stationary.length) stats.repairedCopies++;
+          stats.repaintRects += repairs!.length;
+          stats.repaintArea += repairs!.reduce((sum, r) => sum + r.width * r.height, 0);
         }
         // A draw can evict or replace a sampled atlas entry. As in production's
         // damage path, never retain pixels from two generations in one image.
         if (sampled && !reason && atlasChanged()) {
           if (reuse) stats.reused--;
-          else stats.copied--;
+          else {
+            stats.copied--;
+            if (stationary.length) stats.repairedCopies--;
+          }
           reason = "atlas changed during paint";
           stats.full++;
           stats.fullReasons[reason] = (stats.fullReasons[reason] ?? 0) + 1;

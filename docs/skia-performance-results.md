@@ -2589,3 +2589,82 @@ the already reported provider quota; no endorsement is claimed.
 Artifacts: `/tmp/pc-skia-perf/copy-hazards-{before-final,after,types,lint}.log`,
 `copy-hazards-{browser,detail,control}*`.
 The expected rejection is recorded in `copy-hazards-reject*`.
+
+### Repair stationary intersections: CPU saving survives, pacing does not improve consistently
+
+The probe now repairs a bounded stationary subtree at both its fixed position
+and the destination of its copied old pixels. Source extents are intersected
+with the viewport before translation, so pixels never copied cannot create
+false displaced regions. Repairs snap outward to physical pixels and merge
+without increasing union area. The exposed strip is part of the same list;
+the scrollbar is separate. Eight rectangles and half the viewport's summed
+area cap the work, otherwise the probe paints fully. Nonuniform ancestor
+fills, rounded/partial clips, transforms, ancestor effects and live surfaces
+retain their full fallback. Changed stationary state does too. This remains
+experimental and outside the production cache budget/lifecycle.
+
+The CPU oracle covers siblings in front of and behind translucent content,
+fractional edges, opacity and shadows at DPR 1 and 2, plus the earlier
+negative cases and DPR 1/1.5/2 copy/reuse matrix. Geometry checks exercise a
+displaced top fringe, L-shaped damage, source clipping, device rounding and
+cost limits. All 38 focused tests pass with 510 assertions. A separate headless
+WebGL oracle over 800 px out and back verified 90 repaired copies and 10
+reuses against full GPU paints, all byte-identical. Every copy repainted three
+rectangles in the viewport plus the scrollbar; its eight full paints were
+initialization, an input change and six sampled-atlas transitions.
+
+Three fresh AB/BA/AB pairs compare ordinary production rendering with repaired
+copying on the same code. Headed Chrome 156 / ANGLE Metal / M1 Pro, DPR 2,
+1440×900 CSS / 2880×1800 backing, physical 120 Hz (8.333 ms trace interval).
+Each direction received 120 wheel events of 10 px, target 16.667 ms spacing,
+at most two commands outstanding. All six delivered 240 inputs and travelled
+1,200 px out and back. Delivered rates were 59.73–60.25/s. No attribution flags,
+per-frame readbacks, screenshots, tests or trace parsing overlapped scoring.
+There were no long tasks or incomplete input/presentation reporters.
+
+Ordinary → repaired copy, milliseconds except drops:
+
+| Pair / direction | CPU mean | CPU p95 | Presented wheel median | Presented wheel p95 | Dropped intervals |
+| --- | --- | --- | --- | --- | --- |
+| 1 forward | 6.08 → 4.67 | 7.44 → 6.55 | 37.66 → 41.96 | 46.48 → 51.11 | 1 → 3 |
+| 1 return | 5.14 → 4.35 | 5.76 → 5.78 | 42.53 → 43.72 | 50.66 → 44.63 | 0 → 0 |
+| 2 forward | 6.09 → 4.65 | 7.63 → 6.52 | 38.01 → 39.87 | 47.07 → 48.64 | 0 → 0 |
+| 2 return | 5.13 → 4.32 | 5.73 → 5.22 | 40.33 → 37.82 | 48.77 → 45.80 | 0 → 0 |
+| 3 forward | 6.07 → 4.78 | 7.42 → 7.04 | 43.73 → 40.61 | 46.50 → 49.34 | 1 → 1 |
+| 3 return | 5.21 → 4.45 | 5.99 → 6.01 | 36.86 → 39.66 | 44.98 → 40.84 | 0 → 0 |
+
+Summed CPU draw duration during the first-to-last-input interval fell
+777/764/782 → 626/633/635 ms forward (17–20%) and
+619/609/628 → 512/521/519 ms return (15–17%). The saving survives the changed
+denominator: forward draws rose 127/124/127 → 136/137/133; return draws stayed
+119 except candidate pair 2's 120. Active-input display rates rose from
+62.0–63.5 to 66.6–68.6 Hz forward, while return remained about 59–60 Hz.
+Resource updates count in these rates; they do not prove more scroll positions
+presented. CPU draw-gap p95 stayed around 22–24 ms and is not a presentation
+gap. Interval selection retains the previously documented latency edge bias.
+
+Candidates made 229/231/231 repaired copies, 23/23/18 reuses and 12 full paints
+each (ten sampled-atlas transitions, initialization and one input change).
+Each copy repainted three viewport rectangles; the two surfaces remain
+11.73 MiB, excluding extra backend storage. All three post-capture checks of
+the scored retained image against a fresh GPU render were byte-identical.
+Cross-session screenshots differ at the same 27 Glyphs pixels by one channel
+level in each pair (one 1×34 px column), with all other desktop pixels exact.
+That is not an exact cross-session claim or a new attribution of its cause.
+Representative before/after and oracle images were inspected for complete
+window chrome, filter, sidebar/counts, visible grid, scrollbars, status,
+desktop icons and taskbar.
+
+Decision: do not integrate this copy design into production on these results.
+It saves CPU, but forward wheel p95 worsens in every pair, return p95 improves
+in every pair, and dropped intervals are 1/0/1 → 3/0/1. Retain the tested repair
+mechanism as a diagnostic; another copying micro-optimization is not presently
+the highest-impact route to consistently smooth presentation. The next
+investigation should separate presentation timing from paint cost on the
+current ordinary renderer. This does not declare the broader goal achieved.
+Advisor review remains unavailable at the previously reported provider quota.
+
+Lint, formatting, typecheck and the focused tests passed; no production code
+changed and the full repository suite was not repeated. Artifacts:
+`/tmp/pc-skia-perf/copy-repair-{standard,repair}{1,2,3}*`, `copy-repair-verify*`,
+`copy-repair-{pairs,tests,types,lint,format}.log`, and `copy-repair-report.txt`.

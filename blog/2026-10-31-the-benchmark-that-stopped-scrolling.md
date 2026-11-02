@@ -687,3 +687,16 @@ scroll area. That did not prove visible overlap, but it did mean the cache
 could not safely assume none. The next question became precise: can repainting
 those stationary intersections preserve most of the copying saving? That is a
 better question than whether a screenshot from one friendly grid looks right.
+
+Repairing those intersections worked. The old pixels needed repairing twice:
+where the stationary object belongs, and where the copy carried its previous
+image. Snapping those regions outward and keeping thin strips separate preserved
+the pixels, including siblings behind translucent content. The GPU comparison
+was exact, and the CPU saving survived the extra painting.
+
+The presentation result was less obliging. In three new pairs, the forward
+wheel tail got worse each time while the return tail improved each time.
+That is a reason to stop promoting this particular optimization, not to keep
+polishing its CPU chart. The experiment now explains a usable copying mechanism
+and several ways to get it wrong. It has not earned a place in the production
+window cache as a smoothness fix.

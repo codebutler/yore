@@ -32,6 +32,7 @@ export function scrollRasterHazard(
   scroller: WidgetId,
   client: Rect,
   extents: ReadonlyMap<WidgetId, PaintExtent>,
+  stationary: Rect[],
 ): { reason: string; id?: WidgetId } | null {
   if (
     tree.workerCanvases.size ||
@@ -51,7 +52,13 @@ export function scrollRasterHazard(
       item = tree.layout.get(id),
       style = item.paint;
     if (extent === null) return { reason: "unbounded paint", id };
-    if (!moving && !ancestors.has(id)) return { reason: "stationary pixels", id };
+    if (!moving && !ancestors.has(id)) {
+      // A bounded sibling can be repaired at its stationary destination and
+      // wherever the copy would carry its old pixels. The whole subtree is
+      // covered by this extent; do not collect its children again.
+      stationary.push(extent);
+      return null;
+    }
     if (!moving) {
       const clips = [item.layout.overflowX, item.layout.overflowY].some(
         (value) => value === "hidden" || value === "auto" || value === "scroll",

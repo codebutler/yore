@@ -512,3 +512,14 @@ tenths of a millisecond. Latency did not move consistently with that saving;
 one headless tail got substantially worse. The smaller CPU budget is real,
 but the presentation result still needs its own evidence. Layout and input
 processing remain substantial costs in the next profile.
+
+Caching layout coordinates across scrolls looked promising in isolation.
+A thousand-tile test stopped making four thousand geometry reads per move,
+and every projected rectangle still matched a fresh layout. Six browser pairs
+did not reproduce that saving: input and draw time stayed roughly level, while
+all three headless latency tails worsened. A Sheet control offered no CPU win
+either. The screenshots were exact, but correctness alone did not justify
+another retained cache. I removed it and kept the measurements. The useful
+boundary was between a settled test tree and the real grid's changing rows,
+resources and layout work; eliminating reads in the former had not made the
+latter reliably faster.

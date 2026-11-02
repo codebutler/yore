@@ -1643,3 +1643,79 @@ Lint, formatting, typecheck and the full test suite passed (14,133 tests,
 114 skips, zero failures), as did `git diff --check`. The full suite includes
 the explicit atlas/fallback route assertions and the existing glyph-filter,
 damage-repaint and disposal coverage.
+
+## Rejected: retaining Yoga-local boxes across clean layouts
+
+The post-tint profile still attributed 269.005 ms to `SceneLayout.flush` over
+the forward wheel phase. Its direct children included `place` (74.710 ms),
+`lay` (48.412 ms), restructuring (31.641 ms), Yoga calculation (16.277 ms) and
+scrollbar decisions (13.275 ms); the flush itself had 47.759 ms of self time.
+These are sampled attribution totals, not per-frame times.
+
+An experiment retained each visited node's local border and content rectangles
+while Yoga's root stayed clean. Dirty calculations, structural changes, root
+attachment changes, exceptions and disposal cleared the map. Projection still
+used the original local coordinates, including fractional scroll offsets; it
+did not change style resolution or the inputs that select a sparse pass.
+The additional state was one map entry and two rectangles per visited node.
+
+The targeted geometry test eliminated 2,000 border and 2,000 content reads for
+each scroll of a settled 1,000-tile fixture, with exact equality against a fresh
+layout. It failed on baseline `f5df1b730` with the expected 2,000/2,000 reads.
+The candidate passed 74 layout tests and 2,224 assertions, including the two
+320-step mixed-mutation oracles and hidden-subtree cases. That established the
+mechanism and correctness in the fixtures, but not a useful browser saving.
+
+The same isolated AB/BA/AB protocol then ran three headless and three headed
+Glyphs pairs against `f5df1b730`: 120 × 10 px wheel inputs each way, nominal
+60 Hz delivery, two commands in flight, Chrome 156 / ANGLE Metal / DPR 2.
+Headless intervals were 16.666 ms; the physical headed panel was 120 Hz
+(8.333 ms). Scoring contained no CPU profile or attribution hook.
+
+| Environment / pair | Forward renderer input median (ms), before → after | Forward CPU draw median (ms) | Presented-wheel p95 (ms) | Whole-capture dropped intervals |
+| --- | ---: | ---: | ---: | ---: |
+| Headless 1 | 5.989 → 6.077 | 6.055 → 6.240 | 41.613 → 53.297 | 0 → 0 |
+| Headless 2 | 5.941 → 6.088 | 6.055 → 6.065 | 47.984 → 61.783 | 0 → 0 |
+| Headless 3 | 5.709 → 5.936 | 5.980 → 6.165 | 53.272 → 55.042 | 0 → 0 |
+| Headed 1 | 5.711 → 5.656 | 5.845 → 5.880 | 46.877 → 47.584 | 1 → 1 |
+| Headed 2 | 5.603 → 5.686 | 5.895 → 5.850 | 52.288 → 52.339 | 2 → 3 |
+| Headed 3 | 5.674 → 5.725 | 5.940 → 5.940 | 46.059 → 52.245 | 1 → 10 |
+
+Input time is the `RendererMainProcessing` stage for presented wheel events.
+Neither it nor drawing improved consistently. Headless forward active display
+rates were 59.064/57.505/56.454 → 56.544/57.991/56.468 Hz; headed rates were
+63.612/62.267/61.544 → 64.042/67.088/64.315 Hz. The latter include resource
+updates between inputs and do not offset the worse latency and drop results.
+Actual input delivery across the Glyphs phases ranged from 59.024 to 60.264 Hz,
+so the runs do not establish an exact latency penalty attributable to the cache.
+They provide no useful improvement to justify retaining it.
+
+A single headless Sheet control pair also showed no CPU benefit: forward input
+median 3.397 → 3.445 ms, draw median 5.530 → 5.600 ms, active display rate
+59.482 → 59.461 Hz, and wheel p95 36.429 → 44.705 ms. Both runs had zero dropped
+intervals. This is one control pair, not a general Sheet performance result.
+
+All fourteen scored runs completed the requested travel and 240 inputs, with
+zero long tasks, incomplete reporters/events and browser console errors.
+Every Glyphs forward traversal still started 389 source reads and vector
+builds, and atlas/restore queues were empty at the turn and end. All six Glyphs
+window crops were byte-identical. Full desktops differed only in the clock
+(headless 116/104/72 pixels; headed 122/132/101, maximum 172/channel). Visual
+inspection confirmed the full grid, sidebar, search field, scrollbar, status
+and desktop chrome.
+
+A separate candidate profile attributed 248.182 ms to layout flush and
+472.684 ms to `scrollTo`, versus 269.005 and 489.061 ms before. `lay` accounted
+for 43.325 ms versus 48.412 ms. Those separate sampled profiles do not override
+the unprofiled pairs: the real interaction did not reproduce the unit fixture's
+large saving. **The production change and its cache-specific test were reverted.**
+No new retained geometry cache ships, and the previous validated code remains.
+
+Artifacts under `/tmp/pc-skia-perf/`: `computed-boxes-candidate.patch`,
+`computed-boxes-tests.log`, `computed-boxes-baseline-test.log`,
+`computed-boxes-{headless,headed}-{before,after}{1,2,3}*`,
+`computed-boxes-sheet-{before,after}*`, `computed-boxes-profile*`,
+`computed-boxes-layout-profile-breakdown*`,
+`computed-boxes-tint-reuse-profile-totals*`, `computed-boxes-audit.txt` and
+`computed-boxes-pixels.txt`. Only this evidence and the session narrative are
+retained; the full production gates from the preceding commit remain applicable.

@@ -102,6 +102,19 @@ test("phase summaries keep full-window work separate and attribute input by term
     },
     { name: "EventLatency", ph: "e", ts: 1050000, pid: 1, tid: 1, id2: { local: "wheel" } },
   ];
+  for (const [index, at] of [1055000, 1080000, 1095000].entries()) {
+    const common = { name: "PipelineReporter", pid: 1, tid: 1, id2: { local: `frame-${index}` } };
+    events.push(
+      {
+        ...common,
+        ph: "b",
+        ts: at - 1000,
+        args: { frame_reporter: { state: "STATE_PRESENTED_ALL", display_trace_id: String(index) } },
+      },
+      { ...common, ph: "e", ts: at },
+    );
+  }
+  events.sort((a, b) => a.ts - b.ts);
   const result = summarizeInteractionTrace(
     events,
     1000000,
@@ -129,6 +142,12 @@ test("phase summaries keep full-window work separate and attribute input by term
     durationMs: 40,
     drawCount: 2,
     cpuDrawStartGapsMs: { count: 1, median: 10 },
+    displayFeedback: { displayIds: 2, gapsMs: { count: 1, median: 25 } },
+  });
+  // Feedback after the last input belongs to the whole phase, not its active interval.
+  expect(result[1]!.presentation.displayFeedback).toMatchObject({
+    displayIds: 3,
+    gapsMs: { count: 2, min: 15, max: 25 },
   });
   expect(result[1]!.inputDelivery.wheel).toMatchObject({
     count: 3,

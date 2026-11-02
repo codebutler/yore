@@ -884,6 +884,17 @@ latency edge bias, and CPU draw gaps are not presentation gaps. Report these
 alongside delivered input rate, coalescing and dropped intervals: zero dropped
 reporters can coexist with only about 50 displayed updates per second.
 
+`displayFeedback` reports gaps between unique presented-display reporter
+termination timestamps, both for whole phases and inside `activeInput`.
+It deduplicates main/impl reporters and multiple surfaces sharing a display id.
+Distinct ids with the same timestamp count as `coincidentDisplayIds`, producing
+one timestamp rather than zero-length gaps. If any selected id has conflicting
+timestamps (including a member outside the selected interval), `gapsMs` is null
+and `conflictingDisplayIds` names the invalid population. Empty and single-time
+populations also have no gap statistic. No tolerance or refresh-grid snapping
+is applied: distinct timestamps 1 µs apart remain distinct. These are browser
+feedback gaps, not measured panel scanout or proof of distinct scroll positions.
+
 `capture-glyphs-wheel.py --presentation-probe copy|direct` repeats the same real
 input workload with two matched viewport resizes before scoring. The direct
 probe attaches the existing GL backing below the transparent input canvas and

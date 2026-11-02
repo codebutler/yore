@@ -279,6 +279,60 @@ test("presentation feedback may complete multiple main updates on one display", 
   expect(result.incompleteReporters).toBe(0);
 });
 
+test("display feedback gaps deduplicate forks, surfaces and simultaneous ids inside the interval", () => {
+  const secondHost = frame("host", 1, 40000, "10", "100").map((e) => ({ ...e, pid: 2 }));
+  const result = summarizePresentation(
+    [
+      ...frame("outside", 0, 10000, "9", "99"),
+      ...frame("first", 10001, 40000, "10", "100"),
+      ...frame("fork", 10002, 40000, "11", "100", true),
+      ...secondHost,
+      ...frame("second", 40001, 65000, "12", "101"),
+      ...frame("coincident", 40002, 65000, "13", "102"),
+      ...frame("third", 65001, 73333, "14", "103"),
+      ...frame("after", 73334, 80000, "15", "104"),
+    ].reverse(),
+    20000,
+    80000,
+  );
+  expect(result.displayFrames).toBe(4);
+  expect(result.displayFeedback).toMatchObject({
+    displayIds: 4,
+    conflictingDisplayIds: 0,
+    coincidentDisplayIds: 1,
+    gapsMs: { count: 2, min: 8.333, max: 25 },
+  });
+});
+
+test("conflicting feedback timestamps cannot become cadence, including across the interval edge", () => {
+  const result = summarizePresentation(
+    [
+      ...frame("before", 0, 19000, "10", "100"),
+      ...frame("inside", 10000, 40000, "11", "100", true),
+      ...frame("next", 40001, 65000, "12", "101"),
+    ],
+    20000,
+    80000,
+  );
+  expect(result.displayFeedback).toMatchObject({
+    displayIds: 2,
+    conflictingDisplayIds: 1,
+    coincidentDisplayIds: null,
+    gapsMs: null,
+  });
+  expect(summarizePresentation([], 0, 1).displayFeedback.gapsMs).toBeNull();
+  expect(
+    summarizePresentation(frame("only", 0, 40, "10", "100"), 0, 50).displayFeedback.gapsMs,
+  ).toBeNull();
+  expect(
+    summarizePresentation(
+      [...frame("one", 0, 40, "10", "100"), ...frame("two", 1, 41, "11", "101")],
+      0,
+      50,
+    ).displayFeedback.gapsMs!.min,
+  ).toBe(0.001);
+});
+
 test("scheduler samples preserve refresh intervals and pair sends only with the current thread and sequence", () => {
   const begin = (ts: number, seq: number, missed: boolean) =>
     event("Scheduler::BeginImplFrame", "X", ts, "unused", {

@@ -2668,3 +2668,81 @@ Lint, formatting, typecheck and the focused tests passed; no production code
 changed and the full repository suite was not repeated. Artifacts:
 `/tmp/pc-skia-perf/copy-repair-{standard,repair}{1,2,3}*`, `copy-repair-verify*`,
 `copy-repair-{pairs,tests,types,lint,format}.log`, and `copy-repair-report.txt`.
+
+### Current presentation topology: a smaller compositor stage, uneven end-to-end gains
+
+The direct-presentation probe was rerun on `0b351d2b0`, using ordinary window
+painting, after the atlas and loading fixes. Three fresh copy/direct pairs
+alternate AB/BA/AB. Both arms perform the same two viewport resizes before
+scoring. The direct arm attaches the existing GL backing beneath the transparent
+input canvas and omits both clear and copy; it remains a diagnostic, without
+the desktop capture/recovery contract needed for production.
+
+Environment: headed Chrome 156, ANGLE Metal / Apple M1 Pro, ten reported cores,
+DPR 2, 1440×900 CSS and 2880×1800 backing, physical 120 Hz with an 8.333 ms
+trace interval. Each settled run receives 120 wheel events of 10 px in each
+direction at a target 16.667 ms cadence, with at most two commands outstanding.
+All six delivered 240 inputs and travelled 1,200 px each way. Actual input
+rates were 59.75–60.03/s. No long tasks, visibility changes or incomplete
+input/presentation reporters occurred. No profiling, verification readbacks,
+screenshots, tests or trace parsing overlapped scoring. Direct probe counters
+confirmed two replacement backings and 317/320/322 matched omitted clears and
+copies (cumulative since installation, including the unscored opening).
+
+Copy → direct, milliseconds except drops:
+
+| Pair / direction | CPU draw mean | Presented wheel median | Presented wheel p95 | Draw-to-swap median | Dropped intervals |
+| --- | --- | --- | --- | --- | --- |
+| 1 forward | 6.23 → 5.96 | 41.19 → 36.67 | 50.50 → 50.73 | 3.44 → 0.85 | 2 → 1 |
+| 1 return | 5.18 → 5.13 | 40.82 → 38.93 | 49.25 → 40.10 | 3.66 → 1.18 | 0 → 0 |
+| 2 forward | 6.04 → 5.92 | 39.63 → 40.67 | 48.33 → 49.53 | 3.37 → 1.21 | 2 → 3 |
+| 2 return | 5.13 → 5.02 | 39.49 → 38.06 | 47.81 → 39.25 | 3.65 → 1.20 | 0 → 0 |
+| 3 forward | 6.09 → 6.04 | 42.95 → 37.18 | 52.23 → 45.17 | 3.37 → 1.03 | 9 → 3 |
+| 3 return | 5.12 → 5.02 | 42.07 → 41.36 | 49.81 → 42.88 | 3.68 → 1.28 | 0 → 0 |
+
+Draw-to-swap is `StartDrawToSwapStart` from **presented** wheel events, not a
+GPU timer query. Its median falls consistently by 2.16–2.59 ms. Submission to
+presentation medians also fall: 16.90/16.73/17.02 → 15.49/15.91/15.33 ms forward,
+and 18.25/18.83/18.67 → 16.34/16.55/16.41 ms return. The adjacent
+`BufferReadyToLatch` wait grows in every direction, absorbing part of the saved
+work. Main-update feedback medians remain about 27.5 ms in both arms. Presented
+event counts are 97/97/105 → 92/99/102 forward and 118/118/119 in both return
+arms; end-to-end quantiles are therefore not event-identity pairs. Earlier
+stages, including generation-to-browser delay, also vary between sessions.
+
+The new `displayFeedback` metric groups presented reporters by display id and
+measures gaps between unique termination timestamps. It rejects conflicting
+timestamps rather than choosing one. Across these runs there are no conflicts;
+forward coincident-id counts are 0/1/0 copy and 3/4/3 direct, with none on return.
+Some distinct forward timestamps are only 1 µs apart; they are retained, not
+rounded to a guessed refresh grid. Within the first-to-last-input interval,
+feedback gap median is approximately 16.667 ms throughout. Gap p95 stays about
+25 ms in eleven of twelve directions; direct pair 3 forward is 16.667 ms.
+The largest gap is 33.333 ms in direct pair 2 forward. These are feedback
+timestamps, not physical scanout or a count of distinct scroll positions.
+They show why the near-60 average update rate alone is not a smoothness proof.
+
+All three complete desktop comparisons are byte-identical outside the changing
+taskbar clock (94/225/116 differing clock pixels). Representative before and
+after screenshots were inspected: filter, sidebar and counts, grid, scrollbar,
+status, window chrome, desktop icons and taskbar are complete.
+
+Conclusion: removing the copy has a consistent compositor-work benefit and
+better return-scroll latency tails. It neither establishes a mandatory extra
+vsync nor fixes the 25 ms feedback-gap tail. Forward latency and drop counts
+remain mixed, including the nine-drop copy run retained above. This supports
+considering a production direct layer as a bounded compositor-cost change,
+with capture, resize, software fallback and context recovery proved separately;
+it does not support calling the renderer consistently smooth yet. Main-thread
+scheduling and content-update cadence remain separate work.
+
+The metric's tests cover recycled reporter ids, forks, multiple surfaces,
+coincident ids, conflicting timestamps across an interval boundary, empty/single
+populations, and exclusion of post-input feedback from the active interval.
+The focused trace suites pass 17 tests / 92 assertions; lint, formatting and
+typecheck pass. Production rendering is unchanged, so the full repository suite
+was not repeated for this tooling stage. Both existing Opus and
+Fable advisors were asked to review this stage and again returned provider
+quota errors; no external approval is claimed. Artifacts:
+`/tmp/pc-skia-perf/current-topology-{copy,direct}{1,2,3}*`,
+`current-topology-{report,feedback}.txt` and `current-topology-tests.log`.

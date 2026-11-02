@@ -700,3 +700,12 @@ That is a reason to stop promoting this particular optimization, not to keep
 polishing its CPU chart. The experiment now explains a usable copying mechanism
 and several ways to get it wrong. It has not earned a place in the production
 window cache as a smoothness fix.
+
+Going back to presentation found a smaller, repeatable saving. Showing the
+WebGL backing directly removed roughly two and a half milliseconds from the
+compositor's draw-to-swap stage. But the following wait absorbed some of it,
+and main-update feedback still took about 27.5 ms. Return scrolling improved;
+forward scrolling remained mixed. The new feedback-gap measurement made the
+distinction clearer: near-60 average updates could still include 25 ms gaps.
+Removing a copy is a defensible way to reduce work. It is not, by itself, a
+promise that frames will arrive evenly.

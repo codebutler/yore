@@ -120,6 +120,7 @@ export function summarizeInteractionTrace(
         cpuDrawStartGapsMs: gaps.length ? summarize(gaps) : null,
         displayFrames: presentation.displayFrames,
         displayFrameRateHz: (presentation.displayFrames * 1000) / (inputEnd - inputStart),
+        displayFeedback: presentation.displayFeedback,
         droppedIntervals: presentation.droppedIntervals,
         incompleteReporters: presentation.incompleteReporters,
       };

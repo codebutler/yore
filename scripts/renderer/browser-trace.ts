@@ -384,11 +384,42 @@ export function summarizePresentation(
     }
   }
   const stats = (values: number[]) => (values.length ? summarize(values) : null);
+  // Several hosts, main updates and forks can share one display feedback.
+  // Check the whole group before interval selection: an inconsistent member
+  // just outside the interval must not silently become a plausible cadence.
+  const feedback = new Map<string, Set<number>>();
+  for (const frame of completed) {
+    const id = frame.reporter.display_trace_id;
+    if (id === undefined || (!isAll(frame) && !isPartial(frame))) continue;
+    const times = feedback.get(id) ?? new Set<number>();
+    times.add(frame.end);
+    feedback.set(id, times);
+  }
+  const selectedFeedback = [...feedback.values()].filter((times) =>
+    [...times].some((at) => at >= start && at < end),
+  );
+  const conflictingDisplayIds = selectedFeedback.filter((times) => times.size !== 1).length;
+  const feedbackTimes = [...new Set(selectedFeedback.flatMap((times) => [...times]))].sort(
+    (a, b) => a - b,
+  );
+  const feedbackGaps = feedbackTimes.slice(1).map((at, i) => (at - feedbackTimes[i]!) / 1000);
   return {
     selection: "reporter termination in the capture interval",
     displayFrames: new Set(
       [...displays.values()].map((group) => group[0]!.reporter.display_trace_id),
     ).size,
+    displayFeedback: {
+      selection:
+        "unique presented-display reporter termination timestamps; not scanout or content identity",
+      displayIds: selectedFeedback.length,
+      conflictingDisplayIds,
+      // Distinct ids can terminate together. Count that without manufacturing
+      // zero-length gaps, or choosing a timestamp from conflicting feedback.
+      coincidentDisplayIds: conflictingDisplayIds
+        ? null
+        : selectedFeedback.length - feedbackTimes.length,
+      gapsMs: conflictingDisplayIds ? null : stats(feedbackGaps),
+    },
     surfaceDisplayGroups: displays.size,
     sharedDisplayMainUpdates,
     states,

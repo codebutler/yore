@@ -1386,3 +1386,80 @@ interval and measured-work summaries are covered by the renderer-tooling suite.
 Final lint, formatting, typecheck and full test gates passed: 14,130 tests,
 114 skips, no failures. The renderer-tooling suite passed 37 tests. All three
 before/after screenshot comparisons and `git diff --check` passed.
+
+## First traversal versus revisiting rows; atlas miss-policy experiment
+
+The wheel driver now supports a validated `--warm-travel` prelude: traverse the
+same range and return, using real input, before the capture marks. Three fresh
+session pairs compared the normal settled first traversal with this prelude,
+in first/warm, warm/first, first/warm order. Both arms ran the same production
+revision (`1480b4adf`) and driver. The environment remained headless Chrome 156,
+Metal, real DPR 2, 2,880×1,800 backing, with 120 × 10 px ticks each way and two
+outstanding commands. Every warm-up and scored gesture completed its full
+1,200 px travel in both directions.
+
+| Pair | Forward active display rate, first → warm (Hz) | Forward wheel p95, first → warm (ms) | Forward CPU draw p95, first → warm (ms) | Forward main-input median, first → warm (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 50.519 → 59.981 | 64.034 → 44.051 | 8.085 → 6.080 | 5.940 → 3.386 |
+| 2 | 53.511 → 60.033 | 59.070 → 46.852 | 8.285 → 6.115 | 5.720 → 3.788 |
+| 3 | 52.910 → 59.961 | 61.279 → 36.216 | 8.135 → 5.965 | 5.721 → 3.505 |
+
+Delivered input ranged from 59.501 to 60.033 Hz. All phases had zero reported
+drops, long tasks and incomplete reporters. Return rates were 59.501–59.518 Hz
+in the first arms and 57.956–60.023 Hz in the warm arms: the forward result does
+not establish consistently smooth presentation for every phase or display.
+
+The new `maskSamples` boundary counters show exactly 389 source reads and 389
+vector builds during each first forward traversal, versus zero during every
+warm traversal. Both arms still evicted 12 atlas pages per forward gesture.
+Fallback draws were 5,239/5,606/5,515 first versus 3,867/3,880/3,855 warm. A warm
+source cache is therefore not a fully resident atlas. This prelude also warms
+execution paths and changes resource history; the whole timing difference
+cannot be assigned to source loading alone.
+
+A separate warm CPU profile attributed 228.802 ms to scene-layout flush and
+414.267 ms to `scrollTo`, versus 265.759 and 486.836 ms in the earlier first-pass
+profile. These inclusive sampled totals overlap and are not paired wall-clock
+scores. The first profile had 71 mask-job callbacks totaling 81.302 ms during
+the forward phase; the warm profile had 22 totaling 11.870 ms. In the first,
+45 callbacks began within 0.5 ms after a renderer draw ended, 18 ended within
+0.5 ms before a draw began, and eight met neither condition. The remaining
+question is their effect on the browser's frame commit, not simply whether
+they precede the renderer's own draw. Task placement needs its own experiment.
+
+The profiles also showed more full window raster recordings during first
+traversal. The existing policy resets consecutive misses on an atlas change,
+even if layout changes simultaneously. An experimental policy reset only for
+atlas-only changes (ignoring the owner's paint notification), while counting
+concurrent non-atlas changes toward direct painting. Its regression test failed
+on the baseline, passed on the candidate, and verified return to cached reuse
+after changes stopped. The cache/damage suites passed 13 tests.
+
+Three isolated baseline/candidate browser pairs, in AB/BA/AB order, did not
+justify retaining that policy:
+
+| Pair | Forward full recordings, before → candidate | Forward active display rate (Hz) | Forward wheel p95 (ms) | Forward CPU draw p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 33 → 4 | 53.904 → 54.434 | 59.278 → 52.853 | 7.970 → 7.925 |
+| 2 | 27 → 7 | 52.031 → 51.993 | 55.658 → 64.567 | 8.035 → 8.245 |
+| 3 | 44 → 17 | 51.011 → 48.945 | 52.456 → 67.603 | 8.280 → 8.300 |
+
+All six runs completed their travel; all three complete desktop screenshot
+pairs were byte-identical. Recordings fell, but pacing and latency did not
+improve consistently. **The production policy and its experimental test were
+reverted.** The patch remains an experiment artifact, not a shipped change.
+
+The first/warm screenshots show the same complete grid, sidebar counts, search,
+scrollbars, status and window chrome. Their window crops differ by at most
+2/channel on 91 pixels in each pair, consistent with the established atlas-order
+variation. Pair 3 also has 224 changed pixels outside the window in the clock;
+do not describe its full desktop as a 2-level comparison.
+
+Artifacts: `warm-range-{first,warm}{1,2,3}*`, `warm-range-profile*`,
+`atlas-misses-{before,after}{1,2,3}*`, `atlas-misses-candidate.patch`, and
+`warm-and-atlas-pixels.txt`, under `/tmp/pc-skia-perf/`. The retained changes are
+the warm-traversal control, mask-counter observations and this evidence.
+After reverting the experiment, lint, formatting, typecheck and the full suite
+passed (14,130 tests, 114 skips, zero failures), along with all 37 renderer-tooling
+tests. Python syntax, rejection of warm-up without `--settled`, the twelve
+trace/capture joins, empty browser error logs and `git diff --check` passed.

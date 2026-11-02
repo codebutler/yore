@@ -15,6 +15,8 @@ parser.add_argument('--output', type=Path, required=True)
 parser.add_argument('--workload', choices=['glyphs', 'sheet'], default='glyphs')
 parser.add_argument('--settled', action='store_true',
                     help='Open and settle before scoring forward/return scrolling')
+parser.add_argument('--warm-travel', action='store_true',
+                    help='With --settled, traverse the scored range and return before capture')
 parser.add_argument('--delta', type=int, default=120,
                     help='Positive CSS pixels per wheel tick; use 60 for Sheet')
 parser.add_argument('--ticks', type=int, default=20)
@@ -31,6 +33,8 @@ parser.add_argument('--profile', action='store_true',
 parser.add_argument('--presentation-probe', choices=['copy', 'direct'],
                     help='Diagnostic only: resize both arms; direct exposes the GL backing')
 args = parser.parse_args()
+if args.warm_travel and not args.settled:
+    parser.error('--warm-travel requires --settled')
 if args.delta <= 0:
     parser.error('--delta must be positive')
 if not 1 <= args.ticks <= 1000 or not 0 < args.cadence_ms <= 1000:
@@ -93,7 +97,12 @@ try:
       const {SkiaWidgetRenderer,SkiaTree}=await import('/sdk/platform/renderer/skia-renderer.ts');
       const {SkiaMasks}=await import('/sdk/platform/renderer/skia-masks.ts');
       const apply=SkiaWidgetRenderer.prototype.apply, set=SkiaMasks.prototype.set, scroll=SkiaTree.prototype.scrollTo;
-      const probe=globalThis.windowWheelProbe={changes:[],requests:[],damage:[],scrolls:[],damageOverflow:false,scrollOverflow:false,tree:null};
+      const probe=globalThis.windowWheelProbe={changes:[],requests:[],damage:[],scrolls:[],maskSamples:[],damageOverflow:false,scrollOverflow:false,tree:null};
+      probe.sampleMasks=label=>{
+        const cache=probe.tree?.masks.cache;
+        if(cache)probe.maskSamples.push({label,at:performance.now(),...cache.stats,
+          pendingAtlas:cache.atlasJobs.size,pendingRestore:cache.rebuilding.size});
+      };
       const info=console.info;
       if(localStorage['yore.skia.damageDebug']==='1')console.info=function(message,detail,...rest){
         if(typeof message==='string'&&message.startsWith('[skia-damage-debug]')){
@@ -132,8 +141,28 @@ try:
     if args.settled:
         browser('eval', '(async()=>{' + open_call + '})()')
         browser('wait', '2000')
+    warm_travel = None
+    if args.warm_travel:
+        # Real input warms the same rows and resource routes through normal app
+        # behavior. Keep both gestures and their settling outside the marks.
+        started = float(browser('eval', 'performance.now()'))
+        for delta in [args.delta, -args.delta]:
+            subprocess.run(['bun', 'scripts/renderer/dispatch-input.mjs', args.session,
+                            'wheel', str(delta), str(args.cadence_ms), '500', '400',
+                            'now', str(args.ticks), str(args.in_flight)], check=True,
+                           timeout=30 + args.ticks * args.cadence_ms / 1000)
+            browser('wait', '1200')
+            if delta > 0:
+                turning = float(browser('eval', 'performance.now()'))
+        warm_travel = json.loads(browser('eval', """(async()=>{
+          const {validateWheelTravel}=await import('/scripts/renderer/performance-stats.ts');
+          return validateWheelTravel(globalThis.windowWheelProbe.scrolls,%s,%s,performance.now(),%s);
+        })()""" % (started, turning, args.ticks * args.delta)))
+        if not warm_travel['valid']:
+            raise RuntimeError('Warm-up missed its requested travel: ' + json.dumps(warm_travel))
     browser('eval', """(async()=>{
       const m=await import('/scripts/renderer/browser-interaction.ts');
+      globalThis.windowWheelProbe.sampleMasks('start');
       m.beginInteractionCapture(%s);m.markInteractionPhase(%s);
       %s
     })()""" % (json.dumps(args.workload+'-wheel'),
@@ -145,25 +174,26 @@ try:
     if wheel.returncode:
         raise RuntimeError(wheel.stderr.read())
     browser('wait', '1200')
-    browser('eval', "(async()=>{(await import('/scripts/renderer/browser-interaction.ts')).markInteractionPhase('scroll-back');})()")
+    browser('eval', "(async()=>{globalThis.windowWheelProbe.sampleMasks('turn');(await import('/scripts/renderer/browser-interaction.ts')).markInteractionPhase('scroll-back');})()")
     subprocess.run(['bun', 'scripts/renderer/dispatch-input.mjs', args.session,
                     'wheel', str(-args.delta), str(args.cadence_ms), '500', '400', 'now', str(args.ticks), str(args.in_flight)], check=True, timeout=input_timeout)
     browser('wait', '1200')
     capture = json.loads(browser('eval', """(async()=>{
       const result=(await import('/scripts/renderer/browser-interaction.ts')).finishInteractionCapture();
-      const p=globalThis.windowWheelProbe;p.stop();
+      const p=globalThis.windowWheelProbe;p.sampleMasks('end');p.stop();
       if(p.damageOverflow)throw new Error('Damage attribution capacity exceeded');
       if(p.scrollOverflow)throw new Error('Scroll observation capacity exceeded');
       const {validateWheelTravel}=await import('/scripts/renderer/performance-stats.ts');
       const scrollValidation=validateWheelTravel(p.scrolls,result.started,
         result.phases.find(p=>p.label==='scroll-back').at,result.ended,%s);
-      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null};
+      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null};
     })()""" % json.dumps(args.ticks * args.delta if args.settled else None)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     capture['attribution'] = args.attribution
     capture['profiled'] = args.profile
     capture['workload'] = args.workload
     capture['settled'] = args.settled
+    capture['warmTravel'] = warm_travel
     capture['wheelDelta'] = args.delta
     capture['wheelTicksPerDirection'] = args.ticks
     capture['wheelCadenceMs'] = args.cadence_ms

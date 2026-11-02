@@ -599,6 +599,22 @@ The trace summary's per-phase `inputDelivery` reports count, average rate over
 the first-to-last event span, and gap percentiles for each event type. It excludes
 the deliberate gaps between phases from cadence calculations.
 
+To separate first-traversal work from revisiting rows, add `--warm-travel` with
+`--settled`. Before the capture marks, the driver sends the same forward/return
+gesture and waits 1.2 seconds after each direction. It independently validates
+the warm-up's actual travel, saved as `warmTravel`; the scored gesture must still
+pass its own `scrollValidation`. This warms resources and execution paths, so it
+is not a resource-only intervention. Pair fresh sessions with and without it,
+alternate their order, and report the delivered cadence in both arms.
+
+`maskSamples` records existing shared mask counters at capture start, the turn,
+and capture end, plus pending atlas/restore counts. Compare counter deltas:
+`sourceReads` identifies new source requests, `vectorBuilds` new vector images,
+and `drawHits - atlasHits` fallback draws. The counters cover the shared cache,
+not exclusively the target window. A sample is absent if no application window
+has been observed yet (for example, at the start of an open-and-wheel run).
+No cache-debug logging or queue profiling is enabled by this sampling.
+
 The trace summary's optional second argument is the matching passive interaction
 capture, either a direct export or the driver's `{ result: ... }` wrapper. Version
 5 maps each phase through the shared start mark and rejects duration differences

@@ -469,3 +469,18 @@ thousand border-box reads to one thousand, with identical geometry. Real wheel
 processing fell by about half a millisecond; the screenshots matched exactly.
 The latency tail did not consistently improve. That was worth keeping as less
 work, and worth reporting as less work—not as the end of the scrolling problem.
+
+Visiting the same rows twice exposed another useful boundary. The first trip
+started 389 icon reads and vector builds and displayed about fifty to fifty-three
+updates per second. The repeated trip started none and reached about sixty.
+It still evicted atlas pages and drew some icons through the fallback path.
+The improvement includes warmed execution paths, so it does not measure the
+cost of fetching icons in isolation.
+
+That led to a tempting cache-policy change. Atlas arrivals were resetting the
+counter that tells a continuously changing window to stop recording rasters.
+Counting simultaneous layout changes cut recordings sharply. Three paired runs
+then showed mixed pacing and worse forward latency in two pairs, with identical
+screenshots. I reverted the change. The new warm-traversal control stays: it
+gives the next experiment a way to distinguish first-use work from steady
+scrolling without mistaking a smaller internal counter for smoother output.

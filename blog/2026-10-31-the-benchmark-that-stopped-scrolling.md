@@ -612,3 +612,12 @@ invalidating the cached image and compared that reuse with a fresh full paint.
 It was exact. The check now lives in the driver, outside the scoring interval:
 correctness applies to the image the benchmark actually kept, not only to a
 separate run slowed down by reading every frame back.
+
+Review then caught a different way to lose pixels: the culling bound described
+an icon's widget box, not necessarily its artwork. A small box can contain a
+larger glyph or an offset badge. Near a viewport edge the old bound said there
+was nothing to paint while part of the picture remained visible. Reusing the
+painter's layer geometry fixed both viewport rejection and partial damage.
+Nine WebGL edge comparisons went from missing artwork to exact full-render
+matches. Before relying on a retained image, we also have to prove that the
+full paint put every visible pixel there.

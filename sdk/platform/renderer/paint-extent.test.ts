@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
-import { paintExtents } from "./paint-extent.ts";
+import { ownPaintExtent, paintExtents } from "./paint-extent.ts";
+import { glyphBadge, glyphIconLayers } from "./glyph-layout.ts";
 
 const environment = {
   metrics: {
@@ -18,6 +20,52 @@ const environment = {
   typography: { family: "ui", size: 14 },
   measureText: (text: string) => ({ width: text.length * 7, height: 14 }),
 };
+
+test("composed glyph extents include oversized layers, filters and badges through unclipped parents", () => {
+  const icon = new Icon(
+    { base: "px-folder", inside: "px-mail", overlay: "px-play" },
+    {
+      box: 16,
+      icon: 40,
+      inside: 50,
+      overlay: 32,
+      overlayOffset: -12,
+      badge: 36,
+      isSyncing: true,
+      shadow: Color.rgb(0, 0, 0),
+    },
+  );
+  const parent = new Box().w(16).h(16).child(icon);
+  const root = new Box().w(100).h(100).child(parent);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const item = layout.get(icon.id);
+    const glyph = scene.get(icon.id).state.content.glyph!;
+    const extents = paintExtents(scene, layout);
+    const own = ownPaintExtent(scene, layout, icon.id)!;
+    expect(own).not.toBeNull();
+    expect(extents.get(icon.id)).toEqual(own);
+    const badge = glyphBadge(glyph, item.contentRect)!;
+    const reach = [
+      ...glyphIconLayers(glyph, item.contentRect).map((layer) => layer.rect),
+      badge.box,
+    ];
+    for (const rect of reach) {
+      expect(own.left).toBeLessThanOrEqual(rect.left - 2);
+      expect(own.top).toBeLessThanOrEqual(rect.top - 2);
+      expect(own.right).toBeGreaterThanOrEqual(rect.right + 2);
+      expect(own.bottom).toBeGreaterThanOrEqual(rect.bottom + 2);
+    }
+    expect(extents.get(parent.id)).toEqual(own);
+    // The rotating symbol can reach outside even an unusually large badge.
+    const radius = badge.symbol.width / Math.SQRT2;
+    expect(own.left).toBeLessThanOrEqual(badge.symbol.left + badge.symbol.width / 2 - radius);
+  } finally {
+    layout.dispose();
+  }
+});
 
 test("an extent holds a node's box, what it paints outside it, and what under it is not clipped", () => {
   const shadowed = new Box()

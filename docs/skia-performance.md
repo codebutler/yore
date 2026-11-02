@@ -211,6 +211,12 @@ controls. Separate oracles exercise production window and display-list paths
 and a real layout worker reply. A regional repaint keeps the full walk. Square backgrounds avoid
 radius normalization, and identity transforms avoid a JS/Wasm matrix call.
 
+Composed glyph extents use the same layer and badge geometry as the painter,
+including oversized artwork, shadow/halo reach and a sync badge's rotating
+symbol. The widget box alone is not a bound on authored glyph metrics. Both
+own-node damage and subtree extents share this calculation; edge pixel tests
+cover overflowing glyphs through an unclipped parent at scales 1, 1.5 and 2.
+
 Both Opus and Fable reviewed the design. Their independent discovery that the
 first harness used the display-list branch led to replacing it with Window
 roots and hard cache-outcome guards. Opus's follow-up caught the distinction

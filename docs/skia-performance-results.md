@@ -2241,3 +2241,30 @@ of errors. No SDK or application production file changed.
 Artifacts: `/tmp/pc-skia-perf/scroll-sampled-{standard,sampled}{1,2,3}*`,
 `scroll-sampled-offscreen1*`, `scroll-sampled-verify*`,
 `scroll-sampled-final-check*`, and `scroll-sampled-report.txt`.
+
+### Review follow-up: glyph paint extents at viewport edges
+
+The shared extent map expanded the widget box by two pixels, even when a
+composed glyph used larger layers or an offset badge. A 16 px widget below a
+100 px viewport could contain 40 px artwork extending into the viewport; both
+visibility rejection and bounded damage then skipped visible ink. This is a
+correctness fix to the existing culling optimization, not a new timing claim.
+
+Extents now union the painter's actual base/inside/overlay rectangles, shadow
+and halo reach, badge chrome, and the rotating sync symbol's maximum reach.
+The same computation serves own-node damage and recursive subtree bounds, so
+unclipped parents preserve overflowing artwork while existing ancestor clips
+still bound descendants. Ordinary glyphs remain bounded.
+
+The new regression tests failed before the fix (four failures across the
+geometry and pixel tests). Afterward, 12 targeted extent/index/viewport tests
+passed, as did typecheck. A separate browser WebGL comparison used the prior
+committed extent function and the corrected function against an unculled full
+render: bottom, left and top edge cases at scales 1, 1.5 and 2. Before lost
+774–4,263 color channels per case (maximum delta 215); after and damage paints
+had zero differing channels in all nine cases. Solid test artwork deliberately
+reaches every layer edge; the screenshot was inspected for all nine reference,
+before and after cells. This does not establish a new frame-time result.
+
+Local artifacts: `/tmp/pc-skia-perf/glyph-extent-{before,after,targeted,types}.log`,
+`glyph-extent-browser.json`, and `glyph-extent-webgl.png` in the same directory.

@@ -1,0 +1,42 @@
+scripts/renderer/scroll-raster-probe.ts
+  s_7ccb968dcbb940::t_93570a1d9cfaab 55,114,116-122,274-278,282-283,347,382
+  s_7ccb968dcbb940::t_875e58c0004f48 201-215,217-222
+  s_7ccb968dcbb940::t_b918449fce8635 279-281,284-286
+  s_7ccb968dcbb940::t_f92fa881605791 11-15,31,48,50,52-53,69-71,84-87,92,139,161-169,216,223-232,349-351
+  s_7ccb968dcbb940::t_12e5568c3d82d3 59-60,123
+  s_7ccb968dcbb940::t_ecd117ca567f9f 233
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_81b413db07e580 579-593,595-598
+  s_7ccb968dcbb940::t_5f888d0d9b74cd 594
+scripts/renderer/scroll-raster-state.ts
+  s_7ccb968dcbb940::t_875e58c0004f48 78,93-95,100-112
+  s_7ccb968dcbb940::t_91ee3815da7cff 1-77,79-92,96-99,113-117
+scripts/renderer/scroll-raster-probe.test.ts
+  s_7ccb968dcbb940::t_4a37d4f7916eb7 82-83,98-114
+  s_7ccb968dcbb940::t_31c2c2e351cb1e 19-30,32-56,58-63,65-81,84-97,115-124,126-144,146-149,151
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_3df2a973e89962 719-722,724-736
+  s_7ccb968dcbb940::t_5f888d0d9b74cd 723
+scripts/renderer/capture-window-wheel.py
+  s_7ccb968dcbb940::t_8cca8f21c5589f 45-46,48-49,266,269,309
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_0d6baf06ca159c 2123-2126
+  s_7ccb968dcbb940::t_81b413db07e580 2061-2122,2127-2142,2151-2155
+  s_7ccb968dcbb940::t_bc06d4c32c1927 2143-2150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27675a90ee2d48bbce7496ab3f2ce557d454b7d8",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

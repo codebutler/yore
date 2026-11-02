@@ -103,6 +103,82 @@ for them. Scope support therefore reaches guest sockets (the fork's NSPR and
 WasmFS fixtures) and pc's `hostConnect(…, scopeIndex)`, but not HTTP
 navigation.
 
+## Resume, arguments and GC-hazard candidate dd9faf4
+
+Fork master `dd9faf4` adds patches 0020–0028 to 0015–0019. Most of them close
+GC and resume hazards in the experimental wasm JIT, the stale-pointer family of
+#2185 and #2192. Two fix interpreter (PBL) bugs that also hit with the JIT off.
+- **0020** ([firefox-wasm#22](https://github.com/codebutler/firefox-wasm/pull/22))
+  deletes the unlocked per-function call table left in `js::RunScript`'s
+  observe block (#2190). Since 0016 only the main thread reached it, so the
+  race was already gone; this removes the table.
+- **0021** ([#23](https://github.com/codebutler/firefox-wasm/pull/23)) caps
+  interpreter nesting on the host stack (#2137). With the JIT off, a recursion
+  that re-enters the interpreter through a native (`apply`, an accessor, a
+  Proxy trap, a sort comparator) overflowed V8's stack with an uncatchable
+  `RangeError` and killed the thread. It now ends in a catchable
+  `InternalError`.
+- **0022** and **0023** ([#24](https://github.com/codebutler/firefox-wasm/pull/24),
+  [#25](https://github.com/codebutler/firefox-wasm/pull/25)) stage GC-current
+  actuals, and the argument bookkeeping past them, for arguments objects and
+  rest arrays. Previously a GC between entry and the allocation left raw stale
+  parameters there (#2192's read site).
+- **0024** ([#26](https://github.com/codebutler/firefox-wasm/pull/26)) hands a
+  deopt-resumed frame its arguments object (#2198). Before it, a frame resumed
+  past `JSOp::Arguments` read another call's formals through stale stack memory.
+  The shell repro returned the wrong value 500 times in 300,000 calls.
+- **0025** ([#27](https://github.com/codebutler/firefox-wasm/pull/27)) makes a
+  deopt resume read a traced snapshot of the spill, one per nesting depth. A GC
+  or nested resume during the resume can no longer leave its script,
+  environments, callee or arguments object stale. A frame with no env root gets
+  a constant or the global lexical environment, never an untraced local, and
+  debuggee code no longer runs in the JIT.
+- **0026** ([#28](https://github.com/codebutler/firefox-wasm/pull/28)) turns off
+  compaction while JIT frames are live, and re-keys the JIT's script tables
+  when the GC moves scripts (#2185).
+- **0027** ([#29](https://github.com/codebutler/firefox-wasm/pull/29)) stages the
+  real CallObject for mapped arguments objects. The JIT had given them a null
+  call slot, and the next full GC died marking it (#2185's
+  `processMarkStackTop` crash).
+- **0028** ([#30](https://github.com/codebutler/firefox-wasm/pull/30)) makes
+  PBL's deopt-resume hand-off per thread (#2197). A DOM or service worker that
+  entered a function in that window took the main thread's resume environment,
+  and died in `InitFunctionEnvironmentObjects` or `setAliasedBinding`.
+
+The fork's `patches/README.md` has the design and the measurements.
+
+The candidate disc is
+`96f0eb3b7025b029123145875f287786d26c9e4abf4d5b37738b32186cd64111`
+(70,582,272 bytes), wrapper `dd9faf40ca228b2c8bb13cc8a9250cf881e51283`
+([build 41352255424](https://github.com/codebutler/firefox-wasm/actions/runs/41352255424),
+release [`surf-gecko-candidate-dd9faf4`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-dd9faf4),
+[packaging run 41362913476](https://github.com/codebutler/pc/actions/runs/41362913476)).
+It supersedes `10cbd74a` (wrapper `765a993`, 0015–0019), which was validated
+but never promoted.
+[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6566285142):
+- JIT on: 0/24 app-thread and 0/24 worker deaths on YouTube home → watch → home.
+  All 24 reached every title, and 515 host-stack suspensions were all survived.
+- JIT off: 0/24, all titles reached.
+- JIT on with `GECKO_WJ_VALIDATEHELPER=1`: 0/12.
+- The recursion page ends in catchable `InternalError`s in both modes.
+- `surf-gecko-probe`, all four cases: 13/16. The three failures are the headless
+  `<select>` popup checks, and `10cbd74a` fails the same three on the same
+  harness.
+
+At #2185's earlier rate of about 1 in 12 to 32 loads, 24 clean JIT-on loads
+lower the estimate but do not prove the family gone.
+
+Promotion is Eric's step (`gecko-promote.yml` with this image hash, the
+current `56cd1239…` and the validation link).
+
+The JIT stays off by default (`yore.gecko.wasmJit`). Open issues:
+- #2203: YouTube's watch app sometimes throws `insertBefore` on a non-Node and
+  never finishes building. It happened in 2 of 61 JIT-on loads across two discs
+  and 0 of 32 JIT-off. That is too few to say it needs the JIT.
+- #2197 stays open. 0028 fixes the resume hand-off race that a diagnostic disc
+  caught, but the original service-worker death was seen with the JIT off,
+  which that race does not explain.
+
 ## Host-stack charge, unwind and worker-ref candidate 765a993
 
 With the experimental wasm JIT on, YouTube killed the app pthread in every

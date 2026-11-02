@@ -796,6 +796,92 @@ test("quiet atlas additions converge once, defer under verification, and cancel 
   }
 });
 
+test("atlas notifications match pending size and DPR, coalesce, and preserve draw-time convergence", async () => {
+  let requests = 0,
+    dpr = 1;
+  const masks = new SkiaMasks(
+    kit,
+    async () => svg,
+    undefined,
+    undefined,
+    () => {},
+    () => dpr,
+    () => requests++,
+  );
+  const surface = kit.MakeSurface(64, 64)!;
+  const cache = masks.cache;
+  const notify = (size: number, scale: number) =>
+    masks.atlasReady(new Set([cache.atlasVariant(source, size, size, scale)]));
+  try {
+    await masks.set(1, source);
+    // Merely loading a source is not a sampled fallback dependency.
+    notify(24, 1);
+    expect(requests).toBe(0);
+    masks.draw(1, surface.getCanvas(), rect, color);
+    await Promise.all(cache.atlasJobs.values());
+    // The same device dimensions at another DPR identify a different entry.
+    notify(24, 2);
+    notify(32, 1);
+    expect(requests).toBe(0);
+    // A draw-time snapshot can get ahead of the quiet notification. Do not
+    // forget earlier fallback pixels held elsewhere in this owner's raster.
+    cache.atlas(source, 24, 24, 1)!.sprite(source, true);
+    masks.draw(1, surface.getCanvas(), rect, color);
+    await Bun.sleep(250);
+    expect(requests).toBe(1);
+    notify(24, 1);
+    expect(requests).toBe(1);
+    // One owner/id may have pending fallback pixels at multiple sizes.
+    const larger = { left: 0, top: 0, right: 32, bottom: 32, width: 32, height: 32 };
+    masks.draw(1, surface.getCanvas(), larger, color);
+    dpr = 2;
+    masks.draw(1, surface.getCanvas(), rect, color);
+    await Promise.all(cache.atlasJobs.values());
+    await Bun.sleep(250);
+    expect(requests).toBe(2); // both pages converge in one owner notification
+    notify(32, 1);
+    notify(48, 2);
+    expect(requests).toBe(2);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
+test("released and replaced mask ids cannot receive old atlas notifications", async () => {
+  const invalidated: number[] = [];
+  const masks = new SkiaMasks(
+    kit,
+    async () => svg,
+    undefined,
+    undefined,
+    (id) => invalidated.push(id),
+  );
+  const surface = kit.MakeSurface(24, 24)!;
+  const cache = masks.cache;
+  const changed = new Set([cache.atlasVariant(source, 24, 24, 1)]);
+  const replacement = "img/icons/pixelarticons/notification-replacement.svg";
+  try {
+    for (const id of [1, 2, 3, 4]) {
+      await masks.set(id, source);
+      masks.draw(id, surface.getCanvas(), rect, color);
+    }
+    masks.delete(1);
+    await masks.set(2, replacement);
+    masks.atlasReady(changed);
+    expect(invalidated).toEqual([3, 4]);
+    masks.atlasReady(changed);
+    expect(invalidated).toEqual([3, 4]);
+    masks.dispose();
+    masks.atlasReady(changed);
+    expect(invalidated).toEqual([3, 4]);
+    await Promise.all(cache.atlasJobs.values());
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
+
 test("failed atlas snapshots retain old sprites without exposing unsnapshotted slots", async () => {
   const masks = new SkiaMasks(kit, async () => svg);
   const second = "img/icons/pixelarticons/snapshot-second.svg";

@@ -231,10 +231,10 @@ try:
             atlasReady=SkiaMasks.prototype.atlasReady,stop=p.stop;
           const dependencies=new Map();let atlasNotification=null,sequence=0;
           p.paintWork=[];p.paintInvalidations=[];p.paintOverflow=false;
-          SkiaMasks.prototype.atlasReady=function(sources){
+          SkiaMasks.prototype.atlasReady=function(variants){
             const previous=atlasNotification;
-            atlasNotification={sequence:++sequence,sources:sources.size};
-            try{return atlasReady.call(this,sources);}finally{atlasNotification=previous;}
+            atlasNotification={sequence:++sequence,variants:variants.size};
+            try{return atlasReady.call(this,variants);}finally{atlasNotification=previous;}
           };
           SkiaTree.prototype.invalidate=function(){
             if(p.paintInvalidations.length<20000)p.paintInvalidations.push({

@@ -654,3 +654,13 @@ comparisons then halved desktop and taskbar re-records. Latency still moved in
 both directions. The useful result was narrower: native reuse now participates
 in the cache's definition of use, and the remaining frame cost has less
 avoidable resource churn mixed into it.
+
+The records that remained had a second, smaller mismatch. Readiness named an
+icon URL, but the atlas stored different entries for each size and pixel
+density. Finishing a grid-sized entry woke the taskbar even when its smaller
+entry had not changed. Tracking the fallback variants an owner was actually
+waiting for removed the last unrelated desktop and taskbar records in the
+three comparisons. The full window pixels matched exactly; only the clock
+advanced between screenshots. Drops improved, while latency tails still varied.
+Resource identity needed to mean the same thing to the cache, its users and
+the notification that connected them.

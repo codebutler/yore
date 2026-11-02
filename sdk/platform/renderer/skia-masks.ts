@@ -231,7 +231,7 @@ class SharedMasks {
   readonly rebuilding = new Map<string, Promise<void>>();
   readonly owners = new Set<{
     restored(source: string): void;
-    atlasReady(sources: ReadonlySet<string>): void;
+    atlasReady(variants: ReadonlySet<string>): void;
   }>();
   readonly references = new Map<string, number>();
   readonly idleIcons = new Map<string, number>();
@@ -454,7 +454,7 @@ class SharedMasks {
           for (const source of sources) {
             const variant = this.atlasVariant(source, width, height, dpr);
             this.atlasVersions.set(variant, this.atlasVersion(variant) + 1);
-            this.#atlasNotifications.add(source);
+            this.#atlasNotifications.add(variant);
           }
         },
       );
@@ -497,12 +497,12 @@ class SharedMasks {
           if (added.length) this.stats.atlasSnapshots++;
         }
       }
-      const sources = new Set(this.#atlasNotifications);
+      const variants = new Set(this.#atlasNotifications);
       this.#atlasNotifications.clear();
-      if (sources.size)
+      if (variants.size)
         for (const owner of this.owners) {
           try {
-            owner.atlasReady(sources);
+            owner.atlasReady(variants);
           } catch (error) {
             console.error("[skia-icon-cache] Unable to notify atlas owner", error);
           }
@@ -744,6 +744,10 @@ class SharedMasks {
 
 export class SkiaMasks<TKey = WidgetId> {
   readonly #sources = new Map<TKey, string>();
+  /** Variants drawn as fallback pixels that still need a convergence repaint.
+   * One source can be drawn at several sizes (including mirrors) by an owner.
+   * Keep all outstanding variants until notification or source release. */
+  readonly #pendingAtlas = new Map<TKey, Set<string>>();
   readonly #clipRect = new Float32Array(4);
   #paint: SkiaPaint | null = null;
   #tint: readonly [number, number, number, number] | null = null;
@@ -788,6 +792,7 @@ export class SkiaMasks<TKey = WidgetId> {
     if (this.#disposed) return { state: "cancelled" };
     const previous = this.#sources.get(id);
     if (previous !== source) {
+      this.#pendingAtlas.delete(id);
       if (previous) this.cache.release(previous);
       this.cache.retain(source);
     }
@@ -800,6 +805,7 @@ export class SkiaMasks<TKey = WidgetId> {
     } catch (error) {
       if (!this.#disposed && this.#sources.get(id) === source) {
         this.#sources.delete(id);
+        this.#pendingAtlas.delete(id);
         this.cache.release(source);
       }
       return { state: "error", error };
@@ -809,6 +815,7 @@ export class SkiaMasks<TKey = WidgetId> {
     const source = this.#sources.get(id);
     if (source !== undefined) {
       this.#sources.delete(id);
+      this.#pendingAtlas.delete(id);
       this.cache.release(source);
       this.#revision++;
     }
@@ -822,21 +829,32 @@ export class SkiaMasks<TKey = WidgetId> {
     const cache = this.cache;
     for (const source of this.#sources.values()) cache.release(source);
     this.#sources.clear();
+    this.#pendingAtlas.clear();
     cache.owners.delete(this);
     if (!cache.owners.size) cache.dispose();
   }
-  atlasReady(sources: ReadonlySet<string>): void {
+  atlasReady(variants: ReadonlySet<string>): void {
     if (this.#disposed) return;
-    const ids = [...this.#sources].filter(([, source]) => sources.has(source)).map(([id]) => id);
+    const ids: [TKey, string][] = [];
+    for (const [id, pending] of this.#pendingAtlas) {
+      let changed = false;
+      for (const variant of pending)
+        if (variants.has(variant)) {
+          pending.delete(variant);
+          changed = true;
+        }
+      if (!pending.size) this.#pendingAtlas.delete(id);
+      if (changed) ids.push([id, this.#sources.get(id)!]);
+    }
     if (!ids.length) return;
     this.#revision++;
     if (this.invalidateAtlas) {
       this.invalidateAtlas();
       return;
     }
-    for (const id of ids) {
+    for (const [id, source] of ids) {
       if (this.#disposed) break;
-      if (sources.has(this.#sources.get(id)!)) this.invalidate(id);
+      if (this.#sources.get(id) === source) this.invalidate(id);
     }
   }
   restored(source: string): void {
@@ -970,6 +988,11 @@ export class SkiaMasks<TKey = WidgetId> {
         this.kit.MipmapMode.None,
         paint,
       );
+      if (atlasVariant) {
+        let pending = this.#pendingAtlas.get(id);
+        if (!pending) this.#pendingAtlas.set(id, (pending = new Set()));
+        pending.add(atlasVariant);
+      }
       painted = true;
     } finally {
       if (painted) {

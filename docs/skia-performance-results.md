@@ -2397,3 +2397,72 @@ Validation: lint, format check, typecheck and full tests passed (14,141 passed,
 suite passed 34 tests with 607 assertions; Python driver syntax also passed.
 Logs are `/tmp/pc-skia-perf/atlas-lru-{lint,format,types,full-tests,targeted}.log`.
 External advisor review of this stage remains pending.
+
+### Notify only owners awaiting the changed atlas variant
+
+The preceding candidate diagnostic isolated the remaining records: an atlas
+snapshot for an icon used by Glyphs invalidated the desktop/taskbar owner of
+the same URL even when its size/DPR variant had not changed. The cached-window
+regression reproduced this: after a 24 px raster converged, completing a 32 px
+entry requested another frame and replaced the already-correct raster.
+
+Snapshot notifications now carry source/width/height/DPR variants. Each mask
+owner records only variants it actually painted through the fallback route;
+matching readiness consumes those pending entries and requests convergence.
+Several sizes may be pending for one id. A later sprite draw does not erase
+the earlier dependency, because other retained pixels may still be fallback.
+Replacement, deletion and disposal clear pending entries. Source restoration
+and the retained raster's generation checks are unchanged. The diagnostic
+driver labels the notification count `variants` (older artifacts used `sources`).
+
+The candidate attribution capture had zero desktop/taskbar records or
+atlas-triggered `SkiaTree.invalidate` calls during the gesture, with complete
+scroll travel and zero pending atlas/restore jobs at the end. The three scoring
+pairs used baseline `b9917e819` in an isolated worktree, ordinary production
+scrolling, fresh sessions in AB/BA/AB order, no attribution flags and no atlas
+budget override. Environment and gesture match the previous section: headed
+Chrome 156 / ANGLE Metal / M1 Pro / DPR 2, physical 120 Hz, 120 × 10 px events
+per direction at about 60/s, two commands in flight. Every run delivered 240
+inputs and travelled 1,200 px out and back. No long tasks, incomplete reporters
+or incomplete input events occurred in the marked intervals.
+
+Every pair changed desktop/taskbar records **2 each → 0 each**. Atlas work was
+identical: 20 evictions, 27 snapshots and 669 fills, with zero pending fills at
+capture end. This removes unrelated paint work, not resource preparation.
+Phase results below are before → after in milliseconds:
+
+| Pair / direction | CPU mean | CPU p95 | Presented wheel median | Presented wheel p95 | Dropped intervals |
+| --- | --- | --- | --- | --- | --- |
+| 1 forward | 6.09 → 6.10 | 7.55 → 7.49 | 39.71 → 39.75 | 48.42 → 48.45 | 1 → 0 |
+| 1 return | 5.09 → 5.27 | 5.79 → 5.83 | 42.29 → 41.21 | 50.49 → 42.78 | 0 → 0 |
+| 2 forward | 5.92 → 6.12 | 7.81 → 7.33 | 41.91 → 38.93 | 50.17 → 47.81 | 7 → 0 |
+| 2 return | 5.17 → 5.21 | 5.86 → 5.79 | 43.13 → 38.59 | 44.41 → 46.47 | 0 → 1 |
+| 3 forward | 6.08 → 6.17 | 7.56 → 7.45 | 43.87 → 40.90 | 52.26 → 49.76 | 1 → 0 |
+| 3 return | 5.21 → 5.40 | 5.91 → 6.24 | 37.66 → 37.92 | 45.10 → 46.76 | 1 → 0 |
+
+Dropped intervals improve in these pairs; wheel tails remain mixed and mean
+CPU time does not improve. Counts include idle-tail convergence frames, whose
+removal also changes the mean's denominator. This is not a general smoothness
+or latency claim. The representative complete before/after screenshots were
+inspected for titlebar, search, sidebar/counts, icon rows, scrollbars, status,
+desktop icons and taskbar. In all three pairs the only differences are the
+clock's changing minute digit (72/122/132 pixels in a 10×17 px box); every
+other pixel, including the entire Glyphs window, is byte-identical.
+
+Focused tests preserve one-shot convergence of a real cached window, reject
+other-size/DPR notifications, preserve pending dependencies across a draw-time
+snapshot, coalesce multiple sizes, ignore duplicate notifications, and clear
+deleted/replaced/disposed ids. The regression failed on the baseline and the
+35-test display-list/mask/damage suite passes with 400 assertions. Artifacts:
+`/tmp/pc-skia-perf/atlas-notify-{before,after}{1,2,3}*`, `atlas-notify-diag*`,
+`atlas-notify-report.txt`, and `atlas-notify-{before-test,targeted}.log`.
+
+All repository gates passed: lint, format check, typecheck and full tests
+(14,143 unique tests passed after retry, 114 skipped). The parallel run had
+one 20 s timeout in the unrelated Wren design-preview mid-boot abort test;
+the runner's serial retry passed all 31 tests in that file, including the
+timed-out test. There were no remaining failures. Python driver syntax passed too.
+Logs: `/tmp/pc-skia-perf/atlas-notify-{lint,format,types,full-tests}.log`.
+External advisor review remains pending explicit authorization to share the
+workspace evidence. This stage does not promote experimental scroll copying
+into production or close the broader presentation goal.

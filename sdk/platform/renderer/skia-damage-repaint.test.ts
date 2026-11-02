@@ -14,6 +14,7 @@ import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaMasks } from "./skia-masks.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { PaintCull } from "./paint-extent.ts";
@@ -749,7 +750,7 @@ test("a cached window composites active opacity like a direct full paint", async
   }
 });
 
-test("a quiet atlas requests a frame and replaces a fallback window raster once", async () => {
+test("quiet atlas convergence replaces a fallback raster but another size leaves it cached", async () => {
   const asset = "img/icons/pixelarticons/quiet-window.svg";
   const svg = new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>');
   const root = new Window({ frame: { name: "Quiet", width: 180, height: 140 } }).child(
@@ -815,6 +816,24 @@ test("a quiet atlas requests a frame and replaces a fallback window raster once"
     expect(cache.stats.drawHits).toBe(total);
     expect(cache.stats.atlasHits).toBe(atlas);
     expect(cache.stats.atlasSnapshots).toBe(snapshots);
+    const other = new SkiaMasks(kit, async () => svg);
+    try {
+      await other.set(1, asset);
+      frameRequested = false;
+      other.draw(
+        1,
+        surface.getCanvas(),
+        { left: 0, top: 0, right: 32, bottom: 32, width: 32, height: 32 },
+        { rgb: [255, 255, 255], opacity: 1 },
+      );
+      await Promise.all(cache.atlasJobs.values());
+      await Bun.sleep(250);
+      expect(frameRequested).toBe(false);
+      renderer.draw(tree);
+      expect(tree.cachedPicture).toBe(converged);
+    } finally {
+      other.dispose();
+    }
   } finally {
     mounted.dispose();
     text.dispose();

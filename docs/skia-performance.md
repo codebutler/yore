@@ -399,11 +399,22 @@ Retained display lists collect the atlas pages actually sampled while recording
 and touch those pages in the atlas LRU on replay. Native `drawPicture` does not
 call the JavaScript mask draw path, so without this accounting an actively
 displayed desktop icon page can look unused and be evicted by scrolling another
-window. Fallback source images are not atlas dependencies. The page references
+window. Fallback source images do not count as sampled atlas pages. The page references
 are cleared when the list is released or replaced; they do not pin resources,
 increase the 8 MiB atlas budget, suppress generation invalidation, or recreate
 an already evicted page. Window raster reuse needs no page touch because it
 samples the finished window image rather than the atlas.
+
+Atlas convergence notifications identify the source/width/height/DPR variant,
+not only the source URL. Each mask owner remembers variants it actually painted
+through the fallback route. A matching snapshot consumes those pending entries
+and invalidates the owner once (or each affected mask id without an owner-level
+callback). Several sizes of one source can remain pending together. Merely
+loading a source, or drawing an already available sprite, does not subscribe to
+another owner's size changes. Replacing/deleting an id and disposing an owner
+clear its pending entries. Drawing a sprite before the quiet callback does not
+erase earlier fallback dependencies: another part of a retained raster may
+still hold those pixels. The existing variant-generation checks remain intact.
 
 Run timings without tracing; use a separate trace to verify the actual frame
 interval and scheduling. For settled pixel comparisons, warm the actual icon-grid

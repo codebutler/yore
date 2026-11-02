@@ -1237,3 +1237,62 @@ Validation: lint, formatting and type checking passed; the full suite passed
 14,130 tests with 114 skips and no failures. The separate renderer-tooling suite
 passed 36 tests, including full-travel validation and measured input cadence.
 Both Python entry points passed syntax checks, and `git diff --check` passed.
+
+## Passive canvas wheel control
+
+The next control removes the toolkit, CanvasKit, layout and desktop scheduler.
+It listens for real pixel-wheel events, accumulates their offset, and requests
+one rAF only when input dirties the canvas. The three existing drawing modes
+remain: 2D, WebGL copied into 2D, and direct WebGL. This is input-driven painting,
+not native compositor scrolling. No production renderer behavior changed.
+
+Nine fresh headless sessions used the same 1,440×900 viewport, real DPR 2,
+2,880×1,800 backing and M1 Pro ANGLE Metal renderer as the desktop captures.
+Order was 2D/copy/direct, direct/copy/2D, then 2D/copy/direct. Both GL arms used
+matching context attributes, including `preserveDrawingBuffer: true`. Each
+phase requested 120 events × 10 px, 16.667 ms target spacing, two outstanding
+CDP commands. All runs delivered 240 events and painted offset 1,200 before
+returning to 0; observed rates were 59.013–60.043 Hz. The trace schedule was
+headless 60 Hz, not a physical 60 Hz display.
+
+| Mode / run | Forward / return draws | Forward / return draw-call CPU p95 (ms) | Forward / return presented wheel p95 (ms) |
+| --- | ---: | ---: | ---: |
+| 2D / 1 | 120 / 120 | 0.015 / 0.015 | 34.433 / 22.825 |
+| 2D / 2 | 120 / 119 | 0.055 / 0.015 | 28.365 / 35.172 |
+| 2D / 3 | 120 / 119 | 0.015 / 0.015 | 27.371 / 34.701 |
+| GL copy / 1 | 119 / 110 | 0.090 / 0.095 | 35.927 / 35.764 |
+| GL copy / 2 | 120 / 120 | 0.100 / 0.095 | 29.700 / 33.219 |
+| GL copy / 3 | 120 / 110 | 0.095 / 0.090 | 35.338 / 35.697 |
+| GL direct / 1 | 120 / 120 | 0.035 / 0.030 | 30.849 / 27.429 |
+| GL direct / 2 | 120 / 120 | 0.040 / 0.030 | 33.916 / 23.861 |
+| GL direct / 3 | 120 / 115 | 0.040 / 0.035 | 35.295 / 35.516 |
+
+Every phase had zero reported dropped intervals, long tasks and incomplete
+presentation/input reporters. There were 110–120 presented wheel events per
+phase: accumulated inputs can share a draw, so zero drops does not mean a
+distinct displayed frame for every input. The pre-mark warm paint can also
+present inside the first phase. Draw-call CPU time measures command
+issuance, not asynchronous GPU execution. Phase durations include the 1.2 s
+settle wait; they are not a denominator for active scrolling FPS.
+
+For presented inputs, median generation-to-browser-main ranged from 2.328 to
+16.698 ms across phases despite nearly empty handlers. Compositor-to-main was
+15.757–16.081 ms, main processing 0.080–0.099 ms. Copy mode's submit-to-feedback
+median was 0.782–0.835 ms versus direct mode's 0.289–0.332 ms. These headless
+controls do not show a whole extra interval from the copy. Their input p95
+tops out at 35.927 ms, below the prior Glyphs pilot's roughly 65 ms. Thus browser
+input scheduling contributes measurable, phase-dependent delay, but this
+control does not explain away the desktop's remaining tail. These are separate
+runs, not a matched desktop/control A/B; stage medians must not be subtracted
+or added to assign a causal share. A controlled CPU-work sweep is the next way
+to test whether desktop frame cost alone reproduces that tail.
+
+Artifacts: `control-wheel60-{2d,gl-copy,gl-direct}{1,2,3}*` under
+`/tmp/pc-skia-perf/`. Each mode's settled screenshot was inspected: a complete
+background and its expected marker at the returned origin. The original
+continuous-rAF control remains available and was smoke-tested separately.
+
+Validation: lint, formatting and type checking passed. The full suite passed
+14,130 tests with 114 skips and no failures; the renderer-tooling suite passed
+37 tests. Python syntax, all nine trace/capture phase joins, empty browser error
+logs and `git diff --check` passed.

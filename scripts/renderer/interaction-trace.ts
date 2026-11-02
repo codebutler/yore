@@ -8,14 +8,19 @@ import {
 } from "./browser-trace.ts";
 import { summarize } from "./performance-stats.ts";
 
-type InteractionCapture = ReturnType<typeof finishInteractionCapture>;
+type InteractionCapture = Pick<
+  ReturnType<typeof finishInteractionCapture>,
+  "schema" | "started" | "ended" | "phases" | "inputs" | "longTasks" | "rendererFrames"
+> & {
+  controlDraws?: { start: number; duration: number; offset: number }[];
+};
 
 /** Map page performance times through the shared capture mark, never the driver
  * clock. Duration agreement catches mismatched artifacts; it is not an identity
  * proof, so callers must supply the capture belonging to this trace. */
 export function interactionTracePhases(capture: InteractionCapture, start: number, end: number) {
   if (
-    capture.schema !== "skia-browser-interaction-v1" ||
+    !["skia-browser-interaction-v1", "canvas-wheel-control-v1"].includes(capture.schema) ||
     !Number.isFinite(capture.started) ||
     !Number.isFinite(capture.ended) ||
     capture.ended <= capture.started ||
@@ -106,6 +111,17 @@ export function summarizeInteractionTrace(
         withFullWindowPaint: frameStats(full),
         withoutFullWindowPaint: frameStats(other),
       },
+      ...(capture.controlDraws
+        ? {
+            controlDraw: (() => {
+              const draws = capture.controlDraws!.filter((draw) => inside(draw.start));
+              return {
+                count: draws.length,
+                cpuDraw: draws.length ? summarize(draws.map((draw) => draw.duration)) : null,
+              };
+            })(),
+          }
+        : {}),
       inputs,
       // Measured delivery, not the driver's requested cadence. Never bridge
       // phase gaps (which include deliberate settle waits) into input spacing.

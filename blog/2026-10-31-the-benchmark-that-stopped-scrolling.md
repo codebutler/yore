@@ -443,3 +443,13 @@ timestamps and travelled distance proved it. Sheet still had no reported drops
 headless and one forward-scroll drop per headed run, but Glyphs' latency tail
 remained higher in a pilot. The next control needs to explain the browser's input
 path before another patch is blamed on—or credited to—the renderer.
+
+The plain-canvas control made that distinction concrete. With no toolkit or
+layout, drawing took at most a tenth of a millisecond at the 95th percentile,
+yet wheel input still took roughly 23–36 milliseconds to reach presentation.
+The delay before the browser's main thread varied substantially between phases.
+Direct WebGL and the copied version both stayed below the Glyphs pilot's
+roughly 65-millisecond tail. That ruled out treating the entire tail as an
+unavoidable browser floor, without proving another rendering optimization would
+remove it. The useful next comparison is equal work under equal input, not
+subtracting medians from unrelated runs.

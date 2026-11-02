@@ -122,4 +122,85 @@ window.capturePresentation = async ({ frames = 120, warmup = 30 } = {}) => {
     running = false;
   }
 };
+// Passive real-input control. One outstanding rAF only when wheel input dirties
+// the scene; no heartbeat, toolkit imports, or metadata queries during capture.
+let wheelCapture = null;
+window.beginWheelControl = () => {
+  if (running || document.visibilityState !== "visible") throw Error("Control must be visible and idle");
+  running = true;
+  const dimensions = { width: canvas.width, height: canvas.height, devicePixelRatio };
+  const contextAttributes = (gl ?? context).getContextAttributes?.();
+  const inputs = [], controlDraws = [], phases = [], longTasks = [], visibilityChanges = [];
+  let offset = 0, paintedOffset = 0, handle = 0, overflow = false, failure = null;
+  let started = Infinity;
+  const append = (array, item) => { if (array.length < 5000) array.push(item); else overflow = true; };
+  const tasks = entries => {
+    for (const entry of entries) if (entry.startTime >= started)
+      append(longTasks, { start: entry.startTime, duration: entry.duration });
+  };
+  const observer = PerformanceObserver.supportedEntryTypes.includes("longtask")
+    ? new PerformanceObserver(list => tasks(list.getEntries())) : null;
+  observer?.observe({ type: "longtask" });
+  const visibility = () => append(visibilityChanges, { state: document.visibilityState, at: performance.now() });
+  const wheel = event => {
+    event.preventDefault();
+    if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || !Number.isFinite(event.deltaY)) {
+      failure = "Wheel control requires finite pixel deltas"; return;
+    }
+    offset += event.deltaY;
+    append(inputs, { type: "wheel", at: performance.now(), deltaY: event.deltaY, offset });
+    if (handle) return;
+    handle = requestAnimationFrame(() => {
+      handle = 0;
+      if (canvas.width !== dimensions.width || canvas.height !== dimensions.height) {
+        failure = "Control resized during capture"; return;
+      }
+      const start = performance.now();
+      // Ten CSS pixels changes the visual position by one animation step.
+      paint(offset / 10);
+      paintedOffset = offset;
+      append(controlDraws, { start, duration: performance.now() - start, offset });
+    });
+  };
+  // Warm shader/copy state before the start mark, as the settled app runs do.
+  paint(0);
+  canvas.addEventListener("wheel", wheel, { passive: false });
+  document.addEventListener("visibilitychange", visibility);
+  performance.clearMarks("yore-skia-capture-start");
+  performance.clearMarks("yore-skia-capture-end");
+  started = performance.mark("yore-skia-capture-start").startTime;
+  wheelCapture = {
+    mark(label) {
+      if (!label || label.length > 80 || phases.length >= 100) throw Error("Invalid phase");
+      phases.push({ label, at: performance.now() });
+    },
+    finish() {
+      try {
+        const ended = performance.mark("yore-skia-capture-end").startTime;
+        tasks(observer?.takeRecords() ?? []);
+        if (overflow || failure || handle || visibilityChanges.length || paintedOffset !== offset)
+          throw Error(failure ?? "Control overflow, visibility change, or pending paint");
+        return { schema: "canvas-wheel-control-v1", started, ended, phases, inputs,
+          longTasks, rendererFrames: [], controlDraws, offset, paintedOffset,
+          mode, preserve, dimensions, context: contextAttributes, renderer,
+          environment: { userAgent: navigator.userAgent, focused: document.hasFocus(), visibilityChanges } };
+      } finally {
+        cancelAnimationFrame(handle);
+        observer?.disconnect();
+        canvas.removeEventListener("wheel", wheel);
+        document.removeEventListener("visibilitychange", visibility);
+        running = false;
+        wheelCapture = null;
+      }
+    },
+  };
+};
+window.markWheelControl = label => {
+  if (!wheelCapture) throw Error("No wheel control active");
+  wheelCapture.mark(label);
+};
+window.finishWheelControl = () => {
+  if (!wheelCapture) throw Error("No wheel control active");
+  return wheelCapture.finish();
+};
 </script>

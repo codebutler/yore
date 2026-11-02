@@ -649,6 +649,25 @@ and the corresponding `gl-direct` arm in fresh sessions, alternating order.
 The driver records actual context attributes, dimensions, renderer and host load;
 it exports a standard trace and takes its screenshot after the capture.
 
+Add `--wheel` for a passive real-input control: 120 ticks of 10 CSS px in each
+direction, target spacing 16.667 ms, at most two CDP commands outstanding. Add
+`--headless` for the offscreen schedule; the default remains headed. There is no
+animation heartbeat in this mode: each wheel event updates the offset and asks
+for one rAF if none is pending. The driver checks all 240 delivered deltas and
+that the last draw in each phase used offsets 1,200 and 0 respectively. Draws
+can coalesce multiple inputs. This measures input-driven canvas updates, not
+native compositor scrolling. The 2D and GL fixtures have different simple
+artwork; only the two GL modes share the same shader and negotiated attributes.
+
+The result uses `canvas-wheel-control-v1` and includes `controlDraws` separately
+from the empty Skia `rendererFrames`. Pass its JSON as the second argument to
+`browser-trace-summary.ts` to obtain the same phase clock mapping, delivered
+input cadence and presented EventLatency stages as the desktop captures.
+Metadata queries and warm paint precede the start mark. Screenshots follow the
+end mark. Read the trace's measured interval; headless results are not physical
+display latency. Do not subtract independent stage medians or treat an earlier
+desktop capture and a later control as a matched A/B.
+
 `capture-glyphs-wheel.py --presentation-probe copy|direct` repeats the same real
 input workload with two matched viewport resizes before scoring. The direct
 probe attaches the existing GL backing below the transparent input canvas and

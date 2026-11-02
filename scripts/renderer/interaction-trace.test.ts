@@ -7,10 +7,8 @@ type Capture = Parameters<typeof interactionTracePhases>[0];
 function capture(overrides: Partial<Capture> = {}): Capture {
   return {
     schema: "skia-browser-interaction-v1",
-    label: "test",
     started: 100,
     ended: 200,
-    environment: {} as Capture["environment"],
     phases: [
       { label: "loading", at: 100 },
       { label: "scrolling", at: 150 },
@@ -21,9 +19,7 @@ function capture(overrides: Partial<Capture> = {}): Capture {
       { type: "wheel", at: 190 },
     ],
     longTasks: [{ start: 140, duration: 60 }],
-    perPhase: [],
     rendererFrames: [],
-    cpuDraw: null,
     ...overrides,
   };
 }
@@ -45,6 +41,25 @@ test("phase mapping uses the shared mark, rejects mismatches and skips empty int
   ])
     expect(() => interactionTracePhases(capture({ phases }), 1000000, 1100000)).toThrow("ordered");
   expect(() => interactionTracePhases(capture({ ended: Infinity }), 0, 1)).toThrow("interval");
+});
+
+test("standalone wheel controls share trace phases without pretending to be Skia draws", () => {
+  const phases = summarizeInteractionTrace(
+    [],
+    1000000,
+    1100000,
+    capture({
+      schema: "canvas-wheel-control-v1",
+      controlDraws: [
+        { start: 140, duration: 1, offset: 10 },
+        { start: 150, duration: 2, offset: 20 },
+      ],
+    }),
+  );
+  expect(phases[0]!.controlDraw).toMatchObject({ count: 1, cpuDraw: { median: 1 } });
+  expect(phases[1]!.controlDraw).toMatchObject({ count: 1, cpuDraw: { median: 2 } });
+  expect(phases[1]!.renderer.count).toBe(0);
+  expect(phases[1]!.inputDelivery.wheel!.meanRateHz).toBe(50);
 });
 
 test("phase summaries keep full-window work separate and attribute input by termination", () => {

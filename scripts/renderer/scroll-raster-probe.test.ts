@@ -58,7 +58,15 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
       root.reveal(false);
       renderer.draw(tree);
       const methods = [tree.paintCached, tree.scrollTo, tree.invalidate, tree.invalidateNode];
-      const probe = installScrollRasterProbe(tree, () => scroller.id, "copy", true, policy);
+      const measure = policy === "sampled";
+      const probe = installScrollRasterProbe(
+        tree,
+        () => scroller.id,
+        "copy",
+        true,
+        policy,
+        measure,
+      );
       const draw = (top: number) => {
         tree.scrollTo(scroller.id, 0, top);
         renderer.draw(tree);
@@ -74,6 +82,14 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
         expect(probe.stats.verified).toBe(probe.stats.copied + probe.stats.reused);
         expect(probe.stats.maximumDelta).toBe(0);
         expect(probe.stats.differingPixels).toBe(0);
+        for (const frame of probe.stats.frames) {
+          if (!measure) expect(frame.timings).toBeUndefined();
+          else {
+            const { totalMs, ...parts } = frame.timings!;
+            expect(Object.values(parts).every((ms) => Number.isFinite(ms) && ms >= 0)).toBe(true);
+            expect(Object.values(parts).reduce((sum, ms) => sum + ms, 0)).toBeCloseTo(totalMs, 5);
+          }
+        }
         if (policy !== "strict" && scale !== 1.5) {
           const copied = probe.stats.copied;
           rows[29].background(Color.rgb(40, 200, 10));

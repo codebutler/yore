@@ -2328,3 +2328,72 @@ zero failures). The separate trace/interaction/scroll-copy tests passed
 24 tests with 288 assertions, retaining the existing exact scroll-copy oracle.
 Logs: `/tmp/pc-skia-perf/review-fixes-{lint,format,types,full-tests,renderer-tests}.log`.
 These fixes do not promote the experimental scroll-copy path into production.
+
+### Atlas LRU accounting during native display-list replay
+
+Attribution of the experimental scroll-copy tail found desktop and taskbar
+re-records inside slow reused-window frames. Their sampled atlas versions had
+changed even though scene, layout and image inputs had not. Native SkPicture
+replay bypassed the JavaScript sprite draw that touches an atlas page in the
+LRU. New Glyphs pages could therefore evict pages used on every desktop frame.
+
+Display-list recording now collects the pages actually sampled; replay touches
+them in the existing LRU. Release/replacement clears the references. No page is
+pinned, no budget is raised, and generation invalidation remains intact. The
+new real-picture regression failed before the fix: a replayed page was evicted
+before an unused page. It now verifies the opposite eviction order, byte-exact
+replay, unchanged budget accounting, and eviction after the list is released.
+Additional coverage excludes fallback images from page dependencies and checks
+collector restoration after a nested recording throws.
+
+The diagnostic candidate retained a byte-exact experimental window raster
+against a fresh GPU render. Desktop/taskbar sampled-variant changes disappeared;
+some re-records and slow frames remained. This attribution run is not scored.
+Optional `--scroll-raster-timings` now separates setup, extent/state capture,
+eligibility, raster and finish wall time; the enhanced `--paint-probe` identifies
+other roots and atlas-notification invalidations. Both stay off during scoring.
+
+Three fresh-session pairs then used **ordinary production scrolling**, against
+isolated baseline `9ef5c9d13`, in AB/BA/AB order. Environment: headed Chrome 156,
+ANGLE Metal on M1 Pro, DPR 2, 1440×900 CSS, physical 120 Hz (8.333 ms in every
+trace). Each direction delivered 120 × 10 px wheel events at approximately
+60/s with two commands in flight; all runs travelled 1,200 px out and back.
+No paint probes, experimental raster, budget override, long tasks, incomplete
+reporters or incomplete input events were present in these scoring intervals.
+
+Every pair reduced atlas evictions **24 → 20**, snapshots **32 → 27**, and
+desktop/taskbar records **4 each → 2 each**. Source/atlas work still exists; this
+does not eliminate re-recording or make all pages fit in the unchanged 8 MiB
+budget. Timings below are before → after, in milliseconds:
+
+| Pair / direction | CPU mean | CPU p95 | Presented wheel median | Presented wheel p95 | Dropped intervals |
+| --- | --- | --- | --- | --- | --- |
+| 1 forward | 6.06 → 6.05 | 7.67 → 7.35 | 39.62 → 42.02 | 54.23 → 50.47 | 4 → 1 |
+| 1 return | 5.25 → 5.15 | 6.13 → 5.91 | 38.49 → 40.81 | 46.51 → 48.40 | 1 → 1 |
+| 2 forward | 6.10 → 6.12 | 7.79 → 7.76 | 41.14 → 41.13 | 50.25 → 50.31 | 1 → 2 |
+| 2 return | 5.23 → 5.27 | 6.10 → 6.15 | 39.80 → 37.94 | 48.49 → 46.31 | 1 → 1 |
+| 3 forward | 6.03 → 6.04 | 7.49 → 7.46 | 39.97 → 43.83 | 48.82 → 52.25 | 4 → 0 |
+| 3 return | 5.25 → 5.11 | 6.09 → 5.63 | 42.96 → 41.01 | 44.15 → 42.31 | 0 → 0 |
+
+This is a consistent cache-churn reduction, not a consistent latency or smooth
+120 Hz result. In the candidate diagnostic, the remaining desktop/taskbar
+records follow atlas-ready notifications even though every variant sampled by
+those roots is unchanged. Notifications currently identify a source, not the
+size/DPR variant changed by another owner. That is the next specific redundant
+invalidation to investigate; this change leaves the notification contract alone.
+The complete before/after screenshots were inspected: titlebar,
+search, sidebar/counts, populated icon rows, scrollbars, status, desktop icons
+and taskbar remain present and aligned. All three pairs differ on the same
+81 pixels inside Glyphs, at most two channel levels; the surrounding desktop
+and taskbar are byte-identical. This magnitude matches earlier atlas-order
+variation, but these cross-run screenshots are not byte-exact and do not by
+themselves establish its cause. The retained-image oracle remains exact.
+
+Artifacts: `/tmp/pc-skia-perf/atlas-lru-{before,after}{1,2,3}*`,
+`atlas-lru-diag*`, `atlas-lru-report.txt`, and the earlier `scroll-tail-roots*`.
+
+Validation: lint, format check, typecheck and full tests passed (14,141 passed,
+114 skipped, zero failures). The focused display-list/mask/experimental-raster
+suite passed 34 tests with 607 assertions; Python driver syntax also passed.
+Logs are `/tmp/pc-skia-perf/atlas-lru-{lint,format,types,full-tests,targeted}.log`.
+External advisor review of this stage remains pending.

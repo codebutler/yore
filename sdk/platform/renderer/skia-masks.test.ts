@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaIcons } from "./skia-icons.ts";
-import { windowPictures } from "./skia-picture-budget.ts";
+import { windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -13,6 +13,44 @@ const source = "img/icons/pixelarticons/cache-test.svg";
 const svg = new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>');
 const rect = { left: 0, top: 0, right: 24, bottom: 24, width: 24, height: 24 };
 const color = { rgb: [23, 45, 67] as [number, number, number], opacity: 1 };
+
+test("atlas page dependencies contain only sampled sprites and restore after nested failures", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const surface = kit.MakeSurface(64, 64)!;
+  const cache = masks.cache;
+  const outer = new Set<PictureOwner>();
+  const inner = new Set<PictureOwner>();
+  const otherRect = { left: 0, top: 0, right: 32, bottom: 32, width: 32, height: 32 };
+  try {
+    await masks.set(1, source);
+    // Fallback images have no sampled atlas page, even though they enqueue
+    // fills and register variants for the raster-generation checks.
+    cache.collectAtlasPages(outer, () => masks.draw(1, surface.getCanvas(), rect, color));
+    expect(outer.size).toBe(0);
+    masks.draw(1, surface.getCanvas(), otherRect, color);
+    await Promise.all(cache.atlasJobs.values());
+    const first = cache.atlas(source, 24, 24, 1)!;
+    const second = cache.atlas(source, 32, 32, 1)!;
+    expect(first.sprite(source, true)).not.toBeNull();
+    expect(second.sprite(source, true)).not.toBeNull();
+    cache.collectAtlasPages(outer, () => {
+      expect(() =>
+        cache.collectAtlasPages(inner, () => {
+          masks.draw(1, surface.getCanvas(), otherRect, color);
+          throw new Error("recording failed");
+        }),
+      ).toThrow("recording failed");
+      masks.draw(1, surface.getCanvas(), rect, color);
+    });
+    expect([...outer]).toEqual([first]);
+    expect([...inner]).toEqual([second]);
+    masks.draw(1, surface.getCanvas(), otherRect, color);
+    expect([...outer]).toEqual([first]);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+});
 
 test("mask tint resources are reused by value and released once with their owner", async () => {
   let paints = 0,

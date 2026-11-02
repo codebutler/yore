@@ -639,3 +639,18 @@ choice. It reaches the pending-layout path again, including its synchronous
 fallback under this deliberately heavier load. A benchmark that stops doing
 the intended work is still a broken benchmark, even when the reason is an
 optimization that succeeded.
+
+The slow frames left in the copying experiment led outside the scrolling
+window. The desktop and taskbar were recording their icons again while the
+window reused its pixels. Their atlas pages looked old to the cache because
+native picture replay never called the JavaScript code that marked them used.
+The pixels were on screen every frame; the resource accounting could not see it.
+
+Remembering the pages sampled by a display list, then touching them on replay,
+fixed that mismatch without raising the budget or pinning anything. A small
+regression test made the eviction order visible: replay one page, allocate a
+third, and the unused second page should leave first. Three ordinary scrolling
+comparisons then halved desktop and taskbar re-records. Latency still moved in
+both directions. The useful result was narrower: native reuse now participates
+in the cache's definition of use, and the remaining frame cost has less
+avoidable resource churn mixed into it.

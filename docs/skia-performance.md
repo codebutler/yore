@@ -395,6 +395,16 @@ the first-viewport metric. A sustained stream of additions keeps using valid
 source images until it goes quiet. Fully clipped masks still prefetch their
 sources but do not prepare or sample an atlas variant.
 
+Retained display lists collect the atlas pages actually sampled while recording
+and touch those pages in the atlas LRU on replay. Native `drawPicture` does not
+call the JavaScript mask draw path, so without this accounting an actively
+displayed desktop icon page can look unused and be evicted by scrolling another
+window. Fallback source images are not atlas dependencies. The page references
+are cleared when the list is released or replaced; they do not pin resources,
+increase the 8 MiB atlas budget, suppress generation invalidation, or recreate
+an already evicted page. Window raster reuse needs no page touch because it
+samples the finished window image rather than the atlas.
+
 Run timings without tracing; use a separate trace to verify the actual frame
 interval and scheduling. For settled pixel comparisons, warm the actual icon-grid
 scroller in the baseline (not its sidebar). Compare repeated baseline captures
@@ -699,11 +709,26 @@ These captures are labelled attribution-only and must not be used as scores.
 
 `capture-window-wheel.py --paint-probe` times `SkiaTree.paintCached` separately
 for each root. Its `paintWork` entries contain the start, duration, root id,
-root kind and scene node count. These include replay and cache maintenance as
+root kind, element id and scene node count. It also records scene/layout/resource
+revisions and changes to the atlas variants sampled during a non-window root's
+last observed paint. `paintInvalidations` attributes invalidations occurring
+inside atlas-ready notifications. A changed-variant count can persist across
+replays until the next observed recording; join it to the frame's per-root
+picture outcome rather than counting every nonzero sample as a re-record.
+Window rasters own a nested variant collector, so this outer observer does not
+report their dependency set. These timings include replay and cache maintenance as
 well as direct painting. Slice by phase before grouping by root; startup is
 also observed. The wrappers are restored on finish, and exceeding 20,000 entries
 fails the capture. Like the layout probe, it marks the capture as attribution
 only and must stay off during scoring.
+
+`--scroll-raster-timings` adds optional setup, extent calculation, state capture,
+eligibility, raster and finish spans to the experimental scroll probe's own
+frame entries. Its instance override bypasses the prototype paint probe, so use
+both to attribute the experimental window and other desktop roots. These are
+main-thread wall spans, including native waits, not GPU execution timings.
+When pixel verification is enabled its readback is inside the raster span.
+The flag marks the capture attribution-only and must stay off during scoring.
 
 `capture-window-wheel.py --settled --scroll-raster-probe full|copy` is an
 experimental raster control for the fixed wheel fixture, not a production

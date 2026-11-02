@@ -38,6 +38,8 @@ parser.add_argument('--presentation-probe', choices=['copy', 'direct'],
                     help='Diagnostic only: resize both arms; direct exposes the GL backing')
 parser.add_argument('--scroll-raster-probe', choices=['full', 'copy'],
                     help='Experimental fixed-fixture raster control; not production rendering')
+parser.add_argument('--scroll-raster-timings', action='store_true',
+                    help='Time experimental eligibility/raster phases; diagnostic, not scoring')
 parser.add_argument('--verify-scroll-raster', action='store_true',
                     help='Compare each copied image with a full GPU render; diagnostic only')
 parser.add_argument('--atlas-budget-mib', type=int,
@@ -47,6 +49,8 @@ parser.add_argument('--scroll-copy-policy', choices=['strict', 'offscreen', 'sam
 args = parser.parse_args()
 if args.scroll_copy_policy != 'strict' and not args.scroll_raster_probe:
     parser.error('--scroll-copy-policy requires --scroll-raster-probe')
+if args.scroll_raster_timings and not args.scroll_raster_probe:
+    parser.error('--scroll-raster-timings requires --scroll-raster-probe')
 if args.atlas_budget_mib is not None and not 8 <= args.atlas_budget_mib <= 64:
     parser.error('--atlas-budget-mib must be between 8 and 64')
 if args.scroll_raster_probe and not args.settled:
@@ -221,20 +225,46 @@ try:
     if args.paint_probe:
         browser('eval', """(async()=>{
           const {SkiaTree}=await import('/sdk/platform/renderer/skia-renderer.ts');
+          const {SkiaMasks}=await import('/sdk/platform/renderer/skia-masks.ts');
           const p=globalThis.windowWheelProbe;
-          const paint=SkiaTree.prototype.paintCached,stop=p.stop;
-          p.paintWork=[];p.paintOverflow=false;
+          const paint=SkiaTree.prototype.paintCached,invalidate=SkiaTree.prototype.invalidate,
+            atlasReady=SkiaMasks.prototype.atlasReady,stop=p.stop;
+          const dependencies=new Map();let atlasNotification=null,sequence=0;
+          p.paintWork=[];p.paintInvalidations=[];p.paintOverflow=false;
+          SkiaMasks.prototype.atlasReady=function(sources){
+            const previous=atlasNotification;
+            atlasNotification={sequence:++sequence,sources:sources.size};
+            try{return atlasReady.call(this,sources);}finally{atlasNotification=previous;}
+          };
+          SkiaTree.prototype.invalidate=function(){
+            if(p.paintInvalidations.length<20000)p.paintInvalidations.push({
+              at:performance.now(),root:this.scene.rootId,atlasNotification});
+            else p.paintOverflow=true;
+            return invalidate.call(this);
+          };
           SkiaTree.prototype.paintCached=function(...args){
-            const at=performance.now();
-            try{return paint.apply(this,args);}
+            const at=performance.now(),root=this.scene.rootId,node=this.scene.get(root),
+              cache=this.masks.cache,prior=dependencies.get(root),sampled=new Set();
+            const changedAtlasVariants=prior
+              ? [...prior].filter(([key,version])=>cache.atlasVersion(key)!==version).length : null;
+            // Display-list recording samples these variants; replay does not.
+            // Window rasters have their own nested collector, so do not infer
+            // their dependencies from this outer observer.
+            try{return cache.collectAtlasVariants(sampled,()=>paint.apply(this,args));}
             finally{
-              const ms=performance.now()-at,root=this.scene.rootId;
+              const ms=performance.now()-at;
+              if(node.kind!=='application-window'&&sampled.size)
+                dependencies.set(root,new Map([...sampled].map(key=>[key,cache.atlasVersion(key)])));
               if(p.paintWork.length<20000)p.paintWork.push({at,ms,root,
-                kind:this.scene.get(root).kind,nodes:this.scene.size});
+                kind:node.kind,elementId:node.state.content.elementId??null,nodes:this.scene.size,
+                sampledVariants:sampled.size,changedAtlasVariants,
+                scene:this.scene.revision,masks:this.masks.revision,images:this.images.revision,
+                layout:this.hitRevision});
               else p.paintOverflow=true;
             }
           };
-          p.stop=()=>{SkiaTree.prototype.paintCached=paint;stop();};
+          p.stop=()=>{SkiaTree.prototype.paintCached=paint;SkiaTree.prototype.invalidate=invalidate;
+            SkiaMasks.prototype.atlasReady=atlasReady;stop();};
         })()""")
     open_call = "await (await import('/scripts/e2e/agent-open.ts')).agentOpen(" + json.dumps(open_target) + ");"
     if args.settled:
@@ -263,11 +293,11 @@ try:
         browser('eval', """(async()=>{
           const p=globalThis.windowWheelProbe;
           const {installScrollRasterProbe}=await import('/scripts/renderer/scroll-raster-probe.ts');
-          const probe=installScrollRasterProbe(p.tree,()=>p.scrolls.at(-1)?.id,%s,%s,%s);
+          const probe=installScrollRasterProbe(p.tree,()=>p.scrolls.at(-1)?.id,%s,%s,%s,%s);
           p.scrollRaster=probe.stats;
           p.verifyScrollRaster=()=>probe.verifyNextPaint();
           p.stopScrollRaster=()=>probe.stop();
-        })()""" % (json.dumps(args.scroll_raster_probe),json.dumps(args.verify_scroll_raster),json.dumps(args.scroll_copy_policy)))
+        })()""" % (json.dumps(args.scroll_raster_probe),json.dumps(args.verify_scroll_raster),json.dumps(args.scroll_copy_policy),json.dumps(args.scroll_raster_timings)))
     browser('eval', """(async()=>{
       const m=await import('/scripts/renderer/browser-interaction.ts');
       globalThis.windowWheelProbe.sampleMasks('start');
@@ -297,14 +327,15 @@ try:
       const {validateWheelTravel}=await import('/scripts/renderer/performance-stats.ts');
       const scrollValidation=validateWheelTravel(p.scrolls,result.started,
         result.phases.find(p=>p.label==='scroll-back').at,result.ended,%s);
-      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null,layoutWork:p.layoutWork??null,paintWork:p.paintWork??null,scrollRaster:p.scrollRaster??null};
+      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,maskSamples:p.maskSamples,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null,layoutWork:p.layoutWork??null,paintWork:p.paintWork??null,paintInvalidations:p.paintInvalidations??null,scrollRaster:p.scrollRaster??null};
     })()""" % json.dumps(args.ticks * args.delta if args.settled else None)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    capture['attribution'] = args.attribution or args.layout_probe or args.paint_probe or args.verify_scroll_raster
+    capture['attribution'] = args.attribution or args.layout_probe or args.paint_probe or args.verify_scroll_raster or args.scroll_raster_timings
     capture['profiled'] = args.profile
     capture['layoutProbe'] = args.layout_probe
     capture['paintProbe'] = args.paint_probe
     capture['scrollRasterProbe'] = args.scroll_raster_probe
+    capture['scrollRasterTimings'] = args.scroll_raster_timings
     capture['verifyScrollRaster'] = args.verify_scroll_raster
     capture['atlasBudgetMiB'] = args.atlas_budget_mib
     capture['scrollCopyPolicy'] = args.scroll_copy_policy

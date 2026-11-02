@@ -23,12 +23,25 @@ const box = (left: number, top: number, right: number, bottom: number): Rect => 
   height: bottom - top,
 });
 
+/** Optional main-thread wall spans, including native waits. Verification
+ * readbacks are included in rasterMs; these are not GPU execution timings. */
+interface ScrollRasterTimings {
+  setupMs: number;
+  extentsMs: number;
+  stateMs: number;
+  eligibilityMs: number;
+  rasterMs: number;
+  finishMs: number;
+  totalMs: number;
+}
+
 export function installScrollRasterProbe(
   tree: SkiaTree,
   scroller: () => WidgetId | undefined,
   mode: "full" | "copy",
   verify = false,
   policy: "strict" | "offscreen" | "sampled" = "strict",
+  measure = false,
 ) {
   const { kit, scale } = tree.target;
   const regional = policy !== "strict";
@@ -82,7 +95,13 @@ export function installScrollRasterProbe(
     regionChecks: 0,
     ignoredChanges: 0,
     regionRejections: {} as Record<string, number>,
-    frames: [] as { at: number; copied: boolean; reused: boolean; top: number }[],
+    frames: [] as {
+      at: number;
+      copied: boolean;
+      reused: boolean;
+      top: number;
+      timings?: ScrollRasterTimings;
+    }[],
     overflow: false,
   };
   tree.scrollTo = function (...args) {
@@ -211,9 +230,12 @@ export function installScrollRasterProbe(
         if (JSON.stringify(before[i]) !== JSON.stringify(after[i]))
           stats.inputsChanged[names[i]] = (stats.inputsChanged[names[i]] ?? 0) + 1;
     }
+    const setupEnd = measure ? performance.now() : 0;
     const extents = paintExtents(tree.scene, tree.layout);
+    const extentsEnd = measure ? performance.now() : 0;
     const state =
       regional && id !== undefined ? captureScrollRasterState(tree, id, top, extents) : null;
+    const stateEnd = measure ? performance.now() : 0;
     let reason = !image
       ? "initial"
       : eligibilityKey !== previousEligibilityKey
@@ -245,6 +267,7 @@ export function installScrollRasterProbe(
     }
     if (mode === "full") reason = "control";
     const reuse = !reason && dy === 0;
+    const eligibilityEnd = measure ? performance.now() : 0;
     const target = surface.getCanvas();
     const draw = (destination: typeof target, damage?: Rect) => {
       destination.save();
@@ -384,15 +407,13 @@ export function installScrollRasterProbe(
         }
       }
     });
+    const rasterEnd = measure ? performance.now() : 0;
     if (!reuse || reason) [surface, spare] = [spare!, surface];
     previousKey = key;
     previousEligibilityKey = eligibilityKey;
     previousState = state;
     invalidatedNodes.clear();
     previousTop = top;
-    if (stats.frames.length < 5000)
-      stats.frames.push({ at, copied: !reason && !reuse, reused: !reason && reuse, top });
-    else stats.overflow = true;
     noteWindowPicture(tree.scene.rootId, reason ? "recorded" : reuse ? "reused" : "damaged");
     const opacity = tree.layout.get(tree.scene.rootId).paint.opacity ?? 1;
     const composite = opacity === 1 ? null : new kit.Paint();
@@ -406,6 +427,28 @@ export function installScrollRasterProbe(
       composite?.delete();
       canvas.restore();
     }
+    const finish = measure ? performance.now() : 0;
+    if (stats.frames.length < 5000)
+      stats.frames.push({
+        at,
+        copied: !reason && !reuse,
+        reused: !reason && reuse,
+        top,
+        ...(measure
+          ? {
+              timings: {
+                setupMs: setupEnd - at,
+                extentsMs: extentsEnd - setupEnd,
+                stateMs: stateEnd - extentsEnd,
+                eligibilityMs: eligibilityEnd - stateEnd,
+                rasterMs: rasterEnd - eligibilityEnd,
+                finishMs: finish - rasterEnd,
+                totalMs: finish - at,
+              },
+            }
+          : {}),
+      });
+    else stats.overflow = true;
   };
   return {
     stats,

@@ -14,6 +14,7 @@ import { VideoPlayer } from "../../gui/internal/widgets/video-player.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
+import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { themePalette } from "../theme-palette.ts";
 
 const kit = await init({
@@ -22,6 +23,104 @@ const kit = await init({
 });
 const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
+
+test("display-list replay keeps sampled atlas pages recent without pinning them", async () => {
+  const surface = kit.MakeSurface(100, 80)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Box().w(100).h(80);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 80,
+        containingWidth: 100,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const masks = new SkiaMasks<string>(kit, async () =>
+    new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>'),
+  );
+  const source = "img/icons/pixelarticons/display-list-lru.svg";
+  const color = { rgb: [23, 45, 67] as [number, number, number], opacity: 1 };
+  const rect = (size: number) => ({
+    left: 0,
+    top: 0,
+    right: size,
+    bottom: size,
+    width: size,
+    height: size,
+  });
+  const previousLimit = iconAtlasPictures.limit;
+  let walks = 0;
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (...args) => {
+    walks++;
+    paint(...args);
+    masks.draw(source, args[0], rect(24), color);
+  };
+  const warm = async (size: number) => {
+    masks.draw(source, surface.getCanvas(), rect(size), color);
+    await Promise.all(masks.cache.atlasJobs.values());
+    const page = masks.cache.atlas(source, size, size, 1)!;
+    expect(page.sprite(source, true)).not.toBeNull();
+    return page;
+  };
+  const draw = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    tree.flush();
+    renderer.draw(tree);
+    return surface.getCanvas().readPixels(0, 0, {
+      width: 100,
+      height: 80,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
+  };
+  try {
+    expect(iconAtlasPictures.bytes).toBe(0);
+    Object.defineProperty(iconAtlasPictures, "limit", { value: 2 * 128 * 128 * 8 });
+    await masks.set(source, source);
+    const active = await warm(24);
+    const first = draw();
+    expect(walks).toBe(1);
+    const inactive = await warm(25);
+    expect(draw()).toEqual(first);
+    expect(walks).toBe(1);
+    const newest = await warm(26);
+    // Native replay must count as use: the unplayed page is the LRU victim.
+    expect(inactive.image).toBeNull();
+    expect(active.image).not.toBeNull();
+    expect(iconAtlasPictures.bytes).toBe(iconAtlasPictures.limit);
+    expect(draw()).toEqual(first);
+    expect(walks).toBe(1);
+    // Releasing the display list releases its dependency tracking too. No
+    // pin survives it: ordinary pressure can now evict the former active page.
+    tree.releasePicture();
+    iconAtlasPictures.touch(newest);
+    await warm(27);
+    expect(active.image).toBeNull();
+  } finally {
+    mounted.dispose();
+    masks.dispose();
+    text.dispose();
+    surface.dispose();
+    Object.defineProperty(iconAtlasPictures, "limit", { value: previousLimit });
+  }
+});
 
 test("a non-window root replays its display list until an input changes", () => {
   const surface = kit.MakeSurface(320, 200)!;

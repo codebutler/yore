@@ -241,6 +241,7 @@ class SharedMasks {
   atlasRevision = 0;
   readonly atlasVersions = new Map<string, number>();
   #atlasCollector: Set<string> | null = null;
+  #atlasPageCollector: Set<PictureOwner> | null = null;
   #atlasSnapshotFreeze = 0;
   readonly atlases = new Map<string, MaskAtlas[]>();
   readonly #atlasNotifications = new Set<string>();
@@ -343,6 +344,21 @@ class SharedMasks {
   }
   noteAtlasVariant(variant: string): void {
     this.#atlasCollector?.add(variant);
+  }
+  /** Native picture replay bypasses draw(), so retain the pages actually
+   * sampled while recording and refresh their LRU position on replay. This
+   * is separate from variant tracking, which also includes fallback draws. */
+  collectAtlasPages<T>(collector: Set<PictureOwner>, draw: () => T): T {
+    const previous = this.#atlasPageCollector;
+    this.#atlasPageCollector = collector;
+    try {
+      return draw();
+    } finally {
+      this.#atlasPageCollector = previous;
+    }
+  }
+  noteAtlasPage(page: PictureOwner): void {
+    this.#atlasPageCollector?.add(page);
   }
   get atlasSnapshotsFrozen(): boolean {
     return this.#atlasSnapshotFreeze > 0;
@@ -923,6 +939,7 @@ export class SkiaMasks<TKey = WidgetId> {
           const imageBefore = atlas.image;
           const sprite = atlas.sprite(source, false, cache.atlasSnapshotsFrozen);
           if (sprite) {
+            cache.noteAtlasPage(atlas);
             if (atlas.image !== imageBefore) cache.stats.atlasSnapshots++;
             canvas.drawAtlas(
               sprite.image,

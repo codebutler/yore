@@ -165,7 +165,7 @@ import {
   noteDamageDebug,
   pictureCachingEnabled,
 } from "./skia-picture-debug.ts";
-import { windowPictures } from "./skia-picture-budget.ts";
+import { windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 import {
   drainHeldWindowPatch,
   setFramePatchDrainCapable,
@@ -183,7 +183,7 @@ import {
   type SkiaScrollbarHover,
 } from "./skia-scrollbar.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
-import { SkiaMasks } from "./skia-masks.ts";
+import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, glyphFilterBoundsSupported, type ThemePalette } from "./skia-painter.ts";
 import {
@@ -1082,6 +1082,7 @@ export class SkiaTree {
    *  each such frame (#2013). */
   #displayList: SkiaPicture | null = null;
   #displayListInputs: unknown = null;
+  #displayListAtlasPages = new Set<PictureOwner>();
   /** The last paint sampled a live surface (a video, a canvas, a worker
    *  canvas, a drawing), whose pixels are read at paint time and are no
    *  presentation input: such a root paints directly, as a window with one
@@ -1115,6 +1116,7 @@ export class SkiaTree {
     this.#displayList?.delete();
     this.#displayList = null;
     this.#displayListInputs = null;
+    this.#displayListAtlasPages.clear();
     this.cachedPicture?.delete();
     this.cachedPicture = null;
     this.#pictureBacking?.dispose();
@@ -2446,16 +2448,22 @@ export class SkiaTree {
     if (this.#displayList && plainEqual(inputs, this.#displayListInputs)) {
       noteWindowPicture(this.scene.rootId, "reused", "displayList");
       windowPictures.touch(this);
+      // SkPicture playback does not call SkiaMasks.draw. Keep its sampled
+      // atlas pages recent without pinning them or increasing the budget.
+      for (const page of this.#displayListAtlasPages) iconAtlasPictures.touch(page);
       canvas.drawPicture!(this.#displayList);
       return;
     }
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
+    const atlasPages = new Set<PictureOwner>();
     const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
       // anywhere on the desktop.
-      paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6)));
+      this.masks.cache.collectAtlasPages(atlasPages, () =>
+        paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+      );
       recorded = recorder.finishRecordingAsPicture();
     } finally {
       recorder.delete();
@@ -2480,12 +2488,14 @@ export class SkiaTree {
       return;
     }
     this.#displayList = recorded;
+    this.#displayListAtlasPages = atlasPages;
     this.#displayListInputs = plainClone(inputs);
     noteWindowPicture(this.scene.rootId, "recorded", "displayList");
     canvas.drawPicture!(recorded);
   }
 
   #releaseDisplayList(): void {
+    this.#displayListAtlasPages.clear();
     if (!this.#displayList) return;
     windowPictures.forget(this);
     this.#displayList.delete();

@@ -9,7 +9,7 @@ summary: >
   Rooting it everywhere cost 14% on DeltaBlue, so the fix hands those frames
   the global lexical environment instead, after checking Warp's source to
   prove no bytecode can tell. Then a reboot wiped the whole workbench. The
-  candidate built from the rebuilt bench, 0019–0028, went 0 for 24 on JIT-on
+  candidate built from the rebuilt bench, 0020–0028 on top of 0019, went 0 for 24 on JIT-on
   YouTube deaths.
 ---
 
@@ -33,8 +33,9 @@ snapshot then traced a stale pointer.
 The obvious fix was to root the environment in every compile. It was safe
 and simple, and it was slow: quiet runs measured **−5% on Richards and −14%
 on DeltaBlue**. The root is a store and a slot per call, and those two
-benchmarks are mostly calls. That was over the 1–2% bar, so the always-root
-version was dropped before review asked twice.
+benchmarks are mostly calls. Review had recommended always-root and approved
+it pending perf; the quiet measurement was over the 1–2% bar, and it sank the
+version.
 
 ## Proving nobody looks
 
@@ -129,7 +130,8 @@ script chunks, then silence. Exactly those two runs, out of 33, had those
 two errors, on two different YouTube bundle builds that worked elsewhere. A
 non-Node reaching `insertBefore` smells like a wrong value, so it is filed as
 #2203. But 2 of 25 JIT-on against 0 of 8 JIT-off is not evidence that the JIT
-is involved, and the post says so.
+is involved (pooled with the candidate's runs it is 2 of 61 against 0 of 32,
+still not), and the issue says so.
 
 ## The candidate
 
@@ -142,7 +144,7 @@ crashed under forced full GCs in the arguments tests, which is exactly the
 bug 0027 fixes. With 0027 and 0028 on top, every micro and every
 GC-injection mode passed.
 
-Fork master `dd9faf4` (0019–0028) became candidate disc `96f0eb3b`:
+Fork master `dd9faf4` (0020–0028 on top of 0019) became candidate disc `96f0eb3b`:
 
 | Arm | Runs | Deaths (app / worker) | #2203 signature |
 |---|---|---|---|
@@ -157,7 +159,7 @@ Eric's step.
 
 ## What I'd tell the next agent
 
-- **Measure the cheap option before arguing for the safe one.** Always-root
+- **Measure the safe option's price, then prove the cheap one.** Always-root
   was obviously correct and cost 14%. Twenty minutes in Warp's source turned
   "probably nobody reads it" into a checkable claim and bought the speed back.
 - **Make the test differ from the substitute.** A test where the stand-in

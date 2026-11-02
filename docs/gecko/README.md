@@ -107,7 +107,8 @@ navigation.
 
 Fork master `dd9faf4` adds patches 0020–0028 to 0015–0019. Most of them close
 GC and resume hazards in the experimental wasm JIT, the stale-pointer family of
-#2185 and #2192. Two fix interpreter (PBL) bugs that also hit with the JIT off.
+#2185 and #2192. Only 0021 fixes a bug that hits with the JIT off; 0020 changes
+no behaviour, and 0028's race needs a JIT deopt resume.
 - **0020** ([firefox-wasm#22](https://github.com/codebutler/firefox-wasm/pull/22))
   deletes the unlocked per-function call table left in `js::RunScript`'s
   observe block (#2190). Since 0016 only the main thread reached it, so the
@@ -118,11 +119,14 @@ GC and resume hazards in the experimental wasm JIT, the stale-pointer family of
   Proxy trap, a sort comparator) overflowed V8's stack with an uncatchable
   `RangeError` and killed the thread. It now ends in a catchable
   `InternalError`.
-- **0022** and **0023** ([#24](https://github.com/codebutler/firefox-wasm/pull/24),
-  [#25](https://github.com/codebutler/firefox-wasm/pull/25)) stage GC-current
-  actuals, and the argument bookkeeping past them, for arguments objects and
-  rest arrays. Previously a GC between entry and the allocation left raw stale
-  parameters there (#2192's read site).
+- **0022** ([#24](https://github.com/codebutler/firefox-wasm/pull/24)) stages
+  GC-current actuals for arguments objects and rest arrays. Previously a GC
+  between entry and the allocation left raw stale parameters there (#2192's
+  read site).
+- **0023** ([#25](https://github.com/codebutler/firefox-wasm/pull/25)) moves the
+  argument bookkeeping past the actuals. Its slots 8–10 overwrote actuals 8–10
+  in calls with 9 to 16 arguments, which gave wrong `arguments` and rest
+  results. It has nothing to do with the GC.
 - **0024** ([#26](https://github.com/codebutler/firefox-wasm/pull/26)) hands a
   deopt-resumed frame its arguments object (#2198). Before it, a frame resumed
   past `JSOp::Arguments` read another call's formals through stale stack memory.
@@ -142,8 +146,11 @@ GC and resume hazards in the experimental wasm JIT, the stale-pointer family of
   `processMarkStackTop` crash).
 - **0028** ([#30](https://github.com/codebutler/firefox-wasm/pull/30)) makes
   PBL's deopt-resume hand-off per thread (#2197). A DOM or service worker that
-  entered a function in that window took the main thread's resume environment,
-  and died in `InitFunctionEnvironmentObjects` or `setAliasedBinding`.
+  entered a function in that window took the main thread's resume environment.
+  It then failed `ContextChecks` in `InitFunctionEnvironmentObjects`, or a class
+  check read the other runtime's cell out of bounds. #2197's original
+  `setAliasedBinding` death, seen with the JIT off, is a different cause and
+  stays unexplained.
 
 The fork's `patches/README.md` has the design and the measurements.
 

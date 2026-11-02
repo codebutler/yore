@@ -349,10 +349,23 @@ describe("retained Yoga layout", () => {
       root.calculate();
       expect(child.bounds().left).toBe(9);
       expect(child.bounds().width).toBe(82);
+      expect(root.contentBounds(root.bounds())).toEqual(root.contentBounds());
+      expect(root.contentBounds(root.bounds())).toMatchObject({
+        left: 9,
+        top: 9,
+        width: 82,
+        height: 20,
+      });
       root.update({ width: px(120) }, {}, metrics);
       root.calculate();
       expect(child.bounds().left).toBe(0);
       expect(child.bounds().width).toBe(120);
+      expect(root.contentBounds(root.bounds())).toMatchObject({
+        left: 0,
+        top: 0,
+        width: 120,
+        height: 20,
+      });
     } finally {
       root.dispose();
     }

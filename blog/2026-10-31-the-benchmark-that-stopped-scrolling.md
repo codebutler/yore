@@ -453,3 +453,19 @@ roughly 65-millisecond tail. That ruled out treating the entire tail as an
 unavoidable browser floor, without proving another rendering optimization would
 remove it. The useful next comparison is equal work under equal input, not
 subtracting medians from unrelated runs.
+
+Equal draw time still missed part of the budget. The grid spent nearly seven
+milliseconds handling a wheel event before it drew anything. Adding seven
+milliseconds in the plain canvas's handler and eight before its draw reproduced
+the roughly sixty-millisecond tail. It also produced only about fifty displayed
+updates per second while the dropped-frame counter remained at zero. Input
+coalescing had hidden another distinction: completing the requested movement
+does not mean displaying every step smoothly.
+
+The profile led to a small, concrete cleanup. A scrolled node read its Yoga
+content box twice, and each read fetched a border box the caller already had.
+Reusing those values within the same pass cut a thousand-row move from three
+thousand border-box reads to one thousand, with identical geometry. Real wheel
+processing fell by about half a millisecond; the screenshots matched exactly.
+The latency tail did not consistently improve. That was worth keeping as less
+work, and worth reporting as less work—not as the end of the scrolling problem.

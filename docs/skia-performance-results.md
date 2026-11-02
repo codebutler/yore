@@ -1296,3 +1296,93 @@ Validation: lint, formatting and type checking passed. The full suite passed
 14,130 tests with 114 skips and no failures; the renderer-tooling suite passed
 37 tests. Python syntax, all nine trace/capture phase joins, empty browser error
 logs and `git diff --check` passed.
+
+## Wheel-handler cost, update cadence, and duplicate layout reads
+
+The passive control now accepts independent work targets in the wheel handler
+and before the rAF draw. Actual elapsed work is recorded. An exploratory
+headless GL-copy sweep at 0/4/8/12 ms before drawing had forward/return wheel
+p95 of 34.288/35.676, 33.643/32.377, 32.897/43.679 and 47.357/37.993 ms. A pilot
+with 4 ms in the handler and 8 ms before drawing measured 46.777/35.992 ms.
+These are single exploratory runs, not repeated acceptance results.
+
+Three fresh Glyphs/control pairs then compared the settled grid with an 8 ms
+draw-work control, alternating Glyphs/control, control/Glyphs, Glyphs/control.
+All used 120 × 10 px per direction, a 16.667 ms target, two outstanding inputs,
+headless Chrome 156, ANGLE Metal, real DPR 2 and the same 2,880×1,800 backing.
+Travel was complete in every run. The Glyphs forward-wheel tail repeated:
+
+| Pair | Glyphs forward / return wheel p95 (ms) | Control forward / return wheel p95 (ms) | Glyphs forward / return active display rate (Hz) | Control forward / return active display rate (Hz) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 65.577 / 40.936 | 39.947 / 43.944 | 48.062 / 59.955 | 60.064 / 59.000 |
+| 2 | 67.289 / 52.282 | 34.707 / 34.692 | 48.541 / 55.985 | 60.063 / 59.489 |
+| 3 | 64.666 / 45.498 | 43.848 / 43.488 | 46.979 / 58.546 | 59.502 / 59.510 |
+
+The active rate counts unique display reporter terminations between the first
+and last input arrival. It excludes the settle wait but retains a latency-sized
+edge bias. CPU draw-start gap p95 was 32.380–33.600 ms for Glyphs forward versus
+18.150–18.475 ms for the controls. These are not presentation-gap measurements.
+Delivered input stayed at 59.474–60.064 Hz. All phases still reported zero
+dropped intervals and median inferred update lag zero: neither statistic alone
+proves smooth 60 Hz updates. The earlier possible one-frame-lag explanation
+does not describe these runs.
+
+Glyphs' presented forward inputs spent a median 6.759–6.886 ms in renderer-main
+processing, in addition to CPU draw medians of 7.040–7.235 ms. Return processing
+was lower at 4.242–5.117 ms. Three controls with 7 ms in each handler plus 8 ms
+before drawing reproduced the broad symptom without the toolkit: forward/return
+wheel p95 was 61.870/60.742, 61.990/59.784 and 61.736/61.888 ms, while active
+display rate ranged from 46.358 to 55.014 Hz. Their delivered rate also softened
+to 58.023–59.515 Hz, which limits an exact comparison. All work targets were
+met, travel completed, and there were no long tasks or incomplete reporters.
+This establishes that combined input and drawing work can produce the tail;
+it does not assign every millisecond of the real app to one cause or model its
+GPU commands, allocation and resource jobs. Draw time alone was an incomplete
+budget.
+
+A separate Glyphs forward CPU profile attributed 551.515 ms to `scrollTo`,
+330.224 ms to scene-layout flush, and 242.655 ms to scroll-offset reconciliation
+over the full phase. These sampled inclusive totals overlap. Inside layout,
+`lay` accounted for 114.683 ms, including 75.021 ms in its `contentOf` helper.
+Reading the code found a concrete duplication: a moved node with unchanged
+style read its content bounds for the reuse check, then read them again for
+projection. Both content reads also fetched the border box already read by
+the caller. Each content read crosses the Yoga Wasm boundary for border and
+padding values.
+
+The change reuses the current pass's border and content boxes. It introduces
+no cross-pass cache and changes no layout inputs. A 1,000-row scroll fixture
+kept every border/content rectangle byte-identical, with border-box reads
+3,000 → 1,000, content-box reads 2,000 → 1,000, and one layout pass in both arms.
+Existing layout tests now also check content projection after scrolling and
+content bounds after padding/border removal.
+
+Three separate browser pairs compared the isolated `b25fa6879` baseline with
+only the two production layout files changed. Order was AB, BA, AB; driver,
+profiler and passive capture sources were identical. All completed 240 inputs
+and the full travel, with no reported drops or long tasks.
+
+| Pair | Forward main-input median, before → after (ms) | Forward active display rate, before → after (Hz) | Forward wheel p95, before → after (ms) | Return wheel p95, before → after (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 6.024 → 5.585 | 52.439 → 50.902 | 59.743 → 64.894 | 44.746 → 47.348 |
+| 2 | 6.079 → 5.664 | 51.979 → 53.011 | 60.618 → 60.946 | 46.736 → 45.685 |
+| 3 | 6.250 → 5.572 | 51.970 → 51.515 | 62.241 → 62.864 | 47.319 → 46.731 |
+
+The input CPU saving is consistent; pacing and latency remain mixed. Keep the
+small elimination of redundant native reads, but do not call it a smoothness
+fix. A separate after-profile put scene-layout flush at 265.759 ms and `lay` at
+48.739 ms, supporting the mechanism without turning sampled totals into frame
+timings. All three complete desktop screenshots are byte-identical across the
+A/B, including the grid, sidebar counts, search field, scrollbars, status bar,
+window chrome and taskbar. Forward scrolling still falls short of consistent
+60 Hz updates; remaining synchronous layout/reconciliation and painting costs
+are the next budget to reduce.
+
+Artifacts under `/tmp/pc-skia-perf/`: `control-work60-*`,
+`control-split60-*`, `work-pair60-*`, `work-glyphs-forward-profile*`,
+`bounds-{before,after}{1,2,3}*`, `bounds-after-profile*`, `bounds-count-*`.
+The layout-only fixtures passed 66 tests before browser scoring. The active
+interval and measured-work summaries are covered by the renderer-tooling suite.
+Final lint, formatting, typecheck and full test gates passed: 14,130 tests,
+114 skips, no failures. The renderer-tooling suite passed 37 tests. All three
+before/after screenshot comparisons and `git diff --check` passed.

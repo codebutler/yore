@@ -1,0 +1,49 @@
+scripts/renderer/capture-window-wheel.py
+  s_7ccb968dcbb940::t_87143ce9a38e21 41-42,52-53
+  s_7ccb968dcbb940::t_2d3418fd40ca28 228,230-244,246-253,255-257,259-262,266-267,330
+  s_7ccb968dcbb940::t_96154ac8d2b1b4 296,300,333,338
+scripts/renderer/scroll-raster-probe.test.ts
+  s_7ccb968dcbb940::t_95058517869eb3 62-69
+  s_7ccb968dcbb940::t_96154ac8d2b1b4 61,85-92
+sdk/platform/renderer/skia-masks.test.ts
+  s_7ccb968dcbb940::t_5e0e83e0630b1b 6,17-36,43-53
+  s_7ccb968dcbb940::t_414252aa98e184 37-42
+  s_7ccb968dcbb940::t_8fa63770887667 54
+docs/skia-performance-results.md
+  s_7ccb968dcbb940::t_69b4a418747408 2394-2399
+  s_7ccb968dcbb940::t_ffcdcd2c53c672 2379-2384
+  s_7ccb968dcbb940::t_af7e34395869ee 2331-2378,2385-2393
+blog/2026-10-31-the-benchmark-that-stopped-scrolling.md
+  s_7ccb968dcbb940::t_af7e34395869ee 642-656
+docs/skia-performance.md
+  s_7ccb968dcbb940::t_369b39579e0e8a 398-407
+  s_7ccb968dcbb940::t_e67e9f70ac8147 712-719,725-731
+  s_7ccb968dcbb940::t_8415c54f667cea 732
+sdk/platform/renderer/skia-masks.ts
+  s_7ccb968dcbb940::t_d59e15c5f2ba42 244,348-362,942
+sdk/platform/renderer/skia-renderer.ts
+  s_7ccb968dcbb940::t_d59e15c5f2ba42 168,186,1085,1119,2451-2453,2459,2464-2466,2491,2498
+scripts/renderer/scroll-raster-probe.ts
+  s_7ccb968dcbb940::t_95058517869eb3 98-104,432-449
+  s_7ccb968dcbb940::t_87143ce9a38e21 26-37,44,233,235,238,270,410,430-431,450-451
+sdk/platform/renderer/skia-display-list.test.ts
+  s_7ccb968dcbb940::t_a8bdb3d71bd490 33-38,41-49,53-55,58-65,86-90
+  s_7ccb968dcbb940::t_332c6284dcc3e8 17,27-32,39-40,50-52,56-57,66-85,91-123
+  s_7ccb968dcbb940::t_71d373084fb81e 124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9917e819e22eff3f31080c43844e478b1c8fe31",
+  "prompts": {},
+  "sessions": {
+    "s_7ccb968dcbb940": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a19359-64e5-7612-8c8d-45e894a15bbc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -628,3 +628,14 @@ rows. The viewport could be half empty even though the tiles were ready.
 Preserving the actual positive pitch fixed both realization and model-index
 reveal. Browser comparisons made the mistake visible without needing a
 performance graph.
+
+Two measurement checks also needed maintenance. A CPU span already running
+when capture began was being omitted instead of clipped to the measured
+interval. Fixing that changed inclusive span totals without changing the
+saved presentation or input results. And the delayed-worker reproduction no
+longer reached a worker at all: virtualization had made its default scene too
+small. The control now explicitly realizes a large scene and labels that
+choice. It reaches the pending-layout path again, including its synchronous
+fallback under this deliberately heavier load. A benchmark that stops doing
+the intended work is still a broken benchmark, even when the reason is an
+optimization that succeeded.

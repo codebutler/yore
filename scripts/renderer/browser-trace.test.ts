@@ -4,8 +4,40 @@ import {
   summarizePresentation,
   summarizeScheduler,
   summarizeEventLatency,
+  summarizeInclusiveThreadSpans,
   type TraceEvent,
 } from "./browser-trace.ts";
+
+test("inclusive thread spans clip both capture edges and retain nested work", () => {
+  const span = (name: string, ts: number, dur: number): TraceEvent => ({
+    name,
+    ts,
+    dur,
+    ph: "X",
+    pid: 1,
+    tid: 2,
+  });
+  const events: TraceEvent[] = [
+    { name: "thread_name", ph: "M", pid: 1, tid: 2, ts: 0, args: { name: "main" } },
+    span("enclosing", 0, 4000),
+    span("cross-start", 500, 1000),
+    span("cross-end", 2500, 1000),
+    span("nested", 1500, 500),
+    span("before", 0, 1000),
+    span("after", 3000, 100),
+    span("invalid", 1200, -1),
+    span("invalid", 1200, NaN),
+    span("zero", 1500, 0),
+  ];
+  const result = summarizeInclusiveThreadSpans(events, 1000, 3000);
+  expect(result.map(({ event, totalMs }) => [event, totalMs])).toEqual([
+    ["1:2 main / enclosing", 2],
+    ["1:2 main / cross-start", 0.5],
+    ["1:2 main / cross-end", 0.5],
+    ["1:2 main / nested", 0.5],
+  ]);
+  expect(result.reduce((sum, group) => sum + group.totalMs, 0)).toBe(3.5);
+});
 
 test("lossy profiler-export identities fail before display grouping", () => {
   expect(

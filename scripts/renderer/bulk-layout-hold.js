@@ -1,11 +1,15 @@
 // Controlled regression reproduction, not a startup benchmark. Release the
 // Glyphs manifest only after its empty window has a cached raster, delay one
 // valid worker request by 300 ms, and keep presenting while it is pending.
+// Realize all tiles explicitly: normal Glyphs is now below the worker threshold.
 // Run in a fresh session via capture-glyphs-startup.py --bulk-hold.
 export async function captureBulkLayoutHold() {
   const { SkiaTree } = await import("../../sdk/platform/renderer/skia-renderer.ts");
-  const { ThreadedSceneLayout } =
+  const { ThreadedSceneLayout, ESCALATE_NODES, layoutThreadMode } =
     await import("../../sdk/platform/renderer/threaded-scene-layout.ts");
+  const { TileGrid } = await import("../../sdk/gui/lists.ts");
+  if (layoutThreadMode() !== "auto")
+    throw new Error("Bulk hold reproduction requires automatic layout threads");
   const { agentOpen } = await import("../e2e/agent-open.ts");
   const { canvasPresentationInfo } =
     await import("../../sdk/platform/renderer/dom/canvas-presentation.ts");
@@ -15,7 +19,8 @@ export async function captureBulkLayoutHold() {
     .filter(Boolean);
   const paint = SkiaTree.prototype.paintCached,
     fetchOriginal = globalThis.fetch,
-    post = Worker.prototype.postMessage;
+    post = Worker.prototype.postMessage,
+    keys = TileGrid.prototype.keys;
   const start = performance.now(),
     samples = [],
     tasks = [],
@@ -36,6 +41,10 @@ export async function captureBulkLayoutHold() {
       }
   });
   observer.observe({ type: "longtask" });
+  TileGrid.prototype.keys = function (ids) {
+    this.overscan(1e9);
+    return keys.call(this, ids);
+  };
   SkiaTree.prototype.paintCached = function (...args) {
     if (this.scene.get(this.scene.rootId).kind !== "application-window")
       return paint.apply(this, args);
@@ -75,9 +84,19 @@ export async function captureBulkLayoutHold() {
   };
   Worker.prototype.postMessage = function (...args) {
     const message = args[0];
-    if (message?.type === "layout" && message.window === tree?.scene.rootId && !delayed) {
+    if (
+      message?.type === "layout" &&
+      message.window === tree?.scene.rootId &&
+      tree.scene.size >= ESCALATE_NODES &&
+      !delayed
+    ) {
       delayed = true;
-      posts.push({ at: performance.now() - start, window: message.window, delay: 300 });
+      posts.push({
+        at: performance.now() - start,
+        window: message.window,
+        nodes: tree.scene.size,
+        delay: 300,
+      });
       const worker = this;
       const timer = setTimeout(() => {
         timers.delete(timer);
@@ -98,10 +117,18 @@ export async function captureBulkLayoutHold() {
     await agentOpen({ app: "glyphs" });
     await new Promise((r) => setTimeout(r, 2000));
     if (!seed || !delayed) throw new Error("Repro did not exercise seed and delayed worker");
+    if (!(tree.layout instanceof ThreadedSceneLayout) || tree.scene.size < ESCALATE_NODES)
+      throw new Error("Bulk hold reproduction did not establish a large threaded scene");
     if (overflow) throw new Error("Bulk hold capture exceeded its sample cap");
     if (!tree.layout.current) throw new Error("Bulk hold did not converge within the capture");
     const s = tree.layout.stats;
     return {
+      workload: {
+        realization: "all tiles",
+        layoutThreadMode: "auto",
+        escalationNodes: ESCALATE_NODES,
+        finalNodes: tree.scene.size,
+      },
       seed,
       manifestReleased,
       posts,
@@ -119,5 +146,6 @@ export async function captureBulkLayoutHold() {
     SkiaTree.prototype.paintCached = paint;
     globalThis.fetch = fetchOriginal;
     Worker.prototype.postMessage = post;
+    TileGrid.prototype.keys = keys;
   }
 }

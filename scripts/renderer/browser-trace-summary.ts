@@ -1,6 +1,5 @@
 // Chrome trace collected by the repository-pinned agent-browser trace start/stop.
 // Event durations are inclusive CPU-thread spans (including waits), NOT GPU timer queries.
-import { summarize } from "./performance-stats.ts";
 import { summarizeInteractionTrace } from "./interaction-trace.ts";
 
 const path = process.argv[2];
@@ -8,8 +7,13 @@ if (!path)
   throw new Error(
     "Usage: bun scripts/renderer/browser-trace-summary.ts TRACE.json [INTERACTION.json]",
   );
-const { parseBrowserTrace, summarizePresentation, summarizeScheduler, summarizeEventLatency } =
-  await import("./browser-trace.ts");
+const {
+  parseBrowserTrace,
+  summarizePresentation,
+  summarizeScheduler,
+  summarizeEventLatency,
+  summarizeInclusiveThreadSpans,
+} = await import("./browser-trace.ts");
 const events = parseBrowserTrace(await Bun.file(path).text()).sort((a, b) => a.ts - b.ts);
 const starts = events.filter((event) => event.name === "yore-skia-capture-start");
 const ends = events.filter((event) => event.name === "yore-skia-capture-end");
@@ -21,12 +25,6 @@ if (!(end > start)) throw new Error("Invalid capture interval");
 const captureFile = process.argv[3] ? await Bun.file(process.argv[3]).json() : null;
 // Drivers wrap the passive capture in result; direct console exports do not.
 const capture = captureFile?.result ?? captureFile;
-const threads = new Map(
-  events
-    .filter((e) => e.name === "thread_name")
-    .map((e) => [`${e.pid}:${e.tid}`, e.args?.name ?? String(e.tid)]),
-);
-const groups = new Map<string, number[]>();
 const states: Record<string, number> = {};
 let highLatency = 0,
   missingContent = 0;
@@ -39,11 +37,6 @@ for (const event of events) {
     if (reporter.has_high_latency) highLatency++;
     if (reporter.has_missing_content) missingContent++;
   }
-  if (event.ph !== "X" || !Number.isFinite(event.dur) || event.dur! < 0) continue;
-  const key = `${event.pid}:${event.tid} ${threads.get(`${event.pid}:${event.tid}`) ?? "unknown"} / ${event.name}`;
-  let durations = groups.get(key);
-  if (!durations) groups.set(key, (durations = []));
-  durations.push(Math.min(event.dur!, end - event.ts) / 1000);
 }
 console.log(
   JSON.stringify(
@@ -57,14 +50,7 @@ console.log(
       scheduler: summarizeScheduler(events, start, end, true),
       input: summarizeEventLatency(events, start, end, true),
       ...(capture ? { perPhase: summarizeInteractionTrace(events, start, end, capture) } : {}),
-      inclusiveThreadSpans: [...groups]
-        .map(([event, values]) => ({
-          event,
-          totalMs: values.reduce((sum, value) => sum + value, 0),
-          ...summarize(values),
-        }))
-        .sort((a, b) => b.totalMs - a.totalMs)
-        .slice(0, 60),
+      inclusiveThreadSpans: summarizeInclusiveThreadSpans(events, start, end),
     },
     null,
     2,

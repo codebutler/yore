@@ -2289,3 +2289,42 @@ that attempt was discarded and both arms repeated with the same settled
 protocol. Local artifacts: `/tmp/pc-skia-perf/subpixel-row-{before,after}.log`
 and `subpixel-grid-{before,after}.{json,png}`. This is correctness coverage,
 not a performance score.
+
+### Review follow-up: capture boundaries and the delayed-layout control
+
+Complete CPU-thread spans (`X`) are now selected by overlap with the capture
+and clipped at both boundaries. Previously the summary excluded every span
+starting before the start mark, even if it occupied part or all of the marked
+interval. Nested spans remain inclusive and must not be added as utilization.
+PipelineReporter instance selection still uses its start timestamp. A synthetic
+CLI trace verifies crossing-start, crossing-end, enclosing and nested spans;
+only its one in-interval reporter is counted. Twelve trace tests pass. Reprocessing
+`scroll-sampled-sampled1-trace.json` changes only `inclusiveThreadSpans`;
+presentation, scheduler, input and per-phase results are identical. The existing
+v5 output fields remain compatible; old inclusive-span totals can undercount
+work at the start boundary.
+
+The documented `--bulk-hold` reproduction failed after Glyphs virtualization:
+`Repro did not exercise seed and delayed worker`. It now explicitly selects
+automatic layout threads and realizes all tiles, restoring the TileGrid hook
+alongside the existing fetch/worker/paint hooks. The output is labelled
+`controlled-bulk-hold-v2-realize-all`, reports the realization policy and node
+counts, and rejects a non-threaded or below-threshold run. Use the same driver
+and helper in both arms; v1 timings are not comparable to this larger fixture.
+
+The verified headed run recorded a 34-node cached seed, a delayed post at
+7,973 nodes (threshold 1,500), nine cached samples while layout was pending,
+and eventual current layout. It also recorded one synchronous settle and one
+rejected reply; its first round trip was 1,153 ms with the injected 300 ms delay.
+This repairs the reproducer, not the remaining stress-case fallback, and is
+not a normal Glyphs startup score. The screenshot still contains loading tile
+placeholders: current layout is the gate here, not completed icon resources. Local artifacts are
+`/tmp/pc-skia-perf/hold-review-{before,after}.log`, `hold-review-after.json`,
+`trace-span-fixture-summary.json`, and `trace-span-real-summary.json`.
+
+All four review follow-ups passed the complete repository gates together:
+lint, format check, typecheck, and full tests (14,139 passed, 114 skipped,
+zero failures). The separate trace/interaction/scroll-copy tests passed
+24 tests with 288 assertions, retaining the existing exact scroll-copy oracle.
+Logs: `/tmp/pc-skia-perf/review-fixes-{lint,format,types,full-tests,renderer-tests}.log`.
+These fixes do not promote the experimental scroll-copy path into production.

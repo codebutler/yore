@@ -475,7 +475,13 @@ python3 scripts/renderer/capture-glyphs-startup.py --bulk-hold --port 8387 \
   --output /tmp/skia-hold-after.json
 ```
 
-Copy the same `bulk-layout-hold.js` into the baseline checkout before comparison.
+Copy the same `bulk-layout-hold.js` and startup driver into the baseline checkout
+before comparison. Protocol `controlled-bulk-hold-v2-realize-all` explicitly
+selects automatic layout threads and realizes all TileGrid tiles, because the
+normal virtualized Glyphs scene is below the 1,500-node escalation threshold.
+The capture records the threshold, node count at the delayed post, final node
+count and realization policy, and rejects a run without a large threaded scene.
+This larger post-virtualization control is not comparable to v1 startup timings.
 The driver waits for Glyphs' empty cached window before releasing the manifest,
 delays its first layout post by 300 ms, and invalidates on every animation frame.
 It records paints, layout counters and long tasks, validates that the delayed

@@ -42,6 +42,35 @@ export interface TraceEvent {
   };
 }
 
+/** Inclusive complete-event spans clipped to the capture, including work
+ * already running at its start. Nested spans intentionally overlap; their
+ * sum is not thread utilization or GPU execution time. */
+export function summarizeInclusiveThreadSpans(events: TraceEvent[], start: number, end: number) {
+  const threads = new Map(
+    events
+      .filter((event) => event.name === "thread_name")
+      .map((event) => [`${event.pid}:${event.tid}`, event.args?.name ?? String(event.tid)]),
+  );
+  const groups = new Map<string, number[]>();
+  for (const event of events) {
+    if (event.ph !== "X" || !Number.isFinite(event.dur) || event.dur! < 0) continue;
+    const duration = Math.min(end, event.ts + event.dur!) - Math.max(start, event.ts);
+    if (duration <= 0) continue;
+    const key = `${event.pid}:${event.tid} ${threads.get(`${event.pid}:${event.tid}`) ?? "unknown"} / ${event.name}`;
+    let values = groups.get(key);
+    if (!values) groups.set(key, (values = []));
+    values.push(duration / 1000);
+  }
+  return [...groups]
+    .map(([event, values]) => ({
+      event,
+      totalMs: values.reduce((sum, value) => sum + value, 0),
+      ...summarize(values),
+    }))
+    .sort((a, b) => b.totalMs - a.totalMs)
+    .slice(0, 60);
+}
+
 function asyncId(event: TraceEvent): string | null {
   const id =
     event.id2?.global !== undefined

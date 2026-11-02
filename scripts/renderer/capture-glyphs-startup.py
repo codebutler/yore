@@ -47,6 +47,8 @@ try:
     browser("eval", """for (const key of [
       'yore.skia.iconCacheDebug','yore.skia.performance','yore.skia.layoutThreadDebug'
     ]) localStorage[key]='1';""")
+    if args.bulk_hold:
+        browser("eval", "localStorage['yore.skia.layoutThread']='auto';")
     browser("reload")
     browser("wait", "--fn", "!!globalThis.yoreSkiaIconCache")
     browser("eval", """(async()=>{
@@ -73,7 +75,7 @@ try:
     })()"""))
     if boot["threads"] != args.expect_threads:
         raise RuntimeError(f"Expected {args.expect_threads} worker(s) before open, got {boot['threads']}")
-    if args.realize_all:
+    if args.realize_all and not args.bulk_hold:
         browser("eval", """(async()=>{
           const {TileGrid}=await import('/sdk/gui/lists.ts');
           const keys=TileGrid.prototype.keys;
@@ -107,10 +109,10 @@ try:
         browser("profiler", "stop", str(args.output.with_suffix('.profile.trace.json')))
     capture["profiled"] = args.profile
     capture["immediateReads"] = args.immediate_reads
-    capture["realizeAll"] = args.realize_all
+    capture["realizeAll"] = args.realize_all or args.bulk_hold
     capture["boot"] = boot
     capture["hostLoad"] = {"before": load_before, "after": os.getloadavg()}
-    capture["protocol"] = ("controlled-bulk-hold-v1" if args.bulk_hold else
+    capture["protocol"] = ("controlled-bulk-hold-v2-realize-all" if args.bulk_hold else
                            "headed-metal-dpr2-fresh-session-reload-5s-idle-v1")
     if args.profile:
         capture["protocol"] += "-profiled-attribution-only"

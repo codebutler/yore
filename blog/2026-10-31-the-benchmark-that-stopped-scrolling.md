@@ -420,3 +420,26 @@ the breakdown to inputs with display feedback revealed about ten milliseconds
 of processing and substantial waits on either side. The return-scroll tail was
 still 56–58 milliseconds. The durable improvement this time was in the measuring
 tool: phase boundaries and input populations now travel with the numbers.
+
+Moving the same test into Sheet caught the original mistake again. A document
+can contain cells beyond the spreadsheet's default hundred-row geometry, but
+that does not make its scrollbar longer. Twenty wheel ticks hit the bottom
+after sixteen; the last four in each direction did no work. The next version
+checked distance as well as input count, rejecting that run and accepting a
+shorter gesture that moved on every tick.
+
+Three corrected runs had no dropped intervals in headless 60 Hz. On the physical
+120 Hz display, forward scrolling dropped one or two intervals and return
+scrolling dropped none. Input latency still varied despite similar drawing
+costs. A second ordinary workload helped separate the remaining presentation
+problem from the icon-heavy grid, without pretending the two workloads were a
+controlled A/B experiment.
+
+Then the input driver turned out to have a ceiling of its own. Asking for sixty
+wheel events per second delivered thirty: each CDP acknowledgement waited about
+two headless display intervals. Allowing two outstanding commands, with a hard
+bound and all acknowledgements awaited, delivered the requested rate. The page's
+timestamps and travelled distance proved it. Sheet still had no reported drops
+headless and one forward-scroll drop per headed run, but Glyphs' latency tail
+remained higher in a pilot. The next control needs to explain the browser's input
+path before another patch is blamed on—or credited to—the renderer.

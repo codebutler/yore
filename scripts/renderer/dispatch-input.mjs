@@ -4,12 +4,29 @@
 // page inspection, tracing and screenshots remain agent-browser operations.
 import { spawnSync } from "node:child_process";
 
-const [session, kind, value, cadenceText = "70", xText = "500", yText = "400", waitForDriver] =
-  process.argv.slice(2);
+const [
+  session,
+  kind,
+  value,
+  cadenceText = "70",
+  xText = "500",
+  yText = "400",
+  waitForDriver,
+  ticksText = "20",
+  inFlightText = "1",
+] = process.argv.slice(2);
 if (!session || !["keys", "wheel"].includes(kind))
-  throw new Error("Usage: dispatch-input SESSION keys TEXT [MS] | wheel DELTA [MS X Y]");
+  throw new Error(
+    "Usage: dispatch-input SESSION keys TEXT [MS] | wheel DELTA [MS X Y wait|now TICKS IN_FLIGHT]",
+  );
 const cadence = Number(cadenceText);
 if (!Number.isFinite(cadence) || cadence < 0 || cadence > 1000) throw new Error("Invalid cadence");
+const ticks = Number(ticksText);
+if (!Number.isInteger(ticks) || ticks < 1 || ticks > 1000)
+  throw new Error("Invalid wheel tick count");
+const inFlight = Number(inFlightText);
+if (!Number.isInteger(inFlight) || inFlight < 1 || inFlight > 8)
+  throw new Error("Wheel input pipeline must contain 1–8 events");
 const result = spawnSync(
   "bunx",
   ["agent-browser", "--session", session, "get", "cdp-url", "--json"],
@@ -54,7 +71,9 @@ try {
     await Bun.stdin.text();
   }
   let deadline = performance.now();
-  const inputs = kind === "keys" ? [...value] : Array.from({ length: 20 });
+  const pending = [];
+  let failure;
+  const inputs = kind === "keys" ? [...value] : Array.from({ length: ticks });
   for (const key of inputs) {
     if (kind === "keys") {
       if (!/^[a-z]$/.test(key))
@@ -76,11 +95,25 @@ try {
         y = Number(yText),
         deltaY = Number(value);
       if (![x, y, deltaY].every(Number.isFinite)) throw new Error("Invalid wheel geometry");
-      await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY });
+      const params = { type: "mouseWheel", x, y, deltaX: 0, deltaY };
+      if (inFlight === 1) await send("Input.dispatchMouseEvent", params);
+      else {
+        // A wheel ack can wait for two display intervals. Bound outstanding
+        // commands while allowing actual 60 Hz input, then verify page cadence.
+        if (pending.length >= inFlight) await pending.shift();
+        if (failure) throw failure;
+        pending.push(
+          send("Input.dispatchMouseEvent", params).catch((error) => {
+            failure ??= error;
+          }),
+        );
+      }
     }
     deadline += cadence;
     await Bun.sleep(Math.max(0, deadline - performance.now()));
   }
+  await Promise.all(pending);
+  if (failure) throw failure;
 } finally {
   socket.close();
 }

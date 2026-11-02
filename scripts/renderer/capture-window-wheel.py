@@ -1,0 +1,194 @@
+"""Real wheel input in a desktop window, through the documented CLI wheel gap.
+
+Connect CDP before opening so connection/CLI startup cannot delay wheel input
+until after population. The resulting timestamps determine whether it overlapped.
+"""
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--port', type=int, required=True)
+parser.add_argument('--session', required=True)
+parser.add_argument('--output', type=Path, required=True)
+parser.add_argument('--workload', choices=['glyphs', 'sheet'], default='glyphs')
+parser.add_argument('--settled', action='store_true',
+                    help='Open and settle before scoring forward/return scrolling')
+parser.add_argument('--delta', type=int, default=120,
+                    help='Positive CSS pixels per wheel tick; use 60 for Sheet')
+parser.add_argument('--ticks', type=int, default=20)
+parser.add_argument('--cadence-ms', type=float, default=50,
+                    help='Target input spacing; inspect actual page timestamps')
+parser.add_argument('--in-flight', type=int, default=1,
+                    help='Bounded wheel pipeline; 2 permits 60 Hz despite delayed CDP acks')
+parser.add_argument('--headless', action='store_true',
+                    help='Use offscreen presentation; measure its interval from the trace')
+parser.add_argument('--attribution', action='store_true',
+                    help='Collect damage decisions; diagnostic timings are not scores')
+parser.add_argument('--profile', action='store_true',
+                    help='Collect CPU attribution instead of a presentation trace; not scoring')
+parser.add_argument('--presentation-probe', choices=['copy', 'direct'],
+                    help='Diagnostic only: resize both arms; direct exposes the GL backing')
+args = parser.parse_args()
+if args.delta <= 0:
+    parser.error('--delta must be positive')
+if not 1 <= args.ticks <= 1000 or not 0 < args.cadence_ms <= 1000:
+    parser.error('Use 1–1000 ticks and a positive cadence no greater than 1000 ms')
+if not 1 <= args.in_flight <= 8:
+    parser.error('--in-flight must be 1–8')
+base = ['bunx', 'agent-browser', '--session', args.session]
+
+def browser(*command):
+    result = subprocess.run(base + list(command), capture_output=True, text=True, timeout=120)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return result.stdout
+
+wheel = None
+try:
+    browser('--headed', 'false' if args.headless else 'true',
+            '--args', '--force-device-scale-factor=2,--use-angle=metal', 'open',
+            f'http://localhost:{args.port}/?user=Perf&saver=0&welcome=0&renderer=skia')
+    browser('set', 'viewport', '1440', '900', '2')
+    browser('eval', "localStorage['yore.skia.performance']='1';localStorage['yore.skia.damageDebug']='" + ('1' if args.attribution else '0') + "'")
+    browser('reload')
+    browser('wait', '--fn', '!!globalThis.yoreSkiaPerformance')
+    browser('wait', '5000')
+    if args.workload == 'sheet':
+        # A normal document opened through the file service, not a renderer fixture.
+        browser('eval', """(async()=>{
+          const cells={};
+          for(let row=1;row<=100;row++)for(let col=0;col<10;col++)
+            cells[String.fromCharCode(65+col)+row]={v:col===0?'Row '+row:row*col};
+          await (await import('/sdk/system/files.ts')).write('/Home/Documents/Scroll benchmark',{
+            type:'sheet',creator:'sheet',body:JSON.stringify({version:1,cells,cols:{},rows:{},images:[]})
+          });
+        })()""")
+    open_target = ({'file': '/Home/Documents/Scroll benchmark', 'with': 'sheet'}
+                   if args.workload == 'sheet' else {'app': 'glyphs'})
+    if args.presentation_probe:
+        if args.presentation_probe == 'direct':
+            browser('eval', """(async()=>{
+              const {installDirectPresentationProbe}=await import('/scripts/renderer/direct-presentation-probe.js');
+              installDirectPresentationProbe();
+            })()""")
+        # Both arms recreate the presentation surface before the capture.
+        browser('set', 'viewport', '1439', '900', '2')
+        browser('wait', '250')
+        browser('set', 'viewport', '1440', '900', '2')
+        browser('wait', '1000')
+    wheel = subprocess.Popen(['bun', 'scripts/renderer/dispatch-input.mjs', args.session,
+        'wheel', str(args.delta), str(args.cadence_ms), '500', '400', 'wait', str(args.ticks), str(args.in_flight)], stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if wheel.stdout.readline().strip() != 'ready':
+        raise RuntimeError('Wheel driver failed to connect: ' + wheel.stderr.read())
+    if args.profile:
+        browser('profiler', 'start', '--categories',
+                'devtools.timeline,disabled-by-default-devtools.timeline,'
+                'disabled-by-default-v8.cpu_profiler,blink.user_timing,v8.execute')
+    else:
+        browser('trace', 'start')
+    browser('eval', """(async()=>{
+      const {SkiaWidgetRenderer,SkiaTree}=await import('/sdk/platform/renderer/skia-renderer.ts');
+      const {SkiaMasks}=await import('/sdk/platform/renderer/skia-masks.ts');
+      const apply=SkiaWidgetRenderer.prototype.apply, set=SkiaMasks.prototype.set, scroll=SkiaTree.prototype.scrollTo;
+      const probe=globalThis.windowWheelProbe={changes:[],requests:[],damage:[],scrolls:[],damageOverflow:false,scrollOverflow:false,tree:null};
+      const info=console.info;
+      if(localStorage['yore.skia.damageDebug']==='1')console.info=function(message,detail,...rest){
+        if(typeof message==='string'&&message.startsWith('[skia-damage-debug]')){
+          if(probe.damage.length<5000)probe.damage.push({at:performance.now(),message,detail:structuredClone(detail)});
+          else probe.damageOverflow=true;
+        }
+        return info.call(this,message,detail,...rest);
+      };
+      SkiaWidgetRenderer.prototype.apply=function(tree,patches){
+        const before=tree.scene.size;
+        const result=apply.call(this,tree,patches);
+        if(tree.scene.get(tree.scene.rootId).kind==='application-window') {
+          probe.tree=tree;
+          if(probe.changes.length<2000)probe.changes.push({at:performance.now(),before,nodes:tree.scene.size});
+        }
+        return result;
+      };
+      SkiaMasks.prototype.set=async function(id,source){
+        if(typeof id!=='number')return set.call(this,id,source);
+        const entry={at:performance.now(),ready:null};probe.requests.push(entry);
+        const result=await set.call(this,id,source);entry.ready=performance.now();return result;
+      };
+      SkiaTree.prototype.scrollTo=function(id,left,top){
+        const before=this.scrollOffsets.get(id)?.top??0;
+        const result=scroll.call(this,id,left,top);
+        const after=this.scrollOffsets.get(id)?.top??0;
+        if(before!==after&&this.scene.get(this.scene.rootId).kind==='application-window'){
+          if(probe.scrolls.length<2000)probe.scrolls.push({at:performance.now(),root:this.scene.rootId,id,before,after});
+          else probe.scrollOverflow=true;
+        }
+        return result;
+      };
+      probe.stop=()=>{SkiaWidgetRenderer.prototype.apply=apply;SkiaMasks.prototype.set=set;SkiaTree.prototype.scrollTo=scroll;console.info=info;};
+    })()""")
+    open_call = "await (await import('/scripts/e2e/agent-open.ts')).agentOpen(" + json.dumps(open_target) + ");"
+    if args.settled:
+        browser('eval', '(async()=>{' + open_call + '})()')
+        browser('wait', '2000')
+    browser('eval', """(async()=>{
+      const m=await import('/scripts/renderer/browser-interaction.ts');
+      m.beginInteractionCapture(%s);m.markInteractionPhase(%s);
+      %s
+    })()""" % (json.dumps(args.workload+'-wheel'),
+                json.dumps('scroll-forward' if args.settled else 'open-and-wheel'),
+                '' if args.settled else open_call))
+    wheel.stdin.close()
+    input_timeout = 30 + args.ticks * args.cadence_ms / 1000
+    wheel.wait(timeout=input_timeout)
+    if wheel.returncode:
+        raise RuntimeError(wheel.stderr.read())
+    browser('wait', '1200')
+    browser('eval', "(async()=>{(await import('/scripts/renderer/browser-interaction.ts')).markInteractionPhase('scroll-back');})()")
+    subprocess.run(['bun', 'scripts/renderer/dispatch-input.mjs', args.session,
+                    'wheel', str(-args.delta), str(args.cadence_ms), '500', '400', 'now', str(args.ticks), str(args.in_flight)], check=True, timeout=input_timeout)
+    browser('wait', '1200')
+    capture = json.loads(browser('eval', """(async()=>{
+      const result=(await import('/scripts/renderer/browser-interaction.ts')).finishInteractionCapture();
+      const p=globalThis.windowWheelProbe;p.stop();
+      if(p.damageOverflow)throw new Error('Damage attribution capacity exceeded');
+      if(p.scrollOverflow)throw new Error('Scroll observation capacity exceeded');
+      const {validateWheelTravel}=await import('/scripts/renderer/performance-stats.ts');
+      const scrollValidation=validateWheelTravel(p.scrolls,result.started,
+        result.phases.find(p=>p.label==='scroll-back').at,result.ended,%s);
+      return {result,changes:p.changes,requests:p.requests,damage:p.damage,scrolls:p.scrolls,scrollValidation,layout:globalThis.yoreSkiaLayout?.rows()??null};
+    })()""" % json.dumps(args.ticks * args.delta if args.settled else None)))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    capture['attribution'] = args.attribution
+    capture['profiled'] = args.profile
+    capture['workload'] = args.workload
+    capture['settled'] = args.settled
+    capture['wheelDelta'] = args.delta
+    capture['wheelTicksPerDirection'] = args.ticks
+    capture['wheelCadenceMs'] = args.cadence_ms
+    capture['wheelInFlight'] = args.in_flight
+    capture['windowMode'] = 'headless' if args.headless else 'headed'
+    capture['presentationProbe'] = args.presentation_probe
+    if args.presentation_probe == 'direct':
+        capture['presentationProbeStats'] = json.loads(browser('eval', 'globalThis.directPresentationProbe'))
+        if (capture['presentationProbeStats']['backings'] != 2 or
+                not capture['presentationProbeStats']['omittedCopies'] or
+                capture['presentationProbeStats']['omittedClears'] != capture['presentationProbeStats']['omittedCopies']):
+            raise RuntimeError('Direct probe must observe two resized backings and omit matched clears/copies')
+    args.output.with_suffix('.json').write_text(json.dumps(capture, indent=2))
+    if args.profile:
+        browser('profiler', 'stop', str(args.output)+'-profile.trace.json')
+    else:
+        browser('trace', 'stop', str(args.output)+'-trace.json')
+    browser('screenshot', str(args.output)+'.png')
+    args.output.with_suffix('.console.json').write_text(browser('console','--json'))
+    if not capture['scrollValidation']['valid']:
+        raise RuntimeError('Wheel workload missed or clamped its requested scroll distance: ' + json.dumps(capture['scrollValidation']))
+    print(json.dumps({'output':str(args.output),'frames':len(capture['result']['rendererFrames']),
+                      'inputs':len(capture['result']['inputs'])}), flush=True)
+finally:
+    if wheel and wheel.poll() is None:
+        wheel.kill()
+        wheel.wait()
+    browser('close')

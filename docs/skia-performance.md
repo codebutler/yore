@@ -560,6 +560,45 @@ The wheel driver defaults to headed. `--headless` selects offscreen presentation
 and records `windowMode` in the artifact; read the actual scheduler interval from
 the trace. A 16.666 ms headless interval is not a physical 60 Hz display result.
 
+The shared driver is now `capture-window-wheel.py`; `capture-glyphs-wheel.py`
+remains a compatibility entry point with Glyphs as the default workload. For
+settled Sheet scrolling, use:
+
+```sh
+python3 scripts/renderer/capture-window-wheel.py \
+  --port 8387 --session pc-WORKTREE-sheet --output /tmp/sheet-wheel \
+  --workload sheet --settled --delta 60
+bun scripts/renderer/browser-trace-summary.ts /tmp/sheet-wheel-trace.json /tmp/sheet-wheel.json
+```
+
+This creates a normal 100-row, 10-column document through the file service,
+opens it in Sheet, and waits two seconds before capture. It sends 20 real wheel
+ticks in each direction, 60 CSS px per tick at a 50 ms target cadence, into the
+default window's grid. No input changes cells. `--settled` excludes opening from
+the marked interval; without it, the existing open-and-wheel protocol remains.
+The default delta remains 120 for Glyphs. Sheet's default grid has 100 rows, so
+20×120 reaches its end-stop: do not count those clamped ticks as scrolling.
+
+The driver records actual window-scroller offsets and `scrollValidation`.
+Settled runs fail unless the same scroller travels the full requested distance
+in both phases; coalesced changes are allowed. A cold-open run only requires
+movement in both directions because its first inputs may arrive before the
+window becomes interactive. Retain failed artifacts for diagnosis, exclude them
+from scores, and inspect the final screenshot to confirm the content returned.
+
+For sustained input, keep the same distance with
+`--delta 10 --ticks 120 --cadence-ms 16.667 --in-flight 2`. A single outstanding
+CDP wheel command was observed to wait about two headless display intervals for
+its acknowledgement, limiting actual delivery to 30 Hz despite a 60 Hz target.
+The optional pipeline permits at most two outstanding commands and waits for
+all acknowledgements before finishing a phase. Its default is still one, so
+existing slow-input protocols are unchanged. Always report the page's delivered
+event count and cadence, not just the requested rate. Protocol and requested
+tick count, delta, cadence and pipeline limit are saved in the artifact.
+The trace summary's per-phase `inputDelivery` reports count, average rate over
+the first-to-last event span, and gap percentiles for each event type. It excludes
+the deliberate gaps between phases from cadence calculations.
+
 The trace summary's optional second argument is the matching passive interaction
 capture, either a direct export or the driver's `{ result: ... }` wrapper. Version
 5 maps each phase through the shared start mark and rejects duration differences

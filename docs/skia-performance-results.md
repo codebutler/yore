@@ -1122,3 +1122,118 @@ bar. Artifacts are `score60-glyphs{1,2,3}*` under `/tmp/pc-skia-perf/`.
 Validation passed: lint, formatting, type checking, the full four-shard suite
 (14,130 passed, 114 skipped, zero failed), and the separate renderer-tooling suite
 (35 passed, zero failed). `git diff --check` also passed.
+
+## Sheet: a second real-wheel workload
+
+The shared window-wheel driver opens a normal Sheet document containing 100 rows
+and 10 columns (1,000 cells), waits two seconds, then sends 20 wheel ticks of
+60 CSS px forward and 20 back at a 50 ms target cadence. Both phases include the
+following settle wait. Actual offsets prove 1,200 px travelled each way and 40
+scroll changes on the same scroller in every accepted run. The document is
+opened through the file service; its renderer and widget behavior are unchanged.
+
+An initial exploratory run used a larger document and 120 px ticks. Sheet's
+scroll geometry still has 100 rows: travel stopped at 1,878 px, so eight ticks
+did not move anything. That run (`sheet60-1`) is excluded. The driver now rejects
+settled captures that do not travel their full requested distance, and a test
+reproduces this exact clamp. Coalesced changes remain valid when total travel
+matches, and movement on unrelated scrollers cannot satisfy the guard.
+
+All six accepted captures used fresh Chrome 156 / Metal sessions on the M1 Pro,
+DPR 2, 1440×900 viewport and 2880×1800 GPU backing, with normal copy presentation.
+There were no long tasks, visibility changes or incomplete presentation/input
+reporters. No CPU profiling, damage logging or tests ran alongside scoring.
+Headless intervals were uniformly 16.666 ms; headed intervals were 8.333 ms on
+the physical 120 Hz panel. These environments are reported separately.
+
+| Environment / run | Forward display frames / dropped intervals | Return display frames / dropped intervals | Forward CPU median / p95 (ms) | Return CPU median / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Headless 60 Hz / 1 | 22 / 0 | 23 / 0 | 7.765 / 9.610 | 7.005 / 8.375 |
+| Headless 60 Hz / 2 | 21 / 0 | 22 / 0 | 8.000 / 8.755 | 7.295 / 8.485 |
+| Headless 60 Hz / 3 | 21 / 0 | 23 / 0 | 7.470 / 9.445 | 7.250 / 8.845 |
+| Headed 120 Hz / 1 | 22 / 2 | 23 / 0 | 7.700 / 9.810 | 7.025 / 8.165 |
+| Headed 120 Hz / 2 | 22 / 2 | 23 / 0 | 7.485 / 8.805 | 7.055 / 8.120 |
+| Headed 120 Hz / 3 | 22 / 1 | 23 / 0 | 7.445 / 9.645 | 7.265 / 7.880 |
+
+| Environment / run | Forward presented wheel median / p95 (ms) | Return presented wheel median / p95 (ms) |
+| --- | ---: | ---: |
+| Headless 60 Hz / 1 | 41.928 / 44.918 | 46.449 / 48.451 |
+| Headless 60 Hz / 2 | 48.533 / 57.368 | 44.247 / 46.615 |
+| Headless 60 Hz / 3 | 48.771 / 59.117 | 39.378 / 42.319 |
+| Headed 120 Hz / 1 | 44.435 / 53.153 | 36.776 / 42.854 |
+| Headed 120 Hz / 2 | 43.941 / 52.252 | 43.774 / 52.114 |
+| Headed 120 Hz / 3 | 37.479 / 51.084 | 39.798 / 47.309 |
+
+Headless had 19–20 presented wheel events per phase; headed had 20 each. In the
+headed return phases, median renderer-main processing was 3.802–3.994 ms, waiting
+from renderer compositor to main was 7.710–8.005 ms, waiting from main completion
+to commit was 7.370–7.674 ms, and submission to presentation feedback was
+15.335–16.043 ms. These stage medians are not additive. Drawing and input
+processing spans can overlap; do not sum them into a fictitious frame budget.
+
+This broadens the evidence beyond Glyphs: this Sheet gesture has clean headless
+60 Hz pacing and mostly clean headed 120 Hz pacing, while input latency remains
+variable. It is not a matched causal comparison against Glyphs (different
+content, window geometry and wheel delta), a physical 60 Hz result, or a claim
+about continuous high-rate flings. Artifacts are `sheet60-valid{1,2,3}*` and
+`sheet120-{1,2,3}*` under `/tmp/pc-skia-perf/`.
+
+### Sustained input, with delivery verified
+
+The 50 ms gesture above requests only 20 inputs per second. A follow-up used
+120 ticks of 10 px at a 16.667 ms target interval, retaining the same 1,200 px
+distance. Its first run (`sheet60-stream1`) actually delivered only 30 Hz:
+serial CDP acknowledgements waited about two headless display intervals. That
+run is not a 60 Hz input score. The dispatcher now optionally permits two
+outstanding commands, still bounded and fully acknowledged before a phase ends.
+The default remains one. Phase summaries report actual delivered input cadence.
+
+Three fresh sessions in each environment then delivered 120 events per phase,
+all 240 scroll movements, and exactly 1,200 px each way. Average delivered rates
+were 59.500–60.013 Hz headless and 59.691–60.046 Hz headed. There were no long
+tasks or incomplete presentation/input reporters. This is a sustained input
+workload at approximately 60 Hz on either a headless 60 Hz schedule or the
+physical 120 Hz display; it is not 120 Hz input or a physical 60 Hz display test.
+
+| Environment / run | Forward / return display frames | Forward / return dropped intervals | Forward / return CPU p95 (ms) | Forward / return presented wheel p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Headless / 1 | 120 / 121 | 0 / 0 | 7.515 / 6.880 | 35.850 / 35.956 |
+| Headless / 2 | 121 / 122 | 0 / 0 | 7.350 / 6.250 | 44.947 / 33.817 |
+| Headless / 3 | 120 / 122 | 0 / 0 | 7.165 / 6.380 | 45.332 / 44.104 |
+| Headed / 1 | 120 / 122 | 1 / 0 | 6.990 / 6.440 | 42.548 / 42.426 |
+| Headed / 2 | 121 / 122 | 1 / 0 | 6.955 / 6.835 | 44.762 / 39.218 |
+| Headed / 3 | 121 / 122 | 1 / 0 | 6.925 / 6.350 | 42.026 / 42.760 |
+
+Each phase has 117–118 presented wheel reporters out of 120 delivered events;
+coalescing is retained in the termination counts. The worst individual input
+latency was 62.640 ms headless and 50.896 ms headed, so the p95 is not a maximum
+bound. Display counts include the settle wait; do not divide them by the whole
+phase duration to calculate active scrolling FPS. The input rate uses the first
+and last delivered event timestamps inside each phase.
+
+A single Glyphs pilot with the same distance and input protocol delivered
+59.475/59.996 Hz, all 240 movements, no long tasks and zero reported dropped
+intervals. Its forward/return CPU p95 was 8.190/6.860 ms, but presented wheel
+p95 was 64.212/64.998 ms. Only 99/115 input events had presentation feedback,
+with 111/120 display frames in the phases. This is exploratory, not a repeated
+acceptance result. Its median generation-to-browser-main stage was 22.328/24.005
+ms; that delay must be separated from renderer work with an equivalent
+standalone input control before choosing another production change.
+
+A separate slow-input Sheet CPU profile attributed 161.233 ms to desktop draw
+frames, 112.373 ms to painter traversal and 70.619 ms to `scrollTo` across the
+entire return phase. Scene-layout flush accounted for 42.711 ms, border painting
+20.507 ms and garbage collection 20.002 ms. These are overlapping sampled totals,
+deduplicated per function within a sample, not per-frame costs or proof that any
+one proposed optimization will improve pacing. It did not run alongside scores.
+
+Artifacts: `sheet{60,120}-pipeline{1,2,3}*`, `glyphs60-pipeline*`,
+`sheet-profile*`, and `glyphs-driver-check*` under `/tmp/pc-skia-perf/`. The legacy
+Glyphs command was exercised successfully through the compatibility entry
+point. The complete Sheet grid, selection, toolbar, formula bar, headers,
+scrollbars and 1,000-cell status were inspected after return scrolling.
+
+Validation: lint, formatting and type checking passed; the full suite passed
+14,130 tests with 114 skips and no failures. The separate renderer-tooling suite
+passed 36 tests, including full-travel validation and measured input cadence.
+Both Python entry points passed syntax checks, and `git diff --check` passed.

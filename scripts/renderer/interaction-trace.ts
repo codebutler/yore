@@ -78,6 +78,13 @@ export function summarizeInteractionTrace(
   return interactionTracePhases(capture, start, end).map((phase) => {
     const inside = (at: number) => at >= phase.started && at < phase.ended;
     const frames = capture.rendererFrames.filter((frame) => inside(frame.start));
+    const inputs = capture.inputs.filter((input) => inside(input.at));
+    const inputTimes = new Map<string, number[]>();
+    for (const input of inputs) {
+      const times = inputTimes.get(input.type) ?? [];
+      times.push(input.at);
+      inputTimes.set(input.type, times);
+    }
     const full: SkiaFrameSample[] = [];
     const other: SkiaFrameSample[] = [];
     for (const frame of frames) {
@@ -99,7 +106,23 @@ export function summarizeInteractionTrace(
         withFullWindowPaint: frameStats(full),
         withoutFullWindowPaint: frameStats(other),
       },
-      inputs: capture.inputs.filter((input) => inside(input.at)),
+      inputs,
+      // Measured delivery, not the driver's requested cadence. Never bridge
+      // phase gaps (which include deliberate settle waits) into input spacing.
+      inputDelivery: Object.fromEntries(
+        [...inputTimes].map(([type, times]) => {
+          const gaps = times.slice(1).map((at, i) => at - times[i]!);
+          const span = times.at(-1)! - times[0]!;
+          return [
+            type,
+            {
+              count: times.length,
+              meanRateHz: span > 0 ? ((times.length - 1) * 1000) / span : null,
+              gapsMs: gaps.length ? summarize(gaps) : null,
+            },
+          ];
+        }),
+      ),
       longTasks: capture.longTasks.filter((task) => inside(task.start)),
       presentation: summarizePresentation(events, phase.traceStart, phase.traceEnd, true),
       scheduler: summarizeScheduler(events, phase.traceStart, phase.traceEnd, true),

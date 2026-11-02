@@ -15,7 +15,11 @@ function capture(overrides: Partial<Capture> = {}): Capture {
       { label: "loading", at: 100 },
       { label: "scrolling", at: 150 },
     ],
-    inputs: [{ type: "wheel", at: 150 }],
+    inputs: [
+      { type: "wheel", at: 150 },
+      { type: "wheel", at: 170 },
+      { type: "wheel", at: 190 },
+    ],
     longTasks: [{ start: 140, duration: 60 }],
     perPhase: [],
     rendererFrames: [],
@@ -88,7 +92,13 @@ test("phase summaries keep full-window work separate and attribute input by term
   // Tasks are assigned by start and remain whole, even across the boundary.
   expect(result[0]!.longTasks).toEqual([{ start: 140, duration: 60 }]);
   expect(result[1]!.longTasks).toEqual([]);
-  expect(result[1]!.inputs).toHaveLength(1);
+  expect(result[1]!.inputs).toHaveLength(3);
+  expect(result[0]!.inputDelivery).toEqual({});
+  expect(result[1]!.inputDelivery.wheel).toMatchObject({
+    count: 3,
+    meanRateHz: 50,
+    gapsMs: { count: 2, median: 20 },
+  });
   expect(result[1]!.input.eventLatency!.MOUSE_WHEEL!.presentationLatencyMs!.median).toBe(10);
   expect(result[1]!.renderer.withFullWindowPaint).toMatchObject({
     count: 1,

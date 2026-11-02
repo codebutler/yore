@@ -16,6 +16,120 @@ const kit = await init({
 const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
 
+for (const hazard of [
+  "gradient",
+  "ancestor gradient",
+  "overlap",
+  "rounded clip",
+  "adjacent chrome",
+  "partial clip",
+  "transform",
+  "group opacity",
+] as const)
+  test(`scroll raster refuses stationary ${hazard}`, () => {
+    // Transparent gaps expose the stationary backdrop. Moving pixels from the
+    // composited window would move it too, even though scene/state is unchanged.
+    const rows = Array.from({ length: 20 }, (_, i) =>
+      new Text(`Row ${i}`)
+        .h(24)
+        .flexNone()
+        .background(Color.rgb(100, 160, 220).withOpacity(0.3)),
+    );
+    const scroller = new Box().w(160).h(120).flexNone().scrollY().flexCol().children(rows);
+    const body = new Box().relative().w(200).h(150).child(scroller);
+    if (hazard !== "adjacent chrome") body.p(4);
+    let hazardId = scroller.id;
+    if (hazard === "ancestor gradient" || hazard === "partial clip" || hazard === "group opacity")
+      hazardId = body.id;
+    if (hazard === "gradient" || hazard === "ancestor gradient")
+      (hazard === "gradient" ? scroller : body).linearGradient(180, [
+        { color: Color.rgb(240, 30, 20), position: 0 },
+        { color: Color.rgb(20, 40, 240), position: 100 },
+      ]);
+    if (hazard === "rounded clip") scroller.rounded(18);
+    if (hazard === "partial clip") body.h(80).clip();
+    if (hazard === "transform") body.rotate(5);
+    if (hazard === "group opacity") body.opacity(0.5);
+    if (hazard === "overlap") {
+      const overlay = new Box()
+        .absolute()
+        .left(30)
+        .top(35)
+        .w(50)
+        .h(20)
+        .background(Color.rgb(240, 30, 20));
+      hazardId = overlay.id;
+      body.children([scroller, overlay]);
+    }
+    const root = new Window({ frame: { name: "Copy hazards", width: 250, height: 220 } }).child(
+      body,
+    );
+    const surface = kit.MakeSurface(400, 300)!;
+    const text = new SkiaText(kit, { ui: face });
+    const renderer = new SkiaWidgetRenderer();
+    const mount = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      palette: themePalette("light"),
+      reducedMotion: true,
+      environment: {
+        typography: { family: "ui", size: 14 },
+        metrics: {
+          viewportWidth: 400,
+          viewportHeight: 300,
+          containingWidth: 400,
+          containingHeight: 300,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { top: 0, left: 0, bottom: 0, right: 0 },
+        },
+      },
+    });
+    const tree = renderer.tree(windowSystem(root).frameId());
+    root.reveal(false);
+    renderer.draw(tree);
+    const probe = installScrollRasterProbe(tree, () => scroller.id, "copy", true, "sampled");
+    try {
+      for (const top of [0, 10, 20, 10, 0]) {
+        tree.scrollTo(scroller.id, 0, top);
+        renderer.draw(tree);
+      }
+      expect(probe.stats.maximumDelta).toBe(0);
+      expect(probe.stats.copied).toBe(0);
+      const reason =
+        hazard === "transform"
+          ? "unbounded paint"
+          : hazard === "group opacity"
+            ? "stationary effect"
+            : "stationary pixels";
+      expect(probe.stats.fullReasons[reason]).toBeGreaterThan(0);
+      if (hazard !== "adjacent chrome" && hazard !== "transform")
+        expect(probe.stats.hazardDetails[0].id).toBe(hazardId);
+      expect(probe.stats.full).toBe(5);
+      const pixels = () =>
+        surface.getCanvas().readPixels(0, 0, {
+          width: surface.width(),
+          height: surface.height(),
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })!;
+      const actual = pixels();
+      probe.stop();
+      renderer.draw(tree);
+      const expected = pixels();
+      expect(actual.length).toBe(400 * 300 * 4);
+      expect(actual.every((value, i) => value === expected[i])).toBe(true);
+    } finally {
+      probe.stop();
+      mount.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  });
+
 for (const policy of ["strict", "offscreen", "sampled"] as const)
   for (const scale of [1, 1.5, 2])
     test(`scroll raster experiment preserves pixels and restores hooks at DPR ${scale} (${policy})`, () => {
@@ -25,7 +139,9 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
           .flexNone()
           .background(Color.rgb(i % 2 ? 210 : 230, 220, 240)),
       );
-      const scroller = new Box().w(160).h(120).scrollY().flexCol().children(rows);
+      // Keep this positive fixture outside stationary chrome's conservative
+      // paint fringe. The adjacent case above verifies the fallback at that edge.
+      const scroller = new Box().w(160).h(120).mT(4).scrollY().flexCol().children(rows);
       const root = new Window({ frame: { name: "Scroll copy", width: 250, height: 220 } }).child(
         scroller,
       );

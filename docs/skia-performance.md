@@ -761,6 +761,17 @@ both scroll directions, changed content, fractional fallback, hook cleanup and
 full-control parity with normal window opacity. This fixture does **not** prove
 copy eligibility for translucent backgrounds, overlapping siblings, live
 surfaces, transformed or rounded clips, or a shared raster memory budget.
+The probe now rejects known stationary-pixel hazards before copying: nonuniform
+ancestor fills, overlapping stationary subtree extents, rounded or partial
+ancestor clips, group effects, unbounded paint and live surfaces. `hazards`
+counts decisions; `hazardDetails` saves the first 32 distinct reason/node
+geometries. These are conservative checks, not a complete production contract.
+An adjacent toolbar's 2 px paint fringe currently rejects the Glyphs fixture,
+even though the older fixed-scene oracle passed. Earlier copying scores remain
+historical measurements of the unguarded fixture, not scores for this fallback.
+Use the strict policy without verification to diagnose wholly rejected scenes;
+sampled copy scoring fails explicitly when no copy ran, after saving artifacts,
+rather than waiting for a verified reuse that cannot happen.
 Use an ordinary-renderer arm as well as `full`; the experiment's full repaint
 and global revision checks have their own cost and alter atlas usage.
 

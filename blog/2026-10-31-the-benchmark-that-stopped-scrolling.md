@@ -673,3 +673,17 @@ more evenly. Summing the work over the actual input interval still showed a
 saving, and checking the retained pixels against a fresh GPU render stayed
 exact. That is enough to keep investigating the mechanism. It is not enough
 to turn a controlled copying fixture into a general window-cache policy.
+
+Testing that boundary made the missing rule visible. A cached window contains
+both moving content and stationary pixels. Translate a rectangle indiscriminately
+and a gradient behind translucent rows moves with them; an overlapping sibling
+can move too. Rounded clips and partially clipped ancestors produced much larger
+errors than the tiny cross-session atlas differences. The fixture had avoided
+those cases without encoding why they mattered.
+
+A conservative guard caught them, then refused the real benchmark as well:
+the toolbar's paint extent reached two pixels past its layout box into the
+scroll area. That did not prove visible overlap, but it did mean the cache
+could not safely assume none. The next question became precise: can repainting
+those stationary intersections preserve most of the copying saving? That is a
+better question than whether a screenshot from one friendly grid looks right.

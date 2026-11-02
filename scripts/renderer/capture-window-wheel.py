@@ -361,6 +361,13 @@ try:
         browser('trace', 'stop', str(args.output)+'-trace.json')
     browser('screenshot', str(args.output)+'.png')
     if args.scroll_copy_policy == 'sampled' and args.scroll_raster_probe == 'copy':
+        if not capture['scrollRaster']['copied']:
+            # A known hazard can reject the entire fixture. Preserve artifacts
+            # and report that directly instead of waiting for an impossible
+            # verified reuse and eventually producing a generic timeout.
+            raise RuntimeError('No eligible scroll copies: ' + json.dumps({
+                'fullReasons': capture['scrollRaster']['fullReasons'],
+                'hazards': capture['scrollRaster'].get('hazardDetails', [])}))
         # Outside both scoring marks and tracing: verify the image retained by
         # the actual timed run, not only a separate readback-heavy oracle run.
         before = json.loads(browser('eval', 'globalThis.windowWheelProbe.verifyScrollRaster()'))

@@ -1,6 +1,7 @@
 // Experimental eligibility for the scroll-raster fixture, not a production
 // damage policy. The enclosing probe still owns the geometry/effect guards.
 import { plainEqual } from "../../sdk/platform/renderer/plain-equal.ts";
+import { paddingBoxRect } from "../../sdk/platform/renderer/box-geometry.ts";
 import { rectsMeet, type PaintExtent } from "../../sdk/platform/renderer/paint-extent.ts";
 import type { SkiaTree } from "../../sdk/platform/renderer/skia-renderer.ts";
 import type { LaidOutNode } from "../../sdk/platform/renderer/scene-layout.ts";
@@ -19,6 +20,91 @@ interface NodeState {
 }
 export interface ScrollRasterState {
   nodes: Map<WidgetId, NodeState>;
+}
+
+/** Known hazards when translating a rectangle of the *composited window*.
+ * Passing this check is not production eligibility: budget, cache lifetime,
+ * hit geometry and paint-time effects still belong to the enclosing policy.
+ * Be conservative about extents, including siblings painted before the scroll
+ * subtree: translucent content can expose those stationary pixels too. */
+export function scrollRasterHazard(
+  tree: SkiaTree,
+  scroller: WidgetId,
+  client: Rect,
+  extents: ReadonlyMap<WidgetId, PaintExtent>,
+): { reason: string; id?: WidgetId } | null {
+  if (
+    tree.workerCanvases.size ||
+    tree.drawingCanvases.size ||
+    tree.canvasSurfaces.size ||
+    tree.videoIds.size ||
+    tree.windowMirrors.size
+  )
+    return { reason: "live surface" };
+  const ancestors = new Set<WidgetId>();
+  for (let id: WidgetId | null = scroller; id !== null; id = tree.scene.get(id).parent)
+    ancestors.add(id);
+  const visit = (id: WidgetId, moving: boolean): { reason: string; id: WidgetId } | null => {
+    const extent = extents.get(id);
+    if (extent === undefined || (extent !== null && !rectsMeet(extent, client))) return null;
+    const node = tree.scene.get(id),
+      item = tree.layout.get(id),
+      style = item.paint;
+    if (extent === null) return { reason: "unbounded paint", id };
+    if (!moving && !ancestors.has(id)) return { reason: "stationary pixels", id };
+    if (!moving) {
+      const clips = [item.layout.overflowX, item.layout.overflowY].some(
+        (value) => value === "hidden" || value === "auto" || value === "scroll",
+      );
+      const radius = style.radius;
+      const rounded =
+        typeof radius === "number"
+          ? radius > 0
+          : radius && Object.values(radius).some((v) => v > 0);
+      const box = paddingBoxRect(item.rect, style);
+      const content = node.state.content;
+      if (
+        style.linearGradient ||
+        style.repeatingLinearGradient ||
+        style.radialGradient ||
+        style.texture ||
+        style.gridLines ||
+        style.ruledLines ||
+        style.backgroundInset ||
+        style.maskImage ||
+        style.backdropBlur ||
+        style.edgeStrokes ||
+        style.titledFrame ||
+        (style.shadows ?? (style.shadow ? [style.shadow] : [])).some((shadow) => shadow.inset) ||
+        content.text ||
+        content.icon ||
+        content.glyph ||
+        content.imageSource ||
+        content.vectorCanvas ||
+        (clips &&
+          (rounded ||
+            client.left < box.left ||
+            client.top < box.top ||
+            client.right > box.right ||
+            client.bottom > box.bottom))
+      )
+        return { reason: "stationary pixels", id };
+      // Filters and group opacity can change rasterization/quantization at a
+      // different layer origin. Root opacity is applied after the cache image.
+      if (
+        (id !== tree.scene.rootId && style.opacity !== undefined && style.opacity !== 1) ||
+        (style.brightness !== undefined && style.brightness !== 1) ||
+        (style.saturation !== undefined && style.saturation !== 1)
+      )
+        return { reason: "stationary effect", id };
+    }
+    for (const child of tree.scene.paintChildren(id)) {
+      const hazard = visit(child, moving || id === scroller);
+      if (hazard) return hazard;
+    }
+    return null;
+  };
+  return visit(tree.scene.rootId, false);
 }
 
 function shift(rect: Rect | undefined, top: number): Rect | undefined {

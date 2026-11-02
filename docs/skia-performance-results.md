@@ -2536,3 +2536,56 @@ not run because of the provider quota; no endorsement is implied.
 
 Artifacts: `/tmp/pc-skia-perf/copy-refresh-{standard,copy}{1,2,3}*`,
 `copy-refresh-verify*`, `copy-refresh-pairs.log`, and `copy-refresh-report.txt`.
+
+### Copy eligibility: stationary pixels are a demonstrated correctness gap
+
+The fixed Glyphs fixture was insufficient to prove copying from a finished
+window image. New CPU raster pixel cases run against the preceding probe
+(`0af9bfc1d`) show real differences: a stationary scroller gradient has maximum
+channel delta 14, an ancestor gradient 11, an overlapping sibling 220, a
+rounded viewport 186, a partial ancestor clip 186 and a transformed ancestor
+186. The rows are translucent, making the unmoving backdrop observable.
+Adjacent chrome and a group-opacity control happened to match in these
+particular cases; their conservative exclusions are not claimed proven errors.
+
+The experimental probe now falls back for those known hazards and live
+surfaces, retaining reason/node/geometry diagnostics. Eight negative cases
+verify fallback and final pixel parity with the ordinary renderer. Nine
+positive DPR/policy cases retain the copy/reuse, atlas-generation, offscreen
+change and lifecycle checks. Their scroller now has a 4 px gap from chrome;
+the original adjacent placement remains a separate rejection/parity case.
+This avoids weakening an extent just to make a benchmark eligible. All 17
+tests pass with 353 assertions; the eight new cases fail on the prior probe
+(six for pixel differences, two for missing conservative fallback).
+
+Two headless browser diagnostics, with 400 and 200 px out-and-back travel,
+confirmed the guard's effect on the real Glyphs scene. The first had 77 full
+paints, zero copies: 76 stationary-pixel fallbacks plus initialization. The
+second identifies the toolbar box: layout bottom 62, conservative extent
+bottom 64, scroll client top 62. Its 2 px fringe intersects the copy rectangle.
+This is a conservative overlap, not evidence the toolbar visibly bleeds there.
+The matched headless ordinary/fallback screenshots are byte-identical over
+the complete Glyphs window; the only full-screen differences are 235 clock
+pixels. Titlebar, filter field, sidebar/counts, complete visible rows,
+scrollbars, status, desktop icons and taskbar were inspected. An earlier
+comparison against a headed image differed broadly and was discarded as an
+unmatched environment comparison. These diagnostics are not timing scores.
+A short sampled-policy browser run also confirmed the explicit rejection path:
+it saved its JSON, trace and screenshot, then reported zero eligible copies
+with the toolbar geometry rather than timing out waiting for verified reuse.
+
+The next experiment should repaint stationary intersections and their shifted
+footprints while copying the remaining interior. A nonuniform backdrop that
+covers the whole viewport still requires a full paint (or a separate content
+layer). Measure the extra partial-paint cost before choosing a production
+design. Passing the known-hazard guard still does not prove general eligibility,
+cache budgeting, allocation recovery or hit-geometry lifetime. Production
+rendering is unchanged, and the broad smooth-presentation goal stays open.
+
+Lint, typecheck, formatting and the focused test suite passed; Python driver
+syntax and `git diff --check` passed. The full repository suite was not rerun
+for these experiment-only changes. Advisor review is still unavailable due to
+the already reported provider quota; no endorsement is claimed.
+Artifacts: `/tmp/pc-skia-perf/copy-hazards-{before-final,after,types,lint}.log`,
+`copy-hazards-{browser,detail,control}*`.
+The expected rejection is recorded in `copy-hazards-reject*`.

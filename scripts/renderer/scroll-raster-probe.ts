@@ -1,6 +1,6 @@
 // Experiment only, for the fixed wheel fixture. This is NOT a production
-// eligibility check: translucent backgrounds, overlapping siblings, live
-// surfaces and transformed/rounded clips need a separate correctness policy.
+// eligibility check: the known-hazard fallback is deliberately conservative,
+// and does not prove all paint effects, cache lifetime or budget semantics.
 // `verify` compares every copied/reused image with a full paint on the same GPU.
 import { clientBoxRect } from "../../sdk/platform/renderer/box-geometry.ts";
 import { paintExtents, type PaintCull } from "../../sdk/platform/renderer/paint-extent.ts";
@@ -10,6 +10,7 @@ import type { SkiaImage, SkiaSurface } from "../../sdk/platform/renderer/skia-ap
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import {
   captureScrollRasterState,
+  scrollRasterHazard,
   scrollRasterChange,
   type ScrollRasterState,
 } from "./scroll-raster-state.ts";
@@ -95,6 +96,15 @@ export function installScrollRasterProbe(
     regionChecks: 0,
     ignoredChanges: 0,
     regionRejections: {} as Record<string, number>,
+    hazards: {} as Record<string, number>,
+    hazardDetails: [] as {
+      reason: string;
+      id?: WidgetId;
+      kind?: string;
+      rect?: Rect;
+      extent?: Rect | null;
+      client: Rect;
+    }[],
     frames: [] as {
       at: number;
       copied: boolean;
@@ -236,19 +246,39 @@ export function installScrollRasterProbe(
     const state =
       regional && id !== undefined ? captureScrollRasterState(tree, id, top, extents) : null;
     const stateEnd = measure ? performance.now() : 0;
+    const hazard =
+      id !== undefined && client ? scrollRasterHazard(tree, id, client, extents) : null;
+    if (hazard) {
+      const key = hazard.reason + (hazard.id === undefined ? "" : ` #${hazard.id}`);
+      if (!stats.hazards[key] && stats.hazardDetails.length < 32)
+        stats.hazardDetails.push({
+          ...hazard,
+          ...(hazard.id === undefined
+            ? {}
+            : {
+                kind: tree.scene.get(hazard.id).kind,
+                rect: { ...tree.layout.get(hazard.id).rect },
+                extent: extents.get(hazard.id),
+              }),
+          client: { ...client! },
+        });
+      stats.hazards[key] = (stats.hazards[key] ?? 0) + 1;
+    }
     let reason = !image
       ? "initial"
-      : eligibilityKey !== previousEligibilityKey
-        ? "inputs"
-        : sampled && atlasChanged()
-          ? "atlas dependency"
-          : tree.motionActive || tree.painter.animating
-            ? "animation"
-            : !pixels || !pixels.every(Number.isInteger) || !Number.isInteger(dy)
-              ? "fractional"
-              : (!dy && !sampled) || Math.abs(dy) >= pixels[3] - pixels[1]
-                ? "distance"
-                : null;
+      : hazard
+        ? hazard.reason
+        : eligibilityKey !== previousEligibilityKey
+          ? "inputs"
+          : sampled && atlasChanged()
+            ? "atlas dependency"
+            : tree.motionActive || tree.painter.animating
+              ? "animation"
+              : !pixels || !pixels.every(Number.isInteger) || !Number.isInteger(dy)
+                ? "fractional"
+                : (!dy && !sampled) || Math.abs(dy) >= pixels[3] - pixels[1]
+                  ? "distance"
+                  : null;
     if (!reason && regional) {
       const overlap = box(
         client!.left,

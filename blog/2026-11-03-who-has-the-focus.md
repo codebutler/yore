@@ -106,6 +106,17 @@ opposed to the empty wallpaper) never deactivated the window behind it. The
 sticky kept its active titlebar, and the icon handler deferred its arrows to
 that "active" window.
 
+The taskbar was the next place with the same problem. A press on it now
+focuses the bar. Tab walks Start, the Quick Launch pins, the task buttons, the
+tray icons, the clock, the desktop pager and Show Desktop, and Enter or Space
+activates the focused one. Two of those items (the clock and Show Desktop)
+already wrote the same `role=button` + Enter/Space recipe by hand. Rather than
+copying it four more times, the recipe became one helper, `taskbarButton`,
+that adds the classic dotted focus rectangle as well. One trap: with the bar
+focused and no window active, the desktop's global arrow handler would still
+have grabbed the arrows. It now steps aside whenever something other than the
+desktop holds the focus.
+
 The DOM run turned up one more pre-existing bug. Clicking an icon put a blue
 native focus ring on the icon's glyph. The DOM renderer realized
 `focusable: false` as `tabindex="-1"`, and `-1` still lets a browser focus an

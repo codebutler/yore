@@ -45,7 +45,14 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     .inset(0)
     .pointerEvents("auto")
     .z(10)
-    .noSelect();
+    .noSelect()
+    // The desktop is a place the focus can be, as on a Mac: a press on it or
+    // an icon takes the keys from the window the user left (whose caret
+    // stops drawing), and the arrows, Enter and Space then reach the icons.
+    .takeFocusOnPress()
+    .onFocusChange((focused) => {
+      if (focused) options.onFocusGained?.();
+    });
   root.own(screensaverActive.on((active) => root.hidden(active)));
   const models = new Map<string, DesktopIconModel>();
   const views = new Map<

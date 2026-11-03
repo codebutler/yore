@@ -3045,12 +3045,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       },
       // Every root of the environment hears the press, not just the one the
       // renderer delivered it to: a menu is its own root.
-      pointerDown: (report) => {
-        this.#releaseFocusOnBarePress(report);
-        return this.#inputScope
+      pointerDown: (report) =>
+        this.#inputScope
           ? this.#inputScope.pointerDown(report)
-          : deliverOutsidePress([this], report);
-      },
+          : deliverOutsidePress([this], report),
       heldKeyOperations: (id) => this.#heldKeyOperations(id),
       button: this.#charged("input", (input) => this.#receiveButton(input)),
       beginButtonOperation: () => ++this.#buttonOperations,
@@ -4557,42 +4555,6 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   restoreFocus = (id: WidgetId): boolean => this.#requestFocus(id, false);
-
-  releaseFocus = (id: WidgetId): void => {
-    if (this.ownsFocus(id)) this.#releaseHostFocus(id);
-  };
-
-  /** A press on bare background — the desktop, the taskbar, a window's empty
-   *  area — leaves nothing focused, as clicking the desktop does on a Mac: the
-   *  window the user left stops drawing a caret and taking keys. A press keeps
-   *  the focus where it is when anything on its path takes or keeps the focus
-   *  itself (a control, a focus stop, a capability), when it lands on window
-   *  chrome (dragging a window keeps its editor focused), and inside a floater
-   *  another root owns (a menu, a popover: their commands act on the focus). */
-  #releaseFocusOnBarePress(report: PointerDownReport): void {
-    if (!this.#inputScope || this.#stopped || report.targetWidgets.length === 0) return;
-    for (const id of report.targetWidgets) {
-      const node = this.#find(id);
-      if (!node || node._root !== this) return;
-      const { control } = widgetKernel(node).state;
-      if (
-        control.pressFocus !== undefined ||
-        node.kind === "button" ||
-        node.kind === "popover" ||
-        WINDOW_CHROME_KINDS.has(node.kind) ||
-        OWN_PRESS_FOCUS_KINDS.has(node.kind) ||
-        declaresTabStop(node)
-      )
-        return;
-    }
-    const owner = this.#inputScope.focus.current();
-    if (ownerDebugEnabled())
-      ownerDbg("bare-press", {
-        targets: report.targetWidgets.slice(0, 6),
-        release: owner ? `${String(owner.root.budgetFrame ?? "unframed")}:${owner.id}` : null,
-      });
-    if (owner) owner.root.releaseFocus(owner.id);
-  }
 
   /** The focus a pointer press on a control requests, unless the control
    *  declares `pressFocus: "keep"` (a toolbar button acting on the focused
@@ -6334,9 +6296,6 @@ function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic
 const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
   kind === "button" || kind === "checkbox" || kind === "radio" || kind === "slider";
 
-/** Widget kinds the user reaches with Tab by nature: controls that take input
- *  or act when activated. Shared policy for every renderer — semantics can
- *  still opt one out (`focusable: false`, a negative `tabIndex`). */
 /** Capabilities whose renderer focuses them on a press itself (an editing
  *  session placing its caret, a terminal, a PDF page's text selection):
  *  shared press focus leaves them alone. */
@@ -6347,19 +6306,9 @@ const OWN_PRESS_FOCUS_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "pdf-page",
 ]);
 
-/** A window frame's own chrome: a press there moves or sizes the window and
- *  leaves its focus alone. */
-const WINDOW_CHROME_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
-  "window-close",
-  "window-minimize",
-  "window-maximize",
-  "window-collapse",
-  "window-resize",
-  "window-titlebar",
-  "window-title",
-  "window-title-label",
-]);
-
+/** Widget kinds the user reaches with Tab by nature: controls that take input
+ *  or act when activated. Shared policy for every renderer — semantics can
+ *  still opt one out (`focusable: false`, a negative `tabIndex`). */
 const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "button",
   "checkbox",

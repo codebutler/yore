@@ -50,7 +50,11 @@ import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper, stopWallpaperObserver } from "./wallpaper.ts";
 import { openIconMenu } from "../file-manager/icon-menu.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import { listSemanticWindows, workingArea } from "../../sdk/system/windows/internal/index.ts";
+import {
+  deactivateAllWindows,
+  listSemanticWindows,
+  workingArea,
+} from "../../sdk/system/windows/internal/index.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../taskbar/edge.ts";
 import {
@@ -181,6 +185,7 @@ function createDesktop() {
       clampPosition: (position, area) => clampToMain(position, area),
       snapPosition: (position, area) => snapToCell(position, area),
       slotSize: { width: COL_W, height: ROW_H },
+      onFocusGained: deactivateAllWindows,
       onDesktopDrop: async (paths, point) => {
         for (let index = 0; index < paths.length; index += 1) {
           const source = paths[index];

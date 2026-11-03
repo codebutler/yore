@@ -3,7 +3,7 @@
 
 import { CELL } from "./state.ts";
 import { windowAnimationState } from "./window-state.ts";
-import { desktopWindowSystem } from "./desktop-window-binding.ts";
+import { desktopWindowSystem, hasDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
 import type { Window } from "../../../gui/toolkit.ts";
@@ -20,6 +20,16 @@ import { windowSystem as frameSystem } from "../../../gui/internal/widgets/windo
 export { TOPIC_WINDOWS_CHANGED, TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
 
 export const Z = WINDOW_Z;
+
+/** Put the desktop in front: every window goes inactive, as a press on the
+ *  empty desktop does. The desktop calls it when it takes the focus (a press
+ *  on an icon too), so the arrows it then owns are not deferred to a window
+ *  still drawn active. A modal keeps its window active. */
+export function deactivateAllWindows(): void {
+  if (!hasDesktopWindowSystem()) return;
+  const system = desktopWindowSystem();
+  if (!system.modalityState().modalOpen) system.deactivateDesktop();
+}
 
 let clusterReflow: ((group: string) => void) | null = null;
 export function registerReflowCluster(fn: (group: string) => void): void {

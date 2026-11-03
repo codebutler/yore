@@ -4208,6 +4208,32 @@ describe("whenHostServices", () => {
     environment.dispose();
   });
 
+  test("a node removed before its first flush leaves no patches for the scene", () => {
+    // Wrench's DesignSurface builds an item wrapper, styles it, then takes
+    // it out to wait for its slot, all before the window's first flush; the
+    // Skia scene then threw "Patch targets unknown scene node" on Porthole.
+    const { environment, renderer, scheduler } = recordingEnvironment();
+    const root = new WidgetNode("column");
+    root.mount(renderer, "root", environment);
+    const parent = new WidgetNode("box");
+    const waiting = new WidgetNode("box");
+    const inner = new WidgetNode("box");
+    waiting.append(inner);
+    parent.append(waiting);
+    root.append(parent);
+    waiting.layout({ grow: 1 }).semantics({ inert: true });
+    inner.paint({ pointerEvents: "none" });
+    parent.remove(waiting);
+    scheduler.flush();
+    expect(unknownTargets(renderer)).toEqual([]);
+    // Placed again later, it arrives whole with the state set while away.
+    root.append(waiting);
+    scheduler.flush();
+    expect(unknownTargets(renderer)).toEqual([]);
+    expect(waiting.state.layout.grow).toBe(1);
+    environment.dispose();
+  });
+
   test("a hook that inserts more of the subtree keeps every patch after what introduces it", () => {
     const { environment, renderer, scheduler } = recordingEnvironment();
     const root = new WidgetNode("column");

@@ -40,6 +40,7 @@ const route = (
   ownsFocus: () => true,
   focusEligible: () => true,
   restoreFocus: () => true,
+  releaseFocus: () => {},
   keyDefault: () => "none",
   keyAlive: () => true,
   replayKeyDefault: () => {},

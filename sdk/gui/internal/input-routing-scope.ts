@@ -35,6 +35,9 @@ export interface RootKeyRoute {
   /** Ask the renderer to focus `id` again (a takeover surface handing focus
    *  back); true when the focus landed. */
   readonly restoreFocus: (id: FocusOwner<RootKeyRoute>["id"]) => boolean;
+  /** Ask the renderer to take the focus off `id`, leaving nothing focused
+   *  (a press on the desktop or on bare background elsewhere). */
+  readonly releaseFocus: (id: FocusOwner<RootKeyRoute>["id"]) => void;
   readonly localKeyContext?: (id: FocusOwner<RootKeyRoute>["id"], input: KeyInput) => boolean;
   readonly publicKey: (id: FocusOwner<RootKeyRoute>["id"], input: KeyInput) => WidgetEventResponse;
   /** A key with no focused widget, as the selected root's own key stroke:

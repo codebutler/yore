@@ -219,7 +219,7 @@ export class Button extends Widget {
   look(value: ButtonLook): this {
     // Take back what the old look wrote, where the caller left it alone.
     const layout = this.state.layout as Record<string, unknown>;
-    const paint = this.state.paint as Record<string, unknown>;
+    const paint = this.#ownPaint();
     for (const [key, was] of Object.entries(this.#faced.layout))
       if (same(layout[key], was)) this.layout({ [key]: undefined });
     for (const [key, was] of Object.entries(this.#faced.paint))
@@ -235,11 +235,18 @@ export class Button extends Widget {
     return this;
   }
 
+  /** The button's paint as it wrote it: its own state styles, not them with
+   *  the caller's looks over them (those stay through any face). */
+  #ownPaint(): Record<string, unknown> {
+    const own = this.ownPaintStates();
+    return { ...this.state.paint, states: Object.keys(own).length ? own : undefined };
+  }
+
   /** Runs `apply` (a look's face) and records what it wrote, so a later look
    *  change can take it back. What the caller set (anything already there)
    *  stays: the face writes only where there is nothing of theirs. */
   #record(apply: () => void): void {
-    const before = { layout: { ...this.state.layout }, paint: { ...this.state.paint } };
+    const before = { layout: { ...this.state.layout }, paint: this.#ownPaint() };
     apply();
     const keep: { layout: Record<string, unknown>; paint: Record<string, unknown> } = {
       layout: {},
@@ -251,8 +258,8 @@ export class Button extends Widget {
       if (was !== undefined) keep.layout[key] = was;
       else this.#faced.layout[key] = now;
     }
-    for (const [key, now] of Object.entries(this.state.paint)) {
-      const was = (before.paint as Record<string, unknown>)[key];
+    for (const [key, now] of Object.entries(this.#ownPaint())) {
+      const was = before.paint[key];
       if (same(was, now)) continue;
       if (was !== undefined && key !== "recipe") keep.paint[key] = was;
       else this.#faced.paint[key] = now;
@@ -277,8 +284,8 @@ export class Button extends Widget {
           .border(transparentColor())
           .rounded(3)
           .paintForeground(foregroundColor(0.9))
-          .hover(washed(new Style(), foregroundColor(0.08)))
-          .active(washed(new Style(), accentColor(0.18)));
+          .paintState("hover", washed(new Style(), foregroundColor(0.08)))
+          .paintState("pressed", washed(new Style(), accentColor(0.18)));
         return;
       case "iconLabel":
         this.flexCol()
@@ -292,8 +299,11 @@ export class Button extends Widget {
           .paintForeground(foregroundColor(0.9))
           .cursor("pointer")
           .lineHeight(1)
-          .hover(washed(new Style().border(foregroundColor(0.2)), foregroundColor(0.06)))
-          .active(washed(new Style().border(accentColor(0.4)), accentColor(0.18)));
+          .paintState(
+            "hover",
+            washed(new Style().border(foregroundColor(0.2)), foregroundColor(0.06)),
+          )
+          .paintState("pressed", washed(new Style().border(accentColor(0.4)), accentColor(0.18)));
         return;
       case "tool":
         if (this.#iconName) this.#toolIconFace();
@@ -310,7 +320,8 @@ export class Button extends Widget {
     this.p(0)
       .border(transparentColor())
       .paintBackground(transparentColor())
-      .hover(
+      .paintState(
+        "hover",
         washed(new Style().border(accentColor(0.55)).foreground(accentColor()), accentColor(0.12)),
       );
   }
@@ -596,30 +607,34 @@ export class Button extends Widget {
       .padY(3)
       .padX(16)
       .cursor("pointer")
-      .hover(
+      .paintState(
+        "hover",
         new Style()
           .background(accentColor(0.12))
           .border(accentColor(0.7))
           .foreground(accentColor()),
       )
-      .active(
+      .paintState(
+        "pressed",
         new Style()
           .background(accentColor(0.12))
           .border(accentColor(0.7))
           .foreground(accentColor()),
       )
-      .focusStyle(new Style().outline(accentColor(0.55), 1, 2, "dashed"));
+      .paintState("focus", new Style().outline(accentColor(0.55), 1, 2, "dashed"));
     if (opts.primary) {
       this.paintBackground(accentColor(0.18))
         .border(accentColor(0.7))
         .paintForeground(accentColor(0.95))
-        .hover(
+        .paintState(
+          "hover",
           new Style()
             .background(accentColor(0.28))
             .border(accentColor(0.7))
             .foreground(accentColor(0.95)),
         )
-        .active(
+        .paintState(
+          "pressed",
           new Style()
             .background(accentColor(0.28))
             .border(accentColor(0.7))

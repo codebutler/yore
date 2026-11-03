@@ -17,7 +17,7 @@ export class WindowTitleBar extends Widget {
     super("window-titlebar");
     this.ownsTouch();
     if (options.drag === false) this.cursor("default");
-    else this.cursor("grab").active(new Style().cursor("grabbing"));
+    else this.cursor("grab").paintState("pressed", new Style().cursor("grabbing"));
   }
 
   onCollapseDoubleClick(fn: () => void): this {

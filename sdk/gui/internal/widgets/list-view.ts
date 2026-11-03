@@ -128,8 +128,11 @@ class ItemRow<K extends ListKey> extends Widget {
       .cursor("pointer")
       .paintForeground(foregroundColor(0.85))
       .ellipsis()
-      .hover(new Style().background(accentColor(0.1)))
-      .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()))
+      .paintState("hover", new Style().background(accentColor(0.1)))
+      .paintState(
+        "selected",
+        new Style().background(accentColor(0.28)).foreground(foregroundColor()),
+      )
       .child(this.#label);
     this.own(
       effect(() => {
@@ -356,7 +359,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       .relative()
       .semantics({ role: "listbox", focusable: true })
       .focusStop()
-      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "solid"))
+      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "solid"))
       .onKeyEvent((event) => {
         if (event.kind !== "down" || event.composing) return;
         const key = listNavigationKey(event);

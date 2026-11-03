@@ -242,7 +242,10 @@ export class CodeEditor extends Widget {
   commandLine(on = true): this {
     this.#commandLine = on;
     if (on) {
-      this.border(accentColor(0.4)).focusStyle(new Style().outline(accentColor(0.6), 1, -1));
+      this.border(accentColor(0.4)).paintState(
+        "focus",
+        new Style().outline(accentColor(0.6), 1, -1),
+      );
       this.#commandHeight();
     }
     return this.#setState({ commandLine: on });

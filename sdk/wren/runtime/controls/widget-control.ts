@@ -575,7 +575,6 @@ export function widgetControlType(design: DesignerControl): ControlType {
       }
     }
     if (mode === "design") designOutline(widget);
-    // The widget's own state styles, as the props left them.
     const states = stateStyles(widget, String(props.name ?? "?"));
     const handle = wrapWidget.wrap(widget);
     return {
@@ -584,8 +583,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
         mode === "design"
           ? (key, value) => {
               if (unchanged(key, value)) return;
-              // A row (Look, Icon) may restyle the face and its states.
-              states.reface(() => put(key, value));
+              put(key, value);
               designOutline(widget);
             }
           : put,

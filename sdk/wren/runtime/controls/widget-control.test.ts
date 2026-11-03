@@ -632,7 +632,7 @@ describe("state looks on a control's widget", () => {
 
   test("setStates with looks equal to the ones shown paints nothing (the designer re-pushes on every tick)", () => {
     const control = BUILTIN_CONTROLS.type("Text").build("design", {});
-    const paint = spyOn(widgetKernel(control.widget), "paint");
+    const paint = spyOn(widgetKernel(control.widget), "setStateOverrides");
     control.setStates({});
     expect(paint).toHaveBeenCalledTimes(0);
     control.setStates({ hover: { foreground: "accent", underline: true } });
@@ -679,6 +679,16 @@ describe("state looks on a control's widget", () => {
     expect(hoverOf(control)?.foreground).toBeUndefined();
     control.dispose();
     face.dispose();
+  });
+
+  test("at run time, code changing the face keeps the looks too", () => {
+    const control = BUILTIN_CONTROLS.type("Button").build("run", { look: "standard" });
+    control.setStates({ hover: { background: "accent@0.4" }, pressed: { opacity: 0.5 } });
+    control.set("look", "icon");
+    expect(hoverOf(control)).toEqual({ background: accent(0.4) });
+    expect(control.widget.state.paint.states?.pressed?.opacity).toBe(0.5);
+    expect(control.widget.state.paint.states?.pressed?.overlay).toBeDefined();
+    control.dispose();
   });
 
   test("previewState paints the widget in a state, and null puts it back", () => {

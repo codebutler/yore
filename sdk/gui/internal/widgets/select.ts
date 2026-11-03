@@ -66,7 +66,7 @@ export class Select extends Widget {
     this.#caret = new Icon("chevron-down-2").w(14).h(14).flexNone().noPointer().opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
       .bindSelected(this.#open)
-      .selectedStyle(new Style().outline(accentColor(0.6), 1, -1))
+      .paintState("selected", new Style().outline(accentColor(0.6), 1, -1))
       .onClick((event) => this.#toggle(event.bounds))
       .onKeyEvent((event) => {
         if (

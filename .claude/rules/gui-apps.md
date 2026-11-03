@@ -1577,6 +1577,14 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   widget's own default); a toolkit widget styling ITSELF uses the protected
   `paintBackground` / `paintForeground`, so its look never becomes the
   "default" a user's `background(null)` returns to. There is no `bg`/`color`.
+  State looks work the same way, in two layers the kernel composes into the
+  one `paint.states` both renderers read (`sdk/gui/internal/state-layers.ts`):
+  a toolkit widget styling ITSELF uses the protected `paintState(state,
+  style)` (its own layer, which a restyle — a Button's look change — may
+  rewrite), and `hover`/`active`/`selectedStyle`/`focusStyle`/… from whoever
+  uses the widget go into the override layer laid over it, so a widget's own
+  restyle never wipes them. A design tool replaces the override layer whole
+  through `widgetKernel(w).setStateOverrides(states)` (Wrench's state looks).
 - Widening the toolkit/reactive surface: only when a real caller appears
   (we deliberately trimmed unused exports once already).
 

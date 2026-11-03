@@ -465,26 +465,72 @@ displayList #<id>: …`). `scripts/perf/skia-output-damage-baseline.mjs
 
 Browser, ANGLE Metal (Apple M1 Pro), HeadlessChrome 156, 1440x900, dpr 1,
 10 cores, Vite dev server, full set with Mail open, fresh profile per run.
-Before = this branch at 5dedcbd (Task 2), after = this commit, two runs.
-Frame total (`duration`) and compose, p50 / p95 ms; interval 16.67 / 16.67
-in every row (the attention dot is a real animation, so the desktop still
-draws each display frame).
+Before = this branch at 5dedcbd (Task 2); after = the committed code
+(e89acb339 plus test-only changes), two runs. Frame total (`duration`) and
+compose, p50 / p95 ms. The interval is 16.67 / 16.67 in every row: the
+attention dot is a real animation, so the desktop still draws every display
+frame.
 
 | Load | Total before | Total after | Compose before | Compose after |
 | --- | --- | --- | --- | --- |
-| hover | 3.56 / 4.28 | 2.70 / 3.61 and 2.50 / 3.73 | 2.38 / 3.05 | 1.46 / 2.22 and 1.36 / 2.31 |
-| idle | 3.59 / 3.87 | 2.90 / 4.19 and 2.60 / 3.35 | 2.33 / 2.52 | 1.53 / 2.44 and 1.39 / 1.96 |
-| drag | 4.88 / 5.42 | 4.23 / 5.57 and 4.18 / 4.73 | 3.45 / 3.82 | 2.72 / 3.72 and 2.69 / 3.03 |
+| hover | 3.56 / 4.28 | 2.83 / 4.00 and 2.61 / 3.99 | 2.38 / 3.05 | 1.52 / 2.45 and 1.45 / 2.49 |
+| idle | 3.59 / 3.87 | 2.76 / 3.34 and 2.45 / 3.92 | 2.33 / 2.52 | 1.47 / 1.72 and 1.33 / 2.24 |
+| drag | 4.88 / 5.42 | 4.36 / 6.26 and 3.82 / 4.38 | 3.45 / 3.82 | 2.81 / 4.10 and 2.52 / 2.93 |
 
-About 0.9 ms of compose per frame at p50 (the Task 2 estimate was about 2 ms).
-One shared machine, runs not interleaved: read the p95 cells as noisy.
+Compose saves about 0.9 ms per frame at p50 (the Task 2 estimate was about
+2 ms). All runs were on one shared machine and were not interleaved, so read
+the p95 cells as noisy. These numbers match two earlier runs of a draft that
+also pruned loop state in the culled paint (hover compose p50 1.46 and 1.36):
+in this layout the dot is always visited, so the two variants paint the same.
 
-With `--paint-trace --damage-verify` (timings not used): the taskbar
-(`#505 surface 1440x28`) is `reused` with `animating extents: 1` on 240 of
-240 hover frames, 224 idle and 225 drag; the rest are its records and
-`direct:motion` (14 frames idle and drag, `#539 box [brightness]`, a widget
-motion in the taskbar, Task 3's other cause). No load shows
-`direct:painter-animating`. Damage verify: 996 display-list checks and 66
-window checks over the three loads, 0 differing. Native is unchanged: its
-display-list roots stay `direct:caching-off` until the host binds a
-PictureRecorder (Task 3b).
+Damage verify and paint trace, dpr 1. Two `--paint-trace --damage-verify`
+runs on the committed code; their timings are not used.
+
+- **Taskbar** (`#505 surface 1440x28`), per 240 traced frames:
+
+  | Load | `reused` (`animating extents: 1`) | `direct:motion` | `recorded` |
+  | --- | ---: | ---: | ---: |
+  | hover | 225 and 224 | 14 and 15 | 1 |
+  | idle | 239 and 240 | 0 | 1 and 0 |
+  | drag | 225 and 239 | 14 and 0 | 1 |
+
+  The `recorded` frames are a first record or `changed: scene,layout`. The
+  `direct:motion` frames come from `#539 box [brightness]`, a widget motion
+  in the taskbar and Task 3's other cause.
+- **No load** shows `direct:painter-animating`.
+- **Damage verify**: 935 and 970 display-list checks, and 69 and 68 window
+  checks. 0 differ.
+
+Damage verify at dpr 2 (real `--force-device-scale-factor=2`, viewport
+1440x900, `devicePixelRatio` 2):
+
+- **The verify result is clean.** 83 display-list checks and 273 window
+  checks over the three loads, 0 differing. The taskbar shows no
+  `direct:painter-animating`.
+- **Why the display-list checks are so few.** At dpr 2 the taskbar records
+  on most frames instead of reusing. Over hover, idle and drag in a trace-only
+  run: 180, 159 and 188 records out of 240, and 60, 81 and 52 reuses (all
+  `animating extents: 1`).
+- **The churn is not caused by this change.** A control run at 5dedcbd at
+  dpr 2 shows it on the other display lists:
+  - the vignette (`#504`) gets `first record` on 107, 107 and 142 of 240
+    frames: its list was dropped between frames;
+  - the icon surface (`#555`) gets `changed: paint` on 78, 80 and 79.
+
+  The taskbar was direct there, so it showed none of this. It now has a
+  list, so it joins the same churn: `first record` and `changed: paint`.
+  The compose cost is a wash at dpr 2 (current vs control, p50 compose):
+  hover 7.44 vs 7.24, idle 8.41 vs 8.56, drag 8.11 vs 7.47.
+- **Both causes are still open.** Something drops display lists between
+  frames at dpr 2, and the root's paint revision keeps bumping. The first
+  may be the picture budget evicting lists that the frame has not reached
+  yet. These are the next things that block dpr-2 reuse. Neither has been
+  investigated.
+
+To run at a real dpr 2, `set viewport` must carry the scale
+(`set viewport 1440 900 2`). A bare `set viewport 1440 900` resets
+`devicePixelRatio` to 1 despite the launch argument; a first dpr-2 attempt
+measured dpr 1 that way.
+
+Native is unchanged. Its display-list roots stay `direct:caching-off` until
+the host binds a PictureRecorder (Task 3b).

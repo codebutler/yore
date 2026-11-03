@@ -55,7 +55,7 @@ function animate(box: Box, animation: NonNullable<PaintState["animation"]>): Box
 
 /** One root mounted twice: cached (the path under test) and forced direct,
  *  both on the same clock. */
-function harness(width: number, height: number, build: () => { root: Box; parts?: Box[] }) {
+function harness(width: number, height: number, build: () => { root: Box }) {
   const clock = { time: 0 };
   const mount = (engine: typeof kit) => {
     const surface = kit.MakeSurface(width, height)!;
@@ -395,11 +395,14 @@ test("theme/scale/font change repaints cached display-list roots", async () => {
     // pulse's) into its one draw and round a channel by one: the tolerance
     // yore.skia.damageVerify allows. Frames drawn around the pulse are exact.
     expect(difference(next.ours, next.theirs).max).toBeLessThanOrEqual(1);
+    // Both frames after it are drawn around the pulse, exactly; the second
+    // at the same instant checks the list is still the one just recorded.
     h.clock.time = 500;
-    next = h.frame();
-    next = h.frame();
-    expect(next.paint.outcome).toBe("reused");
-    expect(difference(next.ours, next.theirs)).toEqual(SAME);
+    for (let frame = 0; frame < 2; frame++) {
+      next = h.frame();
+      expect(next.paint).toMatchObject({ outcome: "reused", detail: "animating extents: 1" });
+      expect(difference(next.ours, next.theirs)).toEqual(SAME);
+    }
   } finally {
     h.dispose();
   }

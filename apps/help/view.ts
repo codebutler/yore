@@ -340,12 +340,19 @@ function helpView(
     );
   win.titleCommands([]);
 
-  const languageSwitch = new Segmented<ReferenceLanguage>([
-    { value: "ts", label: "TypeScript" },
-    { value: "wren", label: "Wren" },
-  ])
+  // The pill look, as in Calendar's toolbar: the default "tabs" look is a
+  // padded tab bar that made the toolbar slot far taller than Filer's. Pill
+  // segments share the width equally, so the switch is given one.
+  const languageSwitch = new Segmented<ReferenceLanguage>(
+    [
+      { value: "ts", label: "TypeScript" },
+      { value: "wren", label: "Wren" },
+    ],
+    { variant: "pill" },
+  )
     .bindValue(language)
     .onChange(chooseLanguage)
+    .w(180)
     .flexNone()
     .tooltip("The language the API Reference is shown in");
   win.addToolbarItem(

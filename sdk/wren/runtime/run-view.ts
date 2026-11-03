@@ -238,7 +238,13 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     if (up === null) return formSize;
     if (slotIn(id) !== null) {
       const box = frameOf(id);
-      return slotSizes.has(box) ? { width: box.getWidth(), height: box.getHeight() } : null;
+      watchSlot(box);
+      // A slot already on screen (a tab code adds to a shown pane) has the
+      // size the layout gave it.
+      const now = { width: box.getWidth(), height: box.getHeight() };
+      if (!slotSizes.has(box) && box.lifecycle === "mounted" && now.width > 0 && now.height > 0)
+        slotSizes.set(box, now);
+      return slotSizes.has(box) ? now : null;
     }
     const host = hosts.get(up);
     return host ? { width: host.getWidth(), height: host.getHeight() } : null;

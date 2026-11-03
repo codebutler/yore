@@ -8,10 +8,11 @@
 // what the frame grows). An axis whose sizing is Fill keeps BOTH distances —
 // it stretches — and its Fill min/max clamp the stretch (sizing.ts).
 //
-// The kernel lowers a placement into the offsets both renderers already lay
-// out in the layout pass: a pixel `left`/`right` (or `top`/`bottom`), and for
-// "center" a `left: 50%` plus a constant pixel margin. Nothing re-places the
-// widget after a resize; the frame's size is the only input that changes.
+// The kernel lowers a placement into offsets both renderers lay out in the
+// layout pass: a pixel `left`/`right` (or `top`/`bottom`), and for "center"
+// the closed `centerLeft`/`centerTop` offset from the frame's middle, which
+// each renderer puts on a whole pixel. Nothing re-places the widget after a
+// resize; the frame's size is the only input that changes.
 //
 // Pure and DOM-free; bun-tested (anchoring.test.ts, with real Yoga geometry).
 
@@ -122,7 +123,8 @@ export function projectAxis(
       // The far edge keeps its distance: right = frame - start - size.
       return { start: now - (value.frame - value.start - value.size) - size, size };
     case "center":
-      return { start: value.start + grown / 2, size };
+      // On a whole pixel, as the layout places it (half-way rounds up).
+      return { start: Math.round(value.start + grown / 2), size };
   }
 }
 
@@ -145,40 +147,36 @@ export function rebaseAxis(
 
 const px = (value: number): Length => ({ unit: "px", value });
 const AUTO: Length = { unit: "auto" };
-const HALF: Length = { unit: "percent", value: 50 };
 
-/** The frame's content box along one axis: the offsets resolve against the
- *  frame's padding box, which is its outer size less its borders. */
+/** The frame's padding box along one axis: the offsets resolve against it,
+ *  which is the frame's outer size less its borders. */
 function inner(frame: number, before: number, after: number): number {
   return frame - before - after;
 }
 
 /** The layout offsets `placement` means: per axis a start offset, an end
- *  offset, both (a Fill axis), or half the frame plus a constant margin.
- *  `borders` are the frame's own border widths (offsets are measured from
- *  inside them); `margin` is the widget's current margin, of which a
- *  centred axis owns its start side (and gives back 0 when it stops being
- *  centred, `wasCentred`). */
+ *  offset, both (a Fill axis), or an offset from the frame's middle
+ *  (`centerLeft`/`centerTop`, which the layout puts on a whole pixel).
+ *  `borders` are the frame's own border widths: offsets are measured from
+ *  inside them. */
 export function resolveAnchoring(
   placement: AnchoredPlacement,
   fill: { readonly x: boolean; readonly y: boolean },
   borders: Insets,
-  margin: Insets | undefined,
-  wasCentred: { readonly x: boolean; readonly y: boolean },
-): { readonly layout: Partial<LayoutState>; readonly centred: { x: boolean; y: boolean } } {
+): Partial<LayoutState> {
   const out: { -readonly [K in keyof LayoutState]?: LayoutState[K] } = {};
-  const centred = { x: false, y: false };
-  let nextMargin: Insets = margin ?? { top: 0, right: 0, bottom: 0, left: 0 };
-  let marginChanged = false;
   for (const axis of ["x", "y"] as const) {
     const value = placementAxis(placement, axis);
-    const [near, far, side] =
-      axis === "x" ? (["left", "right", "left"] as const) : (["top", "bottom", "top"] as const);
+    const [near, far, middle] =
+      axis === "x"
+        ? (["left", "right", "centerLeft"] as const)
+        : (["top", "bottom", "centerTop"] as const);
     const frame =
       axis === "x"
         ? inner(value.frame, borders.left, borders.right)
         : inner(value.frame, borders.top, borders.bottom);
     const end = frame - value.start - value.size;
+    out[middle] = undefined;
     if (fill[axis]) {
       out[near] = px(value.start);
       out[far] = px(end);
@@ -189,19 +187,12 @@ export function resolveAnchoring(
       out[near] = AUTO;
       out[far] = px(end);
     } else {
-      // Half the frame (resolved by the layout, against the frame as it is
-      // now) plus where the widget started relative to the middle then.
-      out[near] = HALF;
+      // Where it started relative to the middle; the layout adds half the
+      // frame as it is now.
+      out[near] = AUTO;
       out[far] = AUTO;
-      centred[axis] = true;
-      nextMargin = { ...nextMargin, [side]: value.start - frame / 2 };
-      marginChanged = true;
-    }
-    if (!centred[axis] && wasCentred[axis]) {
-      nextMargin = { ...nextMargin, [side]: 0 };
-      marginChanged = true;
+      out[middle] = value.start - frame / 2;
     }
   }
-  if (marginChanged) out.margin = nextMargin;
-  return { layout: out, centred };
+  return out;
 }

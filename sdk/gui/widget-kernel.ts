@@ -860,8 +860,6 @@ export class WidgetNode {
   /** Anchoring (anchoring.ts): lowered to offsets against the frame, again
    *  whenever the sizing or the frame (a re-parent) changes. */
   #anchoring: AnchoredPlacement | null = null;
-  /** The axes whose start margin the anchoring wrote (a centred axis). */
-  #anchorCentred = { x: false, y: false };
   #handlers = new Map<
     WidgetEvent["type"],
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
@@ -1032,7 +1030,11 @@ export class WidgetNode {
 
   /** Place the widget by anchoring (null: stop; the offsets it has stay). */
   protected anchoring(value: AnchoredPlacement | null): this {
+    const was = this.#anchoring;
     this.#anchoring = value;
+    // Offsets from the middle are the anchoring's own: they would win over
+    // the `left`/`top` the caller gives next.
+    if (!value && was) this.#update("layout", { centerLeft: undefined, centerTop: undefined });
     this.#resolveAnchoring();
     return this;
   }
@@ -1045,14 +1047,11 @@ export class WidgetNode {
   #resolveAnchoring(): void {
     const placement = this.#anchoring;
     if (!placement || this.lifecycle === "disposed") return;
-    const { layout, centred } = resolveAnchoring(
+    const layout = resolveAnchoring(
       placement,
       { x: this.#anchorFit("x").fill, y: this.#anchorFit("y").fill },
       this.parent ? this.parent.#borders() : { top: 0, right: 0, bottom: 0, left: 0 },
-      this.state.layout.margin,
-      this.#anchorCentred,
     );
-    this.#anchorCentred = centred;
     this.#update("layout", layout);
   }
 

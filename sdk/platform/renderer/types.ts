@@ -341,6 +341,14 @@ export interface LayoutState {
   readonly right?: Length;
   readonly bottom?: Length;
   readonly left?: Length;
+  /** A positioned box placed from its frame's middle: its left edge sits
+   *  this many pixels from the middle of the frame's padding box (negative:
+   *  left of it), on a whole pixel (half-way rounds right). Wins over
+   *  `left`. A widget anchored to the middle (sdk/gui/anchoring.ts). */
+  readonly centerLeft?: number;
+  /** `centerLeft`, down: the top edge this many pixels from the frame's
+   *  middle, on a whole pixel (half-way goes down the page). Wins over `top`. */
+  readonly centerTop?: number;
   readonly width?: Length;
   readonly height?: Length;
   readonly minWidth?: Length;

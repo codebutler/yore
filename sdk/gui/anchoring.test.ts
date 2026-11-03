@@ -24,56 +24,46 @@ function placement(
 
 test("each anchor lowers to the offsets the layout keeps", () => {
   const lower = (h: AxisAnchor, v: AxisAnchor, fill = { x: false, y: false }) =>
-    resolveAnchoring(placement(h, v), fill, NO_BORDERS, undefined, { x: false, y: false }).layout;
+    resolveAnchoring(placement(h, v), fill, NO_BORDERS);
   expect(lower("start", "start")).toEqual({
     left: { unit: "px", value: 20 },
     right: { unit: "auto" },
+    centerLeft: undefined,
     top: { unit: "px", value: 30 },
     bottom: { unit: "auto" },
+    centerTop: undefined,
   });
   // 200 - 20 - 60 = 120 to the right edge; 100 - 30 - 24 = 46 to the bottom.
-  expect(lower("end", "end")).toEqual({
+  expect(lower("end", "end")).toMatchObject({
     left: { unit: "auto" },
     right: { unit: "px", value: 120 },
     top: { unit: "auto" },
     bottom: { unit: "px", value: 46 },
   });
-  // Half the frame, then where it started relative to the middle (20 - 100, 30 - 50).
+  // Where it started relative to the middle (20 - 100, 30 - 50).
   expect(lower("center", "center")).toMatchObject({
-    left: { unit: "percent", value: 50 },
-    top: { unit: "percent", value: 50 },
-    margin: { left: -80, top: -20, right: 0, bottom: 0 },
+    left: { unit: "auto" },
+    centerLeft: -80,
+    top: { unit: "auto" },
+    centerTop: -20,
   });
   expect(lower("end", "start", { x: true, y: false })).toMatchObject({
     left: { unit: "px", value: 20 },
     right: { unit: "px", value: 120 },
   });
-});
-
-test("a centred axis owns its start margin, and gives it back", () => {
-  const first = resolveAnchoring(
-    placement("center", "start"),
-    { x: false, y: false },
-    NO_BORDERS,
-    { top: 3, right: 4, bottom: 5, left: 6 },
-    { x: false, y: false },
-  );
-  expect(first.layout.margin).toEqual({ top: 3, right: 4, bottom: 5, left: -80 });
-  const back = resolveAnchoring(
-    placement("start", "start"),
-    { x: false, y: false },
-    NO_BORDERS,
-    first.layout.margin,
-    first.centred,
-  );
-  expect(back.layout.margin).toEqual({ top: 3, right: 4, bottom: 5, left: 0 });
-  // Never centred: the margin is the widget's own.
+  // Inside a 2px border the frame is 196 x 96 inside.
   expect(
-    resolveAnchoring(placement("end", "end"), { x: false, y: false }, NO_BORDERS, undefined, {
-      x: false,
-      y: false,
-    }).layout.margin,
-  ).toBeUndefined();
+    resolveAnchoring(
+      placement("end", "center"),
+      { x: false, y: false },
+      {
+        top: 2,
+        right: 2,
+        bottom: 2,
+        left: 2,
+      },
+    ),
+  ).toMatchObject({ right: { unit: "px", value: 116 }, centerTop: -18 });
 });
 
 test("projection: the start, end and middle rules, and a stretch clamped by its min", () => {
@@ -90,6 +80,9 @@ test("projection: the start, end and middle rules, and a stretch clamped by its 
     start: 70,
     size: 60,
   });
+  // An odd frame: on a whole pixel, half-way up.
+  expect(projectAxis({ ...axis, anchor: "center" }, { fill: false }, 201).start).toBe(21);
+  expect(projectAxis({ ...axis, anchor: "center" }, { fill: false }, 199).start).toBe(20);
   expect(projectAxis({ ...axis, anchor: "start" }, { fill: true }, 300)).toEqual({
     start: 20,
     size: 160,
@@ -158,31 +151,31 @@ test("layout: every combination follows its frame as the old re-anchoring did", 
       boxes.push(box);
       combos.push([h, v]);
     }
-  const [rest, wide, narrow] = sizes(root, boxes, [
+  const frames: [number, number][] = [
     [200, 100],
     [300, 160],
     [150, 80],
-  ]);
-  const expected = (anchor: AxisAnchor, start: number, size: number, grown: number) =>
-    anchor === "start" ? start : anchor === "end" ? start + grown : start + grown / 2;
+    // Odd sizes: a centred widget lands on a whole pixel, half-way up.
+    [201, 101],
+    [199, 99],
+  ];
+  const laid = sizes(root, boxes, frames);
+  // The old re-anchoring's rule (layout.ts anchoredRect): an end edge moves
+  // with the frame, the middle by half of it, rounded.
+  const expected = (anchor: AxisAnchor, start: number, grown: number) =>
+    anchor === "start" ? start : anchor === "end" ? start + grown : Math.round(start + grown / 2);
   combos.forEach(([h, v], i) => {
-    // At the size it was given against, every anchor puts it where it was.
-    expect(rest![i]).toEqual({ x: 20, y: 30, w: 60, h: 24 });
-    expect(wide![i]).toEqual({
-      x: expected(h, 20, 60, 100),
-      y: expected(v, 30, 24, 60),
-      w: 60,
-      h: 24,
-    });
-    expect(narrow![i]).toEqual({
-      x: expected(h, 20, 60, -50),
-      y: expected(v, 30, 24, -20),
-      w: 60,
-      h: 24,
+    frames.forEach(([w, ht], f) => {
+      expect(laid[f]![i]).toEqual({
+        x: expected(h, 20, w - 200),
+        y: expected(v, 30, ht - 100),
+        w: 60,
+        h: 24,
+      });
     });
     // The read-back follows the same rule, before any layout reports.
-    expect(boxes[i]!.getLeft()).toBe(expected(h, 20, 60, -50));
-    expect(boxes[i]!.getTop()).toBe(expected(v, 30, 24, -20));
+    expect(boxes[i]!.getLeft()).toBe(expected(h, 20, -1));
+    expect(boxes[i]!.getTop()).toBe(expected(v, 30, -1));
   });
 });
 

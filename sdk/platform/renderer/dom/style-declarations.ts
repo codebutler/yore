@@ -108,6 +108,13 @@ export function layoutDeclarations(changes: Partial<LayoutState>): Declaration[]
       out.push([property, value && length(value)]);
     }
   }
+  // Placed from the frame's middle: half its padding box plus the offset, on
+  // a whole pixel (the Yoga layout rounds the same way). After `left`/`top`,
+  // which the renderer writes again with it (LAYOUT_GROUPS), so it wins.
+  if (changes.centerLeft !== undefined)
+    out.push(["left", `round(nearest, calc(50% + ${changes.centerLeft}px), 1px)`]);
+  if (changes.centerTop !== undefined)
+    out.push(["top", `round(nearest, calc(50% + ${changes.centerTop}px), 1px)`]);
   if ("grow" in changes) out.push(["flex-grow", changes.grow?.toString()]);
   if ("shrink" in changes) out.push(["flex-shrink", changes.shrink?.toString()]);
   if ("basis" in changes) out.push(["flex-basis", changes.basis && length(changes.basis)]);

@@ -1,0 +1,43 @@
+shell/taskbar/clock-instance.ts
+  s_45f4b4efd9be60::t_e267613cdfd44e 6,53-63,71-72
+sdk/system/desktops.ts
+  s_45f4b4efd9be60::t_14cb99af70f00b 26,251-252
+shell/taskbar/show-desktop-instance.ts
+  s_45f4b4efd9be60::t_e267613cdfd44e 12,106-117,122-123
+shell/desktop/surface.ts
+  s_45f4b4efd9be60::t_c4b2f5fc1258e1 54,78,547-548
+shell/taskbar/task-buttons-instance.ts
+  s_45f4b4efd9be60::t_6c96c5bf2cb2f8 4
+  s_45f4b4efd9be60::t_e267613cdfd44e 292
+shell/taskbar/keyboard-button.ts
+  s_45f4b4efd9be60::t_a0c8a42e93a58b 14-15
+  s_45f4b4efd9be60::t_611be3234dc560 1,10-11
+  s_45f4b4efd9be60::t_f062c2ffaa4333 2-8,19-20
+  s_45f4b4efd9be60::t_f71ce40c914bc3 9,12-13,16-18
+shell/taskbar/quick-launch-instance.ts
+  s_45f4b4efd9be60::t_25b53291563016 2,318,336-339,341
+shell/taskbar/tray-instance.ts
+  s_45f4b4efd9be60::t_25b53291563016 10,196-226
+shell/desktop/index.ts
+  s_45f4b4efd9be60::t_c4b2f5fc1258e1 79,622-631
+.claude/rules/gui-apps.md
+  s_45f4b4efd9be60::t_d68d823f822a7c 333-336
+shell/taskbar/composition.ts
+  s_45f4b4efd9be60::t_e267613cdfd44e 16,135,149-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "53ae873d715e2118bb0f0eeec1e336e4cb99928a",
+  "prompts": {},
+  "sessions": {
+    "s_45f4b4efd9be60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b67156c-51de-4fc5-9c83-0468b8e1fddc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -44,8 +44,11 @@ export function initializeWindowSize(
   );
   if (sizePlan.frame) appWindow.setGeometry(sizePlan.frame);
   let restoredSize = false;
-  if (request.geometryKey && !host.mobile) {
-    const saved = host.geometry.load(request.geometryKey);
+  // The window's own key (setGeometryPersistenceKey, set before it shows)
+  // wins over the manifest's; both the load and the save read it.
+  const key = host.geometryKey();
+  if (key && !host.mobile) {
+    const saved = host.geometry.load(key);
     if (saved) {
       const geometry: Partial<Geometry> = {};
       if (Number.isFinite(saved.left)) geometry.left = saved.left;
@@ -95,8 +98,7 @@ export function placeWindow(
   request: NormalWindowPresentationRequest,
   host: WindowPlacementHost,
 ): void {
-  const key = request.geometryKey;
-  if (key && !host.mobile)
+  if (host.geometryKey() && !host.mobile)
     appWindow.own(
       host.onGeometrySettled(() => {
         if (!host.current() || windowSystem(appWindow).frameState().maximized || host.isSnapped())
@@ -113,6 +115,9 @@ export function placeWindow(
         });
       }),
     );
+  // A place the program gave before showing beats a remembered one, and is
+  // there before the window first reveals.
+  if (request.position) appWindow.setGeometry(request.position);
   const placed = windowSystem(appWindow).authoredGeometry();
   if (placed.left === null && placed.top === null) {
     const seed = host.nextPosition();

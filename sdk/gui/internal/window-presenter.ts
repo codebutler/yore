@@ -25,6 +25,9 @@ export interface WindowShowRequest {
   /** Shown as a modal sheet on `owner` (a dialog), which it blocks until
    *  it closes. */
   readonly sheet?: boolean;
+  /** Shown as a modal on the whole desktop (a dialog with no owner), which
+   *  blocks every other window until it closes. */
+  readonly modal?: boolean;
   /** Centred on the desktop when no position was given (else the cascade). */
   readonly center?: boolean;
   /** What the close box does instead of closing the window

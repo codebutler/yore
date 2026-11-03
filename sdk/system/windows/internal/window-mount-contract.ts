@@ -43,6 +43,10 @@ export interface WindowManifest {
   width?: number | null;
   height?: number | null;
   center?: boolean;
+  /** Where the frame's top-left goes when it first shows, before it reveals
+   *  (a window built in code that was moved before it was shown). Beats a
+   *  remembered place, centring and the cascade. */
+  position?: { readonly left: number; readonly top: number } | null;
   /** Space reserved at the right edge for a window's first placement. */
   defaultRightInset?: number;
   startClosed?: boolean;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Box, Input } from "../../../gui/toolkit.ts";
+import { Box, Input, Window } from "../../../gui/toolkit.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
@@ -738,5 +738,37 @@ test("with reduced motion the parent moves out of the way without a slide", asyn
   } finally {
     host.dispose();
     stopViewport();
+  }
+});
+
+test("a sheet built to mount minimized arrives un-minimized, so it is measured where it shows", async () => {
+  // What the sheet was as its arrival began: a minimized frame has no box,
+  // so it would be centred on its parent's midpoint and jump once restored.
+  let atAppear: { minimized: boolean; visible: boolean } | null = null;
+  const host = fixture((win) => ({
+    backdrop() {},
+    appear() {
+      const { minimized, visible } = frameSystem(win).frameState();
+      atAppear = { minimized, visible };
+    },
+    dismiss(hide) {
+      hide();
+      return Promise.resolve(true);
+    },
+    dispose() {},
+  }));
+  try {
+    const parent = await host.mount("Parent");
+    // A program's form is built to mount minimized, so a normal show can
+    // place it before revealing it.
+    const built = new Window({ frame: { name: "Sheet", minimized: true } }).child(new Box());
+    await host.mounts.mountExistingWindow(
+      built,
+      { app: "dialog", title: "Sheet", sheet: parent, width: 180, height: 100 },
+      null,
+    );
+    expect(atAppear).toEqual({ minimized: false, visible: true });
+  } finally {
+    host.dispose();
   }
 });

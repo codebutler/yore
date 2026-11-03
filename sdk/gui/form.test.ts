@@ -8,6 +8,7 @@ import { Button } from "./internal/widgets/button.ts";
 import { Text } from "./internal/widgets/text.ts";
 import { windowsKeptOpen } from "./internal/window-presenter.ts";
 import { recordingEnvironment } from "./test-environment.ts";
+import { attachHostServices, memoryWidgetState } from "./internal/host-services.ts";
 
 // Every form here is shown on this environment's recorded window host.
 const host = recordingEnvironment();
@@ -204,4 +205,45 @@ test("a form with no environment and no hosted owner has no window host", () => 
   const dialog = new Form();
   void dialog.showDialog(null, owner);
   expect(shown.map((s) => s.window)).toEqual([dialog]);
+});
+
+test("a dialog with no window to sheet onto is a modal on the desktop", async () => {
+  const dialog = new Form();
+  const answer = dialog.showDialog(null, null, env);
+  expect(shown[0]!.request).toMatchObject({ owner: null, sheet: false, modal: true });
+  dialog.close();
+  expect(await answer).toBeNull();
+});
+
+test("close() takes a shown form off through its window host, and it is closed at once", () => {
+  // A host that mounts what it shows and animates what it closes: it
+  // disposes the window only when its departure has run.
+  const leaving: Form[] = [];
+  const desk = recordingEnvironment(320, true, { host: null });
+  attachHostServices(desk.environment, {
+    windows: {
+      present: (win) => void desk.environment.mount(win),
+      close: (win) => void leaving.push(win as Form),
+    },
+    widgetState: memoryWidgetState(),
+  });
+  let unloads = 0;
+  const form = new Form().onUnload(() => unloads++);
+  form.show(null, undefined, undefined, undefined, desk.environment);
+  form.close();
+  expect(unloads).toBe(1);
+  expect(leaving).toEqual([form]);
+  // Still on the desktop while it leaves, but closed from the program's side.
+  expect(form.lifecycle).toBe("mounted");
+  expect(form.isClosed()).toBe(true);
+  // Closed is closed: it does not come back while it is still leaving.
+  expect(() => form.show(null, undefined, undefined, undefined, desk.environment)).toThrow(
+    /was closed/,
+  );
+  expect(() => form.showDialog(null, null, desk.environment)).toThrow(/was closed/);
+  form.dispose();
+  // A form never put on a desktop is disposed at once.
+  const unshown = new Form();
+  unshown.close();
+  expect(unshown.lifecycle).toBe("disposed");
 });

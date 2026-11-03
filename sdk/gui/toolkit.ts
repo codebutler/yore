@@ -130,7 +130,7 @@ export type {
   DropSample,
 } from "./internal/drag-drop.ts";
 export type { DropFilter, DragState } from "./internal/drag-rules.ts";
-export { Text, type TextStyle } from "./internal/widgets/text.ts";
+export { Text, type TextFormat, type TextStyle } from "./internal/widgets/text.ts";
 export {
   Run,
   run,

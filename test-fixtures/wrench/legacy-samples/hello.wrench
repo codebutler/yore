@@ -62,8 +62,8 @@ forms:
         helloButtonClick(e as PressSample(of Button)) {
           var name = nameText.value
           if (name == "") name = "World"
-          // Format Markdown formats what the designer typed; text set from
-          // code is formatted by the code.
+          // Format Markdown formats any string the label is given; runs
+          // built by code (StyledText) show as they are.
           greeting.text = StyledText.markdown("Hello, **%(name)**!")
           Dialog.alert("Hello, %(name)!")
         }
@@ -79,7 +79,8 @@ tests:
       Testie.test("Hello") {|it|
         it.should("greet a typed name and show the alert") {
           var form = TestRun.start()
-          Expect.value(form["greeting"].text).toEqual("What's your name?")
+          // Text reads back as it was set, Markdown's marks included.
+          Expect.value(form["greeting"].text).toEqual("What's your **name**?")
           form.type("nameText", "Ada")
           form.click("helloButton")
           Expect.value(form["greeting"].text).toEqual("Hello, Ada!")

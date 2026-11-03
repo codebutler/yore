@@ -11,7 +11,7 @@ import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
-import { Color, type Widget } from "../../../gui/toolkit.ts";
+import { Color, Text, type Widget } from "../../../gui/toolkit.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -169,16 +169,21 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
       text: "Saved **report.txt** & `3` warnings",
       format: "markdown",
     });
+    const shown = () => label.widget.state.content.text;
     // The widget shows it formatted (no ** or backticks); no access key.
-    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    expect(shown()).toBe("Saved report.txt & 3 warnings");
     expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
-    // Plain again: shown as written, the & marking an access key as before.
+    // Plain again: shown as written.
     label.set("format", "plain");
-    expect(label.widget.getText()).toBe("Saved **report.txt** & `3` warnings");
+    expect(shown()).toBe("Saved **report.txt** & `3` warnings");
     expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
     label.set("format", "markdown");
     label.set("useMnemonic", false);
-    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    expect(shown()).toBe("Saved report.txt & 3 warnings");
+    // Code setting the text is read the same way, and reads back as set.
+    (label.widget as Text).text("**Done**");
+    expect(shown()).toBe("Done");
+    expect(label.get("text")).toBe("**Done**");
     label.dispose();
   });
 });

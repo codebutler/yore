@@ -19,13 +19,11 @@ import {
   TextArea,
   foregroundColor,
   type Widget,
-  markdown,
   Text,
   Select,
 } from "../../../gui/toolkit.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
 import { storage } from "../../../system/prefs/app-state.ts";
-import { literalCaption } from "../../../gui/internal/mnemonic.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Font } from "../../../std/font.ts";
 import { subscribeHostEvent } from "../../bindings/dispatch.ts";
@@ -212,33 +210,6 @@ const INTERACTIVE: readonly WrenchRow[] = [
   },
 ];
 
-const LABEL: readonly WrenchRow[] = [
-  {
-    spec: {
-      key: "format",
-      label: "Format",
-      kind: "enum",
-      options: [
-        { value: "plain", label: "Plain" },
-        { value: "markdown", label: "Markdown" },
-      ],
-      description:
-        "How the Text is read. Plain shows it as written; Markdown formats it (**bold**, *italic*, `code`, links) and has no access key, so UseMnemonic does not apply. Code that sets text at run time formats it itself: text1.text = StyledText.markdown(s).",
-    },
-    default: "plain",
-  },
-  {
-    spec: {
-      key: "useMnemonic",
-      label: "UseMnemonic",
-      kind: "boolean",
-      description:
-        "Whether an & in the text marks an access key that moves the focus to the next control in Tab order. Off shows every & as written.",
-    },
-    default: true,
-  },
-];
-
 /** Rows the designer keeps but does not apply: what they do is run-time
  *  behaviour. */
 const RUN_ONLY: ReadonlySet<string> = new Set(["visible", "draggable", "allowDrop", "dropFilter"]);
@@ -326,7 +297,6 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     ...PLACEMENT,
     // Every widget can be dragged; one with other events takes the focus.
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
-    ...(design.widget === "Text" ? LABEL : []),
     ...(design.widget === REPEATER_TYPE ? REPEATER : []),
     ...(design.widget === "DataTable" ? DATA_TABLE : []),
   ];
@@ -511,38 +481,15 @@ export function widgetControlType(design: DesignerControl): ControlType {
       const get = methods[`get${stem}`] ?? methods[`is${stem}`];
       return typeof set === "function" && typeof get === "function" ? { set, get } : null;
     };
-    // A Label's text as written, when UseMnemonic off shows it escaped or
-    // Format formats it, and what the widget then reports as its text.
-    let labelRaw: string | null = null;
-    let labelShown: string | null = null;
     const call = (row: DesignRow, value: PropValue) => {
       const setter = (widget as unknown as Record<string, (v: unknown) => unknown>)[row.setter];
       setter!.call(widget, live(kindOf.get(row.key) ?? "text", value));
-    };
-    // A Label keeps its text as written: with Format Markdown it shows it
-    // formatted, with UseMnemonic off every & literally, and reading Text
-    // back still gives what was stored.
-    const labelText = (text: string) => {
-      if (!(widget instanceof Text)) return;
-      labelRaw = text;
-      widget.text(
-        values.format === "markdown"
-          ? markdown(text)
-          : values.useMnemonic === false
-            ? literalCaption(text)
-            : text,
-      );
-      labelShown = widget.getText();
     };
     const put = (key: string, value: PropValue) => {
       const row = rows.get(key);
       // The designer always shows a control, and never drags or takes drops:
       // Visible, Draggable and AllowDrop are for run time.
       if (mode === "design" && RUN_ONLY.has(key)) values[key] = value;
-      else if (widget instanceof Text && (key === "useMnemonic" || key === "format")) {
-        values[key] = value;
-        labelText(labelRaw ?? widget.getText());
-      } else if (widget instanceof Text && key === "text") labelText(String(value ?? ""));
       else if (row) call(row, value);
       else {
         const member = accessor(key);
@@ -561,7 +508,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
       // widget reads now): a later look or glyph must not take it back.
       if (!row || row.derived || key in values || (mode === "design" && RUN_ONLY.has(key)))
         return false;
-      return !(widget instanceof Text && key === "text") && read(row) === value;
+      return read(row) === value;
     };
     // A stored value its setter refuses (a hand-edited file, an older save, a
     // mobile override) leaves that row at the widget's own value; the rest of
@@ -596,11 +543,6 @@ export function widgetControlType(design: DesignerControl): ControlType {
           if (member) return stored(member.get.call(widget));
         }
         if (!row || key in values) return values[key] ?? null;
-        // Code may have set a Label's text itself: the widget's is current.
-        if (widget instanceof Text && key === "text" && labelRaw !== null) {
-          const shown = widget.getText();
-          return shown === labelShown ? labelRaw : shown;
-        }
         return read(row);
       },
       on(event, fire, caller) {

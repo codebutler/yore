@@ -237,13 +237,16 @@ selected control — or on the form itself when nothing is selected.
   **access key**: `&Save` shows *S* underlined, and Alt+S presses it. A
   Label's access key focuses the control its code names with
   `nameLabel.labelFor(nameText)` (in the form's Load); turn its
-  **UseMnemonic** off to show the `&` as written. `&&` is a plain `&`.
+  **Use Mnemonic** off (`nameLabel.useMnemonic = false`) to show the `&` as
+  written. `&&` is a plain `&`.
 - A Label's **Format** reads its text as **Plain** (as written) or
   **Markdown**: `Saved **report.txt**` shows *report.txt* in bold, and
   `*italic*`, `` `code` `` and links work too. A Markdown label has no
-  access key. Text your code sets is formatted by the code:
-  `label1.text = StyledText.markdown("Hello, **%(name)**!")` (with
-  `import "gui/styled-text" for StyledText`), as the Hello sample does.
+  access key. Text your code sets is read the same way
+  (`label1.text = "Hello, **%(name)**!"` on a Markdown label), and reads
+  back as it was set; runs your code builds
+  (`StyledText.markdown(...)`, with `import "gui/styled-text" for
+  StyledText`) show as they are on either.
 - A control's (or command's) name starts with a lowercase letter and uses
   letters, digits and underscores. It belongs to its form: it must be unique
   on that form, and can't be one of the form's own members (`text`, `show`)
@@ -2333,8 +2336,8 @@ note to drag around the form, and a list of dropped files.
 
 - A **&** in a control's text makes the next letter an access key: `&Save` shows
   the S underlined, and Alt+S clicks the button. On a Label it moves the
-  focus to the next control (turn **UseMnemonic** off to show `&` as
-  written). `&&` is a plain `&`.
+  focus to the control the Label names with `labelFor` (turn **Use
+  Mnemonic** off to show `&` as written). `&&` is a plain `&`.
 - A Button with **Default** is clicked by Enter (unless another button has
   the focus, or the caret is in a multi-line box); one with **Cancel** is
   clicked by Escape.

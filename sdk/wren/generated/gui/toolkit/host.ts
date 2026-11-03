@@ -2320,6 +2320,14 @@ export const membersText = (o: M.Text): ClassImpl<typeof D.Text> => {
         const r = o.getBorderColor();
         return nul(r);
       },
+      format: (a, _c) => {
+        o.format(a.value);
+      },
+      getFormat: (_a, _c) => o.getFormat(),
+      useMnemonic: (a, _c) => {
+        o.useMnemonic(a.on);
+      },
+      isUseMnemonic: (_a, _c) => o.isUseMnemonic(),
       style: (a, _c) => {
         o.style(a.value);
       },

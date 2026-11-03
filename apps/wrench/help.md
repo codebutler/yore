@@ -874,9 +874,10 @@ opens a Terminal window for the run. Terminal projects run inside Wrench;
 **Hello (Terminal)** sample is available as a Wrench project in the shipped
 sample files.
 
-`System.print(value)` writes a line. `Terminal.write(text)` writes without a
+`System.print(value)` writes a line. The terminal itself is
+`import "system/terminal" for Terminal`: `Terminal.write(text)` writes without a
 newline, `Terminal.readLine()` waits for a line and returns `null` at end of
-input, and `Terminal.args` contains the command's arguments. A run ends when
+input, and `Terminal.args()` lists the command's arguments. A run ends when
 `Main.run()` returns or `Program.end()` is called. The direct Terminal tab
 keeps the output visible after the run ends; closing it ends a running program.
 
@@ -1834,7 +1835,7 @@ form, so `TestRun.start()` refuses it. **`TestRun.terminal()`** starts its
 program while it runs; once it has ended, it starts it again.
 
 - **`setArgs(["a", "b"])`**, before the program starts, sets what
-  `Terminal.args` reads; `args` reads it back. Each test starts with none.
+  `Terminal.args()` reads; `args` reads it back. Each test starts with none.
 - **`type(line)`** answers the waiting `readLine` with the line, then waits
   until the program asks for the next one or ends. **`close()`** ends the
   input: that `readLine`, and every one after it, answers `null`. Typing
@@ -1847,20 +1848,24 @@ program while it runs; once it has ended, it starts it again.
   its message in **`error`**; that does not fail the test by itself, so
   check `exitCode`.
 
-While `Main.run()` runs — waiting for a line included — the program runs
-nothing else. On the desktop a timer that comes due then, a letter or a
-network message waits until `Main.run()` ends. In a test the call that
-delivered it (`Fake.clock.advance`, `Fake.mail.receive`, `FakeNet`, …)
-cannot wait that long, so it fails, saying the program is waiting for
-input; the program still gets it once `Main.run()` ends. Type a line
-first.
+While `Terminal.readLine()` waits for a line, a timer that comes due, a
+letter or a network message runs inside the wait, as it does while a
+dialog waits; `readLine` goes on waiting after it. In a test,
+`Fake.clock.advance`, `Fake.mail.receive` and the rest return once it has
+run. What `Main.run()` itself set off before it began waiting (a change
+it made, which its own handler hears) runs once `Main.run()` ends; a test
+call that would wait for that fails, saying the program is waiting for
+input. Type a line first.
 
 A greeter that takes its name as an argument, or asks for it:
 
 ```wren
+import "system/terminal" for Terminal
+
 class Main {
   static run() {
-    var name = Terminal.args.count > 0 ? Terminal.args[0] : null
+    var args = Terminal.args()
+    var name = args.count > 0 ? args[0] : null
     if (name == null) {
       Terminal.write("Your name? ")
       name = Terminal.readLine()

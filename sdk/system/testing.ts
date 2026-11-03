@@ -1847,12 +1847,12 @@ export class FakeSharing {
  * the input, so `readLine` answers null. `output` is all the program wrote,
  * `Terminal.write` and `System.print` alike, in order. A program that fails
  * ends with `exitCode` 1 and its message in `error`: the test does not fail
- * by itself, so check `exitCode`. While Main.run() runs, waiting for input
- * included, the program runs nothing else: on the desktop a timer, a letter
- * or a network message that comes then waits until Main.run() ends, but in
- * a test the call that delivered it cannot wait that long and fails,
- * saying the program is waiting for input (the program still gets it once
- * Main.run() ends). It starts fresh each test.
+ * by itself, so check `exitCode`. A timer, a letter or a network message
+ * that comes due while `readLine` waits runs inside the wait, and the call
+ * that delivered it returns once it has. What Main.run() set off before it
+ * began waiting runs once Main.run() ends, so a call that would wait for it
+ * fails, saying the program is waiting for input. It starts fresh each
+ * test.
  *
  * @example
  * ```wren
@@ -1875,7 +1875,7 @@ export class FakeTerminal {
   }
 
   /**
-   * The command-line arguments the program reads with `Terminal.args`.
+   * The command-line arguments the program reads with `Terminal.args()`.
    *
    * @example
    * ```wren

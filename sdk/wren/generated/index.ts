@@ -69,6 +69,7 @@ import { MODULE as m_system_security } from "./system/security/index.ts";
 import { MODULE as m_system_sharing } from "./system/sharing/index.ts";
 import { MODULE as m_system_speech } from "./system/speech/index.ts";
 import { MODULE as m_system_sync } from "./system/sync/index.ts";
+import { MODULE as m_system_terminal } from "./system/terminal/index.ts";
 import { MODULE as m_system_testing } from "./system/testing/index.ts";
 import { MODULE as m_system_tray } from "./system/tray/index.ts";
 import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
@@ -141,6 +142,7 @@ export const GENERATED_MODULES = [
   m_system_sharing,
   m_system_speech,
   m_system_sync,
+  m_system_terminal,
   m_system_testing,
   m_system_tray,
   m_system_yorenet,

@@ -7784,6 +7784,14 @@ A folder this desktop syncs.
 - `lastSyncAt` — `lastSyncAt as Num or Null`. When it last synced, in milliseconds since 1970, or null.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 
+## Terminal (service, import "system/terminal")
+
+The terminal a command-line program runs in: the arguments it was opened with, a line of input at a time, and output. A Wrench project whose App Type is Terminal (Project Properties ▸ App) has one; any other program has none, and every member aborts with `NO_TERMINAL`.
+
+- `static args()` → `system/terminal.Terminal.args` — `args() as List(of String)`. The arguments after the program's name on the command line that opened it (none when it was opened from the desktop).
+- `static readLine()` → `system/terminal.Terminal.readLine` — `readLine() as String or Null`. Waits for the next line typed into the terminal and returns it without its line break; null at the end of the input.
+- `static write(_)` → `system/terminal.Terminal.write` — `write(text as Printable)`. Writes a value's text to the terminal, without a line break (`System.print` adds one).
+
 ## TestRun (value, import "system/testing")
 
 Starts the project under test and opens its forms.
@@ -7954,7 +7962,7 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 
 The terminal of a test: the arguments a terminal program starts with, the lines typed into it, and everything it wrote.
 
-- `args` → `system/testing.FakeTerminal.args` — `args as List(of String) (read-only)`. The command-line arguments the program reads with `Terminal.args`.
+- `args` → `system/testing.FakeTerminal.args` — `args as List(of String) (read-only)`. The command-line arguments the program reads with `Terminal.args()`.
 - `output` → `system/testing.FakeTerminal.output` — `output as String (read-only)`. Everything the program wrote, with `Terminal.write` and `System.print`, in order.
 - `waiting` → `system/testing.FakeTerminal.waiting` — `waiting as Bool (read-only)`. Whether the program is waiting in `Terminal.readLine` for a line.
 - `ended` → `system/testing.FakeTerminal.ended` — `ended as Bool (read-only)`. Whether the program's Main.run() has returned or failed.

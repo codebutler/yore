@@ -98,6 +98,7 @@ function launch(
     center: false,
     defaultRightInset: undefined,
     geometryKey: "notes",
+    position: null,
     modal: false,
     sheet: null,
     dialog: undefined,

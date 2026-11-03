@@ -18,6 +18,12 @@ import type {
 import type { Window } from "../sdk/gui/toolkit.ts";
 import { list, readURL } from "../sdk/system/files.ts";
 import { mountBuiltWindow } from "../sdk/system/windows/mount.ts";
+import { destroyWindowGroup } from "../sdk/system/windows.ts";
+import {
+  closeWindowPresentation,
+  hasWindowPresentation,
+} from "../sdk/system/windows/internal/window-presentation-state.ts";
+import { documentWindowConfig } from "../sdk/system/documents/internal/document-window-config.ts";
 import { hasDesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { pdfEngine, type PdfEngine } from "../sdk/platform/pdf.ts";
 import { DESKTOP_ENGINES, DESKTOP_WEB_CONTENT } from "./engines.ts";
@@ -32,7 +38,7 @@ function requireDesktop(): void {
  *  their owner's program (or the program that made them), mounted by the
  *  desktop's window mounts. */
 const desktopWindows: WindowHost = {
-  present(win, { owner, program, title, bodySize, position, sheet, center, closeRequest }) {
+  present(win, { owner, program, title, bodySize, position, sheet, modal, center, closeRequest }) {
     requireDesktop();
     // Settles once it is mounted, or has failed to be: until then the window
     // is opening on the desktop (window-presenter.ts).
@@ -44,21 +50,25 @@ const desktopWindows: WindowHost = {
         ...(bodySize
           ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
           : { width: 600, height: 420 }),
-        ...(sheet && owner ? { sheet: owner } : {}),
-        ...(center ? { center: true } : {}),
+        ...(sheet && owner ? { sheet: owner } : modal ? { modal: true } : {}),
+        ...(position ? { position } : center ? { center: true } : {}),
         ...(closeRequest ? { onClose: () => closeRequest() } : {}),
+        ...documentWindowConfig(win),
       },
       win,
     ).then(
-      () => {
-        // Its frame was made before it knew its title (and the title may
-        // have changed while it was being mounted).
-        win.title(win.getTitle());
-        if (position) win.setGeometry(position);
-      },
+      // Its frame was made before it knew its title (and the title may
+      // have changed while it was being mounted).
+      () => void win.title(win.getTitle()),
       (error: unknown) =>
         console.warn("[mountWindow] a window built in code failed to show:", error),
     );
+  },
+  close(win) {
+    // A sheet or modal leaves through its presentation, which disposes it;
+    // any other window through the close the window system animates.
+    if (hasWindowPresentation(win)) void closeWindowPresentation(win).catch(() => win.dispose());
+    else destroyWindowGroup(win);
   },
   // The Customize Toolbar sheet (loaded with the first one opened).
   async customizeToolbar(win) {

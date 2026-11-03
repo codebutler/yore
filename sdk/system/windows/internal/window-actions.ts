@@ -1,4 +1,5 @@
 import { hasWindowPresentation } from "./window-presentation-state.ts";
+import { noteWindowDeparture } from "./window-departures.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
@@ -199,7 +200,13 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const host = effects();
     if (host.hostsEnabled() && !isMobile())
       host.dissolve(closeEffect(), effectMembers(semanticMembers), opts.origin);
+    // Closed and still fading: it leaves on its own (window-departures.ts).
+    let departed!: () => void;
+    const gone = new Promise<void>((resolve) => (departed = resolve));
+    for (const member of semanticMembers) noteWindowDeparture(member, gone);
+    for (const member of semanticMembers) member.own(departed);
     leadRegistration.delay(CLOSE_MS, () => {
+      departed();
       if (!operation.current()) return;
       for (const member of semanticMembers) clearWindowAnimationState(member);
       if (!operation.current()) return;

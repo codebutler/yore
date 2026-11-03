@@ -1,0 +1,87 @@
+sdk/gui/internal/widgets/list-view-row.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 33-34
+  s_ea0966cc4014b6::t_952fad2d20a26d 57
+sdk/gui/internal/widgets/tree.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 237,239,541
+  s_ea0966cc4014b6::t_952fad2d20a26d 684-685
+sdk/gui/internal/widgets/button.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 287-288,306,624
+  s_ea0966cc4014b6::t_952fad2d20a26d 302-305,323-324,610-611,617-618,629-630,636-637
+  s_ea0966cc4014b6::t_26e268f1ab563d 222,238-244,249,261-262
+sdk/gui/internal/widgets/color-picker.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 68-69
+sdk/gui/internal/window-frame/title-bar.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 20
+sdk/gui/internal/widgets/repeater.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 615,617
+.claude/rules/gui-apps.md
+  s_ea0966cc4014b6::t_c55565d12d2e93 1569-1576
+sdk/gui/internal/widgets/data-table.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 231
+sdk/gui/internal/widgets/widget.ts
+  s_ea0966cc4014b6::t_084614831ce60e 3513-3527,3529
+  s_ea0966cc4014b6::t_9f28d7ff52c1ed 15,40
+sdk/gui/internal/widgets/icon-grid.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 780
+sdk/gui/internal/widgets/code-editor.ts
+  s_ea0966cc4014b6::t_952fad2d20a26d 245-248
+sdk/gui/internal/widgets/select.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 69
+sdk/gui/internal/widgets/input.ts
+  s_ea0966cc4014b6::t_952fad2d20a26d 129-130
+  s_ea0966cc4014b6::t_de0a4b05159f57 128
+sdk/wren/runtime/controls/state-styles.ts
+  s_ea0966cc4014b6::t_439ff91c5d57cf 3-6,35-37
+  s_ea0966cc4014b6::t_9804ad5b5fe824 12
+sdk/wren/runtime/state-looks.test.ts
+  s_ea0966cc4014b6::t_b56abec3525a60 2,44-49
+sdk/wren/runtime/controls/widget-control.ts
+  s_ea0966cc4014b6::t_471638b43f43b3 586
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_ea0966cc4014b6::t_49d7cdf3e3a472 635,684-691
+  s_ea0966cc4014b6::t_a1930323e8c43a 692-693
+sdk/gui/internal/window-frame/frame-button.ts
+  s_ea0966cc4014b6::t_952fad2d20a26d 29-32
+sdk/gui/internal/widget-kernel-access.ts
+  s_ea0966cc4014b6::t_56886ba2524018 16
+  s_ea0966cc4014b6::t_24af5633fcc637 61-68
+sdk/gui/internal/widgets/list-view.ts
+  s_ea0966cc4014b6::t_952fad2d20a26d 132-135
+  s_ea0966cc4014b6::t_de0a4b05159f57 131,362
+sdk/gui/internal/widgets/status-toggle.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 66-67
+sdk/gui/widget-kernel.ts
+  s_ea0966cc4014b6::t_9ab14a0c90dec9 5
+  s_ea0966cc4014b6::t_32571432976b35 108,298-300,768-774,829-832,1025-1030,1032-1035,1041-1059,1875-1876,1905-1907
+sdk/gui/internal/state-layers.ts
+  s_ea0966cc4014b6::t_952fad2d20a26d 11
+  s_ea0966cc4014b6::t_e6786bb9fa52f1 1-10,12-44
+sdk/wren/runtime/state-looks.ts
+  s_ea0966cc4014b6::t_b56abec3525a60 206-210,215,217
+  s_ea0966cc4014b6::t_9804ad5b5fe824 7-8
+sdk/gui/internal/state-layers.test.ts
+  s_ea0966cc4014b6::t_0df7a9cbb2fe55 1-15,20-42
+  s_ea0966cc4014b6::t_952fad2d20a26d 16-19
+sdk/gui/internal/widgets/share-status.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 127
+sdk/gui/internal/widgets/sheet.ts
+  s_ea0966cc4014b6::t_de0a4b05159f57 561
+sdk/gui/internal/widgets/button.test.ts
+  s_ea0966cc4014b6::t_a7c92173b39f72 7,232-262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a30b67be8807dcc3796f9ee0896374b34f6d9ad5",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

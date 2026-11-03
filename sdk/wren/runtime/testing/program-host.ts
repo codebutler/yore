@@ -251,9 +251,6 @@ export interface TestRun {
   /** A tray Store's history as its window's History panel last heard it
    *  (F16 § 10.5): null until the Store posted one. */
   storeHistory(formId: string, trayId: string): unknown;
-  /** A tray Share's session as the VM last posted it (`wrench.share`):
-   *  invite, role, state, hostName, members. */
-  share(formId: string, trayId: string): unknown;
   /** A control's retained picture as it last committed it (the
    *  PictureCommand[] a Shape's canvas shows), by control name: a picture is
    *  committed a moment after it changes, so this waits for it. */
@@ -456,6 +453,8 @@ export interface ProgramVM {
   readonly id: number;
   /** Wren result code: 0 ok, 1 compile error, 2 runtime error. */
   interpret: TestVM["interpret"];
+  /** WrenVM.evaluateValue: an expression's value at the top level. */
+  evaluateValue: TestVM["evaluateValue"];
   /** Everything written so far, concatenated. */
   output(): string;
   errors(): WrenErrorEvent[];
@@ -919,11 +918,8 @@ export async function startProgramHost(
     if (tray) return tray;
     const kinds = (forms.get(formId)!.doc.tray ?? []).map((t) => t.kind);
     tray = formTray(
-      { store: kinds.includes("Store"), share: kinds.includes("Share") },
-      {
-        step: (trayId, op, arg) => hostAction([formId, "history", trayId, op, arg]),
-        showShare: () => {},
-      },
+      { store: kinds.includes("Store") },
+      { step: (trayId, op, arg) => hostAction([formId, "history", trayId, op, arg]) },
     );
     trays.set(formId, tray);
     return tray;
@@ -936,8 +932,6 @@ export async function startProgramHost(
   const files = fakes.files.map;
   /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
   const storeHistories = new Map<string, unknown>();
-  /** Tray Shares' sessions, by `<form id>/<tray id>` (the posts). */
-  const shares = new Map<string, unknown>();
   const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
@@ -1412,13 +1406,6 @@ export async function startProgramHost(
         trayOf(fid).postHistory(id, timeline as HistoryTimeline);
         return null;
       }),
-      // A tray Share's session as the VM posts it (F16 § 7.5): kept per
-      // form and tray item, for a test to read (share).
-      "wrench.share": json((fid: string, id: string, state: unknown) => {
-        shares.set(`${fid}/${id}`, state);
-        trayOf(fid).shareReady();
-        return null;
-      }),
       // A tray Share with no invite of its own: a test run is never opened
       // with one, so it hosts.
       "wrench.invite": json(() => null),
@@ -1566,6 +1553,7 @@ export async function startProgramHost(
         entered.interpretSettled();
       }
     },
+    evaluateValue: (expression) => engine.evaluateValue(expression),
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {
@@ -2304,9 +2292,6 @@ export async function startProgramHost(
       fakes.files.write(path, text);
       await fakes.files.notify(path);
       await settled();
-    },
-    share(formId, trayId) {
-      return shares.get(`${formId}/${trayId}`) ?? null;
     },
     storeHistory(formId, trayId) {
       return storeHistories.get(`${formId}/${trayId}`) ?? null;

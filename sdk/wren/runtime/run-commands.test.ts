@@ -11,7 +11,6 @@ import {
 import { addForm, blankProject, replaceForm, type DocumentSpec } from "./project-model.ts";
 import {
   addStoreHistoryCommands,
-  addTrayShareCommand,
   appendTitleCommands,
   buildFormCommands,
   desktopKeyRoute,
@@ -36,13 +35,13 @@ import { Button } from "../../gui/internal/widgets/button.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
 import { ListView } from "../../gui/internal/widgets/list-view.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
-import { signal } from "../../std/signal.ts";
 import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { holdForCommandKey, matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import { wireByName } from "./test-wiring.ts";
 import { setShortcutPlatform } from "../../gui/shortcuts.ts";
 import { Command } from "../../gui/commands.ts";
+import { Session } from "../../net/yorelink.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 
 /** The fixtures name their handlers; test-wiring.ts wires `<name>Run`. */
@@ -444,23 +443,6 @@ describe("the tray's commands", () => {
   });
 });
 
-test("a tray Share's Share… waits for its session", () => {
-  const win = new Window({ frame: { name: "share" } });
-  const ready = signal(false);
-  const shown: string[] = [];
-  addTrayShareCommand(win, ready, () => void shown.push("sheet"));
-  const share = win.command("form.share")!;
-  expect([share.getLabel(), share.getIcon(), share.getGroup()]).toEqual([
-    "Share…",
-    "handshake",
-    "Share",
-  ]);
-  expect(share.run()).toBe(false);
-  ready.set(true);
-  expect(share.run()).toBe(true);
-  expect(shown).toEqual(["sheet"]);
-});
-
 describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
   const timeline = (position: number, steps = position): HistoryTimeline =>
     ({
@@ -473,11 +455,8 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
   const tray = () => {
     const steps: [string, StoreStep, number | null][] = [];
     const made = formTray(
-      { store: true, share: true },
-      {
-        step: (trayId, op, arg) => void steps.push([trayId, op, arg]),
-        showShare: () => {},
-      },
+      { store: true },
+      { step: (trayId, op, arg) => void steps.push([trayId, op, arg]) },
     );
     return { made, steps };
   };
@@ -486,12 +465,7 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
     const early = tray();
     early.made.postHistory("t_items", timeline(1));
     const w1 = new Window({ frame: { name: "w1" } });
-    expect(early.made.install(w1)).toEqual([
-      "edit.undo",
-      "edit.redo",
-      "edit.history",
-      "form.share",
-    ]);
+    expect(early.made.install(w1)).toEqual(["edit.undo", "edit.redo", "edit.history"]);
     expect(w1.getEditOperations()).toEqual(["undo"]);
     expect(early.made.history()?.timeline?.().position).toBe(1);
     runEditOperation(w1, "undo");
@@ -521,17 +495,8 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
     made.install(again);
     expect(again.getEditOperations()).toEqual([]);
     const doc = new Window({ frame: { name: "doc" } });
-    expect(made.install(doc, { document: true })).toEqual(["form.share"]);
+    expect(made.install(doc, { document: true })).toEqual([]);
     expect(doc.getEditOperations()).toEqual([]);
-  });
-
-  test("Share… waits for the Share's session", () => {
-    const { made } = tray();
-    const win = new Window({ frame: { name: "s" } });
-    made.install(win);
-    expect(win.command("form.share")!.isEnabled()).toBe(false);
-    made.shareReady();
-    expect(win.command("form.share")!.isEnabled()).toBe(true);
   });
 });
 
@@ -870,6 +835,43 @@ class Form3 is Form {
     expect(await run.command("go")).toBe(0);
     expect(run.vm.output()).toBe("go\nclosed\ngo\n");
   } finally {
+    run.vm.dispose();
+  }
+});
+
+test("a tray Share gives its form's window Share…, which shows the session's invite", async () => {
+  let doc = setCode(
+    blankForm(),
+    `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() {}
+}
+`,
+  );
+  doc = { ...doc, tray: [{ id: "t_share", kind: "Share", name: "share", props: {} }] };
+  const shown: (string | null)[] = [];
+  const showInvite = Session.prototype.showInvite;
+  Session.prototype.showInvite = async function (owner) {
+    shown.push(owner?.getTitle() ?? null);
+  };
+  const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+  try {
+    expect(run.vm.errors()).toEqual([]);
+    const win = run.formWindow();
+    const share = win.command("form.share")!;
+    expect([share.getLabel(), share.getIcon(), share.getGroup()]).toEqual([
+      "Share…",
+      "handshake",
+      "Share",
+    ]);
+    expect(win.getTitleCommands()).toEqual(["form.share"]);
+    expect(share.run()).toBe(true);
+    await run.settled();
+    expect(run.vm.errors()).toEqual([]);
+    // The session's own invite window, on the form's window.
+    expect(shown).toEqual([win.getTitle()]);
+  } finally {
+    Session.prototype.showInvite = showInvite;
     run.vm.dispose();
   }
 });

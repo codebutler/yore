@@ -517,23 +517,6 @@ class WrenchTray_ {
     if (text is String && text.trim() != "") return text
     return Host.callJSON("wrench.invite")
   }
-  // A tray Share reaches the form window's Share… (F16 § 7.5): its invite
-  // and role are posted when it is made, and its state and members as they
-  // change.
-  static share_(form, id) {
-    var share = own_(form, id)
-    var fid = form.fid_
-    var post = Fn.new {
-      Host.postJSON("wrench.share", [fid, id, {
-        "invite": share.invite,
-        "role": share.role,
-        "state": share.state.value,
-        "hostName": share.hostName.value,
-        "members": share.members.value.map {|m| {"name": m.name, "role": m.role, "isSelf": m.isSelf} }.toList
-      }])
-    }
-    Signal.effect(post, "Share.post")
-  }
   // A Store's history reaches the form window's History panel (F16 § 10.5):
   // its timeline is posted now and after every change; the panel's undo,
   // redo and jumpTo come back through historyStep_.
@@ -1050,9 +1033,10 @@ export function preludeSource(
           "}",
         ]
       : ["class WrenchStore_ {", "  static items_(v) { null }", "}"]),
-    // A tray Share is lib/share's (F16 § 7.5): imported when one exists.
+    // A tray Share is lib/share's (F16 § 7.5): imported when one exists,
+    // with the Command its Share… is.
     ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Share"))
-      ? ['import "lib/share" for Share']
+      ? ['import "lib/share" for Share', 'import "gui/commands" for Command']
       : []),
     // The project's Records (F16 § 3): their classes before anything that
     // names them.
@@ -1394,9 +1378,10 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
       `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
       // A Store's history shows in the form window's History panel.
       ...(t.kind === "Store" ? [`    WrenchTray_.history_(this, ${wrenString(t.id)})`] : []),
-      // A Share's invite shows in the form window's Share… sheet.
-      ...(t.kind === "Share" ? [`    WrenchTray_.share_(this, ${wrenString(t.id)})`] : []),
     ]),
+    // The form's first Share gives its window Share… (F16 § 7.5): a
+    // command that shows the session's own invite window.
+    ...shareCommandLines(form.tray ?? []),
     "  }",
     `  trayDrop_() { WrenchTray_.drop_(this, [${(form.tray ?? [])
       .filter((t) => t.kind === "Timer")
@@ -1457,6 +1442,25 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   lines.push("    return null", "  }");
   lines.push("}");
   return lines.join("\n");
+}
+
+/** A tray Share's Share… command's id. */
+export const FORM_SHARE_COMMAND = "form.share";
+
+/** The Share… command (`form.share`) a form's first tray Share gives its
+ *  window, after its tray is made: the generated Command, run by showing
+ *  the session's invite (`Share.showInvite`), listed at the end of the
+ *  window's title palette. */
+function shareCommandLines(tray: readonly { readonly kind: string; readonly name: string }[]) {
+  const share = tray.find((t) => t.kind === "Share");
+  if (!share) return [];
+  return [
+    `    var share = Command.new(${wrenString(FORM_SHARE_COMMAND)}, "Share…").icon("handshake").group("Share")`,
+    `    share.onRun {|e| this.${share.name}.showInvite() }`,
+    "    this.addCommand(share)",
+    "    var titled = this.getTitleCommands()",
+    `    this.titleCommands(titled.isEmpty ? [share.id] : titled + ["separator", share.id])`,
+  ];
 }
 
 /** The members a placed UserControl's object has whatever it exposes: the

@@ -9,7 +9,8 @@
 //
 // Also here: what a form's component tray adds to its window — a tray
 // Store's Undo / Redo (the window's edit operations; its History is the
-// window system's `edit.history`), and a tray Share's Share… (`form.share`).
+// window system's `edit.history`). A tray Share's Share… (`form.share`) is
+// emitted Wren (prelude.ts): a Command that shows the session's invite.
 
 import { computed, signal, untrack, type ReadSignal } from "../../std/signal.ts";
 import { Command, Menu, type EditOperation, type Window } from "../../gui/toolkit.ts";
@@ -22,8 +23,6 @@ import type { WindowHistory } from "../../system/windows/internal/window-policy-
 import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import { WINDOW_HISTORY_COMMAND } from "../../system/windows/internal/history-command.ts";
 
-/** A tray Share's Share… command's id. */
-export const FORM_SHARE_COMMAND = "form.share";
 /** A shared document's YoreLink… / Stop YoreLink command's id. Not the
  *  `<app>.share` the desktop's apps use: a made app's id is no command
  *  namespace of its own (its form's commands are bare names), and `doc.*`
@@ -211,25 +210,6 @@ export function addStoreHistoryCommands(window: Window): StoreHistoryCommands {
   };
 }
 
-/**
- * A tray Share's Share… command (`form.share`) on its form's window: the
- * invite sheet, enabled while `available` reads true (the Share has a
- * session to show).
- */
-export function addTrayShareCommand(
-  window: Window,
-  available: ReadSignal<boolean>,
-  show: () => void,
-): Command {
-  const command = new Command(FORM_SHARE_COMMAND, "Share…")
-    .icon("handshake")
-    .group("Share")
-    .bindEnabled(available)
-    .onRun(() => show());
-  window.addCommand(command);
-  return command;
-}
-
 /** How a desktop visual's form (a wallpaper) takes a key from the desktop:
  *  "all" — its KeyDown/KeyUp handlers, its Default/Cancel buttons and its
  *  commands' keys, while no window is active (the desktop has the focus);
@@ -268,19 +248,15 @@ export interface FormTrayHooks {
   /** Run a Store's undo, redo or jumpTo in the program, which posts the
    *  next timeline. */
   step(trayId: string, op: StoreStep, arg: number | null): void;
-  /** Show the Share's invite sheet. */
-  showShare(): void;
 }
 
-/** A form's tray commands, across its loads. The Store's history mirror and
- *  the Share's readiness are the form's; the commands are made on each
- *  load's window and go with it. */
+/** A form's tray commands, across its loads. The Store's history mirror is
+ *  the form's; the commands are made on each load's window and go with it. */
 export interface FormTray {
   /** The form loaded on `window`: the Store's commands (not on a document
-   *  window, whose history is the document's) and the Share's. Returns the
-   *  ids, for the title list: the window's Undo, Redo and History (which
-   *  the window system gives every program window, sheets included) for a
-   *  Store, then Share…. */
+   *  window, whose history is the document's). Returns the ids, for the
+   *  title list: the window's Undo, Redo and History (which the window
+   *  system gives every program window, sheets included). */
   install(window: Window, opts?: { readonly document?: boolean }): string[];
   /** A Store posted its history (the form's first Store: one History panel
    *  per window, a second Store's posts are not shown). */
@@ -288,8 +264,6 @@ export interface FormTray {
   /** The first Store's history, as the window's (the History panel), or
    *  null until it posts. */
   history(): WindowHistory | null;
-  /** The Share posted its session: Share… has a sheet to show. */
-  shareReady(): void;
   /** The form unloaded: the history starts over when it loads again. */
   unload(): void;
 }
@@ -303,16 +277,12 @@ interface StoreMirror {
   readonly history: WindowHistory;
 }
 
-/** A form's tray commands for a form whose tray has a Store (`store`) and a
- *  Share (`share`) — what runtime.ts and the test program host share. */
-export function formTray(
-  tray: { readonly store: boolean; readonly share: boolean },
-  hooks: FormTrayHooks,
-): FormTray {
+/** A form's tray commands for a form whose tray has a Store (`store`) —
+ *  what runtime.ts and the test program host share. */
+export function formTray(tray: { readonly store: boolean }, hooks: FormTrayHooks): FormTray {
   let mirror: StoreMirror | null = null;
   const listeners = new Set<() => void>();
   let commands: StoreHistoryCommands | null = null;
-  const ready = signal(false);
   return {
     install(window, opts = {}) {
       const ids: string[] = [];
@@ -321,10 +291,6 @@ export function formTray(
         commands = addStoreHistoryCommands(window);
         if (mirror) commands.attach(mirror.history);
         ids.push("edit.undo", "edit.redo", WINDOW_HISTORY_COMMAND);
-      }
-      if (tray.share) {
-        addTrayShareCommand(window, ready, () => hooks.showShare());
-        ids.push(FORM_SHARE_COMMAND);
       }
       return ids;
     },
@@ -355,9 +321,6 @@ export function formTray(
       for (const listener of Array.from(listeners)) listener();
     },
     history: () => mirror?.history ?? null,
-    shareReady() {
-      ready.set(true);
-    },
     unload() {
       mirror = null;
       commands = null;

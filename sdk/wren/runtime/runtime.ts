@@ -76,8 +76,10 @@
 //           wired handler (a CommandRunEvent: e.command, and e.source, the
 //           same command), and blocks code gave onRun run through the
 //           bindings after it. A tray Store adds Undo / Redo (the window's
-//           edit operations) and History; a tray Share, Share…; a shared
-//           document, YoreLink…. `this.popupMenu(menu)` is the toolkit's.
+//           edit operations) and History; a shared document, YoreLink….
+//           A tray Share's Share… is the form's own Wren Command (the
+//           prelude emits it), which shows the session's invite window.
+//           `this.popupMenu(menu)` is the toolkit's.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
@@ -143,8 +145,7 @@ import {
   type DocumentShareHooks,
   type OpenDocument,
 } from "./document-runtime.ts";
-import { host as hostSession, join as joinSession } from "../../net/yorelink.ts";
-import { makeShareInfo } from "../../net/yorelink/share.ts";
+import { host as hostSession, join as joinSession, type Session } from "../../net/yorelink.ts";
 import {
   DOCUMENT_SHARE_COMMAND,
   appendTitleCommands,
@@ -289,23 +290,6 @@ export interface RunDiagnostic {
   readonly unit: string;
   readonly line: number;
   readonly message: string;
-}
-
-/** What a tray Share's session is now, as the VM posts it (`wrench.share`). */
-export interface TrayShareInfo {
-  readonly invite: string;
-  readonly role: string;
-  readonly state: string;
-  readonly hostName: string;
-  readonly members: readonly {
-    readonly name: string;
-    readonly role: string;
-    readonly isSelf: boolean;
-  }[];
-}
-interface TrayShareState extends TrayShareInfo {
-  /** The tray item's id. */
-  readonly id: string;
 }
 
 export interface RunCallbacks {
@@ -653,13 +637,10 @@ interface RunForm {
   parts: RunForm[];
   /** Its tray's commands (run-commands.ts formTray): its first Store's
    *  history, mirrored from the VM for the window's History panel and
-   *  Undo / Redo (F16 § 10.5), and its Share's Share…. */
+   *  Undo / Redo (F16 § 10.5). */
   readonly tray: FormTray;
   /** The window its Store's history was given to (setDocumentHistory). */
   historyOn: Window | null;
-  /** Its tray Share's session, as the VM last posted it (F16 § 7.5): what
-   *  the Share… command's sheet shows. */
-  share: TrayShareState | null;
 }
 
 /** The methods an event can reach on a form's class: name → how many
@@ -722,17 +703,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       userClose: false,
       parts: [],
       tray: formTray(
-        {
-          store: (doc.tray ?? []).some((t) => t.kind === "Store"),
-          share: (doc.tray ?? []).some((t) => t.kind === "Share"),
-        },
-        {
-          step: (trayId, op, arg) => hostAction([id, "history", trayId, op, arg]),
-          showShare: () => showTrayShare(f),
-        },
+        { store: (doc.tray ?? []).some((t) => t.kind === "Store") },
+        { step: (trayId, op, arg) => hostAction([id, "history", trayId, op, arg]) },
       ),
       historyOn: null,
-      share: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
@@ -747,56 +721,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.historyOn = f.win;
     setDocumentHistory(f.win, history);
   }
-  /** The invite sheet of each form with a tray Share (makeShareInfo). */
-  const trayShareSheets = new Map<RunForm, ReturnType<typeof makeShareInfo>>();
-  /** Share… (`form.share`) on a form with a tray Share: the invite sheet
-   *  (who is here, Copy link, Stop — which leaves the session). */
-  function showTrayShare(f: RunForm): void {
-    const share = f.share;
-    if (!share || !f.win) return;
-    let sheet = trayShareSheets.get(f);
-    if (!sheet) {
-      sheet = makeShareInfo({
-        app: info.app,
-        role: share.role === "host" ? "host" : "peer",
-        link: share.invite,
-        parentWin: f.win,
-        onStop: () => {
-          trayShareSheets.get(f)?.close();
-          trayShareSheets.delete(f);
-          void interpret(trayShareLeaveSource(f.id, share.id), true);
-        },
-      });
-      trayShareSheets.set(f, sheet);
-    }
-    updateTrayShareSheet(f);
-    void sheet.toggle();
-  }
-  function updateTrayShareSheet(f: RunForm): void {
-    const sheet = trayShareSheets.get(f);
-    const share = f.share;
-    if (!sheet || !share) return;
-    sheet.update({
-      participants: share.members.map((m) => ({
-        name: m.name,
-        role: m.role,
-        isSelf: m.isSelf,
-        pubkey: null,
-      })),
-      state: share.state,
-      hostName: share.hostName,
-    });
-  }
   /** An invite the launch asked to open, for a form's tray Share to join
    *  (a made app opened with its invite); null once taken, or when the
    *  program was not launched by one. */
   let pendingTrayInvite: string | null = null;
   function hasAnyTrayShare(): boolean {
     return project.forms.some((f) => (f.doc.tray ?? []).some((t) => t.kind === "Share"));
-  }
-  /** Stop in the Share… sheet: the tray Share leaves its session. */
-  function trayShareLeaveSource(fid: string, id: string): string {
-    return `WrenchTray_.own_(WrenchForms_.byId_(${JSON.stringify(fid)}), ${JSON.stringify(id)}).leave()`;
   }
   /** How many copies each designer form's class has made (`Note.new()`). */
   const copies = new Map<string, number>();
@@ -871,12 +801,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // ── Sharing (G7.3): a document in a YoreLink session. The host's window
   // keeps its file; everyone who opens the invite gets a peer window, a copy
   // of the document form with no file, read only until the host is there.
-  /** The invite sheet of each shared document (makeShareInfo). */
-  const shareSheets = new Map<OpenDocument, ReturnType<typeof makeShareInfo>>();
+  // The session shows its own invite window (Session.showInvite).
   /** The invite's scheme: the app's own, so opening it opens the app. */
   const shareScheme = project.project.app.scheme || undefined;
   const windowOfDocument = (open: OpenDocument) =>
     [...forms.values()].find((f) => f.document === open)?.win ?? null;
+  /** The document stops being shared once its session is left (Stop or
+   *  Leave in the invite window). */
+  function detachWhenLeft(open: OpenDocument, session: Session): void {
+    session.onStatusChange((status) => {
+      if (status.state === "left" && open.session() === session) void open.detachSession();
+    });
+  }
   const shareHooks: DocumentShareHooks = {
     async share(open) {
       if (!docSpec?.share) throw new Error("This app's documents are not shared.");
@@ -889,6 +825,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       });
       if (over()) return void session.leave();
       open.attachSession(session);
+      detachWhenLeft(open, session);
       // The file's history names everyone who took part.
       session.onMembersChange(() => {
         const win = windowOfDocument(open);
@@ -898,46 +835,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             session.members().map((m) => ({ name: m.name, pubkey: m.pubkey ?? undefined })),
           );
       });
-      sheetFor(open, "host", session.invite).open();
+      await session.showInvite(windowOfDocument(open));
     },
     async stopSharing(open) {
-      shareSheets.get(open)?.close();
-      shareSheets.delete(open);
+      // Leaving the session takes its invite window with it.
       await open.detachSession();
     },
     showShareInfo(open) {
       const session = open.session();
       if (!session) return;
-      void sheetFor(open, session.role === "host" ? "host" : "peer", session.invite).toggle();
+      if (session.inviteShowing) void session.hideInvite();
+      else void session.showInvite(windowOfDocument(open));
     },
   };
-  /** The share sheet for a document: who is here, Copy link, Stop. */
-  function sheetFor(open: OpenDocument, role: "host" | "peer", invite: string) {
-    let sheet = shareSheets.get(open);
-    if (sheet) return sheet;
-    const win = windowOfDocument(open);
-    sheet = makeShareInfo({
-      app: info.app,
-      role,
-      link: invite,
-      ...(win ? { parentWin: win } : {}),
-      onStop: () => void shareHooks.stopSharing(open),
-    });
-    shareSheets.set(open, sheet);
-    const made = sheet;
-    const update = () => {
-      const session = open.session();
-      if (!session) return;
-      made.update({
-        participants: session.members(),
-        state: session.state,
-        hostName: session.hostName,
-      });
-    };
-    open.document.onShareChange(update);
-    update();
-    return sheet;
-  }
 
   /** Open an invite someone sent (`<scheme>:join?…`) in a peer window. */
   async function joinDocumentNow(invite: string): Promise<boolean> {
@@ -954,6 +864,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return false;
     }
     const open = openSharedDocument(docSpec, session, { share: shareHooks });
+    detachWhenLeft(open, session);
     pendingDocument = { inode: null, open };
     const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
     pendingDocument = null;
@@ -1371,8 +1282,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** The form's commands on its window (run-commands.ts), and what its
-   *  tray and document add: a tray Store's Undo / Redo / History, a tray
-   *  Share's Share…, a shared document's YoreLink…. */
+   *  tray and document add: a tray Store's Undo / Redo / History, a shared
+   *  document's YoreLink…. */
   function installCommands(f: RunForm): void {
     // A UserControl (a part) has no window: its commands serve its code.
     const win = hostOfPart.has(f.id) ? null : hostForm(f);
@@ -2161,16 +2072,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // binding's label, for the amber cord.
     "wrench.bindingFailed": json((fid: string, label: string) => {
       cb.bindingFailed?.(docFormId(fid), label);
-      return null;
-    }),
-    // A tray Share was made, or its session changed (F16 § 7.5): what the
-    // form window's Share… sheet shows.
-    "wrench.share": json((fid: string, id: string, state: TrayShareInfo) => {
-      const f = forms.get(fid);
-      if (!f) return null;
-      f.share = { id, ...state };
-      f.tray.shareReady();
-      updateTrayShareSheet(f);
       return null;
     }),
     // A tray Share with no invite of its own asks whether the program was

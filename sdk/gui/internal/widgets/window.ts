@@ -1893,20 +1893,25 @@ export class Window extends WindowBody {
    * ```
    */
   releaseKeysWhenInactive(on = true): this {
+    this.#releasingKeys = on;
     if (!on) {
-      this.#heldKeys = null;
+      this.#heldKeys?.release();
       return this;
     }
     if (this.#heldKeys) return this;
+    // Listened to once, for the window's life; turning it off and on again
+    // only flips #releasingKeys.
     const held = (this.#heldKeys = createHeldKeys<WidgetId, KeyStrokeSample>());
     let from: WidgetId = this.id;
     // Which widget the key came through: listened to before anything routes it.
     this.onKeyEvent((event) => void (from = event.id), "capture");
     this.onKeyStroke((sample) => {
-      if (this.#heldKeys === held) held.note(sample, from);
+      if (this.#releasingKeys) held.note(sample, from);
     });
+    // Not only a shown window: a program's form may hear keys while it is
+    // not on the desktop (a made wallpaper's, whose layer delivers them).
     const release = () => {
-      if (this.#heldKeys !== held || this.#frame.lifecycle !== "mounted") return;
+      if (!this.#releasingKeys || this.#frame.lifecycle === "disposed") return;
       for (const { sample, from: id } of held.release())
         this.#deliverKey(sample, findIn(this, id) ?? undefined);
     };
@@ -1916,6 +1921,9 @@ export class Window extends WindowBody {
     this.own(onWindowBlur(release));
     return this;
   }
+
+  #releasingKeys = false;
+
   /** The window host it was shown by. */
   #host: WindowHost | null = null;
   /** Settles once that host has mounted it (or given up). */

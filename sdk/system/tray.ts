@@ -108,7 +108,7 @@ export function add(spec: TrayIconSpec, options: TrayOptions = {}): void {
   const id = trayId(spec.id, options);
   const icon = putIcon({ ...spec, id });
   const program = options.program;
-  if (program) noteProgramIcon(program, id);
+  if (program) noteProgramIcon(program, id, icon);
   options.signal?.addEventListener(
     "abort",
     () => {

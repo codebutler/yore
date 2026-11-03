@@ -81,6 +81,7 @@ test("a place given before showing beats the remembered one", async () => {
 
 test("a centred window that would open exactly on another of its app's steps off it", () => {
   const host = recordingWindowEnvironment(1024, 720);
+  let dialog: NormalWindowPresentationRequest["dialog"] = undefined;
   try {
     const place = (taken: { left: number; top: number }[]) => {
       const win = new Window({ frame: { name: "Note" } }).child(new Box());
@@ -104,7 +105,7 @@ test("a centred window that would open exactly on another of its app's steps off
         onGeometrySettled: () => () => {},
         geometry: { load: () => null, save() {} },
       };
-      placeWindow(win, { ...REQUEST, center: true }, placement);
+      placeWindow(win, { ...REQUEST, center: true, dialog }, placement);
       resize();
       const { left, top } = frameSystem(win).authoredGeometry();
       win.dispose();
@@ -115,6 +116,9 @@ test("a centred window that would open exactly on another of its app's steps off
     // A copy where the first one sits steps 30 down and right, past both.
     expect(place([alone])).toEqual({ left: 390, top: 290 });
     expect(place([alone, { left: 390, top: 290 }])).toEqual({ left: 420, top: 320 });
+    // A Dialog service dialog stays centred.
+    dialog = "floating";
+    expect(place([alone])).toEqual({ left: 360, top: 260 });
   } finally {
     host.environment.dispose();
   }

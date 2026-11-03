@@ -5,15 +5,18 @@
 // box closes to the tray only while it does).
 
 import type { Program } from "../../program/internal/program.ts";
-import { iconById } from "./model.ts";
+import { iconById, type TrayIcon } from "./model.ts";
 
-const owned = new WeakMap<Program, Set<string>>();
+/** Each program's icons by tray id, as the icon it put there: two programs
+ *  of one app may use the same id, and only the one whose icon is in the
+ *  tray now has it. */
+const owned = new WeakMap<Program, Map<string, TrayIcon>>();
 
-/** `program` put the icon `trayId` in the tray. */
-export function noteProgramIcon(program: Program, trayId: string): void {
+/** `program` put `icon` in the tray as `trayId`. */
+export function noteProgramIcon(program: Program, trayId: string, icon: TrayIcon): void {
   let ids = owned.get(program);
-  if (!ids) owned.set(program, (ids = new Set()));
-  ids.add(trayId);
+  if (!ids) owned.set(program, (ids = new Map()));
+  ids.set(trayId, icon);
 }
 
 /** `program`'s icon `trayId` left the tray. */
@@ -24,6 +27,6 @@ export function dropProgramIcon(program: Program, trayId: string): void {
 /** How many of `program`'s icons are in the tray now. */
 export function programTrayIconCount(program: Program): number {
   let count = 0;
-  for (const id of owned.get(program) ?? []) if (iconById(id)) count++;
+  for (const [id, icon] of owned.get(program) ?? []) if (iconById(id) === icon) count++;
   return count;
 }

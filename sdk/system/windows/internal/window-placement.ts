@@ -156,8 +156,9 @@ export function placeWindow(
         let left = snap(Math.max(0, (screen.width - width) / 2));
         let top = snap(Math.max(0, (screen.height - height) / 2));
         // Opening exactly where another of its app's windows sits (a second
-        // copy of the same window), it steps down and right off it.
-        const taken = host.appWindowPlaces();
+        // copy of the same window), it steps down and right off it. Not a
+        // Dialog service dialog: those stay centred where the user looks.
+        const taken = request.dialog ? [] : host.appWindowPlaces();
         for (let step = 0; step < 16; step++) {
           if (!taken.some((place) => place.left === left && place.top === top)) break;
           left += CASCADE_STEP;

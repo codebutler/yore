@@ -14,6 +14,7 @@ import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window, windowSystem } from "./window.ts";
 import type { KeyStrokeSample } from "./widget.ts";
+import { bindInputObservers, type RawInputSample } from "../../../platform/input.ts";
 import { windowsKeptOpen } from "../window-presenter.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
@@ -1166,5 +1167,47 @@ test("a window that releases keys when inactive gives a held key its key-up", ()
     expect(heard).toEqual(["down:ArrowLeft", "down:Space", "up:Space", "up:ArrowLeft"]);
   } finally {
     host.environment.dispose();
+  }
+});
+
+test("a window that hears keys while not shown releases them when the page loses focus", () => {
+  // A made wallpaper's form: never on the desktop, its keys delivered by its layer.
+  let emit!: (sample: RawInputSample) => void;
+  const unbind = bindInputObservers({
+    onInput(fn) {
+      emit = fn;
+      return () => {};
+    },
+    isAppInputCaptured: () => false,
+  });
+  try {
+    const win = new Window({ frame: { name: "layer" } }).releaseKeysWhenInactive();
+    const heard: string[] = [];
+    win.onKeyStroke((sample) => void heard.push(`${sample.kind}:${sample.code}`));
+    const down = {
+      kind: "down" as const,
+      key: "ArrowUp",
+      code: "ArrowUp",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+    };
+    windowSystem(win).deliverKey(down);
+    emit({ type: "blur" });
+    expect(heard).toEqual(["down:ArrowUp", "up:ArrowUp"]);
+    // Off and on again: still one release per held key.
+    win.releaseKeysWhenInactive(false).releaseKeysWhenInactive();
+    windowSystem(win).deliverKey(down);
+    emit({ type: "blur" });
+    expect(heard).toEqual(["down:ArrowUp", "up:ArrowUp", "down:ArrowUp", "up:ArrowUp"]);
+  } finally {
+    unbind();
   }
 });

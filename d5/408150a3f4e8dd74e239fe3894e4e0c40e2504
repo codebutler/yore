@@ -1,0 +1,55 @@
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_4c211a6883fec7 14-17,28-29,79-82,153,158-162
+  s_c8d97e7f5db6f0::t_c54f3811aa3322 172-177
+  s_c8d97e7f5db6f0::t_9159f299261e58 185,209
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_c8d97e7f5db6f0::t_25e13124518c5d 138-172
+  s_c8d97e7f5db6f0::t_c54f3811aa3322 455-457,459-460,779
+  s_c8d97e7f5db6f0::t_28656daf27f394 692,700,708,776-778,862-866,904,967,1039
+  s_c8d97e7f5db6f0::t_6f108f90c155ca 28-29,445,447,557,573,586-591,630
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_c8d97e7f5db6f0::t_e9c140978cef2b 10-13,27-31,46,188,192,220
+  s_c8d97e7f5db6f0::t_c54f3811aa3322 32
+sdk/platform/renderer/skia-painter.ts
+  s_c8d97e7f5db6f0::t_5d2a90ef69300a 173-174,177-178,233-237,266-269,1021-1025,1259
+  s_c8d97e7f5db6f0::t_9585d570a426c3 221-230
+  s_c8d97e7f5db6f0::t_c54f3811aa3322 231-232
+sdk/platform/renderer/skia-paint-trace.test.ts
+  s_c8d97e7f5db6f0::t_c54f3811aa3322 52-56
+  s_c8d97e7f5db6f0::t_7efb9549954a56 2-9,129-201
+  s_c8d97e7f5db6f0::t_bb5f6daec3b029 1,10-51,57-117,120-121,127-128,202
+  s_c8d97e7f5db6f0::t_58bcbe2647b687 118-119,122-126
+sdk/platform/renderer/skia-widget-motion.ts
+  s_c8d97e7f5db6f0::t_f9b7db553e59e3 337-340
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_c54f3811aa3322 2322-2326,2584-2596
+  s_c8d97e7f5db6f0::t_508cb8a0afb677 2884
+  s_c8d97e7f5db6f0::t_75361b276727c8 1867,5125-5132
+  s_c8d97e7f5db6f0::t_9585d570a426c3 1829-1839
+  s_c8d97e7f5db6f0::t_c673e9ddd0cbc6 1866,1868-1874,2582-2583,2603,2629-2630
+  s_c8d97e7f5db6f0::t_9dade34af1787b 2619-2623
+  s_c8d97e7f5db6f0::t_457fef9c0651f2 170-175,1100-1101,1795-1828,1840,1854-1865,1875-1883,1927,1985,2204-2228,2282,2342,2401-2404,2410-2413,2581,2597-2599,2604-2618,2624-2625,2632,2643,2662-2666,2675,2684-2689,2874-2883,2885
+  s_c8d97e7f5db6f0::t_67156184dfde97 1841-1853
+  s_c8d97e7f5db6f0::t_f5a5f6da170526 169
+sdk/platform/renderer/skia-paint-trace.ts
+  s_c8d97e7f5db6f0::t_5f3dc675f7bc9a 1-130,132-165,167-181,183-254
+  s_c8d97e7f5db6f0::t_f27c2733f88cf1 131,166,182
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_c54f3811aa3322 295-418
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5408150a3f4e8dd74e239fe3894e4e0c40e2504",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

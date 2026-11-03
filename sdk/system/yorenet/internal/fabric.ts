@@ -485,7 +485,10 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
       clearInterval(peerStatsTimer);
       peerStatsTimer = null;
     }
-    leaving = Promise.resolve().then(() => nativeRoom.leave());
+    // Leave synchronously: Trystero returns its cached room to a join of the
+    // same id until leave runs, so an immediate rejoin (Buzz's rejoinLobby)
+    // must find it gone. The async wrapper only turns a throw into a rejection.
+    leaving = (async () => nativeRoom.leave())();
     leavingRooms.add(leaving);
     const settled = () => leavingRooms.delete(leaving!);
     void leaving.then(settled, settled);

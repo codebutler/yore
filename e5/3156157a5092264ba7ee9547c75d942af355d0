@@ -1,0 +1,114 @@
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_ea0966cc4014b6::t_a0d943d6115567 2,762-764,766-767
+  s_ea0966cc4014b6::t_5e4dc6d5e3ae24 743-744,760-761,768-769,771-774
+  s_ea0966cc4014b6::t_36e880f0b34c02 745-759,765,770
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_ea0966cc4014b6::t_b23698ea69d3e7 547-552
+sdk/wren/runtime/runtime.ts
+  s_ea0966cc4014b6::t_34c44a00e9fb5e 1636-1639,1641
+  s_ea0966cc4014b6::t_bbcf17f3c7adf8 1443-1446,1472-1475,1497-1507,1525,1532,1536-1538
+  s_ea0966cc4014b6::t_ce8dfafdf614c2 114,164,266,625-626,1151,1618-1619,1621-1622,1624,1630-1634,1778,1790-1792
+  s_ea0966cc4014b6::t_f0f2bcc72f5fdf 1526-1527,1533,1535,1746
+  s_ea0966cc4014b6::t_ea0cab1e44385b 1490-1491,1604-1609,1617,1620,1635,1640
+sdk/system/documents/internal/document-window-config.ts
+  s_ea0966cc4014b6::t_089247f19672d6 1-25
+sdk/system/windows/internal/window-placement.ts
+  s_ea0966cc4014b6::t_44fce4254b3a71 67-71,121,138-140
+  s_ea0966cc4014b6::t_e5a71aa1c53b56 7-8,13-28,45-46,156-166
+sdk/system/windows/internal/window-actions.ts
+  s_ea0966cc4014b6::t_9ebc6e5d3d207c 2,203-207,209
+sdk/system/windows/internal/window-mount-contract.ts
+  s_ea0966cc4014b6::t_44fce4254b3a71 46-49
+sdk/gui/internal/host-services.ts
+  s_ea0966cc4014b6::t_952c9c8953d0b5 33-36
+  s_ea0966cc4014b6::t_a00e02e4238faf 37-42
+sdk/gui/form.ts
+  s_ea0966cc4014b6::t_48a9566e33f664 209-214,220-221,231,233-234,247-248,258,263-266
+  s_ea0966cc4014b6::t_67905531742db4 267-268
+  s_ea0966cc4014b6::t_6231d7c2a37dab 196,223
+  s_ea0966cc4014b6::t_6cbdd1c095d221 61-67
+  s_ea0966cc4014b6::t_a00e02e4238faf 242-243
+docs/wren/SIGNATURES.md
+  s_ea0966cc4014b6::t_4af4f55ef35e56 1557-1558,1560-1561
+sdk/system/windows/internal/window-departures.ts
+  s_ea0966cc4014b6::t_629c91ef10071d 1-25
+sdk/system/windows/internal/window-placement.test.ts
+  s_ea0966cc4014b6::t_0334eec89a6289 1-10,16-80
+  s_ea0966cc4014b6::t_60893a8af2eb65 15,82-83,85-87,89-92,94,96-107,109-117,119,122-140
+  s_ea0966cc4014b6::t_8b25027567c4b8 88,93,95,108
+  s_ea0966cc4014b6::t_70395ac15b6a59 81,84,118,120-121
+  s_ea0966cc4014b6::t_7dd29022556ec7 11-14
+docs/wren/declarations/gui/form.wren
+  s_ea0966cc4014b6::t_4af4f55ef35e56 86-90,93-97,103-105,108-110
+sdk/system/apps/internal/app-runtime.test.ts
+  s_ea0966cc4014b6::t_e5625a8467dce1 23,308-334
+  s_ea0966cc4014b6::t_bd53c5087e13ed 335-336
+sdk/system/windows/internal/window-toolbar-geometry.test.ts
+  s_ea0966cc4014b6::t_01048acc26863a 102
+  s_ea0966cc4014b6::t_2f06d5daad2997 78
+sdk/wren/generated/gui/form/host.ts
+  s_ea0966cc4014b6::t_4af4f55ef35e56 24-25
+sdk/gui/form.test.ts
+  s_ea0966cc4014b6::t_c3b77e11e587a3 11,209-238,244-249
+  s_ea0966cc4014b6::t_41a6b48c5865db 239-243
+  s_ea0966cc4014b6::t_6cbdd1c095d221 250-256
+sdk/gui/internal/widgets/window.ts
+  s_ea0966cc4014b6::t_280227a977692f 430-432,538,1849,1869-1870
+  s_ea0966cc4014b6::t_6bebe17b9ef8f8 499-500
+  s_ea0966cc4014b6::t_1e16793456da93 1818,1835,1837,1845,1867-1868,1871,1878-1885
+  s_ea0966cc4014b6::t_6bffb037250572 2355-2361
+  s_ea0966cc4014b6::t_b39c4a81de3129 1872
+  s_ea0966cc4014b6::t_a00e02e4238faf 1825-1829,1873-1877
+sdk/wren/generated/gui/form/Form.ts
+  s_ea0966cc4014b6::t_4af4f55ef35e56 104,112
+sdk/system/apps/internal/app-runtime.ts
+  s_ea0966cc4014b6::t_d33163d75cb9c4 22,1022-1028
+sdk/gui/internal/window-presenter.ts
+  s_ea0966cc4014b6::t_952c9c8953d0b5 28-30
+  s_ea0966cc4014b6::t_f4b33cd672eff8 74-78
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_ea0966cc4014b6::t_44fce4254b3a71 77,203,250
+  s_ea0966cc4014b6::t_2f06d5daad2997 9
+  s_ea0966cc4014b6::t_e5a71aa1c53b56 127-128,160,170-171
+shell/desktop-host-services.ts
+  s_ea0966cc4014b6::t_eb263f72b3ad72 22-25,28,43,62,64,68-70,82-85
+  s_ea0966cc4014b6::t_b1a9be0c56da52 97
+  s_ea0966cc4014b6::t_c53fec8ec74e02 26,90-95
+  s_ea0966cc4014b6::t_6231d7c2a37dab 27,86-89,96
+  s_ea0966cc4014b6::t_a00e02e4238faf 21,75-81
+  s_ea0966cc4014b6::t_e490b0cbd585e7 55-61
+sdk/system/windows/internal/window-presentation-state.ts
+  s_ea0966cc4014b6::t_9ebc6e5d3d207c 2,68
+shell/desktop-host-services.test.ts
+  s_ea0966cc4014b6::t_e6202f7d5ba2f8 1-71
+blog/2026-11-03-wrench-sheets-stop-being-special.md
+  s_ea0966cc4014b6::t_55f13c6dda2f8d 1-172
+sdk/system/documents.ts
+  s_ea0966cc4014b6::t_c09cee001abe23 1182-1186
+sdk/system/tray.test.ts
+  s_ea0966cc4014b6::t_020351733d5a3e 5,72-91
+  s_ea0966cc4014b6::t_e969251bd2d677 92-93
+sdk/system/tray.ts
+  s_ea0966cc4014b6::t_fadb4a77d65eaa 46,110-111,116,149-151
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_ea0966cc4014b6::t_2f06d5daad2997 4
+  s_ea0966cc4014b6::t_e5a71aa1c53b56 146
+sdk/system/tray/internal/program-icons.ts
+  s_ea0966cc4014b6::t_fadb4a77d65eaa 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e53156157a5092264ba7ee9547c75d942af355d0",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

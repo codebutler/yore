@@ -1,0 +1,39 @@
+sdk/platform/renderer/types.ts
+  s_ea0966cc4014b6::t_70e2c1f729fd6e 344-349,351
+  s_ea0966cc4014b6::t_680255622a5f92 350
+sdk/gui/anchoring.test.ts
+  s_ea0966cc4014b6::t_aca72bc5465616 27,31,34,37,43,45-48,54,83-85
+  s_ea0966cc4014b6::t_19b8c6aa7edd02 56-66
+  s_ea0966cc4014b6::t_794d2d2f29dbaa 154,158-166,168-174,177-178
+sdk/gui/widget-kernel.ts
+  s_ea0966cc4014b6::t_4571658dc55864 1017,1019-1021
+  s_ea0966cc4014b6::t_6331f5314566ba 1034
+sdk/wren/runtime/run-view.ts
+  s_ea0966cc4014b6::t_e1ceed353e3496 241-247
+sdk/platform/renderer/dom/style-declarations.ts
+  s_ea0966cc4014b6::t_e662fd7472a82e 111-117
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_ea0966cc4014b6::t_b4949dfcca884b 1268-1270
+sdk/platform/renderer/yoga-layout.ts
+  s_ea0966cc4014b6::t_e90772d62375b9 399-402
+  s_ea0966cc4014b6::t_9e78427420524f 359-365,372-375
+  s_ea0966cc4014b6::t_087e5d08c496a3 531-536
+sdk/gui/anchoring.ts
+  s_ea0966cc4014b6::t_41a7c2df7fdda6 11-15,126-127,151-152,158-161,166,170-173,179,190-192,194,197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af4b339ab14d62e7dc3c1fbfa19e14f7f69c0285",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

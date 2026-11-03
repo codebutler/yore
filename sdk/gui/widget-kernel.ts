@@ -33,7 +33,13 @@ import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { UiHostServices } from "./internal/host-services.ts";
 import { untrack } from "../std/signal.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
-import { keyDbg, keyDebugEnabled, tabDbg } from "../platform/tab-routing-debug.ts";
+import {
+  keyDbg,
+  keyDebugEnabled,
+  ownerDbg,
+  ownerDebugEnabled,
+  tabDbg,
+} from "../platform/tab-routing-debug.ts";
 import { withKeyDispatchOrigin } from "./internal/key-hold.ts";
 import {
   genericKeyDefault,
@@ -4284,6 +4290,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     const same =
       change.previous?.root === change.current?.root && change.previous?.id === change.current?.id;
     if (same) return;
+    if (ownerDebugEnabled())
+      ownerDbg("shared", {
+        from: change.previous
+          ? `${String(change.previous.root.budgetFrame ?? "unframed")}:${change.previous.id}`
+          : null,
+        to: change.current
+          ? `${String(change.current.root.budgetFrame ?? "unframed")}:${change.current.id}`
+          : null,
+      });
     const scope = this.#inputScope;
     if (!scope) return;
     const intended = scope.focus.capture();
@@ -4557,23 +4572,39 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return false;
   }
 
-  /** A primary press takes the focus for the nearest widget around the
-   *  pressed one that declares `pressFocus: "take"` (an editing surface such
-   *  as a drawing, which the browser would not focus by itself), so the Edit
-   *  commands and its keys reach it. A control with a focus of its own between
-   *  them (a button, a check, a field, any other stop) keeps the press. */
+  /** A primary press takes the focus for the nearest focus stop around the
+   *  pressed widget: one that declares `pressFocus: "take"` (an editing
+   *  surface such as a drawing), or a container stop (a list, grid, tree or
+   *  table, whose rows never take the focus) when the renderer's
+   *  `pressFocusExecutor` is shared — a browser focuses a container stop by
+   *  itself, a renderer with no native focus (Skia) does not. A control with a focus executor of its own (a button, a
+   *  check, a field, a capability with a private peer) keeps the press. */
   #focusPressedSurface(pressed: WidgetNode): void {
     for (let node: WidgetNode | null = pressed; node && node._root === this; node = node.parent) {
       const { control } = widgetKernel(node).state;
-      if (control.pressFocus === "take") {
+      const container =
+        this.renderer.inputConfig.pressFocusExecutor === "shared" &&
+        control.pressFocus === undefined &&
+        !NATURAL_TAB_STOP_KINDS.has(node.kind) &&
+        !OWN_PRESS_FOCUS_KINDS.has(node.kind) &&
+        declaresTabStop(node);
+      if (control.pressFocus === "take" || container) {
+        if (ownerDebugEnabled())
+          ownerDbg("press-walk", { pressed: pressed.id, take: `${node.id}:${node.kind}` });
+        const owner = this.#inputScope?.focus.current();
+        if (owner?.root === this && owner.id === node.id) return;
         // Without scrolling: a surface larger than its view (an artboard)
         // must not move under the pointer between the press and its gesture.
         this.#requestPressFocus(node.id, true);
         return;
       }
-      if (control.pressFocus !== undefined || node.kind === "button" || declaresTabStop(node))
+      if (control.pressFocus !== undefined || node.kind === "button" || declaresTabStop(node)) {
+        if (ownerDebugEnabled())
+          ownerDbg("press-walk", { pressed: pressed.id, keep: `${node.id}:${node.kind}` });
         return;
+      }
     }
+    if (ownerDebugEnabled()) ownerDbg("press-walk", { pressed: pressed.id, stop: null });
   }
 
   ownsFocus = (id: WidgetId): boolean => {
@@ -6268,6 +6299,16 @@ const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
 /** Widget kinds the user reaches with Tab by nature: controls that take input
  *  or act when activated. Shared policy for every renderer — semantics can
  *  still opt one out (`focusable: false`, a negative `tabIndex`). */
+/** Capabilities whose renderer focuses them on a press itself (an editing
+ *  session placing its caret, a terminal, a PDF page's text selection):
+ *  shared press focus leaves them alone. */
+const OWN_PRESS_FOCUS_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "code-editor",
+  "rich-text-editor",
+  "terminal-surface",
+  "pdf-page",
+]);
+
 const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "button",
   "checkbox",
@@ -6448,6 +6489,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     readonly inputConfig: RendererInputConfig = {
       keyboardDelivery: "direct",
       tabExecutor: "shared",
+      pressFocusExecutor: "shared",
       buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
       checkExecutor: {
         checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },

@@ -4505,6 +4505,7 @@ export class DomWidgetRenderer
       editingExecutor: "native-peer",
       scrollExecutor: { wheel: "native-peer", key: "native-peer", reveal: "native-peer" },
       tabExecutor: "shared",
+      pressFocusExecutor: "native-peer",
     };
   }
 

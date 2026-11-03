@@ -1,0 +1,35 @@
+sdk/wren/runtime/made-app.ts
+  s_ea0966cc4014b6::t_c2112695dd07fd 105-106,114-115,124,126,171,182,187,276,283
+  s_ea0966cc4014b6::t_d5616e3c86e4af 317
+  s_ea0966cc4014b6::t_5c9c4ae735394f 94-104,107-113,116-123,125,127-170,172-173,183-186,188,277-280,282,284-285
+  s_ea0966cc4014b6::t_5432777727fe93 316
+sdk/wren/runtime/runtime.ts
+  s_ea0966cc4014b6::t_e490b0cbd585e7 1481
+  s_ea0966cc4014b6::t_f4b33cd672eff8 116-120,1724-1725,1735-1746,3285
+  s_ea0966cc4014b6::t_401150ea33014c 112
+  s_ea0966cc4014b6::t_5432777727fe93 992,1477,1722,1726-1734,1760
+  s_ea0966cc4014b6::t_c09cee001abe23 132,870
+  s_ea0966cc4014b6::t_2b9cdcf56f5fe0 169,555,557,560-561,2430-2442
+  s_ea0966cc4014b6::t_e11b0a0dc15f18 111
+  s_ea0966cc4014b6::t_fadb4a77d65eaa 114,1619-1626
+  s_ea0966cc4014b6::t_4d4de35551ef3b 113,872,1153-1155
+  s_ea0966cc4014b6::t_76d21d5b4cc44e 115,1603-1608
+  s_ea0966cc4014b6::t_4dbb577be495b6 633,1134-1140,1513-1519,1786
+  s_ea0966cc4014b6::t_5fe07a828404bb 107,134-135,657,753,1502-1503
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "266f5fa1064ccc62249f7c017cda6e2000bd8830",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

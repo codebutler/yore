@@ -1,0 +1,19 @@
+scripts/native/package-compiled-desktop.mjs
+  s_b45ce556a74e21::t_140d2cb15941b3 244-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b97042593ff5e1d1dc9aafd4202d8cb63077db4",
+  "prompts": {},
+  "sessions": {
+    "s_b45ce556a74e21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d31050d-8642-4128-b7d2-ce281f04788f",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

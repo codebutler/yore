@@ -8,7 +8,8 @@ summary: >
   Under the Skia renderer a sticky note kept blinking its caret after you'd
   clicked away, and Filer's icons never took the keys from its tree. Both came
   down to one rule nobody had written down because the browser had always
-  done it: what a mouse press does to keyboard focus.
+  done it: what a mouse press does to keyboard focus. The first fix for the
+  sticky was wrong, too.
 ---
 
 The report was a little vague, and fair: under `?renderer=skia`, a sticky note
@@ -80,28 +81,39 @@ The control run settled it. The same clicks on the DOM renderer left
 there too. The desktop consumes its press, so the browser never blurred
 anything either. The window *did* go inactive (its titlebar stripes
 disappear), but keyboard focus stayed put. So this wasn't a renderer
-difference to fix quietly. It was a product question: should a press on
-nothing focusable release the focus (the Mac "click the desktop and Finder
-takes over" model), or should an inactive window just stop drawing its caret?
-Eric picked the first.
+difference to fix quietly. It was a product question, and my first answer was
+wrong.
 
-The second rule, `#releaseFocusOnBarePress`, runs on every pointer-down. If
-nothing on the press path takes or keeps the focus, it releases the current
-owner. Things that do take or keep it: a control, a focus stop, a capability
-with its own peer, window chrome, or a widget in another root (a menu or
-popover owned by something else). The exceptions are what make it safe, and
-each one was checked live rather than assumed:
+I offered two options. One: a press on nothing focusable releases the focus.
+Two: an inactive window stops drawing its caret. Eric chose the first, and I
+built it as `#releaseFocusOnBarePress`: if nothing on the press path takes or
+keeps the focus, release the current owner, with exceptions for window chrome
+and for menus owned by another root. It worked, and every exception checked
+out live. Then review caught what I had actually built: a desktop where
+clicking leaves *nothing* focused. That isn't the Mac model I had cited. On a
+Mac, clicking the desktop doesn't empty the focus; it gives it to the Finder.
+Clicking the desktop should focus the desktop, and then the arrow keys should
+move between its icons.
 
-- **Titlebar:** pressing the titlebar kept Text's editor typing.
-- **Command palette:** opened from the title, Undo still reached the editor
-  and focus came back.
-- **Inactive windows:** a bare-area click on an inactive window released the
-  focus, then window activation restored that window's own focus, which is
-  the right result.
-- **DOM:** the same rule runs there and matches. The desktop now blurs the
-  textarea.
+The right fix was smaller. The desktop surface already had arrow, Enter and
+Space handling for its icons, a global key handler that ran only when no
+window was active and no text field was focused. Nothing could ever *give* the
+desktop the focus, though. So the release rule came out, and the desktop root
+became a focus owner with one call, `takeFocusOnPress()`, which the shared
+press walk already honors on both renderers. When it gains the focus it calls
+`deactivateAllWindows()`. That step matters because a press on an *icon* (as
+opposed to the empty wallpaper) never deactivated the window behind it. The
+sticky kept its active titlebar, and the icon handler deferred its arrows to
+that "active" window.
 
-![The sticky after a desktop click: before, the caret is still drawn; after, nothing is focused](assets/2026-11-03-who-has-the-focus/sticky-caret-before-after.png)
+The DOM run turned up one more pre-existing bug. Clicking an icon put a blue
+native focus ring on the icon's glyph. The DOM renderer realized
+`focusable: false` as `tabindex="-1"`, and `-1` still lets a browser focus an
+element on click, so every `Icon` was click-focusable. Now `focusable: false`
+removes the attribute, except on native controls, which keep `-1` to stay out
+of the Tab order.
+
+![The sticky after a desktop click: before, the caret is still drawn; after, the desktop has the focus](assets/2026-11-03-who-has-the-focus/sticky-caret-before-after.png)
 
 ## Traps along the way
 
@@ -114,11 +126,14 @@ looks exactly like a press being delivered twice.
 ## What to keep
 
 - **When one renderer is the browser, list what the browser does for free.**
-  Focus on mousedown, blur on a bare press, implicit form submission: each is
+  Focus on mousedown, implicit form submission: each is
   shared policy that nobody wrote down, and the canvas renderer quietly lacks
   every one.
 - **Run the control before calling it a renderer bug.** The sticky caret
   blinked on both renderers, which turned "fix Skia" into "decide the rule".
+- **"Nothing focused" is rarely the answer.** When focus leaves something, it
+  should go to the thing the user pressed. If that thing can't hold the focus,
+  it's missing a capability (here, the desktop), not evidence for a void.
 - **Declare who executes a behavior.** `pressFocusExecutor` costs one field and
   stops the double focus change that sharing the rule would otherwise cause on
   DOM.

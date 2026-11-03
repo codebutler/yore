@@ -1,0 +1,273 @@
+#!/usr/bin/env bun
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { patchSetSha256 } from "./build-skia-dependencies.mjs";
+import { compiledResourcePaths } from "./compiled-resource-paths.mjs";
+import { nativeRtcLibrary, DEFAULT_RTC_LIBRARY } from "./rtc-library.ts";
+import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
+
+const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const hash = async (file) =>
+  createHash("sha256")
+    .update(await readFile(file))
+    .digest("hex");
+function run(command, cwd = repository) {
+  const result = Bun.spawnSync(command, { cwd, stdout: "pipe", stderr: "pipe" });
+  assert.equal(result.exitCode, 0, `${command[0]}: ${result.stderr.toString()}`);
+  return result.stdout.toString();
+}
+
+// Copy the entire non-system dependency closure; rewrite every edge to the
+// copied sibling and remove developer-machine rpaths before ad-hoc signing.
+export async function copyNativeLibrary(source, directory, copied = new Map()) {
+  source = await realpath(source);
+  const name = basename(source);
+  if (copied.has(name)) {
+    assert.equal(copied.get(name), source, `Conflicting native library name: ${name}`);
+    return join(directory, name);
+  }
+  copied.set(name, source);
+  await mkdir(directory, { recursive: true });
+  const target = join(directory, name);
+  await copyFile(source, target);
+  const load = run(["/usr/bin/otool", "-l", source]);
+  const rpaths = [...load.matchAll(/cmd LC_RPATH\s+cmdsize \d+\s+path (.+) \(offset/g)].map(
+    (m) => m[1],
+  );
+  const expand = (path) => path.replace(/^@loader_path/, dirname(source));
+  const dependencies = run(["/usr/bin/otool", "-L", source])
+    .split("\n")
+    .slice(2)
+    .map((line) => line.trim().split(" (compatibility version")[0])
+    .filter(Boolean);
+  for (const dependency of dependencies) {
+    if (dependency.startsWith("/usr/lib/") || dependency.startsWith("/System/Library/")) continue;
+    const candidates = dependency.startsWith("@rpath/")
+      ? rpaths.map((path) => join(expand(path), dependency.slice(7)))
+      : [expand(dependency)];
+    let selected;
+    for (const candidate of candidates) {
+      if (!candidate.startsWith("/")) continue;
+      try {
+        selected = await realpath(candidate);
+        break;
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+    assert.ok(selected, `Cannot resolve ${dependency} from ${source}`);
+    const child = await copyNativeLibrary(selected, directory, copied);
+    run([
+      "/usr/bin/install_name_tool",
+      "-change",
+      dependency,
+      `@loader_path/${basename(child)}`,
+      target,
+    ]);
+  }
+  run(["/usr/bin/install_name_tool", "-id", `@rpath/${name}`, target]);
+  for (const path of rpaths) run(["/usr/bin/install_name_tool", "-delete_rpath", path, target]);
+  run(["/usr/bin/codesign", "--force", "--sign", "-", target]);
+  return target;
+}
+
+export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RTC_LIBRARY }) {
+  assert.ok(process.platform === "darwin" && process.arch === "arm64", "Requires macOS arm64");
+  output = resolve(output);
+  assert.ok(output.endsWith(".app"), "Output must end in .app");
+  try {
+    await lstat(output);
+    throw new Error(`Output already exists: ${output}`);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  library = resolve(library);
+  const manifest = JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8"));
+  assert.equal(await hash(library), manifest.library.sha256, "Native library changed since build");
+  const pin = JSON.parse(await readFile(join(repository, "vendor/skia/manifest.json"), "utf8"));
+  assert.equal(manifest.skia, pin.commit, "Native Skia pin differs from checkout");
+  assert.equal(manifest.patch, patchSetSha256(pin), "Native Skia patches differ from checkout");
+  // Verify compiled native source against this checkout before packaging it.
+  for (const [path, expected] of Object.entries(manifest.inputs)) {
+    const match = path.match(/\/(sdk|vendor)\/(.+)$/);
+    assert.ok(match, `Unrecognized native build input: ${path}`);
+    assert.equal(
+      await hash(join(repository, match[1], match[2])),
+      expected,
+      `Stale native source: ${path}`,
+    );
+  }
+  const sdl = resolve(dirname(library), manifest.sdl.path);
+  assert.equal(await hash(sdl), manifest.sdl.sha256, "SDL changed since build");
+  const rtcSelection = nativeRtcLibrary(repository, rtc);
+  assert.ok(
+    "path" in rtcSelection,
+    `WebRTC is required for packaging: ${rtcSelection.unavailable}`,
+  );
+  await mkdir(dirname(output), { recursive: true });
+  const staging = await mkdtemp(join(dirname(output), ".yore-package-"));
+  const contents = join(staging, "Contents");
+  const frameworks = join(contents, "Resources/native");
+  const runtime = join(contents, "Resources/runtime");
+  try {
+    await mkdir(join(contents, "MacOS"), { recursive: true });
+    await mkdir(runtime, { recursive: true });
+    const roots = new Set([
+      "apps",
+      "sdk",
+      "shell",
+      "vendor",
+      "fonts",
+      "img",
+      "documents",
+      "docs",
+      "music",
+      "roms",
+      "data",
+      "soundfonts",
+      "templates",
+      "web",
+      "blog",
+    ]);
+    // A tracked-file allowlist avoids copying profiles, node_modules, credentials,
+    // screenshots and local caches. Worker modules retain their source layout.
+    const files = run(["git", "ls-files", "-z"])
+      .split("\0")
+      .filter(
+        (path) =>
+          roots.has(path.split("/")[0]) &&
+          !/(?:^|\/)(?:test-fixtures|fixtures)\//.test(path) &&
+          !/\.(?:test|spec)\.[^/]+$/.test(path),
+      );
+    for (const path of files) {
+      assert.ok(
+        (await lstat(join(repository, path))).isFile(),
+        `Resource must be a regular file: ${path}`,
+      );
+      const destination = join(runtime, path);
+      await mkdir(dirname(destination), { recursive: true });
+      await copyFile(join(repository, path), destination);
+    }
+    const copied = new Map();
+    const packagedLibrary = await copyNativeLibrary(library, frameworks, copied);
+    assert.equal(basename(packagedLibrary), "libyore-skia.dylib");
+    const packagedSdl = await copyNativeLibrary(sdl, frameworks, copied);
+    const packagedRtc = await copyNativeLibrary(rtc, frameworks, copied);
+    const provenance = JSON.parse(await readFile(join(dirname(rtc), "provenance.json"), "utf8"));
+    await writeFile(
+      join(frameworks, "provenance.json"),
+      JSON.stringify({ ...provenance, sha256: await hash(packagedRtc) }, null, 2) + "\n",
+    );
+    let angle;
+    if (manifest.angle?.cache) {
+      const cache = resolve(dirname(library), manifest.angle.cache);
+      const source = await verifyAngleArtifacts(cache);
+      const destination = join(frameworks, "angle/angle/out/YoreMetal");
+      const angleLibraries = new Map();
+      const record = JSON.parse(await readFile(join(cache, "verified-manifest.json"), "utf8"));
+      const libraries = {};
+      for (const name of ["libEGL.dylib", "libGLESv2.dylib"]) {
+        const file = await copyNativeLibrary(join(source, name), destination, angleLibraries);
+        libraries[name] = await hash(file);
+      }
+      await writeFile(
+        join(frameworks, "angle/verified-manifest.json"),
+        JSON.stringify({ ...record, libraries }, null, 2) + "\n",
+      );
+      angle = { cache: "angle" };
+    }
+    await writeFile(
+      join(frameworks, "manifest.json"),
+      JSON.stringify(
+        {
+          schema: 1,
+          abi: manifest.abi,
+          skia: manifest.skia,
+          patch: manifest.patch,
+          library: { path: basename(packagedLibrary), sha256: await hash(packagedLibrary) },
+          sdl: { path: basename(packagedSdl), sha256: await hash(packagedSdl) },
+          ...(angle ? { angle } : {}),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    const build = await Bun.build({
+      entrypoints: [join(repository, "scripts/native/compiled-desktop.mjs")],
+      target: "bun",
+      compile: {
+        outfile: join(contents, "MacOS/Yore"),
+        autoloadDotenv: false,
+        autoloadBunfig: false,
+      },
+      plugins: [compiledResourcePaths(repository)],
+    });
+    assert.ok(build.success, build.logs.map(String).join("\n"));
+    await writeFile(
+      join(contents, "Info.plist"),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Yore</string>
+<key>CFBundleIdentifier</key><string>computer.yore.desktop</string>
+<key>CFBundleName</key><string>Yore</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSCameraUsageDescription</key><string>Yore uses your camera when you open a camera app.</string>
+<key>NSMicrophoneUsageDescription</key><string>Yore uses your microphone when you record audio.</string>
+</dict></plist>\n`,
+    );
+    await writeFile(
+      join(contents, "Resources/package.json"),
+      JSON.stringify(
+        {
+          schema: 1,
+          classification: "adhoc-local-compiled-desktop",
+          bun: Bun.version,
+          revision: run(["git", "rev-parse", "HEAD"]).trim(),
+          resources: files.length,
+          angle: Boolean(angle),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    run(["/usr/bin/codesign", "--force", "--sign", "-", staging]);
+    run(["/usr/bin/codesign", "--verify", "--deep", "--strict", staging]);
+    await rename(staging, output);
+    console.log(output);
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+if (import.meta.main) {
+  const options = { rtc: DEFAULT_RTC_LIBRARY };
+  for (let i = 2; i < process.argv.length; i += 2) {
+    const key = { "--library": "library", "--output": "output", "--rtc": "rtc" }[process.argv[i]];
+    assert.ok(key && process.argv[i + 1], `Unknown or incomplete option: ${process.argv[i]}`);
+    options[key] = resolve(process.argv[i + 1]);
+  }
+  assert.ok(
+    options.library && options.output,
+    "Usage: bun run native:package --library <built-libyore-skia.dylib> --output <Yore.app> [--rtc <libyore-rtc.dylib>]",
+  );
+  await packageCompiledDesktop(options);
+}

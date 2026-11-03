@@ -413,6 +413,10 @@ export interface NativeTextAccessibility {
   readonly protected: boolean;
   readonly composing: boolean;
 }
+/** The OS resized the target while a frame was being acquired or painted.
+ * The receipt must still be released; callers may retry with fresh geometry. */
+export class NativeSkiaGeometryChanged extends Error {}
+
 export interface NativeSkiaWindow {
   /** ANGLE-enabled libraries only. Borrows a worker WebGL surface's newest
    *  published frame (GPU-synchronised), or null when nothing new arrived. */
@@ -1557,6 +1561,19 @@ export function createNativeSkia(
     live();
     let h = allocated(s.ys_host_create(width, height, failureStage));
     let latest: NativeSkiaStatus;
+    const resizeDebug =
+      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+        ?.YORE_NATIVE_RESIZE_DEBUG === "1";
+    const resizeLog = (stage: string, detail: unknown) => {
+      if (resizeDebug)
+        console.error(
+          "[native-resize]",
+          stage,
+          JSON.stringify(detail, (_key, value) =>
+            value instanceof Error ? { message: value.message, stack: value.stack } : value,
+          ),
+        );
+    };
     let geometryCallback: { ptr: number | null; close(): void } | null = null;
     let frameCallback: { ptr: number | null; close(): void } | null = null;
     const geometryFailures: unknown[] = [];
@@ -1633,6 +1650,7 @@ export function createNativeSkia(
         status(s.ys_host_poll(h, v, v));
         checkGeometryFailure();
         const scale = v[6] > 0 ? v[0] / v[6] : 1;
+        const previousRevision = latest?.revision;
         latest = {
           geometry: {
             surfacePixels: { width: v[0], height: v[1] },
@@ -1650,6 +1668,7 @@ export function createNativeSkia(
           hidden: v[13] !== 0,
           focused: v[14] !== 0,
         };
+        if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;
       },
       events() {
@@ -1678,16 +1697,40 @@ export function createNativeSkia(
           expected.geometry.width !== now.geometry.geometry.width ||
           expected.geometry.height !== now.geometry.geometry.height ||
           expected.geometry.scale !== now.geometry.geometry.scale
-        )
-          throw new Error("Native frame geometry changed before acquisition");
-        const surface = new Surface(s.ys_frame_acquire(h, now.revision));
+        ) {
+          resizeLog("acquire-mismatch", { expected, actual: now });
+          throw new NativeSkiaGeometryChanged("Native frame geometry changed before acquisition");
+        }
+        let surface: Surface;
+        try {
+          surface = new Surface(s.ys_frame_acquire(h, now.revision));
+        } catch (error) {
+          resizeLog("acquire-failed", { status: now, error });
+          if (
+            error instanceof Error &&
+            (error.message === "stale geometry" || error.message === "drawable geometry mismatch")
+          )
+            throw new NativeSkiaGeometryChanged(error.message, { cause: error });
+          throw error;
+        }
         let released = false;
         return Object.freeze({
           id: surface.handle,
           surface,
           present() {
             if (released) throw new Error("Frame released");
-            status(s.ys_frame_present(surface.handle));
+            try {
+              status(s.ys_frame_present(surface.handle));
+            } catch (error) {
+              resizeLog("present-failed", { frame: surface.handle, acquired: now, error });
+              if (
+                error instanceof Error &&
+                error.message === "stale frame identity" &&
+                window.poll().revision !== now.revision
+              )
+                throw new NativeSkiaGeometryChanged(error.message, { cause: error });
+              throw error;
+            }
           },
           release() {
             if (released) return;

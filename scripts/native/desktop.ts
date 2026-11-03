@@ -492,6 +492,7 @@ export async function createNativeRenderer(options: {
   clearNativeGamepads();
   cleanups.push(clearNativeGamepads);
   cleanups.push(bindGamepadHost(nativeGamepadHost));
+  let retryGeometryFrame = false;
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let capturePixelsRequested = false;
@@ -702,8 +703,15 @@ export async function createNativeRenderer(options: {
         geometry: window.poll().geometry,
         acquireFrame(geometry) {
           const begin = performance.now();
-          const frame = window.acquireFrame(geometry);
-          if (!options.trace && !captureRequested && remotePaintListeners.size === 0) return frame;
+          retryGeometryFrame = false;
+          let frame;
+          try {
+            frame = window.acquireFrame(geometry);
+          } catch (error) {
+            if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
+            retryGeometryFrame = true;
+            return null;
+          }
           options.trace?.({
             kind: "frame-acquired",
             time: performance.now(),
@@ -746,7 +754,15 @@ export async function createNativeRenderer(options: {
                   }
                 }
               }
-              frame.present();
+              try {
+                frame.present();
+              } catch (error) {
+                if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
+                retryGeometryFrame = true;
+                capturedPng = null;
+                capturedPixels = null;
+                return;
+              }
               if (!captureRequested) for (const listener of remotePaintListeners) listener();
               options.trace?.({
                 kind: "frame-submitted",
@@ -792,6 +808,12 @@ export async function createNativeRenderer(options: {
       accessibility,
       accessibilityTree,
       host,
+      // Acquisition can pump a newer OS resize than the desktop has seen.
+      // Retry after the next pump publishes geometry, even if it did not change
+      // (a drawable may briefly retain its previous dimensions).
+      retryFrame() {
+        if (retryGeometryFrame && window.poll().inFlight < 2) host.drawNow();
+      },
       window,
       /** The headless window's controls, or null on a real window. */
       headless,
@@ -980,7 +1002,9 @@ export async function startNativeDesktop(options: {
     let angleDirectory: string | undefined;
     if (libraryManifest.angle?.cache) {
       const { verifyAngleArtifacts } = await import("../../sdk/platform/native/webgl/artifacts.ts");
-      angleDirectory = await verifyAngleArtifacts(libraryManifest.angle.cache);
+      angleDirectory = await verifyAngleArtifacts(
+        resolve(dirname(options.library), libraryManifest.angle.cache),
+      );
     }
     const assets = checkoutAssets(repository, fetch, options.profile);
     const renderer = await createNativeRenderer({
@@ -1098,7 +1122,7 @@ export async function startNativeDesktop(options: {
     );
     // A headless desktop makes no sound on this machine's speakers.
     if (options.headless) process.env.SDL_AUDIODRIVER ??= "dummy";
-    const audio = createSdlAudio(audioManifest.sdl.path);
+    const audio = createSdlAudio(resolve(dirname(options.library), audioManifest.sdl.path));
     cleanups.push(() => audio.dispose());
     const { createSdlCursor } = await import("../../sdk/platform/native/cursor/sdl.ts");
     const kit = renderer.native.kit;
@@ -1869,6 +1893,7 @@ export async function startNativeDesktop(options: {
       if (status.inFlight < 2) {
         const begin = performance.now();
         renderer.scheduler.advance(now - lastTick);
+        renderer.retryFrame();
         options.trace?.({
           kind: "scheduler-advanced",
           time: performance.now(),

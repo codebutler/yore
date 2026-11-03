@@ -9,7 +9,8 @@ import {
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
+import { type ReadSignal, effect, signal, untrack } from "../../../std/signal.ts";
+import { detachedRoot } from "../../../std/internal/reactive.ts";
 import {
   WINDOW_OVERSCAN,
   WINDOW_ROWS,
@@ -940,7 +941,7 @@ export class Tree extends Widget {
     // Rows own their bindings. Built under the caller's owner (an app that
     // drives `nodes()` from an effect), a re-run of that effect would dispose
     // every row's `selected` binding and freeze the highlight.
-    root(() => {
+    detachedRoot(() => {
       for (let index = range.start; index < range.end; index++)
         rows.push(this.#rowFor(this.#flat[index]!));
     });

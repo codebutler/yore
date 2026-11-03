@@ -22,7 +22,7 @@ here. A view runs ONCE; signals surgically update the retained tree, so hover,
 focus, caret, and scroll survive an update.
 
 ```
-vendor/solid            ← reactive engine (nothing imports this directly)
+sdk/std/internal/reactive.ts ← reactive engine: a TypeScript port of Solid's core (nothing imports it directly)
 sdk/std/signal.ts       ← the seam: signal/computed/effect + owner tree
 sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
 sdk/platform/renderer/ ← private DOM/native realization

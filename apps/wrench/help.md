@@ -1191,8 +1191,10 @@ Build them in the **Commands** panel (**Commands** in the title palette, or
   remove designed popup menus; each is named like a control.
 - The grid below sets the selected command's **Text**, **(Name)**,
   **Icon** (a glyph name), **Group**, **Shortcut** (`Ctrl+S`,
-  `Ctrl+Shift+Z`, `F5`, `Alt+Up` — Ctrl means ⌘ on a Mac; the grid warns
-  when another command has the key or it is a system key such as Ctrl+Z),
+  `Ctrl+Shift+Z`, `F5`, `Alt+Up` — Ctrl means ⌘ on a Mac; Alt without Ctrl
+  never goes with a letter, digit or Space, since Option types a character
+  with those and Alt+letter is an access key; the grid warns when another
+  command has the key or it is a system key such as Ctrl+Z),
   **Toggle**, **Checked**, **Enabled**, **Handler** and **Tag**.
 - A new command's name follows its text — "Open" under File is `fileOpen` —
   until you rename it. Names follow the control rules: lowerCamel, unique

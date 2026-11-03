@@ -17,11 +17,11 @@ import {
   desktopKeyRoute,
   desktopVisualTakesKey,
   formTray,
-  shortcutChord,
   tidySeparators,
   type StoreHistory,
   type StoreStep,
 } from "./run-commands.ts";
+import { shortcutChord } from "./command-shortcut.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import { runEditOperation } from "../../gui/internal/widgets/widget.ts";
 import { documentCfgFor } from "./document-runtime.ts";

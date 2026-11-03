@@ -1,10 +1,9 @@
-// Filer view — toolbar, places sidebar, folder body host, find bar, and
-// status bar composed as one semantic toolkit tree. Shared folder and path
+// Filer view — toolbar, Places / Find / Preview dock panels, folder body
+// host, and status bar composed as one semantic toolkit tree. Shared folder and path
 // widgets are replaced through the two public Box hosts as navigation changes.
 
 import {
   Tree,
-  Toolbar,
   Box,
   Command,
   ToolbarItem,
@@ -12,6 +11,7 @@ import {
   StatusBar,
   Spacer,
   DockLayout,
+  closePanel,
   dockCenter,
   dockLayout,
   dockSplit,
@@ -42,7 +42,8 @@ export interface FilerViewHandle {
   dock: DockLayout;
   documents: DocumentLayout<FilerDocumentTab>;
   viewMode: Signal<FilerViewMode>;
-  findVisible: Signal<boolean>;
+  /** Whether the Find panel is open (docked, floating or auto-hidden). */
+  findVisible: ReadSignal<boolean>;
   findQuery: Signal<string>;
   findCountText: Signal<string>;
   findScopeText: Signal<string>;
@@ -92,7 +93,6 @@ function toTreeNode(n: TreeNodeData): TreeNode {
 
 function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
-  const findVisible = signal(false);
   const findQuery = signal("");
   const findCountText = signal("");
   const findScopeText = signal("");
@@ -166,21 +166,14 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .icon("search")
     .group("Edit")
     .shortcut("mod+f")
-    // Find opens the bar, or focuses it when it is already open (Escape in
-    // the field closes it), so ⌘F never closes a search in progress.
+    // Find opens the Find panel (or slides it out) and focuses its field;
+    // it never closes the panel, so ⌘F never ends a search in progress.
+    // The panel's own View command (`view.panel.find`) toggles it.
     .onRun(() => {
-      if (findVisible.get()) findField.focus();
-      else findVisible.set(true);
+      dock.show("find");
+      findField.focus();
     });
   window.addCommand(findCommand);
-  window.addCommand(
-    new Command("filer.find-toggle", "Show Find")
-      .icon("search")
-      .group("Edit")
-      .indicator("check")
-      .bindChecked(findVisible)
-      .onRun(() => findVisible.set(!findVisible.get())),
-  );
 
   const newTab = new Command("filer.new-tab", "New Tab")
     .icon("plus")
@@ -230,40 +223,33 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     );
   window.titleCommands([]);
 
-  // The path bar and the view switch are toolbar items; the Find toggle is
-  // its command. The path bar fills the row, as the old toolbar's did.
+  // The path bar and the view switch are toolbar items; Find is its command.
+  // The path bar fills the row, as the old toolbar's did.
   window.addToolbarItem(new ToolbarItem("filer.path", "Path").icon("folder").content(pathBarBox));
   window.addToolbarItem(new ToolbarItem("filer.view", "View").icon("grid-2x2").content(modeToggle));
-  window.toolbar(["filer.path", "filer.view", "filer.find-toggle"], { id: "main" });
+  window.toolbar(["filer.path", "filer.view", "filer.find"], { id: "main" });
 
-  // .yore-filer-find-scope / .yore-filer-find-count.
-  const findScope = new Text()
-    .size(14)
-    .italic()
-    .foreground(fg(0.6))
-    .flexNone()
-    .nowrap()
-    .bindText(findScopeText);
-  const findCount = new Text()
-    .size(14)
-    .foreground(fg(0.6))
-    .tabularNums()
-    .flexNone()
-    .nowrap()
-    .bindText(findCountText);
+  // The Find panel: the query field over where it searches and how many
+  // matches it found. The matches show in the current tab's folder view.
+  const findScope = new Text().size(14).italic().foreground(fg(0.6)).bindText(findScopeText);
+  const findCount = new Text().size(14).foreground(fg(0.6)).tabularNums().bindText(findCountText);
   const findField = new SearchField({ placeholder: "Find" })
     .bindValue(findQuery)
-    .onInput((value) => findQuery.set(value))
-    .grow();
-  // The find band is a standard yore-toolbar strip too (padding/border/tint
-  // from the widget), shown while findVisible.
-  const findBar = new Toolbar()
-    .bindVisible(findVisible)
+    .onInput((value) => findQuery.set(value));
+  const findBox = new Box()
+    .flexCol()
+    .gap(6)
+    .p(8)
+    .grow()
+    .minH(0)
+    .minW(0)
+    .background(accentColor(0.03))
     .child(findField)
     .child(findScope)
     .child(findCount);
+  // Escape in the field closes the panel and ends the search.
   findField.onEscape(() => {
-    findVisible.set(false);
+    dock.close("find");
     findQuery.set("");
   });
 
@@ -284,11 +270,21 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
 
   const dock = new DockLayout({
     persistKey: "filer.dock",
-    defaultLayout: dockLayout(
-      dockSplit("x", [dockTabs(["places"]), dockCenter(), dockTabs(["preview"])], [190, 1, 210]),
+    // Find is a tab beside Places that starts closed: Find or its View
+    // command opens it there.
+    defaultLayout: closePanel(
+      dockLayout(
+        dockSplit(
+          "x",
+          [dockTabs(["places", "find"]), dockCenter(), dockTabs(["preview"])],
+          [190, 1, 210],
+        ),
+      ),
+      "find",
     ),
   })
     .panel({ id: "places", title: "Places", icon: "folder", minWidth: 140, content: treeBox })
+    .panel({ id: "find", title: "Find", icon: "search", minWidth: 140, content: findBox })
     .panel({
       id: "preview",
       title: "Preview",
@@ -310,7 +306,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const status = new Box().child(statusBar);
 
   const root = window;
-  root.fill().minH(0).child(findBar).child(dock).child(status);
+  root.fill().minH(0).child(dock).child(status);
+
+  const findVisible = computed(() => dock.isPanelVisible("find"));
 
   // Reflect the tree store's initial data + expansion into the widget;
   // filer-window.ts calls `refreshTreeWidget` again on every store change.

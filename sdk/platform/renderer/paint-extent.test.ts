@@ -4,7 +4,11 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
-import { ownPaintExtent, paintExtents } from "./paint-extent.ts";
+import { animatedPaintExtent, ownPaintExtent, paintExtents } from "./paint-extent.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { spinMatrix } from "./skia-painter.ts";
+import { animationSample } from "./animation-frames.ts";
+import type { PaintState, Rect } from "./types.ts";
 import { glyphBadge, glyphIconLayers } from "./glyph-layout.ts";
 
 const environment = {
@@ -108,6 +112,86 @@ test("an extent holds a node's box, what it paints outside it, and what under it
     expect(extents.get(root.id)).toBeNull();
     // A hidden node paints nothing.
     expect(extents.has(hidden.id)).toBe(false);
+  } finally {
+    layout.dispose();
+  }
+});
+
+// A display list repaints only an animating node's animated extent each
+// frame, so the extent must hold the node's subtree at every instant of its
+// loop: sample the loop and map the still extent's corners as the painter
+// does (spinMatrix, animationSample's scale and shift about the box).
+test("an animated extent holds its subtree at every instant of the loop", () => {
+  const animations: NonNullable<PaintState["animation"]>[] = [
+    { kind: "attention", durationMs: 1400 },
+    { kind: "pulse", durationMs: 1400 },
+    { kind: "marquee", durationMs: 2000, steps: 8 },
+    { kind: "spin", axis: "z", durationMs: 1000 },
+    { kind: "spin", axis: "y", durationMs: 1600, perspective: 80, tiltXDegrees: -12 },
+  ];
+  for (const animation of animations) {
+    // A child that overhangs the animated box: the motion is about the box's
+    // centre, not the subtree's.
+    const child = new Box().w(30).h(6).flexNone();
+    const node = new Box().w(18).h(18).child(child);
+    widgetKernel(node).paint({ animation });
+    const root = new Box().w(200).h(100).p(40).child(node);
+    const scene = new RetainedScene(root.snapshot());
+    const layout = new SceneLayout();
+    try {
+      layout.flush(scene, environment);
+      // The map leaves it unbounded; the animated extent bounds it.
+      expect(paintExtents(scene, layout).get(node.id)).toBeNull();
+      const bound = animatedPaintExtent(scene, layout, node.id)!;
+      expect(bound).not.toBeNull();
+      const rect = layout.get(node.id).rect;
+      expect(layout.get(child.id).rect.right).toBeGreaterThan(rect.right);
+      const still = [node.id, child.id].map((id) => layout.get(id).rect);
+      const map = (x: number, y: number, turn: number): [number, number] => {
+        if (animation.kind === "spin") {
+          const m = spinMatrix(animation, rect, turn);
+          const w = m[6]! * x + m[7]! * y + m[8]!;
+          return [(m[0]! * x + m[1]! * y + m[2]!) / w, (m[3]! * x + m[4]! * y + m[5]!) / w];
+        }
+        const sample = animationSample(animation, turn * animation.durationMs);
+        const scale = sample.scale ?? 1;
+        const cx = (rect.left + rect.right) / 2,
+          cy = (rect.top + rect.bottom) / 2;
+        return [
+          cx + (x - cx) * scale + (sample.translateX ?? 0) * rect.width,
+          cy + (y - cy) * scale,
+        ];
+      };
+      const inside = ([x, y]: [number, number]) =>
+        x >= bound.left && x <= bound.right && y >= bound.top && y <= bound.bottom;
+      for (let step = 0; step < 64; step++)
+        for (const box of still as Rect[])
+          for (const [x, y] of [
+            [box.left, box.top],
+            [box.right, box.top],
+            [box.left, box.bottom],
+            [box.right, box.bottom],
+          ] as const)
+            expect([animation.kind, inside(map(x, y, step / 64))]).toEqual([animation.kind, true]);
+    } finally {
+      layout.dispose();
+    }
+  }
+});
+
+test("an animation under a transformed or animated ancestor has no animated extent", () => {
+  const inner = new Box().w(10).h(10);
+  widgetKernel(inner).paint({ animation: { kind: "spin", axis: "z", durationMs: 1000 } });
+  const outer = new Box().w(30).h(30).rotate(10).child(inner);
+  const hidden = new Box().w(10).h(10).hidden();
+  widgetKernel(hidden).paint({ animation: { kind: "pulse", durationMs: 1000 } });
+  const root = new Box().w(200).h(100).child(outer).child(hidden);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(animatedPaintExtent(scene, layout, inner.id)).toBeNull();
+    expect(animatedPaintExtent(scene, layout, hidden.id)).toBeUndefined();
   } finally {
     layout.dispose();
   }

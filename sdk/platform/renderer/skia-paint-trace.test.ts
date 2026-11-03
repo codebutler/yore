@@ -135,7 +135,7 @@ const kit = await init({
 const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
 
-test("the renderer reports a display list's record, reuse and an animation's direct paint", () => {
+test("the renderer reports a display list's record, reuse and an animation's partial reuse", () => {
   setPaintTraceEnabled(true);
   trace().reset();
   const surface = kit.MakeSurface(200, 80)!;
@@ -190,10 +190,9 @@ test("the renderer reports a display list's record, reuse and an animation's dir
       [["recorded", "changed: scene,layout"]],
     ]);
     // The pulse is seen by the paint that records it; from then on the root
-    // paints direct and names the animating node.
-    const [outcome, detail] = outcomes.at(-1)![0]!;
-    expect(outcome).toBe("direct:painter-animating");
-    expect(detail).toContain(`animation:attention 1400ms #${dot.id} box`);
+    // keeps its list and repaints only the pulsing dot's extent.
+    expect(outcomes.at(-2)).toEqual([["recorded", "changed: scene,layout"]]);
+    expect(outcomes.at(-1)).toEqual([["reused", "animating extents: 1"]]);
   } finally {
     mounted.dispose();
     text.dispose();

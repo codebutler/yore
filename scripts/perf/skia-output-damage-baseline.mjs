@@ -15,6 +15,11 @@
 // and adds each load's `yoreSkiaPaint.dump()` (per-root paint outcomes with
 // their reasons, frame causes with their callers) and its last frames.
 //
+// --damage-verify turns on `yore.skia.damageVerify` before the page loads and
+// tallies each load's `[skia-damage]` checks (cached paths compared with a
+// full paint): how many ran, how many differed, and the first differing lines.
+// Each check paints the root twice more, so read timings from runs without it.
+//
 // Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
 // without awaiting and its "Open" button is clicked.
 const arg = (name, fallback) => {
@@ -26,7 +31,8 @@ const cdp = arg("--cdp"),
   label = arg("--label", "run"),
   out = arg("--out"),
   loadMs = Number(arg("--load-ms", "5000")),
-  paintTrace = process.argv.includes("--paint-trace");
+  paintTrace = process.argv.includes("--paint-trace"),
+  damageVerify = process.argv.includes("--damage-verify");
 if (!cdp || !url)
   throw new Error("usage: --cdp <ws url> --url <desktop url> [--label x] [--out f]");
 
@@ -79,6 +85,23 @@ await call("Page.enable");
 if (paintTrace)
   await call("Page.addScriptToEvaluateOnNewDocument", {
     source: `try { localStorage.setItem("yore.skia.paintTraceDebug", "1"); } catch {}`,
+  });
+if (damageVerify)
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `try { localStorage.setItem("yore.skia.damageVerify", "1"); } catch {}
+      window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
+      const info = console.info.bind(console);
+      console.info = (...args) => {
+        const line = typeof args[0] === "string" ? args[0] : "";
+        if (line.startsWith("[skia-damage] ")) {
+          const v = window.__damageVerify;
+          v.checks++;
+          const kind = line.split(" ")[1];
+          v.kinds[kind] = (v.kinds[kind] || 0) + 1;
+          if (line.includes("DIFFERS")) { v.differs++; if (v.first.length < 5) v.first.push(line); }
+        }
+        info(...args);
+      };`,
   });
 await call("Page.navigate", { url });
 await sleep(9000);
@@ -150,7 +173,9 @@ await evaluate(`(() => {
 
 const record = async (name, drive) => {
   await evaluate(
-    `(() => { window.__damageFrames.length = 0; window.yoreSkiaPaint?.reset(); window.yoreSkiaPerformance.start(); })()`,
+    `(() => { window.__damageFrames.length = 0; window.yoreSkiaPaint?.reset();
+      if (window.__damageVerify) window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
+      window.yoreSkiaPerformance.start(); })()`,
   );
   const began = Date.now();
   await drive();
@@ -160,6 +185,7 @@ const record = async (name, drive) => {
         `JSON.stringify({ summary: window.yoreSkiaPaint.dump(), last: window.yoreSkiaPaint.frames().slice(-3) })`,
       )
     : null;
+  const verified = damageVerify ? await evaluate(`JSON.stringify(window.__damageVerify)`) : null;
   const frames = JSON.parse(
     await evaluate(`(() => { const f = window.yoreSkiaPerformance.stop(); const seen = new Set(window.__damageFrames.map((x) => x.start));
       for (const x of f) if (!seen.has(x.start)) window.__damageFrames.push(x);
@@ -174,6 +200,7 @@ const record = async (name, drive) => {
     wallMs: Date.now() - began,
     frames,
     ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
+    ...(verified ? { damageVerify: JSON.parse(verified) } : {}),
   };
 };
 const percentile = (values, q) => {
@@ -182,7 +209,7 @@ const percentile = (values, q) => {
   return v[Math.min(v.length - 1, Math.floor(q * v.length))];
 };
 const round = (x) => (x === null ? null : Math.round(x * 100) / 100);
-const summarize = ({ name, wallMs, frames, paintTrace: traced }) => {
+const summarize = ({ name, wallMs, frames, paintTrace: traced, damageVerify: verified }) => {
   const stat = (key) => ({
     p50: round(
       percentile(
@@ -207,6 +234,7 @@ const summarize = ({ name, wallMs, frames, paintTrace: traced }) => {
     compose: stat("compose"),
     present: stat("present"),
     ...(traced ? { paintTrace: traced.summary } : {}),
+    ...(verified ? { damageVerify: verified } : {}),
   };
 };
 

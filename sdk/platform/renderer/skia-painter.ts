@@ -1017,12 +1017,15 @@ export class SkiaPainter {
       !cull && viewportExtent && scene.size > 128 && !this.animating ? viewportExtent : null;
     const seenControls = new Set<WidgetId>();
     // A partial paint sees only some nodes: what it did not visit keeps its
-    // animation state, and the flags only gain.
-    if (!cull) {
+    // animation state, and the flags only gain. One that holds every
+    // animating node (`settlesAnimation`) settles control transitions, the
+    // one animation that ends on the clock alone; loops and indeterminate
+    // Progress end through a scene change, which repaints in full.
+    if (!cull || cull.settlesAnimation) {
       this.#controlAnimating = false;
       this.#animatingControls.clear();
-      this.#progressIds.clear();
     }
+    if (!cull) this.#progressIds.clear();
     const activeSpins = new Set<WidgetId>();
     let progressAnimating = false;
     // An application window's one body is clipped to its viewport.

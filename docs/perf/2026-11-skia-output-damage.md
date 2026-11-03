@@ -420,3 +420,71 @@ the Clock app send `apply` batches (`content#521{text,styledText}…`) whose
 values have not changed. The retained scene keeps its revision for a repeated
 value, so the taskbar's display list is still `reused`, but each batch still
 schedules and draws a frame (the no-Mail idle frames).
+
+## Frame cost Task 3a: an animating node no longer forces its display-list root direct
+
+`#paintDisplayList` (skia-renderer.ts) no longer paints a root direct just
+because its painter animates. When nothing else forces a direct paint, the
+root keeps recording and reusing its display list under the usual inputs, and
+each frame:
+
+1. draws the list clipped *out* of the animating nodes' regions (one
+   non-antialiased rect, or a path of up to four disjoint rects merged as
+   window damage is, `addBoundedDamage`);
+2. paints the root direct once, culled to the regions' bounds and clipped *in*
+   to the same shape, so every pixel is painted once and in tree order.
+
+The regions come from `animatedPaintExtent` (paint-extent.ts): the animating
+node's subtree extent (the same walk as `paintExtents`, with the node's own
+animation left out) plus its motion over the whole loop: `attention` scales
+by the animation-frames table's maximum (1.3) about the box centre; `marquee`
+shifts left by half the box; `spin` z turns about the centre; `spin` y
+(the Throbber) is bounded through its perspective divide; `pulse` and
+`background-pulse` do not move. `paint-extent.test.ts` samples 64 instants of
+each loop and checks that the bound holds the mapped corners. The root still
+paints direct, traced `direct:painter-animating` with the reason, when an
+animating node's extent cannot be bounded (a transform or animation on an
+ancestor, a nested animation, a `spin` y too close to its pole) or the
+regions cover more than half the root. The culled paint passes
+`PaintCull.settlesAnimation`, so the painter settles control transitions
+as a full paint does (the one animation that ends on the clock alone; loops
+and indeterminate Progress end through a scene change, which re-records): a
+transition that ends stops the painter animating, and the list re-records
+once (`changed: animating nodes`) so the transition's start frame it holds
+is not shown again. The desktop still draws every display frame while
+something animates. The trace now lists `painter-animating` only when the
+animation alone would force a direct paint, so the native taskbar line of
+the Task 2 diagnosis no longer carries its `also painter-animating`
+qualifier.
+
+`yore.skia.damageVerify` now checks this path too: each such frame is drawn
+both ways into scratch surfaces of the root's box (16 px gutter) with the
+painter's clock pinned to one instant, and compared (`[skia-damage]
+displayList #<id>: …`). `scripts/perf/skia-output-damage-baseline.mjs
+--damage-verify` sets the flag and tallies the checks per load.
+
+Browser, ANGLE Metal (Apple M1 Pro), HeadlessChrome 156, 1440x900, dpr 1,
+10 cores, Vite dev server, full set with Mail open, fresh profile per run.
+Before = this branch at 5dedcbd (Task 2), after = this commit, two runs.
+Frame total (`duration`) and compose, p50 / p95 ms; interval 16.67 / 16.67
+in every row (the attention dot is a real animation, so the desktop still
+draws each display frame).
+
+| Load | Total before | Total after | Compose before | Compose after |
+| --- | --- | --- | --- | --- |
+| hover | 3.56 / 4.28 | 2.70 / 3.61 and 2.50 / 3.73 | 2.38 / 3.05 | 1.46 / 2.22 and 1.36 / 2.31 |
+| idle | 3.59 / 3.87 | 2.90 / 4.19 and 2.60 / 3.35 | 2.33 / 2.52 | 1.53 / 2.44 and 1.39 / 1.96 |
+| drag | 4.88 / 5.42 | 4.23 / 5.57 and 4.18 / 4.73 | 3.45 / 3.82 | 2.72 / 3.72 and 2.69 / 3.03 |
+
+About 0.9 ms of compose per frame at p50 (the Task 2 estimate was about 2 ms).
+One shared machine, runs not interleaved: read the p95 cells as noisy.
+
+With `--paint-trace --damage-verify` (timings not used): the taskbar
+(`#505 surface 1440x28`) is `reused` with `animating extents: 1` on 240 of
+240 hover frames, 224 idle and 225 drag; the rest are its records and
+`direct:motion` (14 frames idle and drag, `#539 box [brightness]`, a widget
+motion in the taskbar, Task 3's other cause). No load shows
+`direct:painter-animating`. Damage verify: 996 display-list checks and 66
+window checks over the three loads, 0 differing. Native is unchanged: its
+display-list roots stay `direct:caching-off` until the host binds a
+PictureRecorder (Task 3b).

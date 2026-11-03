@@ -78,6 +78,14 @@ import {
 import type { FocusChange, FocusRequest } from "./internal/focus-scope.ts";
 import { resolveSizing, type SizingContext, type WidgetSizing } from "./sizing.ts";
 import {
+  placementAxis,
+  projectAxis,
+  resolveAnchoring,
+  type AnchoredPlacement,
+  type AnchorAxis,
+  type AxisFit,
+} from "./anchoring.ts";
+import {
   createMountedGroupRoot,
   createSemanticGroupScope,
   semanticGroupNamespace,
@@ -107,6 +115,7 @@ import {
 } from "./internal/mounted-window-state.ts";
 
 import type {
+  BorderState,
   ContentState,
   ControlState,
   InteractionState,
@@ -848,6 +857,11 @@ export class WidgetNode {
   /** Per-axis sizing (sizing.ts): resolved against the container whenever
    *  either changes, so it survives a re-parent or a direction change. */
   #sizing: WidgetSizing | null = null;
+  /** Anchoring (anchoring.ts): lowered to offsets against the frame, again
+   *  whenever the sizing or the frame (a re-parent) changes. */
+  #anchoring: AnchoredPlacement | null = null;
+  /** The axes whose start margin the anchoring wrote (a centred axis). */
+  #anchorCentred = { x: false, y: false };
   #handlers = new Map<
     WidgetEvent["type"],
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
@@ -1011,8 +1025,117 @@ export class WidgetNode {
   }
 
   #resolveSizing(): void {
-    if (!this.#sizing || this.lifecycle === "disposed") return;
-    this.#update("layout", resolveSizing(this.#sizing, this.#sizingContext()));
+    if (this.lifecycle === "disposed") return;
+    if (this.#sizing) this.#update("layout", resolveSizing(this.#sizing, this.#sizingContext()));
+    this.#resolveAnchoring();
+  }
+
+  /** Place the widget by anchoring (null: stop; the offsets it has stay). */
+  protected anchoring(value: AnchoredPlacement | null): this {
+    this.#anchoring = value;
+    this.#resolveAnchoring();
+    return this;
+  }
+
+  /** The anchoring last set (null: none). */
+  protected get anchoringValue(): AnchoredPlacement | null {
+    return this.#anchoring;
+  }
+
+  #resolveAnchoring(): void {
+    const placement = this.#anchoring;
+    if (!placement || this.lifecycle === "disposed") return;
+    const { layout, centred } = resolveAnchoring(
+      placement,
+      { x: this.#anchorFit("x").fill, y: this.#anchorFit("y").fill },
+      this.parent ? this.parent.#borders() : { top: 0, right: 0, bottom: 0, left: 0 },
+      this.state.layout.margin,
+      this.#anchorCentred,
+    );
+    this.#anchorCentred = centred;
+    this.#update("layout", layout);
+  }
+
+  /** This box's own border widths: its anchored children's offsets are
+   *  measured from inside them (the padding box, as in the layout). */
+  #borders(): { top: number; right: number; bottom: number; left: number } {
+    const paint = this.state.paint;
+    const width = (side: BorderState | undefined) => side?.width ?? paint.border?.width ?? 0;
+    return {
+      top: width(paint.borderTop),
+      right: width(paint.borderRight),
+      bottom: width(paint.borderBottom),
+      left: width(paint.borderLeft),
+    };
+  }
+
+  /** Whether an anchored axis stretches (its sizing is Fill), and its bounds. */
+  #anchorFit(axis: AnchorAxis): AxisFit {
+    const sizing = this.#sizing?.[axis === "x" ? "width" : "height"];
+    if (sizing?.mode !== "fill") return { fill: false };
+    return {
+      fill: true,
+      ...(sizing.min !== undefined ? { min: sizing.min } : {}),
+      ...(sizing.max !== undefined ? { max: sizing.max } : {}),
+    };
+  }
+
+  /** This box's outer size as its anchored children see it now: its own
+   *  anchoring's projected size, a fixed size it was given, else what the
+   *  layout last made it; null when none is known (not laid out yet). */
+  #frameSize(axis: AnchorAxis): number | null {
+    const key = axis === "x" ? "width" : "height";
+    const own = this.anchoredBox();
+    if (own) return own[key];
+    const sizing = this.#sizing?.[key];
+    if (sizing?.mode === "fixed") return sizing.size;
+    const declared = this.state.layout[key];
+    if (declared?.unit === "px") return declared.value;
+    return this.#laidOutSize(key);
+  }
+
+  /** What the layout last made this widget along `key` (null: nothing yet,
+   *  or a renderer that does not measure). */
+  #laidOutSize(key: "width" | "height"): number | null {
+    if (this.lifecycle !== "mounted" || !this._root) return null;
+    try {
+      const measured = this.measureLayout()[key];
+      return measured > 0 ? measured : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Where an anchored widget is in its frame now (null: not anchored): its
+   *  placement projected onto the frame's current size — the same rule the
+   *  layout realizes — at its own size on an axis that does not stretch. */
+  protected anchoredBox(): { x: number; y: number; width: number; height: number } | null {
+    const placement = this.#anchoring;
+    if (!placement) return null;
+    const axisNow = (axis: AnchorAxis) => {
+      const value = placementAxis(placement, axis);
+      const fit = this.#anchorFit(axis);
+      // A start edge stays put whatever the frame does.
+      const now =
+        !fit.fill && value.anchor === "start"
+          ? value.frame
+          : ((this.parent ? this.parent.#frameSize(axis) : null) ?? value.frame);
+      if (fit.fill) return projectAxis(value, fit, now);
+      const key = axis === "x" ? "width" : "height";
+      const sizing = this.#sizing?.[key];
+      const size = sizing?.mode === "fixed" ? sizing.size : (this.#laidOutSize(key) ?? value.size);
+      return projectAxis(value, fit, now, size);
+    };
+    const x = axisNow("x");
+    const y = axisNow("y");
+    return { x: x.start, y: y.start, width: x.size, height: y.size };
+  }
+
+  /** The outer size of the frame an anchored widget is in, along `axis`,
+   *  now (the placement's own when nothing better is known). */
+  protected anchorFrameNow(axis: AnchorAxis): number {
+    const stored = this.#anchoring ? placementAxis(this.#anchoring, axis).frame : 0;
+    return (this.parent ? this.parent.#frameSize(axis) : null) ?? stored;
   }
 
   #sizingContext(): SizingContext {
@@ -1041,6 +1164,15 @@ export class WidgetNode {
     }
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
+    // Anchored children's offsets are measured from inside the borders.
+    if (
+      "border" in changes ||
+      "borderTop" in changes ||
+      "borderRight" in changes ||
+      "borderBottom" in changes ||
+      "borderLeft" in changes
+    )
+      for (const child of this.childNodes) child.#resolveAnchoring();
     return this;
   }
 

@@ -3,6 +3,17 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record AnchoredPlacement {
+  x as Num
+  y as Num
+  width as Num
+  height as Num
+  frameWidth as Num
+  frameHeight as Num
+  horizontal as "start" or "center" or "end"
+  vertical as "start" or "center" or "end"
+}
+
 record AxisSizing {
   mode as "fixed" or "hug" or "fill"
   size as Num or Null
@@ -852,6 +863,18 @@ class Widget is WidgetNode {
   // How tall this widget is — see `widthSizing`.
   heightSizing(value as "fill" or "hug" or AxisSizing) as Widget
 
+  // Places a positioned widget in its frame and keeps it there as the frame
+  // changes size: at `x`, `y`, `width` × `height` when the frame is
+  // `frameWidth` × `frameHeight`, keeping its distance to the frame's left or
+  // right edge (`horizontal`: "start" or "end") or its place relative to the
+  // middle ("center"), and the same down. An axis whose sizing is Fill keeps
+  // both distances: it stretches, never past its Fill min or max. The layout
+  // does the following, in the same pass that resizes the frame; nothing
+  // re-places the widget. Moving or resizing it later (`left`, `width`, …)
+  // places it again from where it is, against the frame as it is then;
+  // `right`, `bottom` or `inset` stop the anchoring.
+  anchored(placement as AnchoredPlacement) as Widget
+
   // Follows a signal with how the width is decided.
   bindWidthSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing)) as Widget
 
@@ -972,18 +995,20 @@ class Widget is WidgetNode {
   // Makes the height Fixed at this many pixels (keeping its min and max).
   height(value as Num) as Widget
 
-  // The left offset, in pixels (0 when it has none).
+  // The left offset, in pixels: where an anchored widget is in its frame now,
+  // else the left offset it was given (0 when it has none).
   getLeft() as Num
 
-  // The top offset, in pixels (0 when it has none).
+  // The top offset, in pixels: where an anchored widget is in its frame now,
+  // else the top offset it was given (0 when it has none).
   getTop() as Num
 
-  // The width, in pixels: a Fixed width, else as laid out on screen (0 until
-  // it is).
+  // The width, in pixels: a Fixed width, an anchored one stretched with its
+  // frame, else as laid out on screen (0 until it is).
   getWidth() as Num
 
-  // The height, in pixels: a Fixed height, else as laid out on screen (0
-  // until it is).
+  // The height, in pixels: a Fixed height, an anchored one stretched with its
+  // frame, else as laid out on screen (0 until it is).
   getHeight() as Num
 
   // Paints the widget in front of every other widget in its container.

@@ -590,6 +590,29 @@ export const Widget = defineClass("Widget", {
       "How tall this widget is — see `widthSizing`.",
       { fluent: true },
     ),
+    anchored: method(
+      {
+        placement: t.record(
+          {
+            x: t.num,
+            y: t.num,
+            width: t.num,
+            height: t.num,
+            frameWidth: t.num,
+            frameHeight: t.num,
+            horizontal: t.enum(["start", "center", "end"]),
+            vertical: t.enum(["start", "center", "end"]),
+          },
+          "AnchoredPlacement",
+        ),
+      },
+      t.void,
+      'Places a positioned widget in its frame and keeps it there as the frame changes size: at `x`, `y`, `width` × `height` when the frame is `frameWidth` × `frameHeight`, keeping its distance to the frame\'s left or right edge (`horizontal`: "start" or "end") or its place relative to the middle ("center"), and the same down. An axis whose sizing is Fill keeps both distances: it stretches, never past its Fill min or max. The layout does the following, in the same pass that resizes the frame; nothing re-places the widget. Moving or resizing it later (`left`, `width`, …) places it again from where it is, against the frame as it is then; `right`, `bottom` or `inset` stop the anchoring.',
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Box, Button\nvar form = Box.new().width(300).height(200)\nvar ok = Button.new("OK").width(80).height(24)\nform.child(ok)\nok.anchored({"x": 210, "y": 166, "width": 80, "height": 24, "frameWidth": 300, "frameHeight": 200, "horizontal": "end", "vertical": "end"})\nform.width(400)\nSystem.print(ok.left) //> 310\n```',
+      },
+    ),
     bindWidthSizing: method(
       {
         signal: t.follows(
@@ -780,17 +803,25 @@ export const Widget = defineClass("Widget", {
       "Makes the height Fixed at this many pixels (keeping its min and max).",
       { fluent: true, nowait: true },
     ),
-    getLeft: method({}, t.num, "The left offset, in pixels (0 when it has none)."),
-    getTop: method({}, t.num, "The top offset, in pixels (0 when it has none)."),
+    getLeft: method(
+      {},
+      t.num,
+      "The left offset, in pixels: where an anchored widget is in its frame now, else the left offset it was given (0 when it has none).",
+    ),
+    getTop: method(
+      {},
+      t.num,
+      "The top offset, in pixels: where an anchored widget is in its frame now, else the top offset it was given (0 when it has none).",
+    ),
     getWidth: method(
       {},
       t.num,
-      "The width, in pixels: a Fixed width, else as laid out on screen (0 until it is).",
+      "The width, in pixels: a Fixed width, an anchored one stretched with its frame, else as laid out on screen (0 until it is).",
     ),
     getHeight: method(
       {},
       t.num,
-      "The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).",
+      "The height, in pixels: a Fixed height, an anchored one stretched with its frame, else as laid out on screen (0 until it is).",
     ),
     bringToFront: method(
       {},

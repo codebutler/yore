@@ -83,27 +83,31 @@ class Form is Window {
   // Whether the form is loaded (its Load has run and it is not closed).
   isLoaded() as Bool
 
-  // Loads the form with `arg`, shows it as a dialog on the program's window
-  // and waits: the answer is what `close(result)` passed — null when the user
-  // closed it. Like `show`, it goes to the window host of `environment` (the
-  // program's, supplied for it), else of its owner's.
+  // Loads the form with `arg`, shows it as a dialog and waits: the answer is
+  // what `close(result)` passed — null when the user closed it. It is a sheet
+  // on the program's window, which it blocks; with no window to sheet onto, a
+  // modal on the whole desktop. Like `show`, it goes to the window host of
+  // `environment` (the program's, supplied for it), else of its owner's.
   showDialog() as Any
 
-  // Loads the form with `arg`, shows it as a dialog on the program's window
-  // and waits: the answer is what `close(result)` passed — null when the user
-  // closed it. Like `show`, it goes to the window host of `environment` (the
-  // program's, supplied for it), else of its owner's.
+  // Loads the form with `arg`, shows it as a dialog and waits: the answer is
+  // what `close(result)` passed — null when the user closed it. It is a sheet
+  // on the program's window, which it blocks; with no window to sheet onto, a
+  // modal on the whole desktop. Like `show`, it goes to the window host of
+  // `environment` (the program's, supplied for it), else of its owner's.
   showDialog(arg as Any) as Any
 
   // Hides the form. It stays loaded: its controls keep their values.
   hide() as Form
 
-  // Closes the form: its Unload handlers run, then its window goes. A
-  // dialog's showDialog answers `result` (null when none is given).
+  // Closes the form: its Unload handlers run, then its window goes, the way a
+  // window closes on its desktop (a dialog's sheet slides away). A dialog's
+  // showDialog answers `result` (null when none is given).
   close() as Form
 
-  // Closes the form: its Unload handlers run, then its window goes. A
-  // dialog's showDialog answers `result` (null when none is given).
+  // Closes the form: its Unload handlers run, then its window goes, the way a
+  // window closes on its desktop (a dialog's sheet slides away). A dialog's
+  // showDialog answers `result` (null when none is given).
   close(result as Any) as Form
 
   // The form is loading: set it up here. It gets showDialog's argument.

@@ -97,6 +97,7 @@ import { windowColor, type KeyStrokeSample, type LengthValue, type Widget } from
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { keepWindow, markWindowOpening, windowSettled } from "../window-presenter.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
@@ -287,6 +288,10 @@ export interface WindowSystem {
   isGroupDetached(): boolean;
   /** Mounted with the shared document-window chrome (a file-backed editor). */
   isDocument(): boolean;
+  /** How far the frame's edge reaches past its content on each side: the
+   *  frame edge's width, or 0 for a frame that draws none (a phone frame, a
+   *  guest that decorates its own window). */
+  frameEdge(): number;
   /** The image the window uses as its icon, by URL, or null. */
   iconImage(): string | null;
   /** The window's own icon as pixels, when a program supplied one. */
@@ -422,6 +427,9 @@ export interface WindowSystem {
   configure(identity: WindowFrameIdentity): Window;
   /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
   prepareSheet(): Window;
+  /** Settles once the window host it was shown by has put it on the desktop,
+   *  or has given up on it; at once when it was never handed to one. */
+  opened(): Promise<void>;
   /** Sets an image, by URL, as the window's icon (null: none). */
   setIconImage(imageUrl: string | null | undefined): Window;
   /** Read frame state as values; native classes/attributes remain renderer-private. */
@@ -488,6 +496,8 @@ function windowHostFor(owner: Window | null, environment: UiEnvironment | undefi
   return host;
 }
 
+const noop = (): void => {};
+
 /** The content size a window built in code gets when none is given. */
 const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
 
@@ -525,6 +535,7 @@ export class Window extends WindowBody {
         frameId: () => w.frameId(),
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
+        opened: () => w.#opened,
         onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
@@ -533,6 +544,7 @@ export class Window extends WindowBody {
         usesIndependentStack: () => w.usesIndependentStack(),
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
+        frameEdge: () => (w.#clientDecorated || w.#frameOptions.mobile ? 0 : FRAME_EDGE.width),
         iconImage: () => w.iconImage(),
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
@@ -666,6 +678,7 @@ export class Window extends WindowBody {
   #independentClose: boolean;
   #independentStack = false;
   #groupDetached = false;
+  #clientDecorated = false;
   #icon: string | null = null;
   #iconImage: string | null = null;
   #iconPixels: CanvasPixels | null = null;
@@ -1802,7 +1815,7 @@ export class Window extends WindowBody {
    *  host is `environment`'s, else the one `owner` is shown in. */
   protected present(
     owner: Window | null,
-    how: { readonly sheet: boolean; readonly center: boolean },
+    how: { readonly sheet: boolean; readonly center: boolean; readonly modal?: boolean },
     signal?: AbortSignal,
     drawing?: DrawingThread,
     program?: ProgramContext,
@@ -1815,8 +1828,9 @@ export class Window extends WindowBody {
     const host = windowHostFor(owner, environment);
     if (signal) {
       if (signal.aborted) throw new Error("the program that showed the window has ended");
-      keepWindow(signal, this, () => this.dispose());
+      keepWindow(signal, this, () => this.leave());
     }
+    this.#host = host;
     const shown = host.present(this, {
       owner,
       ...(program ? { program } : {}),
@@ -1824,9 +1838,11 @@ export class Window extends WindowBody {
       bodySize: this.#pendingBodySize,
       position: this.#pendingPosition,
       sheet: how.sheet,
+      ...(how.modal ? { modal: true } : {}),
       center: how.center && !this.#pendingPosition,
       closeRequest: this.#closeRequest,
     });
+    if (shown instanceof Promise) this.#opened = shown.then(noop, noop);
     // Not mounted yet: it is opening in the environment it joins, and what is
     // inside it belongs there meanwhile — until it mounts, closes, or its
     // host gives up on it.
@@ -1844,6 +1860,19 @@ export class Window extends WindowBody {
   }
 
   #closeRequest: (() => void) | null = null;
+  /** The window host it was shown by. */
+  #host: WindowHost | null = null;
+  /** Settles once that host has mounted it (or given up). */
+  #opened: Promise<void> = Promise.resolve();
+
+  /** Takes the window off the desktop as its host closes one (a sheet or
+   *  modal leaving through its presentation), disposing it once it has
+   *  gone; a window not on a desktop is disposed at once. */
+  protected leave(): void {
+    const host = this.#host;
+    if (this.#frame.lifecycle === "mounted" && host?.close) host.close(this);
+    else this.dispose();
+  }
 
   /**
    * Takes over the close box: pressing it calls the handler instead of
@@ -2313,7 +2342,13 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle !== "detached")
       throw new Error("Sheet presentation must be configured before mounting");
     if (this.#frameOptions.sheet) return this;
-    this.#frameOptions = Object.freeze({ ...this.#frameOptions, sheet: true, noTitlebar: true });
+    // A sheet is part of its parent's window: no titlebar, no task button.
+    this.#frameOptions = Object.freeze({
+      ...this.#frameOptions,
+      sheet: true,
+      noTitlebar: true,
+      noTaskButton: true,
+    });
     widgetKernel(this.#frame).content({ windowFrame: this.#frameOptions });
     this.#frame.replaceChildren(
       this.#frame.childNodes.filter((node) => !(node instanceof WindowTitleBar)),
@@ -2346,6 +2381,8 @@ export class Window extends WindowBody {
     if (appearance.iconImage !== undefined) this.#iconImage = appearance.iconImage;
     if (appearance.iconPixels !== undefined) this.#iconPixels = appearance.iconPixels;
     if (appearance.taskLabel !== undefined) this.#taskLabel = appearance.taskLabel;
+    if (appearance.clientDecorated !== undefined)
+      this.#clientDecorated = appearance.clientDecorated;
     if (
       appearance.icon !== undefined ||
       appearance.iconImage !== undefined ||

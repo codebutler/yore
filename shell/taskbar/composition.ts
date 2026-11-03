@@ -13,6 +13,7 @@ import {
   px,
 } from "../../sdk/gui/toolkit.ts";
 import { createTaskbarSurface } from "./surface.ts";
+import { taskbarButton } from "./keyboard-button.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { ReadSignal, Dispose } from "../../sdk/std/signal.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
@@ -131,7 +132,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
       }),
     );
 
-    const start = new Box("taskbar-start")
+    const start = taskbarButton(new Box("taskbar-start"), () => void toggleStartMenu())
       .controlId("yore-start-button")
       .inlineFlex()
       .flexNone()
@@ -145,6 +146,9 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
       .bindPressed(startMenuOpen)
       .child(new Icon("command").w(mobile ? 22 : 16).h(mobile ? 22 : 16))
       .onClick(() => void toggleStartMenu());
+    // A press on the bar's own background focuses the bar; Tab then walks
+    // its buttons.
+    root.takeFocusOnPress();
     start.own(
       effect(() => {
         const upright = vertical.get();

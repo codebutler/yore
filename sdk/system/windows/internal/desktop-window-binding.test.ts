@@ -388,9 +388,10 @@ test("startup activation and taskbar strut changes apply original layout policy 
     second.applyFrameState({ maximized: true });
     stopStrut = reserveStrut({ edge: "bottom", size: 28 });
     expect(commands).toContainEqual({ left: 600, top: 472 });
-    expect(commands).toContainEqual({ left: 0, top: 0, width: 800, height: 572 });
+    // A maximized frame hangs its 1px edge just past the working area.
+    expect(commands).toContainEqual({ left: -1, top: -1, width: 802, height: 574 });
     stopStrut();
-    expect(commands).toContainEqual({ left: 0, top: 0, width: 800, height: 600 });
+    expect(commands).toContainEqual({ left: -1, top: -1, width: 802, height: 602 });
   } finally {
     stopStrut();
     stop();

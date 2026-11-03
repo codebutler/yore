@@ -403,13 +403,8 @@ function setPaperAppearance(
   element.style.setProperty("--paper-thumb", paperColor(palette.thumb));
 }
 
-function frameHidesBodyEdge(
-  element: HTMLElement,
-  options: WindowFrameOptions,
-  maximized = false,
-): boolean {
+function frameHidesBodyEdge(element: HTMLElement, options: WindowFrameOptions): boolean {
   return (
-    maximized ||
     options.mobile === true ||
     element.classList.contains("wl-csd") ||
     document.documentElement.classList.contains("mobile")
@@ -421,7 +416,8 @@ const bodyEdges = new WeakMap<HTMLElement, HTMLElement>();
 /** The frame's bottom rule (FRAME_EDGE): an element laid over the end of
  *  the body's own content, so it paints above full-bleed content (Stickies'
  *  ruled paper) and the body's overflow still clips it on collapse. CSD,
- *  phone and maximized frames hide it (frameHidesBodyEdge). */
+ *  and phone frames hide it (frameHidesBodyEdge). A maximized frame keeps
+ *  it: its geometry puts the rule just past the working area. */
 function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
   body.style.position = "relative";
   body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
@@ -608,13 +604,10 @@ export class DomWindowFrameAttachment {
     };
   }
 
-  /** The body's bottom accent, hidden for CSD, phone and maximized frames. */
+  /** The body's bottom accent, hidden for CSD and phone frames. */
   private paintBodyEdge(): void {
     if (this.bodyHost)
-      paintBodyBottomEdge(
-        this.bodyHost,
-        frameHidesBodyEdge(this.element, this.options, this.chromeState?.maximized ?? false),
-      );
+      paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
   }
 
   /** What the frame's chrome parts look like under (frame-chrome-style.ts). */

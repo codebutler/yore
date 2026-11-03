@@ -1,3 +1,4 @@
+import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import {
   installSkiaPerformance,
   skiaFrameProfiler,
@@ -4779,6 +4780,7 @@ export class SkiaWidgetRenderer
     this.inputConfig = {
       keyboardDelivery,
       tabExecutor: "shared",
+      pressFocusExecutor: "shared",
       buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
       checkExecutor: {
         checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
@@ -5966,6 +5968,12 @@ export class SkiaWidgetRenderer
       return "rejected";
     if (id !== null && !this.#eligible(tree, id)) return "rejected";
     const old = tree.focus;
+    if (old !== id && ownerDebugEnabled())
+      ownerDbg("tree", {
+        root: tree.scene.rootId,
+        from: old === null ? null : `${old}:${tree.scene.get(old).kind}`,
+        to: id === null ? null : `${id}:${tree.scene.get(id).kind}`,
+      });
     tree.focus = id;
     const revision = ++tree.focusRevision;
     tree.focusVisible = visible;
@@ -8862,6 +8870,12 @@ export class SkiaWidgetRenderer
     const streamHit = this.#pointerStreamTarget(tree, targetWidgets);
     if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
       tree.lastPress = null;
+    if (sample.type === "down" && (sample.button ?? 0) === 0 && ownerDebugEnabled())
+      ownerDbg("press", {
+        root: tree.scene.rootId,
+        focus: tree.focus,
+        targets: targetWidgets.slice(0, 6).map((t) => `${t}:${tree.scene.get(t).kind}`),
+      });
     if (sample.type === "down" && (sample.button ?? 0) === 0 && targetWidgets.length)
       tree.inputs.observePointerPress(targetWidgets[0]);
     if (sample.type === "down")

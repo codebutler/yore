@@ -73,6 +73,7 @@ export interface NormalWindowPresentationRequest {
   readonly center: boolean;
   readonly defaultRightInset: WindowManifest["defaultRightInset"];
   readonly geometryKey: string | null;
+  readonly position: { readonly left: number; readonly top: number } | null;
   readonly modal: boolean;
   readonly sheet: Window | null;
   readonly dialog: WindowManifest["dialog"];
@@ -193,6 +194,7 @@ function presentationRequest(manifest: WindowManifest): NormalWindowPresentation
     center: manifest.center === true,
     defaultRightInset: manifest.defaultRightInset,
     geometryKey: manifest.rememberGeom === false ? null : cacheKey(manifest),
+    position: manifest.position ?? null,
   });
 }
 
@@ -239,6 +241,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "width",
   "height",
   "center",
+  "position",
   "defaultRightInset",
   "startClosed",
   "userClosed",

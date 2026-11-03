@@ -9,7 +9,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
-import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { taskbarButton } from "./keyboard-button.ts";
 
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -103,30 +103,24 @@ export function createShowDesktop({
     else floatToEdges();
   };
 
-  const button = widgetKernel(
-    widgetKernel(
-      new Box()
-        .inlineFlex()
-        .flexNone()
-        .items("center")
-        .justify("center")
-        .padX(8)
-        .borderLeft(accent(0.35))
-        .foreground(fg(0.85))
-        .cursor("pointer")
-        .hover(new Style().background(accent(0.08)))
-        .active(new Style().background(accent(0.18))),
-    )
-      .semantics({ role: "button", focusable: true, tabIndex: 0 })
+  const button = taskbarButton(
+    new Box()
+      .inlineFlex()
+      .flexNone()
+      .items("center")
+      .justify("center")
+      .padX(8)
+      .borderLeft(accent(0.35))
+      .foreground(fg(0.85))
+      .cursor("pointer")
+      .hover(new Style().background(accent(0.08)))
+      .active(new Style().background(accent(0.18)))
       .ariaLabel("Show desktop")
       .tooltip("Show desktop")
       .child(new Icon("grid-2x2").w(16).h(16))
       .onClick(toggle),
-  ).onKeyEvent((event) => {
-    if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
-    toggle();
-    return { type: "consume" };
-  });
+    toggle,
+  );
 
   button.own(() => {
     restoreSnapshot(true);

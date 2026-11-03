@@ -1,4 +1,5 @@
 import type { Window } from "../../../gui/toolkit.ts";
+import { noteWindowDeparture } from "./window-departures.ts";
 
 type Teardown = () => void | Promise<void>;
 interface PresentationState {
@@ -64,6 +65,7 @@ export function closeWindowPresentation(win: Window): Promise<void> {
       if (value.closing === closing) delete value.closing;
     });
   value.closing = closing;
+  noteWindowDeparture(win, closing);
   return closing;
 }
 

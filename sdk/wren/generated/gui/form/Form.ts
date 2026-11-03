@@ -101,7 +101,7 @@ export const Form = defineClass("Form", {
     showDialog: method(
       { arg: t.optional(t.any) },
       t.any,
-      "Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.",
+      "Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.",
     ),
     hide: method({}, t.void, "Hides the form. It stays loaded: its controls keep their values.", {
       fluent: true,
@@ -109,7 +109,7 @@ export const Form = defineClass("Form", {
     close: method(
       { result: t.optional(t.any) },
       t.void,
-      "Closes the form: its Unload handlers run, then its window goes. A dialog's showDialog answers `result` (null when none is given).",
+      "Closes the form: its Unload handlers run, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given).",
       { fluent: true },
     ),
   },

@@ -1,0 +1,44 @@
+sdk/std/signal.test.ts
+  s_d32a35bef22d9f::t_aa6ddda120a1e1 340-344
+  s_d32a35bef22d9f::t_e9d8d22630040e 2-5,250,254-263,265-339,345-358
+  s_d32a35bef22d9f::t_e92c99c985d1ed 251-253,264
+.claude/rules/gui-apps.md
+  s_d32a35bef22d9f::t_072c5b9355bd17 25
+sdk/std/signal.ts
+  s_d32a35bef22d9f::t_4c00bf6ca434ae 1,6-7,10,12,21,25-30,65-68,74,86-87,114,118,139,165,170,180
+  s_d32a35bef22d9f::t_3b72780fc681e2 110
+sdk/gui/internal/widgets/window-toolbar.ts
+  s_d32a35bef22d9f::t_aa6ddda120a1e1 126-128
+  s_d32a35bef22d9f::t_abf0fdfb067678 13
+sdk/gui/internal/widgets/tree.ts
+  s_d32a35bef22d9f::t_ba333be7a1b8d6 12
+  s_d32a35bef22d9f::t_abf0fdfb067678 13
+  s_d32a35bef22d9f::t_3167f7db0f7c70 944
+sdk/std/internal/reactive.ts
+  s_d32a35bef22d9f::t_45cc0d246fd855 412,422-424,434,464,483,492-493
+  s_d32a35bef22d9f::t_1ff30c7ab47e68 438,441,445-449,468
+  s_d32a35bef22d9f::t_6531c458a2e8f7 14,16,21,76,93,98,268,403
+  s_d32a35bef22d9f::t_87c80e78ca932a 1-13,15,22-75,79,91-92,95-97,99-117,119-199,201-249,251-267,269-282,284-338,340-402,404-411,413-421,425-433,435-437,439-440,442-444,450-455,461-463,465-467,469-482,484-491,494-503
+  s_d32a35bef22d9f::t_3167f7db0f7c70 17-20,77-78,80-90,94
+  s_d32a35bef22d9f::t_a71b189292603d 118,200,250,283
+  s_d32a35bef22d9f::t_aa6ddda120a1e1 339,456-460
+sdk/gui/internal/widgets/tool-palette.ts
+  s_d32a35bef22d9f::t_abf0fdfb067678 43
+  s_d32a35bef22d9f::t_3167f7db0f7c70 726
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0026a27a29fe211ad8888afcd0b22c7f8bab1359",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 // The run-time host bridge's pure half — bun-tested, no DOM/VFS/VM at load.
-// runtime.ts owns the VM, the window and the queue; this owns the decisions
-// that do not need them: turning one interpret's error records into what
-// Output and the editor show, and the key and mouse events' data.
+// runtime.ts owns the VM, the window and the queue; this owns the decision
+// that does not need them: turning one interpret's error records into what
+// Output and the editor show.
 
 import {
   WREN_ERROR_COMPILE,
@@ -81,88 +81,4 @@ export function errorReports(
     out.push({ kind: "runtime", message: rec.message, line, ...(module ? { module } : {}) });
   }
   return out;
-}
-
-// ── Events (key, mouse) ────────────────────────────────────────────────────
-
-export type MouseButtonName = "left" | "right" | "middle";
-const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
-
-export interface MouseEventData {
-  readonly type: "MouseDown" | "MouseUp" | "MouseMove";
-  readonly button: MouseButtonName | null;
-  readonly buttons: readonly MouseButtonName[];
-  readonly x: number;
-  readonly y: number;
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-  readonly serial?: number;
-}
-
-/** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */
-export function buttonName(button: number): MouseButtonName | null {
-  return button === 0 ? "left" : button === 1 ? "middle" : button === 2 ? "right" : null;
-}
-
-/** The DOM's `buttons` bits (1 left, 2 right, 4 middle) as names. */
-export function buttonNames(buttons: number): MouseButtonName[] {
-  return BUTTON_NAMES.filter((_, i) => (buttons & (1 << i)) !== 0);
-}
-
-export interface PointerSample {
-  readonly phase: "down" | "up" | "move";
-  readonly button: number;
-  readonly buttons: number;
-  readonly x: number;
-  readonly y: number;
-  readonly shift: boolean;
-  readonly ctrl: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-}
-
-/** A pointer report as a MouseSample's fields. A press or release names
- *  the button that changed; a move names none (`buttons` lists those held). */
-export function mouseData(sample: PointerSample, serial?: number): MouseEventData {
-  return {
-    type: sample.phase === "down" ? "MouseDown" : sample.phase === "up" ? "MouseUp" : "MouseMove",
-    button: sample.phase === "move" ? null : buttonName(sample.button),
-    buttons: buttonNames(sample.buttons),
-    x: sample.x,
-    y: sample.y,
-    ctrl: sample.ctrl,
-    shift: sample.shift,
-    alt: sample.alt,
-    meta: sample.meta,
-    ...(serial !== undefined ? { serial } : {}),
-  };
-}
-
-/** An access key, Enter (Default) or Escape (Cancel) may activate a control
- *  only when the control itself and every container around it is visible and
- *  enabled. `reachable` is that ancestor check (a hidden or disabled Frame
- *  or Box). */
-export function canActivateControl(control: {
-  readonly visible: boolean;
-  readonly enabled: unknown;
-  readonly reachable: boolean;
-}): boolean {
-  return control.visible && control.enabled !== false && control.reachable;
-}
-
-/** An access-key chord's letter or digit (Alt+S → "s"), read from the
- *  physical key so a Mac's Option-composed character does not hide it. */
-export function accessKeyOf(sample: {
-  readonly code: string;
-  readonly alt: boolean;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly kind: "down" | "up";
-}): string | null {
-  if (sample.kind !== "down" || !sample.alt || sample.ctrl || sample.meta) return null;
-  const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(sample.code);
-  if (!m) return null;
-  return (m[1] ?? m[2]!).toLowerCase();
 }

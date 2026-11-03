@@ -1,13 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  accessKeyOf,
-  buttonName,
-  buttonNames,
-  canActivateControl,
-  errorReports,
-  uncompiledLibrary,
-  mouseData,
-} from "./run-bridge.ts";
+import { errorReports, uncompiledLibrary } from "./run-bridge.ts";
 
 describe("errorReports", () => {
   test("a dispatch blames the handler frame, never its own (script) line", () => {
@@ -62,62 +54,5 @@ describe("errorReports", () => {
     expect(errorReports([{ type: 0, module: "std/json", line: 3, message: "x" }], false)).toEqual(
       [],
     );
-  });
-});
-
-describe("events (M1.7)", () => {
-  test("mouse buttons are named; a move names none and lists the held ones", () => {
-    const pointer = {
-      phase: "down" as const,
-      button: 2,
-      buttons: 2,
-      x: 3,
-      y: 4,
-      shift: false,
-      ctrl: true,
-      alt: false,
-      meta: false,
-    };
-    expect(mouseData(pointer, 9)).toEqual({
-      type: "MouseDown",
-      button: "right",
-      buttons: ["right"],
-      x: 3,
-      y: 4,
-      ctrl: true,
-      shift: false,
-      alt: false,
-      meta: false,
-      serial: 9,
-    });
-    expect(mouseData({ ...pointer, phase: "move", buttons: 5 })).toMatchObject({
-      type: "MouseMove",
-      button: null,
-      buttons: ["left", "middle"],
-    });
-    expect([buttonName(0), buttonName(1), buttonName(2), buttonName(3)]).toEqual([
-      "left",
-      "middle",
-      "right",
-      null,
-    ]);
-    expect(buttonNames(7)).toEqual(["left", "right", "middle"]);
-  });
-  test("keyboard activation needs the control and its containers", () => {
-    const on = { visible: true, enabled: true, reachable: true };
-    expect(canActivateControl(on)).toBe(true);
-    expect(canActivateControl({ ...on, visible: false })).toBe(false);
-    expect(canActivateControl({ ...on, enabled: false })).toBe(false);
-    expect(canActivateControl({ ...on, reachable: false })).toBe(false);
-    expect(canActivateControl({ ...on, enabled: null })).toBe(true);
-  });
-  test("access keys read the physical key", () => {
-    const s = { kind: "down" as const, code: "KeyS", alt: true, ctrl: false, meta: false };
-    expect(accessKeyOf(s)).toBe("s");
-    expect(accessKeyOf({ ...s, code: "Digit3" })).toBe("3");
-    expect(accessKeyOf({ ...s, alt: false })).toBeNull();
-    expect(accessKeyOf({ ...s, ctrl: true })).toBeNull();
-    expect(accessKeyOf({ ...s, kind: "up" })).toBeNull();
-    expect(accessKeyOf({ ...s, code: "Enter" })).toBeNull();
   });
 });

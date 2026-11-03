@@ -6,6 +6,7 @@ import { FLUSH, hostSource } from "./host-source.ts";
 import { ANSWER, BLOCK, ENDED, FAILED } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
+import { VALUE_CALL, VALUE_ERROR_CALL, valueSource } from "./repl.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
 import {
   CORE_MODULE,
@@ -43,6 +44,7 @@ export type {
   WrenSetLineResult,
   WrenStopReason,
   WrenValueRef,
+  WrenValueResult,
   WrenReplaceFailure,
   WrenVM,
   WrenWatchdog,
@@ -146,6 +148,8 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const onError = opts.onError ?? (() => {});
   // A hot swap's own error records go back to its caller, not to onError.
   let captured: SwapErrorRecord[] | null = null;
+  /** What the evaluateValue in flight reported (VALUE_CALL, VALUE_ERROR_CALL). */
+  let valueCapture: [string, string][] | null = null;
   // `@wren-thread vm` modules, answered in the VM's own thread: here for a
   // main-thread VM (a worker VM binds its own, vm-worker.ts).
   // Each loads on its first call (local-loader.ts).
@@ -178,6 +182,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       else onError(type, at.module, at.line, message);
     },
     async call(name, arg) {
+      if (name === VALUE_CALL || name === VALUE_ERROR_CALL) {
+        valueCapture?.push([name, arg]);
+        return "";
+      }
       let result: unknown;
       try {
         result = await methods[name]?.(arg);
@@ -221,7 +229,6 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         } catch (error) {
           failed(error);
         }
-        opts.onPost?.(member, json);
       };
       if (name === BLOCK || name === FAILED || name === ANSWER || name === ENDED) {
         if (methods[name]) apply(name, arg);
@@ -405,6 +412,31 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           ? await stopped.replaceStopped(className, temp)
           : await engine.replaceMethods(className, temp);
         return swapResult(code, detail);
+      },
+      async evaluateValue(expression) {
+        await quiet;
+        const records: SwapErrorRecord[] = [];
+        const reports: [string, string][] = [];
+        captured = records;
+        valueCapture = reports;
+        let rc: number;
+        try {
+          rc = await track(engine.interpret(valueSource(String(expression))));
+        } finally {
+          captured = null;
+          valueCapture = null;
+        }
+        const failed = reports.find(([name]) => name === VALUE_ERROR_CALL);
+        if (failed) return { ok: false, kind: "runtime", message: failed[1] };
+        const values = reports.filter(([name]) => name === VALUE_CALL).map(([, text]) => text);
+        if (rc === 0 && values.length === 2)
+          return { ok: true, value: values[0]!, type: values[1]! };
+        const record = records.find((r) => r.type === 0 || r.type === 1);
+        return {
+          ok: false,
+          kind: rc === 1 ? "compile" : "runtime",
+          message: record?.message ?? "The expression has no value.",
+        };
       },
       setRandomSeed: async (seed) => engine.setRandomSeed(checkRandomSeed(seed)),
       alive: () => engine.alive(),

@@ -199,7 +199,6 @@ import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
-import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
 import {
   bootSource,
@@ -690,8 +689,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Step Into from design, until the first stop (see interpret). */
   let stepPending = false;
   let records: WrenErrorRecord[] = [];
-  /** The last interpret's printed value (watches read it). */
-  let captured: string[] | null = null;
   let resolveEnded: () => void = () => {};
   const ended = new Promise<void>((resolve) => {
     resolveEnded = resolve;
@@ -1819,51 +1816,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const byWidget = new WeakMap<Widget, RunControl>();
   let madeSerial = 0;
 
-  /** A setter's post (`gui/toolkit.Widget.text` — the fluent setter a bound
-   *  row's computed calls — or `…text=`, with its `self` ref): the designed
-   *  control it landed on, for the designer's cord pulse (F16 § 8.1). A row
-   *  control's id carries its row key (`c_1@3`) and a copy's its copy number
-   *  (`c_1~2`): both are the designed control's. */
-  function bindingPost(member: string, json: string): void {
-    // Only a widget's setter lands on a control: a Timer's `enabled`, a
-    // Store's posts and the rest name no row (and `wrapWidget.unwrap`
-    // throws on a handle that is not a widget — that ended Stopwatch's run).
-    if (!bindings || !member.startsWith("gui/")) return;
-    let ref: unknown;
-    try {
-      ref = (JSON.parse(json) as { self?: unknown }).self;
-    } catch {
-      return;
-    }
-    if (typeof ref !== "string") return;
-    // A post's `self` is the bare handle id; resolve takes the wire ref.
-    const instance = bindings.resolve({ __ref: ["", ref] });
-    if (!instance) {
-      dbg("post: no instance for", member, json);
-      return;
-    }
-    let widget: Widget;
-    try {
-      widget = wrapWidget.unwrap(instance);
-    } catch {
-      return;
-    }
-    const c = byWidget.get(widget);
-    const f = c && formOfControl.get(c.spec.id);
-    if (!c || !f) {
-      dbg("post: no control for", member, !!c, !!f);
-      return;
-    }
-    const name = member.endsWith("=") ? member.slice(0, -1) : member;
-    const setter = name.slice(name.lastIndexOf(".") + 1);
-    // The row the setter belongs to (its key is what the designer binds by).
-    const key =
-      DESIGNER_CONTROLS.find((d) => d.widget === c.spec.type)?.rows.find((r) => r.setter === setter)
-        ?.key ?? setter;
-    const designed = c.spec.id.split(/[@~]/)[0]!;
-    cb.bindingPushed?.(docFormId(f.id), designed, key);
-  }
-
   /** The running control a widget Wren handed back is: one on a form, or —
    *  a widget code made with `Button.new()` — a new one around it. */
   function controlOfRef(ref: unknown): RunControl {
@@ -2100,10 +2052,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     currentDbg("current", id, running);
     return id === null ? null : (forms.get(id) ?? null);
   }
-  type Wiring = { fid: string; object: string; event: string; method: string; command: boolean };
+  type Wiring = { fid: string; object: string; event: string; method: string };
   let pendingWiring: Wiring | null = null;
   const wirings = new Map<number, Wiring>();
-  const actions: { fid: string; kind: string; op: string | null; block: number | null }[] = [];
+  /** The last program action the host sent the dispatcher (a close box, a
+   *  history step): what a failure in it is called. */
+  let lastAction: { fid: string; kind: string; op: string | null } | null = null;
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
@@ -2111,7 +2065,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function labelOf(id: number): string {
     if (id === dispatcher) {
-      const action = actions.at(-1);
+      const action = lastAction;
       if (action) {
         const name = forms.get(action.fid)?.form.name ?? "the form";
         return action.kind === "close"
@@ -2130,7 +2084,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         : "a timer";
   }
   function hostAction(event: readonly JsonValue[]): void {
-    if (state === "running" && dispatcher !== null) bindings?.fire(dispatcher, [event]);
+    if (state !== "running" || dispatcher === null) return;
+    const [fid, kind, , op] = event;
+    lastAction = {
+      fid: String(fid),
+      kind: String(kind),
+      op: kind === "history" && typeof op === "string" ? op : null,
+    };
+    bindings?.fire(dispatcher, [event]);
   }
 
   const json =
@@ -2143,15 +2104,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
-    "wrench.actionEnter": (json: string) => {
-      const [fid, kind, op] = JSON.parse(json) as [string, string, string | null];
-      actions.push({ fid, kind, op, block: bindings?.runningBlocks().at(-1) ?? null });
-      return "null";
-    },
-    "wrench.actionLeave": () => {
-      actions.pop();
-      return "null";
-    },
     "wrench.enter": (json: string) => {
       const id: unknown = JSON.parse(json);
       if (typeof id !== "string") return "null";
@@ -2174,14 +2126,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return "null";
     },
     "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
-      const form = forms.get(fid);
-      pendingWiring = {
-        fid,
-        object,
-        event,
-        method,
-        command: event === "Run" && !!form?.doc.commands.some((c) => c.name === object),
-      };
+      pendingWiring = { fid, object, event, method };
       wiringTrace("subscribe", pendingWiring);
       return null;
     }),
@@ -2203,6 +2148,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const f = formById(fid);
       f.tray.postHistory(trayId, timeline);
       installStoreHistory(f);
+      return null;
+    }),
+    // A bound row pushed a value to its control (F16 § 8.1): the designer
+    // pulses that row's cord. Posted only while an IDE run asks
+    // (WrenchBind_.pulsing_).
+    "wrench.bindingPushed": json((fid: string, control: string, key: string) => {
+      cb.bindingPushed?.(docFormId(fid), control, key);
       return null;
     }),
     // A bound row's formula failed (F16 § 8.1): the designer's form and the
@@ -2296,11 +2248,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       waiting?.resolve(value);
       return null;
     }),
-    // Watches read an expression's value through here.
-    "wrench.watch": (arg: string) => {
-      captured?.push(String(JSON.parse(arg)));
-      return "null";
-    },
   };
 
   // ── Interprets ──────────────────────────────────────────────────────────
@@ -2548,17 +2495,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return (async () => {
       const values: WatchValue[] = [];
       for (const expr of expressions) {
-        if (state !== "running") break;
-        captured = [];
-        // A Fiber keeps a failing expression from aborting the others.
-        const src = `Fiber.new {\n  var value_ = (${expr})\n  Host.callJSON("wrench.watch", value_.toString)\n  Host.callJSON("wrench.watch", value_.type.name)\n}.try()`;
-        const { rc } = await interpret(src, true, false, false);
-        values.push(
-          rc === 0 && captured.length
-            ? { value: captured[0]!, type: captured[1] ?? null }
-            : { value: "<error>", type: null },
-        );
-        captured = null;
+        const running = vm;
+        if (state !== "running" || !running) break;
+        // Counted as running code, so the run cannot end under it.
+        busy++;
+        try {
+          const r = await running.evaluateValue(expr).catch(() => null);
+          values.push(r?.ok ? { value: r.value, type: r.type } : { value: "<error>", type: null });
+        } finally {
+          busy--;
+        }
       }
       return values;
     })();
@@ -3042,7 +2988,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             dbg("block adopted", id, f?.form.name ?? "program");
             return f ? callerOf(f) : undefined;
           },
-          onBlockSettled: ({ kind, id, failed, idle, early }) => {
+          onBlockSettled: ({ kind, id, failed, idle }) => {
             const reports = errorReports(records.splice(0), true);
             wiringTrace(
               "settled",
@@ -3058,22 +3004,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               // An Unload error leaves the form open. The dispatcher has
               // finished, so a later × must be able to request another close.
               if (kind === "fire" && id === dispatcher) {
-                const action = actions.at(-1);
+                const action = lastAction;
                 const form = action?.kind === "close" ? forms.get(action.fid) : null;
                 if (form?.view) {
                   form.closeRequested = false;
                   form.closeStarted = false;
                   dbg("close-error-reset", form.form.name);
                 }
-              }
-              if (early) {
-                const live = new Set(bindings?.runningBlocks() ?? []);
-                for (let i = actions.length - 1; i >= 0; i--) {
-                  const block = actions[i]!.block;
-                  if (block !== null && !live.has(block)) actions.splice(i, 1);
-                }
-              } else {
-                actions.length = 0;
               }
             }
             if (kind === "release") {
@@ -3096,7 +3033,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
-        ...(cb.bindingPushed ? { onPost: bindingPost } : {}),
         ...(debugging
           ? {
               debug: {
@@ -3156,7 +3092,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       }
     }
-    const booted = await interpret(bootSource(boot, partBoot), true);
+    // The designer's binding cords pulse only for an IDE that shows them.
+    const pulses = cb.bindingPushed ? "\nWrenchBind_.pulsing_ = true" : "";
+    const booted = await interpret(bootSource(boot, partBoot) + pulses, true);
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = booted.reports.find((r) => r.kind === "runtime");

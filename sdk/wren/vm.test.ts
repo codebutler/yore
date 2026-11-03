@@ -24,6 +24,24 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.dispose();
   });
 
+  test("evaluateValue answers an expression's text and class, or why it failed", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    await vm.interpret("var counter = 41");
+    expect(await vm.evaluateValue("counter + 1")).toEqual({ ok: true, value: "42", type: "Num" });
+    expect(await vm.evaluateValue("[1, 2]")).toEqual({ ok: true, value: "[1, 2]", type: "List" });
+    expect(await vm.evaluateValue("null")).toEqual({ ok: true, value: "null", type: "Null" });
+    const failed = await vm.evaluateValue("counter.nope");
+    expect(failed).toMatchObject({ ok: false, kind: "runtime" });
+    expect(failed.ok ? "" : failed.message).toContain("nope");
+    expect(await vm.evaluateValue("counter +")).toMatchObject({ ok: false, kind: "compile" });
+    // Its errors are its answer: nothing reaches onError.
+    expect(vm.errors()).toEqual([]);
+    // The program's state is unchanged, and it runs on.
+    expect(await vm.interpret("System.print(counter)")).toBe(0);
+    expect(vm.output()).toBe("41\n");
+    vm.dispose();
+  });
+
   test("vars persist across interprets in one VM", async () => {
     const vm = await createTestVM();
     await vm.interpret("var counter = 41");

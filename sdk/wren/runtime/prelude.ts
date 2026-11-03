@@ -384,13 +384,11 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
   static dispatch_(ev) {
     var kind = ev[1]
-    Host.postJSON("wrench.actionEnter", [ev[0], kind, kind == "history" ? ev[3] : null])
     if (kind == "close") {
       WrenchForms_.byId_(ev[0]).close()
     } else if (kind == "history") {
       WrenchTray_.historyStep_(ev[0], ev[2], ev[3], ev[4])
     }
-    Host.postJSON("wrench.actionLeave", null)
   }
   // Put a control (a widget) on a form, in a container on it or — fid
   // null — on no form: this.add(c), this.add(c, box), this.add(c, split,
@@ -587,11 +585,17 @@ class WrenchBind_ {
   // reported with its error and shows its default, and the form's other
   // bound rows still read (one bad formula must not blank them all).
   static isolate_=(on) { __isolate = on }
+  // An IDE run pulses the designer's binding cord (F16 § 8.1) each time a
+  // bound row pushes a value: pulse is the row's [control id, row key].
+  static pulsing_=(on) { __pulsing = on }
+  static pulse_(fid, pulse) {
+    if (__pulsing == true) Host.postJSON("wrench.bindingPushed", [fid, pulse[0], pulse[1]])
+  }
   // A one-way row reads through a cell or computed the formula gives; null
   // (a guarded chain, an empty cell) shows the row's default. A formula
   // that fails tells the designer which binding (the amber cord, F16
   // § 8.1) before the error is the run's.
-  static read_(formula, default, label, fid) {
+  static read_(formula, default, label, fid, pulse) {
     var fiber = Fiber.new { eval_(formula) }
     var v = fiber.try()
     if (fiber.error != null) {
@@ -603,6 +607,7 @@ class WrenchBind_ {
       Fiber.abort(fiber.error)
     }
     if (v is Signal || v is Computed) v = v.value
+    pulse_(fid, pulse)
     return v == null ? default : v
   }
   // A two-way row needs a cell: what the formula gives must be a Signal.
@@ -615,7 +620,7 @@ class WrenchBind_ {
   // lands on now — the link moves when the chain does (Signal.link_ keeps
   // one link per property) — and while the chain passes through null the
   // property is unlinked and shows its default.
-  static link_(widget, key, label, formula, link, reset, fid) {
+  static link_(widget, key, label, formula, link, reset, fid, pulse) {
     Signal.effect(Fn.new {
       var fiber = Fiber.new { eval_(formula) }
       var v = fiber.try()
@@ -633,7 +638,15 @@ class WrenchBind_ {
         reset.call(widget)
         return
       }
-      link.call(widget, cell_(v, label))
+      var cell = cell_(v, label)
+      link.call(widget, cell)
+      // The cell's every value reaches the property: each one pulses.
+      if (__pulsing == true) {
+        Signal.effect(Fn.new {
+          cell.value
+          pulse_(fid, pulse)
+        }, label)
+      }
     }, label)
   }
 }
@@ -1188,10 +1201,11 @@ export function bootFormParts(doc: {
 function bindingLine(target: string, b: BootBinding): string {
   const label = wrenString(b.label);
   const fallback = wrenLiteral(b.default);
+  const pulse = `[${wrenString(b.id)}, ${wrenString(b.key)}]`;
   if (!b.twoWay)
-    return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_) }, ${label})`;
+    return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_, ${pulse}) }, ${label})`;
   const stem = `${b.setter[0]!.toUpperCase()}${b.setter.slice(1)}`;
-  return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} }, fid_)`;
+  return `WrenchBind_.link_(${target}, ${wrenString(b.setter)}, ${label}, Fn.new { ${b.formula} }, Fn.new {|w, cell| w.link${stem}(cell) }, Fn.new {|w| w.${b.setter} = ${fallback} }, fid_, ${pulse})`;
 }
 
 /** A bound table's two arrays, evaluated once per item inside its effect. */

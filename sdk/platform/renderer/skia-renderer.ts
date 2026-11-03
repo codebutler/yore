@@ -167,6 +167,13 @@ import {
 } from "./skia-picture-debug.ts";
 import { windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 import {
+  beginPaintTraceFrame,
+  endPaintTraceFrame,
+  notePaint,
+  paintTraceEnabled,
+  type PaintOutcome,
+} from "./skia-paint-trace.ts";
+import {
   drainHeldWindowPatch,
   setFramePatchDrainCapable,
   onWindowPresentationResumed,
@@ -1090,6 +1097,8 @@ export class SkiaTree {
   #samplesSurfaces = false;
   /** Live-surface samples the painter took, over the tree's life. */
   #surfaceSamples = 0;
+  /** The surfaces the current paint sampled, while the paint trace is on. */
+  #sampledSurfaces: string[] = [];
   #pictureBody: Rect | null = null;
   #pictureScale = 1;
   #pictureTitle: { id: WidgetId; rect: Rect; typography: TypographyState } | null = null;
@@ -1783,6 +1792,95 @@ export class SkiaTree {
     }
   }
 
+  /** Record a paint outcome in the paint trace (`yore.skia.paintTraceDebug`). */
+  #tracePaint(
+    kind: "window" | "displayList",
+    outcome: PaintOutcome,
+    detail?: string | (() => string),
+  ): void {
+    if (!paintTraceEnabled()) return;
+    notePaint(this.scene.rootId, kind, outcome, detail, () => this.#traceLabel());
+  }
+
+  /** A root's kind, role, name and box, so a trace line says which it is. */
+  #traceLabel(): string {
+    const id = this.scene.rootId;
+    if (!this.scene.has(id)) return `#${id}`;
+    const node = this.scene.get(id);
+    const { role, label } = node.state.semantics;
+    const rect = this.layout.has(id) ? this.layout.get(id).rect : null;
+    return [
+      `#${id} ${node.kind}`,
+      role ? `role=${role}` : "",
+      label ? `"${label}"` : "",
+      rect
+        ? `${Math.round(rect.width)}x${Math.round(rect.height)}@${Math.round(this.left + rect.left)},${Math.round(this.top + rect.top)}`
+        : "",
+      `children=${node.children.length}`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  /** The nodes that keep the painter animating, by kind. */
+  #traceAnimating(): string {
+    return this.painter
+      .animatingNodes()
+      .map(({ id, why }) => {
+        const animation =
+          why === "animation" && this.layout.has(id) ? this.layout.get(id).paint.animation : null;
+        const what =
+          why !== "animation"
+            ? why
+            : animation
+              ? `animation:${animation.kind}${"durationMs" in animation ? ` ${animation.durationMs}ms` : ""}`
+              : "syncing badge";
+        return `${what} #${id} ${this.#traceNode(id)} in ${this.#traceAncestors(id)}`;
+      })
+      .join(", ");
+  }
+
+  /** The nearest ancestors that say what they are (a role or a name). */
+  #traceAncestors(id: WidgetId): string {
+    const named: string[] = [];
+    let parent = this.scene.has(id) ? this.scene.get(id).parent : null;
+    while (parent !== null && parent !== undefined && this.scene.has(parent) && named.length < 3) {
+      const node = this.scene.get(parent);
+      if (node.state.semantics.role || node.state.semantics.label)
+        named.push(`#${parent} ${this.#traceNode(parent)}`);
+      parent = node.parent;
+    }
+    return named.join(" < ") || "(no named ancestor)";
+  }
+
+  /** What is in motion: widget motion by node and property, or the layout worker's. */
+  #traceMotion(): string {
+    const nodes = this.widgetMotion
+      .running()
+      .map(({ id, properties }) => `#${id} ${this.#traceNode(id)} [${properties.join(",")}]`);
+    if (this.layout instanceof ThreadedSceneLayout && this.layout.motionActive)
+      nodes.push("layout worker motion");
+    return nodes.join(", ");
+  }
+
+  /** The presentation inputs that differ between two records. */
+  #traceChangedInputs(previous: unknown, next: unknown): string {
+    const before = previous as Record<string, unknown>,
+      after = next as Record<string, unknown>;
+    return Object.keys(after)
+      .filter((key) => !plainEqual(after[key], before[key]))
+      .join(",");
+  }
+
+  #traceNode(id: WidgetId): string {
+    if (!this.scene.has(id)) return "(gone)";
+    const node = this.scene.get(id);
+    const { role, label } = node.state.semantics;
+    return [node.kind, role ? `role=${role}` : "", label ? `"${label.slice(0, 40)}"` : ""]
+      .filter(Boolean)
+      .join(" ");
+  }
+
   /** Reuse only a complete presentation. Animated paints continue sampling
    * their clock; asynchronous producers invalidate this tree alone. */
   paintCached(canvas: SkiaCanvas, fullVisibility = true): void {
@@ -1826,6 +1924,7 @@ export class SkiaTree {
       this.cachedPicture
     ) {
       noteWindowPicture(this.scene.rootId, "held");
+      this.#tracePaint("window", "held", "deferred or presentation held");
       this.#drawCachedPicture(canvas);
       return;
     }
@@ -1883,6 +1982,7 @@ export class SkiaTree {
         if (pending && replies < 2 && now - hold.since < 1000) {
           hold.frames++;
           noteWindowPicture(this.scene.rootId, "held");
+          this.#tracePaint("window", "held", "bulk layout pending");
           this.#drawCachedPicture(canvas);
           return;
         }
@@ -2101,6 +2201,31 @@ export class SkiaTree {
       this.#pictureStale = true;
       this.#damaged.clear();
       noteWindowPicture(this.scene.rootId, "direct");
+      if (paintTraceEnabled())
+        this.#tracePaint(
+          "window",
+          {
+            direct: !pictureCachingEnabled()
+              ? "caching-off"
+              : this.windowMirrors.size > 0
+                ? "mirrors"
+                : this.painter.animating
+                  ? "painter-animating"
+                  : this.motionActive
+                    ? "motion"
+                    : "misses",
+          },
+          () =>
+            !pictureCachingEnabled()
+              ? "yoreSkiaPictures.enabled(false)"
+              : this.windowMirrors.size > 0
+                ? `${this.windowMirrors.size} mirror(s)`
+                : this.painter.animating
+                  ? this.#traceAnimating()
+                  : this.motionActive
+                    ? this.#traceMotion()
+                    : `${this.#pictureMisses} consecutive input changes`,
+        );
       paint(canvas);
       return;
     }
@@ -2154,6 +2279,7 @@ export class SkiaTree {
           if (this.layout instanceof ThreadedSceneLayout)
             this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
           noteWindowPicture(this.scene.rootId, "damaged");
+          this.#tracePaint("window", "repainted", () => `${damage.length} damage rect(s)`);
           windowPictures.touch(this);
           this.#drawCachedPicture(canvas);
           return;
@@ -2193,6 +2319,11 @@ export class SkiaTree {
         if (!windowPictures.reserve(this, width * height * 8)) {
           this.releasePicture();
           noteWindowPicture(this.scene.rootId, "direct");
+          this.#tracePaint(
+            "window",
+            { direct: "budget" },
+            () => `${width}x${height} raster refused`,
+          );
           paint(canvas);
           return;
         }
@@ -2208,6 +2339,7 @@ export class SkiaTree {
       if (!backing) {
         this.releasePicture();
         noteWindowPicture(this.scene.rootId, "allocationFailed");
+        this.#tracePaint("window", { direct: "budget" }, "surface allocation failed");
         paint(canvas);
         return;
       }
@@ -2266,12 +2398,19 @@ export class SkiaTree {
           this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
         this.#schedulePictureSnapshot();
         noteWindowPicture(this.scene.rootId, "recorded");
+        if (paintTraceEnabled())
+          this.#tracePaint("window", "recorded", () =>
+            previous ? `changed: ${this.#traceChangedInputs(previous, inputs)}` : "first record",
+          );
         completed = true;
       } finally {
         target.restore();
         if (!completed) this.releasePicture();
       }
-    } else noteWindowPicture(this.scene.rootId, "reused");
+    } else {
+      noteWindowPicture(this.scene.rootId, "reused");
+      this.#tracePaint("window", "reused");
+    }
     windowPictures.touch(this);
     this.#drawCachedPicture(canvas);
   }
@@ -2439,14 +2578,67 @@ export class SkiaTree {
     if (direct) {
       this.#releaseDisplayList();
       noteWindowPicture(this.scene.rootId, "direct", "displayList");
+      // Decided before painting; the surfaces sampled are this paint's.
+      type Reason = Exclude<PaintOutcome, string>["direct"];
+      // Every reason that holds, in the order the condition above tests
+      // them: the first is the outcome, the rest are also sufficient.
+      const reasons: Reason[] = [];
+      if (paintTraceEnabled()) {
+        if (
+          !pictureCachingEnabled() ||
+          !kit.PictureRecorder ||
+          !canvas.drawPicture ||
+          (canvas.getTotalMatrix !== undefined && !glyphFilterBoundsSupported(canvas))
+        )
+          reasons.push("caching-off");
+        if (this.windowMirrors.size > 0) reasons.push("mirrors");
+        if (this.painter.animating) reasons.push("painter-animating");
+        if (this.motionActive) reasons.push("motion");
+        if (this.#samplesSurfaces) reasons.push("samples-surfaces");
+      }
+      const animating = reasons.length ? this.#traceAnimating() : "";
+      const motion = reasons.length ? this.#traceMotion() : "";
+      this.#sampledSurfaces = [];
       const sampled = this.#surfaceSamples;
       paint(canvas);
       this.#samplesSurfaces = this.#surfaceSamples > sampled;
+      if (reasons.length) {
+        const explain = (reason: Reason): string => {
+          switch (reason) {
+            case "mirrors":
+              return `${this.windowMirrors.size} mirror(s)`;
+            case "painter-animating":
+              return animating;
+            case "motion":
+              return motion;
+            case "samples-surfaces":
+              return this.#sampledSurfaces.length
+                ? `sampled ${this.#sampledSurfaces.join(", ")}`
+                : "sampled last paint, none this paint";
+            default:
+              return !pictureCachingEnabled()
+                ? "yoreSkiaPictures.enabled(false)"
+                : !kit.PictureRecorder
+                  ? "engine has no PictureRecorder"
+                  : !canvas.drawPicture
+                    ? "canvas has no drawPicture"
+                    : "canvas cannot bound glyph filters under its matrix";
+          }
+        };
+        const [primary, ...also] = reasons;
+        this.#tracePaint("displayList", { direct: primary! }, () =>
+          [explain(primary!), ...also.map((reason) => `also ${reason}: ${explain(reason)}`)].join(
+            "; ",
+          ),
+        );
+      }
       return;
     }
     const inputs = this.#presentationInputs();
-    if (this.#displayList && plainEqual(inputs, this.#displayListInputs)) {
+    const previousInputs = this.#displayListInputs;
+    if (this.#displayList && plainEqual(inputs, previousInputs)) {
       noteWindowPicture(this.scene.rootId, "reused", "displayList");
+      this.#tracePaint("displayList", "reused");
       windowPictures.touch(this);
       // SkPicture playback does not call SkiaMasks.draw. Keep its sampled
       // atlas pages recent without pinning them or increasing the budget.
@@ -2457,6 +2649,7 @@ export class SkiaTree {
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
+    this.#sampledSurfaces = [];
     const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
@@ -2475,6 +2668,11 @@ export class SkiaTree {
       // replay would show this frame of the video forever (#2017 regressed
       // the VideoPlayer gate case this way). Draw it once and keep nothing.
       noteWindowPicture(this.scene.rootId, "direct", "displayList");
+      this.#tracePaint(
+        "displayList",
+        { direct: "samples-surfaces" },
+        () => `sampled ${this.#sampledSurfaces.join(", ")}`,
+      );
       canvas.drawPicture!(recorded);
       recorded.delete();
       return;
@@ -2483,6 +2681,7 @@ export class SkiaTree {
     if (!windowPictures.reserve(this, bytes)) {
       // Too big for the whole budget: draw it once and keep nothing.
       noteWindowPicture(this.scene.rootId, "allocationFailed", "displayList");
+      this.#tracePaint("displayList", { direct: "budget" }, () => `${bytes} bytes refused`);
       canvas.drawPicture!(recorded);
       recorded.delete();
       return;
@@ -2491,6 +2690,12 @@ export class SkiaTree {
     this.#displayListAtlasPages = atlasPages;
     this.#displayListInputs = plainClone(inputs);
     noteWindowPicture(this.scene.rootId, "recorded", "displayList");
+    if (paintTraceEnabled())
+      this.#tracePaint("displayList", "recorded", () =>
+        previousInputs
+          ? `changed: ${this.#traceChangedInputs(previousInputs, inputs)}`
+          : "first record",
+      );
     canvas.drawPicture!(recorded);
   }
 
@@ -2675,6 +2880,18 @@ export class SkiaTree {
         if (image) {
           this.presentedCanvases.add(id);
           this.#surfaceSamples++;
+          if (paintTraceEnabled())
+            this.#sampledSurfaces.push(
+              `#${id} ${this.#traceNode(id)} (${
+                this.videos.get(this, id)
+                  ? "video"
+                  : this.drawingCanvases.has(id)
+                    ? "drawing"
+                    : this.canvasSurfaces.has(id)
+                      ? "canvas surface"
+                      : "worker canvas"
+              }) in ${this.#traceAncestors(id)}`,
+            );
         }
         return image;
       },
@@ -4914,8 +5131,14 @@ export class SkiaWidgetRenderer
     effects?: SkiaWindowEffects,
   ): boolean {
     installSkiaPerformance();
-    if (!skiaFrameProfiler.enabled) return this.#drawSurface(target, trees, effects);
-    return profileSkiaFrame(trees.length, () => this.#drawSurface(target, trees, effects));
+    // The paint trace's frame: causes raised before it are this frame's.
+    beginPaintTraceFrame();
+    try {
+      if (!skiaFrameProfiler.enabled) return this.#drawSurface(target, trees, effects);
+      return profileSkiaFrame(trees.length, () => this.#drawSurface(target, trees, effects));
+    } finally {
+      endPaintTraceFrame();
+    }
   }
 
   #drawSurface(

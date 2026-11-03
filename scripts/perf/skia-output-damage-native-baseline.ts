@@ -7,7 +7,10 @@
 // SDL events are stolen).
 //
 //   bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
-//     [--skip mail] [--load-ms 5000] [--out run.json]
+//     [--skip mail] [--load-ms 5000] [--out run.json] [--paint-trace]
+//
+// --paint-trace turns on `yore.skia.paintTraceDebug` and adds each load's
+// `yoreSkiaPaint.dump()` (paint outcomes with reasons, frame causes).
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +24,12 @@ if (!library) throw new Error("usage: --library <libyore-skia.dylib> [--skip a,b
 const skip = new Set((arg("--skip", "") ?? "").split(",").filter(Boolean));
 const loadMs = Number(arg("--load-ms", "5000"));
 const out = arg("--out");
+const paintTrace = process.argv.includes("--paint-trace");
+interface PaintTraceGlobal {
+  dump(): unknown;
+  reset(): void;
+}
+const paintTraceGlobal = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint;
 
 const { startNativeDesktop, createNativeStorage } = await import("../native/desktop.ts");
 const { skiaFrameProfiler } = await import("../../sdk/platform/renderer/skia-performance.ts");
@@ -34,6 +43,7 @@ try {
   const storage = createNativeStorage(profile);
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
+  if (paintTrace) storage.local.set("yore.skia.paintTraceDebug", "1");
   storage.dispose();
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
   await desktop.ready;
@@ -175,9 +185,11 @@ try {
   const record = async (name: string, drive: () => Promise<void>) => {
     frames.length = 0;
     gpu.length = 0;
+    paintTraceGlobal()?.reset();
     const began = performance.now();
     await drive();
     await sleep(800);
+    const trace = paintTrace ? paintTraceGlobal()?.dump() : undefined;
     const captured = frames.slice();
     const gpuCaptured = gpu.slice();
     return {
@@ -205,6 +217,7 @@ try {
           Math.round((n / Math.max(1, captured.length)) * 100) / 100,
         ]),
       ),
+      ...(trace ? { paintTrace: trace } : {}),
     };
   };
 

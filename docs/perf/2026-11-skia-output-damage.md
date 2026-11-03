@@ -292,3 +292,131 @@ run is the one with the new per-frame `pictures` tally).
   recorded; the hovered or dragged window really changes), and their p95 is
   that window's record cost.
 - Remaining idle compose (about 2.7 ms) is the 4 `direct` display-list roots.
+
+## Frame-cost diagnosis (frame-cost Task 2)
+
+Diagnosis only: nothing below changes how anything paints.
+
+### The instrument
+
+`localStorage["yore.skia.paintTraceDebug"]="1"` (then reload) turns on the
+paint-outcome trace (`sdk/platform/renderer/skia-paint-trace.ts`):
+`yoreSkiaPaint.reset()`, `.frames()` (a ring of the last 240 frames) and
+`.dump()` (`[skia-paint]`, per root and per cause). Each frame holds:
+
+- `paints`: one entry per root, where the renderer chose its outcome
+  (`paintCached` for windows, `#paintDisplayList` for other roots):
+  `reused`, `repainted` (damage repaint in the cached raster), `recorded`,
+  `held`, or `direct:<reason>` with reason `caching-off`, `mirrors`,
+  `painter-animating`, `motion`, `samples-surfaces`, `misses` or `budget`. The
+  detail names the nodes responsible (the animating node with its animation
+  kind and period and its nearest named ancestor; the sampled surfaces; the
+  moving nodes and properties), or what changed for a re-record. The root's
+  label is its kind, role, name and box.
+- `causes`: every call that asked for this frame, raised since the previous
+  one: `apply root=<id> <type>#<node>{<keys>}…`, `command:<type>`,
+  `target.invalidate` (the renderer's own requests), `mount`/`unmount`,
+  `preferences`, `geometry`, `fonts`, `windowEffects`/`desktopEffects`, and
+  `animate:<which>` (the frame that just drew asked for another because
+  `mirrors`, `desktopEffects`, `windowEffects` or `tree#<root>:painter|motion`
+  is still animating). Each carries the immediate caller and the two nearest
+  stack frames above the renderer.
+
+Both perf scripts take `--paint-trace` and add each load's dump to their
+output. With the flag off nothing reads a clock, builds a string or captures
+a stack. With it on, every cause captures an `Error().stack`, which shows on a
+pointer load (natively 3,570 `target.invalidate` causes in 5 s of hover):
+read timings from runs without the flag.
+
+### Runs
+
+| Run | Renderer | dpr | Cores | Set |
+| --- | --- | --- | --- | --- |
+| Browser | ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro), HeadlessChrome 156, 1440x900 | 1 | 10 | full (Mail open), and full minus Mail as the control |
+| Native | Apple M1 Pro (Metal), Skia Ganesh, 1024x720 logical | 2 | 10 | full |
+
+Same app set and loads as the baseline (Vite dev server, a fresh agent-browser
+profile per run). Root ids differ between hosts; the roots are identified by
+label.
+
+### (a) The four `direct` display-list roots
+
+Every frame of every load (240 of the 240 traced), both hosts:
+
+| Root (label) | Browser, full set | Native, full set | Reason and responsible node |
+| --- | --- | --- | --- |
+| desktop (`#35 box 1440x900@0,0 children=234`) | `reused` 240 | `direct:caching-off` 240, `engine has no PictureRecorder` | native engine binding |
+| vignette (`#504 box 1440x900@0,0 children=0`; native `#386`) | `reused` 240 | `direct:caching-off` 240, `engine has no PictureRecorder` | native engine binding |
+| desktop icon surface (`#555 surface 1440x872@0,0 children=11`; native `#437`) | `reused` 240 | `direct:caching-off` 240, `engine has no PictureRecorder` | native engine binding |
+| taskbar (`#505 surface 1440x28@0,872 children=7`; native `#387`) | `direct:painter-animating` 240, `animation:attention 1400ms #3411 box in #3416 box "Mail — 1 unread"` | `direct:caching-off` 240, `engine has no PictureRecorder; also painter-animating: animation:attention 1400ms #3281 box in #3286 box "Mail — 1 unread"` | browser: the attention animation; native: the engine binding first, the animation also sufficient |
+
+- **Desktop, vignette and icon surface (native only): the native engine has no
+  display lists.** `#paintDisplayList` paints direct when `kit.PictureRecorder`
+  is missing, and the native CanvasKit stand-in
+  (`sdk/platform/native/skia/ffi.ts`) binds no `PictureRecorder`,
+  `drawPicture` or `getTotalMatrix`. In the browser (CanvasKit has them) the
+  same three roots are `reused` on every frame. So on native these three
+  full-screen roots repaint their whole tree every frame whatever changes;
+  the fix is an SkPicture binding in the native host (`bindings.cc`/`ffi.ts`),
+  not anything about the roots. Native trace line, idle:
+  `35 #35 box 1024x720@0,0 children=175 {"direct:caching-off":240} 240x engine has no PictureRecorder`.
+- **Taskbar: one looping authored animation makes the whole root paint
+  direct** (the only `direct` root in the browser; natively the missing
+  PictureRecorder already forces it, so removing the animation alone would
+  leave all four native roots direct. The trace lists every reason that holds,
+  in the order the renderer tests them.) The responsible node is a 6x6 box with a paint `animation`
+  of kind `attention` (1400 ms loop), inside a tray icon. Any node with a
+  looping `animation` style (and any indeterminate Progress, syncing badge or
+  running control transition) sets `SkiaPainter.animating` for its root, and
+  `#paintDisplayList` then re-walks and repaints the entire root every frame
+  (1440x28, seven feature roots) to animate a 6x6 dot. The DOM renderer runs
+  the same loop as a Web Animation. Provenance only: the node is the tray
+  icon's attention dot (`shell/taskbar/tray-instance.ts`, `.bindVisible(attention)
+  .attentionPulse(1400)`), visible because Mail's tray icon sets `attention`
+  while the Inbox has unread mail (a fresh profile has one seeded letter).
+  Hidden, it does not animate: in the no-Mail control the taskbar is `reused`
+  on all 62 hover, 14 idle and 240 drag frames.
+
+### (b) Why the Mail-open desktop draws every frame
+
+Browser idle, full set: 348 frames in 5.8 s, interval p50/p95 16.67/16.67 ms.
+The causes over the 240 traced idle frames:
+
+```
+"animate:tree#505:painter": 240
+"apply root=1950 content#1964{text,styledText} semantics#1964{accessKey}": 4
+"apply root=1950 content#1965{text,styledText} semantics#1965{accessKey}": 4
+"apply root=505 content#521{text,styledText} semantics#523{label,description} semantics#521{accessKey} content#522{text,styledText} +1": 4
+"command:canvas-surface root=1950": 4
+"target.invalidate": 8
+```
+
+Every frame's cause is `animate:tree#505:painter`: the frame before it drew
+the taskbar (#505), whose painter was still animating, so `performFrame`
+rescheduled (`animate` in `skia-desktop-environment.ts`). Its stack is the
+scheduler's own (`profileSkiaFrame <- dom-ui-scheduler.ts:47 <- dom-ui-scheduler.ts:28`):
+nothing in the app or kernel asks; no patch is re-sent. The last idle frame:
+
+```
+causes: [{ cause: "animate:tree#505:painter" }]
+paints: 35 reused, 555 reused, 504 reused,
+        505 direct:painter-animating "animation:attention 1400ms #3411 box in #3416 box \"Mail — 1 unread\""
+```
+
+So the chain is: **Mail's unread count → its tray icon's `attention` flag →
+the tray view shows a dot with a looping `attention` paint animation → the
+taskbar's painter is `animating` → (1) the taskbar root paints `direct` every
+frame and (2) the desktop schedules a frame every display frame, forever, at
+the full display rate.** Generic mechanism: a looping authored paint
+animation on any node keeps its root painting direct and the desktop drawing
+at the display rate, however small the node and however slow the loop
+(1.4 s here). Native shows the same chain (`animate:tree#387:painter` 240/240,
+same node), though there every display-list root also paints direct for the
+PictureRecorder reason above. Control: with Mail skipped, idle draws 14 frames in 5.8 s and its
+causes are only the 1-per-second clock ticks below.
+
+Side finding (not a cost here): about once a second the taskbar clock and
+the Clock app send `apply` batches (`content#521{text,styledText}…`) whose
+values have not changed. The retained scene keeps its revision for a repeated
+value, so the taskbar's display list is still `reused`, but each batch still
+schedules and draws a frame (the no-Mail idle frames).

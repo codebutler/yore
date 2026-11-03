@@ -170,8 +170,12 @@ export class SkiaPainter {
   readonly #spins = new Map<WidgetId, number>();
   #vectorPainter: SkiaVectorCanvasPainter | null = null;
   #progressAnimating = false;
+  /** Indeterminate Progress nodes the last paint animated. */
+  readonly #progressIds = new Set<WidgetId>();
   readonly #controlScalars = new Map<WidgetId, ControlScalar>();
   #controlAnimating = false;
+  /** Controls whose scalar transition the last paint left running. */
+  readonly #animatingControls = new Set<WidgetId>();
   /** The styled-text link the pointer is over in a widget, if any; the
    *  renderer's hit testing keeps it current. */
   paintMirror?: (canvas: Canvas, id: WidgetId, rect: Rect) => void;
@@ -214,6 +218,23 @@ export class SkiaPainter {
     return this.#spins.size > 0 || this.#progressAnimating || this.#controlAnimating;
   }
 
+  /** What makes `animating` true, by node: an authored looping animation
+   *  or a syncing badge (`animation`), an indeterminate Progress
+   *  (`progress`) or a control's value transition (`control`). For the
+   *  paint trace. */
+  animatingNodes(): {
+    readonly id: WidgetId;
+    readonly why: "animation" | "progress" | "control";
+  }[] {
+    const nodes: { id: WidgetId; why: "animation" | "progress" | "control" }[] = [];
+    for (const id of this.#spins.keys()) nodes.push({ id, why: "animation" });
+    if (this.#progressAnimating)
+      for (const id of this.#progressIds) nodes.push({ id, why: "progress" });
+    if (this.#controlAnimating)
+      for (const id of this.#animatingControls) nodes.push({ id, why: "control" });
+    return nodes;
+  }
+
   #controlScalar(
     id: WidgetId,
     target: number,
@@ -242,7 +263,10 @@ export class SkiaPainter {
       };
       this.#controlScalars.set(id, state);
     }
-    if (now < state.start + duration && state.from !== state.target) this.#controlAnimating = true;
+    if (now < state.start + duration && state.from !== state.target) {
+      this.#controlAnimating = true;
+      this.#animatingControls.add(id);
+    }
     return controlScalarValue(state, now, duration, easing);
   }
   textPaintScope: (id: WidgetId) => TextMeasureScope | undefined = () => undefined;
@@ -994,7 +1018,11 @@ export class SkiaPainter {
     const seenControls = new Set<WidgetId>();
     // A partial paint sees only some nodes: what it did not visit keeps its
     // animation state, and the flags only gain.
-    if (!cull) this.#controlAnimating = false;
+    if (!cull) {
+      this.#controlAnimating = false;
+      this.#animatingControls.clear();
+      this.#progressIds.clear();
+    }
     const activeSpins = new Set<WidgetId>();
     let progressAnimating = false;
     // An application window's one body is clipped to its viewport.
@@ -1228,6 +1256,7 @@ export class SkiaPainter {
                 (((time - start) % PROGRESS_INDETERMINATE_RECIPE.periodMs) /
                   PROGRESS_INDETERMINATE_RECIPE.periodMs);
               progressAnimating = true;
+              this.#progressIds.add(id);
             }
             if (!style.linearGradient && !style.repeatingLinearGradient && !style.radialGradient)
               this.#progressHatch(

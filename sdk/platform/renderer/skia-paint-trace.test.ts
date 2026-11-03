@@ -1,0 +1,202 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { themePalette } from "../theme-palette.ts";
+import {
+  beginPaintTraceFrame,
+  endPaintTraceFrame,
+  noteFrameCause,
+  notePaint,
+  PAINT_TRACE_FRAMES,
+  paintTraceEnabled,
+  setPaintTraceEnabled,
+  type PaintTraceFrame,
+} from "./skia-paint-trace.ts";
+
+interface PaintTraceGlobal {
+  dump(): unknown;
+  frames(): PaintTraceFrame[];
+  reset(): void;
+}
+const trace = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint!;
+
+afterEach(() => {
+  if (paintTraceEnabled()) trace().reset();
+  setPaintTraceEnabled(false);
+});
+
+test("notePaint records per-frame outcomes in a bounded ring", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  noteFrameCause("apply");
+  beginPaintTraceFrame();
+  notePaint(1, "window", "reused");
+  notePaint(2, "displayList", "recorded");
+  // A cause raised while the frame is drawing schedules the next frame.
+  noteFrameCause("tree.invalidate");
+  endPaintTraceFrame();
+  const [first] = trace().frames();
+  expect(first!.causes.map((cause) => cause.cause)).toEqual(["apply"]);
+  expect(first!.paints).toEqual([
+    { root: 1, kind: "window", outcome: "reused" },
+    { root: 2, kind: "displayList", outcome: "recorded" },
+  ]);
+  beginPaintTraceFrame();
+  notePaint(1, "window", "held");
+  endPaintTraceFrame();
+  expect(
+    trace()
+      .frames()[1]!
+      .causes.map((cause) => cause.cause),
+  ).toEqual(["tree.invalidate"]);
+  expect(trace().frames()[1]!.causes[0]!.during).toBe(true);
+
+  for (let i = 0; i < PAINT_TRACE_FRAMES + 10; i++) {
+    beginPaintTraceFrame();
+    notePaint(1, "window", "repainted");
+    endPaintTraceFrame();
+  }
+  const frames = trace().frames();
+  expect(frames).toHaveLength(PAINT_TRACE_FRAMES);
+  // Oldest first, numbered in the order drawn.
+  expect(frames.at(-1)!.frame - frames[0]!.frame).toBe(PAINT_TRACE_FRAMES - 1);
+  expect(frames.every((frame) => frame.paints[0]!.outcome === "repainted")).toBe(true);
+  // A snapshot: editing it does not reach the ring.
+  frames[0]!.paints.length = 0;
+  expect(trace().frames()[0]!.paints).toHaveLength(1);
+});
+
+test("flag off records nothing and allocates nothing", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  setPaintTraceEnabled(false);
+  const clock = spyOn(performance, "now");
+  const date = spyOn(Date, "now");
+  let built = 0;
+  const detail = () => {
+    built++;
+    return "built";
+  };
+  try {
+    noteFrameCause(() => {
+      built++;
+      return "apply";
+    });
+    beginPaintTraceFrame();
+    notePaint(7, "displayList", { direct: "painter-animating" }, detail);
+    endPaintTraceFrame();
+    expect(clock).not.toHaveBeenCalled();
+    expect(date).not.toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+    date.mockRestore();
+  }
+  expect(built).toBe(0);
+  setPaintTraceEnabled(true);
+  expect(trace().frames()).toEqual([]);
+});
+
+test("a direct outcome carries its reason and responsible nodes", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  beginPaintTraceFrame();
+  notePaint(3, "displayList", { direct: "painter-animating" }, () => "spin #41 icon");
+  notePaint(4, "displayList", { direct: "samples-surfaces" }, "canvas #9");
+  notePaint(5, "window", { direct: "misses" });
+  endPaintTraceFrame();
+  const [frame] = trace().frames();
+  expect(frame!.paints).toEqual([
+    { root: 3, kind: "displayList", outcome: "direct:painter-animating", detail: "spin #41 icon" },
+    { root: 4, kind: "displayList", outcome: "direct:samples-surfaces", detail: "canvas #9" },
+    { root: 5, kind: "window", outcome: "direct:misses" },
+  ]);
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  let summary: {
+    roots: Record<string, { outcomes: Record<string, number>; details: Record<string, number> }>;
+  };
+  try {
+    summary = trace().dump() as typeof summary;
+  } finally {
+    log.mockRestore();
+  }
+  expect(summary.roots["3"]!.outcomes).toEqual({ "direct:painter-animating": 1 });
+  expect(summary.roots["3"]!.details).toEqual({ "spin #41 icon": 1 });
+});
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+test("the renderer reports a display list's record, reuse and an animation's direct paint", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  const surface = kit.MakeSurface(200, 80)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const caption = new Text("First");
+  const dot = new Box().w(8).h(8);
+  const root = new Box().w(200).h(80).child(caption).child(dot);
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: false,
+    clock: { now: () => 0 },
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 200,
+        viewportHeight: 80,
+        containingWidth: 200,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const mounted = root.mount(renderer, target);
+  const tree = renderer.tree(root.id);
+  const draw = () => {
+    tree.flush();
+    renderer.draw(tree);
+  };
+  try {
+    draw();
+    draw();
+    caption.text("Second");
+    mounted.flush();
+    draw();
+    dot.attentionPulse(1400);
+    mounted.flush();
+    draw();
+    draw();
+    const outcomes = trace()
+      .frames()
+      .map((frame) => frame.paints.map((paint) => [paint.outcome, paint.detail ?? ""]));
+    expect(outcomes.slice(0, 3)).toEqual([
+      [["recorded", "first record"]],
+      [["reused", ""]],
+      [["recorded", "changed: scene,layout"]],
+    ]);
+    // The pulse is seen by the paint that records it; from then on the root
+    // paints direct and names the animating node.
+    const [outcome, detail] = outcomes.at(-1)![0]!;
+    expect(outcome).toBe("direct:painter-animating");
+    expect(detail).toContain(`animation:attention 1400ms #${dot.id} box`);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

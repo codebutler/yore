@@ -11,6 +11,10 @@
 //   bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session S get cdp-url)" \
 //     --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" --label gpu --out run.json
 //
+// --paint-trace turns on `yore.skia.paintTraceDebug` before the page loads
+// and adds each load's `yoreSkiaPaint.dump()` (per-root paint outcomes with
+// their reasons, frame causes with their callers) and its last frames.
+//
 // Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
 // without awaiting and its "Open" button is clicked.
 const arg = (name, fallback) => {
@@ -21,7 +25,8 @@ const cdp = arg("--cdp"),
   url = arg("--url"),
   label = arg("--label", "run"),
   out = arg("--out"),
-  loadMs = Number(arg("--load-ms", "5000"));
+  loadMs = Number(arg("--load-ms", "5000")),
+  paintTrace = process.argv.includes("--paint-trace");
 if (!cdp || !url)
   throw new Error("usage: --cdp <ws url> --url <desktop url> [--label x] [--out f]");
 
@@ -71,6 +76,10 @@ const mouse = (type, x, y, extra = {}) =>
   call("Input.dispatchMouseEvent", { type, x, y, button: "none", ...extra });
 
 await call("Page.enable");
+if (paintTrace)
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `try { localStorage.setItem("yore.skia.paintTraceDebug", "1"); } catch {}`,
+  });
 await call("Page.navigate", { url });
 await sleep(9000);
 
@@ -141,11 +150,16 @@ await evaluate(`(() => {
 
 const record = async (name, drive) => {
   await evaluate(
-    `(() => { window.__damageFrames.length = 0; window.yoreSkiaPerformance.start(); })()`,
+    `(() => { window.__damageFrames.length = 0; window.yoreSkiaPaint?.reset(); window.yoreSkiaPerformance.start(); })()`,
   );
   const began = Date.now();
   await drive();
   await sleep(800);
+  const trace = paintTrace
+    ? await evaluate(
+        `JSON.stringify({ summary: window.yoreSkiaPaint.dump(), last: window.yoreSkiaPaint.frames().slice(-3) })`,
+      )
+    : null;
   const frames = JSON.parse(
     await evaluate(`(() => { const f = window.yoreSkiaPerformance.stop(); const seen = new Set(window.__damageFrames.map((x) => x.start));
       for (const x of f) if (!seen.has(x.start)) window.__damageFrames.push(x);
@@ -155,7 +169,12 @@ const record = async (name, drive) => {
         acquire: x.phases.acquire && x.phases.acquire.duration, patch: x.phases.patch && x.phases.patch.duration,
         scheduleDelay: x.scheduleDelay }))); })()`),
   );
-  return { name, wallMs: Date.now() - began, frames };
+  return {
+    name,
+    wallMs: Date.now() - began,
+    frames,
+    ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
+  };
 };
 const percentile = (values, q) => {
   const v = values.filter((x) => typeof x === "number" && Number.isFinite(x)).sort((a, b) => a - b);
@@ -163,7 +182,7 @@ const percentile = (values, q) => {
   return v[Math.min(v.length - 1, Math.floor(q * v.length))];
 };
 const round = (x) => (x === null ? null : Math.round(x * 100) / 100);
-const summarize = ({ name, wallMs, frames }) => {
+const summarize = ({ name, wallMs, frames, paintTrace: traced }) => {
   const stat = (key) => ({
     p50: round(
       percentile(
@@ -187,6 +206,7 @@ const summarize = ({ name, wallMs, frames }) => {
     duration: stat("duration"),
     compose: stat("compose"),
     present: stat("present"),
+    ...(traced ? { paintTrace: traced.summary } : {}),
   };
 };
 

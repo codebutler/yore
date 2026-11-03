@@ -1,0 +1,19 @@
+blog/2026-11-01-taking-the-native-desktop-out-of-the-checkout.md
+  s_d32a35bef22d9f::t_77b2971eb8068a 144-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09cc0bc5cc155dc5aaa3d896d5971ce843cef5fd",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

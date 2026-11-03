@@ -236,6 +236,11 @@ test("close() takes a shown form off through its window host, and it is closed a
   // Still on the desktop while it leaves, but closed from the program's side.
   expect(form.lifecycle).toBe("mounted");
   expect(form.isClosed()).toBe(true);
+  // Closed is closed: it does not come back while it is still leaving.
+  expect(() => form.show(null, undefined, undefined, undefined, desk.environment)).toThrow(
+    /was closed/,
+  );
+  expect(() => form.showDialog(null, null, desk.environment)).toThrow(/was closed/);
   form.dispose();
   // A form never put on a desktop is disposed at once.
   const unshown = new Form();

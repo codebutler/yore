@@ -23,6 +23,8 @@ import {
   closeWindowPresentation,
   hasWindowPresentation,
 } from "../sdk/system/windows/internal/window-presentation-state.ts";
+import { windowSystem } from "../sdk/gui/internal/window-system.ts";
+import { windowDeparture } from "../sdk/system/windows/internal/window-departures.ts";
 import { documentWindowConfig } from "../sdk/system/documents/internal/document-window-config.ts";
 import { hasDesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-binding.ts";
 import { pdfEngine, type PdfEngine } from "../sdk/platform/pdf.ts";
@@ -68,7 +70,17 @@ const desktopWindows: WindowHost = {
     // A sheet or modal leaves through its presentation, which disposes it;
     // any other window through the close the window system animates.
     if (hasWindowPresentation(win)) void closeWindowPresentation(win).catch(() => win.dispose());
-    else destroyWindowGroup(win);
+    else {
+      destroyWindowGroup(win);
+      // It declined (mid-animation, or no longer registered): a window a
+      // program closed still goes.
+      if (
+        win.lifecycle === "mounted" &&
+        !windowSystem(win).frameState().closed &&
+        !windowDeparture(win)
+      )
+        win.dispose();
+    }
   },
   // The Customize Toolbar sheet (loaded with the first one opened).
   async customizeToolbar(win) {

@@ -186,6 +186,7 @@ export class Form extends Window {
     program?: ProgramContext,
     environment?: UiEnvironment,
   ): this {
+    if (this.#closed) throw new Error("the form was closed: make another to show it again");
     this.load();
     return this.present(
       owner,
@@ -212,6 +213,7 @@ export class Form extends Window {
     drawing?: DrawingThread,
     program?: ProgramContext,
   ): Promise<JsonValue> {
+    if (this.#closed) throw new Error("the form was closed: make another to show it again");
     if (this.#loaded) throw new Error("the form is already loaded: close() it first");
     const answer = new Promise<JsonValue>((resolve) => (this.#answer = resolve));
     this.load(arg);

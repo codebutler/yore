@@ -340,36 +340,56 @@ function helpView(
     );
   win.titleCommands([]);
 
-  const languageSwitch = new Segmented<ReferenceLanguage>([
-    { value: "ts", label: "TypeScript" },
-    { value: "wren", label: "Wren" },
-  ])
+  // The pill look, as in Calendar's toolbar: the default "tabs" look is a
+  // padded tab bar that made the toolbar slot far taller than Filer's. Pill
+  // segments share the width equally, so the switch is given one.
+  const languageSwitch = new Segmented<ReferenceLanguage>(
+    [
+      { value: "ts", label: "TypeScript" },
+      { value: "wren", label: "Wren" },
+    ],
+    { variant: "pill" },
+  )
     .bindValue(language)
     .onChange(chooseLanguage)
+    .w(180)
     .flexNone()
     .tooltip("The language the API Reference is shown in");
   win.addToolbarItem(
     new ToolbarItem("help.locator", "Location")
       .icon("book-open")
+      // Framed and filling the toolbar like Filer's path bar (its toolbar
+      // variant's crumb box) and Surf's address field.
       .content(
-        new Text()
-          .mL(10)
-          .size(13)
-          .foreground(fg(0.7))
-          .clip()
-          .nowrap()
-          .ellipsis()
+        new Box()
+          .grow()
           .minW(0)
-          .bindText(locatorText),
+          .minH(24)
+          .flexRow()
+          .items("center")
+          .padX(6)
+          .padY(2)
+          .boxBorder()
+          .border(accent(0.35))
+          .background(accent(0.06))
+          .child(
+            new Text()
+              .size(13)
+              .foreground(fg(0.7))
+              .clip()
+              .nowrap()
+              .ellipsis()
+              .minW(0)
+              .bindText(locatorText),
+          ),
       ),
   );
   win.addToolbarItem(
     new ToolbarItem("help.language", "Reference language").icon("script").content(languageSwitch),
   );
-  win.toolbar(
-    ["help.back", "help.forward", "help.home", "help.locator", "flexible-space", "help.language"],
-    { id: "main" },
-  );
+  win.toolbar(["help.back", "help.forward", "help.home", "help.locator", "help.language"], {
+    id: "main",
+  });
 
   // A switch re-labels the Reference's classes (`LocalDate` is Wren's
   // `Date`) and shows the open page in the new language.

@@ -1,27 +1,32 @@
 diff --git a/dist/index.d.mts b/dist/index.d.mts
-index 73962f907bea8d18badef3f9f02e67e89ad2a011..31e730b97cf14c60881c632c31572baccbd41a7a 100644
+index 73962f907bea8d18badef3f9f02e67e89ad2a011..a31660e5d643729741dd1b9e9a525ca02be1925c 100644
 --- a/dist/index.d.mts
 +++ b/dist/index.d.mts
-@@ -6,6 +6,8 @@ export declare const createEvent: (topic: string, content: string) => Promise<st
+@@ -6,6 +6,11 @@ export declare const createEvent: (topic: string, content: string) => Promise<st
  export declare const subscribe: (subId: string, topic: string) => string;
  export declare const joinRoom: JoinRoom<NostrRoomConfig>;
  export declare const getRelaySockets: any;
-+/** Close relay clients after leaving every room; subsequent joins create new clients. */
-+export declare const disconnectRelays: () => Promise<void>;
++/**
++ * Close relay clients after leaving every room; subsequent joins create new clients.
++ * A socket that has not closed after timeoutMs (default 3000) is dropped without waiting.
++ */
++export declare const disconnectRelays: (timeoutMs?: number) => Promise<void>;
  export declare const defaultRelayUrls: string[];
  //#endregion
  export { pauseRelayReconnection, resumeRelayReconnection, selfId };
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 2445288d9ea5de5e9b3d8f285fca9f53769c7845..058332019754bc861953eddc0c637c55f268afef 100644
+index 2445288d9ea5de5e9b3d8f285fca9f53769c7845..36f90e914eb89c3a12a66ffe6ee5441afbd43918 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -254,6 +254,23 @@ const joinRoom = createTopicStrategy({
+@@ -254,6 +254,35 @@ const joinRoom = createTopicStrategy({
  		delete announcementMessages.forRelay(client)[topic];
  	}
  });
 +// Call after all rooms have left. Unlike closing raw WebSockets, closing
-+// their clients also cancels queued reconnection attempts.
-+const disconnectRelays = async () => {
++// their clients also cancels queued reconnection attempts. A socket whose
++// close handshake never completes is dropped after timeoutMs: its handlers
++// are detached so it can no longer call back, and the wait ends.
++const disconnectRelays = async (timeoutMs = 3e3) => {
 +	const clients = relayManager.clear();
 +	for (const [url, batcher] of Object.entries(batchers)) {
 +		if (batcher.updateTimer !== null) clearTimeout(batcher.updateTimer);
@@ -31,7 +36,17 @@ index 2445288d9ea5de5e9b3d8f285fca9f53769c7845..058332019754bc861953eddc0c637c55
 +	}
 +	await Promise.all(clients.map((client) => {
 +		const socket = client.socket;
-+		const closed = socket.readyState === 3 ? Promise.resolve() : new Promise((resolve) => socket.addEventListener("close", resolve, { once: true }));
++		const closed = socket.readyState === 3 ? Promise.resolve() : new Promise((resolve) => {
++			const drop = () => {
++				socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
++				resolve();
++			};
++			const timer = setTimeout(drop, timeoutMs);
++			socket.addEventListener("close", () => {
++				clearTimeout(timer);
++				resolve();
++			}, { once: true });
++		});
 +		client.close();
 +		return closed;
 +	}));
@@ -39,7 +54,7 @@ index 2445288d9ea5de5e9b3d8f285fca9f53769c7845..058332019754bc861953eddc0c637c55
  const getRelaySockets = relayManager.getSockets;
  const defaultRelayUrls = [
  	"0x-nostr-relay.fly.dev",
-@@ -287,6 +304,6 @@ const defaultRelayUrls = [
+@@ -287,6 +316,6 @@ const defaultRelayUrls = [
  	"testr.nymble.world"
  ].map((url) => "wss://" + url);
  //#endregion

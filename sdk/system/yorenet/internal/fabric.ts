@@ -944,7 +944,15 @@ export async function ensureOnline(): Promise<void> {
   return promise;
 }
 
-/** Takes the desktop off YoreNet (while connecting, stops the attempt). */
+/**
+ * Takes the desktop off YoreNet (while connecting, stops the attempt).
+ *
+ * Every open room is left, in the browser as on the native desktop: the shared
+ * relay clients are closed afterwards, so a room kept open would hold no
+ * signaling and could never reach a peer again. Programs rejoin after
+ * `ensureOnline()`, as they already do when their `networkState` subscriber
+ * sees the desktop go offline.
+ */
 export function disconnect(): Promise<void> {
   if (disconnectPromise) return disconnectPromise;
   disconnectPromise = Promise.resolve()

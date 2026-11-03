@@ -107,6 +107,9 @@ export const YoreNet = defineService("YoreNet", {
       {},
       t.void,
       "Takes the desktop off YoreNet (while connecting, stops the attempt).",
+      {
+        docs: "Every open room is left, in the browser as on the native desktop: the shared\nrelay clients are closed afterwards, so a room kept open would hold no\nsignaling and could never reach a peer again. Programs rejoin after\n`ensureOnline()`, as they already do when their `networkState` subscriber\nsees the desktop go offline.",
+      },
     ),
     noteActivity: method(
       { direction: t.optional(t.string) },

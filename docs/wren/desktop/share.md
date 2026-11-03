@@ -91,6 +91,17 @@ The shared map called `name`, the same one for everyone in the session.
 
 The shared text called `name`, the same one for everyone in the session.
 
+### showInvite()
+
+Shows the session's invite window, attached to the program's window: who
+is here, a button that copies the invite link, and Stop (the host) or Leave
+(a peer), which leaves the session. It follows the session as people come
+and go.
+
+### hideInvite()
+
+Hides the invite window; `showInvite()` brings it back.
+
 ### leave()
 
 Leaves the session: its values stop changing here, and the others see you go.

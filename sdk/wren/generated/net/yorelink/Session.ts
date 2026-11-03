@@ -47,6 +47,7 @@ export const Session = defineClass("Session", {
       "Whether this program may change the session's values now (the host always; a peer while connected).",
       { readOnly: true },
     ),
+    inviteShowing: prop(t.bool, "Whether the invite window is showing.", { readOnly: true }),
   },
   methods: {
     members: method({}, t.list(t.value(SessionMember)), "Who is in the session, the user first."),
@@ -70,6 +71,12 @@ export const Session = defineClass("Session", {
       t.handle(SharedText),
       "The shared text called `name` (the same one for everyone in the session, made on first use).",
     ),
+    showInvite: method(
+      {},
+      t.void,
+      "Shows the session's invite window, attached to the program's window: who is here, a button that copies the invite link, and Stop (the host) or Leave (a peer), which leaves the session. It follows the session as people come and go, and goes when the session is left.",
+    ),
+    hideInvite: method({}, t.void, "Hides the invite window (it comes back with showInvite)."),
     leave: method(
       {},
       t.void,

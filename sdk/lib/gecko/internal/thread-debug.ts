@@ -14,6 +14,7 @@ type ThreadReport = {
   limit?: number;
   message?: string;
   stack?: string;
+  memBytes?: number;
 };
 
 function pthreadPreludeDetailed(name: string): void {
@@ -24,6 +25,9 @@ function pthreadPreludeDetailed(name: string): void {
   const report = (entry: Omit<ThreadReport, "name" | "ptr">) =>
     self.postMessage({ ...entry, name, ptr });
   let pendingProbe: WebAssembly.Instance | null = null;
+  // The engine's shared linear memory, from the first instance that imports
+  // one: a death reports its size, to tell a full 4 GiB heap from corruption.
+  let memory: WebAssembly.Memory | null = null;
   const reportProbe = () => {
     if (!pendingProbe) return;
     const depth = Number((pendingProbe.exports.d as () => number)());
@@ -48,6 +52,7 @@ function pthreadPreludeDetailed(name: string): void {
       geckoThread: "death",
       message: error?.message || String(reason),
       stack: error?.stack || "",
+      memBytes: memory ? memory.buffer.byteLength : undefined,
     });
   };
   self.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) =>
@@ -73,6 +78,13 @@ function pthreadPreludeDetailed(name: string): void {
   WebAssembly.Instance = new Proxy(OriginalInstance, {
     construct(target, args) {
       reportProbe();
+      if (!memory && args[1] && typeof args[1] === "object")
+        scan: for (const ns of Object.values(args[1] as Record<string, unknown>))
+          for (const value of Object.values((ns ?? {}) as Record<string, unknown>))
+            if (value instanceof WebAssembly.Memory) {
+              memory = value;
+              break scan;
+            }
       const instance = Reflect.construct(target, args, target);
       const exports = instance.exports as Record<string, unknown>;
       if (typeof exports.r === "function" && typeof exports.d === "function")
@@ -207,7 +219,10 @@ export function installGeckoThreadDebug(
             log(`[gecko-thread] probe ${prefix} depth=${data.depth} limit=${data.limit}`);
             break;
           case "death":
-            log(`[gecko-thread] DEATH ${prefix} ${data.message}`);
+            log(
+              `[gecko-thread] DEATH ${prefix} ${data.message}` +
+                (data.memBytes === undefined ? "" : ` memBytes=${data.memBytes}`),
+            );
             log(`[gecko-thread] STACK ${prefix}\n${stackSummary(data.stack || "")}`);
             log(`[gecko-thread] RAW STACK ${prefix}\n${data.stack || "<empty>"}`);
             if (appThreads.has(this))

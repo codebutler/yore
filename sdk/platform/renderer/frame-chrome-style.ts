@@ -73,7 +73,9 @@ export interface FrameChromeEnvironment {
   readonly active: boolean | undefined;
   readonly unsaved: boolean;
   readonly clientDecorated: boolean;
-  /** Maximized: the frame fills its area with no edge or shadow. */
+  /** Maximized. The frame keeps its edge and shadow: a maximized frame's
+   *  geometry puts them just past the working area (maximizedRect in
+   *  sdk/system/windows/internal/index.ts). */
   readonly maximized?: boolean;
   /** Collapsed to its titlebar. */
   readonly collapsed?: boolean;
@@ -85,9 +87,9 @@ export interface FrameChromeEnvironment {
 }
 
 /** The frame's own look under its state, the base its authored style
- *  resolves over: no chrome at all for a client-decorated guest, no edge or
- *  shadow while maximized, and the settled inactive opacity (a renderer
- *  whose fade owns the frame's opacity leaves that out). */
+ *  resolves over: no chrome at all for a client-decorated guest, and the
+ *  settled inactive opacity (a renderer whose fade owns the frame's opacity
+ *  leaves that out). */
 export function frameRootBase(frame: FrameChromeEnvironment): {
   layout: LayoutState;
   paint: PaintState;
@@ -99,16 +101,6 @@ export function frameRootBase(frame: FrameChromeEnvironment): {
   });
   const opacity = alpha < 1 ? { opacity: alpha } : {};
   if (frame.clientDecorated) return { layout: FRAME_DEFAULTS.layout, paint: opacity };
-  if (frame.maximized) {
-    const {
-      borderTop: _t,
-      borderLeft: _l,
-      borderRight: _r,
-      shadow: _s,
-      ...paint
-    } = FRAME_DEFAULTS.paint;
-    return { layout: FRAME_DEFAULTS.layout, paint: { ...paint, ...opacity } };
-  }
   if (frame.options.sheet) {
     const { shadow: _shadow, ...paint } = FRAME_DEFAULTS.paint;
     return {

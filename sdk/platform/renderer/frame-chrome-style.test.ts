@@ -69,12 +69,13 @@ test("a client-decorated window hides the host's titlebar and grip", () => {
     );
 });
 
-test("the frame's own look: full chrome, none for CSD, no edge while maximized", () => {
+test("the frame's own look: full chrome, none for CSD, the same while maximized", () => {
   expect(frameRootBase(env())).toEqual(FRAME_DEFAULTS);
   expect(frameRootBase(env({ active: false })).paint.opacity).toBe(FRAME_INACTIVE_OPACITY);
   expect(frameRootBase(env({ clientDecorated: true })).paint).toEqual({});
-  const maximized = frameRootBase(env({ maximized: true })).paint;
-  expect(maximized).toEqual({ background: FRAME_DEFAULTS.paint.background });
+  // A maximized frame keeps its edge: its geometry puts the edge past the
+  // working area, so a maximize slides it out of view instead of dropping it.
+  expect(frameRootBase(env({ maximized: true }))).toEqual(FRAME_DEFAULTS);
 });
 
 test("a sheet keeps its edges and uses the double outline outside its border box", () => {
@@ -85,9 +86,7 @@ test("a sheet keeps its edges and uses the double outline outside its border box
   expect(paint.borderLeft).toBe(FRAME_DEFAULTS.paint.borderLeft);
   expect(paint.borderRight).toBe(FRAME_DEFAULTS.paint.borderRight);
   expect(frameRootBase(env()).paint).toEqual(FRAME_DEFAULTS.paint);
-  expect(frameRootBase(env({ options: { sheet: true }, maximized: true })).paint).toEqual({
-    background: FRAME_DEFAULTS.paint.background,
-  });
+  expect(frameRootBase(env({ options: { sheet: true }, maximized: true })).paint).toEqual(paint);
 });
 
 test("the grip hides while collapsed or maximized; a phone stack draws its separator", () => {

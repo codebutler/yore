@@ -66,6 +66,25 @@ export function workingArea(): WorkingArea {
   }
   return { top, left, right, bottom, width: right - left, height: bottom - top };
 }
+/**
+ * A maximized window's frame: the working area grown by the frame's edge on
+ * every side, so the edge lies just past the area, off the screen or under
+ * the taskbar, and the content fills the area exactly. The frame keeps its
+ * edge, so a maximize slides it out of view and a restore slides it back,
+ * instead of the edge popping off at one end of the animation.
+ */
+export function maximizedRect(
+  semanticWindow: Window,
+  wa: WorkingArea = workingArea(),
+): { left: number; top: number; width: number; height: number } {
+  const edge = frameSystem(semanticWindow).frameEdge();
+  return {
+    left: wa.left - edge,
+    top: wa.top - edge,
+    width: wa.width + 2 * edge,
+    height: wa.height + 2 * edge,
+  };
+}
 export const SNAP_REGIONS = [
   "left",
   "right",
@@ -185,8 +204,7 @@ function reapplyMaximized(): void {
   const wa = workingArea();
   for (const m of listSemanticWindows()) {
     if (frameSystem(m).frameState().minimized) continue;
-    if (frameSystem(m).frameState().maximized)
-      m.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
+    if (frameSystem(m).frameState().maximized) m.setGeometry(maximizedRect(m, wa));
     const snapped = windowAnimationState(m).snapRegion;
     if (snapped) {
       const r = snapRectFor(snapped, wa);

@@ -1,0 +1,37 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_45f4b4efd9be60::t_b8f3fa35ba7f38 5526-5531,8423-8428
+  s_45f4b4efd9be60::t_494b98a59a61a2 4347
+  s_45f4b4efd9be60::t_70ba5478870684 1
+sdk/gui/widget-kernel.ts
+  s_45f4b4efd9be60::t_b8f3fa35ba7f38 36-42,4293-4301
+  s_45f4b4efd9be60::t_8e6f01f79819e7 4601-4602,4605,4607
+  s_45f4b4efd9be60::t_494b98a59a61a2 4578-4580,4586,6493
+  s_45f4b4efd9be60::t_5f86653d870a58 4575-4577,4581,4585,4587-4595,4603,6302-6312
+sdk/platform/tab-routing-debug.ts
+  s_45f4b4efd9be60::t_bd2446bfdc1367 65-84
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_45f4b4efd9be60::t_494b98a59a61a2 4508
+sdk/platform/renderer/types.ts
+  s_45f4b4efd9be60::t_494b98a59a61a2 2202-2207
+sdk/gui/internal/press-focus.test.ts
+  s_45f4b4efd9be60::t_961d7635c948e3 372-406,408-412
+  s_45f4b4efd9be60::t_ef3b643d468a39 413-425
+  s_45f4b4efd9be60::t_5f86653d870a58 407
+  s_45f4b4efd9be60::t_8080dd8b5f65a6 273-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f04ecafcc4c7f435d41b5af1f48b9580d7843e92",
+  "prompts": {},
+  "sessions": {
+    "s_45f4b4efd9be60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b67156c-51de-4fc5-9c83-0468b8e1fddc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

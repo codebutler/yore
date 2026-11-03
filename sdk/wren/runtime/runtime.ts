@@ -113,6 +113,10 @@ import { appWindows, getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
+import {
+  closeWindowPresentation,
+  hasWindowPresentation,
+} from "../../system/windows/internal/window-presentation-state.ts";
 import { activeSemanticWindow } from "../../system/windows/internal/index.ts";
 import type { KeySample } from "../../platform/input.ts";
 import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
@@ -1554,7 +1558,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     if (!sheet && f.form.startPosition === "remember")
       win.onGeometryChange((frame) => saveGeom(placeKey, frame));
-    showWindowGroup(win);
+    // A dialog's arrival is the window system's sheet/modal presentation.
+    if (!sheet && !modal) showWindowGroup(win);
     if (modal) {
       let finish!: () => void;
       const closed = new Promise<string>((resolve) => (finish = () => resolve("null")));
@@ -1634,26 +1639,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return { left: frame.left + 24, top: frame.top + 24 };
   }
 
-  function dropWindow(f: RunForm): void {
+  /** Take the form's window off the desktop. A dialog an unload closes
+   *  leaves through its sheet/modal presentation (`animate`): the promise
+   *  settles once it is gone, its content still in it until then. */
+  function dropWindow(f: RunForm, animate = false): Promise<void> | null {
     if (f.layer) {
       f.view?.detach();
       f.layer.dispose();
       f.layer = null;
     }
     const win = f.win;
-    if (!win) return;
+    if (!win) return null;
     f.win = null;
-    if (!win.isClosed()) {
-      const frame = win.frame();
-      f.lastFrame = { left: frame.left, top: frame.top };
-      f.view?.detach();
-      f.dropping = true;
-      // A document window the user closed: its draft goes as the document
-      // chrome's prompt decided (deleted, or to the Trash), then the window.
-      if (f.document && f.userClose) void closeDocumentWindow(win);
-      else destroyWindowGroup(win);
-      f.dropping = false;
-    }
+    if (win.isClosed()) return null;
+    const frame = win.frame();
+    f.lastFrame = { left: frame.left, top: frame.top };
+    if (animate && !f.document && hasWindowPresentation(win))
+      return closeWindowPresentation(win).catch(() => win.dispose());
+    f.view?.detach();
+    f.dropping = true;
+    // A document window the user closed: its draft goes as the document
+    // chrome's prompt decided (deleted, or to the Trash), then the window.
+    if (f.document && f.userClose) void closeDocumentWindow(win);
+    else destroyWindowGroup(win);
+    f.dropping = false;
+    return null;
   }
 
   function closesToTray(f: RunForm): boolean {
@@ -1790,7 +1800,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
-    dropWindow(f);
+    const leaving = dropWindow(f, true);
     // A document window's file: what is pending is written, then it is let
     // go (after dropWindow, which hands a user-closed draft to the chrome).
     if (f.document) {
@@ -1802,11 +1812,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     endDialog(f);
     f.closeRequested = false;
     f.closeStarted = false;
-    // Its toolkit Form is done; the Wren object adopts a fresh one.
-    if (f.host && !f.host.isClosed()) f.host.dispose();
+    // Its toolkit Form is done; the Wren object adopts a fresh one. A
+    // dialog's controls stay in it while it leaves.
+    const host = f.host;
+    const view = f.view;
+    const done = () => {
+      if (host && !host.isClosed()) host.dispose();
+      view?.dispose();
+    };
+    if (leaving) void leaving.finally(done);
+    else done();
     f.host = null;
     f.hidden = false;
-    f.view?.dispose();
     f.view = null;
     // A form loaded again starts where the designer put it, commands included.
     f.lastFrame = null;

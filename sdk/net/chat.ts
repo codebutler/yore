@@ -1,7 +1,7 @@
 // The desktop's chat rooms (Yore Chat Protocol, what Buzz shows): named rooms
 // on YoreNet where every line is signed by its author. The room coordinator —
 // history, backfill from peers, topic, founder and ops, kicks, private
-// (password-encrypted) rooms, curated rooms, the IRC/OSCAR proxy's guests —
+// (password-derived transport and encrypted) rooms, curated rooms, the IRC/OSCAR proxy's guests —
 // is chat/internal/rooms.ts, over the chat store (chat/internal/storage.ts).
 // A ChatRoom is one program's handle on a room: Buzz holds one per window, a
 // Wren program its own; the room is left when the last handle leaves. The
@@ -13,8 +13,10 @@
  * Every line is signed with the user's key and every peer checks it. A
  * room remembers what was said (a newcomer is sent the last day's lines);
  * its founder and ops set the topic and kick. A room with a password is
- * private: its lines, founder, topic and kicks are protected by it. The first time a program joins
- * a room, the user is asked whether it may chat as them. Buzz shows the
+ * private: its transport is derived from the password, hiding its membership
+ * and activity, while its lines, founder, topic and kicks are encrypted.
+ * The first time a program joins a room, the user is asked whether it may
+ * chat as them. Buzz shows the
  * same rooms.
  *
  * @example
@@ -57,7 +59,7 @@ import type { MessageStyle } from "./chat/message.ts";
 
 /** How to join a room. */
 export interface ChatJoinOptions {
-  /** The room's password, for a private room (its lines are encrypted with it). */
+  /** The room's password, used to derive its hidden transport and encrypt its actions. */
   readonly password?: string;
   /** Leaves the room when aborted (its program ended). */
   readonly signal?: AbortSignal;
@@ -384,7 +386,7 @@ export function rooms(): string[] {
 }
 
 /**
- * A room name as it goes on the wire: lowercase, with runs of anything else made one dash.
+ * Normalize a room name: lowercase, with runs of anything else made one dash.
  *
  * @example
  * ```wren

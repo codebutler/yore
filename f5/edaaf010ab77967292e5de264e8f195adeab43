@@ -1,0 +1,22 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_52d02044e057fc 6421-6425
+sdk/platform/renderer/skia-hover-invalidate.test.ts
+  s_c8d97e7f5db6f0::t_e28f7ed2b3fc67 1,3-15,18-33,35-86
+  s_c8d97e7f5db6f0::t_5fb9c2f3bca910 2,16-17,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5edaaf010ab77967292e5de264e8f195adeab43",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

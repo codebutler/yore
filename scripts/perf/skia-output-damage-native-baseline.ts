@@ -1,0 +1,237 @@
+// Native Metal baseline for the Skia output-damage work (docs/perf/2026-11-skia-output-damage.md).
+//
+// Boots the real native desktop in this process (a real SDL window), opens the
+// same app set as the browser baseline, injects the pointer through the desktop
+// remote-input seam, and records the frame profiler's samples plus the Metal
+// host's `gpuMs` / `gpuLatencyMs` (tapped from the desktop's own poll loop so no
+// SDL events are stolen).
+//
+//   bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
+//     [--skip mail] [--load-ms 5000] [--out run.json]
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const arg = (name: string, fallback?: string) => {
+  const i = process.argv.indexOf(name);
+  return i < 0 ? fallback : process.argv[i + 1];
+};
+const library = arg("--library");
+if (!library) throw new Error("usage: --library <libyore-skia.dylib> [--skip a,b] [--out f]");
+const skip = new Set((arg("--skip", "") ?? "").split(",").filter(Boolean));
+const loadMs = Number(arg("--load-ms", "5000"));
+const out = arg("--out");
+
+const { startNativeDesktop, createNativeStorage } = await import("../native/desktop.ts");
+const { skiaFrameProfiler } = await import("../../sdk/platform/renderer/skia-performance.ts");
+const { desktopRemoteInput } = await import("../../sdk/platform/desktop-remote-input.ts");
+const apps = await import("../../sdk/system/apps.ts");
+
+const profile = await mkdtemp(join(tmpdir(), "yore-damage-baseline-"));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+let desktop: Awaited<ReturnType<typeof startNativeDesktop>> | undefined;
+try {
+  const storage = createNativeStorage(profile);
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.local.set("yore.saver.disabled", "1");
+  storage.dispose();
+  desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
+  await desktop.ready;
+  await sleep(3000);
+
+  // Tap the desktop's own polling for the GPU times: one record per completed
+  // present, keyed by the host's completed counter.
+  const window = desktop.renderer.window;
+  const gpu: { completed: number; gpuMs: number; gpuLatencyMs: number }[] = [];
+  const poll = window.poll.bind(window);
+  (window as { poll: typeof window.poll }).poll = () => {
+    const status = poll();
+    const last = gpu[gpu.length - 1];
+    if (status.gpuMs !== undefined && (!last || last.completed !== status.completed))
+      gpu.push({
+        completed: status.completed,
+        gpuMs: status.gpuMs,
+        gpuLatencyMs: status.gpuLatencyMs ?? 0,
+      });
+    return status;
+  };
+  const status = poll();
+  const environment = {
+    surfacePixels: status.geometry.surfacePixels,
+    geometry: status.geometry.geometry,
+    scale: status.geometry.geometry.scale,
+    cores: navigator.hardwareConcurrency,
+    gpu: "Apple M1 Pro (Metal)",
+  };
+  const [vw, vh] = [environment.geometry.width, environment.geometry.height];
+
+  const pointer = (type: "move" | "down" | "up", x: number, y: number, buttons = 0) => {
+    const input = desktopRemoteInput();
+    if (!input) throw new Error("Native desktop did not bind remote input");
+    input.pointer({
+      type,
+      x,
+      y,
+      pointerId: 1,
+      pointerType: "mouse",
+      button: type === "move" ? 0xffff : 0, // the native host's "no button" value
+      buttons,
+      primary: true,
+      pressure: buttons ? 0.5 : 0,
+    });
+  };
+  const click = (x: number, y: number) => {
+    pointer("move", x, y);
+    pointer("down", x, y, 1);
+    pointer("up", x, y, 0);
+  };
+
+  const windows = () =>
+    Object.fromEntries(
+      [
+        "text",
+        "calc",
+        "clock",
+        "glyphs",
+        "help",
+        "settings-display",
+        "tasks",
+        "mail",
+        "wrench",
+        "filer",
+      ].map((id) => [id, apps.appWindows(id).length]),
+    );
+  if (!skip.has("wrench")) {
+    void apps.openApp("wrench");
+    for (let attempt = 0; attempt < 6 && !apps.appWindows("wrench").length; attempt++) {
+      await sleep(2500);
+      // The New-or-Open dialog is centred in the work area above the 28px
+      // taskbar; "Open" sits at (+250, +215).
+      click(vw / 2 + 250, (vh - 28) / 2 + 215);
+      await sleep(1500);
+    }
+  }
+  for (const id of [
+    "text",
+    "calc",
+    "clock",
+    "glyphs",
+    "help",
+    "settings-display",
+    "tasks",
+    "mail",
+    "filer",
+  ])
+    if (!skip.has(id)) {
+      await apps.openApp(id);
+      await sleep(600);
+    }
+  await sleep(4000);
+  const filerWindows = apps.appWindows("filer");
+  const filer = filerWindows[filerWindows.length - 1]!.rect();
+
+  const frames: {
+    start: number;
+    interval?: number;
+    duration: number;
+    outcome: string;
+    compose?: number;
+    present?: number;
+    acquire?: number;
+  }[] = [];
+  skiaFrameProfiler.subscribe((frame) => {
+    frames.push({
+      start: frame.start,
+      interval: frame.interval,
+      duration: frame.duration,
+      outcome: frame.outcome,
+      compose: frame.phases.compose?.duration,
+      present: frame.phases.present?.duration,
+      acquire: frame.phases.acquire?.duration,
+    });
+  });
+  skiaFrameProfiler.enabled = true;
+
+  const percentile = (values: (number | undefined)[], q: number) => {
+    const v = values
+      .filter((x): x is number => typeof x === "number" && Number.isFinite(x))
+      .sort((a, b) => a - b);
+    return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))]! : null;
+  };
+  const round = (x: number | null) => (x === null ? null : Math.round(x * 100) / 100);
+  const stat = (values: (number | undefined)[]) => ({
+    p50: round(percentile(values, 0.5)),
+    p95: round(percentile(values, 0.95)),
+  });
+  const sweep = async (points: (t: number) => [number, number], buttons = 0) => {
+    const began = performance.now();
+    while (performance.now() - began < loadMs) {
+      const [x, y] = points((performance.now() - began) / 1000);
+      pointer("move", Math.round(x), Math.round(y), buttons);
+      await sleep(16);
+    }
+  };
+  const record = async (name: string, drive: () => Promise<void>) => {
+    frames.length = 0;
+    gpu.length = 0;
+    const began = performance.now();
+    await drive();
+    await sleep(800);
+    const captured = frames.slice();
+    const gpuCaptured = gpu.slice();
+    return {
+      name,
+      wallMs: Math.round(performance.now() - began),
+      frames: captured.length,
+      presented: captured.filter((f) => f.outcome === "presented").length,
+      interval: stat(captured.map((f) => f.interval)),
+      duration: stat(captured.map((f) => f.duration)),
+      compose: stat(captured.map((f) => f.compose)),
+      present: stat(captured.map((f) => f.present)),
+      gpuMs: stat(gpuCaptured.map((g) => g.gpuMs)),
+      gpuLatencyMs: stat(gpuCaptured.map((g) => g.gpuLatencyMs)),
+      gpuSamples: gpuCaptured.length,
+    };
+  };
+
+  const results = [];
+  results.push(
+    await record("hover filer tree", () =>
+      sweep((t) => [
+        filer.left + 70 + 40 * Math.sin(t * 1.3),
+        filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
+      ]),
+    ),
+  );
+  pointer("move", vw - 40, vh - 140);
+  await sleep(1500);
+  results.push(await record("idle", () => sleep(loadMs)));
+  const gx = filer.left + filer.width / 2 - 120,
+    gy = filer.top + 11;
+  pointer("move", gx, gy);
+  pointer("down", gx, gy, 1);
+  results.push(
+    await record("drag window", () =>
+      sweep((t) => [gx + 220 * Math.sin(t * 1.7), gy + 120 * (0.5 + 0.5 * Math.sin(t * 1.1))], 1),
+    ),
+  );
+  pointer("up", gx, gy, 0);
+  const after = apps.appWindows("filer").at(-1)!.rect();
+  const summary = {
+    environment,
+    filer,
+    filerAfterDrag: { left: after.left, top: after.top },
+    windows: windows(),
+    loadMs,
+    results,
+  };
+  if (out) await writeFile(out, JSON.stringify(summary, null, 1));
+  console.log(JSON.stringify(summary, null, 1));
+} finally {
+  if (desktop) {
+    await desktop.dispose().catch(console.error);
+    await desktop.closed.catch(() => {});
+  }
+  await rm(profile, { recursive: true, force: true });
+}
+process.exit(0);

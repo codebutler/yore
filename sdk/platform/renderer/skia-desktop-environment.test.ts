@@ -1417,6 +1417,28 @@ test("desktop samples cover acquisition and presentation and report skipped acqu
   }
 });
 
+test("scheduled desktop samples report the interval between scheduler callbacks", async () => {
+  const current = await acquiredHostFixture({});
+  try {
+    const root = new Box().w(12).h(8);
+    current.host.environment.mount(root);
+    current.scheduler.advance(0);
+    skiaFrameProfiler.reset();
+    skiaFrameProfiler.enabled = true;
+    root.w(10);
+    current.scheduler.advance(16);
+    root.w(11);
+    current.scheduler.advance(16);
+    const samples = skiaFrameProfiler.frames();
+    expect(samples).toHaveLength(2);
+    expect(samples[1]!.interval).toBeGreaterThan(0);
+  } finally {
+    skiaFrameProfiler.enabled = false;
+    skiaFrameProfiler.reset();
+    current.dispose();
+  }
+});
+
 test("frame-local acquisition paints fresh surfaces and releases exact receipts without idle acquisitions", async () => {
   const receipts: Parameters<NonNullable<SkiaDesktopEnvironmentOptions["postDraw"]>>[0][] = [];
   const painted: number[][] = [];

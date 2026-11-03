@@ -388,6 +388,13 @@ export interface NativeSkiaStatus {
   reducedMotion: boolean;
   hidden: boolean;
   focused: boolean;
+  /** GPUEndTime - GPUStartTime of the last completed present command buffer, ms.
+   * Skia's own buffers run ahead of it, and Ganesh/Metal has no elapsed-time
+   * stats, so this is the present step only (reads ~0). */
+  gpuMs?: number;
+  /** Commit to GPUEndTime of the last completed present buffer, ms. Includes
+   * Skia's queued work and present pacing: a latency, not a cost. */
+  gpuLatencyMs?: number;
 }
 export interface NativeSkiaEvent {
   readonly values: Float64Array;
@@ -1647,7 +1654,7 @@ export function createNativeSkia(
       },
       poll() {
         assertWindow();
-        const v = new Float64Array(15);
+        const v = new Float64Array(17);
         status(s.ys_host_poll(h, v, v));
         checkGeometryFailure();
         const scale = v[6] > 0 ? v[0] / v[6] : 1;
@@ -1668,6 +1675,8 @@ export function createNativeSkia(
           reducedMotion: v[12] !== 0,
           hidden: v[13] !== 0,
           focused: v[14] !== 0,
+          gpuMs: v[15],
+          gpuLatencyMs: v[16],
         };
         if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;

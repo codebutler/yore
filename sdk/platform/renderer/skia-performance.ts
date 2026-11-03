@@ -13,10 +13,20 @@ export type SkiaFramePhase =
   | "cursor";
 export type SkiaPictureKind = "window" | "displayList";
 type PictureRoots = Record<string, { kind: SkiaPictureKind; outcomes: Record<string, number> }>;
+export interface SkiaFrameDamage {
+  readonly rects: number;
+  /** Damaged share of the output surface, 0..1. */
+  readonly fraction: number;
+  readonly bufferAge: number;
+}
 export interface SkiaFrameSample {
   readonly scope?: "renderer" | "desktop";
   /** Scheduler clock arrival minus the host's callback timestamp; absent for drawNow. */
   readonly scheduleDelay?: number;
+  /** Scheduler callback timestamp minus the previous callback's; absent on the first frame and for drawNow. */
+  readonly interval?: number;
+  /** Output damage the frame presented; absent when the frame did not note any. */
+  readonly damage?: SkiaFrameDamage;
   readonly start: number;
   readonly duration: number;
   readonly roots: number;
@@ -29,6 +39,7 @@ export interface SkiaFrameSample {
 function copySample(sample: SkiaFrameSample): SkiaFrameSample {
   return {
     ...sample,
+    ...(sample.damage ? { damage: { ...sample.damage } } : {}),
     phases: Object.fromEntries(
       Object.entries(sample.phases).map(([key, phase]) => [key, { ...phase }]),
     ),
@@ -105,6 +116,8 @@ export class SkiaFrameProfiler {
             pictureRoots: sample.pictureRoots,
             scope: sample.scope ?? "renderer",
             scheduleDelay: sample.scheduleDelay,
+            interval: sample.interval,
+            damage: sample.damage,
           },
         },
         ...Object.entries(sample.phases).map(([name, phase]) => ({
@@ -128,6 +141,7 @@ let active: {
   phases: SkiaFrameSample["phases"];
   pictures: Record<string, number>;
   pictureRoots: PictureRoots;
+  damage?: SkiaFrameDamage;
 } | null = null;
 
 export function installSkiaPerformance(): void {
@@ -157,6 +171,11 @@ export function noteSkiaPhase(phase: SkiaFramePhase, start: number, duration: nu
   if (active) active.phases[phase] = { start, duration };
 }
 
+/** Records the output damage of the frame in progress; a no-op outside a frame. */
+export function noteSkiaDamage(rects: number, fraction: number, bufferAge: number): void {
+  if (active) active.damage = { rects, fraction, bufferAge };
+}
+
 /** Host phases are nested within the desktop sample; cursor is inside present. */
 export function profileSkiaPhase<T>(phase: SkiaFramePhase, run: () => T): T {
   if (!active) return run();
@@ -180,6 +199,7 @@ export function profileSkiaFrame(
   draw: () => boolean,
   scope: "renderer" | "desktop" = "renderer",
   scheduleDelay?: number,
+  interval?: number,
 ): boolean {
   if (!skiaFrameProfiler.enabled) return draw();
   // drawSurface also runs standalone in CPU hosts. Inside a desktop frame it
@@ -202,6 +222,7 @@ export function profileSkiaFrame(
       roots,
       outcome,
       scheduleDelay,
+      interval,
       ...frame,
     });
   }

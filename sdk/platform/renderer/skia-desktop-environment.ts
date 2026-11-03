@@ -818,15 +818,22 @@ export async function createSkiaDesktopEnvironment(
     return presented;
   };
 
+  // Scheduler timestamp of the previous callback, for the sample's interval.
+  let lastCallbackTimestamp: number | undefined;
   drawFrame = (timestamp) => {
     installSkiaPerformance();
+    const interval =
+      timestamp !== undefined && lastCallbackTimestamp !== undefined
+        ? timestamp - lastCallbackTimestamp
+        : undefined;
+    if (timestamp !== undefined) lastCallbackTimestamp = timestamp;
     if (!skiaFrameProfiler.enabled) {
       performFrame();
       return;
     }
     const delay =
       timestamp === undefined ? undefined : Math.max(0, services.scheduler.now() - timestamp);
-    profileSkiaFrame(roots.size, performFrame, "desktop", delay);
+    profileSkiaFrame(roots.size, performFrame, "desktop", delay, interval);
   };
 
   environment = new UiEnvironment(

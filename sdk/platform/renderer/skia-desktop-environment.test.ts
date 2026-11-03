@@ -1422,7 +1422,8 @@ test("scheduled desktop samples report the interval between scheduler callbacks"
   try {
     const root = new Box().w(12).h(8);
     current.host.environment.mount(root);
-    current.scheduler.advance(0);
+    // Install the diagnostics, then profile from the very first callback.
+    current.host.drawNow();
     skiaFrameProfiler.reset();
     skiaFrameProfiler.enabled = true;
     root.w(10);
@@ -1431,7 +1432,8 @@ test("scheduled desktop samples report the interval between scheduler callbacks"
     current.scheduler.advance(16);
     const samples = skiaFrameProfiler.frames();
     expect(samples).toHaveLength(2);
-    expect(samples[1]!.interval).toBeGreaterThan(0);
+    expect(samples[0]!.interval).toBeUndefined();
+    expect(samples[1]!.interval).toBeCloseTo(16, 5);
   } finally {
     skiaFrameProfiler.enabled = false;
     skiaFrameProfiler.reset();

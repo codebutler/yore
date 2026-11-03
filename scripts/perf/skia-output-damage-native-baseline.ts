@@ -3,7 +3,7 @@
 // Boots the real native desktop in this process (a real SDL window), opens the
 // same app set as the browser baseline, injects the pointer through the desktop
 // remote-input seam, and records the frame profiler's samples plus the Metal
-// host's `gpuMs` / `gpuLatencyMs` (tapped from the desktop's own poll loop so no
+// host's `gpuLatencyMs` (tapped from the desktop's own poll loop so no
 // SDL events are stolen).
 //
 //   bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
@@ -42,15 +42,14 @@ try {
   // Tap the desktop's own polling for the GPU times: one record per completed
   // present, keyed by the host's completed counter.
   const window = desktop.renderer.window;
-  const gpu: { completed: number; gpuMs: number; gpuLatencyMs: number }[] = [];
+  const gpu: { completed: number; gpuLatencyMs: number }[] = [];
   const poll = window.poll.bind(window);
   (window as { poll: typeof window.poll }).poll = () => {
     const status = poll();
     const last = gpu[gpu.length - 1];
-    if (status.gpuMs !== undefined && (!last || last.completed !== status.completed))
+    if (status.gpuLatencyMs !== undefined && (!last || last.completed !== status.completed))
       gpu.push({
         completed: status.completed,
-        gpuMs: status.gpuMs,
         gpuLatencyMs: status.gpuLatencyMs ?? 0,
       });
     return status;
@@ -188,7 +187,6 @@ try {
       duration: stat(captured.map((f) => f.duration)),
       compose: stat(captured.map((f) => f.compose)),
       present: stat(captured.map((f) => f.present)),
-      gpuMs: stat(gpuCaptured.map((g) => g.gpuMs)),
       gpuLatencyMs: stat(gpuCaptured.map((g) => g.gpuLatencyMs)),
       gpuSamples: gpuCaptured.length,
     };

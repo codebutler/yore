@@ -14,22 +14,26 @@ so. Re-run the same scripts after each task and compare.
   previous callback's. Absent on the first frame and for `drawNow`. Measured in
   `drawFrame` (`skia-desktop-environment.ts`) whether or not profiling is on, so
   the first sample after `start()` has one.
-- Native `poll()` status gains `gpuMs` and `gpuLatencyMs` (`metal.mm`, `ffi.ts`).
-  `gpuMs` is `GPUEndTime - GPUStartTime` of the last completed present command
-  buffer, as specified. **It reads 0**: Skia submits its own command buffers
-  ahead of the present buffer on the same queue, and Ganesh has no GPU
-  elapsed-time stats on Metal (`GrCaps::supportedGpuStats` is GL-only in the
-  pinned Skia), so Skia's GPU cost is not observable this way. `gpuLatencyMs`
-  (commit to `GPUEndTime` of that buffer) includes the queued Skia work and
-  present pacing; read it as latency, not cost.
-- How to measure Skia's GPU cost natively, if a later task needs it: a Metal
-  counter sample buffer or Instruments' GPU trace. Not done here.
+- Native `poll()` status gains `gpuLatencyMs` (`metal.mm`, `ffi.ts`): commit to
+  `GPUEndTime` of the last completed present command buffer. It includes the
+  queued Skia work and present pacing, so it is a latency, not a cost. A
+  `gpuMs` (`GPUEndTime - GPUStartTime`) was tried and removed: Skia submits its
+  own command buffers ahead of the present buffer, and Ganesh has no GPU
+  elapsed-time stats on Metal, so it always read 0. Skia's GPU cost is not
+  observable natively without Metal counter sampling or Instruments.
+- **Native comparison** uses CPU compose time and frame interval (native is
+  CPU-bound) plus `gpuLatencyMs` for pacing. The native comparison targets are
+  the "Full" and "Filer only" rows below; there is no native no-Mail run.
+- **Browser comparison:** the no-Mail tables are the informative ones for hover
+  and idle. With Mail open the desktop redraws every frame whatever the load, so
+  the full-set tables only show the cost of a full recomposite.
 
 ## Method
 
 Same app set, same three loads, every run.
 
-- Set: Wrench (Blank Project), Text, Calc, Clock, Glyphs, Help, Settings
+- Set: Wrench (its New-or-Open dialog is dismissed with Open, which starts the
+  default Blank Project), Text, Calc, Clock, Glyphs, Help, Settings
   (`settings-display`), Tasks, Mail, then Filer last (front window), opened with
   `agentOpen` / `openApp`.
 - Loads, 5 s each: hover (a sinusoidal sweep over Filer's Places tree, 60 Hz),
@@ -42,7 +46,7 @@ Same app set, same three loads, every run.
   a profile changes the app set), Vite dev server.
 - Native: `scripts/perf/skia-output-damage-native-baseline.ts` boots the real
   native desktop in a real SDL window and injects the pointer through the desktop
-  remote-input seam. `gpuMs` is tapped from the desktop's own `poll()`.
+  remote-input seam. `gpuLatencyMs` is tapped from the desktop's own `poll()`.
 - Interval is the scheduler callback interval. The browser's is a `rAF`
   timestamp, so it is quantized to 16.67 ms; the native one is not.
 - Compose and present are CPU time of those phases (`phases.compose`,
@@ -97,14 +101,14 @@ Full set (the Mail window exists in this run; `--skip mail` still left
 `appWindows("mail") = 1`, so a native "no Mail" run was not achieved), then
 Filer alone.
 
-| Set | Load | Frames | Interval | Compose | Present | Total | gpuMs | gpuLatencyMs |
-| --- | --- | ---: | --- | --- | --- | --- | --- | --- |
-| Full | hover | 258 | 22.13 / 27.95 | 14.39 / 16.44 | 0.04 / 0.05 | 19.85 / 21.99 | 0 / 0 | 15.72 / 16.08 |
-| Full | idle | 263 | 21.61 / 26.13 | 14.23 / 15.97 | 0.03 / 0.05 | 19.68 / 21.27 | 0 / 0 | 15.68 / 16.13 |
-| Full | drag | 257 | 22.17 / 26.39 | 14.47 / 15.86 | 0.03 / 0.05 | 19.99 / 21.50 | 0 / 0 | 15.70 / 16.04 |
-| Filer only | hover | 70 | 18.50 / 254.10 | 2.52 / 5.49 | 0.02 / 0.04 | 5.73 / 9.16 | 0 / 0 | 6.74 / 14.26 |
-| Filer only | idle | 33 | 8.43 / 1003.53 | 1.96 / 9.70 | 0.02 / 0.06 | 8.11 / 13.68 | 0 / 0 | 6.11 / 13.02 |
-| Filer only | drag | 303 | 16.05 / 20.22 | 2.96 / 3.44 | 0.02 / 0.03 | 4.88 / 5.54 | 0 / 0 | 9.30 / 12.77 |
+| Set | Load | Frames | Interval | Compose | Present | Total | gpuLatencyMs |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| Full | hover | 258 | 22.13 / 27.95 | 14.39 / 16.44 | 0.04 / 0.05 | 19.85 / 21.99 | 15.72 / 16.08 |
+| Full | idle | 263 | 21.61 / 26.13 | 14.23 / 15.97 | 0.03 / 0.05 | 19.68 / 21.27 | 15.68 / 16.13 |
+| Full | drag | 257 | 22.17 / 26.39 | 14.47 / 15.86 | 0.03 / 0.05 | 19.99 / 21.50 | 15.70 / 16.04 |
+| Filer only | hover | 70 | 18.50 / 254.10 | 2.52 / 5.49 | 0.02 / 0.04 | 5.73 / 9.16 | 6.74 / 14.26 |
+| Filer only | idle | 33 | 8.43 / 1003.53 | 1.96 / 9.70 | 0.02 / 0.06 | 8.11 / 13.68 | 6.11 / 13.02 |
+| Filer only | drag | 303 | 16.05 / 20.22 | 2.96 / 3.44 | 0.02 / 0.03 | 4.88 / 5.54 | 9.30 / 12.77 |
 
 ## Findings
 
@@ -120,8 +124,8 @@ Filer alone.
   vsync, with the CPU as the limit; the browser frame costs 2.5-3.5 ms in total.
 - **Native drag with one window already runs at 60 Hz** (16 ms interval), so the
   headroom to win there is CPU, not pacing.
-- `gpuMs` is useless on Metal for the reason above; use `gpuLatencyMs` only to
-  spot present-pacing stalls.
+- `gpuLatencyMs` is a pacing signal only (about 15.7 ms with the full set, 6-9 ms
+  Filer-only); use it to spot present stalls, not to cost Skia's work.
 
 ## Reproduce
 

@@ -62,14 +62,12 @@ struct MetalHost : Host {
   double eventClockOffset = 0;
   double lastPresented = 0;
   uint32_t lastPresentedFrame = 0;
-  // GPU time of the last completed presentation command buffer, ms. gpuMs is
-  // GPUEndTime - GPUStartTime of that buffer. Skia (Ganesh, Metal) submits its
-  // own command buffers ahead of it on the same queue and has no elapsed-time
-  // stats on Metal (GrCaps::supportedGpuStats is GL-only), so gpuMs is the
-  // present step alone and reads ~0; the cost of Skia's work is not observable
-  // here. gpuLatencyMs is commit to GPUEndTime of the same buffer: it includes
-  // the queued Skia work AND present pacing, so it is a latency, not a cost.
-  double gpuMs = 0, gpuLatencyMs = 0;
+  // Commit to GPUEndTime of the last completed presentation command buffer,
+  // ms. It includes Skia's queued work (its own command buffers run ahead of
+  // the present buffer on the same queue) AND present pacing, so it is a
+  // latency, not a cost. Ganesh/Metal has no GPU elapsed-time stats, so Skia's
+  // own GPU cost is not observable here.
+  double gpuLatencyMs = 0;
   uint64_t gpuDeviceId() override { return device.registryID; }
   GrDirectContext *gpu() override { return context.get(); }
   void flush(SkSurface *surface) override {
@@ -99,7 +97,6 @@ struct MetalHost : Host {
       require(it->command.status != MTLCommandBufferStatusError,
               "GPU command failed");
       if (it->command.status == MTLCommandBufferStatusCompleted) {
-        gpuMs = (it->command.GPUEndTime - it->command.GPUStartTime) * 1000;
         gpuLatencyMs = (it->command.GPUEndTime - it->submittedMedia) * 1000;
         ++completed;
         it = pending.erase(it);
@@ -389,11 +386,11 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
 }
 // width,height,revision,submitted,completed,inflight,logicalWidth,logicalHeight,
 // latestPresentedTimeMs,latestPresentedFrame,SDL monotonic time ms,
-// dark,reducedMotion,hidden,focused,gpuMs,gpuLatencyMs.
+// dark,reducedMotion,hidden,focused,gpuLatencyMs.
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
-      require(out && bytes >= 17 * sizeof(double), "short host status");
+      require(out && bytes >= 16 * sizeof(double), "short host status");
       auto host = get<MetalHost>(h);
       host->poll();
       out[0] = host->width;
@@ -415,8 +412,7 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
       const auto flags = SDL_GetWindowFlags(host->window);
       out[13] = (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0;
       out[14] = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
-      out[15] = host->gpuMs;
-      out[16] = host->gpuLatencyMs;
+      out[15] = host->gpuLatencyMs;
       return 1;
     }
   });

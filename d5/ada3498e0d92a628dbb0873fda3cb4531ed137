@@ -1,0 +1,29 @@
+sdk/gui/internal/press-focus.test.ts
+  s_45f4b4efd9be60::t_59c717b61c022d 273-275,372-425
+sdk/gui/widget-kernel.ts
+  s_45f4b4efd9be60::t_a02af5d3e8e344 36-42,4293-4301,4575-4581,4585-4595,4601-4603,4605,4607,6302-6311,6492
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_45f4b4efd9be60::t_078f51457bf989 4508
+sdk/platform/renderer/skia-renderer.ts
+  s_45f4b4efd9be60::t_68f77715781cbe 1,4347,5526-5531,8423-8428
+sdk/platform/renderer/types.ts
+  s_45f4b4efd9be60::t_663755e7735ddf 2202-2207
+sdk/platform/tab-routing-debug.ts
+  s_45f4b4efd9be60::t_a71c8d3473ee74 65-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5ada3498e0d92a628dbb0873fda3cb4531ed137",
+  "prompts": {},
+  "sessions": {
+    "s_45f4b4efd9be60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b67156c-51de-4fc5-9c83-0468b8e1fddc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

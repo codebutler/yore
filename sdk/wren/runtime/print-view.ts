@@ -31,7 +31,7 @@ import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, slotOf, stateLooksOf, type FormDoc } from "./form-model.ts";
 
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
-import { anchoredRect, effectiveAnchors, modesOf, realizedModes } from "./layout.ts";
+import { axisAnchors, modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat } from "./print-model.ts";
 
 function heading(text: string): Text {
@@ -77,14 +77,31 @@ export function surfaceImageParts(
     instances.set(control.id, instance);
     form.own(() => instance.dispose());
     const parent = parents.get(control.id) ?? null;
-    const flow = parent === null ? null : flowOfControl(doc.controls.find((c) => c.id === parent));
+    const container = parent === null ? undefined : doc.controls.find((c) => c.id === parent);
+    const flow = parent === null ? null : flowOfControl(container);
     const box = instance.widget.z(z);
     const modes = realizedModes(
       modesOf(control.props),
       kind.container === true && !flowOfControl(control),
     );
+    // Anchored in its frame (a placed UserControl can be larger than its
+    // designed surface, at the form's mobile size, say): the form's or its
+    // container's designed size. A slot's size only its layout knows, so a
+    // control in one keeps its top-left.
+    const frame =
+      parent === null ? doc.form : slotOf(container, control.slot) === null ? container : null;
     if (flow) flowHost(box, control, modes);
-    else placedHost(box, control, modes);
+    else
+      placedHost(
+        box,
+        {
+          rect: control,
+          frame: frame ?? { width: 0, height: 0 },
+          anchors: frame ? axisAnchors(control.props) : { horizontal: "start", vertical: "start" },
+          min: controlShape(control.type).minSize,
+        },
+        modes,
+      );
     if (kind.container) box.overflow("hidden");
     const own = flowOfControl(control);
     if (own) layers.set(control.id, kind.ownFlow ? box : applyFlow(box, own));
@@ -98,40 +115,6 @@ export function surfaceImageParts(
     (parent ? (slotBox ?? layers.get(parent) ?? boxes.get(parent)!) : form).child(
       boxes.get(control.id)!,
     );
-  }
-  // A placed UserControl can be larger than its designed surface (for
-  // example at the form's mobile size). Its Fill children follow the actual
-  // surface just as they do in a running embedded UserControl.
-  const followSize =
-    (parent: string | null, was: { width: number; height: number }) =>
-    (width: number, height: number) => {
-      if (width <= 0 || height <= 0 || (width === was.width && height === was.height)) return;
-      for (const control of doc.controls) {
-        if ((parents.get(control.id) ?? null) !== parent) continue;
-        const host = boxes.get(control.id);
-        if (!host) continue;
-        const rect = anchoredRect(
-          control,
-          effectiveAnchors(control.props),
-          was,
-          { width, height },
-          controlShape(control.type).minSize,
-        );
-        placedHost(host, rect, modesOf(control.props));
-      }
-    };
-  const rootResize = followSize(null, doc.form);
-  form.onResize(({ id, width, height }) => {
-    if (id === form.id) rootResize(width, height);
-  });
-  for (const control of doc.controls) {
-    if (!doc.controls.some((child) => parents.get(child.id) === control.id)) continue;
-    if (flowOfControl(control)) continue;
-    const box = boxes.get(control.id)!;
-    const resize = followSize(control.id, control);
-    box.onResize(({ id, width, height }) => {
-      if (id === box.id) resize(width, height);
-    });
   }
   return { box: form, instances };
 }

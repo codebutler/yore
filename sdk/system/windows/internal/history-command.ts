@@ -20,9 +20,7 @@ export function addHistoryCommand(win: Window): () => void {
     .onRun(() => {
       // documents.ts mounts the panel; loaded on first use (it imports the
       // window system).
-      void import("../../documents.ts").then(({ showDocumentHistory }) =>
-        showDocumentHistory(win),
-      );
+      void import("../../documents.ts").then(({ showDocumentHistory }) => showDocumentHistory(win));
     });
   const sync = () => {
     const labeled = !!getWindowHistory(win)?.timeline;

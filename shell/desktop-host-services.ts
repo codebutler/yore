@@ -18,7 +18,7 @@ import type {
 import type { Window } from "../sdk/gui/toolkit.ts";
 import { list, readURL } from "../sdk/system/files.ts";
 import { mountBuiltWindow } from "../sdk/system/windows/mount.ts";
-import { destroyWindowGroup } from "../sdk/system/windows.ts";
+import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../sdk/system/windows.ts";
 import {
   closeWindowPresentation,
   hasWindowPresentation,
@@ -52,7 +52,13 @@ const desktopWindows: WindowHost = {
         ...(bodySize
           ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
           : { width: 600, height: 420 }),
-        ...(sheet && owner ? { sheet: owner } : modal ? { modal: true } : {}),
+        // A dialog sheets onto its owner while the owner is on the desktop;
+        // otherwise (still opening, or gone) it is a modal on the desktop.
+        ...(sheet && owner && owner.lifecycle === "mounted" && !owner.isClosed()
+          ? { sheet: owner }
+          : sheet || modal
+            ? { modal: true }
+            : {}),
         ...(position ? { position } : center ? { center: true } : {}),
         ...(closeRequest ? { onClose: () => closeRequest() } : {}),
         ...documentWindowConfig(win),
@@ -65,6 +71,13 @@ const desktopWindows: WindowHost = {
       (error: unknown) =>
         console.warn("[mountWindow] a window built in code failed to show:", error),
     );
+  },
+  show(win) {
+    showWindowGroup(win);
+  },
+  hide(win) {
+    // Put away, not closed: no unsaved-changes question.
+    hideWindowGroup(win, { skipDirtyCheck: true });
   },
   close(win) {
     // A sheet or modal leaves through its presentation, which disposes it;

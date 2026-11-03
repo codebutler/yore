@@ -1822,7 +1822,11 @@ export class Window extends WindowBody {
     environment?: UiEnvironment,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
-    if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
+    if (this.#frame.lifecycle === "mounted") {
+      if (this.#host?.show) this.#host.show(this);
+      else this.setVisibility(true).activate();
+      return this;
+    }
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
@@ -1864,6 +1868,12 @@ export class Window extends WindowBody {
   #host: WindowHost | null = null;
   /** Settles once that host has mounted it (or given up). */
   #opened: Promise<void> = Promise.resolve();
+
+  /** Puts the window away as its host hides one (kept, to show again). */
+  protected conceal(): void {
+    if (this.#frame.lifecycle === "mounted" && this.#host?.hide) this.#host.hide(this);
+    else this.setVisibility(false);
+  }
 
   /** Takes the window off the desktop as its host closes one (a sheet or
    *  modal leaving through its presentation), disposing it once it has

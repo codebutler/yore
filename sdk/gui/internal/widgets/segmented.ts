@@ -208,9 +208,12 @@ export class Segmented<T extends string = string> extends Widget {
       // What the row's frame replaces, so another look can put it back.
       const layout = { ...this.state.layout };
       const paint = { ...this.state.paint };
+      // As tall as a toolbar button (22px); the segments stretch to it, so
+      // they are not pinched to their 16px glyph.
       this.flexRow()
         .items("stretch")
         .flexNone()
+        .minH(22)
         .border(accentColor(0.35))
         .paintBackground(accentColor(0.06));
       this.#iconFrame = {

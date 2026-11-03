@@ -1,0 +1,24 @@
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_7fa15bd61f382f::t_e03bf9d1c1227a 139
+  s_7fa15bd61f382f::t_8c305eef90f423 89
+  s_7fa15bd61f382f::t_d06ea65ffe00f4 85-88,90-138,140-163
+sdk/platform/renderer/skia-window-effects.ts
+  s_7fa15bd61f382f::t_2973f6a4169f68 200
+  s_7fa15bd61f382f::t_01f9becbedc157 59-60,196-199,201-204,452,454-456,460
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1067fd6ed7e257c241484f451f454a653ba33213",
+  "prompts": {},
+  "sessions": {
+    "s_7fa15bd61f382f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "269858de-d6db-48a7-a359-50278b5d59d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

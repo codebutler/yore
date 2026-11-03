@@ -43,6 +43,7 @@ import {
   type TrayContextSample,
 } from "./tray/internal/model.ts";
 import { programSpec, type Program } from "./program/internal/program.ts";
+import { dropProgramIcon, noteProgramIcon } from "./tray/internal/program-icons.ts";
 import type { Color, Menu } from "../gui/toolkit.ts";
 
 export type {
@@ -106,10 +107,13 @@ export function add(spec: TrayIconSpec, options: TrayOptions = {}): void {
   if (!spec || !spec.id) throw new Error("tray.add: id required");
   const id = trayId(spec.id, options);
   const icon = putIcon({ ...spec, id });
+  const program = options.program;
+  if (program) noteProgramIcon(program, id);
   options.signal?.addEventListener(
     "abort",
     () => {
       if (iconById(id) === icon) removeIcon(id);
+      if (program) dropProgramIcon(program, id);
     },
     { once: true },
   );
@@ -142,7 +146,9 @@ export function flashActivity(id: string, options: TrayOptions = {}): void {
 
 /** Takes the icon out of the tray. */
 export function remove(id: string, options: TrayOptions = {}): void {
-  removeIcon(trayId(id, options));
+  const key = trayId(id, options);
+  removeIcon(key);
+  if (options.program) dropProgramIcon(options.program, key);
 }
 
 /**

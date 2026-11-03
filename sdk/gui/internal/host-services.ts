@@ -34,6 +34,12 @@ export interface WindowHost {
    *  sheet or modal leaves through its presentation — and dispose it once
    *  it has gone. Absent: closing a window disposes it at once. */
   close?(win: Window): void;
+  /** Bring a window it already shows back (un-hidden, restored, in front),
+   *  the way the desktop shows one. Absent: the window is made visible. */
+  show?(win: Window): void;
+  /** Put a window it shows away, kept (its group's hide, with the desktop's
+   *  effect). Absent: the window is made invisible. */
+  hide?(win: Window): void;
   /** Open the Customize Toolbar sheet on a shown window (its
    *  `toolbar.customize` command); settles when the sheet closes. Absent: the
    *  host has no such sheet, and the command says so. */

@@ -71,6 +71,11 @@ export function windowsKeptOpen(signal: AbortSignal): number {
   return kept.get(signal)?.windows.size ?? 0;
 }
 
+/** The windows `signal`'s lifetime keeps open, oldest first. */
+export function windowsKeptBy(signal: AbortSignal): readonly Window[] {
+  return [...(kept.get(signal)?.windows ?? [])];
+}
+
 /** Run `fn` each time one of `signal`'s windows closes. */
 export function onKeptWindowClosed(signal: AbortSignal, fn: () => void): () => void {
   const entry = keptBy(signal);

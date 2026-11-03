@@ -262,3 +262,33 @@ can overrule; what the numbers say about value:
 The spike's `--spike` switches in the two baseline scripts (flip
 `globalThis.__ceilingSpike.on` after the app set opens, plus a compose+present
 column) lived on the scratch branch and were discarded with it.
+
+## Frame cost Task 1: the picture budget keeps the current frame's pictures
+
+`PictureBudget` (`sdk/platform/renderer/skia-picture-budget.ts`) now has frame
+generations. `drawSurface` calls `windowPictures.beginFrame()` once per frame;
+`reserve`/`touch` mark an owner used in that generation (a held picture drawn
+through `#drawCachedPicture` touches too); `reserve` evicts, oldest first, only
+owners the frame has not used. While the frame's own pictures exceed the 64 MiB
+`limit`, the total may grow to a 512 MiB `ceiling`; past that the reservation
+fails and the window paints direct, as before. `iconAtlasPictures` is
+`(8 MiB, 8 MiB)`: a plain LRU, unchanged.
+
+Native Metal, apple M1 Pro, 10 cores, 2x (2048x1440), full set, shipped defaults
+(no limit override), p50 / p95 ms. Before = the "Full" rows above (hover/idle/drag,
+spike run A1/A2 agree); after = two runs of
+`scripts/perf/skia-output-damage-native-baseline.ts` on this commit (the second
+run is the one with the new per-frame `pictures` tally).
+
+| Load | Interval before | Interval after | Compose before | Compose after |
+| --- | --- | --- | --- | --- |
+| hover | 22.13 / 27.95 | 9.22 / 19.79 and 9.01 / 19.86 | 14.39 / 16.44 | 2.87 / 12.19 and 3.00 / 12.62 |
+| idle | 21.61 / 26.13 | 8.26 / 10.97 and 8.30 / 10.76 | 14.23 / 15.97 | 2.67 / 3.14 and 2.73 / 3.26 |
+| drag | 22.17 / 26.39 | 14.39 / 20.50 and 14.45 / 20.91 | 14.47 / 15.86 | 7.46 / 12.50 and 7.49 / 12.73 |
+
+- Idle lands on the 1 GiB experiment (8.5 / 3.1 ms): per frame, 9.98 window/list
+  pictures `reused`, 4.00 `direct`, 0.01 `recorded` (was 10 `recorded` every frame).
+- Hover and drag still record a window or two per frame (hover 1.15, drag 2.36
+  recorded; the hovered or dragged window really changes), and their p95 is
+  that window's record cost.
+- Remaining idle compose (about 2.7 ms) is the 4 `direct` display-list roots.

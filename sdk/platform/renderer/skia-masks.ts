@@ -78,7 +78,7 @@ interface Entry extends PictureOwner {
 const MAX_ATLAS_SIDE = 512;
 /** Atlas pages have their own small LRU so an unusual series of icon sizes
  * cannot evict retained window display lists from the shared picture budget. */
-export const iconAtlasPictures = new PictureBudget(8 * 1024 * 1024);
+export const iconAtlasPictures = new PictureBudget(8 * 1024 * 1024, 8 * 1024 * 1024);
 const IDLE_ICON_BYTES = 2 * 1024 * 1024;
 const IDLE_ICON_COUNT = 512;
 function atlasSide(stride: number): number {

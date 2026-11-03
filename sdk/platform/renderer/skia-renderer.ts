@@ -2504,6 +2504,9 @@ export class SkiaTree {
   }
 
   #drawCachedPicture(canvas: SkiaCanvas): void {
+    // Blitting a held picture uses it as much as re-recording does: keep it
+    // out of this frame's evictions.
+    windowPictures.touch(this);
     canvas.save();
     const opacity = this.layout.has(this.scene.rootId)
       ? (this.layout.get(this.scene.rootId).paint.opacity ?? 1)
@@ -4924,6 +4927,9 @@ export class SkiaWidgetRenderer
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     installPictureDebug();
+    // A new generation: pictures this frame uses must not be evicted to
+    // make room for another window's.
+    windowPictures.beginFrame();
     for (const tree of trees)
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia tree is unmounted");

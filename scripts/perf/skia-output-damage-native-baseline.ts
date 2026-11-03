@@ -137,6 +137,7 @@ try {
     compose?: number;
     present?: number;
     acquire?: number;
+    pictures: Readonly<Record<string, number>>;
   }[] = [];
   skiaFrameProfiler.subscribe((frame) => {
     frames.push({
@@ -147,6 +148,7 @@ try {
       compose: frame.phases.compose?.duration,
       present: frame.phases.present?.duration,
       acquire: frame.phases.acquire?.duration,
+      pictures: frame.pictures,
     });
   });
   skiaFrameProfiler.enabled = true;
@@ -189,6 +191,20 @@ try {
       present: stat(captured.map((f) => f.present)),
       gpuLatencyMs: stat(gpuCaptured.map((g) => g.gpuLatencyMs)),
       gpuSamples: gpuCaptured.length,
+      // Window and display-list pictures per frame, by outcome (recorded
+      // every frame means the picture budget is thrashing).
+      pictures: Object.fromEntries(
+        Object.entries(
+          captured.reduce<Record<string, number>>((total, f) => {
+            for (const [outcome, n] of Object.entries(f.pictures))
+              total[outcome] = (total[outcome] ?? 0) + n;
+            return total;
+          }, {}),
+        ).map(([outcome, n]) => [
+          outcome,
+          Math.round((n / Math.max(1, captured.length)) * 100) / 100,
+        ]),
+      ),
     };
   };
 

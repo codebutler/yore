@@ -1,0 +1,208 @@
+// Opt-in bounded CPU frame capture. This measures submission, NOT GPU completion.
+import { storageHost } from "../storage-host.ts";
+
+export type SkiaFramePhase =
+  | "observe"
+  | "compose"
+  | "patch"
+  | "submit"
+  | "acquire"
+  | "effects"
+  | "post"
+  | "present"
+  | "cursor";
+export type SkiaPictureKind = "window" | "displayList";
+type PictureRoots = Record<string, { kind: SkiaPictureKind; outcomes: Record<string, number> }>;
+export interface SkiaFrameSample {
+  readonly scope?: "renderer" | "desktop";
+  /** Scheduler clock arrival minus the host's callback timestamp; absent for drawNow. */
+  readonly scheduleDelay?: number;
+  readonly start: number;
+  readonly duration: number;
+  readonly roots: number;
+  readonly outcome: "presented" | "skipped" | "error";
+  readonly phases: Partial<Record<SkiaFramePhase, { start: number; duration: number }>>;
+  readonly pictures: Readonly<Record<string, number>>;
+  readonly pictureRoots: PictureRoots;
+}
+
+function copySample(sample: SkiaFrameSample): SkiaFrameSample {
+  return {
+    ...sample,
+    phases: Object.fromEntries(
+      Object.entries(sample.phases).map(([key, phase]) => [key, { ...phase }]),
+    ),
+    pictures: { ...sample.pictures },
+    pictureRoots: Object.fromEntries(
+      Object.entries(sample.pictureRoots).map(([id, root]) => [
+        id,
+        { kind: root.kind, outcomes: { ...root.outcomes } },
+      ]),
+    ),
+  };
+}
+
+/** Fixed storage: long captures overwrite old frames without growing memory. */
+export class SkiaFrameProfiler {
+  #samples: SkiaFrameSample[] = [];
+  #next = 0;
+  readonly #listeners = new Set<(sample: SkiaFrameSample) => void>();
+  enabled = false;
+  constructor(readonly capacity = 240) {
+    if (!Number.isInteger(capacity) || capacity < 1) throw new Error("Invalid frame capacity");
+  }
+  record(sample: SkiaFrameSample): void {
+    if (!this.enabled) return;
+    this.#samples[this.#next] = sample;
+    this.#next = (this.#next + 1) % this.capacity;
+    for (const listener of this.#listeners) {
+      try {
+        listener(copySample(sample));
+      } catch (error) {
+        // A diagnostic consumer must not turn a successful presentation into
+        // a renderer failure. Remove it so one bad listener cannot spam frames.
+        this.#listeners.delete(listener);
+        console.error("[skia-performance] frame subscriber failed", error);
+      }
+    }
+  }
+  /** Observe enabled recordings without polling or losing samples at ring wrap.
+   * Each consumer owns its copy. Unsubscribing does not change profiling state. */
+  subscribe(listener: (sample: SkiaFrameSample) => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+  reset(): void {
+    this.#samples = [];
+    this.#next = 0;
+  }
+  frames(): SkiaFrameSample[] {
+    const ordered =
+      this.#samples.length < this.capacity
+        ? this.#samples
+        : [...this.#samples.slice(this.#next), ...this.#samples.slice(0, this.#next)];
+    // Diagnostic callers cannot mutate the retained ring.
+    return ordered.map(copySample);
+  }
+  trace() {
+    return {
+      displayTimeUnit: "ms",
+      traceEvents: this.frames().flatMap((sample) => [
+        {
+          name: sample.scope === "desktop" ? "Skia desktop CPU frame" : "Skia CPU frame",
+          cat: "skia",
+          ph: "X",
+          pid: 1,
+          tid: 1,
+          ts: sample.start * 1000,
+          dur: sample.duration * 1000,
+          args: {
+            roots: sample.roots,
+            outcome: sample.outcome,
+            pictures: sample.pictures,
+            pictureRoots: sample.pictureRoots,
+            scope: sample.scope ?? "renderer",
+            scheduleDelay: sample.scheduleDelay,
+          },
+        },
+        ...Object.entries(sample.phases).map(([name, phase]) => ({
+          name,
+          cat: "skia",
+          ph: "X",
+          pid: 1,
+          tid: 1,
+          ts: phase.start * 1000,
+          dur: phase.duration * 1000,
+        })),
+      ]),
+    };
+  }
+}
+
+export const skiaFrameProfiler = new SkiaFrameProfiler();
+let installed = false;
+let active: {
+  scope: "renderer" | "desktop";
+  phases: SkiaFrameSample["phases"];
+  pictures: Record<string, number>;
+  pictureRoots: PictureRoots;
+} | null = null;
+
+export function installSkiaPerformance(): void {
+  if (installed) return;
+  try {
+    skiaFrameProfiler.enabled = storageHost().local.get("yore.skia.performance") === "1";
+  } catch {
+    return;
+  } // A headless host may use the exported collector directly.
+  installed = true;
+  (globalThis as { yoreSkiaPerformance?: unknown }).yoreSkiaPerformance = {
+    start: () => {
+      skiaFrameProfiler.reset();
+      skiaFrameProfiler.enabled = true;
+    },
+    stop: () => {
+      skiaFrameProfiler.enabled = false;
+      return skiaFrameProfiler.frames();
+    },
+    reset: () => skiaFrameProfiler.reset(),
+    frames: () => skiaFrameProfiler.frames(),
+    trace: () => skiaFrameProfiler.trace(),
+  };
+}
+
+export function noteSkiaPhase(phase: SkiaFramePhase, start: number, duration: number): void {
+  if (active) active.phases[phase] = { start, duration };
+}
+
+/** Host phases are nested within the desktop sample; cursor is inside present. */
+export function profileSkiaPhase<T>(phase: SkiaFramePhase, run: () => T): T {
+  if (!active) return run();
+  const start = performance.now();
+  try {
+    return run();
+  } finally {
+    noteSkiaPhase(phase, start, performance.now() - start);
+  }
+}
+export function noteSkiaPicture(id: number, kind: SkiaPictureKind, outcome: string): void {
+  if (!active) return;
+  active.pictures[outcome] = (active.pictures[outcome] ?? 0) + 1;
+  const root = (active.pictureRoots[id] ??= { kind, outcomes: {} });
+  root.outcomes[outcome] = (root.outcomes[outcome] ?? 0) + 1;
+}
+
+/** Nest-safe and exception-safe; the disabled path does not read a clock. */
+export function profileSkiaFrame(
+  roots: number,
+  draw: () => boolean,
+  scope: "renderer" | "desktop" = "renderer",
+  scheduleDelay?: number,
+): boolean {
+  if (!skiaFrameProfiler.enabled) return draw();
+  // drawSurface also runs standalone in CPU hosts. Inside a desktop frame it
+  // contributes its phases to that frame instead of creating a duplicate row.
+  if (scope === "renderer" && active?.scope === "desktop") return draw();
+  const previous = active;
+  const frame = { scope, phases: {}, pictures: {}, pictureRoots: {} };
+  active = frame;
+  const start = performance.now();
+  let outcome: SkiaFrameSample["outcome"] = "error";
+  try {
+    const presented = draw();
+    outcome = presented ? "presented" : "skipped";
+    return presented;
+  } finally {
+    active = previous;
+    skiaFrameProfiler.record({
+      start,
+      duration: performance.now() - start,
+      roots,
+      outcome,
+      scheduleDelay,
+      ...frame,
+    });
+  }
+}

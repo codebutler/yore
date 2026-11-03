@@ -8,6 +8,7 @@
 // Prints per-step milliseconds (median and mean of the warmed steps), the time
 // spent in `SceneLayout.flush`, and the retained node count, so two revisions
 // can be compared on the same machine.
+import { scrollStep } from "./performance-stats.ts";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
@@ -21,7 +22,8 @@ import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts
 
 const [steps = 60, W = 720, H = 450] = process.argv.slice(2).map(Number);
 const WARMUP = 10;
-const ROW = 22;
+if (![steps, W, H].every((n) => Number.isInteger(n) && n > 0))
+  throw new Error("steps, width and height must be positive integers");
 
 const kit = await init({
   locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -75,10 +77,12 @@ SceneLayout.prototype.flush = function (...args) {
 };
 
 const renderer = new SkiaWidgetRenderer();
+const surface = kit.MakeSurface(W, H)!;
+const text = new SkiaText(kit, { ui: face });
 const mounted = sheet.mount(renderer, {
   kit,
-  surface: kit.MakeSurface(W, H)!,
-  text: new SkiaText(kit, { ui: face }),
+  surface,
+  text,
   scale: 1,
   palette: themePalette("light"),
   environment: {
@@ -113,12 +117,17 @@ if (!scroller) throw new Error("No Sheet scroller found");
 const times: number[] = [];
 const flushes: number[] = [];
 const phases = { scroll: [] as number[], flush: [] as number[], draw: [] as number[] };
+let previousTop = 0;
 for (let step = 1; step <= steps + WARMUP; step++) {
   flushMs = 0;
   flushCalls = 0;
   counters.builds = counters.measures = counters.draws = 0;
   const start = performance.now();
-  tree.scrollTo(scroller.id, 0, step * ROW);
+  tree.scrollTo(scroller.id, 0, scrollStep(step));
+  const top = tree.scrollOffsets.get(scroller.id)?.top ?? 0;
+  if (top === previousTop)
+    throw new Error(`Scroll did not move at step ${step}; reduce viewport height`);
+  previousTop = top;
   const scrolled = performance.now();
   mounted.flush();
   const flushed = performance.now();
@@ -151,4 +160,6 @@ console.log(
     ),
   }),
 );
-mounted.dispose?.();
+mounted.dispose();
+text.dispose();
+surface.dispose();

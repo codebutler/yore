@@ -519,8 +519,10 @@ export class YogaLayoutBox {
     return { left, top, width, height, right: left + width, bottom: top + height };
   }
 
-  contentBounds(): Rect {
-    const rect = this.bounds();
+  /** Reuse a border box read after the same calculate, when the caller already
+   * needs it. This avoids another Wasm layout read; it is not a retained cache. */
+  contentBounds(rect: Rect = this.bounds()): Rect {
+    this.#assertLive();
     const left =
       rect.left +
       this.#node.getComputedBorder(Edge.Left) +

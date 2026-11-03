@@ -25,6 +25,12 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
 import { storageHost } from "../storage-host.ts";
+import {
+  installSkiaPerformance,
+  skiaFrameProfiler,
+  profileSkiaFrame,
+  profileSkiaPhase,
+} from "./skia-performance.ts";
 
 export type SkiaDesktopResource<T> =
   | { readonly ownership: "supplied"; readonly value: T }
@@ -391,12 +397,12 @@ export async function createSkiaDesktopEnvironment(
     }
   };
 
-  let drawFrame: () => void;
+  let drawFrame: (timestamp?: number) => void;
   const schedule = () => {
     if (disposed || cancelFrame !== null || drawing) return;
-    cancelFrame = services.scheduler.frame(() => {
+    cancelFrame = services.scheduler.frame((timestamp) => {
       cancelFrame = null;
-      if (!disposed) drawFrame();
+      if (!disposed) drawFrame(timestamp);
     });
   };
   const invalidate = () => {
@@ -687,7 +693,7 @@ export async function createSkiaDesktopEnvironment(
     if (errors.length) throw new AggregateError(errors, "Skia desktop host teardown failed");
   };
 
-  drawFrame = () => {
+  const performFrame = () => {
     if (drawing) throw new Error("Skia desktop drawing is already in progress");
     if (disposed) throw new Error("Skia desktop environment is disposed");
     const trees = currentTrees();
@@ -704,9 +710,10 @@ export async function createSkiaDesktopEnvironment(
     let presentationFailure: unknown;
     let acquired: SkiaDesktopAcquiredFrame | null = null;
     let unavailable = false;
+    let presented = false;
     try {
       if (options.presentation) {
-        acquired = options.presentation.acquireFrame(geometry!);
+        acquired = profileSkiaPhase("acquire", () => options.presentation!.acquireFrame(geometry!));
         unavailable = acquired === null;
         if (acquired) {
           acquiredFrame = acquired;
@@ -731,12 +738,14 @@ export async function createSkiaDesktopEnvironment(
                 !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
             })
           : frame!.receipt;
-        desktopEffects?.paint(
-          target.surface.getCanvas(),
-          () => target.surface.makeImageSnapshot(),
-          receipt.frame.geometry.width,
-          receipt.frame.geometry.height,
-          target.scale,
+        profileSkiaPhase("effects", () =>
+          desktopEffects?.paint(
+            target.surface.getCanvas(),
+            () => target.surface.makeImageSnapshot(),
+            receipt.frame.geometry.width,
+            receipt.frame.geometry.height,
+            target.scale,
+          ),
         );
         animate =
           renderer.mirrorsAnimating ||
@@ -749,8 +758,11 @@ export async function createSkiaDesktopEnvironment(
         if (receipt.current()) {
           presenting = true;
           try {
-            options.postDraw?.(receipt);
-            if (receipt.current()) acquired?.present();
+            profileSkiaPhase("post", () => options.postDraw?.(receipt));
+            if (receipt.current()) {
+              profileSkiaPhase("present", () => acquired?.present());
+              presented = true;
+            }
           } catch (error) {
             presentationFailure = error;
           } finally {
@@ -803,6 +815,18 @@ export async function createSkiaDesktopEnvironment(
     if (presentationFailure !== undefined && failure === undefined) failure = presentationFailure;
     if (!disposed && !unavailable && (invalidated || animate)) schedule();
     if (failure !== undefined) throw failure;
+    return presented;
+  };
+
+  drawFrame = (timestamp) => {
+    installSkiaPerformance();
+    if (!skiaFrameProfiler.enabled) {
+      performFrame();
+      return;
+    }
+    const delay =
+      timestamp === undefined ? undefined : Math.max(0, services.scheduler.now() - timestamp);
+    profileSkiaFrame(roots.size, performFrame, "desktop", delay);
   };
 
   environment = new UiEnvironment(

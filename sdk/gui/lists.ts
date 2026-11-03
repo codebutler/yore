@@ -75,6 +75,7 @@ export {
   type TreeSortOptions,
 } from "./internal/widgets/tree.ts";
 export { Repeater, type RepeaterDirection } from "./internal/widgets/repeater.ts";
+export { TileGrid } from "./internal/widgets/tile-grid.ts";
 export {
   Sidebar,
   type SidebarGroup,

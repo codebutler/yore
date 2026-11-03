@@ -88,6 +88,7 @@ describe("designer metadata", () => {
       "Text",
       "TextArea",
       "Throbber",
+      "TileGrid",
       "Timer",
       "Toolbar",
       "ToolbarSeparator",

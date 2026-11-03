@@ -1156,6 +1156,42 @@ class Repeater is Widget {
   onItemActivate(fn as Fn(RepeaterItemActivateEvent))
 }
 
+// A scrolling layout of fixed-size tiles, realized only near the viewport.
+// Content owns its appearance, focus and selection. Keep item state in the
+// model: content is disposed outside the window and built again on return.
+class TileGrid is Widget {
+  // An empty grid with 32 px square tiles.
+  construct new()
+
+  // Sets the uniform tile width and height, in pixels (32 × 32 by default).
+  tileSize(width as Num, height as Num) as TileGrid
+
+  // The space between tiles, in pixels (4 by default).
+  tileGap(value as Num) as TileGrid
+
+  // Space around the whole grid, in pixels (8 by default).
+  tileInset(value as Num) as TileGrid
+
+  // Pixels of content to keep beyond each viewport edge (200 by default).
+  overscan(value as Num) as TileGrid
+
+  // Column count from the last observed viewport size.
+  columnCount() as Num
+
+  // Replaces the model with unique keys. Only nearby tiles ask for content.
+  keys(ids as List(of String)) as TileGrid
+
+  // Brings a model index into view, realizing it before returning.
+  revealIndex(index as Num) as Bool
+
+  // Brings the item with this id into view.
+  reveal(id as String) as Bool
+
+  // Fills each realized tile. Content is disposed when it leaves the window;
+  // keep selection and other item state in the model. Set this before `keys`.
+  onTileNeeded(fn as Fn(TileGridTileNeededEvent))
+}
+
 // A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its
 // `value` is the picked row's id; a pick — even of the row already picked —
 // reports it through `onChange`.
@@ -1787,6 +1823,20 @@ class RepeaterSelectionChangeEvent(of T as Repeater) {
 class RepeaterItemActivateEvent(of T as Repeater) {
   // The user activated a row: Enter on the picked row, or a double-click.
   index as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a TileGrid's TileNeeded event carries.
+class TileGridTileNeededEvent(of T as TileGrid) {
+  // Fills each realized tile. Content is disposed when it leaves the window;
+  // keep selection and other item state in the model. Set this before `keys`.
+  id as String
+
+  // Fills each realized tile. Content is disposed when it leaves the window;
+  // keep selection and other item state in the model. Set this before `keys`.
+  tile as Widget
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

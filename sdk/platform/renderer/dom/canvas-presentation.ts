@@ -6,6 +6,21 @@ import type {
 
 export type CanvasKitLoader = () => Promise<CanvasKit>;
 
+const diagnostics = new WeakMap<
+  HTMLCanvasElement,
+  () => {
+    gpu: boolean;
+    renderer: string | null;
+    width: number;
+    height: number;
+  }
+>();
+
+/** Read only on diagnostic request; identifies the actual backing, including fallback. */
+export function canvasPresentationInfo(canvas: HTMLCanvasElement) {
+  return diagnostics.get(canvas)?.() ?? null;
+}
+
 type CanvasKitInitializer = (options: { locateFile(name: string): string }) => Promise<CanvasKit>;
 
 /** One explicit browser-composition loader. The vendor's classic bundle
@@ -105,6 +120,17 @@ export function createCanvasPresentation(
     backing.addEventListener("webglcontextrestored", events.restored);
   }
   let disposed = false;
+  const describe = () => {
+    const gl = context ? (backing.getContext("webgl2") ?? backing.getContext("webgl")) : null;
+    const debug = gl?.getExtension("WEBGL_debug_renderer_info");
+    return {
+      gpu: context !== null,
+      renderer: gl ? String(gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)) : null,
+      width: backing.width,
+      height: backing.height,
+    };
+  };
+  diagnostics.set(canvas, describe);
   return {
     surface,
     gpu: context !== null,
@@ -116,6 +142,7 @@ export function createCanvasPresentation(
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (diagnostics.get(canvas) === describe) diagnostics.delete(canvas);
       backing.removeEventListener("webglcontextlost", events.lost);
       backing.removeEventListener("webglcontextrestored", events.restored);
       try {

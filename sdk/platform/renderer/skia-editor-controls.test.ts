@@ -12,11 +12,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import type { EditorChrome } from "./editor-chrome-contract.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -37,7 +40,8 @@ function mount(document: string, wrap: boolean) {
   const root = new Window({
     frame: { name: "controls", noTitlebar: true, width: WIDTH, height: HEIGHT },
   });
-  root.flexCol().items("stretch").child(editor);
+  const sibling = new Box().w(20).h(10).shrink(0);
+  root.flexCol().items("stretch").children([editor, sibling]);
   const mounted = root.mount(renderer, {
     kit,
     surface,
@@ -62,6 +66,10 @@ function mount(document: string, wrap: boolean) {
   root.setActive(true);
   const tree = renderer.tree(root.frameId());
   return {
+    root,
+    editor,
+    sibling,
+    tree,
     draw: () => renderer.draw(tree),
     dispose() {
       mounted.dispose();
@@ -79,6 +87,101 @@ test("line-breaking control characters stay inside their line", () => {
   try {
     expect(() => host.draw()).not.toThrow();
   } finally {
+    host.dispose();
+  }
+});
+
+test("editor chrome anchors follow placement while its window raster is reused", async () => {
+  const host = mount("hello\nworld", false);
+  const chrome: EditorChrome[] = [];
+  let disposed = false;
+  let redirect = false;
+  widgetKernel(host.editor).onEvent("code-editor-chrome", (event) => {
+    if (event.type !== "code-editor-chrome") return;
+    chrome.push(event.chrome);
+    host.editor.rect(); // Publishing chrome must allow reentrant geometry reads.
+    if (redirect) {
+      redirect = false;
+      host.root.setGeometry({ left: 40, top: 50 });
+    }
+  });
+  try {
+    host.draw();
+    await Bun.sleep(0);
+    host.draw();
+    const before = chrome.at(-1)!;
+    expect(before).toBeDefined();
+    const beforeSibling = chrome.length;
+    host.sibling.w(30);
+    host.draw();
+    await Bun.sleep(0);
+    expect(chrome).toHaveLength(beforeSibling);
+    host.draw(); // Adopt the sibling damage snapshot before testing reuse.
+    await Bun.sleep(0);
+    const picture = host.tree.cachedPicture;
+    host.root.setGeometry({ left: 20, top: 30 });
+    host.tree.flush();
+    host.draw();
+    await Bun.sleep(0);
+    const after = chrome.at(-1)!;
+    expect(after.space.left).toBe(before.space.left + 20);
+    expect(after.space.top).toBe(before.space.top + 30);
+    expect(after.caret.left).toBe(before.caret.left + 20);
+    expect(after.caret.top).toBe(before.caret.top + 30);
+    expect(host.tree.cachedPicture).toBe(picture);
+    const count = chrome.length;
+    redirect = true;
+    host.root.setGeometry({ left: 30, top: 40 });
+    host.tree.flush();
+    await Bun.sleep(0);
+    expect(chrome).toHaveLength(count + 2);
+    expect(chrome.at(-1)!.space.left).toBe(before.space.left + 40);
+    host.root.setGeometry({ left: 0, top: 0 });
+    host.tree.flush();
+    await Bun.sleep(0);
+    expect(chrome.at(-1)!.space).toEqual(before.space);
+    const returned = chrome.length;
+    host.draw();
+    await Bun.sleep(0);
+    expect(chrome).toHaveLength(returned);
+    host.root.setGeometry({ left: 10 });
+    host.tree.flush();
+    host.dispose();
+    disposed = true;
+    await Bun.sleep(0);
+    expect(chrome).toHaveLength(returned);
+  } finally {
+    if (!disposed) host.dispose();
+  }
+});
+
+test("placement notifications skip hidden editors and incomplete ancestor layouts", async () => {
+  const host = mount("hello", false);
+  const chrome: EditorChrome[] = [];
+  widgetKernel(host.editor).onEvent("code-editor-chrome", (event) => {
+    if (event.type === "code-editor-chrome") chrome.push(event.chrome);
+  });
+  const has = host.tree.layout.has.bind(host.tree.layout);
+  try {
+    host.draw();
+    await Bun.sleep(0);
+    const count = chrome.length;
+    host.root.setGeometry({ left: 20 });
+    host.tree.flush();
+    // A threaded replica may temporarily lack an ancestor after reparenting.
+    const parent = host.tree.scene.get(host.editor.id).parent;
+    host.tree.layout.has = (id) => id !== parent && has(id);
+    await Bun.sleep(0);
+    expect(chrome).toHaveLength(count);
+    host.tree.layout.has = has;
+    host.editor.hidden();
+    host.tree.flush();
+    host.root.setGeometry({ left: 40 });
+    host.tree.flush();
+    await Bun.sleep(0);
+    expect(chrome).toHaveLength(count);
+  } finally {
+    host.tree.layout.has = has;
     host.dispose();
   }
 });

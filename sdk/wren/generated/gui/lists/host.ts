@@ -764,6 +764,42 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
   };
 };
 export const wrapRepeater = handleClass(D.Repeater, M.Repeater, membersRepeater);
+export const membersTileGrid = (o: M.TileGrid): ClassImpl<typeof D.TileGrid> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      tileSize: (a, _c) => {
+        o.tileSize(a.width, a.height);
+      },
+      tileGap: (a, _c) => {
+        o.tileGap(a.value);
+      },
+      tileInset: (a, _c) => {
+        o.tileInset(a.value);
+      },
+      overscan: (a, _c) => {
+        o.overscan(a.value);
+      },
+      columnCount: (_a, _c) => o.columnCount(),
+      keys: (a, _c) => {
+        o.keys([...a.ids]);
+      },
+      revealIndex: (a, _c) => o.revealIndex(a.index),
+      reveal: (a, _c) => o.reveal(a.id),
+    },
+    events: {
+      ...base.events,
+      TileNeeded: (fire) => {
+        o.onTileNeeded((p0, p1) => {
+          fire({ e: { id: p0, tile: wrapWidget.wrap(p1) } });
+        });
+      },
+    },
+  };
+};
+export const wrapTileGrid = handleClass(D.TileGrid, M.TileGrid, membersTileGrid);
 export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
   const base = membersWidget(o);
   return {
@@ -871,6 +907,7 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Tree, { new: (_a, _c) => wrapTree.wrap(new M.Tree()) }),
   constructorsOf(D.Repeater, { new: (_a, _c) => wrapRepeater.wrap(new M.Repeater()) }),
+  constructorsOf(D.TileGrid, { new: (_a, _c) => wrapTileGrid.wrap(new M.TileGrid()) }),
   constructorsOf(D.Sidebar, {
     new: (a, _c) =>
       wrapSidebar.wrap(

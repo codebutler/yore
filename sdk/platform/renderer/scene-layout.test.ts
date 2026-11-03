@@ -1437,6 +1437,7 @@ test("a flush that only moves boxes settles in one pass", () => {
   try {
     layout.flush(scene, scrolled);
     const before = layout.get(rows[5]!.id).rect;
+    const contentBefore = layout.get(rows[5]!.id).contentRect;
     top = 44;
     layout.flush(scene, scrolled);
     expect(layout.lastFlushPasses).toBe(1);
@@ -1444,6 +1445,11 @@ test("a flush that only moves boxes settles in one pass", () => {
       top: before.top - 44,
       width: before.width,
       height: before.height,
+    });
+    expect(layout.get(rows[5]!.id).contentRect).toEqual({
+      ...contentBefore,
+      top: contentBefore.top - 44,
+      bottom: contentBefore.bottom - 44,
     });
     // A wider scroller changes every row's containing block: the rows' 50%
     // (of the width beside the scroll bar) is only right after a second pass.

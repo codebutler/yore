@@ -13,6 +13,7 @@ import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window, windowSystem } from "./window.ts";
+import type { KeyStrokeSample } from "./widget.ts";
 import { windowsKeptOpen } from "../window-presenter.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
@@ -1131,4 +1132,39 @@ test("a show with no window host keeps nothing alive", () => {
   const life = new AbortController();
   expect(() => new Window().show(null, life.signal)).toThrow("no window host");
   expect(windowsKeptOpen(life.signal)).toBe(0);
+});
+
+test("a window that releases keys when inactive gives a held key its key-up", () => {
+  const host = recordingEnvironment();
+  const field = new Box().focusStop();
+  const win = new Window({ frame: { name: "game" } }).child(field).releaseKeysWhenInactive();
+  const heard: string[] = [];
+  field.onKeyStroke((sample) => void heard.push(`${sample.kind}:${sample.code}`));
+  host.environment.mount(win);
+  windowSystem(win).applyFrameState({ visible: true, active: true });
+  const stroke = (kind: "down" | "up", code: string): KeyStrokeSample => ({
+    kind,
+    key: code,
+    code,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    composing: false,
+    inText: false,
+    inLocalControl: false,
+    shift: false,
+    ctrl: false,
+    alt: false,
+    meta: false,
+  });
+  try {
+    windowSystem(win).deliverKey(stroke("down", "ArrowLeft"), field);
+    windowSystem(win).deliverKey(stroke("down", "Space"), field);
+    windowSystem(win).deliverKey(stroke("up", "Space"), field);
+    // Another window becomes active: the key still down is released here.
+    windowSystem(win).applyFrameState({ active: false });
+    expect(heard).toEqual(["down:ArrowLeft", "down:Space", "up:Space", "up:ArrowLeft"]);
+  } finally {
+    host.environment.dispose();
+  }
 });

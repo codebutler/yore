@@ -99,15 +99,12 @@
 import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
-import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import {
   mountDesktopLayer,
   type DesktopLayer,
   type DesktopLayerKind,
 } from "../../system/wallpaper.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
-import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
-import { onWindowBlur } from "../../platform/input.ts";
 import { Box } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { after, type Timer } from "../../std/timers.ts";
@@ -119,14 +116,12 @@ import {
   windowsKeptOpen,
 } from "../../gui/internal/window-presenter.ts";
 import { setDocumentWindowConfig } from "../../system/documents/internal/document-window-config.ts";
-import { activeSemanticWindow } from "../../system/windows/internal/index.ts";
 import type { KeySample } from "../../platform/input.ts";
 import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import {
   closeDocumentWindow,
   createDraft,
   isDraftPath,
-  showDocumentHistory,
   markDocumentEdited,
   noteDocumentParticipants,
   isDocumentEdited,
@@ -635,9 +630,6 @@ interface RunForm {
   closeRequested: boolean;
   /** Its close action entered the form (Unload may itself wait). */
   closeStarted: boolean;
-  /** Keys it heard go down and not yet up: released (KeyUp) when its window
-   *  stops being the active one or the page loses focus. */
-  readonly heldKeys: HeldKeys<Widget, KeyStrokeSample>;
   /** Its Commands-panel commands on its window, while it is loaded. */
   commands: FormCommands | null;
   /** The file it shows, when it is a document window (G7): a copy of the
@@ -717,7 +709,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dialog: null,
       closeRequested: false,
       closeStarted: false,
-      heldKeys: createHeldKeys<Widget, KeyStrokeSample>(),
       commands: null,
       document: null,
       inode: null,
@@ -730,9 +721,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         },
         {
           step: (trayId, op, arg) => hostAction([id, "history", trayId, op, arg]),
-          showHistory: () => {
-            if (f.win) showDocumentHistory(f.win);
-          },
           showShare: () => showTrayShare(f),
         },
       ),
@@ -1437,18 +1425,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (doc && f.inode && docCfg) setDocumentWindowConfig(host, docCfg);
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    // The held-key policy listens without routing. Wired KeyDown blocks are
-    // installed on the form at boot, before its commands are added at Load.
-    let keyFrom: Widget = host;
-    widgetKernel(host).onKeyEvent((event) => {
-      keyFrom =
-        [...(f.view?.controls.values() ?? [])].find(
-          (control) => control.instance.widget.id === event.id,
-        )?.instance.widget ?? host;
-    }, "capture");
-    host.onKeyStroke((sample) => {
-      if (f.host === host && state === "running") f.heldKeys.note(sample, keyFrom);
-    });
+    // A key held when another window is clicked, or the page loses the
+    // keyboard, is released there: the form hears its KeyUp now, not never.
+    host.releaseKeysWhenInactive();
     if (doc) {
       attachDocument(host, doc.document);
       host.title(documentTitle(doc.document.path));
@@ -1491,11 +1470,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         `wrench-run:${info.placeKey}:${docFormId(f.id)}${f.key !== null ? `#${f.key}` : ""}`,
       );
     f.win = win;
-    // A key held when another window is clicked is released there: the form
-    // hears its KeyUp now, not never.
-    win.onActiveChange((active) => {
-      if (!active) releaseHeldKeys(f);
-    });
     // A document window's Undo/Redo, History and Revert to ▸ (G7.2): the
     // document's own history, over its value.
     if (f.document && f.inode) {
@@ -1520,8 +1494,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dialogDbg("show", f.form.name, owner?.form.name ?? "program", sheet ? "sheet" : "screen");
     } else win.show(null, undefined, undefined, app, environment);
     await windowSystem(win).opened();
-    // The commands the window system gave it are known once it is mounted.
-    if (f.win === win && !win.isClosed()) f.tray.shown();
   }
 
   /** Put form `f` full-desktop as a made visual's layer (G5): no window,
@@ -1541,22 +1513,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
       // Commands may acquire shortcuts in Load, after this layer mounts.
-      onKey: (sample: KeySample) => {
-        if (
-          !desktopVisualTakesKey(
-            handlesKeys(f),
-            activeSemanticWindow() !== null,
-            f.host?.commands() ?? [],
-            sample,
-          )
-        )
+      onKey: (sample: KeySample, { windowActive }) => {
+        if (!desktopVisualTakesKey(handlesKeys(f), windowActive, f.host?.commands() ?? [], sample))
           return false;
         const hold = beginKeyHold({
           scope: f,
           sample,
           commandChord: matchesLiveCommandKey(f.host?.commands() ?? [], sample),
           replay: () =>
-            windowDefault(f, { ...sample, inLocalControl: sample.inLocalControl ?? false })
+            windowDefault(
+              f,
+              { ...sample, inLocalControl: sample.inLocalControl ?? false },
+              windowActive,
+            )
               ? "command"
               : "none",
           alive: () => state === "running" && !!f.view,
@@ -2044,12 +2013,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // starts (a timer, a bus subscription) belongs to that form: it ends when
   // the form unloads, and everything ends when the program does.
   const runLifetime = new AbortController();
-  // The page lost the keyboard (another browser tab, another program): every
-  // form's held keys are released.
-  const stopBlur = onWindowBlur(() => {
-    for (const f of forms.values()) releaseHeldKeys(f);
-  });
-  runLifetime.signal.addEventListener("abort", stopBlur, { once: true });
   // A window code showed outside any form's event (Main.run()'s) keeps the
   // program running; when the last one closes, the next step may end it.
   onKeptWindowClosed(runLifetime.signal, () => {
@@ -2455,29 +2418,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     });
   }
 
-  /** A window deactivation or page blur releases every key it heard go down.
-   *  The synthetic KeyUp goes through the focused path without a default. */
-  function releaseHeldKeys(f: RunForm): void {
-    const held = f.heldKeys.release();
-    if (state !== "running" || !f.host || !held.length) return;
-    dbg(
-      "release held keys",
-      f.form.name,
-      held.map((h) => h.sample.key),
-    );
-    for (const { sample, from } of held) windowSystem(f.host).deliverKey(sample, from);
-  }
-
   /** A desktop visual's commands are on its unshown host; ordinary run
    *  windows offer their commands through the toolkit key route. */
-  function windowDefault(f: RunForm, sample: KeyStrokeSample): boolean {
+  function windowDefault(f: RunForm, sample: KeyStrokeSample, windowActive: boolean): boolean {
     // A command's key (the form's handlers had it first and did not
     // prevent it). A desktop visual's commands are on its unshown host.
     const commandHost =
-      f.win ??
-      (f.layer && desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) === "all"
-        ? f.host
-        : null);
+      f.win ?? (f.layer && desktopKeyRoute(handlesKeys(f), windowActive) === "all" ? f.host : null);
     if (sample.kind === "down" && commandHost && windowSystem(commandHost).runCommandKeys(sample))
       return true;
     return false;

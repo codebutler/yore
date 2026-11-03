@@ -433,6 +433,10 @@ export function createSemanticWindowMounts(
       // Added here, before `setup` builds the view, so a view rebuild keeps them.
       if (!manifest.modal && !manifest.sheet && !manifest.dialog)
         appWindow.own(actions.bindWindowCommands(appWindow));
+      // A sheet or modal a program shows is edited like any of its windows:
+      // it has the Edit commands (not the Window ones). The Dialog service's
+      // own dialogs keep their keys to themselves.
+      else if (!manifest.dialog) appWindow.own(actions.bindEditCommands(appWindow));
       releaseOwnership = processScope?.ownWindow(appWindow) ?? null;
       let ownershipCurrent = releaseOwnership !== null;
       appWindow.own(() => {

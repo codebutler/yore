@@ -2044,6 +2044,9 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       show: (_a, c) => {
         o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
       },
+      releaseKeysWhenInactive: (a, _c) => {
+        o.releaseKeysWhenInactive(opt(a.on));
+      },
       isShowing: (_a, _c) => o.isShowing(),
       isSuspended: (_a, _c) => o.isSuspended(),
       name: (_a, _c) => o.name(),

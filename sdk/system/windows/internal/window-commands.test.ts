@@ -177,14 +177,16 @@ test("every mounted window has the Window commands", async () => {
     expect(plain.command("window.close")?.isEnabled()).toBe(false);
     expect(plain.command("window.maximize")?.isEnabled()).toBe(true);
 
-    // A dialog or a sheet is no app window.
+    // A dialog or a sheet is no app window: no Window commands. A program's
+    // sheet is edited like its windows (the Edit commands); the Dialog
+    // service's alert keeps its keys to itself.
     const alert = await host.mounts.mountWindow(
       { app: "probe", title: "Alert", dialog: "alert", modal: true },
       null,
     );
     const sheet = await host.mounts.mountWindow({ app: "probe", title: "Sheet", sheet: app }, null);
     expect(alert.commands()).toEqual([]);
-    expect(sheet.commands()).toEqual([]);
+    expect(sheet.commands().map((command) => command.id)).toEqual(EDIT_IDS);
   } finally {
     host.dispose();
   }

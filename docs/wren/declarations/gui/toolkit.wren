@@ -3143,6 +3143,20 @@ class Window is Widget {
   // host, and showing it throws.
   show() as Window
 
+  // Releases the keys still held down when the window stops being the active
+  // one or the page loses focus: each gets its key-up, from the widget it
+  // went down in. The real release goes to another window, or nowhere, so a
+  // game would otherwise keep the key held for ever (SDL does the same when a
+  // window loses the keyboard). Off unless asked.
+  releaseKeysWhenInactive() as Window
+
+  // Releases the keys still held down when the window stops being the active
+  // one or the page loses focus: each gets its key-up, from the widget it
+  // went down in. The real release goes to another window, or nowhere, so a
+  // game would otherwise keep the key held for ever (SDL does the same when a
+  // window loses the keyboard). Off unless asked.
+  releaseKeysWhenInactive(on as Bool) as Window
+
   // Whether the window is showing on the desktop. Read in a computed or an
   // effect, it is followed: the computed runs again when the window shows or
   // hides.

@@ -37,7 +37,6 @@ test("Help declares its commands, an empty title list and the old toolbar as def
     "help.forward",
     "help.home",
     "help.locator",
-    "flexible-space",
     "help.language",
   ]);
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["help.locator", "help.language"]);

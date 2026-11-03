@@ -1,0 +1,23 @@
+sdk/platform/native/skia/geometry-failure.test.ts
+  s_b45ce556a74e21::t_ce25515c3af650 1-40
+sdk/platform/native/skia/ffi.ts
+  s_b45ce556a74e21::t_ce25515c3af650 5,1710,1724
+sdk/platform/native/skia/geometry-failure.ts
+  s_b45ce556a74e21::t_ce25515c3af650 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5eb6cfe42cb829cd6611c5f44094dc28452d303",
+  "prompts": {},
+  "sessions": {
+    "s_b45ce556a74e21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d31050d-8642-4128-b7d2-ce281f04788f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

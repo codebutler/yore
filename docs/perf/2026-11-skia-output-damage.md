@@ -140,3 +140,125 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --s
 # Native (build the FFI first: bun scripts/native/build-skia-ffi.mjs ...; opens a real window)
 bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> --out run.json
 ```
+
+## Ceiling spike (Task 2)
+
+A throwaway A/B on a scratch branch (deleted) that measures the most the plan
+could win, with wrong pixels allowed. Behind `localStorage["yore.skia.ceilingSpike"]`
+(toggled in-page after the app set is open, so the surface already holds a full
+frame), `#drawSurface` (a) skipped `canvas.clear`, (b) skipped drawing every tree
+whose picture came out `reused` or `held` (a window raster reuse; a display-list
+`reused`), so only trees that really re-recorded, repainted damage or painted
+`direct` drew, and (c) in the browser `present()` copied only the union of the
+painted trees' bounds (plus the 16 px gutter). The decision tree still ran for
+every tree, so the spike keeps the plan's `prepare()` cost and removes only the
+blit, the clear and the full-surface copy. Native has no partial present to
+fake, so only the compose saving is measured there.
+
+Same app set and loads as the baseline, browser GPU (ANGLE Metal, M1 Pro, dpr 1,
+1440x900), a fresh profile per run, runs interleaved off/on on a shared machine.
+`CPU` is `compose + present`; `Total` is the whole frame sample. Hover load, ms,
+p50 / p95. The SwiftShader row was not repeated: the baseline showed the same
+CPU cost on both renderers.
+
+### Browser, full set (Mail open)
+
+| Run | Spike | Frames | CPU (compose+present) | Total |
+| --- | --- | ---: | --- | --- |
+| 1 | off | 349 | 2.51 / 3.20 | 3.57 / 4.30 |
+| 2 | off | 349 | 2.54 / 3.24 | 3.54 / 4.28 |
+| 1 | on | 349 | 2.18 / 3.01 | 2.98 / 3.84 |
+| 2 | on | 349 | 2.23 / 3.07 | 3.04 / 4.01 |
+
+p95 CPU 3.22 -> 3.04 ms (**-6%**), p95 total 4.29 -> 3.93 ms (-8%). Idle and drag
+move the same way (idle p95 CPU 2.78/3.04 -> 3.01/3.26, drag 3.86/3.94 ->
+3.65/3.62: within noise).
+
+### Browser, no Mail (hover frames are event-driven)
+
+| Run | Spike | Frames | CPU (compose+present) | Total |
+| --- | --- | ---: | --- | --- |
+| 1 | off | 63 | 3.50 / 5.48 | 5.22 / 8.27 |
+| 2 | off | 63 | 3.72 / 6.15 | 5.69 / 9.54 |
+| 3 | off | 60 | 2.79 / 6.81 | 4.36 / 9.55 |
+| 4 | off | 61 | 3.97 / 5.69 | 6.11 / 8.21 |
+| 1 | on | 64 | 2.47 / 3.95 | 3.30 / 5.08 |
+| 2 | on | 62 | 2.40 / 3.84 | 3.20 / 5.07 |
+| 3 | on | 61 | 2.12 / 3.79 | 2.74 / 4.95 |
+| 4 | on | 61 | 1.82 / 3.54 | 2.38 / 4.55 |
+
+p95 CPU 6.03 -> 3.78 ms (**-37%**), p95 total 8.89 -> 4.91 ms (-45%). Every on-run
+beats every off-run. Frame count and interval do not change (hover still draws
+only when the hovered row changes). The save is small in absolute terms (about
+2 ms of a 16.7 ms frame) and `present` CPU was already 0.1-0.3 ms, so the
+spike's partial copy cannot show a GPU or compositor saving: CPU submission time
+is all this measures.
+
+### What is left in the full-set frame
+
+With the spike on, the Mail-open desktop draws ONE tree per frame: the taskbar
+(a `direct` display-list root, 1440x28). Timing `paintCached` per tree: the
+~12 skipped trees cost 0.11 ms per frame in total (decision only), the one
+painted tree 2.0 ms per frame. So the full-set frame is dominated by the taskbar
+painting `direct` every frame, which output damage does not remove (it could
+only bound its rect). Why the taskbar paints `direct` (and why Mail keeps
+the desktop redrawing at all) was not investigated.
+
+### Native Metal, full set
+
+2x scale, 2048x1440. p50 / p95, hover load; idle and drag give the same
+picture. "Budget" is the shared window-picture LRU (`PictureBudget`, 64 MiB).
+
+| Run | Spike | Budget | Interval | Compose | Total | Pictures |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 | off | 64 MiB | 20.86 / 25.41 | 13.52 / 15.07 | 18.69 / 20.31 | 10 recorded, 4 direct |
+| A2 | off | 64 MiB | 22.38 / 28.57 | 14.48 / 15.88 | 20.06 / 21.60 | 10 recorded, 4 direct |
+| A+ | on | 64 MiB | 22.26 / 27.87 | 14.56 / 15.88 | 20.11 / 21.30 | 10 recorded, 4 direct |
+| B1 | off | 1 GiB | 8.50 / 10.89 | 3.06 / 3.69 | 8.05 / 8.86 | 10 reused, 4 direct |
+| B2 | off | 1 GiB | 8.45 / 11.05 | 3.18 / 3.86 | 7.62 / 8.87 | 10 reused, 4 direct |
+| C1 | on | 1 GiB | 8.58 / 11.26 | 3.14 / 3.91 | 8.21 / 8.78 | 10 reused, 4 direct |
+| C2 | on | 1 GiB | 8.55 / 11.60 | 3.14 / 3.92 | 8.11 / 8.90 | 10 reused, 4 direct |
+
+- **The spike alone does nothing natively (A+ vs A, C vs B).** With the shipped
+  64 MiB budget no window picture survives a frame: all 10 windows are
+  `recorded` every frame (`damageDebug`: `cached: false`, `misses` climbing), so
+  there is nothing "unchanged" to skip. Ten windows at 2x are well over 64 MiB, and
+  an LRU walked in the same order every frame evicts each raster just before it
+  is needed again.
+- **Raising the budget to 1 GiB (no spike) is the big native win:** p50 interval
+  21.6 -> 8.5 ms (-61%), compose 14.0 -> 3.1 ms (-78%), 46 -> 117 frames per
+  second. That is a picture-budget fix, not output damage.
+- On top of that fix the spike adds nothing (compose 3.1 -> 3.1 ms): the 4
+  `direct` display-list roots (desktop, vignette, taskbar, desktop surface; the
+  first three cover the screen) paint every frame in both configurations and are
+  the whole remaining compose cost.
+
+### Decision: **NO-GO** as the gate is written (marginal in the browser)
+
+Gate (Ruling R4): hover p95 CPU total down at least 25% in the browser (no-Mail
+AND full set), OR native full-set p50 interval or compose down at least 25%.
+
+| Check | Result | Passes |
+| --- | --- | --- |
+| Browser no-Mail hover p95 CPU | -37% | yes |
+| Browser full-set hover p95 CPU | -6% | **no** |
+| Native full-set p50 interval, spike on vs off (same budget) | +1% | **no** |
+| Native full-set p50 compose, spike on vs off (same budget) | +1% | **no** |
+
+Read strictly (both browser sets must pass), no branch is met. Read leniently
+(either browser set), the no-Mail result alone would be a Go, so the controller
+can overrule; what the numbers say about value:
+
+- The ceiling of the plan is about 2 ms of CPU on an event-driven hover frame
+  and about 0.2 ms on a Mail-open frame, on a 16.7 ms budget. The GPU or
+  compositor saving of a partial present was not measurable here.
+- The larger, separate wins this spike found are outside the plan: the native
+  picture budget (-61% interval) and the taskbar painting `direct` every frame
+  (the whole browser full-set compose floor). Both should be ticketed and are
+  likely to change the plan's value, so re-measure the ceiling after them before
+  building the damage machinery.
+- Nothing from the spike ships; the diff is not kept.
+
+The spike's `--spike` switches in the two baseline scripts (flip
+`globalThis.__ceilingSpike.on` after the app set opens, plus a compose+present
+column) lived on the scratch branch and were discarded with it.

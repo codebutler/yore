@@ -51,6 +51,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     // stops drawing), and the arrows, Enter and Space then reach the icons.
     .takeFocusOnPress()
     .onFocusChange((focused) => {
+      hasFocus = focused;
       if (focused) options.onFocusGained?.();
     });
   root.own(screensaverActive.on((active) => root.hidden(active)));
@@ -74,6 +75,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   let failedPicturePath: string | null = null;
   let pictureVersion = 0;
   let selected = new Set<string>();
+  let hasFocus = false;
   let disposed = false;
   let installed = false;
   let stopResize = () => {};
@@ -542,6 +544,8 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     setInset,
     selectedId,
     openSelected,
+    /** Whether the desktop holds the keyboard focus. */
+    hasFocus: () => hasFocus,
     handleKey,
     dispose,
     beginRename: (id: string, onCommit: (value: string) => void | Promise<void>) => {

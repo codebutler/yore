@@ -330,7 +330,10 @@ do it: a primary press inside a container focus stop (`focusStop()`/`tabIndex`
 browser (`pressFocusExecutor: "native-peer"`). A press never leaves nothing
 focused on purpose: the desktop itself takes the focus on press
 (`takeFocusOnPress()` in `shell/desktop/surface.ts`), so the window the user
-left stops drawing its caret and the arrows reach the icons.
+left stops drawing its caret and the arrows reach the icons; the taskbar
+does the same, and Tab then walks its items (each a `taskbarButton`,
+`shell/taskbar/keyboard-button.ts`: a Tab stop that Enter and Space
+activate, with a dashed focus rectangle).
 `localStorage["yore.focus.ownerDebug"]="1"` traces it (`[focus-owner]`). A widget with a key handler claims
 every plain key, so a plain-key command (Viewer's `+`, Groove's Space) steps
 aside while it is focused, unless the widget names the keys it handles:

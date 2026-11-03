@@ -6340,11 +6340,14 @@ A YoreLink session this program is in: its people, its state, and its shared val
 - `state` → `net/yorelink.Session.state` — `state as String (read-only)`. "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "left".
 - `hostName` → `net/yorelink.Session.hostName` — `hostName as String (read-only)`. The host's screen name, once they have proved who they are ("" before).
 - `canEdit` → `net/yorelink.Session.canEdit` — `canEdit as Bool (read-only)`. Whether this program may change the session's values now (the host always; a peer while connected).
+- `inviteShowing` → `net/yorelink.Session.inviteShowing` — `inviteShowing as Bool (read-only)`. Whether the invite window is showing.
 - `members()` → `net/yorelink.Session.members` — `members() as List(of SessionMember)`. Who is in the session, the user first.
 - `waitForHost()` → `net/yorelink.Session.waitForHost` — `waitForHost() as Bool`. Waits until the host is there (true) or the session gave up on them (false). The host is there at once.
 - `map(_)` → `net/yorelink.Session.map` — `map(name as String) as SharedMap`. The shared map called `name` (the same one for everyone in the session, made on first use).
 - `list(_)` → `net/yorelink.Session.list` — `list(name as String) as SharedList`. The shared list called `name` (the same one for everyone in the session, made on first use).
 - `text(_)` → `net/yorelink.Session.text` — `text(name as String) as SharedText`. The shared text called `name` (the same one for everyone in the session, made on first use).
+- `showInvite()` → `net/yorelink.Session.showInvite` — `showInvite()`. Shows the session's invite window, attached to the program's window: who is here, a button that copies the invite link, and Stop (the host) or Leave (a peer), which leaves the session. It follows the session as people come and go, and goes when the session is left.
+- `hideInvite()` → `net/yorelink.Session.hideInvite` — `hideInvite()`. Hides the invite window (it comes back with showInvite).
 - `leave()` → `net/yorelink.Session.leave` — `leave()`. Leaves the session: its values stop changing here, and the others see you go.
 - `onStatusChange(_)` → `net/yorelink.Session.onStatusChange` — `onStatusChange(fn as Fn(SessionStatus))`. The session's state changed (a peer connected, the host left, the session was left).
 - `onMembersChange(_)` → `net/yorelink.Session.onMembersChange` — `onMembersChange(fn as Fn(SessionMembersChangeEvent))`. Someone came into the session or left it.

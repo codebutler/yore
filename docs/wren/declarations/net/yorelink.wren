@@ -56,6 +56,9 @@ class Session {
   // always; a peer while connected).
   canEdit as Bool // read-only
 
+  // Whether the invite window is showing.
+  inviteShowing as Bool // read-only
+
   // Who is in the session, the user first.
   members() as List(of SessionMember)
 
@@ -74,6 +77,15 @@ class Session {
   // The shared text called `name` (the same one for everyone in the session,
   // made on first use).
   text(name as String) as SharedText
+
+  // Shows the session's invite window, attached to the program's window: who
+  // is here, a button that copies the invite link, and Stop (the host) or
+  // Leave (a peer), which leaves the session. It follows the session as
+  // people come and go, and goes when the session is left.
+  showInvite()
+
+  // Hides the invite window (it comes back with showInvite).
+  hideInvite()
 
   // Leaves the session: its values stop changing here, and the others see you
   // go.

@@ -1,0 +1,33 @@
+sdk/system/yorenet/internal/fabric.ts
+  s_b45ce556a74e21::t_8fdd2f6030f471 947-955
+sdk/system/yorenet/internal/relay-lifetime.test.ts
+  s_b45ce556a74e21::t_a56b99d89df92e 58-105
+patches/@trystero-p2p%2Fnostr@0.26.0.patch
+  s_b45ce556a74e21::t_78e50e76e06d1f 2,5,9-13,18,21,26-29,39-49,57
+sdk/wren/generated/system/yorenet/YoreNet.ts
+  s_b45ce556a74e21::t_c2755a75160959 110-112
+vendor/package.json
+  s_b45ce556a74e21::t_acafbd3655c845 2,31,33,51-52,68,82
+vendor/patches/@trystero-p2p%2Fnostr@0.26.0.patch
+  s_b45ce556a74e21::t_fdce6258b45075 2,5,9-13,18,21,26-29,39-49,57
+vendor/trystero/SOURCE.md
+  s_b45ce556a74e21::t_9c8414d940c601 3
+vendor/trystero/trystero.mjs
+  s_b45ce556a74e21::t_ac9032d048c4c7 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6500314636f8ff429c4c8ed26bfc72e46d9380fe",
+  "prompts": {},
+  "sessions": {
+    "s_b45ce556a74e21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d31050d-8642-4128-b7d2-ce281f04788f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

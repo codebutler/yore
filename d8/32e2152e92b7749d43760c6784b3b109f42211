@@ -1,0 +1,19 @@
+blog/2026-11-03-who-has-the-focus.md
+  s_45f4b4efd9be60::t_77799834427726 11-12,84-116,129,134-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d832e2152e92b7749d43760c6784b3b109f42211",
+  "prompts": {},
+  "sessions": {
+    "s_45f4b4efd9be60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b67156c-51de-4fc5-9c83-0468b8e1fddc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

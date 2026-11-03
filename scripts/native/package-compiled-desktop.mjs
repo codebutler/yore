@@ -241,6 +241,8 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
           classification: "adhoc-local-compiled-desktop",
           bun: Bun.version,
           revision: run(["git", "rev-parse", "HEAD"]).trim(),
+          // The working tree is packaged, so HEAD alone does not name it.
+          dirty: run(["git", "status", "--porcelain"]).trim() !== "",
           resources: files.length,
           angle: Boolean(angle),
         },

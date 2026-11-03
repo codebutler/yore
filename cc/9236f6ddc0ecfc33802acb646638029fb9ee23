@@ -1,0 +1,21 @@
+sdk/system/yorenet-lifetime.test.ts
+  s_d32a35bef22d9f::t_98935104110dde 51-107
+sdk/system/yorenet/internal/fabric.ts
+  s_d32a35bef22d9f::t_1dc695d80c7262 488-491
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc9236f6ddc0ecfc33802acb646638029fb9ee23",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+sdk/platform/renderer/skia-paint-trace.test.ts
+  s_c8d97e7f5db6f0::t_df2fb7e3af9f3c 194
+  s_c8d97e7f5db6f0::t_28af5bdc856fd7 138,193,195
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_362e8afa81679c 2617,2628-2633,2637,2653-2654
+  s_c8d97e7f5db6f0::t_e77354405ce010 52,2756-2760
+  s_c8d97e7f5db6f0::t_21dcd30f80542a 198,280-296,1121-1129,2310-2311,2586-2590,2601,2608-2613,2616,2618,2623,2625-2627,2634-2635,2641-2643,2647,2655,2683-2688,2694-2702,2708,2748-2752,2765-2827,2833-2916,2924,3086
+  s_c8d97e7f5db6f0::t_d99ac6d0bd146e 2596-2599,2614-2615,2828-2832
+sdk/platform/renderer/skia-painter.ts
+  s_c8d97e7f5db6f0::t_be4a4793a0c904 1020-1023,2128,2133-2137
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_7b702f3a3c5cea 18-22,34-35,89-105,176-178,188,203,212,237
+sdk/platform/renderer/paint-extent.ts
+  s_c8d97e7f5db6f0::t_d99ac6d0bd146e 186,264-268
+  s_c8d97e7f5db6f0::t_7644555d40aae3 15,168-171,174-177,185,208,211-220,223-263,269-313
+  s_c8d97e7f5db6f0::t_be4a4793a0c904 28-33
+sdk/platform/renderer/skia-display-list-animating.test.ts
+  s_c8d97e7f5db6f0::t_8babfc0cc623b2 316-317,398-400
+  s_c8d97e7f5db6f0::t_0bdcb4ee5254e8 394-397,401-402
+  s_c8d97e7f5db6f0::t_1e2ee9c0d9e4c3 1-15,17-20,26-153,165-231,281-286,289,301,303,309-315,318-325,331-393,403-406
+  s_c8d97e7f5db6f0::t_5b25b173c04ee1 16,232-280
+  s_c8d97e7f5db6f0::t_d99ac6d0bd146e 21-25,154-164,290-300,304-308,326-330
+  s_c8d97e7f5db6f0::t_20a51ad6396999 287-288,302
+sdk/platform/renderer/paint-extent.test.ts
+  s_c8d97e7f5db6f0::t_92b781e2b1fa4a 135
+  s_c8d97e7f5db6f0::t_fc803b4e3e1b6b 177,196
+  s_c8d97e7f5db6f0::t_40d2db4c39164c 148
+  s_c8d97e7f5db6f0::t_aecdc3c74740c2 7-11,119-134,136-147,149-176,178-195,197-198
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_2bfaa3b343cdfa 423-485
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "620cb2b0d1ef1aff01e4374b8470b3d6b19a0cb0",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

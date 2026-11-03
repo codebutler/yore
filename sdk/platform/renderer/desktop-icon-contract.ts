@@ -50,4 +50,6 @@ export interface DesktopIconSurfaceOptions {
     point: { readonly x: number; readonly y: number },
   ) => void | Promise<void>;
   readonly onResize?: () => void;
+  /** The desktop took the keyboard focus (a press on it or an icon). */
+  readonly onFocusGained?: () => void;
 }

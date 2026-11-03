@@ -269,8 +269,10 @@ test("a field or another focus stop inside an editing surface keeps its own pres
       ...sample(true),
     } as never);
   down(field.id);
-  down(stop.id);
   expect(renderer.focusRequests).toEqual([]);
+  // The inner stop takes its own press; the surface around it is not asked.
+  down(stop.id);
+  expect(renderer.focusRequests.map((request) => request.id)).toEqual([stop.id]);
   mounted.dispose();
 });
 
@@ -364,6 +366,60 @@ test("losing the lead again before the restore cancels it", async () => {
   mounted.selectInputLead(true);
   mounted.selectInputLead(false);
   await settle();
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+// A list, grid or table is one focus stop whose rows never take the focus. A
+// browser focuses such a stop when a press lands inside it; shared policy does
+// the same, so a renderer with no native focus (Skia) moves the keys there too
+// (Filer: a click on the icons after the tree left the tree focused).
+const press = (inputs: RecordingRenderer["mounts"][number]["inputs"], id: number) =>
+  inputs.event({ type: "pointer", id, phase: "down", ...sample(true) } as never);
+
+test("a press inside a focus-stop container focuses the container, without scrolling", () => {
+  const renderer = new RecordingRenderer();
+  const row = new Box();
+  const list = new Box().focusStop().child(row);
+  const mounted = new Box().child(list).mount(renderer, "list");
+  press(renderer.mounts[0].inputs, row.id);
+  expect(renderer.focusRequests.map((request) => [request.id, request.preventScroll])).toEqual([
+    [list.id, true],
+  ]);
+  mounted.dispose();
+});
+
+test("a press on a control inside a focus-stop container leaves the focus to the control", () => {
+  const renderer = new RecordingRenderer();
+  const key = new Button("Copy").focusOnPress(false);
+  const field = new Input();
+  const list = new Box().focusStop().child(key).child(field);
+  const mounted = list.mount(renderer, "list-controls");
+  press(renderer.mounts[0].inputs, key.id);
+  press(renderer.mounts[0].inputs, field.id);
+  expect(renderer.focusRequests.map((request) => request.id)).not.toContain(list.id);
+  mounted.dispose();
+});
+
+test("a press inside a capability with its own focusable peer requests no focus", () => {
+  const renderer = new RecordingRenderer();
+  const inner = new Box();
+  const editor = new WidgetNode("code-editor").control({ focusStop: true }).append(inner);
+  const mounted = editor.mount(renderer, "editor");
+  press(renderer.mounts[0].inputs, inner.id);
+  expect(renderer.focusRequests).toEqual([]);
+  mounted.dispose();
+});
+
+test("a renderer whose platform focuses on press (the DOM) is not asked again", () => {
+  const renderer = new RecordingRenderer({
+    ...new RecordingRenderer().inputConfig,
+    pressFocusExecutor: "native-peer",
+  });
+  const row = new Box();
+  const list = new Box().focusStop().child(row);
+  const mounted = list.mount(renderer, "native-list");
+  press(renderer.mounts[0].inputs, row.id);
   expect(renderer.focusRequests).toEqual([]);
   mounted.dispose();
 });

@@ -62,3 +62,23 @@ export function keyHoldDbg(stage: string, detail: Record<string, unknown>): void
   if (readPersistentValue("yore.focus.keyHoldDebug") !== "1") return;
   console.log(`[focus-key-hold] ${stage} ${JSON.stringify(detail)}`);
 }
+
+// Focus-owner trace — who holds the keyboard focus, in shared policy and in
+// each renderer tree.
+//
+//   localStorage["yore.focus.ownerDebug"] = "1"
+//
+// `[focus-owner] shared` is the environment's one confirmed owner changing
+// (FocusScope, the value a caret and the Edit commands follow); `tree` is a
+// renderer tree's own focused widget changing; `press` is a primary pointer
+// press and the widgets under it. A caret that blinks in a window the user
+// left shows as a press elsewhere with no `shared` line after it.
+
+export function ownerDebugEnabled(): boolean {
+  return readPersistentValue("yore.focus.ownerDebug") === "1";
+}
+
+export function ownerDbg(stage: string, detail: Record<string, unknown>): void {
+  if (!ownerDebugEnabled()) return;
+  console.log(`[focus-owner] ${stage} ${JSON.stringify(detail)}`);
+}

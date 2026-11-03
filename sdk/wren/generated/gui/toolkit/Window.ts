@@ -331,6 +331,15 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window, Text\nWindow.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()\n```',
       },
     ),
+    releaseKeysWhenInactive: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar game = Window.new().title("Game").releaseKeysWhenInactive()\n```',
+      },
+    ),
     isShowing: method(
       {},
       t.bool,
@@ -556,7 +565,7 @@ export const Window = defineClass("Window", {
       { e: t.value(WindowActiveChangeEvent) },
       "The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.",
       {
-        docs: "A game that tracks held keys forgets them here: their releases go to\nwhichever window is active by then.",
+        docs: "A key held down as it stops being active is released somewhere else (see\n`releaseKeysWhenInactive`).",
       },
     ),
     Key: event(

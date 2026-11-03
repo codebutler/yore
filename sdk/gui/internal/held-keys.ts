@@ -1,12 +1,13 @@
-// Keys a run form saw go down and not yet come up. When its window stops
-// being the active one, or the page loses focus, the real release goes
-// elsewhere (to the window clicked, or nowhere), so a game would keep the
-// key held for ever: the runtime releases them instead, raising KeyUp for
-// each — what SDL does when a window loses the keyboard. Pure.
+// Keys a window saw go down and not yet come up. When it stops being the
+// active one, or the page loses focus, the real release goes elsewhere (to
+// the window clicked, or nowhere), so a game would keep the key held for
+// ever: a window that asks (`Window.releaseKeysWhenInactive`) releases them
+// instead, a KeyUp for each — what SDL does when a window loses the
+// keyboard. Pure.
 
 /** The part of a key stroke this needs: everything else rides along. */
 interface Stroke {
-  readonly kind: "down" | "up";
+  readonly kind: "up" | "down";
   readonly key: string;
   readonly code: string;
   readonly repeat?: boolean;

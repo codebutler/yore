@@ -918,7 +918,6 @@ export async function startProgramHost(
       { store: kinds.includes("Store"), share: kinds.includes("Share") },
       {
         step: (trayId, op, arg) => hostAction([formId, "history", trayId, op, arg]),
-        showHistory: () => {},
         showShare: () => {},
       },
     );

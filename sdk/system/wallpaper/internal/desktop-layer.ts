@@ -21,6 +21,7 @@ import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import type { KeySample } from "../../../platform/input.ts";
+import { activeSemanticWindow } from "../../windows/internal/index.ts";
 
 /** What a desktop layer is: where it sits and what ends it. */
 export type DesktopLayerKind = "wallpaper" | "saver";
@@ -28,8 +29,10 @@ export type DesktopLayerKind = "wallpaper" | "saver";
 export interface DesktopLayerOptions {
   readonly kind: DesktopLayerKind;
   /** Keys for an interactive wallpaper: while its layer is up it
-   *  hears keys outside text fields. Return true for a key it used. */
-  readonly onKey?: (key: KeySample) => boolean;
+   *  hears keys outside text fields, and whether a window is the active one
+   *  (else the desktop itself has the keyboard). Return true for a key it
+   *  used. */
+  readonly onKey?: (key: KeySample, desk: { readonly windowActive: boolean }) => boolean;
   /** An interactive wallpaper may receive pointer input. */
   readonly pointer?: "auto" | "none";
 }
@@ -75,7 +78,7 @@ export function mountDesktopLayer(content: Widget, options: DesktopLayerOptions)
     cleanups.push(
       desktopEnvironment().services.keyboard.push("desktop-layer", (e) => {
         if (e.inText) return false;
-        return options.onKey?.(e) ?? false;
+        return options.onKey?.(e, { windowActive: activeSemanticWindow() !== null }) ?? false;
       }),
     );
   }

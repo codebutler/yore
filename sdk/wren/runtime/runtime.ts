@@ -2407,6 +2407,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           busy--;
         }
       }
+      // An edit applied while the watches ran waits for the VM to go
+      // quiet, which it now is.
+      if (state === "running" && !vmBusy()) {
+        maybeEnd();
+        void applyWhenIdle();
+      }
       return values;
     })();
   }

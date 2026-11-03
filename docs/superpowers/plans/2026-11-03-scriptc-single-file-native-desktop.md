@@ -2,136 +2,190 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the native macOS desktop as ONE executable, compiled ahead of time by scriptc, that runs from any directory with every filesystem write denied: no Bun, no adjacent libraries or resources, no extraction.
+**Goal:** Build the native macOS desktop as ONE executable, compiled ahead of time by scriptc. It runs from any directory with every filesystem write denied except its profile directory: no Bun, no adjacent libraries or resources, no extraction.
 
-**Architecture:** Keep the toolkit, shell and services. Replace each Bun-only or browser-only mechanism with a host seam the native host binds (workers, FFI, storage, assets, sockets), so the graph scriptc compiles names only APIs it lowers. Native libraries become static archives linked into the executable; assets become a linked data object read through static FFI; wasm engines are translated by scriptc at build time.
+**Architecture:**
+- Keep the toolkit, shell and services.
+- Replace each Bun-only or browser-only mechanism with a host seam the native host binds (workers, FFI, storage, assets, sockets, serialization). The graph scriptc compiles then names only APIs it lowers.
+- Native libraries become static archives linked into the executable.
+- Assets, including every `.wasm`'s bytes, become one linked data object read through static FFI. scriptc translates the wasm at build time and finds the translation at run time by the SHA-256 of those bytes.
 
-**Tech Stack:** TypeScript; scriptc from Yore's fork `codebutler/scriptc` (≥ `56054ee`); LLVM 22; Skia, SDL3, ANGLE, libdatachannel, SQLite as static archives; Bun stays the dev runtime and the reference build.
+**Tech Stack:**
+- TypeScript;
+- scriptc from Yore's fork `codebutler/scriptc` (pinned in Task 0.1);
+- LLVM 22;
+- Skia, SDL3, ANGLE, libdatachannel and SQLite as static archives;
+- Bun stays the development runtime and the reference build.
 
 **Spec:** this document. Evidence it argues from:
 - `scripts/native/scriptc/README.md` (probe results);
-- the 2026-11-03 survey summarized under "Survey";
-- PR #2213 (reactive engine port).
+- the 2026-11-03 survey below;
+- PR #2213 (reactive engine port);
+- scriptc's docs in the fork (`docs/content/docs`, `docs/content/limitations`), cited by path.
 
 ## Global Constraints
 
 - **The fork rule.** scriptc changes go to `codebutler/scriptc` as PRs within the fork. Each lands with a corpus program that fails before and matches Node byte for byte after. Never contact `vercel-labs/scriptc`.
 - **No app-specific hacks** in shared layers (CLAUDE.md). A seam never branches on an app id.
-- **Honest gaps.** An engine or app that cannot ship in the single file is left out of the native app table with a reason. It is never stubbed to look working.
-- **One API, two hosts.** Every seam has a Bun implementation and a scriptc implementation. The Bun build stays the default until Phase 9's gate passes.
+- **Honest gaps.** An engine or app that cannot ship in the single file is listed in `NATIVE_EXCLUDED` with its reason, never stubbed to look working.
+- **Seams fail loudly.** One API, two hosts: every seam has a Bun binding and a scriptc binding. An unbound seam throws a named "unavailable" error and never falls back to a browser global (platform-layering rule 3). The Bun build stays the default until Phase 9's gate passes. It keeps the full `APP_TABLE` throughout.
+- **No foreign-thread callbacks.** scriptc refuses workers in an executable that uses foreign-thread native callbacks (`limitations/native-worker-threads.mdx`). So no script callback is ever registered for a library thread. Native-thread events (audio, camera, RTC, sockets) are queued in the C shim and drained by the host's existing poll (`ys_host_poll`, the `scripts/native/desktop.ts` pump). FFI formats 2, 3, 4, 6 and 7 only; format 5 is banned.
 - **Acceptance is measured,** never inferred from a compiler flag:
-  - `otool -L` lists only `/usr/lib/libSystem.B.dylib` and system frameworks;
-  - the binary runs from an otherwise empty directory under `sandbox-exec` denying all writes.
-- Every phase ends with lint, format, typecheck and targeted tests green. Phases that change rendering also need an agent-browser and native smoke compared against `main`.
+  - `otool -L` lists only libraries under `/usr/lib` (libSystem, libc++) and system frameworks;
+  - the binary runs from an otherwise empty directory under `sandbox-exec`, denying writes outside the profile directory and reads of the checkout and of Yore's old caches.
+- Every phase ends with lint, format, typecheck and targeted tests green. Phases that change rendering also need agent-browser and native screenshots compared against a reference build from `main`.
 
-## Survey (2026-11-03): what stands between the desktop and scriptc
+## Survey (2026-11-03)
 
-- **Type-check:** `scriptc coverage scripts/native/desktop-session.ts` stops at preflight with **562** errors. The largest groups:
-  - implicit `any`: 62
-  - `Worker`: 60
-  - `Transferable`: 18
-  - `OffscreenCanvas`: 12
-  - `document`: 12
-  - audio nodes: ~35
-  - `indexedDB` / `IDB*`: ~15
-  - `WebSocket`: 6
-  - compression streams: 13
-  - `bun:sqlite`: 1
+**Type-check.** `scriptc coverage scripts/native/desktop-session.ts` stops at preflight with **562** errors. The groups:
 
-  Lowering blockers are unknown until type-check passes.
-- **Reach:** `shell/app-table.ts` imports 67 manifests, and each thunk pulls an app into the build. The heaviest error sources are apps: butler, machines, dosbox, amp, internals, beacon, archiver, executor, wine, tic80.
-- **Workers:**
-  - 38 `createModuleWorker` and 27 direct `new Worker` sites.
-  - Engines also spawn classic workers, a Blob-URL worker (qemu) and emscripten pthreads.
-  - scriptc supports `node:worker_threads` with build-time entry URLs, and nothing else.
-- **FFI:**
-  - `bun:ffi` in 10 modules, over libyore-skia, SDL3, AudioToolbox (with `JSCallback`), libyore-rtc and ANGLE.
-  - scriptc FFI is static: a JSON manifest plus archives. Format 5 delivers callbacks from foreign threads on the event loop; format 6 adds writable spans.
-- **Runtime code generation:**
-  - In the host: `desktop.ts:1208` runtime bundles; `audio/graph-worker.ts:98,113` (AudioWorklet in a `with` block); `drawing/canvaskit-surface.ts:86` (`canvaskit.cjs`); `classic-worker-scripts.ts` (`node:vm`).
-  - In engines: nine worker hosts use `new Function`.
-- **Dynamic imports:** 71 `import()` expressions (67 app thunks), plus about 25 computed specifiers in workers and engines.
-- **Wasm:**
-  - Translatable (Wasm 2.0): Wren, Yoga, CanvasKit, the speech engines, file/libarchive/curl/viu, tree-sitter, ssh, tcpip, minivmac, BasiliskII, tinyemu, classicube, scummvm, tic80, projectm.
-  - Not as built:
-    - SIMD: ghostty-vt (Terminal), coreutils, v86, pdfjs codecs, one ruffle build.
-    - Shared memory: wine-assembly, greenfield, doom, qemu.
-    - Exception handling: executor, busybox/sh, vim.
-- **Native libraries:**
-  - SDL3 and ANGLE build as dylibs only.
-  - Skia's and RTC's intermediates are static, but their final shims are linked `-dynamiclib`.
-  - `angle.mm` `dlopen`s ANGLE.
-- **Files:**
-  - About 183 `new URL(…, import.meta.url)` sites and about 130 `fetch(file:)` sites.
-  - Fonts, cursors, `.wap` bodies, `Bun.file` and `bun:sqlite` profile storage.
-  - Measured: a `.incbin` object read through static FFI runs with the source file deleted. `comptime` cannot read files.
-- **scriptc has no** `node:sqlite`, `WebSocket`, `CompressionStream`/`DecompressionStream`, `indexedDB` or `structuredClone`. It does have `fetch`, `crypto.subtle`, `TextDecoder` (partial) and `BroadcastChannel`.
+| Missing name or error | Count |
+|---|---|
+| implicit `any` | 62 |
+| `Worker` | 60 |
+| `Transferable` | 18 |
+| `OffscreenCanvas` | 12 |
+| `document` | 12 |
+| audio nodes | ~35 |
+| `indexedDB` / `IDB*` | ~15 |
+| `WebSocket` | 6 |
+| compression streams | 13 |
+| `bun:sqlite` | 1 |
 
-## Decisions Eric owns (each blocks the phase noted)
+- `desktop.ts` imports `bun:ffi` modules and `node:v8`, which scriptc's checker cannot resolve.
+- Lowering blockers are unknown until type-check passes.
 
-- **D1, before Phase 1 — the v1 native app set.** Recommendation: ship v1 with the apps whose engines translate; leave out Terminal (SIMD), Wine, Machines, Executor, DOOM, ScummVM-class hosts, Butler and anything else using runtime code generation until Phase 8 brings them in one by one. The native app table is data (Task 1.1), so the set can grow without code changes.
-- **D2, before Phase 8 — SIMD and threads.** Choose one:
-  - rebuild our own wasm engines without SIMD/pthreads/wasm-EH (ghostty-vt, coreutils, busybox/sh/vim are ours to build);
-  - teach scriptc's Wasm translator SIMD (a large fork feature);
-  - keep those apps out of the single file.
+**Reach.** `shell/app-table.ts` imports 67 manifests, and each thunk pulls its app into the build. The heaviest error sources are apps: butler, machines, dosbox, amp, internals, beacon, archiver, executor, wine, tic80.
 
-  Recommendation: rebuild first, measure each engine's speed, and fork scriptc only for an engine that cannot run without SIMD.
-- **D3, before Phase 4 — AudioWorklet processors.** Today they are code strings evaluated at run time. A processor must become a module named at build time, which changes how apps and Wren register processors.
+**Workers.**
+- There are 38 `createModuleWorker` and 27 direct `new Worker` sites. Engines also spawn classic workers, a Blob-URL worker (qemu) and emscripten pthreads.
+- scriptc supports `node:worker_threads` with build-time entry URLs only (`native-worker-threads.mdx`).
+- `transferList` takes MessagePorts only. ArrayBuffers cannot be transferred, so they are copied or shared through `SharedArrayBuffer`.
+- Workers are refused in executables with foreign-thread FFI callbacks.
+
+**FFI.**
+- `bun:ffi` is used in 10 modules, over libyore-skia, SDL3, AudioToolbox, libyore-rtc and ANGLE.
+- `JSCallback` appears only in `audio/decoder.ts:31,44` (call-scoped, synchronous) and `skia/ffi.ts:1579` (accessibility frames, same thread).
+- scriptc's FFI is static: a JSON manifest plus archives (`docs/ffi.mdx`).
+  - Pointers are `bigint` (format 7), where Bun's are `number`.
+  - Functions cannot return strings or byte arrays. Every such shim needs a length-then-`mutable-bytes` C wrapper.
+
+**Serialization.** `desktop.ts:46,263-266,364-366` uses `node:v8` `serialize`/`deserialize` for stored records (`bun-v8-serialize-v1`). On scriptc that throws `SC2020` (`limitations/builtin-apis/v8.mdx`).
+
+**Runtime code generation.**
+- In the host:
+  - `desktop.ts:1208`: runtime bundles;
+  - `audio/graph-worker.ts:98,113`: AudioWorklet code in a `with` block;
+  - `drawing/canvaskit-surface.ts:86`: `canvaskit.cjs`;
+  - `classic-worker-scripts.ts`: `node:vm`.
+- In engines: nine worker hosts use `new Function`.
+- On scriptc these compile and throw `EvalError` at run time (`limitations/runtime-code-evaluation.mdx`). Coverage does not list them, so a scanner must find them.
+
+**Dynamic imports.** 71 `import()` expressions (67 app thunks), plus about 25 computed specifiers in workers and engines. Computed `import()` is unsupported (`limitations/language-features/dynamic-imports.mdx`).
+
+**Wasm.**
+- Translatable as built (Wasm 2.0): Wren, Yoga, CanvasKit, the speech engines, file/libarchive/curl/viu, tree-sitter, ssh, tcpip, minivmac, BasiliskII, tinyemu, classicube, scummvm, tic80, projectm.
+- Not translatable as built:
+  - SIMD: ghostty-vt (Terminal), coreutils, v86, the pdfjs codecs, one ruffle build.
+  - Shared memory: wine-assembly, greenfield, doom, qemu.
+  - Exception handling: executor, busybox/sh, vim.
+- Translation finds a module by the SHA-256 of the bytes handed to `WebAssembly.instantiate`. The executable reads `.wasm` files at run time from their build-time paths (`limitations/webassembly-modules.mdx`), so the bytes must come from the pack.
+- `instantiateStreaming` is unsupported. Wren's glue (`vendor/wren/wren.mjs`) reaches it unless `Module.instantiateWasm` is supplied; that hook exists.
+
+**Native libraries.**
+- SDL3 and ANGLE build as dylibs only.
+- Skia's and RTC's intermediates are static, but their final shims link with `-dynamiclib`.
+- `angle.mm` `dlopen`s ANGLE.
+- libc++ stays dynamic on macOS.
+
+**Files.**
+- About 183 `new URL(…, import.meta.url)` sites; on scriptc, `import.meta.url` is a compile-time absolute path (`limitations/module-path-globals.mdx`).
+- About 130 `fetch(file:)` sites.
+- Fonts, cursors, `.wap` bodies, `Bun.file`, and `bun:sqlite` profile storage.
+- Measured: a `.incbin` object read through static FFI runs with its source file deleted. `comptime` cannot read files.
+
+**scriptc support.**
+
+| Status | APIs |
+|---|---|
+| Has | `fetch`, `crypto.subtle`, `structuredClone`, `node:zlib` (one-shot and streams, `builtin-apis/compression.mdx`), `child_process.fork` with a build-time worker path (`child-process-workers.mdx`), `SharedArrayBuffer` with `Atomics.wait`/`notify` |
+| Lacks | `node:sqlite`, `WebSocket`, `CompressionStream`/`DecompressionStream`, `indexedDB`, `Atomics.waitAsync`, `v8.serialize` |
+| Contradictory docs | `BroadcastChannel` (`globals.mdx` says no, `native-worker-threads.mdx` says yes): probe before relying on it |
+
+## Decisions Eric owns
+
+- **D1, before Phase 1 — the v1 native app set.**
+  - Recommendation: ship v1 with apps whose engines translate and whose hosts use no runtime code generation.
+  - Excluded until Phase 8:
+    - Terminal (SIMD);
+    - Wine, Machines, Executor, DOOM (shared memory or EH);
+    - ScummVM, TIC-80, DOSBox, ClassiCube, Ruffle-based hosts (`new Function` in their worker hosts, even where their wasm translates);
+    - Butler (web-llm).
+  - The table is data, so the set grows without code changes.
+- **D2, before Phase 8 — SIMD, threads and exception handling.** Choose one:
+  - rebuild the engines we build ourselves without them;
+  - teach the fork's Wasm translator SIMD;
+  - keep those apps out.
+
+  Recommendation: rebuild first, measure each engine, and fork the translator only for an engine that is too slow without SIMD.
+- **D3, before Phase 4 — AudioWorklet processors.** Today they are source strings evaluated at run time. A processor becomes a module named at build time, which changes how apps and Wren register processors.
+- **D4, before Phase 9 — distribution.** Ad-hoc signing (today, `package-compiled-desktop.mjs`) or Developer ID with hardened runtime and notarization.
 
 ## Review Focus
 
-1. **A seam bound on only one host.** An unbound host must throw a named "unavailable" error and never fall back to a browser global (renderer-boundary rule 3). Every seam task's tests cover the unbound case.
-2. **Worker teardown.** Native workers must exit when the desktop disposes, or the process never exits (the YoreNet timer bug class, PR #2206). Every worker task's tests dispose and assert the thread exited.
-3. **Assets missing from the pack.** A lookup of an unpacked path must fail loudly, naming the path. The pack builder fails the build when a statically referenced asset is absent.
-4. **Behavioural drift between the Bun and scriptc builds.** Every phase's smoke runs both builds against the same scenario and diffs outputs. Byte equality where the output is text; the agent-browser/native screenshot workflow where it is pixels.
-5. **Callbacks from native threads.** Audio, camera and RTC call back from their own threads. They must use FFI format 5 delivery, never a direct call into the scriptc heap. Each FFI binding task has a test that fires a callback from a native thread.
+1. **A seam bound on only one host.** Every seam task tests the unbound case: a named "unavailable" error.
+2. **Teardown.** Native workers, children and sockets must end when the desktop disposes, or the process never exits (the PR #2206 timer bug class). Every worker or socket task's tests dispose and assert that the thread or process exited.
+3. **Assets missing from the pack.** An unpacked path fails loudly, naming the path. The pack builder fails the build when a referenced asset is absent.
+4. **Drift between the Bun and scriptc builds.** Each phase's smoke runs both builds against one scenario. Text output must be byte-equal. Pixels are checked with the agent-browser/native screenshot workflow against a reference build.
+5. **Native-thread events.** Audio, camera, RTC and socket events are queued in C and drained by the poll, never delivered by a callback. Each FFI task includes a test that produces events from a native thread and asserts they arrive, in order, through the poll.
 
 ## Phases
 
 | Phase | Deliverable | Gate to proceed |
 |---|---|---|
-| 0 | Reproducible scriptc toolchain + tracked coverage baseline | `bun run native:scriptc:coverage` prints the 562 baseline |
-| 1 | Native graph type-checks: native app table, host type boundary | coverage reaches lowering for the v1 app set |
-| 2 | Worker seam on `node:worker_threads` | all v1 workers run under both builds; teardown exits |
-| 3 | Host services off Bun: FFI manifests, SQLite, asset pack, sockets | no `bun:*` import in the v1 graph |
-| 4 | No runtime code generation in the v1 graph | coverage reports zero SC1090 eval/`Function` sites |
-| 5 | Static native libraries, one link | `otool -L` shows only system libraries |
-| 6 | Lowering blockers fixed (fork or Yore) to a compiling desktop | `scriptc build` succeeds; Calc renders |
-| 7 | Embedded assets complete; no file reads outside the profile | sandboxed no-write, empty-directory run passes the smoke |
-| 8 | Engines beyond v1, one per task, per D2 | per-engine parity smoke |
-| 9 | Parity, performance, CI, packaging switch | Phase 9 acceptance below |
+| 0 | Pinned toolchain; coverage ratchet; capability probes | probe results recorded; they fix Task 2.1's interface and Phase 3's FFI shape |
+| 1 | A scriptc entry whose graph type-checks for the v1 set | coverage over the scriptc entry reaches lowering |
+| 2 | Worker seam on `node:worker_threads` | the scriptc worker probe passes; v1 workers pass under Bun and the browser |
+| 3 | Host services off Bun: FFI, serialization, SQLite, assets, sockets, process model | no `bun:` import, `Bun.` global or `node:v8` in the scriptc graph |
+| 4 | No runtime code generation; emscripten glue fed from the pack | scanner finds zero `new Function`/`eval`/`node:vm`/computed `import()` in the scriptc graph |
+| 5 | Static native libraries, one link | the drawing probe from Phase 0 links statically with system-only `otool -L` |
+| 6 | Lowering blockers fixed until the desktop compiles | `scriptc build` succeeds; Calc renders |
+| 7 | The single file | `acceptance.sh` passes |
+| 8 | Engines beyond v1, one task each, per D2 | per-engine parity smoke |
+| 9 | Parity, performance, CI, packaging switch | Phase 9 acceptance |
 
-Phases 0–2 are specified task by task below. Phases 3–9 are specified to their interfaces and acceptance. Each one gets its own task-level plan, written when its gate opens: the survey data each needs (lowering blockers, per-engine rebuild results) does not exist until the phase before it lands.
+Phases 0–2 are specified task by task below. Phases 3–9 are specified to their interfaces and acceptance. Each gets its own task-level plan when its gate opens, because the data each needs (lowering blockers, per-engine rebuild results, the probes' answers) does not exist before then.
 
 ---
 
-## Phase 0 — Toolchain and baseline
+## Phase 0 — Toolchain, ratchet, probes
 
-### Task 0.1: Pinned fork toolchain script
+### Task 0.1: Pinned fork toolchain
 
 **Files:**
 - Create: `scripts/native/scriptc/toolchain.mjs`
-- Modify: `scripts/native/scriptc/README.md` (Reproduce section points at the script)
+- Modify: `scripts/native/scriptc/README.md` (the Reproduce section calls the script)
 - Test: `scripts/native/scriptc/toolchain.test.mjs`
 
 **Interfaces:**
-- Produces: `ensureScriptc({ cacheDir?: string }): Promise<{ cli: string; ref: string }>` builds or reuses `codebutler/scriptc` at the pinned `SCRIPTC_REF`:
+- Produces `ensureScriptc({ cacheDir?: string }): Promise<{ cli: string; ref: string }>`. It builds or reuses `codebutler/scriptc` at `SCRIPTC_REF`:
   1. `pnpm install --frozen-lockfile && pnpm -r build`;
-  2. builds the darwin runtime pack with Homebrew `llvm@22`;
-  3. installs the LLVM codegen helper from `@scriptc/llvm-darwin-arm64@0.4.7`.
+  2. the darwin runtime pack, built with Homebrew `llvm@22`;
+  3. the LLVM codegen helper, from npm `@scriptc/llvm-darwin-arm64` at the fork's `packages/cli` version. This coupling breaks when the fork's helper protocol moves; the script fails the build when the versions differ.
 
-  `cli` is an executable wrapper path.
-- Produces: `export const SCRIPTC_REF = "56054eeaac319b016070a4c25fee8fcaf0c875dc"`.
+  `cli` is an executable wrapper.
+- Produces `export const SCRIPTC_REF`: the fork's `main` commit the task builds and verifies. That is `56054ee` or later; the locally verified build was the branch commit `96ea0e2`, so rebuild from the merge commit and re-run the probes before pinning.
 
 - [ ] **Step 1: Write failing tests:**
-  - `toolchain resolves a cached build at SCRIPTC_REF without rebuilding` (fake cache dir containing a `ref` stamp);
-  - `toolchain refuses a cache stamped with another ref`.
+  - `toolchain reuses a cache stamped with SCRIPTC_REF`;
+  - `toolchain refuses a cache stamped with another ref`;
+  - `toolchain fails when the helper version differs from the fork's cli version`.
 - [ ] **Step 2: Run** `bun test scripts/native/scriptc/toolchain.test.mjs`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement** `ensureScriptc`. Default cache `~/Library/Caches/Yore Native/scriptc-<ref>`; stamp file `ref`; Node ≥ 24 is required (error names the version).
-- [ ] **Step 4: Run the tests (PASS). Then run `node scripts/native/scriptc/toolchain.mjs` and `"$cli" --version`.** Expected: prints `0.4.7`.
+- [ ] **Step 3: Implement.** Cache under `~/Library/Caches/Yore Native/scriptc-<ref>`, with a `ref` stamp. Node ≥ 24 is required; the error names the version found.
+- [ ] **Step 4: Run** the tests (PASS), then `node scripts/native/scriptc/toolchain.mjs`, then `"$cli" build scripts/native/scriptc/signals.ts -o "$tmp/s" && "$tmp/s"`. Expected: prints `42`.
 - [ ] **Step 5: Commit** `feat(native): pin the scriptc fork toolchain`.
 
-### Task 0.2: Coverage baseline tracker
+### Task 0.2: Coverage ratchet
 
 **Files:**
 - Create: `scripts/native/scriptc/coverage.mjs`
@@ -140,249 +194,346 @@ Phases 0–2 are specified task by task below. Phases 3–9 are specified to the
 - Test: `scripts/native/scriptc/coverage.test.mjs`
 
 **Interfaces:**
-- Consumes: `ensureScriptc()` (Task 0.1).
-- Produces: `summarizeCoverage(diagnostics: ScriptcDiagnostics): CoverageSummary` where `CoverageSummary = { phase: string; total: number; byCode: Record<string, number>; byMessage: Record<string, number>; byArea: Record<string, number> }`. `byArea` keys on the first three path segments. The CLI writes the summary for `scripts/native/desktop-session.ts` and diffs it against the baseline. Exit 1 when any count rises, 0 otherwise. It prints the delta.
+- Consumes `ensureScriptc()` (Task 0.1).
+- Produces:
+  ```ts
+  summarizeCoverage(diagnostics: ScriptcDiagnostics): CoverageSummary
+  CoverageSummary = {
+    phase: string;
+    total: number;
+    byCode: Record<string, number>;
+    byMessage: Record<string, number>;
+    byArea: Record<string, number>;
+  }
+  ```
+  - `byArea` keys on the first three path segments.
+  - The entry is an argument and defaults to `scripts/native/scriptc/desktop-session.ts` from Task 1.1. Until Task 1.1 lands, the entry is `scripts/native/desktop-session.ts`.
+  - The baseline is stored **per phase** (`preflight`, `compile`, …), because counts are not comparable across phases.
+  - Exit 1 when a count rises within the same phase. Advancing a phase replaces that phase's baseline.
 
 - [ ] **Step 1: Write failing tests** over a fixture diagnostics JSON with 3 groups:
-  - `summarizeCoverage groups counts by code, message and area`;
-  - `compare fails when a count rises and passes when it falls`.
+  - `summarizeCoverage groups by code, message and area`;
+  - `a rise within a phase fails`;
+  - `advancing to a later phase records a new baseline instead of comparing`.
 - [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Message normalization matches the survey: quoted names kept for `Cannot find name`, other quoted spans replaced with `'…'`.
-- [ ] **Step 4: Run** `bun run native:scriptc:coverage --write-baseline`. Expected: baseline total 562 (± changes merged since 2026-11-03; record the actual number in the commit message).
-- [ ] **Step 5: Commit** `chore(native): track scriptc coverage for the desktop`.
+- [ ] **Step 3: Implement.** Message normalization: keep the quoted name in `Cannot find name`; replace other quoted spans with `'…'`.
+- [ ] **Step 4: Run** `bun run native:scriptc:coverage --write-baseline`. Expected: `preflight` with about 562 (record the actual number in the commit message).
+- [ ] **Step 5: Commit** `chore(native): ratchet scriptc coverage for the desktop`.
+
+### Task 0.3: Capability probes that decide later interfaces
+
+**Files:**
+- Create: `scripts/native/scriptc/probes/` with one directory per probe (`main.ts` + expected output):
+  - `worker-through-argument`;
+  - `worker-shared-buffer`;
+  - `fork-session`;
+  - `broadcast-channel`;
+  - `skia-frame-static`;
+  - `wasm-from-bytes`.
+- Create: `scripts/native/scriptc/probes/run.mjs`: builds each probe with `ensureScriptc().cli`, runs it under Bun and natively, and diffs the output.
+- Modify: `scripts/native/scriptc/README.md` (a Results table, one row per probe)
+
+**Interfaces:**
+- Produces `runProbes(names?: string[]): Promise<ProbeResult[]>`, where `ProbeResult = { name: string; built: boolean; diagnostics: string[]; bunOutput: string; nativeOutput: string; equal: boolean }`.
+
+**Each probe answers one question:**
+
+| Probe | Question |
+|---|---|
+| `worker-through-argument` | Does `new Worker(urlParameter)` compile when the URL is a literal at the caller and passed through a function parameter? This decides Task 2.1. |
+| `worker-shared-buffer` | Do `SharedArrayBuffer` with `Atomics.wait`/`notify` round-trip a 4 MiB frame between threads, and how long does it take? Measure a copy through `postMessage` too. |
+| `fork-session` | Does `child_process.fork(new URL("./session.ts", import.meta.url))` re-execute the single binary, with `process.send` IPC? |
+| `broadcast-channel` | Does it deliver across workers? This resolves the docs' contradiction. |
+| `skia-frame-static` | Can one Skia frame in an SDL window, from a static `libyore-skia.a` + static SDL3 through a format-7 manifest, be screenshotted and compared with Bun? Pulled forward from Phase 5; its manifest becomes Phase 3's template. |
+| `wasm-from-bytes` | Does Wren's glue instantiate through `instantiateWasm` from bytes read via the `.incbin` FFI, never reaching `instantiateStreaming`, with the wasm translated? Also record `scriptc coverage` wasm output (proposals used) for Wren, Yoga and CanvasKit. |
+
+- [ ] **Step 1: Write the probes and `run.mjs`.** Each probe prints a deterministic line per check. Expected outputs are written from the Bun run.
+- [ ] **Step 2: Run** `bun scripts/native/scriptc/probes/run.mjs`. Record every result in the README table, including failures and diagnostics verbatim. A failing probe is a result, not a blocker for this task.
+- [ ] **Step 3: Revise Task 2.1 if needed.** If `worker-through-argument` fails, change its interface to a per-host table keyed by worker id with a literal `new URL(…)` per entry (the `NATIVE_APP_TABLE` shape), and edit this plan before any worker migration starts.
+- [ ] **Step 4: Commit** `test(native): scriptc capability probes`.
 
 ---
 
-## Phase 1 — The native graph type-checks
+## Phase 1 — A scriptc entry that type-checks
 
-### Task 1.1: Native app table as data
+### Task 1.1: The scriptc session entry and the native app table
 
 **Files:**
+- Create: `scripts/native/scriptc/desktop-session.ts`. It builds the same session as `scripts/native/desktop-session.ts` and binds every host seam to an **unbound** implementation that throws "unavailable: <seam> on scriptc" until Phases 2–3 bind it. It imports no `bun:*` and no `node:v8`.
 - Create: `shell/native-app-table.ts`
-- Modify: `scripts/native/desktop.ts` (the native session registers `NATIVE_APP_TABLE`, not `APP_TABLE`)
-- Test: `shell/native-app-table.test.ts`
+- Modify: whatever `scripts/native/desktop.ts` needs to split host binding from session construction, so both entries share the session code. Only the binding moves.
+- Test: `shell/native-app-table.test.ts`, `scripts/native/scriptc/entry-graph.test.mjs`
 
 **Interfaces:**
-- Consumes: `APP_TABLE` from `shell/app-table.ts` (its shape stays unchanged).
-- Produces: `export const NATIVE_APP_TABLE: typeof APP_TABLE` contains the D1 set. It is built by importing only those manifests, never by filtering `APP_TABLE`: a filter would keep every other app's thunk in scriptc's graph. It is accompanied by `export const NATIVE_EXCLUDED: Record<string, string>` (app id → one-line reason) for each excluded app.
+- Consumes the `APP_TABLE` shape from `shell/app-table.ts` (unchanged; the Bun entry keeps using it).
+- Produces:
+  - `export const NATIVE_APP_TABLE: typeof APP_TABLE`: the D1 set, built by importing only those manifests;
+  - `export const NATIVE_EXCLUDED: Readonly<Record<string, string>>`: app id → reason;
+  - `createDesktopSession(hosts: DesktopHosts): DesktopSession`, extracted from `desktop.ts`, where `DesktopHosts` lists every seam the session binds. The Bun entry passes Bun bindings; the scriptc entry passes unbound ones.
 
 - [ ] **Step 1: Write failing tests:**
-  - `every APP_TABLE id is either in NATIVE_APP_TABLE or NATIVE_EXCLUDED, never both`;
-  - `native-app-table.ts does not import shell/app-table.ts at runtime` (read the source; only `import type` is allowed).
+  - `every APP_TABLE id is in exactly one of NATIVE_APP_TABLE or NATIVE_EXCLUDED`;
+  - `the scriptc entry's graph does not contain shell/app-table.ts, bun:*, node:v8, or sdk/system/kernel/futex.ts` (`Bun.build` metafile of the scriptc entry);
+  - `the Bun entry still registers every APP_TABLE app`.
 - [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** with the D1 set; reasons cite the survey (`"wasm uses SIMD (ghostty-vt)"`, `"runtime code generation (new Function in vendors/dosbox-worker-host.ts)"`).
-- [ ] **Step 4: Run the tests and the existing native tests:** `bun test shell/native-app-table.test.ts scripts/native/desktop.test.ts` → PASS. Then run `bun run native:scriptc:coverage` and record the drop.
-- [ ] **Step 5: Commit** `feat(native): choose the native app set as data`.
+- [ ] **Step 3: Implement.** Excluded-app reasons cite the survey (`"wasm uses SIMD (ghostty-vt)"`, `"new Function in vendors/scummvm-worker-host.ts"`).
+- [ ] **Step 4: Run** the tests plus `bun test scripts/native/desktop.test.ts` (PASS). Then run the native package smoke (Calc, PDF, clean exit) on the Bun build: no regression. Then run `bun run native:scriptc:coverage scripts/native/scriptc/desktop-session.ts --write-baseline` and record the new preflight total.
+- [ ] **Step 5: Commit** `feat(native): a scriptc session entry over the native app set`.
 
-### Task 1.2: Host type boundary for the native graph
+### Task 1.2: Host type boundary
 
 **Files:**
-- Create: `sdk/platform/host-types.d.ts`. It declares opaque host types that shared code genuinely names: `Transferable`, and the `Worker` facade until Task 2.1 retires it.
-- Modify: each shared (`sdk/gui`, `sdk/system`, `sdk/lib`) module the baseline names for a browser global. Either move the browser-only code under `sdk/platform/renderer/dom/` or a `*-browser.ts` file the browser host binds, or type it through an existing host seam. The coverage report gives the list; work it top-down by `byArea`.
+- Create: `scripts/native/scriptc/tsconfig.json`, the nearest `tsconfig.json` scriptc reads (`docs/cli.mdx`). `--external-types` is coverage-only, and scriptc ignores `lib: ["dom"]` (`limitations/type-checking.mdx`).
+- Create: `sdk/platform/host-types.d.ts`: opaque host types shared code genuinely names (`Transferable`). It is included through that tsconfig.
+- Modify: each shared module coverage names for a browser global. Either:
+  - move the browser-only implementation under `sdk/platform/renderer/dom/` or a `*-browser.ts` the browser host binds; or
+  - type it through an existing seam.
+
+  Work top-down by `byArea`.
 - Test: `scripts/native/scriptc/native-graph.test.mjs`
 
 **Interfaces:**
-- Produces: `assertNativeGraphHasNoBrowserGlobals(files: string[]): string[]` scans the native session's import graph (from `Bun.build` metafile) and returns `file:line name` for each use of `document`, `window`, `indexedDB`, `AudioContext`, `OffscreenCanvas`, `HTMLElement`, `navigator`, `location`, `requestAnimationFrame`, `WebSocket`, `CompressionStream`, `DecompressionStream`.
+- Produces `browserGlobalsInGraph(entry: string): string[]`. It reads coverage's `Cannot find name '<x>'` groups for the scriptc entry and returns `file:line name`. It keys on scriptc's own diagnostics, not a text scan, so `cx.window` and `window.addCommand` are not false positives.
 
-- [ ] **Step 1: Write the failing test** `native session graph names no browser globals`. It asserts an empty list; it currently lists the survey's sites.
-- [ ] **Step 2: Run it.** Expected: FAIL with the site list.
-- [ ] **Step 3: Remove sites until the list is empty.** Group commits by area (`sdk/system/files`, `sdk/lib/linux`, `sdk/system/nostr`, …). Each commit moves one browser-only implementation behind its host binding with no behaviour change on the browser. Run that area's existing tests per commit. `WebSocket` and compression move behind Phase 3's seams; until those land, the module is reached only from excluded apps, or its Bun implementation is bound by `desktop.ts`.
-- [ ] **Step 4: Run** the test (PASS), `bun run typecheck`, and `bun run native:scriptc:coverage`. Expected: no `Cannot find name` groups; the remaining implicit-`any` groups are the next step.
-- [ ] **Step 5: Fix implicit `any`** in the remaining native-graph files (annotate, no `any`). Then re-run coverage. Expected: `phase` advances past `preflight` for the D1 set.
-- [ ] **Step 6: Commit** per area as above; final commit `chore(native): the native graph type-checks under scriptc`.
+- [ ] **Step 1: Write the failing test** `scriptc entry graph names no unresolved browser globals`. It asserts `browserGlobalsInGraph(...)` is empty.
+- [ ] **Step 2: Run it.** Expected: FAIL, listing the survey's sites.
+- [ ] **Step 3: Remove the sites.** One commit per area; browser behaviour unchanged. Run each area's tests and an agent-browser smoke of an app in that area against the reference build. `WebSocket` and compression move behind Phase 3's `SocketHost` and `CompressionHost` interfaces now, with Bun and browser bindings, so the scriptc entry binds them as unbound.
+- [ ] **Step 4: Annotate implicit `any`** in the scriptc graph (no `any`, no casts through `unknown` for host values). Run `bun run typecheck`, then the coverage ratchet. Expected: phase advances past `preflight`, and the `compile` baseline is recorded.
+- [ ] **Step 5: Commit** per area; final commit `chore(native): the scriptc entry type-checks`.
 
 ---
 
 ## Phase 2 — One worker seam, two hosts
 
-### Task 2.1: `HostWorker` contract replaces the DOM `Worker` type
+### Task 2.1: Typed `HostWorker` contract
+
+Assumes `worker-through-argument` passed. Otherwise Task 0.3 Step 3 has already rewritten this task.
 
 **Files:**
-- Modify: `sdk/platform/worker-host.ts`, `sdk/platform/make-worker.ts` (fold into `worker-host.ts`; delete `make-worker.ts`)
-- Modify: the 38 `createModuleWorker` callers and the in-scope direct `new Worker` sites (v1 set only; excluded engines keep theirs until Phase 8)
-- Test: `sdk/platform/worker-host.test.ts`
+- Modify: `sdk/platform/worker-host.ts`. Fold in `sdk/platform/make-worker.ts` and delete it.
+- Modify: the 38 `createModuleWorker` callers and the direct `new Worker` sites reachable from either native entry. Excluded engines keep theirs until Phase 8.
+- Create: `sdk/platform/worker-scope.ts`
+- Test: `sdk/platform/worker-host.test.ts`, `sdk/platform/worker-scope.test.ts`
 
 **Interfaces:**
 - Produces:
   ```ts
-  export interface HostWorker {
-    postMessage(message: unknown, transfer?: readonly ArrayBuffer[]): void;
-    onMessage(fn: (data: unknown) => void): () => void;
+  export interface HostWorker<Out, In> {
+    postMessage(message: Out, transfer?: readonly ArrayBuffer[]): void; // transfer is a hint: a host that cannot transfer copies
+    onMessage(fn: (message: In) => void): () => void;
     onError(fn: (error: Error) => void): () => void;
-    terminate(): Promise<void>; // settles after the thread has exited
+    onExit(fn: () => void): () => void; // fires when the thread ends, terminated or not
+    terminate(): Promise<void>;         // settles after the thread has exited
   }
-  export interface WorkerHost { createModuleWorker(url: URL): HostWorker }
-  export interface OwnedWorker { readonly worker: HostWorker; readonly signal: AbortSignal; dispose(): Promise<void> }
+  export interface WorkerHost { createModuleWorker<Out, In>(url: URL): HostWorker<Out, In> }
+  export interface OwnedWorker<Out, In> { readonly worker: HostWorker<Out, In>; readonly signal: AbortSignal; dispose(): Promise<void> }
+  // sdk/platform/worker-scope.ts — imported by each worker module; picks its binding at module load
+  export function workerScope<In, Out>(): {
+    postMessage(message: Out, transfer?: readonly ArrayBuffer[]): void;
+    onMessage(fn: (message: In) => void): () => void;
+    close(): void;
+  }
   ```
-  `workerHost()` and `bindWorkerHost()` keep their names. `createModuleWorker` and `bindModuleWorkerFactory` are removed. The browser host binds a `HostWorker` over `Worker`; the Bun native host binds one over Bun's `Worker`.
+  - Each worker protocol defines its `Out`/`In` message unions next to its client, typed, never `unknown`.
+  - `workerHost()` and `bindWorkerHost()` keep their names. `createModuleWorker()` and `bindModuleWorkerFactory()` are removed.
+  - Bindings: the browser's over `Worker`, Bun's over Bun's `Worker` (its `close` event drives `onExit`).
+  - `workerScope` binds `self` on the browser and Bun, and `parentPort` on scriptc.
 
-- [ ] **Step 1: Write failing tests:**
-  - `owned worker dispose settles after the host reports thread exit`;
+- [ ] **Step 1: Write failing tests** against a fake `WorkerHost`:
+  - `dispose settles after the host reports exit`;
+  - `a worker that exits by itself settles dispose and aborts signal`;
   - `onMessage unsubscribe stops delivery`;
   - `unbound host throws "Desktop workers are not bound"`;
-  - `terminate called twice settles once`.
-
-  All run against a fake `WorkerHost` recording calls.
-- [ ] **Step 2: Run them.** Expected: FAIL on the new type.
-- [ ] **Step 3: Implement the contract; migrate callers** (mechanical: `w.onmessage = e => f(e.data)` becomes `w.onMessage(f)`).
-- [ ] **Step 4: Run** `bun test sdk/platform sdk/gui sdk/system sdk/wren`, `bun run typecheck` and agent-browser smokes. The smokes cover:
-  - Help search (editor tasks);
-  - Wrench Run (Wren VM worker);
-  - Filer zip;
-  - Speech.
-
-  All match `main`.
-- [ ] **Step 5: Commit** `refactor(platform): one HostWorker contract for every desktop worker`.
+  - `terminate twice settles once`;
+  - `workerScope delivers and posts through the bound scope`.
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement and migrate.** `w.onmessage = e => f(e.data)` becomes `w.onMessage(f)`, and a worker's `self.onmessage` becomes `workerScope().onMessage`. Name each protocol's `Out`/`In` types where the client already has message shapes.
+- [ ] **Step 4: Run** `bun test sdk/platform sdk/gui sdk/system sdk/wren` and `bun run typecheck`. Then run agent-browser smokes **(browser build)** against the reference build: Help search (editor tasks), Wrench Run (Wren VM worker), Filer zip, Speech. Then the native package smoke **(Bun build)**: Calc, PDF, clean exit.
+- [ ] **Step 5: Commit** `refactor(platform): a typed HostWorker contract for every desktop worker`.
 
 ### Task 2.2: scriptc host on `node:worker_threads`
 
 **Files:**
 - Create: `sdk/platform/native/scriptc/worker-host.ts`
-- Create: `sdk/platform/native/scriptc/worker-entry.ts` (the worker-side adapter: `parentPort` → the `self`-shaped `onmessage`/`postMessage` the worker modules use)
-- Modify: each v1 worker module's entry to import its scope from a `workerScope()` seam instead of using `self` (same contract on both hosts)
-- Test: `sdk/platform/native/scriptc/worker-host.test.ts`; a scriptc corpus-style probe at `scripts/native/scriptc/worker.ts`
+- Modify: `sdk/platform/worker-scope.ts` (add the `parentPort` binding, chosen when `node:worker_threads`' `isMainThread` is false and no `self` exists)
+- Modify: `scripts/native/scriptc/desktop-session.ts` (bind it)
+- Test: `sdk/platform/native/scriptc/worker-host.test.ts`; a probe at `scripts/native/scriptc/probes/desktop-workers/` that spawns each v1 worker module and round-trips one request
 
 **Interfaces:**
-- Consumes: `HostWorker`, `WorkerHost` (Task 2.1).
-- Produces:
-  - `scriptcWorkerHost: WorkerHost` builds on `new Worker(url, { workerData })` from `node:worker_threads`;
-  - `workerScope(): { postMessage(m, transfer?): void; onMessage(fn): () => void; close(): void }` is exported from `sdk/platform/worker-scope.ts`, with the browser/Bun binding over `self` and the scriptc binding over `parentPort`.
+- Consumes `HostWorker`, `WorkerHost` and `workerScope` (Task 2.1), and `worker-shared-buffer`'s measured result (Task 0.3).
+- Produces `scriptcWorkerHost: WorkerHost` over `node:worker_threads`. `transfer` copies (scriptc refuses ArrayBuffer transfer, `native-worker-threads.mdx`). Display-paced frames and audio use `SharedArrayBuffer` regions the protocol already defines, wherever the probe measured copying a frame as more than 1 ms.
 
-  Entry URLs must be literal `new URL("./x.ts", import.meta.url)` at each spawn site. The test asserts no computed worker URL remains in the v1 graph.
-
-- [ ] **Step 1: Write failing tests:**
-  - `node worker round-trips a message and an ArrayBuffer transfer`;
-  - `dispose exits the thread and the process can exit` (a child process must exit within 2 s);
-  - `v1 graph has no computed worker URLs`.
+- [ ] **Step 1: Write failing tests (Bun, over `node:worker_threads`):**
+  - `round-trips a typed message`;
+  - `a transfer list is copied, and the sender keeps its buffer`;
+  - `dispose exits the thread and a child process exits within 2 s`;
+  - `the scriptc graph has no computed worker URLs` (scanner over the scriptc entry).
 - [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Transfer lists carry only `ArrayBuffer`s (scriptc clones others); assert at the call.
-- [ ] **Step 4: Run** the Bun tests (PASS). Then build `scripts/native/scriptc/worker.ts` with `ensureScriptc().cli` and diff its output with Bun. Expected: identical, and the process exits.
-- [ ] **Step 5: Commit** `feat(native): a node:worker_threads worker host for scriptc builds`.
+- [ ] **Step 3: Implement.** Convert any v1 protocol whose per-frame copy the probe measured over 1 ms to a `SharedArrayBuffer` region; list the converted protocols in the commit message.
+- [ ] **Step 4: Run** the tests (PASS). Build the `desktop-workers` probe with the pinned scriptc and diff it against Bun. Expected: identical output, and the process exits.
+- [ ] **Step 5: Commit** `feat(native): node:worker_threads worker host for scriptc builds`.
+
+**Phase 2 gate:** the `desktop-workers` probe passes natively, and every v1 worker passes under Bun and the browser. The whole desktop's workers run under scriptc only in Phase 6.
 
 ---
 
 ## Phase 3 — Host services off Bun (interfaces and acceptance)
 
-**FFI:** one manifest, two bindings.
-- `scripts/native/ffi/symbols.ts` declares every native symbol once: name, C signature, library, callback kinds.
+**FFI: one symbol table, two bindings.**
+- `scripts/native/ffi/symbols.ts` declares every native symbol once: name, C signature, library, and callback kind (call-scoped or retained).
 - A generator emits two outputs:
   - the Bun `dlopen` tables the ten `bun:ffi` modules use today;
-  - a scriptc `ffi.json` (format 7; formats 5/6 features for foreign-thread callbacks and spans).
+  - a scriptc `ffi.json` (format 7; spans from format 6; retained callbacks from format 4, each with its release binding; no format 5).
+- A C wrapper layer (`sdk/platform/native/ffi-wrappers/*.c`) gives every string- or bytes-returning symbol a `size` call plus a `copy into mutable-bytes` call. Pointers are `bigint` in the scriptc binding.
+- Callback changes:
+  - The decoder's `JSCallback`s become format 2/3 call-scoped callbacks.
+  - The accessibility frame callback becomes a format-4 retained callback with a release binding in the shim.
+- **Acceptance:**
+  - the generated Bun tables equal today's (snapshot test);
+  - `bun:ffi` appears only in the generated Bun binding module;
+  - the Phase 0 `skia-frame-static` probe runs on the generated manifest.
 
-**Native modules:** each `bun:ffi` module becomes `…/ffi-bindings.ts` over the generated declarations.
+**Serialization.**
+- `desktop.ts`'s `node:v8` record encoding moves behind `RecordCodec { encode(value: StoredValue): Uint8Array; decode(bytes: Uint8Array): StoredValue }`.
+- The new encoding (`yore-record-v2`: canonical JSON plus typed-array and binary tagging) is written by both hosts.
+- `bun-v8-serialize-v1` records are read by the Bun host and migrated on first open. The scriptc host refuses an unmigrated profile with a message to open it once in the Bun build. (Phase 9 decides whether to keep that refusal.)
+- **Acceptance:** round-trip tests for every stored value kind, and a migration test over a v1 fixture profile.
 
-**AudioToolbox's `JSCallback`:** becomes a format-5 retained callback delivered on the event loop.
+**SQLite.**
+- `native-sqlite-user-fs.ts`, `sqlite-owner.ts`, `record-store.ts` and `ndk-cache.ts` move behind `SqliteHost { open(path: string): SqliteDb }`. `SqliteDb` is the subset of `exec`, `prepare(sql) → { run, get, all }` and `transaction(fn)` that those four call; the subset is enumerated from their call sites in the task plan.
+- Bindings:
+  - Bun: `bun:sqlite`.
+  - scriptc: the SQLite amalgamation as a static archive (`vendor/sqlite/build.sh`, pinned version, `SQLITE_THREADSAFE=1`, `SQLITE_TEMP_STORE=3` so it never writes outside the profile).
+- **Acceptance:** the user-fs suite passes on both bindings, and the same operation script produces identical query results on both.
 
-**Acceptance:**
-- the generated Bun tables equal today's hand-written ones (snapshot test);
-- `rg "bun:ffi"` in the v1 graph returns only the generated Bun binding module.
+**Assets.**
+- Interface: `AssetHost { read(path: string): Uint8Array; has(path: string): boolean }`.
+- Bindings:
+  - Bun: the checkout or the `Resources` tree (today's `checkoutAssets`). Bun and the browser also expose `url(path)`; scriptc has no file or custom-scheme `fetch`, so callers needing a URL keep it on those hosts.
+  - scriptc: a linked pack. `scripts/native/assets/pack.mjs` writes `assets.bin`, a sorted index, and an `.s` file `.incbin`-ing both; reads go through format-6 spans.
+- What the pack carries: fonts, cursors, icons, `.wap` bodies, speech voices, and **every `.wasm`'s bytes**.
+- The ~130 `fetch(file:)` and ~183 resource `new URL(…, import.meta.url)` sites in the scriptc graph read through `AssetHost`. Worker and `fork` entry URLs stay literal `new URL(…, import.meta.url)`, because scriptc resolves those at build time.
+- **Acceptance:**
+  - the pack builder fails on a missing referenced asset;
+  - a test lists every asset reference in the scriptc graph and asserts each is packed;
+  - `read` of an unknown path throws, naming it.
 
-**Storage:**
-- **What changes:** `native-sqlite-user-fs.ts`, `sqlite-owner.ts`, `record-store.ts` and `ndk-cache.ts` move behind `SqliteHost { open(path): SqliteDb }`. `SqliteDb` offers `exec`, `prepare(sql) → { run, get, all }` and `transaction(fn)`, the subset those four use (enumerated during the task from their call sites).
-- **Bun binding:** `bun:sqlite`.
-- **scriptc binding:** the SQLite amalgamation built as a static archive (`vendor/sqlite/build.sh`, pinned version, `SQLITE_THREADSAFE=1`) via FFI.
-- **Acceptance:** the user-fs test suite runs against both bindings; byte-identical database files from the same operation script.
+**Sockets and compression.**
+- `SocketHost.webSocket(url)` keeps the browser `WebSocket` shape. The scriptc binding uses libdatachannel's `rtc::WebSocket` (already in libyore-rtc's static set); events are queued in C and polled.
+- `CompressionHost` binds over `node:zlib` on scriptc and the stream APIs elsewhere.
+- **Acceptance:** YoreNet connects in a scriptc build (no `mocknet`), and Nostr fetches a note.
 
-**Assets:**
-- **AssetHost** `{ read(path: string): Uint8Array; url(path: string): string; has(path): boolean }`.
-- **Bun binding:** the checkout or `Resources` tree (today's `checkoutAssets`).
-- **scriptc binding:** a linked pack. `scripts/native/assets/pack.mjs` writes `assets.bin` plus a sorted index, plus an `.s` file `.incbin`-ing it. The index is read through FFI spans (format 6), so there is no per-byte call.
-- **What changes:** the ~130 `fetch(file:)` and ~183 `new URL(import.meta.url)` resource sites in the v1 graph read through AssetHost. Worker and module URLs stay `new URL(…, import.meta.url)`; scriptc resolves them at build time.
-- **Acceptance:** the pack builder fails on a referenced-but-missing asset; a test lists every v1 asset reference and asserts each is in the pack; `AssetHost.read` of an unknown path throws naming it.
+**Process model.** `session-supervisor.ts`'s `Bun.spawn` relaunch becomes `child_process.fork(new URL("./desktop-session.ts", import.meta.url))` with `process.send` IPC, as the `fork-session` probe established. If that probe failed, the fallback is one process with an in-process session restart.
 
-**Sockets and compression:**
-- **WebSocket** for YoreNet relays and Nostr: `SocketHost.webSocket(url)` with the browser `WebSocket` shape. The scriptc binding uses libdatachannel's `rtc::WebSocket`, already in libyore-rtc's static set.
-- **Compression:** `CompressionHost` over `node:zlib` if scriptc lowers it (verify first), otherwise over zlib via FFI.
-- **Acceptance:** YoreNet connects in a scriptc build (`mocknet` off) and Nostr fetches a note.
-
-**Process model:** `session-supervisor.ts`'s `Bun.spawn` relaunch becomes `child_process.spawn(process.execPath, ["--session", …])` if scriptc supports it (verify), otherwise one process with an in-process session restart.
-
-**Gate:** no `bun:` import and no `Bun.` global in the v1 graph (test scans the graph).
+**Gate:** no `bun:` import, `Bun.` global or `node:v8` in the scriptc graph (scanner test).
 
 ## Phase 4 — No runtime code generation (interfaces and acceptance)
 
-- **Runtime bundles** (`desktop.ts:1208`, `graph-worker.ts:113`): every bundle the v1 set loads becomes a static `import` in a generated `runtime-bundles.ts` keyed by bundle id.
-- **CanvasKit** (`canvaskit-surface.ts:86`): import CanvasKit's ESM build statically. The wasm is resolved with `new URL("canvaskit.wasm", import.meta.url)` so scriptc translates it (7.0 MB, Wasm 2.0 clean).
-- **AudioWorklet processors (D3):** a processor is a module exporting a class; the graph worker imports processors from a generated registry. App- and Wren-supplied processor source is no longer evaluated. Wren gets a fixed processor vocabulary instead (decided in D3).
-- **`node:vm` classic scripts:** only excluded engines use them; they stay excluded until Phase 8.
-- **Acceptance:** the v1 graph has zero `new Function`, `eval` and `node:vm` sites (scanner test, plus coverage reporting no SC1090 code-generation diagnostics).
+**Runtime bundles** (`desktop.ts:1208`, `graph-worker.ts:113`) become static imports in a generated `runtime-bundles.ts`, keyed by bundle id, covering what the v1 set loads.
+
+**Emscripten glue.** Each glue in the v1 graph (Wren, Yoga, CanvasKit, the speech engines, file, libarchive, curl, tree-sitter, ssh) is instantiated through `Module.instantiateWasm`, with bytes from `AssetHost`. It never reaches its `instantiateStreaming`, `fetch` or `fs` branch. A test per glue fails if those branches run.
+
+**CanvasKit.**
+- `canvaskit-surface.ts:86` evaluates `canvaskit.cjs`. Either re-vendor an ESM build through `vendor/canvaskit/build-source.sh` and import it statically, or keep the CommonJS build and import it statically.
+- The task plan decides, after checking which form scriptc lowers.
+- Its 7.0 MB wasm is translated; its bytes come from the pack.
+
+**AudioWorklet processors (D3).**
+- A processor is a module exporting a class; the graph worker imports processors from a generated registry.
+- App- and Wren-supplied processor source is no longer evaluated. Wren gets the fixed processor vocabulary D3 decides.
+
+**Classic scripts.** `node:vm` classic scripts are used only by excluded engines and stay excluded until Phase 8.
+
+**Gate:** a scanner over the scriptc graph finds zero `new Function`, `eval`, `node:vm` or computed `import()`. On scriptc these compile and throw at run time, so coverage cannot be the gate.
 
 ## Phase 5 — Static native libraries (interfaces and acceptance)
 
-- **SDL3:** build with `-DSDL_SHARED=OFF -DSDL_STATIC=ON` (`build-macos-sdl3.mjs` gains a `--static` mode).
-- **ANGLE:** build static `libEGL_static`/`libGLESv2_static` targets. `angle.mm`'s `dlopen` becomes direct linkage behind a compile flag, and the Bun build keeps `dlopen`.
-- **Skia and RTC:** the shim objects are archived (`libyore-skia.a`, `libyore-rtc.a`) instead of `-dynamiclib`. The FFI manifest lists the archives and the frameworks (`Metal`, `PDFKit`, `AVFoundation`, `Vision`, …).
-- **Acceptance:** `otool -L` of a scriptc probe that draws one Skia frame into a window lists only `libSystem` and system frameworks; the probe's frame matches the Bun build's screenshot.
+**Static builds.**
+- SDL3 builds with `-DSDL_SHARED=OFF -DSDL_STATIC=ON`: `build-macos-sdl3.mjs --static`.
+- ANGLE builds its static `libEGL_static`/`libGLESv2_static` targets. In `angle.mm`, the `dlopen` becomes direct linkage behind a compile flag; the Bun build keeps `dlopen`.
+
+**Skia and RTC shims** are archived (`libyore-skia.a`, `libyore-rtc.a`) instead of linked with `-dynamiclib`. The generated `ffi.json` lists the archives and frameworks (Metal, PDFKit, AVFoundation, Vision, …).
+
+**Acceptance:** the `skia-frame-static` probe, now on the generated manifest and all four static libraries:
+- `otool -L` lists `/usr/lib` libraries and system frameworks only;
+- its frame matches the Bun build's screenshot.
 
 ## Phase 6 — Lowering blockers to a compiling desktop
 
 The survey cannot see past preflight. This phase is iterative:
 
-1. Run coverage.
-2. Take the largest group.
-3. Classify it:
-   - a scriptc bug: fork PR with a corpus program, then bump `SCRIPTC_REF`;
-   - an unsupported but replaceable pattern in Yore code: fix it in Yore with a test;
-   - a design limit: decision for Eric.
-4. Repeat.
+1. Run the coverage ratchet on the scriptc entry.
+2. Take the largest group and classify it:
+   - **scriptc bug:** fork PR with a corpus program, then bump `SCRIPTC_REF`;
+   - **unsupported but replaceable pattern in Yore:** fix it in Yore with a test;
+   - **design limit:** decision for Eric.
+3. Repeat. The fork is rebased onto upstream once per iteration, not continuously.
 
-Track the count in `coverage-baseline.json`; it may only fall. The plan for this phase is written when Phase 4's gate opens, from the first lowering report.
+The `compile` phase count may only fall.
 
-**Acceptance:** `scriptc build scripts/native/desktop-session.ts` succeeds; the binary opens Calc; its screenshot matches the Bun build's apart from the clock.
+The task plan for this phase is written from the first lowering report, once Phase 4's gate opens. It must also cover:
+- **Pump fidelity:** `setInterval`/`setTimeout` resolution and event-loop interleaving of the `ys_host_poll` pump under scriptc vs Bun, measured with the frame-clock watch.
+- **A development build mode:** `--optimization=dev`, a `.dSYM`, and an optional `--sanitize` lane (`limitations/native-debugging.mdx`).
+
+**Acceptance:** `scriptc build scripts/native/scriptc/desktop-session.ts` succeeds; the binary opens Calc; its screenshot matches the Bun build's apart from the clock.
 
 ## Phase 7 — The single file
 
-- **Embed everything the v1 set reads:** fonts, cursors, icons, `.wap` bodies, speech voices, CanvasKit and wasm (scriptc embeds translated wasm itself).
-- **Writes:** only the profile directory (`~/Library/Application Support/Yore`).
-- **Acceptance (scripted as `scripts/native/scriptc/acceptance.sh`):**
-  1. copy the binary alone into an empty directory;
-  2. run under `sandbox-exec` denying writes outside the profile and denying reads of the checkout and the old caches;
-  3. run the package smoke: Calc, PDF, audio tone, YoreNet connect, Wrench Form App with a locked tool, 20 resizes, clean exit within 5 s of window close;
-  4. `otool -L` system-only;
-  5. `strings` shows no checkout path.
+**Writes** go only to the profile directory (`~/Library/Application Support/Yore`).
+
+**Paths:**
+- `import.meta.url` bakes the build path into the binary. Build in CI from a fixed canonical path, and strip symbols.
+- A path that would expose a developer's home directory fails the acceptance.
+
+**Acceptance (scripted as `scripts/native/scriptc/acceptance.sh`):**
+1. Copy the binary alone into an empty directory.
+2. Run under `sandbox-exec`, denying writes outside the profile and reads of the checkout and old caches.
+3. Run the package smoke:
+   - Calc;
+   - PDF;
+   - an audio tone;
+   - YoreNet connect;
+   - Wrench Form App with a locked Toolbox tool;
+   - 20 resizes;
+   - clean exit within 5 s of the window closing.
+4. Check that `otool -L` shows only `/usr/lib` libraries and frameworks.
+5. Check that `strings` shows no path under `/Users/`.
 
 ## Phase 8 — Engines beyond v1 (one task per engine, per D2)
 
-Order by value:
-
-| # | Engine | Work |
+| Order | Engine | Work |
 |---|---|---|
 | 1 | Terminal (ghostty-vt) | rebuild without SIMD |
 | 2 | busybox/sh/vim | rebuild with `-sSUPPORT_LONGJMP=emscripten`, no wasm-EH |
 | 3 | coreutils | rebuild without SIMD |
-| 4 | DOOM | single-threaded rebuild without pthreads |
-| 5 | Executor | rebuild in the fork without `-pthread -fwasm-exceptions` |
-| 6 | QEMU / Wine | blocked on shared memory: fork scriptc or stay excluded (decision) |
+| 4 | ScummVM, TIC-80, DOSBox, ClassiCube | their wasm already translates; replace their hosts' `new Function`/`importScripts` with static imports |
+| 5 | DOOM | single-threaded rebuild |
+| 6 | Executor | rebuild in its fork without `-pthread -fwasm-exceptions` |
+| 7 | QEMU, Wine | need shared memory: fork scriptc's translator or stay excluded (decision) |
 
 Each task:
-- **Rebuild** the engine (in its fork where one exists, per the vendoring rules).
-- **Make it buildable for scriptc:**
-  - replace its worker host's `new Function`/`importScripts` with static imports;
-  - make its worker URL literal.
-- **Prove it:**
-  - parity smoke against the Bun build;
-  - measure frame or instruction throughput against the SIMD build, and report it.
-- **Ship:** move the app from `NATIVE_EXCLUDED` to `NATIVE_APP_TABLE`.
+- rebuilds in the engine's own fork where one exists (vendoring rules);
+- makes worker URLs literal;
+- passes a parity smoke against the Bun build;
+- measures throughput against the SIMD/threaded build and reports it;
+- moves the app from `NATIVE_EXCLUDED` to `NATIVE_APP_TABLE`.
 
 ## Phase 9 — Parity, performance, CI, switch
 
-- **Parity matrix:** every app in `NATIVE_APP_TABLE` opened in both builds; screenshots compared with the agent-browser/native screenshot workflow.
+- **Parity matrix:** every app in `NATIVE_APP_TABLE`, opened in both builds and screenshot-compared.
 - **Performance:**
-  - cold start, Calc first frame, 60 s resize-and-scroll trace, and memory: scriptc vs Bun;
-  - frame-clock watch (`.claude/rules/freeze-diagnosis.md`) on both;
-  - any regression over 10% is a blocker.
-- **CI:** a `scriptc-native` job on the self-hosted macOS runner:
-  - builds the toolchain (cached by `SCRIPTC_REF`);
-  - runs coverage, failing on increase;
-  - builds the binary and runs `acceptance.sh`.
-- **Packaging:**
-  - `bun run native:package --scriptc` produces `Yore.app` whose `Contents/MacOS/Yore` is the scriptc binary, with no `Resources/runtime` and no `Resources/native`;
-  - the Bun package stays available until Eric switches the default.
-- **Acceptance:** all of the above green on two consecutive runs; Eric switches the default.
+  - measure cold start, first Calc frame, a 60 s resize-and-scroll trace, and peak memory, for scriptc vs Bun;
+  - run the frame-clock watch (`.claude/rules/freeze-diagnosis.md`) on both;
+  - a regression over 10% blocks the switch.
+- **CI:** a `scriptc-native` job on the self-hosted macOS runner. It builds the toolchain (cached by `SCRIPTC_REF`), runs the coverage ratchet, builds the binary, and runs `acceptance.sh`.
+- **Packaging:** `bun run native:package --scriptc` produces `Yore.app` with the scriptc binary as `Contents/MacOS/Yore`, and no `Resources/runtime` or `Resources/native`. Signing follows D4. The Bun package remains until Eric switches the default.
+- **Acceptance:** everything above green on two consecutive runs; Eric switches the default.
 
 ## Risks
 
-- **Lowering blockers are unmeasured** (Phase 6). They can be large; the fork may grow. The mitigation is the ratcheting coverage count, plus a decision gate whenever a group needs a scriptc design change rather than a fix.
-- **scriptc moves fast** (585 commits per release). Rebase the fork per Phase 6 iteration, not continuously.
-- **Performance of translated wasm and scriptc code against JSC is unknown.** Measure it in Phase 9, and earlier per engine in Phase 8.
-- **Native-thread callbacks** (audio, camera, RTC) are the likeliest source of crashes. Review Focus 5 covers them.
+- **Lowering blockers are unmeasured** (Phase 6), and the fork may grow. Mitigations: the per-phase ratchet, and a decision gate whenever a group needs a scriptc design change rather than a fix.
+- **Untyped vendored glue** (emscripten output, `canvaskit.cjs`) compiles in scriptc's dynamic tier (`docs/coverage.mdx`, SC6101). It is slower than typed code and may hit dynamic-tier limits. Phase 6 measures it.
+- **Translated wasm and scriptc code vs JavaScriptCore:** performance is unknown. It is measured per engine in Phase 8 and overall in Phase 9.
+- **scriptc moves fast** (585 commits per release). The fork rebases per Phase 6 iteration.
+- **Shared memory for frames and audio** replaces transfers on scriptc. Synchronization bugs there show up as tearing or audio glitches; Review Focus 5 and the probe's measurements cover them.
+- **`Atomics.waitAsync` is unsupported.** Its users (`sdk/system/kernel/futex.ts` and excluded engines) must stay out of the scriptc graph; the Task 1.1 graph test asserts it.

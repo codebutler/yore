@@ -6418,6 +6418,11 @@ export class SkiaWidgetRenderer
       tree.hover = hover;
       tree.hoverPointerId = owner;
       tree.flush();
+      // The hover restyle and its damage reach the screen on the host's next
+      // draw, and nothing else asks for one: without this a hover waited for
+      // an unrelated redraw (the taskbar clock's once-a-second tick). The
+      // picture cache bounds the repaint to the old and new hover's extents.
+      tree.target.invalidate?.();
     }
     this.#updateScrollbarHover(tree, observation, path);
     const sceneRevision = tree.scene.revision;

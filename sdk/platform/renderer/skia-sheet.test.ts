@@ -130,6 +130,28 @@ test("Sheet mounts, paints its cells and takes pointer and key input on Skia", a
         selection: { start: { col: 2, row: 2 }, end: { col: 2, row: 5 } },
       },
     ]);
+    // A virtualized scroll replaces cells in its event handler. Layout should
+    // place that final set once, without first placing the discarded cells.
+    await Promise.resolve();
+    mounted.flush();
+    tree.flush();
+    const scroller = descendants(sheet).find((node) =>
+      ["auto", "scroll"].includes(node.state.layout.overflowY ?? ""),
+    )!;
+    let layouts = 0;
+    const flush = tree.layout.flush.bind(tree.layout);
+    tree.layout.flush = (...args) => {
+      layouts++;
+      return flush(...args);
+    };
+    for (const top of [44, 88, 132]) {
+      layouts = 0;
+      scroller.scrollTo(0, top);
+      expect(tree.scrollOffsets.get(scroller.id)?.top).toBe(top);
+      expect(layouts).toBe(1);
+      renderer.draw(tree);
+      expect(layouts).toBe(1);
+    }
   } finally {
     mounted.dispose();
     text.dispose();

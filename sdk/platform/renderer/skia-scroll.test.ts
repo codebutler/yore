@@ -203,10 +203,15 @@ test("WindowBody scroll commands use authored content while its public viewport 
     mounted.flush();
     const viewport = root.measureLayout();
     const initialChildTop = tree.rect(child.id).top;
+    let handlerTop: number | undefined;
+    root.onScrollEvent(() => {
+      handlerTop = child.rect().top;
+    });
     const metrics = tree.scrollMetrics(root.id);
     expect(metrics.height).toBe(viewport.height - 4);
     expect(metrics.scrollHeight).toBeGreaterThan(metrics.height);
     root.scrollTo(0, 30);
+    expect(handlerTop).toBe(initialChildTop - 30);
     expect(root.measureLayout()).toEqual(viewport);
     expect(tree.rect(child.id).top).toBe(initialChildTop - 30);
     expect(events.at(-1)).toMatchObject({ top: 30, height: metrics.scrollHeight });
@@ -294,6 +299,17 @@ test("scroll commands clamp offsets, translate hit geometry and reclamp after co
     expect(tree.scrollOffsets.get(root.id)?.top).toBe(0);
     root.scrollToEnd();
     expect(tree.scrollOffsets.get(root.id)?.top).toBe(10);
+    let throwOnce = true;
+    root.onScrollEvent(() => {
+      if (throwOnce) {
+        throwOnce = false;
+        throw new Error("scroll handler failed");
+      }
+    });
+    expect(() => root.scrollTo(0, 0)).toThrow("scroll handler failed");
+    // Even an exceptional handler leaves the shown layout at the new offset.
+    expect(tree.layout.get(rows[0].id).rect.top).toBe(0);
+    root.scrollToEnd();
     root.onScrollEvent(() => mounted.dispose());
     root.scrollTo(0, 0);
     expect(tree.stopped).toBe(true);

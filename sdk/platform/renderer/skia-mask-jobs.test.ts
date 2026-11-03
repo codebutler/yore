@@ -1,0 +1,305 @@
+import { expect, test } from "bun:test";
+import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
+
+function fixture() {
+  let time = 0;
+  const frames: (() => void)[] = [];
+  const queue = new SkiaMaskJobs(
+    32,
+    2,
+    () => time,
+    (run) => frames.push(run),
+  );
+  queue.profiling = true;
+  return {
+    queue,
+    frames,
+    cost: (ms: number) => {
+      time += ms;
+    },
+    frame: () => frames.shift()!(),
+  };
+}
+
+test("read starts share the slice budget and return their own asynchronous values", async () => {
+  const f = fixture();
+  let finish!: (value: Uint8Array) => void;
+  const bytes = new Uint8Array([1, 2, 3]);
+  const read = f.queue.enqueue(() => {
+    f.cost(1.5);
+    return new Promise<Uint8Array>((resolve) => (finish = resolve));
+  }, "read");
+  let sources = 0;
+  const jobs = Array.from({ length: 2 }, () =>
+    f.queue.enqueue(async () => {
+      f.cost(1.5);
+      sources++;
+    }, "source"),
+  );
+  f.frame();
+  expect(sources).toBe(1);
+  expect(f.queue.snapshot().kinds.read).toMatchObject({
+    started: 1,
+    completed: 0,
+    synchronousMs: 1.5,
+  });
+  f.frame();
+  await Promise.all(jobs);
+  finish(bytes);
+  expect(await read).toBe(bytes);
+  expect(f.queue.snapshot().kinds.read!.completed).toBe(1);
+});
+
+test("cheap masks share a frame while expensive jobs bound synchronous slices", async () => {
+  for (const [cost, expected] of [
+    [0.01, 32],
+    [1.5, 2],
+    [5, 1],
+  ]) {
+    const f = fixture();
+    let built = 0;
+    const jobs = Array.from({ length: 40 }, () =>
+      f.queue.enqueue(async () => {
+        f.cost(cost!);
+        built++;
+      }, "source"),
+    );
+    expect(f.frames).toHaveLength(1);
+    f.frame();
+    expect(built).toBe(expected!);
+    expect(f.queue.snapshot().slices[0]!.maxJobMs).toBeCloseTo(cost!, 5);
+    expect(f.queue.snapshot().slices[0]!.stoppedBy).toBe(cost === 0.01 ? "count" : "time");
+    while (f.frames.length) f.frame();
+    await Promise.all(jobs);
+    expect(f.queue.snapshot().kinds.source!.completed).toBe(40);
+  }
+});
+
+test("priority and independent promise settlement survive a failing job", async () => {
+  const f = fixture(),
+    order: string[] = [];
+  let finish!: () => void;
+  const pending = f.queue.enqueue(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+        order.push("slow");
+      }),
+    "source",
+  );
+  const failure = new Error("bad mask");
+  const failed = f.queue.enqueue(() => {
+    throw failure;
+  }, "source");
+  const rejected = failed.then(
+    () => null,
+    (error) => error,
+  );
+  const atlas = f.queue.enqueue(
+    async () => {
+      order.push("atlas");
+    },
+    "atlas",
+    true,
+  );
+  f.frame();
+  await atlas;
+  expect(await rejected).toBe(failure);
+  expect(order).toEqual(["atlas", "slow"]);
+  expect(f.queue.snapshot().kinds.source).toMatchObject({ started: 2, completed: 0, failed: 1 });
+  f.cost(7);
+  finish();
+  await pending;
+  expect(f.queue.snapshot().kinds.source).toMatchObject({ completed: 1, completionMs: 7 });
+  expect(f.queue.snapshot().queued).toBe(0);
+});
+
+test("stalled frame clocks fall back to a timeout and cannot run a slice twice", async () => {
+  const saved = new Map<string, PropertyDescriptor | undefined>();
+  let timer!: () => void,
+    frame!: () => void,
+    cancelled = 0,
+    built = 0;
+  const replacements = {
+    requestAnimationFrame: (run: () => void) => {
+      frame = run;
+      return 7;
+    },
+    cancelAnimationFrame: (id: number) => {
+      expect(id).toBe(7);
+      cancelled++;
+    },
+    setTimeout: (run: () => void, ms: number) => {
+      expect(ms).toBe(50);
+      timer = run;
+      return 9;
+    },
+    clearTimeout: (id: number) => {
+      expect(id).toBe(9);
+    },
+  };
+  for (const [key, value] of Object.entries(replacements)) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  try {
+    const queue = new SkiaMaskJobs(32, 2);
+    const done = queue.enqueue(async () => {
+      built++;
+    }, "source");
+    timer();
+    frame();
+    await done;
+    expect(built).toBe(1);
+    expect(cancelled).toBe(1);
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+test("frame-paced jobs yield to a task and race the fallback without running twice", async () => {
+  for (const first of ["task", "fallback"] as const) {
+    const saved = new Map<string, PropertyDescriptor | undefined>();
+    const timers = new Map<number, { run: () => void; ms: number }>();
+    let nextId = 1,
+      frame!: () => void,
+      built = 0;
+    const replacements = {
+      requestAnimationFrame: (run: () => void) => {
+        frame = run;
+        return 7;
+      },
+      cancelAnimationFrame: () => {},
+      setTimeout: (run: () => void, ms: number) => {
+        const id = nextId++;
+        timers.set(id, { run, ms });
+        return id;
+      },
+      clearTimeout: (id: number) => timers.delete(id),
+    };
+    for (const [key, value] of Object.entries(replacements)) {
+      saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    }
+    try {
+      const done = new SkiaMaskJobs().enqueue(async () => {
+        built++;
+      }, "source");
+      const fallback = [...timers.values()].find((timer) => timer.ms === 50)!.run;
+      frame();
+      expect(built).toBe(0);
+      const task = [...timers.values()].find((timer) => timer.ms === 0)!.run;
+      if (first === "task") {
+        task();
+        fallback();
+      } else {
+        fallback();
+        task();
+      }
+      await done;
+      expect(built).toBe(1);
+      expect(timers.size).toBe(0);
+    } finally {
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  }
+});
+
+test("hosts without a frame clock yield without the stalled-clock delay", async () => {
+  const saved = new Map<string, PropertyDescriptor | undefined>();
+  let timer!: () => void;
+  for (const [key, value] of Object.entries({
+    requestAnimationFrame: undefined,
+    setTimeout: (run: () => void, milliseconds: number) => {
+      expect(milliseconds).toBe(0);
+      timer = run;
+      return 1;
+    },
+    clearTimeout: () => {},
+  })) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  try {
+    let ran = false;
+    const done = new SkiaMaskJobs().enqueue(async () => {
+      ran = true;
+      return 42;
+    }, "read");
+    expect(ran).toBe(false);
+    timer();
+    expect(await done).toBe(42);
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+test("reentrant priority jobs share the drain without scheduling duplicate frames", async () => {
+  const f = fixture();
+  const order: string[] = [];
+  const done: Promise<void>[] = [];
+  done.push(
+    f.queue.enqueue(async () => {
+      order.push("source");
+      done.push(
+        f.queue.enqueue(async () => {
+          order.push("later");
+        }, "source"),
+      );
+      done.push(
+        f.queue.enqueue(
+          async () => {
+            order.push("priority");
+          },
+          "atlas",
+          true,
+        ),
+      );
+      f.cost(1);
+    }, "source"),
+  );
+  f.frame();
+  await Promise.all(done);
+  expect(order).toEqual(["source", "priority", "later"]);
+  expect(f.frames).toHaveLength(0);
+  expect(f.queue.snapshot().slices).toHaveLength(1);
+});
+
+test("an asynchronous failure does not stall later source jobs", async () => {
+  const f = fixture();
+  let reject!: (error: unknown) => void;
+  const error = new Error("decode failed");
+  const result = f.queue
+    .enqueue(
+      () =>
+        new Promise<void>((_, fail) => {
+          reject = fail;
+        }),
+      "source",
+    )
+    .catch((reason) => reason);
+  let ran = false;
+  const next = f.queue.enqueue(async () => {
+    ran = true;
+  }, "source");
+  f.frame();
+  await next;
+  expect(ran).toBe(true);
+  f.cost(8);
+  reject(error);
+  expect(await result).toBe(error);
+  expect(f.queue.snapshot().kinds.source).toMatchObject({
+    failed: 1,
+    completed: 1,
+    completionMs: 8,
+  });
+});

@@ -1,9 +1,3 @@
-diff --git a/node_modules/@trystero-p2p/core/.bun-tag-164df7cc8b028fc2 b/.bun-tag-164df7cc8b028fc2
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/node_modules/@trystero-p2p/core/.bun-tag-81af33c4008feab6 b/.bun-tag-81af33c4008feab6
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/dist/shared-peer.mjs b/dist/shared-peer.mjs
 index 4f46522fb9f79ba98a7d2c101635931458ca1489..bd95850e532659acb3852c1e34068a7f98c0975a 100644
 --- a/dist/shared-peer.mjs

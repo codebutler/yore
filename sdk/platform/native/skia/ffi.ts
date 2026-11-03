@@ -2,6 +2,7 @@ import { richCssColor } from "../../renderer/rich-css-color.ts";
 import type { FileDragEntry } from "../../renderer/file-transfer-contract.ts";
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
+import { isAcquireGeometryFailure, isPresentGeometryFailure } from "./geometry-failure.ts";
 // All owners share the native library's four outstanding paragraph-job slots.
 const paragraphLayouts = new ParagraphLayoutQueue(4);
 // Browser typechecking intentionally omits Bun ambient declarations, like the
@@ -1706,10 +1707,7 @@ export function createNativeSkia(
           surface = new Surface(s.ys_frame_acquire(h, now.revision));
         } catch (error) {
           resizeLog("acquire-failed", { status: now, error });
-          if (
-            error instanceof Error &&
-            (error.message === "stale geometry" || error.message === "drawable geometry mismatch")
-          )
+          if (isAcquireGeometryFailure(error))
             throw new NativeSkiaGeometryChanged(error.message, { cause: error });
           throw error;
         }
@@ -1723,11 +1721,7 @@ export function createNativeSkia(
               status(s.ys_frame_present(surface.handle));
             } catch (error) {
               resizeLog("present-failed", { frame: surface.handle, acquired: now, error });
-              if (
-                error instanceof Error &&
-                error.message === "stale frame identity" &&
-                window.poll().revision !== now.revision
-              )
+              if (isPresentGeometryFailure(error) && window.poll().revision !== now.revision)
                 throw new NativeSkiaGeometryChanged(error.message, { cause: error });
               throw error;
             }

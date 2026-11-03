@@ -55,3 +55,51 @@ test("relay shutdown closes clients and a subsequent room gets fresh sockets", a
     child.kill();
   }
 }, 10_000);
+
+// A relay whose close handshake never completes must not hold the disconnect
+// (and so ensureOnline(), which waits on it) for the rest of the session.
+test("relay shutdown drops a socket that never closes", async () => {
+  const module = new URL("../../../../vendor/trystero/trystero.mjs", import.meta.url).href;
+  const script = `
+    import assert from "node:assert/strict";
+    const sockets = [];
+    globalThis.WebSocket = class StuckSocket {
+      constructor(url) { this.url = url; this.readyState = 0; this.listeners = []; sockets.push(this); }
+      addEventListener(type, fn) { this.listeners.push(type); }
+      send() {}
+      close() { this.readyState = 2; }
+    };
+    const { joinRoom, getRelaySockets, disconnectRelays } = await import(${JSON.stringify(module)});
+    const room = joinRoom({ appId: "relay-stuck", passive: true,
+      relayConfig: { urls: ["ws://stuck.invalid"] },
+    }, "room");
+    while (!sockets.length) await Bun.sleep(5);
+    await room.leave();
+    const started = performance.now();
+    await disconnectRelays(200);
+    const waited = performance.now() - started;
+    assert.ok(waited >= 150 && waited < 1500, "waited " + waited + "ms");
+    assert.deepEqual(getRelaySockets(), {});
+    for (const socket of sockets) {
+      assert.equal(socket.onclose, null);
+      assert.equal(socket.onmessage, null);
+      assert.equal(socket.onopen, null);
+    }
+    console.log("RELAY_STUCK_DROPPED");
+  `;
+  const child = Bun.spawn([process.execPath, "--eval", script], { stdout: "pipe", stderr: "pipe" });
+  const watchdog = setTimeout(() => child.kill(), 5000);
+  try {
+    const [exit, out, err] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(err).toBe("");
+    expect(out).toContain("RELAY_STUCK_DROPPED");
+    expect(exit).toBe(0);
+  } finally {
+    clearTimeout(watchdog);
+    child.kill();
+  }
+}, 10_000);

@@ -1,10 +1,11 @@
+import { noteSkiaPicture, type SkiaPictureKind } from "./skia-performance.ts";
 // Enable before reload: localStorage["yore.skia.pictureDebug"] = "1".
 // Installed by the desktop's first draw, even before any window opens.
 import { storageHost } from "../storage-host.ts";
 import type { WidgetId } from "./types.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
 
-type Outcome = "recorded" | "reused" | "damaged" | "direct" | "allocationFailed";
+type Outcome = "recorded" | "reused" | "damaged" | "direct" | "allocationFailed" | "held";
 let enabled: boolean | undefined;
 let verifyDamage = false;
 let damageDebug = false;
@@ -51,7 +52,12 @@ export function noteDamageDebug(id: WidgetId, event: string, detail?: unknown): 
 export function pictureCachingEnabled(): boolean {
   return caching;
 }
-export function noteWindowPicture(id: WidgetId, outcome: Outcome): void {
+export function noteWindowPicture(
+  id: WidgetId,
+  outcome: Outcome,
+  kind: SkiaPictureKind = "window",
+): void {
+  noteSkiaPicture(id, kind, outcome);
   if (!enabled) return;
   const counts = records.get(id) ?? {
     recorded: 0,
@@ -59,6 +65,7 @@ export function noteWindowPicture(id: WidgetId, outcome: Outcome): void {
     damaged: 0,
     direct: 0,
     allocationFailed: 0,
+    held: 0,
   };
   counts[outcome]++;
   records.set(id, counts);

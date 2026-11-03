@@ -11,6 +11,7 @@ import type {
   SkiaTypefaceFontProvider,
 } from "./skia-api.ts";
 import { SkiaText } from "./skia-text.ts";
+import type { ParagraphTypography } from "./skia-paragraph.ts";
 import type { TypographyState } from "./types.ts";
 import { CORE_FONT_FACES, CORE_FONT_ASSETS, type LoadedCoreFonts } from "../font-assets.ts";
 
@@ -200,6 +201,88 @@ test("width, authored style, text and paint color select independent paragraphs"
     expect(f.counts.builds).toBe(8);
   } finally {
     f.dispose();
+  }
+});
+
+test("paint keys separate raw text delimiters and observe mutated typography", () => {
+  const f = fixture();
+  try {
+    const values = ["a\0b", "a\\u0000b", 'a"b', 'a\\"b', "1|200|1,1,1,1|{}", "a\nb"];
+    for (const value of values) f.draw(value);
+    expect(f.counts.builds).toBe(values.length);
+    for (const value of values) f.draw(value);
+    expect(f.counts.builds).toBe(values.length);
+    const mutable = { ...style, size: 20 };
+    f.draw("mutable", mutable);
+    mutable.size = 24;
+    f.draw("mutable", mutable);
+    expect(f.counts.builds).toBe(values.length + 2);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("non-finite typography cannot retain a draw or bypass validation", () => {
+  for (const value of [NaN, Infinity, -Infinity]) {
+    const variants: ParagraphTypography[] = [
+      { ...style, size: value },
+      { ...style, size: { unit: "px", value } },
+      { ...style, lineHeight: value },
+      { ...style, lineHeight: { unit: "px", value } },
+      { ...style, letterSpacing: value },
+      { ...style, weight: value },
+      { ...style, resolvedTextShadow: new Float32Array([value, 0, 0, 1]) },
+      ...["offsetX", "offsetY", "blur"].map((field) => ({
+        ...style,
+        textShadow: {
+          offsetX: 1,
+          offsetY: 1,
+          blur: 1,
+          color: { token: "window" as const },
+          [field]: value,
+        },
+        resolvedTextShadow: new Float32Array([0, 0, 0, 1]),
+      })),
+    ];
+    for (const typography of variants) {
+      const f = fixture();
+      try {
+        const attempt = () => {
+          try {
+            return f.draw("invalid", typography);
+          } catch (error) {
+            return String(error);
+          }
+        };
+        const first = attempt();
+        const builds = f.counts.builds;
+        expect(attempt()).toEqual(first);
+        expect(f.counts.builds).toBe(builds * 2);
+        expect(f.counts.deleted).toBe(f.counts.builds);
+      } finally {
+        f.dispose();
+      }
+    }
+  }
+});
+
+test("non-finite paint components never retain paragraphs", () => {
+  for (const value of [NaN, Infinity, -Infinity]) {
+    for (let component = 0; component < 4; component++) {
+      const f = fixture();
+      try {
+        const color = new Float32Array([1, 1, 1, 1]);
+        color[component] = value;
+        // Preserve the input rather than letting SkPaint normalize it first.
+        f.paint.getColor = () => color;
+        f.draw();
+        f.draw();
+        expect(f.counts.builds).toBe(2);
+        expect(f.counts.deleted).toBe(2);
+      } finally {
+        f.dispose();
+      }
+    }
   }
 });
 

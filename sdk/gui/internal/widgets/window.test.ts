@@ -49,6 +49,19 @@ test("frame state is available only while the frame has a mounted root", () => {
   expect(windowSystem(win).frameMounted()).toBe(false);
 });
 
+test("a frame's edge is the frame edge, and none for a phone or self-decorated frame", () => {
+  // A maximized frame hangs this much past the working area on every side.
+  expect(windowSystem(new Window({ frame: { name: "edge" } })).frameEdge()).toBe(1);
+  expect(windowSystem(new Window({ frame: { name: "phone", mobile: true } })).frameEdge()).toBe(0);
+  const guest = new Window({ frame: { name: "csd" } });
+  const mounted = guest.mount(new RecordingRenderer(), "desktop");
+  guest.appearance({ clientDecorated: true });
+  expect(windowSystem(guest).frameEdge()).toBe(0);
+  guest.appearance({ clientDecorated: false });
+  expect(windowSystem(guest).frameEdge()).toBe(1);
+  mounted.dispose();
+});
+
 test("Window rejects invalid initial geometry before mounting a renderer", () => {
   expect(() => new Window({ frame: { name: "invalid", width: Number.NaN } })).toThrow("finite");
   expect(

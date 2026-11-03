@@ -97,6 +97,7 @@ import { windowColor, type KeyStrokeSample, type LengthValue, type Widget } from
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { keepWindow, markWindowOpening, windowSettled } from "../window-presenter.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
@@ -287,6 +288,10 @@ export interface WindowSystem {
   isGroupDetached(): boolean;
   /** Mounted with the shared document-window chrome (a file-backed editor). */
   isDocument(): boolean;
+  /** How far the frame's edge reaches past its content on each side: the
+   *  frame edge's width, or 0 for a frame that draws none (a phone frame, a
+   *  guest that decorates its own window). */
+  frameEdge(): number;
   /** The image the window uses as its icon, by URL, or null. */
   iconImage(): string | null;
   /** The window's own icon as pixels, when a program supplied one. */
@@ -533,6 +538,7 @@ export class Window extends WindowBody {
         usesIndependentStack: () => w.usesIndependentStack(),
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
+        frameEdge: () => (w.#clientDecorated || w.#frameOptions.mobile ? 0 : FRAME_EDGE.width),
         iconImage: () => w.iconImage(),
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
@@ -666,6 +672,7 @@ export class Window extends WindowBody {
   #independentClose: boolean;
   #independentStack = false;
   #groupDetached = false;
+  #clientDecorated = false;
   #icon: string | null = null;
   #iconImage: string | null = null;
   #iconPixels: CanvasPixels | null = null;
@@ -2346,6 +2353,8 @@ export class Window extends WindowBody {
     if (appearance.iconImage !== undefined) this.#iconImage = appearance.iconImage;
     if (appearance.iconPixels !== undefined) this.#iconPixels = appearance.iconPixels;
     if (appearance.taskLabel !== undefined) this.#taskLabel = appearance.taskLabel;
+    if (appearance.clientDecorated !== undefined)
+      this.#clientDecorated = appearance.clientDecorated;
     if (
       appearance.icon !== undefined ||
       appearance.iconImage !== undefined ||

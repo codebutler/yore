@@ -53,6 +53,22 @@
     <content type="text/markdown" src="2026-11-01-taking-the-native-desktop-out-of-the-checkout.md"/>
   </entry>
   <entry>
+    <title>The benchmark that stopped scrolling</title>
+    <id>2026-10-31-the-benchmark-that-stopped-scrolling</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-31-the-benchmark-that-stopped-scrolling.md"/>
+    <published>2026-10-31T19:25:00Z</published>
+    <updated>2026-10-31T19:25:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="skia"/>
+    <category term="performance"/>
+    <category term="profiling"/>
+    <category term="gpui"/>
+    <category term="testing"/>
+    <summary>A Skia performance pass found two traps in the measurements before it found its optimization: a scrolling benchmark that reached the bottom, and a window benchmark that never rendered a window. The result is a repeatable benchmark suite, bounded frame traces, and less work on clipped rows.</summary>
+    <link rel="related" href="paseo://agent/9d616d8e-8849-4988-80c6-6b06c2f38612" title="Session"/>
+    <content type="text/markdown" src="2026-10-31-the-benchmark-that-stopped-scrolling.md"/>
+  </entry>
+  <entry>
     <title>The stack the JIT could not see</title>
     <id>2026-10-30-the-stack-the-jit-could-not-see</id>
     <link rel="alternate" type="text/markdown" href="2026-10-30-the-stack-the-jit-could-not-see.md"/>

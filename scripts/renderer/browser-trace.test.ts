@@ -140,6 +140,101 @@ test("presented input stages exclude coalesced events of the same type", () => {
   expect(group.presentationStagesMs.CoalescedOnly).toBeUndefined();
 });
 
+test("optional input timelines preserve absolute endpoints, repeated stages and recycled identities", () => {
+  const events = [
+    event("EventLatency", "b", 100, "reused", {
+      event_latency: {
+        event_type: "MOUSE_WHEEL",
+        event_latency_id: "9007199254740993",
+        display_trace_id: "9007199254740995",
+      },
+    }),
+    event("NewStage", "b", 110, "reused"),
+    event("NewStage", "b", 120, "reused"),
+    event("NewStage", "e", 130, "reused"),
+    event("NewStage", "e", 140, "reused"),
+    event("Unfinished", "b", 145, "reused"),
+    event("EventLatency", "e", 150, "reused"),
+    event("EventLatency", "b", 160, "reused", {
+      event_latency: { event_type: "MOUSE_WHEEL", event_latency_id: "9007199254740993" },
+    }),
+    event("CoalescedStage", "b", 161, "reused"),
+    event("CoalescedStage", "e", 162, "reused"),
+    event("EventLatency", "e", 170, "reused"),
+    event("EventLatency", "b", 175, "outside", { event: { type: "KEY_RELEASED" } }),
+    event("EventLatency", "e", 200, "outside"),
+  ].reverse();
+  const ordinary = summarizeEventLatency(events, 145, 190);
+  expect(ordinary).not.toHaveProperty("timeline");
+  const { timeline, ...summary } = summarizeEventLatency(events, 145, 190, false, true);
+  expect(summary).toEqual(ordinary);
+  expect(timeline).toEqual([
+    {
+      type: "MOUSE_WHEEL",
+      eventId: "9007199254740993",
+      displayId: "9007199254740995",
+      pid: 1,
+      start: 100,
+      end: 150,
+      incompleteStages: 1,
+      stages: [
+        { name: "NewStage", start: 110, end: 140 },
+        { name: "NewStage", start: 120, end: 130 },
+      ],
+    },
+    {
+      type: "MOUSE_WHEEL",
+      eventId: "9007199254740993",
+      displayId: null,
+      pid: 1,
+      start: 160,
+      end: 170,
+      incompleteStages: 0,
+      stages: [{ name: "CoalescedStage", start: 161, end: 162 }],
+    },
+  ]);
+  expect(summarizeEventLatency(events, 201, 220, false, true).timeline).toEqual([]);
+  expect(summarizeEventLatency([], 0, 10, false, true).timeline).toEqual([]);
+});
+
+test("input feedback excludes unrelated displays and deduplicates shared presentations", () => {
+  const input = (id: string, begin: number, end: number, display: string, type = "MOUSE_WHEEL") => [
+    event("EventLatency", "b", begin, id, {
+      event_latency: { event_type: type, display_trace_id: display },
+    }),
+    event("EventLatency", "e", end, id),
+  ];
+  const events = [
+    ...input("a", 0, 10000, "1"),
+    ...input("b", 1000, 10000, "1"),
+    ...input("c", 2000, 10000, "2"),
+    ...input("a", 11000, 35000, "3"),
+    ...input("key", 12000, 18000, "4", "KEY_PRESSED"),
+    ...frame("resource", 15000, 20000, "4", "5"),
+  ].reverse();
+  const result = summarizeEventLatency(events, 0, 40000);
+  expect(result.eventLatency!.MOUSE_WHEEL).toMatchObject({
+    presentedCount: 4,
+    presentationFeedback: {
+      displayIds: 3,
+      coincidentDisplayIds: 1,
+      conflictingDisplayIds: 0,
+      gapsMs: { count: 1, min: 25, max: 25 },
+    },
+  });
+  expect(result.eventLatency!.KEY_PRESSED!.presentationFeedback.gapsMs).toBeNull();
+  const conflict = summarizeEventLatency(
+    [...events, ...input("outside", 36000, 45000, "3")],
+    0,
+    40000,
+  );
+  expect(conflict.eventLatency!.MOUSE_WHEEL!.presentationFeedback).toMatchObject({
+    displayIds: 3,
+    conflictingDisplayIds: 1,
+    gapsMs: null,
+  });
+});
+
 test("idle reporters do not become presented frames or input latency", () => {
   const events = [
     event("PipelineReporter", "b", 0, "idle", {

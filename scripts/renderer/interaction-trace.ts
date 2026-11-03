@@ -111,6 +111,12 @@ export function summarizeInteractionTrace(
         start + (inputEnd - capture.started) * 1000,
         true,
       );
+      const inputFeedback = summarizeEventLatency(
+        events,
+        start + (inputStart - capture.started) * 1000,
+        start + (inputEnd - capture.started) * 1000,
+        true,
+      );
       activeInput = {
         started: inputStart,
         ended: inputEnd,
@@ -121,6 +127,16 @@ export function summarizeInteractionTrace(
         displayFrames: presentation.displayFrames,
         displayFrameRateHz: (presentation.displayFrames * 1000) / (inputEnd - inputStart),
         displayFeedback: presentation.displayFeedback,
+        inputPresentationFeedback: inputFeedback.eventLatency
+          ? Object.fromEntries(
+              Object.entries(inputFeedback.eventLatency).map(([type, value]) => [
+                type,
+                value.presentationFeedback,
+              ]),
+            )
+          : null,
+        inputFeedbackReason: inputFeedback.reason,
+        incompleteInputEvents: inputFeedback.incompleteEvents,
         droppedIntervals: presentation.droppedIntervals,
         incompleteReporters: presentation.incompleteReporters,
       };

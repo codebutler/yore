@@ -276,6 +276,29 @@ interface Frame {
   main?: Record<string, number>;
 }
 
+function summarizeFeedback(
+  feedback: Map<string, Set<number>>,
+  start: number,
+  end: number,
+  selection: string,
+) {
+  // Inspect the whole identity group before selecting the interval, including
+  // members outside it. A conflicting endpoint must not become a plausible gap.
+  const selected = [...feedback.values()].filter((times) =>
+    [...times].some((at) => at >= start && at < end),
+  );
+  const conflictingDisplayIds = selected.filter((times) => times.size !== 1).length;
+  const times = [...new Set(selected.flatMap((group) => [...group]))].sort((a, b) => a - b);
+  const gaps = times.slice(1).map((at, i) => (at - times[i]!) / 1000);
+  return {
+    selection,
+    displayIds: selected.length,
+    conflictingDisplayIds,
+    coincidentDisplayIds: conflictingDisplayIds ? null : selected.length - times.length,
+    gapsMs: conflictingDisplayIds || !gaps.length ? null : summarize(gaps),
+  };
+}
+
 export function summarizePresentation(
   events: TraceEvent[],
   start: number,
@@ -395,31 +418,17 @@ export function summarizePresentation(
     times.add(frame.end);
     feedback.set(id, times);
   }
-  const selectedFeedback = [...feedback.values()].filter((times) =>
-    [...times].some((at) => at >= start && at < end),
-  );
-  const conflictingDisplayIds = selectedFeedback.filter((times) => times.size !== 1).length;
-  const feedbackTimes = [...new Set(selectedFeedback.flatMap((times) => [...times]))].sort(
-    (a, b) => a - b,
-  );
-  const feedbackGaps = feedbackTimes.slice(1).map((at, i) => (at - feedbackTimes[i]!) / 1000);
   return {
     selection: "reporter termination in the capture interval",
     displayFrames: new Set(
       [...displays.values()].map((group) => group[0]!.reporter.display_trace_id),
     ).size,
-    displayFeedback: {
-      selection:
-        "unique presented-display reporter termination timestamps; not scanout or content identity",
-      displayIds: selectedFeedback.length,
-      conflictingDisplayIds,
-      // Distinct ids can terminate together. Count that without manufacturing
-      // zero-length gaps, or choosing a timestamp from conflicting feedback.
-      coincidentDisplayIds: conflictingDisplayIds
-        ? null
-        : selectedFeedback.length - feedbackTimes.length,
-      gapsMs: conflictingDisplayIds ? null : stats(feedbackGaps),
-    },
+    displayFeedback: summarizeFeedback(
+      feedback,
+      start,
+      end,
+      "unique presented-display reporter termination timestamps; not scanout or content identity",
+    ),
     surfaceDisplayGroups: displays.size,
     sharedDisplayMainUpdates,
     states,
@@ -447,6 +456,7 @@ export function summarizeEventLatency(
   start: number,
   end: number,
   alreadySorted = false,
+  includeTimeline = false,
 ) {
   if (!(Number.isFinite(start) && end > start)) throw new Error("Invalid capture interval");
   type Input = {
@@ -455,6 +465,7 @@ export function summarizeEventLatency(
     stages: Record<string, number[]>;
     pending: Map<string, number[]>;
     incompleteStages: number;
+    spans: { name: string; start: number; end: number }[];
   };
   const open = new Map<string, Input>();
   const completed: Input[] = [];
@@ -473,6 +484,7 @@ export function summarizeEventLatency(
           stages: {},
           pending: new Map(),
           incompleteStages: 0,
+          spans: [],
         });
       } else if (event.ph === "e") {
         const input = open.get(id);
@@ -496,9 +508,10 @@ export function summarizeEventLatency(
       input.pending.set(event.name, pending);
     } else {
       const began = pending.pop();
-      if (began !== undefined && event.ts >= began)
+      if (began !== undefined && event.ts >= began) {
         (input.stages[event.name] ??= []).push((event.ts - began) / 1000);
-      else input.incompleteStages++;
+        if (includeTimeline) input.spans.push({ name: event.name, start: began, end: event.ts });
+      } else input.incompleteStages++;
     }
   }
   incomplete += open.size;
@@ -513,6 +526,7 @@ export function summarizeEventLatency(
       firstEventArgs: firstArgs,
       incompleteEvents: incomplete,
       presentationStagesSeen: [],
+      ...(includeTimeline ? { timeline: [] } : {}),
     };
   const types = new Map<
     string,
@@ -527,6 +541,18 @@ export function summarizeEventLatency(
   const names = new Set<string>();
   const object = (value: unknown): Record<string, unknown> =>
     value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const feedbackByType = new Map<string, Map<string, Set<number>>>();
+  for (const input of completed) {
+    const metadata = object(input.begin.args?.event_latency);
+    if (metadata.display_trace_id === undefined) continue;
+    const type = String(metadata.event_type ?? object(input.begin.args?.event).type ?? "unknown");
+    let feedback = feedbackByType.get(type);
+    if (!feedback) feedbackByType.set(type, (feedback = new Map()));
+    const id = String(metadata.display_trace_id);
+    const times = feedback.get(id) ?? new Set<number>();
+    times.add(input.end);
+    feedback.set(id, times);
+  }
   for (const input of selected) {
     const args = input.begin.args ?? {};
     const metadata = object(args.event_latency);
@@ -569,6 +595,14 @@ export function summarizeEventLatency(
           terminationLatencyMs: summarize(group.durations),
           presentedCount: group.presented.length,
           presentationLatencyMs: group.presented.length ? summarize(group.presented) : null,
+          // Excludes resource-only display updates. Multiple input events can
+          // share feedback; this still does not prove unique content positions.
+          presentationFeedback: summarizeFeedback(
+            feedbackByType.get(type) ?? new Map(),
+            start,
+            end,
+            "unique display feedback for this input type; not scanout or content identity",
+          ),
           stagesMs: Object.fromEntries(
             [...group.stages].map(([name, values]) => [name, summarize(values)]),
           ),
@@ -585,5 +619,28 @@ export function summarizeEventLatency(
     firstEventArgs: firstArgs,
     incompleteEvents: incomplete,
     presentationStagesSeen: [...names].sort(),
+    // Opt-in absolute trace-clock microseconds preserve the order of stage
+    // endpoints. Aggregate quantiles cannot tell an early frame followed by
+    // an ordinary one from a delayed frame. Do not join these to driver time,
+    // infer content identity, or deduplicate events by their recyclable ids.
+    ...(includeTimeline
+      ? {
+          timeline: selected.map((input) => {
+            const metadata = object(input.begin.args?.event_latency);
+            return {
+              type: String(
+                metadata.event_type ?? object(input.begin.args?.event).type ?? "unknown",
+              ),
+              eventId: metadata.event_latency_id ?? null,
+              displayId: metadata.display_trace_id ?? null,
+              pid: input.begin.pid,
+              start: input.begin.ts,
+              end: input.end,
+              incompleteStages: input.incompleteStages,
+              stages: [...input.spans].sort((a, b) => a.start - b.start || a.end - b.end),
+            };
+          }),
+        }
+      : {}),
   };
 }

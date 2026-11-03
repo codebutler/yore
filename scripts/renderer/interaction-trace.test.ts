@@ -102,6 +102,21 @@ test("phase summaries keep full-window work separate and attribute input by term
     },
     { name: "EventLatency", ph: "e", ts: 1050000, pid: 1, tid: 1, id2: { local: "wheel" } },
   ];
+  for (const [id, at] of [
+    ["next", 1080000],
+    ["late", 1095000],
+  ] as const) {
+    const common = { name: "EventLatency", pid: 1, tid: 1, id2: { local: id } };
+    events.push(
+      {
+        ...common,
+        ph: "b",
+        ts: at - 10000,
+        args: { event_latency: { event_type: "MOUSE_WHEEL", display_trace_id: id } },
+      },
+      { ...common, ph: "e", ts: at },
+    );
+  }
   for (const [index, at] of [1055000, 1080000, 1095000].entries()) {
     const common = { name: "PipelineReporter", pid: 1, tid: 1, id2: { local: `frame-${index}` } };
     events.push(
@@ -143,6 +158,10 @@ test("phase summaries keep full-window work separate and attribute input by term
     drawCount: 2,
     cpuDrawStartGapsMs: { count: 1, median: 10 },
     displayFeedback: { displayIds: 2, gapsMs: { count: 1, median: 25 } },
+    inputPresentationFeedback: {
+      MOUSE_WHEEL: { displayIds: 2, gapsMs: { count: 1, median: 30 } },
+    },
+    incompleteInputEvents: 0,
   });
   // Feedback after the last input belongs to the whole phase, not its active interval.
   expect(result[1]!.presentation.displayFeedback).toMatchObject({
@@ -155,6 +174,10 @@ test("phase summaries keep full-window work separate and attribute input by term
     gapsMs: { count: 2, median: 20 },
   });
   expect(result[1]!.input.eventLatency!.MOUSE_WHEEL!.presentationLatencyMs!.median).toBe(10);
+  expect(result[1]!.input.eventLatency!.MOUSE_WHEEL!.presentationFeedback).toMatchObject({
+    displayIds: 3,
+    gapsMs: { count: 2, min: 15, max: 30 },
+  });
   expect(result[1]!.renderer.withFullWindowPaint).toMatchObject({
     count: 1,
     compose: { median: 9 },

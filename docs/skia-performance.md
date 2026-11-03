@@ -533,6 +533,12 @@ contribute to `terminationLatencyMs`. Key-release termination is not display
 feedback. Missing EventLatency yields null plus a reason, never zero latency.
 `idleIntervals` counts unique no-update reporters outside display-frame stats.
 Incomplete reporter/event/stage pairing needs inspection before using a run.
+Each input type also carries `presentationFeedback`: gaps between the unique
+display feedback its events were presented in, excluding resource-only display
+updates (a display id with conflicting endpoints yields null gaps). Pass
+`--input-timeline` to `browser-trace-summary.ts` for each selected event's
+absolute trace-clock endpoints and stage spans, in order; the ids in it are
+recyclable, so never deduplicate or join on them.
 
 Use **`agent-browser trace start/stop`**, not `profiler --categories`, for joins.
 The pinned 0.38.2 profiler exporter was observed to round 64-bit ids,

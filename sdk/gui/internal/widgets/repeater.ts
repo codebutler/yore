@@ -612,9 +612,9 @@ export class Repeater extends Widget {
     this.#selectable.set(value);
     this.control({ focusStop: value });
     this.semantics({ role: value ? "listbox" : "list", focusable: value });
-    if (value) this.focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"));
+    if (value) this.paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "dashed"));
     else {
-      this.focusStyle(new Style());
+      this.paintState("focus", new Style());
       for (const row of this.#rows.get()) if (row instanceof Widget) row.selected(false);
     }
     return this;

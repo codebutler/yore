@@ -234,9 +234,9 @@ class TreeRow extends Widget {
       .padY(3)
       .padR(4)
       .cursor("pointer")
-      .hover(new Style().background(accentColor(0.08)))
+      .paintState("hover", new Style().background(accentColor(0.08)))
       .bindSelected(this.#selected)
-      .selectedStyle(new Style().background(accentColor(0.22)))
+      .paintState("selected", new Style().background(accentColor(0.22)))
       // One press handler: a consumed press stops the widget's other handlers,
       // so the second click of a double-click is routed here.
       .onClick((event) => {
@@ -538,7 +538,7 @@ export class Tree extends Widget {
       .focusStop()
       // The desktop's accent ring (Button's), inset so the scrolling
       // edge does not clip it, instead of the browser's own outline.
-      .focusStyle(new Style().outline(accentColor(0.55), 1, -1))
+      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1))
       .onContextPressEvent((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
@@ -681,7 +681,8 @@ export class Tree extends Widget {
     this.#multi = true;
     this.localKeys(treeKeys(true));
     // The focus row carries the ring; the tree's own would double it.
-    this.semantics({ multiselectable: true }).focusStyle(
+    this.semantics({ multiselectable: true }).paintState(
+      "focus",
       new Style().outline(transparentColor(), 1, -1),
     );
     this.#render();

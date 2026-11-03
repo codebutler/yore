@@ -15,7 +15,7 @@ import { computed, signal, untrack, type ReadSignal } from "../../std/signal.ts"
 import { Command, Menu, type EditOperation, type Window } from "../../gui/toolkit.ts";
 import type { CommandSpec, FormDoc } from "./form-model.ts";
 import { commandChildren } from "./command-model.ts";
-import { parseShortcut } from "./command-shortcut.ts";
+import { shortcutChord } from "./command-shortcut.ts";
 import { editChords } from "../../gui/internal/edit-operations.ts";
 import type { ChordSample } from "../../gui/shortcuts.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
@@ -46,33 +46,6 @@ export interface FormCommands {
   readonly popups: ReadonlyMap<string, Menu>;
   /** The Commands panel's command each Command was built from. */
   readonly specOf: ReadonlyMap<Command, CommandSpec>;
-}
-
-/** What a designer key name is as a chord key (`KeyboardEvent.key`,
- *  lowercased). */
-const CHORD_KEYS: Readonly<Record<string, string>> = {
-  Up: "arrowup",
-  Down: "arrowdown",
-  Left: "arrowleft",
-  Right: "arrowright",
-  Space: "space",
-};
-
-/** A Commands-panel shortcut ("Ctrl+Shift+S", parseShortcut's spelling,
- *  any case: "ctrl+s") as a toolkit chord ("mod+shift+s"). Ctrl is Ctrl or
- *  ⌘ (`mod`), as it was. Anything parseShortcut refuses is taken as a chord
- *  already ("mod+s", "meta+k") and kept as written. */
-export function shortcutChord(shortcut: string): string {
-  let normal: string;
-  try {
-    normal = parseShortcut(shortcut);
-  } catch {
-    return shortcut;
-  }
-  const parts = normal.split("+");
-  const key = parts.pop()!;
-  const mods = parts.map((m) => (m === "Ctrl" ? "mod" : m.toLowerCase()));
-  return [...mods, CHORD_KEYS[key] ?? key.toLowerCase()].join("+");
 }
 
 /** A form's command: its shortcuts, set by the designer or by the form's
@@ -143,7 +116,15 @@ export function buildFormCommands(
         .enabled(spec.enabled)
         .checked(spec.toggle ? spec.checked : null)
         .tag(spec.tag);
-      if (spec.shortcut) command.shortcut(spec.shortcut);
+      if (spec.shortcut) {
+        // A hand-edited file's refused shortcut (Alt+S) binds nothing; the
+        // Commands panel says why (commands-editor's shortcutWarning).
+        try {
+          command.shortcut(spec.shortcut);
+        } catch (error) {
+          console.warn(`[wrench-commands] ${spec.name}: ${(error as Error).message}`);
+        }
+      }
       if (options.run) command.onRun(() => options.run!(command, spec));
       byId.set(spec.id, command);
       byName.set(spec.name, command);

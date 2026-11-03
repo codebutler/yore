@@ -237,13 +237,16 @@ selected control — or on the form itself when nothing is selected.
   **access key**: `&Save` shows *S* underlined, and Alt+S presses it. A
   Label's access key focuses the control its code names with
   `nameLabel.labelFor(nameText)` (in the form's Load); turn its
-  **UseMnemonic** off to show the `&` as written. `&&` is a plain `&`.
+  **Use Mnemonic** off (`nameLabel.useMnemonic = false`) to show the `&` as
+  written. `&&` is a plain `&`.
 - A Label's **Format** reads its text as **Plain** (as written) or
   **Markdown**: `Saved **report.txt**` shows *report.txt* in bold, and
   `*italic*`, `` `code` `` and links work too. A Markdown label has no
-  access key. Text your code sets is formatted by the code:
-  `label1.text = StyledText.markdown("Hello, **%(name)**!")` (with
-  `import "gui/styled-text" for StyledText`), as the Hello sample does.
+  access key. Text your code sets is read the same way
+  (`label1.text = "Hello, **%(name)**!"` on a Markdown label), and reads
+  back as it was set; runs your code builds
+  (`StyledText.markdown(...)`, with `import "gui/styled-text" for
+  StyledText`) show as they are on either.
 - A control's (or command's) name starts with a lowercase letter and uses
   letters, digits and underscores. It belongs to its form: it must be unique
   on that form, and can't be one of the form's own members (`text`, `show`)
@@ -1188,8 +1191,10 @@ Build them in the **Commands** panel (**Commands** in the title palette, or
   remove designed popup menus; each is named like a control.
 - The grid below sets the selected command's **Text**, **(Name)**,
   **Icon** (a glyph name), **Group**, **Shortcut** (`Ctrl+S`,
-  `Ctrl+Shift+Z`, `F5`, `Alt+Up` — Ctrl means ⌘ on a Mac; the grid warns
-  when another command has the key or it is a system key such as Ctrl+Z),
+  `Ctrl+Shift+Z`, `F5`, `Alt+Up` — Ctrl means ⌘ on a Mac; Alt without Ctrl
+  never goes with a letter, digit or Space, since Option types a character
+  with those and Alt+letter is an access key; the grid warns when another
+  command has the key or it is a system key such as Ctrl+Z),
   **Toggle**, **Checked**, **Enabled**, **Handler** and **Tag**.
 - A new command's name follows its text — "Open" under File is `fileOpen` —
   until you rename it. Names follow the control rules: lowerCamel, unique
@@ -2333,8 +2338,8 @@ note to drag around the form, and a list of dropped files.
 
 - A **&** in a control's text makes the next letter an access key: `&Save` shows
   the S underlined, and Alt+S clicks the button. On a Label it moves the
-  focus to the next control (turn **UseMnemonic** off to show `&` as
-  written). `&&` is a plain `&`.
+  focus to the control the Label names with `labelFor` (turn **Use
+  Mnemonic** off to show `&` as written). `&&` is a plain `&`.
 - A Button with **Default** is clicked by Enter (unless another button has
   the focus, or the caret is in a multi-line box); one with **Cancel** is
   clicked by Escape.

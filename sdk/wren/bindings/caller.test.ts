@@ -325,13 +325,21 @@ IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
       blocks[0]!({});
       blocks[1]!({});
       blocks[2]!({});
-      for (let i = 0; i < 100 && !vm.output().includes("after yield"); i++) await tick();
+      // System.print sends text and newline separately; the early block's
+      // leave notification follows both. Seeing its text is not completion.
+      for (
+        let i = 0;
+        i < 100 &&
+        (!vm.output().includes("after yield\n") || bindings!.runningBlocks().includes(3));
+        i++
+      )
+        await tick();
       expect(vm.output()).toBe("caught\nafter yield\n");
       expect(vm.errors()).toEqual([]);
       expect(failed).toEqual([]);
       expect(bindings!.runningBlocks()).toEqual([4]);
       waiting.resolve("answer");
-      for (let i = 0; i < 100 && !vm.output().includes("answer"); i++) await tick();
+      for (let i = 0; i < 100 && !vm.output().includes("answer\n"); i++) await tick();
       expect(vm.output()).toBe("caught\nafter yield\nanswer\n");
     } finally {
       waiting.resolve("answer");

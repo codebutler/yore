@@ -23,6 +23,13 @@ test("an offset window and rowAt follow rows of different heights", () => {
   expect(offsetWindow(offsets, 45, 10, 20)).toEqual({ start: 0, end: 5 });
 });
 
+test("uniform windows preserve positive subpixel row pitch", () => {
+  const overscan = { before: 0, after: 0 };
+  expect(uniformWindow(1000, 0, 100, 0.5, 0, overscan)).toEqual({ start: 0, end: 200 });
+  expect(uniformWindow(1000, 50, 100, 0.5, 0, overscan)).toEqual({ start: 100, end: 300 });
+  expect(uniformWindow(1000, 0, 0, 0.5, 0, overscan)).toEqual({ start: 0, end: 12 });
+});
+
 test("revealTop scrolls the least, below a covered inset", () => {
   expect(revealTop(0, 100, 50, 20)).toBe(0);
   expect(revealTop(0, 100, 100, 20)).toBe(20);

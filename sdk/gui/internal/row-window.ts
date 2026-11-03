@@ -33,13 +33,16 @@ export function uniformWindow(
   viewportHeight: number,
   rowHeight: number,
   offset = 0,
+  overscan = { before: WINDOW_OVERSCAN, after: WINDOW_OVERSCAN },
 ): RowWindow {
-  const height = Math.max(1, rowHeight);
+  // Fixed tile tracks may be smaller than one CSS pixel. Rounding the pitch
+  // up selects the wrong model rows and leaves part of the viewport empty.
+  const height = Number.isFinite(rowHeight) && rowHeight > 0 ? rowHeight : 1;
   const first = Math.min(count, Math.floor(Math.max(0, scrollTop - offset) / height));
   const visible = Math.max(1, Math.ceil((viewportHeight || height * UNMEASURED_ROWS) / height));
   return {
-    start: Math.max(0, first - WINDOW_OVERSCAN),
-    end: Math.min(count, first + visible + WINDOW_OVERSCAN),
+    start: Math.max(0, first - overscan.before),
+    end: Math.min(count, first + visible + overscan.after),
   };
 }
 

@@ -1373,19 +1373,21 @@ export class SkiaParagraphText {
     // transform/clip are not. Keep all authored typography in the key.
     // A wrap segment (range) is laid out once per draw of its paragraph and
     // never cached: only whole paragraphs are worth retaining.
-    let cacheable =
-      !styled && range === null && Number.isFinite(width) && value.length <= DRAW_CACHE_CODE_UNITS;
-    const key = cacheable
-      ? JSON.stringify(
-          [canvasText, value, style, width, Array.from(color), range],
-          (_key, part) => {
-            // JSON maps non-finite numbers to null. Never let an invalid input
-            // hit a valid entry and bypass the existing layout validation.
-            if (typeof part === "number" && !Number.isFinite(part)) cacheable = false;
-            return part;
-          },
-        )
-      : null;
+    const cacheable =
+      !styled &&
+      range === null &&
+      Number.isFinite(width) &&
+      color.every(Number.isFinite) &&
+      value.length <= DRAW_CACHE_CODE_UNITS;
+    // Keep JSON's fast path and avoid escaping the text on every cached draw.
+    // JSON escapes NUL, so the raw NUL unambiguously separates style from text.
+    // Range is always null here. Non-finite style numbers serialize as null;
+    // conservatively decline caching even for a legitimate "null" string.
+    const styleKey = cacheable ? JSON.stringify(style) : null;
+    const key =
+      styleKey === null || styleKey.includes("null")
+        ? null
+        : `${canvasText ? 1 : 0}|${width}|${color.join(",")}|${styleKey}\0${value}`;
     const cost = key === null ? 0 : key.length + value.length;
     const cacheKey = cacheable && cost <= DRAW_CACHE_CODE_UNITS ? key : null;
     const hit = cacheKey === null ? undefined : this.#drawn.get(cacheKey);

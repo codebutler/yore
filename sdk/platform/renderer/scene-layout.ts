@@ -1575,7 +1575,6 @@ export class SceneLayout implements LaidOutScene {
           // removal left it (NaN) while the root reports clean (#2014).
           const noBox = hiddenSubtree.has(id);
           const boundsOf = (box: YogaLayoutBox) => (noBox ? NO_BOX : box.bounds());
-          const contentOf = (box: YogaLayoutBox) => (noBox ? NO_BOX : box.contentBounds());
           // What the pass before left, read before this one writes (they are
           // the same maps when it lays out in place).
           const prior = previous.get(id);
@@ -1628,9 +1627,12 @@ export class SceneLayout implements LaidOutScene {
           }
           const left = local.left + parentLeft,
             top = local.top + parentTop;
+          // A scrolled node commonly keeps its style but moves its origin.
+          // Read its content box once for both comparison and projection, and
+          // reuse the border box already read from Yoga in this same pass.
+          const content = noBox ? NO_BOX : this.#boxes.get(id)!.contentBounds(local);
           if (sameStyle) {
             // Laid out from the same style into the same boxes: the same node.
-            const content = contentOf(this.#boxes.get(id)!);
             if (
               prior.rect.left === left &&
               prior.rect.top === top &&
@@ -1661,7 +1663,6 @@ export class SceneLayout implements LaidOutScene {
             Math.abs(before.height - rect.height) > 0.001
           )
             stable = false;
-          const content = contentOf(this.#boxes.get(id)!);
           const contentRect = {
             ...content,
             left: content.left + parentLeft,

@@ -8,9 +8,10 @@
 // or an animation on the node or an ancestor — is unbounded, and a repaint
 // that needs it repaints the whole window.
 
-import type { LaidOutScene } from "./scene-layout.ts";
+import type { LaidOutNode, LaidOutScene } from "./scene-layout.ts";
 import type { RetainedScene } from "./retained-scene.ts";
-import type { PaintState, Rect, WidgetId } from "./types.ts";
+import type { GlyphState, PaintState, Rect, WidgetId } from "./types.ts";
+import { GLYPH_DEFAULTS, glyphBadge, glyphIconLayers } from "./glyph-layout.ts";
 
 /** A node's painted extent: a rect, `null` when it cannot be bounded, and
  *  absent when it paints nothing (not laid out, hidden, not visible). */
@@ -86,6 +87,31 @@ function overhang(kind: string, style: PaintState): number {
   return by;
 }
 
+/** Glyph metrics are independent of the widget's layout size. Use the same
+ * layer rectangles as paint, including filters and badges, before propagating
+ * the extent through parents. Raster glyphs are clipped to the content box. */
+function boundedOwnExtent(kind: string, item: LaidOutNode, glyph?: GlyphState): Rect {
+  let extent = expand(item.rect, overhang(kind, item.paint));
+  if (kind !== "icon" || !glyph) return extent;
+  for (const layer of glyphIconLayers(glyph, item.contentRect)) {
+    let margin = EDGE;
+    if (layer.role === "base" && glyph.shadow)
+      margin += Math.abs(GLYPH_DEFAULTS.shadowOffset) + Math.ceil(3 * GLYPH_DEFAULTS.shadowBlur);
+    if (layer.role === "overlay") margin += GLYPH_DEFAULTS.overlayHalo;
+    extent = unionRects(extent, expand(layer.rect, margin));
+  }
+  const badge = glyphBadge(glyph, item.contentRect);
+  if (badge) {
+    extent = unionRects(extent, expand(badge.box, EDGE));
+    if (badge.kind === "syncing") {
+      // Its square symbol rotates independently of the node's transform.
+      const reach = ((Math.SQRT2 - 1) * badge.symbol.width) / 2;
+      extent = unionRects(extent, expand(badge.symbol, EDGE + reach));
+    }
+  }
+  return extent;
+}
+
 function identity(transform: readonly number[]): boolean {
   return (
     transform[0] === 1 &&
@@ -129,7 +155,7 @@ export function ownPaintExtent(
   if (item.layout.hidden || style.visibility === "hidden") return undefined;
   return !identity(item.transform) || style.animation !== undefined
     ? null
-    : expand(item.rect, overhang(node.kind, style));
+    : boundedOwnExtent(node.kind, item, node.state.content.glyph);
 }
 
 /** Every painted node's extent, in the painter's (window) coordinates. */
@@ -146,7 +172,9 @@ export function paintExtents(
     if (item.layout.hidden || style.visibility === "hidden") return undefined;
     // A transform or an animation moves everything under it.
     const moved = unbounded || !identity(item.transform) || style.animation !== undefined;
-    let extent: PaintExtent = moved ? null : expand(item.rect, overhang(node.kind, style));
+    let extent: PaintExtent = moved
+      ? null
+      : boundedOwnExtent(node.kind, item, node.state.content.glyph);
     const clip = clipsChildren(item.layout) ? item.rect : undefined;
     const body = frameBodyOf(scene, id);
     for (const child of scene.paintChildren(id)) {

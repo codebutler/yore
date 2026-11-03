@@ -129,6 +129,9 @@ class LayoutWorker {
   #loaded = false;
   #dead: string | null = null;
   readonly windows = new Map<WidgetId, LayoutThreadClient>();
+  /** An unused preload belongs to its host; after first attach it belongs
+   *  to the pool and follows the ordinary idle timeout. */
+  hasAttached = false;
   fontRevision: number;
   #idle: ReturnType<typeof setTimeout> | null = null;
   /** Layouts posted and not yet answered, for picking the least loaded. */
@@ -214,6 +217,8 @@ class LayoutWorker {
   #die(reason: string): void {
     if (this.#dead) return;
     this.#dead = reason;
+    if (this.#idle) clearTimeout(this.#idle);
+    this.#idle = null;
     layoutThreadTrace(`worker ${this.index} died: ${reason}`);
     void terminateWorker(this.#worker);
     const clients = [...this.windows.values()];
@@ -223,6 +228,7 @@ class LayoutWorker {
   }
 
   attach(window: WidgetId, client: LayoutThreadClient): void {
+    this.hasAttached = true;
     if (this.#idle) clearTimeout(this.#idle);
     this.#idle = null;
     this.windows.set(window, client);
@@ -255,6 +261,29 @@ export function layoutThreadsAvailable(): boolean {
   return hasModuleWorkerFactory();
 }
 
+function createPooledWorker(fonts: LayoutFonts, fontRevision: number): LayoutWorker {
+  const worker = new LayoutWorker(nextIndex++, fonts, fontRevision, (ended) => {
+    const index = pool.indexOf(ended);
+    if (index >= 0) pool.splice(index, 1);
+  });
+  pool.push(worker);
+  return worker;
+}
+
+/** Initialize one worker during browser desktop idle, before a large scene
+ *  needs it. No scene is mounted. Keep it until first use rather than reaping
+ *  it after 30 seconds; the host releases an unused preload on teardown.
+ *  Once attached, the normal pool owns its lifetime and font revisions. */
+export function preloadLayoutThread(fonts: LayoutFonts, fontRevision: number): () => void {
+  if (!layoutThreadsAvailable()) throw new Error("Layout preload requires a worker factory");
+  if (pool.some((worker) => !worker.dead)) return () => {};
+  const worker = createPooledWorker(fonts, fontRevision);
+  layoutThreadTrace(`worker ${worker.index} preloaded`);
+  return () => {
+    if (!worker.hasAttached) worker.end("unused layout preload released");
+  };
+}
+
 /** Put a window on a layout worker: a new one while the pool has room,
  *  else the one with the fewest windows. */
 export function attachLayoutThread(
@@ -267,11 +296,7 @@ export function attachLayoutThread(
   let worker: LayoutWorker;
   const live = pool.filter((candidate) => !candidate.dead);
   if (live.length < POOL_LIMIT && live.every((candidate) => candidate.windows.size > 0)) {
-    worker = new LayoutWorker(nextIndex++, fonts, fontRevision, (ended) => {
-      const index = pool.indexOf(ended);
-      if (index >= 0) pool.splice(index, 1);
-    });
-    pool.push(worker);
+    worker = createPooledWorker(fonts, fontRevision);
   } else {
     worker = live.reduce((best, candidate) =>
       candidate.windows.size + candidate.inFlight < best.windows.size + best.inFlight

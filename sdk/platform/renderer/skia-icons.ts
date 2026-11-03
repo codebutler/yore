@@ -52,6 +52,7 @@ export class SkiaIcons {
       host.rasterizeSvg,
       () => this.invalidate(),
       rasterScale,
+      () => this.invalidate(),
     );
   }
   get resourceCount(): number {

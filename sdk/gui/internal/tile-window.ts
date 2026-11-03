@@ -1,0 +1,222 @@
+// Shared realization/geometry for TileGrid and IconGrid. The owner supplies
+// content and its lifetime policy; this controller owns only placement frames.
+import { uniformWindow } from "./row-window.ts";
+import { untrack } from "../../std/signal.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
+import { Box } from "./widgets/box.ts";
+import type { Widget } from "./widgets/widget.ts";
+
+export interface TileFrame<T> {
+  frame: Box;
+  record: T;
+  index: number;
+  content: Widget;
+}
+
+export class TileWindow<T> {
+  width = 80;
+  // IconGrid measures rows; TileGrid supplies a fixed height.
+  height: number | null = null;
+  gap = 8;
+  inset = 10;
+  // Preserve IconGrid's existing trailing gap in its scroll extent.
+  bottomInset = 18;
+  // null retains IconGrid's one row before / two rows after. Otherwise pixels.
+  overscan: number | null = null;
+  viewportWidth = 320;
+  viewportHeight = 200;
+  scrollLeft = 0;
+  scrollTop = 0;
+  rowHeight = 32;
+  spacer: Box | null = null;
+  frames: TileFrame<T>[] = [];
+  readonly #held = new Map<T, number>();
+  #spacerHeight = -1;
+  constructor(
+    readonly host: Widget,
+    readonly items: () => readonly T[],
+    readonly make: (record: T) => Widget,
+    readonly drop: (record: T) => void,
+  ) {}
+
+  columns(): number {
+    return Math.max(
+      1,
+      Math.floor((this.viewportWidth - 2 * this.inset + this.gap) / (this.width + this.gap)),
+    );
+  }
+
+  sizeSpacer(): void {
+    if (!this.spacer) return;
+    if (this.height !== null) this.rowHeight = this.height + this.gap;
+    const rows = Math.ceil(this.items().length / this.columns());
+    const height = rows
+      ? this.inset + this.bottomInset + rows * this.rowHeight - this.gap
+      : 2 * this.inset;
+    if (height === this.#spacerHeight) return;
+    this.#spacerHeight = height;
+    this.spacer.h(height);
+  }
+
+  get contentHeight(): number {
+    return Math.max(0, this.#spacerHeight);
+  }
+
+  start(extras: readonly Widget[] = []): void {
+    this.host.flexCol().relative().p(0);
+    this.spacer = new Box().relative().minW(0).flexNone();
+    this.#spacerHeight = -1;
+    this.host.replaceChildren([this.spacer, ...extras]);
+    this.render();
+  }
+
+  stop(): void {
+    this.#held.clear();
+    for (const entry of this.frames) this.#remove(entry);
+    this.frames = [];
+    this.spacer?.dispose();
+    this.spacer = null;
+    this.rowHeight = this.height === null ? 32 : this.height + this.gap;
+  }
+
+  #remove(entry: TileFrame<T>): void {
+    if (entry.content.parent === entry.frame) entry.frame.remove(entry.content);
+    entry.frame.dispose();
+    this.drop(entry.record);
+  }
+
+  render(): void {
+    // A caller's reactive effect must not subscribe to the content factory.
+    untrack(() => this.#render());
+  }
+
+  #render(): void {
+    if (!this.spacer) return;
+    this.sizeSpacer();
+    const items = this.items();
+    const columns = this.columns();
+    const overscan =
+      this.overscan === null
+        ? { before: 1, after: 2 }
+        : {
+            before: Math.ceil(this.overscan / this.rowHeight),
+            after: Math.ceil(this.overscan / this.rowHeight),
+          };
+    // Fixed tiles begin after the inset. Keep IconGrid's measured-row window
+    // origin unchanged, but include partially visible fixed rows at zero overscan.
+    const offset = this.height === null ? 0 : this.inset;
+    const rowOffset = Math.max(0, this.scrollTop - offset) % this.rowHeight;
+    const range = uniformWindow(
+      Math.ceil(items.length / columns),
+      this.scrollTop,
+      this.viewportHeight + rowOffset,
+      this.rowHeight,
+      offset,
+      overscan,
+    );
+    const start = range.start * columns;
+    const end = Math.min(items.length, range.end * columns);
+    const retained = new Map<number, TileFrame<T>>();
+    const held: TileFrame<T>[] = [];
+    for (const entry of this.frames) {
+      if (entry.frame.lifecycle === "disposed") continue;
+      const current = items[entry.index] === entry.record;
+      if (current && entry.index >= start && entry.index < end) retained.set(entry.index, entry);
+      else if (current && this.#held.has(entry.record)) held.push(entry);
+      else this.#remove(entry);
+    }
+    this.frames = [];
+    const indexes = Array.from({ length: end - start }, (_, i) => start + i);
+    if (this.overscan !== null) {
+      // Request visible resources before the prefetch rows, including when
+      // scrolling upward into a previously unrealized range.
+      const visible = (index: number) => {
+        const top = this.inset + Math.floor(index / columns) * this.rowHeight;
+        return (
+          top < this.scrollTop + this.viewportHeight &&
+          top + (this.height ?? this.rowHeight) > this.scrollTop
+        );
+      };
+      indexes.sort((a, b) => Number(visible(b)) - Number(visible(a)) || a - b);
+    }
+    for (const index of indexes) {
+      const record = items[index]!;
+      let entry = retained.get(index);
+      if (!entry) {
+        const content = this.make(record);
+        const frame = new Box().absolute().w(this.width).child(content);
+        frame.onResize((event) => {
+          if (
+            this.height !== null ||
+            event.id !== frame.id ||
+            event.height + this.gap <= this.rowHeight
+          )
+            return;
+          this.rowHeight = event.height + this.gap;
+          this.render();
+        });
+        entry = { frame, content, record, index };
+        this.spacer.child(frame);
+      }
+      this.#place(entry, columns);
+      this.frames.push(entry);
+    }
+    this.frames.sort((a, b) => a.index - b.index);
+    for (const entry of held) {
+      this.#place(entry, columns);
+      this.frames.push(entry);
+    }
+  }
+
+  #place(entry: TileFrame<T>, columns: number): void {
+    // Retained tiles keep the same content coordinates while scrolling. The
+    // setters enqueue patches even for equal values, so compare authored
+    // geometry before touching it (also repairs a caller's changed size).
+    const frame = widgetKernel(entry.frame).state.layout;
+    const content = widgetKernel(entry.content).state.layout;
+    const left = this.inset + (entry.index % columns) * (this.width + this.gap);
+    const top = this.inset + Math.floor(entry.index / columns) * this.rowHeight;
+    if (frame.left?.unit !== "px" || frame.left.value !== left) entry.frame.left(left);
+    if (frame.top?.unit !== "px" || frame.top.value !== top) entry.frame.top(top);
+    if (frame.width?.unit !== "px" || frame.width.value !== this.width) entry.frame.w(this.width);
+    if (this.height !== null) {
+      if (frame.height?.unit !== "px" || frame.height.value !== this.height)
+        entry.frame.h(this.height);
+      if (content.height?.unit !== "px" || content.height.value !== this.height)
+        entry.content.h(this.height);
+    }
+    if (content.width?.unit !== "px" || content.width.value !== this.width)
+      entry.content.w(this.width);
+  }
+
+  visible(record: T): Widget | undefined {
+    return this.frames.find((entry) => entry.record === record)?.content;
+  }
+
+  hold(record: T): () => void {
+    if (!this.visible(record)) return () => {};
+    this.#held.set(record, (this.#held.get(record) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const count = this.#held.get(record);
+      if (!count) return;
+      if (count > 1) this.#held.set(record, count - 1);
+      else {
+        this.#held.delete(record);
+        this.render();
+      }
+    };
+  }
+
+  reveal(index: number, inset = 0): void {
+    const top = inset + Math.floor(index / this.columns()) * this.rowHeight;
+    const bottom = top + (this.height ?? this.rowHeight);
+    if (top < this.scrollTop || bottom > this.scrollTop + this.viewportHeight) {
+      this.scrollTop = top < this.scrollTop ? top : Math.max(0, bottom - this.viewportHeight);
+      this.render();
+      if (this.host.lifecycle === "mounted") this.host.scrollTo(this.scrollLeft, this.scrollTop);
+    }
+  }
+}

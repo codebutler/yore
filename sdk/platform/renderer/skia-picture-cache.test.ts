@@ -19,6 +19,199 @@ const kit = await init({
 const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
   .buffer;
 
+test("display lists replay only under positive scale and translation", () => {
+  const surface = kit.MakeSurface(80, 80)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Box()
+    .w(40)
+    .h(40)
+    .background(Color.rgb(40, 80, 120));
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 80,
+        viewportHeight: 80,
+        containingWidth: 80,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const canvas = surface.getCanvas();
+  const drawPicture = canvas.drawPicture;
+  const getTotalMatrix = canvas.getTotalMatrix;
+  let replays = 0;
+  canvas.drawPicture = function (...args) {
+    replays++;
+    return drawPicture.apply(this, args);
+  };
+  try {
+    tree.flush();
+    tree.paintCached(canvas);
+    tree.paintCached(canvas);
+    expect(replays).toBe(2);
+    canvas.save();
+    canvas.translate(10, 10);
+    canvas.scale(0.1, 0.1);
+    tree.paintCached(canvas);
+    expect(replays).toBe(3);
+    canvas.rotate(17, 0, 0);
+    tree.paintCached(canvas);
+    expect(replays).toBe(3);
+    canvas.restore();
+    tree.paintCached(canvas);
+    expect(replays).toBe(4);
+    // Native canvases omit this query and record unbounded glyph layers;
+    // their display lists must remain reusable.
+    Object.defineProperty(canvas, "getTotalMatrix", { value: undefined, configurable: true });
+    tree.paintCached(canvas);
+    tree.paintCached(canvas);
+    expect(replays).toBe(6);
+  } finally {
+    Object.defineProperty(canvas, "getTotalMatrix", { value: getTotalMatrix, configurable: true });
+    canvas.drawPicture = drawPicture;
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("window placement reuses local layout and pixel-aligned rasters", () => {
+  for (const scale of [1, 1.5, 2]) {
+    const surface = kit.MakeSurface(600, 480)!;
+    const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+    const renderer = new SkiaWidgetRenderer();
+    const child = new Box()
+      .w(80)
+      .h(30)
+      .background(Color.rgb(20, 120, 200));
+    const root = new Window({ frame: { name: "Moving", width: 200, height: 120 } }).child(child);
+    const target = {
+      kit,
+      surface,
+      text,
+      scale,
+      palette: themePalette("light"),
+      reducedMotion: true,
+      environment: {
+        typography: { family: "ui" as const, size: 14 },
+        metrics: {
+          viewportWidth: 300,
+          viewportHeight: 240,
+          containingWidth: 300,
+          containingHeight: 240,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+      },
+    };
+    const mounted = root.mount(renderer, target);
+    const tree = renderer.tree(windowSystem(root).frameId());
+    let layouts = 0;
+    const flush = tree.layout.flush.bind(tree.layout);
+    tree.layout.flush = (...args) => {
+      layouts++;
+      return flush(...args);
+    };
+    const draw = () => {
+      tree.flush();
+      renderer.drawSurface(target, [tree]);
+    };
+    const pixels = () =>
+      surface.getCanvas().readPixels(0, 0, {
+        width: 600,
+        height: 480,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!;
+    try {
+      root.setVisibility(true);
+      root.setGeometry({ left: 10, top: 10 });
+      draw();
+      draw();
+      const local = { ...tree.layout.get(child.id).rect };
+      const cached = tree.cachedPicture;
+      const before = layouts;
+      for (let step = 1; step <= 8; step++) {
+        // Multiples of two CSS pixels are integral at each tested DPR.
+        root.setGeometry({ left: 10 + step * 2, top: 10 + step * 2 });
+        draw();
+        expect(layouts).toBe(before);
+        expect(tree.cachedPicture).toBe(cached);
+        expect(tree.layout.get(child.id).rect).toEqual(local);
+        expect(child.rect().left).toBeCloseTo(local.left + tree.left);
+      }
+      // Placement is always resolved, even after an unsupported direct write.
+      tree.left = -100;
+      tree.top = -100;
+      tree.flush();
+      expect(tree.left).toBe(26);
+      expect(tree.top).toBe(26);
+      expect(layouts).toBe(before);
+      tree.effectGeometry = { left: 30, top: 40, width: 200, height: 120 };
+      draw();
+      const withEffect = layouts;
+      tree.effectGeometry = { left: 32, top: 42, width: 200, height: 120 };
+      draw();
+      expect(layouts).toBe(withEffect);
+      expect(tree.left).toBe(32);
+      expect(tree.top).toBe(42);
+      tree.effectGeometry = null;
+      draw();
+      const beforeFractional = layouts;
+      root.setGeometry({ left: 17.3, top: 13.7 });
+      draw();
+      expect(layouts).toBe(beforeFractional);
+      const raster = pixels();
+      const original = tree.paintCached;
+      tree.paintCached = (canvas) =>
+        tree.painter.paint(
+          canvas,
+          tree.scene,
+          tree.layout,
+          tree.pendingSliderProjections,
+          tree.progressStarts,
+        );
+      try {
+        draw();
+        const direct = pixels();
+        let error = 0;
+        for (let i = 0; i < raster.length; i++)
+          error = Math.max(error, Math.abs(raster[i]! - direct[i]!));
+        expect(error).toBeLessThanOrEqual(3);
+      } finally {
+        tree.paintCached = original;
+      }
+      root.setGeometry({ width: 220 });
+      draw();
+      expect(layouts).toBeGreaterThan(before);
+      expect(tree.layout.get(tree.scene.rootId).rect.width).toBe(220);
+      root.setGeometry({ left: { unit: "percent", value: 50 } });
+      draw();
+      expect(tree.left).toBe(150);
+      target.environment.metrics.containingWidth = 400;
+      draw();
+      expect(tree.left).toBe(200);
+    } finally {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    }
+  }
+});
+
 test("bulk picture culling matches direct paint through insertion, re-add, reorder and scroll", () => {
   const surface = kit.MakeSurface(400, 320)!;
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });

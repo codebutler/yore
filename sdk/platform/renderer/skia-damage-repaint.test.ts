@@ -14,6 +14,7 @@ import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
+import { SkiaMasks } from "./skia-masks.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { PaintCull } from "./paint-extent.ts";
@@ -55,6 +56,7 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
       .h(28)
       .flexNone()
       .m(4)
+      .opacity(0.7)
       .foreground(Color.rgb(20, 40, 200))
       .background(Color.rgb(240, 240, 250))
       .mask(`tile-${i}.png`);
@@ -744,6 +746,97 @@ test("a cached window composites active opacity like a direct full paint", async
     mounted.dispose();
     text.dispose();
     scratch.dispose();
+    surface.dispose();
+  }
+});
+
+test("quiet atlas convergence replaces a fallback raster but another size leaves it cached", async () => {
+  const asset = "img/icons/pixelarticons/quiet-window.svg";
+  const svg = new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>');
+  const root = new Window({ frame: { name: "Quiet", width: 180, height: 140 } }).child(
+    new Box().w(24).h(24).mask(asset),
+  );
+  const surface = kit.MakeSurface(400, 300)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  let frameRequested = false;
+  const target = {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    assets: { read: async () => svg },
+    invalidate: () => {
+      frameRequested = true;
+    },
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 400,
+        viewportHeight: 300,
+        containingWidth: 400,
+        containingHeight: 300,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const mounted = root.mount(renderer, target);
+  const tree = renderer.tree(root.frameId());
+  try {
+    root.setVisibility(true);
+    for (let i = 0; i < 40; i++) {
+      mounted.flush();
+      renderer.draw(tree);
+      if (tree.masks.cache.atlas(asset, 24, 24, 1)) break;
+      await Bun.sleep(5);
+    }
+    const cache = tree.masks.cache;
+    expect(cache.atlas(asset, 24, 24, 1)).not.toBeNull();
+    renderer.draw(tree);
+    const fallback = tree.cachedPicture;
+    expect(fallback).not.toBeNull();
+    const hits = cache.stats.atlasHits;
+    frameRequested = false;
+    // No draw, scene update or other invalidation while the atlas goes quiet.
+    await Bun.sleep(250);
+    expect(frameRequested).toBe(true);
+    renderer.draw(tree);
+    expect(tree.cachedPicture).not.toBe(fallback);
+    expect(cache.stats.atlasHits).toBeGreaterThan(hits);
+    const converged = tree.cachedPicture,
+      snapshots = cache.stats.atlasSnapshots;
+    const total = cache.stats.drawHits,
+      atlas = cache.stats.atlasHits;
+    renderer.draw(tree);
+    expect(tree.cachedPicture).toBe(converged);
+    expect(cache.stats.drawHits).toBe(total);
+    expect(cache.stats.atlasHits).toBe(atlas);
+    expect(cache.stats.atlasSnapshots).toBe(snapshots);
+    const other = new SkiaMasks(kit, async () => svg);
+    try {
+      await other.set(1, asset);
+      frameRequested = false;
+      other.draw(
+        1,
+        surface.getCanvas(),
+        { left: 0, top: 0, right: 32, bottom: 32, width: 32, height: 32 },
+        { rgb: [255, 255, 255], opacity: 1 },
+      );
+      await Promise.all(cache.atlasJobs.values());
+      await Bun.sleep(250);
+      expect(frameRequested).toBe(false);
+      renderer.draw(tree);
+      expect(tree.cachedPicture).toBe(converged);
+    } finally {
+      other.dispose();
+    }
+  } finally {
+    mounted.dispose();
+    text.dispose();
     surface.dispose();
   }
 });

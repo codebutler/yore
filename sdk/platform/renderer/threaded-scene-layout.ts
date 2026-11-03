@@ -249,6 +249,20 @@ export class ThreadedSceneLayout implements LaidOutScene {
   get current(): boolean {
     return this.#shown !== null && this.#shown === this.#lastRequest;
   }
+  #completedReplies = 0;
+  /** Work that can still answer the latest inputs. Replies accepted for an
+   *  older scene count too: they make progress without making `current` true.
+   *  This counter is independent of resettable diagnostic statistics. */
+  get pendingRequest(): Readonly<{ posted: number; completedReplies: number }> | null {
+    if (
+      this.#disposed ||
+      !this.#thread ||
+      !this.#inFlight ||
+      (this.#inFlight.request !== this.#lastRequest && this.#waiting !== this.#lastRequest)
+    )
+      return null;
+    return { posted: this.#inFlight.posted, completedReplies: this.#completedReplies };
+  }
   /** Inside an exact read with a stale shown layout: the host must flush
    *  even if its own inputs look unchanged, so this layout can settle. */
   get wantsSettle(): boolean {
@@ -456,6 +470,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
 
   #delta(message: LayoutDeltaMessage): void {
     if (this.#disposed) return;
+    this.#completedReplies++;
     const started = performance.now();
     let answered: LayoutRequest | null = null;
     if (this.#inFlight?.seq === message.seq) {

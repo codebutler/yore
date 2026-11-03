@@ -22,6 +22,7 @@ import {
   type SkiaDesktopEnvironmentOptions,
 } from "./skia-desktop-environment.ts";
 import { SkiaText } from "./skia-text.ts";
+import { skiaFrameProfiler } from "./skia-performance.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -1385,6 +1386,36 @@ async function acquiredHostFixture(
     },
   };
 }
+
+test("desktop samples cover acquisition and presentation and report skipped acquisitions", async () => {
+  let available = true;
+  const current = await acquiredHostFixture({ available: () => available });
+  try {
+    current.host.environment.mount(new Box().w(12).h(8));
+    // Install the diagnostics before explicitly enabling the test collector.
+    current.scheduler.advance(16);
+    skiaFrameProfiler.reset();
+    skiaFrameProfiler.enabled = true;
+    current.host.drawNow();
+    let samples = skiaFrameProfiler.frames();
+    expect(samples).toHaveLength(1);
+    expect(samples[0]!.scope).toBe("desktop");
+    expect(samples[0]!.outcome).toBe("presented");
+    expect(samples[0]!.scheduleDelay).toBeUndefined();
+    for (const name of ["acquire", "compose", "post", "present"] as const)
+      expect(samples[0]!.phases[name]).toBeDefined();
+    available = false;
+    current.host.drawNow();
+    samples = skiaFrameProfiler.frames();
+    expect(samples).toHaveLength(2);
+    expect(samples[1]!.outcome).toBe("skipped");
+    expect(samples[1]!.phases.present).toBeUndefined();
+  } finally {
+    skiaFrameProfiler.enabled = false;
+    skiaFrameProfiler.reset();
+    current.dispose();
+  }
+});
 
 test("frame-local acquisition paints fresh surfaces and releases exact receipts without idle acquisitions", async () => {
   const receipts: Parameters<NonNullable<SkiaDesktopEnvironmentOptions["postDraw"]>>[0][] = [];

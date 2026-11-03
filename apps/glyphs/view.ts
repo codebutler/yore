@@ -5,10 +5,9 @@
 //
 // Render strategy (faithful to the original): monochrome sets paint via
 // currentColor mask so they follow the theme; color sets render as <img>.
-// Tiles carry NO resource until they enter the viewport — one shared
-// retained visibility observation attaches the mask/src on entry and detaches on exit, so
-// the browser's image cache stays bounded to "visible + buffer" instead of
-// accumulating all 2000+ icons. While the window is hidden the grid parks
+// Only tiles near the viewport exist. Creation attaches the mask/src; leaving
+// the 200 px window disposes it, so resources stay bounded to visible + buffer
+// instead of accumulating all 2000+ icons. While the window is hidden the grid parks
 // (visible list → empty), releasing every tile; reopening re-renders from
 // state, so the user sees the same view they left.
 
@@ -22,7 +21,7 @@ import {
   Command,
   ToolbarItem,
   EmptyState,
-  each,
+  TileGrid,
   signal,
   computed,
   effect,
@@ -49,6 +48,7 @@ import {
   type GlyphData,
   type Pair,
 } from "./store.ts";
+import { untrack } from "../../sdk/std/signal.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 interface Selection {
@@ -162,20 +162,18 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   sidebarSlot.flexCol();
 
   // ── the grid ──
-  // Structure: an outer scroll pane (also the hydrator's viewport root and the
-  // empty-state overlay's positioning parent) around the each()-driven tile
-  // grid. The grid template lives ON the each container — its children are the
-  // tiles, so THEY become the grid items.
-  const scrollPane = new Box().grow().scroll().p(8).relative();
+  // TileGrid owns scrolling and only realizes nearby tiles; the outer pane
+  // also hosts the existing empty-state overlay.
+  const scrollPane = new Box().grow().minH(0).flexCol().relative();
 
-  function buildTile(p: Pair): Widget {
+  function buildTile(p: Pair, tile: Widget): void {
     const d = data.get();
     const stem = p.file.replace(/\.svg$/, "");
     const url = `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
     const img = p.set.mono ? null : new Image().lazy().fill().pixelated();
     const glyph = new Box().w(24).h(24);
     if (img) glyph.child(img);
-    const tile = new Box()
+    tile
       .flexRow()
       .justify("center")
       .p(4)
@@ -184,7 +182,6 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .cursor("pointer")
       .background(accent(0.03))
       .aspectRatio(1)
-      .contentVisibility(32, 32)
       .hover(new Style().background(accent(0.14)).border(accent(0.5)))
       .bindSelected(
         computed(() => {
@@ -196,28 +193,21 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
       .onClick(() => toggleSelect(p))
       .child(glyph);
-    // Lazy resource hookup: nothing fetches until the tile scrolls into the
-    // viewport (+buffer); scrolled-away tiles release their resource again.
-    tile.observeVisibility(
-      scrollPane,
-      200,
-      () => (img ? img.source(url) : glyph.mask(url)),
-      () => (img ? img.source(null) : glyph.mask(null)),
-    );
-    return tile;
+    // Only realized tiles exist; the layout's 200 px overscan prefetches them.
+    if (img) img.source(url);
+    else glyph.mask(url);
   }
 
-  const grid = each(visible, buildTile)
-    .gridAutoFill(TILE_SIZE)
-    .gap(TILE_GAP)
-    .alignContent("start")
-    .justify("start")
-    .containLayout();
-  // The grid's width, kept from its own resize samples: the keyboard's column
-  // count reads it, so it is right from the first frame wherever the program runs.
-  let gridWidth = 0;
-  grid.onResize((e) => {
-    if (e.id === grid.id) gridWidth = e.width;
+  const grid = new TileGrid()
+    .tileSize(TILE_SIZE, TILE_SIZE)
+    .tileGap(TILE_GAP)
+    .tileInset(8)
+    .overscan(200);
+  let tilesById = new Map<string, Pair>();
+  grid.onTileNeeded((id, tile) => buildTile(tilesById.get(id)!, tile));
+  effect(() => {
+    tilesById = new Map(visible.get().map((pair) => [`${pair.set.id}/${pair.file}`, pair]));
+    untrack(() => grid.keys([...tilesById.keys()]));
   });
   scrollPane.child(grid);
   scrollPane.child(
@@ -305,11 +295,11 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // ── actions + keymap (GPUI style: named actions; chords dispatch them) ──
   // Step the selection through the rendered grid; the model index is the
-  // address, so scrolling is by child index — no held tile references.
+  // address, so scrolling reveals a model index without retaining tile widgets.
   function navGrid(step: "left" | "right" | "up" | "down" | "home" | "end"): void {
     const list = visible.get();
     if (!list.length) return;
-    const cols = Math.max(1, Math.floor((gridWidth + TILE_GAP) / (TILE_SIZE + TILE_GAP)));
+    const cols = grid.columnCount();
     const sel = activeSelection.get();
     let idx = sel ? list.findIndex((p) => p.set.id === sel.setId && p.file === sel.file) : -1;
     if (idx < 0) {
@@ -324,7 +314,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     }
     const p = list[idx];
     selection.set({ setId: p.set.id, file: p.file });
-    grid.childNodes[idx]?.scrollIntoView();
+    grid.revealIndex(idx);
   }
   cx.window.addCommand(
     new Command("glyphs.focus-search", "Search")

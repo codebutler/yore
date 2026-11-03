@@ -73,7 +73,7 @@ import {
   type SkiaScrollbarMetrics,
 } from "./skia-scrollbar.ts";
 import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
-import { rectsMeet, type PaintCull } from "./paint-extent.ts";
+import { rectsMeet, type PaintCull, type PaintExtent } from "./paint-extent.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -144,6 +144,22 @@ export function spinMatrix(
     h7,
     r8,
   ];
+}
+
+/** Bounded glyph filters are only proved for positive scale plus translation.
+ * A rotated/downscaled filter can resample beyond its local source bound. */
+export function glyphFilterBoundsSupported(canvas: Canvas): boolean {
+  const m = canvas.getTotalMatrix?.();
+  return (
+    m !== undefined &&
+    m[0]! > 0 &&
+    m[4]! > 0 &&
+    m[1] === 0 &&
+    m[3] === 0 &&
+    m[6] === 0 &&
+    m[7] === 0 &&
+    m[8] === 1
+  );
 }
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
@@ -555,6 +571,12 @@ export class SkiaPainter {
   }
 
   #fillBox(canvas: Canvas, rect: Rect, style: PaintState, paint: Paint): void {
+    // Most widget backgrounds are square. Avoid allocating/normalizing eight
+    // corner radii just to discover that drawRect was sufficient.
+    if (style.radius === undefined || style.radius === 0) {
+      canvas.drawRect(this.#rect(rect), paint);
+      return;
+    }
     const box = roundedBox(rect, style, "border");
     if (box.radii.some((radius) => radius > 0)) canvas.drawRRect(this.#rrect(box), paint);
     else canvas.drawRect(this.#rect(rect), paint);
@@ -670,8 +692,20 @@ export class SkiaPainter {
 
   #borders(canvas: Canvas, rect: Rect, style: PaintState, inherited: RgbColor): void {
     const overrides = [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft];
-    if (!overrides.some((border) => border !== undefined) && style.border?.pattern !== "solid") {
-      if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
+    const visible = (border: BorderState | undefined): border is BorderState =>
+      border !== undefined &&
+      border.width > 0 &&
+      resolveThemeColor(border.color, this.#themePalette(), inherited, this.colorScheme())
+        .opacity !== 0;
+    if (!overrides.some((border) => border !== undefined)) {
+      // Transparent borders still reserve layout space and shape the padding
+      // clip. They need no native paint or rounded-ring geometry, however.
+      if (!visible(style.border)) return;
+      if (style.border.pattern !== "solid") {
+        this.#border(canvas, rect, style.border, inherited, style.radius);
+        return;
+      }
+    } else if (!overrides.some((border) => visible(border ?? style.border))) {
       return;
     }
     const borders = overrides.map((border) => border ?? style.border);
@@ -943,10 +977,20 @@ export class SkiaPainter {
     /** A cached window raster keeps root opacity at one; composition applies
      *  the current window opacity without repainting its body on activation. */
     cacheRootOpacity = false,
+    /** False when the canvas clip is damage, rather than actual visibility. */
+    viewportExtent?: false | ((id: WidgetId) => PaintExtent | undefined),
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
     const controlTime = () => (sampledControlTime ??= this.now?.() ?? performance.now());
+    // During large, otherwise static full paints, reject whole subtrees
+    // against the *current* canvas clip (including nested scroll viewports).
+    // Previously sampled active animations keep their full walk. Unseen
+    // offscreen controls begin in their settled state when first painted.
+    // Extents under authored transforms/animations are unbounded and never
+    // rejected. Existing sparse damage paints already have their own index.
+    const visibleExtent =
+      !cull && viewportExtent && scene.size > 128 && !this.animating ? viewportExtent : null;
     const seenControls = new Set<WidgetId>();
     // A partial paint sees only some nodes: what it did not visit keeps its
     // animation state, and the flags only gain.
@@ -970,6 +1014,11 @@ export class SkiaPainter {
         const extent = cull.extent(id);
         if (extent === undefined || (extent !== null && !rectsMeet(extent, cull.rect))) return;
       }
+      if (visibleExtent) {
+        const extent = visibleExtent(id);
+        if (extent !== undefined && extent !== null && canvas.quickReject(this.#rect(extent)))
+          return;
+      }
       const node = scene.get(id),
         item = layout.get(id);
       let style = item.paint;
@@ -987,7 +1036,10 @@ export class SkiaPainter {
       let ownOverflowClip = false;
       try {
         const [a, b, c, d, e, f] = item.transform;
-        canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
+        // Identity is overwhelmingly common. In CanvasKit concat crosses the
+        // JS/Wasm boundary and copies a matrix even when it changes nothing.
+        if (a !== 1 || b !== 0 || c !== 0 || d !== 1 || e !== 0 || f !== 0)
+          canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
         if (style.animation && this.reducedMotion() !== true) {
           if (!this.now) throw new Error("Skia animation requires a host clock");
           const time = this.now();
@@ -1054,7 +1106,12 @@ export class SkiaPainter {
             layer.setColorFilter(filter);
             filter.delete();
           }
-          canvas.saveLayer(layer);
+          const extent = cull ? cull.extent(id) : visibleExtent ? visibleExtent(id) : null;
+          // Group opacity needs only this subtree's conservative paint bounds.
+          // Transforms/animations have a null extent and keep Skia's fallback.
+          // Borrow only an index already needed for culling; building one just
+          // for a small opacity group can cost more than its layer saves.
+          canvas.saveLayer(layer, extent ? this.#rect(extent) : undefined);
         }
         const shadows = style.shadows ?? (style.shadow ? [style.shadow] : []);
         for (let i = shadows.length - 1; i >= 0; i--)
@@ -1215,6 +1272,7 @@ export class SkiaPainter {
           if (node.kind === "icon" && node.state.content.glyph) {
             const glyph = node.state.content.glyph;
             const metrics = glyphMetrics(glyph);
+            const boundFilters = glyphFilterBoundsSupported(canvas);
             for (const layer of glyphIconLayers(glyph, content)) {
               const color =
                 layer.role === "base" && glyph.inheritForeground
@@ -1255,7 +1313,23 @@ export class SkiaPainter {
                   }
                   layerPaint.setImageFilter(filters.at(-1)!);
                 }
-                canvas.saveLayer(layerPaint);
+                // Bound the source of each glyph's filter. Without this a
+                // cached desktop picture replays a desktop-sized scratch
+                // layer for every small icon. Rotated filter layers need an
+                // additional resampling footprint, so keep them unbounded.
+                // Tree display-list playback enforces the same matrix rule.
+                const margin = 1;
+                canvas.saveLayer(
+                  layerPaint,
+                  boundFilters
+                    ? this.kit.LTRBRect(
+                        layer.rect.left - margin,
+                        layer.rect.top - margin,
+                        layer.rect.right + margin,
+                        layer.rect.bottom + margin,
+                      )
+                    : undefined,
+                );
                 try {
                   this.#icons.draw(canvas, layer.icon, layer.rect, color);
                 } finally {

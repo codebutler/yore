@@ -1919,6 +1919,15 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
  *  native disabled state, or both. */
 const inertReasons = new WeakMap<HTMLElement, { semantic: boolean; disabled: boolean }>();
 
+/** Whether a browser focuses `element` without a tabindex (a control, a link,
+ *  an editable region). */
+function nativelyFocusable(element: HTMLElement): boolean {
+  return (
+    element.isContentEditable ||
+    element.matches("a[href], button, input, select, textarea, iframe, summary, [contenteditable]")
+  );
+}
+
 function setInert(subtree: HTMLElement, reason: "semantic" | "disabled", on: boolean): void {
   const reasons = inertReasons.get(subtree) ?? { semantic: false, disabled: false };
   reasons[reason] = on;
@@ -1961,8 +1970,14 @@ function applySemantics(
   if ("role" in changes) setAttribute(element, "role", changes.role);
   if ("label" in changes) setAttribute(element, "aria-label", changes.label);
   if ("description" in changes) setAttribute(element, "aria-description", changes.description);
-  if ("focusable" in changes && !("tabIndex" in changes))
-    element.tabIndex = changes.focusable ? 0 : -1;
+  // `tabindex="-1"` leaves an element focusable by a click, so a widget that
+  // is not focusable (an icon's glyph) has no tabindex at all; only a native
+  // control, which a browser focuses anyway, keeps -1 to leave the Tab order.
+  if ("focusable" in changes && !("tabIndex" in changes)) {
+    if (changes.focusable) element.tabIndex = 0;
+    else if (nativelyFocusable(element)) element.tabIndex = -1;
+    else element.removeAttribute("tabindex");
+  }
   if ("tabIndex" in changes) setAttribute(element, "tabindex", changes.tabIndex?.toString());
   if ("orientation" in changes) setAttribute(element, "aria-orientation", changes.orientation);
   if ("valueNow" in changes) setAttribute(element, "aria-valuenow", changes.valueNow?.toString());

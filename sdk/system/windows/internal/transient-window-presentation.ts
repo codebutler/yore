@@ -544,6 +544,12 @@ export async function presentTransientWindow(
       releaseInput();
       throw new Error("Transient window retired during input admission");
     }
+    // A transient's arrival is this presentation's (reveal + appear below).
+    // A window built to mount minimized (a program's form, which a normal
+    // show places before it reveals) would be measured with no box here and
+    // centred on its parent's midpoint, then jump once something restored it.
+    if (frameSystem(win).frameState().minimized)
+      frameSystem(win).applyFrameState({ minimized: false });
     geometry = transientGeometry(
       win,
       parent,

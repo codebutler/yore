@@ -485,3 +485,67 @@ test("native preference notification snapshots survive subscriber reentry and di
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+gpuTest(
+  "native resize races drop stale receipts and retry without retiring the desktop",
+  async () => {
+    const { createNativeRenderer } = await import("./desktop.ts");
+    const { fileURLToPath } = await import("node:url");
+    const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
+    const host = await createNativeRenderer({
+      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      preferences: {
+        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      links: { open() {} },
+      repository: fileURLToPath(new URL("../../", import.meta.url)),
+    });
+    try {
+      const initial = host.window.poll();
+      host.window.resize(900, 650);
+      // The desktop still has the old geometry, as when an OS event is pumped
+      // inside acquisition after the outer desktop pump's size check.
+      expect(() => host.host.drawNow()).not.toThrow();
+      expect(host.window.poll().submitted).toBe(initial.submitted);
+      host.host.updateGeometry(host.window.poll().geometry);
+      host.retryFrame();
+      expect(host.window.poll().submitted).toBe(initial.submitted + 1);
+      await Bun.sleep(30);
+
+      const acquire = host.window.acquireFrame.bind(host.window);
+      let released = 0;
+      host.window.acquireFrame = (geometry) => {
+        const frame = acquire(geometry);
+        return {
+          ...frame,
+          present() {
+            host.window.resize(950, 680);
+            frame.present();
+          },
+          release() {
+            frame.release();
+            released++;
+          },
+        };
+      };
+      const before = host.window.poll().submitted;
+      expect(() => host.host.drawNow()).not.toThrow();
+      expect(released).toBe(1);
+      expect(host.window.poll().submitted).toBe(before);
+      host.window.acquireFrame = acquire;
+      host.host.updateGeometry(host.window.poll().geometry);
+      host.retryFrame();
+      expect(host.window.poll().submitted).toBe(before + 1);
+      await Bun.sleep(30);
+      // A real failure must still escape, rather than being mistaken for resize.
+      host.window.acquireFrame = () => {
+        throw new Error("injected GPU failure");
+      };
+      expect(() => host.host.drawNow()).toThrow("injected GPU failure");
+    } finally {
+      await host.dispose();
+    }
+  },
+  30_000,
+);

@@ -4067,6 +4067,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
             children: parent.childNodes.map((child) => widgetKernel(child).snapshot()),
           });
         }
+        // Likewise a state patch for a node no longer in this root: it was
+        // removed after the change was queued. A node never flushed yet is
+        // unknown to the renderer (Wrench's DesignSurface styles an item
+        // wrapper, then takes it out to wait for its slot); one it knows is
+        // detached there, and the children snapshot that places it again
+        // carries its whole state.
+        for (const [key, patch] of coalesced) {
+          if (patch.type === "children") continue;
+          if (this.#nodesById.get(patch.id)?._root !== this) coalesced.delete(key);
+        }
         // The detached batch is handed to the renderer exactly once. If apply
         // throws, it may be partially realized and is deliberately not replayed;
         // independently queued reentrant work remains in the fresh queues.

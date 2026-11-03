@@ -1,5 +1,5 @@
 {
   "packages": ["@trystero-p2p/nostr", "@trystero-p2p/core", "@noble/secp256k1"],
-  "expects": ["joinRoom", "getRelaySockets", "selfId"],
+  "expects": ["joinRoom", "getRelaySockets", "selfId", "disconnectRelays"],
   "tsNoCheck": true
 }

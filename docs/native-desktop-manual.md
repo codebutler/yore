@@ -72,6 +72,12 @@ source, headers, dependencies or toolchain change. It never bundles/copies app
 TypeScript or assets. Checkout edits take effect on the next launch; development
 is restart-based. The earlier CPU helper/package probes are not the launcher.
 
+## Packaging
+
+To produce a self-contained `Yore.app` with a compiled Bun executable, see
+[native desktop packaging](native-desktop-packaging.md). Development launch
+continues to load source and assets directly from the checkout.
+
 ## Use and quit
 
 First-run launch shows the shared Log On panel. Accept the saved/generated name

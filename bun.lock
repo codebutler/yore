@@ -45,6 +45,7 @@
   },
   "patchedDependencies": {
     "@trystero-p2p/core@0.26.0": "patches/@trystero-p2p%2Fcore@0.26.0.patch",
+    "@trystero-p2p/nostr@0.26.0": "patches/@trystero-p2p%2Fnostr@0.26.0.patch",
   },
   "packages": {
     "@ai-sdk/gateway": ["@ai-sdk/gateway@2.0.0", "", { "dependencies": { "@ai-sdk/provider": "2.0.0", "@ai-sdk/provider-utils": "3.0.12", "@vercel/oidc": "3.0.3" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-Gj0PuawK7NkZuyYgO/h5kDK/l6hFOjhLdTq3/Lli1FTl47iGmwhH1IZQpAL3Z09BeFYWakcwUmn02ovIm2wy9g=="],

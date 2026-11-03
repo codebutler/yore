@@ -247,6 +247,8 @@ type TrysteroAdapter = Pick<typeof trystero, "selfId"> & {
 let trysteroProxy: TrysteroAdapter | null = null;
 const trackedRooms = new Map(); // room -> { roomId, joinedAt }
 let peerStatsTimer: number | null = null;
+const leavingRooms = new Set<Promise<void>>();
+let disconnectPromise: Promise<void> | null = null;
 
 function makeTrysteroProxy(m: typeof trystero) {
   // Don't deep-proxy — just replace joinRoom so users get the
@@ -473,11 +475,25 @@ function instrumentedJoinRoom(...args: JoinRoomArgs) {
   }
 
   // When the app calls room.leave(), drop our tracking.
+  let leaving: Promise<void> | null = null;
   function leave() {
+    if (leaving) return leaving;
     trackedRooms.delete(room);
-    const r = nativeRoom.leave();
+    // The browser page used to hide this leak. A native session must stop
+    // polling once its last room leaves so the process can exit naturally.
+    if (!trackedRooms.size && peerStatsTimer !== null) {
+      clearInterval(peerStatsTimer);
+      peerStatsTimer = null;
+    }
+    // Leave synchronously: Trystero returns its cached room to a join of the
+    // same id until leave runs, so an immediate rejoin (Buzz's rejoinLobby)
+    // must find it gone. The async wrapper only turns a throw into a rejection.
+    leaving = (async () => nativeRoom.leave())();
+    leavingRooms.add(leaving);
+    const settled = () => leavingRooms.delete(leaving!);
+    void leaving.then(settled, settled);
     notifyPeerStats();
-    return r;
+    return leaving;
   }
   notifyPeerStats();
   // Polling fallback covers the pre-event window where peers exist in
@@ -910,6 +926,7 @@ function cancelledConnect() {
  * ```
  */
 export async function ensureOnline(): Promise<void> {
+  if (disconnectPromise) await disconnectPromise;
   if (state === "online") return;
   if (state === "connecting") return connectPromise ?? undefined;
 
@@ -928,8 +945,17 @@ export async function ensureOnline(): Promise<void> {
 }
 
 /** Takes the desktop off YoreNet (while connecting, stops the attempt). */
-export async function disconnect(): Promise<void> {
-  if (state === "offline") return;
+export function disconnect(): Promise<void> {
+  if (disconnectPromise) return disconnectPromise;
+  disconnectPromise = Promise.resolve()
+    .then(disconnectNetwork)
+    .finally(() => {
+      disconnectPromise = null;
+    });
+  return disconnectPromise;
+}
+
+async function disconnectNetwork(): Promise<void> {
   // Mid-connect: behave like Cancel.
   if (state === "connecting") {
     const pending = connectPromise;
@@ -937,10 +963,20 @@ export async function disconnect(): Promise<void> {
     // The WebRTC probe may still be awaiting its host. Let runConnect see the
     // cancellation and settle before desktop teardown releases that host.
     await pending?.catch(() => {});
-    return;
   }
   trysteroMod = null;
   setState("offline");
+  // State subscribers begin leaving their rooms synchronously. Also close
+  // any remaining rooms, and await their transport cleanup before retiring
+  // the shared relays. Otherwise native sessions retain sockets and retries.
+  const closing = [...leavingRooms, ...[...trackedRooms.keys()].map((room) => room.leave())];
+  const settled = await Promise.allSettled(closing);
+  await trystero.disconnectRelays();
+  relayObserver.stop();
+  const failures = settled
+    .filter((result) => result.status === "rejected")
+    .map((result) => result.reason);
+  if (failures.length) throw new AggregateError(failures, "YoreNet disconnect failed");
 }
 
 // XP-style "two screens flashing" activity indicator. Callers (network

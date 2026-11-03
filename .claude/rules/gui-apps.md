@@ -323,7 +323,18 @@ Select All). A LEAF editing surface that nothing native focuses — a
 calls `takeFocusOnPress()`: it becomes a focus stop that a primary press on it
 focuses, so its operations and keys reach it; the nearest declaring widget
 wins, so the leaf's own list beats its container's. `DesignSurface` focuses
-itself on press already and needs neither. A widget with a key handler claims
+itself on press already and needs neither. **Press focus is shared policy**
+(`#focusPressedSurface` in `widget-kernel.ts`), because Skia has no browser to
+do it: a primary press inside a container focus stop (`focusStop()`/`tabIndex`
+— a list, grid, tree, table, tab strip) focuses it; DOM leaves that to the
+browser (`pressFocusExecutor: "native-peer"`). A press never leaves nothing
+focused on purpose: the desktop itself takes the focus on press
+(`takeFocusOnPress()` in `shell/desktop/surface.ts`), so the window the user
+left stops drawing its caret and the arrows reach the icons; the taskbar
+does the same, and Tab then walks its items (each a `taskbarButton`,
+`shell/taskbar/keyboard-button.ts`: a Tab stop that Enter and Space
+activate, with a dashed focus rectangle).
+`localStorage["yore.focus.ownerDebug"]="1"` traces it (`[focus-owner]`). A widget with a key handler claims
 every plain key, so a plain-key command (Viewer's `+`, Groove's Space) steps
 aside while it is focused, unless the widget names the keys it handles:
 `interactions.localKeys` (a closed `KeyboardEvent.key` list; protected

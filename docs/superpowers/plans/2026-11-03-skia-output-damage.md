@@ -108,7 +108,7 @@
 ### Task 1: Instruments and baseline
 
 **Files:**
-- Modify: `sdk/platform/renderer/skia-performance.ts`, `sdk/platform/native/skia/metal.mm` (GPU times), `sdk/platform/native/skia/ffi.ts` (expose them through `poll()`)
+- Modify: `sdk/platform/renderer/skia-performance.ts`, `sdk/platform/native/skia/metal.mm` (present latency), `sdk/platform/native/skia/ffi.ts` (expose it through `poll()`)
 - Create: `docs/perf/2026-11-skia-output-damage.md`
 - Test: `sdk/platform/renderer/skia-performance.test.ts`
 
@@ -117,17 +117,17 @@
   - `SkiaFrameSample.damage?: { readonly rects: number; readonly fraction: number; readonly bufferAge: number }`
   - `noteSkiaDamage(rects: number, fraction: number, bufferAge: number): void`. A no-op outside a frame, like `noteSkiaPhase`.
   - `SkiaFrameSample.interval?: number`, the time from one scheduler callback to the next.
-  - Native `poll()` gains `gpuMs`: `GPUEndTime - GPUStartTime` of the last completed command buffer in `pending` (`metal.mm:54`).
+  - Native `poll()` gains `gpuLatencyMs`: commit to `GPUEndTime` of the last completed present buffer, a pacing measure. (Skia's own Metal command buffers are not reachable and Ganesh has no Metal GPU timer, so GPU *cost* is not measured; native is CPU-bound anyway — Ruling R2.)
 
 - [ ] **Step 1: Write the failing test** `a recorded frame carries the noted damage and interval, and copySample copies them`.
 - [ ] **Step 2: Run** `bun test sdk/platform/renderer/skia-performance.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** the sample fields and the Metal GPU time.
+- [ ] **Step 3: Implement** the sample fields and the Metal present latency.
 - [ ] **Step 4: Run it again.** Expected: PASS.
 - [ ] **Step 5: Baseline.**
   - Set: open Filer, Text, Calc, Clock, Glyphs, Help, Settings, Tasks, Mail and Wrench with `agentOpen`.
   - Load: hover across the Filer tree for 5 s; idle for 5 s; drag a window for 5 s.
   - Browser: run once on a GPU and once on SwiftShader, labelled. Record p50/p95 frame interval, plus `compose` and `present` CPU time as a proxy.
-  - Native Metal: record p50/p95 `gpuMs` and frame interval.
+  - Native Metal: record p50/p95 compose CPU time, frame interval and `gpuLatencyMs`.
   - Record renderer, dpr and core count with every number (`.claude/rules/freeze-diagnosis.md` § Discipline).
 - [ ] **Step 6: Commit.** `perf(skia): output-damage instruments and baseline`
 
@@ -141,8 +141,8 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
   - present only the hovered window's rect (browser copy).
 
   Wrong pixels are expected.
-- [ ] **Step 2: Run the Task 1 load with the spike on and off.** Record the hover frame interval and, on native, the GPU time.
-- [ ] **Step 3: Decide go/no-go.** Write the numbers and the decision into `docs/perf/2026-11-skia-output-damage.md`. Go if the hover load's p95 frame interval or GPU time drops by at least 25% on either the browser GPU or native Metal; otherwise stop and report. Delete the scratch branch.
+- [ ] **Step 2: Run the Task 1 load with the spike on and off.** Record per-frame CPU total (`compose` + `present`) and, on native, the frame interval.
+- [ ] **Step 3: Decide go/no-go.** Write the numbers and the decision into `docs/perf/2026-11-skia-output-damage.md`. Go if the hover load's p95 per-frame CPU total drops by at least 25% in the browser (GPU, no-Mail and full set), or the native full-set p50 frame interval or compose time drops by at least 25%; otherwise stop and report. (Browser intervals are rAF-quantized and event-driven, so they cannot gate — Ruling R4.) Delete the scratch branch.
 
 ### Task 3: Pure output-damage core
 
@@ -399,7 +399,7 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - [ ] **Step 2: Run** `bun scripts/native/build-skia-ffi.mjs && bun test sdk/platform/native/skia/ffi.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Measure.**
-  - Run the Task 1 native load with `YORE_METAL_OUTPUT_TEXTURE=0` and `=1`, recording `gpuMs` and frame interval.
+  - Run the Task 1 native load with `YORE_METAL_OUTPUT_TEXTURE=0` and `=1`, recording compose CPU time, frame interval and `gpuLatencyMs`.
   - The texture path adds a full-screen GPU copy each frame. It wins only if the clipped compose saves more than that copy costs.
   - Set the default to the winner and record the numbers.
 - [ ] **Step 5: Verify on the native desktop.** Run `scripts/native/desktop.ts` with the verify flag through the Task 8 actions. Expected: no mismatches, and `screenshotPixels()` equals a full compose.
@@ -472,7 +472,7 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - Modify: `docs/perf/2026-11-skia-output-damage.md`, and `.claude/rules/workers.md` (one paragraph in the compositor section, pointing at the flags)
 - Create: `docs/skia-output-damage.md`, covering the model, each host's buffer-age answer, the full-damage triggers and the flags. Also a blog post under `blog/`, written with the `session-blog-post` skill.
 
-- [ ] **Step 1: Re-run the Task 1 scorecard** on the browser (GPU and SwiftShader, labelled) and native Metal. Record p50/p95 frame interval, GPU time where available, and mean damage fraction for each load.
+- [ ] **Step 1: Re-run the Task 1 scorecard** on the browser (GPU and SwiftShader, labelled) and native Metal. Record p50/p95 per-frame CPU total, frame interval, native `gpuLatencyMs`, and mean damage fraction for each load.
 - [ ] **Step 2: Write the docs.** The rule to state: a new root kind, effect or host overlay must report its bounds or damage full, and the verify flag is how a change proves it.
 - [ ] **Step 3: Run** `bun run lint && bun run format:check && bun run typecheck` and every test named in Tasks 1–12. Expected: all pass.
 - [ ] **Step 4: Commit and open the PR** with before/after screenshots, including one with the damage tint on (`gh pr create --attach`).

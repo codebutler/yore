@@ -1051,7 +1051,7 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
       "separator",
       "edit.undo",
       "edit.redo",
-      "form.history",
+      "edit.history",
     ]);
     expect(
       win

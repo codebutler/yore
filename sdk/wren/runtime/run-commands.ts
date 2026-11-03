@@ -7,9 +7,9 @@
 // test program host both build through here, so the two cannot drift; only
 // what a run does (send the Run event to the form's handler) is theirs.
 //
-// Also here: the window's system commands a form's component tray adds — a
-// tray Store's Undo / Redo (the window's edit operations) and History
-// (`form.history`), and a tray Share's Share… (`form.share`).
+// Also here: what a form's component tray adds to its window — a tray
+// Store's Undo / Redo (the window's edit operations; its History is the
+// window system's `edit.history`), and a tray Share's Share… (`form.share`).
 
 import { computed, signal, untrack, type ReadSignal } from "../../std/signal.ts";
 import { Command, Menu, type EditOperation, type Window } from "../../gui/toolkit.ts";

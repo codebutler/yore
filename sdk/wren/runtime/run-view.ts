@@ -226,8 +226,8 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   function placementOf(control: RunControl, rect: Rect, frame: Size | null): ControlPlacement {
     return {
       rect,
-      frame: frame ?? { width: 0, height: 0 },
-      anchors: frame ? axisAnchors(control.spec.props) : { horizontal: "start", vertical: "start" },
+      frame,
+      anchors: axisAnchors(control.spec.props),
       min: controlShape(control.spec.type).minSize,
     };
   }
@@ -235,7 +235,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
    *  its container's (null: a slot not laid out yet). */
   function frameSizeNow(id: string): Size | null {
     const up = parents.get(id) ?? null;
-    if (up === null) return formSize;
+    // Attached, the form is its host's client area (content.onResize and
+    // setFormSize keep `formSize`); embedded in another form (a UserControl's
+    // part), the form box is that form's control, sized and anchored there.
+    if (up === null)
+      return window !== null ? formSize : { width: form.getWidth(), height: form.getHeight() };
     if (slotIn(id) !== null) {
       const box = frameOf(id);
       watchSlot(box);
@@ -271,6 +275,9 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       for (const [childId, child] of controls) {
         const host = hosts.get(childId);
         if (!host || slotIn(childId) === null || frameOf(childId) !== box) continue;
+        // Until now it sat at its rectangle with a Fill axis Fixed at its size
+        // (placedHost with no frame): its designed rectangle, or where code
+        // has moved it since.
         placedHost(host, placementOf(child, currentRect(host), size), liveModes(child));
       }
     });

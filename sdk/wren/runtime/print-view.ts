@@ -96,8 +96,8 @@ export function surfaceImageParts(
         box,
         {
           rect: control,
-          frame: frame ?? { width: 0, height: 0 },
-          anchors: frame ? axisAnchors(control.props) : { horizontal: "start", vertical: "start" },
+          frame: frame ?? null,
+          anchors: axisAnchors(control.props),
           min: controlShape(control.type).minSize,
         },
         modes,

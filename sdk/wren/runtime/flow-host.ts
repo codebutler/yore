@@ -41,7 +41,8 @@ export function gridSpan(widget: Widget, span: PropValue): Widget {
 }
 
 /** Where a placed control goes: its rectangle in a frame `frame` big, and
- *  the edge it follows on each axis as that frame changes size. */
+ *  the edge it follows on each axis as that frame changes size. `frame`
+ *  null: the frame's size is not known yet (a slot not laid out). */
 export interface ControlPlacement {
   readonly rect: {
     readonly x: number;
@@ -49,7 +50,7 @@ export interface ControlPlacement {
     readonly width: number;
     readonly height: number;
   };
-  readonly frame: { readonly width: number; readonly height: number };
+  readonly frame: { readonly width: number; readonly height: number } | null;
   readonly anchors: { readonly horizontal: AxisAnchor; readonly vertical: AxisAnchor };
   /** The smallest a Fill axis stretches to (the control type's minimum). */
   readonly min?: { readonly width: number; readonly height: number };
@@ -57,16 +58,29 @@ export interface ControlPlacement {
 
 /** A placed control at its rectangle, anchored in its frame: Fixed at the
  *  rectangle's size, Hug to its content, Fill stretched with the frame
- *  (never below `min`). The layout keeps it there as the frame changes size. */
+ *  (never below `min`). The layout keeps it there as the frame changes size.
+ *  With no frame size known, it sits at its rectangle from the top-left and
+ *  a Fill axis is Fixed at the rectangle's size: a stretch needs the size
+ *  the rectangle was drawn against. */
 export function placedHost(widget: Widget, at: ControlPlacement, modes: ControlModes): Widget {
-  const sizing = hostSizing(modes, at.rect, at.min);
+  const frame = at.frame;
+  const sizing = hostSizing(
+    frame
+      ? modes
+      : {
+          width: modes.width === "fill" ? "fixed" : modes.width,
+          height: modes.height === "fill" ? "fixed" : modes.height,
+        },
+    at.rect,
+    at.min,
+  );
   return widget
     .widthSizing(sizing.width)
     .heightSizing(sizing.height)
     .anchored({
       ...at.rect,
-      frameWidth: at.frame.width,
-      frameHeight: at.frame.height,
-      ...at.anchors,
+      frameWidth: frame?.width ?? 0,
+      frameHeight: frame?.height ?? 0,
+      ...(frame ? at.anchors : { horizontal: "start", vertical: "start" }),
     });
 }

@@ -19,8 +19,7 @@ export const FLUSH = "__wren.flush";
 export function hostSource(stdlib = false): string {
   return `
 // RawHost_ bridges strings and bytes; Host turns rejected calls into Wren errors.
-// Host.callJSON adds the stdlib's JSON envelope without changing the wire;
-// Host.stringify writes it in C (RawHost_.json), JSON_ only for what C cannot.
+// Host.stringify writes JSON in C (RawHost_.json). Kept at the old length: stack lines stay.
 class RawHost_ {
   foreign static call(name, arg)
   foreign static callBin(name, arg)

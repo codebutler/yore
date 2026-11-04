@@ -1,0 +1,26 @@
+scripts/native/scriptc/probes/wasmtime/wasm-api.ts
+  s_d32a35bef22d9f::t_20605416f4f0b6 564-566
+  s_d32a35bef22d9f::t_2b68527dfa6965 36-39,484-485,507,509,512,514,518
+  s_d32a35bef22d9f::t_4a92f72f50055f 62-70,86-96,555,561,664-668,710
+  s_d32a35bef22d9f::t_19e0a0571d9f8e 447
+  s_d32a35bef22d9f::t_838ba5c6475b7d 500
+  s_d32a35bef22d9f::t_41571a07743a06 42-50
+  s_d32a35bef22d9f::t_6e0ea52bbd5174 51-59,105-106,122-126,213-214,233-234,331-334,339-345,348-349,403-407,431-435,448-449,498-499,510-511,538-539,547-553,572-577,592-593,610-611,619-621,646-647,686-691
+  s_d32a35bef22d9f::t_6b26a15b146e51 97,554,556-560,562
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2fa76fc159c44284684d8c82286035244b98b7b",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,89 @@
+// A document window built in code (a Wrench made app's document form) is
+// mounted with its file: the chrome finds the draft through the window's
+// instance key, so closing an edited draft asks "Delete this draft?" as a
+// Text or Page window does. Mounted without one, Notes closed an edited
+// draft without asking.
+
+import { expect, mock, test } from "bun:test";
+
+const asked: string[] = [];
+const dialog = { ...(await import("../../dialog.ts")) };
+mock.module("../../dialog.ts", () => ({
+  ...dialog,
+  confirmDialog: async (message: string) => {
+    asked.push(message);
+    return false;
+  },
+}));
+
+const { Box, Window } = await import("../../../gui/toolkit.ts");
+const { windowSystem } = await import("../../../gui/internal/window-system.ts");
+const { recordingWindowEnvironment } = await import("../../../gui/test-environment.ts");
+const { bindDesktopWindowSystem } =
+  await import("../../windows/internal/desktop-window-binding.ts");
+const { DesktopWindowSystem } = await import("../../windows/internal/desktop-window-system.ts");
+const { createDesktopWindowMounts } =
+  await import("../../windows/internal/browser-window-mounts.ts");
+const { environmentRootHost } = await import("../../windows/internal/semantic-window-mounts.ts");
+const { getWindowClosePrompt } = await import("../../windows/internal/window-policy-state.ts");
+const { currentPath, markDocumentEdited } = await import("../../documents.ts");
+const { setWindowDirty } = await import("../../windows.ts");
+const { documentWindowConfig, setDocumentWindowConfig } =
+  await import("./document-window-config.ts");
+
+test("a built document window mounts with its file, so an edited draft asks before it closes", async () => {
+  const host = recordingWindowEnvironment(1024, 720);
+  const system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged() {},
+    windowOpened() {},
+    windowClosing() {},
+    windowClosed() {},
+  });
+  const unbind = bindDesktopWindowSystem(system);
+  const mounts = createDesktopWindowMounts({
+    environment: host.environment,
+    windowSystem: system,
+    geometry: { load: () => null, save() {} },
+    root: environmentRootHost(host.environment),
+  });
+  const draft = "/Home/Library/Notes/Drafts/Untitled note.wrennote";
+  const files = new Map([["ino-7", draft]]);
+  const vfs = {
+    pathFor: async (id: string) => files.get(id) ?? null,
+    stat: async () => null,
+    statById: async () => null,
+    watch: () => ({ cancel() {} }),
+    isWritablePath: () => true,
+  };
+  const cfg = { appLabel: "Notes", type: "wrennote", open() {}, vfs } as never;
+  try {
+    const win = new Window({ frame: { name: "notes-run", document: true } }).child(new Box());
+    setDocumentWindowConfig(win, { cfg, file: "ino-7" });
+    await mounts.mountExistingWindow(
+      win,
+      { app: "notes", title: "notes-run", width: 300, height: 200, ...documentWindowConfig(win) },
+      null,
+    );
+    expect(windowSystem(win).instanceKey()).toBe("ino-7");
+    expect(await currentPath(win, vfs)).toBe(draft);
+    markDocumentEdited(win);
+    // The user's close: the chrome asks, and Cancel keeps the window.
+    expect(await getWindowClosePrompt(win)!()).toBe(false);
+    expect(asked).toEqual(["Delete this draft?"]);
+    // Answered Delete, the window leaves and its draft goes to the Trash on
+    // the way out. The chrome's path follower then re-marks the leaving
+    // window: that must not supersede the close, or the window is never
+    // disposed (it stayed closed and mounted).
+    const leaving = system.prepareDetach(win)!;
+    expect(leaving.current()).toBe(true);
+    files.set("ino-7", "/Home/Trash/Untitled note.wrennote");
+    setWindowDirty(win, false);
+    expect(leaving.current()).toBe(true);
+    expect(windowSystem(win).frameState()).toMatchObject({ closed: true, unsaved: true });
+  } finally {
+    mounts.dispose();
+    system.dispose();
+    unbind();
+    host.environment.dispose();
+  }
+});

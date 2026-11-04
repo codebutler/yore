@@ -1,0 +1,19 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_50a47b37b35be7 3460
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6876c9ce98fb2be9180413ecaed4f94f3cb4c80",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

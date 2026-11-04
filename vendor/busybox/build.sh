@@ -160,6 +160,9 @@ build_wasm() {  # $1=output  $2…=extra stub objects
 set_config() {  # apply CONFIG_X=y for each arg
   for sym in "$@"; do sed_in_place "s/^# CONFIG_${sym} is not set/CONFIG_${sym}=y/" .config; done
 }
+unset_config() {  # turn CONFIG_X=y off for each arg
+  for sym in "$@"; do sed_in_place "s/^CONFIG_${sym}=y/# CONFIG_${sym} is not set/" .config; done
+}
 
 # Portable in-place sed (BSD and GNU).
 sed_in_place() {
@@ -255,18 +258,36 @@ patch -p1 < "$COMPAT/ash-m3-m4.patch"
 # with the parent's serialized state (busybox-w32's forkshell, ported to the
 # yore host bridge: yore.fork_run / yore.fork_capture / yore.fork_block)
 patch -p1 < "$COMPAT/ash-forkshell.patch"
+# the line editor's ^C (§23.14): hand SIGINT to ash's own handler, not raise()
+patch -p1 < "$COMPAT/ash-lineedit.patch"
+# Tab completion inside an open quote writes the name in that quote's syntax
+# and closes it (upstream backslash-escapes, which is literal inside "...")
+patch -p1 < "$COMPAT/lineedit-quoted-completion.patch"
 "$MAKE" mrproper >/dev/null 2>&1
 "$MAKE" allnoconfig HOSTCC=gcc >/dev/null
-# pass 1: turn ash itself on so its sub-options + FEATURE_SH_MATH appear in .config
-set_config SHELL_ASH ASH LFS
+# pass 1: turn ash itself on so its sub-options + FEATURE_SH_MATH appear in .config,
+# and the line editor (§23.14 of docs/terminal.md) so its sub-options appear too
+set_config SHELL_ASH ASH LFS FEATURE_EDITING
+# allnoconfig wrote the editor's int options as 0, which Kconfig rejects as out
+# of range and re-asks for; give them upstream's defaults
+sed_in_place "s/^CONFIG_FEATURE_EDITING_MAX_LEN=.*/CONFIG_FEATURE_EDITING_MAX_LEN=1024/" .config
+sed_in_place "s/^CONFIG_FEATURE_EDITING_HISTORY=.*/CONFIG_FEATURE_EDITING_HISTORY=255/" .config
 "$MAKE" silentoldconfig HOSTCC=gcc >/dev/null
-# pass 2: now enable the builtins/arith (FEATURE_SH_MATH) that make it usable
+# pass 2: now enable the builtins/arith (FEATURE_SH_MATH) that make it usable,
+# and the editor's history search, Tab completion and prompt escapes
 set_config ASH_ECHO ASH_PRINTF ASH_TEST ASH_SLEEP ASH_ALIAS ASH_GETOPTS ASH_CMDCMD \
   ASH_OPTIMIZE_FOR_SIZE ASH_INTERNAL_GLOB ASH_EXPAND_PRMT ASH_RANDOM_SUPPORT \
-  FEATURE_SH_MATH FEATURE_SH_MATH_64 FEATURE_SH_MATH_BASE FEATURE_SH_NOFORK
+  FEATURE_SH_MATH FEATURE_SH_MATH_64 FEATURE_SH_MATH_BASE FEATURE_SH_NOFORK \
+  FEATURE_REVERSE_SEARCH FEATURE_TAB_COMPLETION FEATURE_EDITING_FANCY_PROMPT
+# History stays in memory: a saved $HOME/.ash_history would appear in the
+# user's Home folder. ~user completion has one user to offer, and no SIGWINCH
+# reaches a WASI process (the editor re-reads the width before every prompt).
+unset_config FEATURE_EDITING_SAVEHISTORY FEATURE_USERNAME_COMPLETION FEATURE_EDITING_WINCH
 "$MAKE" silentoldconfig HOSTCC=gcc >/dev/null
 grep -q '^CONFIG_SHELL_ASH=y' .config || die "ash not enabled for sh.wasm"
 grep -q '^CONFIG_ASH_ECHO=y'  .config || die "ash builtins not enabled for sh.wasm"
+grep -q '^CONFIG_FEATURE_TAB_COMPLETION=y' .config || die "line editing not enabled for sh.wasm"
+grep -q '^CONFIG_FEATURE_EDITING_SAVEHISTORY=y' .config && die "sh.wasm must not save history"
 log "building sh.wasm"
 # sh.wasm gets the yore_spawn.o bridge (imports yore.spawn from the JS host, M2)
 build_wasm "$OUT/sh.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/yore_spawn.o"
@@ -282,7 +303,7 @@ node -e '
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }
   const yoreImps=WebAssembly.Module.imports(m).filter(i=>i.module==="yore");
   const yoreNames=yoreImps.map(i=>i.name);
-  const required=["spawn","spawn_pipeline","spawn_redirect","fork_run","fork_capture","fork_block","fork_pipeline","here_fd","poll_signal","poll_stdin_ms"];
+  const required=["spawn","spawn_pipeline","spawn_redirect","fork_run","fork_capture","fork_block","fork_pipeline","here_fd","poll_signal","poll_stdin_ms","tty_mode","get_winsize","command_names"];
   for (const n of required)
     if (!yoreNames.includes(n)) { console.error("yore."+n+" import missing in "+process.argv[1]); process.exit(1); }
   console.log("sh.wasm yore imports:", yoreNames.join(", "));

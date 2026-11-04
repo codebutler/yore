@@ -40,6 +40,118 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <poll.h>
+#include <errno.h>
+#include <stdarg.h>
+#include <termios.h>
+#include <pwd.h>
+
+/* The controlling terminal's termios (§23.14 of docs/terminal.md). WASI has
+ * no tty ioctls, so sh.wasm keeps the settings itself and tells the host's
+ * line discipline what its local modes are now. ash's line editor
+ * (FEATURE_EDITING) reads them with tcgetattr, clears ICANON/ECHO/ISIG for
+ * its prompt, and restores them before running a command — exactly the
+ * sequence a real tty sees. These strong definitions replace the shared
+ * cooked-tty no-ops in wasi_sh_stubs.c for this binary only. */
+__attribute__((import_module("yore"), import_name("tty_mode")))
+extern void __yore_tty_mode(int lflag);
+
+static struct termios yore_tty = {
+    .c_iflag = ICRNL,
+    .c_oflag = OPOST | ONLCR,
+    .c_cflag = CS8 | CREAD,
+    .c_lflag = ISIG | ICANON | ECHO | ECHOE | ECHOK | IEXTEN,
+    .c_cc = {
+        [VINTR] = 3, [VQUIT] = 28, [VERASE] = 127, [VKILL] = 21, [VEOF] = 4,
+        [VMIN] = 1, [VSUSP] = 26, [VWERASE] = 23, [VLNEXT] = 22,
+    },
+};
+
+int tcgetattr(int fd, struct termios *t) {
+    if (!isatty(fd)) { errno = ENOTTY; return -1; }
+    *t = yore_tty;
+    return 0;
+}
+
+int tcsetattr(int fd, int action, const struct termios *t) {
+    (void)action;
+    if (!isatty(fd)) { errno = ENOTTY; return -1; }
+    yore_tty = *t;
+    __yore_tty_mode((int)t->c_lflag);
+    return 0;
+}
+
+void cfmakeraw(struct termios *t) {
+    t->c_iflag &= ~(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
+    t->c_oflag &= ~OPOST;
+    t->c_lflag &= ~(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
+    t->c_cflag = (t->c_cflag & ~(CSIZE | PARENB)) | CS8;
+    t->c_cc[VMIN] = 1;
+    t->c_cc[VTIME] = 0;
+}
+
+/* The commands the host can spawn, for the line editor's command-name
+ * completion (ash-lineedit.patch's get_builtin_name): they are not files in a
+ * $PATH directory. The host copies them into buf as NUL-terminated names and
+ * returns the bytes needed, so a short buffer is retried at that size. */
+__attribute__((import_module("yore"), import_name("command_names")))
+extern int __yore_command_names(char *buf, int cap);
+
+const char *yore_command_name(int i) {
+    static char *names;
+    static int len;
+    static int pos;
+    static int at;
+    if (i == 0) { /* each completion starts over: re-read and rewind */
+        int need = __yore_command_names(names, names ? len : 0);
+        if (need > len || !names) {
+            free(names);
+            names = malloc(need > 0 ? need : 1);
+            if (!names) { len = 0; return NULL; }
+            len = need;
+            need = __yore_command_names(names, len);
+        }
+        len = need;
+        pos = 0;
+        at = 0;
+    }
+    while (at < i && pos < len) { /* step to the i-th name */
+        pos += (int)strlen(names + pos) + 1;
+        at++;
+    }
+    return pos < len ? names + pos : NULL;
+}
+
+/* No user database under WASI, as for getpwnam in wasi_sh_stubs.c. The line
+ * editor asks only for a prompt's \u, and for ~ when $HOME is unset. */
+struct passwd *getpwuid(uid_t uid) {
+    (void)uid;
+    errno = ENOENT;
+    return NULL;
+}
+
+/* The line editor wraps and redraws by the terminal's width, read with
+ * ioctl(TIOCGWINSZ) before every prompt. Same host op as vi's shim in
+ * wasi_vi_stubs.c (busybox.wasm); 0 from the host means no winsize. */
+__attribute__((import_module("yore"), import_name("get_winsize")))
+extern int __yore_get_winsize(void);
+
+int ioctl(int fd, int request, ...) {
+    (void)fd;
+    if (request == TIOCGWINSZ) {
+        va_list ap;
+        va_start(ap, request);
+        struct winsize *ws = va_arg(ap, struct winsize *);
+        va_end(ap);
+        int packed = __yore_get_winsize();
+        if (packed <= 0) { errno = ENOTTY; return -1; }
+        ws->ws_col = (packed >> 16) & 0xffff;
+        ws->ws_row = packed & 0xffff;
+        ws->ws_xpixel = ws->ws_ypixel = 0;
+        return 0;
+    }
+    errno = ENOTTY;
+    return -1;
+}
 
 /* poll() for sh.wasm (M6, #106): ash's `read` builtin polls fd 0 before every
  * byte (shell_common.c does so even with timeout -1), and wasi-libc's

@@ -2232,6 +2232,10 @@ reach, maintenance weight) rather than a correctness wall.
 
 ### 23.7 ash as the default shell (M10) — §10.0 reversed
 
+> **Superseded for the prompt by §23.14:** ash now edits its own command line
+> (BusyBox `FEATURE_EDITING`); the readline described below was removed from
+> the ash session. The rest of this section still applies.
+
 With forkshell (§23.4), job control + signal delivery (M7), heredocs (M8),
 and desktop reach via the host-command registry (§23.6), the JS shell's
 remaining advantage was the *prompt UX*: its readline (history, ^R, Tab
@@ -2805,3 +2809,71 @@ handles HTTP/FTP; use curl for verified HTTPS.
 See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update
 instructions. Regression coverage is in `busybox-applets.test.ts` and the real
 browser fixture `scripts/e2e/terminal-busybox.js`.
+
+### 23.14 ash edits its own command line (✅ shipped)
+
+§23.7 put the JS shell's readline in front of ash. Its Tab completion split
+words on whitespace and inserted names verbatim, so `cat My\ Fi<Tab>`
+completed `Fi`, `cat "My<Tab>` matched nothing, and a completed
+`My File.txt` reached ash as two words. Rather than teach a second shell's
+editor ash's quoting, the readline is gone from the ash session and ash uses
+BusyBox's own line editor (`libbb/lineedit.c`). It handles quoting and
+escaping on completion, history, `^R`, PS1/PS2 and cursor editing as on any
+BusyBox system.
+
+- **The build** (`vendor/busybox/build.sh`, sh.wasm only). `FEATURE_EDITING`
+  with `TAB_COMPLETION`, `REVERSE_SEARCH` and `EDITING_FANCY_PROMPT`.
+  `EDITING_SAVEHISTORY` is off: a saved `$HOME/.ash_history` would appear in
+  the user's Home folder, so history lasts as long as the tab, as it did
+  before. `USERNAME_COMPLETION` and `EDITING_WINCH` are off (one user; no
+  SIGWINCH reaches a WASI process).
+- **termios** (`wasi-compat/yore_spawn.c`). The line editor uses itself only
+  when `tcgetattr` reports a cooked tty (`ICANON|ECHO`), so sh.wasm keeps a real
+  termios with standard defaults (`VINTR` ^C, `VEOF` ^D) and strong
+  `tcgetattr`/`tcsetattr`/`cfmakeraw` replace the shared cooked no-ops of
+  `wasi_sh_stubs.c`, which are now weak. `busybox.wasm` keeps the no-ops.
+  `tcsetattr` reports the new `c_lflag` to the host through the
+  `yore.tty_mode` import (futex `OP.TTY_MODE`); the session applies it with
+  `LineDiscipline.setLocalModes` (ICANON → cooked, ECHO, ISIG). A typed-ahead
+  partial line is handed to the program when canonical mode ends, as a real
+  tty does. So the tty is raw exactly while ash edits a line and cooked while
+  `read`, a here-document typed at the terminal or an applet reads it.
+- **Width.** The editor reads the width with `ioctl(TIOCGWINSZ)` before every
+  prompt. sh.wasm answers it from `yore.get_winsize` (`OP.GET_WINSIZE`), the
+  same op as vi's shim in busybox.wasm.
+- **^C at the prompt.** With ISIG off, ^C reaches the editor as a byte, it
+  returns 0, and ash calls `raise(SIGINT)`. A WASI process has no signals and
+  `sigaction` is a stub, so `raise` would take SIGINT's default action and end
+  the shell. `wasi-compat/ash-lineedit.patch` calls ash's `signal_handler`
+  instead, like the #180 bridge: untrapped, it returns to the prompt with
+  status 130; trapped, the trap runs. A ^C while ash runs something is still
+  the line discipline's SIGINT (§23.7, #180); it pushes a newline to ash only
+  when ash itself is blocked reading stdin.
+- **Completion** is BusyBox's, with two changes. Paths go through
+  `opendir`/`readdir` on the WASI host. External commands are not files in a
+  `$PATH` directory (`/bin` is the spawn bridge's namespace, not a VFS folder,
+  and making it one would turn every command into a `CMDNORMAL` that ash
+  tries to `execve`). The session therefore passes its command list to the
+  worker at start (applets, host commands, job commands, `ssh`/`ping`/
+  `ifconfig`), and `ash-lineedit.patch` makes ash's completion hook
+  (`get_builtin_name`) list them after the builtins through
+  `yore.command_names`, served in the worker without a futex round. A name
+  with spaces is completed as `My\ File.txt`. Upstream 1.36 backslash-escapes
+  inside an open quote too (`"My\ File.txt`, where the backslash is literal).
+  `lineedit-quoted-completion.patch` writes the name in the open quote's own
+  syntax and closes the quote on a finished name: `"My File.txt" `,
+  `'My File.txt' `. A directory keeps the quote open.
+- **Builtin `sleep`** sleeps in WASI `poll_oneoff`, not the signal-aware
+  `poll()`, so a ^C during it takes effect when it ends. This predates the
+  line editor. Lines typed while a command runs reach the next prompt, as on
+  a tty. They are not flushed by ^C, unlike a tty's default.
+- **Prompt.** The session sets `PS1="$ "` unless the caller's environment
+  gives one; `\w` and the other prompt escapes work.
+
+The JS shell (`sdk/lib/sh.ts`) still uses `sdk/lib/sh/internal/readline.ts`.
+
+The same change fixed file sizes in the shell. Seeded `file:`-backed records
+(`documents/manifest.json`) and inline `body:` notes carry no `size`, and the
+VFS adapter reported 0. As a result, `ls -l` showed 0 bytes and `file` said
+"empty". `sdk/lib/sh/internal/ash/vfs-adapter.ts` now reads the size from the
+bytes once per record version.

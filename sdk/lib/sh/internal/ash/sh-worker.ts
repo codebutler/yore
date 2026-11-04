@@ -43,7 +43,13 @@ self.addEventListener("unhandledrejection", (e) => {
 });
 
 self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, forkBlock, blockingStdout, tty, hasTerminal } = e.data;
+  const { module, sab, argv, env, cwd, forkBlock, blockingStdout, tty, hasTerminal, commands } =
+    e.data;
+  // The commands the host spawns, NUL-terminated, for ash's command-name
+  // completion (yore.command_names below). Fixed for the session.
+  const commandNames = new TextEncoder().encode(
+    (commands ?? []).map((name) => name + "\0").join(""),
+  );
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size));
   // Fork children write stdout through the futex (OP.WRITE_STDOUT) so the
@@ -124,6 +130,21 @@ self.onmessage = (e) => {
     // #182 item 3: read -t — timed stdin-readability wait over the futex.
     poll_stdin_ms(ms) {
       return client.pollStdinMs(ms);
+    },
+    // §23.14: the line editor's tcsetattr (raw at the prompt, cooked while a
+    // command runs) and its terminal width (ioctl TIOCGWINSZ).
+    tty_mode(lflag) {
+      client.setTtyMode(lflag);
+    },
+    get_winsize() {
+      return client.getWinsize();
+    },
+    // Copies the command names into buf when cap fits them; always returns
+    // the bytes needed (§23.14).
+    command_names(bufPtr, cap) {
+      if (wasmMemory && cap >= commandNames.length)
+        new Uint8Array(wasmMemory.buffer, bufPtr, commandNames.length).set(commandNames);
+      return commandNames.length;
     },
     // #182 item 1: heredocs. Insert an in-memory byte Fd into the LIVE WASI
     // fd table and return its index — ash's openhere() dup2s it onto the

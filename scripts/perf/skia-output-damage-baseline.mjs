@@ -63,7 +63,9 @@
 // before the page loads and reports, per load, its callers by stack with the
 // gaps between their requests (`rafTally`): what drives the page's frames.
 //
-// --loads hover,idle,drag picks which loads run (default all three);
+// --loads hover,idle,drag picks which loads run (default all three; the
+// window-effect loads are minimize (genie), maximize (morph), sheet, wobble
+// (a drag with wobbly windows on) and close (fade));
 // --load-ms sets each load's length (--idle-ms the idle load's alone). With --paint-trace every traced frame
 // of the load is collected (the in-page ring keeps only the last 240), and
 // the load reports `frameCauses`: per frame, the kinds of cause that asked
@@ -158,10 +160,11 @@ if (damageVerify)
   await call("Page.addScriptToEvaluateOnNewDocument", {
     source: `try { localStorage.setItem("yore.skia.damageVerify", "1"); localStorage.setItem("yore.skia.outputDamageVerify", "1"); } catch {}
       window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
-      window.__outputDamageVerify = { mismatches: 0, first: [] };
+      window.__outputDamageVerify = { mismatches: 0, overflows: 0, first: [] };
       const warn = console.warn.bind(console);
       console.warn = (...args) => {
         const line = typeof args[0] === "string" ? args[0] : "";
+        if (line.startsWith("[skia-output-damage] window effects")) window.__outputDamageVerify.overflows++;
         if (line.startsWith("[skia-output-damage] mismatch")) {
           const v = window.__outputDamageVerify;
           v.mismatches++;
@@ -300,14 +303,27 @@ const networkState = () =>
   evaluate(
     `import('/sdk/system/yorenet.ts').then((y) => y.networkState.get()).catch((e) => 'unknown: ' + e)`,
   );
+// How the window effects' damage went while they ran (Task 10): each
+// `outputDamage()` read while a run or wobble was active, bounded or full.
+await evaluate(`(async () => {
+  const { SkiaWindowEffects } = await import('/sdk/platform/renderer/skia-window-effects.ts');
+  const read = SkiaWindowEffects.prototype.outputDamage;
+  window.__effectsDamage = { bounded: 0, full: 0 };
+  SkiaWindowEffects.prototype.outputDamage = function () {
+    const damage = read.call(this);
+    if (this.animating) window.__effectsDamage[damage.kind === 'full' ? 'full' : 'bounded']++;
+    return damage;
+  };
+})()`);
 const record = async (name, drive) => {
   const stateBefore = await networkState();
+  await evaluate(`window.__effectsDamage = { bounded: 0, full: 0 }`);
   await evaluate(
     `(() => { window.__damageFrames.length = 0; window.__flashes.length = 0; window.__rafTally?.reset();
       ${dumpGlobal ? `window[${JSON.stringify(dumpGlobal)}]?.reset?.();` : ""} window.__paintFrames.length = 0; window.yoreSkiaPaint?.reset(); window.__outputFrames.length = 0;
       window.__outputStart = window.yoreOutputDamage?.frames().at(-1)?.frame ?? -1;
       if (window.__damageVerify) window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
-      if (window.__outputDamageVerify) window.__outputDamageVerify = { mismatches: 0, first: [] };
+      if (window.__outputDamageVerify) window.__outputDamageVerify = { mismatches: 0, overflows: 0, first: [] };
       window.yoreSkiaPerformance.start(); })()`,
   );
   const began = Date.now();
@@ -376,6 +392,7 @@ const record = async (name, drive) => {
       return { ...t, oracle: window.__outputDamageVerify ?? null };
     })())`),
   );
+  const effectsDamage = JSON.parse(await evaluate(`JSON.stringify(window.__effectsDamage)`));
   const dumped = dumpGlobal
     ? JSON.parse(await evaluate(`JSON.stringify(window[${JSON.stringify(dumpGlobal)}] ?? null)`))
     : undefined;
@@ -416,6 +433,7 @@ const record = async (name, drive) => {
     wallMs: Date.now() - began,
     frames,
     trayFlashes,
+    effectsDamage,
     ...(dumped !== undefined ? { dumped } : {}),
     ...(rafCallers ? { rafTally: rafCallers } : {}),
     ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
@@ -435,6 +453,7 @@ const summarize = ({
   wallMs,
   frames,
   trayFlashes,
+  effectsDamage,
   rafTally: rafCallers,
   paintTrace: traced,
   damageVerify: verified,
@@ -463,6 +482,7 @@ const summarize = ({
     wallMs,
     frames: frames.length,
     presented: frames.filter((f) => f.outcome === "presented").length,
+    effectsDamage,
     ...(rafCallers ? { rafTally: rafCallers } : {}),
     trayFlashes: {
       stateBefore: trayFlashes.stateBefore,
@@ -612,6 +632,88 @@ if (loads.has("drag")) {
   );
   await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
 }
+// Window effects (Task 10): each load loops for --load-ms in the page.
+const inPage = (body) =>
+  evaluate(`(async () => {
+    const apps = await import('/sdk/system/apps.ts');
+    const windows = await import('/sdk/system/windows.ts');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const began = performance.now();
+    const filer = () => apps.appWindows('filer').at(-1);
+    ${body}
+  })()`);
+if (loads.has("minimize"))
+  results.push(
+    await record("genie minimize filer", () =>
+      inPage(`while (performance.now() - began < ${loadMs}) {
+        windows.minimizeWindow(filer()); await wait(900);
+        windows.restoreWindow(filer()); await wait(900);
+      }`),
+    ),
+  );
+if (loads.has("maximize"))
+  results.push(
+    await record("maximize and restore filer", () =>
+      inPage(`while (performance.now() - began < ${loadMs}) {
+        windows.toggleMaximize(filer()); await wait(900);
+        windows.toggleMaximize(filer()); await wait(900);
+      }`),
+    ),
+  );
+if (loads.has("sheet"))
+  results.push(
+    await record("sheet on filer", () =>
+      inPage(`const { alertDialog } = await import('/sdk/system/dialog.ts');
+      while (performance.now() - began < ${loadMs}) {
+        const control = new AbortController();
+        void alertDialog('A sheet', { parent: filer(), signal: control.signal });
+        await wait(1200);
+        control.abort();
+        await wait(1200);
+      }`),
+    ),
+  );
+// Wobble: drag the Filer titlebar with wobbly windows on, letting go and
+// grabbing again so the settle frames are in the load too.
+if (loads.has("wobble")) {
+  await evaluate(`localStorage.setItem("yore.fx.wobbly", "1")`);
+  results.push(
+    await record("wobble drag", async () => {
+      const start = Date.now();
+      while (Date.now() - start < loadMs) {
+        await mouse("mouseMoved", gx, gy);
+        await mouse("mousePressed", gx, gy, { button: "left", clickCount: 1, buttons: 1 });
+        const began = Date.now();
+        while (Date.now() - began < 900) {
+          const t = (Date.now() - began) / 1000;
+          void mouse(
+            "mouseMoved",
+            Math.round(gx + 200 * Math.sin(t * 5)),
+            Math.round(gy + 90 * (0.5 + 0.5 * Math.sin(t * 3))),
+            {
+              button: "left",
+              buttons: 1,
+            },
+          );
+          await sleep(16);
+        }
+        await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
+        await sleep(900);
+      }
+    }),
+  );
+  await evaluate(`localStorage.removeItem("yore.fx.wobbly")`);
+}
+if (loads.has("close"))
+  results.push(
+    await record("close calc, then tasks", () =>
+      inPage(`for (const id of ['calc', 'tasks']) {
+        const win = apps.appWindows(id).at(-1);
+        if (win) windows.closeWindow(win);
+        await wait(1500);
+      }`),
+    ),
+  );
 let presentCheck = null;
 if (presentVerify) {
   const rest = () => mouse("mouseMoved", vw - 40, vh - 140);

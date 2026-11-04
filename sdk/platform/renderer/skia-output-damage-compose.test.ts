@@ -24,6 +24,7 @@ import { themePalette } from "../theme-palette.ts";
 import { WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
 import { setOutputDamageDebug } from "./output-damage-debug.ts";
 import type { SkiaImage } from "./skia-api.ts";
+import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type { Rect } from "./types.ts";
 
 const kit = await init({
@@ -880,9 +881,8 @@ test("an effect ending in the same frame as late damage leaves no stale mesh", a
   }
   expect(moved).toBe(true);
   // The run's last frame is still on screen: the next frame replaces it
-  // with the live windows, whole.
-  expect(effects.outputDamage().kind).toBe("full");
-  expect(d.age1().damage.kind).toBe("full");
+  // with the live window, over all of its place.
+  expect(covers(rectsOf(effects.outputDamage()), deviceBounds(a.tree, 1))).toBe(true);
   d.check();
 });
 
@@ -1021,4 +1021,237 @@ test("a compose that throws leaves the next frame full", async () => {
     a.tree.blit = blit;
   }
   expect(d.age1().damage.kind).toBe("full");
+});
+
+/** A mesh backend the CPU raster can show: each textured mesh fills its
+ *  vertices' bounding box, each dissolve quad its rect at (1 - progress)
+ *  alpha. Enough for a stale mesh to leave pixels a full compose has not. */
+function drawingBackend(): SkiaEffectMeshBackend {
+  const programs = new WeakMap<EffectMeshResource, boolean>();
+  const buffers = new WeakMap<EffectMeshResource, Float32Array>();
+  return {
+    program: (vertex) => {
+      const program = { delete() {} };
+      programs.set(program, vertex.includes("v.position = a.seed.xy"));
+      return program;
+    },
+    buffer: (_canvas, data) => {
+      const buffer = { delete() {} };
+      buffers.set(buffer, data.slice());
+      return buffer;
+    },
+    draw(canvas, program, buffer, params) {
+      const paint = new kit.Paint();
+      try {
+        let rect;
+        if (programs.get(program)) {
+          const data = buffers.get(buffer)!;
+          let left = Infinity,
+            top = Infinity,
+            right = -Infinity,
+            bottom = -Infinity;
+          for (let i = 0; i < data.length; i += 6) {
+            left = Math.min(left, data[i]!);
+            right = Math.max(right, data[i]!);
+            top = Math.min(top, data[i + 1]!);
+            bottom = Math.max(bottom, data[i + 1]!);
+          }
+          rect = kit.LTRBRect(left, top, right, bottom);
+          paint.setColor(kit.Color(200, 40, 160, 1));
+        } else {
+          rect = kit.XYWHRect(params[4]!, params[5]!, params[6]!, params[7]!);
+          paint.setColor(kit.Color(40, 160, 200, 1 - params[0]!));
+        }
+        canvas.drawRect(rect, paint);
+      } finally {
+        paint.delete();
+      }
+    },
+  };
+}
+
+/** Run `step` frames at age 1 with the verify oracle on; the oracle's
+ *  mismatch warnings and how the frames went. */
+function verifiedFrames(
+  d: ReturnType<typeof desk>,
+  frames: number,
+  step: (frame: number) => void,
+): { mismatches: string[]; bounded: number; full: number } {
+  setOutputDamageDebug({ verify: true });
+  const mismatches: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    const line = String(args[0]);
+    if (line.startsWith("[skia-output-damage]")) mismatches.push(`${line} ${String(args[2])}`);
+  };
+  let bounded = 0,
+    full = 0;
+  try {
+    for (let frame = 0; frame < frames; frame++) {
+      step(frame);
+      const result = d.age1();
+      expect(result.drawn).toBe(true);
+      if (result.damage.kind === "full") full++;
+      else bounded++;
+    }
+  } finally {
+    console.warn = warn;
+    setOutputDamageDebug({ verify: false });
+  }
+  return { mismatches, bounded, full };
+}
+
+function drawnEffects(d: ReturnType<typeof desk>, now: () => number) {
+  const effects = new SkiaWindowEffects(
+    kit,
+    drawingBackend(),
+    () => d.trees,
+    () => {},
+    now,
+    () => false,
+  );
+  disposers.push(() => effects.dispose());
+  d.useEffects(effects);
+  return effects;
+}
+
+for (const scale of [1, 2]) {
+  test(`genie minimize and restore compose bounded frames that match a full compose (scale ${scale})`, async () => {
+    const d = desk(1024, 640, scale);
+    const a = d.window(30, 20, "A");
+    d.window(700, 300, "B");
+    await d.settle();
+    let now = 0;
+    const effects = drawnEffects(d, () => now);
+    d.full();
+    const target = { left: 300, top: 610, width: 60, height: 24 };
+    void effects.genieMinimize(a.tree.scene.rootId, target, [a.tree.scene.rootId], () => {
+      a.tree.visible = false;
+    });
+    const minimize = verifiedFrames(d, 16, () => (now += 40));
+    expect(minimize.mismatches).toEqual([]);
+    expect(minimize.bounded).toBeGreaterThan(8);
+    expect(effects.animating).toBe(false);
+    a.tree.visible = true;
+    void effects.genieRestore(a.tree.scene.rootId, target, [a.tree.scene.rootId]);
+    const restore = verifiedFrames(d, 16, () => (now += 40));
+    expect(restore.mismatches).toEqual([]);
+    expect(restore.bounded).toBeGreaterThan(8);
+    expect(effects.animating).toBe(false);
+    d.check();
+  });
+}
+
+test("a flip, a close fade, a reveal and a morph compose bounded frames that match", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  const b = d.window(380, 220, "B");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  effects.flip(
+    [a.tree.scene.rootId],
+    { left: 300, top: 400, width: 60, height: 20 },
+    "minimize",
+    () => {
+      a.tree.visible = false;
+    },
+  );
+  const flip = verifiedFrames(d, 12, () => (now += 40));
+  expect(flip.mismatches).toEqual([]);
+  expect(flip.bounded).toBeGreaterThan(4);
+  a.tree.visible = true;
+  void effects.reveal([a.tree.scene.rootId], "fade");
+  const reveal = verifiedFrames(d, 16, () => (now += 40));
+  expect(reveal.mismatches).toEqual([]);
+  expect(reveal.bounded).toBeGreaterThan(4);
+  void effects.morphResize(b.tree.scene.rootId, () =>
+    b.root.setGeometry({ width: 240, height: 180 }),
+  );
+  // A window resized every frame soon paints direct, and a direct paint's
+  // extent is unknown to the compositor: those frames are full whatever
+  // the morph reports.
+  const morph = verifiedFrames(d, 12, () => (now += 30));
+  expect(morph.mismatches).toEqual([]);
+  expect(morph.bounded).toBeGreaterThan(0);
+  // Close: the window goes while its fade plays.
+  effects.dissolve("fade", [b.tree.scene.rootId], null);
+  const close = verifiedFrames(d, 16, (frame) => {
+    now += 40;
+    if (frame === 2) b.close();
+  });
+  expect(close.mismatches).toEqual([]);
+  expect(close.bounded).toBeGreaterThan(4);
+  expect(effects.animating).toBe(false);
+  d.check();
+});
+
+test("a sheet that slides its parent composes bounded frames that match", async () => {
+  const d = desk(640, 420);
+  const parent = d.window(60, 40, "Parent");
+  const sheet = d.window(80, 70, "Sheet");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  const neck = () => {
+    const r = parent.tree.rect(parent.tree.scene.rootId);
+    return { left: r.left + 40, top: r.top + 20, width: 120, height: 4 };
+  };
+  // The sheet leaves and its parent slides back, as the window system's
+  // transient presentation does from `onFrame`.
+  void effects.sheet(sheet.tree.scene.rootId, neck, "minimize", (progress) => {
+    parent.root.setGeometry({ left: 60 + Math.round(progress * 50), top: 40 });
+  });
+  const run = verifiedFrames(d, 16, () => (now += 40));
+  expect(run.mismatches).toEqual([]);
+  expect(run.bounded).toBeGreaterThan(4);
+  d.check();
+});
+
+test("a wobble drag composes bounded frames that match", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  d.window(380, 220, "B");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  const box = a.tree.rect(a.tree.scene.rootId);
+  const gesture = effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 })!;
+  const drag = verifiedFrames(d, 14, (frame) => {
+    now += 16;
+    a.root.setGeometry({ left: 30 + frame * 11, top: 20 + frame * 5 });
+  });
+  gesture.release();
+  const settle = verifiedFrames(d, 240, () => (now += 16));
+  expect(drag.mismatches).toEqual([]);
+  expect(settle.mismatches).toEqual([]);
+  expect(drag.bounded).toBeGreaterThan(10);
+  expect(effects.animating).toBe(false);
+  d.check();
+});
+
+test("a wobble cancelled mid-drag draws the window where it went", async () => {
+  const d = desk(1024, 640);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  const box = a.tree.rect(a.tree.scene.rootId);
+  const gesture = effects.wobble([a.tree.scene.rootId], { x: box.left + 20, y: box.top + 10 })!;
+  // A fast drag: the springs trail the window, then it rests a frame
+  // before the gesture is cancelled.
+  const drag = verifiedFrames(d, 6, (frame) => {
+    now += 16;
+    a.root.setGeometry({ left: 30 + (frame + 1) * 60, top: 20 + (frame + 1) * 30 });
+  });
+  const rest = verifiedFrames(d, 1, () => (now += 16));
+  gesture.cancel();
+  const after = verifiedFrames(d, 3, () => (now += 16));
+  expect([...drag.mismatches, ...rest.mismatches, ...after.mismatches]).toEqual([]);
+  expect(after.bounded).toBe(3);
+  d.check();
 });

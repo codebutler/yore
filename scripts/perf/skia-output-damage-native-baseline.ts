@@ -49,7 +49,11 @@
 // (summed GPU busy over the load's wall time). More loads for `--loads`:
 // `minimize` (genie minimize and restore Filer), `theme` (dark, then light),
 // `resize` (the SDL window smaller, then back), `cube` (the desktop cube
-// between two desktops: every frame full), `close` (close Calc, then Tasks).
+// between two desktops: every frame full), `close` (close Calc, then Tasks),
+// `maximize` (maximize and restore Filer: a morph), `sheet` (an alert sheet
+// on Filer, shown and dismissed), `wobble` (a Filer drag with wobbly windows
+// on, let go and grabbed again). Each load's `effectsDamage` counts the window
+// effects' damage reads while one ran, bounded or full.
 // `--pixel-check` also runs the present check: with damage on, the output
 // texture is read between frames (what the screen shows), the kill switch
 // (`YORE_SKIA_OUTPUT_DAMAGE=0`) draws the same state in full, and the two are
@@ -81,10 +85,12 @@ const damageVerify = process.argv.includes("--damage-verify");
 const pixelCheck = process.argv.includes("--pixel-check");
 const fractional = process.argv.includes("--fractional");
 const noSnap = process.argv.includes("--no-snap");
-const outputDamage = { mismatches: 0, first: [] as string[] };
+const outputDamage = { mismatches: 0, overflows: 0, first: [] as string[] };
 if (damageVerify) {
   const warn = console.warn.bind(console);
   console.warn = (...args: unknown[]) => {
+    if (typeof args[0] === "string" && args[0].startsWith("[skia-output-damage] window effects"))
+      outputDamage.overflows++;
     if (typeof args[0] === "string" && args[0].startsWith("[skia-output-damage] mismatch")) {
       outputDamage.mismatches++;
       if (outputDamage.first.length < 5)
@@ -380,6 +386,21 @@ try {
       await sleep(16);
     }
   };
+  // How the window effects' damage went while they ran (Task 10): each
+  // `outputDamage()` read while a run or wobble was active, bounded or full.
+  const effectsDamage = { bounded: 0, full: 0 };
+  {
+    const { SkiaWindowEffects } =
+      await import("../../sdk/platform/renderer/skia-window-effects.ts");
+    const read = SkiaWindowEffects.prototype.outputDamage;
+    SkiaWindowEffects.prototype.outputDamage = function (
+      this: InstanceType<typeof SkiaWindowEffects>,
+    ) {
+      const result = read.call(this);
+      if (this.animating) effectsDamage[result.kind === "full" ? "full" : "bounded"]++;
+      return result;
+    };
+  }
   const record = async (name: string, drive: () => Promise<void>) => {
     const stateBefore = yorenet.networkState.get();
     flashes.length = 0;
@@ -391,7 +412,8 @@ try {
     gpuFrames.length = 0;
     paintTraceGlobal()?.reset();
     Object.assign(damage, { checks: 0, differs: 0, kinds: {}, first: [] });
-    Object.assign(outputDamage, { mismatches: 0, first: [] });
+    Object.assign(outputDamage, { mismatches: 0, overflows: 0, first: [] });
+    Object.assign(effectsDamage, { bounded: 0, full: 0 });
     drainDamage();
     damageFrames.length = 0;
     const damageDrain = setInterval(drainDamage, 250);
@@ -422,6 +444,7 @@ try {
       wallMs: Math.round(performance.now() - began),
       frames: captured.length,
       presented: captured.filter((f) => f.outcome === "presented").length,
+      effectsDamage: { ...effectsDamage },
       // What each frame presented (the profiler's damage note).
       damage: {
         noted: noted.length,
@@ -506,6 +529,7 @@ try {
                 return t;
               }, {}),
               mismatchWarnings: outputDamage.mismatches,
+              overflowWarnings: outputDamage.overflows,
               first: outputDamage.first.slice(),
             },
           }
@@ -560,6 +584,65 @@ try {
         }
       }),
     );
+  if (loads.has("maximize"))
+    results.push(
+      await record("maximize and restore filer", async () => {
+        const began = performance.now();
+        while (performance.now() - began < loadMs) {
+          windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+          await sleep(900);
+          windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+          await sleep(900);
+        }
+      }),
+    );
+  if (loads.has("sheet")) {
+    const { alertDialog } = await import("../../sdk/system/dialog.ts");
+    results.push(
+      await record("sheet on filer", async () => {
+        const began = performance.now();
+        while (performance.now() - began < loadMs) {
+          const control = new AbortController();
+          void alertDialog("A sheet", {
+            parent: apps.appWindows("filer").at(-1)!,
+            signal: control.signal,
+          });
+          await sleep(1200);
+          control.abort();
+          await sleep(1200);
+        }
+      }),
+    );
+  }
+  // Wobble: drag the Filer titlebar with wobbly windows on, letting go and
+  // grabbing again so the settle frames are in the load too.
+  if (loads.has("wobble")) {
+    const { storageHost } = await import("../../sdk/platform/storage-host.ts");
+    storageHost().local.set("yore.fx.wobbly", "1");
+    results.push(
+      await record("wobble drag", async () => {
+        const began = performance.now();
+        while (performance.now() - began < loadMs) {
+          pointer("move", gx, gy);
+          pointer("down", gx, gy, 1);
+          const grabbed = performance.now();
+          while (performance.now() - grabbed < 900) {
+            const t = (performance.now() - grabbed) / 1000;
+            pointer(
+              "move",
+              Math.round(gx + 200 * Math.sin(t * 5)),
+              Math.round(gy + 90 * (0.5 + 0.5 * Math.sin(t * 3))),
+              1,
+            );
+            await sleep(16);
+          }
+          pointer("up", gx, gy, 0);
+          await sleep(900);
+        }
+      }),
+    );
+    storageHost().local.delete("yore.fx.wobbly");
+  }
   if (loads.has("theme")) {
     const { storageHost } = await import("../../sdk/platform/storage-host.ts");
     results.push(

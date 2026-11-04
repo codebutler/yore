@@ -6256,9 +6256,6 @@ export class SkiaWidgetRenderer
     const record = this.#surfaces.get(surface);
     const backgroundKey = `${palette.background.rgb.join(",")}/${palette.background.opacity}`;
     const age = frame?.bufferAge ?? 0;
-    // Read once, after observation and the frame-start patches (their
-    // callbacks can queue a run) and before `advance` moves anything.
-    const effectsDamage = effects?.outputDamage() ?? NO_DAMAGE;
     // A frame that is not this surface's next one composes in full.
     const fullBecause =
       age !== 1
@@ -6326,6 +6323,12 @@ export class SkiaWidgetRenderer
       // roots prepare at it. Window effects and the frame-end drain may
       // still move a root's state; its blit then prepares it again.
       effects?.advance(trees);
+      // Read once, after observation and the frame-start patches (their
+      // callbacks can queue a run) and after `advance`, which moved the
+      // effects to this frame and planned what they draw: bounds the CPU
+      // knows (a genie's or wobble's mesh, this frame's and the last's), or
+      // full. Non-empty means effects are active this frame.
+      const effectsDamage = effects?.outputDamage() ?? NO_DAMAGE;
       for (const tree of trees) if (tree.visible) prepare(tree);
       // `trees` is in stack order; the diff only reads relative order.
       const stacked = () => trees.map((tree, i) => tree.presentation([0, i]));
@@ -6352,7 +6355,7 @@ export class SkiaWidgetRenderer
       }
       // Composed under cheap clips (`clipRegion`): its bounding box, or
       // each rect under its own.
-      const region1 = clipRegion(
+      let region1 = clipRegion(
         regionFor(
           unionDamage(changes, lastTint, size),
           fullBecause === null && !state.nested ? 1 : 0,
@@ -6367,10 +6370,12 @@ export class SkiaWidgetRenderer
        *  outside it is not drawn; it is on screen unchanged, so it still
        *  counts as presented.
        *
-       *  `effects.paint` runs in every compose. A clipped compose only
-       *  happens while the effects are idle (their `outputDamage` was none
-       *  when the frame began, or R2 would be full): an idle `paint` draws
-       *  each shown root and nothing else, so running it again is safe. */
+       *  `effects.paint` runs in every compose. A clipped compose runs it
+       *  once, while the effects are idle or `advance` planned their
+       *  damage bounded: such a paint draws inside that damage and moves
+       *  no state (it reports `takeOverflow` when it did not), and a later
+       *  compose of the frame (R2, the verify oracle) is whole and paints
+       *  the same instant again. */
       const compose = (region: OutputDamage) => {
         blitted.clear();
         if (damageIsEmpty(region)) return;
@@ -6452,6 +6457,14 @@ export class SkiaWidgetRenderer
       this.#surfaces.delete(surface);
       const composeStarted = performance.now();
       compose(region1);
+      // A bounded effect frame that drew outside its plan, or started or
+      // ended something while drawing: compose the frame whole.
+      if (effects?.takeOverflow() && region1.kind !== "full") {
+        if (debug.tint || debug.verify)
+          console.warn("[skia-output-damage] window effects drew outside their damage");
+        region1 = changes = FULL_DAMAGE;
+        compose(region1);
+      }
       // Not drawn, but on screen as it was: counted as presented, so its
       // worker callbacks are paid and nothing asks for another frame.
       if (damageIsEmpty(region1))

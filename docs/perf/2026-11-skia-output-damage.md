@@ -2089,3 +2089,112 @@ done
 # correctness: --load-ms 4000 --loads hover,idle,drag,minimize,theme,resize,cube,close --damage-verify
 # present check (oracle off): --loads hover,drag,minimize,theme,resize,close --pixel-check --screenshot after.png
 ```
+
+## Output damage Task 10: window effects report bounded damage
+
+### What changed
+
+- **`advance` plans the frame** (`skia-window-effects.ts`). It moves the
+  effects to this frame's instant before the roots prepare (morph geometry,
+  wobble springs, and now a run's `onFrame`, so a sheet's sliding parent
+  prepares where it is drawn), then works out the frame's damage from the
+  same code `paint` draws with. The renderer reads `outputDamage()` after
+  `advance` (it read it before). Non-empty damage still means "effects
+  active": the R2 guard composes a second pass whole.
+- **Bounded, desktop CSS px, this frame's draws and the last frame's:**
+  genie and sheet = each mesh's vertex box, the snapshot (capture) rects and
+  the target; flip = the quad's box; wobble = each window's mesh box (a new
+  wobble also repaints the live window it replaces); quad dissolves (fade,
+  wipe, interlace: close and reveal) = the snapshot rect, because the shared
+  quad program keeps every corner inside it for a tilt of 0-90 degrees;
+  morph = the frame rects with their gutter. Every box gets a 1 px margin.
+- **Full:** a run's first frame (it captures), its last frame (it settles
+  inside `paint`), a run whose windows went, a particle dissolve (burn, dust:
+  their travel is in the shader), a pending close capture, and the cube.
+- **The frame after a run or wobble ends** repaints its last draw and its
+  windows' live rects (it was full).
+- **A safety net:** `paint` checks each draw against the plan, and that it
+  starts or ends nothing on a bounded frame. If it does, `takeOverflow()` is
+  true and the renderer composes the frame whole, logging
+  `[skia-output-damage] window effects drew outside their damage` under the
+  debug flags. 0 overflows in every run below.
+- A frame's clock is kept from `advance` until the next one, and morphs,
+  wobbles and `onFrame` move at most once per instant, so a second compose
+  in one frame (R2, the verify oracle) paints the same picture.
+
+### Correctness
+
+`--damage-verify` (the oracle compares every clipped frame with a full
+compose of the same state), loads `minimize,maximize,sheet,wobble,close`
+(4 s each; the browser script gained these loads, the native script
+`maximize`, `sheet` and `wobble`). `effects bounded/full` counts the effects'
+damage reads while one ran.
+
+| Host | Load | Frames | Full | Partial verified | Mismatches | Overflows | Effects bounded / full |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| browser dpr 1 | genie min/restore | 241 | 103 | 138 | 0 | 0 | 123 / 12 |
+| browser dpr 1 | maximize (morph) | 223 | 88 | 135 | 0 | 0 | 64 / 12 |
+| browser dpr 1 | sheet | 169 | 8 | 161 | 0 | 0 | 45 / 8 |
+| browser dpr 1 | wobble drag | 186 | 39 | 147 | 0 | 0 | 61 / 0 |
+| browser dpr 1 | close (fade) | 121 | 6 | 115 | 0 | 0 | 12 / 4 |
+| browser dpr 2 | genie min/restore | 109 | 56 | 53 | 0 | 0 | 56 / 8 |
+| browser dpr 2 | maximize (morph) | 95 | 42 | 53 | 0 | 0 | 26 / 8 |
+| browser dpr 2 | sheet | 92 | 8 | 84 | 0 | 0 | 20 / 8 |
+| browser dpr 2 | wobble drag | 75 | 28 | 47 | 0 | 0 | 35 / 0 |
+| browser dpr 2 | close (fade) | 64 | 6 | 58 | 0 | 0 | 6 / 4 |
+| native scale 2 | genie min/restore | 325 | 227 | 98 | 0 | 0 | 209 / 12 |
+| native scale 2 | maximize (morph) | 229 | 93 | 136 | 0 | 0 | 69 / 12 |
+| native scale 2 | sheet | 159 | 12 | 147 | 0 | 0 | 47 / 8 |
+| native scale 2 | wobble drag | 245 | 122 | 123 | 0 | 0 | 117 / 0 |
+| native scale 2 | close (fade) | 109 | 6 | 103 | 0 | 0 | 12 / 4 |
+
+Browser: Vite, `?renderer=skia`, ANGLE Metal (M1 Pro), the full app set.
+Native: the Task 9 library (no native source changed), output texture on.
+A browser screenshot after the loads (dpr 2) matched a kill-switch frame of
+the same state except the Mail tray dot (26×26 device px, animating).
+Morph frames are mostly full for a reason outside the effects: a window
+resized every frame paints direct after three misses, and a direct paint's
+extent is unknown to the compositor (`#boundsNow` → null).
+
+### GPU: Task 9 head (before) against Task 10 (after)
+
+Interleaved, a fresh agent-browser session per run, `--gpu`, 5 s loads,
+browser dpr 1 (1440×900); native scale 2 (2048×1440), `YORE_SKIA_GPU_TIME=1`.
+"Before" is commit 4d8a910c9's tree (effects always full) in its own
+worktree and Vite server, driven by the same script.
+
+| Host | Load | Arm | GPU ms/s (per run) | Full frames | Mean damaged |
+| --- | --- | --- | --- | ---: | ---: |
+| browser | genie | before | 88.7, 89.1, 88.4 | 186-187 / 373 | 0.50 |
+| browser | genie | after | 57.6, 56.7, 58.9 | 110-111 / 373 | 0.39 |
+| browser | wobble | before | 52.8, 50.9, 51.2 | 104-105 / 378 | 0.28 |
+| browser | wobble | after | 15.4, 14.8, 15.7 | 33-34 / 378 | 0.17 |
+| native | genie | before | 245.4, 252.4 (busy) | 354-356 / 742 | 0.48 |
+| native | genie | after | 251.6, 253.5 | 357 / 740 | 0.49 |
+| native | wobble | before | 158.2, 163.1 | 205-207 / 748 | 0.28 |
+| native | wobble | after | 163.1, 156.7 | 205-208 / 747 | 0.28 |
+| native | genie | kill switch | 475.2 | 740 / 740 | 1 |
+| native | wobble | kill switch | 511.5 | 748 / 748 | 1 |
+
+- Browser: genie −35%, wobble −70% GPU ms/s; GPU p95 per frame for the
+  wobble 2.8-2.9 → 0.9 ms. CPU frame duration is unchanged (p50 3.0-3.6 ms
+  genie, 1.5-1.6 ms wobble, in both arms).
+- Native: no change. On the 1024×720 CSS native desktop the effect's rects
+  (a genie from Filer to the taskbar; the wobbled Filer swept ±200 px) cover
+  more than half the output, so `OUTPUT_DAMAGE_FULL_FRACTION` makes those
+  frames full either way: the effects report bounded (339 of 351 reads) and
+  the union goes full. The gaps between effects were already partial.
+- The browser kill switch (`--local yore.skia.outputDamage=0`) did not take
+  in these runs: the off arm drew at age 1 (its frames matched the on arm),
+  though an in-page `outputDamageDisabled()` read true. Unexplained; the A/B
+  above uses the parent commit instead.
+
+### Reproduce
+
+```sh
+# browser correctness, dpr 1 and 2 (set viewport 1440 900 2)
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" \
+  --damage-verify --loads minimize,close,wobble,maximize,sheet --load-ms 4000
+# browser GPU: --gpu --loads minimize,wobble, against a worktree of the parent commit
+# native: --library <dylib> --load-ms 4000 --loads minimize,maximize,sheet,wobble,close --damage-verify
+```

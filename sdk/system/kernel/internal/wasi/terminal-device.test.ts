@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { loadCoreutils, makeWorkerBinRunner } from "./coreutils.ts";
 import { runWasi, TerminalFd, type TerminalDevice } from "./host.ts";
 import { MemVfs, toAsyncVfs } from "./sync-vfs.ts";
-import { createKernel } from "../../../kernel.ts";
+import { pipeOf, run as runApplet, spawn } from "./applet-run.fixture.ts";
 import {
   createSab,
   createServicer,
@@ -122,68 +122,48 @@ describe("WASI controlling terminal device", () => {
   });
   test("real worker terminal writes cross the futex independently of stdout", async () => {
     let ttyOut = "";
-    const kernel = createKernel({
-      wasiRunner: makeWorkerBinRunner({
-        packages: [pkg],
-        asyncVfs: toAsyncVfs(MemVfs.from({ Home: {} })),
-      }),
+    const runner = makeWorkerBinRunner({
+      packages: [pkg],
+      asyncVfs: toAsyncVfs(MemVfs.from({ Home: {} })),
     });
-    const stdin = kernel.pipe(),
-      stdout = kernel.pipe();
-    stdin.write(enc.encode("worker data\n"));
-    stdin.end();
-    const code = await kernel
-      .spawn({
-        argv: ["tee", "/dev/tty"],
-        cwd: "/Home",
-        stdin,
-        stdout,
-        stdinIsTty: false,
-        terminal: {
-          read: async () => null,
-          write: (b) => {
-            ttyOut += dec.decode(b);
-          },
+    const { code, out } = await runApplet(runner, {
+      argv: ["tee", "/dev/tty"],
+      cwd: "/Home",
+      stdin: pipeOf("worker data\n"),
+      stdinIsTty: false,
+      terminal: {
+        read: async () => null,
+        write: (b) => {
+          ttyOut += dec.decode(b);
         },
-      })
-      .wait();
-    stdout.end();
+      },
+    });
     expect(code).toBe(0);
     expect(ttyOut).toBe("worker data\n");
-    expect(dec.decode(await stdout.readAll())).toBe("worker data\n");
+    expect(out).toBe("worker data\n");
   });
   test("real worker reads terminal keys while stdin contains pipe data", async () => {
-    const kernel = createKernel({
-      wasiRunner: makeWorkerBinRunner({
-        packages: [pkg],
-        asyncVfs: toAsyncVfs(MemVfs.from({ Home: {} })),
-      }),
+    const runner = makeWorkerBinRunner({
+      packages: [pkg],
+      asyncVfs: toAsyncVfs(MemVfs.from({ Home: {} })),
     });
-    const stdin = kernel.pipe(),
-      stdout = kernel.pipe();
-    stdin.write(enc.encode("pipe bytes"));
-    stdin.end();
     let reads = 0;
-    const code = await kernel
-      .spawn({
-        argv: ["head", "-c", "4", "/dev/tty"],
-        cwd: "/Home",
-        stdin,
-        stdout,
-        stdinIsTty: false,
-        terminal: {
-          read: async () => {
-            reads++;
-            return enc.encode("keys-extra");
-          },
-          write: () => {},
+    const p = spawn(runner, {
+      argv: ["head", "-c", "4", "/dev/tty"],
+      cwd: "/Home",
+      stdin: pipeOf("pipe bytes"),
+      stdinIsTty: false,
+      terminal: {
+        read: async () => {
+          reads++;
+          return enc.encode("keys-extra");
         },
-      })
-      .wait();
-    stdout.end();
-    expect(code).toBe(0);
+        write: () => {},
+      },
+    });
+    expect(await p.done).toBe(0);
     expect(reads).toBe(1);
-    expect(dec.decode(await stdout.readAll())).toBe("keys");
-    expect(dec.decode(await stdin.readAll())).toBe("pipe bytes");
+    expect(dec.decode(await p.stdout.readAll())).toBe("keys");
+    expect(dec.decode(await p.stdin.readAll())).toBe("pipe bytes");
   });
 });

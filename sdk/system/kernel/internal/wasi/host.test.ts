@@ -5,8 +5,7 @@ import { test, expect, describe, beforeAll } from "bun:test";
 import { runWasi } from "./host.ts";
 import { loadCoreutils, makeCoreutilsRunner } from "./coreutils.ts";
 import { MemVfs } from "./sync-vfs.ts";
-import { createKernel } from "../../../kernel.ts";
-import { Stream } from "../stream.ts";
+import { pipeOf, run as runApplet } from "./applet-run.fixture.ts";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
@@ -112,58 +111,26 @@ describe("real uutils over a MemVfs (runWasi)", () => {
   });
 });
 
-describe("coreutils as the kernel's wasiRunner", () => {
-  test("spawn ls through the kernel → real output over the VFS", async () => {
+describe("coreutils as a spawn runner", () => {
+  test("ls runs over the VFS and writes its listing", async () => {
     const mem = MemVfs.from({ Home: { "x.txt": "1", "y.txt": "2" } });
-    const kernel = createKernel({
-      wasiRunner: makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: mem }),
-    });
-    const stdin = new Stream();
-    stdin.end();
-    const stdout = new Stream();
-    const code = await kernel
-      .spawn({ argv: ["ls", "/Home"], env: {}, cwd: "/", stdin, stdout })
-      .wait();
-    stdout.end();
+    const runner = makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: mem });
+    const { code, out } = await runApplet(runner, { argv: ["ls", "/Home"] });
     expect(code).toBe(0);
-    expect(
-      dec(await stdout.readAll())
-        .split(/\s+/)
-        .filter(Boolean)
-        .sort(),
-    ).toEqual(["x.txt", "y.txt"]);
+    expect(out.split(/\s+/).filter(Boolean).sort()).toEqual(["x.txt", "y.txt"]);
   });
 
-  test("a pipeline echo | (coreutils) wc -c streams through the kernel", async () => {
-    const mem = new MemVfs();
-    const kernel = createKernel({
-      wasiRunner: makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: mem }),
-    });
-    kernel.register("emit", ({ stdout }) => {
-      stdout.write(enc("12345"));
-      return 0;
-    });
-    const pipe = kernel.pipe();
-    const out = new Stream();
-    const a = kernel.spawn({ argv: ["emit"], stdout: pipe });
-    const b = kernel.spawn({ argv: ["wc", "-c"], stdin: pipe, stdout: out, cwd: "/" });
-    await a.wait();
-    pipe.end();
-    await b.wait();
-    out.end();
-    expect(dec(await out.readAll()).trim()).toBe("5");
+  test("wc -c counts piped stdin", async () => {
+    const runner = makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: new MemVfs() });
+    const { code, out } = await runApplet(runner, { argv: ["wc", "-c"], stdin: pipeOf("12345") });
+    expect(code).toBe(0);
+    expect(out.trim()).toBe("5");
   });
 
   test("an unknown command exits 127", async () => {
-    const kernel = createKernel({
-      wasiRunner: makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: new MemVfs() }),
-    });
-    const stdin = new Stream();
-    stdin.end();
-    const stderr = new Stream();
-    const code = await kernel.spawn({ argv: ["definitelynotacommand"], stdin, stderr }).wait();
-    stderr.end();
+    const runner = makeCoreutilsRunner({ module: MOD, applets: APPLETS, syncVfs: new MemVfs() });
+    const { code, err } = await runApplet(runner, { argv: ["definitelynotacommand"] });
     expect(code).toBe(127);
-    expect(dec(await stderr.readAll())).toContain("command not found");
+    expect(err).toContain("command not found");
   });
 });

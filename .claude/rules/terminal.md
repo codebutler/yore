@@ -1,6 +1,5 @@
 ---
 paths:
-  - "sdk/system/kernel.ts"
   - "sdk/system/kernel/**"
   - "sdk/lib/sh/**"
   - "apps/terminal/**"

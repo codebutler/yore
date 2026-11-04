@@ -3827,6 +3827,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `title=(_)` (Wren) — `title=(value as String or Null)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup as PageSetup`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `pageSetup=(_)` (Wren) — `pageSetup=(value as PageSetup)`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
+- `history` (Wren) — `history as UndoHistory or Null`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it unless a focused field has its own.
+- `history=(_)` (Wren) — `history=(value as UndoHistory or Null)`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it unless a focused field has its own.
 - `titleCommands` (Wren) — `titleCommands as List(of String)`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `titleCommands=(_)` (Wren) — `titleCommands=(value as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `document` → `gui/toolkit.Window.document` — `document as Document or Null (read-only)`. The document the window shows, or null when it shows none.
@@ -3844,6 +3846,9 @@ The semantic application window: the program-facing content root, plus the typed
 - `removeCommand(_)` → `gui/toolkit.Window.removeCommand` — `removeCommand(id as String)`. Takes the command with this id off the window, and its keys with it.
 - `commands()` → `gui/toolkit.Window.commands` — `commands() as List(of Command)`. The window's commands in the order they were added.
 - `command(_)` → `gui/toolkit.Window.command` — `command(id as String) as Command or Null`. The command with this id, or null.
+- `history()` → `gui/toolkit.Window.history` — `history()`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it unless a focused field has its own.
+- `history(_)` → `gui/toolkit.Window.history` — `history(value as UndoHistory)`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it unless a focused field has its own.
+- `getHistory()` → `gui/toolkit.Window.getHistory` — `getHistory() as UndoHistory or Null`. The window's undo history, or null (a reactive read).
 - `titleCommands(_)` → `gui/toolkit.Window.titleCommands` — `titleCommands(entries as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `getTitleCommands()` → `gui/toolkit.Window.getTitleCommands` — `getTitleCommands() as List(of String)`. The command ids and separators the title palette lists.
 - `toolbar(_,_)` → `gui/toolkit.Window.toolbar` — `toolbar(defaults as List(of String), options as WindowToolbarOptions)`. Gives the window a toolbar: `defaults` is the app's arrangement — command ids, toolbar item ids, "separator", "space" and "flexible-space" — and `options.id` names the toolbar, so the user's own arrangement of it is saved for the app. An id the window has no command or item for is left out until it has one. The toolbar is drawn only while it shows a command or an item and the user has not hidden it.
@@ -5425,6 +5430,56 @@ What a DocumentLayout's Activate event carries.
 What a DocumentLayout's Press event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## UndoHistory (class, import "gui/undo-history")
+
+A program's undo history as its window shows it: the History panel lists its steps, and Undo and Redo act on it.
+
+- `static new()` (Wren) — `new()`. Makes an empty history.
+- `timeline` (Wren) — `timeline as UndoHistoryTimeline`. Says what the history holds now: its steps and how many are applied.
+- `timeline=(_)` (Wren) — `timeline=(value as UndoHistoryTimeline)`. Says what the history holds now: its steps and how many are applied.
+- `timeline(_)` → `gui/undo-history.UndoHistory.timeline` — `timeline(value as UndoHistoryTimeline)`. Says what the history holds now: its steps and how many are applied.
+- `getTimeline()` → `gui/undo-history.UndoHistory.getTimeline` — `getTimeline() as UndoHistoryTimeline`. What the history holds now (a reactive read).
+- `canUndo()` → `gui/undo-history.UndoHistory.canUndo` — `canUndo() as Bool`. Whether a step can be undone: one is applied, and the steps can be used.
+- `canRedo()` → `gui/undo-history.UndoHistory.canRedo` — `canRedo() as Bool`. Whether an undone step can be redone.
+- `undo()` → `gui/undo-history.UndoHistory.undo` — `undo()`. Asks the program to undo the last step: its onUndo handlers run.
+- `redo()` → `gui/undo-history.UndoHistory.redo` — `redo()`. Asks the program to redo the last undone step: its onRedo handlers run.
+- `jumpTo(_)` → `gui/undo-history.UndoHistory.jumpTo` — `jumpTo(position as Num)`. Asks the program to apply exactly `position` steps: its onJumpTo handlers run.
+- `onUndo(_)` → `gui/undo-history.UndoHistory.onUndo` — `onUndo(fn as Fn(UndoHistoryRequest))`. Undo was asked for (the Undo command, its key, the History panel).
+- `onRedo(_)` → `gui/undo-history.UndoHistory.onRedo` — `onRedo(fn as Fn(UndoHistoryRequest))`. Redo was asked for.
+- `onJumpTo(_)` → `gui/undo-history.UndoHistory.onJumpTo` — `onJumpTo(fn as Fn(UndoHistoryJump))`. A step was picked in the History panel: apply `e.position` steps.
+
+## UndoHistoryTimeline (value, import "gui/undo-history")
+
+What a history holds now, as its window shows it.
+
+- `steps` — `steps as List(of UndoHistoryStep)`. Every step, oldest first: the applied ones, then the undone ones (the nearest redo first).
+- `position` — `position as Num`. How many steps are applied: 0 is the state the history starts from.
+- `enabled` — `enabled as Bool or Null`. False while the steps cannot be used (a live collaboration). Default true.
+- `reset` — `reset as UndoHistoryStep or Null`. Why the history last started over (a reload), if it did.
+- `dropped` — `dropped as Num or Null`. How many of the oldest steps were dropped. Default 0.
+
+## UndoHistoryRequest (value, import "gui/undo-history")
+
+What `onUndo` and `onRedo` handlers are told.
+
+- `history` — `history as UndoHistory`. The history asked.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## UndoHistoryJump (value, import "gui/undo-history")
+
+The step the user picked in the History panel.
+
+- `position` — `position as Num`. How many steps should be applied.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## UndoHistoryStep (value, import "gui/undo-history")
+
+One step of a history: a stable id and what it did ("Add Ada").
+
+- `id` — `id as Num`. Stays the step's while it moves between the applied and undone ends.
+- `label` — `label as String`. What the step did.
+- `icon` — `icon as String or Null`. A glyph for it (an icon name), if any.
 
 ## Progress (class is Widget, import "gui/values")
 
@@ -7428,6 +7483,22 @@ A URL for the program's scheme (`notes:new`, `notes:open?id=7`).
 - `scheme` — `scheme as String`. Its scheme, lowercase, without the colon.
 - `rest` — `rest as String`. Everything after `scheme:`.
 
+## VerbRequest (class, import "system/program")
+
+Another program's request for one of this program's verbs (`Apps.tell`).
+
+- `name` → `system/program.VerbRequest.name` — `name as String (read-only)`. The verb asked for.
+- `args` → `system/program.VerbRequest.args` — `args as Any (read-only)`. What the caller passed (`Apps.tell(app, verb, args)`'s args).
+- `answer(_)` → `system/program.VerbRequest.answer` — `answer(value as Any)`. Answers the request: what `Apps.tell` returns. Only the first answer counts.
+
+## ExportRequest (class, import "system/program")
+
+The desktop's request for the program's document in one export format.
+
+- `format` → `system/program.ExportRequest.format` — `format as String (read-only)`. The format asked for ("csv", "html").
+- `value` → `system/program.ExportRequest.value` — `value as Any (read-only)`. The document's value, to export.
+- `answer(_)` → `system/program.ExportRequest.answer` — `answer(text as Any)`. Answers with the exported text. Only the first answer counts.
+
 ## Program (value, import "system/program")
 
 The running program: the one making the call — a Wrench project, a Scribe script, a droplet, a page's server code.
@@ -7442,6 +7513,9 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler as Fn(OpenEvent))`. Calls handler with each set of files the desktop asks the program to open.
 - `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler as Fn(UrlEvent))`. Calls handler with each URL of the program's scheme the desktop opens.
 - `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler as Fn())`. Calls handler each time the program is launched again while it runs.
+- `static onVerb(_,_)` → `system/program.Program.onVerb` — `onVerb(name as String, handler as Fn(VerbRequest))`. Answers another program's requests for the verb `name` (`Apps.tell(app, name, args)`) with handler.
+- `static onExport(_,_)` → `system/program.Program.onExport` — `onExport(format as String, handler as Fn(ExportRequest))`. Answers the desktop's requests to export the program's document as `format` with handler.
+- `static launchUrl()` → `system/program.Program.launchUrl` — `launchUrl() as String or Null`. The URL the desktop launched the program with (a made app opened by an invite or a link), or null.
 - `static disc(_)` → `system/program.Program.disc` — `disc(id as String) as String`. Installs a disc package if it is not installed yet, mounts it, and returns where.
 
 ## SignedProof (value, import "system/proof")

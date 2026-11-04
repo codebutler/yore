@@ -2932,6 +2932,16 @@ class Window is Widget {
   // win over it.
   pageSetup=(value as PageSetup)
 
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it unless a
+  // focused field has its own.
+  history as UndoHistory or Null
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it unless a
+  // focused field has its own.
+  history=(value as UndoHistory or Null)
+
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
   // for is skipped when the palette is drawn.
@@ -3005,6 +3015,19 @@ class Window is Widget {
 
   // The command with this id, or null.
   command(id as String) as Command or Null
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it unless a
+  // focused field has its own.
+  history() as Window
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it unless a
+  // focused field has its own.
+  history(value as UndoHistory) as Window
+
+  // The window's undo history, or null (a reactive read).
+  getHistory() as UndoHistory or Null
 
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command

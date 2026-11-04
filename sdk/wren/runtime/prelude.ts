@@ -9,16 +9,14 @@
 // runtime.ts and test-run.ts answer their host members through the
 // generated dispatcher; completion and Help read the same descriptors
 // (Help's API Reference). What is left here is the glue no descriptor describes:
-// the host-action dispatcher, one drag's state, the
-// project's forms, and every control, command and popup the designer drew.
+// the project's forms, and every control, command and popup the designer drew.
 //
 // The prelude is LIBRARY code (createVM's `library` option): it compiles with
 // the stdlib bootstrap, so a failure inside a generated setter is attributed
 // to the library, never to a line of the user's code. It declares:
 //
 //   the descriptors' classes   emitted by sdk/wren/bindings/emit-wren.ts
-//   class WrenchHost_          form entry posts, the host-action dispatcher,
-//                              and control placement
+//   class WrenchHost_          form entry posts and control placement
 //   class WrenchForms_         every form instance by id, which are loaded,
 //                              and the designer's controls, commands and popups
 //   class WrenchForm_          Wrench's lifecycle around each form's toolkit
@@ -379,16 +377,6 @@ const HOST_SOURCE = `class WrenchHost_ {
   static leave_(fid) {
     Host.postJSON("wrench.leave", fid)
   }
-  // The block the host runs the program's own actions through: a tray
-  // Store's Undo, Redo or jump. Like any block it runs now, or inside a
-  // parked call.
-  static listen_() {
-    var id = Callbacks_.add(Fn.new {|ev| WrenchHost_.dispatch_(ev) }, null)
-    Host.callJSON("wrench.dispatcher", id)
-  }
-  static dispatch_(ev) {
-    if (ev[1] == "history") WrenchTray_.historyStep_(ev[0], ev[2], ev[3], ev[4])
-  }
   // Put a control (a widget) on a form, in a container on it or — fid
   // null — on no form: this.add(c), this.add(c, box), this.add(c, split,
   // "b") (a slot of the container), this.remove(c).
@@ -520,28 +508,39 @@ class WrenchTray_ {
   }
   // A tray Share's session name: its Session row, else the form's name.
   static sessionName_(form) { form.title }
-  // A tray Share's invite: its Invite row, else one the program was opened
-  // with (a made app launched by an invite), else null — it hosts.
+  // A tray Share's invite: its Invite row, else the one the program was
+  // launched with (Program.launchUrl: a made app opened by an invite) — the
+  // first Share takes it — else null: it hosts.
   static invite_(text) {
     if (text is String && text.trim() != "") return text
-    return Host.callJSON("wrench.invite")
+    if (__launchTaken == true) return null
+    __launchTaken = true
+    var url = WrenchProgram_.launchUrl()
+    return url is String && url.contains(":join?") ? url : null
   }
-  // A Store's history reaches the form window's History panel (F16 § 10.5):
-  // its timeline is posted now and after every change; the panel's undo,
-  // redo and jumpTo come back through historyStep_.
+  // A form's first Store's history is its window's (F16 § 10.5, R6): an
+  // UndoHistory that follows the Store's timeline, whose Undo, Redo and
+  // jump are the Store's own — the History panel shows its steps, and Undo
+  // and Redo act on it. Not on a document window, whose history is its
+  // document's.
   static history_(form, id) {
+    if (WrenchHost_.form_(form.fid_, "document")) return
     var store = own_(form, id)
-    var fid = form.fid_
-    var post = Fn.new { Host.postJSON("wrench.storeHistory", [fid, id, store.history.timeline]) }
-    store.history.subscribe(post)
-    post.call()
+    var shown = WrenchUndoHistory_.new()
+    var follow = Fn.new { shown.timeline(store.history.timeline) }
+    store.history.subscribe(follow)
+    follow.call()
+    shown.onUndo {|e| store.history.undo() }
+    shown.onRedo {|e| store.history.redo() }
+    shown.onJumpTo {|e| store.history.jumpTo(e.position) }
+    form.history(shown)
+    title_(form, ["edit.undo", "edit.redo", "edit.history"])
   }
-  static historyStep_(fid, id, op, arg) {
-    var h = own_(WrenchForms_.byId_(fid), id).history
-    if (op == "undo") return h.undo()
-    if (op == "redo") return h.redo()
-    if (op == "jumpTo") h.jumpTo(arg)
-    return null
+  // Commands the tray gives the window, at the end of its title list (after
+  // a rule when it lists its own).
+  static title_(form, ids) {
+    var titled = form.getTitleCommands()
+    form.titleCommands(titled.isEmpty ? ids : titled + ["separator"] + ids)
   }
 }
 // A form's bound rows (F16 § 5): bindings_() runs inside one reactive root
@@ -1071,15 +1070,25 @@ export function preludeSource(
     ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Store"))
       ? [
           'import "lib/store" for Store, Query',
+          'import "gui/undo-history" for UndoHistory as WrenchUndoHistory_',
           "class WrenchStore_ {",
           "  static items_(v) { (v is Store || v is Query) ? v.items : null }",
           "}",
         ]
-      : ["class WrenchStore_ {", "  static items_(v) { null }", "}"]),
+      : [
+          "class WrenchStore_ {",
+          "  static items_(v) { null }",
+          "}",
+          // Named by WrenchTray_.history_, which only a Store reaches.
+          "class WrenchUndoHistory_ {}",
+        ]),
     // A tray Share is lib/share's (F16 § 7.5): imported when one exists.
     ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Share"))
       ? ['import "lib/share" for Share']
       : []),
+    // The running program (a tray Share's launch invite; the Verbs and
+    // Exports registered after the project compiles, verbsSource).
+    'import "system/program" for Program as WrenchProgram_',
     // A form's commands and popups are the toolkit's Command and Menu
     // (formCommandLines), and so is a tray Share's Share…: imported under
     // names of the prelude's own, so the project may still declare a
@@ -1154,6 +1163,8 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchCommand_",
   "WrenchMenu_",
   "WrenchCloseBox_",
+  "WrenchUndoHistory_",
+  "WrenchProgram_",
   "WrenchTrayIcons_",
   "Forms",
   "UserControl",
@@ -1456,9 +1467,12 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     "  tray_() {",
     ...(form.tray ?? []).flatMap((t) => [
       `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
-      // A Store's history shows in the form window's History panel.
-      ...(t.kind === "Store" ? [`    WrenchTray_.history_(this, ${wrenString(t.id)})`] : []),
     ]),
+    // The form's first Store's history is its window's (History, Undo, Redo).
+    ...(form.tray ?? [])
+      .filter((t) => t.kind === "Store")
+      .slice(0, 1)
+      .map((t) => `    WrenchTray_.history_(this, ${wrenString(t.id)})`),
     // The form's first Share gives its window Share… (F16 § 7.5): a
     // command that shows the session's own invite window.
     ...shareCommandLines(form.tray ?? []),
@@ -1631,8 +1645,7 @@ function shareCommandLines(tray: readonly { readonly kind: string; readonly name
     // Live while the session is: once left, its invite has nothing to show.
     `    share.bindEnabled(Fn.new { this.${share.name}.state.value != "left" })`,
     "    this.addCommand(share)",
-    "    var titled = this.getTitleCommands()",
-    `    this.titleCommands(titled.isEmpty ? [share.id] : titled + ["separator", share.id])`,
+    "    WrenchTray_.title_(this, [share.id])",
   ];
 }
 
@@ -1768,7 +1781,6 @@ export function bootSource(
       (u) => `WrenchParts_.maker_(${wrenString(u.id)}, Fn.new { ${runClassName(u.name)}.new() })`,
     ),
     ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${runClassName(f.name)}.new())`),
-    "WrenchHost_.listen_()",
   ].join("\n");
 }
 
@@ -1796,43 +1808,26 @@ export function verbMethods(
   return out;
 }
 
-/** The dispatcher a verb call runs through, declared after the project's
- *  text: one branch per `Verbs` static method, and the answer handed back
- *  to the host (`wrench.verbResult`) with the call's serial. A document
- *  app's `Exports.<format>(value)` (G7.2) answers through it the same way. */
+/** The Verbs class's statics as the program's verbs, and the Exports
+ *  class's as its document's export formats (G3.4, R7): one
+ *  Program.onVerb / onExport each, whose request answers with what the
+ *  static returned. */
 export function verbsSource(
   verbs: Iterable<VerbMethod>,
   exports: Iterable<VerbMethod> = [],
 ): string {
-  const lines = [
-    "class WrenchVerbs_ {",
-    "  static call_(serial, name, args) {",
-    "    var result = null",
-  ];
+  // The prelude imports Program as WrenchProgram_.
+  const lines: string[] = [];
   for (const v of verbs)
     lines.push(
-      `    if (name == ${wrenString(v.name)}) result = Verbs.${v.name}(${v.takesArgs ? "args" : ""})`,
+      `WrenchProgram_.onVerb(${wrenString(v.name)}) {|req| req.answer(Verbs.${v.name}(${v.takesArgs ? "req.args" : ""})) }`,
     );
-  lines.push('    Host.callJSON("wrench.verbResult", [serial, result])', "  }");
-  const formats = [...exports].filter((e) => e.takesArgs);
-  if (formats.length) {
-    lines.push("  static export_(serial, name, value) {", "    var result = null");
-    for (const e of formats)
-      lines.push(`    if (name == ${wrenString(e.name)}) result = Exports.${e.name}(value)`);
-    lines.push('    Host.callJSON("wrench.verbResult", [serial, result])', "  }");
-  }
-  lines.push("}");
+  for (const e of exports)
+    if (e.takesArgs)
+      lines.push(
+        `WrenchProgram_.onExport(${wrenString(e.name)}) {|req| req.answer(Exports.${e.name}(req.value)) }`,
+      );
   return lines.join("\n");
-}
-
-/** One verb call, as the run's glue. */
-export function verbCallSource(serial: number, verb: string, args: unknown): string {
-  return `WrenchVerbs_.call_(${serial}, ${wrenString(verb)}, ${wrenLiteral(args ?? {})})`;
-}
-
-/** One export (`Exports.<format>(value)`), as the run's glue. */
-export function exportCallSource(serial: number, format: string, value: unknown): string {
-  return `WrenchVerbs_.export_(${serial}, ${wrenString(format)}, ${wrenLiteral(value ?? null)})`;
 }
 
 /** The startup object: show a form (by id), or run `Main.run()`. */

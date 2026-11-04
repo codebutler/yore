@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { app, openFile } from "./program.ts";
-import { makeProgram } from "./program/internal/program.ts";
+import { app, launchUrl, onExport, onVerb, openFile } from "./program.ts";
+import { abandonAsks, ask, makeProgram, noteLaunchUrl } from "./program/internal/program.ts";
 
 test("openFile routes to the caller's document host and refuses unsupported programs", () => {
   const opened: string[] = [];
@@ -22,4 +22,38 @@ test("app identifies an installed app without claiming ownership for an IDE run"
   const preview = makeProgram({ title: "Tasks", path: "/Home/Documents/Wrench", end() {} });
   expect(app(installed)).toBe("tasks");
   expect(app(preview)).toBeNull();
+});
+
+test("a verb or export is asked of its handler and answered once; unanswered asks are abandoned", async () => {
+  const program = makeProgram({ title: "Verbs", path: "", end() {} });
+  const life = new AbortController();
+  onVerb(program, "count", (req) => req.answer((req.args as { n: number }).n + 1), {
+    signal: life.signal,
+  });
+  onExport(program, "txt", (req) => {
+    req.answer(`${String(req.value)}!`);
+    req.answer("ignored");
+  });
+  expect(await ask(program, "verb", "count", { n: 41 })).toBe(42);
+  expect(await ask(program, "export", "txt", "doc")).toBe("doc!");
+  await expect(ask(program, "verb", "missing", null)).rejects.toMatchObject({
+    code: "NOT_ANSWERED",
+  });
+  // A handler that never answers: the embedder gives up on the ask.
+  onVerb(program, "silent", () => {});
+  const silent = ask(program, "verb", "silent", null);
+  abandonAsks(program, () => new Error("did not answer"));
+  await expect(silent).rejects.toThrow("did not answer");
+  // A handler ends with its caller.
+  life.abort();
+  await expect(ask(program, "verb", "count", { n: 1 })).rejects.toMatchObject({
+    code: "NOT_ANSWERED",
+  });
+});
+
+test("launchUrl is the URL the program was launched with", () => {
+  const program = makeProgram({ title: "Shared", path: "", end() {} });
+  expect(launchUrl(program)).toBeNull();
+  noteLaunchUrl(program, "board:join?s=abc");
+  expect(launchUrl(program)).toBe("board:join?s=abc");
 });

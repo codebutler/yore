@@ -75,10 +75,10 @@
 //           key, a toolbar button, a popup row — sends Run to the command's
 //           wired handler (a CommandRunEvent: e.command, and e.source, the
 //           same command), and blocks code gave onRun run through the
-//           bindings after it. A tray Store adds Undo / Redo (the window's
-//           edit operations) and History; a shared document, YoreLink….
-//           A tray Share's Share… is the form's own Wren Command (the
-//           prelude emits it), which shows the session's invite window.
+//           bindings after it. A shared document adds YoreLink…. A tray
+//           Store's history is the window's UndoHistory (History, Undo,
+//           Redo) and a tray Share's Share… a Command, both the form's own
+//           Wren (the prelude emits them).
 //           `this.popupMenu(menu)` is the toolkit's.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
@@ -131,7 +131,6 @@ import {
   setDocumentRevert,
   type DocumentCfg,
 } from "../../system/documents.ts";
-import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
 import { YoreError } from "../../std/errors.ts";
@@ -150,8 +149,6 @@ import {
   appendTitleCommands,
   desktopKeyRoute,
   desktopVisualTakesKey,
-  formTray,
-  type FormTray,
 } from "./run-commands.ts";
 import { Command } from "../../gui/commands.ts";
 import { storage } from "../../system/prefs/app-state.ts";
@@ -203,8 +200,6 @@ import {
   newCopySource,
   runnableFormCode,
   runnableUserControlCode,
-  exportCallSource,
-  verbCallSource,
   verbMethods,
   verbsSource,
   programErrorText,
@@ -222,8 +217,11 @@ import { errorReports, uncompiledLibrary, type ErrorReport } from "./run-bridge.
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
+  abandonAsks,
+  ask,
   deliverIntent,
   makeProgram,
+  noteLaunchUrl,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
@@ -620,12 +618,6 @@ interface RunForm {
   /** The UserControls on it, while it is loaded (F15): each a run form of
    *  its own, embedded in one of this form's containers (or itself). */
   parts: RunForm[];
-  /** Its tray's commands (run-commands.ts formTray): its first Store's
-   *  history, mirrored from the VM for the window's History panel and
-   *  Undo / Redo (F16 § 10.5). */
-  readonly tray: FormTray;
-  /** The window its Store's history was given to (setDocumentHistory). */
-  historyOn: Window | null;
 }
 
 /** The methods an event can reach on a form's class: name → how many
@@ -683,29 +675,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       inode: null,
       userClose: false,
       parts: [],
-      tray: formTray(
-        { store: (doc.tray ?? []).some((t) => t.kind === "Store") },
-        { step: (trayId, op, arg) => hostAction([id, "history", trayId, op, arg]) },
-      ),
-      historyOn: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
     return f;
   }
-  /** A tray Store's history (F16 § 10.5) is the window's history, for the
-   *  History panel, once both are there (not a document window's: its
-   *  history is the document's). */
-  function installStoreHistory(f: RunForm): void {
-    const history = f.tray.history();
-    if (!history || !f.win || f.document || f.historyOn === f.win) return;
-    f.historyOn = f.win;
-    setDocumentHistory(f.win, history);
-  }
-  /** An invite the launch asked to open, for a form's tray Share to join
-   *  (a made app opened with its invite); null once taken, or when the
-   *  program was not launched by one. */
-  let pendingTrayInvite: string | null = null;
   function hasAnyTrayShare(): boolean {
     return project.forms.some((f) => (f.doc.tray ?? []).some((t) => t.kind === "Share"));
   }
@@ -1025,9 +999,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         dropWindow(f);
         f.dialog = null;
       }
-    for (const waiting of verbWaits.values()) waiting.reject(new Error("The app has ended."));
+    abandonAsks(program, () => new Error("The app has ended."));
     startupDone();
-    verbWaits.clear();
     vm?.dispose();
     vm = null;
     for (const f of forms.values()) dropWindow(f);
@@ -1262,15 +1235,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     wireEvents(f);
   }
 
-  /** What a form's tray and document add to its window, after the form's
-   *  own commands (which its Wren code made: the prelude's commands_()): a
-   *  tray Store's Undo / Redo / History, a shared document's YoreLink…. */
+  /** What a form's document adds to its window, after the form's own
+   *  commands (which its Wren code made: the prelude's commands_()): a
+   *  shared document's YoreLink…. (A tray Store's history and a tray
+   *  Share's Share… are its Wren code's too.) */
   function installCommands(f: RunForm): void {
     // A UserControl (a part) has no window.
     if (hostOfPart.has(f.id)) return;
     const win = hostForm(f);
     const made = win;
-    const system = f.tray.install(win, { document: !!f.document });
     const open = f.document;
     if (open && f.inode && docSpec?.share) {
       // YoreLink… / Stop YoreLink (G7.3): the host's window only; a peer
@@ -1290,9 +1263,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       });
       relabel();
       win.addCommand(share);
-      system.push(DOCUMENT_SHARE_COMMAND);
+      appendTitleCommands(win, [DOCUMENT_SHARE_COMMAND]);
     }
-    appendTitleCommands(win, system);
   }
 
   /** The toolkit Form form `f` is now: the one its Wren object adopted, or
@@ -1372,10 +1344,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       setDocumentHistory(win, f.document.history);
       setDocumentRevert(win, f.document.revert);
     }
-    // A tray Store's history (F16 § 10.5): the window's history, for the
-    // History panel (its Undo / Redo are the window's edit operations, or
-    // its own on a sheet, which the window system gives none).
-    installStoreHistory(f);
     const environment = desktopEnvironment();
     // Its windows are the run's app's, on the taskbar and in its window list.
     const app = { app: info.app };
@@ -1484,18 +1452,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const exportMethods = new Map(
     [...verbMethods(codeUnits, "Exports")].filter(([, m]) => m.takesArgs),
   );
-  let verbSerial = 0;
   /** Settles once the startup object is queued (or the run could not
    *  start): verb calls queue behind it. */
   let startupDone: () => void = () => {};
   const startupQueued = new Promise<void>((resolve) => (startupDone = resolve));
-  const verbWaits = new Map<
-    number,
-    { resolve: (value: unknown) => void; reject: (error: Error) => void }
-  >();
+  /** The last error a block failed with: what an ask its code left
+   *  unanswered is rejected with. */
+  let lastBlockError: string | null = null;
 
-  /** Run `Verbs.<verb>(args)` in the program, between events, and answer
-   *  what it returned. */
+  /** `Apps.tell(app, verb, args)`: the program's Program.onVerb handler for
+   *  it (the prelude registers Verbs.<verb> there), after the startup
+   *  object; its answer. */
   function callVerb(verb: string, args: unknown): Promise<unknown> {
     if (over()) return Promise.reject(new Error("The app has ended."));
     if (!verbs.has(verb))
@@ -1504,44 +1471,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           code: "VERB_NOT_IMPLEMENTED",
         }),
       );
-    return callProgram(`Verbs.${verb}`, (serial) => verbCallSource(serial, verb, args));
+    return askProgram("verb", verb, (args ?? {}) as JsonValue);
   }
 
-  /** Run `Exports.<format>(value)` in the program; its answer. */
+  /** A document export: the program's Program.onExport handler (its
+   *  Exports.<format>); its answer. */
   function callExport(format: string, value: unknown): Promise<unknown> {
     if (over()) return Promise.reject(new Error("The app has ended."));
-    return callProgram(`Exports.${format}`, (serial) => exportCallSource(serial, format, value));
+    return askProgram("export", format, (value ?? null) as JsonValue);
   }
 
-  /** Run a static method through the dispatcher (WrenchVerbs_), between
-   *  events, and answer what it returned (`wrench.verbResult`). */
-  function callProgram(what: string, source: (serial: number) => string): Promise<unknown> {
-    const serial = ++verbSerial;
-    return new Promise((resolve, reject) => {
-      verbWaits.set(serial, { resolve, reject });
-      // A call that starts the app runs after its startup object (the
-      // startup form's Load), as the first event would.
-      void startupQueued.then(() =>
-        guard(async () => {
-          if (state !== "running") {
-            verbWaits.delete(serial);
-            reject(new Error("The app has ended."));
-            return;
-          }
-          const { reports, failedBlock } = await interpret(source(serial), true);
-          const waiting = verbWaits.get(serial);
-          if (!waiting) return;
-          verbWaits.delete(serial);
-          const runtime = reports.find((r) => r.kind === "runtime");
-          waiting.reject(new Error(runtime?.message ?? `${what} did not answer.`));
-          if (runtime)
-            await runtimeError(
-              runtime,
-              ` in ${failedBlock === null ? what : labelOf(failedBlock, runtime)}`,
-            );
-        }),
-      );
-    });
+  /** Ask the program once its startup object is queued (a call that starts
+   *  the app runs after the startup form's Load, as the first event would). */
+  async function askProgram(kind: "verb" | "export", name: string, value: JsonValue) {
+    await startupQueued;
+    if (state !== "running") throw new Error("The app has ended.");
+    lastBlockError = null;
+    return ask(program, kind, name, value);
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
@@ -1642,8 +1588,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.hidden = false;
     // A form loaded again starts where the designer put it (its commands
     // are its Wren code's, made again at its load).
-    f.tray.unload();
-    f.historyOn = null;
     Object.assign(f.form, f.doc.form);
   }
 
@@ -1676,8 +1620,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // A control is its toolkit widget; Wren holds the widget's generated handle,
   // interned in the VM's own bindings (createVM's onBindings).
   let bindings: HostBindings | null = null;
-  /** The prelude's dispatcher block (WrenchHost_.listen_), a Callbacks_ id. */
-  let dispatcher: number | null = null;
   function widgetRef(c: RunControl): ObjectRef {
     if (!bindings) throw new Error("The run's bindings are not ready.");
     return bindings.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
@@ -1821,6 +1763,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // The user pressed its close box (the prelude's closeBox_): a document
       // window's draft goes as the document chrome decides when it closes.
       // Answers whether it is one (a document window never hides to the tray).
+      // Whether it is a document window (its history is its document's).
+      case "document":
+        return f.document !== null;
       case "closeBox":
         if (f.document) f.userClose = true;
         return f.document !== null;
@@ -1925,9 +1870,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** What each event block subscribed to (the object's name on its form,
    *  and the event): what a sample it cannot be given is reported as. */
   const blockEvents = new Map<number, { object: string; event: string }>();
-  /** The last program action the host sent the dispatcher (a history
-   *  step): what a failure in it is called. */
-  let lastAction: { fid: string; kind: string; op: string | null } | null = null;
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
   /** The run form an event block's instance is on: the form itself, a
    *  control of one, or a row control of a Repeater on one. */
@@ -1950,31 +1892,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** What a failing block is called: its form and the method its error's
    *  frame runs ("Form1.button1_Click"), else its form's, else the program's. */
   function labelOf(id: number, report?: ErrorReport): string {
-    if (id === dispatcher) {
-      const action = lastAction;
-      if (action) {
-        const name = forms.get(action.fid)?.form.name ?? "the form";
-        return `${name}'s ${action.op === "jumpTo" ? "history jump" : (action.op ?? "history action")}`;
-      }
-      return "a program action";
-    }
     const owner = blockOwners.get(id);
     const form = owner ? forms.get(owner) : null;
     const method = report?.frame?.replace(/\(.*$/, "");
     if (form) return method ? `${form.form.name}.${method}` : `${form.form.name}'s code`;
     return method ?? "the program's code";
   }
-  function hostAction(event: readonly JsonValue[]): void {
-    if (state !== "running" || dispatcher === null) return;
-    const [fid, kind, , op] = event;
-    lastAction = {
-      fid: String(fid),
-      kind: String(kind),
-      op: kind === "history" && typeof op === "string" ? op : null,
-    };
-    bindings?.fire(dispatcher, [event]);
-  }
-
   const json =
     (fn: (...args: never[]) => unknown) =>
     async (arg: string): Promise<string> => {
@@ -2007,14 +1930,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
       repeaterRows(formById(fid), designed, keys),
     ),
-    // A tray Store's history changed (F16 § 10.5): its timeline, for the
-    // form window's History panel.
-    "wrench.storeHistory": json((fid: string, trayId: string, timeline: HistoryTimeline) => {
-      const f = formById(fid);
-      f.tray.postHistory(trayId, timeline);
-      installStoreHistory(f);
-      return null;
-    }),
     // A bound row pushed a value to its control (F16 § 8.1): the designer
     // pulses that row's cord. Posted only while an IDE run asks
     // (WrenchBind_.pulsing_).
@@ -2030,11 +1945,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }),
     // A tray Share with no invite of its own asks whether the program was
     // opened with one (a made app's invite); the first form's Share takes it.
-    "wrench.invite": json(() => {
-      const invite = pendingTrayInvite;
-      pendingTrayInvite = null;
-      return invite;
-    }),
     // A designed control's widget, as its handle ref (the form's getter
     // for it).
     "wrench.control": json((formId: string, designed: string) => {
@@ -2083,18 +1993,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         if (answered()) dialogDbg("answered", f.form.name, b.runningBlocks());
       });
     },
-    // The held block a waiting dialog's entries run through (listen_).
-    "wrench.dispatcher": json((id: unknown) => {
-      dispatcher = typeof id === "number" ? id : null;
-      return null;
-    }),
-    // A verb's answer (WrenchVerbs_.call_).
-    "wrench.verbResult": json((serial: number, value: unknown) => {
-      const waiting = verbWaits.get(serial);
-      verbWaits.delete(serial);
-      waiting?.resolve(value);
-      return null;
-    }),
   };
 
   // ── Interprets ──────────────────────────────────────────────────────────
@@ -2835,8 +2733,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               idle,
               failed === null ? null : labelOf(failed, runtime),
             );
-            if (failed !== null && runtime)
+            if (failed !== null && runtime) {
+              lastBlockError = runtime.message;
               void runtimeError(runtime, ` in ${labelOf(failed, runtime)}`);
+            }
             if (kind === "release") {
               blockOwners.delete(id);
               blockEvents.delete(id);
@@ -2844,6 +2744,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             }
             if (kind === "fire" && idle && busy === 0 && !over()) cb.settled?.();
             if (idle && busy === 0) {
+              // An ask its handler finished without answering (or failed in).
+              abandonAsks(program, () => new Error(lastBlockError ?? "The app did not answer."));
               maybeEnd();
               void applyWhenIdle();
             }
@@ -2905,7 +2807,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
 
-    // The Verbs class's statics, reachable by Apps.tell (G3.4).
+    // The Verbs class's statics answer Apps.tell, and the Exports class's
+    // the document's Export ▸ rows (G3.4, R7): Program.onVerb / onExport.
     if (verbs.size || exportMethods.size) {
       const declared = await interpret(verbsSource(verbs.values(), exportMethods.values()), true);
       if (over()) return;
@@ -3022,17 +2925,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         else guard(async () => void (await documentOpen(() => joinDocumentNow(intent.url))));
         return;
       }
-      // An invite for a form's tray Share (F16 § 7.5): the first Share made
-      // after this joins it instead of hosting. One that arrives once the
-      // form has loaded is reported, not joined (the Share was made at Load).
-      if (intent.kind === "url" && intent.rest.startsWith("join?") && hasAnyTrayShare()) {
-        pendingTrayInvite = intent.url;
-        if (!launchPaths)
+      // An invite (a made app opened with one): Program.launchUrl, which a
+      // form's tray Share joins instead of hosting (F16 § 7.5). One that
+      // arrives once the form has loaded is reported: the Share was made at
+      // its Load.
+      if (intent.kind === "url" && intent.rest.startsWith("join?")) {
+        noteLaunchUrl(program, intent.url);
+        if (!launchPaths && hasAnyTrayShare())
           cb.output({
             kind: "error",
             text: "An invite arrived after the form loaded: its Share hosts; put the invite in its Invite row and run again to join.",
           });
-        return;
       }
       deliverIntent(program, intent);
     },

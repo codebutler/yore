@@ -60,6 +60,8 @@ import {
 } from "../controls/user-control.ts";
 import { findClass, outline } from "../code-model.ts";
 import {
+  abandonAsks,
+  ask,
   deliverIntent,
   makeProgram,
   type ProgramIntent,
@@ -71,8 +73,6 @@ import {
   bootSource,
   programErrorText,
   runnableFormCode,
-  exportCallSource,
-  verbCallSource,
   verbMethods,
   verbsSource,
   formObjects,
@@ -129,8 +129,7 @@ import type { HostBindings } from "../../bindings/dispatch.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../../generated/gui/form/host.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
-import { appendTitleCommands, formTray, type FormTray } from "../run-commands.ts";
-import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
+import { bindProgramHistory } from "../../../system/windows/internal/program-history.ts";
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
 import { endSandbox, runSandbox } from "./sandbox.ts";
@@ -240,9 +239,9 @@ export interface TestRun {
   /** Another program writes a file: `files` takes it and every Files.watch
    *  over its folder hears a write at the path. */
   writeFile(path: string, text: string): Promise<void>;
-  /** A tray Store's history as its window's History panel last heard it
-   *  (F16 § 10.5): null until the Store posted one. */
-  storeHistory(formId: string, trayId: string): unknown;
+  /** A tray Store's history as its form's window shows it (F16 § 10.5,
+   *  its UndoHistory's timeline): null until the form has one. */
+  storeHistory(formId: string): unknown;
   /** A control's retained picture as it last committed it (the
    *  PictureCommand[] a Shape's canvas shows), by control name: a picture is
    *  committed a moment after it changes, so this waits for it. */
@@ -812,15 +811,26 @@ export async function startProgramHost(
   /** Each run form's key (`this.key`). */
   const keys = new Map<string, string | null>();
   const copyCount = new Map<string, number>();
-  /** Each verb call's answer, by serial (runtime.ts's verbWaits). */
-  const verbAnswers = new Map<number, unknown>();
-  let verbSerial = 0;
   const verbs = verbMethods([...p.forms.map((f) => f.doc), ...p.modules]);
   const exportMethods = new Map(
     [...verbMethods([...p.forms.map((f) => f.doc), ...p.modules], "Exports")].filter(
       ([, m]) => m.takesArgs,
     ),
   );
+  /** An ask's answer once the program has settled; one its handler left
+   *  unanswered (it failed, or never answered) fails, with the errors. */
+  async function answered(what: string, asked: Promise<JsonValue>): Promise<unknown> {
+    let result: { value: JsonValue } | null = null;
+    asked.then(
+      (value) => void (result = { value }),
+      () => {},
+    );
+    await settled();
+    await Promise.resolve();
+    if (result) return (result as { value: JsonValue }).value;
+    abandonAsks(program, () => new Error(`${what} did not answer`));
+    throw new Error(`${what} failed: ${JSON.stringify(vm.errors())}`);
+  }
   /** A copy of designer form `docId` its class made (runtime.ts's newCopy). */
   function newCopy(docId: string): string {
     const designed = forms.get(docId)!;
@@ -850,11 +860,6 @@ export async function startProgramHost(
   }
   let madeSerial = 0;
   let bindings: HostBindings | null = null;
-  /** The prelude's dispatcher block (WrenchHost_.listen_). */
-  let dispatcher: number | null = null;
-  const hostAction = (event: JsonValue[]): void => {
-    if (dispatcher !== null) bindings?.fire(dispatcher, [event]);
-  };
   /** A dialog's one parked call settles when its form unloads. */
   const dialogEnds = new Map<string, (value: string) => void>();
   function widgetRef(c: TestControl): ObjectRef {
@@ -890,34 +895,12 @@ export async function startProgramHost(
     return c;
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
-  // What a loaded form's tray adds to its window (runtime.ts's
-  // installCommands), after the commands its Wren code made.
-  const installTray = (formId: string): void => {
-    if (hostOfPart.has(formId)) return;
-    const win = hostForm(formId);
-    appendTitleCommands(win, trayOf(formId).install(win));
-  };
-  /** Each form's tray commands (runtime.ts's RunForm.tray). */
-  const trays = new Map<string, FormTray>();
-  const trayOf = (formId: string): FormTray => {
-    let tray = trays.get(formId);
-    if (tray) return tray;
-    const kinds = (forms.get(formId)!.doc.tray ?? []).map((t) => t.kind);
-    tray = formTray(
-      { store: kinds.includes("Store") },
-      { step: (trayId, op, arg) => hostAction([formId, "history", trayId, op, arg]) },
-    );
-    trays.set(formId, tray);
-    return tray;
-  };
   const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
   const messages = fakes.dialogs.shown();
   const clipboard = fakes.clipboard;
   const files = fakes.files.map;
-  /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
-  const storeHistories = new Map<string, unknown>();
   const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
@@ -1127,6 +1110,9 @@ export async function startProgramHost(
       .setBodySize(f.doc.form.width, f.doc.form.height);
     host.formSurface(formRoots.get(formId)!);
     if (docSpec && formId === docSpec.form) attachDocument(host, documentFor());
+    // What the desktop's window system gives every window: its program's
+    // UndoHistory is its history (History, Undo, Redo).
+    host.own(bindProgramHistory(host));
     formHosts.set(formId, host);
     return host;
   }
@@ -1350,10 +1336,6 @@ export async function startProgramHost(
         const kind = types.type(c.spec.type).props.find((p) => p.key === e.prop)?.kind ?? "";
         return tagValue(kind, c.instance.get(e.prop));
       }),
-      "wrench.verbResult": json((serial: number, value: unknown) => {
-        verbAnswers.set(serial, value);
-        return null;
-      }),
       "wrench.place": json(
         (ref: unknown, formId: string | null, parent: unknown, slot?: string | null) => {
           const c = controlOfRef(ref);
@@ -1383,21 +1365,10 @@ export async function startProgramHost(
         opts.onBindingFailed?.(docFormId(fid), label, message);
         return null;
       }),
-      // A tray Store's history timeline (F16 § 10.5): kept per form and tray
-      // item, for a test to read (storeHistory).
-      "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
-        storeHistories.set(`${fid}/${id}`, timeline);
-        trayOf(fid).postHistory(id, timeline as HistoryTimeline);
-        return null;
-      }),
-      // A tray Share with no invite of its own: a test run is never opened
-      // with one, so it hosts.
-      "wrench.invite": json(() => null),
       "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load": {
             loaded.add(id);
-            installTray(id);
             // Its parts, for the VM to make their objects (prelude load_).
             const parts = partsInnerFirst(id).map((part) => [
               part,
@@ -1424,7 +1395,6 @@ export async function startProgramHost(
             dialogEnds.delete(id);
             formHosts.get(id)?.dispose();
             formHosts.delete(id);
-            trays.get(id)?.unload();
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
@@ -1435,6 +1405,9 @@ export async function startProgramHost(
             keys.set(id, arg === null || arg === undefined ? null : String(arg));
             return null;
           // runtime.ts's: whether the form is a document window.
+          // runtime.ts's: whether it is a document window.
+          case "document":
+            return !!docSpec && id === docSpec.form;
           case "closeBox":
             return !!docSpec && id === docSpec.form;
           default:
@@ -1458,10 +1431,6 @@ export async function startProgramHost(
           if (!opts.holdDialogs) settle("null");
         });
       },
-      "wrench.dispatcher": json((id: unknown) => {
-        dispatcher = typeof id === "number" ? id : null;
-        return null;
-      }),
     },
     hosts: {
       bindings: fakes.bindings,
@@ -2034,7 +2003,10 @@ export async function startProgramHost(
         handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
       };
     });
+    // Its verbs and exports answer Apps.tell and Export (Program.onVerb /
+    // onExport); a design preview, which stops before Load, answers none.
     if (
+      !opts.stopBeforeLoad &&
       (verbs.size || exportMethods.size) &&
       (await untilEnded(
         vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
@@ -2264,8 +2236,8 @@ export async function startProgramHost(
       await fakes.files.notify(path);
       await settled();
     },
-    storeHistory(formId, trayId) {
-      return storeHistories.get(`${formId}/${trayId}`) ?? null;
+    storeHistory(formId) {
+      return hostForm(formId).getHistory()?.getTimeline() ?? null;
     },
     printed,
     tones: fakes.audio.played(),
@@ -2480,23 +2452,18 @@ export async function startProgramHost(
       deliverIntent(program, intent);
       return settled();
     },
+    // runtime.ts's callVerb / callExport: the program's Program.onVerb /
+    // onExport handler answers; one that finishes without answering fails.
     async tell(verb, args) {
       if (!verbs.has(verb)) throw new Error(`VERB_NOT_IMPLEMENTED: no Verbs.${verb}`);
-      const serial = ++verbSerial;
-      const rc = await vm.interpret(verbCallSource(serial, verb, args), { library: true });
-      await settled();
-      if (rc !== 0 || !verbAnswers.has(serial))
-        throw new Error(`Verbs.${verb} failed: ${JSON.stringify(vm.errors())}`);
-      return verbAnswers.get(serial);
+      return answered(`Verbs.${verb}`, ask(program, "verb", verb, (args ?? {}) as JsonValue));
     },
     async exportAs(format, value) {
       if (!exportMethods.has(format)) throw new Error(`no Exports.${format}(value)`);
-      const serial = ++verbSerial;
-      const rc = await vm.interpret(exportCallSource(serial, format, value), { library: true });
-      await settled();
-      if (rc !== 0 || !verbAnswers.has(serial))
-        throw new Error(`Exports.${format} failed: ${JSON.stringify(vm.errors())}`);
-      return verbAnswers.get(serial);
+      return answered(
+        `Exports.${format}`,
+        ask(program, "export", format, (value ?? null) as JsonValue),
+      );
     },
     copies: () =>
       [...forms.values()]

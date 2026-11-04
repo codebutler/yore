@@ -16,11 +16,15 @@
  */
 
 import {
+  answerAsks,
+  launchUrlOf,
   listenForIntents,
   programSpec,
   type Program,
+  type ProgramAsk,
   type ProgramIntent,
 } from "./program/internal/program.ts";
+import type { JsonValue } from "../std/json-value.ts";
 
 import { YoreError } from "../std/errors.ts";
 
@@ -242,6 +246,115 @@ export function onUrl(
  */
 export function onLaunch(program: Program, handler: () => void, options: ListenOptions = {}): void {
   listen(program, "launch", () => handler(), options);
+}
+
+let verbRequest: (ask: ProgramAsk) => VerbRequest;
+let exportRequest: (ask: ProgramAsk) => ExportRequest;
+
+/** Another program's request for one of this program's verbs (`Apps.tell`). */
+export class VerbRequest {
+  static {
+    verbRequest = (ask) => new VerbRequest(ask);
+  }
+  readonly #ask: ProgramAsk;
+  private constructor(ask: ProgramAsk) {
+    this.#ask = ask;
+  }
+  /** The verb asked for. */
+  get name(): string {
+    return this.#ask.name;
+  }
+  /** What the caller passed (`Apps.tell(app, verb, args)`'s args). */
+  get args(): JsonValue {
+    return this.#ask.value;
+  }
+  /** Answers the request: what `Apps.tell` returns. Only the first answer counts. */
+  answer(value: JsonValue): void {
+    this.#ask.answer(value);
+  }
+}
+
+/** The desktop's request for the program's document in one export format. */
+export class ExportRequest {
+  static {
+    exportRequest = (ask) => new ExportRequest(ask);
+  }
+  readonly #ask: ProgramAsk;
+  private constructor(ask: ProgramAsk) {
+    this.#ask = ask;
+  }
+  /** The format asked for ("csv", "html"). */
+  get format(): string {
+    return this.#ask.name;
+  }
+  /** The document's value, to export. */
+  get value(): JsonValue {
+    return this.#ask.value;
+  }
+  /** Answers with the exported text. Only the first answer counts. */
+  answer(text: JsonValue): void {
+    this.#ask.answer(text);
+  }
+}
+
+/**
+ * Answers another program's requests for the verb `name` (`Apps.tell(app, name, args)`) with handler.
+ *
+ * Call `req.answer(value)` once: that is what `Apps.tell` returns. A
+ * request the handler does not answer fails the caller's `Apps.tell`. The
+ * latest handler for a name wins.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * Program.onVerb("greet") {|req| req.answer("Hello, %(req.args["name"])") }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onVerb(
+  program: Program,
+  name: string,
+  handler: (req: VerbRequest) => void,
+  options: ListenOptions = {},
+): void {
+  answerAsks(program, "verb", name, (ask) => handler(verbRequest(ask)), options.signal);
+}
+
+/**
+ * Answers the desktop's requests to export the program's document as `format` with handler.
+ *
+ * A document app's Export ▸ rows ask it: `req.value` is the document's
+ * value, and `req.answer(text)` gives the exported text.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * Program.onExport("txt") {|req| req.answer(req.value.toString) }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onExport(
+  program: Program,
+  format: string,
+  handler: (req: ExportRequest) => void,
+  options: ListenOptions = {},
+): void {
+  answerAsks(program, "export", format, (ask) => handler(exportRequest(ask)), options.signal);
+}
+
+/**
+ * The URL the desktop launched the program with (a made app opened by an invite or a link), or null.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * System.print(Program.launchUrl() == null || Program.launchUrl() is String) //> true
+ * ```
+ */
+export function launchUrl(program: Program): string | null {
+  return launchUrlOf(program);
 }
 
 /**

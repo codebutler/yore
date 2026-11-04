@@ -3,8 +3,10 @@
 
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ExportRequest } from "./ExportRequest.ts";
 import { OpenEvent } from "./OpenEvent.ts";
 import { UrlEvent } from "./UrlEvent.ts";
+import { VerbRequest } from "./VerbRequest.ts";
 
 export const Program = defineValue("Program", {
   module: "system/program",
@@ -75,6 +77,30 @@ export const Program = defineValue("Program", {
       "Calls handler each time the program is launched again while it runs.",
       {
         docs: 'The Start menu, a shortcut or `Apps.launch` on a made app that is\nalready running: its windows come forward (or, with Launch set to "New\nwindow", a new copy of its startup form opens), then handler runs.\n\n```wren\nimport "system/program" for Program\nProgram.onLaunch { System.print("launched again") }\n```',
+      },
+    ),
+    onVerb: method(
+      { name: t.string, handler: t.fn({ req: t.handle(VerbRequest) }) },
+      t.void,
+      "Answers another program's requests for the verb `name` (`Apps.tell(app, name, args)`) with handler.",
+      {
+        docs: 'Call `req.answer(value)` once: that is what `Apps.tell` returns. A\nrequest the handler does not answer fails the caller\'s `Apps.tell`. The\nlatest handler for a name wins.\n\n```wren\nimport "system/program" for Program\nProgram.onVerb("greet") {|req| req.answer("Hello, %(req.args["name"])") }\n```',
+      },
+    ),
+    onExport: method(
+      { format: t.string, handler: t.fn({ req: t.handle(ExportRequest) }) },
+      t.void,
+      "Answers the desktop's requests to export the program's document as `format` with handler.",
+      {
+        docs: 'A document app\'s Export ▸ rows ask it: `req.value` is the document\'s\nvalue, and `req.answer(text)` gives the exported text.\n\n```wren\nimport "system/program" for Program\nProgram.onExport("txt") {|req| req.answer(req.value.toString) }\n```',
+      },
+    ),
+    launchUrl: method(
+      {},
+      t.optional(t.string),
+      "The URL the desktop launched the program with (a made app opened by an invite or a link), or null.",
+      {
+        docs: '```wren\nimport "system/program" for Program\nSystem.print(Program.launchUrl() == null || Program.launchUrl() is String) //> true\n```',
       },
     ),
     disc: method(

@@ -30,6 +30,7 @@ import { wrapPopover } from "../floating/host.ts";
 import { wrapQuickOpen } from "../palette/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapToolbarItem } from "../toolbar-item/host.ts";
+import { wrapUndoHistory } from "../undo-history/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
@@ -1935,6 +1936,13 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       command: (a, _c) => {
         const r = o.command(a.id);
         return r == null ? null : wrapCommand.wrap(r);
+      },
+      history: (a, _c) => {
+        o.history(a.value == null ? null : wrapUndoHistory.unwrap(a.value));
+      },
+      getHistory: (_a, _c) => {
+        const r = o.getHistory();
+        return r == null ? null : wrapUndoHistory.wrap(r);
       },
       titleCommands: (a, _c) => {
         o.titleCommands([...a.entries]);

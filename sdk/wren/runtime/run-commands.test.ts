@@ -9,15 +9,7 @@ import {
   setToolbar,
 } from "./command-model.ts";
 import { addForm, blankProject, replaceForm, type DocumentSpec } from "./project-model.ts";
-import {
-  addStoreHistoryCommands,
-  appendTitleCommands,
-  desktopKeyRoute,
-  desktopVisualTakesKey,
-  formTray,
-  type StoreHistory,
-  type StoreStep,
-} from "./run-commands.ts";
+import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
 import { tidySeparators } from "./command-tree.ts";
 import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
@@ -25,8 +17,6 @@ import { runEditOperation } from "../../gui/internal/widgets/widget.ts";
 import { documentCfgFor } from "./document-runtime.ts";
 import { menuRows } from "../../gui/internal/menu-tree.ts";
 import { allCommandsList, curatedList, searchRows } from "../../gui/internal/palette-model.ts";
-import { addEditCommands } from "../../gui/internal/edit-commands.ts";
-import { recordingEnvironment } from "../../gui/test-environment.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { WindowToolbar } from "../../gui/internal/widgets/window-toolbar.ts";
@@ -416,111 +406,6 @@ class Form1 is Form {
       run.vm.dispose();
     }
     expect(tidySeparators(["-", "-"], (e) => e === "-")).toEqual([]);
-  });
-});
-
-describe("the tray's commands", () => {
-  test("a tray Store with no commands: Undo follows its history, and a slot", () => {
-    const host = recordingEnvironment(800);
-    const win = new Window({ frame: { name: "store" } });
-    // The form's (empty) toolbar slot, as its commands_() declares it.
-    win.toolbar([], { id: "Form1", labels: "icons" });
-    host.environment.mount(win);
-    win.setVisibility(true).activate();
-    const remove = addEditCommands(win);
-    const store = addStoreHistoryCommands(win);
-    appendTitleCommands(win, ["edit.history"]);
-    try {
-      const undo = win.command("edit.undo")!;
-      expect(undo.isEnabled()).toBe(false);
-      // The Store posts: nothing to undo yet, then a change.
-      const listeners = new Set<() => void>();
-      let position = 0;
-      const steps: string[] = [];
-      const history: StoreHistory = {
-        canUndo: () => position > 0,
-        canRedo: () => false,
-        // The VM answers a step with its next timeline (storeHistoryPost).
-        undo: () => {
-          position--;
-          steps.push("undo");
-          for (const fn of listeners) fn();
-        },
-        redo: () => {},
-        subscribe: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
-      };
-      store.attach(history);
-      expect(undo.isEnabled()).toBe(false);
-      position = 1;
-      for (const fn of listeners) fn();
-      expect(undo.isEnabled()).toBe(true);
-      undo.run();
-      expect(steps).toEqual(["undo"]);
-      expect(undo.isEnabled()).toBe(false);
-      // The form's toolbar slot is declared (empty), so it can be customized.
-      expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
-      expect(win.getTitleCommands()).toEqual(["edit.history"]);
-    } finally {
-      remove();
-      host.environment.dispose();
-    }
-  });
-});
-
-describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
-  const timeline = (position: number, steps = position): HistoryTimeline =>
-    ({
-      steps: Array.from({ length: steps }, (_, i) => ({ id: i + 1, label: `Step ${i + 1}` })),
-      position,
-      enabled: true,
-      reset: null,
-      dropped: 0,
-    }) as unknown as HistoryTimeline;
-  const tray = () => {
-    const steps: [string, StoreStep, number | null][] = [];
-    const made = formTray(
-      { store: true },
-      { step: (trayId, op, arg) => void steps.push([trayId, op, arg]) },
-    );
-    return { made, steps };
-  };
-
-  test("a history posted before load is attached at load; one posted after, then", () => {
-    const early = tray();
-    early.made.postHistory("t_items", timeline(1));
-    const w1 = new Window({ frame: { name: "w1" } });
-    expect(early.made.install(w1)).toEqual(["edit.undo", "edit.redo", "edit.history"]);
-    expect(w1.getEditOperations()).toEqual(["undo"]);
-    expect(early.made.history()?.timeline?.().position).toBe(1);
-    runEditOperation(w1, "undo");
-    expect(early.steps).toEqual([["t_items", "undo", null]]);
-
-    const late = tray();
-    const w2 = new Window({ frame: { name: "w2" } });
-    late.made.install(w2);
-    expect(w2.getEditOperations()).toEqual([]);
-    expect(late.made.history()).toBeNull();
-    late.made.postHistory("t_items", timeline(0));
-    expect(late.made.history()).not.toBeNull();
-    late.made.postHistory("t_items", timeline(1, 2));
-    expect(w2.getEditOperations()).toEqual(["undo", "redo"]);
-    // A second Store's posts are not this window's.
-    late.made.postHistory("t_other", timeline(0));
-    expect(w2.getEditOperations()).toEqual(["undo", "redo"]);
-  });
-
-  test("unload starts the history over; a document window gets no Store commands", () => {
-    const { made } = tray();
-    made.postHistory("t_items", timeline(1));
-    made.install(new Window({ frame: { name: "first" } }));
-    made.unload();
-    expect(made.history()).toBeNull();
-    const again = new Window({ frame: { name: "again" } });
-    made.install(again);
-    expect(again.getEditOperations()).toEqual([]);
-    const doc = new Window({ frame: { name: "doc" } });
-    expect(made.install(doc, { document: true })).toEqual([]);
-    expect(doc.getEditOperations()).toEqual([]);
   });
 });
 
@@ -949,7 +834,7 @@ class Form1 is Form {
     runEditOperation(win, "undo");
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
-    expect((run.storeHistory("f_1", "t_people") as HistoryTimeline).position).toBe(0);
+    expect((run.storeHistory("f_1") as HistoryTimeline).position).toBe(0);
     expect(win.getEditOperations()).toEqual(["redo"]);
   } finally {
     run.vm.dispose();

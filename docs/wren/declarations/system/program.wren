@@ -21,6 +21,31 @@ class UrlEvent {
   rest as String
 }
 
+// Another program's request for one of this program's verbs (`Apps.tell`).
+class VerbRequest {
+  // The verb asked for.
+  name as String // read-only
+
+  // What the caller passed (`Apps.tell(app, verb, args)`'s args).
+  args as Any // read-only
+
+  // Answers the request: what `Apps.tell` returns. Only the first answer
+  // counts.
+  answer(value as Any)
+}
+
+// The desktop's request for the program's document in one export format.
+class ExportRequest {
+  // The format asked for ("csv", "html").
+  format as String // read-only
+
+  // The document's value, to export.
+  value as Any // read-only
+
+  // Answers with the exported text. Only the first answer counts.
+  answer(text as Any)
+}
+
 // The running program: the one making the call — a Wrench project, a Scribe
 // script, a droplet, a page's server code.
 class Program {
@@ -60,6 +85,18 @@ class Program {
 
   // Calls handler each time the program is launched again while it runs.
   static onLaunch(handler as Fn())
+
+  // Answers another program's requests for the verb `name` (`Apps.tell(app,
+  // name, args)`) with handler.
+  static onVerb(name as String, handler as Fn(VerbRequest))
+
+  // Answers the desktop's requests to export the program's document as
+  // `format` with handler.
+  static onExport(format as String, handler as Fn(ExportRequest))
+
+  // The URL the desktop launched the program with (a made app opened by an
+  // invite or a link), or null.
+  static launchUrl() as String or Null
 
   // Installs a disc package if it is not installed yet, mounts it, and
   // returns where.

@@ -9,6 +9,7 @@ import type {
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import type { UndoHistory } from "../../undo-history.ts";
 import { createHeldKeys, type HeldKeys } from "../held-keys.ts";
 import { onWindowBlur } from "../../../platform/input.ts";
 import {
@@ -1295,6 +1296,31 @@ export class Window extends WindowBody {
   /** The command with this id, or null. */
   command(id: string): Command | null {
     return this.#commands.get().find((c) => c.id === id) ?? null;
+  }
+
+  readonly #history = signal<UndoHistory | null>(null);
+
+  /**
+   * Gives the window an undo history (null takes it away): the History
+   * command and panel show its steps, and Undo and Redo act on it unless a
+   * focused field has its own.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * import "gui/undo-history" for UndoHistory
+   * var win = Window.new().history(UndoHistory.new())
+   * System.print(win.getHistory() != null) //> true
+   * ```
+   */
+  history(value: UndoHistory | null): this {
+    this.#history.set(value);
+    return this;
+  }
+
+  /** The window's undo history, or null (a reactive read). */
+  getHistory(): UndoHistory | null {
+    return this.#history.get();
   }
 
   /**

@@ -106,8 +106,7 @@ describe("prelude source", () => {
     const boot = boot1().split("\n");
     expect(boot[0]).toBe("class Form1__Run_ is Form1 {");
     expect(boot[1]).toBe("  construct new() {}");
-    expect(boot.at(-2)).toBe('WrenchForms_.add_("f_1", Form1__Run_.new())');
-    expect(boot.at(-1)).toBe("WrenchHost_.listen_()");
+    expect(boot.at(-1)).toBe('WrenchForms_.add_("f_1", Form1__Run_.new())');
     expect(bootClassSource({ name: "Form1", userConstructor: true })).toContain(
       "construct new() { super() }",
     );

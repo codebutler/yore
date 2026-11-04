@@ -1,6 +1,6 @@
 // The same checks run under Node's WebAssembly (api-test-node) and ours (scriptc).
 import { readFileSync } from "node:fs";
-import { YoreWebAssembly } from "./wasm-api.mjs";
+import { YoreWebAssembly } from "./wasm-api.ts";
 
 const WA = YoreWebAssembly;
 const lines = [];

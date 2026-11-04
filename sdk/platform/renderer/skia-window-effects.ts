@@ -1,5 +1,10 @@
 import { windowMorphProgress } from "./window-motion.ts";
-import { WINDOW_PICTURE_GUTTER } from "./output-damage.ts";
+import {
+  FULL_DAMAGE,
+  NO_DAMAGE,
+  WINDOW_PICTURE_GUTTER,
+  type OutputDamage,
+} from "./output-damage.ts";
 import { animationDuration } from "./animation-duration.ts";
 import type { WidgetId } from "../../gui/widget-kernel.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "./skia-api.ts";
@@ -87,6 +92,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   #disposed = false;
   readonly #mesh: SkiaTexturedMesh;
   #painted = false;
+  /** A run or wobble ended after the last frame drew it: the next frame must
+   *  draw the live windows over the whole output. Cleared by `paint`. */
+  #settled = false;
   constructor(
     readonly kit: SkiaApi,
     readonly backend: SkiaEffectMeshBackend,
@@ -111,6 +119,24 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   get animating(): boolean {
     return this.#runs.size > 0 || this.#wobbles.size > 0;
   }
+  /**
+   * What the effects change on the output in the coming frame, in desktop CSS
+   * px. Read before compose; reading it does not consume it.
+   *
+   * Full while a run or wobble is queued or running (it draws snapshots and
+   * meshes, and its windows' state moves inside `paint`), while a close
+   * capture is pending (it paints roots inside compose), and on the one frame
+   * after a run or wobble ends, which replaces its last drawn frame with the
+   * live windows. Otherwise nothing: an idle `paint` draws no retained
+   * snapshot. A minimized window's snapshot is only the source of its later
+   * restore, and a prepared close snapshot only the source of its close
+   * dissolve; both start a run, which is full.
+   */
+  outputDamage(): OutputDamage {
+    return this.animating || this.#closeCaptures.size > 0 || this.#settled
+      ? FULL_DAMAGE
+      : NO_DAMAGE;
+  }
   /** A settled composition can be redrawn inside a clipped damage region. */
   get canRepaintRegion(): boolean {
     return (
@@ -131,7 +157,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     const trees = this.#members(ids);
     if (!trees.length) return Promise.resolve(false);
     for (const wobble of this.#wobbles)
-      if (wobble.trees.some((tree) => trees.includes(tree))) this.#wobbles.delete(wobble);
+      if (wobble.trees.some((tree) => trees.includes(tree))) this.#endWobble(wobble);
     for (const run of Array.from(this.#runs))
       if (run.trees.some((tree) => trees.includes(tree))) this.#finish(run, false);
     return new Promise((resolve) => {
@@ -215,7 +241,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     if (!shown(grabbed) || this.#disposed || this.reducedMotion()) return null;
     const trees = [grabbed, ...companions.filter(shown)];
     for (const value of this.#wobbles)
-      if (value.trees.some((tree) => trees.includes(tree))) this.#wobbles.delete(value);
+      if (value.trees.some((tree) => trees.includes(tree))) this.#endWobble(value);
     const rect = this.#bounds(trees);
     const model = createModel(rect, grab ? anchorIndexFor(rect, grab.x, grab.y) : 0);
     const value: Wobble = { trees, model, released: false, last: this.now(), remainder: 0 };
@@ -228,7 +254,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         this.invalidate();
       },
       cancel: () => {
-        this.#wobbles.delete(value);
+        this.#endWobble(value);
         this.invalidate();
       },
       anchorAt: (x, y) => {
@@ -236,6 +262,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       },
     };
   };
+  /** A wobble that was drawn leaves its mesh on screen until a full frame. */
+  #endWobble(wobble: Wobble): void {
+    if (this.#wobbles.delete(wobble)) this.#settled = true;
+  }
   #bounds(trees: readonly SkiaTree[]): WindowEffectRect {
     return unionRect(trees.map((tree) => tree.rect(tree.scene.rootId)));
   }
@@ -272,6 +302,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   }
   #finish(run: Run, played: boolean): void {
     if (!this.#runs.delete(run)) return;
+    // Played or not, its last frame may have drawn a snapshot in place of
+    // the live windows.
+    this.#settled = true;
     const errors: unknown[] = [];
     // A morph leaves its interpolated geometry on the tree between frames;
     // the window takes its own geometry back when the morph ends.
@@ -331,6 +364,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
    *  prepares once at the geometry it is drawn at. `paint` then keeps that
    *  clock and geometry; a frame that does not call it is unchanged. */
   advance(trees: readonly SkiaTree[]): void {
+    this.#advanced.clear();
     if (this.#disposed) return;
     this.#frameNow = this.now();
     this.#advanceMorphs(trees, this.#frameNow);
@@ -370,6 +404,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     paint: (tree: SkiaTree, canvas: SkiaCanvas) => void,
   ): void {
     this.#painted = true;
+    // This frame presents whatever ended before it. A second compose in one
+    // frame (the drain's fallback) may clear it again: that compose draws
+    // the live windows itself.
+    this.#settled = false;
     // `advance` read this frame's clock already; the frame keeps it.
     const now = this.#frameNow ?? this.now();
     this.#frameNow = null;
@@ -479,7 +517,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       // The grabbed window going ends the wobble; a companion that closes
       // mid-gesture just leaves it.
       if (!shown(wobble.trees[0])) {
-        this.#wobbles.delete(wobble);
+        this.#endWobble(wobble);
         continue;
       }
       wobble.trees = wobble.trees.filter(shown);
@@ -487,7 +525,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       wobble.remainder = stepModel(wobble.model, now - wobble.last + wobble.remainder);
       wobble.last = now;
       if (wobble.released && isSettled(wobble.model)) {
-        this.#wobbles.delete(wobble);
+        this.#endWobble(wobble);
         continue;
       }
       for (const tree of wobble.trees) skipped.add(tree);

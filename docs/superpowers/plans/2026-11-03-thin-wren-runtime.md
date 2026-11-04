@@ -148,6 +148,12 @@ binding · 4 toolkit/system gap first.
      The generator reads `Promise<this>` as an async fluent method (waited,
      returns the receiver). `windowSystem(win).presented()` waits for a
      Form's present, which follows its load.
+   - Awaited runs settle per run (2026-11-04): every fire is a run with a
+     token (`dispatch.ts` `fireCallback`), threaded through `fireQueue_`,
+     `early_` and `runBlock_` and named by every BLOCK / FAILED / DROPPED
+     post, so a block released mid-run, or an ordinary run beside a queued
+     awaited one (ended by End or not), no longer settles another run's
+     await (`awaited-runs-vm.test.ts`).
    - 8d, second half (not started): the collapse. `wrench.*` handlers are
      still 8. The design, so it is mechanical next time:
      - The run class `is Form` and builds itself: `construct new() {

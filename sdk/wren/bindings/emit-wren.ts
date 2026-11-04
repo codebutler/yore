@@ -244,32 +244,34 @@ class Callbacks_ {
   // then wait on the same call again. Anything else is the call's answer.
   static resume_(r) {
     while (r is Map && r.containsKey("__wren_resume")) {
-      for (run in r["run"]) early_(run[0], run[1])
+      for (run in r["run"]) early_(run[0], run[1], run[2])
       r = JSON_.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
     }
     return r
   }
   foreign static reportErrors_(fiber)
-  static fireQueue_(ticket, id, json) {
-    return runBlock_(id, json, false, ticket)
+  static fireQueue_(ticket, id, json, run) {
+    return runBlock_(id, json, false, ticket, run)
   }
-  static early_(id, json) {
-    return runBlock_(id, json, true, -1)
+  static early_(id, json, run) {
+    return runBlock_(id, json, true, -1, run)
   }
   // A block runs between two posts that tell the host it is running, so
   // its host calls are its own caller's (the form that handed it over). Its
   // error is reported without ending the code that fired it. Decode before
-  // the boundary: a decode error means the binding itself is broken.
-  static runBlock_(id, json, early, ticket) {
+  // the boundary: a decode error means the binding itself is broken. Every
+  // post names \`run\`, the token the host gave this fire, so each run
+  // settles with its own result however a block's runs interleave.
+  static runBlock_(id, json, early, ticket, run) {
     var fn = __fns == null ? null : __fns[id]
     if (fn == null) {
-      Host.post("${DROPPED}", "%(id)")
+      Host.post("${DROPPED}", "%(run)")
       return
     }
     var a = JSON_.parse(json)
     if (__decode[id] != null) a = __decode[id].call(a)
     var ts = Answers_.take_()
-    Host.post("${BLOCK}", "%(id)")
+    Host.post("${BLOCK}", "[%(id),%(run)]")
     Answers_.enter_(ts)
     var f = Fiber.new { run_(fn, a) }
     reportErrors_(f)
@@ -277,13 +279,13 @@ class Callbacks_ {
     Answers_.leave_(ts)
     // End must still stop the whole interpret, including a waiting handler.
     if (f.error == ${wrenString(WATCHDOG_MESSAGE)}) {
-      Host.post("${DROPPED}", "%(id)")
+      Host.post("${DROPPED}", "%(run)")
       Fiber.abort(f.error)
     }
     if (f.error == null) {
-      Host.post("${BLOCK}", "%(-id)")
+      Host.post("${BLOCK}", "[%(-id),%(run)]")
     } else {
-      Host.post("${FAILED}", JSON_.stringify([id, early, ticket]))
+      Host.post("${FAILED}", JSON_.stringify([id, early, ticket, run]))
     }
     return r
   }

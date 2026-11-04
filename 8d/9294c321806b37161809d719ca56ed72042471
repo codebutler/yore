@@ -1,0 +1,33 @@
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/README.md
+  s_d32a35bef22d9f::t_4958edb9d7e183 61-66,68,71,83-93
+  s_d32a35bef22d9f::t_5347659d1f07be 82
+  s_d32a35bef22d9f::t_6b9aa99202ace2 67,69-70,72-81
+scripts/native/scriptc/probes/wasmtime/linux/typed/apply-env.py
+  s_d32a35bef22d9f::t_5347659d1f07be 1-16
+scripts/native/scriptc/probes/wasmtime/linux/typed/apply-shims.py
+  s_d32a35bef22d9f::t_5347659d1f07be 1-2,6-8,10-207
+  s_d32a35bef22d9f::t_b28e0cb35f36d5 3-5,9
+scripts/native/scriptc/probes/wasmtime/linux/typed/build.sh
+  s_d32a35bef22d9f::t_b28e0cb35f36d5 1-16
+scripts/native/scriptc/probes/wasmtime/README.md
+  s_d32a35bef22d9f::t_abf09a38659b55 162,164,171,189-201,207,211-212,214-215,231-232,237-239
+  s_d32a35bef22d9f::t_5a1a859e030e59 163,165-170,172-188,202-206,208-210,213,216-230,233-236,240
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/p2.ts
+  s_d32a35bef22d9f::t_4958edb9d7e183 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8d9294c321806b37161809d719ca56ed72042471",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

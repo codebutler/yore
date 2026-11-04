@@ -1389,6 +1389,15 @@ export class SkiaTree {
    *  Once the set changes the list re-records, so a node that stopped
    *  animating is not left at a stale frame. */
   #displayListAnimating: readonly WidgetId[] = [];
+  /** What the kept display list was recorded from (its laid-out nodes and
+   *  painted extents) and where its last prepare presented it: a re-record
+   *  damages only the nodes that changed since (`#displayListDamage`). */
+  #listSnapshot: {
+    readonly nodes: ReadonlyMap<WidgetId, LaidOutNode>;
+    readonly extents: ReadonlyMap<WidgetId, PaintExtent>;
+    left: number;
+    top: number;
+  } | null = null;
   /** The painter's clock while `yore.skia.damageVerify` compares two paints
    *  of one frame, so both sample the same animation instant. */
   #pinnedNow: number | null = null;
@@ -1437,6 +1446,7 @@ export class SkiaTree {
     this.#displayListInputs = null;
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#listSnapshot = null;
     this.cachedPicture?.delete();
     this.cachedPicture = null;
     this.#pictureBacking?.dispose();
@@ -1909,9 +1919,33 @@ export class SkiaTree {
     nodes: Map<WidgetId, LaidOutNode>;
     extents: Map<WidgetId, PaintExtent>;
   } | null {
+    const change = this.#snapshotDamage(
+      previousScene,
+      this.#pictureNodes,
+      this.#pictureExtents,
+      maxArea,
+    );
+    if (change?.damage) this.#pictureIndex = new PaintExtentIndex(this.scene, change.extents);
+    return change;
+  }
+
+  /** What changed since `previousScene` against a snapshot of the laid-out
+   *  nodes and painted extents a presented image was drawn from: every node
+   *  the scene log names or whose laid-out node differs, at its old and new
+   *  extent. `null` without a log or a snapshot, or past 128 changes; a
+   *  `null` damage when an extent is unbounded or the union passes
+   *  `maxArea`. The window's synchronous layout and display lists share it. */
+  #snapshotDamage(
+    previousScene: number,
+    before: ReadonlyMap<WidgetId, LaidOutNode> | null,
+    oldExtents: ReadonlyMap<WidgetId, PaintExtent> | null,
+    maxArea: number,
+  ): {
+    damage: Rect[] | null;
+    nodes: Map<WidgetId, LaidOutNode>;
+    extents: Map<WidgetId, PaintExtent>;
+  } | null {
     const changed = this.scene.changesSince(previousScene);
-    const before = this.#pictureNodes;
-    const oldExtents = this.#pictureExtents;
     if (!changed || !before || !oldExtents || changed.size > 128) {
       noteDamageDebug(
         this.scene.rootId,
@@ -1944,7 +1978,6 @@ export class SkiaTree {
           });
         return { damage: null, nodes, extents };
       }
-    this.#pictureIndex = new PaintExtentIndex(this.scene, extents);
     return { damage, nodes, extents };
   }
 
@@ -3343,6 +3376,10 @@ export class SkiaTree {
     ) {
       noteWindowPicture(this.scene.rootId, "reused", "displayList");
       windowPictures.touch(this);
+      if (this.#listSnapshot) {
+        this.#listSnapshot.left = this.left;
+        this.#listSnapshot.top = this.top;
+      }
       // SkPicture playback does not call SkiaMasks.draw. Keep its sampled
       // atlas pages recent without pinning them or increasing the budget.
       for (const page of this.#displayListAtlasPages) iconAtlasPictures.touch(page);
@@ -3359,6 +3396,9 @@ export class SkiaTree {
       this.#blitPlan = { kind: "list" };
       return presented ? "none" : "bounds";
     }
+    // Diffed before the record, from the state its inputs describe: a
+    // paint that changes the scene describes a later revision.
+    const change = this.#displayListDamage(previousInputs, inputs, nowAnimating, regions);
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
@@ -3406,6 +3446,7 @@ export class SkiaTree {
     this.#displayListAtlasPages = atlasPages;
     this.#displayListMasks = masks;
     this.#displayListInputs = plainClone(inputs);
+    this.#listSnapshot = { ...change.snapshot, left: this.left, top: this.top };
     // The record was a full paint: the painter's animating set is now this
     // instant's.
     this.#displayListAnimating = this.painter.animating
@@ -3425,7 +3466,117 @@ export class SkiaTree {
             : `changed: ${this.#traceChangedInputs(previousInputs, inputs)}`,
       );
     this.#blitPlan = { kind: "list" };
-    return "bounds";
+    return change.damage ?? "bounds";
+  }
+
+  /** What a display list about to re-record changed on screen, in its own
+   *  coordinates: the old and new extents of the nodes that changed since
+   *  the list it replaces was recorded (`#snapshotDamage`), the old and new
+   *  interaction targets the painter reads directly, and the animating
+   *  nodes' regions (painted at a new instant). `null` damage, for old ∪
+   *  new bounds, unless the list presented last frame was drawn from the
+   *  snapshot at the same offset, only the scene, layout and interaction
+   *  inputs changed, the animating set is the one recorded, and every
+   *  extent is bounded within half the root. Also the snapshot the new
+   *  list is recorded from. */
+  #displayListDamage(
+    previousInputs: unknown,
+    inputs: Record<string, unknown>,
+    animating: readonly { readonly id: WidgetId }[],
+    regions: Rect[] | RegionsRefused | null,
+  ): {
+    damage: Rect[] | null;
+    snapshot: {
+      nodes: ReadonlyMap<WidgetId, LaidOutNode>;
+      extents: ReadonlyMap<WidgetId, PaintExtent>;
+    };
+  } {
+    const unbounded = (reason: string) => {
+      noteDamageDebug(this.scene.rootId, "display list bounds", reason);
+      return {
+        damage: null,
+        snapshot: { nodes: this.#laidOutNodes(), extents: this.#extentMap() },
+      };
+    };
+    const snapshot = this.#listSnapshot;
+    const previous = previousInputs as typeof inputs | null;
+    const root = this.scene.rootId;
+    const rect = this.layout.has(root) ? this.layout.get(root).rect : null;
+    if (!snapshot || !previous || !this.#displayList) return unbounded("first record");
+    if (this.#blitPlan.kind !== "list" && this.#blitPlan.kind !== "around")
+      return unbounded("not presented as a list");
+    if (snapshot.left !== this.left || snapshot.top !== this.top) return unbounded("moved");
+    if (!sameAnimatingNodes(animating, this.#displayListAnimating))
+      return unbounded("animating set changed");
+    if (animating.length && !Array.isArray(regions)) return unbounded("animating unbounded");
+    if (!rect || rect.width <= 0 || rect.height <= 0) return unbounded("root area");
+    const interaction = {
+      scene: 0,
+      layout: 0,
+      hover: null,
+      hoverLink: null,
+      scrollbarHover: null,
+      focus: null,
+      focusVisible: false,
+      active: false,
+    };
+    if (!plainEqual({ ...inputs, ...interaction }, { ...previous, ...interaction }))
+      return unbounded(`changed: ${this.#traceChangedInputs(previous, inputs)}`);
+    const maxArea = (rect.width * rect.height) / 2;
+    const change = this.#snapshotDamage(
+      previous.scene as number,
+      snapshot.nodes,
+      snapshot.extents,
+      maxArea,
+    );
+    if (!change) return unbounded("scene log or snapshot");
+    const fresh = { nodes: change.nodes, extents: change.extents };
+    const damage = change.damage;
+    if (damage === null) return { damage: null, snapshot: fresh };
+    // The painter reads these directly (a link's hover, a scrollbar's hover,
+    // an editor's focus): their nodes repaint whether or not they relaid.
+    const add = (id: WidgetId | null | undefined): boolean => {
+      if (id == null) return true;
+      for (const extent of [snapshot.extents.get(id), change.extents.get(id)]) {
+        if (extent === null) return false;
+        if (extent && !addBoundedDamage(damage, extent, maxArea)) return false;
+      }
+      return true;
+    };
+    type Interaction = { readonly id: WidgetId } | null | undefined;
+    const link = (value: unknown) => (value as Interaction)?.id;
+    let bounded = true;
+    if (previous.hover !== inputs.hover)
+      bounded = add(previous.hover as WidgetId | null) && add(inputs.hover as WidgetId | null);
+    if (bounded && !plainEqual(previous.hoverLink, inputs.hoverLink))
+      bounded = add(link(previous.hoverLink)) && add(link(inputs.hoverLink));
+    if (bounded && !plainEqual(previous.scrollbarHover, inputs.scrollbarHover))
+      bounded = add(link(previous.scrollbarHover)) && add(link(inputs.scrollbarHover));
+    if (
+      bounded &&
+      (previous.focus !== inputs.focus ||
+        previous.focusVisible !== inputs.focusVisible ||
+        previous.active !== inputs.active)
+    )
+      bounded = add(previous.focus as WidgetId | null) && add(inputs.focus as WidgetId | null);
+    // A paper scrollbar reads activation at paint time (`paperScrollbar`).
+    if (
+      bounded &&
+      previous.active !== inputs.active &&
+      this.scene.get(root).state.content.windowPaper
+    )
+      bounded = false;
+    if (bounded && Array.isArray(regions))
+      for (const region of regions)
+        if (!addBoundedDamage(damage, region, maxArea)) {
+          bounded = false;
+          break;
+        }
+    if (!bounded) {
+      noteDamageDebug(root, "display list bounds", "interaction or animating extent");
+      return { damage: null, snapshot: fresh };
+    }
+    return { damage, snapshot: fresh };
   }
   /** Where the animating nodes paint, as at most a few disjoint rects in the
    *  tree's coordinates (merged as window damage is: `addBoundedDamage`), or
@@ -3596,6 +3747,7 @@ export class SkiaTree {
   #releaseDisplayList(): void {
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#listSnapshot = null;
     if (!this.#displayList) return;
     windowPictures.forget(this);
     this.#displayList.delete();

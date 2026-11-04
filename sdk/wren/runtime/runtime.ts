@@ -699,8 +699,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const f = forms.get(copyId);
           if (!f) return;
           forms.delete(copyId);
-          for (const c of f.doc.controls)
-            if (formOfControl.get(c.id) === f) formOfControl.delete(c.id);
           dbg("dropped unadopted copy", f.form.name, copyId);
         },
         close: () => void open.close(),

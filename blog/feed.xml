@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-04T07:05:00Z</updated>
+  <updated>2026-11-04T13:26:54Z</updated>
+  <entry>
+    <title>Help&#39;s sidebar docks, and a switch that waits for its page</title>
+    <id>2026-11-04-help-sidebar-docks</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-help-sidebar-docks.md"/>
+    <published>2026-11-04T13:26:54Z</published>
+    <updated>2026-11-04T13:26:54Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="help"/>
+    <category term="toolkit"/>
+    <category term="dock-layout"/>
+    <category term="toolbar"/>
+    <summary>Help&#39;s Contents / Index / Search sidebar became dockable panels without changing how it opens, and the TypeScript/Wren control became a dropdown that only appears on the API Reference pages it affects.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2244" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-help-sidebar-docks.md"/>
+  </entry>
   <entry>
     <title>A form builds itself</title>
     <id>2026-11-04-a-form-builds-itself</id>

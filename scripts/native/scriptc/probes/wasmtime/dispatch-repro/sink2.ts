@@ -13,6 +13,9 @@ export class Sink {
 }
 export function run(n: number): number {
   const s = new Sink();
-  for (let i = 0; i < n; i++) s.byte(i & 0x7f).byte(1).byte(2);
+  for (let i = 0; i < n; i++)
+    s.byte(i & 0x7f)
+      .byte(1)
+      .byte(2);
   return s.len;
 }

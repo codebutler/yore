@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
 declare function wtLoadWat(wat: Uint8Array): number;
-declare function wtCall(handle: number, name: Uint8Array, arg: number, onImport: (index: number, arg: number) => number): number;
+declare function wtCall(
+  handle: number,
+  name: Uint8Array,
+  arg: number,
+  onImport: (index: number, arg: number) => number,
+): number;
 declare function wtErrorLen(): number;
 declare function wtErrorCopy(out: Uint8Array): void;
 
@@ -12,7 +17,11 @@ function lastError(): string {
   return new TextDecoder().decode(out);
 }
 
-interface Job { role: string; wat: string; arg: number }
+interface Job {
+  role: string;
+  wat: string;
+  arg: number;
+}
 
 if (isMainThread) {
   const wat = process.argv[2] ?? "threads.wat";
@@ -20,7 +29,9 @@ if (isMainThread) {
   const results: string[] = [];
   const run = (role: string, arg: number): Promise<void> =>
     new Promise((resolve, reject) => {
-      const worker = new Worker(new URL(import.meta.url), { workerData: { role, wat, arg } as Job });
+      const worker = new Worker(new URL(import.meta.url), {
+        workerData: { role, wat, arg } as Job,
+      });
       worker.on("message", (text: string) => results.push(text));
       worker.on("error", reject);
       worker.on("exit", () => resolve());
@@ -33,7 +44,9 @@ if (isMainThread) {
       results.sort();
       for (const line of results) console.log(line);
       const ok = results.some((l) => l.startsWith("waiter result 123"));
-      console.log(`${ok ? "PASS" : "FAIL"} shared-memory wait/notify across two scriptc worker threads (${Math.round(performance.now() - started)} ms)`);
+      console.log(
+        `${ok ? "PASS" : "FAIL"} shared-memory wait/notify across two scriptc worker threads (${Math.round(performance.now() - started)} ms)`,
+      );
     });
   }, 200);
 } else {
@@ -47,6 +60,8 @@ if (isMainThread) {
       logs.push(step);
       return 0;
     });
-    parentPort!.postMessage(`${job.role} result ${result} imports-on-this-thread ${logs.join(",")}`);
+    parentPort!.postMessage(
+      `${job.role} result ${result} imports-on-this-thread ${logs.join(",")}`,
+    );
   }
 }

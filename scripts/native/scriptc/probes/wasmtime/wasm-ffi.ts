@@ -16,7 +16,12 @@ declare function ywMemoryData(id: number): bigint;
 declare function ywMemorySize(id: number): bigint;
 declare function ywMemoryGrow(id: number, delta: number): bigint;
 declare function ywMemoryNotify(id: number, address: bigint, count: number): number;
-declare function ywMemoryWait32(id: number, address: bigint, expected: number, timeoutNs: bigint): number;
+declare function ywMemoryWait32(
+  id: number,
+  address: bigint,
+  expected: number,
+  timeoutNs: bigint,
+): number;
 declare function ywTableNew(element: number, initial: number, maximum: number): number;
 declare function ywTableSize(id: number): bigint;
 declare function ywTableGet(id: number, index: bigint): bigint;
@@ -70,7 +75,12 @@ export function memoryGrow(id: number, delta: number): bigint {
 export function memoryNotify(id: number, address: bigint, count: number): number {
   return ywMemoryNotify(id, address, count);
 }
-export function memoryWait32(id: number, address: bigint, expected: number, timeoutNs: bigint): number {
+export function memoryWait32(
+  id: number,
+  address: bigint,
+  expected: number,
+  timeoutNs: bigint,
+): number {
   return ywMemoryWait32(id, address, expected, timeoutNs);
 }
 export function tableNew(element: number, initial: number, maximum: number): number {

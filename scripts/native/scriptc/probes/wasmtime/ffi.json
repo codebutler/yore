@@ -4,9 +4,7 @@
     {
       "name": "wtLoadWat",
       "symbol": "wt_load_wat",
-      "params": [
-        "bytes"
-      ],
+      "params": ["bytes"],
       "returns": "i32"
     },
     {
@@ -45,9 +43,7 @@
     {
       "name": "wtErrorCopy",
       "symbol": "wt_error_copy",
-      "params": [
-        "mutable-bytes"
-      ],
+      "params": ["mutable-bytes"],
       "returns": "void"
     },
     {
@@ -59,26 +55,17 @@
     {
       "name": "wtMemoryData",
       "symbol": "wt_memory_data",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "pointer"
     },
     {
       "name": "wtMemorySize",
       "symbol": "wt_memory_size",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "u64"
     }
   ],
-  "libraries": [
-    "./yore-native-target/release/libyore_native.a"
-  ],
+  "libraries": ["./yore-native-target/release/libyore_native.a"],
   "system_libraries": [],
-  "frameworks": [
-    "CoreFoundation",
-    "Security"
-  ]
+  "frameworks": ["CoreFoundation", "Security"]
 }

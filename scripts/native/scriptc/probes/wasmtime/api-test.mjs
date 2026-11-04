@@ -5,7 +5,9 @@ import { YoreWebAssembly } from "./wasm-api.ts";
 const WA = YoreWebAssembly;
 const lines = [];
 const out = (label, value) => {
-  lines.push(`${label}: ${JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? `${v}n` : v))}`);
+  lines.push(
+    `${label}: ${JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? `${v}n` : v))}`,
+  );
 };
 
 const bytes = new Uint8Array(readFileSync(process.argv[2]));
@@ -13,7 +15,10 @@ out("validate", WA.validate(bytes));
 out("validate garbage", WA.validate(new Uint8Array([0, 1, 2, 3])));
 const module = new WA.Module(bytes);
 out("imports", WA.Module.imports(module));
-out("exports", WA.Module.exports(module).map((e) => `${e.name}:${e.kind}`));
+out(
+  "exports",
+  WA.Module.exports(module).map((e) => `${e.name}:${e.kind}`),
+);
 
 const memory = new WA.Memory({ initial: 1, maximum: 10 });
 const table = new WA.Table({ element: "anyfunc", initial: 4 });

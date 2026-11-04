@@ -10,9 +10,7 @@
     {
       "name": "ywErrorCopy",
       "symbol": "yw_error_copy",
-      "params": [
-        "mutable-bytes"
-      ],
+      "params": ["mutable-bytes"],
       "returns": "void"
     },
     {
@@ -62,204 +60,137 @@
     {
       "name": "ywModuleCompile",
       "symbol": "yw_module_compile",
-      "params": [
-        "bytes"
-      ],
+      "params": ["bytes"],
       "returns": "i32"
     },
     {
       "name": "ywValidate",
       "symbol": "yw_validate",
-      "params": [
-        "bytes"
-      ],
+      "params": ["bytes"],
       "returns": "i32"
     },
     {
       "name": "ywModuleDescribe",
       "symbol": "yw_module_describe",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "i32"
     },
     {
       "name": "ywFuncNewHost",
       "symbol": "yw_func_new_host",
-      "params": [
-        "i32",
-        "i32",
-        "i32"
-      ],
+      "params": ["i32", "i32", "i32"],
       "returns": "i32"
     },
     {
       "name": "ywFuncCall",
       "symbol": "yw_func_call",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "i32"
     },
     {
       "name": "ywFuncSignature",
       "symbol": "yw_func_signature",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "i32"
     },
     {
       "name": "ywMemoryNew",
       "symbol": "yw_memory_new",
-      "params": [
-        "u32",
-        "i32",
-        "i32"
-      ],
+      "params": ["u32", "i32", "i32"],
       "returns": "i32"
     },
     {
       "name": "ywMemoryData",
       "symbol": "yw_memory_data",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "pointer"
     },
     {
       "name": "ywMemorySize",
       "symbol": "yw_memory_size",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "u64"
     },
     {
       "name": "ywMemoryGrow",
       "symbol": "yw_memory_grow",
-      "params": [
-        "i32",
-        "u32"
-      ],
+      "params": ["i32", "u32"],
       "returns": "i64"
     },
     {
       "name": "ywMemoryNotify",
       "symbol": "yw_memory_notify",
-      "params": [
-        "i32",
-        "u64",
-        "u32"
-      ],
+      "params": ["i32", "u64", "u32"],
       "returns": "i32"
     },
     {
       "name": "ywMemoryWait32",
       "symbol": "yw_memory_wait32",
-      "params": [
-        "i32",
-        "u64",
-        "i32",
-        "i64"
-      ],
+      "params": ["i32", "u64", "i32", "i64"],
       "returns": "i32"
     },
     {
       "name": "ywTableNew",
       "symbol": "yw_table_new",
-      "params": [
-        "u8",
-        "u32",
-        "i32"
-      ],
+      "params": ["u8", "u32", "i32"],
       "returns": "i32"
     },
     {
       "name": "ywTableSize",
       "symbol": "yw_table_size",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "u64"
     },
     {
       "name": "ywTableGet",
       "symbol": "yw_table_get",
-      "params": [
-        "i32",
-        "u64"
-      ],
+      "params": ["i32", "u64"],
       "returns": "i64"
     },
     {
       "name": "ywTableSet",
       "symbol": "yw_table_set",
-      "params": [
-        "i32",
-        "u64",
-        "i64"
-      ],
+      "params": ["i32", "u64", "i64"],
       "returns": "i32"
     },
     {
       "name": "ywTableGrow",
       "symbol": "yw_table_grow",
-      "params": [
-        "i32",
-        "u64",
-        "i64"
-      ],
+      "params": ["i32", "u64", "i64"],
       "returns": "i64"
     },
     {
       "name": "ywGlobalNew",
       "symbol": "yw_global_new",
-      "params": [
-        "u8",
-        "i32"
-      ],
+      "params": ["u8", "i32"],
       "returns": "i32"
     },
     {
       "name": "ywGlobalGet",
       "symbol": "yw_global_get",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "i32"
     },
     {
       "name": "ywGlobalSet",
       "symbol": "yw_global_set",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "i32"
     },
     {
       "name": "ywInstantiate",
       "symbol": "yw_instantiate",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "i32"
     },
     {
       "name": "ywTagNew",
       "symbol": "yw_tag_new",
-      "params": [
-        "i32"
-      ],
+      "params": ["i32"],
       "returns": "i32"
     }
   ],
-  "libraries": [
-    "./yore-native-target/release/libyore_native.a"
-  ],
+  "libraries": ["./yore-native-target/release/libyore_native.a"],
   "system_libraries": [],
-  "frameworks": [
-    "CoreFoundation",
-    "Security"
-  ]
+  "frameworks": ["CoreFoundation", "Security"]
 }

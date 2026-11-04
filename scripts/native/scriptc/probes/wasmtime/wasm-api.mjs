@@ -49,7 +49,8 @@ const idsOfWrappers = new Map();
 function funcIdOf(value) {
   if (value === null || value === undefined) return -1;
   const id = idsOfWrappers.get(value);
-  if (id === undefined) throw new TypeError("a reference slot only takes exported wasm functions or null");
+  if (id === undefined)
+    throw new TypeError("a reference slot only takes exported wasm functions or null");
   return id;
 }
 
@@ -154,9 +155,11 @@ function exportedFunction(id) {
   const params = [];
   const results = [];
   for (let i = 0; i < nparams; i++) params.push(Number(scratch.getBigInt64(i * 8, true)));
-  for (let i = 0; i < nresults; i++) results.push(Number(scratch.getBigInt64((nparams + i) * 8, true)));
+  for (let i = 0; i < nresults; i++)
+    results.push(Number(scratch.getBigInt64((nparams + i) * 8, true)));
   const wrapper = (...args) => {
-    for (let i = 0; i < params.length; i++) writeValue(i, params[i], args[i] === undefined ? 0 : args[i]);
+    for (let i = 0; i < params.length; i++)
+      writeValue(i, params[i], args[i] === undefined ? 0 : args[i]);
     if (yw.funcCall(id) !== 0) throw takeError(new RuntimeError(lastError()));
     if (results.length === 0) return undefined;
     if (results.length === 1) return readValue(0, results[0]);
@@ -183,7 +186,8 @@ function shapeOf(id) {
 
 function bytesOf(source) {
   if (source instanceof Uint8Array) return source;
-  if (ArrayBuffer.isView(source)) return new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+  if (ArrayBuffer.isView(source))
+    return new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
   return new Uint8Array(source);
 }
 
@@ -197,12 +201,19 @@ export class Module {
     const bytes = bytesOf(source);
     const t0 = CALL_STATS ? performance.now() : 0;
     const id = yw.moduleCompile(bytes);
-    if (CALL_STATS) console.error(`[yw-compile] ${bytes.length} bytes in ${Math.round(performance.now() - t0)} ms`);
+    if (CALL_STATS)
+      console.error(
+        `[yw-compile] ${bytes.length} bytes in ${Math.round(performance.now() - t0)} ms`,
+      );
     if (id < 0) throw new CompileError(lastError());
     this.id = id;
   }
   static imports(module) {
-    return shapeOf(module.id).imports.map((i) => ({ module: i.module, name: i.name, kind: i.type.kind }));
+    return shapeOf(module.id).imports.map((i) => ({
+      module: i.module,
+      name: i.name,
+      kind: i.type.kind,
+    }));
   }
   static exports(module) {
     return shapeOf(module.id).exports.map((e) => ({ name: e.name, kind: e.type.kind }));
@@ -279,7 +290,8 @@ export class Table {
     return id < 0n ? null : exportedFunction(Number(id));
   }
   set(index, value = null) {
-    if (yw.tableSet(this.id, BigInt(index), BigInt(funcIdOf(value))) !== 0) throw new RangeError(lastError());
+    if (yw.tableSet(this.id, BigInt(index), BigInt(funcIdOf(value))) !== 0)
+      throw new RangeError(lastError());
   }
   grow(delta, init = null) {
     const previous = yw.tableGrow(this.id, BigInt(delta), BigInt(funcIdOf(init)));
@@ -289,7 +301,14 @@ export class Table {
 }
 
 // ── Global ──────────────────────────────────────────────────────────────────
-const VALUE_CODES = { i32: T_I32, i64: T_I64, f32: T_F32, f64: T_F64, anyfunc: T_FUNCREF, funcref: T_FUNCREF };
+const VALUE_CODES = {
+  i32: T_I32,
+  i64: T_I64,
+  f32: T_F32,
+  f64: T_F64,
+  anyfunc: T_FUNCREF,
+  funcref: T_FUNCREF,
+};
 const VALUE_NAMES = ["i32", "i64", "f32", "f64"];
 
 export class Global {
@@ -302,7 +321,8 @@ export class Global {
     }
     const code = VALUE_CODES[descriptor.value];
     if (code === undefined) throw new TypeError(`unsupported global type ${descriptor.value}`);
-    const initial = value !== undefined ? value : code === T_I64 ? 0n : code === T_FUNCREF ? null : 0;
+    const initial =
+      value !== undefined ? value : code === T_I64 ? 0n : code === T_FUNCREF ? null : 0;
     writeValue(0, code, initial);
     const id = yw.globalNew(code, descriptor.mutable ? 1 : 0);
     if (id < 0) throw new TypeError(lastError());
@@ -342,16 +362,22 @@ export class Tag {
 function importPair(imp, value) {
   const type = imp.type;
   if (type.kind === "function") {
-    if (typeof value !== "function") throw new LinkError(`import ${imp.module}.${imp.name} must be a function`);
+    if (typeof value !== "function")
+      throw new LinkError(`import ${imp.module}.${imp.name} must be a function`);
     const wasmId = idsOfWrappers.get(value);
-    return [K_FUNC, wasmId !== undefined ? wasmId : hostFunction(value, type.params, type.results, imp.name)];
+    return [
+      K_FUNC,
+      wasmId !== undefined ? wasmId : hostFunction(value, type.params, type.results, imp.name),
+    ];
   }
   if (type.kind === "memory") {
-    if (!(value instanceof Memory)) throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Memory`);
+    if (!(value instanceof Memory))
+      throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Memory`);
     return [K_MEMORY, value.id];
   }
   if (type.kind === "table") {
-    if (!(value instanceof Table)) throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Table`);
+    if (!(value instanceof Table))
+      throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Table`);
     return [K_TABLE, value.id];
   }
   if (type.kind === "global") {
@@ -360,7 +386,8 @@ function importPair(imp, value) {
     return [K_GLOBAL, g.id];
   }
   if (type.kind === "tag") {
-    if (!(value instanceof Tag)) throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Tag`);
+    if (!(value instanceof Tag))
+      throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Tag`);
     return [K_TAG, value.id];
   }
   throw new LinkError(`unsupported import kind ${type.kind}`);
@@ -392,7 +419,8 @@ export class Instance {
       if (kind === K_FUNC) exportsObject[e.name] = exportedFunction(id);
       else if (kind === K_MEMORY) exportsObject[e.name] = new Memory({ __yw: "memory", id });
       else if (kind === K_TABLE) exportsObject[e.name] = new Table({ __yw: "table", id });
-      else if (kind === K_GLOBAL) exportsObject[e.name] = new Global({ __yw: "global", id, code: e.type.value });
+      else if (kind === K_GLOBAL)
+        exportsObject[e.name] = new Global({ __yw: "global", id, code: e.type.value });
       else if (kind === K_TAG) exportsObject[e.name] = new Tag({ __yw: "tag", id });
     }
     this.exports = Object.freeze(exportsObject);
@@ -423,7 +451,12 @@ export function reviveWasm(value) {
     if (value.id >= 0) throw new TypeError("only a shared WebAssembly.Memory can cross threads");
     return new Memory(value);
   }
-  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) return value;
+  if (
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer ||
+    value instanceof SharedArrayBuffer
+  )
+    return value;
   // Copies, never writes into the value it was given: a computed-key write on
   // an arbitrary object makes scriptc treat every class instance in the
   // program as a dynamic, key-addressable object (measured: the softmmu pass

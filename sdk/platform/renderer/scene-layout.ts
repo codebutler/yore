@@ -1080,7 +1080,9 @@ export class SceneLayout implements LaidOutScene {
           // A code editor scrolls its document itself whatever the widget's
           // own overflow says (the DOM's CodeMirror scroller is always
           // `auto`), so its viewport takes bars like any scroll container.
-          const scrollsDocument = node.kind === "code-editor";
+          // So does a terminal, through its history (the DOM's scrollback
+          // viewport is `overflow-y: scroll`).
+          const scrollsDocument = node.kind === "code-editor" || node.kind === "terminal-surface";
           const scrollsX =
             scrollsDocument ||
             resolved.layout.overflowX === "auto" ||
@@ -2016,16 +2018,20 @@ export class SceneLayout implements LaidOutScene {
       };
       const overflowsY = fitsY && bottom > client.bottom + 0.5,
         overflowsX = fitsX && right > client.right + 0.5;
+      // A terminal's history bar always shows, as the DOM's scrollback
+      // viewport (`overflow-y: scroll`) does, so its columns never change
+      // when the first line scrolls into history.
+      const alwaysY =
+        item.layout.overflowY === "scroll" || scene.get(id).kind === "terminal-surface";
       const next = {
-        vertical:
-          item.layout.overflowY === "scroll" ? fitsY : autoY && keep("vertical", overflowsY),
+        vertical: alwaysY ? fitsY : autoY && keep("vertical", overflowsY),
         horizontal:
           item.layout.overflowX === "scroll" ? fitsX : autoX && keep("horizontal", overflowsX),
       };
       // A bar kept only because this flush showed it: the next flush, which
       // starts without that memory, decides it again whatever changed.
       const held =
-        (next.vertical && item.layout.overflowY !== "scroll" && !overflowsY) ||
+        (next.vertical && !alwaysY && !overflowsY) ||
         (next.horizontal && item.layout.overflowX !== "scroll" && !overflowsX);
       if (held) this.#barsHeld.add(id);
       else this.#barsHeld.delete(id);

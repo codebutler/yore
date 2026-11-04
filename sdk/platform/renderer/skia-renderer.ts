@@ -416,6 +416,16 @@ export type SkiaHostInputCancellation =
   | { readonly type: "pointer"; readonly pointerId: number }
   | { readonly type: "session" };
 
+/** A capability that scrolls its own document (a code editor, a terminal's
+ *  history): the shared scroll bars read its extent and offsets and move it
+ *  through `scrollTo`. */
+interface DocumentScroller {
+  readonly scrollExtent: { readonly width: number; readonly height: number } | null;
+  readonly scrollLeft: number;
+  readonly scrollTop: number;
+  scrollTo(left: number, top: number): void;
+}
+
 interface SkiaPointerLifetime {
   frameResize?: {
     x: number;
@@ -778,17 +788,28 @@ export class SkiaTree {
     );
   }
 
-  /** A drawn code editor: it scrolls its document itself, and its scroll
-   *  bars follow its offsets and extent, not `scrollOffsets` and children. */
-  documentScroller(id: WidgetId): SkiaEditorSurface | null {
-    const editor = this.editors.get(id);
-    return editor?.scrollExtent && this.scene.has(id) && this.scene.get(id).kind === "code-editor"
-      ? editor
-      : null;
+  /** A drawn code editor or terminal: it scrolls its document itself, and
+   *  its scroll bars follow its offsets and extent, not `scrollOffsets` and
+   *  children. */
+  documentScroller(id: WidgetId): DocumentScroller | null {
+    if (!this.scene.has(id)) return null;
+    const kind = this.scene.get(id).kind;
+    const scroller =
+      kind === "code-editor"
+        ? this.editors.get(id)
+        : kind === "terminal-surface"
+          ? this.terminals.get(id)
+          : undefined;
+    return scroller?.scrollExtent ? scroller : null;
   }
 
-  /** Where a scroll container is scrolled to: a code editor's own offsets,
-   *  or the tree's. */
+  /** Every capability that may scroll its own document. */
+  documentScrollerIds(): WidgetId[] {
+    return [...this.editors.keys(), ...this.terminals.keys()];
+  }
+
+  /** Where a scroll container is scrolled to: a document scroller's own
+   *  offsets, or the tree's. */
   scrollPosition(id: WidgetId): { left: number; top: number } {
     const editor = this.documentScroller(id);
     if (editor) return { left: editor.scrollLeft, top: editor.scrollTop };
@@ -3499,8 +3520,8 @@ export class SkiaTree {
       checkPressed: [...this.checkPressed],
       sliderActive: [...this.sliderActive],
       scrollOffsets: [...this.scrollOffsets],
-      // A code editor's bars follow its document's size, known after a draw.
-      documentExtents: [...this.editors.keys()].map((id) => [
+      // A document scroller's bars follow its document's size, known after a draw.
+      documentExtents: this.documentScrollerIds().map((id) => [
         id,
         this.documentScroller(id)?.scrollExtent ?? null,
       ]),
@@ -3928,13 +3949,13 @@ export class SkiaTree {
         measuredOutside: new Set([
           ...this.images.keys(),
           ...this.scrollOffsets.keys(),
-          ...this.editors.keys(),
+          ...this.documentScrollerIds(),
         ]),
         // What imageSize, scrollOffset and scrollExtent answer from.
         inputs: [
           this.images.revision,
           [...this.scrollOffsets],
-          [...this.editors.keys()].map((id) => [
+          this.documentScrollerIds().map((id) => [
             id,
             this.documentScroller(id)?.scrollExtent ?? null,
           ]),

@@ -21,6 +21,7 @@ so. Re-run the same scripts after each task and compare.
   own command buffers ahead of the present buffer, and Ganesh has no GPU
   elapsed-time stats on Metal, so it always read 0. Skia's GPU cost is not
   observable natively without Metal counter sampling or Instruments.
+  (Superseded: Skia's own command buffers are timed now; see "GPU time".)
 - **Native comparison** uses CPU compose time and frame interval (native is
   CPU-bound) plus `gpuLatencyMs` for pacing. The native comparison targets are
   the "Full" and "Filer only" rows below; there is no native no-Mail run.
@@ -953,3 +954,182 @@ Caveats for whoever resumes Task 3:
   were not measurable here (present CPU was already 0.1 to 0.3 ms).
 - The no-Mail browser idle draws 27 frames in 5.8 s (16 at baseline); not
   attributed.
+
+## GPU time (GPU-drag-idle Task 1)
+
+Every number above is CPU time or a frame interval. This section adds the GPU
+half of a frame, on both hosts, and says what each number includes.
+
+### Instruments
+
+**Native Metal** (`metal.mm` `MetalHost::measureGpu`, `ffi.ts` `poll()`):
+
+- `ys_frame_acquire` commits a **marker** command buffer (one empty blit pass:
+  an empty buffer may get no timestamps) on `host->queue` after the drawable is
+  acquired and before Skia records anything. The present buffer is committed
+  after Skia's final submit and waits on the frame's drawing.
+- The frame's **window** runs from the marker's `GPUStartTime` to the present
+  buffer's `GPUEndTime`, opening earlier at the frame's first Skia buffer if the
+  GPU started that sooner, and never before the previous frame's present ended.
+  The marker alone is not a reliable lower bound: in a first version that took
+  the window from the marker, 4-6% of frames per load (42, 30, 35 of ~690) had
+  no Skia buffer inside it. `YORE_SKIA_GPU_TIME_TRACE=1` showed why: in each,
+  Skia's buffer (committed after the marker) had started 0.1-5.8 ms *before*
+  the empty marker's `GPUStartTime`. The GPU does not start an empty buffer in
+  strict commit order. So Skia's buffers are assigned by their **end**: those
+  that ended after the previous frame's present and by this one's.
+- Skia's own command buffers are visible after all: Ganesh takes every buffer it
+  commits from the queue in its backend context (`GrMtlCommandBuffer::Make` →
+  `[queue commandBufferWithDescriptor:]`), so the host hands Skia a forwarding
+  wrapper (`YoreTimedCommandQueue`, an `NSProxy`) that adds a completed handler
+  to each buffer it makes and logs its `GPUStartTime`/`GPUEndTime`. Everything
+  else forwards to the real queue; the marker and present buffers come from the
+  real queue. (The `gpuMs` removed in the first section failed because it read
+  only the present buffer.)
+- Per frame, all ms:
+  - `busyMs` (`gpuBusyMs`): the union of the GPU spans of the frame's Skia
+    buffers plus the present buffer's, clipped to the window. **The frame's
+    own GPU work.** Excludes idle between buffers. Includes anything the
+    GPU did inside one buffer's span, a stall inside the buffer included (for
+    example waiting on the drawable's texture). Work overlapping the previous
+    frame's present is counted in that frame, not twice. A Skia buffer outside
+    any frame (a readback between frames) is counted in the next frame.
+  - `frameMs` (`gpuFrameMs`): the window. An upper bound: it includes the time
+    the GPU sat idle while the CPU composed the frame (Review Focus 3).
+  - `idleGapMs` (`gpuIdleGapMs`): `frameMs − busyMs`: time in the window no
+    buffer of the frame was running, the GPU waiting on the CPU. Under
+    backpressure (two frames in flight) the window opens when the previous
+    present ends, so the previous frame's work is counted in neither.
+  - `tailMs`: present `GPUEndTime` − max(window start, CPU time just after
+    Skia's final submit). The GPU work left once the CPU was done, plus the
+    commit-to-start launch latency; needs no wrapper.
+  - `buffers`: Skia buffers inside the window (1 per frame in every load below).
+- `poll()` returns the last frame's values and `gpuFrames`, every frame measured
+  since the previous poll (drained from `ys_host_gpu_frames`), keyed by the
+  acquired frame's id. While `yoreSkiaPerformance` profiles, each frame's
+  `busyMs` lands on its sample as `gpuMs` (`frameMs` as `gpuSpanMs`).
+- Checked with a probe (one window, 2048x1440): a clear-only frame read busy
+  0.25-1.6 ms; 200 full-surface translucent rects 11.9 ms; the clear-only frame
+  with a 20 ms CPU spin before present read frame 20.6-21.0 ms, **busy
+  0.09-0.14 ms**, idle gap 20.5-20.9 ms. Busy follows the GPU work and not the
+  CPU's.
+- Measured, not assumed: a frame is measured once its present buffer's completed
+  handler has run, and every Skia span had arrived by then. In the final runs
+  every timed frame had a Skia buffer (`gpuZeroBufferFrames` 0 in all six loads;
+  a frame always flushes at least a clear, so 0 would mean a late or lost span),
+  and the trace logged no frame with spans still waiting. A late span would be
+  counted in the next frame, not lost.
+
+**Browser** (`gpu-frame-timer.ts`, `canvas-presentation.ts`,
+`browser-skia-desktop.ts`): headless Chrome 156 on this Mac exposes
+`EXT_disjoint_timer_query_webgl2` on the cross-origin-isolated page
+(`crossOriginIsolated: true`, ANGLE Metal), so no CDP trace was needed. Behind
+`localStorage["yore.skia.gpuTimerDebug"]="1"`, each profiled desktop frame's GL
+work, from `acquireFrame` to right after `surface.flush()`, is wrapped in a
+`TIME_ELAPSED_EXT` query on CanvasKit's own WebGL2 context. Results arrive frames
+later and land on the sample as `gpuMs` (`yoreSkiaPerformance.gpu()` keeps them
+as they arrive; `yoreSkiaGpuTimer.dump()` counts timed, delivered, disjoint,
+skipped and dropped). A true `GPU_DISJOINT_EXT` drops every result in flight.
+
+- Includes: the GPU time of every GL command the page's CanvasKit context
+  issued between acquire and the flush, as ANGLE's Metal backend measures it.
+  ANGLE Metal reports **busy** time: an in-page probe with one draw and a 20 ms
+  CPU spin inside the query (with and without a `gl.flush()` before the spin)
+  read 1.4 ms; 50 heavy draws read 38-54 ms.
+- Excludes: the `present()` 2D copy of the WebGL backing into the visible
+  canvas (a full-surface blit in the GPU process), Chrome's compositor (Viz)
+  drawing and swapping the page, and every other context. The copy is part of
+  what output damage would shrink (the ceiling spike cut it), so the browser's
+  GPU case for it is understated until a CDP GPU trace measures the copy.
+- `scripts/perf/skia-output-damage-baseline.mjs --gpu` turns the flag on and
+  reports `gpu` p50/p95 per load (only that load's frames).
+
+### Numbers
+
+Same app set and loads as "Method", full set with Mail open, fresh profile per
+run, on the shared M1 Pro (10 cores; other agents' work running). Two runs each,
+p50 / p95 ms. Native: Metal, 1024x720 logical at scale 2 (2048x1440), display
+120 Hz. Browser: headless Chrome 156, ANGLE Metal (Apple M1 Pro), 1440x900 CSS,
+`rAF` at 60 Hz.
+
+**Native Metal, scale 2** (busy is the GPU cost; frame and idle gap are the
+backpressure view; run 1 with `YORE_SKIA_GPU_TIME_TRACE=1`):
+
+| Load | Run | Frames | Interval | Compose (CPU) | GPU busy | GPU frame span | GPU idle gap | GPU tail | `gpuLatencyMs` |
+| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
+| hover | 1 | 694 | 8.35 / 10.81 | 1.25 / 2.60 | 3.50 / 6.14 | 6.57 / 9.20 | 2.91 / 4.68 | 3.64 / 6.45 | 3.63 / 5.85 |
+| hover | 2 | 696 | 8.33 / 10.94 | 1.31 / 2.07 | 3.50 / 5.96 | 6.64 / 9.51 | 3.10 / 3.99 | 3.68 / 6.41 | 3.67 / 6.17 |
+| idle | 1 | 698 | 8.34 / 10.43 | 1.17 / 1.35 | 3.67 / 6.61 | 6.48 / 9.44 | 2.75 / 3.04 | 3.81 / 6.75 | 3.81 / 6.52 |
+| idle | 2 | 697 | 8.32 / 10.64 | 1.32 / 2.27 | 3.51 / 6.09 | 6.64 / 9.49 | 3.06 / 4.23 | 3.67 / 6.28 | 3.66 / 6.23 |
+| drag | 1 | 685 | 8.40 / 12.53 | 1.32 / 3.22 | 3.47 / 6.92 | 6.35 / 13.10 | 2.89 / 6.39 | 3.61 / 7.82 | 3.59 / 5.88 |
+| drag | 2 | 681 | 8.39 / 12.40 | 1.40 / 3.26 | 3.37 / 6.86 | 6.39 / 13.26 | 3.07 / 6.55 | 3.52 / 7.75 | 3.51 / 6.18 |
+
+Every frame was timed (frames = timed frames), with exactly one Skia buffer each
+(0 frames with none). The first version's two runs (marker-only window, so
+5% of frames read the present buffer alone) gave busy p50 3.4-4.2 and p95
+5.0-5.9: the same p50, a lower p95.
+Control: the parent commit (`0633bd143`, its `sdd-task4-ffi` library, no
+wrapper) in a scratch worktree, same loads: compose 1.27 / 2.78, 1.24 / 2.46,
+1.34 / 3.50 and `gpuLatencyMs` 4.35 / 5.05, 4.44 / 5.08, 4.36 / 5.76 (hover,
+idle, drag). The wrapper and marker cost nothing measurable.
+
+**Browser, ANGLE Metal** (GPU = the timer query; total = the whole CPU frame
+sample):
+
+| dpr | Load | Run | Frames | Compose (CPU) | Total (CPU) | GPU per frame |
+| --- | --- | --- | ---: | --- | --- | --- |
+| 1 | hover | a | 349 | 1.47 / 3.12 | 2.74 / 5.00 | 2.74 / 3.89 |
+| 1 | hover | b | 349 | 1.44 / 2.62 | 2.65 / 4.31 | 2.78 / 3.21 |
+| 1 | idle | a | 348 | 1.41 / 1.63 | 2.69 / 3.02 | 2.70 / 3.10 |
+| 1 | idle | b | 348 | 1.41 / 2.35 | 2.66 / 3.75 | 2.82 / 3.14 |
+| 1 | drag | a | 348 | 2.64 / 3.61 | 4.09 / 5.50 | 3.91 / 4.38 |
+| 1 | drag | b | 349 | 2.54 / 2.94 | 3.93 / 4.43 | 3.84 / 4.33 |
+| 2 | hover | a | 350 | 1.63 / 2.26 | 3.06 / 3.75 | 4.05 / 5.54 |
+| 2 | hover | b | 349 | 1.77 / 3.05 | 3.28 / 5.34 | 4.05 / 5.85 |
+| 2 | idle | a | 348 | 1.72 / 2.94 | 3.23 / 5.28 | 4.02 / 5.21 |
+| 2 | idle | b | 348 | 1.78 / 2.71 | 3.30 / 4.64 | 4.09 / 7.32 |
+| 2 | drag | a | 349 | 3.05 / 3.44 | 4.81 / 5.34 | 5.43 / 6.79 |
+| 2 | drag | b | 349 | 3.09 / 3.84 | 4.89 / 6.02 | 5.44 / 6.26 |
+
+All but the load's last frame got a result (347-348 of 348-350); no disjoint
+event, no skipped frame. Control without `--gpu` (dpr 1, one run): compose 1.61
+/ 3.07, 1.60 / 2.66, 2.87 / 3.64; the query adds no CPU cost above noise.
+
+### What the numbers say
+
+- **The GPU, not the CPU, is the larger half of an idle frame.** Natively an
+  idle (Mail-pulse) frame costs 1.2-1.3 ms of CPU compose and 3.5-3.7 ms (p95
+  6.1-6.6) of GPU busy time, every 8.3 ms: the GPU is about half busy keeping a desktop whose
+  only change is a 6x6 dot. In the browser it is 2.7 ms (dpr 1) and 4.0 ms
+  (dpr 2) of GPU per 16.7 ms frame, before the uncounted present copy and Viz.
+  So Task 3's idle work is a GPU-time question first.
+- **Drag costs about the same GPU as idle natively** (3.4-3.5 ms p50) and
+  1.1-1.4 ms more in the browser (3.9 against 2.7 at dpr 1, 5.4 against 4.0 at
+  dpr 2).
+- **Drag premise for Task 2.** Natively the dragged window re-records on 0.29-0.31
+  frames in 1 (`recorded` pictures per frame), not every frame, and drag compose
+  is 1.3-1.4 ms p50 here and on the parent commit. The plan's "drag compose
+  ~6 ms" is Task 3b's after-run, before Tasks 3c/3d; Task 4's final table
+  already reads 1.17 / 2.74. But both scripts send **integer** pointer
+  positions (`Math.round`), so at scale 2 (and dpr 1 and 2 in the browser) a
+  window moves by whole device pixels and its origin phase never changes:
+  these runs neither confirm nor refute the fractional-phase mechanism. They
+  show only that an integer-stepped drag re-records on about 3 frames in 10
+  for some other reason. Task 2 must drive fractional positions (dpr 1.5, or
+  sub-pixel pointer deltas) to test its premise.
+- The GPU is not the pacing limit: native frame span (6.4-6.6 ms p50) fits the
+  8.3 ms display period, and the idle gap (2.8-3.1 ms) is the CPU's compose
+  plus scheduling, during which the GPU waits.
+- Not attributed here: which draws take the GPU's 3.4-3.7 ms. Every frame still
+  redraws the whole surface (the clear, each reused window raster blitted, each
+  reused display-list picture replayed), which is the obvious candidate; output
+  damage would cut exactly that.
+
+### Reproduce
+
+```sh
+bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> --out native.json
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session S get cdp-url)" \
+  --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" --gpu --label gpu --out browser.json
+# dpr 2: bunx agent-browser --session S set viewport 1440 900 2
+```

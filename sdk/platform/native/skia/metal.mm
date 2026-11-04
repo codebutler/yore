@@ -15,7 +15,9 @@
 #import <QuartzCore/CAMetalLayer.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_metal.h>
+#include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <cstring>
 #include <string>
 #include <deque>
@@ -40,6 +42,86 @@ struct Presented {
   id<MTLCommandBuffer> command;
   id<CAMetalDrawable> drawable;
 };
+// GPU spans of the command buffers Skia commits, recorded by their completed
+// handlers on Metal's notification thread (YoreTimedCommandQueue below).
+struct GpuSpanLog {
+  std::mutex mutex;
+  std::vector<std::pair<double, double>> spans; // GPUStartTime, GPUEndTime (s)
+  void add(double start, double end) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (spans.size() >= 4096) spans.erase(spans.begin(), spans.begin() + 1024);
+    spans.emplace_back(start, end);
+  }
+};
+// One presented frame's GPU bounds, measured once its present buffer's
+// completed handler has run (every earlier buffer's handler has then run too:
+// one queue completes, and notifies, in commit order).
+struct GpuFrame {
+  uint32_t frame;
+  id<MTLCommandBuffer> marker, present;
+  double flushedMedia; // CACurrentMediaTime() after Skia's final submit, s
+  std::shared_ptr<std::atomic<bool>> done;
+};
+// What poll() reports per frame, ms; see `ys_host_gpu_frames`.
+struct GpuFrameTiming {
+  uint32_t frame;
+  double frameMs, busyMs, idleGapMs, tailMs;
+  uint32_t buffers;
+};
+} // namespace
+// Skia's Ganesh backend takes every command buffer it commits from the queue
+// in its backend context, so handing it this forwarding wrapper puts a
+// completed handler on each one: their GPUStartTime/GPUEndTime are what Metal
+// exposes of Skia's own GPU work (Ganesh/Metal has no GPU timer of its own).
+// Everything but command-buffer creation goes to the real queue.
+@interface YoreTimedCommandQueue : NSProxy
+- (instancetype)initWithQueue:(id<MTLCommandQueue>)queue
+                          log:(std::shared_ptr<GpuSpanLog>)log;
+@end
+@implementation YoreTimedCommandQueue {
+  id<MTLCommandQueue> _queue;
+  std::shared_ptr<GpuSpanLog> _log;
+}
+- (instancetype)initWithQueue:(id<MTLCommandQueue>)queue
+                          log:(std::shared_ptr<GpuSpanLog>)log {
+  _queue = queue;
+  _log = std::move(log);
+  return self;
+}
+- (id<MTLCommandBuffer>)timed:(id<MTLCommandBuffer>)buffer {
+  if (!buffer) return nil;
+  auto log = _log;
+  [buffer addCompletedHandler:^(id<MTLCommandBuffer> done) {
+    log->add(done.GPUStartTime, done.GPUEndTime);
+  }];
+  return buffer;
+}
+- (id<MTLCommandBuffer>)commandBuffer {
+  return [self timed:[_queue commandBuffer]];
+}
+- (id<MTLCommandBuffer>)commandBufferWithUnretainedReferences {
+  return [self timed:[_queue commandBufferWithUnretainedReferences]];
+}
+- (id<MTLCommandBuffer>)commandBufferWithDescriptor:(MTLCommandBufferDescriptor *)descriptor {
+  return [self timed:[_queue commandBufferWithDescriptor:descriptor]];
+}
+- (id)forwardingTargetForSelector:(SEL)selector {
+  return _queue;
+}
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)selector {
+  return [(NSObject *)_queue methodSignatureForSelector:selector];
+}
+- (void)forwardInvocation:(NSInvocation *)invocation {
+  [invocation invokeWithTarget:_queue];
+}
+- (BOOL)respondsToSelector:(SEL)selector {
+  return [_queue respondsToSelector:selector];
+}
+- (BOOL)conformsToProtocol:(Protocol *)protocol {
+  return [_queue conformsToProtocol:protocol];
+}
+@end
+namespace {
 struct MetalHost : Host {
   SDL_Window *window = nullptr;
   SDL_MetalView view = nullptr;
@@ -51,6 +133,15 @@ struct MetalHost : Host {
   CAMetalLayer *layer = nil;
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
+  // Skia's view of `queue` (YoreTimedCommandQueue). The marker and present
+  // buffers come from `queue` itself, so the span log holds Skia's only.
+  id skiaQueue = nil;
+  std::shared_ptr<GpuSpanLog> spans = std::make_shared<GpuSpanLog>();
+  std::deque<GpuFrame> gpuPending;
+  std::deque<GpuFrameTiming> gpuTimings;
+  GpuFrameTiming gpuLast{};
+  double lastPresentEnd = 0; // GPUEndTime of the last measured present, s
+  uint32_t gpuTimed = 0;
   sk_sp<GrDirectContext> context;
   std::vector<Presented> pending;
   std::deque<Event> events;
@@ -65,9 +156,96 @@ struct MetalHost : Host {
   // Commit to GPUEndTime of the last completed presentation command buffer,
   // ms. It includes Skia's queued work (its own command buffers run ahead of
   // the present buffer on the same queue) AND present pacing, so it is a
-  // latency, not a cost. Ganesh/Metal has no GPU elapsed-time stats, so Skia's
-  // own GPU cost is not observable here.
+  // latency, not a cost; the cost is measureGpu's below.
   double gpuLatencyMs = 0;
+  // GPU time of a frame (GPU-drag-idle Task 1), host clock seconds in, ms out.
+  // A frame's GPU window opens at its marker (an empty blit buffer committed
+  // at acquire, before Skia records anything; or at its first Skia buffer if
+  // the GPU started that sooner) and closes at its present buffer's end
+  // (committed after Skia's final submit), never opening before the previous
+  // frame's present ended. Skia's buffers are timed by YoreTimedCommandQueue.
+  //  frameMs: the window. An upper bound: it includes the time the GPU sat
+  //    idle while the CPU composed the frame.
+  //  busyMs: the union of the GPU spans of the Skia buffers that ended in the
+  //    window, plus the present buffer's, clipped to the window. The GPU's
+  //    own work for the frame; excludes idle between buffers, but a span
+  //    covers its whole buffer (a stall inside one counts as busy).
+  //  idleGapMs: frameMs - busyMs: time in the window that no buffer of the
+  //    frame was running (the GPU waiting on the CPU).
+  //  tailMs: present GPUEndTime - max(window start, CPU time after Skia's
+  //    final submit). GPU work left after the CPU was done, plus launch
+  //    latency: the part not hidden behind CPU work. Needs no wrapper.
+  // YORE_SKIA_GPU_TIME_TRACE=1 logs (`[native-gpu-time]`) each frame that had
+  // no Skia buffer or whose marker started after the window opened.
+  const bool gpuTrace = std::getenv("YORE_SKIA_GPU_TIME_TRACE") != nullptr;
+  void measureGpu() {
+    while (!gpuPending.empty() && gpuPending.front().done->load()) {
+      auto f = std::move(gpuPending.front());
+      gpuPending.pop_front();
+      if (f.marker.status != MTLCommandBufferStatusCompleted ||
+          f.present.status != MTLCommandBufferStatusCompleted)
+        continue; // an errored buffer has no meaningful times
+      const double end = f.present.GPUEndTime;
+      if (!(end > 0)) continue;
+      // The frame's Skia buffers are those that ended after the previous
+      // frame's present and by this one's: each frame's present waits on its
+      // own drawing. Assigned by end, not by start, because the marker's start
+      // is not reliable: the GPU may start a later-committed Skia buffer
+      // before an empty marker (measured: ~5% of frames, see the perf doc).
+      std::vector<std::pair<double, double>> inside;
+      {
+        std::lock_guard<std::mutex> lock(spans->mutex);
+        auto &all = spans->spans;
+        for (auto &span : all)
+          if (span.second <= end && span.second > lastPresentEnd) inside.push_back(span);
+        all.erase(std::remove_if(all.begin(), all.end(),
+                                 [&](auto &span) { return span.second <= end; }),
+                  all.end());
+      }
+      const uint32_t buffers = inside.size();
+      // The window opens at the marker, or at the frame's first buffer if
+      // the GPU started that sooner, but never before the previous frame's
+      // present ended: overlap with that frame is counted there, not twice.
+      double begin = f.marker.GPUStartTime;
+      for (auto &span : inside) begin = std::min(begin, span.first);
+      begin = std::max(begin, lastPresentEnd);
+      lastPresentEnd = end;
+      if (!(begin > 0 && end >= begin)) continue;
+      if (gpuTrace && (!buffers || f.marker.GPUStartTime > begin))
+        std::fprintf(stderr,
+                     "[native-gpu-time] frame=%u buffers=%u marker %+.3f..%+.3fms present "
+                     "%+.3f..%+.3fms flushed %+.3fms (from the window's start)\n",
+                     f.frame, buffers, (f.marker.GPUStartTime - begin) * 1000,
+                     (f.marker.GPUEndTime - begin) * 1000, (f.present.GPUStartTime - begin) * 1000,
+                     (end - begin) * 1000, (f.flushedMedia - begin) * 1000);
+      inside.emplace_back(f.present.GPUStartTime, f.present.GPUEndTime);
+      for (auto &span : inside) span.first = std::max(span.first, begin);
+      std::sort(inside.begin(), inside.end());
+      double busy = 0, from = 0, to = 0;
+      bool open = false;
+      for (auto &span : inside) {
+        if (span.second <= span.first) continue;
+        if (!open || span.first > to) {
+          if (open) busy += to - from;
+          from = span.first;
+          to = span.second;
+          open = true;
+        } else
+          to = std::max(to, span.second);
+      }
+      if (open) busy += to - from;
+      GpuFrameTiming timing{f.frame,
+                            (end - begin) * 1000,
+                            busy * 1000,
+                            std::max(0.0, (end - begin) - busy) * 1000,
+                            std::max(0.0, end - std::max(begin, f.flushedMedia)) * 1000,
+                            buffers};
+      gpuLast = timing;
+      ++gpuTimed;
+      if (gpuTimings.size() >= 256) gpuTimings.pop_front();
+      gpuTimings.push_back(timing);
+    }
+  }
   uint64_t gpuDeviceId() override { return device.registryID; }
   GrDirectContext *gpu() override { return context.get(); }
   void flush(SkSurface *surface) override {
@@ -103,6 +281,7 @@ struct MetalHost : Host {
       } else
         ++it;
     }
+    measureGpu();
     for (auto it = timings.begin(); it != timings.end();) {
       // Metal reports dropped/occluded drawables too, with presentedTime=0.
       // Completion and a physical presentation timestamp are distinct facts.
@@ -262,12 +441,14 @@ struct MetalHost : Host {
       for (auto &p : pending)
         [p.command waitUntilCompleted];
       pending.clear();
+      gpuPending.clear();
       if (context) {
         context->flushAndSubmit(GrSyncCpu::kYes);
         context->releaseResourcesAndAbandonContext();
         context.reset();
       }
       layer = nil;
+      skiaQueue = nil;
       queue = nil;
       device = nil;
       if (view)
@@ -281,6 +462,8 @@ struct MetalHost : Host {
 };
 struct Frame : Surface {
   id<CAMetalDrawable> drawable = nil;
+  id<MTLCommandBuffer> marker = nil; // committed at acquire; see measureGpu
+
   uint32_t revision = 0, handleId = 0;
   void end() override {
     @autoreleasepool {
@@ -288,6 +471,7 @@ struct Frame : Surface {
         return;
       Surface::end();
       drawable = nil;
+      marker = nil;
       auto owner = std::static_pointer_cast<MetalHost>(host);
       if (owner->active == handleId)
         owner->active = 0;
@@ -369,7 +553,9 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
       host->layer.framebufferOnly = NO;
       GrMtlBackendContext backend;
       backend.fDevice.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->device));
-      backend.fQueue.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->queue));
+      host->skiaQueue = [[YoreTimedCommandQueue alloc] initWithQueue:host->queue
+                                                                 log:host->spans];
+      backend.fQueue.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->skiaQueue));
       host->context = GrDirectContexts::MakeMetal(backend);
       require(bool(host->context), "Skia Metal unavailable");
       host->context->setResourceCacheLimit(256 * 1024 * 1024);
@@ -386,11 +572,13 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
 }
 // width,height,revision,submitted,completed,inflight,logicalWidth,logicalHeight,
 // latestPresentedTimeMs,latestPresentedFrame,SDL monotonic time ms,
-// dark,reducedMotion,hidden,focused,gpuLatencyMs.
+// dark,reducedMotion,hidden,focused,gpuLatencyMs, then the last measured
+// frame's gpuFrameMs,gpuBusyMs,gpuIdleGapMs,gpuTailMs,gpuBuffers,gpuFrame and
+// the count of frames measured (see MetalHost::measureGpu).
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
-      require(out && bytes >= 16 * sizeof(double), "short host status");
+      require(out && bytes >= 23 * sizeof(double), "short host status");
       auto host = get<MetalHost>(h);
       host->poll();
       out[0] = host->width;
@@ -413,8 +601,39 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
       out[13] = (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0;
       out[14] = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
       out[15] = host->gpuLatencyMs;
+      out[16] = host->gpuLast.frameMs;
+      out[17] = host->gpuLast.busyMs;
+      out[18] = host->gpuLast.idleGapMs;
+      out[19] = host->gpuLast.tailMs;
+      out[20] = host->gpuLast.buffers;
+      out[21] = host->gpuLast.frame;
+      out[22] = host->gpuTimed;
       return 1;
     }
+  });
+}
+// Drains the per-frame GPU timings measured since the last call, oldest first,
+// six doubles each: frame,frameMs,busyMs,idleGapMs,tailMs,buffers. Returns how
+// many were written; the rest stay for the next call. At most 256 are kept.
+YORE_EXPORT int ys_host_gpu_frames(uint32_t h, double *out, size_t bytes) noexcept {
+  return boundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    host->measureGpu();
+    const size_t room = out ? bytes / (6 * sizeof(double)) : 0;
+    int n = 0;
+    while (n < int(room) && !host->gpuTimings.empty()) {
+      const auto &t = host->gpuTimings.front();
+      double *row = out + n * 6;
+      row[0] = t.frame;
+      row[1] = t.frameMs;
+      row[2] = t.busyMs;
+      row[3] = t.idleGapMs;
+      row[4] = t.tailMs;
+      row[5] = t.buffers;
+      host->gpuTimings.pop_front();
+      ++n;
+    }
+    return n;
   });
 }
 YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
@@ -488,6 +707,14 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision) noexcept {
       frame->revision = revision;
       frame->drawable = [host->layer nextDrawable];
       require(frame->drawable, "drawable unavailable");
+      // The frame's GPU-time marker: committed before Skia records anything
+      // for this frame, so it runs before all of the frame's GPU work. An
+      // empty buffer may be given no GPU timestamps; one empty blit pass
+      // makes it a real submission.
+      frame->marker = [host->queue commandBuffer];
+      require(frame->marker, "GPU marker unavailable");
+      [[frame->marker blitCommandEncoder] endEncoding];
+      [frame->marker commit];
       require(frame->drawable.texture.width == NSUInteger(host->width) &&
                   frame->drawable.texture.height == NSUInteger(host->height),
               "drawable geometry mismatch");
@@ -534,6 +761,7 @@ YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
       require(host->active == h && host->revision == frame->revision,
               "stale frame identity");
       host->flush(frame->surface.get());
+      const double flushedMedia = CACurrentMediaTime();
       id<MTLCommandBuffer> command = [host->queue commandBuffer];
       require(command, "presentation command unavailable");
       if (std::getenv("YORE_SKIA_PRESENTATION_TRACE") && host->submitted % 64 == 0) {
@@ -556,7 +784,15 @@ YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
       }];
       host->timings.push_back(timing);
       [command presentDrawable:frame->drawable];
+      auto done = std::make_shared<std::atomic<bool>>(false);
+      [command addCompletedHandler:^(id<MTLCommandBuffer>) {
+        done->store(true);
+      }];
       [command commit];
+      if (frame->marker) {
+        if (host->gpuPending.size() >= 16) host->gpuPending.pop_front();
+        host->gpuPending.push_back({h, frame->marker, command, flushedMedia, done});
+      }
       host->pending.push_back({h, SDL_GetTicksNS() / 1e6,
                                CACurrentMediaTime(), command, frame->drawable});
       ++host->submitted;

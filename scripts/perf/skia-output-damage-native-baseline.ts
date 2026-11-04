@@ -3,8 +3,13 @@
 // Boots the real native desktop in this process (a real SDL window), opens the
 // same app set as the browser baseline, injects the pointer through the desktop
 // remote-input seam, and records the frame profiler's samples plus the Metal
-// host's `gpuLatencyMs` (tapped from the desktop's own poll loop so no
-// SDL events are stolen).
+// host's GPU times (tapped from the desktop's own poll loop so no SDL events
+// are stolen): `gpuLatencyMs` (commit to present end, a pacing signal) and
+// each frame's `gpuFrames` record (metal.mm `measureGpu`): `gpuBusyMs` (the
+// union of Skia's command-buffer GPU spans plus the present buffer's: the
+// frame's own GPU work), `gpuFrameMs` (marker at acquire to present end, the
+// GPU idle while the CPU composed included), `gpuIdleGapMs` (the difference)
+// and `gpuTailMs` (GPU work left after the CPU's final submit).
 //
 //   bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
 //     [--skip mail] [--load-ms 5000] [--out run.json] [--paint-trace]
@@ -84,10 +89,12 @@ try {
   await desktop.ready;
   await sleep(3000);
 
-  // Tap the desktop's own polling for the GPU times: one record per completed
-  // present, keyed by the host's completed counter.
+  // Tap the desktop's own polling for the GPU times: one latency record per
+  // completed present, keyed by the host's completed counter, and every
+  // measured frame's GPU timing (each poll drains the ones since the last).
   const window = desktop.renderer.window;
   const gpu: { completed: number; gpuLatencyMs: number }[] = [];
+  const gpuFrames: NonNullable<ReturnType<typeof window.poll>["gpuFrames"]>[number][] = [];
   const poll = window.poll.bind(window);
   (window as { poll: typeof window.poll }).poll = () => {
     const status = poll();
@@ -97,6 +104,7 @@ try {
         completed: status.completed,
         gpuLatencyMs: status.gpuLatencyMs ?? 0,
       });
+    if (status.gpuFrames) gpuFrames.push(...status.gpuFrames);
     return status;
   };
   const status = poll();
@@ -220,6 +228,7 @@ try {
   const record = async (name: string, drive: () => Promise<void>) => {
     frames.length = 0;
     gpu.length = 0;
+    gpuFrames.length = 0;
     paintTraceGlobal()?.reset();
     Object.assign(damage, { checks: 0, differs: 0, kinds: {}, first: [] });
     const began = performance.now();
@@ -228,6 +237,7 @@ try {
     const trace = paintTrace ? paintTraceGlobal()?.dump() : undefined;
     const captured = frames.slice();
     const gpuCaptured = gpu.slice();
+    const gpuFramesCaptured = gpuFrames.slice();
     return {
       name,
       wallMs: Math.round(performance.now() - began),
@@ -239,6 +249,15 @@ try {
       present: stat(captured.map((f) => f.present)),
       gpuLatencyMs: stat(gpuCaptured.map((g) => g.gpuLatencyMs)),
       gpuSamples: gpuCaptured.length,
+      gpuBusyMs: stat(gpuFramesCaptured.map((g) => g.busyMs)),
+      gpuFrameMs: stat(gpuFramesCaptured.map((g) => g.frameMs)),
+      gpuIdleGapMs: stat(gpuFramesCaptured.map((g) => g.idleGapMs)),
+      gpuTailMs: stat(gpuFramesCaptured.map((g) => g.tailMs)),
+      gpuBuffers: stat(gpuFramesCaptured.map((g) => g.buffers)),
+      gpuTimedFrames: gpuFramesCaptured.length,
+      // Every frame flushes at least a clear, so a frame with no Skia buffer
+      // means a span arrived after its present handler: busy undercounted.
+      gpuZeroBufferFrames: gpuFramesCaptured.filter((g) => g.buffers === 0).length,
       // Window and display-list pictures per frame, by outcome (recorded
       // every frame means the picture budget is thrashing).
       pictures: Object.fromEntries(

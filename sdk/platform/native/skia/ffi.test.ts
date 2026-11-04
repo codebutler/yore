@@ -874,3 +874,155 @@ pictureTest("a display-list root is reused on its second frame through the nativ
     setPaintTraceEnabled(false);
   }
 });
+
+// GPU time per frame (GPU-drag-idle Task 1). Each test opens a real window,
+// so it runs only where the Metal host exists.
+const gpuTimeSupported = !!library && process.platform === "darwin" && process.arch === "arm64";
+const gpuTimeTest = gpuTimeSupported ? test : test.skip;
+if (!gpuTimeSupported)
+  console.info(
+    "[ffi.test] native GPU-time tests skipped: they need YORE_SKIA_FFI_LIBRARY on darwin arm64",
+  );
+
+/** Presents one frame drawn by `draw` and resolves with the GPU timing the
+ * host reports for exactly that frame. */
+async function timedFrame(
+  window: ReturnType<ReturnType<typeof createNativeSkia>["createWindow"]>,
+  draw: (canvas: SkiaCanvas) => void,
+) {
+  const frame = window.acquireFrame(window.poll().geometry);
+  const id = frame.id;
+  try {
+    draw(frame.surface.getCanvas());
+    frame.present();
+  } finally {
+    frame.release();
+  }
+  const deadline = performance.now() + 3000;
+  while (performance.now() < deadline) {
+    const status = window.poll();
+    const timing = status.gpuFrames?.find((f) => f.frame === id);
+    if (timing) return { status, timing };
+    await Bun.sleep(2);
+  }
+  throw new Error(`no GPU timing for frame ${id}`);
+}
+
+gpuTimeTest("native poll reports gpuFrameMs > 0 after a drawn frame", async () => {
+  const owner = createNativeSkia(library!);
+  try {
+    const window = owner.createWindow(1024, 720);
+    try {
+      const { status, timing } = await timedFrame(window, (canvas) =>
+        canvas.clear(owner.kit.Color(20, 40, 60)),
+      );
+      expect(status.gpuFrameMs).toBeGreaterThan(0);
+      expect(timing.frameMs).toBeGreaterThan(0);
+      // The GPU's own work fits inside the frame's span.
+      expect(timing.busyMs).toBeGreaterThan(0);
+      expect(timing.busyMs).toBeLessThanOrEqual(timing.frameMs + 1e-6);
+      expect(timing.idleGapMs).toBeGreaterThanOrEqual(0);
+      expect(timing.tailMs).toBeGreaterThanOrEqual(0);
+      expect(timing.tailMs).toBeLessThanOrEqual(timing.frameMs + 1e-6);
+    } finally {
+      window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTimeTest("gpuFrameMs of a heavier frame exceeds a trivial frame's", async () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  try {
+    const window = owner.createWindow(1024, 720);
+    const { width, height } = window.poll().geometry.surfacePixels;
+    const paint = new kit.Paint();
+    try {
+      const rects = (count: number) => (canvas: SkiaCanvas) => {
+        canvas.clear(kit.WHITE);
+        for (let i = 0; i < count; i++) {
+          // Translucent, so no draw can be dropped as overdrawn.
+          paint.setColor(kit.Color((i * 37) % 256, (i * 91) % 256, 200, 0.5));
+          canvas.drawRect(kit.XYWHRect(0, 0, width, height), paint);
+        }
+      };
+      // Best of three each: the least-disturbed sample of either kind.
+      const best = async (count: number) => {
+        let frame = Infinity,
+          busy = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const { timing } = await timedFrame(window, rects(count));
+          frame = Math.min(frame, timing.frameMs);
+          busy = Math.min(busy, timing.busyMs);
+        }
+        return { frame, busy };
+      };
+      await best(1); // warm the pipelines
+      const trivial = await best(1);
+      const heavy = await best(200);
+      expect(heavy.frame).toBeGreaterThan(trivial.frame * 2);
+      expect(heavy.busy).toBeGreaterThan(trivial.busy * 2);
+    } finally {
+      paint.delete();
+      window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+// Review Focus 3: two frames in flight. The second frame's marker is
+// committed while the GPU still runs the first frame's work, so it starts
+// late; neither its busy time nor its span may include the first frame's.
+gpuTimeTest(
+  "a frame presented while the previous is still on the GPU counts only its own work",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const kit = owner.kit;
+    try {
+      const window = owner.createWindow(1024, 720);
+      const { width, height } = window.poll().geometry.surfacePixels;
+      const paint = new kit.Paint();
+      try {
+        const present = (count: number) => {
+          const frame = window.acquireFrame(window.poll().geometry);
+          try {
+            const canvas = frame.surface.getCanvas();
+            canvas.clear(kit.WHITE);
+            for (let i = 0; i < count; i++) {
+              paint.setColor(kit.Color((i * 37) % 256, 90, 200, 0.5));
+              canvas.drawRect(kit.XYWHRect(0, 0, width, height), paint);
+            }
+            frame.present();
+            return frame.id;
+          } finally {
+            frame.release();
+          }
+        };
+        await timedFrame(window, (canvas) => canvas.clear(kit.WHITE)); // warm up
+        const results = new Map<number, { frameMs: number; busyMs: number }>();
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const heavy = present(300);
+          const light = present(0); // committed with `heavy` still on the GPU
+          const deadline = performance.now() + 3000;
+          while (!results.has(light) && performance.now() < deadline) {
+            for (const f of window.poll().gpuFrames ?? []) results.set(f.frame, f);
+            await Bun.sleep(2);
+          }
+          const h = results.get(heavy)!,
+            l = results.get(light)!;
+          expect(h.busyMs).toBeGreaterThan(5);
+          expect(l.busyMs).toBeLessThan(h.busyMs / 4);
+          expect(l.frameMs).toBeLessThan(h.busyMs / 2);
+        }
+      } finally {
+        paint.delete();
+        window.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  },
+);

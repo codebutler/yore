@@ -20,6 +20,14 @@
 // full paint): how many ran, how many differed, and the first differing lines.
 // Each check paints the root twice more, so read timings from runs without it.
 //
+// --gpu turns on `yore.skia.gpuTimerDebug` before the page loads: each
+// profiled frame's GL work, acquire to the surface flush, is wrapped in a
+// WebGL2 TIME_ELAPSED query (EXT_disjoint_timer_query_webgl2, exposed on the
+// cross-origin-isolated page; gpu-frame-timer.ts). Each load then reports the
+// GPU time per frame (`gpu`, p50/p95 ms) and how many frames got one. It
+// covers the page's CanvasKit context only: not the 2D copy into the visible
+// canvas, not Chrome's compositor. The script fails if the page has no timer.
+//
 // Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
 // without awaiting and its "Open" button is clicked.
 const arg = (name, fallback) => {
@@ -32,7 +40,8 @@ const cdp = arg("--cdp"),
   out = arg("--out"),
   loadMs = Number(arg("--load-ms", "5000")),
   paintTrace = process.argv.includes("--paint-trace"),
-  damageVerify = process.argv.includes("--damage-verify");
+  damageVerify = process.argv.includes("--damage-verify"),
+  gpu = process.argv.includes("--gpu");
 if (!cdp || !url)
   throw new Error("usage: --cdp <ws url> --url <desktop url> [--label x] [--out f]");
 
@@ -102,6 +111,10 @@ if (damageVerify)
         }
         info(...args);
       };`,
+  });
+if (gpu)
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `try { localStorage.setItem("yore.skia.gpuTimerDebug", "1"); } catch {}`,
   });
 await call("Page.navigate", { url });
 await sleep(9000);
@@ -186,11 +199,20 @@ const record = async (name, drive) => {
       )
     : null;
   const verified = damageVerify ? await evaluate(`JSON.stringify(window.__damageVerify)`) : null;
+  // Read before stop(): the GPU times of the last frames arrived during the sleep.
+  const gpuTimes = gpu
+    ? JSON.parse(
+        await evaluate(`JSON.stringify({ times: window.yoreSkiaPerformance.gpu(),
+          timer: window.yoreSkiaGpuTimer ? window.yoreSkiaGpuTimer.dump() : null })`),
+      )
+    : null;
+  if (gpu && !gpuTimes.timer)
+    throw new Error("--gpu: the page made no GPU timer (no WebGL2 or no timer query)");
   const frames = JSON.parse(
     await evaluate(`(() => { const f = window.yoreSkiaPerformance.stop(); const seen = new Set(window.__damageFrames.map((x) => x.start));
       for (const x of f) if (!seen.has(x.start)) window.__damageFrames.push(x);
       window.__damageFrames.sort((a, b) => a.start - b.start);
-      return JSON.stringify(window.__damageFrames.map((x) => ({ interval: x.interval, duration: x.duration, outcome: x.outcome,
+      return JSON.stringify(window.__damageFrames.map((x) => ({ start: x.start, interval: x.interval, duration: x.duration, outcome: x.outcome,
         compose: x.phases.compose && x.phases.compose.duration, present: x.phases.present && x.phases.present.duration,
         acquire: x.phases.acquire && x.phases.acquire.duration, patch: x.phases.patch && x.phases.patch.duration,
         scheduleDelay: x.scheduleDelay }))); })()`),
@@ -201,6 +223,7 @@ const record = async (name, drive) => {
     frames,
     ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
     ...(verified ? { damageVerify: JSON.parse(verified) } : {}),
+    ...(gpuTimes ? { gpu: gpuTimes } : {}),
   };
 };
 const percentile = (values, q) => {
@@ -209,7 +232,14 @@ const percentile = (values, q) => {
   return v[Math.min(v.length - 1, Math.floor(q * v.length))];
 };
 const round = (x) => (x === null ? null : Math.round(x * 100) / 100);
-const summarize = ({ name, wallMs, frames, paintTrace: traced, damageVerify: verified }) => {
+const summarize = ({
+  name,
+  wallMs,
+  frames,
+  paintTrace: traced,
+  damageVerify: verified,
+  gpu: timed,
+}) => {
   const stat = (key) => ({
     p50: round(
       percentile(
@@ -235,6 +265,31 @@ const summarize = ({ name, wallMs, frames, paintTrace: traced, damageVerify: ver
     present: stat("present"),
     ...(traced ? { paintTrace: traced.summary } : {}),
     ...(verified ? { damageVerify: verified } : {}),
+    ...(timed
+      ? (() => {
+          // Only this load's frames (a result keyed by an earlier frame may land after start()).
+          const starts = new Set(frames.map((f) => f.start));
+          timed = { ...timed, times: timed.times.filter((t) => starts.has(t.start)) };
+          return {
+            gpu: {
+              p50: round(
+                percentile(
+                  timed.times.map((t) => t.gpuMs),
+                  0.5,
+                ),
+              ),
+              p95: round(
+                percentile(
+                  timed.times.map((t) => t.gpuMs),
+                  0.95,
+                ),
+              ),
+            },
+            gpuTimedFrames: timed.times.length,
+            gpuTimer: { ...timed.timer, recent: undefined },
+          };
+        })()
+      : {}),
   };
 };
 

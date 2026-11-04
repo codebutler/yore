@@ -3,6 +3,7 @@ import type {
   GrDirectContext,
   Surface,
 } from "../../../../vendor/canvaskit/canvaskit.cjs";
+import { GpuFrameTimer } from "./gpu-frame-timer.ts";
 
 export type CanvasKitLoader = () => Promise<CanvasKit>;
 
@@ -67,6 +68,13 @@ export function createCanvasPresentation(
   /** WebGL-backed. A CPU fallback draws everything but meshes (window effects). */
   gpu: boolean;
   present(): void;
+  /** A TIME_ELAPSED timer over this backing's WebGL2 context (gpu-frame-timer.ts),
+   * made on first call and disposed with the presentation; null without
+   * WebGL2 or `EXT_disjoint_timer_query_webgl2`. */
+  gpuTimer(
+    deliver: (key: number, ms: number) => void,
+    log?: (line: string) => void,
+  ): GpuFrameTimer | null;
   dispose(): void;
 } {
   const output = canvas.getContext("2d");
@@ -131,6 +139,7 @@ export function createCanvasPresentation(
     };
   };
   diagnostics.set(canvas, describe);
+  let timer: GpuFrameTimer | null | undefined;
   return {
     surface,
     gpu: context !== null,
@@ -139,9 +148,19 @@ export function createCanvasPresentation(
       output.clearRect(0, 0, canvas.width, canvas.height);
       output.drawImage(backing, 0, 0, canvas.width, canvas.height);
     },
+    gpuTimer(deliver, log) {
+      if (timer !== undefined || disposed) return timer ?? null;
+      // CanvasKit made this context; asking again returns it, or null when
+      // it is WebGL1.
+      const gl = context ? backing.getContext("webgl2") : null;
+      const ext = gl?.getExtension("EXT_disjoint_timer_query_webgl2");
+      timer = gl && ext ? new GpuFrameTimer(gl, ext, deliver, log) : null;
+      return timer;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      timer?.dispose();
       if (diagnostics.get(canvas) === describe) diagnostics.delete(canvas);
       backing.removeEventListener("webglcontextlost", events.lost);
       backing.removeEventListener("webglcontextrestored", events.restored);

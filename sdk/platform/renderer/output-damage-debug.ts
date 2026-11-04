@@ -90,6 +90,17 @@ export function setOutputDamageDebug(flags: {
   if (tint || verify) exposeGlobal();
 }
 
+/** Forget every recorded frame and turn the flags off (tests). The ring keeps
+ *  only the last RECENT frames, so a file that left it full makes a later
+ *  "frames since I started" slice come back empty. */
+export function resetOutputDamageDebug(): void {
+  tint = false;
+  verify = false;
+  detail = false;
+  serial = 0;
+  recent.length = 0;
+}
+
 /** Record a frame for `yoreOutputDamage`; nothing is kept while both flags are off. */
 export function noteOutputDamageFrame(frame: Omit<OutputDamageFrame, "frame">): void {
   if (!tint && !verify) return;

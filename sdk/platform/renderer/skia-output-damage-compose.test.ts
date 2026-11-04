@@ -25,7 +25,11 @@ import { SkiaWindowEffects } from "./skia-window-effects.ts";
 import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
 import { themePalette } from "../theme-palette.ts";
 import { WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
-import { bindOpaqueRegionsSwitch, setOutputDamageDebug } from "./output-damage-debug.ts";
+import {
+  bindOpaqueRegionsSwitch,
+  resetOutputDamageDebug,
+  setOutputDamageDebug,
+} from "./output-damage-debug.ts";
 import { BLIT_OCCLUDED, setPaintTraceEnabled, type PaintTraceFrame } from "./skia-paint-trace.ts";
 import type { SkiaImage } from "./skia-api.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
@@ -40,7 +44,7 @@ const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", i
 
 const disposers: Array<() => void> = [];
 afterEach(() => {
-  setOutputDamageDebug({ tint: false, verify: false });
+  resetOutputDamageDebug();
   for (const dispose of disposers.splice(0).reverse()) dispose();
 });
 

@@ -1322,7 +1322,16 @@ class WrenchForm_ {
   }
   static show_(form) {
     load_(form, null)
-    WrenchHost_.form_(form.fid_, "show")
+    var fid = form.fid_
+    var showing = Fiber.new { WrenchHost_.form_(fid, "show") }
+    showing.try()
+    if (showing.error != null) {
+      // Its window never came up (its toolkit Load failed): the form is
+      // done, as a toolkit Form is, and the next show is a fresh copy, built
+      // and loaded again.
+      if (WrenchForms_.loaded_(fid)) close_(form, null)
+      Fiber.abort(showing.error)
+    }
   }
   static showDialog_(form, arg) {
     var fid = form.fid_
@@ -1334,7 +1343,16 @@ class WrenchForm_ {
     load_(form, arg)
     // A dialog that closed itself in Load never shows. Otherwise one parked
     // call shows it and settles when it unloads; its events run inside.
-    if (WrenchForms_.loaded_(fid)) Callbacks_.resume_(Host.callJSON("wrench.dialog", fid))
+    if (WrenchForms_.loaded_(fid)) {
+      var asking = Fiber.new { Callbacks_.resume_(Host.callJSON("wrench.dialog", fid)) }
+      asking.try()
+      if (asking.error != null) {
+        // The dialog never came up (see show_): done; the next is fresh.
+        if (WrenchForms_.loaded_(fid)) close_(form, null)
+        form.result_ = null
+        Fiber.abort(asking.error)
+      }
+    }
     var result = form.result_
     form.result_ = null
     return result

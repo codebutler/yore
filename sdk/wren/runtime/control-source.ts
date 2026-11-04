@@ -490,8 +490,12 @@ function backgroundOf(backColor: string | null): string {
  *  of each Repeater. */
 export function buildClassSource(unit: BuildUnit): string {
   const self = unit.kind === "form" ? "form" : "part";
+  // The designer id is a value from the file: spelled as a Wren string of
+  // its own (wrenString), never inside the interpolated one.
   const id = (row: boolean) => (designId: string) =>
-    row ? `"%(${self}.fid_)/${designId}@%(key)"` : `"%(${self}.fid_)/${designId}"`;
+    row
+      ? `("%(${self}.fid_)/" + ${wrenString(designId)} + "@%(key)")`
+      : `("%(${self}.fid_)/" + ${wrenString(designId)})`;
   const own = ownControls(unit.controls);
   const lines = [
     `class ${buildClassName(unit.name)} {`,

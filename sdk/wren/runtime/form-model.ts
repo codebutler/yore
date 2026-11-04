@@ -39,7 +39,7 @@ import {
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { isContainerType, liftCycles, parentMap, slotNames } from "./control-tree.ts";
 export { isContainerType, parentMap, slotNames };
-import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError, OBJECT_ID_RE } from "./names.ts";
 import { checkShortcut } from "./command-shortcut.ts";
 import {
   STATE_NAMES,
@@ -1911,6 +1911,16 @@ function parseHandlers(raw: unknown, what: string): { handlers?: Record<string, 
   return Object.keys(handlers).length ? { handlers } : {};
 }
 
+/** An object's id (OBJECT_ID_RE); a file with any other is refused. */
+function objectId(raw: unknown, what: string): string {
+  const id = str(raw, what);
+  if (!OBJECT_ID_RE.test(id))
+    throw new FormParseError(
+      `${what} ${JSON.stringify(id)} is not an id: letters, digits, _ and - only.`,
+    );
+  return id;
+}
+
 function parseControl(raw: unknown, index: number): ControlSpec {
   const at = `controls[${index}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
@@ -1931,7 +1941,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
   const shape = controlNameShape(name);
   if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
   return {
-    id: str(raw.id, `${at}.id`),
+    id: objectId(raw.id, `${at}.id`),
     type,
     name,
     // A control its container lays out (a Toolbar's button) has none.
@@ -1976,7 +1986,7 @@ function parseBinds(raw: unknown, what: string): { binds?: Record<string, BindSp
 
 function parseCommand(raw: unknown, at: string): CommandSpec {
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
-  const id = str(raw.id, `${at}.id`);
+  const id = objectId(raw.id, `${at}.id`);
   const parent = typeof raw.parent === "string" ? { parent: raw.parent } : {};
   const name = str(raw.name, `${at}.name`);
   const shape = controlNameShape(name);
@@ -2033,7 +2043,7 @@ function parsePopup(raw: unknown, at: string): PopupSpec {
   const shape = controlNameShape(name);
   if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
   return {
-    id: str(raw.id, `${at}.id`),
+    id: objectId(raw.id, `${at}.id`),
     name,
     items: stringList(raw.items, `${at}.items`),
   };

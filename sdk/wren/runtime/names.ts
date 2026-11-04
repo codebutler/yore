@@ -15,6 +15,13 @@ export const CLASS_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
  *  lowercase. A trailing `_` marks Wrench's own members (`raise_`, `id_`). */
 export const CONTROL_NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
 
+/** A control's, command's or popup's id in the file (`c_9f2`): letters,
+ *  digits, `_` and `-`. A form's Wren is generated from its controls
+ *  (control-source.ts), and a file may come from anyone (a YoreLink share,
+ *  a downloaded app), so an id is only ever one of these: no quote, `%` or
+ *  `/` reaches the source an id is spelled in. */
+export const OBJECT_ID_RE = /^[A-Za-z0-9_-]+$/;
+
 export class FormParseError extends Error {
   override readonly name = "FormParseError";
 }

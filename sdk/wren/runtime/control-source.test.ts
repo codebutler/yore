@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, blankForm, setCode, setProp, type FormDoc } from "./form-model.ts";
 import { surfaceImageParts } from "./print-view.ts";
-import { blankProject, replaceForm } from "./project-model.ts";
+import { blankProject, parseProject, replaceForm, serializeProject } from "./project-model.ts";
 import { startTestRun } from "./test-run.ts";
 import { buildClassSource, ownControls, scopeSource } from "./control-source.ts";
 import type { Widget } from "../../gui/toolkit.ts";
@@ -98,7 +98,7 @@ describe("the emitted source", () => {
     expect(source).toContain(
       '.anchored({"x": 10, "y": 20, "width": 90, "height": 24, "frameWidth": 400, "frameHeight": 300, "horizontal": "start", "vertical": "start"})',
     );
-    expect(source).toContain('.controlId("%(form.fid_)/c_ok")');
+    expect(source).toContain('.controlId(("%(form.fid_)/" + "c_ok"))');
     expect(source).not.toContain("Host.");
   });
 
@@ -175,6 +175,46 @@ describe("on the VM", () => {
     } finally {
       sample.vm.dispose();
     }
+  });
+});
+
+describe("a file's values are values, never source", () => {
+  // A project may come from anyone (a YoreLink share, a downloaded app): what
+  // it stores reaches the generated Wren only as Wren literals.
+  const HOSTILE = ['a"); Fiber.abort("x', "%(1+1)", "\\n} System.print(1) {"];
+
+  test("a hostile caption, tag and id round-trip as their own text and run nothing", async () => {
+    let doc = blankForm();
+    HOSTILE.forEach((text, i) => {
+      // addControl takes any id: the file's parse is what refuses one (below).
+      doc = addControl(doc, "Button", { rect: { x: 10, y: 30 * i }, id: `c_${i}` }).doc;
+      doc = setProp(doc, `c_${i}`, "text", text);
+      doc = setProp(doc, `c_${i}`, "tag", text);
+    });
+    doc = addControl(doc, "Text", { rect: { x: 10, y: 120 }, id: "%(1+1)" }).doc;
+    const sample = await run(doc);
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.vm.output()).toBe("");
+      HOSTILE.forEach((text, i) => {
+        expect(sample.get(`c_${i}`, "text")).toBe(text);
+        expect(sample.get(`c_${i}`, "tag")).toBe(text);
+      });
+      // Its id is its own text: not interpolated into the one it is spelled in.
+      expect(sample.widget("%(1+1)").getControlId()).toBe("f_1/%(1+1)");
+    } finally {
+      sample.vm.dispose();
+    }
+  });
+
+  test("a file whose control id is not an id is refused, naming it", () => {
+    const project = blankProject();
+    const doc = addControl(project.forms[0]!.doc, "Button", {
+      rect: { x: 0, y: 0 },
+      id: 'c_1"); Fiber.abort("x',
+    }).doc;
+    const text = serializeProject(replaceForm(project, "f_1", doc));
+    expect(() => parseProject(text)).toThrow('c_1\\"); Fiber.abort(\\"x');
   });
 });
 

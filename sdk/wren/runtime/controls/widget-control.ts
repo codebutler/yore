@@ -687,6 +687,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
       // selectedIndex): its fluent setter, when it has a reader too.
       const stem = key[0]!.toUpperCase() + key.slice(1);
       if (
+        /^[a-z][A-Za-z0-9]*$/.test(key) &&
         typeof proto[key] === "function" &&
         (typeof proto[`get${stem}`] === "function" || typeof proto[`is${stem}`] === "function")
       )

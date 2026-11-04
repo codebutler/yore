@@ -44,9 +44,11 @@ System.print("after")
         // Reported like any runtime error: the message, then the frames
         // from the binding out to the line that called it.
         const errors = vm.errors();
+        // Tagged as a post's, on both VMs: not what stops a fiber.
         expect(errors[0]).toMatchObject({
           type: 1,
           message: "gui/toolkit.Widget.child: widget cycle",
+          post: true,
         });
         expect(
           errors.slice(1).some((e) => e.type === 2 && e.module === "main" && e.line === 3),

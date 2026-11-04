@@ -38,6 +38,7 @@ import {
   RESUME,
 } from "./emit-wren.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
+import { currentLoads, withLoadContext } from "../../gui/internal/load-context.ts";
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
@@ -410,15 +411,48 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // that never happens (released before its turn, ended by the watchdog,
   // the VM disposed) fails: nothing ran, so whoever waits (a Form's show)
   // must not take it as done.
+  /** Each awaited run: `label` names what failed (`MediaControls.Download`),
+   *  `loads` the forms whose Loads it was fired inside (load-context.ts: a
+   *  Form fires its Load inside its own). Kept per RUN, so a later run of
+   *  the same block is inside only the Loads it was fired in, and a run
+   *  that ends, fails or is dropped takes its own with it. */
   const awaitedRuns = new Map<
     number,
-    { label: string; resolve(): void; reject(error: Error): void }[]
+    {
+      label: string;
+      loads: ReadonlySet<object>;
+      resolve(): void;
+      reject(error: Error): void;
+    }[]
   >();
-  /** `label` names what failed (`MediaControls.Download`). */
+  /** Every form whose Load the running code is inside, or null for none:
+   *  the Loads of EVERY running block's current run (the head of its
+   *  queue), not only the innermost. A block nested in a Load block's
+   *  parked call (a timer while Load sleeps, another form's Load that the
+   *  block showed) is inside that Load too: the VM has one stack, so
+   *  waiting there for any Load under it would wait for itself. */
+  function loadOwners(): ReadonlySet<object> | null {
+    let owners: Set<object> | null = null;
+    let depth: Map<number, number> | null = null;
+    for (const id of running) {
+      const runs = awaitedRuns.get(id);
+      if (!runs) continue;
+      // A block running inside itself is its next run.
+      depth ??= new Map();
+      const n = depth.get(id) ?? 0;
+      depth.set(id, n + 1);
+      const loads = runs[n]?.loads;
+      if (!loads?.size) continue;
+      owners ??= new Set();
+      for (const owner of loads) owners.add(owner);
+    }
+    return owners;
+  }
   function awaitRun(id: number, label = "the block"): Promise<void> {
+    const loads = currentLoads();
     return new Promise<void>((resolve, reject) => {
       const runs = awaitedRuns.get(id) ?? [];
-      runs.push({ label, resolve, reject });
+      runs.push({ label, loads, resolve, reject });
       awaitedRuns.set(id, runs);
     });
   }
@@ -1113,7 +1147,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
             wire,
             caller().window?.name ?? "program",
           );
-        return await body(raw, a);
+        // Called while blocks running as forms' Loads are on the stack:
+        // inside every one of them, so those forms' own load()/show()
+        // answer at once (load-context.ts).
+        const loads = loadOwners();
+        return await (loads ? withLoadContext(loads, () => body(raw, a)) : body(raw, a));
       } catch (error) {
         throw coded(error);
       }

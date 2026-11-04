@@ -31,6 +31,9 @@ export interface WrenErrorRecord {
   readonly module: string;
   readonly line: number;
   readonly message: string;
+  /** A post the page could not apply (VMHost.post), not the error that
+   *  stopped a fiber: reported with the frames the post was made in. */
+  readonly post?: boolean;
 }
 
 function isUserFrame(record: WrenErrorRecord): boolean {

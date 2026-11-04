@@ -196,6 +196,13 @@ describe("a UserControl in a Repeater's row", () => {
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("unload\n");
+      // Its form closing stops the rows' parts too: they do not wait for a
+      // block the host fires while the form's lifetime is already over.
+      run.vm.reset();
+      await run.vm.interpret("Forms.Form1.close()", { library: true });
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.vm.output()).toBe("unload\n");
     } finally {
       run.vm.dispose();
     }

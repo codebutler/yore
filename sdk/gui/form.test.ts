@@ -411,3 +411,68 @@ test("a Load that fails leaves the form closed: no Unload, nothing to show again
   expect(form.showDialog(null, null, env)).rejects.toThrow(/was closed/);
   expect(shown).toHaveLength(0);
 });
+
+test("a show from outside the Load waits for it; only the Load's own calls answer at once", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const seen: string[] = [];
+  const form = new Form().title("Waits").onLoad(async () => {
+    seen.push("load begins");
+    await gate;
+    seen.push("load ends");
+  });
+  const loading = form.load();
+  await settle();
+  // Another caller while the Load waits: it waits too.
+  const other = form.show(null, undefined, undefined, undefined, env).then(() => {
+    seen.push("shown");
+  });
+  await settle();
+  expect(shown).toHaveLength(0);
+  release();
+  await Promise.all([loading, other]);
+  expect(seen).toEqual(["load begins", "load ends", "shown"]);
+  expect(shown.map((s) => s.window)).toEqual([form]);
+});
+
+test("a show inside its Load is the outer call's: hide, then show again, shows it again", async () => {
+  const shows: string[] = [];
+  const desk = recordingEnvironment(320, true, { host: null });
+  attachHostServices(desk.environment, {
+    windows: {
+      present: (win) => {
+        shows.push("present");
+        desk.environment.mount(win);
+      },
+      show: () => void shows.push("show"),
+      hide: () => void shows.push("hide"),
+    },
+    widgetState: memoryWidgetState(),
+  });
+  const form = new Form().title("Again");
+  form.onLoad(() => void form.show(null, undefined, undefined, undefined, desk.environment));
+  await form.load();
+  form.hide();
+  await form.show(null, undefined, undefined, undefined, desk.environment);
+  expect(shows).toEqual(["present", "hide", "show"]);
+});
+
+test("a Load inside a dialog shows it once, as the dialog; a dialog inside a show's Load shows once", async () => {
+  const dialog = new Form().title("Dialog");
+  dialog.onLoad(() => void dialog.show(null, undefined, undefined, undefined, env));
+  const answer = dialog.showDialog(null, null, env);
+  await settle();
+  expect(shown.map((s) => [s.window.getTitle(), s.request.modal === true])).toEqual([
+    ["Dialog", true],
+  ]);
+  dialog.close(7);
+  expect(await answer).toBe(7);
+  shown.length = 0;
+  const shows = new Form().title("Shows");
+  let inner: Promise<unknown> | null = null;
+  shows.onLoad(() => void (inner = shows.showDialog(null, null, env)));
+  await shows.show(null, undefined, undefined, undefined, env);
+  expect(shown).toHaveLength(1);
+  shows.close(1);
+  expect(await inner).toBe(1);
+});

@@ -281,7 +281,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       return;
     }
     try {
-      const result = method(json);
+      const result = method(json, true);
       if (result instanceof Promise) result.catch(failed);
     } catch (error) {
       failed(error);

@@ -36,7 +36,9 @@ import { readPersistentValue } from "../../platform/renderer/persistent-storage.
 import type { JsonValue } from "../../std/json-value.ts";
 import type { Params, WrenType } from "./types.ts";
 
-export type JsonMethod = (json: string) => Promise<string>;
+/** A JSON host member. `oneWay`: applied as a post (`Host.post`), which no
+ *  fiber waits on, so it is never parked (see `register`). */
+export type JsonMethod = (json: string, oneWay?: boolean) => Promise<string>;
 export type BinMethod = (bytes: Uint8Array) => Promise<Uint8Array | string>;
 
 /** A handle on the wire: `{"__ref": [className, id]}`. */
@@ -1054,12 +1056,18 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return reply(result, returns);
       };
       // One-way posts still use their existing JSON channel.
-      methods[wire] = (json) =>
-        parkable(async () => {
+      methods[wire] = (json, oneWay) => {
+        const body = async () => {
           const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
           const result = await run(raw ?? {}, args(params, raw, wire));
           return reply(result, returns);
-        });
+        };
+        // A post has no fiber parked on it: a block it fires is delivered as
+        // a host-initiated one (queued after the interpret that posted, on a
+        // main-thread VM as on a worker), never held on a call nobody
+        // answers.
+        return oneWay ? body() : parkable(body);
+      };
     } else if (bytesParam !== undefined || returns.type === "bytes") {
       binMethods[wire] = async (bytes) => {
         const nl = bytes.indexOf(0x0a);
@@ -1072,12 +1080,18 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return reply(result, returns);
       };
     } else {
-      methods[wire] = (json) =>
-        parkable(async () => {
+      methods[wire] = (json, oneWay) => {
+        const body = async () => {
           const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
           const result = await run(raw ?? {}, args(params, raw, wire));
           return reply(result, returns);
-        });
+        };
+        // A post has no fiber parked on it: a block it fires is delivered as
+        // a host-initiated one (queued after the interpret that posted, on a
+        // main-thread VM as on a worker), never held on a call nobody
+        // answers.
+        return oneWay ? body() : parkable(body);
+      };
     }
   }
 

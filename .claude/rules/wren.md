@@ -840,7 +840,13 @@ waited calls, and a waited read sees every post made before it, inside a
 reactive flush too. A host-side failure is a runtime error naming the
 member, reported with the frames the post was made in (`wren_host.c`'s
 `post_frames`, read inside the foreign call), so it is blamed on the line
-that called it; the program goes on, and `Fiber.try` cannot catch it.
+that called it; the program goes on, and `Fiber.try` cannot catch it
+(Wrench prints it in Output, counted once per place, and keeps the error
+sheet for what stopped a fiber: the LAST runtime report). A block a post
+fires on the page (`Form.close` firing Unload) runs after the current
+turn, on a main-thread VM as on a worker: a post is applied one-way
+(`JsonMethod`'s `oneWay`), never parked, so its blocks are delivered like
+any host-initiated fire. The bridge's own control posts carry no frames.
 Members with `t.bytes` keep the waited `Host.callBin`; there are no
 per-member tags for this and no batched setter. A
 one-parameter fluent method with a reader (`text(v)` + `getText()`,

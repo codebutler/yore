@@ -308,7 +308,9 @@ export type VMOptions = {
   onCallFailed?: (member: string, error: unknown, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
-  methods?: Record<string, (arg: string) => unknown>;
+  /** Host members by wire name. `oneWay` is true when a post
+   *  (`Host.post`) applies it: no fiber waits on it. */
+  methods?: Record<string, (arg: string, oneWay?: boolean) => unknown>;
   /** Main thread only: implementations of `@wren-thread vm` members that
    *  replace the generated ones (a test's recording double). */
   localBindings?: readonly ServiceBinding[];

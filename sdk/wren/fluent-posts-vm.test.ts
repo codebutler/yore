@@ -83,4 +83,31 @@ go.set(true)
         vm.dispose();
       }
     });
+
+  for (const thread of THREADS)
+    test(`a block a post fires runs after the turn, never lost (${thread})`, async () => {
+      // load() and close() are posts that fire Load and Unload synchronously
+      // on the page. On a main-thread VM a post is applied inside the foreign
+      // call; its blocks were once held on a parked call nobody waited on,
+      // and lost. They run after the turn, on both VMs.
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await vm.interpret(`import "gui/form" for Form
+var form = Form.new()
+form.onLoad {|e| System.print("load") }
+form.onUnload {|e| System.print("unload") }
+form.load()
+System.print("after load")
+form.close()
+System.print("after close")
+`);
+        expect(rc).toBe(0);
+        for (let i = 0; i < 50 && !vm.output().includes("unload"); i++)
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(vm.errors()).toEqual([]);
+        expect(vm.output()).toBe("after load\nafter close\nload\nunload\n");
+      } finally {
+        vm.dispose();
+      }
+    });
 });

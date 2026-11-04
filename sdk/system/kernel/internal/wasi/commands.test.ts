@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { loadBusybox, loadCoreutils, makeWorkerBinRunner } from "./coreutils.ts";
 import { MemVfs, toAsyncVfs } from "./sync-vfs.ts";
 import type { TerminalIO } from "../../futex.ts";
-import { createKernel } from "../../../kernel.ts";
+import { pipeOf, run as runApplet, spawn } from "./applet-run.fixture.ts";
 
 const enc = new TextEncoder(),
   dec = new TextDecoder();
@@ -18,16 +18,8 @@ async function run(
   terminal?: TerminalIO,
   cwd = "/Home",
 ) {
-  const kernel = createKernel({
-    wasiRunner: makeWorkerBinRunner({ packages, asyncVfs: toAsyncVfs(mem) }),
-  });
-  const stdin = kernel.pipe(),
-    stdout = kernel.pipe(),
-    stderr = kernel.pipe();
-  stdin.write(enc.encode(input));
-  stdin.end();
-  const code = await kernel
-    .spawn({
+  const result = {
+    ...(await runApplet(makeWorkerBinRunner({ packages, asyncVfs: toAsyncVfs(mem) }), {
       argv,
       cwd,
       env: {
@@ -36,19 +28,10 @@ async function run(
         ...(process.env.DEBUG_COMMANDS ? { YORE_DEBUG_COMMANDS: "1" } : {}),
         ...env,
       },
-      stdin,
-      stdout,
-      stderr,
+      stdin: pipeOf(input),
       stdinIsTty: false,
       terminal,
-    })
-    .wait();
-  stdout.end();
-  stderr.end();
-  const result = {
-    code,
-    out: dec.decode(await stdout.readAll()),
-    err: dec.decode(await stderr.readAll()),
+    })),
     mem,
   };
   if (process.env.DEBUG_COMMANDS)
@@ -251,36 +234,30 @@ describe("shared WASI rename and sequential command execution", () => {
     expect(result.out).toBe("called\n");
   });
   test("cancelling the parent terminates a child blocked on terminal input", async () => {
-    const kernel = createKernel({
-      wasiRunner: makeWorkerBinRunner({
-        packages,
-        asyncVfs: toAsyncVfs(MemVfs.from({ Home: {} })),
-      }),
-    });
-    const stdin = kernel.pipe();
-    stdin.write(enc.encode("item\n"));
-    stdin.end();
     let entered!: () => void;
     const reading = new Promise<void>((resolve) => {
       entered = resolve;
     });
-    const process = kernel.spawn({
-      argv: ["xargs", "-I{}", "head", "-c", "1", "/dev/tty"],
-      env: { PATH: "/bin" },
-      cwd: "/Home",
-      stdin,
-      stdinIsTty: false,
-      terminal: {
-        read: () => {
-          entered();
-          return new Promise(() => {});
+    const child = spawn(
+      makeWorkerBinRunner({ packages, asyncVfs: toAsyncVfs(MemVfs.from({ Home: {} })) }),
+      {
+        argv: ["xargs", "-I{}", "head", "-c", "1", "/dev/tty"],
+        env: { PATH: "/bin" },
+        cwd: "/Home",
+        stdin: pipeOf("item\n"),
+        stdinIsTty: false,
+        terminal: {
+          read: () => {
+            entered();
+            return new Promise(() => {});
+          },
+          write: () => {},
         },
-        write: () => {},
       },
-    });
+    );
     await reading;
-    kernel.kill(process.pid, "SIGINT");
-    expect(await process.wait()).toBe(130);
+    child.interrupt();
+    expect(await child.done).toBe(130);
   });
   test("env replaces the command with its modified environment", async () => {
     const result = await run(["env", "-i", "PATH=/bin", "ONLY=child", "printenv"]);

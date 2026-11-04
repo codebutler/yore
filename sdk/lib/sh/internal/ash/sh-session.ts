@@ -1371,8 +1371,8 @@ export async function openShSession(
 
   return {
     write: (bytes: Uint8Array) => {
-      // Same narrowing LineDiscipline.write needs everywhere it's called
-      // with caller-supplied bytes — see sdk/system/kernel/internal/tty/pty.ts's `master.write`.
+      // LineDiscipline.write takes an ArrayBuffer-backed view; the renderer's
+      // bytes are one, typed more widely.
       ld.write(bytes as Uint8Array<ArrayBuffer>);
     },
     onData,

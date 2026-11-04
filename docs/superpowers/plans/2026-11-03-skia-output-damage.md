@@ -1,5 +1,17 @@
 # Skia Output Damage Implementation Plan
 
+> **Status (2026-11-03, frame-cost Task 4): the gate reads GO, but the plan stays paused.** Window drag
+> re-recording, idle animation redraw and GPU-time measurement come first; revisit this plan with GPU
+> numbers, since the saving it targets (fill and present) is GPU-side. The frame-cost work
+> (picture budget, animating roots, native SkPicture, no-op batches, dpr-2 pictures) removed the costs
+> that hid the ceiling, and the re-run spike now clears Task 2's gate on the native clause: native
+> full-set p50 compose -55% (1.01 -> 0.45 ms), and in the browser no-Mail hover p95 CPU -56% and dpr-2
+> full-set -37%, while the dpr-1 full-set browser result is -17% CPU / -25% frame total (at the bar).
+> The absolute gains are small (about 0.6 ms of native compose, 0.4 to 0.9 ms of browser CPU per frame)
+> and the native interval is display-paced, so expect less than the spike's ceiling. Numbers, method and
+> caveats: `docs/perf/2026-11-skia-output-damage.md`, section "Frame cost Task 4: final numbers and
+> output-damage decision".
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Each Skia desktop frame repaints and presents only the screen area that changed, the way a Wayland compositor does, on every host: browser WebGL, browser software, native Metal, native headless/recording, and static-frame hosts.

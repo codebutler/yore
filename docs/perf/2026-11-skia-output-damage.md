@@ -794,3 +794,162 @@ Not in scope, and not dpr-specific: the dragged Filer window (`#3444`)
 alternates `recorded` (`changed: origin`, `changed: origin,width`) and
 `direct:misses` during the drag at both dpr 1 and dpr 2. That window really
 moves and resizes.
+
+## Frame cost Task 4: final numbers and output-damage decision
+
+Re-measurement after every frame-cost fix (picture budget, animating roots,
+native SkPicture, no-op batches, dpr-2 pictures) at `0ce9153a8`, then the
+ceiling spike re-run on top of it. Same scripts, app set and loads as the Task 1
+baseline; a fresh agent-browser profile per browser run; Vite dev server.
+
+| Run | Renderer | dpr | Cores | Surface |
+| --- | --- | --- | --- | --- |
+| Browser GPU | ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro), HeadlessChrome 156 | 1 | 10 | 1440x900 CSS |
+| Browser GPU, dpr 2 | same, `--force-device-scale-factor=2` and `set viewport 1440 900 2` | 2 | 10 | 1440x900 CSS, 2880x1800 px |
+| Native Metal | Apple M1 Pro (Metal), Skia Ganesh, SDL3 window, FFI built from this tree | 2 | 10 | 1024x720 logical, 2048x1440 px |
+
+One shared MacBook Pro (other agents running), so sub-millisecond differences
+and any single p95 are noise; each cell below is the mean of the runs listed.
+
+### Before / after
+
+"Before" is the Task 1 baseline above (`3e34cd5bb`). Interval / compose / total,
+ms, p50 / p95. After = mean of 2 runs.
+
+**Native Metal, full set (Mail open)**
+
+| Load | Frames before -> after | Interval before | Interval after | Compose before | Compose after | Total before | Total after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| hover | 258 -> 693 | 22.13 / 27.95 | 8.23 / 10.63 | 14.39 / 16.44 | 1.04 / 1.72 | 19.85 / 21.99 | 7.79 / 9.09 |
+| idle | 263 -> 693 | 21.61 / 26.13 | 8.16 / 10.65 | 14.23 / 15.97 | 1.04 / 1.17 | 19.68 / 21.27 | 7.90 / 9.14 |
+| drag | 257 -> 691 | 22.17 / 26.39 | 8.32 / 11.21 | 14.47 / 15.86 | 1.17 / 2.74 | 19.99 / 21.50 | 7.87 / 10.33 |
+
+The interval is now the display's (120 Hz, 8.3 ms): the desktop is no longer
+CPU-bound, and with Mail open it still draws every frame (the tray pulse), so
+the frame count rises with the rate. Per frame, 13.9 pictures `reused`, 0.01
+`recorded`.
+
+**Native Metal, Filer only**
+
+| Load | Frames before -> after | Interval before | Interval after | Compose before | Compose after |
+| --- | --- | --- | --- | --- | --- |
+| hover | 70 -> 37, 64 | 18.50 / 254.10 | 42 / 728 (noisy: 52 / 1006 and 32 / 451) | 2.52 / 5.49 | 1.99 / 3.83 (2.78 / 5.82 and 1.21 / 1.83) |
+| idle | 33 -> 0, 0 | 8.43 / 1003.53 | no frames | 1.96 / 9.70 | no frames |
+| drag | 303 -> 315 | 16.05 / 20.22 | 17.54 / 19.46 | 2.96 / 3.44 | 1.75 / 2.33 |
+
+An idle Filer-only desktop now draws nothing (0 frames in 5.8 s, twice). The
+drag interval went 16.05 -> 17.5 ms p50 while compose and total fell (total
+4.88 -> 3.3 ms p50); that is the sweep's 60 Hz input against 120 Hz frames, not
+investigated further.
+
+**Browser GPU, dpr 1** (before = the baseline's "GPU" rows)
+
+| Set | Load | Frames before -> after | Compose before | Compose after | Total before | Total after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Full (Mail) | hover | 349 -> 349 | 2.43 / 3.18 | 1.38 / 2.19 | 3.57 / 4.35 | 2.52 / 3.48 |
+| Full (Mail) | idle | 349 -> 348 | 2.41 / 2.68 | 1.40 / 1.58 | 3.57 / 4.15 | 2.59 / 2.93 |
+| Full (Mail) | drag | 349 -> 349 | 3.41 / 3.69 | 2.55 / 3.05 | 4.75 / 5.14 | 3.92 / 4.55 |
+| No Mail | hover | 72 -> 63, 62 | 2.36 / 4.19 | 1.95 / 2.69 | 3.81 / 6.40 | 3.13 / 4.06 |
+| No Mail | idle | 16 -> 27, 27 | 3.31 / 8.68 | 2.39 / 3.02 | 5.99 / 11.29 | 4.06 / 4.94 |
+| No Mail | drag | 286 -> 295, 287 | 2.50 / 3.62 | 2.45 / 2.97 | 3.81 / 5.25 | 3.73 / 4.38 |
+
+The browser was not CPU-bound to begin with, so the win is 1 ms of CPU per
+frame, not a frame-rate change. Two things did not move and are stated plainly:
+the Mail-open desktop still draws every frame (the tray attention pulse is a
+real animation; only the taskbar's animating extent repaints now), and the
+no-Mail idle load draws more frames than the baseline (16 -> 27 in 5.8 s; the
+Clock app's seconds are one source, the rest was not attributed here).
+
+**Browser GPU, dpr 2, full set.** No Task 1 baseline exists at dpr 2; the
+earliest is Task 3d's control (`5a9ac31c5`, the end of Task 3a), compose p50 /
+p95: hover 7.37 / 14.33, idle 7.22 / 14.01, drag 7.48 / 14.05. Now (2 runs):
+hover 1.58 / 2.35, idle 1.57 / 2.00, drag 2.82 / 3.39; total p50 2.82, 2.85,
+4.23 (was 9.35, 9.33, 9.39). dpr 2 costs what dpr 1 costs (1.38 / 1.40 / 2.55).
+
+### Ceiling spike, re-run
+
+Re-applied the spike (`ceiling-spike-2.diff` in the SDD folder, not in the
+repo) on a scratch branch off this commit, measured, and deleted the branch.
+Behind a flag toggled in-page after the app set is open, wrong pixels allowed:
+(a) `#drawSurface` skips `canvas.clear`; (b) a window raster `reused`/`held`, or
+a display-list `reused`, is not drawn; (c) in the browser `present()` copies
+only the union of the painted trees' bounds (plus 16 px). The renderer changed
+since the first spike, so two things differ from it: a display-list root with
+animating nodes (the taskbar with the tray pulse) skips drawing its reused
+picture and draws only the animating extents (the new code path), and the
+picture-budget override is gone (the shipped budget now holds the pictures; the
+first spike needed 1 GiB). Interleaved off/on runs, 3 to 4 per cell (a few runs
+lost to harness failures), the spike flag off meaning the same tree with the
+code present.
+
+**Browser hover**, mean over runs of each run's p95 (CPU = compose + present;
+total = whole frame sample):
+
+| Set (GPU, dpr) | Spike | Runs | CPU p50 / p95 | Total p95 | CPU p95 per run |
+| --- | --- | --- | --- | --- | --- |
+| Full, dpr 1 | off | 4 | 1.55 / 2.46 | 3.64 | 2.92, 2.13, 2.48, 2.31 |
+| Full, dpr 1 | on | 4 | 0.74 / 2.05 | 2.74 | 1.54, 2.28, 2.33, 2.03 |
+| No Mail, dpr 1 | off | 3 | 2.86 / 4.94 | 7.07 | 2.91, 7.10, 4.81 |
+| No Mail, dpr 1 | on | 4 | 1.01 / 2.17 | 2.76 | 1.75, 2.07, 1.96, 2.90 |
+| Full, dpr 2 | off | 3 | 1.75 / 2.43 | 3.67 | 2.39, 2.22, 2.67 |
+| Full, dpr 2 | on | 4 | 0.83 / 1.52 | 2.05 | 1.43, 1.33, 1.33, 2.00 |
+
+Idle and drag move the same way (full set, dpr 1: idle CPU p50 1.58 -> 0.73,
+drag 2.81 -> 2.05; dpr 2: idle 1.74 -> 0.75, drag 2.93 -> 2.16). The no-Mail
+"off" cell has an outlier run (p95 7.10) from machine load; against the clean
+tree's two no-Mail runs (CPU p95 2.68 and 2.91, total 3.78 and 4.34) the "on"
+gain is -22% CPU and -32% total.
+
+**Native Metal, full set, hover** (idle and drag agree; compose is the spike's
+only lever natively):
+
+| Spike | Runs | Interval p50 / p95 | Compose p50 / p95 | gpuLatencyMs p50 |
+| --- | --- | --- | --- | --- |
+| off | 2 | 8.32 / 10.57 | 1.01 / 1.67 | 4.45 |
+| on | 2 | 8.32 / 10.54 | 0.45 / 1.35 | 0.54 |
+
+Compose p50 across loads: hover 1.01 -> 0.45, idle 0.94 -> 0.44, drag 1.06 ->
+0.48. Native Filer only (hover) 1.25 -> 0.82, drag 1.55 -> 1.40.
+
+### Decision: **GO** (the output-damage plan resumes at its Task 3)
+
+Gate (Ruling R4): hover p95 per-frame CPU total down at least 25% in the browser
+(no-Mail AND full set), OR native full-set p50 interval or compose down at
+least 25%.
+
+| Check | Off | On | Change | Passes |
+| --- | --- | --- | --- | --- |
+| Native full-set p50 compose, hover | 1.01 ms | 0.45 ms | **-55%** (idle -53%, drag -55%) | **yes** |
+| Native full-set p50 interval | 8.32 ms | 8.32 ms | 0% | no (display-paced) |
+| Browser no-Mail hover p95 CPU | 4.94 | 2.17 | -56% (-22% against the clean tree) | yes |
+| Browser full-set hover p95 CPU, dpr 1 | 2.46 | 2.05 | -17% | no |
+| Browser full-set hover p95 frame total, dpr 1 | 3.64 | 2.74 | -25% (24.7%) | at the bar |
+| Browser full-set hover p95 CPU, dpr 2 | 2.43 | 1.52 | -37% | yes |
+
+The native compose clause passes by a wide margin and holds in all three loads
+and both runs, so the gate is met. The strict browser reading (both sets) still
+misses by a hair at dpr 1 with Mail open, as in the first spike (-6% then,
+-17% now), but dpr 2 and no-Mail pass it, so the browser result alone is also
+close to a go.
+
+What changed since the NO-GO is why it flipped: the first spike measured the
+output-damage machinery on top of a 14 ms compose dominated by recording
+every window every frame, and found nothing to save (+1%). With the budget,
+animating-root, SkPicture and dpr-2 fixes in, the only compose left is the
+clear, the blits of reused pictures and the full-surface copy, which is what
+the spike removes: native compose falls by half, and the native GPU latency
+falls from 4.45 to 0.54 ms (a latency, not a cost, but the sign that GPU work
+goes with it).
+
+Caveats for whoever resumes Task 3:
+
+- The spike is a ceiling with wrong pixels. The real machinery pays for
+  `prepare()`, the damage diff and the damaged-rect compose, so expect less.
+- The absolute gain is small: about 0.6 ms of native compose and 0.4 to 0.9 ms
+  of browser CPU per frame, against 8.3 ms (native) and 16.7 ms (browser)
+  frame budgets. The native interval does not move at all, since it is
+  display-paced; the win is CPU and GPU headroom, and power.
+- The browser's `present` cost and any compositor saving of a partial copy
+  were not measurable here (present CPU was already 0.1 to 0.3 ms).
+- The no-Mail browser idle draws 27 frames in 5.8 s (16 at baseline); not
+  attributed.

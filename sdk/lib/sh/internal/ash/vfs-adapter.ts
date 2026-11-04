@@ -1,10 +1,7 @@
-// sdk/lib/sh/internal/ash/vfs-adapter.js — bridge the desktop VFS (js/vfs, async,
-// IDB-backed, typed records) to the two shapes the terminal engine needs:
-//   • `sync`     — the async SyncVfs (stat/list/read(range)/write(range)/
-//                  truncate/mkdir/remove) the WASI servicer fulfils for the
-//                  coreutils worker (sdk/system/kernel/futex.js).
-//   • `execHook` — exec.js's whole-file vfs hook (read/write/append/list/stat)
-//                  for `>`/`>>`/`<` redirection + glob listing.
+// sdk/lib/sh/internal/ash/vfs-adapter.ts — bridge the desktop VFS (async,
+// IDB-backed, typed records) to `sync`, the async SyncVfs (stat/list/
+// read(range)/write(range)/truncate/mkdir/remove) the WASI servicer fulfils for
+// ash and its applets (sdk/system/kernel/futex.ts).
 //
 // The VFS isn't a raw byte store — it's typed records — so bytes from coreutils
 // are written as a `file` record (a Blob), and reads go through vfs.readBlob
@@ -21,8 +18,8 @@ const TYPE_FILE = "file";
 // Minimal devfs view (#182 item 2): the desktop VFS has no /dev mount, but
 // shell idiom leans hard on /dev/null (`2>/dev/null`, `< /dev/null`). Model
 // it here — reads are EOF, writes/truncates succeed and vanish — so every
-// consumer (WASI applets, redirect flushes, the JS shell's exec hook) gets
-// it without each special-casing the path.
+// consumer (WASI applets, redirect flushes) gets it without each
+// special-casing the path.
 const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
@@ -37,10 +34,6 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     } finally {
       pendingWrites.delete(pending);
     }
-  }
-  async function readWhole(path: string) {
-    const blob = await vfs.readBlob(path);
-    return new Uint8Array(await blob.arrayBuffer());
   }
   async function readBlobOrEmpty(path: string) {
     return (await vfs.stat(path)) ? vfs.readBlob(path) : new Blob([]);
@@ -59,8 +52,6 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     );
     return blob.size;
   }
-  const writeWhole = (path: string, bytes: Uint8Array) =>
-    writeBlob(path, new Blob([bytes as BlobPart]));
 
   // Seeded `file:`-backed records and inline `body:` notes carry no `size`,
   // yet POSIX stat must report one (`ls -l`, and `file` says "empty" for 0).
@@ -175,20 +166,6 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     },
   };
 
-  const execHook = {
-    read: (path: string) =>
-      path === DEV_NULL ? Promise.resolve(new Uint8Array(0)) : readWhole(path),
-    write: (path: string, bytes: Uint8Array) =>
-      path === DEV_NULL ? Promise.resolve(bytes.length) : writeWhole(path, bytes),
-    async append(path: string, bytes: Uint8Array) {
-      if (path === DEV_NULL) return;
-      const cur = await readBlobOrEmpty(path);
-      await writeBlob(path, new Blob([cur, bytes as BlobPart]));
-    },
-    list,
-    stat,
-  };
-
   return {
     sync: {
       ...sync,
@@ -203,6 +180,5 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
         await Promise.all(pendingWrites);
       },
     },
-    execHook,
   };
 }

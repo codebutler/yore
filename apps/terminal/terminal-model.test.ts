@@ -11,7 +11,7 @@ test("PROVIDER_META taxonomy", () => {
   expect(providerById("ash")?.label).toBe("Yore Shell");
   expect(providerById("ash")?.cwd).toBe(true);
   expect(providerById("linux")?.cwd).toBe(false);
-  // menu:true providers are the "+" new-tab entries (ash + linux + remote, not js).
+  // menu:true providers are the "+" new-tab entries.
   expect(PROVIDER_META.filter((p) => p.menu).map((p) => p.id)).toEqual(["ash", "linux", "remote"]);
   expect(providerById("nope")).toBeUndefined();
 });
@@ -34,6 +34,8 @@ test("parseTabDefaults clamps to known values", () => {
   expect(parseTabDefaults('{"renderer":"wat","shell":"wat"}')).toEqual({
     shell: "ash",
   });
+  // the retired JS shell, saved as a default before its removal, falls back
+  expect(parseTabDefaults('{"shell":"js"}')).toEqual({ shell: "ash" });
   // malformed JSON → defaults
   expect(parseTabDefaults("not json")).toEqual({ shell: "ash" });
 });
@@ -41,6 +43,5 @@ test("parseTabDefaults clamps to known values", () => {
 test("tabGlyph", () => {
   expect(tabGlyph("linux")).toBe("linux");
   expect(tabGlyph("ash")).toBe("terminal");
-  expect(tabGlyph("js")).toBe("terminal");
   expect(tabGlyph("remote")).toBe("modem");
 });

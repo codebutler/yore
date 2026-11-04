@@ -2,8 +2,8 @@ import type { TerminalIO } from "../../../../system/kernel/futex.ts";
 // sdk/lib/sh/internal/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
 // desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
-// through the yore.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
-// same applet runner the JS shell uses. Pipelines of external commands are
+// through the yore.spawn import → OP.SPAWN servicer → makeWorkerBinRunner.
+// Pipelines of external commands are
 // routed through yore.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
 // runs stages concurrently joined by async pipe queues (M5, was serial in
 // M2b). M2c: terminal input is
@@ -129,8 +129,7 @@ interface Job {
   stopResolve: ((v: "stopped") => void) | null;
 }
 
-/** Resolve a possibly-relative path against `cwd`, collapsing `.`/`..` — the
- * same normalization the JS shell uses (exec.js resolvePath). Redirect targets
+/** Resolve a possibly-relative path against `cwd`, collapsing `.`/`..`. Redirect targets
  * arrive relative to ash's cwd, but the host opens them by absolute VFS path. */
 function resolveAgainstCwd(cwd: string, p: string) {
   const abs = p.startsWith("/") ? p : (cwd === "/" ? "" : cwd) + "/" + p;

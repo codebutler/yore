@@ -93,7 +93,7 @@ const USAGE = "usage: ssh [-p PORT] [user@]host\n";
 
 /**
  * Run an interactive SSH session against ctx.argv. Returns the process exit code.
- * Registers as a shell host command (ash + JS shell).
+ * Registers as a shell host command in ash.
  */
 export async function runSsh(ctx: SshCtx): Promise<number> {
   const parsed = parseSshArgv(ctx.argv);

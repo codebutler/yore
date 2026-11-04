@@ -588,6 +588,10 @@ run-to-completion buffering an eager main-thread model would force.
 
 ## 10. The shell
 
+> **Retired (§23.15):** §10–§11 describe the JS shell (`sdk/lib/sh.ts` and
+> its parser, expansion, executor and readline). It was removed; BusyBox ash
+> (§23) is the only shell. These sections stay as design history.
+
 `createShell({ tty, kernel, cwd })` runs the classic REPL: print prompt, read
 a cooked line from the tty slave, parse, expand, build the pipeline, spawn,
 `wait`, repeat. The shell *is* a process (session leader on the tty).
@@ -1462,16 +1466,8 @@ run in Bun; browser verification uses the repository-pinned `agent-browser`.
 The broader subsystem test inventory remains:
 
 - **`bun test` (pure, headless, dependency-light):**
-  - `sdk/lib/sh/internal/parser.test.ts` — AST shape for pipelines/redirection/`$()`/
-    subshells/control-flow; incomplete-input detection (§10.1).
-  - `sdk/lib/sh/internal/expand.test.ts` — the expansion pipeline (§10.2): `$VAR`/params/
-    specials, **word-splitting on `$IFS`** (quoted vs unquoted), glob-match core
-    (glob via injected pure dir-lister), quote removal.
-  - `sdk/lib/sh/internal/exec.test.ts` — pipeline wiring, redirection + fd-dup (`2>&1`),
-    `&&`/`||`/`;` on exit status, `if`/`for`/`while`, functions, `$()` capture
-    (kernel/streams stubbed).
-  - `sdk/lib/sh/internal/readline.test.ts` — history nav, completion candidate generation,
-    `^R` search, kill/yank, `PS2` continuation (pure editor core).
+  - `sdk/system/kernel/internal/wasi/sh-boot-smoke.test.ts` — sh.wasm's import
+    surface and a builtin run, headless.
   - `sdk/system/kernel/internal/tty/line-discipline.test.ts` — cooked-mode editing, control-char →
     signal mapping, echo policy.
   - `sdk/system/kernel/internal/stream.test.ts` — EOF, backpressure, async iteration, pipe
@@ -1958,9 +1954,8 @@ list of **packages**, each `{ argv0, module, applets, multicall }` with its own
   — argv0 *is* the program) it passes `ctx.argv` through unchanged
   (`packageArgv()`).
 
-This is the seam that makes "add another wasm toolbox" cheap; it's shared by the
-JS-shell backend (`apps/terminal/session.ts`) **and** the ash backend
-(`sh-session.js`) — both load `[coreutils, busybox, file, curl, vim]`.
+This is the seam that makes "add another wasm toolbox" cheap; the ash backend
+(`sh-session.ts`) loads `[coreutils, busybox, file, curl, vim]` through it.
 
 ### 23.1 `grep`/`sed`/`awk` via BusyBox wasm — #94
 
@@ -2382,7 +2377,7 @@ busybox.wasm (and still asserts `sh.wasm`'s `yore.spawn*` set). The host provide
 `yore.poll_stdin` for every applet worker (`wasi-worker.js` →
 `client.pollStdin()`); the other multicall binaries simply don't import it.
 
-**The JS-shell default tab** (`sdk/lib/sh.ts` + `sdk/lib/sh/internal/exec.ts`). vi works
+**The JS-shell default tab** (retired, §23.15; `sdk/lib/sh.ts` + `sdk/lib/sh/internal/exec.ts`). vi works
 in the **default** tab too, not just the ash tab. That tab drives input through
 its own readline (§10.7), not the `LineDiscipline`, so it gets its own raw path:
 `exec`'s external-command spawn calls `ctx.tty.enterForeground(argv)`; the shell
@@ -2469,13 +2464,9 @@ map. No new bridge ops, no `sh.wasm` change.
 
 - `sdk/system/commands.ts` — `createHostCommands(desktop)`, a pure factory over
   an injected `desktop` (headless under `bun test` with a fake), entries in
-  the kernel/runner command contract; `installHostCommands(kernel, desktop)`
-  registers them as kernel JS builtins.
+  the runner command contract.
 - `js/apps/terminal/desktop.js` — the `desktop` handoff (registry
   `openApp`/`quitApp`; hoisted out of session.js, shared by both backends).
-- JS shell: `open`/`quit` are no longer intrinsics (`sdk/lib/sh/internal/intrinsics.ts`
-  dropped them + the `desktop` dep) — they resolve via exec.js's ordinary
-  kernel.spawn miss path, exactly the seam exec.js documented for them.
 - ash tab: `sh-session.js` wraps its runner — host command hit → run the JS
   entry; miss → the wasm applet path. Because they're spawn-path commands,
   they also work *inside pipelines and `$()`* in ash, which a builtin never
@@ -2872,10 +2863,28 @@ BusyBox system.
 - **Prompt.** The session sets `PS1="$ "` unless the caller's environment
   gives one; `\w` and the other prompt escapes work.
 
-The JS shell (`sdk/lib/sh.ts`) still uses `sdk/lib/sh/internal/readline.ts`.
 
 The same change fixed file sizes in the shell. Seeded `file:`-backed records
 (`documents/manifest.json`) and inline `body:` notes carry no `size`, and the
 VFS adapter reported 0. As a result, `ls -l` showed 0 bytes and `file` said
 "empty". `sdk/lib/sh/internal/ash/vfs-adapter.ts` now reads the size from the
 bytes once per record version.
+
+### 23.15 The JS shell is retired (✅ shipped)
+
+Once ash edited its own line (§23.14), nothing used the JS shell's parser,
+expansion, executor, intrinsics or readline (§10–§11) except the shell itself.
+The only way to reach it was the "JS shell (legacy)" entry in the Terminal's
+defaults menu. It is gone: `sdk/lib/sh.ts`, `sdk/lib/sh/internal/{parser,
+expand,exec,intrinsics,readline}.ts`, `apps/terminal/session.ts`, the `js`
+provider, `installHostCommands`, the VFS adapter's whole-file `execHook`, and
+the kernel's `bootstrap.ts` singleton (the "Kernel" service row in Internals),
+and `vendor/tree-sitter` (web-tree-sitter and the bash grammar, which only the
+JS shell's parser loaded).
+A saved `{"shell":"js"}` default falls back to ash. The e2e fixtures
+(`terminal-busybox.js`, `terminal-images.js`) run against ash only.
+
+The process kernel (`sdk/system/kernel.ts` with `process`, `stream` and
+`devfs`, §8) stays for now. No desktop code creates one any more, but the WASI
+tests (`host`, `worker`, `commands`, `terminal-device`) still use it as their
+spawn harness. Retiring it means moving those tests onto the runner directly.

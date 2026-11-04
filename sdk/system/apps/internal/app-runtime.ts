@@ -331,7 +331,7 @@ export function createAppRuntime({
       // mount boundary disposes that lifetime on native disconnect; no native
       // connectivity query crosses into this runtime.
       for (const w of this.windows.keys()) {
-        if (w.lifecycle === "mounted" && !w.isClosed()) return true;
+        if (windowSystem(w).onDesktop()) return true;
       }
       return false;
     }

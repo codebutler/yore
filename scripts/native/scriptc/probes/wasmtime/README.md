@@ -49,10 +49,11 @@ Reference: nix-wasm `93a222a`, `runtime/demo/node/boot-node.mjs` booting the
 live MMU channel image (`51e67006…`: `vmlinux.wasm` 7.7 MB, initramfs 47 MB,
 `base.squashfs` 266 MB), busybox only.
 
-| Measurement | Node 26 | scriptc + Wasmtime |
+| Measurement (3 runs each, same session, load average 5–8 on 10 cores) | Node 26 | scriptc + Wasmtime |
 |---|---|---|
-| Boot to shell prompt | 4.0 s | 13.0–15.0 s cold (3 runs), 12.7 s with Wasmtime's code cache warm |
-| `echo` round trip | 102 ms | 101–106 ms |
+| Boot to shell prompt, code cache off (`YW_CACHE=0`) | 4.03–4.04 s | 14.2–14.8 s |
+| Boot to shell prompt, code cache warm | | 13.7–14.3 s |
+| `echo` round trip | 101–103 ms | 100–102 ms |
 
 The guest boots in a 23 MB scriptc executable that links only libSystem,
 CoreFoundation and Security, with no JavaScript engine. `linux/prepare.sh`
@@ -64,13 +65,14 @@ Where the cold boot's time goes:
 | Phase | Time |
 |---|---|
 | softmmu pass over busybox (`softmmu-pass.js`, 4.4 MB → 21.6 MB), once per boot | 6.5 s (0.8 s in Node; 3.9 s on an idle machine). It runs in scriptc's dynamic tier |
-| Wasmtime compile of the instrumented busybox | 2.0 s (cached on disk after the first boot) |
-| Wasmtime compile of `vmlinux.wasm` | 0.8 s (53 ms from the cache) |
+| Wasmtime compile of the instrumented busybox | 2.0 s |
+| Wasmtime compile of `vmlinux.wasm` | 0.8 s (53 ms from the cache, measured alone) |
 | Kernel boot and `/init` | about 4 s, close to Node's whole boot |
 
-Next: type the softmmu pass. Treated as TypeScript it has 307 type errors to
+The warm cache saves less in the boot (about 0.5 s) than the two compiles
+cost alone; not yet explained. Next: type the softmmu pass. Treated as TypeScript it has 307 type errors to
 fix before scriptc compiles it statically. The other choice is to cache its
-output by content hash. Either should bring a cold boot to about 7 s and a warm one to about 5 s (estimates).
+output by content hash. Either should bring the boot to about 7–8 s (an estimate).
 
 Bugs the boot found, and what fixed them:
 

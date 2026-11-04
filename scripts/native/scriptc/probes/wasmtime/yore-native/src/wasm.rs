@@ -99,7 +99,9 @@ fn engine() -> &'static Engine {
                     Ok(cache) => {
                         config.cache(Some(cache));
                     }
-                    Err(error) => set_error(format!("wasm cache disabled: {error}")),
+                    // Not the error slot: no call is failing, and a caller
+                    // reading it later would see a stale message.
+                    Err(error) => eprintln!("wasm code cache disabled: {error}"),
                 }
             }
         }

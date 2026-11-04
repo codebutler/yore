@@ -297,6 +297,8 @@ test("a shortcut the window already uses, or another command has, is warned abou
   expect(shortcutWarning("mod+shift+p", commands(), b)).toMatch(/command palette/);
   expect(shortcutWarning("mod+o", commands(), b)).toBe("Ctrl+O is also Open's shortcut.");
   expect(shortcutWarning("mod+o", commands(), a)).toBeNull();
+  // Two spellings of one chord compare equal.
+  expect(shortcutWarning("shift+mod+z", commands(), b)).toMatch(/Redo/);
   // A shared document's edit no loader checked: not a chord, or a refused one.
   expect(shortcutWarning("Ctrl+S", commands(), b)).toMatch(/write mod\+s/);
   expect(shortcutWarning("alt+s", commands(), b)).toMatch(/can't be a shortcut/);

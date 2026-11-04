@@ -398,6 +398,9 @@ describe("file format", () => {
     expect(() => parseForm(text.replace("shortcut: mod+s", "shortcut: alt+s"))).toThrow(
       /shortcut: alt\+s can't be a shortcut/,
     );
+    // A chord in another order loads in canonical order.
+    const shuffled = parseForm(text.replace("shortcut: mod+s", "shortcut: shift+mod+s"));
+    expect(commandById(shuffled, "m_save")?.shortcut).toBe("mod+shift+s");
   });
 
   test("toolbar labels and the title list are written when set", () => {

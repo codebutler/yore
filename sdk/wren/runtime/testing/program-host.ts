@@ -68,6 +68,7 @@ import {
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../../system/program/internal/program.ts";
+import { createAskLedger } from "../ask-ledger.ts";
 import { resolveLibraries } from "../libraries.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "../form-copies.ts";
 import {
@@ -863,6 +864,8 @@ export async function startProgramHost(
   }
   let madeSerial = 0;
   let bindings: HostBindings | null = null;
+  // runtime.ts's ledger: a handler block that fails rejects its own ask.
+  const asks = createAskLedger(() => bindings?.lastFired() ?? null);
   /** A dialog's one parked call settles when its form unloads. */
   const dialogEnds = new Map<string, (value: string) => void>();
   function widgetRef(c: TestControl): ObjectRef {
@@ -1471,6 +1474,13 @@ export async function startProgramHost(
       },
       onBlockSettled: ({ kind, id, failed }) => {
         if (kind === "release") blockOwners.delete(id);
+        if (kind === "fire")
+          asks.settled(
+            id,
+            failed === id
+              ? ([...errors].reverse().find((e) => e.type === 1)?.message ?? "The app failed.")
+              : null,
+          );
         if (failed !== null) blockFailed = true;
         for (const wake of blockSettlers) wake();
         blockSettlers.clear();
@@ -2462,7 +2472,7 @@ export async function startProgramHost(
         throw new Error(`VERB_NOT_IMPLEMENTED: the program answers no verb ${verb}`);
       return answered(
         `Verbs.${verb}`,
-        ask(program, "verb", verb, (args ?? {}) as JsonValue).answer,
+        asks.track(() => ask(program, "verb", verb, (args ?? {}) as JsonValue)),
       );
     },
     async exportAs(format, value) {
@@ -2470,7 +2480,7 @@ export async function startProgramHost(
         throw new Error(`the program answers no export ${format}`);
       return answered(
         `Exports.${format}`,
-        ask(program, "export", format, (value ?? null) as JsonValue).answer,
+        asks.track(() => ask(program, "export", format, (value ?? null) as JsonValue)),
       );
     },
     copies: () =>

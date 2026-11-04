@@ -2036,10 +2036,11 @@ function parseCommand(raw: unknown, at: string): CommandSpec {
   const handler = text(raw.handler, `${at}.handler`);
   if (handler && !HANDLER_RE.test(handler))
     throw new FormParseError(`${at}.handler "${handler}" is not a method name.`);
-  const shortcut = text(raw.shortcut, `${at}.shortcut`) || null;
+  let shortcut = text(raw.shortcut, `${at}.shortcut`) || null;
   if (shortcut) {
     try {
-      checkShortcut(shortcut);
+      // Kept in canonical order, so the panel's warnings compare it.
+      shortcut = checkShortcut(shortcut);
     } catch (error) {
       throw new FormParseError(`${at}.shortcut: ${(error as Error).message}`);
     }

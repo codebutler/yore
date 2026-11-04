@@ -164,10 +164,12 @@ export function parseShortcut(text: string): string {
 /**
  * Checks a stored shortcut: it must be a toolkit chord (lowercase
  * modifiers `mod`, `ctrl`, `meta`, `alt`, `shift`, then one key) that meets
- * the rules above. Throws with the reason, naming the chord to write when it
+ * the rules above. Returns it in the one canonical order ("shift+mod+s" is
+ * "mod+shift+s", a repeated modifier once), so two spellings of a chord
+ * compare equal. Throws with the reason, naming the chord to write when it
  * is a shortcut spelled another way ("Ctrl+S" → mod+s).
  */
-export function checkShortcut(chord: string): void {
+export function checkShortcut(chord: string): string {
   const parts = chord.split("+");
   const key = parts.pop()!;
   const mods = new Set<Modifier>();
@@ -194,4 +196,5 @@ export function checkShortcut(chord: string): void {
     );
   }
   checkParts({ mods, key }, CHORDS);
+  return chordOf({ mods, key });
 }

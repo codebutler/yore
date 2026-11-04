@@ -1560,7 +1560,7 @@ function objectGetters(form: {
 /**
  * A form's Commands-panel commands as Wren over the generated toolkit
  * (R4): `commands_()` makes each one a `Command` (its text, glyph, group,
- * shortcut as the panel spells it, enabled state, tag and — a toggle — its
+ * shortcut (its stored chord, passed unchanged), enabled state, tag and — a toggle — its
  * check; a submenu's children too) and each popup a `Menu` of its
  * commands' rows (a name no command has left out, the rules around it
  * tidied). On a form (`window`, its designer id and name), every command

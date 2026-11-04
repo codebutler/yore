@@ -583,7 +583,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function bindEditCommands(win: Window): () => void {
     const removeEditCommands = addEditCommands(win);
     const removeHistoryCommand = addHistoryCommand(win);
-    // A program's own UndoHistory (Window.history) is the window's history.
+    // A program's own UndoHistory (Window.undoHistory) is the window's history.
     const unbindHistory = bindProgramHistory(win);
     return () => {
       unbindHistory();

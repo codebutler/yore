@@ -90,6 +90,12 @@ describe("a stored shortcut is a chord", () => {
       expect(() => checkShortcut(chord)).not.toThrow();
   });
 
+  test("a chord comes back in canonical order, a repeated modifier once", () => {
+    expect(checkShortcut("mod+s")).toBe("mod+s");
+    expect(checkShortcut("shift+mod+z")).toBe("mod+shift+z");
+    expect(checkShortcut("alt+ctrl+shift+alt+k")).toBe("ctrl+alt+shift+k");
+  });
+
   test("another spelling is refused, naming the chord to write", () => {
     expect(() => checkShortcut("Ctrl+S")).toThrow('"Ctrl+S" is not a chord: write mod+s.');
     expect(() => checkShortcut("Ctrl+Shift+Z")).toThrow(/write mod\+shift\+z/);

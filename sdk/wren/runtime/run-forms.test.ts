@@ -762,6 +762,53 @@ class Form2 is Form {}
     await expect(run.tell("refuse")).rejects.toThrow("not today");
     await expect(run.tell("count")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
   });
+
+  test("a verb asked while a form waits on a dialog runs inside that wait: answered, or failing with its own error", async () => {
+    const run = await startTestRun(
+      project(
+        `import "gui/form" for Form
+import "system/program" for Program
+class Form1 is Form {
+  Form_Load() {
+    Program.onVerb("greet") {|req|
+      System.print("greet %(req.args["name"])")
+      req.answer("Hello, %(req.args["name"])")
+    }
+    Program.onVerb("boom") {|req| Fiber.abort("verb boom") }
+  }
+  button1_Click() { System.print("answer: %(Forms.Form2.showDialog())") }
+}
+`,
+        `import "gui/form" for Form
+class Form2 is Form {
+  button1_Click() { close("done") }
+}
+`,
+      ),
+    );
+    try {
+      // Form1's handler is parked in showDialog while the verbs are asked.
+      let asks: Promise<unknown>[] = [];
+      run.modalDo(() => {
+        asks = [
+          run.tell("greet", { name: "Ada" }),
+          run.tell("boom"),
+          run.tell("greet", { name: "Grace" }),
+        ];
+        for (const a of asks) a.catch(() => {});
+      });
+      run.modal("Form2.button1", "Click");
+      await run.fire("button1", "Click");
+      // The verbs ran inside the wait, before showDialog returned.
+      expect(run.vm.output()).toBe("greet Ada\ngreet Grace\nanswer: done\n");
+      expect(asks).toHaveLength(3);
+      expect(await asks[0]).toBe("Hello, Ada");
+      await expect(asks[1]!).rejects.toThrow("verb boom");
+      expect(await asks[2]).toBe("Hello, Grace");
+    } finally {
+      run.vm.dispose();
+    }
+  });
 });
 
 describe("the close box (R3)", () => {

@@ -212,6 +212,7 @@ import {
   startSource,
   type BootForm,
 } from "./prelude.ts";
+import { createAskLedger } from "./ask-ledger.ts";
 import { createEnteredForms } from "./current-form.ts";
 import { errorReports, uncompiledLibrary, type ErrorReport } from "./run-bridge.ts";
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
@@ -221,7 +222,6 @@ import {
   answersAsk,
   ask,
   deliverIntent,
-  type PendingAsk,
   makeProgram,
   noteLaunchUrl,
   type ProgramIntent,
@@ -1486,27 +1486,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return askProgram("export", format, (value ?? null) as JsonValue);
   }
 
-  /** The asks each handler block was fired with, oldest first: when that
-   *  block's call settles, the oldest is given up on if it is still open —
-   *  with the block's own error when it failed (never another block's). */
-  const asksByBlock = new Map<number, PendingAsk[]>();
+  /** Which handler block each open ask was fired into (ask-ledger.ts), so
+   *  a block that fails rejects its own ask with its own error. */
+  const asks = createAskLedger(() => bindings?.lastFired() ?? null);
   function askProgram(kind: "verb" | "export", name: string, value: JsonValue) {
-    const before = bindings?.lastFired()?.serial ?? 0;
-    const pending = ask(program, kind, name, value);
-    const fired = bindings?.lastFired();
-    if (fired && fired.serial !== before) {
-      const list = asksByBlock.get(fired.block) ?? [];
-      list.push(pending);
-      asksByBlock.set(fired.block, list);
-    }
-    return pending.answer;
-  }
-  /** A handler block's call settled: its oldest ask is over. */
-  function askSettled(block: number, error: string | null): void {
-    const list = asksByBlock.get(block);
-    const pending = list?.shift();
-    if (list && !list.length) asksByBlock.delete(block);
-    pending?.abandon(new Error(error ?? "The app did not answer."));
+    return asks.track(() => ask(program, kind, name, value));
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
@@ -2741,7 +2725,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             dbg("block adopted", id, f?.form.name ?? "program");
             return f ? callerOf(f) : undefined;
           },
-          onBlockSettled: ({ kind, id, failed, idle, early }) => {
+          onBlockSettled: ({ kind, id, failed, idle }) => {
             const reports = errorReports(records.splice(0), true);
             const runtime = reports.find((r) => r.kind === "runtime");
             wiringTrace(
@@ -2754,8 +2738,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             );
             if (failed !== null && runtime)
               void runtimeError(runtime, ` in ${labelOf(failed, runtime)}`);
-            if (kind === "fire" && !early)
-              askSettled(id, failed === id ? (runtime?.message ?? "The app failed.") : null);
+            // A queued call that finished, or an early one (run inside a
+            // host call the VM was parked in) that failed: the bindings
+            // report a successful early block not at all, and its ask leaves
+            // the ledger when it is answered.
+            if (kind === "fire")
+              asks.settled(id, failed === id ? (runtime?.message ?? "The app failed.") : null);
             if (kind === "release") {
               blockOwners.delete(id);
               blockEvents.delete(id);
@@ -2763,8 +2751,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             }
             if (kind === "fire" && idle && busy === 0 && !over()) cb.settled?.();
             if (idle && busy === 0) {
-              // An ask its handler finished without answering (a handler
-              // that fails says so itself: the prelude's req.fail).
+              // An ask still open once the program is idle: its handler
+              // finished without answering (one that failed was rejected
+              // with its own error above, and one may call req.fail).
               abandonAsks(program, () => new Error("The app did not answer."));
               maybeEnd();
               void applyWhenIdle();
@@ -2933,6 +2922,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     debug,
     deliver: (intent) => {
       if (over()) return;
+      // The URL the program was launched with (before its startup step), of
+      // any kind: Program.launchUrl, kept once — even when a shared
+      // document's invite below opens a peer window instead of reaching the
+      // program's onUrl. A form's tray Share joins it when it is an invite
+      // (F16 § 7.5).
+      if (intent.kind === "url" && !startedUp) noteLaunchUrl(program, intent.url);
       // A document app opens files itself: each in a document window.
       if (docForm && intent.kind === "open") {
         // Before the startup step, it opens them (a cold launch by a file).
@@ -2946,11 +2941,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         else guard(async () => void (await documentOpen(() => joinDocumentNow(intent.url))));
         return;
       }
-      // The URL the program was launched with (before its startup step):
-      // Program.launchUrl, kept once. A form's tray Share joins it when it
-      // is an invite (F16 § 7.5); an invite that arrives once the form has
-      // loaded is reported: the Share was made at its Load.
-      if (intent.kind === "url" && !startedUp) noteLaunchUrl(program, intent.url);
+      // An invite that arrives once the form has loaded is reported: the
+      // tray Share was made at its Load.
       if (intent.kind === "url" && intent.rest.startsWith("join?")) {
         if (startedUp && hasAnyTrayShare())
           cb.output({

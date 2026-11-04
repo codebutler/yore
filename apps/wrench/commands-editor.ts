@@ -176,16 +176,24 @@ export function shortcutWarning(
   self: string,
 ): string | null {
   if (!shortcut) return null;
+  let chord: string;
   try {
-    checkShortcut(shortcut);
+    chord = checkShortcut(shortcut);
   } catch (error) {
     return (error as Error).message;
   }
-  const shown = formatShortcut(shortcut);
-  const system = SYSTEM_CHORDS.get(shortcut);
+  const canonical = (c: string | null) => {
+    try {
+      return c ? checkShortcut(c) : null;
+    } catch {
+      return null;
+    }
+  };
+  const shown = formatShortcut(chord);
+  const system = SYSTEM_CHORDS.get(chord);
   if (system)
     return `${shown} is ${system}'s key in every window: it would shadow it while the form is focused.`;
-  const other = commands.find((c) => c.id !== self && c.shortcut === shortcut);
+  const other = commands.find((c) => c.id !== self && canonical(c.shortcut) === chord);
   return other ? `${shown} is also ${other.text || other.name}'s shortcut.` : null;
 }
 

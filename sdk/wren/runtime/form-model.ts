@@ -37,6 +37,8 @@ import {
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
+import { isContainerType, liftCycles, parentMap, slotNames } from "./control-tree.ts";
+export { isContainerType, parentMap, slotNames };
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
 import { checkShortcut } from "./command-shortcut.ts";
 import {
@@ -731,27 +733,6 @@ export interface Size {
 
 // ── Containers ────────────────────────────────────────────────────────────
 
-/** Whether controls of this type can hold others. A type only the project
- *  knows (a UserControl) may: the controls that name it as their parent
- *  were placed there by a designer that asked the project's registry. */
-export function isContainerType(type: string): boolean {
-  const shape = controlShape(type);
-  return shape.container || shape.open === true;
-}
-
-/** Each control's container id, or null for the form: a parent that is
- *  missing, not a container, itself, or part of a cycle is the form. */
-export function parentMap(controls: readonly ControlSpec[]): Map<string, string | null> {
-  const byId = new Map(controls.map((c) => [c.id, c]));
-  const parent = new Map<string, string | null>();
-  for (const c of controls) {
-    const up = c.parent === undefined ? undefined : byId.get(c.parent);
-    parent.set(c.id, up && up.id !== c.id && isContainerType(up.type) ? up.id : null);
-  }
-  liftCycles(controls, parent);
-  return parent;
-}
-
 /** The slot of its container a control sits in: `slot` when the container
  *  has it, else the container's first; null when the container (or the
  *  form) has no named slots. */
@@ -764,21 +745,6 @@ export function slotOf(
   const names = container ? slotNames(container) : [];
   if (!names.length) return null;
   return slot !== undefined && names.includes(slot) ? slot : names[0]!;
-}
-
-/** A container's slots now: its named ones, or one per value of its slot
- *  list (a TabbedPane's tabs, from its Tabs row). */
-export function slotNames(container: ControlSpec): string[] {
-  const shape = controlShape(container.type);
-  const fixed = shape.slots.map((s) => s.name);
-  if (shape.slotList) {
-    const value = container.props[shape.slotList];
-    return [
-      ...fixed,
-      ...(typeof value === "string" ? value.split("\n").filter((name) => name !== "") : []),
-    ];
-  }
-  return fixed;
 }
 
 /** A flowing container's layout — a Box whose `flow` prop is row, column or
@@ -1427,21 +1393,6 @@ export function isLocked(doc: FormDoc, control: ControlSpec): boolean {
 // ── Outline ───────────────────────────────────────────────────────────────
 
 /** A cycle (A in B, B in A) has no root: lift the first member it reaches. */
-function liftCycles(controls: readonly ControlSpec[], parent: Map<string, string | null>): void {
-  for (const control of controls) {
-    const seen = new Set<string>([control.id]);
-    let cursor = parent.get(control.id) ?? null;
-    while (cursor !== null) {
-      if (seen.has(cursor)) {
-        parent.set(control.id, null);
-        break;
-      }
-      seen.add(cursor);
-      cursor = parent.get(cursor) ?? null;
-    }
-  }
-}
-
 export interface OutlineEntry {
   readonly control: ControlSpec;
   readonly children: readonly OutlineEntry[];

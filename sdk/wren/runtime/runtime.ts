@@ -10,7 +10,7 @@
 //           its file's own line) → boot one instance per form → the startup
 //           object: show the startup form, or run `Main.run()`.
 //   forms   the prelude runs VB6's lifecycle in Wren: show() loads the form
-//           (the host builds its controls; the form's Load runs in place) and mounts
+//           (its Wren builds its controls, control-source.ts; its Load runs in place) and mounts
 //           a window sized by contentWidth/contentHeight = the form's client
 //           size, where StartUpPosition puts it; hide() drops the window and
 //           keeps the controls; close() runs the form's Unload, then unloads. When
@@ -107,7 +107,8 @@ import {
   type DesktopLayerKind,
 } from "../../system/wallpaper.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
-import { Box } from "../../gui/toolkit.ts";
+import { Box, foregroundColor, transparentColor } from "../../gui/toolkit.ts";
+import { colorOf } from "./controls/appearance.ts";
 import { getProc } from "../../system/apps.ts";
 import { after, type Timer } from "../../std/timers.ts";
 import { windowDeparture } from "../../system/windows/internal/window-departures.ts";
@@ -170,29 +171,16 @@ import type {
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
-import { controlShape, type PropValue } from "./controls/registry.ts";
 import {
   libraryControlsOf,
-  projectControls,
-  runControls,
+  registryUserControls,
   type LibraryControls,
 } from "./controls/project-controls.ts";
-import {
-  PLACED_MEMBERS,
-  placedMember,
-  codeValues,
-  placedSurface,
-  slotControl,
-  tagValue,
-  type UserControlUnit,
-} from "./controls/user-control.ts";
-import { designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
-import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
-import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
+import { copyFormId, docFormId, isDefaultCopy } from "./form-copies.ts";
 import {
   bootSource,
   formBaseName,
@@ -206,7 +194,6 @@ import {
   wrenString,
   formObjects,
   bootFormParts,
-  type ObjectRef,
   preludeForms,
   preludeSource,
   startSource,
@@ -253,14 +240,8 @@ import {
   unitLines,
   type ProgramLines,
 } from "./debug-lines.ts";
-import { buildRunView, type RunControl, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
-import {
-  withMobileOverrides,
-  type ControlSpec,
-  type FormDoc,
-  type FormSpec,
-} from "./form-model.ts";
+import { withMobileOverrides, type FormDoc, type FormSpec } from "./form-model.ts";
 import { desktopEnvironment, isMobile } from "../../system/environment.ts";
 import {
   STARTUP_MAIN,
@@ -598,8 +579,9 @@ interface RunForm {
   readonly form: { -readonly [K in keyof FormSpec]: FormSpec[K] };
   /** Handler method name → how many parameters it declares. */
   handlers: Map<string, number>;
-  /** Its controls, from the load until the unload. */
-  view: RunView | null;
+  /** Loaded: its controls exist (its Wren built them, control-source.ts),
+   *  from the load until the unload. */
+  loaded: boolean;
   /** The toolkit Form its Wren object has adopted: made unshown, shown by
    *  show()/showDialog(), closed by the unload (a fresh one replaces it). */
   host: Form | null;
@@ -618,9 +600,6 @@ interface RunForm {
   inode: string | null;
   /** The user closed its window: its draft goes as the chrome decided. */
   userClose: boolean;
-  /** The UserControls on it, while it is loaded (F15): each a run form of
-   *  its own, embedded in one of this form's containers (or itself). */
-  parts: RunForm[];
 }
 
 /** The methods an event can reach on a form's class: name → how many
@@ -639,9 +618,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** The UserControls the project's libraries export (F15.5): known once
    *  they are read, at start. */
   let libraryUnits: LibraryControls = [];
-  /** The control types the project can use (F15), its libraries' included
-   *  once they are read. */
-  let types = projectControls(project);
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
@@ -656,19 +632,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   });
   const units: readonly SourceUnit[] = projectSource(project).units;
   const forms = new Map<string, RunForm>();
-  /** Control id → the form it is on. */
-  const formOfControl = new Map<string, RunForm>();
+  /** A form as this device runs it: a phone's own values applied. */
+  const onThisDevice = <T extends { readonly doc: FormDoc }>(f: T): T =>
+    isMobile() ? { ...f, doc: withMobileOverrides(f.doc) } : f;
   /** A run form: a designer form, or a copy of one its class made. */
   function addRunForm(id: string, designed: FormDoc): RunForm {
-    const copy = copyDoc(designed, id);
-    const doc = isMobile() ? withMobileOverrides(copy) : copy;
+    const doc = isMobile() ? withMobileOverrides(designed) : designed;
     const f: RunForm = {
       id,
       doc,
       key: null,
       form: { ...doc.form },
       handlers: handlerTable(doc, live.get(docFormId(id)) ?? doc.code),
-      view: null,
+      loaded: false,
       host: null,
       win: null,
       hidden: false,
@@ -677,10 +653,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       document: null,
       inode: null,
       userClose: false,
-      parts: [],
     };
     forms.set(id, f);
-    for (const c of doc.controls) formOfControl.set(c.id, f);
     return f;
   }
   function hasAnyTrayShare(): boolean {
@@ -870,7 +844,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const entry = await vfsStat(path).catch(() => null);
     if (!entry?.id) return false;
     const inode = String(entry.id);
-    const showing = [...forms.values()].find((f) => f.inode === inode && f.view);
+    const showing = [...forms.values()].find((f) => f.inode === inode && f.loaded);
     if (showing) {
       if (showing.win) {
         showing.hidden = false;
@@ -1023,9 +997,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     vm?.dispose();
     vm = null;
     for (const f of forms.values()) dropWindow(f);
-    // Controls code made (or removed) that no form holds.
-    for (const c of loose.values()) c.instance.dispose();
-    loose.clear();
     resolveEnded();
   }
 
@@ -1049,209 +1020,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return f;
   }
 
-  // ── UserControls (F15): each placed one is a run form of its own ─────────
-  /** The parts the load in progress made: [run id, UserControl id, its code
-   *  properties' stored values], for the VM to make their objects (and set
-   *  those values) before the form's Load (prelude load_). */
-  let madeParts: [string, string, Record<string, JsonValue>][] = [];
-  /** Each part's host form and the control there that places it (F15.3:
-   *  its raised events go to that control's wiring). */
-  const hostOfPart = new Map<string, { host: RunForm; controlId: string }>();
-  /** A placed UserControl's run form, by the id of the control placing it. */
-  const partOfControl = new Map<string, RunForm>();
-  /** The registry a form's controls are built with: its UserControls are
-   *  embedded as parts of it. */
-  function formControls(f: RunForm) {
-    return runControls(
-      project,
-      (unit, props, context) => embedPart(f, unit, props, context),
-      libraryUnits,
-    );
-  }
-  /** Build the UserControl `unit` placed on `host` as control
-   *  `context.controlId`: its run form (id `<unit>~<control>`, its controls'
-   *  ids suffixed the same way), loaded, its surface the control's widget. */
-  function embedPart(
-    host: RunForm,
-    unit: UserControlUnit,
-    props: Readonly<Record<string, PropValue>>,
-    context: { readonly controlId?: string },
-  ) {
-    const controlId = context.controlId;
-    if (!controlId) throw new Error(`A ${unit.doc.form.name} needs the control that places it.`);
-    const id = `${unit.id}~${controlId}`;
-    const part = forms.get(id) ?? addRunForm(id, unit.doc);
-    host.parts.push(part);
-    partOfControl.set(controlId, part);
-    hostOfPart.set(part.id, { host, controlId });
-    loadForm(part);
-    // Its forwarded properties are its controls' (F15.3): the form's stored
-    // values go straight to them.
-    for (const e of unit.doc.form.exposed ?? [])
-      if (props[e.name] !== undefined)
-        part.view?.controls
-          .get(copyObjectId(part.id, e.control))
-          ?.instance.set(e.prop, props[e.name]!);
-    // Its code properties' values are set on its object, before any Load.
-    // After its own parts: a nested UserControl's Load runs before its host's.
-    madeParts.push([part.id, unit.id, codeValues(unit.doc, props)]);
-    const view = part.view!;
-    return placedSurface(
-      view.form,
-      props,
-      () => {
-        if (part.view === view) unloadForm(part);
-      },
-      // Each slot is one of its containers: the form's controls placed in
-      // it go there (F15.6).
-      (name) => {
-        const control = slotControl(unit.doc, name);
-        return control === null
-          ? null
-          : (view.controls.get(copyObjectId(part.id, control))?.instance.widget ?? null);
-      },
-    );
-  }
-  /** A forwarded property of part `fid` (F15.3): its control's value, or set
-   *  it (`value` given). */
-  function forwardPart(fid: string, name: string, value?: PropValue): JsonValue {
-    const part = formById(fid);
-    // The placing control's own (Visible, Enabled, Width, Height, Tag).
-    if (PLACED_MEMBERS.includes(name)) {
-      const placed = hostOfPart.get(fid);
-      const c = placed && placed.host.view?.controls.get(placed.controlId);
-      if (!c) throw new Error(`${part.form.name} is not on a loaded form.`);
-      return placedMember(c.instance, name, value as JsonValue | undefined);
-    }
-    const e = (part.doc.form.exposed ?? []).find((x) => x.name === name);
-    const c = e && part.view?.controls.get(copyObjectId(fid, e.control));
-    if (!e || !c) throw new Error(`${part.form.name} has no property ${name}.`);
-    if (value !== undefined) c.instance.set(e.prop, value);
-    const kind = types.type(c.spec.type).props.find((p) => p.key === e.prop)?.kind ?? "";
-    return tagValue(kind, c.instance.get(e.prop));
-  }
-  /** Every part on `f`, nested ones after their host (the Unload order:
-   *  a host's before its parts', as a form's runs before its parts'). */
-  function partsOf(f: RunForm): RunForm[] {
-    return f.parts.flatMap((p) => [p, ...partsOf(p)]);
-  }
-
-  // ── Repeater rows (F16 § 6, § 10.2) ──────────────────────────────────────
-  // The VM owns the items and keys them by identity (the prelude's
-  // WrenchRepeat_); the host owns the row widgets. Each flush of a
-  // Repeater's Items brings the keys in order: a new key gets a template
-  // copy (a run view over rowDoc, attached into a row box of the Repeater's),
-  // a gone key's row is dropped, kept rows are reordered, and the new rows'
-  // controls go back by name for rowBindings_. A row control's wired block
-  // reads the item and its live index when it runs.
-  interface RepeaterRow {
-    readonly key: number;
-    readonly view: RunView;
-    readonly host: Box;
-    readonly controls: readonly string[];
-  }
-  interface RepeaterState {
-    readonly form: RunForm;
-    /** The Repeater's id as designed (what the VM names it by) and on this form. */
-    readonly designed: string;
-    readonly id: string;
-    readonly rows: Map<number, RepeaterRow>;
-    order: readonly number[];
-  }
-  /** Each loaded Repeater's rows, by `<form>/<control>`. */
-  const repeaters = new Map<string, RepeaterState>();
-  /** `localStorage["yore.wrench.rowsDebug"]="1"`: time each rows reconcile
-   *  (`[wrench-rows]`: build, wire, children, the frame after). */
-  const rowsDbg = storage.get("yore.wrench.rowsDebug") === "1";
-  /** Which row a row control belongs to, by the control's id. */
-  const rowOfControl = new Map<string, { state: RepeaterState; key: number }>();
-  function dropRow(row: RepeaterRow): void {
-    for (const id of row.controls) {
-      formOfControl.delete(id);
-      rowOfControl.delete(id);
-    }
-    row.view.dispose();
-    row.host.dispose();
-  }
-  /** The rows of Repeater `designed` on form `f` now hold `keys` in that
-   *  order: build, drop and reorder, answering the new rows' controls. */
-  function repeaterRows(
-    f: RunForm,
-    designed: string,
-    keys: readonly number[],
-  ): [number, Record<string, ObjectRef>][] {
-    const id = copyObjectId(f.id, designed);
-    const repeater = f.view?.controls.get(id);
-    if (!f.view || !repeater) throw new Error("That Repeater is not on a loaded form.");
-    const stateKey = `${f.id}/${id}`;
-    let state = repeaters.get(stateKey);
-    if (!state) {
-      state = { form: f, designed, id, rows: new Map(), order: [] };
-      repeaters.set(stateKey, state);
-    }
-    const wanted = new Set(keys);
-    for (const [key, row] of state.rows)
-      if (!wanted.has(key)) {
-        dropRow(row);
-        state.rows.delete(key);
-      }
-    const extent = templateExtent(f.doc.controls, repeater.spec);
-    const across = repeater.instance.get("direction") === "row";
-    const size = across
-      ? { width: extent.width, height: repeater.rect.height }
-      : { width: repeater.rect.width, height: extent.height };
-    const made: [number, Record<string, ObjectRef>][] = [];
-    const t0 = rowsDbg ? performance.now() : 0;
-    let building = 0;
-    let wiring = 0;
-    const kinds = formControls(f);
-    for (const key of keys) {
-      if (state.rows.has(key)) continue;
-      const b0 = rowsDbg ? performance.now() : 0;
-      const view = buildRunView(kinds, rowDoc(f.doc, id, rowSuffix(key), size));
-      if (rowsDbg) building += performance.now() - b0;
-      // The row's box: the view fills it with the form's own paint; it keeps
-      // the row's size in the Repeater's flow.
-      const host = new Box();
-      view.attach(host);
-      host.flexNone().w(size.width).h(size.height).minW(0).minH(0).clip();
-      const refs: Record<string, ObjectRef> = {};
-      const controls: string[] = [];
-      const w0 = rowsDbg ? performance.now() : 0;
-      for (const c of view.controls.values()) {
-        controls.push(c.spec.id);
-        formOfControl.set(c.spec.id, f);
-        byWidget.set(c.instance.widget, c);
-        rowOfControl.set(c.spec.id, { state, key });
-        if (c.spec.name) refs[c.spec.name] = widgetRef(c);
-      }
-      if (rowsDbg) wiring += performance.now() - w0;
-      state.rows.set(key, { key, view, host, controls });
-      made.push([key, refs]);
-    }
-    state.order = [...keys];
-    const r0 = rowsDbg ? performance.now() : 0;
-    repeater.instance.widget.replaceChildren(keys.map((k) => state!.rows.get(k)!.host));
-    if (rowsDbg) {
-      console.log(
-        `[wrench-rows] ${f.form.name}.${repeater.spec.name}: ${keys.length} keys, ${made.length} new; build ${building.toFixed(1)} ms, wire ${wiring.toFixed(1)} ms, children ${(performance.now() - r0).toFixed(1)} ms, total ${(performance.now() - t0).toFixed(1)} ms`,
-      );
-      // What follows on the page: the VM's rowBindings_ posts and the
-      // renderer's realization of the new rows, up to the next frame.
-      const done = performance.now();
-      requestAnimationFrame(() =>
-        console.log(`[wrench-rows] next frame ${(performance.now() - done).toFixed(0)} ms after`),
-      );
-    }
-    return made;
-  }
+  // ── Loading ──────────────────────────────────────────────────────────────
+  // A form's Wren builds its controls when it loads (its controls class,
+  // control-source.ts): its designed controls, its UserControls (objects of
+  // their classes, each building a surface of its own) and its Repeaters'
+  // rows (each one the Repeater's generated `each` makes). The host only
+  // hears that the form is loaded, and adds what the form's document gives
+  // its window.
   function loadForm(f: RunForm): void {
-    if (f.view) return;
+    if (f.loaded) return;
     dbg("load", f.form.name);
-    // A Repeater's template controls are built per row (repeaterRows).
-    f.view = buildRunView(formControls(f), withoutTemplates(f.doc));
+    f.loaded = true;
     installCommands(f);
-    wireEvents(f);
   }
 
   /** What a form's document adds to its window, after the form's own
@@ -1259,8 +1039,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  shared document's YoreLink…. (A tray Store's history and a tray
    *  Share's Share… are its Wren code's too.) */
   function installCommands(f: RunForm): void {
-    // A UserControl (a part) has no window.
-    if (hostOfPart.has(f.id)) return;
     const win = hostForm(f);
     const made = win;
     const open = f.document;
@@ -1346,10 +1124,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const owner = modal && ownerId ? forms.get(ownerId) : undefined;
     const sheet = owner && owner !== f ? owner.win : null;
     dbg("show", f.form.name, { modal, sheet: !!sheet });
-    const view = f.view!;
+    // Its content is already in it: its Wren built it there at its load.
     const win = hostForm(f);
-    view.setFormSize(win.getWidth(), win.getHeight());
-    view.attach(win);
     // Remember position: the window system keeps where the user left this
     // form's window (each copy by its key), and puts it back there.
     if (f.form.startPosition === "remember")
@@ -1387,12 +1163,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.layer.root.hidden(false);
       return;
     }
-    const view = f.view!;
-    const host = new Box().widthSizing("fill").heightSizing("fill");
+    // The content its Wren built in its Form goes on the layer instead.
+    const content = [...hostForm(f).childNodes];
+    // Desktop visuals let their background show where they draw nothing.
+    const host = new Box()
+      .widthSizing("fill")
+      .heightSizing("fill")
+      .flexCol()
+      .background(colorOf(f.doc.form.backColor) ?? transparentColor())
+      .foreground(foregroundColor());
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    // Desktop visuals let their background show where they draw nothing.
-    view.attach(host, { seeThrough: true });
+    for (const node of content) host.child(node);
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
       // Commands may acquire shortcuts in Load, after this layer mounts.
@@ -1411,7 +1193,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             )
               ? "command"
               : "none",
-          alive: () => state === "running" && !!f.view,
+          alive: () => state === "running" && f.loaded,
         });
         const response = withKeyHold(hold, () =>
           windowSystem(hostForm(f)).deliverKey({
@@ -1423,9 +1205,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       },
     });
     f.hidden = false;
-    host.onResize(({ id, width, height }) => {
-      if (id === host.id && width > 0 && height > 0) view.setFormSize(width, height);
-    });
     dbg("show on desktop", f.form.name, desktop.kind);
   }
 
@@ -1438,20 +1217,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  (a dialog's sheet slides away), and let its controls go — with the
    *  window, once it has gone, so they are still in it as it leaves. */
   function dropWindow(f: RunForm): void {
-    const view = f.view;
-    f.view = null;
+    // Its controls are its Form's content (or its layer's): they go with it.
+    f.loaded = false;
     if (f.layer) {
-      view?.detach();
       f.layer.dispose();
       f.layer = null;
     }
     const win = f.win;
     f.win = null;
-    if (!win || win.lifecycle === "disposed") {
-      view?.dispose();
-      return;
-    }
-    if (view) win.own(() => view.dispose());
+    if (!win || win.lifecycle === "disposed") return;
     if (win.isClosed()) {
       // Closed and leaving, it goes by itself. Closed and kept (hidden to
       // the tray by its close box), nothing else would take it away.
@@ -1579,15 +1353,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
-    // Its UserControls go with it.
-    for (const part of f.parts) if (part.view) unloadForm(part);
-    f.parts = [];
-    // Its Repeaters' rows go with it (the VM dropped their bindings).
-    for (const [key, state] of repeaters)
-      if (state.form === f) {
-        for (const row of state.rows.values()) dropRow(row);
-        repeaters.delete(key);
-      }
     // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
@@ -1620,143 +1385,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dbg("maybeEnd", { state, busy, blocksBusy: bindings?.blocksBusy() ?? false });
       return;
     }
-    const loaded = [...forms.values()].some((f) => f.view);
+    const loaded = [...forms.values()].some((f) => f.loaded);
     const windows = windowsKeptOpen(runLifetime.signal);
     dbg("maybeEnd", { loaded, windows, busy });
     if (!loaded && windows === 0) end();
   }
 
-  // ── Host bridge (the prelude's WrenchHost_ and the library classes) ──────
-  function control(id: string): RunControl {
-    const found = formOfControl.get(id)?.view?.controls.get(id) ?? loose.get(id);
-    if (!found) throw new Error("That control is not on a loaded form.");
-    return found;
-  }
-  /** How code names a control in a message: its name, or its type's for one
-   *  made at run time. */
-  const nameOf = (c: RunControl) => c.spec.name || controlShape(c.spec.type).label;
-
-  // ── Controls as the widgets they are ─────────────────────────────────────
-  // A control is its toolkit widget; Wren holds the widget's generated handle,
-  // interned in the VM's own bindings (createVM's onBindings).
+  // ── The VM's bindings (createVM's onBindings): the handles Wren holds ────
   let bindings: HostBindings | null = null;
-  function widgetRef(c: RunControl): ObjectRef {
-    if (!bindings) throw new Error("The run's bindings are not ready.");
-    return bindings.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
-  }
-  // ── Controls made at run time (Button.new(), this.add, remove) ─────────────
-  /** Controls on no form: made with new() and added, then removed. */
-  const loose = new Map<string, RunControl>();
-  /** Every control this run knows, by its widget. */
-  const byWidget = new WeakMap<Widget, RunControl>();
-  let madeSerial = 0;
-
-  /** The running control a widget Wren handed back is: one on a form, or —
-   *  a widget code made with `Button.new()` — a new one around it. */
-  function controlOfRef(ref: unknown): RunControl {
-    const instance = bindings?.resolve(ref);
-    if (!instance) throw new Error("That control no longer exists.");
-    const widget = wrapWidget.unwrap(instance);
-    const known = byWidget.get(widget);
-    if (known) return known;
-    const type = designTypeOf(widget);
-    if (!type)
-      throw new Error("Only the Toolbox's controls (Button, Label, Input …) can be put on a form.");
-    const kind = types.type(type);
-    const id = `rt_${serial}_${++madeSerial}`;
-    const width = widget.getWidth() || kind.defaultSize.width;
-    const height = widget.getHeight() || kind.defaultSize.height;
-    const spec: ControlSpec = {
-      id,
-      type,
-      name: "",
-      x: widget.getLeft(),
-      y: widget.getTop(),
-      width,
-      height,
-      // After every designed control in Tab order, in the order code made them.
-      tabIndex: 100000 + madeSerial,
-      props: {},
-    };
-    const c: RunControl = {
-      spec,
-      instance: kind.adopt(widget),
-      rect: { x: spec.x, y: spec.y, width, height },
-    };
-    byWidget.set(widget, c);
-    loose.set(id, c);
-    dbg("adopt", type, id);
-    return c;
-  }
-
-  /** Put a control on form `formId` (inside `parent`, in its slot `slot`:
-   *  a SplitView's "b", a TabbedPane's tab), or — formId null — take it off
-   *  the form it is on. */
-  function placeControl(
-    ref: unknown,
-    formId: string | null,
-    parentRef: unknown,
-    slot: string | null = null,
-  ): null {
-    const c = controlOfRef(ref);
-    const id = c.spec.id;
-    const from = formOfControl.get(id);
-    if (from?.view?.controls.get(id)) {
-      from.view.removeControl(id);
-      formOfControl.delete(id);
-    }
-    if (formId === null) {
-      loose.set(id, c);
-      dbg("remove", id);
-      return null;
-    }
-    const f = formById(formId);
-    loadForm(f);
-    let parent: string | null = null;
-    if (parentRef !== null) {
-      const container = controlOfRef(parentRef);
-      if (
-        formOfControl.get(container.spec.id) !== f ||
-        !controlShape(container.spec.type).container
-      )
-        throw new Error(
-          "A control goes inside a container on the form (a Frame, Box, SplitView, TabbedPane…).",
-        );
-      if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
-      parent = container.spec.id;
-    }
-    loose.delete(id);
-    f.view!.addControl(c, parent, slot ?? undefined);
-    formOfControl.set(id, f);
-    dbg("add", f.form.name, id, parent);
-    return null;
-  }
-
-  /** `this.group(name)` (name null: `this.controls`): the controls, in Tab order. */
-  function groupOf(f: RunForm, name: string | null) {
-    loadForm(f);
-    return [...f.view!.controls.values()]
-      .filter((c) => name === null || c.instance.get("group") === name)
-      .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex)
-      .map((c) => wrapWidget.wrap(c.instance.widget));
-  }
 
   // ── Commands ──────────────────────────────────────────────────────────────
   /** A form's lifecycle step, from the prelude's Form class. */
   async function formStep(id: string, what: string, arg: unknown): Promise<JsonValue> {
     const f = formById(id);
     switch (what) {
-      case "load": {
-        // The parts this load made: the VM makes their objects (prelude).
-        madeParts = [];
+      // Its Wren has built its controls in its Form.
+      case "load":
         loadForm(f);
-        const made = madeParts;
-        madeParts = [];
-        return made.length ? made : null;
-      }
-      // Its UserControls, nested ones included (their Unload runs first).
-      case "parts":
-        return partsOf(f).map((p) => p.id);
+        return null;
       case "show": {
         try {
           await showForm(f, false, null);
@@ -1901,9 +1547,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return null;
     }
     for (const f of forms.values()) if (f.host === widget) return { f, object: "Form" };
-    const c = byWidget.get(widget);
-    const f = c ? formOfControl.get(c.spec.id) : undefined;
-    return c && f ? { f, object: nameOf(c) } : null;
+    // A control is in its form's Form (its Wren built it there): the form
+    // whose Form holds it, and its name there (its controlId is
+    // "<form>/<designer id>", control-source.ts).
+    for (let node = widget.parent; node; node = node.parent)
+      for (const f of forms.values())
+        if (f.host === node) {
+          const id = widget.getControlId();
+          const designed = id.slice(id.lastIndexOf("/") + 1).replace(/@.*$/, "");
+          const spec = f.doc.controls.find((c) => c.id === designed);
+          return { f, object: spec?.name ?? designed };
+        }
+    return null;
   }
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
@@ -1945,11 +1600,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return "null";
     },
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
-    // A Repeater's rows now hold these item keys (F16 § 6): the new rows'
-    // controls by name, for the form's rowBindings_.
-    "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
-      repeaterRows(formById(fid), designed, keys),
-    ),
     // A bound row pushed a value to its control (F16 § 8.1): the designer
     // pulses that row's cord. Posted only while an IDE run asks
     // (WrenchBind_.pulsing_).
@@ -1963,39 +1613,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       cb.bindingFailed?.(docFormId(fid), label);
       return null;
     }),
-    // A tray Share with no invite of its own asks whether the program was
-    // opened with one (a made app's invite); the first form's Share takes it.
-    // A designed control's widget, as its handle ref (the form's getter
-    // for it).
-    "wrench.control": json((formId: string, designed: string) => {
-      const id = copyObjectId(formId, designed);
-      // A UserControl is its object in the VM (F15), by its run id.
-      const part = partOfControl.get(id);
-      if (part) return { part_: part.id };
-      return widgetRef(control(id));
-    }),
     // A copy of a form its class made (`Note.new(path)`): its run form's id.
     "wrench.newInstance": json((docId: string) => newCopy(docId)),
-    "wrench.forward": json((fid: string, name: string, value?: PropValue) =>
-      forwardPart(fid, name, value),
-    ),
-    // this.add(control, container?) / this.remove(control).
-    "wrench.place": json(
-      (ref: unknown, formId: string | null, parent: unknown, slot?: string | null) =>
-        placeControl(ref, formId, parent, slot ?? null),
-    ),
     // A form's toolkit Form, as its handle ref: the Wren object adopts it
     // at boot and after each unload.
     "wrench.formRef": json((id: string) => {
       const b = bindings;
       if (!b) throw new Error("The run's bindings are not ready.");
       return b.ref(wrapForm.wrap(hostForm(formById(id))));
-    }),
-    // this.controls (name null) and this.group(name).
-    "wrench.group": json((id: string, name: string | null) => {
-      if (!bindings) throw new Error("The run's bindings are not ready.");
-      const b = bindings;
-      return groupOf(formById(id), name).map((w) => b.ref(w));
     }),
     // One parked call shows a dialog and settles when its form unloads.
     "wrench.dialog": (arg: string) => {
@@ -2146,20 +1771,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (sample.kind === "down" && commandHost && windowSystem(commandHost).runCommandKeys(sample))
       return true;
     return false;
-  }
-
-  function wireEvents(f: RunForm): void {
-    const view = f.view!;
-    for (const c of view.controls.values()) {
-      byWidget.set(c.instance.widget, c);
-    }
-    // The window's size still updates the form's live geometry. Its own
-    // onResize subscription fires through the toolkit after anchors move.
-    view.onFormResize((width, height) => {
-      if (view !== f.view) return;
-      f.form.width = width;
-      f.form.height = height;
-    });
   }
 
   // ── Immediate + Watches ────────────────────────────────────────────────
@@ -2693,7 +2304,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     resolved = await resolveLibraries(project, info.file ?? "", info.readLibrary ?? readVfsText);
     if (over()) return;
     libraryUnits = libraryControlsOf(resolved);
-    types = projectControls(project, libraryUnits);
     const bad = resolved.problems[0];
     if (bad) {
       const lib = bad.from ? resolved.libraries.get(bad.from) : null;
@@ -2710,9 +2320,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // The project's run-time type checks: an IDE run only, never a made app.
         ...(debugging && project.project.checkTypes ? { checkAnnotations: true } : {}),
         ...(info.file ? { mainPath: info.file } : {}),
+        // Each form's controls are built as this device lays them out (a
+        // phone's own values, form-model.ts withMobileOverrides).
         library: preludeSource(
-          preludeForms(project.forms),
-          preludeForms(project.userControls),
+          preludeForms(project.forms.map(onThisDevice)),
+          preludeForms(project.userControls.map(onThisDevice)),
           project.records,
           { closeToTray: project.project.app.closeToTray },
         ),
@@ -2849,7 +2461,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Each form's toolbar arrangement is kept per project (the IDE) or made
     // app, like its window's place.
     const place = `\nWrenchForms_.place_ = ${wrenString(info.placeKey)}`;
-    const booted = await interpret(bootSource(boot, partBoot) + pulses + place, true);
+    // The UserControl each control type names: the project's, then its
+    // libraries' (the registry's order).
+    const named = registryUserControls(project, libraryUnits).map((u) => ({
+      name: u.doc.form.name,
+      id: u.id,
+    }));
+    const booted = await interpret(bootSource(boot, partBoot, named) + pulses + place, true);
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = booted.reports.find((r) => r.kind === "runtime");

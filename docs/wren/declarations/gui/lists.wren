@@ -1138,6 +1138,10 @@ class Repeater is Widget {
   // the rows reorder, and clears when the row leaves.
   selectedIndex(index as Num) as Repeater
 
+  // Its rows, in order: every one it holds, whether or not it is drawn now (a
+  // long list draws only the rows near the view).
+  getRows() as List(of WidgetNode)
+
   // The index of the picked row, or null.
   getSelectedIndex() as Num or Null
 

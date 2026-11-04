@@ -185,6 +185,20 @@ export interface ControlType {
   /** A widget a program made (`Button.new()`), as a running control: its
    *  values are what the program set. */
   adopt(widget: Widget, context?: BuildContext): AnyControlInstance;
+  /** A widget a form's Wren code built from this control's stored values
+   *  (`sourceCalls`), read and set as the running control it is, changing
+   *  nothing on it: Wrench's own rows read `props`. Absent: not a widget
+   *  type (a UserControl). */
+  observe?(widget: Widget, props: Readonly<Record<string, PropValue>>): AnyControlInstance;
+  /** The Wren a form's build emits after `<Class>.new(…)` for a control
+   *  holding `props`: one fluent call per stored row the widget does not
+   *  already have, with its value as Wren, then how a widget sits in a
+   *  fixed box on a form. `color` and `font` name the classes the source
+   *  parses those rows with. Absent: not a widget type. */
+  sourceCalls?(
+    props: Readonly<Record<string, PropValue>>,
+    names: { readonly color: string; readonly font: string },
+  ): string[];
   /** The sample value class an event's `e` is (`PressSample`); null for
    *  the runtime's own (drag) events. */
   sampleOf(event: string): string | null;

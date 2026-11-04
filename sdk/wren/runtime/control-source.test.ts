@@ -1,0 +1,189 @@
+// A form's designed controls are built by its own Wren (control-source.ts),
+// over the generated widget classes: on the real VM, through the headless
+// program host, read back as widgets — their stored rows, their places,
+// their Tab order, their Radio groups — and in real geometry (the Yoga
+// layout the Skia renderer uses) for a Fill control in a slot, whose size
+// only the layout knows. The printed form image (print-view.ts) builds its
+// own widgets; its slot rule is checked here too.
+
+import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
+import { addControl, blankForm, setCode, setProp, type FormDoc } from "./form-model.ts";
+import { surfaceImageParts } from "./print-view.ts";
+import { blankProject, replaceForm } from "./project-model.ts";
+import { startTestRun } from "./test-run.ts";
+import { buildClassSource, ownControls, scopeSource } from "./control-source.ts";
+import type { Widget } from "../../gui/toolkit.ts";
+import { RetainedScene } from "../../platform/renderer/retained-scene.ts";
+import { SceneLayout, type SceneLayoutEnvironment } from "../../platform/renderer/scene-layout.ts";
+
+const environment: SceneLayoutEnvironment = {
+  metrics: {
+    viewportWidth: 800,
+    viewportHeight: 600,
+    containingWidth: 800,
+    containingHeight: 600,
+    fontSize: 20,
+    characterWidth: 10,
+    safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+  },
+  typography: { family: "ui", size: 20 },
+  measureText: (text, _style, width) => ({
+    width: Math.min(width ?? Infinity, text.length * 10),
+    height: 20,
+  }),
+};
+
+/** `widget` laid out under `root`, in `frame`'s coordinates, and `frame`'s size. */
+function laidOut(root: Widget, widget: Widget, frame: Widget) {
+  const layout = new SceneLayout();
+  try {
+    layout.flush(new RetainedScene(root.snapshot()), environment);
+    const r = layout.get(widget.id).rect;
+    const f = layout.get(frame.id).rect;
+    return {
+      at: { x: r.left - f.left, y: r.top - f.top, w: r.width, h: r.height },
+      frame: { w: f.width, h: f.height },
+    };
+  } finally {
+    layout.dispose();
+  }
+}
+
+/** A SplitView with a Fill-width Input in its second pane. */
+function slotFillForm(): FormDoc {
+  let doc = blankForm();
+  doc = addControl(doc, "SplitView", {
+    rect: { x: 0, y: 0, width: 300, height: 200 },
+    id: "c_split",
+  }).doc;
+  doc = addControl(doc, "Input", {
+    rect: { x: 8, y: 8, width: 60, height: 24 },
+    id: "c_in",
+    parent: "c_split",
+    slot: "b",
+  }).doc;
+  return setProp(doc, "c_in", "widthSizing", "fill");
+}
+
+const FORM1 = `import "gui/form" for Form
+class Form1 is Form {
+}
+`;
+
+function run(doc: FormDoc) {
+  return startTestRun(replaceForm(blankProject(), "f_1", setCode(doc, FORM1)));
+}
+
+describe("the emitted source", () => {
+  test("makes each control with its generated class and fluent setters; no host builds it", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "Button", {
+      rect: { x: 10, y: 20, width: 90, height: 24 },
+      id: "c_ok",
+    }).doc;
+    doc = setProp(doc, "c_ok", "text", "100% sure");
+    const source = buildClassSource({
+      name: "Form1",
+      kind: "form",
+      controls: doc.controls,
+      frame: { width: 400, height: 300 },
+      backColor: null,
+    });
+    expect(source).toContain("class Form1__Build_ {");
+    // The stored text, as a Wren string (its % escaped), on the generated class.
+    expect(source).toContain(
+      'WrenchWButton_.new().minW(0).minH(0).overflow("hidden").nowrap().text("100\\% sure")',
+    );
+    expect(source).toContain(
+      '.anchored({"x": 10, "y": 20, "width": 90, "height": 24, "frameWidth": 400, "frameHeight": 300, "horizontal": "start", "vertical": "start"})',
+    );
+    expect(source).toContain('.controlId("%(form.fid_)/c_ok")');
+    expect(source).not.toContain("Host.");
+  });
+
+  test("goes in Tab order; the z-index carries the document's order", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "c_a" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 40 }, id: "c_b" }).doc;
+    const controls = doc.controls.map((c) => ({ ...c, tabIndex: c.id === "c_a" ? 1 : 0 }));
+    const lines = scopeSource({
+      controls: ownControls(controls),
+      frame: { width: 400, height: 300 },
+      root: "root",
+      formName: "Form1",
+      controlId: (id) => `"${id}"`,
+      made: "made",
+      self: "form",
+    });
+    const children = lines.filter((l) => l.includes(".child("));
+    expect(children).toEqual(["    root.child(w1)", "    root.child(w0)"]);
+    expect(lines.find((l) => l.startsWith("    var w0 "))).toContain(".z(0)");
+    expect(lines.find((l) => l.startsWith("    var w1 "))).toContain(".z(1)");
+  });
+});
+
+describe("on the VM", () => {
+  test("its widgets carry the stored rows, their places and one Radio group per container", async () => {
+    let doc = blankForm();
+    doc = addControl(doc, "Button", {
+      rect: { x: 10, y: 20, width: 90, height: 24 },
+      id: "c_ok",
+    }).doc;
+    doc = setProp(doc, "c_ok", "text", "Go");
+    doc = addControl(doc, "Radio", { rect: { x: 10, y: 60 }, id: "c_r1" }).doc;
+    doc = addControl(doc, "Radio", { rect: { x: 10, y: 90 }, id: "c_r2" }).doc;
+    const sample = await run(doc);
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.get("c_ok", "text")).toBe("Go");
+      expect([sample.get("c_ok", "left"), sample.get("c_ok", "top")]).toEqual([10, 20]);
+      const r1 = sample.widget("c_r1");
+      const r2 = sample.widget("c_r2");
+      expect(r1.state.control.group).toBe("wrench-Form1-form");
+      expect(r2.state.control.group).toBe(r1.state.control.group);
+      // Built by the form's Wren, in Tab order.
+      expect(sample.controls("Form1")).toEqual(["c_ok", "c_r1", "c_r2"]);
+    } finally {
+      sample.vm.dispose();
+    }
+  });
+
+  test("a Fill control in a slot keeps its designed width until the slot has a size, then stretches with it", async () => {
+    const sample = await run(slotFillForm());
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      const box = sample.formBox("Form1");
+      const input = sample.widget("c_in");
+      const pane = input.parent as Widget;
+      // No slot size yet: at its rectangle, Fixed at its width — not
+      // stretched against a frame of no size.
+      const before = laidOut(box, input, pane);
+      expect(before.at).toEqual({ x: 8, y: 8, w: 60, h: 24 });
+      const width = before.frame.w;
+      expect(width).toBeGreaterThan(68);
+      // The slot reports its first size: the control is anchored to it from
+      // its designed rectangle.
+      await sample.emit({ type: "resize", id: pane.id, width, height: before.frame.h });
+      expect(input.state.layout.right).toEqual({ unit: "px", value: width - 8 - 60 });
+      expect(laidOut(box, input, pane).at).toEqual({ x: 8, y: 8, w: 60, h: 24 });
+      // The slot grows: the Fill control grows by as much.
+      sample.widget("c_split").width(400);
+      const after = laidOut(box, input, pane);
+      expect(after.frame.w).toBeGreaterThan(width);
+      expect(after.at).toEqual({ x: 8, y: 8, w: 60 + (after.frame.w - width), h: 24 });
+    } finally {
+      sample.vm.dispose();
+    }
+  });
+});
+
+describe("the printed form image", () => {
+  test("keeps a Fill control in a slot at its designed width", () => {
+    const { box, instances } = surfaceImageParts(BUILTIN_CONTROLS, slotFillForm());
+    const input = instances.get("c_in")!.widget;
+    const pane = instances.get("c_split")!.slot!("b")!;
+    expect(laidOut(box, input, pane).at).toEqual({ x: 8, y: 8, w: 60, h: 24 });
+    box.dispose();
+  });
+});

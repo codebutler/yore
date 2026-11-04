@@ -66,6 +66,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       controlId: (a, _c) => {
         o.controlId(a.value);
       },
+      getControlId: (_a, _c) => o.getControlId(),
       capturesInput: (a, _c) => {
         o.capturesInput(opt(a.value));
       },

@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { RepeaterItemActivateEvent } from "./RepeaterItemActivateEvent.ts";
 import { RepeaterSelectionChangeEvent } from "./RepeaterSelectionChangeEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
+import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const Repeater = defineClass("Repeater", {
   module: "gui/lists",
@@ -100,6 +101,11 @@ export const Repeater = defineClass("Repeater", {
       t.void,
       "Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.",
       { fluent: true, nowait: true },
+    ),
+    getRows: method(
+      {},
+      t.list(t.handle(WidgetNode)),
+      "Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view).",
     ),
     getSelectedIndex: method({}, t.optional(t.num), "The index of the picked row, or null."),
     bindSelectedIndex: method(

@@ -32,6 +32,7 @@ import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/des
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { stateStyles } from "./state-styles.ts";
+import { wrenLiteral, wrenString } from "../wren-literal.ts";
 import {
   REPEATER_GHOST_ROWS,
   REPEATER_ITEMS_KEY,
@@ -304,16 +305,32 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
 
 // ── A widget on a form ─────────────────────────────────────────────────────
 
+/** One fluent call: a member and its arguments. */
+type FluentCall = readonly [string, ...(string | number)[]];
+
 /** How a widget sits in a fixed-size box on a form: what its own defaults
  *  would do differently in a flowing layout (a Button's dialog min-width,
- *  a caption that would wrap past its box). */
+ *  a caption that would wrap past its box). One list of fluent calls: the
+ *  designer applies it to the widgets it builds, and a running form's Wren
+ *  emits it (`sourceCalls`). */
+function placedCalls(widget: Widget): readonly FluentCall[] {
+  if (widget instanceof Button)
+    return [["minW", 0], ["minH", 0], ["overflow", "hidden"], ["nowrap"]];
+  if (widget instanceof Checkbox || widget instanceof Radio)
+    return [["overflow", "hidden"], ["nowrap"]];
+  if (widget instanceof Text) return [["overflow", "hidden"], ["preWrap"], ["lineHeight", 1.2]];
+  if (widget instanceof Select || widget instanceof Input) return [["minW", 0]];
+  if (widget instanceof TextArea)
+    return [
+      ["minH", 0],
+      ["resizable", "none"],
+    ];
+  return [];
+}
+
 function placed(widget: Widget): void {
-  if (widget instanceof Button) widget.minW(0).minH(0).overflow("hidden").nowrap();
-  else if (widget instanceof Checkbox || widget instanceof Radio)
-    widget.overflow("hidden").nowrap();
-  else if (widget instanceof Text) widget.overflow("hidden").preWrap().lineHeight(1.2);
-  else if (widget instanceof Select || widget instanceof Input) widget.minW(0);
-  else if (widget instanceof TextArea) widget.minH(0).resizable("none");
+  const methods = widget as unknown as Record<string, (...a: unknown[]) => unknown>;
+  for (const [member, ...args] of placedCalls(widget)) methods[member]!.apply(widget, args);
 }
 
 /** What would be invisible in the designer is outlined dashed so it can be
@@ -622,6 +639,118 @@ export function widgetControlType(design: DesignerControl): ControlType {
     for (const s of design.slots) if (s.via.kind === "setter") slot(s.name);
     return { ...control(widget, mode, props, context), slot };
   };
+  /** Each row's value on a widget built from nothing, and how such a widget
+   *  sits on a form: a stored row already at that value is not emitted, as
+   *  put() leaves it alone. Read once, on first use. */
+  let fresh: {
+    readonly values: Map<string, PropValue>;
+    readonly calls: readonly FluentCall[];
+  } | null = null;
+  const freshWidget = () => {
+    if (fresh) return fresh;
+    const probe = build("run", {});
+    const methods = probe.widget as unknown as Record<string, () => unknown>;
+    fresh = {
+      values: new Map(
+        design.rows.map((row) => [row.key, stored(methods[row.reader]!.call(probe.widget))]),
+      ),
+      calls: placedCalls(probe.widget),
+    };
+    probe.dispose();
+    return fresh;
+  };
+  const sourceCalls = (
+    props: Readonly<Record<string, PropValue>>,
+    names: { readonly color: string; readonly font: string },
+  ): string[] => {
+    const { values, calls } = freshWidget();
+    const out = calls.map(([member, ...args]) => `.${member}(${args.map(wrenLiteral).join(", ")})`);
+    const value = (kind: PropSpec["kind"], v: PropValue): string => {
+      if (v === null) return "null";
+      if (kind === "color") return `${names.color}.parse(${wrenString(String(v))})`;
+      if (kind === "font")
+        return `(${names.font}.parse(${wrenString(String(v))}) || ${names.font}.parse("default 14px"))`;
+      if (kind === "list") return wrenLiteral(String(v) === "" ? [] : String(v).split("\n"));
+      return wrenLiteral(v);
+    };
+    const proto = Cls.prototype as unknown as Record<string, unknown>;
+    for (const [key, v] of Object.entries(props)) {
+      if (ownKeys.has(key)) continue;
+      const row = rows.get(key);
+      if (row) {
+        // A derived row was set on purpose and is always applied.
+        if (!row.derived && values.get(key) === v) continue;
+        out.push(`.${row.setter}(${value(kindOf.get(key) ?? "text", v)})`);
+        continue;
+      }
+      // A widget member that is not a Properties row (a list's
+      // selectedIndex): its fluent setter, when it has a reader too.
+      const stem = key[0]!.toUpperCase() + key.slice(1);
+      if (
+        typeof proto[key] === "function" &&
+        (typeof proto[`get${stem}`] === "function" || typeof proto[`is${stem}`] === "function")
+      )
+        out.push(`.${key}(${wrenLiteral(v)})`);
+    }
+    return out;
+  };
+  /** A widget a form's Wren built, as a running control: reads and sets go
+   *  to it; Wrench's own rows (its group, its sizing) are the stored ones. */
+  const observe = (
+    widget: Widget,
+    props: Readonly<Record<string, PropValue>>,
+  ): AnyControlInstance => {
+    const values: Record<string, PropValue> = {};
+    for (const r of own) {
+      const v = props[r.spec.key] ?? r.default;
+      if (v !== undefined) values[r.spec.key] = v;
+    }
+    const methods = widget as unknown as Record<string, ((...a: unknown[]) => unknown) | undefined>;
+    const handle = wrapWidget.wrap(widget);
+    return {
+      widget,
+      set(key, value) {
+        const row = rows.get(key);
+        if (row)
+          return void methods[row.setter]!.call(widget, live(kindOf.get(key) ?? "text", value));
+        // A widget member that is not a Properties row (a list's
+        // selectedIndex), as put() sets one.
+        const stem = key[0]!.toUpperCase() + key.slice(1);
+        const setter = methods[key];
+        if (
+          !ownKeys.has(key) &&
+          typeof setter === "function" &&
+          (typeof methods[`get${stem}`] === "function" ||
+            typeof methods[`is${stem}`] === "function")
+        )
+          setter.call(widget, value);
+        else values[key] = value;
+      },
+      setStates: stateStyles(widget, String(props.name ?? "?")).set,
+      previewState: () => {},
+      get(key) {
+        const row = rows.get(key);
+        if (row && !(key in values)) return stored(methods[row.reader]!.call(widget));
+        if (!row && !(key in values)) {
+          const stem = key[0]!.toUpperCase() + key.slice(1);
+          const get = methods[`get${stem}`] ?? methods[`is${stem}`];
+          if (typeof get === "function") return stored(get.call(widget));
+        }
+        return values[key] ?? null;
+      },
+      on(event, fire, caller) {
+        subscribeHostEvent(handle, event, fire, caller);
+      },
+      focus: () => {
+        widget.focus();
+      },
+      focusTarget: () => widget,
+      press: () => {
+        if (widget.isEnabled()) widget.activate();
+      },
+      dispose: () => widget.dispose(),
+    };
+  };
   const adopt = (widget: Widget, context?: BuildContext): AnyControlInstance => {
     const own: Record<string, PropValue> = {};
     for (const r of wrenchRows(design)) if (r.default !== undefined) own[r.spec.key] = r.default;
@@ -657,6 +786,8 @@ export function widgetControlType(design: DesignerControl): ControlType {
     propDefaults,
     build,
     adopt,
+    observe,
+    sourceCalls,
     sampleOf: (event) => design.events.find((e) => e.name === event)?.sample ?? null,
   };
 }

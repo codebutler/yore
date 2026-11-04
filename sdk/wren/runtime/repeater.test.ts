@@ -8,7 +8,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { startTestRun } from "./test-run.ts";
-import { rowDoc, templateExtent, templateMap, withoutTemplates } from "./repeater-model.ts";
+import { templateExtent, templateMap } from "./repeater-model.ts";
+import { ownControls, rowControls } from "./control-source.ts";
 import { bootFormParts, formBaseSource, formObjects, formRepeaters } from "./prelude.ts";
 
 const SAMPLES = new URL("../../../test-fixtures/wrench/", import.meta.url);
@@ -24,18 +25,17 @@ describe("the model", () => {
     ]);
     const list = doc.controls.find((c) => c.id === "c_list")!;
     expect(templateExtent(doc.controls, list)).toEqual({ width: 340, height: 24 });
-    expect(withoutTemplates(doc).controls.map((c) => c.id)).toEqual([
+    expect(ownControls(doc.controls).map((c) => c.id)).toEqual([
       "c_entry",
       "c_list",
       "c_status",
       "c_clear",
     ]);
-    const row = rowDoc(doc, "c_list", "@7", { width: 340, height: 24 });
-    expect(row.form.width).toBe(340);
-    expect(row.form.height).toBe(24);
+    const row = rowControls(doc.controls, list);
+    expect(row.size).toEqual({ width: 340, height: 24 });
     expect(row.controls.map((c) => [c.id, c.parent ?? null, c.x, c.y])).toEqual([
-      ["c_done@7", null, 0, 0],
-      ["c_remove@7", null, 260, 0],
+      ["c_done", null, 0, 0],
+      ["c_remove", null, 260, 0],
     ]);
     // A row keeps the template's wiring and bindings.
     expect(row.controls[1]!.handlers).toEqual({ Click: "removeClick" });
@@ -87,9 +87,12 @@ describe("the generated base class", () => {
       handlers: [],
       ...bootFormParts(doc),
     });
+    // The rows are the Repeater's generated `each` over Items, one row per
+    // item built by the form's controls class (control-source.ts).
     expect(source).toContain(
-      'WrenchRepeat_.items_(this, "c_list", "list.Items", Fn.new { todos })',
+      'WrenchRepeat_.rows_(this, "c_list", this.list, "list.Items", Fn.new { todos }, Fn.new {|item| TodoForm__Build_.row_c_list_(this, item) })',
     );
+    expect(source).not.toContain("wrench.rows");
     expect(source).toContain("rowBindings_(id, row, item, index) {");
     expect(source).toContain(
       'WrenchBind_.link_(row["doneBox"], "checked", "list.doneBox.Checked", Fn.new { item.done }, Fn.new {|w, cell| w.linkChecked(cell) }, Fn.new {|w| w.checked = false }, fid_, ["c_done", "checked"])',

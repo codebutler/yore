@@ -743,6 +743,10 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       selectedIndex: (a, _c) => {
         o.selectedIndex(nul(a.index));
       },
+      getRows: (_a, _c) => {
+        const r = o.getRows();
+        return r.map((x) => wrapWidgetNode.wrap(x));
+      },
       getSelectedIndex: (_a, _c) => {
         const r = o.getSelectedIndex();
         return nul(r);

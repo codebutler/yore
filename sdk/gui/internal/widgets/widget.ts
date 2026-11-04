@@ -777,6 +777,11 @@ export class Widget extends WidgetNode {
     return this.content({ elementId: value });
   }
 
+  /** The id `controlId` gave the widget ("" for none). */
+  getControlId(): string {
+    return this.state.content.elementId ?? "";
+  }
+
   /** Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus. */
   capturesInput(value = true): this {
     return this.semantics({ capturesInput: value });

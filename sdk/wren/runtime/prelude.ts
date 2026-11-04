@@ -4,34 +4,38 @@
 // What the program sees is described once, as binding descriptors
 // (model/*.ts): the Event family. A control, command or popup is not described
 // here: it is its toolkit widget, Command or Menu, a generated class (`import
-// "gui/toolkit" for Button, Menu`), and the prelude only records which form
-// each designer control, command and popup belongs to (`WrenchForms_.control_`). `emitWren` turns the descriptors into Wren;
-// runtime.ts and test-run.ts answer their host members through the
-// generated dispatcher; completion and Help read the same descriptors
-// (Help's API Reference). What is left here is the glue no descriptor describes:
-// the project's forms, and every control, command and popup the designer drew.
+// "gui/toolkit" for Button, Menu`). A form BUILDS its own: its controls class
+// (control-source.ts, `Form1__Build_`) makes every designed control with its
+// generated constructor and fluent setters when the form loads, and its
+// commands_() its Commands and Menus. `emitWren` turns the descriptors into
+// Wren; runtime.ts and test-run.ts answer their host members through the
+// generated dispatcher; completion and Help read the same descriptors (Help's
+// API Reference). What is left here is the glue no descriptor describes: the
+// project's forms, and every control, command and popup the designer drew.
 //
 // The prelude is LIBRARY code (createVM's `library` option): it compiles with
 // the stdlib bootstrap, so a failure inside a generated setter is attributed
 // to the library, never to a line of the user's code. It declares:
 //
 //   the descriptors' classes   emitted by sdk/wren/bindings/emit-wren.ts
-//   class WrenchHost_          form entry posts and control placement
+//   class WrenchHost_          form entry posts and event wiring
 //   class WrenchForms_         every form instance by id, which are loaded,
 //                              and the designer's controls, commands and popups
+//   class WrenchPlace_         what a form's build_ made, and this.add/remove
+//   class <Form>__Build_       each form's and UserControl's controls class
 //   class WrenchForm_          Wrench's lifecycle around each form's toolkit
 //                              Form (its Load / Unload in the VM)
 //   class Forms                one static getter per form: `Forms.Detail`
-//   WrenchForms_.control_("c_9f2", "f_1")   (a command's or popup's id too)
 //
 // Every form is registered with the bindings' `Refs_` under its host id, and
-// a control, command or popup is its widget's, Command's or Menu's handle, so a ref the host
-// sends back (an event's source, `this.controls`, a Menu's items) is the
+// a control, command or popup is the widget, Command or Menu its Wren made,
+// so a ref the host sends back (an event's source, a Menu's items) is the
 // same object code holds.
 //
 // A project is ONE Wren module (the VM's shim has no module loader), but
 // controls, commands and popups belong to their form (M2): each is a GETTER on the
-// form's run class (bootClassSource: `button1 { WrenchForms_.own_("c_9f2") }`).
+// form's base class (`button1 { WrenchForms_.own_(this, "c_9f2") }`, what its
+// build_ made).
 // Inside a method Wren compiles a lowercase bare name to a send to `this`,
 // so the form's own code says `button1.text`; anything else says
 // `Forms.Main.button1`. Two forms may each have a `button1`.
@@ -70,8 +74,11 @@ import type {
   RaisedEvent,
 } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
+import { wrenLiteral, wrenString } from "./wren-literal.ts";
+export { wrenLiteral, wrenString };
 import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
 import {
+  REPEATER_GHOST_ROWS,
   REPEATER_ITEMS_KEY,
   REPEATER_SELECTED_KEY,
   REPEATER_TYPE,
@@ -93,6 +100,16 @@ import { eventOf } from "../bindings/define.ts";
 import { builtinControlType } from "./controls/registry.ts";
 import { Command as CommandDesc } from "../generated/gui/commands/Command.ts";
 import { commandChildren, tidySeparators } from "./command-tree.ts";
+import {
+  buildClassName,
+  buildClassSource,
+  controlImports,
+  widgetClass,
+  rowBuilderName,
+  COLOR_CLASS,
+  FONT_CLASS,
+} from "./control-source.ts";
+import type { ControlSpec } from "./form-model.ts";
 
 /** A control as the prelude needs it. */
 export interface PreludeControl {
@@ -106,6 +123,171 @@ export interface PreludeControl {
   readonly binds?: Readonly<Record<string, { readonly formula: string; readonly twoWay?: true }>>;
   readonly table?: DataTableSpec;
   readonly handlers?: Readonly<Record<string, string>>;
+  /** Where it is, how big, its Tab place, its slot, its stored values and
+   *  its state looks (what its form's build_ makes it from); absent: the
+   *  form's top-left, its type's size, nothing stored (test fixtures). */
+  readonly x?: number;
+  readonly y?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly tabIndex?: number;
+  readonly slot?: string;
+  readonly props?: ControlSpec["props"];
+  readonly states?: ControlSpec["states"];
+}
+
+/** A control as its form's build_ makes it: the stored fields a fixture
+ *  leaves out filled in. */
+function controlSpecOf(c: PreludeControl, index: number): ControlSpec {
+  const size = builtinControlType(c.type)?.defaultSize ?? { width: 100, height: 24 };
+  return {
+    id: c.id,
+    type: c.type,
+    name: c.name,
+    x: c.x ?? 0,
+    y: c.y ?? 0,
+    width: c.width ?? size.width,
+    height: c.height ?? size.height,
+    tabIndex: c.tabIndex ?? index,
+    ...(c.parent !== undefined ? { parent: c.parent } : {}),
+    ...(c.slot !== undefined ? { slot: c.slot } : {}),
+    props: c.props ?? {},
+    ...(c.states ? { states: c.states } : {}),
+  };
+}
+
+/** A form's or UserControl's controls class (control-source.ts), from the
+ *  prelude form. */
+export function buildSourceOf(f: PreludeForm, kind: "form" | "part"): string {
+  return buildClassSource({
+    name: f.name,
+    kind,
+    controls: f.controls.map(controlSpecOf),
+    frame: { width: f.frame?.width ?? 400, height: f.frame?.height ?? 300 },
+    backColor: f.frame?.backColor ?? null,
+  });
+}
+
+/** A stored value as its row's kind takes it: a colour's or font's text
+ *  parsed, a list's lines split (other values as they are). */
+function parsed(kind: string, expr: string): string {
+  if (kind === "color")
+    return `(${expr} is String && ${expr} != "" ? ${COLOR_CLASS}.parse(${expr}) : ${expr})`;
+  if (kind === "font")
+    return `(${expr} is String && ${expr} != "" ? ${FONT_CLASS}.parse(${expr}) : ${expr})`;
+  if (kind === "list")
+    return `(${expr} is String ? (${expr} == "" ? [] : ${expr}.split("\\n")) : ${expr})`;
+  return expr;
+}
+
+/** A Box's Visible, Enabled and Tag rows: what a UserControl's surface
+ *  takes from the form that places it. */
+const SURFACE_ROWS = (() => {
+  const box = DESIGNER_CONTROLS.find((d) => d.widget === "Box")!;
+  return ["visible", "enabled", "tag"].map((key) => {
+    const row = box.rows.find((r) => r.key === key);
+    if (!row) throw new Error(`Box has no ${key} row.`);
+    return { key, setter: row.setter, reader: row.reader };
+  });
+})();
+
+/** A UserControl's forwarded properties (F15.3): each reads and writes its
+ *  control's row, through the row's generated setter and reader. */
+function forwardedLines(u: {
+  readonly controls?: readonly PreludeControl[];
+  readonly surface: PreludeSurface;
+}): string[] {
+  return (u.surface.targets ?? []).flatMap((t) => {
+    const control = (u.controls ?? []).find((c) => c.id === t.control);
+    const design = control ? DESIGNER_CONTROLS.find((d) => d.widget === control.type) : undefined;
+    const row = design?.rows.find((r) => r.key === t.prop);
+    const missing = wrenString(`${t.name} is not a property any more: its control or row is gone.`);
+    if (!row)
+      return [
+        `  ${t.name} { Fiber.abort(${missing}) }`,
+        `  ${t.name}=(value) { Fiber.abort(${missing}) }`,
+      ];
+    const target = `_made["c"][${wrenString(t.control)}]`;
+    return [
+      `  ${t.name} { ${target}.${row.reader}() }`,
+      `  ${t.name}=(value) {`,
+      `    ${target}.${row.setter}(${parsed(row.kind, "value")})`,
+      "    return value",
+      "  }",
+    ];
+  });
+}
+
+/** A container code made (`SplitView.new()`), as this.add sees it: its
+ *  slots — the ones its constructor made, kept in its fields (`paneA`),
+ *  the ones a setter takes (made here), and a keyed one's maker (a
+ *  TabbedPane's `pane(name, box)`) — from each Toolbox type's designer
+ *  metadata, the same slots a designed one has. */
+function containerSlotsSource(): string {
+  const box = `${widgetClass("Box")}.new().relative().overflow("hidden")`;
+  const cases = DESIGNER_CONTROLS.filter((d) => d.container && d.slots.length).map((d) => {
+    const named: string[] = [];
+    const made: string[] = [];
+    let keyed = "null";
+    for (const s of d.slots) {
+      const via = s.via;
+      if (via.kind === "constructor") named.push(`${wrenString(s.name)}: c.${via.param}`);
+      else if (via.kind === "setter") {
+        made.push(
+          `      var ${s.name}Box = ${box}.widthSizing("fill").heightSizing("fill")`,
+          `      c.${via.member}(${s.name}Box)`,
+        );
+        named.push(`${wrenString(s.name)}: ${s.name}Box`);
+      } else {
+        const args: string[] = [];
+        args[via.keyIndex] = "name";
+        args[via.widgetIndex] = "box";
+        keyed = `Fn.new {|name|\n        var box = ${box}.grow().minW(0).minH(0)\n        c.${via.member}(${args.join(", ")})\n        return box\n      }`;
+      }
+    }
+    return [
+      `    if (c.type.name == ${wrenString(d.widget)}) {`,
+      ...made,
+      `      return [c, {${named.join(", ")}}, ${keyed}]`,
+      "    }",
+    ].join("\n");
+  });
+  return [
+    "class WrenchContainers_ {",
+    "  static is_(c) {",
+    `    if (__names == null) __names = ${wrenLiteral(
+      Object.fromEntries(DESIGNER_CONTROLS.filter((d) => d.container).map((d) => [d.widget, true])),
+    )}`,
+    "    return __names.containsKey(c.type.name)",
+    "  }",
+    "  static slots_(c) {",
+    ...cases,
+    "    return null",
+    "  }",
+    "}",
+  ].join("\n");
+}
+
+/** Each Toolbox type's default size, by its class: what a control code
+ *  adds with none of its own is given (WrenchPlace_.add_). */
+function controlSizesSource(): string {
+  const sizes = Object.fromEntries(
+    DESIGNER_CONTROLS.filter((d) => !d.tray).map((d) => [d.widget, [d.size.width, d.size.height]]),
+  );
+  return [
+    "class WrenchControlSizes_ {",
+    "  static of_(control) {",
+    `    if (__sizes == null) __sizes = ${wrenLiteral(sizes)}`,
+    "    var size = __sizes[control.type.name]",
+    "    return size == null ? [100, 24] : size",
+    "  }",
+    "}",
+  ].join("\n");
+}
+
+/** The imports the controls classes of `forms` need (control-source.ts). */
+export function buildImports(forms: readonly PreludeForm[]): string[] {
+  return controlImports(new Set(forms.flatMap((f) => f.controls.map((c) => c.type))));
 }
 
 /** One binding as the form's base class makes it in `bindings_()`. */
@@ -260,6 +442,13 @@ export interface PreludeForm {
   readonly surface?: PreludeSurface;
   /** The form's component tray (F16 § 4); absent: none. */
   readonly tray?: readonly TrayItemSpec[];
+  /** Its designer size and BackColor (its controls' frame); absent: a
+   *  400 × 300 form on the window colour (test fixtures). */
+  readonly frame?: {
+    readonly width: number;
+    readonly height: number;
+    readonly backColor: string | null;
+  };
 }
 
 /** What a UserControl's base class adds for the form that places it: a
@@ -269,6 +458,18 @@ export interface PreludeSurface {
   readonly forwarded: readonly string[];
   readonly codeProps: readonly string[];
   readonly raises: readonly RaisedEvent[];
+  /** Each forwarded property's control and that control's row; absent:
+   *  none (test fixtures). */
+  readonly targets?: readonly {
+    readonly name: string;
+    readonly control: string;
+    readonly prop: string;
+  }[];
+  /** Each code property's kind (a colour, a font: parsed from the form's
+   *  stored text). */
+  readonly codeKinds?: Readonly<Record<string, string>>;
+  /** Its slots (F15.6): each one of its own containers. */
+  readonly slots?: readonly { readonly name: string; readonly control: string }[];
 }
 
 /** A project's forms as the prelude needs them. */
@@ -284,6 +485,11 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       titleCommands: f.doc.titleCommands,
       handlers: formHandlers(f.doc),
       formWires: f.doc.form.handlers,
+      frame: {
+        width: f.doc.form.width,
+        height: f.doc.form.height,
+        backColor: f.doc.form.backColor,
+      },
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
       ...(f.doc.form.userControl
         ? {
@@ -291,6 +497,13 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
               forwarded: (f.doc.form.exposed ?? []).map((e) => e.name),
               codeProps: codeProperties(f.doc).rows.map((r) => r.key),
               raises: f.doc.form.raises ?? [],
+              targets: (f.doc.form.exposed ?? []).map((e) => ({
+                name: e.name,
+                control: e.control,
+                prop: e.prop,
+              })),
+              codeKinds: Object.fromEntries(codeProperties(f.doc).rows.map((r) => [r.key, r.kind])),
+              slots: (f.doc.form.slots ?? []).map((s) => ({ name: s.name, control: s.control })),
             },
           }
         : {}),
@@ -307,23 +520,6 @@ export function formHandlers(doc: FormDoc): BootHandler[] {
   return [...out].map(([method, arity]) => ({ method, arity }));
 }
 
-/** A Wren string literal. */
-export function wrenString(text: string): string {
-  let out = '"';
-  for (const ch of text) {
-    const code = ch.codePointAt(0)!;
-    if (ch === "\\") out += "\\\\";
-    else if (ch === '"') out += '\\"';
-    else if (ch === "%") out += "\\%";
-    else if (ch === "\n") out += "\\n";
-    else if (ch === "\r") out += "\\r";
-    else if (ch === "\t") out += "\\t";
-    else if (code < 0x20) out += `\\x${code.toString(16).padStart(2, "0")}`;
-    else out += ch;
-  }
-  return out + '"';
-}
-
 /** A handle ref, as the bindings send one (`Refs_.get` takes it): the Wren
  *  object the host id names. Every Wrench object is registered under its id,
  *  so the class name is for reading only. */
@@ -336,22 +532,6 @@ export function formArg(id: string): ObjectRef {
   return { __ref: ["Form", id] };
 }
 
-/** A JSON-ish value as Wren source: event arguments. Lists and plain
- *  objects become Wren lists and maps; a number that is not finite, and
- *  anything else, is null. */
-export function wrenLiteral(value: unknown): string {
-  if (typeof value === "boolean") return String(value);
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "null";
-  if (typeof value === "string") return wrenString(value);
-  if (Array.isArray(value)) return `[${value.map(wrenLiteral).join(", ")}]`;
-  if (value !== null && typeof value === "object")
-    return `{${Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .map(([k, v]) => `${wrenString(k)}: ${wrenLiteral(v)}`)
-      .join(", ")}}`;
-  return "null";
-}
-
 const HOST_SOURCE = `class WrenchHost_ {
   static form_(fid, what) { Host.callJSON("wrench.form", [fid, what]) }
   static form_(fid, what, arg) { Host.callJSON("wrench.form", [fid, what, arg]) }
@@ -361,14 +541,16 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (arity == 2) subscribe.call(Fn.new {|a0, a1| form.raise_(method, [a0]) })
     if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| form.raise_(method, [a0]) })
   }
-  static wireRow_(form, rid, key, object, event, method, subscribe, arity) {
-    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)]) })
-    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, key, method, a0) })
-    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, key, method, a0) })
-    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, key, method, a0) })
+  // A row control's event reaches the handler with the row's item and its
+  // place now (the row goes, events and all, with its item).
+  static wireRow_(form, rid, item, object, event, method, subscribe, arity) {
+    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, item, WrenchRepeat_.index_(form, rid, item)]) })
+    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, item, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, item, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, item, method, a0) })
   }
-  static rowWired_(form, rid, key, method, e) {
-    form.raise_(method, [e, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)])
+  static rowWired_(form, rid, item, method, e) {
+    form.raise_(method, [e, item, WrenchRepeat_.index_(form, rid, item)])
   }
   static enter_(fid) {
     Host.postJSON("wrench.enter", fid)
@@ -377,36 +559,14 @@ const HOST_SOURCE = `class WrenchHost_ {
   static leave_(fid) {
     Host.postJSON("wrench.leave", fid)
   }
-  // Put a control (a widget) on a form, in a container on it or — fid
-  // null — on no form: this.add(c), this.add(c, box), this.add(c, split,
-  // "b") (a slot of the container), this.remove(c).
-  static place_(control, fid, container) { place_(control, fid, container, null) }
-  static place_(control, fid, container, slot) {
-    if (fid != null) WrenchForms_.ensure_(fid)
-    Host.callJSON("wrench.place", [Refs_.ref(control), fid, Refs_.ref(container), slot])
-    return control
-  }
 }
 class WrenchForms_ {
-  // A form's designed control, command or popup (its id in the designer): a
-  // control is its widget, a command its Command and a popup its Menu, which the host builds
-  // when the form loads. A copy of a form (Note.new(path)) has controls of
-  // its own, so they are kept per form.
+  // A form's designed control (its id in the designer): its widget, or a
+  // UserControl's object, which the form's build_() made when it loaded. A
+  // copy of a form (Note.new(path)) builds controls of its own.
   static own_(form, id) {
-    var fid = form.fid_
-    ensure_(fid)
-    if (__own == null) __own = {}
-    var mine = __own[fid]
-    if (mine == null) {
-      mine = {}
-      __own[fid] = mine
-    }
-    if (mine[id] == null) {
-      var ref = Host.callJSON("wrench.control", [fid, id])
-      // A UserControl on the form is its object (F15), not a widget.
-      mine[id] = ref is Map && ref.containsKey("part_") ? byId_(ref["part_"]) : Refs_.get(ref)
-    }
-    return mine[id]
+    ensure_(form.fid_)
+    return form.made_["c"][id]
   }
   // A form's command or popup (R4): its Command or Menu, made by the
   // form's commands_() each time it loads.
@@ -501,8 +661,6 @@ class WrenchForms_ {
       __loaded[fid] = true
     } else {
       __loaded.remove(fid)
-      // Loaded again, the form builds new widgets.
-      if (__own != null) __own.remove(fid)
     }
   }
   static closing_(fid) {
@@ -518,8 +676,125 @@ class WrenchForms_ {
     if (on) __closing[fid] = Fiber.current else __closing.remove(fid)
   }
   static ensure_(fid) {
-    // A control made with new() and not yet added belongs to no form.
     if (fid != null && !loaded_(fid)) byId_(fid).load()
+  }
+}
+// What a form's build_() made (control-source.ts) and how code adds to it:
+// this.add(c), this.add(c, box), this.add(c, split, "b") (a slot of the
+// container), this.remove(c), this.controls and this.group(name). A
+// control code adds sits at its own left/top in its frame, its own size
+// (its type's when it has none), anchored to the frame's top-left, in front
+// of everything there, after every designed control in Tab order.
+class WrenchPlace_ {
+  static made_() { {"c": {}, "list": [], "groups": {}, "parts": [], "slots": [], "containers": []} }
+  static group_(made, name, control) {
+    if (!made["groups"].containsKey(name)) made["groups"][name] = []
+    made["groups"][name].add(control)
+  }
+  // The box a container's slot is: made the first time for a keyed one (a
+  // TabbedPane's page).
+  static slot_(made, container, name) {
+    for (entry in made["slots"]) {
+      if (Object.same(entry[0], container)) {
+        var boxes = entry[1]
+        if (name == null) {
+          if (boxes.count > 0) return boxes.values.toList[0]
+        } else if (boxes.containsKey(name)) {
+          return boxes[name]
+        }
+        if (entry[2] == null || name == null || name == "") return null
+        var box = entry[2].call(name)
+        boxes[name] = box
+        return box
+      }
+    }
+    return null
+  }
+  // Controls in a slot not laid out yet sit at their rectangle from its
+  // top-left; its first size is the frame they are anchored to from then on.
+  static watchSlot_(slot, entries) {
+    var done = false
+    slot.onResize {|e|
+      if (!done && e.id == slot.id && e.width > 0 && e.height > 0) {
+        done = true
+        for (entry in entries) place_(entry[0], entry[1], e.width.round, e.height.round)
+      }
+    }
+  }
+  static place_(w, how, frameWidth, frameHeight) {
+    var rect = {"x": w.getLeft(), "y": w.getTop(), "width": w.getWidth().max(1), "height": w.getHeight().max(1)}
+    w.widthSizing(sizing_(how[2], rect["width"], how[4]))
+    w.heightSizing(sizing_(how[3], rect["height"], how[5]))
+    rect["frameWidth"] = frameWidth
+    rect["frameHeight"] = frameHeight
+    rect["horizontal"] = how[0]
+    rect["vertical"] = how[1]
+    w.anchored(rect)
+  }
+  static sizing_(mode, size, min) {
+    if (mode == "fill") return {"mode": "fill", "min": min}
+    if (mode == "hug") return {"mode": "hug"}
+    return {"mode": "fixed", "size": size}
+  }
+  static add_(form, control, container, slot) {
+    WrenchForms_.ensure_(form.fid_)
+    var made = form.made_
+    var frame = form.surface_
+    if (container != null) {
+      if (Object.same(container, control)) Fiber.abort("%(control.type) cannot hold itself.")
+      var known = false
+      for (c in made["containers"]) if (Object.same(c, container)) known = true
+      if (!known) Fiber.abort("A control goes inside a container on the form (a Frame, Box, SplitView, TabbedPane…).")
+      var box = slot_(made, container, slot)
+      frame = box == null ? container : box
+    }
+    remove_(form, control)
+    // Known on the form by an id of its own, as a designed control is by its
+    // designer id (the desktop's scripts and tests find it by that).
+    if (control.getControlId() == "") {
+      __made = (__made == null ? 0 : __made) + 1
+      control.controlId("%(form.fid_)/rt_%(__made)")
+    }
+    var size = WrenchControlSizes_.of_(control)
+    var width = control.getWidth() > 0 ? control.getWidth() : size[0]
+    var height = control.getHeight() > 0 ? control.getHeight() : size[1]
+    var x = control.getLeft()
+    var y = control.getTop()
+    control.widthSizing({"mode": "fixed", "size": width}).heightSizing({"mode": "fixed", "size": height})
+    control.anchored({"x": x, "y": y, "width": width, "height": height, "frameWidth": frame.getWidth(), "frameHeight": frame.getHeight(), "horizontal": "start", "vertical": "start"})
+    if (__front == null) __front = 100000
+    __front = __front + 1
+    control.z(__front)
+    frame.child(control)
+    made["list"].add(control)
+    // A container code made holds the form's controls as a designed one.
+    if (WrenchContainers_.is_(control)) {
+      made["containers"].add(control)
+      var slots = WrenchContainers_.slots_(control)
+      if (slots != null) made["slots"].add(slots)
+    }
+    return control
+  }
+  static remove_(form, control) {
+    var up = control.parent
+    if (up != null) up.remove(control)
+    if (form != null) {
+      var list = form.made_["list"]
+      var i = list.count - 1
+      while (i >= 0) {
+        if (Object.same(list[i], control)) list.removeAt(i)
+        i = i - 1
+      }
+    }
+    return control
+  }
+  // this.controls (name null) and this.group(name), in Tab order.
+  static controls_(form, name) {
+    WrenchForms_.ensure_(form.fid_)
+    var made = form.made_
+    if (name == null) return made["list"].toList
+    var group = made["groups"][name]
+    return group == null ? [] : group.toList
   }
 }
 // The project's UserControls' makers (F15): boot registers one per
@@ -747,24 +1022,15 @@ class WrenchTable_ {
     for (key in gone) __tableStates.remove(key)
   }
 }
-// A Repeater's rows (F16 § 6, § 10.2): the VM owns the items and their
-// identity; the host owns the row widgets. items_ runs an effect over the
-// Items formula: each run keys the items by identity (a kept item keeps its
-// key), asks the host for the rows (wrench.rows builds a template copy per
-// new key, drops the gone ones and orders the rest, and answers with each
-// new row's controls by name), and runs the form's rowBindings_ once per
-// new row in a root of its own — disposed when its item goes, or with the
-// form. A row's event reaches the handler with the item (item_) and index.
+// A Repeater's rows (F16 § 6, § 10.2): its rows are the generated
+// Widget.each over its Items — an item kept by identity keeps its row, a
+// new one gets a row the form's row_<id>_(item) builds, a removed one's row
+// (its controls, bindings and wiring) is disposed. A row's event reaches
+// the handler with its item and its place in the list now.
 class WrenchRepeat_ {
-  static state_(form, id) {
-    if (__states == null) __states = {}
-    var key = "%(form.fid_)/%(id)"
-    var s = __states[key]
-    if (s == null) {
-      s = {"items": {}, "keys": [], "next": 0, "roots": {}}
-      __states[key] = s
-    }
-    return s
+  static items_(form) {
+    if (form.repeatItems_ == null) form.repeatItems_ = {}
+    return form.repeatItems_
   }
   // The items a source gives now: a List, or a Signal, Computed or Fn
   // holding one (read inside the effect, so the rows follow it).
@@ -778,92 +1044,45 @@ class WrenchRepeat_ {
     if (v is Sequence) return v.toList
     Fiber.abort("%(label): Items must be a List (or a Signal, Computed or Fn holding one), not %(v.type).")
   }
-  static items_(form, id, label, source) {
-    var s = state_(form, id)
-    Signal.effect(Fn.new {
-      var list = list_(source, label)
-      var keys = []
-      var kept = {}
-      for (item in list) {
-        var k = null
-        // The first old key, in the old order, that this run has not
-        // claimed yet: an item listed twice keeps both its rows, in order.
-        for (old in s["keys"]) {
-          if (!kept.containsKey(old) && Object.same(s["items"][old], item)) {
-            k = old
-            break
-          }
-        }
-        if (k == null) {
-          k = s["next"]
-          s["next"] = k + 1
-        }
-        keys.add(k)
-        kept[k] = item
-      }
-      // The host's new rows: [[key, {name: ref}], …] for the keys it had not seen.
-      var made = Host.callJSON("wrench.rows", [form.fid_, id, keys])
-      var gone = []
-      for (k in s["roots"].keys) if (!kept.containsKey(k)) gone.add(k)
-      for (k in gone) {
-        s["roots"][k].call()
-        s["roots"].remove(k)
-      }
-      s["items"] = kept
-      s["keys"] = keys
-      for (pair in made) {
-        var k = pair[0]
-        var refs = pair[1]
-        var row = {}
-        for (name in refs.keys) row[name] = Refs_.get(refs[name])
-        var item = kept[k]
-        var index = keys.indexOf(k)
-        s["roots"][k] = Signal.root {|dispose|
-          form.rowWire_(id, row, k)
-          form.rowBindings_(id, row, item, index)
-          return dispose
-        }
-      }
-    }, label)
+  // A design-time preview builds only the rows the designer itself shows
+  // (its ghost rows): a row per item would cost time growing with the data.
+  static limit_=(n) { __limit = n }
+  static rows_(form, id, repeater, label, source, render) {
+    var items = Fn.new {
+      var list = list_(source.call(), label)
+      return __limit == null || list.count <= __limit ? list : list.take(__limit).toList
+    }
+    items_(form)[id] = items
+    repeater.each(items) {|item| render.call(item) }
   }
-  // The item of row key, or null once it has gone (a click that lands
-  // after its removal).
-  static item_(form, id, key) {
-    var s = state_(form, id)
-    return s["items"].containsKey(key) ? s["items"][key] : null
+  // Where an item's row is now (null once it has gone).
+  static index_(form, id, item) {
+    var items = items_(form)[id]
+    if (items == null) return null
+    var i = 0
+    for (other in items.call()) {
+      if (Object.same(other, item)) return i
+      i = i + 1
+    }
+    return null
   }
-  static index_(form, id, key) { state_(form, id)["keys"].indexOf(key) }
+  // A new row's id suffix, for its controls' ids.
+  static next_() {
+    __serial = (__serial == null ? 0 : __serial) + 1
+    return __serial
+  }
   // Selected (two-way): the cell picks the row holding its item; a pick
   // writes the row's item to the cell (null: no row).
   static selected_(form, id, widget, cell, label) {
-    var s = state_(form, id)
     Signal.effect(Fn.new {
       var item = cell.value
-      var at = null
-      if (item != null) {
-        var i = 0
-        for (k in s["keys"]) {
-          if (Object.same(s["items"][k], item)) at = i
-          i = i + 1
-        }
-      }
-      widget.selectedIndex = at
+      widget.selectedIndex = item == null ? null : index_(form, id, item)
     }, label)
     widget.onSelectionChange(Fn.new {|e|
       var i = e.selectedIndex
-      cell.set(i == null || i >= s["keys"].count ? null : s["items"][s["keys"][i]])
+      var list = items_(form)[id] == null ? [] : items_(form)[id].call()
+      cell.set(i == null || i >= list.count ? null : list[i])
     })
-  }
-  // Unload: every row's root goes with the form (the host drops the widgets).
-  static drop_(form) {
-    if (__states == null) return
-    var prefix = "%(form.fid_)/"
-    var gone = []
-    for (k in __states.keys) if (k.startsWith(prefix)) gone.add(k)
-    for (k in gone) {
-      for (d in __states[k]["roots"].values) d.call()
-      __states.remove(k)
-    }
   }
 }
 class WrenchParts_ {
@@ -871,7 +1090,28 @@ class WrenchParts_ {
     if (__makers == null) __makers = {}
     __makers[docId] = fn
   }
-  static make_(docId) { __makers[docId].call() }
+  // The UserControl a form's control of type name is (the project's,
+  // else the first library's that exports one): boot names them.
+  static named_(name, docId) {
+    if (__named == null) __named = {}
+    __named[name] = docId
+  }
+  static make_(name) {
+    var docId = __named == null ? null : __named[name]
+    if (docId == null) Fiber.abort("%(name) is not a UserControl this program has.")
+    return __makers[docId].call()
+  }
+  // Every UserControl on a form, nested ones first (their Load runs before
+  // their host's), or — hostFirst — after it (Unload's order).
+  static all_(made, hostFirst) {
+    var out = []
+    for (p in made["parts"]) {
+      if (hostFirst) out.add(p)
+      out.addAll(all_(p.made_, hostFirst))
+      if (!hostFirst) out.add(p)
+    }
+    return out
+  }
   static on_(part, event, form, method) {
     if (__partWires == null) __partWires = {}
     var fid = part.fid_
@@ -881,22 +1121,6 @@ class WrenchParts_ {
   }
   static drop_(fid) {
     if (__partWires != null) __partWires.remove(fid)
-  }
-  // A forwarded property of UserControl fid: its control's value (F15.3).
-  static forward_(fid, name) { decode_(Host.callJSON("wrench.forward", [fid, name])) }
-  static forward_(fid, name, value) {
-    Host.callJSON("wrench.forward", [fid, name, encode_(value)])
-    return value
-  }
-  // A colour or font crosses as its text (what its row stores), tagged with
-  // its class so it comes back as one.
-  static encode_(v) {
-    if (v == null || v is Num || v is String || v is Bool || v is List || v is Map) return v
-    return v.toString
-  }
-  static decode_(v) {
-    if (v is Map && v.containsKey("kind_")) return Refs_.cls(v["kind_"]).parse(v["text"])
-    return v
   }
   // An event UserControl fid raises, to the form that placed it. While the
   // form's stored values are applied (before any Load) nothing is raised:
@@ -946,26 +1170,23 @@ class WrenchForm_ {
     // Its commands and popups, on its window before the host adds what its
     // tray and document give it.
     form.commands_()
-    // The load builds the form's UserControls (F15): each is an object of
-    // its class, made here before anything can raise an event on it, and
-    // its own Load runs before the form's.
-    var parts = WrenchHost_.form_(fid, "load")
-    if (parts != null) {
-      for (p in parts) WrenchForms_.addPart_(p[0], WrenchParts_.make_(p[1]))
-      for (p in parts) WrenchForms_.byId_(p[0]).commands_()
-      // The form's stored values for each one's code properties (F15.3).
-      for (p in parts) {
-        if (p.count > 2 && p[2] != null) WrenchParts_.apply_(WrenchForms_.byId_(p[0]), p[2])
+    // Its controls (control-source.ts), its UserControls among them (F15):
+    // each is an object of its class with a surface of its own, made here
+    // before anything can raise an event on it; nested ones' Load runs
+    // before their host's, and theirs before the form's.
+    form.build_()
+    WrenchHost_.form_(fid, "load")
+    var parts = WrenchParts_.all_(form.made_, false)
+    for (part in parts) part.commands_()
+    // The form's stored values for each one's code properties (F15.3).
+    for (part in parts) WrenchParts_.apply_(part, part.props_)
+    for (part in parts) {
+      var was = WrenchHost_.enter_(fid)
+      if (run) {
+        part.wire_()
+        lifecycle_(part, "Load", {"arg": null})
       }
-      for (p in parts) {
-        var part = WrenchForms_.byId_(p[0])
-        var was = WrenchHost_.enter_(p[0])
-        if (run) {
-          part.wire_()
-          lifecycle_(part, "Load", {"arg": null})
-        }
-        WrenchHost_.leave_(was)
-      }
+      WrenchHost_.leave_(was)
     }
     var outer = WrenchHost_.enter_(fid)
     // The form's components (F16 § 4) and its bound rows (§ 5) exist before
@@ -980,6 +1201,7 @@ class WrenchForm_ {
   // Its bound rows are isolated: one failing formula leaves the others.
   static preview_(form) {
     WrenchBind_.isolate_ = true
+    WrenchRepeat_.limit_ = ${REPEATER_GHOST_ROWS}
     load_(form, null, false)
   }
   // The form's Load or Unload, through its wiring, with its event value.
@@ -1020,19 +1242,18 @@ class WrenchForm_ {
     lifecycle_(form, "Unload", {})
     WrenchBind_.drop_(form)
     WrenchTable_.drop_(form)
-    WrenchRepeat_.drop_(form)
     form.trayDrop_()
     WrenchHost_.leave_(outer)
     // Its UserControls go with it: their Unload, then they are let go.
-    var parts = WrenchHost_.form_(fid, "parts")
-    for (p in parts) {
-      var was = WrenchHost_.enter_(p)
-      lifecycle_(WrenchForms_.byId_(p), "Unload", {})
-      WrenchParts_.drop_(p)
+    var parts = WrenchParts_.all_(form.made_, true)
+    for (part in parts) {
+      var was = WrenchHost_.enter_(fid)
+      lifecycle_(part, "Unload", {})
+      WrenchParts_.drop_(part.fid_)
       WrenchHost_.leave_(was)
     }
     WrenchForms_.loaded_(fid, false)
-    for (p in parts) WrenchForms_.loaded_(p, false)
+    for (part in parts) WrenchForms_.loaded_(part.fid_, false)
     // Its blocks end with it: the host releases them as its lifetime ends.
     WrenchHost_.form_(fid, "unload")
     // Its window is gone; a later load shows a fresh one.
@@ -1052,11 +1273,6 @@ class WrenchForm_ {
     var document = WrenchHost_.form_(fid, "closeBox")
     if (!document && !form.modal_ && WrenchCloseBox_.toTray_) return form.hide()
     form.close()
-  }
-  // this.controls (name null) and this.group(name): refs, in Tab order.
-  static group_(fid, name) {
-    WrenchForms_.ensure_(fid)
-    return Host.callJSON("wrench.group", [fid, name]).map {|r| Refs_.get(r) }.toList
   }
 }`;
 
@@ -1148,6 +1364,13 @@ export function preludeSource(
     // names them.
     ...records.map(recordSource),
     formsClass(forms),
+    // Every form's and UserControl's controls class (control-source.ts):
+    // the designer's controls, made over the generated widget classes.
+    ...buildImports([...forms, ...userControls]),
+    controlSizesSource(),
+    containerSlotsSource(),
+    ...forms.map((f) => buildSourceOf(f, "form")),
+    ...userControls.map((u) => buildSourceOf(u, "part")),
     // The forms' base classes compile with the project's text
     // (formBasesSource, projectSource): a formula may name a class a
     // module declares, which the prelude — compiled before the text —
@@ -1461,6 +1684,8 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `    return super.id_`,
     `  }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
+    // Its controls: the prelude's controls class builds them (control-source.ts).
+    `  build_() { ${buildClassName(form.name)}.build_(this) }`,
     ...objectGetters(form),
     ...formCommandLines(form, { id: form.id, name: form.name }),
     "  formWire_() {",
@@ -1496,10 +1721,10 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
       ),
     ),
     "  }",
-    "  rowWire_(id, row, key) {",
+    "  rowWire_(id, row, item) {",
     ...(form.repeaters ?? []).flatMap((r) => [
       `    if (id == ${wrenString(r.id)}) {`,
-      ...controlWires(form, { rid: r.id, key: "key" }).map((line) => `      ${line}`),
+      ...controlWires(form, { rid: r.id, key: "item" }).map((line) => `      ${line}`),
       "    }",
     ]),
     "  }",
@@ -1544,7 +1769,7 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     ...(form.repeaters ?? []).flatMap((r) => [
       ...(r.items !== null
         ? [
-            `      WrenchRepeat_.items_(this, ${wrenString(r.id)}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} })`,
+            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item| ${buildClassName(form.name)}.${rowBuilderName(r.id)}(this, item) })`,
           ]
         : []),
       ...(r.selected !== null
@@ -1732,8 +1957,44 @@ export function userControlBaseSource(
     // WrenchForms_.ensure_ loads a form on its first use; a UserControl
     // loads only with the form that places it.
     `  load() { Fiber.abort(${wrenString(`A ${u.name} loads with the form it is on, and that form is not loaded.`)}) }`,
-    `  controls { WrenchForm_.group_(fid_, null) }`,
-    `  group(name) { WrenchForm_.group_(fid_, name) }`,
+    `  controls { WrenchPlace_.controls_(this, null) }`,
+    `  group(name) { WrenchPlace_.controls_(this, name) }`,
+    // Its controls (control-source.ts), on a surface of its own the form
+    // that places it sizes and places (F15).
+    `  build_() { ${buildClassName(u.name)}.build_(this) }`,
+    "  made_ { _made }",
+    "  made_=(value) { _made = value }",
+    "  surface_ { _surface }",
+    "  surface_=(value) { _surface = value }",
+    "  repeatItems_ { _repeatItems }",
+    "  repeatItems_=(value) { _repeatItems = value }",
+    "  rowWire_(id, row, item) {}",
+    "  rowBindings_(id, row, item, index) {}",
+    "  host_ { _host }",
+    "  props_ { _props }",
+    // Placed on a form as one of its controls (`fid`): built, its surface
+    // taking the form's Visible, Enabled and Tag, its forwarded properties
+    // the form's stored values. Its code properties' wait for its Load.
+    "  place_(host, fid, props) {",
+    "    _host = host",
+    "    _props = props",
+    "    WrenchForms_.addPart_(fid, this)",
+    "    build_()",
+    ...SURFACE_ROWS.map(
+      (r) =>
+        `    if (props.containsKey(${wrenString(r.key)})) surface_.${r.setter}(props[${wrenString(r.key)}])`,
+    ),
+    ...forwarded.map(
+      (n) => `    if (props.containsKey(${wrenString(n)})) this.${n} = props[${wrenString(n)}]`,
+    ),
+    "  }",
+    // Each slot is one of its containers (F15.6).
+    "  slot_(name) {",
+    ...(u.surface.slots ?? []).map(
+      (s) => `    if (name == ${wrenString(s.name)}) return _made["c"][${wrenString(s.control)}]`,
+    ),
+    "    return null",
+    "  }",
     ...objectGetters(u),
     ...formCommandLines(u, null),
     "  wired_(event) {",
@@ -1750,16 +2011,25 @@ export function userControlBaseSource(
     "  raises_ {",
     `    return ${wrenLiteral(Object.fromEntries(raises.map((e) => [e.name, e.params.map((p) => p.name)])))}`,
     "  }",
-    // Shown, enabled, its size and its tag: the placing control's (F15).
-    ...PLACED_MEMBERS.flatMap((n) => [
-      `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
-      `  ${n}=(value) { WrenchParts_.forward_(fid_, ${wrenString(n)}, value) }`,
+    // Shown, enabled and its tag are its surface's; its width and height its
+    // size on the form (F15).
+    ...SURFACE_ROWS.flatMap((r) => [
+      `  ${r.key} { surface_.${r.reader}() }`,
+      `  ${r.key}=(value) {`,
+      `    surface_.${r.setter}(value)`,
+      "    return value",
+      "  }",
+    ]),
+    ...(["width", "height"] as const).flatMap((n) => [
+      `  ${n} { surface_.get${n === "width" ? "Width" : "Height"}() }`,
+      `  ${n}=(value) {`,
+      `    if (!(value is Num) || value < 1) Fiber.abort(${wrenString(`${n} must be a number of pixels, 1 or more.`)})`,
+      `    surface_.${n}(value)`,
+      "    return value",
+      "  }",
     ]),
     // Its forwarded properties read and write one of its controls' (F15.3).
-    ...forwarded.flatMap((n) => [
-      `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
-      `  ${n}=(value) { WrenchParts_.forward_(fid_, ${wrenString(n)}, value) }`,
-    ]),
+    ...forwardedLines(u),
     // One of the events it declares, to the form that placed it.
     `  raise(event, fields) { WrenchParts_.raise_(fid_, event, fields) }`,
     `  raise(event) { WrenchParts_.raise_(fid_, event, {}) }`,
@@ -1769,7 +2039,7 @@ export function userControlBaseSource(
     "  applyProps_(m) {",
     ...codeProps.map(
       (n) =>
-        `    if (m.containsKey(${wrenString(n)})) this.${n} = WrenchParts_.decode_(m[${wrenString(n)}])`,
+        `    if (m.containsKey(${wrenString(n)})) this.${n} = ${parsed(u.surface.codeKinds?.[n] ?? "text", `m[${wrenString(n)}]`)}`,
     ),
     "  }",
     "  raise_(method, args) {",
@@ -1825,6 +2095,7 @@ export function bootClassSource(
 export function bootSource(
   forms: readonly Pick<BootForm, "id" | "name" | "userConstructor">[],
   userControls: readonly Pick<BootForm, "id" | "name" | "userConstructor">[] = [],
+  named: readonly { readonly name: string; readonly id: string }[] = userControls,
 ): string {
   return [
     ...forms.map((f) => bootClassSource(f)),
@@ -1835,6 +2106,9 @@ export function bootSource(
     ...userControls.map(
       (u) => `WrenchParts_.maker_(${wrenString(u.id)}, Fn.new { ${runClassName(u.name)}.new() })`,
     ),
+    // Which UserControl a control's type names: the project's, else the
+    // first library's that exports one (the registry's choice).
+    ...named.map((u) => `WrenchParts_.named_(${wrenString(u.name)}, ${wrenString(u.id)})`),
     ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${runClassName(f.name)}.new())`),
   ].join("\n");
 }
@@ -2023,12 +2297,19 @@ const FORM_RUN_MEMBERS = [
   "hide() { WrenchForm_.hide_(this) }",
   "close() { WrenchForm_.close_(this, null) }",
   "close(result) { WrenchForm_.close_(this, result) }",
-  "controls { WrenchForm_.group_(fid_, null) }",
-  "group(name) { WrenchForm_.group_(fid_, name) }",
-  "add(control) { WrenchHost_.place_(control, fid_, null) }",
-  "add(control, container) { WrenchHost_.place_(control, fid_, container) }",
-  "add(control, container, slot) { WrenchHost_.place_(control, fid_, container, slot) }",
-  "remove(control) { WrenchHost_.place_(control, null, null) }",
+  "controls { WrenchPlace_.controls_(this, null) }",
+  "group(name) { WrenchPlace_.controls_(this, name) }",
+  "add(control) { WrenchPlace_.add_(this, control, null, null) }",
+  "add(control, container) { WrenchPlace_.add_(this, control, container, null) }",
+  "add(control, container, slot) { WrenchPlace_.add_(this, control, container, slot) }",
+  "remove(control) { WrenchPlace_.remove_(this, control) }",
+  // What its build_() made (control-source.ts) and the box they are on.
+  "made_ { _made }",
+  "made_=(value) { _made = value }",
+  "surface_ { _surface }",
+  "surface_=(value) { _surface = value }",
+  "repeatItems_ { _repeatItems }",
+  "repeatItems_=(value) { _repeatItems = value }",
   // A live formula: `status.text = live { "%(left.value) left" }` (F16 § 2.1).
   // A property given a Computed binds to it (the generated setter rule).
   "live(fn) { Signal.computed(fn) }",

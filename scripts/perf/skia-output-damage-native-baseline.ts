@@ -23,6 +23,15 @@
 // changed (the dragged window's re-records and why).
 // --fractional sends the sweeps' pointer positions unrounded; --no-snap turns
 // the desktop's grid snap off (`yore.desktop.snap`).
+// --loads hover,idle,drag picks the loads (default all three); --idle-ms sets
+// the idle load's length (default --load-ms). With --paint-trace each load
+// also reports `frameCauses`: every traced frame's cause kinds (the cause up
+// to its first brace), each frame counted once per kind, and per 5 s (the
+// in-page ring keeps 240 frames, so the script drains it every 500 ms).
+// Every load counts the tray-pulse bus events (`yore.network.activity`,
+// `yore.sharing.request`) and the YoreNet state at its start and end
+// (`trayFlashes`); --flash-ms N emits `yore.network.activity` every N ms
+// during the idle load (a stimulus: what one YoreNet traffic flash costs).
 // --damage-verify turns on `yore.skia.damageVerify` and tallies each load's
 // `[skia-damage]` checks (cached paths compared with a full paint).
 // --pixel-check (after the loads, pointer parked) screenshots the desktop with
@@ -40,6 +49,9 @@ const library = arg("--library");
 if (!library) throw new Error("usage: --library <libyore-skia.dylib> [--skip a,b] [--out f]");
 const skip = new Set((arg("--skip", "") ?? "").split(",").filter(Boolean));
 const loadMs = Number(arg("--load-ms", "5000"));
+const idleMs = Number(arg("--idle-ms", String(loadMs)));
+const flashMs = Number(arg("--flash-ms", "0"));
+const loads = new Set((arg("--loads", "hover,idle,drag") ?? "").split(","));
 const out = arg("--out");
 const paintTrace = process.argv.includes("--paint-trace");
 const damageVerify = process.argv.includes("--damage-verify");
@@ -76,6 +88,8 @@ interface PaintTraceGlobal {
   dump(): unknown;
   reset(): void;
   frames(): {
+    frame: number;
+    causes: { cause: string }[];
     paints: {
       root: number;
       kind: string;
@@ -110,6 +124,21 @@ const { startNativeDesktop, createNativeStorage } = await import("../native/desk
 const { skiaFrameProfiler } = await import("../../sdk/platform/renderer/skia-performance.ts");
 const { desktopRemoteInput } = await import("../../sdk/platform/desktop-remote-input.ts");
 const apps = await import("../../sdk/system/apps.ts");
+const bus = await import("../../sdk/system/bus.ts");
+const yorenet = await import("../../sdk/system/yorenet.ts");
+const flashes: { topic: string; at: number }[] = [];
+for (const topic of ["yore.network.activity", "yore.sharing.request"])
+  bus.on(topic, () => flashes.push({ topic, at: performance.now() }));
+// Every traced frame of a load (the in-page ring keeps only the last 240).
+const traced: { frame: number; causes: string[] }[] = [];
+let lastTraced = -1;
+const drainTrace = () => {
+  for (const f of paintTraceGlobal()?.frames() ?? [])
+    if (f.frame > lastTraced) {
+      traced.push({ frame: f.frame, causes: f.causes.map((c) => c.cause) });
+      lastTraced = f.frame;
+    }
+};
 
 const profile = await mkdtemp(join(tmpdir(), "yore-damage-baseline-"));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -266,6 +295,11 @@ try {
     }
   };
   const record = async (name: string, drive: () => Promise<void>) => {
+    const stateBefore = yorenet.networkState.get();
+    flashes.length = 0;
+    drainTrace();
+    traced.length = 0;
+    const drain = setInterval(drainTrace, 500);
     frames.length = 0;
     gpu.length = 0;
     gpuFrames.length = 0;
@@ -274,6 +308,15 @@ try {
     const began = performance.now();
     await drive();
     await sleep(800);
+    clearInterval(drain);
+    drainTrace();
+    const causeKinds: Record<string, number> = {};
+    for (const f of traced) {
+      const kinds = new Set(f.causes.map((c) => c.replace(/\{.*$/, "").trim()));
+      if (!kinds.size) kinds.add("(no cause)");
+      for (const k of kinds) causeKinds[k] = (causeKinds[k] ?? 0) + 1;
+    }
+    const wall = performance.now() - began;
     const traceGlobal = paintTrace ? paintTraceGlobal() : undefined;
     const trace = traceGlobal?.dump();
     const moving = traceGlobal ? movingWindows(traceGlobal) : undefined;
@@ -316,33 +359,65 @@ try {
           Math.round((n / Math.max(1, captured.length)) * 100) / 100,
         ]),
       ),
-      ...(trace ? { paintTrace: trace, moving } : {}),
+      trayFlashes: {
+        stateBefore,
+        stateAfter: yorenet.networkState.get(),
+        count: flashes.length,
+        topics: flashes.reduce<Record<string, number>>(
+          (t, x) => ({ ...t, [x.topic]: (t[x.topic] ?? 0) + 1 }),
+          {},
+        ),
+      },
+      ...(trace
+        ? {
+            paintTrace: trace,
+            moving,
+            frameCauses: {
+              frames: traced.length,
+              causeKinds,
+              causeKindsPer5s: Object.fromEntries(
+                Object.entries(causeKinds).map(([k, n]) => [k, round((n * 5000) / wall)]),
+              ),
+            },
+          }
+        : {}),
       ...(damageVerify ? { damageVerify: structuredClone(damage) } : {}),
     };
   };
 
   const results = [];
-  results.push(
-    await record("hover filer tree", () =>
-      sweep((t) => [
-        filer.left + 70 + 40 * Math.sin(t * 1.3),
-        filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
-      ]),
-    ),
-  );
+  if (loads.has("hover"))
+    results.push(
+      await record("hover filer tree", () =>
+        sweep((t) => [
+          filer.left + 70 + 40 * Math.sin(t * 1.3),
+          filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
+        ]),
+      ),
+    );
   pointer("move", vw - 40, vh - 140);
   await sleep(1500);
-  results.push(await record("idle", () => sleep(loadMs)));
+  if (loads.has("idle"))
+    results.push(
+      await record("idle", async () => {
+        const timer =
+          flashMs > 0 ? setInterval(() => bus.emit("yore.network.activity", "rx"), flashMs) : 0;
+        await sleep(idleMs);
+        if (timer) clearInterval(timer);
+      }),
+    );
   const gx = filer.left + filer.width / 2 - 120,
     gy = filer.top + 11;
-  pointer("move", gx, gy);
-  pointer("down", gx, gy, 1);
-  results.push(
-    await record("drag window", () =>
-      sweep((t) => [gx + 220 * Math.sin(t * 1.7), gy + 120 * (0.5 + 0.5 * Math.sin(t * 1.1))], 1),
-    ),
-  );
-  pointer("up", gx, gy, 0);
+  if (loads.has("drag")) {
+    pointer("move", gx, gy);
+    pointer("down", gx, gy, 1);
+    results.push(
+      await record("drag window", () =>
+        sweep((t) => [gx + 220 * Math.sin(t * 1.7), gy + 120 * (0.5 + 0.5 * Math.sin(t * 1.1))], 1),
+      ),
+    );
+    pointer("up", gx, gy, 0);
+  }
   const after = apps.appWindows("filer").at(-1)!.rect();
   let pixels: unknown;
   if (pixelCheck) {

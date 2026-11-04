@@ -36,6 +36,24 @@
 // root whose position changed, the outcome of every traced frame with its
 // position, device-pixel phase and changed inputs, and a tally.
 //
+// --local key=value[,key=value…] sets localStorage keys before the page loads.
+//
+// --loads hover,idle,drag picks which loads run (default all three);
+// --load-ms sets each load's length (--idle-ms the idle load's alone). With --paint-trace every traced frame
+// of the load is collected (the in-page ring keeps only the last 240), and
+// the load reports `frameCauses`: per frame, the kinds of cause that asked
+// for it, tallied (`causeKinds`, each frame counted once per kind), with the
+// frames per 5 s each kind accounts for (`causeKindsPer5s`).
+//
+// Every load also counts the bus events that pulse a tray icon (YoreNet's
+// `yore.network.activity`, Sharing's `yore.sharing.request`) with their
+// times and the YoreNet state at the load's start and end (`trayFlashes`),
+// and splits the drawn frames into `flash` (inside the 300 ms after a flash:
+// the tray's 220 ms brightness pulse plus slack) and `other`. This needs no
+// paint trace, so it works on trees that predate it. --flash-ms N emits
+// `yore.network.activity` every N ms during the idle load (a stimulus: what
+// one YoreNet traffic flash costs, without waiting for real traffic).
+//
 // Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
 // without awaiting and its "Open" button is clicked.
 const arg = (name, fallback) => {
@@ -47,11 +65,14 @@ const cdp = arg("--cdp"),
   label = arg("--label", "run"),
   out = arg("--out"),
   loadMs = Number(arg("--load-ms", "5000")),
+  idleMs = Number(arg("--idle-ms", String(loadMs))),
+  flashMs = Number(arg("--flash-ms", "0")),
   paintTrace = process.argv.includes("--paint-trace"),
   damageVerify = process.argv.includes("--damage-verify"),
   gpu = process.argv.includes("--gpu"),
   fractional = process.argv.includes("--fractional"),
-  noSnap = process.argv.includes("--no-snap");
+  noSnap = process.argv.includes("--no-snap"),
+  loads = new Set(arg("--loads", "hover,idle,drag").split(","));
 if (!cdp || !url)
   throw new Error("usage: --cdp <ws url> --url <desktop url> [--label x] [--out f]");
 
@@ -130,6 +151,16 @@ if (gpu)
   await call("Page.addScriptToEvaluateOnNewDocument", {
     source: `try { localStorage.setItem("yore.skia.gpuTimerDebug", "1"); } catch {}`,
   });
+const local = Object.fromEntries(
+  arg("--local", "")
+    .split(",")
+    .filter(Boolean)
+    .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
+);
+if (Object.keys(local).length)
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `try { for (const [k, v] of Object.entries(${JSON.stringify(local)})) localStorage.setItem(k, v); } catch {}`,
+  });
 await call("Page.navigate", { url });
 await sleep(9000);
 
@@ -192,15 +223,29 @@ const filer = await evaluate(`(async () => {
 
 await evaluate(`(() => {
   window.__damageFrames = [];
-  let last = -1;
+  window.__paintFrames = [];
+  let last = -1, lastPaint = -1;
   window.__damagePoll = setInterval(() => {
     for (const f of window.yoreSkiaPerformance.frames()) if (f.start > last) { window.__damageFrames.push(f); last = f.start; }
+    if (window.yoreSkiaPaint)
+      for (const f of window.yoreSkiaPaint.frames()) if (f.frame > lastPaint) { window.__paintFrames.push(f); lastPaint = f.frame; }
   }, 750);
 })()`);
 
+await evaluate(`(async () => {
+  const bus = await import('/sdk/system/bus.ts');
+  window.__flashes = [];
+  for (const topic of ['yore.network.activity', 'yore.sharing.request'])
+    bus.on(topic, () => window.__flashes.push({ topic, at: performance.now() }));
+})()`);
+const networkState = () =>
+  evaluate(
+    `import('/sdk/system/yorenet.ts').then((y) => y.networkState.get()).catch((e) => 'unknown: ' + e)`,
+  );
 const record = async (name, drive) => {
+  const stateBefore = await networkState();
   await evaluate(
-    `(() => { window.__damageFrames.length = 0; window.yoreSkiaPaint?.reset();
+    `(() => { window.__damageFrames.length = 0; window.__flashes.length = 0; window.__paintFrames.length = 0; window.yoreSkiaPaint?.reset();
       if (window.__damageVerify) window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
       window.yoreSkiaPerformance.start(); })()`,
   );
@@ -210,7 +255,19 @@ const record = async (name, drive) => {
   const trace = paintTrace
     ? await evaluate(
         `JSON.stringify((() => {
-          const frames = window.yoreSkiaPaint.frames();
+          // Every traced frame of the load: the ring, plus what the poll kept.
+          const seen = new Set(window.__paintFrames.map((f) => f.frame));
+          for (const f of window.yoreSkiaPaint.frames()) if (!seen.has(f.frame)) window.__paintFrames.push(f);
+          window.__paintFrames.sort((a, b) => a.frame - b.frame);
+          const frames = window.__paintFrames;
+          // Why each frame was drawn: the cause kinds (the cause up to its first
+          // brace, so one node's applies group), each frame counted once per kind.
+          const causeKinds = {};
+          for (const f of frames) {
+            const kinds = new Set(f.causes.map((c) => c.cause.replace(/\\{.*$/, "").trim()));
+            if (!kinds.size) kinds.add("(no cause)");
+            for (const k of kinds) causeKinds[k] = (causeKinds[k] || 0) + 1;
+          }
           // Window roots that moved during the load: every traced frame's outcome and placement.
           const byRoot = {};
           for (const f of frames) for (const p of f.paints) if (p.kind === "window" && p.geometry)
@@ -225,11 +282,19 @@ const record = async (name, drive) => {
             }
             moving[root] = { tally, rows };
           }
-          return { summary: window.yoreSkiaPaint.dump(), last: frames.slice(-3), moving };
+          return { summary: window.yoreSkiaPaint.dump(), last: frames.slice(-3), moving,
+            frameCauses: { frames: frames.length, causeKinds,
+              timeline: frames.map((f) => ({ frame: f.frame, at: Math.round(f.at),
+                causes: f.causes.map((c) => c.cause), paints: f.paints.filter((p) => p.outcome !== "reused").map((p) => p.root + " " + p.outcome + (p.detail ? " " + p.detail : "")) })) } };
         })())`,
       )
     : null;
   const verified = damageVerify ? await evaluate(`JSON.stringify(window.__damageVerify)`) : null;
+  const trayFlashes = {
+    stateBefore,
+    stateAfter: await networkState(),
+    flashes: JSON.parse(await evaluate(`JSON.stringify(window.__flashes)`)),
+  };
   // Read before stop(): the GPU times of the last frames arrived during the sleep.
   const gpuTimes = gpu
     ? JSON.parse(
@@ -252,6 +317,7 @@ const record = async (name, drive) => {
     name,
     wallMs: Date.now() - began,
     frames,
+    trayFlashes,
     ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
     ...(verified ? { damageVerify: JSON.parse(verified) } : {}),
     ...(gpuTimes ? { gpu: gpuTimes } : {}),
@@ -267,6 +333,7 @@ const summarize = ({
   name,
   wallMs,
   frames,
+  trayFlashes,
   paintTrace: traced,
   damageVerify: verified,
   gpu: timed,
@@ -285,11 +352,37 @@ const summarize = ({
       ),
     ),
   });
+  const afterFlash = (f) =>
+    trayFlashes.flashes.some((x) => f.start >= x.at - 1 && f.start <= x.at + 300);
+  const flashFrames = frames.filter(afterFlash);
   return {
     name,
     wallMs,
     frames: frames.length,
     presented: frames.filter((f) => f.outcome === "presented").length,
+    trayFlashes: {
+      stateBefore: trayFlashes.stateBefore,
+      stateAfter: trayFlashes.stateAfter,
+      count: trayFlashes.flashes.length,
+      topics: trayFlashes.flashes.reduce(
+        (t, x) => ({ ...t, [x.topic]: (t[x.topic] || 0) + 1 }),
+        {},
+      ),
+      flashFrames: flashFrames.length,
+      otherFrames: frames.length - flashFrames.length,
+      flashCompose: round(
+        percentile(
+          flashFrames.map((f) => f.compose),
+          0.5,
+        ),
+      ),
+      otherCompose: round(
+        percentile(
+          frames.filter((f) => !afterFlash(f)).map((f) => f.compose),
+          0.5,
+        ),
+      ),
+    },
     interval: stat("interval"),
     duration: stat("duration"),
     compose: stat("compose"),
@@ -297,6 +390,16 @@ const summarize = ({
     ...(traced
       ? {
           paintTrace: traced.summary,
+          frameCauses: {
+            frames: traced.frameCauses.frames,
+            causeKinds: traced.frameCauses.causeKinds,
+            causeKindsPer5s: Object.fromEntries(
+              Object.entries(traced.frameCauses.causeKinds).map(([k, n]) => [
+                k,
+                round((n * 5000) / wallMs),
+              ]),
+            ),
+          },
           moving: Object.fromEntries(
             Object.entries(traced.moving ?? {}).map(([root, { tally }]) => [root, tally]),
           ),
@@ -343,31 +446,44 @@ const sweep = async (points, extra = {}, stepMs = 16) => {
 };
 const results = [];
 // Hover: sweep up and down the Filer places tree, left edge of the window.
-results.push(
-  await record("hover filer tree", () =>
-    sweep((t) => [
-      filer.left + 70 + 40 * Math.sin(t * 1.3),
-      filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
-    ]),
-  ),
-);
+if (loads.has("hover"))
+  results.push(
+    await record("hover filer tree", () =>
+      sweep((t) => [
+        filer.left + 70 + 40 * Math.sin(t * 1.3),
+        filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
+      ]),
+    ),
+  );
 await mouse("mouseMoved", vw - 40, vh - 140);
 await sleep(500);
-results.push(await record("idle", () => sleep(loadMs)));
+if (loads.has("idle"))
+  results.push(
+    await record("idle", async () => {
+      if (flashMs > 0)
+        await evaluate(`import('/sdk/system/bus.ts').then((bus) => {
+          window.__flashTimer = setInterval(() => bus.emit('yore.network.activity', 'rx'), ${flashMs});
+        })`);
+      await sleep(idleMs);
+      if (flashMs > 0) await evaluate(`clearInterval(window.__flashTimer)`);
+    }),
+  );
 // Drag: grab the Filer titlebar and sweep the window around.
 const gx = filer.left + filer.width / 2 - 120,
   gy = filer.top + 11;
-await mouse("mouseMoved", gx, gy);
-await mouse("mousePressed", gx, gy, { button: "left", clickCount: 1, buttons: 1 });
-results.push(
-  await record("drag window", () =>
-    sweep((t) => [gx + 220 * Math.sin(t * 1.7), gy + 120 * (0.5 + 0.5 * Math.sin(t * 1.1))], {
-      button: "left",
-      buttons: 1,
-    }),
-  ),
-);
-await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
+if (loads.has("drag")) {
+  await mouse("mouseMoved", gx, gy);
+  await mouse("mousePressed", gx, gy, { button: "left", clickCount: 1, buttons: 1 });
+  results.push(
+    await record("drag window", () =>
+      sweep((t) => [gx + 220 * Math.sin(t * 1.7), gy + 120 * (0.5 + 0.5 * Math.sin(t * 1.1))], {
+        button: "left",
+        buttons: 1,
+      }),
+    ),
+  );
+  await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
+}
 await evaluate(`clearInterval(window.__damagePoll)`);
 const filerAfterDrag = await evaluate(`(async () => {
   const apps = await import('/sdk/system/apps.ts');

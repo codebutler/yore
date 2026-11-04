@@ -1386,3 +1386,205 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --s
 bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> --paint-trace [--fractional] [--no-snap]
 # dpr 1.5: --args "--no-sandbox,--force-device-scale-factor=1.5" and set viewport 1440 900 1.5
 ```
+
+## Idle redraw (GPU-drag-idle Task 3)
+
+Every frame an idle desktop draws, by cause; what each costs; and whether the
+no-Mail count that rose from 16 to 27 frames in 5.8 s (frame-cost Task 4) is a
+regression from #2224/#2228. **Result: attributed, no regression, nothing
+fixed.** Every idle frame shows a real change; the remaining cost is real
+animation drawn at the display rate, so the pacing options are listed below
+for a decision rather than changed.
+
+### Runs
+
+| Run | Renderer | dpr | Cores | Surface |
+| --- | --- | --- | --- | --- |
+| Browser | ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro), HeadlessChrome 156 | 1 and 2 | 10 | 1440x900 CSS |
+| Native | Apple M1 Pro (Metal), Skia Ganesh, SDL3 window, FFI from this tree | 2 | 10 | 1024x720 logical, 2048x1440 px, 120 Hz |
+
+Same app set as the baseline; a fresh agent-browser profile per browser run;
+Vite dev server; idle load 30 s (`--idle-ms 30000`), after a 5 s hover load
+unless the row says idle only. "Reference" is `fb0d7ddb0^` (`f8ac9191a`, the
+commit before #2224) in a scratch worktree on a second Vite port, driven by
+this tree's script (the reference has no paint trace, so its frames are
+attributed by the bus-event counter and their timing, below). Desktop online
+(YoreNet auto-connects over the real relays; `networkState` read `online`
+at the start and end of every load). One shared M1 Pro with other agents.
+
+New script options (both perf scripts): `--loads`, `--idle-ms`; with
+`--paint-trace` a `frameCauses` tally per load (each frame once per cause
+kind, and per 5 s; every traced frame of the load, not just the in-page
+240-frame ring); `trayFlashes` on every load (the `yore.network.activity` and
+`yore.sharing.request` bus events with times, and YoreNet's state), which the
+browser script also uses to split frames into `flash` / `other` without a
+trace; `--flash-ms N`, a stimulus that emits `yore.network.activity` every N
+ms during idle; and (browser) `--local key=value` for localStorage keys.
+
+### Every idle frame, by cause
+
+**No Mail.** Two causes, nothing else:
+
+1. **The Clock app, 2 frames a second.** The face's worker canvas commits
+   (`command:canvas-surface root=1950` + `target.invalidate` from
+   `acceptWorkerCanvasFrame`; the window `recorded changed: paint`), and
+   50–65 ms later its seconds text changes (`apply root=1950
+   content#1964{text,styledText}`; `repainted 1 damage rect(s)`). Two ticks
+   from two sources, so two frames. Over 30.8 s idle, browser dpr 1, traced:
+   62 frames, 31 of each; native the same (62 in 30.8 s,
+   `command:canvas-surface root=1820` / `apply root=1820 content#1834`, 31
+   each). 10.1 frames per 5 s on both hosts.
+
+   ```
+   354 23510 ['target.invalidate', 'target.invalidate', 'command:canvas-surface root=1950'] ['1950 recorded changed: paint']
+   355 23577 ['apply root=1950 content#1964{text,styledText} semantics#1964{accessKey}'] ['1950 repainted 1 damage rect(s)']
+   ```
+
+2. **The YoreNet tray icon's traffic flash, 15 frames each (28 native).**
+   This is the `animate:tree#505:motion` / `paint#539{brightness}` frames
+   frame-cost Task 3c saw with Mail skipped. `#539` is the YoreNet tray
+   glyph: `fabric.ts`'s `noteActivity()` emits `yore.network.activity`
+   (throttled to 10 a second) whenever YoreNet data moves while online;
+   `shell/tray/yorenet.ts` turns each into `flashActivity`, and
+   `tray-instance.ts`'s `pulse()` runs a 220 ms `brightness` motion (1.8 to 1)
+   on the glyph. Each flash is one `apply` with `{motion,brightness}`, 13
+   `animate:tree#505:motion` frames at 16.67 ms, and the frame where the
+   motion has ended (the taskbar records its picture again). The taskbar
+   paints `direct:motion #539 box [brightness]` during the pulse:
+
+   ```
+   477 38962 ['apply root=505 paint#539{motion,brightness}'] ['505 direct:motion #539 box [brightness]']
+   478 38978 ['animate:tree#505:motion', 'apply root=505 paint#539{brightness}'] ['505 direct:motion #539 box [brightness]']
+   479 38995 ['animate:tree#505:motion'] ['505 direct:motion #539 box [brightness]']
+   … 11 more at 16.67 ms …
+   491 39196 ['animate:tree#505:motion'] ['505 recorded first record']
+   ```
+
+   The stimulus confirms it: `--flash-ms 2500` over 30.8 s gave 12 emits and
+   12 such runs (traced: 167 `animate:tree#505:motion` frames + 12 apply-only
+   = 179 frames, 14.9 per flash). Native at 120 Hz: 11 emits, 48.2 motion
+   frames per 5 s (about 27 per flash plus its apply). Real traffic is
+   sporadic: 0 flashes in each of four 30 s idle loads, 2 in a 10 s one, 4
+   in a 30 s Mail run, one in Task 4's 5.8 s load; it comes from the other
+   peers on the relays, so it depends on who is online.
+
+**With Mail.** Every frame (browser 1,848 of 1,848 in 30.8 s; native 3,683 of
+3,683) has `animate:tree#505:painter` (native `#387`): the unread dot's
+1400 ms `attention` loop (opacity 1 → 0.6 → 1, scale 1 → 1.3 → 1, eased). The
+taskbar reuses its picture and repaints only the animating extent
+(`reused`, `animating extents: 1`, 240 of 240 traced frames). The clock frames
+above ride along. Browser 300 frames per 5 s (60 Hz), native 598 (120 Hz).
+
+### 27 against 16, and the regression check
+
+Task 4's 27 frames in 5.8 s = 11.6 clock frames (2 a second) + one traffic
+flash (15). The baseline's 16 had no flash, and its clock rate was higher.
+Measured on the reference (`fb0d7ddb0^`) the same way, interleaved:
+
+| Browser dpr 1, no Mail | Tree | Idle frames per 5 s, no flash (30.8 s loads) | Frames per flash (`--flash-ms 2500`, 12 flashes) | Other frames per 5 s in the flash run |
+| --- | --- | --- | --- | --- |
+| | this tree | 10.06, 10.06 | 14.9 | 9.1 |
+| | reference | 15.09, 14.44 | 15.1 | 13.6 |
+
+On the reference the clock draws about 3 frames a second: the face, the Clock
+app's text, and the taskbar clock's unchanged once-a-second re-send, which
+#2228 ("a batch that changes nothing draws no frame") removed. A flash costs
+the same frames on both. With Mail both trees draw every display frame
+(1,848 in 30.8 s each); per frame this tree costs less CPU (total p50 2.66 ms
+against 3.50, compose 1.43 against 2.35). **Not a regression:** this tree
+draws a third fewer frames than the reference on an idle desktop, and the
+count of 27 was a flash landing in the window.
+
+### What an idle frame costs
+
+Per frame, p50 / p95 ms. Browser CPU = the whole frame sample (`duration`);
+browser GPU = the CanvasKit context's TIME_ELAPSED from acquire to the surface
+flush (excludes the `present()` 2D copy into the visible canvas and Chrome's
+compositor; the timer delivered 1,847 of 1,848 Mail frames with 0 skipped or
+disjoint, and the profiler's GPU list keeps the last 887, so the Mail p50s are
+over the load's last 887 frames). Native CPU = compose; GPU busy =
+Skia's command buffers plus the present buffer (`YORE_SKIA_GPU_TIME=1`; the
+GPU's own timeline, so an upper bound when other processes share the GPU).
+
+| Host | Load | Frames per 5 s | CPU | GPU |
+| --- | --- | ---: | --- | --- |
+| Browser dpr 1 | Mail (attention dot), idle only | 300 | 2.66 / 3.41 (compose 1.43 / 1.89, present 0.13) | 2.74 / 2.92 |
+| Browser dpr 2 | Mail (attention dot), idle only | 300 | 2.81 / 3.72 (compose 1.53 / 2.38) | 4.00 / 4.23 |
+| Browser dpr 1 | no Mail, a flash frame | 15 per flash | 4.07 (compose 2.28) | 2.57 |
+| Browser dpr 1 | no Mail, a clock frame | 10.1 | 3.16 (compose 2.11) | 2.69 |
+| Native, scale 2 | Mail (attention dot), 4 runs | 598 | compose 0.91–1.04 / 1.11–1.19 | busy 3.95–4.12 / 4.17–4.30 (span 6.7) |
+| Native, scale 2 | no Mail (clock) | 10.1 | compose 2.81 / 3.41 | busy 3.46 / 3.91 |
+| Native, scale 2 | no Mail, flash run | 59.7 | compose 2.17 / 3.22 | busy 3.76 / 3.85 |
+
+So the attention dot costs, per second: browser dpr 1 about 160 ms of main
+thread and 164 ms of GPU (dpr 2: 169 and 240); native about 120 ms of compose
+and 480 ms of GPU busy (the GPU 48% busy at 120 Hz for a 6x6 dot). Every
+frame is still a full recomposite (clear, blit every reused picture, and in
+the browser a full-surface copy), which is what the output-damage plan
+targets; pacing and output damage multiply.
+
+### Nothing fixed: why
+
+Every idle frame above draws a real change. The clock's two frames show two
+values (the face, then the text); the flash frames are a 220 ms tween; the
+last flash frame draws the final value; the attention dot's opacity and scale
+move every frame. The one candidate for a frame that changes nothing is the
+eased loop near its turning points: sampling the curve, 7% of 60 Hz frames
+(59 of 839 over 14 s) and 13% of 120 Hz frames keep the same 8-bit alpha and
+move the dot by under 1/64 px. That is not a pixel proof (antialiasing and
+the dot's blur can still change), so it is listed as an option, not fixed.
+
+Left alone, measured above: the taskbar paints `direct:motion` for a flash's
+13 frames and records its picture again after it (compose 2.28 against 2.11 for
+a clock frame); the Clock window records its whole raster each face commit
+(`recorded changed: paint`) rather than repainting the face's rect.
+
+### Pacing options (a product decision; not changed)
+
+Savings use the measured per-frame costs above (attention-dot rows: browser
+dpr 1 2.66 ms CPU + 2.74 ms GPU, native 1.0 ms compose + 4.0 ms GPU busy;
+clock and flash rows: their own frames' costs), assuming a frame costs
+the same at a lower rate (each is a full recomposite). Frames per 5 s are the
+animation's own arithmetic, except "as is" and "static", which are measured
+(no Mail = no dot). Dot rows count the dot's frames; the Clock app's 10 per
+5 s come on top of the slower rows (at the display rate they coincide with
+dot frames).
+
+| Option | Browser frames / 5 s | Native frames / 5 s | Browser saved per s (CPU / GPU) | Native saved per s (CPU / GPU) | Trade |
+| --- | ---: | ---: | --- | --- | --- |
+| As is: the attention loop at the display rate | 300 | 598 | — | — | smoothest |
+| Looping paint animations capped at 30 Hz | 150 | 150 | 80 / 82 ms | 90 / 359 ms | slightly steppier dot; generic for every `PaintState.animation` |
+| Capped at 15 Hz | 75 | 75 | 120 / 123 ms | 105 / 418 ms | visibly stepped tween |
+| Two-state blink (no tween, toggle every 700 ms) | 7 | 7 | 156 / 160 ms | 118 / 473 ms | a blink, not a pulse |
+| Pulse for three loops (4.2 s) after new mail, then a steady dot | 0 after 4.2 s | 0 after 4.2 s | as static, once settled | as static, once settled | attention fades |
+| Static dot (measured: no-Mail idle) | 0 | 0 | about 155 / 160 ms | about 118 / 470 ms | no motion |
+| Skip frames whose sampled values do not change (8-bit alpha, 1/64 px) | about 279 | about 520 | 11 / 12 ms | 16 / 62 ms | no visible change; small |
+| Clock face and seconds text on one tick (app change) | −5 (clock 10 → 5) | −5 | 3 / 3 ms | 3 / 3 ms | none visible |
+| YoreNet flash as a step (2 frames, no 220 ms tween) | 15 → 2 per flash | 28 → 2 per flash | per flash: 53 / 34 ms | per flash: 56 / 98 ms | flash without the fade |
+
+**The cap rows are arithmetic, not a demonstrated mechanism.** A scratch
+experiment (not committed) that delayed the animate-only reschedule by 20 or
+55 ms slowed a desktop with only Mail open to 33 / 67 ms frames, but in the
+full-set script runs the desktop still drew every 16.67 ms with only
+`animate:tree#505:painter` causes. An `animate:` cause says the previous
+frame left an animating tree and asked again; a cause attaches to whatever
+frame comes next, so it does not prove nothing else fired that frame. The
+browser's other entry, `drawNow()` (`browser-skia-desktop.ts`), runs only on
+a WebGL context restore and a font load, not per frame; what else paces the
+full-set frames is unknown, and finding it comes first for whoever builds a
+cap.
+
+The flash and clock rows are small and occasional; the attention dot is the
+only idle cost that runs continuously, and only while Mail has unread mail.
+
+### Reproduce
+
+```sh
+# browser (start the dev server; a fresh agent-browser session per run)
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session S get cdp-url)" \
+  --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" \
+  --skip mail --loads hover,idle --idle-ms 30000 --paint-trace [--flash-ms 2500] [--gpu]
+# with Mail: drop --skip mail; dpr 2 as in "GPU time"
+bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
+  --loads hover,idle --idle-ms 30000 --paint-trace [--skip mail] [--flash-ms 2500]
+```

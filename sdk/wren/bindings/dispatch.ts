@@ -409,11 +409,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // Each fire of an awaited event's block waits for that run to end. Every
   // fire is a RUN with a token of its own (`fireCallback`); the block runner
   // posts it back as the run starts (BLOCK), ends (BLOCK, negated id),
-  // fails (FAILED) or does not happen (DROPPED: released before its turn,
-  // ended by the watchdog), so each awaited run settles exactly once, with
-  // its own result, however a block's runs interleave. A run that never
-  // happens (the VM disposed, End stopping it) fails: nothing ran, so
-  // whoever waits (a Form's show) must not take it as done.
+  // fails (FAILED) or does not happen (DROPPED: released before its turn),
+  // so each awaited run settles exactly once, with its own result, however a
+  // block's runs interleave. A run End stopped is still on the stack when
+  // its interpret ends (ENDED) and fails there; one that never happens (the
+  // VM disposed) fails too: whoever waits (a Form's show) must not take it
+  // as done.
   /** Each awaited run by its token: `label` names what failed
    *  (`MediaControls.Download`), `loads` the forms whose Loads it was fired
    *  inside (load-context.ts: a Form fires its Load inside its own), so a
@@ -1467,7 +1468,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return "null";
   };
   // A fired run that did not run (Callbacks_.runBlock_: its block was
-  // released, or End stopped it): if awaited, it fails.
+  // released before its turn): if awaited, it fails.
   methods[DROPPED] = async (json) => {
     runDropped(JSON.parse(json) as number);
     return "null";

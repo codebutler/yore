@@ -28,6 +28,8 @@ import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Font } from "../../../std/font.ts";
 import { subscribeHostEvent } from "../../bindings/dispatch.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
+import type { WrenType } from "../../bindings/types.ts";
+import { validateArgs } from "../../../system/scripting/dictionary.ts";
 import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/designer.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
@@ -659,19 +661,36 @@ export function widgetControlType(design: DesignerControl): ControlType {
     probe.dispose();
     return fresh;
   };
-  /** A widget the stored values are tried on before they are emitted. */
-  let checker: AnyControlInstance | null = null;
-  const accepts = (row: DesignRow, v: PropValue): boolean => {
-    checker ??= build("run", {});
-    const setter = (checker.widget as unknown as Record<string, (v: unknown) => unknown>)[
-      row.setter
-    ];
+  /** A setter's one parameter as its Wren binding declares it (the class's
+   *  own method, else an ancestor's), or null when it has none. */
+  const bindingParam = (member: string): [string, WrenType] | null => {
+    for (let c: ClassDesc | null = desc; c; c = c.extends) {
+      const m = c.methods[member];
+      if (!m) continue;
+      const entries = Object.entries(m.params);
+      return entries.length === 1 ? (entries[0] as [string, WrenType]) : null;
+    }
+    return null;
+  };
+  /** Whether stored value `v` of a row of `kind` passes the check the
+   *  generated Wren setter makes first (its `Ensure`): what the emitted
+   *  source passes it is the value's literal, a list of its lines, or
+   *  Color.parse's answer (null for text that is no colour). */
+  const fitsBinding = (member: string, kind: PropSpec["kind"], v: PropValue): unknown => {
+    const param = bindingParam(member);
+    if (!param) return null;
+    const [name, type] = param;
+    let wire: unknown = v;
+    if (kind === "font") return null;
+    if (kind === "color") {
+      if (v === null || live(kind, v) !== null) return null;
+      wire = null;
+    } else if (kind === "list") wire = live(kind, v);
     try {
-      setter!.call(checker.widget, live(kindOf.get(row.key) ?? "text", v));
-      return true;
+      validateArgs({ args: { [name]: type } }, { [name]: wire }, `${design.widget}.${member}`);
+      return null;
     } catch (error) {
-      warnRefused(design.widget, row.key, v, error);
-      return false;
+      return error;
     }
   };
   const sourceCalls = (
@@ -689,18 +708,44 @@ export function widgetControlType(design: DesignerControl): ControlType {
       return wrenLiteral(v);
     };
     const proto = Cls.prototype as unknown as Record<string, unknown>;
-    for (const [key, v] of Object.entries(props)) {
-      if (ownKeys.has(key)) continue;
+    // The stored values are tried, in order, on a widget of this control's
+    // own (a list's selectedIndex needs its options first), as put() sets
+    // them: a value its Wren setter's check or its TypeScript setter would
+    // refuse (a hand-edited file, an older save) is left out with a warning,
+    // so the rest of the control, and the form, still builds.
+    const tried: { checker: AnyControlInstance | null } = { checker: null };
+    const accepts = (key: string, member: string, kind: PropSpec["kind"], v: PropValue) => {
+      const wrong = fitsBinding(member, kind, v);
+      if (wrong !== null) {
+        warnRefused(design.widget, key, v, wrong);
+        return false;
+      }
+      const checker = (tried.checker ??= build("run", {}));
+      const setter = (checker.widget as unknown as Record<string, (v: unknown) => unknown>)[member];
+      try {
+        setter!.call(checker.widget, live(kind, v));
+        return true;
+      } catch (error) {
+        warnRefused(design.widget, key, v, error);
+        return false;
+      }
+    };
+    try {
+      for (const [key, v] of Object.entries(props)) emitRow(key, v);
+    } finally {
+      tried.checker?.dispose();
+    }
+    return out;
+    function emitRow(key: string, v: PropValue): void {
+      if (ownKeys.has(key)) return;
       const row = rows.get(key);
       if (row) {
         // A derived row was set on purpose and is always applied.
-        if (!row.derived && values.get(key) === v) continue;
-        // A stored value its setter refuses (a hand-edited file, an older
-        // save) leaves that row at the widget's own value, as put() does:
-        // the rest of the control, and so the form, still builds.
-        if (!accepts(row, v)) continue;
-        out.push(`.${row.setter}(${value(kindOf.get(key) ?? "text", v)})`);
-        continue;
+        if (!row.derived && values.get(key) === v) return;
+        const kind = kindOf.get(key) ?? "text";
+        if (!accepts(key, row.setter, kind, v)) return;
+        out.push(`.${row.setter}(${value(kind, v)})`);
+        return;
       }
       // A widget member that is not a Properties row (a list's
       // selectedIndex): its fluent setter, when it has a reader too.
@@ -708,11 +753,11 @@ export function widgetControlType(design: DesignerControl): ControlType {
       if (
         /^[a-z][A-Za-z0-9]*$/.test(key) &&
         typeof proto[key] === "function" &&
-        (typeof proto[`get${stem}`] === "function" || typeof proto[`is${stem}`] === "function")
+        (typeof proto[`get${stem}`] === "function" || typeof proto[`is${stem}`] === "function") &&
+        accepts(key, key, "text", v)
       )
         out.push(`.${key}(${wrenLiteral(v)})`);
     }
-    return out;
   };
   /** A widget a form's Wren built, as a running control: reads and sets go
    *  to it; Wrench's own rows (its group, its sizing) are the stored ones. */

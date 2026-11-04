@@ -13,7 +13,8 @@ import {
   setStateValue,
   type FormDoc,
 } from "./form-model.ts";
-import { blankProject, replaceForm } from "./project-model.ts";
+import { blankProject, parseProject, replaceForm, serializeProject } from "./project-model.ts";
+import type { PropValue } from "./controls/types.ts";
 import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import {
@@ -349,4 +350,53 @@ class Form1 is Form {
       expect(s.widget("c_lbl").state.paint.states).toBeUndefined();
     });
   });
+});
+
+describe("a stored value the control refuses", () => {
+  // What a hand-edited file or an older save may hold: a value of the wrong
+  // type for its row (or a list index past the list). The control keeps its
+  // own value, a warning names the row, and the form still builds — as
+  // the prerequisite branch's TypeScript build did. (A refusal is warned
+  // once per type, row and value, so each case's value is its own.)
+  const CASES: readonly (readonly [string, string, string, unknown, Record<string, unknown>?])[] = [
+    ["Checkbox", "c_chk", "checked", "yes"],
+    ["Button", "c_btn", "enabled", "no"],
+    ["Slider", "c_sld", "value", "abc"],
+    ["Slider", "c_max", "max", "x"],
+    ["ListView", "c_lst", "selectedIndex", 7],
+    ["Box", "c_box", "gridRowSizes", "2fr", { flow: "grid" }],
+  ];
+
+  test.each(CASES)(
+    "%s (%s): %s = %p leaves the control at its own value",
+    async (type, id, key, bad, more) => {
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      onTestFinished(() => warn.mockRestore());
+      let doc = addControl(blankForm(), type, { rect: { x: 10, y: 10 }, id }).doc;
+      doc = addControl(doc, "Text", { rect: { x: 10, y: 200 }, id: "c_after" }).doc;
+      doc = setProp(doc, "c_after", "text", "still built");
+      doc = {
+        ...doc,
+        controls: doc.controls.map((c) =>
+          c.id === id ? { ...c, props: { ...c.props, ...more, [key]: bad as PropValue } } : c,
+        ),
+      };
+      // As a file holds it: through the project's own parse.
+      const p = parseProject(
+        serializeProject(replaceForm(blankProject(), "f_1", setCode(doc, FORM1))),
+      );
+      expect(p.forms[0]!.doc.controls.find((c) => c.id === id)!.props[key]).toEqual(bad);
+      const sample = await startTestRun(p);
+      try {
+        expect(sample.vm.errors()).toEqual([]);
+        expect(sample.get("c_after", "text")).toBe("still built");
+        expect(sample.get(id, key)).not.toEqual(bad);
+        expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toContain(
+          `${key} = ${JSON.stringify(bad)} refused`,
+        );
+      } finally {
+        sample.vm.dispose();
+      }
+    },
+  );
 });

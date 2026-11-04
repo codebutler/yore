@@ -71,7 +71,7 @@ test("worker.onerror terminates its handle and rejects every pending interpret",
   }
 });
 
-test("Host.post is one-way, ordered with waited calls, batched between flush markers, and reports failures", async () => {
+test("Host.post is one-way, ordered with waited calls (a waited call sees the posts before it), batched between flush markers, and reports failures", async () => {
   for (const thread of ["main", "worker"] as const) {
     const log: string[] = [];
     const vm = await createTestVM({
@@ -101,7 +101,10 @@ Host.post("probe.missing", "")
 System.print(Host.call("probe.get", ""))
 `);
       expect(rc).toBe(0);
-      expect(vm.output()).toBe("set a\nset a\nset a|set b|set c\nset a|set b|set c\n");
+      // A waited call inside the flush sees what was posted before it: the
+      // held posts are applied first (a widget set up, then put in a shown
+      // container, is shown set up).
+      expect(vm.output()).toBe("set a\nset a|set b|set c\nset a|set b|set c\nset a|set b|set c\n");
       expect(vm.errors().map((e) => e.message)).toEqual([
         "probe.fail: no such thing",
         "probe.missing: no host method answers this call.",

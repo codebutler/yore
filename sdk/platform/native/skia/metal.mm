@@ -249,7 +249,7 @@ struct MetalHost : Host {
   // Skia's view of `queue` (YoreTimedCommandQueue). The marker and present
   // buffers come from `queue` itself, so the span log holds Skia's only.
   id skiaQueue = nil;
-  // ys_host_create flags bit 0 (ffi.ts sets it when the process has
+  // ys_host_create flags 1 (bit 0; ffi.ts sets it when the process has
   // YORE_SKIA_GPU_TIME=1 at window creation): Skia gets the timing wrapper, each
   // frame commits a marker and its present is tracked. Off, Skia draws on the
   // raw queue and no frame is measured.
@@ -267,7 +267,7 @@ struct MetalHost : Host {
   // frame repaints only its damage (buffer age 1), and present copies the
   // whole texture into a fresh drawable (whose contents CAMetalLayer leaves
   // unknown). Off, a frame draws straight into the drawable (age 0, today's
-  // direct path). ys_host_create flags bits 1/2 force it on/off; otherwise
+  // direct path). ys_host_create flags 2 / 4 (bits 1 / 2) force it on / off; otherwise
   // kOutputTextureDefault. Its memory (4 bytes a device pixel, 11.8 MB at
   // 2048x1440) is the host's, outside every PictureBudget.
   bool outputMode = false;

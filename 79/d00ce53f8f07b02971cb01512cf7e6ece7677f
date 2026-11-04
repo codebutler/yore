@@ -1,0 +1,19 @@
+scripts/native/scriptc/probes/wasmtime/.gitignore
+  s_d32a35bef22d9f::t_47a8dcbc21a167 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79d00ce53f8f07b02971cb01512cf7e6ece7677f",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

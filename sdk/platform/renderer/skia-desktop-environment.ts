@@ -782,7 +782,7 @@ export async function createSkiaDesktopEnvironment(
       // drawSurface is false when observing a root ran a callback that
       // retired or replaced one: nothing was drawn. Keep the last presented
       // frame and draw again with the roots as they are now.
-      if (!unavailable && !renderer.drawSurface(target, trees, effects)) {
+      if (!unavailable && !renderer.drawSurface(target, trees, effects).drawn) {
         invalidated = true;
         noteFrameCause("frame skipped: composition changed");
       } else if (!unavailable) {

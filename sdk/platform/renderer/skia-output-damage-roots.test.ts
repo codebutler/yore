@@ -583,16 +583,25 @@ test("a root moved between prepare and blit prepares again and reports late dama
     }
     return damage;
   };
+  // The composition takes the late damage after its blits; keep what it got.
+  const take = tree.takeLateDamage.bind(tree);
+  const taken: OutputDamage[] = [];
+  tree.takeLateDamage = () => {
+    const damage = take();
+    if (damage.kind === "full" || damage.rects.length) taken.push(damage);
+    return damage;
+  };
   try {
-    tree.takeLateDamage();
+    take();
     renderer.draw(tree);
   } finally {
     tree.prepare = prepare;
+    tree.takeLateDamage = take;
   }
   const after = windowBounds(tree);
   expect(after.left - before.left).toBe(37);
-  const late = rectsOf(tree.takeLateDamage());
-  expect(late).toEqual([before, after]);
+  expect(taken.length).toBe(1);
+  expect(rectsOf(taken[0]!)).toEqual([before, after]);
   // A whole-pixel move reuses the raster: nothing changed inside it, only
   // where it is.
   expect(tree.presentation([0, 0]).content).toEqual(NO_DAMAGE);

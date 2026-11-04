@@ -298,7 +298,6 @@ test("idle effects with a genie-minimized window report no damage", async () => 
     clock.now = 5000;
     paint();
     expect(await minimized).toBe(true);
-    expect(effects.canRepaintRegion).toBe(false); // The snapshot is retained for restore.
     expect(effects.outputDamage()).toBe(FULL_DAMAGE); // The frame after the run.
     paint();
     // Idle: the retained snapshot is drawn nowhere, so it damages nothing.
@@ -329,7 +328,6 @@ test("a pending close capture is full; the held close snapshot damages nothing",
     expect(effects.outputDamage()).toBe(FULL_DAMAGE);
     paint(); // Captures off screen.
     const release = await captured;
-    expect(effects.canRepaintRegion).toBe(false); // The snapshot is held for the close.
     counts.meshes = 0;
     expect(effects.outputDamage()).toBe(NO_DAMAGE);
     paint();

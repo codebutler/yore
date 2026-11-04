@@ -1,0 +1,81 @@
+// Output-damage debugging. Enable before reload:
+//   localStorage["yore.skia.outputDamageDebug"] = "1"   tints each frame's damage
+//   localStorage["yore.skia.outputDamageVerify"] = "1"  checks each clipped frame
+//                                                       against a full compose
+// With either on, `yoreOutputDamage.dump()` logs the recent frames and
+// `yoreOutputDamage.frames()` returns them. Log prefix `[skia-output-damage]`.
+// Installed by the first `drawSurface`.
+import { storageHost } from "../storage-host.ts";
+import type { Rect } from "./types.ts";
+
+/** One composed frame, as the renderer saw it. */
+export interface OutputDamageFrame {
+  readonly frame: number;
+  /** The buffer age the caller passed (0 when it passed none). */
+  readonly age: 0 | 1;
+  /** Device px: `"full"`, or the damaged rectangles (empty: nothing drawn). */
+  readonly damage: "full" | readonly Rect[];
+  /** Why the frame went full, when it did and the age was 1. */
+  readonly fullBecause?: string;
+  /** The oracle's answer: undefined when it did not run. */
+  readonly verified?: "match" | "mismatch";
+}
+
+const RECENT = 120;
+let tint = false;
+let verify = false;
+let installed = false;
+let serial = 0;
+const recent: OutputDamageFrame[] = [];
+
+/** Read the flags once and, when either is on, install `yoreOutputDamage`. */
+export function installOutputDamageDebug(): void {
+  if (installed) return;
+  try {
+    tint = storageHost().local.get("yore.skia.outputDamageDebug") === "1";
+    verify = storageHost().local.get("yore.skia.outputDamageVerify") === "1";
+  } catch {
+    // Storage is not bound yet: read it at a later frame.
+    return;
+  }
+  installed = true;
+  if (tint || verify) exposeGlobal();
+}
+
+function exposeGlobal(): void {
+  (globalThis as { yoreOutputDamage?: unknown }).yoreOutputDamage = {
+    frames: () => recent.slice(),
+    dump: () => {
+      const counts = { frames: recent.length, full: 0, partial: 0, empty: 0, mismatches: 0 };
+      for (const frame of recent) {
+        if (frame.damage === "full") counts.full++;
+        else if (frame.damage.length === 0) counts.empty++;
+        else counts.partial++;
+        if (frame.verified === "mismatch") counts.mismatches++;
+      }
+      console.log("[skia-output-damage] recent frames", counts, recent.slice());
+      return counts;
+    },
+  };
+}
+
+/** The tint and verify flags. */
+export function outputDamageDebug(): { tint: boolean; verify: boolean } {
+  return { tint, verify };
+}
+
+/** Turn the flags on or off without storage (tests, and a console session
+ *  that wants them without a reload). */
+export function setOutputDamageDebug(flags: { tint?: boolean; verify?: boolean }): void {
+  installed = true;
+  if (flags.tint !== undefined) tint = flags.tint;
+  if (flags.verify !== undefined) verify = flags.verify;
+  if (tint || verify) exposeGlobal();
+}
+
+/** Record a frame for `yoreOutputDamage`; nothing is kept while both flags are off. */
+export function noteOutputDamageFrame(frame: Omit<OutputDamageFrame, "frame">): void {
+  if (!tint && !verify) return;
+  recent.push({ frame: ++serial, ...frame });
+  if (recent.length > RECENT) recent.shift();
+}

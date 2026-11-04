@@ -115,8 +115,8 @@ export const Form = defineClass("Form", {
     close: method(
       { result: t.optional(t.any) },
       t.void,
-      "Closes the form: its Unload handlers run, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given).",
-      { fluent: true, nowait: true },
+      "Closes the form: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given). It always closes: a failing handler does not stop the ones after it or the close, and the call then fails (\"Unload failed\"). Called from inside its own Unload, it answers at once. Handlers that finish at once close the form before the call returns.",
+      { fluent: true },
     ),
   },
   events: {
@@ -127,7 +127,8 @@ export const Form = defineClass("Form", {
     ),
     Unload: event(
       { e: t.value(FormUnloadEvent) },
-      "The form is closing (close(), or its close box).",
+      "The form is closing (close(), or its close box). A handler may be async: the window goes once it has finished.",
+      { awaited: true },
     ),
   },
 });

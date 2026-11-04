@@ -27,8 +27,8 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
       hide: (_a, _c) => {
         o.hide();
       },
-      close: (a, _c) => {
-        o.close(opt(a.result));
+      close: async (a, _c) => {
+        await o.close(opt(a.result));
       },
     },
     events: {
@@ -37,9 +37,7 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
         o.onLoad((p0) => fire({ e: { arg: p0 } }));
       },
       Unload: (fire) => {
-        o.onUnload(() => {
-          fire({ e: {} });
-        });
+        o.onUnload(() => fire({ e: {} }));
       },
     },
   };

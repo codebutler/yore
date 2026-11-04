@@ -109,21 +109,32 @@ class Form is Window {
   // Hides the form. It stays loaded: its controls keep their values.
   hide() as Form
 
-  // Closes the form: its Unload handlers run, then its window goes, the way a
-  // window closes on its desktop (a dialog's sheet slides away). A dialog's
-  // showDialog answers `result` (null when none is given).
+  // Closes the form: its Unload handlers run, one after another, each
+  // finishing (an async one included) before the next, then its window goes,
+  // the way a window closes on its desktop (a dialog's sheet slides away). A
+  // dialog's showDialog answers `result` (null when none is given). It always
+  // closes: a failing handler does not stop the ones after it or the close,
+  // and the call then fails ("Unload failed"). Called from inside its own
+  // Unload, it answers at once. Handlers that finish at once close the form
+  // before the call returns.
   close() as Form
 
-  // Closes the form: its Unload handlers run, then its window goes, the way a
-  // window closes on its desktop (a dialog's sheet slides away). A dialog's
-  // showDialog answers `result` (null when none is given).
+  // Closes the form: its Unload handlers run, one after another, each
+  // finishing (an async one included) before the next, then its window goes,
+  // the way a window closes on its desktop (a dialog's sheet slides away). A
+  // dialog's showDialog answers `result` (null when none is given). It always
+  // closes: a failing handler does not stop the ones after it or the close,
+  // and the call then fails ("Unload failed"). Called from inside its own
+  // Unload, it answers at once. Handlers that finish at once close the form
+  // before the call returns.
   close(result as Any) as Form
 
   // The form is loading: set it up here. It gets showDialog's argument. A
   // handler may be async: the form shows once it has finished.
   onLoad(fn as Fn(FormLoadEvent))
 
-  // The form is closing (close(), or its close box).
+  // The form is closing (close(), or its close box). A handler may be async:
+  // the window goes once it has finished.
   onUnload(fn as Fn(FormUnloadEvent))
 }
 

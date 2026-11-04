@@ -174,6 +174,31 @@ test("Load runs once, with its argument; close runs Unload and ends the form", a
   expect(form.isLoaded()).toBe(false);
 });
 
+test("close() waits for an async Unload handler, and a failing one still closes the form", async () => {
+  const seen: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const form = new Form()
+    .onUnload(async () => {
+      seen.push("first begins");
+      await gate;
+      throw new Error("cannot save");
+    })
+    .onUnload(() => void seen.push("second"));
+  await form.load();
+  const closing = form.close();
+  await settle();
+  expect(seen).toEqual(["first begins"]);
+  expect([form.isClosed(), form.isLoaded()]).toEqual([false, true]);
+  // A second close waits for the one under way.
+  const again = form.close();
+  release();
+  await expect(closing).rejects.toThrow("Unload failed");
+  await expect(again).rejects.toThrow("Unload failed");
+  expect(seen).toEqual(["first begins", "second"]);
+  expect([form.isClosed(), form.isLoaded()]).toEqual([true, false]);
+});
+
 test("Load handlers run one after another, an async one finishing before the next", async () => {
   const seen: string[] = [];
   let release!: () => void;

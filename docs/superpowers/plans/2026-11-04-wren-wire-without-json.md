@@ -199,9 +199,33 @@ hot path entirely, without a second wire format.
      the call's own 15 trailing arguments and never grows the stack.
      `fn_encode_lists` (`wrenEnsureSlots(vm, 9)` for a 5-argument call) has
      the same exposure today. The fix belongs in the fork (reload the frame
-     after `callForeign`); not done here.
+     after `callForeign`) and is being done there separately; once pc
+     vendors it, `fn_json` can drop its 15 scratch arguments and call
+     `wrenEnsureSlots` like any foreign method (`Host.stringify` becomes
+     `RawHost_.json(v)`).
 3. **Frames without `snprintf`** (`post_frames`): the same
    `module\x1fline\x1ffunction\x1e` text, written by hand.
+4. **Event subscriptions are posts** (`classSource`, `nowait: true` on the
+   `on<Stem>(fn)` hook; approved by Eric). The block crosses as its
+   `Callbacks_` id (a number slot). The page applies the subscription before
+   anything the program does next (FIFO with waited calls, the flush hold
+   applied before a waited call), so a fire from the next waited call
+   reaches the block; a hook that refuses is a runtime error at the
+   subscribing line and the program goes on (`wire-vm.test.ts`, both VM
+   threads). wren.md's rule text says so.
+5. **A new handle wraps no methods** (`marshal.ts` `handleWrapper`): it used
+   to wrap every member of every new handle in a closure to run `after`
+   hooks (a timer's cancel releasing its block). A member is now wrapped
+   only when a hook is added for it, on that instance; hooks are kept per
+   host object, so the most specific family wrapper (`handleClass`) runs the
+   hooks its class's wrapper registered (before, a hook added through a
+   class's wrapper for an object of a registered subclass was kept where that
+   object's own wrapper never looked). Identity and `handleClass` semantics
+   are unchanged. The generated `members<Class>(o)` closures are still built
+   per object; making those a per-class table means the generated host
+   adapters take the object as a parameter — a generator change left for
+   later (~2 % of the profile now). Also: a class's events are looked up once
+   per descriptor (`allEvents`), not per new handle.
 
 ## 5. Measurements (after)
 
@@ -214,11 +238,43 @@ anything understated.
 | before | 290 | 349 | 1176 | 1430 |
 | + positional posts | 207 | 291 | 847 | 1154 |
 | + JSON in C | 175 | 293 | 735 | 1047 |
-| + frames by hand | **169** | **233** | **647** | **962** |
+| + frames by hand | 169 | 233 | 647 | 962 |
+| + subscriptions as posts² | | | 610–652 | 744–994 |
+| + no per-method wrappers² | | | **496–543** | **755–776** |
 | TypeScript-built rows, before step 8 (thin-runtime note)¹ | ~109–125 | ~154–191 | ~596–765 | ~676–686 |
 
 ¹ From the thin-runtime note: other sessions and hosts, not run with these
 scripts. A rough reference, not a directly comparable row.
+
+² Rebased on #2251, interleaved A/B/C runs at load average ~8–16 (the
+previous row's state measured 634–694 / 966–1022 in the same runs); noisy,
+the V8 run below is the cleaner picture.
+
+### V8 (Chrome 156), the same row benchmark
+
+Run in the page (agent-browser, `bunx agent-browser`), through the same
+headless program host (`sdk/wren/runtime/testing/program-host.ts`) with a
+real module Worker for the worker VM; 10 cores, dpr 1, fastest of 3, Wren
+floor 205–225 ms on both. Reference = `origin/main` (e6ac11916) served from
+an overlay of this tree with the wire's files at their `origin/main` text,
+`dev-server.py` on two ports.
+
+| | 200 main | 200 worker | 800 main | 800 worker |
+|---|---:|---:|---:|---:|
+| origin/main | 223 | 323 | 908 | 1307 |
+| this branch | **109–113** | **151–157** | **405–421** | **591–685** |
+
+About 2.1× on a main-thread VM and 2× on a worker, under the TypeScript-
+built row's ~125 / ~765 ms (main, thin-runtime note) from before step 8.
+
+### Wrench sample smoke, V8
+
+`scripts/e2e/wrench-samples-smoke.mjs` sections `todo-form`, `address-book
+Card` and `star-rating` pass on both revisions, and Porthole's "Connect to
+desktop" sheet opens on both; screenshots taken mid-run on each and
+compared: the run windows are pixel-identical (20–38 px differ per shot,
+all in the taskbar clock and in pushpin/overflow icons of the designer's
+panel headers, i.e. hover state). Porthole's sheet: identical.
 
 Micro-benchmark after (µs): main post 9.1–9.9 → 2.9–3.2, main waited call
 12.2 → 6.0 (its map is now written in C); worker post 7.4–8.1 → 3.3–3.9,
@@ -228,15 +284,11 @@ the top, `printf_core` from 7 % to the `%.14g` of non-integers only.
 
 ## 6. What remains
 
-- **Worker waits are now the worker's cost.** A row's 5 waited calls are 3
-  constructors (`Box.new`, `Checkbox.new`, `Button.new`) and 2 event
-  subscriptions (`onClick`, `onChange`); each waits for the page to drain
-  every post before it (FIFO) and come back. Measured A/B: making the two
-  subscriptions one-way posts takes 800 worker rows from 922 to 842 ms and
-  leaves the main-thread VM unchanged. Constructors as posts would need
-  VM-minted handle ids. Both change failure semantics for every program (a
-  failed subscribe or construct would surface later, at the post's line,
-  instead of stopping the fiber) — Eric's call, not shipped.
+- **Worker waits are now the worker's cost.** A row's 3 remaining waited
+  calls are its constructors (`Box.new`, `Checkbox.new`, `Button.new`); each
+  waits for the page to drain every post before it (FIFO) and come back.
+  Constructors as posts would need VM-minted handle ids and would move a
+  failed construct to the post's line — not done.
 - **Waited calls on the wire.** A waited call still makes a second foreign
   call for its error (`Host.checked_` → `__wren.takeError`, ~1.2 µs) and its
   reply is parsed by the Wren `JsonParser_`. Typed result slots (number,
@@ -248,11 +300,9 @@ the top, `printf_core` from 7 % to the `%.14g` of non-integers only.
   (`Callbacks_.fireQueue_(ticket, id, json)` → `JSON_.parse`). Not on a row
   build's path; it is on every event's.
 - **The interpreter fix in the fork** (reload the frame after a foreign
-  call), then `fn_encode_lists` and `fn_json` may grow the stack freely.
+  call, in progress separately), then `fn_json` drops its scratch arguments
+  and `fn_encode_lists` is safe.
 - **Beyond the wire:** what is left of a main-thread row is the emitted
-  Wren build itself (`runUnhooked` ~31 % self) and the page's widget work;
-  `marshal.ts` `wrap` builds a wrapper closure per method for every new
-  handle (~10 % of the 1600-row profile: `wrap` + `Object.entries`), which
-  a per-class prototype would remove.
-- Numbers are JavaScriptCore (`bun`); a V8 (browser) run of the Todo sample
-  with `localStorage["yore.wrench.rowsDebug"]="1"` should confirm the ratio.
+  Wren build itself (`runUnhooked` ~38 % self of the 1600-row profile after
+  the marshal change) and the page's widget work; the generated
+  `members<Class>(o)` closures per object (above).

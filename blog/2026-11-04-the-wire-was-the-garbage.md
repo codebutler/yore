@@ -8,8 +8,8 @@ summary: >
   Every Wren host call wrote its arguments as JSON, in Wren. Measured in
   place, that cost five times what a micro-benchmark said, because every
   String it built was traced by every collection. Moving the encoding out of
-  Wren made Repeater rows 1.5–1.8× faster, and turned up a latent
-  interpreter bug on the way.
+  Wren, and two smaller fixes after it, made Repeater rows about twice as
+  fast in Chrome, and turned up a latent interpreter bug on the way.
 ---
 
 Wrench's Todo sample builds each list row out of emitted Wren: three
@@ -73,7 +73,7 @@ have written, falling back to `JSON_` for anything it can't (an instance, a
 number as a map key). The post's frames, eight `snprintf` calls per post,
 became a hand-written copy.
 
-![Bar chart: 800 Repeater rows on the main VM fall from 1176 ms to 647 ms and on the worker VM from 1430 ms to 962 ms across the three steps](assets/2026-11-04-the-wire-was-the-garbage/rows.svg)
+![Bar chart (bun, JavaScriptCore): 800 Repeater rows on the main VM fall from 1176 ms to 647 ms and on the worker VM from 1430 ms to 962 ms across the three steps](assets/2026-11-04-the-wire-was-the-garbage/rows.svg)
 
 ## The bug that only showed up at a stack boundary
 
@@ -110,14 +110,35 @@ only Emscripten builds of the C VM and a TypeScript *analyzer*. A port would
 dissolve the boundary, but the interpreter is still the largest line in the
 profile, and a JavaScript one would probably be slower at exactly that.
 
+## Two more, once the wire was quiet
+
+With the encoding gone, a worker row was mostly waiting: five waited calls
+per row, each one stuck behind the page draining every post ahead of it.
+Two of the five were event subscriptions (`onClick`, `onChange`), which
+answer nothing. An A/B that made them posts took 800 worker rows from 922
+to 842 ms. It also changes when a failure shows up, since a refused
+subscription becomes a runtime error at its line rather than one that stops
+the fiber. That's the same rule fluent setters already follow, and Eric
+approved it. Subscriptions are now posts. A test on both VM threads checks
+that a fire from the very next waited call still reaches the block.
+
+The page side had one leftover too. `marshal.ts` wrapped every method of
+every new handle in a closure, just in case an `after` hook (a timer's
+cancel releasing its block) was ever added. A Widget has hundreds of
+members and a row makes three handles. Now a member is wrapped only when a
+hook is actually added for it. Untangling that showed the hooks had lived
+in two maps, so a hook added through a class's wrapper for an object of a
+registered subclass would never have run. They now live per host object.
+
 ## Where it stands
 
-On a main-thread VM, 800 rows went from 1176 to 647 ms, close to the
-TypeScript-built numbers from before the emitter. On a worker, 1430 to
-962 ms: what's left there is the five waited calls per row, each waiting for
-the page to drain every post ahead of it. Making the two subscriptions
-one-way would save another ~80 ms per 800 rows, but that changes when a
-failure surfaces for every program, so it's written up rather than shipped.
+In Chrome (V8), through the same row benchmark, 800 rows on a main-thread
+VM went from 908 to ~410 ms and on a worker from 1307 to ~590–685 ms,
+against `origin/main` served side by side. That's under the TypeScript-built
+numbers from before the emitter. The Todo, Address Book and Star Rating
+samples and Porthole's connect sheet render the same as on `origin/main`.
+What's left on a worker is three constructors per row, which are still
+waited calls.
 
 Lessons worth keeping:
 
@@ -127,6 +148,7 @@ Lessons worth keeping:
 - **Ablate before you optimize.** Three edits to one bootstrap line split
   the time into encode, cross and apply better than any amount of reading.
 - **A foreign call that grows the stack is unsafe in this interpreter.**
-  Pass scratch slots as arguments until the fork reloads its frame.
+  Pass scratch slots as arguments until the fork reloads its frame (that
+  fix is underway in the fork; the workaround goes away with it).
 - **Reuse the table you already have.** One `localSlot` classification now
   serves both VM-thread calls and posts, so the two sides can't disagree.

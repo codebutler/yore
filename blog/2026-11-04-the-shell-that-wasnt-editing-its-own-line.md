@@ -13,18 +13,14 @@ summary: >
   patches where the editor itself was wrong.
 ---
 
-Four bug reports arrived together, all against Yore Shell, the BusyBox `ash`
-tab in Terminal:
+Yore Shell is the BusyBox `ash` tab in Terminal, and in
+`/Home/Documents` it got four things wrong at once. Every seeded document
+listed as 0 bytes. `file` called a 600 KB teapot model `empty`. Completing
+`Sample Disc.iso` produced two arguments. And completing after an opening
+quote did nothing.
 
-- `ls -l` shows every file as 0 bytes.
-- `file` says those files are `empty`.
-- Tab on a name with spaces doesn't quote it.
-- Type a quote, press Tab, and nothing happens.
-
-The report ended with a fair question: shouldn't busybox/ash handle all of
-this?
-
-It should. It turned out ash had never been asked to.
+All four looked like jobs BusyBox does well on any Linux box. It turned out
+ash had never been asked to do them.
 
 ![Before: ls -l lists three seeded documents at 0 bytes, file Teapot.obj says "empty", Tab-completing "wc -c Sa" inserts "Sample Disc.iso" unescaped so wc looks for "Sample" and "Disc.iso", and "wc -c \"Sa" followed by Tab does nothing](assets/2026-11-04-the-shell-that-wasnt-editing-its-own-line/before.png)
 
@@ -60,8 +56,8 @@ names. But sh.wasm is built from `allnoconfig` plus ash, so
 binary at all.
 
 What the user was typing into was `sdk/lib/sh/internal/readline.ts`, the
-JavaScript shell's readline, which the ash session had put in front of ash
-months earlier for history, ^R and PS2. It found the word to complete with:
+JavaScript shell's readline, which an earlier milestone (§23.7 of
+`docs/terminal.md`) had put in front of ash for history, ^R and PS2. It found the word to complete with:
 
 ```ts
 const frag = /(\S*)$/.exec(left)?.[1] ?? "";
@@ -168,6 +164,18 @@ no futex round.
 
 ![After: ls -l shows the real sizes, file Teapot.obj reports ASCII text, and Tab completes "Sample Disc.iso" as Sample\ Disc.iso, as "Sample Disc.iso" inside double quotes and as 'Welcome to Viewer.pdf' inside single quotes](assets/2026-11-04-the-shell-that-wasnt-editing-its-own-line/after.png)
 
+## The regression a review caught
+
+The JavaScript readline worked on JavaScript strings, so it had always
+edited by character. BusyBox's editor works by byte unless the build sets
+`UNICODE_SUPPORT`, and `allnoconfig` leaves it unset. A review before the PR
+asked for a test with an accented character. Typing `echo naïve` and three
+Backspaces left `na\xC3`, half of `ï`. The arrow keys split `é` the same way.
+Enabling `UNICODE_SUPPORT` (plus wide and combining characters, with
+`SUBST_WCHAR` set back from the 0 `allnoconfig` wrote to `?`) fixed both.
+That build uses a different branch of `input_tab`, so every quoting case was
+tested again on it.
+
 ## What's still honest-gap
 
 The builtin `sleep` waits in WASI's `poll_oneoff`, not the signal-aware
@@ -180,9 +188,9 @@ option stays off.
 
 ## Lessons
 
-- **Ask whose code handles the key.** The question in the report assumed ash
-  owned Tab. A JavaScript layer from an earlier milestone did, and every
-  symptom followed from its regex.
+- **Ask whose code handles the key.** It looked like ash's Tab. A JavaScript
+  layer from an earlier milestone owned it, and every symptom followed from
+  its regex.
 - **`?? 0` is a claim.** A missing size became "this file is empty", and two
   tools reported that claim faithfully.
 - **Emulating a syscall means emulating its effects too.** A cooked-tty

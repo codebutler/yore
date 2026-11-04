@@ -10,6 +10,9 @@ export type TypeIR = {
   readonly optional?: boolean;
   /** Optional as `T | null` with no undefined: the API takes null, not absent. */
   readonly nullable?: boolean;
+  /** A nullable parameter TypeScript may also leave out (`?`, a default):
+   *  the null a shorter overload sends for it is its default. */
+  readonly absentOk?: boolean;
   /** The class's type parameter this is (a sample's `source` is its `T`);
    *  the rest of the type is its bound, what crosses the wire. */
   readonly param?: string;

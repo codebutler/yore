@@ -323,7 +323,7 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
         const r = o.fileTile(
           ((r) => ({ ...compact(r) }))(a.opts),
           a.glyph == null
-            ? null
+            ? undefined
             : typeof a.glyph === "object" && a.glyph !== null
               ? ((r) => ({
                   ...compact(r),

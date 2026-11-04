@@ -33,7 +33,7 @@ import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { WidgetEventResponse } from "../platform/renderer/types.ts";
 import { flagLog } from "../platform/perf-debug.ts";
 import { windowSystem } from "./internal/window-system.ts";
-import { currentLoad, withLoadContext } from "./internal/load-context.ts";
+import { inLoad, withLoadContext } from "./internal/load-context.ts";
 import { dragging } from "./internal/drag-drop.ts";
 import { Window, type WindowOptions } from "./internal/widgets/window.ts";
 import {
@@ -188,7 +188,7 @@ export class Form extends Window {
     // Called from inside its own Load (a handler that loads the form): the
     // load under way is that handler's caller, so waiting for it would wait
     // for itself. It answers at once. Any other caller waits for the load.
-    if (currentLoad() === this) return this;
+    if (inLoad(this)) return this;
     if (!this.#loading) {
       this.#loaded = true;
       this.#loading = (async () => {
@@ -197,7 +197,7 @@ export class Form extends Window {
         for (const fn of this.#load.slice()) {
           if (this.#closed) return;
           try {
-            await withLoadContext(this, () => fn(arg));
+            await withLoadContext([this], () => fn(arg));
           } catch (cause) {
             // A Load that failed leaves nothing to show or unload: the form
             // is done (one-shot), and its Unload does not run.
@@ -238,7 +238,7 @@ export class Form extends Window {
     if (this.#closed) throw new Error("the form was closed: make another to show it again");
     const present = () =>
       this.present(owner, { sheet: false, center: true }, signal, drawing, program, environment);
-    if (currentLoad() === this) {
+    if (inLoad(this)) {
       // Inside its own Load: up at once, and the outer call is told. Under a
       // showDialog the dialog is how it shows: nothing more here.
       const outer = this.#pending;
@@ -282,7 +282,7 @@ export class Form extends Window {
     program?: ProgramContext,
   ): Promise<JsonValue> {
     if (this.#closed) throw new Error("the form was closed: make another to show it again");
-    const inside = currentLoad() === this;
+    const inside = inLoad(this);
     // From inside its own Load it becomes a dialog at once.
     if (this.#loaded && !inside) throw new Error("the form is already loaded: close() it first");
     if (this.#answer) throw new Error("the form is already a dialog");

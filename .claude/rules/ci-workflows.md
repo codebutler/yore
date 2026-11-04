@@ -133,7 +133,9 @@ provisions.
 
 Pinned to Node 22 (have ambient-node `run:` steps):
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
-  install, Atlas streaming edition, Machines guest-services)
+  install, Atlas streaming edition, Machines guest-services). Push to `main`
+  + `workflow_dispatch` (every scenario); the catalog commit is skipped at
+  job level (see "Catalog rebuild")
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `gecko-disc.yml`, `gecko-promote.yml` — provenance validation, candidate packaging, and serialized promotion/rollback
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
@@ -150,7 +152,9 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
-- `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test),
+- `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
+  `pull_request_target`, push to `main`/`wrench-integration`,
+  `workflow_dispatch`; the catalog commit is skipped at job level),
   `rebuild-catalogs.yml` (bun builders), `regenerate-wren-bindings.yml`
   (bun + the repo's native oxfmt), `deploy.yml` (JS action),
   `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml` (rclone),
@@ -176,12 +180,48 @@ so a main → wrench-integration sync can conflict on it: take either side —
 the job regenerates it after the merge is pushed. The feed stays `main`-only
 so it never conflicts.
 
-The catalog-only follow-up push is excluded from `ci.yml` and `e2e.yml` by
-their `push.paths-ignore` filters. A push that changes source alongside a
-catalog still runs CI (and the E2E path gate on main); PR checks still run
-through `pull_request_target`. Production deployment continues to publish
-the regenerated catalogs. `regenerate-wren-bindings.yml` also skips that
-catalog-only push because neither derived file can change Wren bindings.
+The catalog-only follow-up push is skipped in `ci.yml` and `e2e.yml` by a
+JOB-level `if:` on the push payload, not a trigger-level filter:
+
+```yaml
+if: >-
+  github.event_name != 'push' ||
+  github.event.head_commit.message != 'chore: regenerate blog feed and help index'
+```
+
+(`ci.yml`'s `checks` job; `e2e.yml`'s `changes` job, whose dependents are
+skipped with it.) The message is matched exactly, the string
+`rebuild-catalogs.yml` commits with on both branches; change one, change all
+three. The bot's push is only ever that one commit (it resets to the branch
+before committing, and stages only the catalogs), so any push whose head is
+a human commit — source and catalogs together included — still runs. The
+run is recorded as "skipped", where the old `push.paths-ignore` left no run
+at all and put GitHub's diff evaluation in the trigger path. That skipped
+run would cancel the in-flight run of the merge it follows (both workflows
+use `cancel-in-progress` per branch), so each workflow's `concurrency.group`
+gives a catalog push a group of its own (`ci-catalog-<run_id>`,
+`e2e-catalog-<run_id>`). Keep that when touching the concurrency block.
+PR checks still run through `pull_request_target`; production deployment
+still publishes the regenerated catalogs. Do NOT put `[skip ci]` on the bot
+commit: it also skips `deploy.yml`, which must publish them.
+`regenerate-wren-bindings.yml` still skips the catalog push with a
+`push.paths-ignore` of its own (and an `if:` on its own bot message).
+
+**Re-running main after GitHub drops a push event.** An outage can deliver a
+merge with no CI or E2E run at all. Both workflows take `workflow_dispatch`:
+
+```sh
+gh workflow run ci.yml --ref main
+gh workflow run e2e.yml --ref main
+```
+
+A dispatch runs the workflow file and code at that ref (`github.sha` is its
+head, which `ci.yml`'s checkout falls back to when there is no
+`pull_request`), with the same read-only token and no secrets, and joins the
+branch's concurrency group. In `e2e.yml` a dispatch has no push range for
+`dorny/paths-filter` (`base: github.ref` would compare the ref with itself),
+so the `changes` job skips the filter and reports every output `'true'`: a
+dispatch runs every scenario.
 
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are

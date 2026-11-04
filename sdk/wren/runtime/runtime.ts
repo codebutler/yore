@@ -1448,6 +1448,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return null;
       case "visible":
         return (f.win !== null || f.layer !== null) && !f.hidden;
+      // A show failed: whether its toolkit Form closed itself (its Load
+      // failed), so its window can never come up (the prelude's show_).
+      case "hostClosed":
+        return f.host?.isClosed() === true;
       case "key":
         f.key = arg === null || arg === undefined ? null : String(arg);
         return null;

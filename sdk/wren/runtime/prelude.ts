@@ -1326,10 +1326,11 @@ class WrenchForm_ {
     var showing = Fiber.new { WrenchHost_.form_(fid, "show") }
     showing.try()
     if (showing.error != null) {
-      // Its window never came up (its toolkit Load failed): the form is
-      // done, as a toolkit Form is, and the next show is a fresh copy, built
-      // and loaded again.
-      if (WrenchForms_.loaded_(fid)) close_(form, null)
+      // Its window can never come up (its toolkit Load failed, and its
+      // toolkit Form closed itself): the form is done, as a toolkit Form
+      // is, and the next show is a fresh copy, built and loaded again. A
+      // show refused for any other reason leaves it as it was.
+      if (WrenchForms_.loaded_(fid) && WrenchHost_.form_(fid, "hostClosed")) close_(form, null)
       Fiber.abort(showing.error)
     }
   }
@@ -1347,8 +1348,13 @@ class WrenchForm_ {
       var asking = Fiber.new { Callbacks_.resume_(Host.callJSON("wrench.dialog", fid)) }
       asking.try()
       if (asking.error != null) {
-        // The dialog never came up (see show_): done; the next is fresh.
-        if (WrenchForms_.loaded_(fid)) close_(form, null)
+        // The dialog can never come up (see show_): done; the next is
+        // fresh. Refused for another reason (it is showing already), it
+        // stays loaded, and it is no dialog.
+        if (WrenchForms_.loaded_(fid) && WrenchHost_.form_(fid, "hostClosed")) {
+          close_(form, null)
+        }
+        form.modal_ = false
         form.result_ = null
         Fiber.abort(asking.error)
       }

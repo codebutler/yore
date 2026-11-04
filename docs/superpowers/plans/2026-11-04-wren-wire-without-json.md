@@ -141,3 +141,115 @@ per cent. The cost is allocation: every `+` in the JSON writer is a new
 String, and every collection traces the whole program heap.
 
 ## 3. Alternatives
+
+Each with its expected cost from the measurements above, what changes, and
+the risks.
+
+| | Idea | Expected effect | Changes | Risk | Effort |
+|---|---|---|---|---|---|
+| a | A binary argument frame built in C from Wren slots (WLS1 generalized: tag bytes per null/bool/num/string/list/map/handle) | Removes the Wren encode (the ~21 µs in situ) | C encoder, JS decoder, generator | A second codec beside JSON; little gain over (b) for 2–4 slot payloads | M |
+| b | Scalars, handle ids and values' cached wire text as typed foreign slots (the `@wren-thread vm` slot machinery, `localSlot`) | Same as (a) for every argument that is not a record/list/union | Generator `callBody`, one C branch, page decode by `localSlot` | Positional order must agree on both sides — it does by construction (one table) | S |
+| c | Per-member compiled positional decoder from the descriptors | Part of (b): the page rebuilds the wire map by the member's parameter order | dispatch `register` | — | S |
+| d | Batching posts into one message per turn (worker) | Measured: micro post 3.9 → 2.0 µs, 800 rows 962 → 938 ms (noise-level) | vm-worker/worker-client | Latency of posts during a long computation (needs a time cut) | S — **not in** |
+| e | Applying pure-style setters VM-side | Would remove the crossing for some posts | Large: widget state would live in two places | Ordering with waited reads, renderer state is the page's | L — not pursued |
+| f | SharedArrayBuffer ring for posts | Saves the structured clone, which (d) shows is not the cost | Ring + futex, both sides | Complexity for ~nothing | M — not pursued |
+| g | **WASI / the Component Model** | None on its own: a WASI host call is still a wasm import with i32/f64 params over linear memory — what `host_call_local`'s typed slot arrays already are. The Component Model's canonical ABI is a schema-driven layout of the same values (this note's (b)+(c) is its hand-sized form) | Rebuild with wasi-sdk/wit-bindgen/jco; lose `EM_ASYNC_JS`/asyncify parking (needs JSPI or the debugger's blocking SAB protocol); Emscripten produces no components | High, for zero wire gain | XL — rejected |
+| h | **A Wren VM in TypeScript** | Would dissolve the boundary (Wren objects are JS objects, a host call is a JS call) | None exists: a search finds only Emscripten builds of the C VM ([ppvk/wrenjs](https://github.com/ppvk/wrenjs), kettek's wrenjs-plus) and a TypeScript *analyzer* (wrenalyzer's port in [the VS Code extension](https://marketplace.visualstudio.com/items?itemName=BojanEndrovski.wren); [GitHub topic](https://github.com/topics/wren-language)). A port means rewriting the interpreter and every fork addition pc depends on (annotations, line/interrupt hooks, fiber error reporting, `replace_methods`, the debugger API) | The interpreter is 45 % of a row's profile; a JS interpreter of Wren's bytecode would likely be slower than the wasm one on that half | XL — rejected |
+
+**Decision: (b) + (c), plus the JSON that remains written in C.** A post's
+arguments are 2–4 slots; the typed-slot crossing already costs ~1 µs, and a
+worker's structured clone of a small array is cheaper than any codec we
+would write. The remaining JSON (records, lists, unions) is written by a C
+walk of the Wren value (`RawHost_.json`), so the Wren JSON writer leaves the
+hot path entirely, without a second wire format.
+
+## 4. What the prototype changed
+
+1. **Positional posts** (`emit-wren.ts` `postArgs`, `host-source.ts`
+   `POST_ARGS`): a generated one-way post is
+   `LocalHost_.local("__wren.postArgs", wire, receiver?, a, b, …)`, one slot
+   per parameter as `localSlot` classifies it — scalar as itself, a handle as
+   its `id_`, a value as its cached `wire_` (a Map standing for a value as
+   its JSON), anything else as JSON text. `local_once` appends the frames for
+   it as it does for `Host.post`. `main.ts` hands the slots to
+   `VMHost.post(name, slots, frames)` (a worker posts them as they are); the
+   page's `apply` calls the bound member's `slots` form, which rebuilds the
+   wire map by parameter order (`fromSlot`: non-finite numbers become null,
+   as `JSON_` wrote them; a handle id becomes its `{__ref}`) and runs the same
+   `validateArgs`/`fromWire`/implementation. An embedder that answers a
+   generated member with its own JSON method gets the JSON map its twin
+   carried (`slotArgs`). Members with bytes or more than 12 params keep
+   `Host.postJSON`. FIFO order with waited calls, the flush hold and failure
+   attribution are unchanged: it is the same `post` seam with another
+   argument shape.
+2. **JSON written in C** (`wren_host.c` `fn_json`, `Host.stringify`): what
+   still crosses as JSON — json-kind slots, every waited call's map — is
+   written by a C walk of the value (`wrenGetMapEntry`, already in the fork),
+   byte-identical to `JSON_` (numbers as `%.14g` with an integer fast path,
+   the same escapes); an instance, a non-string key or nesting deeper than
+   its scratch slots answers null and `JSON_` writes it.
+   - **Found on the way: a latent interpreter bug.** The interpreter does not
+     reload its frame after a foreign call (`wren_interpreter.inc`,
+     `METHOD_FOREIGN`: `callForeign` then no `LOAD_FRAME`), so a foreign
+     method that grows the fiber's stack (`wrenEnsureSlots` past capacity,
+     which reallocates it) leaves the running frame reading the old stack.
+     The first version of `fn_json` called `wrenEnsureSlots` and corrupted
+     arguments in exactly the tests that happened to sit at a stack boundary
+     (`rtkit.make` received `""`). `fn_json` now takes its scratch slots as
+     the call's own 15 trailing arguments and never grows the stack.
+     `fn_encode_lists` (`wrenEnsureSlots(vm, 9)` for a 5-argument call) has
+     the same exposure today. The fix belongs in the fork (reload the frame
+     after `callForeign`); not done here.
+3. **Frames without `snprintf`** (`post_frames`): the same
+   `module\x1fline\x1ffunction\x1e` text, written by hand.
+
+## 5. Measurements (after)
+
+Same environment and scripts; the host was busier during the after runs
+(Wren floor 266–350 ms against 252–277 ms before), so the speed-ups are if
+anything understated.
+
+| | 200 rows main | 200 rows worker | 800 rows main | 800 rows worker |
+|---|---:|---:|---:|---:|
+| before | 290 | 349 | 1176 | 1430 |
+| + positional posts | 207 | 291 | 847 | 1154 |
+| + JSON in C | 175 | 293 | 735 | 1047 |
+| + frames by hand | **169** | **233** | **647** | **962** |
+| TypeScript-built rows, before step 8 (thin-runtime note) | ~109–125 | ~154–191 | ~596–765 | ~676–686 |
+
+Micro-benchmark after (µs): main post 9.1–9.9 → 2.9–3.2, main waited call
+12.2 → 6.0 (its map is now written in C); worker post 7.4–8.1 → 3.3–3.9,
+worker waited call 34–37 → 27–29 (the round trip remains). The 1600-row
+profile after: `wrenCollectGarbage` 11 % → 5 %, `wrenStringFormat` gone from
+the top, `printf_core` from 7 % to the `%.14g` of non-integers only.
+
+## 6. What remains
+
+- **Worker waits are now the worker's cost.** A row's 5 waited calls are 3
+  constructors (`Box.new`, `Checkbox.new`, `Button.new`) and 2 event
+  subscriptions (`onClick`, `onChange`); each waits for the page to drain
+  every post before it (FIFO) and come back. Measured A/B: making the two
+  subscriptions one-way posts takes 800 worker rows from 922 to 842 ms and
+  leaves the main-thread VM unchanged. Constructors as posts would need
+  VM-minted handle ids. Both change failure semantics for every program (a
+  failed subscribe or construct would surface later, at the post's line,
+  instead of stopping the fiber) — Eric's call, not shipped.
+- **Waited calls on the wire.** A waited call still makes a second foreign
+  call for its error (`Host.checked_` → `__wren.takeError`, ~1.2 µs) and its
+  reply is parsed by the Wren `JsonParser_`. Typed result slots (number,
+  string, bool, null, handle id) and the error riding the reply would take a
+  main-thread wait from ~6 to ~3 µs — about 2 % of a row today. The early-
+  answer protocol (`__wren_resume`) makes this the riskiest part of the
+  wire, and dispatch.ts's parking is being changed concurrently (#2251).
+- **Events into Wren** still arrive as source text plus JSON
+  (`Callbacks_.fireQueue_(ticket, id, json)` → `JSON_.parse`). Not on a row
+  build's path; it is on every event's.
+- **The interpreter fix in the fork** (reload the frame after a foreign
+  call), then `fn_encode_lists` and `fn_json` may grow the stack freely.
+- **Beyond the wire:** what is left of a main-thread row is the emitted
+  Wren build itself (`runUnhooked` ~31 % self) and the page's widget work;
+  `marshal.ts` `wrap` builds a wrapper closure per method for every new
+  handle (~10 % of the 1600-row profile: `wrap` + `Object.entries`), which
+  a per-class prototype would remove.
+- Numbers are JavaScriptCore (`bun`); a V8 (browser) run of the Todo sample
+  with `localStorage["yore.wrench.rowsDebug"]="1"` should confirm the ratio.

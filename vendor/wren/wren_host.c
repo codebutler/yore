@@ -353,7 +353,7 @@ static void json_string(JsonOut* o, const char* bytes, int length) {
       case '\r': json_bytes(o, "\\r", 2); break;
       case '\t': json_bytes(o, "\\t", 2); break;
       default: {
-        static const char hex[] = "0123456789abcdef";
+        static const char hex[] = "0123456789ABCDEF";
         char escape[6] = {'\\', 'u', '0', '0', hex[c >> 4], hex[c & 15]};
         json_bytes(o, escape, 6);
       }

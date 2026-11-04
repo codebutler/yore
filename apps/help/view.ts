@@ -30,8 +30,9 @@
 
 import {
   Box,
+  Button,
   CodeEditor,
-  Segmented,
+  Menu,
   Icon,
   DockLayout,
   dockCenter,
@@ -92,6 +93,9 @@ import {
   referenceIndexEntries,
   referenceLinkMap,
 } from "./reference.ts";
+
+/** The path bar's height, which the language picker beside it shares. */
+const TOOLBAR_FIELD_HEIGHT = 24;
 
 /** Contents, Index and Search tabbed together in the old sidebar's column
  *  (224px fits the three tabs), left of the article. */
@@ -356,22 +360,26 @@ function helpView(
     );
   win.titleCommands([]);
 
-  // The pill look, as in Calendar's toolbar: the default "tabs" look is a
-  // padded tab bar that made the toolbar slot far taller than Filer's. Pill
-  // segments share the width equally, so the switch is given one.
+  // A labeled picker (Wrench's `Run: Form1▾`) over the two language
+  // commands, framed like the path bar beside it and as tall, so their
+  // borders line up.
   const languageSwitch = () =>
-    new Segmented<ReferenceLanguage>(
-      [
-        { value: "ts", label: "TypeScript" },
-        { value: "wren", label: "Wren" },
-      ],
-      { variant: "pill" },
-    )
-      .bindValue(language)
-      .onChange(chooseLanguage)
-      .w(180)
+    new Button()
+      .look("tool")
+      .dropdown()
+      .bindText(computed(() => (language.get() === "wren" ? "Wren" : "TypeScript")))
+      .tooltip("The language the API Reference is shown in")
+      .menu(
+        new Menu().replaceItems([
+          new Menu("Reference Language").header(),
+          ...languages.map(([, id]) => win.command(id)!.menuItem()),
+        ]),
+      )
       .flexNone()
-      .tooltip("The language the API Reference is shown in");
+      .h(TOOLBAR_FIELD_HEIGHT)
+      .boxBorder()
+      .border(accent(0.35))
+      .background(accent(0.06));
   win.addToolbarItem(
     new ToolbarItem("help.locator", "Location")
       .icon("book-open")
@@ -381,7 +389,7 @@ function helpView(
         new Box()
           .grow()
           .minW(0)
-          .minH(24)
+          .h(TOOLBAR_FIELD_HEIGHT)
           .flexRow()
           .items("center")
           .padX(6)

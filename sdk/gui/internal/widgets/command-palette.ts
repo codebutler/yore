@@ -4,10 +4,12 @@
 // pieces (quick-open.ts) and shows the lists palette-model.ts lays out:
 //
 // - with nothing typed, the window's curated list;
-// - a submenu, All Commands or a command's Menu submenu as a list pushed on top, with
-//   a back row; → or Enter opens one, ← or Backspace on an empty field goes
-//   back (a no-op at the root), Escape closes. A pushed list slides in from
-//   the right, the one under it from the left;
+// - a command group's page, a submenu or a command's Menu submenu as a list
+//   pushed on top, opening with a back row (the list's title) and a rule;
+//   → or Enter opens one, ← or Backspace on an empty field goes back (a
+//   no-op at the root), Escape closes. A pushed list slides in from the
+//   right, the one under it from the left, and the palette's height eases
+//   to the new list's;
 // - typing searches every command at the root, and only the list on top once
 //   one is pushed; a query that starts with a search's prefix searches that
 //   search's items instead (`Window.addPaletteSearch`). A search whose prefix
@@ -30,14 +32,12 @@ import { captureFocus, restoreFocus } from "../focus-restore.ts";
 import type { MenuItem } from "../menu-engine.ts";
 import { sourceRows } from "../menu-tree.ts";
 import {
-  ALL_COMMANDS,
-  allCommandsList,
   curatedList,
+  groupList,
   menuSubmenuList,
   rowOpens,
   searchRows,
   submenuList,
-  systemSubmenuList,
   type PaletteList,
   type PaletteRow,
   type PaletteWindow,
@@ -59,7 +59,9 @@ import {
   type QuickOpenItem,
 } from "./quick-open.ts";
 import { Text } from "./text.ts";
-import { foregroundColor, px, type Widget } from "./widget.ts";
+import { Icon } from "./icon.ts";
+import { Style } from "../style.ts";
+import { accentColor, foregroundColor, px, type Widget } from "./widget.ts";
 
 /** Where a palette hangs: centred on `center`, its top at `top`. */
 export interface CommandPalettePlacement {
@@ -506,29 +508,29 @@ export class CommandPalette extends Popover {
       case "separator":
         return { entry: { ...FLAT, kind: "separator", label: "" }, marks: [], pick: null };
       case "back":
-        return {
-          entry: { ...FLAT, kind: "back", label: "Back", icon: "chevron-left" },
-          marks: [],
-          pick: () => this.back(),
-        };
-      case "all-commands":
+        // The list's title: where the user is, and the way back out.
         return {
           entry: {
             ...FLAT,
-            kind: "all-commands",
-            label: ALL_COMMANDS,
-            icon: "bulletlist",
+            kind: "back",
+            label: this.#stack.get().at(-1)?.title ?? "",
+            icon: "chevron-left",
+          },
+          marks: [],
+          pick: () => this.back(),
+        };
+      case "group": {
+        const { group } = row;
+        return {
+          entry: {
+            ...FLAT,
+            kind: "group",
+            label: group.title,
+            ...(group.icon ? { icon: group.icon } : {}),
             opens: true,
           },
           marks: [],
-          pick: () => this.push(allCommandsList(this.#options.window)),
-        };
-      case "system": {
-        const { submenu } = row;
-        return {
-          entry: { ...FLAT, kind: "system", label: submenu.title, icon: submenu.icon, opens: true },
-          marks: [],
-          pick: () => this.push(systemSubmenuList(submenu)),
+          pick: () => this.push(groupList(group)),
         };
       }
     }
@@ -611,6 +613,16 @@ export class CommandPalette extends Popover {
         .padT(6)
         .padB(2)
         .child(new Text(entry.label).style("section"));
+    } else if (entry.kind === "back") {
+      // Not a command: the list's title bar, dim, with the way back before
+      // it (a rule follows it in every pushed list).
+      row
+        .gap(6)
+        .padY(3)
+        .foreground(foregroundColor(0.6))
+        .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()))
+        .leading(new Icon("chevron-left").w(14).h(14).flexNone())
+        .child(new Text(entry.label).style("section").ellipsis().minW(0).grow());
     } else fillQuickOpenRow(row, { ...entry, id: String(index) }, marks, { glyphSlot: true });
   }
 }

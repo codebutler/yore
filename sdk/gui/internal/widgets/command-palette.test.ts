@@ -78,8 +78,10 @@ test("push, back, back at root is a no-op", () => {
     host.keyboard.dispatch(key("ArrowDown"));
     host.keyboard.dispatch(key("Enter"));
     expect(palette.depth()).toBe(2);
-    expect(labels(palette)).toEqual(["Back", "New Card"]);
-    expect(palette.entries()[1]!.chosen).toBe(true);
+    expect(labels(palette)).toEqual(["Card", "", "New Card"]);
+    // The back row is the list's title, ruled off; the first command is chosen.
+    expect(palette.entries()[0]!.kind).toBe("back");
+    expect(palette.entries()[2]!.chosen).toBe(true);
     host.keyboard.dispatch(key("Backspace"));
     expect(palette.depth()).toBe(1);
     // → also opens; the back row pops.
@@ -304,13 +306,14 @@ test("a command's Menu submenu pushes its rows, checks and radios shown", async 
     expect(
       palette.entries().map((e) => [e.kind, e.label, e.checked, e.indicator ?? "check"]),
     ).toEqual([
-      ["back", "Back", false, "check"],
+      ["back", "View", false, "check"],
+      ["separator", "", false, "check"],
       ["menu", "Spelling", true, "check"],
       ["menu", "Dark", true, "radio"],
       ["separator", "", false, "check"],
       ["menu", "Zoom In", false, "check"],
     ]);
-    palette.pick(4);
+    palette.pick(5);
     expect(log).toEqual(["zoom"]);
     expect(palette.lifecycle).toBe("disposed");
   } finally {
@@ -359,10 +362,10 @@ test("a window opens its palette with its commands and searches", async () => {
     palette.type("@app");
     expect(labels(palette)).toEqual(["Apples"]);
     palette.type("");
-    // Close is behind the Window submenu.
+    // Close is in the Window page.
     palette.pick(2);
-    expect(labels(palette)).toEqual(["Back", "Close"]);
-    palette.pick(1);
+    expect(labels(palette)).toEqual(["Window", "", "Close"]);
+    palette.pick(2);
     // The focus went back to the button before Close ran.
     expect(log).toEqual([`close, focus ${button.id}`]);
     expect(palette.lifecycle).toBe("disposed");
@@ -541,7 +544,7 @@ test("a search with no prefix takes the plain query; commands move behind >", ()
     host.keyboard.dispatch(key("ArrowDown"));
     host.keyboard.dispatch(key("Enter"));
     expect(palette.depth()).toBe(2);
-    expect(labels(palette)).toEqual(["Back", "New Card"]);
+    expect(labels(palette)).toEqual(["Card", "", "New Card"]);
     host.keyboard.dispatch(key("Backspace"));
     expect(palette.depth()).toBe(1);
     expect(labels(palette)).toEqual(["Card", "", "Window"]);

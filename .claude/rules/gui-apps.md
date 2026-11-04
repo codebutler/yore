@@ -247,16 +247,19 @@ during its view's build leaves with that view.
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
 code. The chevron shows on hover or while the palette is open (always on touch). A
 document window keeps its icon; double-click renames a document and rolls up a
-plain window. The curated empty view puts what the app itself offers
-first: **the app's title list**, then the **`doc.*` commands** (document
-windows only), then the system submenus **Edit ▸** (every `edit.*` command,
-Undo/Redo/History first) and **Window ▸** (every `window.*` command, then the
-`toolbar.*` ones), then **All Commands ▸**, which holds the rest, when the
-title list leaves out a command of the app's own (a child of a listed submenu
-is reached through it). The Edit and Window commands are never rows beside
-the app's — not at the root, not in All Commands, not even when a title list
-names one. A window with no title list and no document commands opens
-straight on All Commands' rows: the app's groups, then the system submenus. Pushing a
+plain window. One rule places every command: **each command group is
+a page**. The curated empty view is **the app's title list** (its own picks,
+flat), then one row per group that opens its page: the app's groups in the
+order they first appear, then **File ▸** (the `doc.*` commands, with the app's
+File commands after them), **Edit ▸** (every `edit.*` command, Undo/Redo/
+History first, then the app's Edit commands) and **Window ▸** (every
+`window.*` command, then the `toolbar.*` ones). A group whose every command
+the title list already shows has no page row. There are no section headers
+and no All Commands: every command is reached through its group, and the
+Edit and Window commands are never rows beside the app's, even when a title
+list names one. A window with no title list opens on its group pages. Every
+pushed list opens with a back row that is its title ("‹ EDIT", dim, the way
+back out, never a command) and a rule under it. Pushing a
 list slides it in from the right, Back from the left. The palette's height eases
 to the new list's as it goes. Every row keeps a glyph slot, so labels line up
 whether a command has an icon or not. The curated view
@@ -265,8 +268,8 @@ best match) or arrows, so an accidental Enter never runs Undo. Typing searches
 every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
 checked. A submenu child the window also holds as a command of its own (so
 its key runs it — a Wren form's File ▸ Open) is still listed once, under its
-parent, and All Commands shows a submenu as one row that opens. Submenus, All
-Commands and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
+parent, and a group page shows a submenu as one row that opens. Group pages, submenus
+and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
 Backspace on an empty field go back, Escape closes). Picking closes the
 palette, gives the focus back, then runs the command. Other searches are
 `PaletteSearch`es: `window.addPaletteSearch(new PaletteSearch(prefix,
@@ -293,7 +296,7 @@ Delete Card), then `slide.share`; Scribe `scribe.save-as-droplet`; Groove
 reached by search, beside the document's Open). Surf's own titlebar menu
 became `surf.new-tab`, `surf.new-window`, `surf.close-tab`, `surf.next-tab`,
 `surf.previous-tab`, `surf.console`; Burst's View ▸ rows are the
-`view.panel.*` commands its `DockLayout` registers (search, All Commands).
+`view.panel.*` commands its `DockLayout` registers (search, its View page).
 YoreLink is `<app>.share` in every app, Text included (group Share, glyph
 `handshake`, "YoreLink…" / "Stop YoreLink"). A peer or guest window builds the
 same view, so it has the same commands and slot, minus `doc.*` and minus

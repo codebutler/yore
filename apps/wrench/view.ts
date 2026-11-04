@@ -5551,8 +5551,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       }
       return rows;
     });
-  // No group of their own: under their group in All Commands they would
-  // repeat it, and the title list is where they belong.
+  // No group of their own: in their group's palette page they would repeat
+  // it, and the title list is where they belong.
   for (const name of ["Edit", "Code", "Debug", "Format", "View"])
     window.addCommand(
       new Command(`wrench.menu-${name.toLowerCase()}`, name).submenu(groupMenu(name)),

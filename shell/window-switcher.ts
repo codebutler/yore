@@ -93,6 +93,9 @@ interface Session {
   showTimer: ReturnType<typeof setTimeout> | undefined;
   surface: Surface | null;
   thumbnails: Canvas[];
+  /** The first pointer report over the panel, and whether it has moved since. */
+  firstPointer: string | undefined;
+  pointerLive: boolean;
 }
 
 export function initWindowSwitcher(): () => void {
@@ -164,8 +167,19 @@ export function initWindowSwitcher(): () => void {
         .cursor("pointer")
         .ariaLabel(titleOf(win))
         .children([thumb, title])
-        .onHoverChange((hovered) => {
-          if (hovered && session === s) s.index.set(i);
+        .onMouseMove((e) => {
+          if (session !== s) return;
+          // The panel opens under wherever the pointer rests, and the browser
+          // reports that spot once the panel is laid out. Only a pointer that
+          // then really moves picks a tile, or a resting mouse would steal
+          // the highlight from the keys.
+          const at = `${i}:${Math.round(e.x)},${Math.round(e.y)}`;
+          if (!s.pointerLive) {
+            s.firstPointer ??= at;
+            if (at === s.firstPointer) return;
+            s.pointerLive = true;
+          }
+          s.index.set(i);
         })
         .onClick(() => commit(win));
       tile.own(
@@ -215,10 +229,14 @@ export function initWindowSwitcher(): () => void {
     const s: Session = {
       hold,
       windows,
-      index: signal(firstIndex(direction, windows.length)),
+      index: signal(
+        firstIndex(direction, windows.length, windowSystem(windows[0]!).frameState().active),
+      ),
       showTimer: undefined,
       surface: null,
       thumbnails: [],
+      firstPointer: undefined,
+      pointerLive: false,
     };
     session = s;
     s.showTimer = setTimeout(() => {

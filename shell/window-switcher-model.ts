@@ -61,8 +61,11 @@ export function stepIndex(index: number, direction: 1 | -1, count: number): numb
 /**
  * The first highlight: the window used before the current one (so one quick
  * press flips between the two most recent), or the least recent going back.
+ * With no window active (the desktop has the focus) the most recent one is
+ * not "current", so a forward press lands on it.
  */
-export function firstIndex(direction: 1 | -1, count: number): number {
+export function firstIndex(direction: 1 | -1, count: number, firstIsActive = true): number {
   if (count <= 1) return 0;
-  return direction === 1 ? 1 : count - 1;
+  if (direction === -1) return count - 1;
+  return firstIsActive ? 1 : 0;
 }

@@ -71,6 +71,11 @@ describe("stepping", () => {
     expect(firstIndex(-1, 0)).toBe(0);
   });
 
+  test("from the desktop (nothing active) the first press picks the most recent", () => {
+    expect(firstIndex(1, 4, false)).toBe(0);
+    expect(firstIndex(-1, 4, false)).toBe(3);
+  });
+
   test("steps wrap round both ends", () => {
     expect(stepIndex(3, 1, 4)).toBe(0);
     expect(stepIndex(0, -1, 4)).toBe(3);

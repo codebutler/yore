@@ -494,8 +494,11 @@ export function buildClassSource(unit: BuildUnit): string {
     `  static build_(${self}) {`,
     "    var made = WrenchPlace_.made_()",
     `    ${self}.made_ = made`,
+    // A form's box fills its window, from its designed height: printed, its
+    // window's height is its content's, and every control in it is placed,
+    // so a box that only filled would print as nothing.
     unit.kind === "form"
-      ? `    var root = ${BOX_CLASS}.new().relative().clip().z(0).widthSizing("fill").heightSizing("fill")`
+      ? `    var root = ${BOX_CLASS}.new().relative().clip().z(0).widthSizing("fill").growAuto().h(${unit.frame.height}).minH(0)`
       : `    var root = ${BOX_CLASS}.new().relative().flexNone().clip().z(0)`,
     `    ${self}.surface_ = root`,
     ...(unit.kind === "form"

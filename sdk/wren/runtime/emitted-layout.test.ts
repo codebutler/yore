@@ -282,6 +282,27 @@ class Form1 is Form {
   });
 });
 
+describe("the form's box", () => {
+  test("fills its window from its designed height, so a printed form is not nothing", async () => {
+    await using(flowForm(), (s) => {
+      // The box the form's Wren built (formBox is its window's stand-in).
+      const layout = (s.formBox("Form1").childNodes[0] as Widget).state.layout;
+      // It grows into the window's body and may shrink below its height
+      // (a smaller window) ...
+      expect([layout.grow, layout.shrink, layout.minHeight]).toEqual([
+        1,
+        1,
+        { unit: "px", value: 0 },
+      ]);
+      // ... from its designed height, which is all it has when its window is
+      // as tall as its content (printed): a box that only filled had none.
+      expect(layout.basis).toEqual({ unit: "auto" });
+      expect(layout.height).toEqual({ unit: "px", value: flowForm().form.height });
+      expect(layout.alignSelf).toBe("stretch");
+    });
+  });
+});
+
 describe("state looks", () => {
   const accent = (opacity: number) => colorThemeValue(Color.parse(`accent@${opacity}`)!);
   const selectedForm = () =>

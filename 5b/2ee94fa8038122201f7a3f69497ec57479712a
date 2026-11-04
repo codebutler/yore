@@ -1,0 +1,120 @@
+docs/superpowers/plans/2026-11-03-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_8b4a66d1dd2640 5-13,16-25,27-31,33-39,42-46,48-58,60-61,63-68,70-71,75-88,90-96,100-104,108,112-113,118-119,121-123,125-129,131-143,146-147,155-171,174,176-189,192,196,198-216,218-227,236-241,243,246-250,252,255-256,260,262-287,292-304,311,313-314,316-318,321-323,327-329,332,334-337,339,343-344,348-355,359-372,375-376,379-394,396-401,403-406,414-420,423,426-427,429,432-433,435,437-440,442,445,448-458,461-469,472-474,476-485
+  s_c8d97e7f5db6f0::t_f498ef215beb89 1-4,14-15,26,32,40-41,47,59,62,69,72-74,89,97-99,105-107,109-110,114-117,148-154,172-173,175,190-191,193-195,197,217,228-230,232-235,242,244-245,251,253-254,257-259,261,288-291,305-310,312,315,319-320,324-326,330-331,333,338,340-342,345-347,356-358,373-374,377-378,395,407-413,421-422,424-425,428,430-431,434,436,441,443-444,446-447,459-460,470-471
+  s_c8d97e7f5db6f0::t_ccbbdc2509998a 231
+  s_c8d97e7f5db6f0::t_f820f5974bc5c1 111,120,124,130,144-145,402,475
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_341a5c62415b53 1-16,30-34,37-48,50-103,112-126,129-142
+  s_c8d97e7f5db6f0::t_7a5fbbdf11338f 17-29,35-36,49,104-111,127-128
+  s_c8d97e7f5db6f0::t_26bc30118a7adb 143-264
+  s_c8d97e7f5db6f0::t_739eb21cc6258e 265-294
+  s_c8d97e7f5db6f0::t_82b9dd0b4001e0 468-472,476-536
+  s_c8d97e7f5db6f0::t_83fc51ec657078 537-633
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_c8d97e7f5db6f0::t_0099b80b26cc53 1-5,7-9,19-31,66-68,70-78,82-89,91-94,96-97,98-118,120,122-184,186-195,197-222,225-227,229-239,240-241,258-283,370-376,378-388
+  s_c8d97e7f5db6f0::t_8e810532071346 69,119
+  s_c8d97e7f5db6f0::t_fa72d7a71c89aa 121
+  s_c8d97e7f5db6f0::t_43d0043861ef39 90,95
+  s_c8d97e7f5db6f0::t_7a5fbbdf11338f 6
+  s_c8d97e7f5db6f0::t_74d7b78447d444 251-254
+  s_c8d97e7f5db6f0::t_eb9787aed431c2 185,196,242-250,255
+  s_c8d97e7f5db6f0::t_a24a1ea12e26aa 38-52,347-363
+  s_c8d97e7f5db6f0::t_0a6c3fd391a2e4 292-345
+  s_c8d97e7f5db6f0::t_5196a2eca06db0 14-18,33-37,53-60,80-81,224,257,284-291,346,364-369,377
+sdk/platform/renderer/skia-performance.ts
+  s_c8d97e7f5db6f0::t_62dbe9ea5a9fc0 16-21,26-29,42,119-120,144,174-178,202,225
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_0a915ac10f3c02 246-247
+  s_c8d97e7f5db6f0::t_f34ef834189f69 279-284,286-293
+  s_c8d97e7f5db6f0::t_641a536dca5d44 36-37,66-69,72-78,175,179,213-235,238,241,255-258,271-274
+  s_c8d97e7f5db6f0::t_9dfedf5a697cf2 119,131
+  s_c8d97e7f5db6f0::t_233759a69b4af3 117-118,120-130,132-148,151,156
+  s_c8d97e7f5db6f0::t_af509d9827e16b 51-52
+  s_c8d97e7f5db6f0::t_91759f07255249 1-13,23-32,38-50,53-65,70-71,79-84,106-116,149-150,152-155,157-174,180-182,189-197,205-211,239-240,242-245,248-254,259-270,275-278,285,294-296
+sdk/platform/native/skia/ffi.ts
+  s_c8d97e7f5db6f0::t_8d2ea49fb13699 399
+  s_c8d97e7f5db6f0::t_43d0043861ef39 397-398,1709,1730
+  s_c8d97e7f5db6f0::t_764ca497a366e1 122
+  s_c8d97e7f5db6f0::t_0032089f02fa17 923-926
+  s_c8d97e7f5db6f0::t_208b86ad6499c2 1303
+  s_c8d97e7f5db6f0::t_a77a055f9a7876 89-94,769-777,976-1012
+  s_c8d97e7f5db6f0::t_8f5e42fb192146 928
+sdk/platform/native/skia/metal.mm
+  s_c8d97e7f5db6f0::t_8d2ea49fb13699 39,100,388,560-561
+  s_c8d97e7f5db6f0::t_43d0043861ef39 65-70,389,393,415
+  s_c8d97e7f5db6f0::t_764ca497a366e1 510-511,513,519-521
+sdk/platform/renderer/skia-performance.test.ts
+  s_c8d97e7f5db6f0::t_370ed289e91fc7 6,157-193
+  s_c8d97e7f5db6f0::t_0fec388029bb63 194-198
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_c8d97e7f5db6f0::t_62dbe9ea5a9fc0 874-875,878-882,889
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_c8d97e7f5db6f0::t_ceb000888f979c 1420-1424,1427-1434,1437-1443
+  s_c8d97e7f5db6f0::t_f169f5dfeca714 1425-1426
+  s_c8d97e7f5db6f0::t_7a5fbbdf11338f 1435-1436
+docs/superpowers/plans/2026-11-03-skia-frame-cost.md
+  s_c8d97e7f5db6f0::t_dadf777cf79280 1-147
+sdk/platform/renderer/skia-masks.ts
+  s_c8d97e7f5db6f0::t_8da0ea62eb826a 81
+  s_c8d97e7f5db6f0::t_dc3df876683b72 12,302,419,604,633,677,727,745,913
+  s_c8d97e7f5db6f0::t_fc6ed94d8dfb07 245,365-382,930,932-933
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_171b9ce32513d5 2938-2940
+  s_c8d97e7f5db6f0::t_8da0ea62eb826a 5380-5382
+  s_c8d97e7f5db6f0::t_2d126902d9deda 170,5383
+  s_c8d97e7f5db6f0::t_fc6ed94d8dfb07 1114,1160,2713,2720-2722,2755,2928
+  s_c8d97e7f5db6f0::t_987ef10872c7d2 1113
+sdk/platform/renderer/skia-display-list.test.ts
+  s_c8d97e7f5db6f0::t_6147f0c3e07398 302
+  s_c8d97e7f5db6f0::t_377244bd201806 125-168,171-190,192-198
+sdk/platform/renderer/skia-picture-budget.ts
+  s_c8d97e7f5db6f0::t_603a1f973e3fe8 2-10,16,21,23-25,34-35,45-48,50,54,59-62,64-65,67,78,85
+  s_c8d97e7f5db6f0::t_a4840b589471f9 29-32,36-38,53
+  s_c8d97e7f5db6f0::t_4acd5d104108db 33
+  s_c8d97e7f5db6f0::t_4aae065c9dc26f 11-15,27-28,49,55-58,69,77,81-83,89-95
+sdk/platform/renderer/skia-picture-budget.test.ts
+  s_c8d97e7f5db6f0::t_8da0ea62eb826a 5
+  s_c8d97e7f5db6f0::t_7db6a5b3a1b69c 25-106,109-110,113-132
+  s_c8d97e7f5db6f0::t_cbb2f4d4059dde 107-108,111-112,133-198
+sdk/platform/renderer/skia-display-list-animating.test.ts
+  s_c8d97e7f5db6f0::t_d101815d8e8858 58,398-399,401-405
+blog/2026-11-03-the-plan-we-paused.md
+  s_c8d97e7f5db6f0::t_8f75f158aece42 1-96
+scripts/renderer/benchmark.ts
+  s_c8d97e7f5db6f0::t_cea1b1b79691d2 20,308
+sdk/platform/renderer/skia-masks.test.ts
+  s_c8d97e7f5db6f0::t_099ec246df1f0c 6,402,424-455,461,467,735,950
+sdk/platform/renderer/skia-picture-debug.ts
+  s_c8d97e7f5db6f0::t_0dce8692752d2b 6,35-37
+sdk/platform/native/skia/ffi.test.ts
+  s_c8d97e7f5db6f0::t_84a8191cb237c0 607-640,644-655,657-667,675-681,691,697,708-780,783-810,841,844,853,856,870-876
+  s_c8d97e7f5db6f0::t_3efd3662dac0b3 10-17,811-840,842-843,845-852,854-855,857-869
+  s_c8d97e7f5db6f0::t_f2368b5532e381 692-696
+  s_c8d97e7f5db6f0::t_76054ddada8233 668-674
+  s_c8d97e7f5db6f0::t_992a4a20c4b2e7 698-707
+  s_c8d97e7f5db6f0::t_5129933e0020cd 5,641-643,656,682-690
+  s_c8d97e7f5db6f0::t_9ecdeb9c4c1a69 781-782
+sdk/platform/native/skia/bindings.cc
+  s_c8d97e7f5db6f0::t_2a293731f7c783 1047,1049-1051,1148,1170,1392-1450
+sdk/platform/native/skia/abi.h
+  s_c8d97e7f5db6f0::t_9d21489feab04e 14-15,97-112,115-123,171,444-455
+  s_c8d97e7f5db6f0::t_764ca497a366e1 233-234,236-237
+sdk/platform/renderer/skia-api.ts
+  s_c8d97e7f5db6f0::t_0bd746492aadb1 215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b2ee94fa8038122201f7a3f69497ec57479712a",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -3,6 +3,7 @@ import type { FileDragEntry } from "../../renderer/file-transfer-contract.ts";
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
 import { isAcquireGeometryFailure, isPresentGeometryFailure } from "./geometry-failure.ts";
+import { currentSkiaFrameStart, noteSkiaGpuTime } from "../../renderer/skia-performance.ts";
 // All owners share the native library's four outstanding paragraph-job slots.
 const paragraphLayouts = new ParagraphLayoutQueue(4);
 // Browser typechecking intentionally omits Bun ambient declarations, like the
@@ -273,8 +274,13 @@ const symbols = {
     returns: "i32",
   },
   ys_surface_snapshot_rect: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
-  ys_host_create: { args: ["i32", "i32", "i32"], returns: "u32" },
+  ys_host_create: { args: ["i32", "i32", "i32", "i32"], returns: "u32" },
   ys_host_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_gpu_frames: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_gpu_time_replay: {
+    args: ["buffer", "buffer_length", "u32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_event: {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
@@ -397,7 +403,55 @@ export interface NativeSkiaStatus {
   /** Commit to GPUEndTime of the last completed present command buffer, ms.
    * Includes Skia's queued work and present pacing: a latency, not a cost. */
   gpuLatencyMs?: number;
+  /** The last measured frame's GPU window, ms (`NativeGpuFrameTiming.frameMs`);
+   * 0 before any frame was measured, and always 0 unless the host was made
+   * with `YORE_SKIA_GPU_TIME=1` (the native GPU-time instrument is opt-in). */
+  gpuFrameMs?: number;
+  /** The last measured frame's GPU busy time (`NativeGpuFrameTiming.busyMs`). */
+  gpuBusyMs?: number;
+  /** The last measured frame's idle gap (`NativeGpuFrameTiming.idleGapMs`). */
+  gpuIdleGapMs?: number;
+  /** Frames measured since the window opened. */
+  gpuTimedFrames?: number;
+  /** Every frame measured since the previous poll, oldest first. */
+  gpuFrames?: readonly NativeGpuFrameTiming[];
 }
+/** One presented frame's GPU time, from Metal command-buffer timestamps
+ * (metal.mm `GpuAttribution::measure`). All in ms. GPU-timeline stamps
+ * include time the GPU spent on other processes' work while a buffer ran,
+ * so busy is an upper bound on this frame's own work. */
+export interface NativeGpuFrameTiming {
+  /** The acquired frame's id (`NativeSkiaAcquiredFrame.id`). */
+  readonly frame: number;
+  /** The frame's window: from the earlier of the marker's GPUStartTime
+   * (committed at acquire) and its first Skia buffer's to its present's
+   * GPUEndTime. Includes GPU idle while the CPU composed. */
+  readonly frameMs: number;
+  /** Union of the GPU spans of the frame's Skia buffers (those created since
+   * the previous measured present's commit and before its own) and its
+   * present buffer, plus what any late span (`lateSpans`) adds. Idle between
+   * buffers excluded. */
+  readonly busyMs: number;
+  /** frameMs less the in-window part of busyMs: the GPU waiting on the CPU. */
+  readonly idleGapMs: number;
+  /** Present GPUEndTime less the later of the window's start and the CPU time
+   * after Skia's final submit: GPU work not hidden behind CPU work. */
+  readonly tailMs: number;
+  /** The frame's own Skia command buffers. */
+  readonly buffers: number;
+  /** Spans counted here that belonged to an earlier frame but completed after
+   * that frame was measured (their handler ran late). */
+  readonly lateSpans: number;
+}
+const gpuTimingRow = (r: Float64Array): NativeGpuFrameTiming => ({
+  frame: r[0]!,
+  frameMs: r[1]!,
+  busyMs: r[2]!,
+  idleGapMs: r[3]!,
+  tailMs: r[4]!,
+  buffers: r[5]!,
+  lateSpans: r[6]!,
+});
 export interface NativeSkiaEvent {
   readonly values: Float64Array;
   readonly text: string;
@@ -1619,7 +1673,13 @@ export function createNativeSkia(
   const makeFromFontProvider = kit.ParagraphBuilder.MakeFromFontProvider;
   function createWindow(width = 1024, height = 720, failureStage = 0): NativeSkiaWindow {
     live();
-    let h = allocated(s.ys_host_create(width, height, failureStage));
+    // The native GPU-time instrument (metal.mm GpuAttribution) is opt-in:
+    // `YORE_SKIA_GPU_TIME=1` in this process's environment when the window
+    // is made. Off, Skia draws on the raw Metal queue and nothing is timed.
+    const gpuTime =
+      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+        ?.YORE_SKIA_GPU_TIME === "1";
+    let h = allocated(s.ys_host_create(width, height, failureStage, gpuTime ? 1 : 0));
     let latest: NativeSkiaStatus;
     const resizeDebug =
       (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
@@ -1634,6 +1694,11 @@ export function createNativeSkia(
           ),
         );
     };
+    // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
+    const gpuFrameStarts = new Map<number, number>();
+    // Reused by every poll (the desktop polls at least once per frame).
+    const pollValues = new Float64Array(23);
+    const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: { ptr: number | null; close(): void } | null = null;
     let frameCallback: { ptr: number | null; close(): void } | null = null;
     const geometryFailures: unknown[] = [];
@@ -1706,8 +1771,23 @@ export function createNativeSkia(
       },
       poll() {
         assertWindow();
-        const v = new Float64Array(16);
+        const v = pollValues;
         status(s.ys_host_poll(h, v, v));
+        const gpuFrames: NativeGpuFrameTiming[] = [];
+        for (;;) {
+          const rows = gpuRows;
+          const n = status(s.ys_host_gpu_frames(h, rows, rows));
+          for (let i = 0; i < n; i++) {
+            const timing = gpuTimingRow(rows.subarray(i * 7, i * 7 + 7));
+            gpuFrames.push(timing);
+            const start = gpuFrameStarts.get(timing.frame);
+            if (start !== undefined) {
+              gpuFrameStarts.delete(timing.frame);
+              noteSkiaGpuTime(start, timing.busyMs, timing.frameMs);
+            }
+          }
+          if (n < 32) break;
+        }
         checkGeometryFailure();
         const scale = v[6] > 0 ? v[0] / v[6] : 1;
         const previousRevision = latest?.revision;
@@ -1728,6 +1808,11 @@ export function createNativeSkia(
           hidden: v[13] !== 0,
           focused: v[14] !== 0,
           gpuLatencyMs: v[15],
+          gpuFrameMs: v[16],
+          gpuBusyMs: v[17],
+          gpuIdleGapMs: v[18],
+          gpuTimedFrames: v[22],
+          gpuFrames,
         };
         if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;
@@ -1765,6 +1850,12 @@ export function createNativeSkia(
         let surface: Surface;
         try {
           surface = new Surface(s.ys_frame_acquire(h, now.revision));
+          // The profiled frame this one belongs to, for its GPU time later.
+          const start = currentSkiaFrameStart();
+          if (start !== undefined) {
+            if (gpuFrameStarts.size >= 64) gpuFrameStarts.clear();
+            gpuFrameStarts.set(surface.handle, start);
+          }
         } catch (error) {
           resizeLog("acquire-failed", { status: now, error });
           if (isAcquireGeometryFailure(error))
@@ -2038,6 +2129,23 @@ export function createNativeSkia(
     kit,
     effects,
     createWindow,
+    /** Replays GpuAttribution (metal.mm) over a scripted arrival order, for
+     * tests: `["span", created, start, end]` or `["frame", id, markerStart,
+     * markerEnd, presentStart, presentEnd, flushed, committed]`, seconds. */
+    gpuTimeReplay(
+      events: readonly (
+        | readonly ["span", number, number, number]
+        | readonly ["frame", number, number, number, number, number, number, number]
+      )[],
+    ): NativeGpuFrameTiming[] {
+      const input = new Float64Array(events.length * 8);
+      events.forEach((event, i) => {
+        input.set([event[0] === "span" ? 0 : 1, ...(event.slice(1) as number[])], i * 8);
+      });
+      const out = new Float64Array(Math.max(1, events.length) * 7);
+      const n = status(s.ys_gpu_time_replay(input, input, events.length, out, out));
+      return Array.from({ length: n }, (_, i) => gpuTimingRow(out.subarray(i * 7, i * 7 + 7)));
+    },
     get resources() {
       return resources.size;
     },

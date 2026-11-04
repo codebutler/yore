@@ -107,6 +107,44 @@ The next three fixes shipped right after the first PR.
   already cured that. Browser compose at dpr 2 went from 7.4 to 1.5 ms, and
   a regression test now pins it.
 
+## Then we measured the GPU
+
+Every number so far was CPU time. Timing the GPU took two instruments:
+
+- **Native.** A marker command buffer goes on Metal's in-order queue, and
+  Skia's own command buffers are timed through a thin wrapper around that
+  queue. The wrapper is opt-in, behind `YORE_SKIA_GPU_TIME=1`.
+- **Browser.** `EXT_disjoint_timer_query_webgl2` turned out to be available
+  on the cross-origin-isolated page, behind `yore.skia.gpuTimerDebug`.
+
+The GPU is now the bigger half of a frame: about 4 ms of GPU busy against
+1 ms of CPU compose natively. Nearly all of it is recompositing the whole
+screen. That is exactly the saving the paused output-damage plan targets, so
+the plan is back on the table.
+
+**Dragging a window** re-recorded its raster on about three frames in ten.
+The cause was not the renderer: the grid's elastic snap leaves a window up to
+3.2 px off its cell. Every new sub-pixel offset meant a new raster phase, and
+float drift added a few more. Dragged windows now land on whole device
+pixels, which is a window-system rule both renderers share. The raster key
+also tolerates drift below 2^-20 px. At dpr 2, drag GPU went from 5.4 ms to
+the idle 4.0 ms.
+
+**The idle desktop** draws nothing it doesn't need. Every idle frame shows a
+real change: the Clock app ticking, YoreNet's traffic flash, Mail's pulsing
+unread dot. The dot is the expensive one. It draws at the full display rate
+and keeps the native GPU about 48% busy to animate a 6×6 square.
+
+An attempt to throttle it at first seemed to fail on the full desktop, which
+looked like a second, hidden pacing source. It was a bug in the throttle
+itself: it armed a new timer on every frame, so two timer chains filled every
+display frame. With one timer, a 30 Hz cap measurably saves about 0.35 s of
+GPU per second natively.
+
+Whether ambient animations should run slower is a product decision, not a
+renderer fix, so the options are written up with measured costs rather than
+shipped.
+
 ## Lessons
 
 - **Measure the ceiling before building the plan.** A two-hour throwaway
@@ -114,6 +152,7 @@ The next three fixes shipped right after the first PR.
 - **A cache that can't hold one frame's working set is worse than no cache.**
   It pays for recording and eviction and gets no reuse.
 - **"Animating" is a property of a node, not of the surface that holds it.**
+- **A throttle that "doesn't work" is a hypothesis about the throttle first.**
 - **Check that the measurement measures something.** A metric that always
   reads zero, or a dpr flag that silently resets, looks exactly like a
   result.

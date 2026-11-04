@@ -3,14 +3,36 @@
 // Boots the real native desktop in this process (a real SDL window), opens the
 // same app set as the browser baseline, injects the pointer through the desktop
 // remote-input seam, and records the frame profiler's samples plus the Metal
-// host's `gpuLatencyMs` (tapped from the desktop's own poll loop so no
-// SDL events are stolen).
+// host's GPU times (tapped from the desktop's own poll loop so no SDL events
+// are stolen): `gpuLatencyMs` (commit to present end, a pacing signal) and
+// each frame's `gpuFrames` record (metal.mm `measureGpu`): `gpuBusyMs` (the
+// union of Skia's command-buffer GPU spans plus the present buffer's: the
+// frame's own GPU work), `gpuFrameMs` (marker at acquire to present end, the
+// GPU idle while the CPU composed included), `gpuIdleGapMs` (the difference)
+// and `gpuTailMs` (GPU work left after the CPU's final submit). The script
+// sets YORE_SKIA_GPU_TIME=1, which turns the instrument on; production
+// desktops leave it off.
 //
 //   bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
 //     [--skip mail] [--load-ms 5000] [--out run.json] [--paint-trace]
 //
 // --paint-trace turns on `yore.skia.paintTraceDebug` and adds each load's
 // `yoreSkiaPaint.dump()` (paint outcomes with reasons, frame causes).
+// With --paint-trace each load also reports `moving`: per window root whose
+// position changed, a tally of its traced outcomes with the inputs that
+// changed (the dragged window's re-records and why).
+// --fractional sends the sweeps' pointer positions unrounded; --no-snap turns
+// the desktop's grid snap off (`yore.desktop.snap`).
+// --loads hover,idle,drag picks the loads (default all three); --idle-ms sets
+// the idle load's length (default --load-ms). With --paint-trace each load
+// also reports `frameCauses`: every traced frame's cause kinds (the cause up
+// to its first brace), each frame counted once per kind, and per 5 s (the
+// in-page ring keeps 240 frames, so the script drains it every 500 ms).
+// Every load counts the tray-pulse bus events (`yore.network.activity`,
+// `yore.sharing.request`) and the YoreNet state at its start and end
+// (`trayFlashes`); --flash-ms N emits `yore.network.activity` every N ms
+// during the idle load (a stimulus: what one YoreNet traffic flash costs).
+// --local key=value[,key=value…] sets storage keys before the desktop boots.
 // --damage-verify turns on `yore.skia.damageVerify` and tallies each load's
 // `[skia-damage]` checks (cached paths compared with a full paint).
 // --pixel-check (after the loads, pointer parked) screenshots the desktop with
@@ -28,10 +50,15 @@ const library = arg("--library");
 if (!library) throw new Error("usage: --library <libyore-skia.dylib> [--skip a,b] [--out f]");
 const skip = new Set((arg("--skip", "") ?? "").split(",").filter(Boolean));
 const loadMs = Number(arg("--load-ms", "5000"));
+const idleMs = Number(arg("--idle-ms", String(loadMs)));
+const flashMs = Number(arg("--flash-ms", "0"));
+const loads = new Set((arg("--loads", "hover,idle,drag") ?? "").split(","));
 const out = arg("--out");
 const paintTrace = process.argv.includes("--paint-trace");
 const damageVerify = process.argv.includes("--damage-verify");
 const pixelCheck = process.argv.includes("--pixel-check");
+const fractional = process.argv.includes("--fractional");
+const noSnap = process.argv.includes("--no-snap");
 const damage = {
   checks: 0,
   differs: 0,
@@ -61,13 +88,58 @@ if (damageVerify) {
 interface PaintTraceGlobal {
   dump(): unknown;
   reset(): void;
+  frames(): {
+    frame: number;
+    causes: { cause: string }[];
+    paints: {
+      root: number;
+      kind: string;
+      outcome: string;
+      geometry?: { left: number; top: number; changed: string };
+    }[];
+  }[];
 }
+/** Window roots that moved during the load: a tally of outcome and changed inputs. */
+const movingWindows = (trace: PaintTraceGlobal) => {
+  const byRoot = new Map<number, { left: number; top: number; key: string }[]>();
+  for (const frame of trace.frames())
+    for (const paint of frame.paints)
+      if (paint.kind === "window" && paint.geometry) {
+        const rows = byRoot.get(paint.root) ?? [];
+        const { left, top, changed } = paint.geometry;
+        rows.push({ left, top, key: paint.outcome + (changed ? ` [${changed}]` : "") });
+        byRoot.set(paint.root, rows);
+      }
+  const moving: Record<number, Record<string, number>> = {};
+  for (const [root, rows] of byRoot) {
+    if (!rows.some((r) => r.left !== rows[0]!.left || r.top !== rows[0]!.top)) continue;
+    const tally: Record<string, number> = {};
+    for (const row of rows) tally[row.key] = (tally[row.key] ?? 0) + 1;
+    moving[root] = tally;
+  }
+  return moving;
+};
 const paintTraceGlobal = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint;
 
 const { startNativeDesktop, createNativeStorage } = await import("../native/desktop.ts");
 const { skiaFrameProfiler } = await import("../../sdk/platform/renderer/skia-performance.ts");
 const { desktopRemoteInput } = await import("../../sdk/platform/desktop-remote-input.ts");
 const apps = await import("../../sdk/system/apps.ts");
+const bus = await import("../../sdk/system/bus.ts");
+const yorenet = await import("../../sdk/system/yorenet.ts");
+const flashes: { topic: string; at: number }[] = [];
+for (const topic of ["yore.network.activity", "yore.sharing.request"])
+  bus.on(topic, () => flashes.push({ topic, at: performance.now() }));
+// Every traced frame of a load (the in-page ring keeps only the last 240).
+const traced: { frame: number; causes: string[] }[] = [];
+let lastTraced = -1;
+const drainTrace = () => {
+  for (const f of paintTraceGlobal()?.frames() ?? [])
+    if (f.frame > lastTraced) {
+      traced.push({ frame: f.frame, causes: f.causes.map((c) => c.cause) });
+      lastTraced = f.frame;
+    }
+};
 
 const profile = await mkdtemp(join(tmpdir(), "yore-damage-baseline-"));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -77,17 +149,24 @@ try {
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   if (paintTrace) storage.local.set("yore.skia.paintTraceDebug", "1");
+  if (noSnap) storage.local.set("yore.desktop.snap", "0");
   if (damageVerify) storage.local.set("yore.skia.damageVerify", "1");
   if (pixelCheck) storage.local.set("yore.skia.pictureDebug", "1");
+  for (const pair of (arg("--local", "") ?? "").split(",").filter(Boolean))
+    storage.local.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
   storage.dispose();
+  // The native GPU-time instrument is opt-in; read when the window is made.
+  process.env.YORE_SKIA_GPU_TIME = "1";
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
   await desktop.ready;
   await sleep(3000);
 
-  // Tap the desktop's own polling for the GPU times: one record per completed
-  // present, keyed by the host's completed counter.
+  // Tap the desktop's own polling for the GPU times: one latency record per
+  // completed present, keyed by the host's completed counter, and every
+  // measured frame's GPU timing (each poll drains the ones since the last).
   const window = desktop.renderer.window;
   const gpu: { completed: number; gpuLatencyMs: number }[] = [];
+  const gpuFrames: NonNullable<ReturnType<typeof window.poll>["gpuFrames"]>[number][] = [];
   const poll = window.poll.bind(window);
   (window as { poll: typeof window.poll }).poll = () => {
     const status = poll();
@@ -97,6 +176,7 @@ try {
         completed: status.completed,
         gpuLatencyMs: status.gpuLatencyMs ?? 0,
       });
+    if (status.gpuFrames) gpuFrames.push(...status.gpuFrames);
     return status;
   };
   const status = poll();
@@ -213,21 +293,39 @@ try {
     const began = performance.now();
     while (performance.now() - began < loadMs) {
       const [x, y] = points((performance.now() - began) / 1000);
-      pointer("move", Math.round(x), Math.round(y), buttons);
+      pointer("move", fractional ? x : Math.round(x), fractional ? y : Math.round(y), buttons);
       await sleep(16);
     }
   };
   const record = async (name: string, drive: () => Promise<void>) => {
+    const stateBefore = yorenet.networkState.get();
+    flashes.length = 0;
+    drainTrace();
+    traced.length = 0;
+    const drain = setInterval(drainTrace, 500);
     frames.length = 0;
     gpu.length = 0;
+    gpuFrames.length = 0;
     paintTraceGlobal()?.reset();
     Object.assign(damage, { checks: 0, differs: 0, kinds: {}, first: [] });
     const began = performance.now();
     await drive();
     await sleep(800);
-    const trace = paintTrace ? paintTraceGlobal()?.dump() : undefined;
+    clearInterval(drain);
+    drainTrace();
+    const causeKinds: Record<string, number> = {};
+    for (const f of traced) {
+      const kinds = new Set(f.causes.map((c) => c.replace(/\{.*$/, "").trim()));
+      if (!kinds.size) kinds.add("(no cause)");
+      for (const k of kinds) causeKinds[k] = (causeKinds[k] ?? 0) + 1;
+    }
+    const wall = performance.now() - began;
+    const traceGlobal = paintTrace ? paintTraceGlobal() : undefined;
+    const trace = traceGlobal?.dump();
+    const moving = traceGlobal ? movingWindows(traceGlobal) : undefined;
     const captured = frames.slice();
     const gpuCaptured = gpu.slice();
+    const gpuFramesCaptured = gpuFrames.slice();
     return {
       name,
       wallMs: Math.round(performance.now() - began),
@@ -239,6 +337,17 @@ try {
       present: stat(captured.map((f) => f.present)),
       gpuLatencyMs: stat(gpuCaptured.map((g) => g.gpuLatencyMs)),
       gpuSamples: gpuCaptured.length,
+      gpuBusyMs: stat(gpuFramesCaptured.map((g) => g.busyMs)),
+      gpuFrameMs: stat(gpuFramesCaptured.map((g) => g.frameMs)),
+      gpuIdleGapMs: stat(gpuFramesCaptured.map((g) => g.idleGapMs)),
+      gpuTailMs: stat(gpuFramesCaptured.map((g) => g.tailMs)),
+      gpuBuffers: stat(gpuFramesCaptured.map((g) => g.buffers)),
+      gpuTimedFrames: gpuFramesCaptured.length,
+      // Every frame flushes at least a clear, so a frame with no Skia buffer
+      // means a span arrived after its present handler: busy undercounted.
+      gpuZeroBufferFrames: gpuFramesCaptured.filter((g) => g.buffers === 0).length,
+      // Spans that completed after their frame was measured, counted in a later frame.
+      gpuLateSpans: gpuFramesCaptured.reduce((n, g) => n + g.lateSpans, 0),
       // Window and display-list pictures per frame, by outcome (recorded
       // every frame means the picture budget is thrashing).
       pictures: Object.fromEntries(
@@ -253,33 +362,65 @@ try {
           Math.round((n / Math.max(1, captured.length)) * 100) / 100,
         ]),
       ),
-      ...(trace ? { paintTrace: trace } : {}),
+      trayFlashes: {
+        stateBefore,
+        stateAfter: yorenet.networkState.get(),
+        count: flashes.length,
+        topics: flashes.reduce<Record<string, number>>(
+          (t, x) => ({ ...t, [x.topic]: (t[x.topic] ?? 0) + 1 }),
+          {},
+        ),
+      },
+      ...(trace
+        ? {
+            paintTrace: trace,
+            moving,
+            frameCauses: {
+              frames: traced.length,
+              causeKinds,
+              causeKindsPer5s: Object.fromEntries(
+                Object.entries(causeKinds).map(([k, n]) => [k, round((n * 5000) / wall)]),
+              ),
+            },
+          }
+        : {}),
       ...(damageVerify ? { damageVerify: structuredClone(damage) } : {}),
     };
   };
 
   const results = [];
-  results.push(
-    await record("hover filer tree", () =>
-      sweep((t) => [
-        filer.left + 70 + 40 * Math.sin(t * 1.3),
-        filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
-      ]),
-    ),
-  );
+  if (loads.has("hover"))
+    results.push(
+      await record("hover filer tree", () =>
+        sweep((t) => [
+          filer.left + 70 + 40 * Math.sin(t * 1.3),
+          filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
+        ]),
+      ),
+    );
   pointer("move", vw - 40, vh - 140);
   await sleep(1500);
-  results.push(await record("idle", () => sleep(loadMs)));
+  if (loads.has("idle"))
+    results.push(
+      await record("idle", async () => {
+        const timer =
+          flashMs > 0 ? setInterval(() => bus.emit("yore.network.activity", "rx"), flashMs) : 0;
+        await sleep(idleMs);
+        if (timer) clearInterval(timer);
+      }),
+    );
   const gx = filer.left + filer.width / 2 - 120,
     gy = filer.top + 11;
-  pointer("move", gx, gy);
-  pointer("down", gx, gy, 1);
-  results.push(
-    await record("drag window", () =>
-      sweep((t) => [gx + 220 * Math.sin(t * 1.7), gy + 120 * (0.5 + 0.5 * Math.sin(t * 1.1))], 1),
-    ),
-  );
-  pointer("up", gx, gy, 0);
+  if (loads.has("drag")) {
+    pointer("move", gx, gy);
+    pointer("down", gx, gy, 1);
+    results.push(
+      await record("drag window", () =>
+        sweep((t) => [gx + 220 * Math.sin(t * 1.7), gy + 120 * (0.5 + 0.5 * Math.sin(t * 1.1))], 1),
+      ),
+    );
+    pointer("up", gx, gy, 0);
+  }
   const after = apps.appWindows("filer").at(-1)!.rect();
   let pixels: unknown;
   if (pixelCheck) {

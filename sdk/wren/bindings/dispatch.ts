@@ -1667,8 +1667,14 @@ function coded(error: unknown): unknown {
 }
 
 /** Events declared on a class and its ancestors. */
-function allEvents(cls: ClassDesc): Map<string, EventDesc> {
-  const out = new Map<string, EventDesc>();
-  for (const c of lineage(cls)) for (const [k, e] of Object.entries(c.events)) out.set(k, e);
+/** A class's events and its ancestors', by name: kept per descriptor
+ *  (descriptors never change), since every new handle asks. */
+function allEvents(cls: ClassDesc): ReadonlyMap<string, EventDesc> {
+  let out = eventsByClass.get(cls);
+  if (out) return out;
+  const map = new Map<string, EventDesc>();
+  for (const c of lineage(cls)) for (const [k, e] of Object.entries(c.events)) map.set(k, e);
+  eventsByClass.set(cls, (out = map));
   return out;
 }
+const eventsByClass = new WeakMap<ClassDesc, ReadonlyMap<string, EventDesc>>();

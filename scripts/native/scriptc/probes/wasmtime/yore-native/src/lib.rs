@@ -5,6 +5,8 @@
 //! wasm imports reach a call-scoped TypeScript callback by import index, and
 //! memory is exposed as a raw pointer the caller wraps in a borrowed view.
 
+pub mod wasm;
+
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::{Mutex, OnceLock};

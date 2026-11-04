@@ -170,20 +170,33 @@ stacked branches `runtime-env-neutral` and `runtime-strict-types`).
 host shims from the JavaScript variant (`worker-self.mjs`, `host-fetch.mjs`,
 `web-shims.mjs`, `boot-node.mjs`, `yore-baseline.mjs`).
 
-| Boot to shell prompt (3 runs each, one session, load average 7–9) | Time |
+| Boot to shell prompt (3 runs each, one session, load average 6–9) | Time |
 |---|---|
-| Node 26, the same nix-wasm commit | 5.1–6.1 s |
+| Node 26, the same nix-wasm commit | 4.54–5.05 s |
 | scriptc, JavaScript runtime (`linux/prepare.sh`), code cache warm | 11.2–11.7 s |
-| scriptc, typed runtime (`linux/typed/`), code cache warm | 6.6–7.2 s |
-| scriptc, typed runtime, code cache off (load 9–12) | 11.1–13.2 s |
-| `echo` round trip, every build | 101–110 ms |
+| scriptc, typed runtime (`linux/typed/`), code cache warm | 3.60–3.61 s |
+| scriptc, typed runtime, code cache off | 6.98–7.13 s |
+| `echo` round trip, every build | 100–110 ms |
 
-Warm, the typed runtime is about 1.6 times as fast as the JavaScript runtime
-in the same executable, and 1–2 s behind Node. The MMU pass takes 0.75 s inside the boot (`YW_CALLSTATS=1`
-prints it): it took 5.7 s until one write in the dynamic loader was typed
-(see `dispatch-repro/`, second trigger). `scriptc-gaps/` has two smaller
-repros the boot found. The remaining gap is not yet
-measured phase by phase; `sample` hangs on this 20 MB binary.
+Warm, the typed runtime boots about 1.3 times as fast as Node and three times
+as fast as the JavaScript runtime in the same executable. With the code cache
+off, Wasmtime compiles vmlinux and busybox up front (about 3.4 s), where V8
+starts in its baseline tier.
+
+Two fixes got it there, both found by measuring:
+
+- The MMU pass took 5.7 s inside the boot until one write in the dynamic
+  loader was typed (`dispatch-repro/`, second trigger). It takes 0.75 s now.
+- Half the boot's CPU went to reading vmlinux's exports. `Instance.exports`
+  was built with `Object.fromEntries`, which scriptc reads through a live view
+  converting all 11,927 entries per read, in each of 60 workers
+  (`scriptc-gaps/record-view.ts`). `xctrace record --template "Time
+  Profiler"` found it (`sample` hangs on this binary): two thirds of the
+  samples were in scriptc's dynamic-object runtime, `sc_dyn_key_get` →
+  `sc_ldr_7_materialize`, about 55 ms at the start of every worker. Built
+  with keyed writes, the boot's cycles halved (22 to 11 billion).
+
+`YW_CALLSTATS=1` prints host time per import, the exec hash and the pass.
 
 The boot found one real type bug in the runtime: `wasm_virtio_setup_queue`'s
 ring addresses and `wasm_virtio_config_read/write`'s buffer address are i64

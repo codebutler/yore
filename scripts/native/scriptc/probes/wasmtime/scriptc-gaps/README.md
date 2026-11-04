@@ -1,4 +1,4 @@
-# scriptc: two gaps the Linux boot found
+# scriptc: gaps the Linux boot found
 
 For the codebutler/scriptc fork. Build each file with `scriptc build <file>`
 and compare with `node <file>`.
@@ -34,3 +34,21 @@ keep JavaScript's `-0`, and the trailing `| 0` runs the full double-to-int32
 conversion, about 14 instructions. ToInt32 maps `-0` to `0`, so when a `%`
 feeds `| 0`, `>>> 0` or a bitwise operator the double round trip can be
 dropped and the value kept in integer registers.
+
+## `record-view.ts`: a record built by `Object.fromEntries`
+
+12,000 entries, then 30 reads by key:
+
+| Built with | scriptc | Node 26 |
+|---|---|---|
+| `Object.fromEntries(entries)` | 41 ms | 5 ms |
+| keyed writes into `{}` | 2 ms | 1 ms |
+| a `Map` | 0 ms | 1 ms |
+
+`Object.fromEntries` over `unknown` values makes a dynamic object, and a
+dynamic object held as a typed `Record<string, unknown>` is read through a live
+view (`sc_dyn_key_get` → `sc_ldr_N_materialize`) that converts every entry on
+each read. In the Linux boot this was `WebAssembly.Instance.exports` for
+vmlinux (11,927 exports), read by name a few dozen times in each of the boot's
+60 workers: half of the boot's CPU cycles. Building the exports with keyed
+writes took the warm boot from 6.6 s to 3.6 s.

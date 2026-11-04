@@ -160,31 +160,46 @@ interface HostEntry {
   results: number[];
   name: string;
   calls: number;
+  ms: number;
 }
 const hostFunctions: HostEntry[] = [];
 let pendingError: unknown = null;
 let handlerInstalled = false;
 
-// YW_CALLSTATS=1 counts host calls per import and prints the busiest every
-// 100,000 calls on this thread, and times each compile.
+// YW_CALLSTATS=1 counts and times host calls per import, prints the costliest
+// every 5,000 calls on this thread (YW_CALLSTATS_EVERY), and times each compile.
 const CALL_STATS = typeof process !== "undefined" && Boolean(process.env.YW_CALLSTATS);
 let callTotal = 0;
+const REPORT_EVERY = CALL_STATS ? Number(process.env.YW_CALLSTATS_EVERY || 5000) : 0;
+
+let hostMs = 0;
 
 function reportCalls(): void {
   const rows = hostFunctions
     .filter((h) => h.calls > 0)
-    .sort((a, b) => b.calls - a.calls)
+    .sort((a, b) => b.ms - a.ms)
     .slice(0, 8)
-    .map((h) => `${h.name}=${h.calls}`);
-  console.error(`[yw-calls] ${callTotal} ${rows.join(" ")}`);
+    .map((h) => `${h.name}=${h.calls}/${Math.round(h.ms)}ms`);
+  console.error(
+    `[yw-calls] ${callTotal} calls, ${Math.round(hostMs)} ms in host: ${rows.join(" ")}`,
+  );
 }
 
 function hostHandler(hostId: number): number {
+  if (!CALL_STATS) return hostCall(hostId);
   const host = hostFunctions[hostId];
-  if (CALL_STATS) {
-    host.calls++;
-    if (++callTotal % 100000 === 0) reportCalls();
-  }
+  const t = performance.now();
+  const status = hostCall(hostId);
+  const ms = performance.now() - t;
+  host.calls++;
+  host.ms += ms;
+  hostMs += ms;
+  if (++callTotal % REPORT_EVERY === 0) reportCalls();
+  return status;
+}
+
+function hostCall(hostId: number): number {
+  const host = hostFunctions[hostId];
   try {
     const params = host.params;
     const args: WasmValue[] = [];
@@ -208,7 +223,7 @@ function hostFunction(fn: WasmFunction, params: number[], results: number[], nam
     yw.setHostHandler(hostHandler);
     handlerInstalled = true;
   }
-  hostFunctions.push({ fn, params, results, name, calls: 0 });
+  hostFunctions.push({ fn, params, results, name, calls: 0, ms: 0 });
   for (let i = 0; i < params.length; i++) scratch.setBigInt64(i * 8, BigInt(params[i]), true);
   for (let i = 0; i < results.length; i++)
     scratch.setBigInt64((params.length + i) * 8, BigInt(results[i]), true);
@@ -610,17 +625,25 @@ export class Instance {
     if (!(module instanceof Module))
       throw new TypeError("WebAssembly.Instance(): argument 0 must be a WebAssembly.Module");
     const shape = shapeOf(module.id);
-    // Reflect.get, not an index: an import namespace may be a Proxy that
-    // answers any name (a dynamic linker's GOT), and scriptc cannot index a
-    // Record by an arbitrary key yet.
-    const pairs = shape.imports.map((imp) => {
-      const namespace: unknown = Reflect.get(importObject, imp.module);
-      const value =
-        typeof namespace === "object" && namespace !== null
-          ? Reflect.get(namespace, imp.name)
-          : undefined;
-      return importPair(imp, value as ImportValue | undefined);
-    });
+    // Each namespace is read once, into a Map. A keyed read of a typed record
+    // the caller passed as `unknown` converts the whole record (every host
+    // function in it wrapped) per read, so a key at a time made instantiating
+    // a module with n imports cost n conversions of n entries.
+    const namespaces = new Map<string, Map<string, unknown>>();
+    const lookup = (module: string, name: string): unknown => {
+      let namespace = namespaces.get(module);
+      if (namespace === undefined) {
+        const value: unknown = Reflect.get(importObject, module);
+        namespace = new Map(
+          typeof value === "object" && value !== null ? Object.entries(value) : [],
+        );
+        namespaces.set(module, namespace);
+      }
+      return namespace.get(name);
+    };
+    const pairs = shape.imports.map((imp) =>
+      importPair(imp, lookup(imp.module, imp.name) as ImportValue | undefined),
+    );
     for (let i = 0; i < pairs.length; i++) {
       scratch.setBigInt64(i * 16, BigInt(pairs[i][0]), true);
       scratch.setBigInt64(i * 16 + 8, BigInt(pairs[i][1]), true);
@@ -635,20 +658,23 @@ export class Instance {
       kinds.push(Number(scratch.getBigInt64(i * 16, true)));
       ids.push(Number(scratch.getBigInt64(i * 16 + 8, true)));
     }
-    const entries: [string, unknown][] = [];
+    // Written name by name into a typed record. Object.fromEntries would make
+    // a dynamic object, and scriptc reads a dynamic object held as a typed
+    // record through a live view that converts every entry on each read
+    // (vmlinux exports 11,927; binding its exports took ~50 ms per worker).
+    const exports: Record<string, unknown> = {};
     for (let i = 0; i < shape.exports.length; i++) {
       const e = shape.exports[i];
       const kind = kinds[i];
       const id = ids[i];
-      if (kind === K_FUNC) entries.push([e.name, exportedFunction(id)]);
-      else if (kind === K_MEMORY) entries.push([e.name, new Memory({ __yw: "memory", id })]);
-      else if (kind === K_TABLE) entries.push([e.name, new Table({ __yw: "table", id })]);
+      if (kind === K_FUNC) exports[e.name] = exportedFunction(id);
+      else if (kind === K_MEMORY) exports[e.name] = new Memory({ __yw: "memory", id });
+      else if (kind === K_TABLE) exports[e.name] = new Table({ __yw: "table", id });
       else if (kind === K_GLOBAL)
-        entries.push([e.name, new Global({ __yw: "global", id, code: e.type.value })]);
-      else if (kind === K_TAG) entries.push([e.name, new Tag({ __yw: "tag", id })]);
+        exports[e.name] = new Global({ __yw: "global", id, code: e.type.value });
+      else if (kind === K_TAG) exports[e.name] = new Tag({ __yw: "tag", id });
     }
-    // Built from entries, not by writing names into an object one by one.
-    this.exports = Object.freeze(Object.fromEntries(entries));
+    this.exports = exports;
   }
 }
 

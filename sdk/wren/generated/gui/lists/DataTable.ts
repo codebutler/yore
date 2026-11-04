@@ -61,7 +61,7 @@ export const DataTable = defineClass("DataTable", {
       },
       t.void,
       "Sets the columns.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     data: method(
       {
@@ -80,7 +80,7 @@ export const DataTable = defineClass("DataTable", {
       },
       t.void,
       "Sets the rows. Widgets in cells of rows that are gone are disposed.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindData: method(
       {
@@ -107,19 +107,19 @@ export const DataTable = defineClass("DataTable", {
       { key: t.string },
       t.void,
       "Remembers the columns' order, widths and sorting under `key`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     rowSelection: method(
       { on: t.optional(t.bool) },
       t.void,
       "The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     multiSelect: method(
       {},
       t.void,
       "The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown report the row with `shift` set, as a Shift-click does, so the app can extend its range from its own anchor. Single-select tables leave Shift chords to the window.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     rowWidget: method(
       { id: t.string },

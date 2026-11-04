@@ -659,12 +659,13 @@ export function userControlCode(name: string): string {
 export const USER_CONTROL_SIZE = { width: 160, height: 40 } as const;
 
 /** A UserControl as the file writes it: its surface's own `control` spec
- *  (name, size, the surface's handlers), its controls and its code. It has
+ *  (name, size, the surface's handlers), its controls, its tray and its code. It has
  *  no Text, menus or window switches. In memory it is a FormDoc, so the
  *  designer edits it with a form's store; those fields keep their defaults. */
 export function userControlRecord(doc: FormDoc): YamlRecord {
   const { form } = doc;
   const handlers = form.handlers && Object.keys(form.handlers).length;
+  const record = formRecord(doc);
   return {
     control: {
       name: form.name,
@@ -673,7 +674,9 @@ export function userControlRecord(doc: FormDoc): YamlRecord {
       ...(handlers ? { handlers: Object.fromEntries(Object.entries(form.handlers!).sort()) } : {}),
       ...surfaceRecord(form),
     },
-    controls: formRecord(doc).controls ?? [],
+    controls: record.controls ?? [],
+    // Its component tray (F16 § 4), as a form's.
+    ...(record.tray ? { tray: record.tray } : {}),
     code: doc.code,
   };
 }
@@ -695,6 +698,7 @@ function parseUserControlRecord(raw: Record<string, unknown>, at: string): FormD
         ...(spec.slots === undefined ? {} : { slots: spec.slots }),
       },
       controls: raw.controls ?? [],
+      ...(raw.tray === undefined ? {} : { tray: raw.tray }),
       code: raw.code ?? userControlCode(name),
     },
     at,

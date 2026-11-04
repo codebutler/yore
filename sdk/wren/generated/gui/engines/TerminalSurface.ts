@@ -51,14 +51,17 @@ export const TerminalSurface = defineClass("TerminalSurface", {
       { bytes: t.bytes },
       t.void,
       "Shows a program's output: text and escape sequences.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     fit: method(
       {},
       t.value(TerminalSurfaceSize),
       "Fits the rows and columns to the surface's size and returns them.",
     ),
-    focusTerminal: method({}, t.void, "Puts the keyboard focus in the terminal.", { fluent: true }),
+    focusTerminal: method({}, t.void, "Puts the keyboard focus in the terminal.", {
+      fluent: true,
+      nowait: true,
+    }),
     marks: method(
       {},
       t.list(t.value(TerminalMark)),
@@ -67,12 +70,13 @@ export const TerminalSurface = defineClass("TerminalSurface", {
     viewport: method({}, t.value(TerminalViewport), "Which buffer lines show."),
     scrollToLine: method({ line: t.num }, t.void, "Scrolls so a buffer line is at the top.", {
       fluent: true,
+      nowait: true,
     }),
     search: method(
       { query: t.string, direction: t.optional(t.num) },
       t.void,
       "Finds `query` in the scrollback: a positive `direction` moves to the next match, a negative one to the previous, 0 searches again from the current match. An empty query clears the search.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

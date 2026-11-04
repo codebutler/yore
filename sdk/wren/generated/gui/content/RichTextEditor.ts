@@ -95,7 +95,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { html: t.string },
       t.void,
       "Replaces the content with HTML. Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getDocument: method(
       {},
@@ -106,7 +106,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { document: t.value(StyledDocument) },
       t.void,
       "Replace the content with a styled document (markdownDocument(src)…).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     plainText: method({}, t.string, "The content's text, without formatting."),
     length: method(
@@ -123,7 +123,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { selection: t.record({ from: t.num, to: t.num }, "RichTextRange") },
       t.void,
       "Selects a range of the text.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selectedText: method({}, t.string, "The selected text."),
     format: method(
@@ -155,13 +155,13 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       },
       t.void,
       "Applies a formatting command to the selection (`bold`, `justifyCenter`, `formatBlock` with `h1`, `fontSize` with a size…).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     textColor: method(
       { color: t.value(ThemeColor) },
       t.void,
       "Colour the selection. Pass `colorPaint(color)`: a theme colour or a light/dark pair stays live in the document, following the accent and the mode; a fixed colour is stored as itself.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     formatState: method(
       {
@@ -225,16 +225,17 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { ranges: t.list(t.record({ from: t.num, to: t.num }, "RichTextRange")), activeIndex: t.num },
       t.void,
       "Marks ranges (a find's matches), one of them as the current.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     clearHighlights: method({}, t.void, "Removes the marks `setHighlights` made.", {
       fluent: true,
+      nowait: true,
     }),
     revealHighlight: method(
       { index: t.num },
       t.void,
       "Scrolls a marked range into view and makes it the current.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     replaceRanges: method(
       { ranges: t.list(t.record({ from: t.num, to: t.num }, "RichTextRange")), text: t.string },
@@ -245,7 +246,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { range: t.record({ from: t.num, to: t.num }, "RichTextRange"), text: t.string },
       t.void,
       "Replaces a range with plain text.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pasteText: method(
       { range: t.record({ from: t.num, to: t.num }, "RichTextRange"), text: t.string },
@@ -286,7 +287,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { embedId: t.optional(t.string) },
       t.void,
       "Selects an embed (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setEmbedLayout: method(
       { embedId: t.string, layout: t.enum(["left", "right", "inline"]) },
@@ -295,6 +296,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     ),
     setEditable: method({ editable: t.bool }, t.void, "Whether the text can be edited.", {
       fluent: true,
+      nowait: true,
     }),
     isEditable: method({}, t.bool, "Whether the text can be edited (setEditable's value)."),
     hostRect: method({}, t.value(Rect), "Where the editor's page is on screen."),

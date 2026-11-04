@@ -544,6 +544,8 @@ export function buildClassSource(unit: BuildUnit): string {
         .map((c) => `    named[${wrenString(c.name)}] = made["c"][${wrenString(c.id)}]`),
       `    ${self}.rowWire_(${wrenString(repeater.id)}, named, item)`,
       `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, index)`,
+      // A UserControl in the row lives with the row (WrenchParts_.row_).
+      `    WrenchParts_.row_(${self}.fid_, made, root)`,
       "    return root",
       "  }",
     );

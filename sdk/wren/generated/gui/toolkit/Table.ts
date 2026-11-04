@@ -30,7 +30,7 @@ export const Table = defineClass("Table", {
       {},
       t.void,
       "Sizes columns by the first row alone (fast, predictable widths).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

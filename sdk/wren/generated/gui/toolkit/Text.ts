@@ -146,6 +146,7 @@ export const Text = defineClass("Text", {
       "Makes the text name a control: its access key (`&Name:`) moves the focus to that control.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Input, Text\nvar name = Input.new()\nvar caption = Text.new("&Name:").labelFor(name)\nSystem.print(caption.text) //> &Name:\n```',
       },
     ),
@@ -153,13 +154,13 @@ export const Text = defineClass("Text", {
       {},
       t.void,
       "Draws the text in a small tinted, bordered box (inline code as a chip).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     divider: method(
       { color: t.optional(t.value(Color)) },
       t.void,
       "Adds a hairline under the text (a section caption's rule).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

@@ -438,6 +438,11 @@ export interface WindowSystem {
   /** Settles once the window host it was shown by has put it on the desktop,
    *  or has given up on it; at once when it was never handed to one. */
   opened(): Promise<void>;
+  /** Settles once the window has been handed to its host and that host has
+   *  put it up (or given up on it), or once it goes without being shown: a
+   *  Form presents only after its Load, so a caller that started its show
+   *  waits here rather than on `opened()`, which reads the show so far. */
+  presented(): Promise<void>;
   /** Sets an image, by URL, as the window's icon (null: none). */
   setIconImage(imageUrl: string | null | undefined): Window;
   /** Read frame state as values; native classes/attributes remain renderer-private. */
@@ -554,6 +559,7 @@ export class Window extends WindowBody {
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
         opened: () => w.#opened,
+        presented: () => w.#whenPresented(),
         onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
@@ -1830,7 +1836,9 @@ export class Window extends WindowBody {
    * canvases paint in that program's drawing thread (supplied for it). It
    * is put up by the window host of `environment` (the program's, supplied
    * for it), else of the environment `owner` is shown in; with neither
-   * there is no window host, and showing it throws.
+   * there is no window host, and showing it throws. It settles once the
+   * window is on the desktop (or its host gave up on it), so the code after
+   * it finds the window's content mounted.
    *
    * @example
    * ```wren
@@ -1844,15 +1852,11 @@ export class Window extends WindowBody {
     drawing?: DrawingThread,
     program?: ProgramContext,
     environment?: UiEnvironment,
-  ): this {
-    return this.present(
-      owner,
-      { sheet: false, center: false },
-      signal,
-      drawing,
-      program,
-      environment,
-    );
+  ): Promise<this> {
+    // Presented now (a show that cannot happen throws here); answered once
+    // its host has put it up.
+    this.present(owner, { sheet: false, center: false }, signal, drawing, program, environment);
+    return this.#opened.then(() => this);
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
@@ -1892,6 +1896,10 @@ export class Window extends WindowBody {
       closeRequest: this.#closeRequest,
     });
     if (shown instanceof Promise) this.#opened = shown.then(noop, noop);
+    // A caller waiting for this present (`presented`) waits for its host too.
+    const waiter = this.#presentWaiter;
+    this.#presentWaiter = null;
+    if (waiter) void this.#opened.then(waiter);
     // Not mounted yet: it is opening in the environment it joins, and what is
     // inside it belongs there meanwhile — until it mounts, closes, or its
     // host gives up on it.
@@ -1959,6 +1967,18 @@ export class Window extends WindowBody {
 
   /** The window host it was shown by. */
   #host: WindowHost | null = null;
+  /** A wait for its first present (windowSystem's `presented`). */
+  #presentWaiter: (() => void) | null = null;
+  #presentWait: Promise<void> | null = null;
+  #whenPresented(): Promise<void> {
+    if (this.#host !== null || this.#frame.lifecycle !== "detached") return this.#opened;
+    if (!this.#presentWait) {
+      this.#presentWait = new Promise<void>((resolve) => (this.#presentWaiter = resolve));
+      // Gone without being shown: nothing to wait for.
+      this.own(() => this.#presentWaiter?.());
+    }
+    return this.#presentWait;
+  }
   /** Settles once that host has mounted it (or given up). */
   #opened: Promise<void> = Promise.resolve();
 
@@ -2391,9 +2411,11 @@ export class Window extends WindowBody {
     return this.#frame.lifecycle === "mounted" && this.frameState().minimized;
   }
 
-  /** Whether the window is showing. */
+  /** Whether the window is showing: on the desktop (or opening there), not
+   *  hidden and not closed. A window never shown is not. */
   override isVisible(): boolean {
-    return this.frameState().visible;
+    if (this.#frame.lifecycle !== "mounted" && this.#host === null) return false;
+    return !this.isClosed() && this.frameState().visible;
   }
 
   /** Shows the window (or, given false, hides it). */

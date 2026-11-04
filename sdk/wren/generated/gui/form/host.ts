@@ -17,12 +17,13 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
       formSurface: (a, _c) => {
         o.formSurface(wrapWidget.unwrap(a.widget));
       },
-      load: (a, _c) => {
-        o.load(opt(a.arg));
+      load: async (a, _c) => {
+        await o.load(opt(a.arg));
       },
       isLoaded: (_a, _c) => o.isLoaded(),
       showDialog: async (a, c) =>
         await o.showDialog(opt(a.arg), c.window, c.environment, c.drawing ?? undefined, c.app),
+      isDialog: (_a, _c) => o.isDialog(),
       hide: (_a, _c) => {
         o.hide();
       },
@@ -33,9 +34,7 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
     events: {
       ...base.events,
       Load: (fire) => {
-        o.onLoad((p0) => {
-          fire({ e: { arg: p0 } });
-        });
+        o.onLoad((p0) => fire({ e: { arg: p0 } }));
       },
       Unload: (fire) => {
         o.onUnload(() => {

@@ -625,9 +625,7 @@ export const membersMediaControls = (o: M.MediaControls): ClassImpl<typeof D.Med
     events: {
       ...base.events,
       Download: (fire) => {
-        o.onDownload(() => {
-          fire({ e: {} });
-        });
+        o.onDownload(() => fire({ e: {} }));
       },
     },
   };

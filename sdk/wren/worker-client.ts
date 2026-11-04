@@ -197,7 +197,7 @@ export async function createWorkerVM(
           void call(data);
           break;
         case "post":
-          host.post?.(data.name, data.arg);
+          host.post?.(data.name, data.arg, data.frames);
           break;
         case "paused":
           paused = true;

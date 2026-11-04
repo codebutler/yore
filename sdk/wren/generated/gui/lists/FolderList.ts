@@ -42,7 +42,7 @@ export const FolderList = defineClass("FolderList", {
       {},
       t.void,
       "Reads the open folder again (folders added or removed since show up).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

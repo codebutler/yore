@@ -38,7 +38,7 @@ export const Overlay = defineClass("Overlay", {
       { light: t.num, dark: t.num },
       t.void,
       "Dims the desktop behind it: the backdrop's opacity in light and in dark mode, each 0 to 1.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

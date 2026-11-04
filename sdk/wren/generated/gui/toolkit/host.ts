@@ -1989,8 +1989,8 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       openCommandPalette: (a, _c) => {
         o.openCommandPalette(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
-      show: (_a, c) => {
-        o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
+      show: async (_a, c) => {
+        await o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
       },
       releaseKeysWhenInactive: (a, _c) => {
         o.releaseKeysWhenInactive(opt(a.on));

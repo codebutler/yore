@@ -121,11 +121,70 @@ binding · 4 toolkit/system gap first.
      VM round after the layout; the toolkit has no "anchor to the frame's first
      size" yet. A code-added control in a flowing container is anchored, not
      flowed.
-   - 8d: not started. It needs the toolkit `Form` to await a Wren Load
-     block before presenting (a host event whose handler's completion the host
-     can await — no binding has that shape yet), then the runtime's
-     `hostForm`/`showForm`/`hideForm`/`dropWindow`/`unloadForm`, the
-     `wrench.form` steps, `dialog` and `formRef` can go.
+   - Follow-ups (2026-11-04): a Repeater inside a UserControl builds its
+     rows (one bound-rows emitter for both base classes; a part's tray,
+     wiring and bound rows are made before its Load and dropped after its
+     Unload; a UserControl's tray is saved in its file; the toolkit
+     Repeater's row changes are untracked, which also fixed a designer crash
+     opening such a project). Every synchronous fluent method is a one-way
+     post (the generator's rule, no tags); a failed post is the run's error
+     at the line that made it (`wren_host.c` reads the frames inside the
+     foreign call — no fork change). Rows on a worker VM, 200/800: base
+     ~154–191/~676–686, before ~482–540/~2209–2238, after ~433–552/
+     ~1735–1901 ms (loaded host). A row still makes 5 waited calls and ~38
+     posts; the rest is VM-side encoding and the page applying each call.
+     Batching posts at the worker transport measured no gain and is not in.
+   - 8d, first half (done): the toolkit `Form` waits for Load — `load()`,
+     `show()` and `showDialog()` await every Load handler in turn (async
+     ones included), `show()` settles once the window is on the desktop, a
+     failing Load leaves the form unshown and fails the show ("Load
+     failed"); `Window.show()` answers once its host has put it up;
+     `Form.isDialog()`, and `Window.isVisible()` is false for a window never
+     shown. The bindings have awaited events (`EventDesc.awaited`: a hook
+     whose handler may return a Promise and is no input event the kernel
+     answers): the fire's promise settles at the block's BLOCK end or
+     rejects at FAILED, and a fire inside a parked host call answers it
+     early (the `Call`'s awaited slot), so `show()` never waits for itself.
+     The generator reads `Promise<this>` as an async fluent method (waited,
+     returns the receiver). `windowSystem(win).presented()` waits for a
+     Form's present, which follows its load.
+   - 8d, second half (not started): the collapse. `wrench.*` handlers are
+     still 8. The design, so it is mechanical next time:
+     - The run class `is Form` and builds itself: `construct new() {
+       super({"frame": <formFrameFlags literal>}) }`, then the emitted
+       generated Window calls `hostForm` makes (`setBodySize`, `pageSetup`,
+       `allowDrop`, `releaseKeysWhenInactive`, `setGeometryPersistenceKey`).
+       The values only the host knows — the run serial in the frame name,
+       `info.placeKey` for Remember Position, the page setup — reach Wren
+       through the one boot seam that exists (`WrenchForms_.place_`),
+       extended, not three new handlers.
+     - Load and Unload become wired events: the base class's constructor
+       subscribes its system half first (`commands_`, `build_`, parts'
+       apply/tray/wire/bindings/Load, `tray_`, `wire_`, `bindings_`), then
+       the user's Load — two blocks of one awaited event, in order. Unload
+       mirrors `close_`, including the part loop PR A added (part Unload,
+       then `WrenchBind_.drop_`, `WrenchTable_.drop_`, `trayDrop_`).
+     - fids are Wren-minted (`"<docId>#<serial>"`); `controlOwner` keeps
+       parsing `<form>/<designId>`. The host finds a form's toolkit Form from
+       the handle itself (`bindings.resolve`) for `blockCaller`,
+       `formOfInstance` and `currentForm`, never a host-made RunForm.
+       `Forms.X` hands out a fresh `runClass.new()` once the held one
+       `isClosed()`.
+     - Deleted then: `WrenchForm_`, the lifecycle rows of
+       `FORM_RUN_MEMBERS`, `lifecycle_`, `wrench.form`/`formRef`/`dialog`/
+       `newInstance`, `formStep`, `showForm`/`hideForm`/`unloadForm`/
+       `dropWindow`/`loadForm`/`installCommands`, `WrenchForms_.add_/
+       adopt_/claim_/next_/unclaim_`, and the mirror in
+       `testing/program-host.ts`.
+     - Left on a narrowed seam, named: documents (`attachDocument`,
+       `setDocumentWindowConfig`, history/revert, `closeDocumentWindow`,
+       `newDocumentCopy` — step 9), the desktop layer (`showOnDesktop` —
+       step 10), `wrench.enter/leave` (R12) and `formLifetime` (R14).
+     - Regression nets: `edit-continue.test.ts` (the base class is
+       re-swapped), `library-controls.test.ts` and `user-control-rows.test.ts`
+       (UserControl bases), `run-forms.test.ts`, the program-host tests, and
+       a browser pass against a reference (Porthole's connect sheet, Address
+       Book dialog and reopen, Todo, Star Rating, Clock, Notes, a slow Load).
 9. R8.
 10. R9.
 

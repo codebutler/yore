@@ -53,9 +53,9 @@ export const PdfPages = defineClass("PdfPages", {
       { bytes: t.bytes },
       t.void,
       "Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app opens a file while it builds its window) opens it when it joins one.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    close: method({}, t.void, "Closes the document.", { fluent: true }),
+    close: method({}, t.void, "Closes the document.", { fluent: true, nowait: true }),
     hasDocument: method({}, t.bool, "Whether a document is open (from `open` until `close`)."),
     empty: method(
       { text: t.string },
@@ -77,13 +77,13 @@ export const PdfPages = defineClass("PdfPages", {
       { value: t.string },
       t.void,
       "Answers `onPasswordRequest` with the document's password.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     cancelPassword: method(
       {},
       t.void,
       'Answers `onPasswordRequest` with no password: the document does not open, and `onLoadError` says why (`reason` "password").',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     fit: method(
       { mode: t.enum(["width", "page"]) },
@@ -110,7 +110,7 @@ export const PdfPages = defineClass("PdfPages", {
       { index: t.num },
       t.void,
       "Shows a page at once (0 is the first), without scrolling to it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pageCount: method({}, t.num, "How many pages the open document has (0 before it opens)."),
     pageSizes: method(
@@ -127,13 +127,13 @@ export const PdfPages = defineClass("PdfPages", {
       { query: t.string },
       t.void,
       'Finds text in every page and marks it (case ignored; "" finds nothing). `onFindResults` lists what it found, and the first is shown.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     showMatch: method(
       { index: t.num },
       t.void,
       "Shows a match `onFindResults` listed (its index) and marks it current.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

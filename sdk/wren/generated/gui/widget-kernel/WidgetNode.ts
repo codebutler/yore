@@ -34,26 +34,29 @@ export const WidgetNode = defineClass("WidgetNode", {
       { child: t.handle(self) },
       t.void,
       "Puts a widget inside this one, after its other children.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     insert: method(
       { child: t.handle(self), index: t.num },
       t.void,
       "Puts a widget inside this one at an index (0: first).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     replaceChildren: method(
       { children: t.list(t.handle(self)) },
       t.void,
       "Makes a list of widgets this one's children, in order; the others leave (they are not disposed).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     remove: method(
       { child: t.handle(self) },
       t.bool,
       "Takes a child out of this widget; true when it was one.",
     ),
-    clearChildren: method({}, t.void, "Takes every child out of this widget.", { fluent: true }),
+    clearChildren: method({}, t.void, "Takes every child out of this widget.", {
+      fluent: true,
+      nowait: true,
+    }),
     contains: method(
       { candidate: t.handle(self) },
       t.bool,
@@ -63,7 +66,7 @@ export const WidgetNode = defineClass("WidgetNode", {
       { dispose: t.fn({}) },
       t.void,
       "Runs `dispose` when the widget is disposed: a cleanup that lives as long as the widget.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     flush: method(
       {},
@@ -74,14 +77,17 @@ export const WidgetNode = defineClass("WidgetNode", {
       { preventScroll: t.optional(t.bool) },
       t.void,
       "Gives the widget the keyboard focus (it must be on screen).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    blur: method({}, t.void, "Takes the keyboard focus away from the widget.", { fluent: true }),
+    blur: method({}, t.void, "Takes the keyboard focus away from the widget.", {
+      fluent: true,
+      nowait: true,
+    }),
     activate: method(
       {},
       t.void,
       "Makes the widget the active one in its window (a window: brings it to the front).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pressAccessKey: method(
       { key: t.string },
@@ -107,19 +113,19 @@ export const WidgetNode = defineClass("WidgetNode", {
       { block: t.optional(t.enum(["nearest", "start", "center", "end"])) },
       t.void,
       'Scrolls the widget\'s containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     scrollTo: method(
       { left: t.num, top: t.num },
       t.void,
       "Scrolls the widget's content to left, top, in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     scrollToEnd: method(
       {},
       t.void,
       "Scrolls the widget's content to its end (the bottom of a log).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     textSelection: method(
       {},
@@ -139,22 +145,23 @@ export const WidgetNode = defineClass("WidgetNode", {
       },
       t.void,
       "Selects the characters from start up to end of the widget's text.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     capturePointer: method(
       { pointerId: t.num },
       t.void,
       "Sends a pointer's events to this widget until it is released, wherever the pointer goes.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     releasePointer: method(
       { pointerId: t.num },
       t.void,
       "Stops sending a captured pointer's events to this widget.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     writeClipboard: method({ text: t.string }, t.void, "Puts text on the clipboard.", {
       fluent: true,
+      nowait: true,
     }),
     print: method(
       {
@@ -173,6 +180,7 @@ export const WidgetNode = defineClass("WidgetNode", {
       "Print this widget and everything under it (roadmap I15).",
       {
         fluent: true,
+        nowait: true,
         docs: 'The renderer masks the rest of the desktop and paginates this subtree\nwhere it already stands, so what prints is what the widget shows —\nincluding a field\'s current value and a list that scrolled past its\nwindow. The live UI is untouched: the masking rules exist only inside\n`@media print`. What `options` leaves out comes from the widget\'s\nwindow: its page setup, and its title for the page header.\n\n```wren\nimport "gui/toolkit" for Text\nvar sheet = Text.new("Invoice")\nif (false) sheet.print({"orientation": "landscape", "margin": "narrow"})\n```',
       },
     ),

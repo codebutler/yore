@@ -105,10 +105,20 @@ System.print(Host.call("probe.get", ""))
       // held posts are applied first (a widget set up, then put in a shown
       // container, is shown set up).
       expect(vm.output()).toBe("set a\nset a|set b|set c\nset a|set b|set c\nset a|set b|set c\n");
-      expect(vm.errors().map((e) => e.message)).toEqual([
-        "probe.fail: no such thing",
-        "probe.missing: no host method answers this call.",
-      ]);
+      // Each failure is a runtime error naming the member, its stack trace
+      // the frames the post was made in (its own line in the script).
+      expect(
+        vm
+          .errors()
+          .filter((e) => e.type === 1)
+          .map((e) => e.message),
+      ).toEqual(["probe.fail: no such thing", "probe.missing: no host method answers this call."]);
+      expect(
+        vm
+          .errors()
+          .filter((e) => e.type === 2 && e.message === "(script)")
+          .map((e) => e.line),
+      ).toEqual([10, 11]);
     } finally {
       vm.dispose();
     }

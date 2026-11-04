@@ -31,7 +31,7 @@ export const Surface = defineClass("Surface", {
     ),
   },
   methods: {
-    open: method({}, t.void, "Puts the surface up on the desktop.", { fluent: true }),
+    open: method({}, t.void, "Puts the surface up on the desktop.", { fluent: true, nowait: true }),
     close: method({}, t.void, "Takes the surface down and disposes it."),
   },
 });

@@ -203,6 +203,13 @@ export interface EventDesc<A extends Params = Params> {
   /** A sample borrowed from the current host call must run before that
    *  interpret settles (for example a Painter's frame). */
   readonly borrowed?: boolean;
+  /** The host waits for its blocks to finish (a Form's Load): the hook's
+   *  handler may return a Promise, and the bindings settle the one a fire
+   *  gives once every block it reached has run (rejected when one failed).
+   *  A fire inside a parked host call answers that call early with its
+   *  blocks, as a borrowed one does, so a call that awaits it cannot wait
+   *  for itself. */
+  readonly awaited?: boolean;
   readonly hold?: "key";
 }
 
@@ -324,6 +331,7 @@ export function event<const A extends Params>(
     readonly docs?: string;
     readonly coalesce?: EventCoalesce;
     readonly borrowed?: boolean;
+    readonly awaited?: boolean;
     readonly hold?: "key";
   },
 ): EventDesc<A> {
@@ -335,6 +343,7 @@ export function event<const A extends Params>(
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.coalesce ? { coalesce: options.coalesce } : {}),
     ...(options?.borrowed ? { borrowed: true } : {}),
+    ...(options?.awaited ? { awaited: true } : {}),
     ...(options?.hold ? { hold: options.hold } : {}),
   };
 }

@@ -1389,7 +1389,15 @@ export function readProgram(
       { fn: MethodIR; type: TypeIR; design?: { row: boolean; tag: string; default?: string } }
     >();
     const readers = new Map<string, MethodIR>();
-    const isThisReturn = (m: ts.MethodDeclaration) => m.type?.kind === ts.SyntaxKind.ThisType;
+    // `this`, or `Promise<this>` (an async fluent method: Form.show waits for
+    // the desktop, then the chain goes on with the receiver).
+    const isThisReturn = (m: ts.MethodDeclaration) =>
+      m.type?.kind === ts.SyntaxKind.ThisType ||
+      (!!m.type &&
+        ts.isTypeReferenceNode(m.type) &&
+        m.type.typeName.getText() === "Promise" &&
+        m.type.typeArguments?.length === 1 &&
+        m.type.typeArguments[0]!.kind === ts.SyntaxKind.ThisType);
     /** A member's `@wren-slot`s: a constructor's Widget parameters, or a
      *  fluent setter's one Widget parameter (`setter` its name). */
     const addSlots = (
@@ -1602,10 +1610,14 @@ export function readProgram(
             docs: fn.docs,
           });
         else {
+          // A fluent method answers nothing (Wren returns its receiver), so
+          // it is a one-way post like a property setter: the page is told
+          // and the fiber goes on. A failure is the run's error at the
+          // caller's line, not something Fiber.try can catch.
           const method: MethodIR = {
             ...fn,
             ...(fluent ? { fluent: true } : {}),
-            ...(tags.nowait ? { nowait: true } : {}),
+            ...(tags.nowait || (fluent && !fn.async) ? { nowait: true } : {}),
           };
           ir.methods.push(method);
           const crossing = wrenParams(fn.params);
@@ -1704,9 +1716,6 @@ export function readProgram(
         description: fn.description,
         docs: fn.docs,
       });
-      // A setter is a one-way post: the page is told, the fiber goes on.
-      const at = ir.methods.indexOf(fn);
-      if (at >= 0) ir.methods[at] = { ...fn, nowait: true };
       // A live property with a bind links both ways: `linkChecked(cell)`.
       if (live && bind)
         ir.methods.push({
@@ -2142,6 +2151,19 @@ export function readProgram(
       );
       return null;
     }
+    // A handler that may return a Promise, and is no input event the kernel
+    // answers (a WidgetEventResponse), is one the host waits for (a Form's
+    // Load): its fire settles once its blocks have run (EventDesc.awaited).
+    const promises = (t: ts.Type): boolean =>
+      t.isUnion() ? t.types.some(promises) : t.getSymbol()?.name === "Promise";
+    const responds = (t: ts.Type): boolean =>
+      t.isUnion()
+        ? t.types.some(responds)
+        : !!generic &&
+          !(t.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) &&
+          t.getSymbol()?.name !== "Promise" &&
+          checker.isTypeAssignableTo(t, generic);
+    const awaited = promises(ret) && !responds(ret);
     const name = tags.event ?? tsName.slice(2);
     const doc = documented(docOf(jsDocs(m)), where);
     // Caller-supplied parameters after the handler (`onPaint(fn, drawing?)`)
@@ -2174,6 +2196,7 @@ export function readProgram(
         ...context,
         ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
         ...(tags.borrowed ? { borrowed: true } : {}),
+        ...(awaited ? { awaited: true } : {}),
         ...(tags.hold ? { hold: tags.hold } : {}),
         ...(tags.design !== undefined ? { design: true } : {}),
         ...doc,
@@ -2222,6 +2245,7 @@ export function readProgram(
       ...context,
       ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
       ...(tags.borrowed ? { borrowed: true } : {}),
+      ...(awaited ? { awaited: true } : {}),
       ...(tags.hold ? { hold: tags.hold } : {}),
       ...(tags.design !== undefined ? { design: true } : {}),
       ...doc,

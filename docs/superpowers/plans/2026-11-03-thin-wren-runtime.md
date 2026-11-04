@@ -191,14 +191,14 @@ binding · 4 toolkit/system gap first.
      - **One host seam replaces `formRef`/`newInstance`/`form`/`dialog`.**
        The base's first use ends with ONE post carrying the handle and its
        Wren-minted fid (`"<docId>#<serial>"`; the default copy keeps
-       `docId`, which `docFormId`/`controlOwner` already parse), made AFTER
-       the base subscribed its Load/Unload/close blocks. The host keeps one
-       `Map<fid, Form>` and a `WeakMap<Form, state>` with what survives
-       (document, inode, key, desktop layer, lifetime, userClose) and hooks
-       the toolkit Form there: its drawing thread (`setWindowDrawing`, which
-       only the host has), a document's chrome, and its teardown — a TS
-       `onUnload` registered after the Wren blocks, so the lifetime aborts
-       and the document closes after the program's Unload ran.
+       `docId`, which `docFormId`/`controlOwner` already parse), made right
+       after `lateNew_` and BEFORE the base subscribes its Load/Unload/close
+       blocks (corrected 2026-11-04, see "Corrections" below). The host
+       keeps one `Map<fid, Form>` and a `WeakMap<Form, state>` with what
+       survives (document, inode, key, desktop layer, lifetime, userClose)
+       and hooks the toolkit Form there: its drawing thread
+       (`setWindowDrawing`, which only the host has), a document's chrome,
+       and its teardown — on the Form's disposal (`own`), not an `onUnload`.
        `blockCaller`, `formOfInstance` and `currentForm` read that map.
      - **Load/Unload as wired events, in order.** The base subscribes, on
        first use: Load — the system half (`commands_`, `build_`, parts'
@@ -242,6 +242,80 @@ binding · 4 toolkit/system gap first.
        (Porthole's connect sheet, Address Book dialog and reopen, Todo, Star
        Rating, Clock, Notes, a slow Load, Remember Position, close to tray,
        a made wallpaper, Edit and Continue, the Immediate window).
+   - 8d, the late constructor (done, 2026-11-04, #2257): every handle
+     class's host constructor is also `late<Name>_(…)` with every parameter
+     (`Form.lateNew_(options)`), and each arity's `construct` calls it with
+     the defaults filled in (gui/toolkit 5921 → 5848 lines). `Form.isClosed()`
+     is true from `close()` on, while async Unload handlers run.
+   - Corrections (2026-11-04), found while starting the collapse; the
+     draft above was wrong in two places and silent in four:
+     - **The seam goes BEFORE the subscriptions.** `blockCaller` attributes
+       an event block by its instance (`formOfInstance`: `f.host === widget`;
+       a Form has no controlId). Until the host holds `fid → Form`, the
+       Load/Unload/close blocks fall to `currentForm()` — the form whose
+       code made the first use (Main's click making `Forms.Detail`) — and
+       are released when THAT form unloads. Posts and waited calls reach
+       the host in order (checked on both threads), so the seam posted right
+       after `lateNew_` is in place before the first subscription crosses.
+     - **So the host's teardown cannot be an `onUnload` after the Wren
+       blocks** (it would be the first handler). It goes on the Form's
+       disposal (`own`), after `leave()`: the form's lifetime aborts and its
+       document closes once the window has left (after the close animation,
+       not at Unload's end). A tray Timer is cancelled by the system Unload
+       block before that; a `Timers.every` started by code may tick during
+       the departure — a named cost.
+     - **A draft's user close moves to `DocumentCfg.beforeClose`.** The close
+       box no longer asks the host (`closeBox` step). The runtime owns its
+       DocumentCfg, and `beforeClose` runs only on a close-box close the
+       chrome accepted; the teardown then calls `closeDocumentWindow` (the
+       draft goes), else nothing (`leave()`'s `destroyWindowGroup` runs no
+       prompt and removes no draft).
+     - **The caller-signal trap (Eric's call).** The generated `Window.show`
+       passes the caller's lifetime (`o.show(c.window, c.signal, …)` →
+       `keepWindow(signal, this, () => this.leave())`), and a block's caller
+       is `callerOf(f)` with `signal: formLifetime(f.id)`. So
+       `Forms.Detail.show()` in Main's click keeps Detail's window with
+       Main's lifetime: closing Main `leave()`s Detail with no Unload. Today
+       `showForm` passes no signal. Proposed, on the existing narrowed seam
+       (R12): the base's `show()`/`showDialog()` enter their own fid
+       (`wrench.enter`) around the generated call, and `callerOf(f).signal`
+       becomes a getter read through `currentForm()` at call time (the
+       bindings spread the caller per call, so getters are re-read), while
+       `window` stays the block owner's — a dialog still sheets onto the
+       form that asked. The asymmetry is deliberate: what keeps a form's
+       window is the form's own lifetime; where its dialog sheets is the
+       asker's window. The alternative is a second lifetime on `Caller`
+       ("what keeps the windows it shows"), a bindings change.
+     - **Fid namespaces.** VM serials are `docId#<n>`, host document tokens
+       `docId#d<n>`, the default copy `docId`. Default copies are still made
+       at boot (today's behaviour): the boot claims `docId` through
+       `next_`/`claim_` before the run class constructs, so `claim_` also
+       covers "this is the default copy".
+     - **`Forms.X` "closed" is a VM flag**, set by the last (system) Unload
+       block and by a failed `load()`/`show()`/`showDialog()` (a Load that
+       fails closes the toolkit Form without Unload). Not a waited
+       `isClosed()` per `Forms.X` — that is the hottest path
+       (`Forms.Main.button1`). Gap: a Form disposed without `close()` (its
+       sheet's owner went, the run ended) leaves the flag false, and the
+       next `show()` fails "the form was closed".
+     - **The desktop layer** needs a narrowed `wrench.desktop` seam for show
+       AND hide (the first form shown in a desktop-visual run takes the
+       layer, as `showForm` decides today); `visible` reads the VM's own
+       layer state.
+     - **`testing/program-host.ts`** (31 test files): its `PrintedForm`
+       subclass cannot exist once Wren constructs the Form through the
+       generated constructor — prints and popups are recorded another way
+       (the sandbox, or a stubbed `gui/form` constructor binding). It mounts
+       the Form's frame node on its recording renderer at the seam, so
+       `present()` short-circuits to `setVisibility` and `visible` is
+       `isVisible()`. The forgiving dialog (`holdDialogs`, `modal*` actions
+       drained in `wrench.dialog`'s `park` onWait) has no hook under a
+       generated `showDialog`: it becomes the host watching the form become
+       a dialog (`onShowingChange` + `isDialog()`), draining the queued
+       actions on the next turn, then `close()` unless held.
+     - So the steps do not stand alone: the base class is shared prelude
+       code both hosts run, so the base, the runtime's seam and the program
+       host's seam land in ONE change (commits per milestone inside it).
 9. R8.
 10. R9.
 

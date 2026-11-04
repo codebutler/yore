@@ -177,6 +177,12 @@ export function removeFromActiveStack(semanticWindow: Window): void {
 export function activeSemanticWindow(): Window | null {
   return desktopWindowSystem().activeWindow();
 }
+/** Mounted windows, most recently active first (minimized ones after). */
+export function recentSemanticWindows(): Window[] {
+  return desktopWindowSystem()
+    .recentWindows()
+    .filter((win) => win.lifecycle === "mounted");
+}
 export function activeWindowGroup(): string | null {
   return desktopWindowSystem().activeGroup();
 }

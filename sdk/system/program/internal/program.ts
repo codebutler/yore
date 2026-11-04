@@ -27,6 +27,20 @@ export interface ProgramSpec {
   resource?(name: string): Promise<Uint8Array>;
   /** Queue a file to open in this program's own document window. */
   openFile?(path: string): void;
+  /** The terminal it runs in (system/terminal.ts), when it runs as a
+   *  command. Absent: it has none. */
+  readonly terminal?: ProgramTerminal;
+}
+
+/** A program's terminal, as its embedder attaches it: what `Terminal.args`,
+ *  `readLine` and `write` reach. */
+export interface ProgramTerminal {
+  /** The arguments after the program's name, read when asked. */
+  args(): readonly string[];
+  /** The next line of input without its line break; null at its end. */
+  readLine(): Promise<string | null>;
+  /** Write text, without a line break. */
+  write(text: string): void;
 }
 
 /** One way the desktop launched the program. */

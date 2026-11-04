@@ -848,6 +848,8 @@ export function terminalProject(): ProjectDoc {
         id: "m_main",
         name: MAIN_CLASS,
         code: [
+          'import "system/terminal" for Terminal',
+          "",
           "class Main {",
           "  static run() {",
           '    Terminal.write("Your name? ")',

@@ -5,16 +5,20 @@ time (downloaded engines such as Gecko or the Linux kernel, runtime-generated
 modules, user cartridges), including SIMD and threads, without a JavaScript
 engine and without extraction?
 
-`wt_shim.c` is a fixed-signature C layer over Wasmtime's C API (v50.0.1,
-`wasmtime-v50.0.1-aarch64-macos-c-api`, static `libwasmtime.a`). The TypeScript
-programs bind it through `ffi.json` and are compiled with the codebutler/scriptc
-fork. Each program reads its wasm text from a path given when it runs.
+`yore-native/` is a Rust crate (`staticlib`, `panic = "abort"`) that uses the
+`wasmtime` crate (=50.0.1) and exports a fixed C ABI (`wt_load_wat`, `wt_call`,
+`wt_memory_data`, …). The TypeScript programs bind it through `ffi.json` and are
+compiled with the codebutler/scriptc fork. Each program reads its wasm text from
+a path given when it runs. Build the crate with
+`CARGO_TARGET_DIR=yore-native-target cargo build --release --manifest-path yore-native/Cargo.toml`.
+(The first round used a C shim over Wasmtime's C API; the Rust crate replaced
+it with the same ABI and the same results below.)
 
 ## Results (macOS 27, arm64, 2026-11-04)
 
 | Check | Result |
 |---|---|
-| Link | 15.3 MB executable; `otool -L`: libSystem, CoreFoundation, Security only |
+| Link | 11.6 MB executable (15.3 MB with the earlier C shim over `libwasmtime.a`); `otool -L`: libSystem, CoreFoundation, Security only |
 | Wasm supplied at run time | PASS (compiled by Wasmtime from text read after the build) |
 | Export → TypeScript import → re-entrant export | PASS |
 | Borrowed view of instance memory (`node:ffi` `toArrayBuffer(ptr, len, false)`) | PASS: TypeScript writes, wasm reads, and back |
@@ -32,7 +36,7 @@ and notify across threads is the PASS row above).
 
 | Path | scriptc + Wasmtime | Bun (JavaScriptCore) |
 |---|---|---|
-| wasm → TypeScript import calls | 29.5 M/s | 188 M/s |
+| wasm → TypeScript import calls | 36.2 M/s (29.5 M/s with the C shim) | 188 M/s |
 | export → import → export round trip | 1.5 M/s (the shim looks the export up by name each call) | 52 M/s |
 
 Import calls are 6× slower than JavaScriptCore. Guest syscall and GL rates are

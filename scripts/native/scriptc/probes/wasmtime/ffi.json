@@ -74,8 +74,7 @@
     }
   ],
   "libraries": [
-    "./libwtshim.a",
-    "./wasmtime/lib/libwasmtime.a"
+    "./yore-native-target/release/libyore_native.a"
   ],
   "system_libraries": [],
   "frameworks": [

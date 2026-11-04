@@ -715,16 +715,48 @@ function propLines(
 
 /** Each arity of each constructor. A missing trailing param is a local var
  *  holding its default (or null); `fallback` is the body of an entry that
- *  gives none. */
+ *  gives none.
+ *
+ *  `late`: each host constructor is also a LATE constructor,
+ *  `late<Name>_(…)` with every parameter, which makes the host object for
+ *  an object already allocated. Wren runs a superclass's constructor only
+ *  through an explicit `super(…)`, so a subclass whose own constructor does
+ *  not call it (`class Note is Form { construct new(path) { … } }`) can make
+ *  its host object on first use with it instead. Each arity's constructor
+ *  calls it, the defaults filled in. */
 function ctorLines(
   owner: string,
   ctors: Readonly<Record<string, CtorDesc | readonly CtorDesc[]>>,
   fallback: (c: CtorDesc, name: string, given: readonly string[]) => string,
+  late = false,
 ): string[] {
   const out: string[] = [];
   for (const [name, entry] of Object.entries(ctors)) {
     for (const c of ctorList(entry)) {
       const names = Object.keys(c.params);
+      if (late && c.where === "host" && c.wren === undefined) {
+        const member = lateConstructorName(name);
+        out.push(
+          `  // ${owner}.${name}(${names.join(", ")}) on an object already made`,
+          ...block(
+            `${member}(${names.join(", ")})`,
+            vmBody(c.params, fallback(c, name, names)),
+            "  ",
+          ),
+        );
+        for (let arity = requiredCount(c.params); arity <= names.length; arity++) {
+          const args = names.map((n, i) => {
+            if (i < arity) return n;
+            const d = c.params[n]!.default;
+            return d === undefined ? "null" : literal(d as ConstDesc["value"]);
+          });
+          out.push(
+            `  // ${owner}.${name}(${names.slice(0, arity).join(", ")})`,
+            `  construct ${name}(${names.slice(0, arity).join(", ")}) { ${member}(${args.join(", ")}) }`,
+          );
+        }
+        continue;
+      }
       for (let arity = requiredCount(c.params); arity <= names.length; arity++) {
         const ps = names.slice(0, arity);
         out.push(`  // ${owner}.${name}(${ps.join(", ")})`);
@@ -744,6 +776,11 @@ function ctorLines(
     }
   }
   return out;
+}
+
+/** A host constructor's late form (ctorLines): `new` is `lateNew_`. */
+export function lateConstructorName(ctor: string): string {
+  return `late${ctor[0]!.toUpperCase()}${ctor.slice(1)}_`;
 }
 
 /** A fragment's members, indented into a class body. */
@@ -784,13 +821,18 @@ function classSource(c: ClassDesc): string {
   if (!c.extends && c.construct && c.idGetter)
     lines.push(`  init_(ref) {`, `    _id = ref["__ref"][1]`, `    Refs_.add(_id, this)`, `  }`);
   lines.push(
-    ...ctorLines(c.name, c.constructors, (x, name) => {
-      if (x.where !== "host") return 'Fiber.abort("no constructor body")';
-      const map = Object.entries(x.params)
-        .map(([n, ty]) => `${wrenString(n)}: ${encode(n, ty)}`)
-        .join(", ");
-      return `init_(Host.callJSON(${wrenString(`${c.wire}.${name}`)}, {${map}}))`;
-    }),
+    ...ctorLines(
+      c.name,
+      c.constructors,
+      (x, name) => {
+        if (x.where !== "host") return 'Fiber.abort("no constructor body")';
+        const map = Object.entries(x.params)
+          .map(([n, ty]) => `${wrenString(n)}: ${encode(n, ty)}`)
+          .join(", ");
+        return `init_(Host.callJSON(${wrenString(`${c.wire}.${name}`)}, {${map}}))`;
+      },
+      true,
+    ),
   );
   const self = [`"self": id_`];
   for (const [name, p] of Object.entries(c.props))

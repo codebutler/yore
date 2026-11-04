@@ -409,10 +409,10 @@ export class Form extends Window {
     return closing;
   }
 
-  /** Whether the form was closed: from `close()` on, while its window may
-   *  still be leaving the desktop. */
+  /** Whether the form was closed: from `close()` on — while its Unload
+   *  handlers run and while its window may still be leaving the desktop. */
   override isClosed(): boolean {
-    return this.#closed || super.isClosed();
+    return this.#closed || this.#closing !== null || super.isClosed();
   }
 
   /** The form is loading: set it up here. It gets showDialog's argument. A

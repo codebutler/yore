@@ -189,7 +189,11 @@ test("close() waits for an async Unload handler, and a failing one still closes 
   const closing = form.close();
   await settle();
   expect(seen).toEqual(["first begins"]);
-  expect([form.isClosed(), form.isLoaded()]).toEqual([false, true]);
+  // Closed from close() on, while its Unload still runs: it shows no more.
+  expect([form.isClosed(), form.isLoaded()]).toEqual([true, true]);
+  await expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow(
+    "the form was closed",
+  );
   // A second close waits for the one under way.
   const again = form.close();
   release();

@@ -212,6 +212,7 @@ import {
   verbCallSource,
   verbMethods,
   verbsSource,
+  programErrorText,
   formObjects,
   bootFormParts,
   type ObjectRef,
@@ -2385,7 +2386,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               ? { value: "", type: null }
               : r.ok
                 ? { value: r.value.value, type: r.value.type }
-                : { value: `<${r.message}>`, type: null },
+                : { value: `<${programErrorText(r.message)}>`, type: null },
           );
         }
         return values;
@@ -2406,7 +2407,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           values.push(
             r?.ok
               ? { value: r.value, type: r.type }
-              : { value: r ? `<${r.message}>` : "<error>", type: null },
+              : { value: r ? `<${programErrorText(r.message)}>` : "<error>", type: null },
           );
         } finally {
           busy--;

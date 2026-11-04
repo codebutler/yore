@@ -213,19 +213,118 @@ describe("output damage", () => {
     expect(diffRoots([wallpaper], [{ ...wallpaper, bounds: r(0, 0, 5, 5) }])).toBe(FULL_DAMAGE);
   });
 
-  test("roll-up moves only the cut edge", () => {
-    // A rolling-up window reuses its picture (no content damage) while its
-    // cut, and so its bounds' bottom edge, moves every frame.
+  test("roll-up damages old ∪ new window bounds", () => {
+    // A rolling-up window reuses its picture (no content damage) while its cut,
+    // and so its bounds' bottom edge, moves. Narrowing to the cut band is
+    // deferred (Ruling R7): the whole old and new bounds are damaged.
     const frame = (bottom: number) =>
       root(1, { bounds: r(100, 100, 500, bottom), content: NO_DAMAGE });
     const d = diffRoots([frame(400)], [frame(340)]);
-    // The band the edge swept is covered ...
-    expect(covers(d, r(100, 340, 500, 400))).toBe(true);
-    // ... and nothing outside the window's old extent is touched.
+    expect(rectsOf(d)).toEqual([r(100, 100, 500, 400), r(100, 100, 500, 340)]);
+    expect(covers(d, r(100, 100, 500, 400))).toBe(true);
     expect(bounds(d)).toEqual(r(100, 100, 500, 400));
     expect(untouched(d, r(0, 0, 100, 1000))).toBe(true);
     expect(untouched(d, r(100, 400, 500, 1000))).toBe(true);
     // A stationary frame damages nothing.
     expect(isEmpty(diffRoots([frame(340)], [frame(340)]))).toBe(true);
+  });
+
+  test("non-finite bounds are full damage", () => {
+    const nan = r(0, 0, Number.NaN, 10);
+    const inf = r(0, 0, Number.POSITIVE_INFINITY, 10);
+    const ok = root(1);
+    expect(diffRoots([], [root(1, { bounds: nan })])).toBe(FULL_DAMAGE);
+    expect(diffRoots([root(1, { bounds: inf })], [])).toBe(FULL_DAMAGE);
+    expect(diffRoots([ok], [root(1, { bounds: nan })])).toBe(FULL_DAMAGE);
+    expect(diffRoots([root(1, { bounds: nan })], [ok])).toBe(FULL_DAMAGE);
+    // A non-finite content rect is unknown content.
+    expect(diffRoots([ok], [root(1, { content: { kind: "rects", rects: [nan] } })])).toBe(
+      FULL_DAMAGE,
+    );
+    expect(unionDamage({ kind: "rects", rects: [nan] }, NO_DAMAGE, area)).toBe(FULL_DAMAGE);
+    // toDevice does not drop an unknown rect: it is the whole surface.
+    const surface = { width: 120, height: 90 };
+    expect(toDevice(nan, 1, surface)).toEqual(r(0, 0, 120, 90));
+    expect(toDevice(inf, 1, surface)).toEqual(r(0, 0, 120, 90));
+    expect(toDevice(r(0, 0, 10, 10), Number.NaN, surface)).toEqual(r(0, 0, 120, 90));
+  });
+
+  test("stack flip with one side null bounds is full", () => {
+    const a = (z: number) => root(1, { bounds: null, stack: [0, z] });
+    const b = (z: number) => root(2, { bounds: r(0, 0, 50, 50), stack: [0, z] });
+    expect(diffRoots([a(1), b(2)], [a(3), b(2)])).toBe(FULL_DAMAGE);
+  });
+
+  test("a stack flip with opacity < 1 damages the overlap", () => {
+    const a = (z: number) => root(1, { bounds: r(0, 0, 300, 300), opacity: 0.92, stack: [0, z] });
+    const b = (z: number) => root(2, { bounds: r(200, 200, 500, 500), stack: [0, z] });
+    const d = diffRoots([a(1), b(2)], [a(5), b(2)]);
+    expect(rectsOf(d)).toEqual([r(200, 200, 300, 300)]);
+  });
+
+  test("a flip's overlap in only the old or only the new frame is damaged", () => {
+    // b moves away from a while a is raised above it: they overlapped only
+    // in the old frame, and the moved root damages old and new bounds anyway.
+    const a = (z: number) => root(1, { bounds: r(0, 0, 100, 100), stack: [0, z] });
+    const bOld = root(2, { bounds: r(50, 50, 150, 150), stack: [0, 2] });
+    const bNew = root(2, { bounds: r(500, 500, 600, 600), stack: [0, 2] });
+    const old = diffRoots([a(1), bOld], [a(5), bNew]);
+    expect(covers(old, r(50, 50, 100, 100))).toBe(true);
+    expect(covers(old, r(500, 500, 600, 600))).toBe(true);
+    // Overlap only in the new frame.
+    const gain = diffRoots([a(1), bNew], [a(5), bOld]);
+    expect(covers(gain, r(50, 50, 100, 100))).toBe(true);
+    expect(covers(gain, r(500, 500, 600, 600))).toBe(true);
+  });
+
+  test("showing and hiding a root damages its bounds", () => {
+    const shown = root(1, { bounds: r(10, 10, 60, 60) });
+    const hidden = root(1, { bounds: r(10, 10, 60, 60), visible: false });
+    expect(rectsOf(diffRoots([hidden], [shown]))).toEqual([r(10, 10, 60, 60)]);
+    expect(rectsOf(diffRoots([shown], [hidden]))).toEqual([r(10, 10, 60, 60)]);
+    // Hidden before and after: even a content change shows nothing.
+    const hiddenChanged = {
+      ...hidden,
+      content: { kind: "rects", rects: [r(10, 10, 20, 20)] } as OutputDamage,
+    };
+    expect(isEmpty(diffRoots([hidden], [hiddenChanged]))).toBe(true);
+  });
+
+  test("adding or removing an invisible root damages nothing", () => {
+    const ghost = root(9, { visible: false });
+    const other = root(1, { bounds: r(300, 300, 400, 400) });
+    expect(isEmpty(diffRoots([other], [other, ghost]))).toBe(true);
+    expect(isEmpty(diffRoots([other, ghost], [other]))).toBe(true);
+    // Even with unknown bounds: nothing was painted.
+    const unboundedGhost = root(9, { visible: false, bounds: null });
+    expect(isEmpty(diffRoots([other], [other, unboundedGhost]))).toBe(true);
+  });
+
+  test("toDevice handles negative and fractional rects at scale 1.25", () => {
+    // -10.5*1.25 = -13.125 -> floor -14 -> outset -15 -> clamped 0
+    // 20.3*1.25 = 25.375 -> ceil 26 -> outset 27; 8.7*1.25 = 10.875 -> floor 10 -> 9
+    // 40.9*1.25 = 51.125 -> ceil 52 -> 53
+    expect(toDevice(r(-10.5, 8.7, 20.3, 40.9), 1.25, { width: 200, height: 200 })).toEqual(
+      r(0, 9, 27, 53),
+    );
+    // Fully negative: the outset cannot rescue it.
+    expect(toDevice(r(-40, -40, -20, -20), 1.25, { width: 200, height: 200 })).toBeNull();
+    // Fractional interior.
+    expect(toDevice(r(1.1, 1.1, 2.2, 2.2), 1.25, { width: 200, height: 200 })).toEqual(
+      r(0, 0, 4, 4),
+    );
+  });
+
+  test("union keeps abutting rects separate and does not count them twice", () => {
+    const left: OutputDamage = { kind: "rects", rects: [r(0, 0, 100, 100)] };
+    const right: OutputDamage = { kind: "rects", rects: [r(100, 0, 200, 100)] };
+    expect(rectsOf(unionDamage(left, right, area))).toEqual([
+      r(0, 0, 100, 100),
+      r(100, 0, 200, 100),
+    ]);
+    // Two abutting halves of exactly half the area are not past half.
+    const top: OutputDamage = { kind: "rects", rects: [r(0, 0, 1000, 250)] };
+    const mid: OutputDamage = { kind: "rects", rects: [r(0, 250, 1000, 500)] };
+    expect(unionDamage(top, mid, area).kind).toBe("rects");
   });
 });

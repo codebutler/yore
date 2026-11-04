@@ -10,6 +10,15 @@
  * `FULL_DAMAGE`, so a frame never presents pixels that differ from a full
  * recomposite of the same state.
  *
+ * A root's `bounds` must include everything it paints (shadow and gutter
+ * overhang too); zero-area bounds mean it paints nothing. Unknown extents are
+ * `null`, and non-finite numbers (NaN, +-Infinity) in bounds or rects count as
+ * unknown: they give full damage, never a silently dropped rect.
+ *
+ * `diffRoots` works in desktop CSS px and does not cap its result. Convert
+ * each rect with `toDevice` and cap with `unionDamage` in one unit (device px,
+ * against the surface size), after the diff.
+ *
  * Unlike wlroots there is no damage ring: every host's output is one surface
  * the compositor owns and keeps, so a buffer's age is 1, or 0 right after the
  * surface is created (`regionFor`).
@@ -53,6 +62,15 @@ export interface RootPresentation {
 
 function makeRect(left: number, top: number, right: number, bottom: number): Rect {
   return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function isFiniteRect(r: Rect): boolean {
+  return (
+    Number.isFinite(r.left) &&
+    Number.isFinite(r.top) &&
+    Number.isFinite(r.right) &&
+    Number.isFinite(r.bottom)
+  );
 }
 
 function rectIsEmpty(r: Rect): boolean {
@@ -114,13 +132,17 @@ export function bounds(d: OutputDamage): Rect | null {
 /**
  * Maps a CSS-px rect to device pixels: scaled, rounded outward, outset by
  * `OUTPUT_DAMAGE_AA_OUTSET` and clamped to the surface's real size. Null when
- * nothing of it lies on the surface.
+ * nothing of it lies on the surface. A non-finite rect or scale is unknown, so
+ * it gives the whole surface.
  */
 export function toDevice(
   rect: Rect,
   scale: number,
   surface: { width: number; height: number },
 ): Rect | null {
+  const whole = makeRect(0, 0, surface.width, surface.height);
+  // An unknown extent damages the whole surface rather than vanishing.
+  if (!isFiniteRect(rect) || !Number.isFinite(scale)) return rectIsEmpty(whole) ? null : whole;
   const out = OUTPUT_DAMAGE_AA_OUTSET;
   const left = Math.max(0, Math.floor(rect.left * scale) - out);
   const top = Math.max(0, Math.floor(rect.top * scale) - out);
@@ -130,18 +152,26 @@ export function toDevice(
   return rectIsEmpty(device) ? null : device;
 }
 
+/**
+ * Merges overlapping rects into their bounding boxes until none overlap. A
+ * merge can grow a box over rects already passed, so passes repeat until one
+ * merges nothing: O(n^2) per pass, at most n passes (O(n^3) worst case, one or
+ * two passes in practice). n is a frame's handful of roots.
+ */
 function mergeOverlaps(input: Rect[]): Rect[] {
   const list = input.slice();
   let merged = true;
   while (merged) {
     merged = false;
-    outer: for (let i = 0; i < list.length; i++) {
-      for (let j = i + 1; j < list.length; j++) {
-        if (intersection(list[i]!, list[j]!) === null) continue;
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; ) {
+        if (intersection(list[i]!, list[j]!) === null) {
+          j++;
+          continue;
+        }
         list[i] = boundingBox(list[i]!, list[j]!);
         list.splice(j, 1);
         merged = true;
-        break outer;
       }
     }
   }
@@ -160,6 +190,7 @@ export function unionDamage(
   area: { width: number; height: number },
 ): OutputDamage {
   if (a.kind === "full" || b.kind === "full") return FULL_DAMAGE;
+  if (!a.rects.every(isFiniteRect) || !b.rects.every(isFiniteRect)) return FULL_DAMAGE;
   let list = mergeOverlaps([...a.rects, ...b.rects].filter((r) => !rectIsEmpty(r)));
   while (list.length > OUTPUT_DAMAGE_MAX_RECTS) {
     let bestI = 0;
@@ -200,6 +231,11 @@ function stackBefore(a: StackKey, b: StackKey): boolean {
   return a[0] !== b[0] ? a[0] < b[0] : a[1] < b[1];
 }
 
+/** Non-finite bounds are unknown (null). */
+function normalizeRoot(root: RootPresentation): RootPresentation {
+  return root.bounds !== null && !isFiniteRect(root.bounds) ? { ...root, bounds: null } : root;
+}
+
 /**
  * Screen damage (CSS px) between two frames' root records. The result is not
  * capped; pass it through `unionDamage` with the output size.
@@ -217,6 +253,8 @@ export function diffRoots(
   previous: readonly RootPresentation[],
   next: readonly RootPresentation[],
 ): OutputDamage {
+  previous = previous.map(normalizeRoot);
+  next = next.map(normalizeRoot);
   const before = new Map<number, RootPresentation>();
   for (const root of previous) before.set(root.id, root);
   const after = new Map<number, RootPresentation>();
@@ -262,6 +300,8 @@ export function diffRoots(
     if (cur.content.kind === "full") {
       if (!damageBounds(cur)) return FULL_DAMAGE;
     } else {
+      // A non-finite content rect is unknown damage, whatever the bounds.
+      if (!cur.content.rects.every(isFiniteRect)) return FULL_DAMAGE;
       for (const r of cur.content.rects) {
         const clipped = cur.bounds === null ? r : intersection(r, cur.bounds);
         if (clipped !== null) out.push(clipped);

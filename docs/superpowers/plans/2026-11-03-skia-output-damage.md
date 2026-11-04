@@ -588,3 +588,4 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - **`canvas-ui-environment.ts` and canvas widgets** stay on full presents. Each has a single root, so there is nothing to diff.
 - **The helper child's `NativeDesktopFramePublisher`** keeps its full copy. It can adopt `receipt.damage` (Task 7) later.
 - **Animated full-screen wallpapers (`desktopVisual`)** damage the whole screen on every frame they animate. That is true damage.
+- **Roll-up (shade) frames** damage the window's old ∪ new bounds; narrowing to the moving cut band needs a "cut" notion in `RootPresentation` — deferred (Ruling R7).

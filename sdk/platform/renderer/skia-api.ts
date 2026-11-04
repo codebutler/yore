@@ -212,7 +212,7 @@ export interface SkiaApi {
    * are acquired separately by the host and never change document storage. */
   MakeSurface(width: number, height: number): SkiaSurface | null;
   /** Records draw commands into a `SkiaPicture` a canvas replays natively.
-   *  A host without one (the native FFI, today) paints every root directly. */
+   *  A host without one paints every root directly. */
   readonly PictureRecorder?: new () => SkiaPictureRecorder;
   MakeImage(
     info: SkiaImageInfo,

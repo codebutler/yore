@@ -1,0 +1,289 @@
+// At device scale 2 the desktop's window rasters alone exceed the 64 MiB
+// picture budget, and the full-screen display-list roots (the vignette, the
+// desktop icon surface, the taskbar) re-recorded on about two-thirds of frames
+// instead of replaying (frame-cost Task 3d, docs/perf/2026-11-skia-output-damage.md):
+//
+// - `first record`: a window that re-recorded reserved its raster, and the
+//   reservation swept every owner the frame had not reached yet: the roots
+//   drawn after it lost their lists every frame;
+// - `changed: paint`: icon masks shared that budget, were never touched while
+//   the windows that drew them replayed, were swept the same way, and every
+//   restore invalidated each root showing the icon.
+//
+// Here the same shape runs at scale 2 with the budget's limit below the
+// frame's own rasters: one window is resized every frame, the others and the
+// display-list root must keep replaying, and the replay matches direct paint.
+
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Color } from "../../std/color.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Icon } from "../../gui/internal/widgets/icon.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { windowSystem } from "../../gui/internal/window-system.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
+import { windowPictures } from "./skia-picture-budget.ts";
+import { themePalette } from "../theme-palette.ts";
+import {
+  paintTraceEnabled,
+  setPaintTraceEnabled,
+  type PaintTraceFrame,
+  type PaintTracePaint,
+} from "./skia-paint-trace.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+interface PaintTraceGlobal {
+  frames(): PaintTraceFrame[];
+  reset(): void;
+}
+const trace = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint!;
+
+afterEach(() => {
+  if (paintTraceEnabled()) trace().reset();
+  setPaintTraceEnabled(false);
+});
+
+const WIDTH = 480;
+const HEIGHT = 320;
+
+function targetFor(scale: number, surface: ReturnType<typeof kit.MakeSurface>, text: SkiaText) {
+  return {
+    kit,
+    surface: surface!,
+    text,
+    scale,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    assets: {
+      read: async () =>
+        new TextEncoder().encode(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h8v20H2zM14 2h8v8h-8z"/></svg>',
+        ),
+      rasterizeSvg: async () => ({
+        width: 24,
+        height: 24,
+        data: new Uint8ClampedArray(24 * 24 * 4).fill(255),
+      }),
+    },
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: WIDTH,
+        viewportHeight: HEIGHT,
+        containingWidth: WIDTH,
+        containingHeight: HEIGHT,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+}
+
+/** Let mask loads, restores and atlas jobs settle. */
+async function settle(trees: readonly SkiaTree[]): Promise<void> {
+  for (let round = 0; round < 4; round++) {
+    const cache = trees[0]!.masks.cache;
+    await Promise.all([
+      ...cache.entries.values(),
+      ...cache.rebuilding.values(),
+      ...cache.atlasJobs.values(),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+test("at scale 2, display lists and window rasters keep replaying while the frame's rasters exceed the budget", async () => {
+  const scale = 2;
+  const surface = kit.MakeSurface(WIDTH * scale, HEIGHT * scale)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const target = targetFor(scale, surface, text);
+  const windowAt = (name: string, left: number, top: number, body: Box) => {
+    const root = new Window({ frame: { name, width: 200, height: 120 } }).child(body);
+    const mounted = root.mount(renderer, target);
+    root.setVisibility(true);
+    root.setGeometry({ left, top });
+    root.reveal(false);
+    return { root, mounted, tree: renderer.tree(windowSystem(root).frameId()) };
+  };
+  // A static window that shows the same icon as the display-list root.
+  const still = windowAt(
+    "Still",
+    10,
+    10,
+    new Box().child(new Icon("mail")).child(new Text("Unchanged")),
+  );
+  const steady = windowAt("Steady", 230, 10, new Box().child(new Text("Also unchanged")));
+  const changing = windowAt("Changing", 120, 150, new Box().child(new Text("Resized")));
+  // A full-surface non-window root drawn last, as the desktop draws its
+  // vignette and icon surface after the windows they sit under.
+  const list = new Box()
+    .w(WIDTH)
+    .h(HEIGHT)
+    .child(new Icon("mail"))
+    .child(new Text("Desktop").foreground(Color.rgb(30, 60, 90)));
+  const listMounted = list.mount(renderer, target);
+  const listTree = renderer.tree(list.id);
+  const trees = [still.tree, steady.tree, changing.tree, listTree];
+  const draw = () => {
+    for (const tree of trees) tree.flush();
+    surface.getCanvas().clear(kit.WHITE);
+    renderer.drawSurface(target, trees);
+  };
+  const pixels = () =>
+    surface.getCanvas().readPixels(0, 0, {
+      width: WIDTH * scale,
+      height: HEIGHT * scale,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+  /** A root's outcome this frame, with what the trace says changed. */
+  const outcome = (paints: PaintTracePaint[], tree: SkiaTree) => {
+    const own = paints.find((paint) => paint.root === tree.scene.rootId);
+    return own ? `${own.outcome}${own.detail ? ` (${own.detail})` : ""}` : "none";
+  };
+  const previousLimit = windowPictures.limit;
+  try {
+    // Warm up: masks load asynchronously, every root records, and the icon
+    // atlas publishes its pages once it has been quiet for 200 ms. Settled
+    // means two frames in a row with every root reused; no clock decides it.
+    setPaintTraceEnabled(true);
+    let settled = 0;
+    let last: string[] = [];
+    for (let attempt = 0; attempt < 20 && settled < 2; attempt++) {
+      trace().reset();
+      draw();
+      const paints = trace().frames().at(-1)!.paints;
+      last = trees.map((tree) => outcome(paints, tree));
+      if (last.every((o) => o === "reused")) settled++;
+      else {
+        settled = 0;
+        await settle(trees);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+    setPaintTraceEnabled(false);
+    expect({ settled, last }).toEqual({ settled: 2, last: Array(4).fill("reused") });
+    // The windows this frame replays alone exceed the limit, as ten windows
+    // at scale 2 exceed 64 MiB on a desktop.
+    const frameBytes = windowPictures.bytes;
+    Object.defineProperty(windowPictures, "limit", { value: Math.floor(frameBytes / 3) });
+    const seen: Record<string, string[]> = { still: [], steady: [], changing: [], list: [] };
+    setPaintTraceEnabled(true);
+    for (let frame = 1; frame <= 6; frame++) {
+      // A new raster size (a window being resized) reserves a new raster; a
+      // content change alone repaints in place. Every other frame, so the
+      // window does not retire its cache as an animation (three misses).
+      if (frame % 2) changing.root.setGeometry({ width: frame % 4 === 1 ? 204 : 200 });
+      changing.mounted.flush();
+      trace().reset();
+      draw();
+      const paints = trace().frames().at(-1)!.paints;
+      seen.still!.push(outcome(paints, still.tree));
+      seen.steady!.push(outcome(paints, steady.tree));
+      seen.changing!.push(outcome(paints, changing.tree).replace(/ \(.*/, ""));
+      seen.list!.push(outcome(paints, listTree));
+      // A mask the frame dropped restores asynchronously and invalidates the
+      // roots that show it: give that the chance to happen.
+      await settle(trees);
+    }
+    setPaintTraceEnabled(false);
+    // The resized window really re-records; nothing else does.
+    expect(seen.changing).toEqual([
+      "recorded",
+      "reused",
+      "recorded",
+      "reused",
+      "recorded",
+      "reused",
+    ]);
+    expect(seen.still).toEqual(Array(6).fill("reused"));
+    expect(seen.steady).toEqual(Array(6).fill("reused"));
+    expect(seen.list).toEqual(Array(6).fill("reused"));
+    // The replayed list is the direct paint, pixel for pixel: the same
+    // windows, then the root's tree painted straight onto the surface.
+    draw();
+    const cached = pixels();
+    surface.getCanvas().clear(kit.WHITE);
+    renderer.drawSurface(target, trees.slice(0, 3));
+    const canvas = surface.getCanvas();
+    canvas.save();
+    canvas.scale(scale, scale);
+    try {
+      listTree.masks.cache.withoutAtlasChanges(() =>
+        listTree.painter.paint(
+          canvas,
+          listTree.scene,
+          listTree.layout,
+          listTree.pendingSliderProjections,
+          listTree.progressStarts,
+        ),
+      );
+    } finally {
+      canvas.restore();
+    }
+    const direct = pixels();
+    expect(cached.some((value) => value !== 255)).toBe(true);
+    let differing = 0;
+    for (let i = 0; i < cached.length; i++) if (cached[i] !== direct[i]) differing++;
+    expect(differing).toBe(0);
+  } finally {
+    Object.defineProperty(windowPictures, "limit", { value: previousLimit });
+    still.mounted.dispose();
+    steady.mounted.dispose();
+    changing.mounted.dispose();
+    listMounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a display list the budget evicted says so when it records again", () => {
+  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Box().w(WIDTH).h(HEIGHT).child(new Text("Evicted"));
+  const mounted = root.mount(renderer, targetFor(1, surface, text));
+  const tree = renderer.tree(root.id);
+  const other = { releasePicture: () => {} };
+  const previousLimit = windowPictures.limit;
+  try {
+    tree.flush();
+    renderer.draw(tree);
+    const listBytes = windowPictures.bytes;
+    expect(listBytes).toBeGreaterThan(0);
+    // A later frame needs the room: the list, unused this frame, is evicted.
+    windowPictures.beginFrame();
+    Object.defineProperty(windowPictures, "limit", { value: listBytes + 100 });
+    const evictions = windowPictures.evictions;
+    expect(windowPictures.reserve(other, 200)).toBe(true);
+    expect(windowPictures.evictions).toBe(evictions + 1);
+    setPaintTraceEnabled(true);
+    trace().reset();
+    renderer.draw(tree);
+    const paint = trace()
+      .frames()
+      .at(-1)!
+      .paints.find((p) => p.root === root.id)!;
+    expect(paint.outcome).toBe("recorded");
+    expect(paint.detail).toBe("evicted");
+  } finally {
+    windowPictures.forget(other);
+    Object.defineProperty(windowPictures, "limit", { value: previousLimit });
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

@@ -242,6 +242,7 @@ class SharedMasks {
   readonly atlasVersions = new Map<string, number>();
   #atlasCollector: Set<string> | null = null;
   #atlasPageCollector: Set<PictureOwner> | null = null;
+  #maskCollector: Set<PictureOwner> | null = null;
   #atlasSnapshotFreeze = 0;
   readonly atlases = new Map<string, MaskAtlas[]>();
   readonly #atlasNotifications = new Set<string>();
@@ -359,6 +360,25 @@ class SharedMasks {
   }
   noteAtlasPage(page: PictureOwner): void {
     this.#atlasPageCollector?.add(page);
+  }
+  /** The same for the masks themselves (their `maskPictures` entries): a
+   *  recorded picture holds each mask image it drew, so replaying it uses
+   *  them. Without the touch, a replayed display list leaves its masks the
+   *  oldest in the budget; a frame over the limit (ten windows at scale 2)
+   *  evicts them, the next re-record finds them missing and restores them,
+   *  and each restore invalidates every root (measured natively: every
+   *  window re-recorded every few frames). */
+  collectMasks<T>(collector: Set<PictureOwner>, draw: () => T): T {
+    const previous = this.#maskCollector;
+    this.#maskCollector = collector;
+    try {
+      return draw();
+    } finally {
+      this.#maskCollector = previous;
+    }
+  }
+  noteMask(entry: PictureOwner): void {
+    this.#maskCollector?.add(entry);
   }
   get atlasSnapshotsFrozen(): boolean {
     return this.#atlasSnapshotFreeze > 0;
@@ -907,7 +927,10 @@ export class SkiaMasks<TKey = WidgetId> {
     const dimensions = mask ?? entry?.parsed;
     if (!entry || !dimensions) return;
     const started = performance.now();
-    if (mask) maskPictures.touch(entry);
+    if (mask) {
+      maskPictures.touch(entry);
+      cache.noteMask(entry);
+    }
     const scale = Math.min(rect.width / dimensions.width, rect.height / dimensions.height);
     const left = rect.left + (rect.width - dimensions.width * scale) / 2;
     const top = rect.top + (rect.height - dimensions.height * scale) / 2;

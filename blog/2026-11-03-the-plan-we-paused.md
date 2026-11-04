@@ -84,6 +84,29 @@ So that plan is paused, with its measurements, and a smaller one ran instead:
   screen yet. That is the next task, along with native picture recording and
   updates that change nothing still drawing a frame.
 
+## Follow-up: the rest of the list
+
+The next three fixes shipped right after the first PR.
+
+- **Native SkPicture recording.** The native host gained `PictureRecorder`,
+  `drawPicture` and `getTotalMatrix`. Natively, the desktop, the vignette, the
+  taskbar and the icon layer now replay a cached picture instead of
+  repainting. Native compose at idle fell from 3.8 to 0.9 ms.
+- **The cache was still hurting icons.** Wiring native recording up exposed
+  something new: once a frame's own windows filled the 64 MiB budget, every
+  new picture swept out everything not yet drawn that frame, including icon
+  masks drawn only inside cached window rasters. Each swept mask reloaded and
+  invalidated every root that used it. The budget now stops sweeping once the
+  frame alone is over the limit, and masks have a budget of their own.
+- **Updates that change nothing draw nothing.** The clocks re-sent the same
+  text once a second, and each send drew a full frame. The renderer now says
+  whether a batch changed anything it draws. When unsure, it says yes, which
+  is why the kernel's empty "editing changed" pokes still draw.
+- **Retina.** At device scale 2, the surface pictures had been re-recording
+  on two-thirds of frames. It turned out the two budget fixes above had
+  already cured that. Browser compose at dpr 2 went from 7.4 to 1.5 ms, and
+  a regression test now pins it.
+
 ## Lessons
 
 - **Measure the ceiling before building the plan.** A two-hour throwaway

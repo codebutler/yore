@@ -568,10 +568,16 @@ export async function createSkiaDesktopEnvironment(
       }
     }
 
-    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): void {
-      super.apply(...args);
+    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): boolean {
+      // The renderer answers whether the batch changed anything drawn or laid
+      // out; a repeated value (a clock re-sending its text) schedules no frame.
+      const changed = super.apply(...args);
       // No closure unless the trace is on.
-      invalidate(paintTraceEnabled() ? () => tracePatches(args[0].scene.rootId, args[1]) : "apply");
+      if (changed)
+        invalidate(
+          paintTraceEnabled() ? () => tracePatches(args[0].scene.rootId, args[1]) : "apply",
+        );
+      return changed;
     }
 
     override command(...args: Parameters<SkiaWidgetRenderer["command"]>) {

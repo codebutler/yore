@@ -1,0 +1,41 @@
+sdk/gui/internal/widgets/window.ts
+  s_ea0966cc4014b6::t_253a6139007507 309-313,585,2415-2418
+  s_ea0966cc4014b6::t_9bcfe73d9753a4 2429-2434
+  s_ea0966cc4014b6::t_384b18b5ced5da 2419-2420
+sdk/system/apps/internal/app-runtime.ts
+  s_ea0966cc4014b6::t_9bcfe73d9753a4 334
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_ea0966cc4014b6::t_9bcfe73d9753a4 469-470
+  s_ea0966cc4014b6::t_431a5aae5ae40e 471
+sdk/system/windows/toolkit-app.ts
+  s_ea0966cc4014b6::t_ae752031b97490 29
+  s_ea0966cc4014b6::t_9bcfe73d9753a4 488
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_ea0966cc4014b6::t_9bcfe73d9753a4 573-574
+  s_ea0966cc4014b6::t_431a5aae5ae40e 575
+sdk/system/dialog/internal/open-dialog.ts
+  s_ea0966cc4014b6::t_9bcfe73d9753a4 125-127
+  s_ea0966cc4014b6::t_a4226084c3c235 120
+sdk/system/dialog/internal/sheet-on-closing-form.test.ts
+  s_ea0966cc4014b6::t_2048e574817b59 98-101
+  s_ea0966cc4014b6::t_f308fd0cc110c4 18-20,33-52
+  s_ea0966cc4014b6::t_80b2c2872f26fe 1-7,9-11,13-17,21-32,53-80,82-83,94-95,102-108,110-114
+  s_ea0966cc4014b6::t_b23f901e45948d 12,96-97
+  s_ea0966cc4014b6::t_da9a5cef2eaca4 8,81,84-93,109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e145916abc031d9b370e2f2e9f90e567456a75f",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

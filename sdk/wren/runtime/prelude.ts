@@ -441,7 +441,14 @@ class WrenchForms_ {
   // A copy of form docId made with its class's constructor: the host gives
   // it an id of its own (and its own controls) the first time it is used.
   static adopt_(form, docId) {
-    add_(Host.callJSON("wrench.newInstance", docId), form)
+    var fid = __next == null ? null : __next.remove(docId)
+    add_(fid != null ? fid : Host.callJSON("wrench.newInstance", docId), form)
+  }
+  // The run id the next copy of form docId adopts (newCopySource): one the
+  // host made for it already, a document's copy with its file.
+  static next_(docId, fid) {
+    if (__next == null) __next = {}
+    __next[docId] = fid
   }
   static byId_(fid) { __byId[fid] }
   // The loaded form of class cls whose key is key (Forms.find).
@@ -1842,9 +1849,17 @@ export function startSource(
 }
 
 /** A new copy of a form, shown (a made app launched again with Launch set
- *  to "new window"): its run class makes it, as the default copy was made. */
-export function newCopySource(formName: string): string {
-  return `${runClassName(formName)}.new().show()`;
+ *  to "new window"): its run class makes it, as the default copy was made.
+ *  `copy`: the run id the host already made for it (a document's copy, made
+ *  with its file), which the copy adopts instead of asking for one. */
+export function newCopySource(
+  formName: string,
+  copy?: { readonly docId: string; readonly fid: string },
+): string {
+  const made = `${runClassName(formName)}.new().show()`;
+  return copy
+    ? `WrenchForms_.next_(${wrenString(copy.docId)}, ${wrenString(copy.fid)})\n${made}`
+    : made;
 }
 
 /** A form's own events and the value each passes its handler (its

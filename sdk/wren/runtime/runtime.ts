@@ -694,15 +694,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const n = (copies.get(docId) ?? 0) + 1;
     copies.set(docId, n);
     const id = copyFormId(docId, n);
-    const f = addRunForm(id, designed.doc);
-    // The copy the runtime is making for a file (openDocumentNow).
-    if (pendingDocument && docId === docForm?.id) {
-      f.document = pendingDocument.open;
-      f.inode = pendingDocument.inode;
-      f.key = pendingDocument.open.document.path;
-      pendingDocument = null;
-    }
+    addRunForm(id, designed.doc);
     dbg("copy", designed.doc.form.name, id);
+    return id;
+  }
+  /** A copy of the document form for one file (or a peer's shared one):
+   *  its run form, made with the document before any Wren runs, so the
+   *  copy the program constructs next (newCopySource) is this one. */
+  function newDocumentCopy(open: OpenDocument, inode: string | null): string {
+    const id = newCopy(docForm!.id);
+    const f = formById(id);
+    f.document = open;
+    f.inode = inode;
+    f.key = open.document.path;
     return id;
   }
   // ── Documents (G7): a document app opens one copy of its document form
@@ -710,8 +714,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // (document-runtime.ts). The program reads the file as `this.document`.
   const docSpec = project.project.app.document;
   const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
-  /** The file the next copy of the document form is made for. */
-  let pendingDocument: { inode: string | null; open: OpenDocument } | null = null;
   /** Files the launch asked to open (a double-clicked file), until the
    *  startup step opens them instead of the drafts; null once it has run. */
   let launchPaths: string[] | null = [];
@@ -822,10 +824,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const open = openSharedDocument(docSpec, session, { share: shareHooks });
     detachWhenLeft(open, session);
-    pendingDocument = { inode: null, open };
-    const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
-    pendingDocument = null;
-    const made = [...forms.values()].find((f) => f.document === open);
+    const id = newDocumentCopy(open, null);
+    const { rc, reports } = await interpret(
+      newCopySource(docForm.doc.form.name, { docId: docForm.id, fid: id }),
+      true,
+    );
+    const made = forms.get(id);
     if (rc !== 0) {
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime) await runtimeError(runtime, " opening a shared document");
@@ -880,10 +884,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       cb.output({ kind: "error", text: `${path} could not be opened: ${String(error)}` });
       return false;
     }
-    pendingDocument = { inode, open };
-    const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
-    pendingDocument = null;
-    made = [...forms.values()].find((f) => f.document === open);
+    const id = newDocumentCopy(open, inode);
+    const { rc, reports } = await interpret(
+      newCopySource(docForm.doc.form.name, { docId: docForm.id, fid: id }),
+      true,
+    );
+    made = forms.get(id);
     if (rc !== 0) {
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime) await runtimeError(runtime, ` opening ${documentTitle(path)}`);
@@ -892,8 +898,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** The same from outside a step (an open request, the document menu). */
-  // openDocumentNow hands a document copy its inode through pendingDocument;
-  // only document opens serialize that data hand-off.
+  // Opens run one at a time, so two asks for one file find the window the
+  // first made instead of making two.
   let documentOpens: Promise<unknown> = Promise.resolve();
   function documentOpen(step: () => Promise<boolean>): Promise<boolean> {
     const opened = documentOpens.then(step);

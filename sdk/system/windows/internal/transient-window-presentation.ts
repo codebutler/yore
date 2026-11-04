@@ -409,14 +409,6 @@ export async function presentTransientWindow(
     modal: request.modal,
     sheet: parent,
     genie: () => !!parent && fxEnabled("genie"),
-    // The frame's state, not `win.isVisible()`: a program's Form reports
-    // itself closed from close() on, while its sheet is still leaving here,
-    // and a host reading that skipped the departure's genie.
-    visible: () => {
-      if (win.lifecycle !== "mounted") return false;
-      const state = frameSystem(win).frameState();
-      return state.visible && !state.closed && !state.minimized && !state.offDesktop;
-    },
     dismiss: () => dismissDialog(win),
   };
   const fillWorkingArea =

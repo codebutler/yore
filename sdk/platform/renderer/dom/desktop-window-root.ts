@@ -139,7 +139,7 @@ export function createDomWindowRoot(
       const sheet = attachSheet(frame, parent, {
         onDismiss: request.dismiss,
         genie: () => request.genie(),
-        visibleCurrent: () => request.visible(),
+        visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
       });
       return { ...sheet, setInputBlocked: (blocked) => frame.setTransientInputBlocked(blocked) };
     },

@@ -13,12 +13,6 @@ export interface WindowPresentationRequest {
    * Effects), asked as each animation starts: the setting may change while a
    * sheet is open. A host that cannot play it slides instead. */
   genie(): boolean;
-  /** Whether the transient shows on the desktop now: its frame visible, not
-   * closed, minimized or on another desktop. Read from the window system's
-   * frame state, so a window leaving through this presentation shows until
-   * its departure ends, whatever its own `isClosed()`/`isVisible()` say (a
-   * Form is closed from `close()` on). An animation only plays while true. */
-  visible(): boolean;
   /** A press on the backdrop. */
   dismiss(): void;
 }

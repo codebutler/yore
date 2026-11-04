@@ -812,19 +812,18 @@ test("a program's sheet has the Edit commands and History; a system dialog has n
 
 test("a program's form leaving as a sheet still shows to its host until it has gone", async () => {
   // A Form says it is closed from close() on (Form.isClosed), while its
-  // window is still leaving through its presentation. The host's departure
-  // (the genie) asks whether the sheet still shows: the frame's answer, not
-  // the program's.
-  let request: { visible(): boolean } | null = null;
-  const atDismiss: Array<{ visible: boolean; formVisible: boolean }> = [];
+  // window is still leaving through its presentation. The DOM host decides
+  // on the departure's genie with `win.isVisible()` (`visibleCurrent`), which
+  // must answer from the frame: still showing until the window has gone.
+  // Porthole's Connect sheet dismissed without its genie when it did not.
+  const atDismiss: Array<{ visible: boolean; closed: boolean }> = [];
   const host = fixture(
-    (win, presentation) => {
-      request = presentation;
+    (win) => {
       return {
         backdrop() {},
         appear() {},
         dismiss(hide) {
-          atDismiss.push({ visible: presentation.visible(), formVisible: win.isVisible() });
+          atDismiss.push({ visible: win.isVisible(), closed: win.isClosed() });
           const receipt = hide();
           return Promise.resolve(!!receipt?.current() && !receipt.visible);
         },
@@ -855,11 +854,11 @@ test("a program's form leaving as a sheet still shows to its host until it has g
     const form = new Form({ frame: { name: "Connect" } }).child(new Box());
     const answer = form.showDialog(null, parent, host.environment);
     await frameSystem(form).presented();
-    expect(request!.visible()).toBe(true);
+    expect(form.isVisible()).toBe(true);
     await form.close("ok");
     expect(await answer).toBe("ok");
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(atDismiss).toEqual([{ visible: true, formVisible: false }]);
+    expect(atDismiss).toEqual([{ visible: true, closed: true }]);
     expect(form.lifecycle).toBe("disposed");
   } finally {
     host.dispose();

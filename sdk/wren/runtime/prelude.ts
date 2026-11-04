@@ -472,6 +472,20 @@ class WrenchForms_ {
     if (__claimed == null) __claimed = []
     __claimed.add([form, fid])
   }
+  // A construction that failed before adopt_ took its claim: the host lets
+  // the claim (and the half-made object it holds) go. Whether there was one.
+  static unclaim_(fid) {
+    if (__claimed == null) return false
+    var i = 0
+    while (i < __claimed.count) {
+      if (__claimed[i][1] == fid) {
+        __claimed.removeAt(i)
+        return true
+      }
+      i = i + 1
+    }
+    return false
+  }
   static byId_(fid) { __byId[fid] }
   // The loaded form of class cls whose key is key (Forms.find).
   static find_(cls, key) {

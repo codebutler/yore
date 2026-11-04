@@ -215,6 +215,7 @@ import {
 import { createAskLedger } from "./ask-ledger.ts";
 import { createEnteredForms } from "./current-form.ts";
 import { errorReports, uncompiledLibrary, type ErrorReport } from "./run-bridge.ts";
+import { constructDocumentCopy } from "./document-copy.ts";
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
@@ -709,18 +710,29 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.key = open.document.path;
     return id;
   }
-  /** A document's copy no Wren object took (its form's constructor failed
-   *  before its first use of `this`): its run form goes, and with it the
-   *  file it was made for. Whether it went. */
-  function dropUnadoptedCopy(id: string, open: OpenDocument): boolean {
-    const f = forms.get(id);
-    // Adopted, the copy has its toolkit Form (wrench.formRef made it).
-    if (!f || f.host) return false;
-    forms.delete(id);
-    for (const c of f.doc.controls) if (formOfControl.get(c.id) === f) formOfControl.delete(c.id);
-    dbg("dropped unadopted copy", f.form.name, id);
-    void open.close();
-    return true;
+  /** Construct the document form's copy for run id `id` (made for `open`):
+   *  whether the program took it. A copy whose constructor failed before its
+   *  first use of `this` leaves nothing: its claim, its run form, its file
+   *  (document-copy.ts). */
+  function constructCopy(id: string, open: OpenDocument, where: string): Promise<boolean> {
+    return constructDocumentCopy(
+      {
+        interpret: (source) => interpret(source, true),
+        reportRuntime: (r) => runtimeError(r, where),
+        // Adopted, the copy has its toolkit Form (wrench.formRef made it).
+        adopted: (copyId) => !!forms.get(copyId)?.host,
+        drop: (copyId) => {
+          const f = forms.get(copyId);
+          if (!f) return;
+          forms.delete(copyId);
+          for (const c of f.doc.controls)
+            if (formOfControl.get(c.id) === f) formOfControl.delete(c.id);
+          dbg("dropped unadopted copy", f.form.name, copyId);
+        },
+        close: () => void open.close(),
+      },
+      { formName: docForm!.doc.form.name, docId: docForm!.id, id },
+    );
   }
   // ── Documents (G7): a document app opens one copy of its document form
   // per file, mounted with the file's inode and the shared document chrome
@@ -838,15 +850,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const open = openSharedDocument(docSpec, session, { share: shareHooks });
     detachWhenLeft(open, session);
     const id = newDocumentCopy(open, null);
-    const { rc, reports } = await interpret(
-      newCopySource(docForm.doc.form.name, { docId: docForm.id, fid: id }),
-      true,
-    );
-    if (rc !== 0) {
-      const runtime = reports.find((r) => r.kind === "runtime");
-      if (runtime) await runtimeError(runtime, " opening a shared document");
-    }
-    if (dropUnadoptedCopy(id, open)) return false;
+    if (!(await constructCopy(id, open, " opening a shared document"))) return false;
     const made = forms.get(id);
     if (!made?.win) {
       void open.close();
@@ -899,15 +903,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return false;
     }
     const id = newDocumentCopy(open, inode);
-    const { rc, reports } = await interpret(
-      newCopySource(docForm.doc.form.name, { docId: docForm.id, fid: id }),
-      true,
-    );
-    if (rc !== 0) {
-      const runtime = reports.find((r) => r.kind === "runtime");
-      if (runtime) await runtimeError(runtime, ` opening ${documentTitle(path)}`);
-    }
-    if (dropUnadoptedCopy(id, open)) return false;
+    if (!(await constructCopy(id, open, ` opening ${documentTitle(path)}`))) return false;
     made = forms.get(id);
     return !!made?.win;
   }

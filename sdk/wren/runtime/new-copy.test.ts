@@ -16,6 +16,8 @@ import {
   preludeSource,
   runnableFormCode,
 } from "./prelude.ts";
+import { constructDocumentCopy, type DocumentCopySteps } from "./document-copy.ts";
+import type { ErrorReport } from "./run-bridge.ts";
 
 const FORMS = [{ id: "f_1", name: "Form1", controls: [], handlers: [] }];
 const CODE = `import "gui/form" for Form
@@ -90,6 +92,78 @@ test("a copy whose construction fails leaves no id waiting for the next one", as
     expect(asked).toEqual(["newInstance"]);
     expect(await holds("f_1#1")).toBe(0);
     expect(await holds("f_1#doc")).not.toBe(0);
+  } finally {
+    vm.dispose();
+  }
+});
+
+/** The runtime's steps for one document copy, over this VM: what it ran,
+ *  reported, dropped and closed. */
+function steps(vm: Awaited<ReturnType<typeof booted>>["vm"], adopted: boolean) {
+  const seen = {
+    ran: [] as string[],
+    reported: [] as string[],
+    dropped: [] as string[],
+    closed: 0,
+  };
+  const run: DocumentCopySteps = {
+    interpret: async (source) => {
+      seen.ran.push(source);
+      const rc = await vm.interpret(source, { library: true });
+      const reports: ErrorReport[] =
+        rc === 2 ? [{ kind: "runtime", message: `rc ${rc}`, line: null }] : [];
+      return { rc, reports };
+    },
+    reportRuntime: async (r) => void seen.reported.push(r.message),
+    adopted: () => adopted,
+    drop: (id) => void seen.dropped.push(id),
+    close: () => void seen.closed++,
+  };
+  return { run, seen };
+}
+
+test("a document's copy whose constructor fails is dropped whole: its claim, its run form, its file", async () => {
+  const { vm, holds } = await booted();
+  try {
+    expect(await vm.interpret("Form1.failing = true")).toBe(0);
+    const { run, seen } = steps(vm, false);
+    const copy = { formName: "Form1", docId: "f_1", id: "f_1#doc" };
+    expect(await constructDocumentCopy(run, copy)).toBe(false);
+    expect(seen.reported).toEqual(["rc 2"]);
+    expect(seen.dropped).toEqual(["f_1#doc"]);
+    expect(seen.closed).toBe(1);
+    // Its claim went with it: none is left to let go.
+    expect(seen.ran.at(-1)).toBe('WrenchForms_.unclaim_("f_1#doc")');
+    const held = 'if (WrenchForms_.unclaim_("f_1#doc")) Fiber.abort("still claimed")';
+    expect(await vm.interpret(held, { library: true })).toBe(0);
+    expect(await holds("f_1#doc")).not.toBe(0);
+  } finally {
+    vm.dispose();
+  }
+});
+
+test("a claim a failed construction left is held until the host lets it go", async () => {
+  const { vm } = await booted();
+  try {
+    expect(await vm.interpret("Form1.failing = true")).toBe(0);
+    const source = newCopySource("Form1", { docId: "f_1", fid: "f_1#doc" });
+    expect(await vm.interpret(source, { library: true })).not.toBe(0);
+    const unclaim = 'if (!WrenchForms_.unclaim_("f_1#doc")) Fiber.abort("none")';
+    expect(await vm.interpret(unclaim, { library: true })).toBe(0);
+    expect(await vm.interpret(unclaim, { library: true })).not.toBe(0);
+  } finally {
+    vm.dispose();
+  }
+});
+
+test("a document's copy the program takes is kept, and its file stays open", async () => {
+  const { vm, holds } = await booted();
+  try {
+    const { run, seen } = steps(vm, true);
+    const copy = { formName: "Form1", docId: "f_1", id: "f_1#doc" };
+    expect(await constructDocumentCopy(run, copy)).toBe(true);
+    expect(seen).toEqual({ ran: [seen.ran[0]!], reported: [], dropped: [], closed: 0 });
+    expect(await holds("f_1#doc")).toBe(0);
   } finally {
     vm.dispose();
   }

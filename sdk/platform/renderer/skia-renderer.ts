@@ -174,6 +174,7 @@ import {
   notePaint,
   paintTraceEnabled,
   type PaintOutcome,
+  type PaintTraceGeometry,
 } from "./skia-paint-trace.ts";
 import {
   drainHeldWindowPatch,
@@ -225,6 +226,18 @@ import { PDF_PAGE_DEFAULT } from "./pdf-page-contract.ts";
 import type { CanvasWorkerTransfer } from "./canvas-values-contract.ts";
 import { validateCanvasSurfaceAction } from "./canvas-surface-contract.ts";
 import { nextPointerPress } from "./pointer-press.ts";
+
+/** Steps per device pixel a window raster's placement is compared in. Finer
+ *  than any visible offset (a 2^-20 px error changes no 8-bit value), far
+ *  coarser than floating-point drift (~1e-13 px). */
+const PLACEMENT_STEPS = 2 ** 20;
+
+/** A device coordinate within float drift of a whole pixel is that pixel, so
+ *  `floor`/`ceil` of the raster's bounds cannot flip on rounding error. */
+function nearDevicePixel(value: number): number {
+  const whole = Math.round(value);
+  return Math.abs(value - whole) < 1e-6 ? whole : value;
+}
 
 /** Keep nearby changes together without repainting a whole window for many
  * scattered small invalidations. Each region is a separate root traversal. */
@@ -1136,6 +1149,10 @@ export class SkiaTree {
   #pictureBacking: Surface | null = null;
   #pictureContext: object | null = null;
   #pictureOrigin = { left: 0, top: 0 };
+  /** `#pictureOrigin` quantized in device pixels, as `paintCached` keys it. */
+  #pictureOriginKey: { left: number; top: number } | null = null;
+  /** This frame's raster placement, kept only while the paint trace is on. */
+  #traceGeometry: PaintTraceGeometry | null = null;
   #pictureMisses = 0;
   #pictureStale = true;
   #bulkPictureHold: { since: number; frames: number; replies: number } | null = null;
@@ -1836,7 +1853,15 @@ export class SkiaTree {
     detail?: string | (() => string),
   ): void {
     if (!paintTraceEnabled()) return;
-    notePaint(this.scene.rootId, kind, outcome, detail, () => this.#traceLabel());
+    const geometry = kind === "window" ? this.#traceGeometry : null;
+    notePaint(
+      this.scene.rootId,
+      kind,
+      outcome,
+      detail,
+      () => this.#traceLabel(),
+      geometry ? () => geometry : undefined,
+    );
   }
 
   /** A root's kind, role, name and box, so a trace line says which it is. */
@@ -1950,6 +1975,7 @@ export class SkiaTree {
       this.#paintDisplayList(canvas, paint);
       return;
     }
+    this.#traceGeometry = null;
     const context = this.target.pictureContext ?? this.target.surface;
     if (this.#pictureContext !== null && this.#pictureContext !== context) {
       this.releasePicture();
@@ -2062,11 +2088,33 @@ export class SkiaTree {
     const rect = this.layout.get(this.scene.rootId).rect;
     // Align the backing to the desktop's physical pixel grid. A fractional
     // DPR/window position must keep the same sampling phase as direct paint.
-    const pixelLeft = Math.floor((this.left + rect.left - 16) * scale);
-    const pixelTop = Math.floor((this.top + rect.top - 16) * scale);
-    const width = Math.max(1, Math.ceil((this.left + rect.right + 16) * scale) - pixelLeft);
-    const height = Math.max(1, Math.ceil((this.top + rect.bottom + 16) * scale) - pixelTop);
-    const origin = { left: pixelLeft / scale - this.left, top: pixelTop / scale - this.top };
+    // The raster's key is its window-relative origin in device pixels,
+    // quantized: a window moved by whole device pixels keeps that origin, but
+    // recomputed in floating point it drifts (at scale 1.5, 1 move in 7 read a
+    // different origin), and the raster was recorded again for nothing.
+    const deviceLeft = nearDevicePixel((this.left + rect.left - 16) * scale);
+    const deviceTop = nearDevicePixel((this.top + rect.top - 16) * scale);
+    const pixelLeft = Math.floor(deviceLeft);
+    const pixelTop = Math.floor(deviceTop);
+    const width = Math.max(
+      1,
+      Math.ceil(nearDevicePixel((this.left + rect.right + 16) * scale)) - pixelLeft,
+    );
+    const height = Math.max(
+      1,
+      Math.ceil(nearDevicePixel((this.top + rect.bottom + 16) * scale)) - pixelTop,
+    );
+    const fresh = { left: pixelLeft / scale - this.left, top: pixelTop / scale - this.top };
+    const placement = {
+      left: Math.round(fresh.left * scale * PLACEMENT_STEPS),
+      top: Math.round(fresh.top * scale * PLACEMENT_STEPS),
+    };
+    // The same placement at the same scale uses the origin the raster was
+    // recorded at, exactly. (Close scales can share a device-pixel key.)
+    const origin =
+      this.#pictureScale === scale && plainEqual(this.#pictureOriginKey, placement)
+        ? this.#pictureOrigin
+        : fresh;
     const maskCache = this.masks.cache;
     let atlasChanged = false;
     if (this.cachedPicture && maskCache.atlasRevision !== this.#pictureAtlasCheckedRevision) {
@@ -2078,7 +2126,7 @@ export class SkiaTree {
       if (!atlasChanged) this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
     }
     const inputs = {
-      origin,
+      origin: placement,
       width,
       height,
       scene: this.scene.revision,
@@ -2101,6 +2149,16 @@ export class SkiaTree {
         this.focus === null ? false : (this.inputs.editingFocused?.(this.focus) ?? this.active),
       active: this.active,
     };
+    if (paintTraceEnabled()) {
+      this.#traceGeometry = {
+        left: this.left,
+        top: this.top,
+        scale,
+        origin,
+        phase: { x: deviceLeft - pixelLeft, y: deviceTop - pixelTop },
+        changed: this.#pictureInputs ? this.#traceChangedInputs(this.#pictureInputs, inputs) : "",
+      };
+    }
     let unchanged = !atlasChanged && plainEqual(inputs, this.#pictureInputs);
     let sceneChange: {
       damage: Rect[] | null;
@@ -2422,6 +2480,7 @@ export class SkiaTree {
         this.#pictureContext = context;
         this.#pictureStale = false;
         this.#pictureOrigin = origin;
+        this.#pictureOriginKey = placement;
         this.#pictureScale = scale;
         this.#rememberPictureChrome();
         this.#pictureInputs = plainClone(inputs);
@@ -9227,6 +9286,7 @@ export class SkiaWidgetRenderer
               dy,
               !!tree.snapSource?.(),
               tree.dragClamp,
+              tree.target.scale,
             );
             if (current()) this.#geometry(tree, next, false);
             if (current())

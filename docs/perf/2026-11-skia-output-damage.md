@@ -1166,3 +1166,223 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --s
   --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" --gpu --label gpu --out browser.json
 # dpr 2: bunx agent-browser --session S set viewport 1440 900 2
 ```
+
+## Drag diagnosis (GPU-drag-idle Task 2)
+
+**Cause: fractional window positions from the elastic grid snap.** Not the
+origin formula, not fractional pointer deltas in the perf scripts (they send
+whole CSS pixels), and nothing in the window's chrome or content.
+
+### The instrument
+
+With `yore.skia.paintTraceDebug` on, every window paint in
+`yoreSkiaPaint.frames()` now carries `geometry`: the window's `left`/`top`,
+the device `scale`, the raster `origin` this frame computed, its device-pixel
+`phase` (`frac((left − 16) × scale)` per axis) and `changed`, the picture
+inputs that differ from the previous frame's (`sdk/platform/renderer/skia-paint-trace.ts`,
+`PaintTraceGeometry`). Both perf scripts, with `--paint-trace`, add `moving`
+to each load: for every window root whose position changed, a tally of
+outcome × changed inputs (the browser script also keeps every row). Two new
+script flags drive the cases the old runs could not: `--fractional` (the
+sweeps' pointer positions unrounded) and `--no-snap` (`yore.desktop.snap`
+= `0`).
+
+### What the trace shows
+
+Browser, ANGLE Metal (M1 Pro), HeadlessChrome 156, 10 cores, 1440x900 CSS,
+full set with Mail open, drag load, the dragged Filer window (`#3444`), 240
+traced frames, parent commit 52900fb17 (`--paint-trace`, so compose here is
+inflated by the trace's stack captures; compare rows with each other):
+
+| Run | dpr | Pointer | Snap | Filer outcomes (240 frames) | Compose p50 |
+| --- | --- | --- | --- | --- | --- |
+| default | 1 | whole CSS px | on | reused 64, recorded 79, direct:misses 97 | 2.73 |
+| default | 2 | whole CSS px | on | reused 68, recorded 72, direct:misses 100 | 3.13 |
+| control | 1 | whole CSS px | **off** | **reused 240** | **1.53** |
+| fractional | 1 | unrounded | off | reused 48, recorded 14, direct:misses 178 | 2.97 |
+
+Consecutive drag rows at dpr 1 (snap on):
+
+```
+recorded       left 160    top 223.2  origin -16,-16.2    phase 0,0.2     changed origin,width,height
+recorded       left 151.8  top 223.2  origin -16.8,-16.2  phase 0.8,0.2   changed origin,width
+direct:misses  left 148.2  top 221.8  origin -16.2,-16.8  phase 0.2,0.8   changed origin
+recorded       left 140.2  top 221.8  (inputs equal; the picture was stale after a direct frame)
+```
+
+The positions land on the 10 px cell ± {0, 0.2, 0.8, 1.8, 3.2}: exactly
+`snapWithElastic`'s quadratic offset, `distance × |distance| / 5`
+(`sdk/platform/renderer/window-frame-math.ts`). The pointer moved by whole
+pixels; the window did not. At dpr 2 the same offsets are 0.4, 1.6, 3.6 and
+6.4 device px, so the phase cycles 0 / 0.4 / 0.6 the same way. Each new
+phase changes the raster's `origin` (and often its floor/ceil `width` or
+`height` by a pixel): the raster cannot be reused without resampling it
+between pixels, so `paintCached` records it again, and after three misses in
+a row paints it `direct` until the drag pauses. With snap off and whole-pixel
+pointer deltas the same drag reuses its raster on all 240 frames; with
+fractional pointer deltas (a trackpad, or a scale that is not an integer)
+the phase changes again even with snap off.
+
+Native Metal (M1 Pro, scale 2, 1024x720 logical, 120 Hz display, 60 Hz
+pointer), same commit, `--paint-trace`: the dragged Filer (`#3314`) was
+`reused` 203 and `recorded` 37 of 240 frames, every record `changed: origin`
+(± `width`/`height`). Half the native frames have no pointer move (120 Hz
+frames, 60 Hz input), and natively a record is cheap enough that it rarely
+hits three misses in a row: the "3 frames in 10" of Task 1 is the same
+elastic offset.
+
+**A second, smaller cause, in the origin comparison itself.** The raster's
+key was its window-relative `origin` compared exactly. A window moved by
+whole device pixels keeps that origin mathematically, but recomputed as
+`floor((left − 16) × scale) / scale − left` in floating point it drifts: at
+fractional positions or a non-integer scale, 960 of 8,000 whole-device-pixel
+moves (scales 1, 1.25, 1.5, 2) read a different origin, and at scale 1.5
+with positions on the device grid, 142 moves in 1,000. Each one recorded the
+raster again for nothing. It did not show in the runs above (dpr 1 and 2,
+whole positions after the release snap) but it is what a device-grid drag at
+dpr 1.5 hits on one step in seven.
+
+### What a re-record costs
+
+From the table above: compose p50 2.73 ms (dpr 1) and 3.13 ms (dpr 2) with
+the elastic offset, 1.53 ms with every frame reused, in the same build and
+trace mode: about 1.2-1.5 ms of CPU per drag frame is the dragged window's
+record or direct paint. On the GPU (below, no trace) the drag cost 1.0-1.2 ms
+(dpr 1) and 1.3-1.6 ms (dpr 2) more than idle, and that difference is gone
+once the window reuses its raster: the extra GPU time of a drag was rendering
+the Filer window again (an offscreen raster at the device scale, then its
+blit; or its whole tree directly), not the blit of a moved raster.
+
+### The fix
+
+Two generic changes; no app, window or title is detected anywhere.
+
+1. **Window-system policy: a dragged window lands on whole device pixels.**
+   `windowDragPosition` (`sdk/platform/renderer/window-frame-math.ts`, the
+   drag policy both the DOM and the Skia frame renderers call) takes the
+   device scale and rounds its answer, after the elastic ease and the clamp,
+   with `toDevicePixel(v, scale) = round(v × scale) / scale`. This is the
+   window system's geometry policy, alongside "Desktop is a 10px cell grid":
+   mid-drag positions are now device-pixel exact, the elastic offset moves
+   in whole device pixels (at most half a device pixel from the old curve),
+   and the release snap is unchanged. Skia passes `tree.target.scale`; the
+   DOM frame renderer passes its document's `devicePixelRatio`. The painter
+   does no rounding of its own. A side effect at dpr 1: the window painted
+   directly mid-drag is no longer drawn between pixels (blurred).
+2. **Renderer: the raster's key tolerates floating-point drift, nothing
+   more.** `paintCached` keys a window raster by its window-relative origin
+   in device pixels, quantized to 2^-20 px (`PLACEMENT_STEPS`), and snaps a
+   device coordinate within 1e-6 px of a whole pixel before the bounds'
+   `floor`/`ceil` (`nearDevicePixel`). When the key matches, the raster is
+   drawn and repainted at the exact origin it was recorded at
+   (`#pictureOriginKey`). A real phase change (any offset of 2^-20 px or
+   more) still records again: a raster is never drawn between pixels.
+
+### Tests
+
+TDD, CPU CanvasKit, `fonts/gf-22.woff2`:
+
+- `window-frame-math.test.ts`, `a dragged window lands on whole device
+  pixels` and `the clamp's answer lands on the device grid as well`: RED on
+  the parent (11.8 not 12, 100.2 not 100, 120.3 not 120.5), GREEN after (1).
+- `skia-window-drag-raster.test.ts`:
+  - `moving a window by whole device pixels reuses its raster` (scales 1,
+    1.25, 1.5, 2; starts 10, 17.3, 40/3; 16 moves each; the moved raster is
+    byte-identical to one recorded in place): RED on the parent and after (1)
+    alone (`recorded` on the floating-point misses), GREEN after (2).
+  - `a window moved while its content changes repaints only the content
+    damage` (whole-device-pixel moves plus a swatch colour change, scales 1,
+    1.5, 2): RED before (2) (`recorded` instead of `repainted`), GREEN after.
+  - `drag at dpr 1.5 stays pixel-identical to direct painting` (a real
+    pointer drag through `renderer.pointer`, fractional deltas, snap on and
+    off): RED on the parent (positions 0.25 device px off the grid), RED
+    after (1) alone (`recorded`/`direct:misses` from the drift), GREEN after
+    both: every drag frame `reused`, each sampled frame byte-identical to a
+    fresh record and within 3 code values of direct painting (the RGBA8
+    premultiplication bound the existing raster tests use).
+- `skia-window-drag.test.ts`, `frame drag samples live clamp/grid policy`:
+  its elastic `top` expectation changes from `toBeCloseTo(11.8)` to `12`
+  (the new policy at scale 1).
+
+### Numbers, before and after
+
+Before = the parent commit 52900fb17 in a scratch worktree on a second Vite
+port, after = this commit, runs interleaved (before, after, before, after),
+no trace or verify flags, full set with Mail open, fresh agent-browser
+profile per run, the same shared M1 Pro (10 cores) with other agents running.
+
+**Browser, ANGLE Metal, HeadlessChrome 156, 1440x900 CSS, drag load**
+(compose = CPU, GPU = the timer query; p50 / p95 ms; idle beside it as the
+floor):
+
+| dpr | Run | Compose before | Compose after | GPU before | GPU after | GPU idle before / after |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | a | 2.72 / 3.12 | 1.42 / 2.33 | 4.01 / 4.71 | 2.82 / 3.88 | 2.89 / 2.80 |
+| 1 | b | 2.79 / 3.87 | 1.36 / 2.35 | 3.79 / 4.35 | 2.76 / 3.10 | 2.78 / 2.77 |
+| 2 | a | 3.03 / 3.51 | 1.59 / 1.91 | 5.62 / 6.59 | 4.03 / 4.46 | 4.48 / 4.13 |
+| 2 | b | 3.01 / 4.17 | 1.63 / 2.69 | 5.75 / 7.34 | 5.11 / 6.42 | 5.97 / 4.09 |
+| 2 | d | 2.75 / 3.09 | 1.54 / 1.77 | 5.38 / 5.75 | 3.95 / 4.20 | 4.05 / 3.87 |
+| 2 | e | 2.65 / 3.65 | 1.60 / 2.25 | 5.21 / 5.60 | 4.01 / 4.18 | 3.80 / 3.94 |
+
+Every run's interval stayed 16.67 / 16.67 (display-paced at 60 Hz). Drag
+compose now equals idle compose (1.4-1.6 ms), and drag GPU equals idle GPU
+(2.8 at dpr 1, 3.9-4.0 at dpr 2 in the quiet runs): the 1.0-1.6 ms the drag
+used to add on the GPU was the Filer window being rendered again. Run b at
+dpr 2 was taken while the GPU was busy elsewhere (its before idle read 5.97);
+a third pair (c) read 10-20 ms GPU on both trees from outside load and is
+left out.
+
+**Native Metal, M1 Pro, scale 2 (2048x1440), 120 Hz, drag load** (FFI
+`sdd-gpu1-ffi`, the same library before and after: the change is TypeScript
+only):
+
+| Run | Interval | Compose | GPU busy | Recorded pictures / frame |
+| --- | --- | --- | --- | --- |
+| before a | 8.35 / 11.06 | 1.28 / 3.08 | 3.42 / 6.55 | 0.28 |
+| before b | 8.29 / 11.47 | 1.21 / 2.92 | 4.03 / 5.21 | 0.28 |
+| after a | 8.37 / 11.57 | 1.23 / 2.72 | 4.01 / 5.07 | 0.02 |
+| after b | 8.19 / 10.62 | 1.22 / 2.42 | 4.33 / 5.57 | 0.01 |
+
+Natively the re-records stop (0.28 to 0.01-0.02 per frame; the traced run
+shows the Filer `reused` on 240 of 240 frames, and the same with
+`--fractional`), compose p95 falls by 0.3-0.6 ms, and the p50s and GPU busy
+do not move beyond the run-to-run spread (busy 3.4-4.3 before and after,
+idle alike): a native record of this window was already cheap, and at 60 Hz
+input half the 120 Hz frames had no move to record for. "After a" also
+painted 0.27 pictures per frame `direct` during the drag, which "after b",
+the traced, verified and fractional runs did not show; it was not traced and
+is not attributed.
+
+**Fractional pointer deltas.** At dpr 1.5 with `--fractional` the Filer went
+from `direct:misses` 183-194, `recorded` 7-10, `reused` 39-47 (parent) to
+`reused` 240 of 240 (after), and the traced browser and native runs at dpr
+1, 2 and native `--fractional` are all `reused` 240 of 240.
+
+### Verification
+
+- Browser `--damage-verify --paint-trace`: dpr 1, 1,044 checks over the three
+  loads, 0 differing; dpr 2, 656 checks, 0 differing. At dpr 1.5
+  (`--fractional`) 1 check of ~800 differs in both trees: window `#1873`
+  (480x360 at 150,110), `DIFFERS from a full paint after repainting 1
+  rect(s), 152794 px² (max delta 162, difference bbox 745,53–746,528)`, a
+  two-pixel column at the window's right edge, the same line on the parent
+  commit (control run) and after. It is a pre-existing damage-repaint edge at
+  a fractional scale, not this change; it is not fixed here.
+- Native `--damage-verify`: 917 checks, 0 differing. Native `--pixel-check`
+  (cached vs direct, after the loads): 0 pixels differ.
+
+### Left alone
+
+- `#moveFrame`'s eased window motion (an animated move) still passes
+  fractional positions every frame; it was not measured here.
+- Resizing re-records by nature (the size changes); `windowResizeGeometry`
+  is unchanged.
+
+### Reproduce
+
+```sh
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session S get cdp-url)" \
+  --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" --paint-trace [--fractional] [--no-snap]
+bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> --paint-trace [--fractional] [--no-snap]
+# dpr 1.5: --args "--no-sandbox,--force-device-scale-factor=1.5" and set viewport 1440 900 1.5
+```

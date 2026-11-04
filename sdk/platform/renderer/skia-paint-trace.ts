@@ -6,6 +6,11 @@
 //   yoreSkiaPaint.dump()                              // per-root outcomes, causes
 //   yoreSkiaPaint.frames()                            // the last 240 frames
 //
+// A window's paint also carries `geometry`: where its raster was placed
+// (position, scale, origin, device-pixel phase) and which picture inputs
+// changed since the previous frame, so a dragged window's re-records name
+// their cause.
+//
 // Why it exists: the frame profiler (`yore.skia.performance`) counts how
 // many roots reused their picture and how many painted `direct`, but not
 // WHY a root painted direct (mirrors, an animating painter, widget motion, a
@@ -52,12 +57,27 @@ export interface PaintTraceCause {
   readonly stack?: readonly string[];
 }
 
+/** Where a window raster was placed this frame (window roots only). */
+export interface PaintTraceGeometry {
+  /** The window's desktop position and the device scale. */
+  readonly left: number;
+  readonly top: number;
+  readonly scale: number;
+  /** The raster's top-left, window-relative, as this frame computed it. */
+  readonly origin: { readonly left: number; readonly top: number };
+  /** The raster's device-pixel phase: `frac((left - 16) * scale)` per axis. */
+  readonly phase: { readonly x: number; readonly y: number };
+  /** The picture inputs that differ from the previous frame's, if any. */
+  readonly changed: string;
+}
+
 export interface PaintTracePaint {
   readonly root: number;
   readonly kind: "window" | "displayList";
   /** `reused`, `repainted`, `recorded`, `held` or `direct:<reason>`. */
   readonly outcome: string;
   readonly detail?: string;
+  readonly geometry?: PaintTraceGeometry;
 }
 
 export interface PaintTraceFrame {
@@ -162,6 +182,7 @@ export function notePaint(
   outcome: PaintOutcome,
   detail?: string | (() => string),
   label?: () => string,
+  geometry?: () => PaintTraceGeometry | undefined,
 ): void {
   if (!paintTraceEnabled()) return;
   if (label && !labels.has(rootId)) labels.set(rootId, label());
@@ -169,11 +190,14 @@ export function notePaint(
   if (!frame) return;
   const text = typeof outcome === "string" ? outcome : `direct:${outcome.direct}`;
   const resolved = typeof detail === "function" ? detail() : detail;
-  frame.paints.push(
-    resolved === undefined
-      ? { root: rootId, kind, outcome: text }
-      : { root: rootId, kind, outcome: text, detail: resolved },
-  );
+  const placed = geometry?.();
+  frame.paints.push({
+    root: rootId,
+    kind,
+    outcome: text,
+    ...(resolved === undefined ? {} : { detail: resolved }),
+    ...(placed === undefined ? {} : { geometry: placed }),
+  });
 }
 
 /** Why a frame was asked for: called where the desktop's `invalidate()` or

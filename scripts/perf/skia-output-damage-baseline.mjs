@@ -28,6 +28,14 @@
 // covers the page's CanvasKit context only: not the 2D copy into the visible
 // canvas, not Chrome's compositor. The script fails if the page has no timer.
 //
+// --fractional sends the hover and drag sweeps' pointer positions unrounded
+// (CDP takes fractional CSS pixels), so a dragged window moves by fractions
+// of a device pixel. --no-snap turns the desktop's grid snap off
+// (`yore.desktop.snap`), so the drag follows the pointer with no elastic
+// offset. With --paint-trace, each load also reports `moving`: per window
+// root whose position changed, the outcome of every traced frame with its
+// position, device-pixel phase and changed inputs, and a tally.
+//
 // Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
 // without awaiting and its "Open" button is clicked.
 const arg = (name, fallback) => {
@@ -41,7 +49,9 @@ const cdp = arg("--cdp"),
   loadMs = Number(arg("--load-ms", "5000")),
   paintTrace = process.argv.includes("--paint-trace"),
   damageVerify = process.argv.includes("--damage-verify"),
-  gpu = process.argv.includes("--gpu");
+  gpu = process.argv.includes("--gpu"),
+  fractional = process.argv.includes("--fractional"),
+  noSnap = process.argv.includes("--no-snap");
 if (!cdp || !url)
   throw new Error("usage: --cdp <ws url> --url <desktop url> [--label x] [--out f]");
 
@@ -111,6 +121,10 @@ if (damageVerify)
         }
         info(...args);
       };`,
+  });
+if (noSnap)
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `try { localStorage.setItem("yore.desktop.snap", "0"); } catch {}`,
   });
 if (gpu)
   await call("Page.addScriptToEvaluateOnNewDocument", {
@@ -195,7 +209,24 @@ const record = async (name, drive) => {
   await sleep(800);
   const trace = paintTrace
     ? await evaluate(
-        `JSON.stringify({ summary: window.yoreSkiaPaint.dump(), last: window.yoreSkiaPaint.frames().slice(-3) })`,
+        `JSON.stringify((() => {
+          const frames = window.yoreSkiaPaint.frames();
+          // Window roots that moved during the load: every traced frame's outcome and placement.
+          const byRoot = {};
+          for (const f of frames) for (const p of f.paints) if (p.kind === "window" && p.geometry)
+            (byRoot[p.root] ??= []).push({ frame: f.frame, at: f.at, outcome: p.outcome, detail: p.detail, ...p.geometry });
+          const moving = {};
+          for (const [root, rows] of Object.entries(byRoot)) {
+            if (!rows.some((r) => r.left !== rows[0].left || r.top !== rows[0].top)) continue;
+            const tally = {};
+            for (const r of rows) {
+              const key = r.outcome + (r.changed ? " [" + r.changed + "]" : "");
+              tally[key] = (tally[key] || 0) + 1;
+            }
+            moving[root] = { tally, rows };
+          }
+          return { summary: window.yoreSkiaPaint.dump(), last: frames.slice(-3), moving };
+        })())`,
       )
     : null;
   const verified = damageVerify ? await evaluate(`JSON.stringify(window.__damageVerify)`) : null;
@@ -263,7 +294,14 @@ const summarize = ({
     duration: stat("duration"),
     compose: stat("compose"),
     present: stat("present"),
-    ...(traced ? { paintTrace: traced.summary } : {}),
+    ...(traced
+      ? {
+          paintTrace: traced.summary,
+          moving: Object.fromEntries(
+            Object.entries(traced.moving ?? {}).map(([root, { tally }]) => [root, tally]),
+          ),
+        }
+      : {}),
     ...(verified ? { damageVerify: verified } : {}),
     ...(timed
       ? (() => {
@@ -299,7 +337,7 @@ const sweep = async (points, extra = {}, stepMs = 16) => {
     const t = (Date.now() - start) / 1000;
     const [x, y] = points(t);
     // Not awaited: a round trip per move would cap the input rate near 30 Hz.
-    void mouse("mouseMoved", Math.round(x), Math.round(y), extra);
+    void mouse("mouseMoved", fractional ? x : Math.round(x), fractional ? y : Math.round(y), extra);
     await sleep(stepMs);
   }
 };
@@ -340,6 +378,8 @@ const filerAfterDrag = await evaluate(`(async () => {
 
 const summary = {
   label,
+  fractional,
+  noSnap,
   environment,
   filer,
   filerAfterDrag,

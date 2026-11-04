@@ -18,6 +18,11 @@
 //
 // --paint-trace turns on `yore.skia.paintTraceDebug` and adds each load's
 // `yoreSkiaPaint.dump()` (paint outcomes with reasons, frame causes).
+// With --paint-trace each load also reports `moving`: per window root whose
+// position changed, a tally of its traced outcomes with the inputs that
+// changed (the dragged window's re-records and why).
+// --fractional sends the sweeps' pointer positions unrounded; --no-snap turns
+// the desktop's grid snap off (`yore.desktop.snap`).
 // --damage-verify turns on `yore.skia.damageVerify` and tallies each load's
 // `[skia-damage]` checks (cached paths compared with a full paint).
 // --pixel-check (after the loads, pointer parked) screenshots the desktop with
@@ -39,6 +44,8 @@ const out = arg("--out");
 const paintTrace = process.argv.includes("--paint-trace");
 const damageVerify = process.argv.includes("--damage-verify");
 const pixelCheck = process.argv.includes("--pixel-check");
+const fractional = process.argv.includes("--fractional");
+const noSnap = process.argv.includes("--no-snap");
 const damage = {
   checks: 0,
   differs: 0,
@@ -68,7 +75,35 @@ if (damageVerify) {
 interface PaintTraceGlobal {
   dump(): unknown;
   reset(): void;
+  frames(): {
+    paints: {
+      root: number;
+      kind: string;
+      outcome: string;
+      geometry?: { left: number; top: number; changed: string };
+    }[];
+  }[];
 }
+/** Window roots that moved during the load: a tally of outcome and changed inputs. */
+const movingWindows = (trace: PaintTraceGlobal) => {
+  const byRoot = new Map<number, { left: number; top: number; key: string }[]>();
+  for (const frame of trace.frames())
+    for (const paint of frame.paints)
+      if (paint.kind === "window" && paint.geometry) {
+        const rows = byRoot.get(paint.root) ?? [];
+        const { left, top, changed } = paint.geometry;
+        rows.push({ left, top, key: paint.outcome + (changed ? ` [${changed}]` : "") });
+        byRoot.set(paint.root, rows);
+      }
+  const moving: Record<number, Record<string, number>> = {};
+  for (const [root, rows] of byRoot) {
+    if (!rows.some((r) => r.left !== rows[0]!.left || r.top !== rows[0]!.top)) continue;
+    const tally: Record<string, number> = {};
+    for (const row of rows) tally[row.key] = (tally[row.key] ?? 0) + 1;
+    moving[root] = tally;
+  }
+  return moving;
+};
 const paintTraceGlobal = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint;
 
 const { startNativeDesktop, createNativeStorage } = await import("../native/desktop.ts");
@@ -84,6 +119,7 @@ try {
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   if (paintTrace) storage.local.set("yore.skia.paintTraceDebug", "1");
+  if (noSnap) storage.local.set("yore.desktop.snap", "0");
   if (damageVerify) storage.local.set("yore.skia.damageVerify", "1");
   if (pixelCheck) storage.local.set("yore.skia.pictureDebug", "1");
   storage.dispose();
@@ -225,7 +261,7 @@ try {
     const began = performance.now();
     while (performance.now() - began < loadMs) {
       const [x, y] = points((performance.now() - began) / 1000);
-      pointer("move", Math.round(x), Math.round(y), buttons);
+      pointer("move", fractional ? x : Math.round(x), fractional ? y : Math.round(y), buttons);
       await sleep(16);
     }
   };
@@ -238,7 +274,9 @@ try {
     const began = performance.now();
     await drive();
     await sleep(800);
-    const trace = paintTrace ? paintTraceGlobal()?.dump() : undefined;
+    const traceGlobal = paintTrace ? paintTraceGlobal() : undefined;
+    const trace = traceGlobal?.dump();
+    const moving = traceGlobal ? movingWindows(traceGlobal) : undefined;
     const captured = frames.slice();
     const gpuCaptured = gpu.slice();
     const gpuFramesCaptured = gpuFrames.slice();
@@ -278,7 +316,7 @@ try {
           Math.round((n / Math.max(1, captured.length)) * 100) / 100,
         ]),
       ),
-      ...(trace ? { paintTrace: trace } : {}),
+      ...(trace ? { paintTrace: trace, moving } : {}),
       ...(damageVerify ? { damageVerify: structuredClone(damage) } : {}),
     };
   };

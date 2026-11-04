@@ -1142,6 +1142,7 @@ class WrenchParts_ {
   // one's components, wiring and bound rows (F16 § 4, § 5) before its Load,
   // as a form's are. Nested ones come first (all_).
   static start_(fid, parts) {
+    if (__ran == null) __ran = {}
     for (part in parts) part.commands_()
     for (part in parts) apply_(part, part.props_)
     for (part in parts) {
@@ -1149,6 +1150,9 @@ class WrenchParts_ {
       part.tray_()
       if (__preview != true) part.wire_()
       part.bindings_()
+      // Whether its Load ran (not in a design preview): its Unload runs
+      // only then.
+      __ran[part.fid_] = __preview != true
       if (__preview != true) WrenchForm_.lifecycle_(part, "Load", {"arg": null})
       WrenchHost_.leave_(was)
     }
@@ -1158,7 +1162,9 @@ class WrenchParts_ {
   static stop_(fid, parts) {
     for (part in parts) {
       var was = WrenchHost_.enter_(fid)
-      WrenchForm_.lifecycle_(part, "Unload", {})
+      if (__ran != null && __ran.remove(part.fid_) == true) {
+        WrenchForm_.lifecycle_(part, "Unload", {})
+      }
       WrenchBind_.drop_(part)
       WrenchTable_.drop_(part)
       part.trayDrop_()
@@ -1168,14 +1174,38 @@ class WrenchParts_ {
     for (part in parts) WrenchForms_.loaded_(part.fid_, false)
   }
   // A Repeater row's own parts (a UserControl in its template): they start
-  // with the row and stop when it goes (the row's widget is disposed when
-  // its item leaves, or with the form).
+  // with the row, before its own bindings (as a form's parts start before
+  // its bindings). They stop when the row's item leaves (the host disposes
+  // the row's widget and fires its own block) or, kept per form here, when
+  // the form closes (close_ calls rowsStop_ first: by then the form's
+  // lifetime is over and a host-fired block would be dropped).
   static row_(fid, made, root) {
     var parts = all_(made, false)
     if (parts.isEmpty) return
     start_(fid, parts)
-    var stopping = all_(made, true)
-    root.own { stop_(fid, stopping) }
+    var entry = [all_(made, true), false]
+    if (__rows == null) __rows = {}
+    var form = fid.split("/")[0]
+    if (!__rows.containsKey(form)) __rows[form] = []
+    __rows[form].add(entry)
+    root.own { rowStop_(fid, entry) }
+  }
+  static rowStop_(fid, entry) {
+    if (entry[1]) return
+    entry[1] = true
+    var list = __rows == null ? null : __rows[fid.split("/")[0]]
+    if (list != null) {
+      var i = list.indexOf(entry)
+      if (i >= 0) list.removeAt(i)
+    }
+    stop_(fid, entry[0])
+  }
+  // Every row part still running on form fid (its close).
+  static rowsStop_(fid) {
+    if (__rows == null) return
+    var entries = __rows.remove(fid)
+    if (entries == null) return
+    for (entry in entries) rowStop_(fid, entry)
   }
   static maker_(docId, fn) {
     if (__makers == null) __makers = {}
@@ -1325,8 +1355,9 @@ class WrenchForm_ {
     WrenchTable_.drop_(form)
     form.trayDrop_()
     WrenchHost_.leave_(outer)
-    // Its UserControls go with it: their Unload, then they are let go (a
-    // Repeater row's go with their row, WrenchParts_.row_).
+    // Its UserControls go with it: their Unload, then they are let go; its
+    // Repeater rows' too (WrenchParts_.row_), before its lifetime ends.
+    WrenchParts_.rowsStop_(fid)
     WrenchParts_.stop_(fid, WrenchParts_.all_(form.made_, true))
     WrenchForms_.loaded_(fid, false)
     // Its blocks end with it: the host releases them as its lifetime ends.

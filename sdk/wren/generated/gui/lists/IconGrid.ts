@@ -30,13 +30,13 @@ export const IconGrid = defineClass("IconGrid", {
       { px: t.num },
       t.void,
       "The width of every tile and of the grid's columns (80 by default).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     group: method(
       { label: t.string },
       t.void,
       "Starts a labelled group. Tiles added after this call belong to it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     tile: method(
       {
@@ -53,7 +53,7 @@ export const IconGrid = defineClass("IconGrid", {
       },
       t.void,
       "Adds a tile showing `content`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     iconTile: method(
       {
@@ -71,7 +71,7 @@ export const IconGrid = defineClass("IconGrid", {
       },
       t.void,
       "Adds a tile of an icon over its name.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     fileTile: method(
       {
@@ -122,7 +122,7 @@ export const IconGrid = defineClass("IconGrid", {
       { ids: t.list(t.string) },
       t.void,
       "Selects these tiles (and no others); ids that are not selectable tiles are left out.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selectedIds: method(
       {},
@@ -145,7 +145,7 @@ export const IconGrid = defineClass("IconGrid", {
       t.bool,
       "Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.",
     ),
-    clear: method({}, t.void, "Removes every tile.", { fluent: true }),
+    clear: method({}, t.void, "Removes every tile.", { fluent: true, nowait: true }),
     empty: method(
       { text: t.string },
       t.void,

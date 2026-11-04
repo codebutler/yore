@@ -88,8 +88,9 @@ export type Response =
   | { type: "error"; kind: number; module: string; line: number; message: string }
   | { type: "call"; id: number; name: string; arg: string }
   | { type: "callBin"; id: number; name: string; arg: Uint8Array }
-  // A one-way host call (Host.post): no id, no reply.
-  | { type: "post"; name: string; arg: string }
+  // A one-way host call (Host.post): no id, no reply; `frames` is where it
+  // was made, for a failure's stack trace (VMHost.post).
+  | { type: "post"; name: string; arg: string; frames?: string }
   // Sent from inside the hooks while the worker blocks on the control block:
   // stops, command replies, and host calls from code a command runs.
   | DebugMessage;

@@ -234,23 +234,26 @@ export const Menu = defineClass("Menu", {
       { item: t.handle(self), index: t.optional(t.num) },
       t.void,
       "Puts `item` in this item's submenu — at the end, or at `index` — taking it from wherever it was.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     remove: method({ item: t.handle(self) }, t.void, "Takes `item` out of this item's submenu.", {
       fluent: true,
+      nowait: true,
     }),
-    clear: method({}, t.void, "Empties this item's submenu.", { fluent: true }),
+    clear: method({}, t.void, "Empties this item's submenu.", { fluent: true, nowait: true }),
     replaceItems: method(
       { items: t.list(t.handle(self)) },
       t.void,
       "Makes `items` this item's submenu, in order (taking each from wherever it was) — what an `onOpen` that rebuilds its menu calls.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Menu\nvar m = Menu.new().replaceItems([Menu.new("Cut"), Menu.new("Copy")])\nSystem.print(m.items().count) //> 2\n```',
       },
     ),
     click: method({}, t.void, "Picks the item from code: its Click handlers run.", {
       fluent: true,
+      nowait: true,
     }),
   },
   events: {

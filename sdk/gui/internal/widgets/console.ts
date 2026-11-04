@@ -162,7 +162,7 @@ export class Console extends Widget {
         .onHistoryStep((direction) => this.#recall(direction))
         .onChange((text) => this.#setPromptText(text, false))
         .noBorder()
-        .focusStyle(new Style().outline(transparentColor(), 0));
+        .focusStyle(new Style().focusRing("none"));
     }
     if (this.#prompt) {
       this.#promptIcon.foreground(accentColor()).mT(4);
@@ -177,6 +177,7 @@ export class Console extends Widget {
           .padB(3)
           .borderTop(foregroundColor(0.18), 1)
           .background(transparentColor())
+          .focusWithin(new Style().focusRing())
           .children([this.#promptIcon, this.#prompt]),
       );
     }

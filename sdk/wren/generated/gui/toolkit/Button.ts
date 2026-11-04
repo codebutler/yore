@@ -89,19 +89,19 @@ export const Button = defineClass("Button", {
       { px: t.num },
       t.void,
       "Sets the glyph's size in pixels (the look's own size by default).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     icon: method(
       { name: t.string, label: t.optional(t.string) },
       t.void,
       "Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a `standard` one becomes a tinted row of the glyph and `label`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     shortcut: method(
       { hint: t.optional(t.string) },
       t.void,
       'The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app\'s keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     menu: method(
       { menu: t.handle(Menu) },
@@ -118,22 +118,23 @@ export const Button = defineClass("Button", {
       { on: t.optional(t.bool) },
       t.void,
       'A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one. `dropdown(false)` takes it back off, restoring the right padding the button had before.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     noMenuCaret: method(
       {},
       t.void,
       'An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     type: method(
       { value: t.enum(["button", "submit", "reset"]) },
       t.void,
       'Sets what the button does in a form: "button" (nothing more), "submit" or "reset".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     tint: method({}, t.void, "Gives the button the tinted face of a secondary action.", {
       fluent: true,
+      nowait: true,
     }),
     dialog: method(
       {
@@ -146,7 +147,7 @@ export const Button = defineClass("Button", {
       },
       t.void,
       "Gives the button a dialog's button face; `primary` marks the one Enter presses.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

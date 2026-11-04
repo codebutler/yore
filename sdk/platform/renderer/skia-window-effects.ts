@@ -1,4 +1,10 @@
 import { windowMorphProgress } from "./window-motion.ts";
+import {
+  FULL_DAMAGE,
+  NO_DAMAGE,
+  WINDOW_PICTURE_GUTTER,
+  type OutputDamage,
+} from "./output-damage.ts";
 import { animationDuration } from "./animation-duration.ts";
 import type { WidgetId } from "../../gui/widget-kernel.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "./skia-api.ts";
@@ -86,6 +92,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   #disposed = false;
   readonly #mesh: SkiaTexturedMesh;
   #painted = false;
+  /** A run or wobble ended after the last frame drew it: the next frame must
+   *  draw the live windows over the whole output. Cleared by `paint`. */
+  #settled = false;
   constructor(
     readonly kit: SkiaApi,
     readonly backend: SkiaEffectMeshBackend,
@@ -110,14 +119,23 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   get animating(): boolean {
     return this.#runs.size > 0 || this.#wobbles.size > 0;
   }
-  /** A settled composition can be redrawn inside a clipped damage region. */
-  get canRepaintRegion(): boolean {
-    return (
-      !this.animating &&
-      this.#closeCaptures.size === 0 &&
-      this.#preparedClose.size === 0 &&
-      this.#minimized.size === 0
-    );
+  /**
+   * What the effects change on the output in the coming frame, in desktop CSS
+   * px. Read before compose; reading it does not consume it.
+   *
+   * Full while a run or wobble is queued or running (it draws snapshots and
+   * meshes, and its windows' state moves inside `paint`), while a close
+   * capture is pending (it paints roots inside compose), and on the one frame
+   * after a run or wobble ends, which replaces its last drawn frame with the
+   * live windows. Otherwise nothing: an idle `paint` draws no retained
+   * snapshot. A minimized window's snapshot is only the source of its later
+   * restore, and a prepared close snapshot only the source of its close
+   * dissolve; both start a run, which is full.
+   */
+  outputDamage(): OutputDamage {
+    return this.animating || this.#closeCaptures.size > 0 || this.#settled
+      ? FULL_DAMAGE
+      : NO_DAMAGE;
   }
   #members(ids: readonly WidgetId[]): SkiaTree[] {
     return this.trees().filter((tree) => ids.includes(tree.scene.rootId));
@@ -130,7 +148,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     const trees = this.#members(ids);
     if (!trees.length) return Promise.resolve(false);
     for (const wobble of this.#wobbles)
-      if (wobble.trees.some((tree) => trees.includes(tree))) this.#wobbles.delete(wobble);
+      if (wobble.trees.some((tree) => trees.includes(tree))) this.#endWobble(wobble);
     for (const run of Array.from(this.#runs))
       if (run.trees.some((tree) => trees.includes(tree))) this.#finish(run, false);
     return new Promise((resolve) => {
@@ -214,7 +232,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     if (!shown(grabbed) || this.#disposed || this.reducedMotion()) return null;
     const trees = [grabbed, ...companions.filter(shown)];
     for (const value of this.#wobbles)
-      if (value.trees.some((tree) => trees.includes(tree))) this.#wobbles.delete(value);
+      if (value.trees.some((tree) => trees.includes(tree))) this.#endWobble(value);
     const rect = this.#bounds(trees);
     const model = createModel(rect, grab ? anchorIndexFor(rect, grab.x, grab.y) : 0);
     const value: Wobble = { trees, model, released: false, last: this.now(), remainder: 0 };
@@ -227,7 +245,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         this.invalidate();
       },
       cancel: () => {
-        this.#wobbles.delete(value);
+        this.#endWobble(value);
         this.invalidate();
       },
       anchorAt: (x, y) => {
@@ -235,6 +253,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       },
     };
   };
+  /** A wobble that was drawn leaves its mesh on screen until a full frame. */
+  #endWobble(wobble: Wobble): void {
+    if (this.#wobbles.delete(wobble)) this.#settled = true;
+  }
   #bounds(trees: readonly SkiaTree[]): WindowEffectRect {
     return unionRect(trees.map((tree) => tree.rect(tree.scene.rootId)));
   }
@@ -246,10 +268,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   ): Snapshot {
     const bounds = tree.rect(tree.scene.rootId);
     const rect = {
-      left: bounds.left - 16,
-      top: bounds.top - 16,
-      width: bounds.width + 32,
-      height: bounds.height + 32,
+      left: bounds.left - WINDOW_PICTURE_GUTTER,
+      top: bounds.top - WINDOW_PICTURE_GUTTER,
+      width: bounds.width + WINDOW_PICTURE_GUTTER * 2,
+      height: bounds.height + WINDOW_PICTURE_GUTTER * 2,
     };
     const surface = canvas.makeSurface({
       width: Math.max(1, Math.ceil(rect.width * scale)),
@@ -271,6 +293,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   }
   #finish(run: Run, played: boolean): void {
     if (!this.#runs.delete(run)) return;
+    // Played or not, its last frame may have drawn a snapshot in place of
+    // the live windows.
+    this.#settled = true;
     const errors: unknown[] = [];
     // A morph leaves its interpolated geometry on the tree between frames;
     // the window takes its own geometry back when the morph ends.
@@ -321,6 +346,46 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     run.resolve(played);
     if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
   }
+  /** This frame's clock, read by `advance` and kept by `paint`. */
+  #frameNow: number | null = null;
+  /** Morph runs moved to this frame's geometry by `advance`. */
+  readonly #advanced = new Set<Run>();
+  /** Move every running morph's windows to this frame's geometry and lay
+   *  them out, before the frame's roots prepare, so a morphing window
+   *  prepares once at the geometry it is drawn at. `paint` then keeps that
+   *  clock and geometry; a frame that does not call it is unchanged. */
+  advance(trees: readonly SkiaTree[]): void {
+    this.#advanced.clear();
+    if (this.#disposed) return;
+    this.#frameNow = this.now();
+    this.#advanceMorphs(trees, this.#frameNow);
+  }
+  // A morph draws the live window in its own place in the stack, so the
+  // taskbar and the windows above it stay above it. Each frame lays the
+  // window out at that frame's size first, synchronously even when its
+  // layout runs in a worker: the worker would answer later, and the frame
+  // would draw a layout of another size (the one it had, or its
+  // destination's), so the content would not follow the frame.
+  #advanceMorphs(trees: readonly SkiaTree[], now: number): void {
+    for (const run of this.#runs) {
+      if (run.kind !== "morph" || run.start === null || this.#advanced.has(run)) continue;
+      this.#advanced.add(run);
+      const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start) / run.duration);
+      const t = windowMorphProgress(elapsed);
+      for (const [tree, { from, to }] of run.morph) {
+        if (tree.stopped || !trees.includes(tree)) continue;
+        tree.effectGeometry = {
+          left: from.left + (to.left - from.left) * t,
+          top: from.top + (to.top - from.top) * t,
+          width: from.width + (to.width - from.width) * t,
+          height: from.height + (to.height - from.height) * t,
+        };
+        const started = morphDebugging() ? performance.now() : 0;
+        tree.exactLayout(() => tree.flush());
+        if (morphDebugging()) morphTrace(tree, elapsed, performance.now() - started);
+      }
+    }
+  }
   paint(
     canvas: SkiaCanvas,
     trees: readonly SkiaTree[],
@@ -330,7 +395,13 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     paint: (tree: SkiaTree, canvas: SkiaCanvas) => void,
   ): void {
     this.#painted = true;
-    const now = this.now();
+    // This frame presents whatever ended before it. A second compose in one
+    // frame (the drain's fallback) may clear it again: that compose draws
+    // the live windows itself.
+    this.#settled = false;
+    // `advance` read this frame's clock already; the frame keeps it.
+    const now = this.#frameNow ?? this.now();
+    this.#frameNow = null;
     for (const request of this.#closeCaptures) {
       this.#closeCaptures.delete(request);
       const saved = new Map<SkiaTree, Snapshot>();
@@ -399,10 +470,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         if (saved) {
           const live = tree.rect(tree.scene.rootId);
           snapshot.rect = {
-            left: live.left - 16,
-            top: live.top - 16,
-            width: live.width + 32,
-            height: live.height + 32,
+            left: live.left - WINDOW_PICTURE_GUTTER,
+            top: live.top - WINDOW_PICTURE_GUTTER,
+            width: live.width + WINDOW_PICTURE_GUTTER * 2,
+            height: live.height + WINDOW_PICTURE_GUTTER * 2,
           };
         }
         run.snapshots.set(tree, snapshot);
@@ -424,29 +495,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       run.apply = undefined;
       apply?.();
     }
-    // A morph draws the live window in its own place in the stack, so the
-    // taskbar and the windows above it stay above it. Each frame lays the
-    // window out at that frame's size first, synchronously even when its
-    // layout runs in a worker: the worker would answer later, and the frame
-    // would draw a layout of another size (the one it had, or its
-    // destination's), so the content would not follow the frame.
-    for (const run of this.#runs) {
-      if (run.kind !== "morph" || run.start === null) continue;
-      const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start) / run.duration);
-      const t = windowMorphProgress(elapsed);
-      for (const [tree, { from, to }] of run.morph) {
-        if (tree.stopped || !trees.includes(tree)) continue;
-        tree.effectGeometry = {
-          left: from.left + (to.left - from.left) * t,
-          top: from.top + (to.top - from.top) * t,
-          width: from.width + (to.width - from.width) * t,
-          height: from.height + (to.height - from.height) * t,
-        };
-        const started = morphDebugging() ? performance.now() : 0;
-        tree.exactLayout(() => tree.flush());
-        if (morphDebugging()) morphTrace(tree, elapsed, performance.now() - started);
-      }
-    }
+    // Morphs `advance` has not moved this frame (one that started above).
+    this.#advanceMorphs(trees, now);
+    this.#advanced.clear();
     const skipped = new Set(
       Array.from(this.#runs)
         .filter((run) => run.kind !== "morph")
@@ -457,7 +508,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       // The grabbed window going ends the wobble; a companion that closes
       // mid-gesture just leaves it.
       if (!shown(wobble.trees[0])) {
-        this.#wobbles.delete(wobble);
+        this.#endWobble(wobble);
         continue;
       }
       wobble.trees = wobble.trees.filter(shown);
@@ -465,7 +516,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       wobble.remainder = stepModel(wobble.model, now - wobble.last + wobble.remainder);
       wobble.last = now;
       if (wobble.released && isSettled(wobble.model)) {
-        this.#wobbles.delete(wobble);
+        this.#endWobble(wobble);
         continue;
       }
       for (const tree of wobble.trees) skipped.add(tree);
@@ -527,8 +578,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
               run.kind === "sheet"
                 ? {
                     ...snapshot.rect,
-                    left: tree.rect(tree.scene.rootId).left - 16,
-                    top: tree.rect(tree.scene.rootId).top - 16,
+                    left: tree.rect(tree.scene.rootId).left - WINDOW_PICTURE_GUTTER,
+                    top: tree.rect(tree.scene.rootId).top - WINDOW_PICTURE_GUTTER,
                   }
                 : whole,
               run.sheetTarget?.() ?? run.target!,

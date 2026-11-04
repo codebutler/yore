@@ -278,7 +278,7 @@ export async function openRunDialog(initialValue = "") {
   const input = new Input({ bare: true })
     .w("100%")
     .border(accent(0.35))
-    .focusStyle(new Style().border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1));
+    .focusStyle(new Style().border(accent(0.95)).focusRing());
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);

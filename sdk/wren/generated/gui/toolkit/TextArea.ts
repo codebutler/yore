@@ -15,21 +15,23 @@ export const TextArea = defineClass("TextArea", {
   methods: {
     ruledNote: method({}, t.void, "Draws ruled lines behind the text, like a note pad.", {
       fluent: true,
+      nowait: true,
     }),
     rows: method({ value: t.num }, t.void, "Sets how many lines tall the area is.", {
       fluent: true,
+      nowait: true,
     }),
     autoGrow: method(
       { maxRows: t.optional(t.num) },
       t.void,
       "Grows the area with its text, up to maxRows lines.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     resizable: method(
       { mode: t.enum(["both", "horizontal", "vertical", "none"]) },
       t.void,
       'Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

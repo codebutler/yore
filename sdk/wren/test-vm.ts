@@ -19,6 +19,8 @@ export type WrenErrorEvent = {
   /** 1-based source line; -1 on the runtime message (it carries none). */
   line: number;
   message: string;
+  /** A failed post's record (its runtime error and its frames). */
+  post?: boolean;
 };
 
 export type TestVM = {
@@ -90,7 +92,8 @@ export async function createTestVM(
     ...(opts.checkAnnotations ? { checkAnnotations: true } : {}),
     ...(opts.randomSeed !== undefined ? { randomSeed: opts.randomSeed } : {}),
     write: (text) => chunks.push(text),
-    onError: (type, module, line, message) => errors.push({ type, module, line, message }),
+    onError: (type, module, line, message, post) =>
+      errors.push({ type, module, line, message, ...(post ? { post: true } : {}) }),
   });
   return {
     id: vm.id,

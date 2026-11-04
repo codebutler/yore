@@ -539,6 +539,26 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `lineAlign()` (an inline box on its line, a table cell's content) — not
   box alignment; do not reach for it to centre text in a box.
 
+- **Focus has ONE look: `Style.focusRing()`** (`sdk/platform/renderer/focus-ring.ts`),
+  a 1px dashed accent rectangle a pixel INSIDE the control's border (the
+  border itself never changes for it). Buttons, text fields, links and code
+  editors wear it with no code (`DEFAULT_FOCUS_RING` and the recipes in
+  `widget-defaults.ts`); a container focus stop (a list, tree, grid, table)
+  says `paintState("focus", new Style().focusRing())`. `focusRing("outside")`
+  is for a control too small to hold one inside (check box, radio, slider:
+  the ring goes round it); `focusRing("none")` for a field whose surrounding
+  row shows focus instead (`focusWithin(new Style().focusRing())` on the
+  row — SearchField, Console's prompt, the IP-address group). A focus state
+  never sets `outline(…)` of its own: `sdk/gui/focus-ring-rule.test.ts`
+  fails on one. The ring follows Windows 2000's keyboard cues, in both
+  renderers: a click focuses a control (Space/Enter still act on it) but
+  draws no ring until the next non-modifier key; a text field always shows
+  it. A row that marks where the keyboard is inside a focus stop (a
+  multi-select tree's focus row, a table's cursor row) sets
+  `paint({ focusMark: true })`, never an outline, and wears the ring when
+  its focus stop does. A self-scrolling widget (Tree, ListView, DataTable…) must
+  scroll ITSELF (`grow().minH(0)` in a column), never sit inside another
+  `scrollY()` box, or its inset ring scrolls away with the rows.
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
   from focus, pointer interaction and accessibility without changing its paint
   or descendants' enabled state.** Use this for temporarily inactive content;
@@ -830,8 +850,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst, Wrench, and, at Eric's direction, Viewer
-  (Pages/Contents/Find), Filer (Places/Preview) and Beacon (Feeds, beside a
-  plain list/reader `SplitView`), and nothing else.** A sidebar,
+  (Pages/Contents/Find), Filer (Places/Preview), Beacon (Feeds, beside a
+  plain list/reader `SplitView`) and Help (Contents/Index/Search), and
+  nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
@@ -1010,8 +1031,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   widget value=tabLabels Page`, a keyed slot — and Selected Tab is the page
   the designer shows). **Three looks**
   (`variant`): `strip` — the tinted bar, the default of `TabbedPane` (and of a
-  strip `Segmented`) (fixed option strips like help's Contents/Index/Search, app
-  section navigation); `panes` stays unframed. `connected` — OPT-IN
+  strip `Segmented`) (fixed option strips, app section navigation); `panes` stays unframed. `connected` — OPT-IN
   (`{ variant: "connected" }`) for property sheets and dialogs (Wrench's New
   Project, YoreNet, TCP/IP, the Executor hub), the classic tab control:
   the strip draws the frame's top rule, `panes` draws the other three sides
@@ -1035,8 +1055,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   menu or arrowing past the edge scrolls the run to it. One shared
   implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
   hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
-  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) and help's
-  Contents/Index are the reference uses — these are FIXED option strips, not
+  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) is
+  the reference use — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
   plain records (`{ id, title, icon?, dirty?, closable?, tooltip? }`, rows

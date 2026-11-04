@@ -12,6 +12,9 @@ export const TableCell = defineClass("TableCell", {
   docs: "",
   extends: Widget,
   methods: {
-    columnSpan: method({ value: t.num }, t.void, "Spans `value` columns.", { fluent: true }),
+    columnSpan: method({ value: t.num }, t.void, "Spans `value` columns.", {
+      fluent: true,
+      nowait: true,
+    }),
   },
 });

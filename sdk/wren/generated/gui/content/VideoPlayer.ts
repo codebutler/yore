@@ -20,7 +20,7 @@ export const VideoPlayer = defineClass("VideoPlayer", {
       { value: t.enum(["contain", "cover", "fill"]) },
       t.void,
       "How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

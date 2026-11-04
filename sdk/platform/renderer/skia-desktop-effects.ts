@@ -1,5 +1,6 @@
 import { animationDuration } from "./animation-duration.ts";
 import type { DesktopEffectsHost } from "./desktop-effects.ts";
+import { FULL_DAMAGE, NO_DAMAGE, type OutputDamage } from "./output-damage.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "./skia-api.ts";
 import type { SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import { SkiaTexturedMesh } from "./skia-textured-mesh.ts";
@@ -17,6 +18,8 @@ interface Cube {
 export class SkiaDesktopEffects implements DesktopEffectsHost {
   #cube: Cube | null = null;
   #disposed = false;
+  /** The cube ended after the last frame drew it. Cleared by `paint`. */
+  #settled = false;
   readonly #mesh: SkiaTexturedMesh;
   constructor(
     readonly kit: SkiaApi,
@@ -31,6 +34,13 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
   warm = (): void => {};
   get animating(): boolean {
     return this.#cube !== null;
+  }
+  /** What the cube changes on the output in the coming frame: all of it
+   *  while it is queued or turning (it draws over the whole desktop) and on
+   *  the frame after it ends; otherwise nothing. Reading it does not
+   *  consume it. */
+  outputDamage(): OutputDamage {
+    return this.#cube !== null || this.#settled ? FULL_DAMAGE : NO_DAMAGE;
   }
   cube = (steps: number, advance: () => void): Promise<boolean> => {
     if (this.#disposed || this.#cube) return Promise.resolve(false);
@@ -57,6 +67,7 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
     height: number,
     scale: number,
   ): void {
+    this.#settled = false;
     const cube = this.#cube;
     if (!cube) return;
     if (!cube.width) {
@@ -117,6 +128,7 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
     const cube = this.#cube;
     this.#cube = null;
     if (!cube) return;
+    this.#settled = true;
     const errors: unknown[] = [];
     for (const face of cube.faces)
       try {

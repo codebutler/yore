@@ -66,6 +66,7 @@ export const Image = defineClass("Image", {
     isLazy: method({}, t.bool, "Whether the picture loads only once it is near the view."),
     alt: method({ value: t.string }, t.void, "Sets the text that describes the picture.", {
       fluent: true,
+      nowait: true,
     }),
     fit: method(
       { value: t.enum(["contain", "cover", "fill"]) },

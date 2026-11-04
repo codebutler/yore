@@ -1,4 +1,4 @@
-import { Style, accentColor, type Widget } from "../../sdk/gui/toolkit.ts";
+import { Style, type Widget } from "../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 /** Make a taskbar item a Tab stop that Enter and Space activate, as a
@@ -8,7 +8,7 @@ import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 export function taskbarButton<T extends Widget>(widget: T, activate: () => void): T {
   widgetKernel(widget).semantics({ role: "button", focusable: true, tabIndex: 0 });
   // A dotted rectangle inside the item, as a classic taskbar button shows it.
-  widget.focusStyle(new Style().outline(accentColor(0.55), 1, -2, "dashed"));
+  widget.focusStyle(new Style().focusRing());
   widgetKernel(widget).onKeyEvent((event) => {
     if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
     const { alt, ctrl, meta, shift } = event.modifiers;

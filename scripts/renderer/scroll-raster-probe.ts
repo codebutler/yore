@@ -5,6 +5,7 @@
 import { clientBoxRect } from "../../sdk/platform/renderer/box-geometry.ts";
 import { paintExtents, type PaintCull } from "../../sdk/platform/renderer/paint-extent.ts";
 import { noteWindowPicture } from "../../sdk/platform/renderer/skia-picture-debug.ts";
+import { FULL_DAMAGE } from "../../sdk/platform/renderer/output-damage.ts";
 import type { SkiaTree } from "../../sdk/platform/renderer/skia-renderer.ts";
 import type { SkiaImage, SkiaSurface } from "../../sdk/platform/renderer/skia-api.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
@@ -55,12 +56,13 @@ export function installScrollRasterProbe(
       if (cache.atlasVersion(variant) !== version) return true;
     return false;
   };
-  const originalPaint = tree.paintCached,
+  const originalPrepare = tree.prepare,
+    originalBlit = tree.blit,
     originalScroll = tree.scrollTo,
     originalInvalidate = tree.invalidate,
     originalInvalidateNode = tree.invalidateNode;
   const ownMethods = new Set(
-    ["paintCached", "scrollTo", "invalidate", "invalidateNode"].filter((key) =>
+    ["prepare", "blit", "scrollTo", "invalidate", "invalidateNode"].filter((key) =>
       Object.hasOwn(tree, key),
     ),
   );
@@ -138,7 +140,11 @@ export function installScrollRasterProbe(
     invalidatedNodes.add(id);
     return originalInvalidateNode.call(this, id);
   };
-  tree.paintCached = function (canvas) {
+  // The experiment's raster is made where the frame draws the window: the
+  // production prepare would record a second raster, so it reports only
+  // that everything may have changed.
+  tree.prepare = () => FULL_DAMAGE;
+  tree.blit = function (canvas) {
     const at = performance.now();
     const rect = tree.layout.get(tree.scene.rootId).rect;
     const pixelLeft = Math.floor((tree.left + rect.left - 16) * scale);
@@ -506,11 +512,12 @@ export function installScrollRasterProbe(
     stop() {
       if (stopped) return;
       stopped = true;
-      tree.paintCached = originalPaint;
+      tree.prepare = originalPrepare;
+      tree.blit = originalBlit;
       tree.scrollTo = originalScroll;
       tree.invalidate = originalInvalidate;
       tree.invalidateNode = originalInvalidateNode;
-      for (const key of ["paintCached", "scrollTo", "invalidate", "invalidateNode"])
+      for (const key of ["prepare", "blit", "scrollTo", "invalidate", "invalidateNode"])
         if (!ownMethods.has(key)) Reflect.deleteProperty(tree, key);
       image?.delete();
       surface?.dispose();

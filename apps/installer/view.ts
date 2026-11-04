@@ -220,11 +220,13 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .flexCol()
       .gap(2)
       .wFull()
-      .scrollY()
+      .minH(0)
       .border(fg(0.3))
       .background(bgInput())
       .p(6);
     const components = new ListView<number>()
+      .grow()
+      .minH(0)
       .picking(false)
       .onRowNeeded(({ index, row }) => {
         const c = rows[index];
@@ -264,7 +266,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
         // (inherited size/weight/color). Port what painted, not the analogy.
         headerBand(new Text().text(title), new Text().text(text)),
       )
-      .child(new Box().grow().flexCol().justify("start").padY(12).padX(16).child(list));
+      .child(new Box().grow().minH(0).flexCol().justify("start").padY(12).padX(16).child(list));
   }
 
   const pages = bindWidget(() => {

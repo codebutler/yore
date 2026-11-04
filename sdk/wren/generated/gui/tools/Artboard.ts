@@ -34,7 +34,7 @@ export const Artboard = defineClass("Artboard", {
       { widget: t.handle(Widget) },
       t.void,
       "The fixed-size work surface. Its box is the bound size (plus any `bindSurfaceInsets` decoration); content that positions itself absolutely resolves against it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     designSurface: method(
       {},
@@ -72,7 +72,7 @@ export const Artboard = defineClass("Artboard", {
       { px: t.num },
       t.void,
       "Space between the backdrop's bevel and the surface's top-left corner, and the scrollable space past its bottom-right corner. Default 1px: Brush's canvas sits right inside the bevel.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     surfaceInsets: method(
       {
@@ -83,7 +83,7 @@ export const Artboard = defineClass("Artboard", {
       },
       t.void,
       "A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindSurfaceInsets: method(
       {
@@ -114,10 +114,11 @@ export const Artboard = defineClass("Artboard", {
       },
       t.void,
       "Shows resize handles (`noResize` removes them).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     noResize: method({}, t.void, "Removes the resize handles (a read-only view, a fixed size).", {
       fluent: true,
+      nowait: true,
     }),
   },
   events: {

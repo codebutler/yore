@@ -145,6 +145,51 @@ Whether ambient animations should run slower is a product decision, not a
 renderer fix, so the options are written up with measured costs rather than
 shipped.
 
+## Then we built it
+
+With GPU numbers in hand, the paused plan came back. A code review found 20
+places where it no longer matched the tree. The rest was the Wayland model,
+roughly in this order:
+
+1. **Prepare, then blit.** Every root prepares off screen and reports what
+   changed.
+2. **Root diffs.** The compositor diffs the roots' bounds, opacity and
+   stacking into output damage.
+3. **A clipped frame.** The frame clears and blits only inside that region.
+4. **A partial copy.** The browser copies only those rectangles into the
+   visible canvas.
+
+The cube, mid-frame window effects, frames drawn but never shown, and font
+or theme changes all force a full frame. So does the kill switch,
+`yore.skia.outputDamage="0"`, which every A/B uses as its control.
+
+**Results.** With Mail's unread dot pulsing on an otherwise idle desktop,
+browser GPU time fell from about 160 ms per second to about 5 at dpr 1, and
+from 240 to 6 at dpr 2. Hover CPU fell by about a third.
+
+**The verify oracle earned its keep twice.**
+
+- **It was comparing the wrong thing.** Its reference painted roots a
+  different way than the real frame does, so it flagged 130 software
+  "mismatches" that never reached the screen. It now composes the full frame
+  on the real surface, through the same path.
+- **One mismatch was real.** At 1.5× a single boot frame still came out
+  different. A per-root diagnosis named the boot curtain's 2 px scanline
+  gradient. At that scale its hard stop lands exactly on a pixel centre, and
+  the GPU breaks that tie differently once a scissor crops the draw. A
+  standalone CanvasKit repro matched the desktop's pixel counts exactly.
+  Hard-stop gradients now sit 1/64 px off the tie.
+
+
+**Native Metal followed.** Each `nextDrawable` hands back a buffer with
+unknown contents, and guessing its age risks stale pixels. So the native host
+draws into one persistent texture and blits it into each drawable. That
+texture is always the complete frame, so its buffer age is honestly 1.
+
+The obvious worry was that a full-screen blit every frame would eat the
+saving. Measured, the copy costs 0.1–0.2 ms of GPU on a full frame, inside
+run-to-run noise. Mail-idle GPU busy fell from about 480 ms per second to 35.
+
 ## Lessons
 
 - **Measure the ceiling before building the plan.** A two-hour throwaway
@@ -153,6 +198,8 @@ shipped.
   It pays for recording and eviction and gets no reuse.
 - **"Animating" is a property of a node, not of the surface that holds it.**
 - **A throttle that "doesn't work" is a hypothesis about the throttle first.**
+- **An oracle must take the same path as the thing it checks.** A reference
+  drawn any other way measures that other way.
 - **Check that the measurement measures something.** A metric that always
   reads zero, or a dpr flag that silently resets, looks exactly like a
   result.

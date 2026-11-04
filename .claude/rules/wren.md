@@ -832,7 +832,23 @@ private ancestor (under `internal/` or `sdk/platform/`) folds its members
 into its subclass. One host object is one Wren object of its most specific
 generated class (`handleClass` in `bindings/marshal.ts`: a Button a
 `Widget`-typed member returns is still a Button). A method returning `this`
-is FLUENT: the Wren method returns its receiver, nothing crosses back. A
+is FLUENT: the Wren method returns its receiver, nothing crosses back. **A
+fluent method is a one-way post** (`Host.postJSON`), like a property setter:
+it answers nothing, so the fiber never parks on it (a waited call cost a
+Repeater row ~25 µs per setter). The page applies posts in order with the
+waited calls, and a waited read sees every post made before it, inside a
+reactive flush too. A host-side failure is a runtime error naming the
+member, reported with the frames the post was made in (`wren_host.c`'s
+`post_frames`, read inside the foreign call), so it is blamed on the line
+that called it; the program goes on, and `Fiber.try` cannot catch it
+(Wrench prints it in Output, counted once per place, and keeps the error
+sheet for what stopped a fiber: the LAST runtime report). A block a post
+fires on the page (`Form.close` firing Unload) runs after the current
+turn, on a main-thread VM as on a worker: a post is applied one-way
+(`JsonMethod`'s `oneWay`), never parked, so its blocks are delivered like
+any host-initiated fire. The bridge's own control posts carry no frames.
+Members with `t.bytes` keep the waited `Host.callBin`; there are no
+per-member tags for this and no batched setter. A
 one-parameter fluent method with a reader (`text(v)` + `getText()`,
 `checked(v)` + `isChecked()`) is also a property, answered in the VM over
 the two methods, typed by what the setter takes: `b.text = "Go"` and
@@ -937,6 +953,10 @@ the bindings record `BindContext.caller` when a block crosses to the host,
 the block runner posts `__wren.block` as the block starts and ends, so
 its host calls get that caller (getters read when they run: a Wrench form's
 window). A block whose recorded signal has aborted is not fired.
+Every fire is one RUN with a token of its own: `__wren.block`,
+`__wren.failed` and `__wren.dropped` name it, so an awaited run (a Form's
+Load) settles exactly once with its own result however a block's runs
+interleave (released mid-run, an ordinary run beside a queued awaited one).
 An embedder can supply `blockCaller` when a newly handed block belongs to a
 nested owner, and `onEventError` to label an event sample that cannot be
 encoded. `onBlockSettled` reports the failing block and whether block delivery

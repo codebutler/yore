@@ -327,7 +327,10 @@ export interface SkiaPictureRecorder {
 
 export interface SkiaSurface {
   dispose(): void;
-  flush(): void;
+  /** Submit the surface's drawing. `dirtyRect` ([left, top, right, bottom],
+   *  device px) is what changed since the last flush: CanvasKit's software
+   *  surface copies only it to its canvas; GPU surfaces ignore it. */
+  flush(dirtyRect?: readonly [number, number, number, number]): void;
   getCanvas(): SkiaCanvas;
   height(): number;
   width(): number;

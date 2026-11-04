@@ -17,7 +17,7 @@ export async function captureBulkLayoutHold() {
   const presentations = [...document.querySelectorAll("canvas")]
     .map(canvasPresentationInfo)
     .filter(Boolean);
-  const paint = SkiaTree.prototype.paintCached,
+  const paint = SkiaTree.prototype.prepare,
     fetchOriginal = globalThis.fetch,
     post = Worker.prototype.postMessage,
     keys = TileGrid.prototype.keys;
@@ -45,7 +45,7 @@ export async function captureBulkLayoutHold() {
     this.overscan(1e9);
     return keys.call(this, ids);
   };
-  SkiaTree.prototype.paintCached = function (...args) {
+  SkiaTree.prototype.prepare = function (...args) {
     if (this.scene.get(this.scene.rootId).kind !== "application-window")
       return paint.apply(this, args);
     tree = this;
@@ -143,7 +143,7 @@ export async function captureBulkLayoutHold() {
     cancelAnimationFrame(frame);
     for (const t of timers) clearTimeout(t);
     observer.disconnect();
-    SkiaTree.prototype.paintCached = paint;
+    SkiaTree.prototype.prepare = paint;
     globalThis.fetch = fetchOriginal;
     Worker.prototype.postMessage = post;
     TileGrid.prototype.keys = keys;

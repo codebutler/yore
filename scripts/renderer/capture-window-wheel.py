@@ -227,7 +227,7 @@ try:
           const {SkiaTree}=await import('/sdk/platform/renderer/skia-renderer.ts');
           const {SkiaMasks}=await import('/sdk/platform/renderer/skia-masks.ts');
           const p=globalThis.windowWheelProbe;
-          const paint=SkiaTree.prototype.paintCached,invalidate=SkiaTree.prototype.invalidate,
+          const paint=SkiaTree.prototype.prepare,invalidate=SkiaTree.prototype.invalidate,
             atlasReady=SkiaMasks.prototype.atlasReady,stop=p.stop;
           const dependencies=new Map();let atlasNotification=null,sequence=0;
           p.paintWork=[];p.paintInvalidations=[];p.paintOverflow=false;
@@ -242,7 +242,7 @@ try:
             else p.paintOverflow=true;
             return invalidate.call(this);
           };
-          SkiaTree.prototype.paintCached=function(...args){
+          SkiaTree.prototype.prepare=function(...args){
             const at=performance.now(),root=this.scene.rootId,node=this.scene.get(root),
               cache=this.masks.cache,prior=dependencies.get(root),sampled=new Set();
             const changedAtlasVariants=prior
@@ -263,7 +263,7 @@ try:
               else p.paintOverflow=true;
             }
           };
-          p.stop=()=>{SkiaTree.prototype.paintCached=paint;SkiaTree.prototype.invalidate=invalidate;
+          p.stop=()=>{SkiaTree.prototype.prepare=paint;SkiaTree.prototype.invalidate=invalidate;
             SkiaMasks.prototype.atlasReady=atlasReady;stop();};
         })()""")
     open_call = "await (await import('/scripts/e2e/agent-open.ts')).agentOpen(" + json.dumps(open_target) + ");"

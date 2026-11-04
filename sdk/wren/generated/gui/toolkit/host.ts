@@ -1643,6 +1643,9 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
       outline: (a, _c) => {
         o.outline(revive(T_Color, a.color), opt(a.width), opt(a.offset), opt(a.pattern));
       },
+      focusRing: (a, _c) => {
+        o.focusRing(opt(a.placement));
+      },
       shadow: (a, _c) => {
         o.shadow(
           revive(T_Color, a.color),
@@ -1986,8 +1989,8 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       openCommandPalette: (a, _c) => {
         o.openCommandPalette(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
-      show: (_a, c) => {
-        o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
+      show: async (_a, c) => {
+        await o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
       },
       releaseKeysWhenInactive: (a, _c) => {
         o.releaseKeysWhenInactive(opt(a.on));

@@ -203,6 +203,9 @@ export interface EventIR extends DocIR {
   readonly coalesce?: EventCoalesceTag;
   /** Its sample is valid only during the current host call's interpret. */
   readonly borrowed?: boolean;
+  /** The host awaits its handlers (EventDesc.awaited): the handler may
+   *  return a Promise, and it is not an input event the kernel answers. */
+  readonly awaited?: boolean;
   readonly hold?: "key";
 }
 

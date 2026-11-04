@@ -35,8 +35,6 @@ export interface PaintCull {
 
 /** Antialiasing and glyph overhang at a box's edge. */
 const EDGE = 2;
-/** A check or radio control's focus outline, sized at paint time. */
-const CHECK_RING = 6;
 
 function expand(rect: Rect, by: number): Rect {
   return {
@@ -72,9 +70,8 @@ export function rectsMeet(a: Rect, b: Rect): boolean {
 }
 
 /** How far a node paints outside its box. */
-function overhang(kind: string, style: PaintState): number {
+function overhang(style: PaintState): number {
   let by = EDGE;
-  if (kind === "checkbox" || kind === "radio") by = Math.max(by, CHECK_RING);
   const outline = style.outline;
   if (outline && outline !== "none")
     by = Math.max(by, EDGE + Math.max(0, outline.offset + outline.width));
@@ -98,7 +95,7 @@ function overhang(kind: string, style: PaintState): number {
  * layer rectangles as paint, including filters and badges, before propagating
  * the extent through parents. Raster glyphs are clipped to the content box. */
 function boundedOwnExtent(kind: string, item: LaidOutNode, glyph?: GlyphState): Rect {
-  let extent = expand(item.rect, overhang(kind, item.paint));
+  let extent = expand(item.rect, overhang(item.paint));
   if (kind !== "icon" || !glyph) return extent;
   for (const layer of glyphIconLayers(glyph, item.contentRect)) {
     let margin = EDGE;
@@ -166,15 +163,17 @@ export function ownPaintExtent(
 }
 
 /** Walk `from`'s subtree, returning its extent and recording each node's in
- *  `record` when given. `still` names a node whose own animation is left
- *  out (`animatedPaintExtent` bounds its motion itself). */
+ *  `record` when given. `still` names the nodes whose own animation is left
+ *  out (`animatedPaintExtent` bounds their motion itself). */
 function walkExtents(
   scene: RetainedScene,
   layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
   from: WidgetId,
   record?: Map<WidgetId, PaintExtent>,
-  still?: WidgetId,
+  still?: WidgetId | ReadonlySet<WidgetId>,
 ): PaintExtent | undefined {
+  const isStill = (id: WidgetId): boolean =>
+    still === undefined ? false : typeof still === "number" ? id === still : still.has(id);
   const visit = (id: WidgetId, unbounded: boolean): PaintExtent | undefined => {
     if (!layout.has(id)) return undefined;
     const node = scene.get(id),
@@ -183,7 +182,7 @@ function walkExtents(
     if (item.layout.hidden || style.visibility === "hidden") return undefined;
     // A transform or an animation moves everything under it.
     const moved =
-      unbounded || !identity(item.transform) || (style.animation !== undefined && id !== still);
+      unbounded || !identity(item.transform) || (style.animation !== undefined && !isStill(id));
     let extent: PaintExtent = moved
       ? null
       : boundedOwnExtent(node.kind, item, node.state.content.glyph);
@@ -219,6 +218,28 @@ export function paintExtents(
   const extents = new Map<WidgetId, PaintExtent>();
   if (scene.has(scene.rootId)) walkExtents(scene, layout, scene.rootId, extents);
   return extents;
+}
+
+/** Where the root paints, with everything under it, while the `animating`
+ *  nodes run their loop animations: their motion over the whole loop
+ *  (`animatedPaintExtent`) instead of an unbounded subtree. `null` when it
+ *  cannot be bounded; absent when the root paints nothing. A display list
+ *  drawn around its animating nodes presents within this. */
+export function animatedRootExtent(
+  scene: RetainedScene,
+  layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
+  animating: ReadonlySet<WidgetId>,
+): PaintExtent | undefined {
+  if (!scene.has(scene.rootId)) return undefined;
+  let extent = walkExtents(scene, layout, scene.rootId, undefined, animating);
+  for (const id of animating) {
+    if (extent === null) return null;
+    const reach = animatedPaintExtent(scene, layout, id);
+    if (reach === undefined) continue;
+    if (reach === null) return null;
+    extent = extent === undefined ? reach : unionRects(extent, reach);
+  }
+  return extent;
 }
 
 /** Below this the perspective divide of a `y` spin is too close to a pole

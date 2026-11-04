@@ -493,6 +493,10 @@ export async function createNativeRenderer(options: {
   cleanups.push(clearNativeGamepads);
   cleanups.push(bindGamepadHost(nativeGamepadHost));
   let retryGeometryFrame = false;
+  // The host had no drawable for a present: its surface holds the frame but
+  // the screen does not show it. An idle desktop draws no next frame, so
+  // retryFrame presents it again (drawNow) until one is shown.
+  let unshownFrame = false;
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let capturePixelsRequested = false;
@@ -643,6 +647,11 @@ export async function createNativeRenderer(options: {
     // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const { createAudioMedia } = await import("../../sdk/platform/media.ts");
+    // The output-damage kill switch: YORE_SKIA_OUTPUT_DAMAGE=0 draws every
+    // frame in full (read per frame, like the browser's storage key).
+    const { bindOutputDamageSwitch } =
+      await import("../../sdk/platform/renderer/output-damage-debug.ts");
+    cleanups.push(bindOutputDamageSwitch(() => process.env.YORE_SKIA_OUTPUT_DAMAGE === "0"));
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       pictureContext: native.kit,
@@ -720,7 +729,8 @@ export async function createNativeRenderer(options: {
           });
           return {
             surface: frame.surface,
-            present() {
+            bufferAge: frame.bufferAge,
+            present(damage) {
               const now = performance.now();
               options.trace?.({ kind: "paint-complete", time: now, frame: frame.id });
               if (captureRequested) {
@@ -754,8 +764,10 @@ export async function createNativeRenderer(options: {
                   }
                 }
               }
+              let shown: boolean;
               try {
-                frame.present();
+                shown = frame.present(damage) !== false;
+                unshownFrame = !shown;
               } catch (error) {
                 if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
                 retryGeometryFrame = true;
@@ -763,7 +775,8 @@ export async function createNativeRenderer(options: {
                 capturedPixels = null;
                 return;
               }
-              if (!captureRequested) for (const listener of remotePaintListeners) listener();
+              if (shown && !captureRequested)
+                for (const listener of remotePaintListeners) listener();
               options.trace?.({
                 kind: "frame-submitted",
                 time: performance.now(),
@@ -810,9 +823,13 @@ export async function createNativeRenderer(options: {
       host,
       // Acquisition can pump a newer OS resize than the desktop has seen.
       // Retry after the next pump publishes geometry, even if it did not change
-      // (a drawable may briefly retain its previous dimensions).
+      // (a drawable may briefly retain its previous dimensions). Also show a
+      // frame whose present found no drawable, once the window is visible: an
+      // idle desktop draws no next frame (and a hidden window has none to give).
       retryFrame() {
-        if (retryGeometryFrame && window.poll().inFlight < 2) host.drawNow();
+        const status = window.poll();
+        if ((retryGeometryFrame || (unshownFrame && !status.hidden)) && status.inFlight < 2)
+          host.drawNow();
       },
       window,
       /** The headless window's controls, or null on a real window. */

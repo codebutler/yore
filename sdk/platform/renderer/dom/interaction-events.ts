@@ -94,6 +94,10 @@ export interface InteractionEvents {
   /** Hear focus moves inside a shadow root: the document never sees a move
    *  between two of its elements (see `fullPath`). Returns the stop. */
   watchRoot(root: EventTarget): () => void;
+  /** A key went down, wherever it was handled (the toolkit's keyboard
+   *  router takes most keys before the document hears them): keyboard
+   *  cues show from now on. */
+  keyboardUsed(): void;
   dispose(): void;
 }
 
@@ -226,6 +230,9 @@ export function trackInteractions<K>(
   return {
     expectFocus(visible) {
       requested = visible;
+    },
+    keyboardUsed() {
+      report(tracker.key(null));
     },
     watchRoot(root) {
       root.addEventListener("focusin", onFocusIn, { capture: true });

@@ -764,8 +764,10 @@ export async function createNativeRenderer(options: {
                   }
                 }
               }
+              let shown: boolean;
               try {
-                unshownFrame = frame.present(damage) === false;
+                shown = frame.present(damage) !== false;
+                unshownFrame = !shown;
               } catch (error) {
                 if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
                 retryGeometryFrame = true;
@@ -773,7 +775,8 @@ export async function createNativeRenderer(options: {
                 capturedPixels = null;
                 return;
               }
-              if (!captureRequested) for (const listener of remotePaintListeners) listener();
+              if (shown && !captureRequested)
+                for (const listener of remotePaintListeners) listener();
               options.trace?.({
                 kind: "frame-submitted",
                 time: performance.now(),
@@ -820,9 +823,13 @@ export async function createNativeRenderer(options: {
       host,
       // Acquisition can pump a newer OS resize than the desktop has seen.
       // Retry after the next pump publishes geometry, even if it did not change
-      // (a drawable may briefly retain its previous dimensions).
+      // (a drawable may briefly retain its previous dimensions). Also show a
+      // frame whose present found no drawable, once the window is visible: an
+      // idle desktop draws no next frame (and a hidden window has none to give).
       retryFrame() {
-        if ((retryGeometryFrame || unshownFrame) && window.poll().inFlight < 2) host.drawNow();
+        const status = window.poll();
+        if ((retryGeometryFrame || (unshownFrame && !status.hidden)) && status.inFlight < 2)
+          host.drawNow();
       },
       window,
       /** The headless window's controls, or null on a real window. */

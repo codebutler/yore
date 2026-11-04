@@ -110,7 +110,8 @@ test("frame drag samples live clamp/grid policy and snaps on release", () => {
     f.pointer();
     f.pointer({ type: "move", x: 44, y: 23 });
     expect(f.root.frame().left).toBe(25);
-    expect(f.root.frame().top).toBeCloseTo(11.8);
+    // The elastic offset (11.8) lands on the device-pixel grid (scale 1).
+    expect(f.root.frame().top).toBe(12);
     f.pointer({ type: "up", x: 44, y: 23, buttons: 0 });
     expect(f.root.frame()).toMatchObject({ left: 30, top: 10 });
   } finally {

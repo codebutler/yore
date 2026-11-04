@@ -634,6 +634,11 @@ export class DomWindowFrameAttachment {
     };
   }
 
+  /** The device scale a dragged frame's position is rounded to. */
+  private devicePixelRatio(): number {
+    return this.element.ownerDocument.defaultView?.devicePixelRatio || 1;
+  }
+
   constructor(
     readonly element: HTMLElement,
     private readonly options: WindowFrameOptions,
@@ -814,6 +819,7 @@ export class DomWindowFrameAttachment {
             dy,
             !!this.snapSource?.(),
             this.dragClamp,
+            this.devicePixelRatio(),
           );
           setGeometry(this.element, next);
           this.eventSink({
@@ -1044,7 +1050,14 @@ export class DomWindowFrameAttachment {
       const shouldSnap = !!this.snapSource?.();
       const dx = pointer.clientX - this.drag.x;
       const dy = pointer.clientY - this.drag.y;
-      const next = windowDragPosition(this.drag.frame, dx, dy, shouldSnap, this.dragClamp);
+      const next = windowDragPosition(
+        this.drag.frame,
+        dx,
+        dy,
+        shouldSnap,
+        this.dragClamp,
+        this.devicePixelRatio(),
+      );
       setGeometry(this.element, next);
       this.eventSink({
         type: "drag-move",

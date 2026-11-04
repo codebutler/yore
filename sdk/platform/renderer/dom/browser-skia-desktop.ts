@@ -1,6 +1,8 @@
-import { profileSkiaPhase } from "../skia-performance.ts";
+import { currentSkiaFrameStart, noteSkiaGpuTime, profileSkiaPhase } from "../skia-performance.ts";
+import { storageHost } from "../../storage-host.ts";
 import { browserVideoSurfaces } from "./browser-video-surface.ts";
 import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
+import type { GpuFrameTimer } from "./gpu-frame-timer.ts";
 import {
   onRemoteDesktopControlChange,
   remoteDesktopControlActive,
@@ -292,6 +294,37 @@ export async function createBrowserSkiaDesktop(
     };
     let geometry = measure();
     let presentation: ReturnType<typeof createCanvasPresentation> | null = null;
+    // `localStorage["yore.skia.gpuTimerDebug"]="1"`: time each profiled
+    // frame's GPU work (`yoreSkiaPerformance` samples' `gpuMs`;
+    // `yoreSkiaGpuTimer.dump()`). Read once, at boot.
+    let gpuTimerOn = false;
+    try {
+      gpuTimerOn = storageHost().local.get("yore.skia.gpuTimerDebug") === "1";
+    } catch {
+      // No storage bound (a headless host): no timer.
+    }
+    const exposeGpuTimer = (timer: GpuFrameTimer) => {
+      (globalThis as { yoreSkiaGpuTimer?: unknown }).yoreSkiaGpuTimer = {
+        dump: () => timer.dump(),
+      };
+    };
+    // The last frames' results arrive after the frames stop: collect once
+    // more shortly after each end, so an idle desktop still delivers them.
+    let gpuCollect: ReturnType<typeof setTimeout> | undefined;
+    const scheduleGpuCollect = (timer: GpuFrameTimer) => {
+      if (gpuCollect !== undefined) view.clearTimeout(gpuCollect);
+      const poll = (tries: number) => {
+        gpuCollect = view.setTimeout(() => {
+          gpuCollect = undefined;
+          timer.collect();
+          if (timer.waiting && tries > 1) poll(tries - 1);
+        }, 50);
+      };
+      poll(20);
+    };
+    cleanups.push(() => {
+      if (gpuCollect !== undefined) view.clearTimeout(gpuCollect);
+    });
     let contextLost = false;
     const present = () => {
       presentation?.dispose();
@@ -472,16 +505,37 @@ export async function createBrowserSkiaDesktop(
         acquireFrame() {
           if (contextLost || !presentation) return null;
           const frame = presentation;
+          // GPU time of the frame's GL work, from acquire to the surface
+          // flush (gpu-frame-timer.ts), while frames are being profiled.
+          const key = gpuTimerOn ? currentSkiaFrameStart() : undefined;
+          const timer =
+            key === undefined
+              ? null
+              : frame.gpuTimer(noteSkiaGpuTime, (line) => console.info(line));
+          if (timer && key !== undefined) {
+            timer.begin(key);
+            exposeGpuTimer(timer);
+          }
+          let timing = timer !== null;
           return {
             surface: frame.surface,
             present() {
               frame.surface.flush();
+              if (timing) {
+                timing = false;
+                timer!.end();
+                scheduleGpuCollect(timer!);
+              }
               frame.present();
               syncEditing();
               profileSkiaPhase("cursor", syncCursorAtPointer);
               for (const listener of paintListeners) listener();
             },
-            release() {},
+            release() {
+              // A frame released unpresented still ends its query.
+              if (timing) timer!.end(false);
+              timing = false;
+            },
           };
         },
       },

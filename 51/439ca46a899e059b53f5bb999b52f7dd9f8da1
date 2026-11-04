@@ -1,0 +1,44 @@
+apps/surf/address.ts
+  s_e5f089565c9415::t_ca660b7c91ca09 59
+  s_e5f089565c9415::t_c4a183cccc3942 40-50
+  s_e5f089565c9415::t_4e3f3fceab7d0f 24-39,51-58,60-64,68-71
+apps/surf/tab-view.ts
+  s_e5f089565c9415::t_1e9dce517bc9da 182-188,576
+  s_e5f089565c9415::t_c4a183cccc3942 69,195-202,204,457-469,543
+  s_e5f089565c9415::t_4528f415a65d47 21-27,33,64-68,70-71,90-100,107,109-110,121-125,128-130,170-176,256-264,298-302,305,316,332,396,409-449,456,470-474,550,553-561,565-575,577-582,593,596,608,639,659-674,676
+  s_e5f089565c9415::t_6ecf02df902344 255,638
+  s_e5f089565c9415::t_2f52986c28353a 475
+apps/surf/help.md
+  s_e5f089565c9415::t_3b694e0c0efe53 54-65
+apps/surf/store.ts
+  s_e5f089565c9415::t_c0bc68f9157700 3-9,19-22,26,172-239
+  s_e5f089565c9415::t_c4a183cccc3942 23
+  s_e5f089565c9415::t_d112f948b91751 24
+apps/surf/commands.test.ts
+  s_e5f089565c9415::t_421bc2937fc68d 53,68,104,123,125-126
+apps/surf/view.ts
+  s_e5f089565c9415::t_421bc2937fc68d 112,174,179,183-193,536-543,555,566
+apps/surf/address.test.ts
+  s_e5f089565c9415::t_3c3b6460eebc69 2-5,7-9,32-35,63-78
+  s_e5f089565c9415::t_c1cf9fdda8b8a3 6,79-86
+apps/surf/tab-view.test.ts
+  s_e5f089565c9415::t_c1cf9fdda8b8a3 248-274
+  s_e5f089565c9415::t_1e9dce517bc9da 196,213-214
+  s_e5f089565c9415::t_2105a0c568f0f1 189-195,197-212,215-247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51439ca46a899e059b53f5bb999b52f7dd9f8da1",
+  "prompts": {},
+  "sessions": {
+    "s_e5f089565c9415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd922254-797e-4bba-b619-2299798f7991",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

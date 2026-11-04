@@ -201,7 +201,13 @@ import {
 } from "./prelude.ts";
 import { createAskLedger } from "./ask-ledger.ts";
 import { createEnteredForms } from "./current-form.ts";
-import { errorReports, uncompiledLibrary, type ErrorReport } from "./run-bridge.ts";
+import {
+  errorReports,
+  fiberEnding,
+  postFailureCounter,
+  uncompiledLibrary,
+  type ErrorReport,
+} from "./run-bridge.ts";
 import { constructDocumentCopy } from "./document-copy.ts";
 import { controlOwner } from "./control-owner.ts";
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
@@ -1293,7 +1299,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     guard(async () => {
       if (state !== "running") return;
       const { rc, reports, failedBlock } = await interpret(newCopySource(f.form.name), true);
-      const runtime = rc === 0 ? undefined : reports.find((r) => r.kind === "runtime");
+      const runtime = rc === 0 ? undefined : stoppedBy(reports);
       if (runtime)
         await runtimeError(
           runtime,
@@ -1639,6 +1645,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     dispatch: boolean,
     debug = debugging,
     settles = true,
+    /** The caller shows the posts' failures itself (the Immediate pane). */
+    ownPosts = false,
   ): Promise<{ rc: number; reports: ErrorReport[]; failedBlock: number | null }> {
     const running = vm;
     if (!running) return { rc: -1, reports: [], failedBlock: null };
@@ -1659,10 +1667,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           : { debug, ...step },
       );
       const reports = errorReports(records.splice(0), dispatch);
-      // An interpret that went on can still report a runtime error: a post
-      // (a property setter, a fluent method) the page failed to apply. It
-      // is the run's error at the line that made it; the program goes on.
-      if (rc === 0) postFailures(reports);
+      // An interpret that went on can still report runtime errors: posts (a
+      // property setter, a fluent method) the page failed to apply, each an
+      // Output line at the line that made it; the program goes on.
+      if (rc === 0 && !ownPosts) postFailures(reports);
       return {
         rc,
         reports,
@@ -1715,10 +1723,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** The runtime error sheet: End / Continue / Show Code. A handler the
    *  watchdog ended is not a script bug: say so and keep the form running. */
-  /** Runtime errors of code that did not fail: posts the page could not
-   *  apply (VMHost.post), each the run's error at its line. */
+  /** Runtime errors of code that went on: posts the page could not apply
+   *  (VMHost.post). Each is an Output line at the line that made it, never
+   *  the error sheet (the program did not stop); the same failure again (a
+   *  loop's) is counted, not printed, and its count shown at 10, 100, 1000…. */
+  const postFailureSeen = postFailureCounter();
   function postFailures(reports: readonly ErrorReport[]): void {
-    for (const r of reports) if (r.kind === "runtime") void runtimeError(r, "");
+    for (const r of fiberEnding(reports, false).posts) {
+      const seen = postFailureSeen(r);
+      if (seen === "print") report(r, "");
+      else if (typeof seen === "number")
+        cb.output({ kind: "error", text: `(the same error, ${seen} times: ${r.message})` });
+    }
+  }
+  /** The report that ended a fiber (the sheet's); the posts that failed on
+   *  the way are Output lines (run-bridge.ts fiberEnding). */
+  function stoppedBy(reports: readonly ErrorReport[]): ErrorReport | undefined {
+    const { posts, ending } = fiberEnding(reports);
+    postFailures(posts);
+    return ending;
   }
 
   async function runtimeError(r: ErrorReport, where: string): Promise<void> {
@@ -1796,13 +1819,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const source = buildInterpretSource(line, ++replSerial);
     guard(async () => {
       if (state !== "running") return;
-      const { rc, reports } = await interpret(source, true, false);
+      const { rc, reports } = await interpret(source, true, false, true, true);
+      // The line's failed posts print here, as its other errors do; a line
+      // that stopped prints what stopped it last.
+      const { posts, ending } = fiberEnding(reports, rc !== 0);
+      for (const r of posts) cb.print({ kind: "error", text: `Runtime error: ${r.message}` });
       if (rc === 0) return;
-      const first = reports[0];
+      const ended = reports.find((r) => r.kind === "compile") ?? ending;
       cb.print({
         kind: "error",
-        text: first
-          ? `${first.kind === "compile" ? "Compile" : "Runtime"} error: ${first.message}`
+        text: ended
+          ? `${ended.kind === "compile" ? "Compile" : "Runtime"} error: ${ended.message}`
           : "Error",
       });
     });
@@ -2363,7 +2390,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           },
           onBlockSettled: ({ kind, id, failed, idle }) => {
             const reports = errorReports(records.splice(0), true);
-            const runtime = reports.find((r) => r.kind === "runtime");
+            // A failed block's own error is the last; the earlier ones are
+            // posts it made (fiberEnding). A block that did not fail made
+            // only posts.
+            const runtime = failed !== null ? stoppedBy(reports) : undefined;
             wiringTrace(
               "settled",
               kind,
@@ -2478,7 +2508,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const booted = await interpret(bootSource(boot, partBoot, named) + pulses + place, true);
     if (over()) return;
     if (booted.rc !== 0) {
-      const runtime = booted.reports.find((r) => r.kind === "runtime");
+      const runtime = stoppedBy(booted.reports);
       if (runtime) {
         const at = report(runtime, " while creating the forms");
         if (at) cb.diagnostics([{ ...at, message: runtime.message }]);
@@ -2525,7 +2555,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // files it was launched with open after it.
         if (docForm) await openLaunched();
         if (rc === 0) return;
-        const runtime = reports.find((r) => r.kind === "runtime");
+        const runtime = stoppedBy(reports);
         if (runtime)
           await runtimeError(
             runtime,

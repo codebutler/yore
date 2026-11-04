@@ -300,6 +300,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const owners = new Map<number, Partial<Caller>>();
   /** Blocks running now, innermost last. */
   const running: number[] = [];
+  /** The run each entry of `running` is: the token its fire was given
+   *  (`fireCallback`), so what settles a run is that run's own posts. */
+  const runningRuns: number[] = [];
   let nextDispatch = 0;
   const failedDispatches = new Map<number, number>();
   let inflight = 0;
@@ -389,10 +392,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const merge = mergeOf(e.coalesce, args ?? {});
         for (const id of callbacks) {
           const [wire, token] = heldBlockArgs(e, list);
-          // An awaited event's run is counted before it is delivered: a
-          // main-thread VM may run (and end) the block inside the delivery.
-          if (e.awaited) runs.push(awaitRun(id, `${entry.cls.name}.${name}`));
-          fireCallback(id, wire, merge, token, e.borrowed, e.awaited);
+          const label = e.awaited ? `${entry.cls.name}.${name}` : undefined;
+          runs.push(fireCallback(id, wire, merge, token, e.borrowed, label));
         }
       }
     } catch (error) {
@@ -405,17 +406,18 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   // ── Awaited runs (EventDesc.awaited) ───────────────────────────────────
   //
-  // Each fire of an awaited event's block waits for that run to end: the
-  // block posts BLOCK -id when it finishes and FAILED when it fails (its
-  // error already reported), in the order its runs were fired. A run that
-  // that never happens (released before its turn, ended by the watchdog,
-  // the VM disposed) fails: nothing ran, so whoever waits (a Form's show)
-  // must not take it as done.
-  /** Each awaited run: `label` names what failed (`MediaControls.Download`),
-   *  `loads` the forms whose Loads it was fired inside (load-context.ts: a
-   *  Form fires its Load inside its own). Kept per RUN, so a later run of
-   *  the same block is inside only the Loads it was fired in, and a run
-   *  that ends, fails or is dropped takes its own with it. */
+  // Each fire of an awaited event's block waits for that run to end. Every
+  // fire is a RUN with a token of its own (`fireCallback`); the block runner
+  // posts it back as the run starts (BLOCK), ends (BLOCK, negated id),
+  // fails (FAILED) or does not happen (DROPPED: released before its turn,
+  // ended by the watchdog), so each awaited run settles exactly once, with
+  // its own result, however a block's runs interleave. A run that never
+  // happens (the VM disposed, End stopping it) fails: nothing ran, so
+  // whoever waits (a Form's show) must not take it as done.
+  /** Each awaited run by its token: `label` names what failed
+   *  (`MediaControls.Download`), `loads` the forms whose Loads it was fired
+   *  inside (load-context.ts: a Form fires its Load inside its own), so a
+   *  later run of the same block is inside only the Loads it was fired in. */
   const awaitedRuns = new Map<
     number,
     {
@@ -423,51 +425,42 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       loads: ReadonlySet<object>;
       resolve(): void;
       reject(error: Error): void;
-    }[]
+    }
   >();
+  let nextRun = 0;
   /** Every form whose Load the running code is inside, or null for none:
-   *  the Loads of EVERY running block's current run (the head of its
-   *  queue), not only the innermost. A block nested in a Load block's
-   *  parked call (a timer while Load sleeps, another form's Load that the
-   *  block showed) is inside that Load too: the VM has one stack, so
-   *  waiting there for any Load under it would wait for itself. */
+   *  the Loads of EVERY running run, not only the innermost. A block nested
+   *  in a Load block's parked call (a timer while Load sleeps, another
+   *  form's Load that the block showed) is inside that Load too: the VM has
+   *  one stack, so waiting there for any Load under it would wait for itself. */
   function loadOwners(): ReadonlySet<object> | null {
     let owners: Set<object> | null = null;
-    let depth: Map<number, number> | null = null;
-    for (const id of running) {
-      const runs = awaitedRuns.get(id);
-      if (!runs) continue;
-      // A block running inside itself is its next run.
-      depth ??= new Map();
-      const n = depth.get(id) ?? 0;
-      depth.set(id, n + 1);
-      const loads = runs[n]?.loads;
+    for (const run of runningRuns) {
+      const loads = awaitedRuns.get(run)?.loads;
       if (!loads?.size) continue;
       owners ??= new Set();
       for (const owner of loads) owners.add(owner);
     }
     return owners;
   }
-  function awaitRun(id: number, label = "the block"): Promise<void> {
+  function awaitRun(run: number, label: string): Promise<void> {
     const loads = currentLoads();
     return new Promise<void>((resolve, reject) => {
-      const runs = awaitedRuns.get(id) ?? [];
-      runs.push({ label, loads, resolve, reject });
-      awaitedRuns.set(id, runs);
+      awaitedRuns.set(run, { label, loads, resolve, reject });
     });
   }
-  function runEnded(id: number, failed: boolean): void {
-    const runs = awaitedRuns.get(id);
-    const run = runs?.shift();
-    if (runs && !runs.length) awaitedRuns.delete(id);
-    if (!run) return;
-    if (failed) run.reject(new Error(`${run.label} failed`));
-    else run.resolve();
+  function runEnded(run: number, failed: boolean): void {
+    const awaited = awaitedRuns.get(run);
+    if (!awaited) return;
+    awaitedRuns.delete(run);
+    if (failed) awaited.reject(new Error(`${awaited.label} failed`));
+    else awaited.resolve();
   }
-  function runsDropped(id: number): void {
-    const runs = awaitedRuns.get(id) ?? [];
-    awaitedRuns.delete(id);
-    for (const run of runs) run.reject(new Error(`${run.label} did not run`));
+  function runDropped(run: number): void {
+    const awaited = awaitedRuns.get(run);
+    if (!awaited) return;
+    awaitedRuns.delete(run);
+    awaited.reject(new Error(`${awaited.label} did not run`));
   }
 
   // ── Callbacks into the VM ──────────────────────────────────────────────
@@ -517,10 +510,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
   }
 
-  function queueBlock(id: number, json: string): Promise<void> {
+  function queueBlock([id, json, run]: Call): Promise<void> {
     const dispatch = ++nextDispatch;
     return queue(
-      `Callbacks_.fireQueue_(${dispatch}, ${id}, ${wrenLiteral(json)})`,
+      `Callbacks_.fireQueue_(${dispatch}, ${id}, ${wrenLiteral(json)}, ${run})`,
       "fire",
       id,
       dispatch,
@@ -606,12 +599,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return merge;
   }
 
-  /** A call a block is due: its id and arguments, its key answer token, and
-   *  whether it must run inside the host call it was fired in (a borrowed
-   *  sample's, or an awaited event's: that call may be waiting for it). */
-  type Call = [id: number, json: string, answer?: number, borrowed?: boolean, awaited?: boolean];
+  /** A call a block is due: its id and arguments, its run's token, its key
+   *  answer token, and whether it must run inside the host call it was fired
+   *  in (a borrowed sample's, or an awaited event's: that call may be
+   *  waiting for it). The block runner reads the first three
+   *  (Callbacks_.resume_). */
+  type Call = [
+    id: number,
+    json: string,
+    run: number,
+    answer?: number,
+    borrowed?: boolean,
+    awaited?: boolean,
+  ];
   /** Whether a call runs inside the host call it was fired in. */
-  const runsInside = (call: Call): boolean => call[3] === true || call[4] === true;
+  const runsInside = (call: Call): boolean => call[4] === true || call[5] === true;
   /** The merge rule of each waiting call that has one. */
   const merges = new WeakMap<Call, CallMerge>();
   /** Coalescing blocks with a queued interpret not yet run: the calls that
@@ -664,35 +666,39 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     for (const [other, backlog] of queued) release(other, backlog);
   }
 
+  /** Fire block `id`: one run of it, with a token of its own. An awaited
+   *  run (`awaited` names it, for its failure) answers the promise its end
+   *  settles; it is counted before it is delivered, since a main-thread VM
+   *  may run (and end) the block inside the delivery. An awaited run never
+   *  merges into another: each settles with its own result. */
   function fireCallback(
     id: number,
     list: readonly unknown[],
     merge?: CallMerge,
     answer?: number,
     borrowed?: boolean,
-    awaited?: boolean,
-  ): void {
+    awaited?: string,
+  ): Promise<void> {
+    const run = ++nextRun;
+    const settled = awaited === undefined ? Promise.resolve() : awaitRun(run, awaited);
     if (disposed) {
-      if (awaited) runsDropped(id);
-      return;
+      runDropped(run);
+      return settled;
     }
     lastFired = { block: id, serial: ++fireSerial };
-    deliver([id, JSON.stringify(list), answer, borrowed, awaited], merge);
+    const call: Call = [id, JSON.stringify(list), run, answer, borrowed, awaited !== undefined];
+    deliver(call, awaited === undefined ? merge : undefined);
+    return settled;
   }
   /** The block the host fired last (`HostBindings.lastFired`). */
   let lastFired: { readonly block: number; readonly serial: number } | null = null;
   let fireSerial = 0;
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
-    if (disposed) {
-      if (call[2] !== undefined) resolveAnswer(call[2], "default", "dropped");
-      if (call[4]) runsDropped(call[0]);
-      return;
-    }
-    const [id, json, token] = call;
-    if (ended(id)) {
+    const [id, , run, token] = call;
+    if (disposed || ended(id)) {
       if (token !== undefined) resolveAnswer(token, "default", "dropped");
-      if (call[4]) runsDropped(id);
+      runDropped(run);
       return;
     }
     const backlog = merge ? backlogs.get(id) : undefined;
@@ -715,7 +721,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     } else {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
-      const ran = queueBlock(id, json);
+      const ran = queueBlock(call);
       if (merge) track(id, ran);
     }
   }
@@ -814,7 +820,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
-        for (const [id, json] of held.get(ticket) ?? []) queueBlock(id, json);
+        for (const call of held.get(ticket) ?? []) queueBlock(call);
         held.delete(ticket);
       };
       const me = { ticket, wake: () => early(true) };
@@ -1388,6 +1394,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const resetBlock = () => {
     if (running.length) flagLog("yore.wren.callerDebug", "wren-caller", "reset", [...running]);
     running.length = 0;
+    runningRuns.length = 0;
     for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
   };
   methods[ANSWER] = async (json) => {
@@ -1416,26 +1423,37 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
     return "null";
   };
-  // A block starts (its id) or ends (minus its id). An end drops anything
-  // above it too: a block inside it that aborted never said it ended.
+  /** Take run `run` off the running stack, with anything above it: a block
+   *  inside it that aborted never said it ended. */
+  const leaveRun = (run: number): void => {
+    const at = runningRuns.lastIndexOf(run);
+    if (at < 0) return;
+    running.length = at;
+    runningRuns.length = at;
+  };
+  // A run starts (`[id, run]`) or ends (`[-id, run]`); a bare 0 resets the
+  // stack (an interpret starting on a worker VM).
   methods[BLOCK] = async (json) => {
-    const n = JSON.parse(json) as number;
-    if (n === 0) resetBlock();
-    else if (n > 0) {
+    const posted = JSON.parse(json) as number | [number, number];
+    if (typeof posted === "number") {
+      resetBlock();
+      return "null";
+    }
+    const [n, run] = posted;
+    if (n > 0) {
       running.push(n);
+      runningRuns.push(run);
       flagLog("yore.wren.callerDebug", "wren-caller", "enter", n);
     } else {
-      const at = running.lastIndexOf(-n);
-      if (at >= 0) running.length = at;
+      leaveRun(run);
       flagLog("yore.wren.callerDebug", "wren-caller", "leave", -n);
-      runEnded(-n, false);
+      runEnded(run, false);
     }
     return "null";
   };
   methods[FAILED] = async (json) => {
-    const [id, early, dispatch] = JSON.parse(json) as [number, boolean, number];
-    const at = running.lastIndexOf(id);
-    if (at >= 0) running.length = at;
+    const [id, early, dispatch, run] = JSON.parse(json) as [number, boolean, number, number];
+    leaveRun(run);
     if (blockDbg)
       flagLog("yore.wren.blockDebug", "wren-block", "failed", {
         id,
@@ -1445,29 +1463,26 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       });
     if (early) ctx.onBlockSettled?.({ kind: "fire", id, failed: id, idle: false, early: true });
     else if (dispatch >= 0) failedDispatches.set(dispatch, id);
-    runEnded(id, true);
+    runEnded(run, true);
+    return "null";
+  };
+  // A fired run that did not run (Callbacks_.runBlock_: its block was
+  // released, or End stopped it): if awaited, it fails.
+  methods[DROPPED] = async (json) => {
+    runDropped(JSON.parse(json) as number);
     return "null";
   };
   // Wait again on a call answered early (Callbacks_.resume_).
-  // A fired block that did not run (Callbacks_.runBlock_): its awaited run
-  // fails.
-  methods[DROPPED] = async (json) => {
-    const id = JSON.parse(json) as number;
-    const runs = awaitedRuns.get(id);
-    const run = runs?.shift();
-    if (runs && !runs.length) awaitedRuns.delete(id);
-    run?.reject(new Error(`${run.label} did not run`));
-    return "null";
-  };
   methods[RESUME] = async (json) => {
     const ticket = JSON.parse(json) as number;
     if (!parked.has(ticket)) throw new Error("wren bindings: nothing is waiting on that call.");
     return park(ticket);
   };
   methods[ENDED] = async () => {
-    // A block still running when its interpret ended was stopped (End, the
-    // watchdog) past its own error handling: an awaited run on it fails.
-    for (const id of running) if (awaitedRuns.has(id)) runEnded(id, true);
+    // A run still on the stack when its interpret ended was stopped (End,
+    // the watchdog) past its own error handling: if awaited, it fails. Only
+    // those runs: a later run of the same block, still queued, runs yet.
+    for (const run of runningRuns) runEnded(run, true);
     interpretEnded();
     return "null";
   };
@@ -1479,9 +1494,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     methods,
     binMethods,
     fire(id, args, awaited = false) {
-      const run = awaited ? awaitRun(id) : Promise.resolve();
-      fireCallback(id, args, undefined, undefined, undefined, awaited);
-      return run;
+      const label = awaited ? "the block" : undefined;
+      return fireCallback(id, args, undefined, undefined, undefined, label);
     },
     runningBlocks: () => [...running],
     lastFired: () => lastFired,
@@ -1535,8 +1549,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const runs: Promise<void>[] = [];
       for (const id of entry.subs.get(event) ?? []) {
         const [wire, token] = heldBlockArgs(e, list);
-        if (e.awaited) runs.push(awaitRun(id, `${entry.cls.name}.${event}`));
-        fireCallback(id, wire, merge, token, e.borrowed, e.awaited);
+        const label = e.awaited ? `${entry.cls.name}.${event}` : undefined;
+        runs.push(fireCallback(id, wire, merge, token, e.borrowed, label));
       }
       if (e.awaited) return Promise.all(runs).then(noop);
     },
@@ -1545,7 +1559,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       disposed = true;
       for (const token of tokens.keys()) resolveAnswer(token, "default", "dropped");
       // Awaited runs that will never end: the program is gone.
-      for (const id of awaitedRuns.keys()) runsDropped(id);
+      for (const run of awaitedRuns.keys()) runDropped(run);
       answerFrames.length = 0;
       lifetime.abort();
       for (const entry of live.values()) {

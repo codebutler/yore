@@ -1,0 +1,74 @@
+sdk/platform/renderer/types.ts
+  s_d8861c4feef8ba::t_95ca7b1d0b2132 2429-2432
+  s_d8861c4feef8ba::t_d0546f6f06c715 867-870
+sdk/platform/renderer/dom/interaction-events.ts
+  s_d8861c4feef8ba::t_ba64350c04d462 97-100,234-235
+  s_d8861c4feef8ba::t_71467bd72f870f 236
+sdk/gui/internal/widgets/tree.ts
+  s_d8861c4feef8ba::t_e37c049d073ad5 388-391
+sdk/platform/renderer/skia-renderer.ts
+  s_d8861c4feef8ba::t_7ea9f9c709cd9d 8530
+  s_d8861c4feef8ba::t_569ea45219dd73 4817-4820,6246,10311
+  s_d8861c4feef8ba::t_95ca7b1d0b2132 3931-3933,4048,4058,4060,4623-4624
+  s_d8861c4feef8ba::t_45b9c056a10488 829-844,3928-3930,3938,4047,4051-4052,4061
+  s_d8861c4feef8ba::t_c01c2940b2512b 10310,10312-10316
+sdk/platform/renderer/interaction-tracker.ts
+  s_d8861c4feef8ba::t_a036c9c336ab65 25-26,35,77-95,123-124
+  s_d8861c4feef8ba::t_7ea9f9c709cd9d 144
+  s_d8861c4feef8ba::t_4fd8bbbd1b6656 149-150
+  s_d8861c4feef8ba::t_569ea45219dd73 141-143
+sdk/platform/renderer/recipe-defaults.test.ts
+  s_d8861c4feef8ba::t_3ad93d5dca4626 39-40,48-51,54-55
+sdk/gui/internal/widgets/data-table.ts
+  s_d8861c4feef8ba::t_e37c049d073ad5 477,556,858,860-861
+sdk/platform/renderer/interaction-tracker.test.ts
+  s_d8861c4feef8ba::t_d73dafa97425a6 40-43
+  s_d8861c4feef8ba::t_e8dee40aad469d 57-73
+.claude/rules/gui-apps.md
+  s_d8861c4feef8ba::t_412b2e716b8064 552-558
+sdk/platform/renderer/focus-ring.ts
+  s_d8861c4feef8ba::t_412b2e716b8064 9-17
+sdk/gui/internal/widgets/tree.test.ts
+  s_d8861c4feef8ba::t_db4d23101266af 463
+sdk/platform/renderer/skia-layout-worker.ts
+  s_d8861c4feef8ba::t_95ca7b1d0b2132 60-61
+sdk/platform/renderer/scene-layout.ts
+  s_d8861c4feef8ba::t_d0546f6f06c715 2779-2780
+sdk/platform/renderer/widget-defaults.test.ts
+  s_d8861c4feef8ba::t_1595a731060ec8 141-144,156-178
+  s_d8861c4feef8ba::t_3ad93d5dca4626 545
+  s_d8861c4feef8ba::t_f989af27f2d95a 179
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_d8861c4feef8ba::t_fe8a35cfa57f0b 1282
+  s_d8861c4feef8ba::t_d20f79e0dba8cc 1216-1238,1281,1283-1286,1408
+  s_d8861c4feef8ba::t_ba64350c04d462 4972-4975
+sdk/platform/renderer/threaded-scene-layout.ts
+  s_d8861c4feef8ba::t_45b9c056a10488 75-77
+sdk/gui/widget-kernel.ts
+  s_d8861c4feef8ba::t_95ca7b1d0b2132 4871,4883
+  s_d8861c4feef8ba::t_c19892ee083b9b 183-191,4872-4882
+  s_d8861c4feef8ba::t_b89f286cda7975 4902
+sdk/gui/internal/widgets/data-table.test.ts
+  s_d8861c4feef8ba::t_db4d23101266af 350,354,360,381
+blog/2026-11-04-one-focus-ring.md
+  s_d8861c4feef8ba::t_0cb374dee43a81 161-196,218-220
+sdk/platform/renderer/widget-defaults.ts
+  s_d8861c4feef8ba::t_235f9ecb696199 1115-1116,1149-1150
+  s_d8861c4feef8ba::t_d0546f6f06c715 972-976,1072-1080,1082,1085,1133,1164-1167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57a2d4e387593841fb703a0a2fbf76eaae98765f",
+  "prompts": {},
+  "sessions": {
+    "s_d8861c4feef8ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03859d9-74dd-4e49-9512-e7d746e72bdb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

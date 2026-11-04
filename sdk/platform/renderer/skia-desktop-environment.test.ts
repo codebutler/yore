@@ -28,7 +28,11 @@ import {
 import { SkiaText } from "./skia-text.ts";
 import { skiaFrameProfiler } from "./skia-performance.ts";
 import { FULL_DAMAGE, isEmpty, type OutputDamage } from "./output-damage.ts";
-import { setOutputDamageDebug, type OutputDamageFrame } from "./output-damage-debug.ts";
+import {
+  bindOutputDamageSwitch,
+  setOutputDamageDebug,
+  type OutputDamageFrame,
+} from "./output-damage-debug.ts";
 import type { SurfaceFrame } from "./skia-renderer.ts";
 import { bindStorageHost, type KeyValueStorage } from "../storage-host.ts";
 import { desktopEffects } from "./desktop-effects.ts";
@@ -1996,6 +2000,13 @@ async function agedHostFixture(
   const text = new SkiaText(kit, {});
   const surface = kit.MakeSurface(100, 80)!;
   const presents: OutputDamage[] = [];
+  // Every flush of the surface, with its dirty rect (undefined: all of it).
+  const flushes: (readonly number[] | undefined)[] = [];
+  const flush = surface.flush.bind(surface);
+  surface.flush = (dirtyRect?: readonly [number, number, number, number]) => {
+    flushes.push(dirtyRect);
+    flush(dirtyRect as never);
+  };
   const host = await createSkiaDesktopEnvironment({
     kit,
     text: { ownership: "owned", value: text, dispose: () => text.dispose() },
@@ -2066,6 +2077,7 @@ async function agedHostFixture(
     surface,
     text,
     presents,
+    flushes,
     ages: () => ages.map((frame) => frame?.bufferAge),
     swatch,
     setPalette(next: ReturnType<typeof themePalette>) {
@@ -2268,6 +2280,46 @@ test("empty damage skips present but runs postDraw with no damage", async () => 
   }
 });
 
+test("postDraw runs on a frame with empty damage and reads the current cursor state", async () => {
+  // The browser host re-reads the cursor under the pointer in postDraw
+  // (browser-skia-desktop.ts), so it follows every drawn frame: a frame whose
+  // damage is empty skips present but still runs it. (A widget's cursor
+  // change itself re-records its root, so that frame is damaged; the empty
+  // frame after it is a no-op command.)
+  const cursors: unknown[] = [];
+  let at: (() => unknown) | null = null;
+  const current = await agedHostFixture({
+    bufferAge: 1,
+    postDraw: () => cursors.push(at?.()),
+  });
+  // What the host's cursor sync would read: the swatch's cursor state (the
+  // pointer query itself needs pointer input, which this fixture has none of).
+  at = () => {
+    const tree = current.host.renderer.tree(current.swatch.id);
+    return tree.scene.get(current.swatch.id).state.paint.cursor ?? null;
+  };
+  try {
+    current.scheduler.advance(16);
+    expect(cursors.at(-1) ?? null).toBeNull();
+    current.swatch.cursor("pointer");
+    current.scheduler.advance(16);
+    expect(cursors).toHaveLength(2);
+    expect(cursors.at(-1)).not.toBeNull();
+    current.host.renderer.command(current.host.renderer.tree(current.swatch.id), {
+      type: "window-frame",
+      id: current.swatch.id,
+      command: { type: "set-geometry", geometry: { left: 60, top: 50 } },
+    });
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 1, 1]);
+    expect(current.presents).toHaveLength(2);
+    expect(cursors).toHaveLength(3);
+    expect(cursors.at(-1)).toEqual(cursors[1]);
+  } finally {
+    current.dispose();
+  }
+});
+
 test("postDraw receipt carries the presented damage", async () => {
   const receipts: Receipt[] = [];
   const current = await agedHostFixture({
@@ -2317,14 +2369,16 @@ test("a static target's receipt reads its latest frame's damage", async () => {
 });
 
 test("kill switch forces full frames", async () => {
-  const env = (globalThis as { process: { env: Record<string, string | undefined> } }).process.env;
   const current = await agedHostFixture({ bufferAge: 1 });
+  let hostSwitch = false;
+  const unbind = bindOutputDamageSwitch(() => hostSwitch);
   try {
     current.scheduler.advance(16);
-    env.YORE_SKIA_OUTPUT_DAMAGE = "0";
+    // A host's own switch (native: YORE_SKIA_OUTPUT_DAMAGE=0), bound.
+    hostSwitch = true;
     current.swatch.background(rgbColor(30, 30, 200));
     current.scheduler.advance(16);
-    delete env.YORE_SKIA_OUTPUT_DAMAGE;
+    hostSwitch = false;
     const values = new Map<string, string>([["yore.skia.outputDamage", "0"]]);
     const local: KeyValueStorage = {
       get: (key) => values.get(key) ?? null,
@@ -2347,7 +2401,7 @@ test("kill switch forces full frames", async () => {
     expect(current.presents.slice(0, 3)).toEqual([FULL_DAMAGE, FULL_DAMAGE, FULL_DAMAGE]);
     expect(current.presents[3]!.kind).toBe("rects");
   } finally {
-    delete env.YORE_SKIA_OUTPUT_DAMAGE;
+    unbind();
     current.dispose();
   }
 });
@@ -2441,9 +2495,15 @@ test("a cube queued while the frame draws presents that frame in full", async ()
       return result;
     };
     current.swatch.background(rgbColor(30, 30, 200));
+    current.flushes.length = 0;
     current.scheduler.advance(16);
     expect(current.ages()).toEqual([0, 1]);
     expect(current.presents).toEqual([FULL_DAMAGE, FULL_DAMAGE]);
+    // The renderer flushed only the swatch; the cube painted over everything
+    // after it, so the frame's last flush covers the whole surface.
+    expect(current.flushes.length).toBeGreaterThan(1);
+    expect(current.flushes[0]).toBeDefined();
+    expect(current.flushes.at(-1)).toBeUndefined();
     for (let i = 0; i < 3; i++) current.scheduler.advance(16);
     expect(await turned!).toBe(true);
   } finally {

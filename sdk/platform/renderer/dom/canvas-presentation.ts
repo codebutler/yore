@@ -4,6 +4,7 @@ import type {
   Surface,
 } from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { GpuFrameTimer } from "./gpu-frame-timer.ts";
+import type { OutputDamage } from "../output-damage.ts";
 
 export type CanvasKitLoader = () => Promise<CanvasKit>;
 
@@ -67,7 +68,17 @@ export function createCanvasPresentation(
   surface: Surface;
   /** WebGL-backed. A CPU fallback draws everything but meshes (window effects). */
   gpu: boolean;
-  present(): void;
+  /** Copy the backing into the visible canvas: all of it (no argument, or
+   *  full damage), or only `damage`'s device rects, each cleared and then
+   *  drawn. The first present after the presentation was made, a backing
+   *  whose size differs from the visible canvas, or a visible canvas whose
+   *  2D pixels the browser dropped presents in full. Never flushes: the
+   *  renderer already did, with the damage's bounds. */
+  present(damage?: OutputDamage): void;
+  /** 1 once a present filled the visible canvas, so it holds the last
+   *  presented frame; 0 before (a new presentation: first frame, resize,
+   *  WebGL context restore) and after the browser dropped its 2D pixels. */
+  bufferAge(): 0 | 1;
   /** A TIME_ELAPSED timer over this backing's WebGL2 context (gpu-frame-timer.ts),
    * made on first call and disposed with the presentation; null without
    * WebGL2 or `EXT_disjoint_timer_query_webgl2`. */
@@ -128,6 +139,15 @@ export function createCanvasPresentation(
     backing.addEventListener("webglcontextrestored", events.restored);
   }
   let disposed = false;
+  // Whether the visible canvas holds the last presented frame.
+  let presented = false;
+  // The browser may drop an accelerated 2D canvas's pixels (context loss);
+  // it is blank again after the restore, so the next present is full.
+  const outputLost = () => {
+    presented = false;
+  };
+  canvas.addEventListener("contextlost", outputLost);
+  canvas.addEventListener("contextrestored", outputLost);
   const describe = () => {
     const gl = context ? (backing.getContext("webgl2") ?? backing.getContext("webgl")) : null;
     const debug = gl?.getExtension("WEBGL_debug_renderer_info");
@@ -143,11 +163,28 @@ export function createCanvasPresentation(
   return {
     surface,
     gpu: context !== null,
-    present() {
+    present(damage) {
       if (disposed) return;
-      output.clearRect(0, 0, canvas.width, canvas.height);
-      output.drawImage(backing, 0, 0, canvas.width, canvas.height);
+      if (
+        !presented ||
+        !damage ||
+        damage.kind === "full" ||
+        backing.width !== canvas.width ||
+        backing.height !== canvas.height
+      ) {
+        output.clearRect(0, 0, canvas.width, canvas.height);
+        output.drawImage(backing, 0, 0, canvas.width, canvas.height);
+      } else {
+        // Clear first: the backing's alpha is whatever the frame drew, so a
+        // draw alone would blend over the old pixels.
+        for (const { left, top, width, height } of damage.rects) {
+          output.clearRect(left, top, width, height);
+          output.drawImage(backing, left, top, width, height, left, top, width, height);
+        }
+      }
+      presented = true;
     },
+    bufferAge: () => (presented && !disposed ? 1 : 0),
     gpuTimer(deliver, log) {
       if (timer !== undefined || disposed) return timer ?? null;
       // CanvasKit made this context; asking again returns it, or null when
@@ -162,6 +199,8 @@ export function createCanvasPresentation(
       disposed = true;
       timer?.dispose();
       if (diagnostics.get(canvas) === describe) diagnostics.delete(canvas);
+      canvas.removeEventListener("contextlost", outputLost);
+      canvas.removeEventListener("contextrestored", outputLost);
       backing.removeEventListener("webglcontextlost", events.lost);
       backing.removeEventListener("webglcontextrestored", events.restored);
       try {

@@ -80,3 +80,29 @@ export function noteOutputDamageFrame(frame: Omit<OutputDamageFrame, "frame">): 
   recent.push({ frame: ++serial, ...frame });
   if (recent.length > RECENT) recent.shift();
 }
+
+// The kill switch: every frame draws at age 0, so in full. The browser reads
+// `localStorage["yore.skia.outputDamage"]="0"`; a host with a switch of its
+// own (native: `YORE_SKIA_OUTPUT_DAMAGE=0`) binds a reader for it. Read on
+// every frame, so an A/B needs no reload.
+let boundSwitch: (() => boolean) | null = null;
+
+/** Bind a host's own kill switch: `disabled()` true draws every frame in
+ *  full. Returns the unbind. */
+export function bindOutputDamageSwitch(disabled: () => boolean): () => void {
+  boundSwitch = disabled;
+  return () => {
+    if (boundSwitch === disabled) boundSwitch = null;
+  };
+}
+
+/** Whether the kill switch is on: the bound host switch, or the storage key. */
+export function outputDamageDisabled(): boolean {
+  if (boundSwitch?.()) return true;
+  if (!storageHostBound()) return false;
+  try {
+    return storageHost().local.get("yore.skia.outputDamage") === "0";
+  } catch {
+    return false;
+  }
+}

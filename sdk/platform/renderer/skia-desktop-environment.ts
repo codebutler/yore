@@ -24,7 +24,8 @@ import type { TypographyState } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
-import { storageHost, storageHostBound } from "../storage-host.ts";
+import { storageHost } from "../storage-host.ts";
+import { outputDamageDisabled } from "./output-damage-debug.ts";
 import { noteFrameCause, paintTraceEnabled } from "./skia-paint-trace.ts";
 import {
   FULL_DAMAGE,
@@ -122,7 +123,9 @@ interface SkiaDesktopEnvironmentCommonOptions {
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
   readonly typography?: TypographyState;
   /** Runs synchronously after one complete draw while the receipt's target is
-   * retained. The callback owns any immutable pixel snapshot it makes. */
+   * retained, on every such frame: one whose damage is empty runs it too,
+   * though it skips `present`. The callback owns any immutable pixel snapshot
+   * it makes. */
   readonly postDraw?: (receipt: SkiaDesktopFrameReceipt) => void;
 }
 
@@ -207,21 +210,6 @@ interface FrameRecord {
   complete: boolean;
   /** The latest frame's damage, which the receipt reads. */
   damage: OutputDamage;
-}
-
-/** The output-damage kill switch: `localStorage["yore.skia.outputDamage"]="0"`
- *  (browser) or `YORE_SKIA_OUTPUT_DAMAGE=0` (native) draws every frame at
- *  age 0, so in full. Read on every frame, so an A/B needs no reload. */
-function outputDamageDisabled(): boolean {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
-    ?.env;
-  if (env?.YORE_SKIA_OUTPUT_DAMAGE === "0") return true;
-  if (!storageHostBound()) return false;
-  try {
-    return storageHost().local.get("yore.skia.outputDamage") === "0";
-  } catch {
-    return false;
-  }
 }
 
 /** The profiler's damage note: how many rects and what fraction of the surface. */
@@ -897,15 +885,18 @@ export async function createSkiaDesktopEnvironment(
         // makes those next frames draw at age 0 (above): the surface holds
         // cube pixels, not the roots.
         const cubeDamage = desktopEffects?.outputDamage() ?? NO_DAMAGE;
-        profileSkiaPhase("effects", () =>
+        profileSkiaPhase("effects", () => {
           desktopEffects?.paint(
             target.surface.getCanvas(),
             () => target.surface.makeImageSnapshot(),
             (geometry ?? frame!.snapshot).geometry.width,
             (geometry ?? frame!.snapshot).geometry.height,
             target.scale,
-          ),
-        );
+          );
+          // The renderer flushed only its own damage; the cube painted over
+          // the whole surface after it, so flush that too.
+          if (!isEmpty(cubeDamage)) target.surface.flush();
+        });
         const damage = presentAll
           ? FULL_DAMAGE
           : unionDamage(result.damage, cubeDamage, {

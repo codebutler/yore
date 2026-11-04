@@ -1649,3 +1649,185 @@ bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.d
 # pacing: apply the scratch throttle (described above), then add
 #   --local yore.skia.scratchAnimateDelay=20 (browser: --dump __scratch --raf-tally)
 ```
+
+## Output damage Task 8: the browser presents only damaged regions
+
+### What changed
+
+- `createCanvasPresentation(...).present(damage?)` copies only the damaged
+  device rects from the WebGL (or software) backing into the visible canvas:
+  `clearRect(r)` then `drawImage(backing, r, r)` for each rect. No argument,
+  `FULL_DAMAGE`, the first present of a presentation, a backing whose size
+  differs from the visible canvas, or a visible canvas whose 2D pixels the
+  browser dropped (`contextlost`/`contextrestored`) copies everything.
+- `bufferAge()` is 0 until the first present and 1 after. A re-created
+  presentation (resize, DPR change, WebGL context restore) starts at 0, and a
+  2D context restore sets it back to 0 and asks for a frame.
+- `acquireFrame` reports that age and forwards `present(damage)`. The second
+  `surface.flush()` is gone: the renderer flushes once with the damage's
+  bounds, and the environment flushes the whole surface after the desktop
+  cube paints. The GPU timer query ends at the top of `present()` (after
+  that flush, before the 2D copy); a frame released without a present ends it
+  unkept.
+- `syncEditing()` and the cursor re-read moved from `present()` to the
+  environment's `postDraw`, which runs on frames with empty damage too. The
+  paint listeners (the first-paint preload and desktop capture's `onChanged`)
+  stay in `present()`: they mean "pixels changed".
+- The kill switch's native read is a bound seam
+  (`bindOutputDamageSwitch`, bound by `scripts/native/desktop.ts` to
+  `YORE_SKIA_OUTPUT_DAMAGE=0`); shared code no longer reads `process.env`.
+
+### Correctness
+
+**Oracle** (`yore.skia.outputDamageVerify`, every clipped frame compared with
+a full compose), a scratch driver on the full app set without Wrench: hover a
+list and a toolbar, drag Calc, close Glyphs, minimize Tasks (genie), dark
+then light theme, resize the viewport to 1200x800 and back, hover again.
+Headless Chrome 156, ANGLE Metal (M1 Pro), 1440x900 CSS.
+
+| Backing | Frames | Partial | Full | Age-0 frames | `[skia-output-damage]` mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPU, dpr 1 | 1655 | 1305 | 350 | 5 (boot, 2 themes, 2 resizes) | 0 |
+| GPU, dpr 1.5 (`--force-device-scale-factor=1.5`), run 1 | 1095 | 749 | 346 | 5 | 1 (boot) |
+| GPU, dpr 1.5, run 2 | 1076 | 730 | 346 | 5 | 1 (boot) |
+| GPU, dpr 2 | 891 | 534 | 357 | 5 | 0 |
+| Software fallback (`--disable-3d-apis`), run 1 | 326 | 147 | 177 | 1 | 132 |
+| Software fallback, run 2 | 327 | 159 | 165 | 1 | 129 |
+
+The full frames are the window opens, the close and genie effects (the
+effects present full while they run), the age-0 frames and, on the software
+backing, every frame the oracle corrected (a mismatch presents full). On the
+software backing the tally stops after the genie minimize: the CPU oracle
+saturated the page's main thread, and the in-page poll that collects frames
+did not run again before the end (the theme and resize steps ran, uncounted). The `--damage-verify`
+baseline script run (hover / idle / drag, dpr 1, every frame verified): every
+verified frame partial and matching (248 / 169 / 154; that run predates the
+per-load filter, so the counts include frames from just before each load), 0
+mismatches, 0 `[skia-damage]` differences.
+
+- **dpr 1.5, one mismatch per run, both at boot** (before the app set
+  opens): `rect {left 0, top 1306, right 2160, bottom 1325}`, roots
+  `[35,555,505,504,31]`, max delta 9, damage the 46 px taskbar band. It is
+  inside the damage, so not missed damage: a clipped compose of the taskbar
+  band disagrees with the oracle's live paint at fractional scale. The oracle
+  copied its frame over it, so nothing wrong was shown. Not Task 8 code (the
+  renderer's compose, Task 6); left as a finding.
+- **Software fallback: the oracle disagrees, the output does not.** 129
+  mismatches with max delta 2 (78), 3 (42) or 4 (9) in run 2; 94 inside the damage, 35
+  outside. The oracle paints every root live (`#paintShaded`) into its
+  scratch; the real compose blits cached window rasters. On the GPU the two
+  agree within 1; on the CPU raster they differ by 2-4 levels, and the
+  mismatch rects lie where cached rasters and translucent windows are. The
+  present check below, which compares the page's visible canvas with a full
+  frame drawn by the real compose (kill switch), reads 0 differing pixels on
+  the software backing. So partial frames there show what a full frame shows;
+  the oracle is too strict for the CPU raster (a finding for its owner, not
+  changed here).
+
+**Present check** (new `--present-verify` in the baseline script): the
+pointer sweeps the Filer tree with partial frames, hovers one row and then
+another, and the visible canvas is read; a 6x6 mark is painted on it, the kill
+switch goes on and the pointer leaves the row and comes back, so the same
+state is drawn in full; the canvas is read again. App set without Mail, Clock
+and Text (each changes pixels on its own).
+
+| Backing | Hover load's age-1 frames (same run) | Differing pixels | Mark gone (a full frame ran) |
+| --- | ---: | ---: | --- |
+| GPU, dpr 1 | 31 | 0 | yes |
+| GPU, dpr 1.5 | 31 | 0 | yes |
+| GPU, dpr 2 | 31 | 0 | yes |
+| Software, dpr 1 | 30 | 0 | yes |
+| GPU, dpr 1, mutation: rect presents copy nothing | — | 8360 (the two rows, max delta 14) | yes |
+
+The sweep itself runs outside the profiled loads, so its own frames are not
+counted; that it presents partially is shown by the mutation row (a full
+present would have hidden the no-op copy). The first two designs of this
+check were vacuous and passed the mutation:
+their partial phase ended in the state the canvas already showed (the sweep
+happened to end on the row it was compared on, and a jiggle on one row draws
+no frame at all). The mark and the last row-to-row move are what make it
+discriminate.
+
+**Cursor and editor, real browser.** Pointer moves over the Places splitter,
+the resize grip, a tree row and the tab strip set the canvas cursor to
+col-resize, nwse-resize, pointer and grab. Opening Text puts focus in the
+hidden text field; a click on the desktop returns it to the canvas; a click
+in Text's body focuses the field at the caret (`165px,143px`, 19 px high).
+
+**Debug tint.** Filer alone, `yore.skia.outputDamageDebug="1"`, the pointer
+moved from Home to System over the Places tree (raw CDP): only the two rows
+are tinted. (With Mail open the dot's damage re-covers last frame's tint each
+frame, so the screenshot was taken without it.)
+
+### Checkpoint
+
+Full app set with Mail open, loads hover and idle (5 s each), `--gpu`,
+interleaved A/B on the same tree: control = the kill switch
+(`yore.skia.outputDamage=0`, every frame full), on = output damage (verify
+and tint off). A fresh agent-browser session per run. CPU = the whole frame
+sample (`duration`), p50 / p95 ms; GPU = the timer query per frame, p50 /
+p95 ms, and summed over the load's frame span (ms/s). `Age 1` counts frames
+drawn at buffer age 1; `Damaged` is the mean fraction of the surface.
+
+| dpr | Load | Arm | Run | Frames | Age 1 | Damaged | CPU | Compose | GPU per frame | GPU ms/s | Untimed |
+| --- | --- | --- | --- | ---: | ---: | ---: | --- | --- | --- | ---: | ---: |
+| 1 | hover | kill switch | a | 349 | 0 | 100% | 2.55 / 3.28 | 1.17 / 1.35 | 2.69 / 2.88 | 162.8 | 1 |
+| 1 | hover | on | a | 349 | 349 | 0.46% | 1.31 / 4.16 | 0.58 / 1.14 | 0.09 / 1.23 | 15.9 | 1 |
+| 1 | hover | kill switch | b | 349 | 0 | 100% | 2.53 / 3.31 | 1.16 / 1.38 | 2.72 / 2.93 | 164.6 | 1 |
+| 1 | hover | on | b | 349 | 349 | 0.46% | 1.06 / 3.55 | 0.51 / 0.98 | 0.10 / 1.24 | 16.2 | 1 |
+| 1 | hover | kill switch | c | 349 | 0 | 100% | 2.75 / 3.51 | 1.28 / 1.39 | 2.65 / 2.80 | 158.3 | 1 |
+| 1 | hover | on | c | 349 | 349 | 0.46% | 1.41 / 4.13 | 0.63 / 1.14 | 0.09 / 1.25 | 15.2 | 1 |
+| 1 | idle | kill switch | a | 348 | 0 | 100% | 2.41 / 2.85 | 1.13 / 1.30 | 2.66 / 2.86 | 160.4 | 1 |
+| 1 | idle | on | a | 349 | 349 | 0.47% | 2.25 / 5.26 | 1.06 / 2.38 | 0.11 / 0.78 | 10.3 | 2 |
+| 1 | idle | kill switch | b | 348 | 0 | 100% | 3.30 / 3.97 | 1.60 / 1.89 | 2.71 / 2.89 | 163.6 | 1 |
+| 1 | idle | on | b | 349 | 349 | 0.27% | 2.14 / 4.88 | 0.99 / 2.19 | 0.10 / 0.14 | 7.3 | 2 |
+| 1 | idle | kill switch | c | 348 | 0 | 100% | 2.84 / 3.21 | 1.32 / 1.42 | 2.57 / 2.74 | 154.4 | 1 |
+| 1 | idle | on | c | 348 | 348 | 0.31% | 1.50 / 1.84 | 0.66 / 0.78 | 0.08 / 0.09 | 6.2 | 1 |
+| 2 | hover | kill switch | a | 349 | 0 | 100% | 2.60 / 3.18 | 1.19 / 1.29 | 4.06 / 4.28 | 242.9 | 1 |
+| 2 | hover | on | a | 349 | 349 | 0.45% | 1.31 / 3.70 | 0.64 / 0.98 | 0.09 / 1.43 | 19.1 | 1 |
+| 2 | hover | kill switch | b | 349 | 0 | 100% | 2.90 / 3.56 | 1.33 / 1.59 | 4.05 / 4.29 | 243.5 | 1 |
+| 2 | hover | on | b | 349 | 349 | 0.45% | 1.73 / 5.01 | 0.80 / 1.41 | 0.09 / 1.33 | 18.3 | 1 |
+| 2 | idle | kill switch | a | 348 | 0 | 100% | 2.51 / 2.88 | 1.21 / 1.34 | 4.04 / 4.24 | 241.2 | 1 |
+| 2 | idle | on | a | 348 | 348 | 0.25% | 1.09 / 1.54 | 0.41 / 0.70 | 0.09 / 0.18 | 6.7 | 1 |
+| 2 | idle | kill switch | b | 348 | 0 | 100% | 3.12 / 3.44 | 1.48 / 1.65 | 4.09 / 4.28 | 243.2 | 1 |
+| 2 | idle | on | b | 348 | 348 | 0.26% | 2.09 / 3.36 | 0.91 / 1.57 | 0.09 / 0.15 | 6.7 | 1 |
+
+The control arm reproduces the brief's baseline (Mail idle CPU p50 2.4-3.3
+against 2.66 / 2.81; GPU 2.6-2.7 and 4.0-4.1 against 2.74 / 4.00). The
+untimed frame is each load's last (its result arrives after the profiler
+stops), as in the baseline; no disjoint or skipped query.
+
+### Gate: **PASS** (on Mail-idle GPU ms/s)
+
+- **Mail idle GPU ms/s:** dpr 1, 159.5 (mean of 3) to 7.9: **-95%**; dpr 2,
+  242.2 to 6.7: **-97%**. GPU per frame p50 from 2.7 / 4.1 ms to 0.1 ms: the
+  frame draws the dot's rect, not the desktop.
+- **Hover p95 CPU did not improve:** dpr 1, 3.28-3.51 to 3.55-4.16; dpr 2,
+  3.18-3.56 to 3.70-5.01 (a 0-40% rise, inside the run-to-run spread of the
+  on arm). p50 halves (2.55-2.90 to 1.06-1.73). In the slowest 5% of hover
+  frames (dpr 1, run c, 18 frames) observe is the same in both arms (1.49 /
+  1.57 ms: the Filer window re-recording its raster when the hovered row
+  changes) and submit is higher with damage on (1.46 against 0.92 ms); the
+  mean over all frames still drops (2.85 to 1.84 ms). Idle p95 CPU is mixed
+  (dpr 1: 2.85-3.97 to 1.84-5.26).
+- **Not measured: the 2D copy and Viz.** The timer covers acquire to the
+  flush; the `present()` copy into the visible canvas (now the damaged rects,
+  about 0.3-0.5% of the surface, instead of all of it) and Chrome's
+  compositor are outside it, so the browser's GPU saving is if anything
+  understated. With the gate passing on the timer alone, no CDP GPU trace was
+  taken.
+
+### Reproduce
+
+```sh
+# a fresh agent-browser session per run; dpr 2: set viewport 1440 900 2
+S=od; bunx agent-browser --session $S --args "--no-sandbox" open about:blank
+bunx agent-browser --session $S set viewport 1440 900
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session $S get cdp-url)" \
+  --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" \
+  --gpu --loads hover,idle --local yore.skia.outputDamage=0          # control
+#  ... --local yore.skia.outputDamage=1,yore.skia.outputDamageVerify=0,yore.skia.outputDamageDebug=0  # on
+# correctness: --damage-verify (oracle tally in each load's `outputDamage`)
+# present check: --loads hover --load-ms 3000 --skip mail,clock,text --present-verify
+# software fallback: --args "--no-sandbox,--disable-3d-apis"; dpr 1.5: --force-device-scale-factor=1.5
+```

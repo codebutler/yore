@@ -89,10 +89,11 @@ frame pointer was fixed up, and the running loop kept reading the old copy.
 Only calls that happened to land at a stack boundary broke; the two
 unrelated-looking failures in the same run (a watchdog test and a widget
 round trip) went away with the rest once the writer stopped growing the
-stack. `fn_json` now takes its scratch slots
-as fifteen trailing `null` arguments. The existing WLS1 list encoder still
-calls `wrenEnsureSlots(vm, 9)` and has the same exposure; the real fix,
-reloading the frame after a foreign call, belongs in the Wren fork.
+stack. For a while `fn_json` took its scratch
+slots as fifteen trailing `null` arguments. The existing WLS1 list encoder
+calls `wrenEnsureSlots(vm, 9)` and had the same exposure. The real fix,
+reloading the frame after a foreign call, went into the Wren fork right
+after; with it vendored, the writer asks for slots like any foreign method.
 
 ## What didn't help
 
@@ -148,7 +149,7 @@ Lessons worth keeping:
 - **Ablate before you optimize.** Three edits to one bootstrap line split
   the time into encode, cross and apply better than any amount of reading.
 - **A foreign call that grows the stack is unsafe in this interpreter.**
-  Pass scratch slots as arguments until the fork reloads its frame (that
-  fix is underway in the fork; the workaround goes away with it).
+  Until the fork reloaded its frame, the safe move was to pass scratch
+  slots as arguments.
 - **Reuse the table you already have.** One `localSlot` classification now
   serves both VM-thread calls and posts, so the two sides can't disagree.

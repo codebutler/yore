@@ -9,8 +9,6 @@ import { bindHost } from "./bindings/dispatch.ts";
 import { emitWren, reachable } from "./bindings/emit-wren.ts";
 import { t } from "./bindings/types.ts";
 
-const SPARE = Array.from({ length: 15 }, () => "null").join(", ");
-
 describe("RawHost_.json", () => {
   test("writes what JSON_ writes", async () => {
     const vm = await createTestVM({ stdlib: true });
@@ -40,7 +38,7 @@ describe("RawHost_.json", () => {
         values
           .map(
             (v) =>
-              `System.print(RawHost_.json(${v}, ${SPARE}) == JSON_.stringify(${v}) ? "same" : RawHost_.json(${v}, ${SPARE}) + " != " + JSON_.stringify(${v}))`,
+              `System.print(RawHost_.json(${v}) == JSON_.stringify(${v}) ? "same" : RawHost_.json(${v}) + " != " + JSON_.stringify(${v}))`,
           )
           .join("\n"),
       );
@@ -59,13 +57,13 @@ describe("RawHost_.json", () => {
 class Thing {
   construct new() {}
 }
-System.print(RawHost_.json(Thing.new(), ${SPARE}))
-System.print(RawHost_.json({1: "a"}, ${SPARE}))
-System.print(RawHost_.json([Fn.new {}], ${SPARE}))
-// Deeper than its spare slots: JSON_ writes it.
+System.print(RawHost_.json(Thing.new()))
+System.print(RawHost_.json({1: "a"}))
+System.print(RawHost_.json([Fn.new {}]))
+// Deeper than it goes: JSON_ writes it.
 var deep = []
-for (i in 1..20) deep = [deep]
-System.print(RawHost_.json(deep, ${SPARE}))
+for (i in 1..70) deep = [deep]
+System.print(RawHost_.json(deep))
 System.print(Host.stringify(deep) == JSON_.stringify(deep))
 `);
       expect(vm.errors()).toEqual([]);

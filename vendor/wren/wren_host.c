@@ -271,14 +271,10 @@ static void fn_encode_lists(WrenVM* vm) {
 // piece, and in a large program every collection then traces the whole heap
 // (docs/superpowers/plans/2026-11-04-wren-wire-without-json.md). It writes
 // what JSON_ writes for numbers, bools, null, strings, lists and maps with
-// string keys; anything else (an instance, a non-string key, nesting deeper
-// than its spare slots) answers null and the binding falls back to JSON_.
-//
-// It never grows the fiber's stack: the interpreter does not reload its
-// frame after a foreign call, so a stack the call reallocated would leave it
-// reading the old one. Its scratch slots are the call's own fifteen trailing
-// arguments (`RawHost_.json(value, null, …)`): a list nests one slot deep, a
-// map two.
+// string keys; anything else (an instance, a non-string key, nesting past
+// JSON_MAX_DEPTH) answers null and the binding falls back to JSON_. A list
+// takes one scratch slot per level, a map two (wrenEnsureSlots).
+#define JSON_MAX_DEPTH 64
 
 typedef struct {
   char* bytes;
@@ -363,7 +359,7 @@ static void json_string(JsonOut* o, const char* bytes, int length) {
   json_char(o, '"');
 }
 
-static bool json_value(WrenVM* vm, JsonOut* o, int slot) {
+static bool json_value(WrenVM* vm, JsonOut* o, int slot, int depth) {
   switch (wrenGetSlotType(vm, slot)) {
     case WREN_TYPE_NUM: json_num(o, wrenGetSlotDouble(vm, slot)); return true;
     case WREN_TYPE_BOOL:
@@ -378,19 +374,21 @@ static bool json_value(WrenVM* vm, JsonOut* o, int slot) {
       return true;
     }
     case WREN_TYPE_LIST: {
-      if (slot + 1 >= wrenGetSlotCount(vm)) return false;
+      if (depth >= JSON_MAX_DEPTH) return false;
+      wrenEnsureSlots(vm, slot + 2);
       int count = wrenGetListCount(vm, slot);
       json_char(o, '[');
       for (int i = 0; i < count; i++) {
         if (i > 0) json_char(o, ',');
         wrenGetListElement(vm, slot, i, slot + 1);
-        if (!json_value(vm, o, slot + 1)) return false;
+        if (!json_value(vm, o, slot + 1, depth + 1)) return false;
       }
       json_char(o, ']');
       return true;
     }
     case WREN_TYPE_MAP: {
-      if (slot + 2 >= wrenGetSlotCount(vm)) return false;
+      if (depth >= JSON_MAX_DEPTH) return false;
+      wrenEnsureSlots(vm, slot + 3);
       json_char(o, '{');
       for (int i = 0; wrenGetMapEntry(vm, slot, i, slot + 1, slot + 2); i++) {
         if (wrenGetSlotType(vm, slot + 1) != WREN_TYPE_STRING) return false;
@@ -399,7 +397,7 @@ static bool json_value(WrenVM* vm, JsonOut* o, int slot) {
         const char* key = wrenGetSlotBytes(vm, slot + 1, &length);
         json_string(o, key, length);
         json_char(o, ':');
-        if (!json_value(vm, o, slot + 2)) return false;
+        if (!json_value(vm, o, slot + 2, depth + 1)) return false;
       }
       json_char(o, '}');
       return true;
@@ -410,7 +408,7 @@ static bool json_value(WrenVM* vm, JsonOut* o, int slot) {
 
 static void fn_json(WrenVM* vm) {
   JsonOut o = {g_jsonBytes, 0, g_jsonCapacity};
-  bool ok = json_value(vm, &o, 1);
+  bool ok = json_value(vm, &o, 1, 0);
   // The buffer is kept for the next call (most arguments are small).
   g_jsonBytes = o.bytes;
   g_jsonCapacity = o.capacity;
@@ -709,7 +707,7 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
   if (isStatic && strcmp(signature, "callBin(_,_)") == 0) return fn_call_bin;
   if (isStatic && strcmp(className, "RawHost_") == 0 &&
       strcmp(signature, "encodeLists(_,_,_,_,_)") == 0) return fn_encode_lists;
-  if (isStatic && strcmp(className, "RawHost_") == 0 && strcmp(signature, "json(_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_)") == 0)
+  if (isStatic && strcmp(className, "RawHost_") == 0 && strcmp(signature, "json(_)") == 0)
     return fn_json;
   if (isStatic && strcmp(className, "LocalHost_") == 0 && isLocalSignature(signature))
     return fn_local;

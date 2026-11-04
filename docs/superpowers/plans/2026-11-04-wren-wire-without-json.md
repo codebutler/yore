@@ -198,11 +198,10 @@ hot path entirely, without a second wire format.
      (`rtkit.make` received `""`). `fn_json` now takes its scratch slots as
      the call's own 15 trailing arguments and never grows the stack.
      `fn_encode_lists` (`wrenEnsureSlots(vm, 9)` for a 5-argument call) has
-     the same exposure today. The fix belongs in the fork (reload the frame
-     after `callForeign`) and is being done there separately; once pc
-     vendors it, `fn_json` can drop its 15 scratch arguments and call
-     `wrenEnsureSlots` like any foreign method (`Host.stringify` becomes
-     `RawHost_.json(v)`).
+     the same exposure. The fork now reloads the frame after a foreign
+     call (codebutler/wren#17, vendored by #2256); rebased on it, `fn_json`
+     takes one argument and asks for its scratch slots with
+     `wrenEnsureSlots`, as any foreign method may.
 3. **Frames without `snprintf`** (`post_frames`): the same
    `module\x1fline\x1ffunction\x1e` text, written by hand.
 4. **Event subscriptions are posts** (`classSource`, `nowait: true` on the
@@ -299,9 +298,6 @@ the top, `printf_core` from 7 % to the `%.14g` of non-integers only.
 - **Events into Wren** still arrive as source text plus JSON
   (`Callbacks_.fireQueue_(ticket, id, json)` → `JSON_.parse`). Not on a row
   build's path; it is on every event's.
-- **The interpreter fix in the fork** (reload the frame after a foreign
-  call, in progress separately), then `fn_json` drops its scratch arguments
-  and `fn_encode_lists` is safe.
 - **Beyond the wire:** what is left of a main-thread row is the emitted
   Wren build itself (`runUnhooked` ~38 % self of the 1600-row profile after
   the marshal change) and the page's widget work; the generated

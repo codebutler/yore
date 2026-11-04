@@ -225,7 +225,7 @@ test("a display list the whole budget cannot hold is drawn once and not kept", (
     }
     finishRecordingAsPicture() {
       const picture = this.#inner.finishRecordingAsPicture();
-      picture.approximateBytesUsed = () => windowPictures.limit + 1;
+      picture.approximateBytesUsed = () => windowPictures.ceiling + 1;
       return picture;
     }
     delete() {

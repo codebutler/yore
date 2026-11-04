@@ -3,6 +3,7 @@ import {
   SkiaFrameProfiler,
   skiaFrameProfiler,
   profileSkiaFrame,
+  noteSkiaDamage,
   noteSkiaPhase,
   noteSkiaPicture,
   profileSkiaPhase,
@@ -148,6 +149,48 @@ test("desktop capture includes host work and folds renderer samples into one fra
     ).toThrow("host present failed");
     expect(skiaFrameProfiler.frames().at(-1)!.outcome).toBe("error");
     expect(skiaFrameProfiler.frames().at(-1)!.phases.present).toBeDefined();
+  } finally {
+    skiaFrameProfiler.enabled = false;
+    skiaFrameProfiler.reset();
+  }
+});
+
+test("a recorded frame carries the noted damage and interval, and copySample copies them", () => {
+  skiaFrameProfiler.reset();
+  skiaFrameProfiler.enabled = true;
+  try {
+    // Outside a frame the note is a no-op, like noteSkiaPhase.
+    noteSkiaDamage(9, 1, 0);
+    profileSkiaFrame(
+      1,
+      () => {
+        noteSkiaDamage(2, 0.25, 1);
+        return true;
+      },
+      "desktop",
+      3,
+      16.5,
+    );
+    profileSkiaFrame(1, () => true, "desktop");
+    const seen: unknown[] = [];
+    const stop = skiaFrameProfiler.subscribe((frame) => seen.push(frame.damage));
+    profileSkiaFrame(1, () => {
+      noteSkiaDamage(1, 1, 0);
+      return true;
+    });
+    stop();
+    const frames = skiaFrameProfiler.frames();
+    expect(frames[0]!.damage).toEqual({ rects: 2, fraction: 0.25, bufferAge: 1 });
+    expect(frames[0]!.interval).toBe(16.5);
+    expect(frames[1]!.damage).toBeUndefined();
+    expect(frames[1]!.interval).toBeUndefined();
+    expect(seen).toEqual([{ rects: 1, fraction: 1, bufferAge: 0 }]);
+    // Frames hand out copies: mutating one cannot change the retained ring.
+    (frames[0]!.damage as { rects: number }).rects = 99;
+    expect(skiaFrameProfiler.frames()[0]!.damage!.rects).toBe(2);
+    expect(skiaFrameProfiler.trace().traceEvents[0]).toMatchObject({
+      args: { interval: 16.5, damage: { rects: 2, fraction: 0.25, bufferAge: 1 } },
+    });
   } finally {
     skiaFrameProfiler.enabled = false;
     skiaFrameProfiler.reset();

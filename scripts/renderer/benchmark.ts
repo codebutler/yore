@@ -197,7 +197,8 @@ async function run(name: Name) {
   const draw = () => {
     for (const mount of mounts) mount.flush();
     for (const tree of trees) tree.flush();
-    if (!renderer.drawSurface(target, trees)) throw new Error("Benchmark composition was retired");
+    if (!renderer.drawSurface(target, trees).drawn)
+      throw new Error("Benchmark composition was retired");
   };
   const rows: Array<{
     update: number;

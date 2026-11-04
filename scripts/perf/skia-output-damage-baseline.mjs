@@ -19,14 +19,35 @@
 // tallies each load's `[skia-damage]` checks (cached paths compared with a
 // full paint): how many ran, how many differed, and the first differing lines.
 // Each check paints the root twice more, so read timings from runs without it.
+// It also turns on `yore.skia.outputDamageVerify` (the output-damage pixel
+// oracle: each clipped frame compared with a full compose) and counts its
+// `[skia-output-damage] mismatch` lines, with each load's frames as
+// `yoreOutputDamage.frames()` saw them (full / partial / empty, verified,
+// damaged fraction of the surface): `outputDamage`.
 //
 // --gpu turns on `yore.skia.gpuTimerDebug` before the page loads: each
 // profiled frame's GL work, acquire to the surface flush, is wrapped in a
 // WebGL2 TIME_ELAPSED query (EXT_disjoint_timer_query_webgl2, exposed on the
 // cross-origin-isolated page; gpu-frame-timer.ts). Each load then reports the
-// GPU time per frame (`gpu`, p50/p95 ms) and how many frames got one. It
+// GPU time per frame (`gpu`, p50/p95 ms), the summed GPU time per second of
+// the load's frame span (`gpuMsPerSecond`), how many frames got one
+// (`gpuTimedFrames`) and how many did not (`gpuUntimedFrames`: a frame with
+// nothing to present ends its query unkept). It
 // covers the page's CanvasKit context only: not the 2D copy into the visible
 // canvas, not Chrome's compositor. The script fails if the page has no timer.
+//
+// --present-verify checks the browser's partial present itself (the oracle
+// above checks only the backing): after the loads the pointer sweeps the
+// Filer tree with partial frames and comes to rest on a row (so the last
+// partial frame drew its hover), and the visible canvas is read. A 6x6 mark is
+// painted on it, the kill switch goes on (`yore.skia.outputDamage=0`: every
+// frame full) and the pointer goes to another row and back, so the same state
+// is drawn in full; it is read again. Reports how
+// many pixels differ (`presentVerify`: count, bounding box, max delta) and
+// whether the mark went (`markGone`: false means no full frame was drawn, so
+// the check proves nothing). Run it on a still desktop (--skip
+// mail,clock,text: the Mail dot, the clock hand and a caret change pixels
+// between the two reads on their own).
 //
 // --fractional sends the hover and drag sweeps' pointer positions unrounded
 // (CDP takes fractional CSS pixels), so a dragged window moves by fractions
@@ -74,6 +95,7 @@ const cdp = arg("--cdp"),
   paintTrace = process.argv.includes("--paint-trace"),
   damageVerify = process.argv.includes("--damage-verify"),
   gpu = process.argv.includes("--gpu"),
+  presentVerify = process.argv.includes("--present-verify"),
   fractional = process.argv.includes("--fractional"),
   noSnap = process.argv.includes("--no-snap"),
   dumpGlobal = arg("--dump"),
@@ -134,8 +156,19 @@ if (paintTrace)
   });
 if (damageVerify)
   await call("Page.addScriptToEvaluateOnNewDocument", {
-    source: `try { localStorage.setItem("yore.skia.damageVerify", "1"); } catch {}
+    source: `try { localStorage.setItem("yore.skia.damageVerify", "1"); localStorage.setItem("yore.skia.outputDamageVerify", "1"); } catch {}
       window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
+      window.__outputDamageVerify = { mismatches: 0, first: [] };
+      const warn = console.warn.bind(console);
+      console.warn = (...args) => {
+        const line = typeof args[0] === "string" ? args[0] : "";
+        if (line.startsWith("[skia-output-damage] mismatch")) {
+          const v = window.__outputDamageVerify;
+          v.mismatches++;
+          if (v.first.length < 5) v.first.push(args.map((a) => typeof a === "string" ? a : JSON.stringify(a)).join(" "));
+        }
+        warn(...args);
+      };
       const info = console.info.bind(console);
       console.info = (...args) => {
         const line = typeof args[0] === "string" ? args[0] : "";
@@ -246,8 +279,11 @@ const filer = await evaluate(`(async () => {
 await evaluate(`(() => {
   window.__damageFrames = [];
   window.__paintFrames = [];
-  let last = -1, lastPaint = -1;
+  window.__outputFrames = [];
+  let last = -1, lastPaint = -1, lastOutput = -1;
   window.__damagePoll = setInterval(() => {
+    if (window.yoreOutputDamage)
+      for (const f of window.yoreOutputDamage.frames()) if (f.frame > lastOutput) { window.__outputFrames.push(f); lastOutput = f.frame; }
     for (const f of window.yoreSkiaPerformance.frames()) if (f.start > last) { window.__damageFrames.push(f); last = f.start; }
     if (window.yoreSkiaPaint)
       for (const f of window.yoreSkiaPaint.frames()) if (f.frame > lastPaint) { window.__paintFrames.push(f); lastPaint = f.frame; }
@@ -268,8 +304,10 @@ const record = async (name, drive) => {
   const stateBefore = await networkState();
   await evaluate(
     `(() => { window.__damageFrames.length = 0; window.__flashes.length = 0; window.__rafTally?.reset();
-      ${dumpGlobal ? `window[${JSON.stringify(dumpGlobal)}]?.reset?.();` : ""} window.__paintFrames.length = 0; window.yoreSkiaPaint?.reset();
+      ${dumpGlobal ? `window[${JSON.stringify(dumpGlobal)}]?.reset?.();` : ""} window.__paintFrames.length = 0; window.yoreSkiaPaint?.reset(); window.__outputFrames.length = 0;
+      window.__outputStart = window.yoreOutputDamage?.frames().at(-1)?.frame ?? -1;
       if (window.__damageVerify) window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
+      if (window.__outputDamageVerify) window.__outputDamageVerify = { mismatches: 0, first: [] };
       window.yoreSkiaPerformance.start(); })()`,
   );
   const began = Date.now();
@@ -315,6 +353,29 @@ const record = async (name, drive) => {
       )
     : null;
   const verified = damageVerify ? await evaluate(`JSON.stringify(window.__damageVerify)`) : null;
+  // The output-damage frames (with either output-damage flag on): the poll's,
+  // plus the ring's last ones.
+  const outputDamage = JSON.parse(
+    await evaluate(`JSON.stringify((() => {
+      if (!window.yoreOutputDamage) return null;
+      const seen = new Set(window.__outputFrames.map((f) => f.frame));
+      for (const f of window.yoreOutputDamage.frames()) if (!seen.has(f.frame)) window.__outputFrames.push(f);
+      window.__outputFrames = window.__outputFrames.filter((f) => f.frame > window.__outputStart);
+      const area = (innerWidth * devicePixelRatio) * (innerHeight * devicePixelRatio);
+      const t = { frames: 0, full: 0, partial: 0, empty: 0, verifiedMatch: 0, verifiedMismatch: 0, partialFraction: [] };
+      for (const f of window.__outputFrames) {
+        t.frames++;
+        if (f.damage === "full") t.full++;
+        else if (!f.damage.length) t.empty++;
+        else { t.partial++; t.partialFraction.push(f.damage.reduce((n, r) => n + r.width * r.height, 0) / area); }
+        if (f.verified === "match") t.verifiedMatch++;
+        if (f.verified === "mismatch") t.verifiedMismatch++;
+      }
+      const v = t.partialFraction.sort((a, b) => a - b);
+      t.partialFraction = v.length ? { p50: v[Math.floor(v.length / 2)], mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
+      return { ...t, oracle: window.__outputDamageVerify ?? null };
+    })())`),
+  );
   const dumped = dumpGlobal
     ? JSON.parse(await evaluate(`JSON.stringify(window[${JSON.stringify(dumpGlobal)}] ?? null)`))
     : undefined;
@@ -346,7 +407,9 @@ const record = async (name, drive) => {
       return JSON.stringify(window.__damageFrames.map((x) => ({ start: x.start, interval: x.interval, duration: x.duration, outcome: x.outcome,
         compose: x.phases.compose && x.phases.compose.duration, present: x.phases.present && x.phases.present.duration,
         acquire: x.phases.acquire && x.phases.acquire.duration, patch: x.phases.patch && x.phases.patch.duration,
-        scheduleDelay: x.scheduleDelay }))); })()`),
+        observe: x.phases.observe && x.phases.observe.duration, submit: x.phases.submit && x.phases.submit.duration,
+        post: x.phases.post && x.phases.post.duration,
+        scheduleDelay: x.scheduleDelay, damage: x.damage }))); })()`),
   );
   return {
     name,
@@ -357,6 +420,7 @@ const record = async (name, drive) => {
     ...(rafCallers ? { rafTally: rafCallers } : {}),
     ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
     ...(verified ? { damageVerify: JSON.parse(verified) } : {}),
+    ...(outputDamage ? { outputDamage } : {}),
     ...(gpuTimes ? { gpu: gpuTimes } : {}),
   };
 };
@@ -374,6 +438,7 @@ const summarize = ({
   rafTally: rafCallers,
   paintTrace: traced,
   damageVerify: verified,
+  outputDamage,
   gpu: timed,
 }) => {
   const stat = (key) => ({
@@ -422,6 +487,21 @@ const summarize = ({
         ),
       ),
     },
+    // What the presented frames damaged (`yoreSkiaPerformance`'s damage
+    // note): frames drawn at buffer age 1, full frames, and the mean damaged
+    // fraction of the surface.
+    damage: (() => {
+      const noted = frames.filter((f) => f.damage);
+      return {
+        noted: noted.length,
+        age1: noted.filter((f) => f.damage.bufferAge === 1).length,
+        full: noted.filter((f) => f.damage.fraction >= 1).length,
+        meanFraction: noted.length
+          ? Math.round((noted.reduce((n, f) => n + f.damage.fraction, 0) / noted.length) * 1e4) /
+            1e4
+          : null,
+      };
+    })(),
     interval: stat("interval"),
     duration: stat("duration"),
     compose: stat("compose"),
@@ -445,12 +525,21 @@ const summarize = ({
         }
       : {}),
     ...(verified ? { damageVerify: verified } : {}),
+    ...(outputDamage ? { outputDamage } : {}),
     ...(timed
       ? (() => {
           // Only this load's frames (a result keyed by an earlier frame may land after start()).
           const starts = new Set(frames.map((f) => f.start));
           timed = { ...timed, times: timed.times.filter((t) => starts.has(t.start)) };
+          // The load's frame span: first frame start to last frame end.
+          const ordered = frames.slice().sort((a, b) => a.start - b.start);
+          const spanMs = ordered.length
+            ? ordered.at(-1).start + (ordered.at(-1).duration ?? 0) - ordered[0].start
+            : 0;
+          const gpuSum = timed.times.reduce((n, t) => n + (t.gpuMs ?? 0), 0);
           return {
+            gpuMsPerSecond: spanMs > 0 ? round((gpuSum * 1000) / spanMs) : null,
+            gpuUntimedFrames: frames.length - timed.times.length,
             gpu: {
               p50: round(
                 percentile(
@@ -523,6 +612,73 @@ if (loads.has("drag")) {
   );
   await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
 }
+let presentCheck = null;
+if (presentVerify) {
+  const rest = () => mouse("mouseMoved", vw - 40, vh - 140);
+  const hoverSweep = () =>
+    sweep((t) => [
+      filer.left + 70 + 40 * Math.sin(t * 1.3),
+      filer.top + 90 + 100 * (0.5 + 0.5 * Math.sin(t * 2.1)),
+    ]);
+  // Read the visible canvas into the page (`which`), or diff it against `against`.
+  const grab = (which, against) =>
+    evaluate(`(() => {
+      const c = document.getElementById("yore-skia-desktop");
+      const t = document.createElement("canvas");
+      t.width = c.width; t.height = c.height;
+      const g = t.getContext("2d");
+      g.drawImage(c, 0, 0);
+      const data = g.getImageData(0, 0, t.width, t.height).data;
+      window[${JSON.stringify(which)}] = data;
+      ${
+        against
+          ? `const a = window[${JSON.stringify(against)}];
+      let count = 0, max = 0, l = Infinity, tp = Infinity, r = -1, b = -1;
+      for (let i = 0; i < data.length; i += 4) {
+        const d = Math.max(Math.abs(data[i] - a[i]), Math.abs(data[i + 1] - a[i + 1]),
+          Math.abs(data[i + 2] - a[i + 2]), Math.abs(data[i + 3] - a[i + 3]));
+        if (d > 1) { count++; max = Math.max(max, d); const p = i / 4, x = p % t.width, y = Math.floor(p / t.width);
+          l = Math.min(l, x); tp = Math.min(tp, y); r = Math.max(r, x); b = Math.max(b, y); }
+      }
+      return { width: t.width, height: t.height, count, max, bbox: count ? [l, tp, r + 1, b + 1] : null };`
+          : `return { width: t.width, height: t.height };`
+      }
+    })()`);
+  const killSwitch = (on) =>
+    evaluate(
+      on
+        ? `localStorage.setItem("yore.skia.outputDamage", "0")`
+        : `localStorage.removeItem("yore.skia.outputDamage")`,
+    );
+  // Partial frames: sweep, come to rest on a tree row (its hover is the last
+  // partial frame's change), read what the page shows.
+  // The sweep can end on any row, so it then hovers one row and moves to
+  // another: that last hover change is surely a partial frame.
+  const row = [Math.round(filer.left + 70), Math.round(filer.top + 176)];
+  await rest();
+  await sleep(500);
+  await hoverSweep();
+  await mouse("mouseMoved", row[0], Math.round(filer.top + 110));
+  await sleep(300);
+  await mouse("mouseMoved", row[0], row[1]);
+  await sleep(800);
+  await grab("__presentPartial");
+  // Mark the visible canvas where nothing is damaged, then draw a frame of
+  // the same state in full: the mark going away proves the full present ran.
+  await evaluate(`(() => { const g = document.getElementById("yore-skia-desktop").getContext("2d");
+    g.fillStyle = "#ff00ff"; g.fillRect(0, 0, 6, 6); })()`);
+  await killSwitch(true);
+  // Away to another row and back: each hover change draws a (full) frame.
+  await mouse("mouseMoved", row[0], row[1] - 66);
+  await sleep(300);
+  await mouse("mouseMoved", row[0], row[1]);
+  await sleep(800);
+  presentCheck = await grab("__presentFull", "__presentPartial");
+  presentCheck.markGone = await evaluate(`(() => { const d = window.__presentFull;
+    return !(d[0] === 255 && d[1] === 0 && d[2] === 255); })()`);
+  await killSwitch(false);
+  console.error("present verify", JSON.stringify(presentCheck));
+}
 await evaluate(`clearInterval(window.__damagePoll)`);
 const filerAfterDrag = await evaluate(`(async () => {
   const apps = await import('/sdk/system/apps.ts');
@@ -539,6 +695,7 @@ const summary = {
   filer,
   filerAfterDrag,
   loadMs,
+  ...(presentCheck ? { presentVerify: presentCheck } : {}),
   results: results.map(summarize),
 };
 if (out) await Bun.write(out, JSON.stringify({ ...summary, raw: results }, null, 1));

@@ -643,6 +643,11 @@ export async function createNativeRenderer(options: {
     // shell does at boot (shell/main.ts): the native desktop runs on a Mac.
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const { createAudioMedia } = await import("../../sdk/platform/media.ts");
+    // The output-damage kill switch: YORE_SKIA_OUTPUT_DAMAGE=0 draws every
+    // frame in full (read per frame, like the browser's storage key).
+    const { bindOutputDamageSwitch } =
+      await import("../../sdk/platform/renderer/output-damage-debug.ts");
+    cleanups.push(bindOutputDamageSwitch(() => process.env.YORE_SKIA_OUTPUT_DAMAGE === "0"));
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       pictureContext: native.kit,

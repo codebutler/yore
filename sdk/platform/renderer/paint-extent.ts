@@ -163,15 +163,17 @@ export function ownPaintExtent(
 }
 
 /** Walk `from`'s subtree, returning its extent and recording each node's in
- *  `record` when given. `still` names a node whose own animation is left
- *  out (`animatedPaintExtent` bounds its motion itself). */
+ *  `record` when given. `still` names the nodes whose own animation is left
+ *  out (`animatedPaintExtent` bounds their motion itself). */
 function walkExtents(
   scene: RetainedScene,
   layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
   from: WidgetId,
   record?: Map<WidgetId, PaintExtent>,
-  still?: WidgetId,
+  still?: WidgetId | ReadonlySet<WidgetId>,
 ): PaintExtent | undefined {
+  const isStill = (id: WidgetId): boolean =>
+    still === undefined ? false : typeof still === "number" ? id === still : still.has(id);
   const visit = (id: WidgetId, unbounded: boolean): PaintExtent | undefined => {
     if (!layout.has(id)) return undefined;
     const node = scene.get(id),
@@ -180,7 +182,7 @@ function walkExtents(
     if (item.layout.hidden || style.visibility === "hidden") return undefined;
     // A transform or an animation moves everything under it.
     const moved =
-      unbounded || !identity(item.transform) || (style.animation !== undefined && id !== still);
+      unbounded || !identity(item.transform) || (style.animation !== undefined && !isStill(id));
     let extent: PaintExtent = moved
       ? null
       : boundedOwnExtent(node.kind, item, node.state.content.glyph);
@@ -216,6 +218,28 @@ export function paintExtents(
   const extents = new Map<WidgetId, PaintExtent>();
   if (scene.has(scene.rootId)) walkExtents(scene, layout, scene.rootId, extents);
   return extents;
+}
+
+/** Where the root paints, with everything under it, while the `animating`
+ *  nodes run their loop animations: their motion over the whole loop
+ *  (`animatedPaintExtent`) instead of an unbounded subtree. `null` when it
+ *  cannot be bounded; absent when the root paints nothing. A display list
+ *  drawn around its animating nodes presents within this. */
+export function animatedRootExtent(
+  scene: RetainedScene,
+  layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
+  animating: ReadonlySet<WidgetId>,
+): PaintExtent | undefined {
+  if (!scene.has(scene.rootId)) return undefined;
+  let extent = walkExtents(scene, layout, scene.rootId, undefined, animating);
+  for (const id of animating) {
+    if (extent === null) return null;
+    const reach = animatedPaintExtent(scene, layout, id);
+    if (reach === undefined) continue;
+    if (reach === null) return null;
+    extent = extent === undefined ? reach : unionRects(extent, reach);
+  }
+  return extent;
 }
 
 /** Below this the perspective divide of a `y` spin is too close to a pole

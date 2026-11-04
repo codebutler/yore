@@ -27,6 +27,15 @@ import {
 } from "./skia-desktop-environment.ts";
 import { SkiaText } from "./skia-text.ts";
 import { skiaFrameProfiler } from "./skia-performance.ts";
+import { FULL_DAMAGE, isEmpty, type OutputDamage } from "./output-damage.ts";
+import {
+  bindOutputDamageSwitch,
+  setOutputDamageDebug,
+  type OutputDamageFrame,
+} from "./output-damage-debug.ts";
+import type { SurfaceFrame } from "./skia-renderer.ts";
+import { bindStorageHost, type KeyValueStorage } from "../storage-host.ts";
+import { desktopEffects } from "./desktop-effects.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -1959,5 +1968,505 @@ test("popover roots receive pointer input as floating surfaces", async () => {
   } finally {
     mounted.dispose();
     await current.host.dispose();
+  }
+});
+
+// ---- Output damage: buffer age and the frames' damage (Task 7) ----
+
+type Receipt = Parameters<NonNullable<SkiaDesktopEnvironmentOptions["postDraw"]>>[0];
+
+/** An acquired-frame host with ONE persistent surface, like the browser's
+ *  WebGL backing: it reports `bufferAge` and records every present. Two
+ *  roots: a backdrop filling the 100x80 desktop and a 10x10 swatch at
+ *  (60, 50). Each `drawSurface` call's frame is recorded. */
+async function agedHostFixture(
+  options: {
+    bufferAge?: 0 | 1;
+    postDraw?: SkiaDesktopEnvironmentOptions["postDraw"];
+    present?: (damage: OutputDamage, surface: ReturnType<typeof kit.MakeSurface>) => void;
+    effects?: boolean;
+  } = {},
+) {
+  const services = serviceFixture();
+  const preferenceListeners = new Set<() => void>();
+  let palette = themePalette("light");
+  const preferences: ReturnType<UiEnvironmentServices["preferences"]["read"]> = {
+    get palette() {
+      return palette;
+    },
+    colorScheme: "light",
+    reducedMotion: true,
+  };
+  const text = new SkiaText(kit, {});
+  const surface = kit.MakeSurface(100, 80)!;
+  const presents: OutputDamage[] = [];
+  // Every flush of the surface, with its dirty rect (undefined: all of it).
+  const flushes: (readonly number[] | undefined)[] = [];
+  const flush = surface.flush.bind(surface);
+  surface.flush = (dirtyRect?: readonly [number, number, number, number]) => {
+    flushes.push(dirtyRect);
+    flush(dirtyRect);
+  };
+  const host = await createSkiaDesktopEnvironment({
+    kit,
+    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    services: {
+      ownership: "supplied",
+      value: {
+        ...services.services,
+        preferences: {
+          read: () => preferences,
+          subscribe: (listener) => {
+            preferenceListeners.add(listener);
+            return () => preferenceListeners.delete(listener);
+          },
+        },
+      },
+    },
+    ...(options.effects
+      ? {
+          effects: {
+            program: () => ({ delete() {} }),
+            buffer: () => ({ delete() {} }),
+            draw() {},
+          },
+        }
+      : {}),
+    presentation: {
+      geometry: {
+        surfacePixels: { width: 100, height: 80 },
+        geometry: { width: 100, height: 80, scale: 1 },
+      },
+      acquireFrame() {
+        return {
+          surface,
+          ...(options.bufferAge !== undefined ? { bufferAge: options.bufferAge } : {}),
+          present(damage) {
+            presents.push(damage);
+            options.present?.(damage, surface);
+          },
+          release() {},
+        };
+      },
+    },
+    postDraw: options.postDraw,
+  });
+  const ages: (SurfaceFrame | undefined)[] = [];
+  const drawSurface = host.renderer.drawSurface.bind(host.renderer);
+  host.renderer.drawSurface = (target, trees, effects, frame) => {
+    ages.push(frame);
+    return drawSurface(target, trees, effects, frame);
+  };
+  const backdrop = new Box()
+    .w(100)
+    .h(80)
+    .background(rgbColor(200, 200, 200));
+  const swatch = new Box()
+    .w(10)
+    .h(10)
+    .background(rgbColor(200, 30, 30));
+  const mounts = [host.environment.mount(backdrop), host.environment.mount(swatch)];
+  host.renderer.command(host.renderer.tree(swatch.id), {
+    type: "window-frame",
+    id: swatch.id,
+    command: { type: "set-geometry", geometry: { left: 60, top: 50 } },
+  });
+  return {
+    ...services,
+    host,
+    surface,
+    text,
+    presents,
+    flushes,
+    ages: () => ages.map((frame) => frame?.bufferAge),
+    swatch,
+    setPalette(next: ReturnType<typeof themePalette>) {
+      palette = next;
+      for (const listener of Array.from(preferenceListeners)) listener();
+    },
+    dispose() {
+      for (const mount of mounts) mount.dispose();
+      host.dispose();
+      surface.dispose();
+      services.scheduler.dispose();
+      services.keyboard.dispose();
+    },
+  };
+}
+
+function rectsOf(damage: OutputDamage) {
+  if (damage.kind !== "rects") throw new Error("expected rects, got full damage");
+  return damage.rects;
+}
+
+/** The verify oracle's verdicts for frames drawn while it is on. */
+function withVerify<T>(run: () => T): { result: T; frames: readonly OutputDamageFrame[] } {
+  setOutputDamageDebug({ verify: true });
+  const before = (
+    globalThis as { yoreOutputDamage?: { frames(): OutputDamageFrame[] } }
+  ).yoreOutputDamage!.frames().length;
+  try {
+    const result = run();
+    const frames = (
+      globalThis as { yoreOutputDamage?: { frames(): OutputDamageFrame[] } }
+    ).yoreOutputDamage!.frames();
+    return { result, frames: frames.slice(Math.min(before, frames.length)) };
+  } finally {
+    setOutputDamageDebug({ verify: false });
+  }
+}
+
+test("first frame is full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  try {
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0]);
+    expect(current.presents).toEqual([FULL_DAMAGE]);
+    expect(pixel(current.surface, 2)).toEqual([200, 200, 200, 255]);
+    expect(pixel(current.surface, 65, 55)).toEqual([200, 30, 30, 255]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("age-1 host gets only this frame's damage", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  try {
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    const { frames } = withVerify(() => current.scheduler.advance(16));
+    expect(current.ages()).toEqual([0, 1]);
+    const rects = rectsOf(current.presents[1]!);
+    expect(rects.length).toBeGreaterThan(0);
+    for (const rect of rects) {
+      // The swatch's 10x10 box, rounded out and outset for antialiasing.
+      expect(rect.left).toBeGreaterThanOrEqual(56);
+      expect(rect.top).toBeGreaterThanOrEqual(46);
+      expect(rect.right).toBeLessThanOrEqual(74);
+      expect(rect.bottom).toBeLessThanOrEqual(64);
+    }
+    expect(frames.map((frame) => frame.verified)).toEqual(["match"]);
+    expect(pixel(current.surface, 65, 55)).toEqual([30, 30, 200, 255]);
+    expect(pixel(current.surface, 2)).toEqual([200, 200, 200, 255]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("host without bufferAge is always full", async () => {
+  const current = await agedHostFixture();
+  try {
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 0]);
+    expect(current.presents).toEqual([FULL_DAMAGE, FULL_DAMAGE]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("geometry change is full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  try {
+    current.scheduler.advance(16);
+    current.host.updateGeometry({
+      surfacePixels: { width: 100, height: 80 },
+      geometry: { width: 90, height: 70, scale: 1 },
+    });
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 0, 1]);
+    expect(current.presents.slice(0, 2)).toEqual([FULL_DAMAGE, FULL_DAMAGE]);
+    expect(current.presents[2]!.kind).toBe("rects");
+  } finally {
+    current.dispose();
+  }
+});
+
+test("palette change is full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  try {
+    current.scheduler.advance(16);
+    current.setPalette(themePalette("dark"));
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 0, 1]);
+    expect(current.presents[1]).toBe(FULL_DAMAGE);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a font revision change is full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  try {
+    current.scheduler.advance(16);
+    // A face arriving (or a stack swap) bumps the shaper's font revision.
+    await current.text.replaceFontStacks({ mono: ["ui"], code: ["ui"] });
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 0]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("replaceFrameTarget is full", async () => {
+  const frames: SurfaceFrame[] = [];
+  const current = await hostFixture({ width: 100, height: 80 });
+  const drawSurface = current.host.renderer.drawSurface.bind(current.host.renderer);
+  current.host.renderer.drawSurface = (target, trees, effects, frame) => {
+    frames.push(frame!);
+    return drawSurface(target, trees, effects, frame);
+  };
+  const backdrop = new Box()
+    .w(100)
+    .h(80)
+    .background(rgbColor(70, 80, 90));
+  const swatch = new Box()
+    .w(10)
+    .h(10)
+    .background(rgbColor(200, 30, 30));
+  const mounts = [current.host.environment.mount(backdrop), current.host.environment.mount(swatch)];
+  const next = frameFixture({ width: 100, height: 80 });
+  try {
+    current.scheduler.advance(0);
+    swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(0);
+    const installed = current.host.replaceFrameTarget(next.target);
+    expect(installed.status).toBe("installed");
+    current.scheduler.advance(0);
+    swatch.background(rgbColor(30, 200, 30));
+    current.scheduler.advance(0);
+    expect(frames.map((frame) => frame.bufferAge)).toEqual([0, 1, 0, 1]);
+    // The partial frame on the new target is the same as a full compose.
+    expect(pixel(next.surface, 2, 2)).toEqual([30, 200, 30, 255]);
+    expect(pixel(next.surface, 50, 40)).toEqual([70, 80, 90, 255]);
+  } finally {
+    for (const mount of mounts) mount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("empty damage skips present but runs postDraw with no damage", async () => {
+  const receipts: OutputDamage[] = [];
+  const current = await agedHostFixture({
+    bufferAge: 1,
+    postDraw: (receipt) => receipts.push(receipt.damage),
+  });
+  try {
+    current.scheduler.advance(16);
+    // A command that changes nothing drawn still schedules a frame.
+    current.host.renderer.command(current.host.renderer.tree(current.swatch.id), {
+      type: "window-frame",
+      id: current.swatch.id,
+      command: { type: "set-geometry", geometry: { left: 60, top: 50 } },
+    });
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 1]);
+    expect(receipts).toHaveLength(2);
+    expect(isEmpty(receipts[1]!)).toBe(true);
+    expect(current.presents).toEqual([FULL_DAMAGE]);
+    // The next change is still partial: an empty frame completes like any other.
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 1, 1]);
+    expect(current.presents[1]!.kind).toBe("rects");
+  } finally {
+    current.dispose();
+  }
+});
+
+test("postDraw receipt carries the presented damage", async () => {
+  const receipts: Receipt[] = [];
+  const current = await agedHostFixture({
+    bufferAge: 1,
+    postDraw: (receipt) => receipts.push(receipt),
+  });
+  try {
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    expect(receipts.map((receipt) => receipt.damage)).toEqual(current.presents);
+    expect(receipts[1]!.damage).toBe(current.presents[1]!);
+    expect(receipts[1]!.damage.kind).toBe("rects");
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a static target's receipt reads its latest frame's damage", async () => {
+  const receipts: Receipt[] = [];
+  const current = await hostFixture({ width: 100, height: 80 }, "owned", (receipt) =>
+    receipts.push(receipt),
+  );
+  const swatch = new Box()
+    .w(10)
+    .h(10)
+    .background(rgbColor(200, 30, 30));
+  const backdrop = new Box()
+    .w(100)
+    .h(80)
+    .background(rgbColor(70, 80, 90));
+  const mounts = [current.host.environment.mount(backdrop), current.host.environment.mount(swatch)];
+  const seen: OutputDamage[] = [];
+  try {
+    current.scheduler.advance(0);
+    seen.push(receipts[0]!.damage);
+    swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(0);
+    seen.push(receipts[1]!.damage);
+    expect(receipts[1]).toBe(receipts[0]!);
+    expect(seen[0]).toBe(FULL_DAMAGE);
+    expect(seen[1]!.kind).toBe("rects");
+  } finally {
+    for (const mount of mounts) mount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("kill switch forces full frames", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  let hostSwitch = false;
+  const unbind = bindOutputDamageSwitch(() => hostSwitch);
+  try {
+    current.scheduler.advance(16);
+    // A host's own switch (native: YORE_SKIA_OUTPUT_DAMAGE=0), bound.
+    hostSwitch = true;
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    hostSwitch = false;
+    const values = new Map<string, string>([["yore.skia.outputDamage", "0"]]);
+    const local: KeyValueStorage = {
+      get: (key) => values.get(key) ?? null,
+      set: (key, value) => void values.set(key, value),
+      delete: (key) => void values.delete(key),
+      clear: () => values.clear(),
+      entries: () => [...values],
+    };
+    const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+    try {
+      current.swatch.background(rgbColor(30, 200, 30));
+      current.scheduler.advance(16);
+      values.delete("yore.skia.outputDamage");
+      current.swatch.background(rgbColor(200, 200, 30));
+      current.scheduler.advance(16);
+    } finally {
+      release();
+    }
+    expect(current.ages()).toEqual([0, 0, 0, 1]);
+    expect(current.presents.slice(0, 3)).toEqual([FULL_DAMAGE, FULL_DAMAGE, FULL_DAMAGE]);
+    expect(current.presents[3]!.kind).toBe("rects");
+  } finally {
+    unbind();
+    current.dispose();
+  }
+});
+
+test("screenshotPixels with no damage still returns the frame", async () => {
+  // A native screenshot: drawNow(), and the host reads the pixels in present().
+  let capture = false;
+  let captured: number[] | null = null;
+  const current = await agedHostFixture({
+    bufferAge: 1,
+    present: (_damage, surface) => {
+      if (capture) captured = pixel(surface, 65, 55);
+    },
+  });
+  try {
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    capture = true;
+    current.host.drawNow(); // Nothing changed since the last frame.
+    expect(current.ages()).toEqual([0, 1, 1]);
+    expect(current.presents.at(-1)).toBe(FULL_DAMAGE);
+    expect(captured!).toEqual([30, 30, 200, 255]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a composed frame that was not presented makes the next frame full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  try {
+    current.scheduler.advance(16);
+    const drawSurface = current.host.renderer.drawSurface;
+    let retire = true;
+    current.host.renderer.drawSurface = (target, trees, effects, frame) => {
+      const result = drawSurface(target, trees, effects, frame);
+      if (!retire) return result;
+      retire = false;
+      // A frame-end patch retired a root after compose.
+      return { drawn: false, damage: FULL_DAMAGE };
+    };
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 1, 0]);
+    expect(current.presents).toEqual([FULL_DAMAGE, FULL_DAMAGE]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("the desktop cube presents full while it runs and the frame after it draws full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1, effects: true });
+  try {
+    current.scheduler.advance(16);
+    let advanced = 0;
+    const turned = desktopEffects().cube(1, () => void advanced++);
+    // At reduced motion the cube takes two frames (capture and advance, then
+    // capture, turn and finish); the frame after it ends repaints the desktop.
+    current.scheduler.advance(16);
+    current.scheduler.advance(16);
+    expect(await turned).toBe(true);
+    expect(advanced).toBe(1);
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 0, 0, 0]);
+    expect(current.presents).toEqual([FULL_DAMAGE, FULL_DAMAGE, FULL_DAMAGE, FULL_DAMAGE]);
+    // The cube cleared the surface; the frame after recomposed all of it.
+    expect(pixel(current.surface, 2)).toEqual([200, 200, 200, 255]);
+    expect(pixel(current.surface, 65, 55)).toEqual([200, 30, 30, 255]);
+    // Then partial frames come back.
+    current.swatch.background(rgbColor(30, 30, 200));
+    const { frames } = withVerify(() => current.scheduler.advance(16));
+    expect(current.ages().at(-1)).toBe(1);
+    expect(current.presents.at(-1)!.kind).toBe("rects");
+    expect(frames.map((frame) => frame.verified)).toEqual(["match"]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a cube queued while the frame draws presents that frame in full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1, effects: true });
+  try {
+    current.scheduler.advance(16);
+    const drawSurface = current.host.renderer.drawSurface;
+    let turned: Promise<boolean> | undefined;
+    current.host.renderer.drawSurface = (target, trees, effects, frame) => {
+      const result = drawSurface(target, trees, effects, frame);
+      // An observation callback asks for a desktop switch.
+      turned ??= desktopEffects().cube(1, () => {});
+      return result;
+    };
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.flushes.length = 0;
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 1]);
+    expect(current.presents).toEqual([FULL_DAMAGE, FULL_DAMAGE]);
+    // The renderer flushed only the swatch; the cube painted over everything
+    // after it, so the frame's last flush covers the whole surface.
+    expect(current.flushes.length).toBeGreaterThan(1);
+    expect(current.flushes[0]).toBeDefined();
+    expect(current.flushes.at(-1)).toBeUndefined();
+    for (let i = 0; i < 3; i++) current.scheduler.advance(16);
+    expect(await turned!).toBe(true);
+  } finally {
+    current.dispose();
   }
 });

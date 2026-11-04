@@ -15,7 +15,7 @@ const TITLEBAR_STRIPES = FRAME_TITLEBAR.stripes.stops;
 import type { Widget } from "../../gui/internal/widgets/widget.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
-import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
+import { HARD_STOP_BIAS, backgroundTiles, linearGeometry } from "./linear-gradient.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 
@@ -170,9 +170,45 @@ test("the gradient line starts at the positioning area's edge", () => {
     } as never,
     area,
   );
-  expect(line.start).toEqual([30, 19]);
-  expect(line.end).toEqual([30, 17]);
+  // The stripes have hard stops, so the line sits HARD_STOP_BIAS along itself.
+  expect(line.start).toEqual([30, 19 - HARD_STOP_BIAS]);
+  expect(line.end).toEqual([30, 17 - HARD_STOP_BIAS]);
   expect(line.offsets).toEqual([0, 0.5, 0.5, 1]);
+});
+
+test("hard-stop edges never tie with a device pixel centre at common scales", () => {
+  // A 2 px repeating pattern with its edge at 1 px (the boot curtain's
+  // scanlines): at scale 1.5 every odd CSS px is a device pixel centre.
+  const area = { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 };
+  const px = (value: number) => ({ unit: "px" as const, value });
+  const line = linearGeometry(
+    {
+      angleDegrees: 0,
+      stops: [px(0), px(1), px(1), px(2)].map((position) => ({
+        color: { token: "accent" },
+        position,
+      })),
+    } as never,
+    area,
+  );
+  const period = line.start[1] - line.end[1];
+  for (const scale of [1, 1.25, 1.5, 1.75, 2, 3])
+    for (let k = 0; k < 900; k++) {
+      // Edges at the stops' offsets, repeated every period, upward from start.
+      for (const offset of [0, 0.5]) {
+        const device = (line.start[1] - (k + offset) * period) * scale;
+        expect(Math.abs(device - Math.floor(device) - 0.5)).toBeGreaterThan(1e-3);
+      }
+    }
+  // A soft gradient keeps its exact line.
+  const soft = linearGeometry(
+    {
+      angleDegrees: 0,
+      stops: [px(0), px(2)].map((position) => ({ color: { token: "accent" }, position })),
+    } as never,
+    area,
+  );
+  expect(soft.start).toEqual([720, 900]);
 });
 
 test("a background repeats from its positioning area across the border box", () => {

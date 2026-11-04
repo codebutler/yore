@@ -17,8 +17,8 @@
 // sampled surface, too many misses, the budget) or which nodes made it so,
 // and not what asked for the frame. A desktop that never goes idle needs the
 // second answer; a root that never caches needs the first. The renderer
-// records each paint outcome where it chooses it (`paintCached`,
-// `#paintDisplayList`); the desktop environment records every frame request
+// records each paint outcome where it chooses it (`SkiaTree.prepare`, for
+// windows and display lists); the desktop environment records every frame request
 // with its immediate caller and, while the flag is on, the nearest stack
 // frames above the renderer.
 //
@@ -74,7 +74,8 @@ export interface PaintTraceGeometry {
 export interface PaintTracePaint {
   readonly root: number;
   readonly kind: "window" | "displayList";
-  /** `reused`, `repainted`, `recorded`, `held` or `direct:<reason>`. */
+  /** `reused`, `repainted`, `recorded`, `held`, `direct:<reason>`, or
+   *  `BLIT_SKIPPED` when a compose did not draw the prepared root. */
   readonly outcome: string;
   readonly detail?: string;
   readonly geometry?: PaintTraceGeometry;
@@ -198,6 +199,17 @@ export function notePaint(
     ...(resolved === undefined ? {} : { detail: resolved }),
     ...(placed === undefined ? {} : { geometry: placed }),
   });
+}
+
+/** The outcome a compose records for a root it did not draw because the
+ *  root lies outside the frame's output damage. */
+export const BLIT_SKIPPED = "blit:skipped outside damage";
+
+/** A compose left a prepared root undrawn: nothing of it is in the frame's
+ *  output damage. Recorded beside the root's prepare outcome. */
+export function noteBlitSkipped(rootId: number, kind: "window" | "displayList"): void {
+  if (!paintTraceEnabled()) return;
+  open?.paints.push({ root: rootId, kind, outcome: BLIT_SKIPPED });
 }
 
 /** Why a frame was asked for: called where the desktop's `invalidate()` or

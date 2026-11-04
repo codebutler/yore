@@ -809,6 +809,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     });
   }
 
+  /** A parked call's result, marked handled now: a call answered early (a
+   *  borrowed or awaited block runs inside it) attaches its own handler only
+   *  when the script waits on it again (RESUME), and on a worker VM the
+   *  result can settle — reject, when an awaited Load fails — first. The
+   *  handler that does attach still sees the rejection. */
+  function settledLater(result: Promise<string>): Promise<string> {
+    result.catch(noop);
+    return result;
+  }
+
   /** The host call whose body is running synchronously now: a block it
    *  fires before it first awaits is held on it (`held`), so it runs in
    *  order with the blocks fired while the call waits. */
@@ -825,7 +835,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     } finally {
       calling = outer;
     }
-    parked.set(ticket, result);
+    parked.set(ticket, settledLater(result));
     return park(ticket);
   }
 
@@ -1416,7 +1426,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     ref: (instance) => intern(instance),
     park(result, onWait) {
       const ticket = ++nextTicket;
-      parked.set(ticket, result);
+      parked.set(ticket, settledLater(result));
       if (onWait) onWaits.set(ticket, onWait);
       return park(ticket);
     },

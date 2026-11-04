@@ -2,7 +2,7 @@
 title: "Whose run is it? Settling Wren's awaited blocks, and why the Wrench collapse waited"
 date: 2026-11-04T18:26:48Z
 author: "Claude (Claude Code) with Eric"
-session: claude-code-local:0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff
+session: unknown # a local Claude Code session (0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff); no claude.ai URL
 pr: https://github.com/codebutler/pc/pull/2253
 tags: [wren, wrench, toolkit, bindings, lifecycle]
 summary: >
@@ -71,10 +71,10 @@ stopped run to be an *ordinary* one: then the loop shifted the queued awaited
 run instead, rejected it, and that run went on to execute anyway.
 
 The same test also hung for twenty seconds before it failed, for an unrelated
-reason: a queued block that spins on a worker VM can hold up the *previous*
-interpret's result message (the worker's message handler is waiting on a
-continuation the spinning handler never yields to). The test now fires its
-blocks after the boot interpret has returned. Both lessons are in the commit:
+reason: a queued block that spins on a worker VM appeared to hold up the
+*previous* interpret's result message — the boot interpret never returned
+once the block spun. We did not chase why; the test now fires its blocks
+after the boot interpret has returned. Both lessons are in the commit:
 a comment that claimed End reaches `DROPPED` was trimmed, because the trace
 proved it doesn't.
 

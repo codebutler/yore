@@ -631,3 +631,31 @@ tree the frame will draw at `beginFrame`, stop evicting once the protected
 set alone exceeds `limit`, or scale the limit with dpr².
 
 Reproduce: `bun scripts/perf/skia-output-damage-native-baseline.ts --library <dylib> [--paint-trace] [--damage-verify] [--pixel-check]`.
+
+## Frame cost Task 3c: a batch that changes nothing draws no frame
+
+`SkiaWidgetRenderer.apply` now answers whether the batch changed anything it
+draws or lays out: the scene revision moved, a Check or Slider patch was held
+back for the next paint's projection, window paper changed, or focus /
+pressed / key-pressed moved during reconciliation. Any doubt answers true. The
+desktop environment (and the single-canvas host) call `invalidate()` only on
+true; the environment inspects no patch. Anything else `apply` does that
+matters (image loads, mask arrival, scroll reconciliation, editors) already
+invalidates itself.
+
+Measured: browser, SwiftShader (ANGLE Vulkan), dpr 1, 10 cores, 1440x900, full
+app set minus Mail and Clock (`--skip mail,clock --paint-trace`), idle load,
+5.8 s wall.
+
+| | frames | causes |
+|---|---|---|
+| before (every apply invalidates) | 6 (about 1 per second) | 6x `apply root=505 content#521{text,styledText} …` (taskbar clock, value unchanged) |
+| after, same window | 11 | the taskbar tray pulse (`animate:tree#505:motion`, Task 3a's extent repaint); no clock applies |
+| after, 25.8 s idle | 32 | 28 `animate:tree#505:motion` and 3 `apply … paint#539{brightness}` (tray pulse), 1 clock apply (a changed minute) |
+
+So the clock's re-sent values cost 0 frames now; the one clock apply in 25.8 s
+is the minute actually changing. With the Clock app left in (it shows seconds),
+`apply … content#1964{text,styledText}` still draws once a second because that
+text really changes, and its `command:canvas-surface` draws too; the unchanged
+sibling `content#1965` apply that used to draw as well is gone (12 -> the
+changed ones only). The remaining idle frames are the tray pulse, not this task.

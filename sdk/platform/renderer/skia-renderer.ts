@@ -4858,7 +4858,15 @@ export class SkiaWidgetRenderer
     }
   }
 
-  apply(tree: SkiaTree, patches: readonly RenderPatch[]): void {
+  /**
+   * Applies a batch of patches to a tree. Answers whether the batch changed
+   * anything the renderer draws or lays out. A batch that re-sends the values
+   * a node already holds is not a change: the host schedules no frame for it
+   * (an app that re-sends an unchanged value once a second is legal, and must
+   * not cost a frame each time). Any doubt answers true: a missed frame is a
+   * visual bug, an extra frame is only cost.
+   */
+  apply(tree: SkiaTree, patches: readonly RenderPatch[]): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const debug = applyDebugEnabled();
     const started = debug ? performance.now() : 0;
@@ -4999,6 +5007,13 @@ export class SkiaWidgetRenderer
       staged.push(patch);
     }
     const sliderStaging = this.prepareSliderPatchStaging(tree, staged);
+    // Check and Slider values are not applied by the scene: staging holds them
+    // back as a projection the next paint accepts. Any patch the staging kept
+    // out of the scene (or rewrote) is therefore a change the scene revision
+    // cannot see.
+    const stagedPatches = new Set<RenderPatch>(sliderStaging.patches);
+    const projected = patches.some((patch) => !stagedPatches.has(patch));
+    const interaction = [tree.focus, tree.pressed, tree.keyPressed];
     type ProgressObservation = {
       readonly path: readonly WidgetId[];
       readonly progress: number | null | undefined;
@@ -5089,12 +5104,13 @@ export class SkiaWidgetRenderer
     }
     for (const id of progressIds) if (!tree.scene.has(id)) progressIds.delete(id);
     sliderStaging.complete();
+    const sceneChanged = tree.scene.revision !== beforeRevision;
     tree.widgetMotion.prune((id) => attachedSceneNode(tree, id) !== undefined);
     this.#handOffCanvases(tree, preserved, (id) => attachedSceneNode(tree, id) !== undefined);
     this.#adoptCanvases(tree, inserted);
     tree.syncCanvasSurfaces();
-    if (!tree.scene.has(tree.scene.rootId)) return;
-    if (tree.stopped) return;
+    if (!tree.scene.has(tree.scene.rootId)) return true;
+    if (tree.stopped) return true;
     const logged = tree.scene.changesSince(beforeRevision);
     const changed = logged ? new Set(logged) : null;
     if (changed && reattached.size) {
@@ -5115,10 +5131,19 @@ export class SkiaWidgetRenderer
           `${(performance.now() - started).toFixed(1)} ms through resource sync`,
       );
     tree.reconcileScrollOffsets();
-    if (tree.stopped) return;
+    if (tree.stopped) return true;
     this.#reconcileInput(tree);
     this.#reconcileFileDrag(tree, patches);
     if (paperAppearanceChanged && !tree.stopped) tree.invalidate();
+    return (
+      sceneChanged ||
+      projected ||
+      paperAppearanceChanged ||
+      tree.stopped ||
+      tree.focus !== interaction[0] ||
+      tree.pressed !== interaction[1] ||
+      tree.keyPressed !== interaction[2]
+    );
   }
 
   /** Worker and stream canvases a `preserve` release took out of `tree` wait

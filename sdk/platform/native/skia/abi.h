@@ -386,9 +386,13 @@ YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_capture(uint32_t h, int capture) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_relative_mouse(uint32_t h, int enabled) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_close(uint32_t h) YORE_NOEXCEPT;
-YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h,
-                                      uint32_t revision) YORE_NOEXCEPT;
-YORE_EXPORT int ys_frame_present(uint32_t h) YORE_NOEXCEPT;
+/* info: [buffer age 0|1, output surface handle or 0] (metal.mm). */
+YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision,
+                                      int32_t *info, size_t bytes) YORE_NOEXCEPT;
+/* rects: count x [left, top, right, bottom] device px; count -1 = full,
+   0 = nothing changed (no present). 1 presented, 2 skipped (no drawable). */
+YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
+                                 int32_t count) YORE_NOEXCEPT;
 
 YORE_EXPORT uint32_t ys_canvas_surface(uint32_t h, int w, int height,
                                        int alpha) YORE_NOEXCEPT;

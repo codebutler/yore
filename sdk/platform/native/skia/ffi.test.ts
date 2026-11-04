@@ -267,7 +267,17 @@ gpuTest(
     try {
       for (const stage of [1, 2, 3, 4])
         expect(() => owner.createWindow(80, 80, stage)).toThrow("injected");
-      const window = owner.createWindow(1024, 720);
+      // The direct path: each frame's surface is its receipt, ended at
+      // release (the output texture's outlives its frames).
+      const previous = process.env.YORE_METAL_OUTPUT_TEXTURE;
+      process.env.YORE_METAL_OUTPUT_TEXTURE = "0";
+      let window: ReturnType<typeof owner.createWindow>;
+      try {
+        window = owner.createWindow(1024, 720);
+      } finally {
+        if (previous === undefined) delete process.env.YORE_METAL_OUTPUT_TEXTURE;
+        else process.env.YORE_METAL_OUTPUT_TEXTURE = previous;
+      }
       expect(window.poll().geometry.surfacePixels).toEqual({ width: 2048, height: 1440 });
       for (let i = 0; i < 4; i++) {
         const geometry = window.poll().geometry;
@@ -1108,6 +1118,186 @@ gpuTimeTest("a span completing after its frame was measured is counted in the ne
     expect(fourth).toMatchObject({ frame: 4, buffers: 1, lateSpans: 0 });
     near(fourth!.busyMs, 0.5); // its present: its buffer ended inside frame 3's work
     near(fourth!.frameMs, 0.5);
+  } finally {
+    owner.dispose();
+  }
+});
+
+// The persistent output texture (output damage Task 9). Each test opens a
+// real window, so it runs only where the Metal host exists (skipped with the
+// GPU-time tests' reason above).
+/** A Metal host made with `YORE_METAL_OUTPUT_TEXTURE` set to `mode` (read
+ * when the host is created), and optionally the GPU-time instrument. */
+function outputWindow(
+  owner: ReturnType<typeof createNativeSkia>,
+  mode: "0" | "1",
+  options: { gpuTime?: boolean } = {},
+) {
+  const saved = {
+    texture: process.env.YORE_METAL_OUTPUT_TEXTURE,
+    gpu: process.env.YORE_SKIA_GPU_TIME,
+  };
+  process.env.YORE_METAL_OUTPUT_TEXTURE = mode;
+  if (options.gpuTime) process.env.YORE_SKIA_GPU_TIME = "1";
+  else delete process.env.YORE_SKIA_GPU_TIME;
+  try {
+    return owner.createWindow(320, 240);
+  } finally {
+    for (const [key, value] of [
+      ["YORE_METAL_OUTPUT_TEXTURE", saved.texture],
+      ["YORE_SKIA_GPU_TIME", saved.gpu],
+    ] as const)
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  }
+}
+/** RGBA of the surface pixel at (x, y), read through the frame's own canvas. */
+function pixelAt(kit: SkiaApi, canvas: SkiaCanvas, x: number, y: number) {
+  return Array.from(canvas.readPixels(x, y, info(kit, 1, 1)) as Uint8Array);
+}
+
+gpuTimeTest("metal output texture: first frame age 0, then 1, resize 0", async () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const paint = new kit.Paint();
+  try {
+    const window = outputWindow(owner, "1");
+    try {
+      expect(window.poll().outputTexture).toBe(true);
+      const first = window.acquireFrame(window.poll().geometry);
+      const surface = first.surface;
+      expect(first.bufferAge).toBe(0);
+      surface.getCanvas().clear(kit.Color(200, 0, 0));
+      expect(first.present()).toBe(true);
+      first.release();
+      // The next frame draws on the same surface object (the renderer keys
+      // its previous frame by it), which still holds the first frame.
+      const second = window.acquireFrame(window.poll().geometry);
+      expect(second.bufferAge).toBe(1);
+      expect(second.surface).toBe(surface);
+      expect(second.id).not.toBe(first.id);
+      const canvas = second.surface.getCanvas();
+      expect(pixelAt(kit, canvas, 5, 5)).toEqual([200, 0, 0, 255]);
+      paint.setColor(kit.Color(0, 0, 220));
+      canvas.drawRect(kit.XYWHRect(100, 100, 10, 10), paint);
+      expect(
+        second.present({
+          kind: "rects",
+          rects: [{ left: 100, top: 100, right: 110, bottom: 110, width: 10, height: 10 }],
+        }),
+      ).toBe(true);
+      second.release();
+      // A frame released unpresented (nothing to show) keeps the age: the
+      // environment, which knows whether it drew, makes the next frame full.
+      const idle = window.acquireFrame(window.poll().geometry);
+      expect(idle.bufferAge).toBe(1);
+      const idleCanvas = idle.surface.getCanvas();
+      expect(pixelAt(kit, idleCanvas, 5, 5)).toEqual([200, 0, 0, 255]);
+      expect(pixelAt(kit, idleCanvas, 105, 105)).toEqual([0, 0, 220, 255]);
+      const submitted = window.poll().submitted;
+      // Empty damage presents nothing.
+      expect(idle.present({ kind: "rects", rects: [] })).toBe(true);
+      expect(window.poll().submitted).toBe(submitted);
+      idle.release();
+      // A resize is a new texture: a new surface, at age 0.
+      window.resize(360, 260);
+      const deadline = performance.now() + 3000;
+      let geometry = window.poll().geometry;
+      while (geometry.geometry.width !== 360 && performance.now() < deadline) {
+        await Bun.sleep(10);
+        geometry = window.poll().geometry;
+      }
+      expect(geometry.geometry.width).toBe(360);
+      const resized = window.acquireFrame(geometry);
+      expect(resized.bufferAge).toBe(0);
+      expect(resized.surface).not.toBe(surface);
+      expect(resized.surface.width()).toBe(geometry.surfacePixels.width);
+      resized.surface.getCanvas().clear(kit.WHITE);
+      expect(resized.present()).toBe(true);
+      resized.release();
+      const after = window.acquireFrame(window.poll().geometry);
+      expect(after.bufferAge).toBe(1);
+      expect(after.surface).toBe(resized.surface);
+      after.release();
+    } finally {
+      window.dispose();
+    }
+    // The output surface was the window's: nothing is left behind.
+    expect(owner.resources).toBe(1); // the paint
+  } finally {
+    paint.delete();
+    owner.dispose();
+  }
+});
+
+gpuTimeTest("metal direct path: every frame is age 0 on a fresh surface", () => {
+  const owner = createNativeSkia(library!);
+  try {
+    const window = outputWindow(owner, "0");
+    try {
+      expect(window.poll().outputTexture).toBe(false);
+      const surfaces = [];
+      for (let i = 0; i < 3; i++) {
+        const frame = window.acquireFrame(window.poll().geometry);
+        expect(frame.bufferAge).toBe(0);
+        surfaces.push(frame.surface);
+        frame.surface.getCanvas().clear(owner.kit.WHITE);
+        expect(frame.present()).toBe(true);
+        frame.release();
+      }
+      expect(new Set(surfaces).size).toBe(3);
+    } finally {
+      window.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  } finally {
+    owner.dispose();
+  }
+});
+
+// The texture's present copies it into the drawable on the present buffer,
+// so the frame's GPU time includes the copy (`gpuBusyMs`), and the marker is
+// still committed at acquire, before Skia records anything.
+gpuTimeTest("metal output texture frames are timed with their copy", async () => {
+  const owner = createNativeSkia(library!);
+  try {
+    const window = outputWindow(owner, "1", { gpuTime: true });
+    try {
+      await timedFrame(window, (canvas) => canvas.clear(owner.kit.WHITE)); // warm up
+      for (let i = 0; i < 3; i++) {
+        const { timing } = await timedFrame(window, (canvas) =>
+          canvas.clear(owner.kit.Color(i * 40, 90, 200)),
+        );
+        expect(timing).toMatchObject({ buffers: 1, lateSpans: 0 });
+        expect(timing.busyMs).toBeGreaterThan(0);
+        expect(timing.busyMs).toBeLessThanOrEqual(timing.frameMs + 1e-6);
+      }
+    } finally {
+      window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+// A present skipped for want of a drawable sends no present buffer: that
+// frame is never measured, and its Skia buffer is counted in the next
+// measured frame (created after the previous measured present), not lost.
+gpuTimeTest("a skipped present's Skia buffer counts in the next measured frame", () => {
+  const owner = createNativeSkia(library!);
+  try {
+    const ms = (x: number) => 1 + x / 1000;
+    const near = (value: number, expected: number) => expect(value).toBeCloseTo(expected, 6);
+    const [, next] = owner.gpuTimeReplay([
+      ["frame", 1, ms(0), ms(0), ms(1.5), ms(2), ms(0.5), ms(0.6)],
+      ["span", ms(3), ms(4), ms(5)], // frame 2's, whose present was skipped
+      ["span", ms(10), ms(11), ms(12)], // frame 3's
+      // Frame 3's present: the whole-texture copy, 1.5 ms.
+      ["frame", 3, ms(10.5), ms(10.5), ms(12), ms(13.5), ms(11), ms(11.1)],
+    ]);
+    expect(next).toMatchObject({ frame: 3, buffers: 2, lateSpans: 0 });
+    // Both buffers (1 + 1) and the copy (1.5).
+    near(next!.busyMs, 3.5);
   } finally {
     owner.dispose();
   }

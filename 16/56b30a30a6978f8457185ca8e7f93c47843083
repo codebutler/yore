@@ -1,0 +1,21 @@
+sdk/lib/sh/internal/ash/vfs-adapter.test.ts
+  s_b744b5e9e75b0c::t_f2cd769673e780 99-115
+sdk/lib/sh/internal/ash/vfs-adapter.ts
+  s_b744b5e9e75b0c::t_b27272c0e84059 65-80,86,88-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1656b30a30a6978f8457185ca8e7f93c47843083",
+  "prompts": {},
+  "sessions": {
+    "s_b744b5e9e75b0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "999d3920-5647-48e9-a0fa-ef3d17f52ffe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

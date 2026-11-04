@@ -1658,9 +1658,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           ? { library: true, ...(debug ? { debug: true, ...step } : {}) }
           : { debug, ...step },
       );
+      const reports = errorReports(records.splice(0), dispatch);
+      // An interpret that went on can still report a runtime error: a post
+      // (a property setter, a fluent method) the page failed to apply. It
+      // is the run's error at the line that made it; the program goes on.
+      if (rc === 0) postFailures(reports);
       return {
         rc,
-        reports: errorReports(records.splice(0), dispatch),
+        reports,
         failedBlock: rc === 2 ? (bindings?.runningBlocks().at(-1) ?? null) : null,
       };
     } catch (error) {
@@ -1710,6 +1715,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** The runtime error sheet: End / Continue / Show Code. A handler the
    *  watchdog ended is not a script bug: say so and keep the form running. */
+  /** Runtime errors of code that did not fail: posts the page could not
+   *  apply (VMHost.post), each the run's error at its line. */
+  function postFailures(reports: readonly ErrorReport[]): void {
+    for (const r of reports) if (r.kind === "runtime") void runtimeError(r, "");
+  }
+
   async function runtimeError(r: ErrorReport, where: string): Promise<void> {
     if (r.message === WATCHDOG_MESSAGE) {
       cb.output({ kind: "info", text: `// Ended (not responding)${where}` });
@@ -2363,6 +2374,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             );
             if (failed !== null && runtime)
               void runtimeError(runtime, ` in ${labelOf(failed, runtime)}`);
+            else if (failed === null) postFailures(reports);
             // A queued call that finished, or an early one (run inside a
             // host call the VM was parked in) that failed: the bindings
             // report a successful early block not at all, and its ask leaves

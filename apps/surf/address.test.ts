@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { canonicalUrl, displayUrl, normalizeInput } from "./address.ts";
+import {
+  canonicalUrl,
+  displayUrl,
+  normalizeInput,
+  sameAddress,
+  sourceLanguage,
+  viewSourceTarget,
+} from "./address.ts";
 import { fromEngineUrl, yoreToEngineUrl } from "../../sdk/lib/gecko/url.ts";
 
 const key = "0123456789abcdef".repeat(4);
@@ -22,6 +29,10 @@ describe("Surf addresses", () => {
     ["/Home/Site/index.html", "file:///Home/Site/index.html"],
     ["file:///Home/Site/index.html", "file:///Home/Site/index.html"],
     ["about:flags", "about:flags"],
+    ["view-source:example.com", "view-source:https://example.com"],
+    ["view-source:alice", "view-source:yore://alice/"],
+    ["VIEW-SOURCE:/Home/a.html", "view-source:file:///Home/a.html"],
+    ["view-source:", "view-source:"],
     ["", ""],
   ])("%s → %s", (input, expected) => {
     expect(normalizeInput(input)).toBe(expected);
@@ -48,5 +59,29 @@ describe("Surf addresses", () => {
     for (const current of [null, { url: "https://google.com" }, { url: "file:///Home/Site" }]) {
       expect(canonicalUrl(current)).toBe(displayUrl(current));
     }
+  });
+
+  test("a view-source address names the address it shows", () => {
+    expect(viewSourceTarget("view-source:https://example.com/")).toBe("https://example.com/");
+    expect(viewSourceTarget("view-source:")).toBeNull();
+    expect(viewSourceTarget("view-source:view-source:https://example.com/")).toBeNull();
+    expect(viewSourceTarget("https://example.com/")).toBeNull();
+  });
+
+  test.each([
+    ["https://example.com/", "html"],
+    ["yore://alice/index.html?x=1", "html"],
+    ["file:///Home/data.json", "json"],
+    ["https://example.com/app.js#top", "typescript"],
+    ["yore://alice/README.md", "markdown"],
+  ] as const)("the source of %s is coloured as %s", (url, language) => {
+    expect(sourceLanguage(url)).toBe(language);
+  });
+
+  test("addresses that differ only in spelling are the same", () => {
+    expect(sameAddress("https://a.test", "https://a.test/")).toBe(true);
+    expect(sameAddress("HTTPS://A.test/x", "https://a.test/x")).toBe(true);
+    expect(sameAddress("https://a.test/x", "https://a.test/y")).toBe(false);
+    expect(sameAddress("not a url", "https://a.test/")).toBe(false);
   });
 });

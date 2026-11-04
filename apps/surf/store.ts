@@ -1,6 +1,12 @@
 // Surf address resolution and the URL/title mirror of Gecko session history.
 
-import { resolveHost, hostnameFor, ensureNetworkForBrowse, isReady } from "../../sdk/system/web.ts";
+import {
+  resolveHost,
+  hostnameFor,
+  ensureNetworkForBrowse,
+  isReady,
+  fetchPage,
+} from "../../sdk/system/web.ts";
 // ── URL helpers ─────────────────────────────────────────────────────────
 
 export {
@@ -10,8 +16,14 @@ export {
   isSurf,
   isHttp,
   fileUrlToVfs,
+  isViewSource,
+  viewSourceTarget,
+  viewSourceUrl,
+  sourceLanguage,
+  sameAddress,
+  type Current,
 } from "./address.ts";
-import { isSurf, type Current } from "./address.ts";
+import { fileUrlToVfs, isHttp, isSurf, type Current } from "./address.ts";
 
 export interface ServerInfo {
   pubkey: string;
@@ -156,4 +168,72 @@ export function resolveSurfUrl(url: string): ResolveSurfResult {
     hostname: hostnameFor(pubkey) || null,
     authority,
   };
+}
+
+// ── Page source (view-source:) ─────────────────────────────────────────
+
+/** A source the desktop could not fetch: what the tab's status screen says. */
+export class SourceUnavailable extends Error {
+  constructor(
+    readonly heading: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** An address's source text, fetched by the desktop rather than a page's
+ *  engine: a typed `view-source:` address, or a Reload of one. Local files
+ *  and YoreNet pages come back exactly as served; a web page only when its
+ *  server allows cross-origin reads, so View Source on an open page asks the
+ *  page's own engine first (tab-view.ts). */
+export async function fetchSourceText(url: string): Promise<string> {
+  const path = fileUrlToVfs(url);
+  if (path) {
+    // Loaded on demand so this module stays importable headless.
+    const { readBlob } = await import("../../sdk/system/files.ts");
+    try {
+      return await (await readBlob(path)).text();
+    } catch {
+      throw new SourceUnavailable("Not found", `${url} could not be read.`);
+    }
+  }
+  if (isSurf(url)) {
+    const resolved = resolveSurfUrl(url);
+    if (resolved.kind === "connecting")
+      throw new SourceUnavailable("Connecting…", `Joining YoreNet — try ${url} again shortly.`);
+    if (resolved.kind === "offline")
+      throw new SourceUnavailable(
+        "Server offline",
+        `No server named ${resolved.label} is online right now.`,
+      );
+    if (resolved.kind === "not-found")
+      throw new SourceUnavailable("Not found", `${url} could not be loaded.`);
+    const target = new URL(resolved.canonicalUrl);
+    try {
+      const page = await fetchPage(
+        resolved.pubkey,
+        target.pathname,
+        Object.fromEntries(target.searchParams),
+      );
+      return page.body;
+    } catch {
+      throw new SourceUnavailable("Not found", `${url} could not be loaded.`);
+    }
+  }
+  if (isHttp(url)) {
+    const { fetch } = await import("../../sdk/net/http.ts");
+    try {
+      return await (await fetch(url)).text();
+    } catch {
+      throw new SourceUnavailable(
+        "Source unavailable",
+        `${url} does not let the desktop read its source directly. Open the page, then choose View Source.`,
+      );
+    }
+  }
+  throw new SourceUnavailable(
+    "Unsupported address",
+    `Surf can show the source of yore://, file://, and http(s):// addresses.`,
+  );
 }

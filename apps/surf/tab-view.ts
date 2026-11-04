@@ -18,11 +18,19 @@
 //
 // `localStorage["yore.app.surf.tabDebug"]="1"` traces shown / park / load /
 // held as `[surf-tabs]` lines.
+//
+// A `view-source:` address is a third state beside the page and the status
+// screen: the source text in a read-only CodeEditor, the engine parked and
+// left on whatever page it last showed. View Source on an open page asks that
+// page's engine for the text (`pageSource`), so it reaches anything the page
+// could; a typed address or a Reload fetches it from the desktop
+// (`fetchSourceText`).
 
 import { after } from "../../sdk/std/timers.ts";
 import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
 import {
   Box,
+  CodeEditor,
   EngineSurface,
   type Widget,
   foregroundColor as fg,
@@ -53,6 +61,14 @@ import {
   createHistory,
   resolveSurfHost,
   resolveSurfUrl,
+  fetchSourceText,
+  isViewSource,
+  viewSourceTarget,
+  viewSourceUrl,
+  sourceLanguage,
+  sameAddress,
+  SourceUnavailable,
+  type Current,
   type HistorySnapshot,
 } from "./store.ts";
 
@@ -71,14 +87,27 @@ export interface SurfTabOptions {
   readonly frames?: () => Promise<void>;
 }
 
+/** What a page answers when asked for its source: Gecko fetches the page's
+ *  address again (synchronously, through its own network and cache, so it
+ *  reaches every address the page could) and hands back the text as served,
+ *  before any script ran. A page reached by a form POST is fetched again with
+ *  GET, as View Source does in other browsers. */
+const PAGE_SOURCE =
+  "(function(){try{var x=new XMLHttpRequest();x.open('GET',location.href,false);" +
+  "x.overrideMimeType('text/plain');x.send();" +
+  "return JSON.stringify({status:x.status,text:x.responseText})}" +
+  "catch(e){return JSON.stringify({error:String(e)})}})()";
+
 export interface SurfTabView {
   readonly pane: Widget;
   /** What the window title shows: the page title, a status, or null. */
   readonly label: ReadSignal<string | null>;
   /** The tab's title: the label, else "New Tab". */
   readonly title: ReadSignal<string>;
-  /** `loader` while loading, `globe` otherwise. */
+  /** `loader` while loading, `code` for a page's source, `globe` otherwise. */
   readonly icon: ReadSignal<string>;
+  /** A page is showing, so View Source has something to show. */
+  readonly hasPage: ReadSignal<boolean>;
   readonly loading: ReadSignal<boolean>;
   readonly canBack: ReadSignal<boolean>;
   readonly canForward: ReadSignal<boolean>;
@@ -89,9 +118,16 @@ export interface SurfTabView {
   readonly host: ReadSignal<string | null>;
   readonly consoleLines: ReadSignal<readonly { level: "log" | "error" | "input"; text: string }[]>;
   evaluate(js: string): Promise<string>;
+  /** The showing page's source text, from its engine (rejects when the
+   *  engine cannot answer). */
+  pageSource(): Promise<string>;
+  /** The `view-source:` address of the showing page, in its friendly form. */
+  viewSourceAddress(): string | null;
   /** What an address bar shows once focused (the real address). */
   editAddress(): string;
-  navigate(url: string): Promise<void>;
+  /** Open an address. For a `view-source:` address, `source` is its text
+   *  when the caller already has it. */
+  navigate(url: string, options?: { readonly source?: string }): Promise<void>;
   goBack(): Promise<void>;
   goForward(): Promise<void>;
   goToHistory(index: number): Promise<void>;
@@ -131,20 +167,41 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     consoleLines.set([...consoleLines.get().slice(-199), { level, text: text.slice(0, 4000) }]);
   };
   const showingPage = signal(false);
+  const showingSource = signal(false);
+  /** Source text already fetched, by view-source address: Back and Forward
+   *  onto one show it again without fetching. */
+  const sources = new Map<string, string>();
+  /** The canonical address the engine is on, so leaving a source entry
+   *  returns to it without loading anything. */
+  let engineAt: string | null = null;
   const shown = signal(false);
   /** The engine load waiting for this tab to be shown and mounted. */
   let queued: { url: string; pubkey: string | null } | null = null;
   let flushing = false;
 
-  const setLabel = (value: string | null) => label.set(value);
+  /** The page's own label, kept while its source is showing: the engine
+   *  does not announce an unchanged title again when the page comes back. */
+  let pageLabel: string | null = null;
+  const setLabel = (value: string | null) => {
+    label.set(value);
+    if (untrack(() => showingPage.get())) pageLabel = value;
+  };
   const setLoading = (value: boolean) => loading.set(value);
 
   function paintAddress(): void {
     address.set(displayUrl(history.current()));
   }
 
+  /** A status screen is up over the current page entry (an address that
+   *  failed to load is not in history), so Back is one step away from it. A
+   *  source entry that failed is in history: Back steps off it. */
+  function overPage(): boolean {
+    const current = history.current();
+    return !showingPage.get() && !showingSource.get() && !!current && !isViewSource(current.url);
+  }
+
   function updateNavButtons(): void {
-    canBack.set(history.canBack() || (!showingPage.get() && !!history.current()));
+    canBack.set(history.canBack() || overPage());
     canForward.set(history.canForward());
     historySnapshot.set(history.snapshot());
   }
@@ -195,7 +252,16 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     .onConsole((level, text) => appendConsole(level, text))
     .park();
 
-  const pane = new Box().grow().minH(0).minW(0).relative().child(messageView).child(engineView);
+  const sourceView = new CodeEditor().readOnly(true).lineNumbers().absolute().inset(0).hidden();
+
+  const pane = new Box()
+    .grow()
+    .minH(0)
+    .minW(0)
+    .relative()
+    .child(messageView)
+    .child(engineView)
+    .child(sourceView);
   pane.own(() => api.dispose());
 
   async function openRequestedLink(url: string): Promise<void> {
@@ -229,8 +295,14 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     });
   });
 
+  function hideSource(): void {
+    showingSource.set(false);
+    sourceView.hidden();
+  }
+
   function showMessage(heading: string, body: string): void {
     showingPage.set(false);
+    hideSource();
     messageView.hidden(false);
     messageHeading.text(heading);
     messageBody.text(body);
@@ -241,6 +313,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
 
   function showPage(): void {
     showingPage.set(true);
+    hideSource();
     messageView.hidden();
     updateNavButtons();
   }
@@ -256,6 +329,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     if (!showingPage.get() || kind === "same") return;
     if (info.kind === "unknown") return;
     const url = canonicalUrl(info);
+    engineAt = url;
     const hostname = info.kind === "yore" ? hostnameFor(info.pubkey) || info.hostname : null;
     if (kind === "seed" || kind === "redirect") {
       if (info.kind === "yore") {
@@ -319,6 +393,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   }
 
   async function loadInEngine(url: string, pubkey?: string | null): Promise<void> {
+    engineAt = history.current()?.url ?? null;
     showPage();
     setLoading(true);
     queued = { url, pubkey: pubkey ?? null };
@@ -331,12 +406,72 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     if (pubkey) host.set(pubkey);
   }
 
-  async function load(url: string): Promise<void> {
+  /** Show a view-source address's text: `source` when given, else one
+   *  fetched before, else fetched now (`refetch` skips what was fetched). */
+  async function showSource(url: string, source?: string, refetch = false): Promise<void> {
+    const target = viewSourceTarget(url);
+    if (!target) {
+      showMessage("Unsupported address", `${url} does not name an address to show the source of.`);
+      return;
+    }
+    if (source !== undefined) sources.set(url, source);
+    let text = refetch ? undefined : sources.get(url);
+    if (text === undefined) {
+      showingPage.set(false);
+      setLabel("Loading…");
+      setLoading(true);
+      try {
+        text = await fetchSourceText(target);
+        sources.set(url, text);
+      } catch (error) {
+        // A Reload that cannot fetch again keeps the text it has.
+        text = sources.get(url);
+        if (text === undefined) {
+          if (disposed || history.current()?.url !== url) return;
+          if (error instanceof SourceUnavailable) showMessage(error.heading, error.message);
+          else showMessage("Source unavailable", `The source of ${target} could not be loaded.`);
+          return;
+        }
+      }
+      // Stepped elsewhere while it was fetching.
+      if (disposed || history.current()?.url !== url) return;
+    }
+    showingPage.set(false);
+    messageView.hidden();
+    showingSource.set(true);
+    sourceView.language(sourceLanguage(target)).setValue(text).setSelection({ line: 1, col: 1 });
+    sourceView.hidden(false);
+    setLabel(`Source of ${target}`);
+    setLoading(false);
+    updateNavButtons();
+  }
+
+  async function load(url: string, source?: string, refetch = false): Promise<void> {
     requestedUrl = url;
     pendingReload = null;
     address.set(url);
     setLoading(true);
     syncHost(url);
+
+    if (isViewSource(url)) {
+      // The source of the page this tab is showing (typed in front of its
+      // address) comes from its engine, like View Source.
+      const target = viewSourceTarget(url);
+      const current = history.current();
+      if (
+        source === undefined &&
+        !refetch &&
+        target &&
+        showingPage.get() &&
+        current &&
+        (sameAddress(target, current.url) || sameAddress(target, displayUrl(current)))
+      )
+        source = await api.pageSource().catch(() => undefined);
+      history.navigate(url);
+      updateNavButtons();
+      await showSource(url, source, refetch);
+      return;
+    }
 
     if (isSurf(url)) {
       const resolved = resolveSurfUrl(url);
@@ -405,20 +540,46 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
       forward: history.canForward(),
     });
     pendingReload = null;
-    if (!showingPage.get() && history.current()) {
+    if (overPage()) {
       requestedUrl = history.current()!.url;
       showPage();
       paintAddress();
       setLabel(history.current()!.hostname || requestedUrl);
       return;
     }
+    const from = history.current();
     const next = history.goBack();
     if (!next) return;
+    await step(from, next, () => engineView.back());
+  }
+
+  /** Show the history entry `next` after stepping off `from`. Between two
+   *  pages the engine steps through its own session history; a source entry
+   *  has no engine page, so stepping onto one shows its text, and stepping
+   *  off one shows the page the engine is still on (or loads `next` when
+   *  the engine is somewhere else). */
+  async function step(from: Current | null, next: Current, engineStep: () => void): Promise<void> {
     updateNavButtons();
     requestedUrl = next.url;
-    showPage();
     paintAddress();
-    engineView.back();
+    if (isViewSource(next.url)) {
+      await showSource(next.url);
+      return;
+    }
+    if (!from || !isViewSource(from.url)) {
+      showPage();
+      engineStep();
+      return;
+    }
+    if (engineAt === next.url) {
+      showPage();
+      setLabel(pageLabel || next.hostname || next.url);
+      return;
+    }
+    await loadInEngine(
+      next.pubkey ? `yore://${next.hostname || next.pubkey}${next.path || "/"}` : next.url,
+      next.pubkey,
+    );
   }
 
   async function goForward(): Promise<void> {
@@ -429,13 +590,10 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
       forward: history.canForward(),
     });
     pendingReload = null;
+    const from = history.current();
     const next = history.goForward();
     if (!next) return;
-    updateNavButtons();
-    requestedUrl = next.url;
-    showPage();
-    paintAddress();
-    engineView.forward();
+    await step(from, next, () => engineView.forward());
   }
 
   async function goToHistory(index: number): Promise<void> {
@@ -447,7 +605,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
 
   async function reload(): Promise<void> {
     if (showingPage.get()) engineView.reload();
-    else if (requestedUrl) await load(requestedUrl);
+    else if (requestedUrl) await load(requestedUrl, undefined, true);
   }
 
   // Auto-retry a pending load when the web becomes reachable (room joined or
@@ -477,7 +635,8 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     pane,
     label,
     title: computed(() => label.get() || "New Tab"),
-    icon: computed(() => (loading.get() ? "loader" : "globe")),
+    icon: computed(() => (loading.get() ? "loader" : showingSource.get() ? "code" : "globe")),
+    hasPage: showingPage,
     loading,
     canBack,
     canForward,
@@ -497,8 +656,24 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
         throw error;
       }
     },
+    async pageSource() {
+      if (!showingPage.get()) throw new Error("No page is showing");
+      const answer = JSON.parse(await engineView.evaluate(PAGE_SOURCE)) as {
+        status?: number;
+        text?: string;
+        error?: string;
+      };
+      if (answer.error !== undefined || typeof answer.text !== "string")
+        throw new Error(answer.error ?? "The page did not answer");
+      return answer.text;
+    },
+    viewSourceAddress() {
+      if (!showingPage.get()) return null;
+      const url = displayUrl(history.current());
+      return url ? viewSourceUrl(url) : null;
+    },
     editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
-    navigate: (url) => load(normalizeInput(url)),
+    navigate: (url, options) => load(normalizeInput(url), options?.source),
     goBack,
     goForward,
     goToHistory,

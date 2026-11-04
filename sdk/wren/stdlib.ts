@@ -30,6 +30,7 @@ import type { RefuseUnfaked, VMHosts, VMProgram } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
+import { DESIGNER_CONTROLS } from "./generated/designer/index.ts";
 
 /** `localStorage["yore.wren.bindingsDebug"]="1"` dumps the bootstrap and
  *  every module's source, numbered, when the stdlib is first assembled. */
@@ -189,8 +190,21 @@ const DESKTOP_OWN: ReadonlySet<string> = new Set([
 export const DESKTOP_OWN_REFUSED: ReadonlySet<string> = new Set(["system/program.Program.disc"]);
 
 /** The refuse rule's exceptions: `<module>:<Class>` of generated bindings the
- *  form boot provably needs, each justified. */
-const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([]);
+ *  form boot provably needs, each justified.
+ *
+ *  - Every Toolbox widget class, and Box: a Wrench form's Wren builds its
+ *    own controls (sdk/wren/runtime/control-source.ts), so the boot makes
+ *    them with their constructors and sets their stored rows. A widget made
+ *    and set up reaches nothing until a window shows it, and a preview
+ *    shows none: Window, Form and Surface, and the toolkit's floating
+ *    layer (`Toolkit.openPopover` and the rest), stay refused. */
+const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([
+  ...DESIGNER_CONTROLS.filter((d) => !d.tray).map((d) => `${d.module}:${d.widget}`),
+  "gui/toolkit:Box",
+  // A control's state looks (control-source.ts): a Style is a value the
+  // widget keeps, and draws nothing of its own.
+  "gui/toolkit:Style",
+]);
 
 /** Pure helpers a partial fake may keep from the real implementation under
  *  `refuseUnfaked` (`<Class>.<member>`): string/number computation only, no

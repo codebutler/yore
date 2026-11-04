@@ -392,6 +392,14 @@ class Widget is WidgetNode {
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Gives the widget an id the desktop's own scripts and tests can find it
+  // by.
+  controlId as String
+
+  // Gives the widget an id the desktop's own scripts and tests can find it
+  // by.
+  controlId=(value as String)
+
   // Sets whether a pointer press moves the keyboard focus to the widget
   // (true, the default for a control). With false the press still activates
   // it but the focus stays where it was, as a Mac's buttons take the focus
@@ -681,6 +689,9 @@ class Widget is WidgetNode {
   // Gives the widget an id the desktop's own scripts and tests can find it
   // by.
   controlId(value as String) as Widget
+
+  // The id `controlId` gave the widget ("" for none).
+  getControlId() as String
 
   // Marks the widget as taking the keyboard for itself (a game, a terminal):
   // window shortcuts stand down while it has focus.

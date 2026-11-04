@@ -21,7 +21,7 @@ test("Clock's live analog UserControl paints and owns its own timer", async () =
   const run = await startTestRun(clock());
   try {
     expect(run.timers()).toHaveLength(2); // digital/calendar and analog face
-    const commands = await run.paint("c_analog_face~c_face");
+    const commands = await run.paint("c_face/c_analog_face");
     expect(commands).toHaveLength(18);
   } finally {
     await run.vm.dispose();

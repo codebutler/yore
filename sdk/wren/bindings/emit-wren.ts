@@ -316,9 +316,11 @@ function encode(expr: string, type: WrenType): string {
     case "bytes":
       return `Refs_.byteText(${expr})`;
     case "value":
-      // A Map literal may stand for a value (an item of a scene's list): it
-      // crosses as it is, any values inside it written by their fields.
-      return `(${expr} is Value_ ? ${expr}.toMap_ : ${expr})`;
+      // A value crosses as it is: JSON_ writes its cached wire text, so one
+      // read from the host (Color.window) is never parsed to be written
+      // again. A Map literal may stand for a value (an item of a scene's
+      // list), and crosses as it is too.
+      return expr;
     case "fn":
       return `(${expr} == null ? null : Callbacks_.add(${expr}, ${fnDecoder(type.params ?? {})}))`;
     case "list":

@@ -5,7 +5,7 @@
 import type { ResolvedLibraries } from "../libraries.ts";
 import type { ProjectDoc } from "../project-model.ts";
 import { ControlRegistry } from "./registry.ts";
-import { userControlType, type EmbedUserControl, type UserControlUnit } from "./user-control.ts";
+import { userControlType, type UserControlUnit } from "./user-control.ts";
 
 /** The UserControls a project's libraries export (F15.5), in the order the
  *  libraries were reached (its own imports first), under their `lib:` ids. */
@@ -43,18 +43,8 @@ export function projectControls(
   let byLibraries = registries.get(project.userControls);
   if (!byLibraries) registries.set(project.userControls, (byLibraries = new WeakMap()));
   let found = byLibraries.get(libraries);
-  if (!found) byLibraries.set(libraries, (found = withUserControls(project, libraries, null)));
+  if (!found) byLibraries.set(libraries, (found = withUserControls(project, libraries)));
   return found;
-}
-
-/** The registry a run builds a form's controls with: its UserControls, its
- *  libraries' included, are embedded through `embed` (runtime.ts). */
-export function runControls(
-  project: Pick<ProjectDoc, "userControls">,
-  embed: EmbedUserControl,
-  libraries: LibraryControls = NO_LIBRARY_CONTROLS,
-): ControlRegistry {
-  return withUserControls(project, libraries, embed);
 }
 
 /** The UserControls a registry offers: the project's, then each library's
@@ -76,12 +66,9 @@ export function registryUserControls(
 function withUserControls(
   project: Pick<ProjectDoc, "userControls">,
   libraries: LibraryControls,
-  embed: EmbedUserControl | null,
 ): ControlRegistry {
   const registry: ControlRegistry = new ControlRegistry(
-    registryUserControls(project, libraries).map((unit) =>
-      userControlType(unit, () => registry, embed),
-    ),
+    registryUserControls(project, libraries).map((unit) => userControlType(unit, () => registry)),
   );
   return registry;
 }

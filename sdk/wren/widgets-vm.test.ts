@@ -21,6 +21,11 @@ const Probe = defineService("Probe", {
   methods: {
     keep: method({ widget: t.handle(WidgetDesc) }, t.void, "Hands a widget to the test."),
     wait: method({}, t.string, "Parks the fiber until the test answers."),
+    seen: method(
+      { widget: t.handle(WidgetDesc) },
+      t.string,
+      "The widget's text as the host has it.",
+    ),
   },
 });
 let answer: ((value: string) => void) | null = null;
@@ -48,6 +53,7 @@ async function boot(
             kept.push(wrapWidget.unwrap(widget));
           },
           wait: () => new Promise<string>((resolve) => (answer = resolve)),
+          seen: ({ widget }) => wrapWidget.unwrap(widget).getText(),
         }),
       ],
       classes: [],
@@ -57,6 +63,7 @@ async function boot(
   await vm.interpret(`class Probe {
   static keep(w) { Host.callJSON("probe.keep", {"widget": Refs_.ref(w)}) }
   static wait() { Host.callJSON("probe.wait", {}) }
+  static seen(w) { Host.callJSON("probe.seen", {"widget": Refs_.ref(w)}) }
 }`);
   return vm;
 }
@@ -346,6 +353,7 @@ test("an embedder's parked call answers early with its blocks, one per wait, nev
         implement(Probe, {
           keep: () => {},
           wait: () => new Promise<string>((resolve) => (answer = resolve)),
+          seen: ({ widget }) => wrapWidget.unwrap(widget).getText(),
         }),
       ],
       classes: [],
@@ -354,6 +362,7 @@ test("an embedder's parked call answers early with its blocks, one per wait, nev
   });
   await vm.interpret(`class Probe {
   static wait() { Host.callJSON("probe.wait", {}) }
+  static seen(w) { Host.callJSON("probe.seen", {"widget": Refs_.ref(w)}) }
 }`);
   const v = vm;
   v.reset();
@@ -638,6 +647,41 @@ field.onKeyDown {|e|
     expect(field.getValue()).toBe("ab");
     expect(vm!.output()).not.toContain("__answer");
     expect(vm!.output()).toContain("true");
+  });
+
+test("a constructor's left-out nullable parameter is its default", async () => {
+  // `Icon.new()` is `new Icon()`: its default icon, as a form's emitted
+  // Icon (control-source.ts) is the designer's.
+  await boot();
+  const r = await run(`
+import "gui/pictures" for Icon
+System.print(Icon.new().getName())
+System.print(Icon.new("heart").getName())
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("star\nheart\n");
+});
+
+for (const thread of ["main", "worker"] as const)
+  test(`a waited call inside a flush sees the posts made before it (${thread} VM)`, async () => {
+    // A Repeater row is made, set up and put in its shown list inside one
+    // flush (its each): the list's waited call must find the row set up.
+    await boot(thread);
+    const r = await run(`
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var go = Signal.new(false)
+Signal.effect {
+  if (go.value) {
+    var label = Text.new()
+    label.text("set up")
+    System.print(Probe.seen(label))
+  }
+}
+go.value = true
+`);
+    expect(r.errors).toEqual([]);
+    expect(r.out).toBe("set up\n");
   });
 
 test("a reactive flush can prevent the held key before its answer", async () => {

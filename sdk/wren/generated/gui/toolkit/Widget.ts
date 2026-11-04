@@ -57,6 +57,11 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
       bind: "bindTooltip",
     }),
+    controlId: prop(
+      t.string,
+      "Gives the widget an id the desktop's own scripts and tests can find it by.",
+      { wren: { get: "return this.getControlId()", set: "this.controlId(value)" } },
+    ),
     focusOnPress: prop(
       t.bool,
       "Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.",
@@ -293,8 +298,9 @@ export const Widget = defineClass("Widget", {
       { value: t.string },
       t.void,
       "Gives the widget an id the desktop's own scripts and tests can find it by.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
+    getControlId: method({}, t.string, 'The id `controlId` gave the widget ("" for none).'),
     capturesInput: method(
       { value: t.optional(t.bool) },
       t.void,

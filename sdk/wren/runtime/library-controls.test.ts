@@ -101,15 +101,15 @@ describe("library UserControls", () => {
       libraries: new Map([[LIB, serializeProject(library)]]),
     });
     expect(sample.vm.errors()).toEqual([]);
-    const food = `${libraryUnitId(LIB, "u_rating")}~c_rating1`;
-    const service = `${libraryUnitId(LIB, "u_rating")}~c_rating2`;
+    const food = `${program.forms[0]!.id}/c_rating1`;
+    const service = `${program.forms[0]!.id}/c_rating2`;
     expect(sample.controlOf(food, "score")).toBe("0 / 5");
     expect(sample.controlOf(service, "score")).toBe("2 / 5");
     expect(sample.controlOf(service, "score", "foreground")).toBe("accent");
-    expect(await sample.fire("c_star3~c_rating1", "Click")).toBe(0);
+    expect(await sample.fire("c_rating1/c_star3", "Click")).toBe(0);
     expect(sample.controlOf(food, "score")).toBe("3 / 5");
     expect(sample.get("heard", "text")).toBe("Food: 3 of 5");
-    expect(await sample.fire("c_star5~c_rating2", "Click")).toBe(0);
+    expect(await sample.fire("c_rating2/c_star5", "Click")).toBe(0);
     expect(sample.get("heard", "text")).toBe("Service: 5 of 5");
     sample.vm.dispose();
   });

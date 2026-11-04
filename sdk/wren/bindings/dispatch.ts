@@ -229,6 +229,11 @@ export function textBytes(text: string): Uint8Array {
 export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
   const methods: Record<string, JsonMethod> = {};
   const binMethods: Record<string, BinMethod> = {};
+  // The traces every waited call would ask about, read once per binding: a
+  // persistent read per call cost more than many a member's own work (a
+  // form's Repeater makes some forty calls a row).
+  const blockDbg = readPersistentValue("yore.wren.blockDebug") === "1";
+  const callerDbg = readPersistentValue("yore.wren.callerDebug") === "1";
   let disposed = false;
   let paused = false;
   let nextAnswer = 0;
@@ -388,14 +393,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const failed = reported ?? (rc === 2 ? (running.at(-1) ?? null) : null);
       if (dispatch !== undefined) failedDispatches.delete(dispatch);
       const idle = inflight === 0 && ![...backlogs.values()].some((calls) => calls.length);
-      flagLog("yore.wren.blockDebug", "wren-block", "settled", {
-        kind,
-        id,
-        rc,
-        failed,
-        inflight,
-        idle,
-      });
+      if (blockDbg)
+        flagLog("yore.wren.blockDebug", "wren-block", "settled", {
+          kind,
+          id,
+          rc,
+          failed,
+          inflight,
+          idle,
+        });
       ctx.onBlockSettled?.({ kind, id, failed, idle });
     };
     try {
@@ -581,23 +587,23 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
     const backlog = merge ? backlogs.get(id) : undefined;
     if (backlog) {
-      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "backlog" });
+      if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "backlog" });
       mergeInto(backlog, call, merge);
     } else if (waiting) {
       // The VM is parked in a host call: answer it early with the block, so
       // the script runs it now and goes back to waiting (Callbacks_.resume_).
-      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
+      if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
       if (!mergeInto(dueOf(waiting.ticket), call, merge)) waiting.wake();
     } else if (calling !== null) {
-      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "held" });
+      if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "held" });
       mergeInto(heldOf(calling), call, merge);
     }
     // Answered early and not yet waiting again: it is the next wait's.
     else if (resuming !== null) {
-      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
+      if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
       mergeInto(dueOf(resuming), call, merge);
     } else {
-      flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
+      if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
       const ran = queueBlock(id, json);
       if (merge) track(id, ran);
@@ -643,8 +649,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let resuming: number | null = null;
 
   function interpretEnded(): void {
-    flagLog("yore.wren.blockDebug", "wren-block", "ended", { resuming });
-    if (waiting !== null)
+    if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "ended", { resuming });
+    if (blockDbg && waiting !== null)
       flagLog("yore.wren.blockDebug", "wren-block", "ended-while-waiting", {
         ticket: waiting.ticket,
       });
@@ -656,10 +662,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const calls = [...(held.get(ticket) ?? []), ...(due.get(ticket) ?? [])];
     held.delete(ticket);
     due.delete(ticket);
-    flagLog("yore.wren.blockDebug", "wren-block", "dead-ticket", {
-      ticket,
-      requeued: calls.map(([id]) => id),
-    });
+    if (blockDbg)
+      flagLog("yore.wren.blockDebug", "wren-block", "dead-ticket", {
+        ticket,
+        requeued: calls.map(([id]) => id),
+      });
     for (const call of calls) deliver(call, merges.get(call));
   }
 
@@ -687,10 +694,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
       };
       const settled = () => {
-        flagLog("yore.wren.blockDebug", "wren-block", "park-settled", {
-          ticket,
-          held: (held.get(ticket) ?? []).map(([id]) => id),
-        });
+        if (blockDbg)
+          flagLog("yore.wren.blockDebug", "wren-block", "park-settled", {
+            ticket,
+            held: (held.get(ticket) ?? []).map(([id]) => id),
+          });
         if (waiting === me) waiting = null;
         if (resuming === ticket) resuming = null;
         parked.delete(ticket);
@@ -716,11 +724,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         }, 0);
       result.then(
         (value) => {
-          flagLog("yore.wren.blockDebug", "wren-block", "park-result", {
-            ticket,
-            answered,
-            held: (held.get(ticket) ?? []).map(([id]) => id),
-          });
+          if (blockDbg)
+            flagLog("yore.wren.blockDebug", "wren-block", "park-result", {
+              ticket,
+              answered,
+              held: (held.get(ticket) ?? []).map(([id]) => id),
+            });
           if (answered) return;
           settled();
           resolve(value);
@@ -1009,7 +1018,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       : allowed;
     const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {
-        if (readPersistentValue("yore.wren.callerDebug") === "1")
+        if (callerDbg)
           flagLog(
             "yore.wren.callerDebug",
             "wren-caller",
@@ -1289,12 +1298,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const [id, early, dispatch] = JSON.parse(json) as [number, boolean, number];
     const at = running.lastIndexOf(id);
     if (at >= 0) running.length = at;
-    flagLog("yore.wren.blockDebug", "wren-block", "failed", {
-      id,
-      early,
-      dispatch,
-      running: [...running],
-    });
+    if (blockDbg)
+      flagLog("yore.wren.blockDebug", "wren-block", "failed", {
+        id,
+        early,
+        dispatch,
+        running: [...running],
+      });
     if (early) ctx.onBlockSettled?.({ kind: "fire", id, failed: id, idle: false, early: true });
     else if (dispatch >= 0) failedDispatches.set(dispatch, id);
     return "null";

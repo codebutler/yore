@@ -1,4 +1,5 @@
 import { windowMorphProgress } from "./window-motion.ts";
+import { WINDOW_PICTURE_GUTTER } from "./output-damage.ts";
 import { animationDuration } from "./animation-duration.ts";
 import type { WidgetId } from "../../gui/widget-kernel.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "./skia-api.ts";
@@ -246,10 +247,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   ): Snapshot {
     const bounds = tree.rect(tree.scene.rootId);
     const rect = {
-      left: bounds.left - 16,
-      top: bounds.top - 16,
-      width: bounds.width + 32,
-      height: bounds.height + 32,
+      left: bounds.left - WINDOW_PICTURE_GUTTER,
+      top: bounds.top - WINDOW_PICTURE_GUTTER,
+      width: bounds.width + WINDOW_PICTURE_GUTTER * 2,
+      height: bounds.height + WINDOW_PICTURE_GUTTER * 2,
     };
     const surface = canvas.makeSurface({
       width: Math.max(1, Math.ceil(rect.width * scale)),
@@ -399,10 +400,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         if (saved) {
           const live = tree.rect(tree.scene.rootId);
           snapshot.rect = {
-            left: live.left - 16,
-            top: live.top - 16,
-            width: live.width + 32,
-            height: live.height + 32,
+            left: live.left - WINDOW_PICTURE_GUTTER,
+            top: live.top - WINDOW_PICTURE_GUTTER,
+            width: live.width + WINDOW_PICTURE_GUTTER * 2,
+            height: live.height + WINDOW_PICTURE_GUTTER * 2,
           };
         }
         run.snapshots.set(tree, snapshot);
@@ -527,8 +528,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
               run.kind === "sheet"
                 ? {
                     ...snapshot.rect,
-                    left: tree.rect(tree.scene.rootId).left - 16,
-                    top: tree.rect(tree.scene.rootId).top - 16,
+                    left: tree.rect(tree.scene.rootId).left - WINDOW_PICTURE_GUTTER,
+                    top: tree.rect(tree.scene.rootId).top - WINDOW_PICTURE_GUTTER,
                   }
                 : whole,
               run.sheetTarget?.() ?? run.target!,

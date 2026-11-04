@@ -1,0 +1,475 @@
+// Output damage, Task 4: every root brings its own image up to date off
+// screen (`prepare`), reporting what changed in desktop CSS px, and draws it
+// later (`blit`) under whatever clip the compositor set. `paintCached` is the
+// two in a row and paints exactly what it painted before the split.
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Color } from "../../std/color.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
+import { VideoPlayer } from "../../gui/internal/widgets/video-player.ts";
+import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
+import { windowPictures } from "./skia-picture-budget.ts";
+import { themePalette } from "../theme-palette.ts";
+import { NO_DAMAGE, WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
+import type { Rect } from "./types.ts";
+import {
+  BLIT_SKIPPED,
+  beginPaintTraceFrame,
+  endPaintTraceFrame,
+  noteBlitSkipped,
+  setPaintTraceEnabled,
+  type PaintTraceFrame,
+} from "./skia-paint-trace.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+const disposers: Array<() => void> = [];
+afterEach(() => {
+  for (const dispose of disposers.splice(0).reverse()) dispose();
+});
+
+function targetFor(width: number, height: number, extra: Record<string, unknown> = {}) {
+  const surface = kit.MakeSurface(width, height)!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  disposers.push(() => {
+    text.dispose();
+    surface.dispose();
+  });
+  return {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+    ...extra,
+  };
+}
+
+type CpuSurface = NonNullable<ReturnType<typeof kit.MakeSurface>>;
+
+function pixels(surface: CpuSurface): Uint8Array {
+  const image = surface.makeImageSnapshot();
+  try {
+    return image.readPixels(0, 0, {
+      width: surface.width(),
+      height: surface.height(),
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Premul,
+      colorSpace: kit.ColorSpace.SRGB,
+    }) as Uint8Array;
+  } finally {
+    image.delete();
+  }
+}
+
+function maxDelta(a: Uint8Array, b: Uint8Array): number {
+  if (a.length !== b.length) return Infinity;
+  let max = 0;
+  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i]! - b[i]!));
+  return max;
+}
+
+function rectsOf(damage: OutputDamage): readonly Rect[] {
+  if (damage.kind !== "rects") throw new Error("expected rects, got full damage");
+  return damage.rects;
+}
+
+function contains(outer: Rect, inner: Rect): boolean {
+  return (
+    inner.left >= outer.left &&
+    inner.top >= outer.top &&
+    inner.right <= outer.right &&
+    inner.bottom <= outer.bottom
+  );
+}
+
+function mountWindow(left = 30, top = 20) {
+  const buttons = [new Button("One").w(100).h(30), new Button("Two").w(100).h(30)];
+  const content = new Box()
+    .flow("column")
+    .gap(8)
+    .p(8)
+    .items("start")
+    .background(Color.rgb(255, 255, 255))
+    .children(buttons);
+  const root = new Window({ frame: { name: "Damage", width: 200, height: 140 } }).child(content);
+  const target = targetFor(320, 240);
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left, top });
+  disposers.push(() => mounted.dispose());
+  const tree: SkiaTree = renderer.tree(windowSystem(root).frameId());
+  tree.visible = true;
+  root.reveal(false);
+  return { root, buttons, target, renderer, mounted, tree };
+}
+
+/** Draw until the window's raster is recorded and indexed (the index is
+ *  taken in the task after a record). */
+async function settle(renderer: SkiaWidgetRenderer, tree: SkiaTree): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    renderer.draw(tree);
+    await Bun.sleep(0);
+  }
+}
+
+function windowBounds(tree: SkiaTree): Rect {
+  const rect = tree.rect(tree.scene.rootId);
+  const g = WINDOW_PICTURE_GUTTER;
+  return {
+    left: rect.left - g,
+    top: rect.top - g,
+    right: rect.right + g,
+    bottom: rect.bottom + g,
+    width: rect.width + g * 2,
+    height: rect.height + g * 2,
+  };
+}
+
+test("WINDOW_PICTURE_GUTTER is the 16px window shadow gutter", () => {
+  expect(WINDOW_PICTURE_GUTTER).toBe(16);
+});
+
+test("prepare on hover reports bounded damage and draws nothing to the output", async () => {
+  const { tree, renderer, target } = mountWindow();
+  await settle(renderer, tree);
+  // A settled picture; a second prepare reuses it.
+  expect(tree.prepare(1)).toEqual(NO_DAMAGE);
+  // The pointer enters the window (the frame's own hover state changes,
+  // which repaints it whole), settles, then moves to another button.
+  const box = tree.rect(tree.scene.rootId);
+  renderer.pointer(tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  await settle(renderer, tree);
+  const first = tree.hover;
+  renderer.pointer(tree, { type: "move", x: box.left + 50, y: box.top + 90 });
+  expect(tree.hover).not.toBe(first);
+  tree.flush();
+  const before = pixels(target.surface);
+  const damage = tree.prepare(1);
+  // Nothing reached the output.
+  expect(maxDelta(before, pixels(target.surface))).toBe(0);
+  const rects = rectsOf(damage);
+  expect(rects.length).toBeGreaterThan(0);
+  const bounds = windowBounds(tree);
+  const area = rects.reduce((sum, r) => sum + r.width * r.height, 0);
+  expect(area).toBeLessThan(bounds.width * bounds.height);
+  // Desktop px: inside the window, which sits at (30, 20).
+  for (const rect of rects) expect(contains(bounds, rect)).toBe(true);
+  expect(tree.presentation([1, 0]).content).toEqual(damage);
+});
+
+test("prepare after a full re-record reports bounds including the 16px gutter", async () => {
+  const { tree, renderer } = mountWindow();
+  await settle(renderer, tree);
+  tree.invalidate();
+  const damage = tree.prepare(1);
+  expect(rectsOf(damage)).toEqual([windowBounds(tree)]);
+  const presentation = tree.presentation([3, 7]);
+  expect(presentation.bounds).toEqual(windowBounds(tree));
+  expect(presentation.stack).toEqual([3, 7]);
+  expect(presentation.id).toBe(tree.scene.rootId);
+  expect(presentation.visible).toBe(true);
+});
+
+test("move by 37px changes presentation bounds by 37px", async () => {
+  const { tree, renderer, root } = mountWindow();
+  await settle(renderer, tree);
+  const before = tree.presentation([0, 0]).bounds!;
+  root.setGeometry({ left: tree.left + 37, top: tree.top });
+  tree.flush();
+  tree.prepare(1);
+  const after = tree.presentation([0, 0]).bounds!;
+  expect(after.left - before.left).toBe(37);
+  expect(after.right - before.right).toBe(37);
+  expect(after.top).toBe(before.top);
+  expect(after.bottom).toBe(before.bottom);
+});
+
+test("inactive window presents opacity 0.92", async () => {
+  const { tree, renderer } = mountWindow();
+  renderer.draw(tree);
+  await Bun.sleep(0);
+  const state = {
+    visible: true,
+    minimized: false,
+    active: false,
+    closed: false,
+    collapsed: false,
+    maximized: false,
+    attention: false,
+    notResponding: false,
+    offDesktop: false,
+    taskButtonHidden: false,
+    pinned: false,
+    unsaved: false,
+  };
+  for (const [active, opacity] of [
+    [false, 0.92],
+    [true, 1],
+  ] as const) {
+    const projection = renderer.prepareWindowFrameProjection(tree, {
+      id: tree.scene.rootId,
+      revision: tree.frameProjectionIssuedRevision + 1,
+      expectedAcceptedRevision: tree.frameProjectionAcceptedRevision,
+      state: { ...state, active },
+    });
+    projection.commit();
+    projection.publish();
+    renderer.draw(tree);
+    expect(tree.presentation([0, 0]).opacity).toBeCloseTo(opacity, 5);
+  }
+});
+
+test("display-list re-record reports old ∪ new extent; reuse reports none", () => {
+  const child = new Box()
+    .w(40)
+    .h(20)
+    .background(Color.rgb(200, 30, 30));
+  const root = new Box().w(160).h(100).p(10).child(child);
+  const target = targetFor(240, 160);
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left: 20, top: 10 });
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(root.id);
+  tree.flush();
+  renderer.draw(tree);
+  expect(tree.prepare(1)).toEqual(NO_DAMAGE);
+  const old = tree.presentation([0, 0]).bounds!;
+  expect(old).not.toBeNull();
+  // Desktop px: the root's own box at (20, 10), with the paint edge.
+  expect(old.left).toBeLessThanOrEqual(20);
+  expect(old.top).toBeLessThanOrEqual(10);
+  root.w(200);
+  mounted.flush();
+  tree.flush();
+  const damage = tree.prepare(1);
+  const next = tree.presentation([0, 0]).bounds!;
+  expect(next.right).toBeGreaterThan(old.right);
+  const rects = rectsOf(damage);
+  const union = rects.reduce(
+    (box, r) => ({
+      left: Math.min(box.left, r.left),
+      top: Math.min(box.top, r.top),
+      right: Math.max(box.right, r.right),
+      bottom: Math.max(box.bottom, r.bottom),
+    }),
+    { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
+  );
+  expect(union.left).toBeLessThanOrEqual(Math.min(old.left, next.left));
+  expect(union.right).toBeGreaterThanOrEqual(Math.max(old.right, next.right));
+  expect(union.bottom).toBeGreaterThanOrEqual(Math.max(old.bottom, next.bottom));
+  renderer.draw(tree);
+  expect(tree.prepare(1)).toEqual(NO_DAMAGE);
+});
+
+test("display-list root that sampled a video last frame reports null bounds", () => {
+  const frame = kit.MakeImage(
+    {
+      width: 2,
+      height: 2,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    },
+    new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]),
+    8,
+  )!;
+  disposers.push(() => frame.delete());
+  let source: string | undefined;
+  const video = new VideoPlayer().w(120).h(80);
+  const root = new Box().w(120).h(80).child(video);
+  const target = targetFor(160, 120, {
+    clock: { now: () => 0 },
+    videoMedia: {
+      available: () => true,
+      create: () => ({
+        sync(content: { mediaSource?: string }) {
+          source = content.mediaSource;
+        },
+        command() {},
+        image() {
+          return source ? frame : null;
+        },
+        presented() {},
+        dispose() {},
+      }),
+    },
+  });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, target);
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(root.id);
+  const draw = () => {
+    mounted.flush();
+    tree.flush();
+    renderer.draw(tree);
+  };
+  draw();
+  expect(tree.presentation([0, 0]).bounds).not.toBeNull();
+  video.source("clip.mp4");
+  draw();
+  // The last paint sampled the video: nothing bounds what the next one shows.
+  expect(tree.presentation([0, 0]).bounds).toBeNull();
+  expect(tree.prepare(1).kind).toBe("full");
+});
+
+test("reused list with an animating dot reports only the dot's extent", () => {
+  const dot = new Box()
+    .w(6)
+    .h(6)
+    .background(Color.rgb(200, 30, 30));
+  widgetKernel(dot).paint({ animation: { kind: "pulse", durationMs: 1000 } });
+  const root = new Box()
+    .flow("column")
+    .w(200)
+    .h(80)
+    .gap(6)
+    .p(10)
+    .background(Color.rgb(250, 250, 245))
+    .child(new Text("Caption that stays put"))
+    .child(dot);
+  const clock = { time: 0 };
+  const target = targetFor(260, 120, { reducedMotion: false, clock: { now: () => clock.time } });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left: 30, top: 15 });
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(root.id);
+  tree.flush();
+  renderer.draw(tree);
+  clock.time = 250;
+  renderer.draw(tree);
+  clock.time = 500;
+  const damage = tree.prepare(1);
+  const rects = rectsOf(damage);
+  expect(rects.length).toBe(1);
+  const dotRect = tree.rect(dot.id);
+  const region = rects[0]!;
+  // The dot's own extent (its box with the paint edge), in desktop px.
+  expect(contains(region, dotRect)).toBe(true);
+  expect(region.width).toBeLessThan(20);
+  expect(region.height).toBeLessThan(20);
+  // Bounds hold the whole root, the dot's motion included.
+  const bounds = tree.presentation([0, 0]).bounds!;
+  expect(bounds).not.toBeNull();
+  expect(contains(bounds, region)).toBe(true);
+  expect(contains(bounds, tree.rect(root.id))).toBe(true);
+});
+
+test("an unblitted root's picture survives another root's reserve in the same frame", async () => {
+  const a = mountWindow(10, 10);
+  const b = mountWindow(60, 40);
+  await settle(a.renderer, a.tree);
+  await settle(b.renderer, b.tree);
+  const previousLimit = windowPictures.limit;
+  try {
+    windowPictures.beginFrame();
+    expect(a.tree.prepare(1)).toEqual(NO_DAMAGE);
+    const picture = a.tree.cachedPicture;
+    expect(picture).not.toBeNull();
+    // b is resized, so its new raster reserves anew. The limit leaves room
+    // for b's raster alone: only a, not yet blitted, could be evicted for it.
+    b.root.setGeometry({ width: 180, height: 120 });
+    b.tree.flush();
+    const rect = b.tree.rect(b.tree.scene.rootId);
+    const gutter = WINDOW_PICTURE_GUTTER * 2;
+    const bBytes = Math.ceil(rect.width + gutter) * Math.ceil(rect.height + gutter) * 8;
+    Object.defineProperty(windowPictures, "limit", { value: bBytes + 1 });
+    b.tree.prepare(1);
+    expect(b.tree.cachedPicture).not.toBeNull();
+    expect(a.tree.cachedPicture).toBe(picture);
+  } finally {
+    Object.defineProperty(windowPictures, "limit", { value: previousLimit });
+  }
+});
+
+test("paintCached output is pixel-identical to before the split", async () => {
+  const { tree, renderer, target } = mountWindow();
+  await settle(renderer, tree);
+  const reference = kit.MakeSurface(320, 240)!;
+  disposers.push(() => reference.dispose());
+  const paintDirect = () => {
+    const canvas = reference.getCanvas();
+    canvas.clear(kit.TRANSPARENT);
+    canvas.save();
+    canvas.translate(tree.left, tree.top);
+    tree.painter.paint(
+      canvas,
+      tree.scene,
+      tree.layout,
+      tree.pendingSliderProjections,
+      tree.progressStarts,
+    );
+    canvas.restore();
+    return pixels(reference);
+  };
+  const paintCached = () => {
+    const canvas = target.surface.getCanvas();
+    canvas.clear(kit.TRANSPARENT);
+    canvas.save();
+    canvas.translate(tree.left, tree.top);
+    tree.paintCached(canvas);
+    canvas.restore();
+    return pixels(target.surface);
+  };
+  // Recorded, then reused, then repainted after a hover, then prepared and
+  // blitted separately: each the same as a direct paint of the same state.
+  tree.invalidate();
+  expect(maxDelta(paintCached(), paintDirect())).toBeLessThanOrEqual(1);
+  expect(maxDelta(paintCached(), paintDirect())).toBeLessThanOrEqual(1);
+  const box = tree.rect(tree.scene.rootId);
+  renderer.pointer(tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  expect(maxDelta(paintCached(), paintDirect())).toBeLessThanOrEqual(1);
+  renderer.pointer(tree, { type: "move", x: box.left + 50, y: box.top + 90 });
+  tree.prepare(1);
+  const canvas = target.surface.getCanvas();
+  canvas.clear(kit.TRANSPARENT);
+  canvas.save();
+  canvas.translate(tree.left, tree.top);
+  tree.blit(canvas, true);
+  canvas.restore();
+  expect(maxDelta(pixels(target.surface), paintDirect())).toBeLessThanOrEqual(1);
+});
+
+test("a compose records a root it left undrawn as blit:skipped outside damage", () => {
+  setPaintTraceEnabled(true);
+  try {
+    beginPaintTraceFrame();
+    noteBlitSkipped(7, "window");
+    endPaintTraceFrame();
+    const frames = (
+      globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }
+    ).yoreSkiaPaint!.frames();
+    expect(frames.at(-1)!.paints).toContainEqual({
+      root: 7,
+      kind: "window",
+      outcome: BLIT_SKIPPED,
+    });
+    expect(BLIT_SKIPPED).toBe("blit:skipped outside damage");
+  } finally {
+    setPaintTraceEnabled(false);
+  }
+});

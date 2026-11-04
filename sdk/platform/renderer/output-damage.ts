@@ -31,6 +31,10 @@ export const OUTPUT_DAMAGE_MAX_RECTS = 8;
 export const OUTPUT_DAMAGE_FULL_FRACTION = 0.5;
 /** Device pixels added around a damaged rectangle, after rounding outward. */
 export const OUTPUT_DAMAGE_AA_OUTSET = 1;
+/** CSS px a window's raster extends past its frame on every side, for its
+ *  drop shadow; window-effect snapshots use the same margin. A window's
+ *  presented bounds are its frame rect outset by this. */
+export const WINDOW_PICTURE_GUTTER = 16;
 
 /** What changed on the output: all of it, or a list of rectangles (empty: nothing). */
 export type OutputDamage =

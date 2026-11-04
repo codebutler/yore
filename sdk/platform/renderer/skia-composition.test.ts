@@ -63,10 +63,10 @@ test("a completed held-window patch is repainted before the same surface present
   const tree = renderer.tree(frameId);
   tree.visible = true;
   const visibility: boolean[] = [];
-  const paintCached = tree.paintCached.bind(tree);
-  tree.paintCached = (canvas, fullVisibility = true) => {
+  const blit = tree.blit.bind(tree);
+  tree.blit = (canvas, fullVisibility = true) => {
     visibility.push(fullVisibility);
-    return paintCached(canvas, fullVisibility);
+    return blit(canvas, fullVisibility);
   };
   const pixel = () => {
     const shot = surface.makeImageSnapshot();

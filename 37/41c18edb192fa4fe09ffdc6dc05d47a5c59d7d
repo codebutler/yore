@@ -1,0 +1,19 @@
+blog/2026-11-04-rolling-up-a-window-without-laying-it-out.md
+  s_a92e56b1aa78ca::t_f529c4084496ac 1-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3741c18edb192fa4fe09ffdc6dc05d47a5c59d7d",
+  "prompts": {},
+  "sessions": {
+    "s_a92e56b1aa78ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f506dcd-73fa-4ed5-9ea6-b50aa94b3759",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

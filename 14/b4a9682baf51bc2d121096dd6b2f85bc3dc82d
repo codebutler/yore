@@ -1,0 +1,19 @@
+sdk/gui/internal/window-frame/title-bar.ts
+  s_f59aba902d02e9::t_50de3a54cafa39 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "14b4a9682baf51bc2d121096dd6b2f85bc3dc82d",
+  "prompts": {},
+  "sessions": {
+    "s_f59aba902d02e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f27f345f-2931-49d3-bef8-c912fd8ddf09",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

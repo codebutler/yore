@@ -16,6 +16,7 @@ import type {
   SkiaDesktopGeometry,
   SkiaDesktopAcquiredFrame,
 } from "../../renderer/skia-desktop-environment.ts";
+import { FULL_DAMAGE, type OutputDamage } from "../../renderer/output-damage.ts";
 const {
   dlopen: runtimeDlopen,
   JSCallback: RuntimeCallback,
@@ -328,8 +329,8 @@ const symbols = {
   },
   ys_host_print_status: { args: ["u32"], returns: "i32" },
   ys_host_close: { args: ["u32"], returns: "i32" },
-  ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
-  ys_frame_present: { args: ["u32"], returns: "i32" },
+  ys_frame_acquire: { args: ["u32", "u32", "buffer", "buffer_length"], returns: "u32" },
+  ys_frame_present: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },
 } as const;
 type Argument<T> = T extends "buffer" | "buffer_length"
   ? ArrayBufferView
@@ -415,6 +416,11 @@ export interface NativeSkiaStatus {
   gpuTimedFrames?: number;
   /** Every frame measured since the previous poll, oldest first. */
   gpuFrames?: readonly NativeGpuFrameTiming[];
+  /** Frames draw into the host's persistent output texture (buffer age 1
+   * after its first frame), not straight into the drawable (age 0). */
+  outputTexture?: boolean;
+  /** Presents the output texture skipped for want of a drawable. */
+  skippedPresents?: number;
 }
 /** One presented frame's GPU time, from Metal command-buffer timestamps
  * (metal.mm `GpuAttribution::measure`). All in ms. GPU-timeline stamps
@@ -458,6 +464,11 @@ export interface NativeSkiaEvent {
 }
 export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
   readonly id: number;
+  /** Shows the frame (`damage` defaults to all of it). False when the host
+   * had no drawable to show it in: the surface keeps the frame, and the next
+   * present shows it, so a caller with nothing new to draw should present
+   * again (a full `drawNow`). */
+  present(damage?: OutputDamage): boolean;
 }
 export interface NativeTextAccessibility {
   readonly lines: readonly (readonly [number, number])[] | null;
@@ -1679,7 +1690,25 @@ export function createNativeSkia(
     const gpuTime =
       (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
         ?.YORE_SKIA_GPU_TIME === "1";
-    let h = allocated(s.ys_host_create(width, height, failureStage, gpuTime ? 1 : 0));
+    // The persistent output texture (metal.mm MetalHost::outputMode):
+    // `YORE_METAL_OUTPUT_TEXTURE=1` or `=0` when the window is made; otherwise
+    // the library's build-time default.
+    const outputTexture = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+      .process?.env?.YORE_METAL_OUTPUT_TEXTURE;
+    let h = allocated(
+      s.ys_host_create(
+        width,
+        height,
+        failureStage,
+        (gpuTime ? 1 : 0) | (outputTexture === "1" ? 2 : outputTexture === "0" ? 4 : 0),
+      ),
+    );
+    // The output texture's surface, wrapped once per native handle: every
+    // frame of one geometry revision hands the renderer this same object
+    // (it keys its previous frame by the surface).
+    let output: Surface | null = null;
+    const frameInfo = new Int32Array(2);
+    const fullRects = new Int32Array(4);
     let latest: NativeSkiaStatus;
     const resizeDebug =
       (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
@@ -1697,7 +1726,7 @@ export function createNativeSkia(
     // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
-    const pollValues = new Float64Array(23);
+    const pollValues = new Float64Array(25);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: { ptr: number | null; close(): void } | null = null;
     let frameCallback: { ptr: number | null; close(): void } | null = null;
@@ -1813,6 +1842,8 @@ export function createNativeSkia(
           gpuIdleGapMs: v[18],
           gpuTimedFrames: v[22],
           gpuFrames,
+          outputTexture: v[23] !== 0,
+          skippedPresents: v[24],
         };
         if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;
@@ -1847,14 +1878,38 @@ export function createNativeSkia(
           resizeLog("acquire-mismatch", { expected, actual: now });
           throw new NativeSkiaGeometryChanged("Native frame geometry changed before acquisition");
         }
+        let receipt: Resource;
         let surface: Surface;
+        let bufferAge: 0 | 1;
         try {
-          surface = new Surface(s.ys_frame_acquire(h, now.revision));
+          const frameHandle = s.ys_frame_acquire(h, now.revision, frameInfo, frameInfo);
+          bufferAge = frameInfo[0] === 1 ? 1 : 0;
+          const outputHandle = frameInfo[1]!;
+          if (!outputHandle) {
+            // The direct path draws on the frame receipt itself.
+            surface = new Surface(frameHandle);
+            receipt = surface;
+          } else {
+            receipt = new Resource(frameHandle);
+            try {
+              // A new handle: a new texture (a geometry revision) or a new
+              // handle over it. The old one is the host's no longer.
+              if (output?.handle !== outputHandle) {
+                output?.dispose();
+                output = null;
+                output = new Surface(outputHandle);
+              }
+            } catch (error) {
+              receipt.delete();
+              throw error;
+            }
+            surface = output;
+          }
           // The profiled frame this one belongs to, for its GPU time later.
           const start = currentSkiaFrameStart();
           if (start !== undefined) {
             if (gpuFrameStarts.size >= 64) gpuFrameStarts.clear();
-            gpuFrameStarts.set(surface.handle, start);
+            gpuFrameStarts.set(receipt.handle, start);
           }
         } catch (error) {
           resizeLog("acquire-failed", { status: now, error });
@@ -1862,16 +1917,30 @@ export function createNativeSkia(
             throw new NativeSkiaGeometryChanged(error.message, { cause: error });
           throw error;
         }
+        const id = receipt.handle;
         let released = false;
         return Object.freeze({
-          id: surface.handle,
+          id,
           surface,
-          present() {
+          bufferAge,
+          present(damage: OutputDamage = FULL_DAMAGE) {
             if (released) throw new Error("Frame released");
+            let rects = fullRects,
+              count = -1;
+            if (damage.kind === "rects") {
+              count = damage.rects.length;
+              rects = new Int32Array(Math.max(1, count) * 4);
+              damage.rects.forEach((r, i) =>
+                rects.set(
+                  [Math.floor(r.left), Math.floor(r.top), Math.ceil(r.right), Math.ceil(r.bottom)],
+                  i * 4,
+                ),
+              );
+            }
             try {
-              status(s.ys_frame_present(surface.handle));
+              return status(s.ys_frame_present(id, rects, rects, count)) === 1;
             } catch (error) {
-              resizeLog("present-failed", { frame: surface.handle, acquired: now, error });
+              resizeLog("present-failed", { frame: id, acquired: now, error });
               if (isPresentGeometryFailure(error) && window.poll().revision !== now.revision)
                 throw new NativeSkiaGeometryChanged(error.message, { cause: error });
               throw error;
@@ -1879,7 +1948,10 @@ export function createNativeSkia(
           },
           release() {
             if (released) return;
-            surface.dispose();
+            // The direct path's surface is the receipt; the output texture's
+            // surface outlives the frame.
+            if (receipt === surface) surface.dispose();
+            else receipt.delete();
             released = true;
           },
         });
@@ -2073,6 +2145,9 @@ export function createNativeSkia(
       },
       dispose() {
         if (!h) return;
+        // The output texture's handle holds the host: release it first.
+        output?.dispose();
+        output = null;
         status(s.ys_host_close(h));
         h = 0;
         windows.delete(window);

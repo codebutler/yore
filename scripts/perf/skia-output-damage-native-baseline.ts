@@ -38,6 +38,25 @@
 // --pixel-check (after the loads, pointer parked) screenshots the desktop with
 // picture caching on, off (`yoreSkiaPictures.enabled(false)`: every root paints
 // direct) and on again, and reports the pixels that differ and their bounds.
+//
+// Output damage (Task 9). `--damage-verify` also turns on
+// `yore.skia.outputDamageVerify` (each clipped frame checked against a full
+// compose of the same state) and counts `[skia-output-damage] mismatch`
+// warnings per load; each load's `outputDamage` tallies the frames
+// `yoreOutputDamage.frames()` saw (full / partial / empty, verified match /
+// mismatch). Every load reports `damage` from the profiler's per-frame note
+// (age-1 frames, full frames, mean damaged fraction) and `gpuBusyMsPerSecond`
+// (summed GPU busy over the load's wall time). More loads for `--loads`:
+// `minimize` (genie minimize and restore Filer), `theme` (dark, then light),
+// `resize` (the SDL window smaller, then back), `cube` (the desktop cube
+// between two desktops: every frame full), `close` (close Calc, then Tasks).
+// `--pixel-check` also runs the present check: with damage on, the output
+// texture is read between frames (what the screen shows), the kill switch
+// (`YORE_SKIA_OUTPUT_DAMAGE=0`) draws the same state in full, and the two are
+// diffed (`presentCheck`); a mark painted onto the texture first proves the
+// read is of the kept pixels (`presentCheck.mark`). It needs the output
+// texture (`YORE_METAL_OUTPUT_TEXTURE=1`); on the direct path every frame is
+// full and there is nothing to check.
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,11 +73,26 @@ const idleMs = Number(arg("--idle-ms", String(loadMs)));
 const flashMs = Number(arg("--flash-ms", "0"));
 const loads = new Set((arg("--loads", "hover,idle,drag") ?? "").split(","));
 const out = arg("--out");
+// --screenshot <png>: the desktop as it is after the loads (pointer parked),
+// with output damage on: what the screen shows.
+const screenshotPath = arg("--screenshot");
 const paintTrace = process.argv.includes("--paint-trace");
 const damageVerify = process.argv.includes("--damage-verify");
 const pixelCheck = process.argv.includes("--pixel-check");
 const fractional = process.argv.includes("--fractional");
 const noSnap = process.argv.includes("--no-snap");
+const outputDamage = { mismatches: 0, first: [] as string[] };
+if (damageVerify) {
+  const warn = console.warn.bind(console);
+  console.warn = (...args: unknown[]) => {
+    if (typeof args[0] === "string" && args[0].startsWith("[skia-output-damage] mismatch")) {
+      outputDamage.mismatches++;
+      if (outputDamage.first.length < 5)
+        outputDamage.first.push(JSON.stringify(args.slice(1)).slice(0, 400));
+    }
+    warn(...args);
+  };
+}
 const damage = {
   checks: 0,
   differs: 0,
@@ -120,6 +154,39 @@ const movingWindows = (trace: PaintTraceGlobal) => {
   return moving;
 };
 const paintTraceGlobal = () => (globalThis as { yoreSkiaPaint?: PaintTraceGlobal }).yoreSkiaPaint;
+interface OutputDamageGlobal {
+  frames(): {
+    frame: number;
+    age: number;
+    damage: "full" | unknown[];
+    fullBecause?: string;
+    verified?: string;
+  }[];
+}
+const outputDamageGlobal = () =>
+  (globalThis as { yoreOutputDamage?: OutputDamageGlobal }).yoreOutputDamage;
+// Every frame `yoreOutputDamage` saw during a load (it keeps only the last 120).
+const damageFrames: {
+  age: number;
+  full: boolean;
+  empty: boolean;
+  fullBecause?: string;
+  verified?: string;
+}[] = [];
+let lastDamageFrame = 0;
+const drainDamage = () => {
+  for (const f of outputDamageGlobal()?.frames() ?? [])
+    if (f.frame > lastDamageFrame) {
+      lastDamageFrame = f.frame;
+      damageFrames.push({
+        age: f.age,
+        full: f.damage === "full",
+        empty: f.damage !== "full" && f.damage.length === 0,
+        ...(f.fullBecause ? { fullBecause: f.fullBecause } : {}),
+        ...(f.verified ? { verified: f.verified } : {}),
+      });
+    }
+};
 
 const { startNativeDesktop, createNativeStorage } = await import("../native/desktop.ts");
 const { skiaFrameProfiler } = await import("../../sdk/platform/renderer/skia-performance.ts");
@@ -150,7 +217,10 @@ try {
   storage.local.set("yore.saver.disabled", "1");
   if (paintTrace) storage.local.set("yore.skia.paintTraceDebug", "1");
   if (noSnap) storage.local.set("yore.desktop.snap", "0");
-  if (damageVerify) storage.local.set("yore.skia.damageVerify", "1");
+  if (damageVerify) {
+    storage.local.set("yore.skia.damageVerify", "1");
+    storage.local.set("yore.skia.outputDamageVerify", "1");
+  }
   if (pixelCheck) storage.local.set("yore.skia.pictureDebug", "1");
   for (const pair of (arg("--local", "") ?? "").split(",").filter(Boolean))
     storage.local.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
@@ -186,6 +256,17 @@ try {
     scale: status.geometry.geometry.scale,
     cores: navigator.hardwareConcurrency,
     gpu: "Apple M1 Pro (Metal)",
+    outputTexture: status.outputTexture ?? false,
+    outputDamageKillSwitch: process.env.YORE_SKIA_OUTPUT_DAMAGE === "0",
+  };
+  // The surface of the last acquired frame: with the output texture on, the
+  // texture itself, which holds what the screen shows between frames.
+  let lastSurface: ReturnType<typeof window.acquireFrame>["surface"] | null = null;
+  const acquire = window.acquireFrame.bind(window);
+  (window as { acquireFrame: typeof window.acquireFrame }).acquireFrame = (geometry) => {
+    const frame = acquire(geometry);
+    lastSurface = frame.surface;
+    return frame;
   };
   const [vw, vh] = [environment.geometry.width, environment.geometry.height];
 
@@ -259,6 +340,7 @@ try {
     interval?: number;
     duration: number;
     outcome: string;
+    damage?: { rects: number; fraction: number; bufferAge: number };
     compose?: number;
     present?: number;
     acquire?: number;
@@ -270,6 +352,7 @@ try {
       interval: frame.interval,
       duration: frame.duration,
       outcome: frame.outcome,
+      ...(frame.damage ? { damage: { ...frame.damage } } : {}),
       compose: frame.phases.compose?.duration,
       present: frame.phases.present?.duration,
       acquire: frame.phases.acquire?.duration,
@@ -308,10 +391,17 @@ try {
     gpuFrames.length = 0;
     paintTraceGlobal()?.reset();
     Object.assign(damage, { checks: 0, differs: 0, kinds: {}, first: [] });
+    Object.assign(outputDamage, { mismatches: 0, first: [] });
+    drainDamage();
+    damageFrames.length = 0;
+    const damageDrain = setInterval(drainDamage, 250);
+    const skippedBefore = window.poll().skippedPresents ?? 0;
     const began = performance.now();
     await drive();
     await sleep(800);
     clearInterval(drain);
+    clearInterval(damageDrain);
+    drainDamage();
     drainTrace();
     const causeKinds: Record<string, number> = {};
     for (const f of traced) {
@@ -326,11 +416,26 @@ try {
     const captured = frames.slice();
     const gpuCaptured = gpu.slice();
     const gpuFramesCaptured = gpuFrames.slice();
+    const noted = captured.filter((f) => f.damage);
     return {
       name,
       wallMs: Math.round(performance.now() - began),
       frames: captured.length,
       presented: captured.filter((f) => f.outcome === "presented").length,
+      // What each frame presented (the profiler's damage note).
+      damage: {
+        noted: noted.length,
+        age1: noted.filter((f) => f.damage!.bufferAge === 1).length,
+        full: noted.filter((f) => f.damage!.fraction >= 1).length,
+        empty: noted.filter((f) => f.damage!.rects === 0).length,
+        meanFraction: round(
+          noted.reduce((n, f) => n + f.damage!.fraction, 0) / Math.max(1, noted.length),
+        ),
+      },
+      skippedPresents: (window.poll().skippedPresents ?? 0) - skippedBefore,
+      gpuBusyMsPerSecond: round(
+        gpuFramesCaptured.reduce((n, g) => n + g.busyMs, 0) / (wall / 1000),
+      ),
       interval: stat(captured.map((f) => f.interval)),
       duration: stat(captured.map((f) => f.duration)),
       compose: stat(captured.map((f) => f.compose)),
@@ -384,7 +489,27 @@ try {
             },
           }
         : {}),
-      ...(damageVerify ? { damageVerify: structuredClone(damage) } : {}),
+      ...(damageVerify
+        ? {
+            damageVerify: structuredClone(damage),
+            outputDamage: {
+              frames: damageFrames.length,
+              age1: damageFrames.filter((f) => f.age === 1).length,
+              full: damageFrames.filter((f) => f.full).length,
+              partial: damageFrames.filter((f) => !f.full && !f.empty).length,
+              empty: damageFrames.filter((f) => f.empty).length,
+              verifiedMatch: damageFrames.filter((f) => f.verified === "match").length,
+              verifiedMismatch: damageFrames.filter((f) => f.verified === "mismatch").length,
+              // Why age-1 frames went full, by reason.
+              fullBecause: damageFrames.reduce<Record<string, number>>((t, f) => {
+                if (f.fullBecause) t[f.fullBecause] = (t[f.fullBecause] ?? 0) + 1;
+                return t;
+              }, {}),
+              mismatchWarnings: outputDamage.mismatches,
+              first: outputDamage.first.slice(),
+            },
+          }
+        : {}),
     };
   };
 
@@ -421,7 +546,70 @@ try {
     );
     pointer("up", gx, gy, 0);
   }
+  const windowsApi = await import("../../sdk/system/windows.ts");
+  if (loads.has("minimize"))
+    results.push(
+      await record("genie minimize filer", async () => {
+        const began = performance.now();
+        while (performance.now() - began < loadMs) {
+          const win = apps.appWindows("filer").at(-1)!;
+          windowsApi.minimizeWindow(win);
+          await sleep(900);
+          windowsApi.restoreWindow(win);
+          await sleep(900);
+        }
+      }),
+    );
+  if (loads.has("theme")) {
+    const { storageHost } = await import("../../sdk/platform/storage-host.ts");
+    results.push(
+      await record("theme dark then light", async () => {
+        storageHost().local.set("yore.colorScheme", "dark");
+        await sleep(1500);
+        storageHost().local.set("yore.colorScheme", "light");
+        await sleep(1500);
+      }),
+    );
+  }
+  if (loads.has("resize"))
+    results.push(
+      await record("resize window", async () => {
+        window.resize(900, 640);
+        await sleep(1500);
+        window.resize(vw, vh);
+        await sleep(1500);
+      }),
+    );
+  if (loads.has("cube")) {
+    const desktops = await import("../../sdk/system/desktops.ts");
+    results.push(
+      await record("desktop cube", async () => {
+        const began = performance.now();
+        while (performance.now() - began < loadMs) {
+          desktops.nextDesktop();
+          await sleep(1200);
+          desktops.prevDesktop();
+          await sleep(1200);
+        }
+      }),
+    );
+  }
+  if (loads.has("close"))
+    results.push(
+      await record("close calc, then tasks", async () => {
+        for (const id of ["calc", "tasks"]) {
+          const win = apps.appWindows(id).at(-1);
+          if (win) windowsApi.closeWindow(win);
+          await sleep(1500);
+        }
+      }),
+    );
   const after = apps.appWindows("filer").at(-1)!.rect();
+  if (screenshotPath) {
+    pointer("move", vw - 40, vh - 140);
+    await sleep(1500);
+    await writeFile(screenshotPath, desktop.renderer.screenshot());
+  }
   let pixels: unknown;
   if (pixelCheck) {
     const pictures = (globalThis as { yoreSkiaPictures?: { enabled(on: boolean): void } })
@@ -485,6 +673,53 @@ try {
       });
       return { ...summary(all), outsideWindows: summary(outside) };
     };
+    // The present check (output damage). The texture is read between frames:
+    // what the last present copied to the screen. Then the same state drawn
+    // in full (the kill switch) and diffed; then once more with damage on,
+    // as a control (a frame at age 1 with nothing changed). Last, a mark is
+    // painted onto the texture: a frame with damage on keeps it (the read
+    // sees kept pixels), and a full frame clears it.
+    const readTexture = () => {
+      if (!environment.outputTexture || !lastSurface) return null;
+      const surface = lastSurface;
+      const width = surface.width(),
+        height = surface.height();
+      const data = surface.getCanvas().readPixels(0, 0, {
+        width,
+        height,
+        colorType: desktop!.renderer.native.kit.ColorType.RGBA_8888,
+        alphaType: desktop!.renderer.native.kit.AlphaType.Unpremul,
+        colorSpace: desktop!.renderer.native.kit.ColorSpace.SRGB,
+      }) as Uint8Array;
+      return { width, height, data };
+    };
+    const fullShot = () => {
+      process.env.YORE_SKIA_OUTPUT_DAMAGE = "0";
+      try {
+        return shot();
+      } finally {
+        delete process.env.YORE_SKIA_OUTPUT_DAMAGE;
+      }
+    };
+    let presentCheck: unknown = { skipped: "the output texture is off" };
+    const shown = readTexture();
+    if (shown) {
+      const full = fullShot();
+      const partialAgain = shot();
+      const kit = desktop!.renderer.native.kit;
+      const paint = new kit.Paint();
+      paint.setColor(kit.Color(255, 0, 255));
+      lastSurface!.getCanvas().drawRect(kit.XYWHRect(4, 4, 6, 6), paint);
+      lastSurface!.flush();
+      paint.delete();
+      const marked = shot();
+      const cleared = fullShot();
+      presentCheck = {
+        shownVsFull: compare(shown, full),
+        partialVsFull: compare(partialAgain, full),
+        mark: { markedVsFull: compare(marked, full), clearedVsFull: compare(cleared, full) },
+      };
+    }
     // The control: two adjacent cached frames. Whatever moves between two
     // screenshots (an animation, the clock) differs there too.
     const control = shot();
@@ -500,6 +735,7 @@ try {
     paintTraceGlobal()?.reset();
     const again = shot();
     pixels = {
+      presentCheck,
       size: { width: cached.width, height: cached.height },
       control: compare(control, cached),
       cachedVsDirect: compare(cached, direct),

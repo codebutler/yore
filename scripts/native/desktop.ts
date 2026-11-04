@@ -493,6 +493,10 @@ export async function createNativeRenderer(options: {
   cleanups.push(clearNativeGamepads);
   cleanups.push(bindGamepadHost(nativeGamepadHost));
   let retryGeometryFrame = false;
+  // The host had no drawable for a present: its surface holds the frame but
+  // the screen does not show it. An idle desktop draws no next frame, so
+  // retryFrame presents it again (drawNow) until one is shown.
+  let unshownFrame = false;
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let capturePixelsRequested = false;
@@ -725,7 +729,8 @@ export async function createNativeRenderer(options: {
           });
           return {
             surface: frame.surface,
-            present() {
+            bufferAge: frame.bufferAge,
+            present(damage) {
               const now = performance.now();
               options.trace?.({ kind: "paint-complete", time: now, frame: frame.id });
               if (captureRequested) {
@@ -760,7 +765,7 @@ export async function createNativeRenderer(options: {
                 }
               }
               try {
-                frame.present();
+                unshownFrame = frame.present(damage) === false;
               } catch (error) {
                 if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
                 retryGeometryFrame = true;
@@ -817,7 +822,7 @@ export async function createNativeRenderer(options: {
       // Retry after the next pump publishes geometry, even if it did not change
       // (a drawable may briefly retain its previous dimensions).
       retryFrame() {
-        if (retryGeometryFrame && window.poll().inFlight < 2) host.drawNow();
+        if ((retryGeometryFrame || unshownFrame) && window.poll().inFlight < 2) host.drawNow();
       },
       window,
       /** The headless window's controls, or null on a real window. */

@@ -179,9 +179,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
       : {}),
     write: opts.write ?? (() => {}),
-    onError(type, module, line, message) {
+    onError(type, module, line, message, post) {
       const at = attributeLine(module, line, offset);
       if (captured) captured.push({ type, module: at.module, line: at.line, message });
+      else if (post) onError(type, at.module, at.line, message, true);
       else onError(type, at.module, at.line, message);
     },
     async call(name, arg) {
@@ -275,11 +276,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   function apply(member: string, json: string, frames = ""): void {
     const method = methods[member];
     const failed = (error: unknown) => {
-      host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
+      host.onError(1, "", -1, `${member}: ${errorMessage(error)}`, true);
       for (const frame of frames.split("\x1e")) {
         if (!frame) continue;
         const [module = "", line = "", fn = ""] = frame.split("\x1f");
-        host.onError(2, module, Number(line), fn);
+        host.onError(2, module, Number(line), fn, true);
       }
     };
     if (!method) {

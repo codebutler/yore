@@ -70,10 +70,14 @@ describe("posts that fail, and the error that stops a fiber", () => {
     kind: "runtime",
     message: "gui/toolkit.Widget.child: widget cycle",
     line: 3,
+    post: true,
   };
   const abort: ErrorReport = { kind: "runtime", message: "Null does not implement 'x'.", line: 4 };
   test("the sheet shows the error that stopped the fiber; the failed posts before it are Output lines", () => {
     expect(fiberEnding([post, abort])).toEqual({ posts: [post], ending: abort });
+    // Whatever order they arrived in: a post that failed after the abort
+    // (it awaited) is still a post, and the abort still what stopped it.
+    expect(fiberEnding([abort, post])).toEqual({ posts: [post], ending: abort });
     // Code that went on: every runtime report is a post.
     expect(fiberEnding([post, post], false)).toEqual({ posts: [post, post], ending: undefined });
     expect(fiberEnding([])).toEqual({ posts: [], ending: undefined });
@@ -84,7 +88,17 @@ describe("posts that fail, and the error that stops a fiber", () => {
     expect(said[0]).toBe("print");
     expect(said.filter((s) => s === "print")).toHaveLength(1);
     expect(said.filter((s) => typeof s === "number")).toEqual([10, 100]);
-    // Another place or message prints on its own.
+    // Another place prints on its own; a changing value in the message is
+    // still the same post.
     expect(seen({ ...post, line: 9 })).toBe("print");
+    const values = postFailureCounter();
+    expect(values({ ...post, message: "gui/toolkit.Widget.width: bad value 1" })).toBe("print");
+    expect(values({ ...post, message: "gui/toolkit.Widget.width: bad value 2" })).toBe("quiet");
+    // It forgets the oldest places beyond its cap.
+    const capped = postFailureCounter(2);
+    capped({ ...post, line: 1 });
+    capped({ ...post, line: 2 });
+    capped({ ...post, line: 3 });
+    expect(capped({ ...post, line: 1 })).toBe("print");
   });
 });

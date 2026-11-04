@@ -301,7 +301,9 @@ export type VMOptions = {
    *  that names a program of its own wins. */
   program?: VMProgram;
   write?: (text: string) => void;
-  onError?: (type: number, module: string, line: number, message: string) => void;
+  /** `post`: the record is a failed post's (its runtime error, then its
+   *  frames), not the error that stopped a fiber. */
+  onError?: (type: number, module: string, line: number, message: string, post?: boolean) => void;
   /** Observes a host call that failed: its member, what it threw (the same
    *  object) and the message the script's error carries. A test runner
    *  tells a failure it has already reported from a new one by identity. */
@@ -378,7 +380,7 @@ export type VMHosts = {
 export type VMHost = {
   debugPaused?(paused: boolean): void;
   write(text: string): void;
-  onError(type: number, module: string, line: number, message: string): void;
+  onError(type: number, module: string, line: number, message: string, post?: boolean): void;
   call(name: string, arg: string): Promise<string>;
   callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
   /** A one-way call (`Host.post`): applied in order with the waited calls,

@@ -1759,8 +1759,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const r of fiberEnding(reports, false).posts) {
       const seen = postFailureSeen(r);
       if (seen === "print") report(r, "");
-      else if (typeof seen === "number")
-        cb.output({ kind: "error", text: `(the same error, ${seen} times: ${r.message})` });
+      else if (typeof seen === "number") {
+        const at = r.module ? null : place(r.line);
+        const where = at ? `${unitName(at.unit)}, line ${at.line}` : (r.module ?? "the program");
+        cb.output({
+          kind: "error",
+          text: `(the same error at ${where}, ${seen} times: ${r.message})`,
+          ...(at ? { unit: at.unit, line: at.line } : {}),
+        });
+      }
     }
   }
   /** The report that ended a fiber (the sheet's); the posts that failed on
@@ -2458,8 +2465,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const line = outputLine(text);
           if (line !== null && state !== "ended") cb.print({ kind: "stdout", text: line });
         },
-        onError: (type, module, line, message) => {
-          records.push({ type, module, line, message });
+        onError: (type, module, line, message, post) => {
+          records.push({ type, module, line, message, ...(post ? { post: true } : {}) });
         },
         ...(debugging
           ? {

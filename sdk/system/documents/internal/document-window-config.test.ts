@@ -27,6 +27,7 @@ const { createDesktopWindowMounts } =
 const { environmentRootHost } = await import("../../windows/internal/semantic-window-mounts.ts");
 const { getWindowClosePrompt } = await import("../../windows/internal/window-policy-state.ts");
 const { currentPath, markDocumentEdited } = await import("../../documents.ts");
+const { setWindowDirty } = await import("../../windows.ts");
 const { documentWindowConfig, setDocumentWindowConfig } =
   await import("./document-window-config.ts");
 
@@ -69,6 +70,16 @@ test("a built document window mounts with its file, so an edited draft asks befo
     // The user's close: the chrome asks, and Cancel keeps the window.
     expect(await getWindowClosePrompt(win)!()).toBe(false);
     expect(asked).toEqual(["Delete this draft?"]);
+    // Answered Delete, the window leaves and its draft goes to the Trash on
+    // the way out. The chrome's path follower then re-marks the leaving
+    // window: that must not supersede the close, or the window is never
+    // disposed (it stayed closed and mounted).
+    const leaving = system.prepareDetach(win)!;
+    expect(leaving.current()).toBe(true);
+    files.set("ino-7", "/Home/Trash/Untitled note.wrennote");
+    setWindowDirty(win, false);
+    expect(leaving.current()).toBe(true);
+    expect(windowSystem(win).frameState()).toMatchObject({ closed: true, unsaved: true });
   } finally {
     mounts.dispose();
     system.dispose();

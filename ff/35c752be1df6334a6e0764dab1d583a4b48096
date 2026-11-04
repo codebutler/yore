@@ -1,0 +1,23 @@
+apps/help/content.ts
+  s_5ff01afa0cb4d5::t_025b129be33656 156-158
+apps/help/view.ts
+  s_5ff01afa0cb4d5::t_a87587a17ee06e 33,35,97-99,363-365,367-377,379-382,392
+apps/help/reference.ts
+  s_5ff01afa0cb4d5::t_025b129be33656 488-489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff35c752be1df6334a6e0764dab1d583a4b48096",
+  "prompts": {},
+  "sessions": {
+    "s_5ff01afa0cb4d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6811f31d-4f92-4cf8-9965-2cf1824c1875",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

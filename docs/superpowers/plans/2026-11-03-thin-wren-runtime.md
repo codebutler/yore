@@ -100,6 +100,22 @@ binding · 4 toolkit/system gap first.
      stored value reaches the emitted source as a Wren literal.
      `runtime.ts` handlers: 13 → 8 (`enter`, `leave`, `form`, `formRef`,
      `dialog`, `newInstance`, `bindingPushed`, `bindingFailed`).
+   - Review round (2026-11-04): a row's controls belong to the form whose
+     Repeater holds them (their control id's form prefix), not to the form
+     current while they were built; a row's index comes from `each`; a grid's
+     Row Sizes are the Box's own row (no `Toolkit.fr`, which a design preview
+     refuses); a stored value a setter refuses is left at the widget's own
+     value again; slots are an ordered list with the first as the default;
+     a form's box grows from its designed height, so a printed form is not
+     empty. Row builds cost ~3.4x less (one box per row, a faster `JSON_`,
+     values crossing as their cached wire text, trace flags read once per
+     binding): 200/800 rows ~300/~1360 ms against base 109/596. What is left
+     is the cost of a waited host call per fluent setter (~25 µs: the
+     host's parking and argument checks, the VM's encoding); posting the
+     styling setters (`@wren-nowait`) or a batched setter member would close
+     it, and both change error semantics for every program — Eric's call.
+     `localStorage["yore.wrench.rowsDebug"]="1"` times each Repeater update
+     (`[wrench-rows]`).
    - Known gap: a slot's first laid-out size (a SplitView pane) anchors the
      controls in it through a Wren `onResize` (`WrenchPlace_.watchSlot_`), one
      VM round after the layout; the toolkit has no "anchor to the frame's first

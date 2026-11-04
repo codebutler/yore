@@ -155,6 +155,41 @@ control, command or popup id that is not letters, digits, `_` and `-`, and
 names it. A test runs a hostile caption, tag and id through the VM and finds
 each as its own text, with nothing run.
 
+## What the second review found
+
+The first pass was green and verified, and a second review still found four
+real bugs, each reproduced against the branch with a probe. A row belonged
+to whichever form was current while it was built. So a row that an "Add
+item" dialog's Load put in the main form's list lost its events the moment
+the dialog closed. A row's controls now belong to the form in their control
+id's prefix, which is the form their Repeater is on. A grid Box's Row Sizes
+were emitted as `Toolkit.fr(1)` calls, and the design preview's sandbox
+refuses `Toolkit`, so a form with such a grid lost its live preview. They are
+now just the Box's own stored row. A row's index was looked up by identity in
+the Items list, so Items that a formula recomputes as fresh objects got no
+index at all. The index now comes from `each`, which knows it.
+
+The fourth bug only showed on paper. The form's box filled its window, and
+printing gives a window the height of its content. Every control is
+absolutely placed, so the content has no height, and the form printed as a
+blank page. A reference print from the base branch showed the whole form. The
+box now grows from the form's designed height, which fills the window on
+screen (it still shrinks with a smaller window) and keeps the form whole on
+paper.
+
+The review also measured the rows: 200 took about seven times the base
+branch's time. Timing inside the VM showed where it went. Each host call
+encoded its arguments with a Wren JSON writer that built a closure and a list
+for every map. Colours were worse. `Color.window` arrived from the host as
+JSON text, was parsed into a map to be passed on, and was then written back
+out as JSON, twice per row. A host-side trace flag was also read from storage
+on every call. Fixing those, and drawing a row as one box instead of two,
+brought 200 rows from about 1,040 ms to 300 (the base takes 109). The rest is
+the price of a waited host call per fluent setter, about 25 µs each. Closing
+that gap means posting setters instead of waiting on them, which changes how
+every Wren program sees errors, so it is written up as a question rather than
+slipped in.
+
 ## What is left
 
 `runtime.ts` went from thirteen `wrench.*` handlers to eight. The remaining
@@ -180,6 +215,12 @@ toolkit cannot anchor to "the frame's first size" yet.
   a fine order in prose. In code, the three pieces were one emitter, and
   splitting them would have meant writing a temporary host path only to
   delete it.
+- **Print is a layout of its own.** A box that fills its container is
+  correct on screen and empty on paper, where the container is as tall as
+  its content. Compare a print against a reference, not just the screen.
+- **Measure inside the VM before guessing at the bridge.** The suspected
+  cost, the asynchronous round trip, was a few percent. The real cost was
+  in plain Wren code that encoded each call's arguments.
 - **Generated source from user files needs an injection review.** Literals
   are only safe when every value goes through the literal helper. An
   interpolated string is the place that gets missed.

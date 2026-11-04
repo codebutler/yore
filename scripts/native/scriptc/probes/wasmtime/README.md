@@ -159,3 +159,82 @@ No runtime code generation (`eval`/`new Function`). The runtime's own locks use
 a separate `SharedArrayBuffer`, which scriptc supports across workers; one site
 (`kernel-host.js:204`, an IRQ raise) notifies wasm memory from JavaScript and
 must go through Wasmtime's wait queue instead.
+
+### The whole runtime as TypeScript
+
+nix-wasm's runtime is strict TypeScript now (codebutler/nix-wasm#255, then the
+stacked branches `runtime-env-neutral` and `runtime-strict-types`).
+`linux/typed/build.sh` exports a nix-wasm checkout, applies
+`linux/typed/apply-shims.py` and `apply-env.py`, and compiles it against
+`wasm-api.ts`. No untyped `.js` is left on the boot path; the `.mjs` left are
+the host shims from the JavaScript variant.
+
+| Boot to shell prompt (3 runs each, same session, load average 9–12) | Node 26 | scriptc + Wasmtime |
+|---|---|---|
+| Code cache off (`YW_CACHE=0`) | 5.04–5.06 s | 11.1–13.2 s |
+| Code cache warm | | 7.11–7.14 s |
+| `echo` round trip | 101–103 ms | 102–110 ms |
+
+Warm, that is 7.1 s against the JavaScript variant's 8.7–9.2 s, and 2 s
+behind Node. The MMU pass takes 0.75 s inside the boot (`YW_CALLSTATS=1`
+prints it): it took 5.7 s until one write in the dynamic loader was typed
+(see `dispatch-repro/`, second trigger). The remaining gap is not yet
+measured phase by phase; `sample` hangs on this 20 MB binary.
+
+The boot found one real type bug in the runtime: `wasm_virtio_setup_queue`'s
+ring addresses and `wasm_virtio_config_read/write`'s buffer address are i64
+in the wasm32 kernel too, so they arrive as bigints. Node never checked;
+scriptc's typed host callbacks did (`expected number at $[2], got bigint`).
+
+**Upstream in nix-wasm** (each change is a better type on its own merits):
+
+- the engine's worker handles as `RuntimeWorker` / `WorkerScope`
+  (`worker-port.ts`) instead of lib.dom's `Worker` and
+  `DedicatedWorkerGlobalScope`;
+- `TIME_ORIGIN`, falling back from `performance.timeOrigin` where a host
+  lacks it;
+- byte parameters as `Uint8Array`, not `ArrayLike<number>` or
+  `Uint8Array | ArrayBuffer`;
+- precise wasm function types (`WasmFunction`, `isFunctionExport`) instead of
+  `Function`;
+- a `HostCallbacks` interface, plus a separate fixed-arity wasm64 adapter
+  instead of a computed-key wrapper;
+- the vmlinux and user exports bound by checked binders, not `as` casts of
+  the whole Instance;
+- `CaptureStack` as a class instead of a function with an expando field;
+- vring's `lastAvail` as an accessor instead of `defineProperty`;
+- syscall tracing chosen when the imports are built, not checked per call;
+- `exec_modules` sent as entries;
+- the virtio i64 parameters as `bigint`;
+- weak GOT imports built from the module's import list instead of a `Proxy`;
+- side-module GOT tables typed as `Record<string, WebAssembly.Global>`;
+- union narrowing before `||`/`??`.
+
+**In the variant only** (scriptc gaps, applied by `linux/typed/`):
+
+- `wasm-api.ts` stands in for the `WebAssembly` namespace. Its `Global` is
+  not generic (scriptc compiles no generic class value) and holds numbers
+  only, so `WebAssembly.Global<…>` type arguments are stripped.
+- A dynamic value becomes a typed function only by assignment from `any`,
+  and only to a fixed-arity type. A checked cast, a type guard, and a rest
+  parameter type (`(...args) => R`) all fail. So the export seams return
+  `any`, and the syscall exports stay raw.
+- A typed view of a wasm export is a new function, so passing it on as
+  another module's import turns a wasm-to-wasm call into a host round trip.
+  `WebAssembly.ExportRef` (probe-only) carries the export itself; the
+  user program's `__wasm_syscall_N` imports use it.
+- scriptc's adapter for the builtin `Number` viewed as
+  `(number | bigint) => number | bigint` rejects `Number`'s own `number`
+  result ("not representable in the target union"); `Ulong` is written as
+  lambdas.
+- A program's own `declare const process` hides scriptc's `process`.
+- `process`, `URL` and `performance.timeOrigin` cannot be held as values;
+  boot from bytes (blob URLs) is refused.
+- Promise `.catch` handlers must be inline function literals; `instanceof`
+  needs a module-scope class; `Error.captureStackTrace` does not exist; a
+  keyed read of a record of differently typed handlers has no lowering
+  (`dispatch_message` becomes a switch).
+- Workers are `node:worker_threads` with literal entry modules; `Response`
+  has no `blob()`; `Atomics.notify` on wasm memory goes through
+  `memory.notify`.
+- Syscall tracing (`trace_syscalls`) is not available in the variant.

@@ -58,6 +58,39 @@ console.log("with an untyped computed write elsewhere", Math.round(performance.n
 | scriptc, p0 | 91 |
 | scriptc, p1 | 1374 |
 
+## A second trigger, with no untyped code at all
+
+`p2.ts` is fully typed. A string-keyed write into a nested record whose value
+type includes a function (`tables[imp.module][imp.name] = new Foo()`, the
+values `Fn | Foo`) puts the program on the same path:
+
+| scriptc, same session | ms |
+|---|---|
+| p0 | 81 |
+| p2 | 1254 |
+
+What the trigger needs (each row the same program around a 3,000,000-call `run`):
+
+| The one write elsewhere | ms |
+|---|---|
+| none | 50 |
+| `r["a"][imp.name] = new Foo()`, values `Fn \| Foo` | 791–836 |
+| the same, values `Foo \| Bar` (no function arm) | 51 |
+| the same, values `number` | 50 |
+| through a local `const inner = r["a"]`, values `number` | 60 |
+| a flat `r[imp.name] = new Foo()`, values `Fn \| Foo` | 51 |
+| the nested write with literal keys (`"p" \| "q"`) | 51 |
+
+This one cost the Linux runtime's MMU pass 5.7 s of a 11.7 s boot. It came
+from the dynamic loader filling `imports["GOT.mem"][name]` through a
+`Record<string, Record<string, ImportValue>>`, where `ImportValue` includes
+the function arm. Writing through typed locals
+(`Record<string, WebAssembly.Global>`) took the pass back to 0.75 s.
+`scriptc coverage --explain-dynamic` attributes the resulting
+`%class.branchProperties` / `%prototype.data` helpers to the first method call
+it lowered afterwards (a `this.bytes(...)` in an unrelated class), not to the
+write.
+
 ## Where the time goes
 
 With the computed write present, `s.byte(...)` is lowered through `class-callbacks.ts` (the observed-method path): `%callbackBag = %dyn.class.readProperties(receiver)`, then `dynKeyGet(bag, "byte")`, then `dyn.sameValue` against the original method before the direct call. For an instance with no own dynamic properties, the per-class `%class.readProperties:Sink` answers the absent case with `dyn.objCreate(%prototype.data.Sink())`, so every call allocates (and then releases) a fresh object only to read the method back from the prototype data. A profile is dominated by `scr_dyn_alloc` / `scr_dyn_release` / `scr_dyn_dispose`.

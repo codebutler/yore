@@ -337,19 +337,36 @@ EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double
 #define POST_FRAMES 8
 static char g_postFrames[POST_FRAMES * 256];
 
+// How many bytes of `s` fit in `max` without splitting a UTF-8 character.
+static int utf8_prefix(const char* s, int max) {
+  int n = (int)strlen(s);
+  if (n <= max) return n;
+  while (max > 0 && ((unsigned char)s[max] & 0xC0) == 0x80) max--;
+  return max;
+}
+
 static int post_frames(WrenVM* vm) {
   int at = 0;
   int count = wrenGetStackFrameCount(vm);
   for (int i = 0; i < count && i < POST_FRAMES; i++) {
     WrenStackFrame f;
     if (!wrenGetStackFrame(vm, i, &f)) break;
+    const char* module = f.module ? f.module : "";
+    const char* function = f.function ? f.function : "";
     int room = (int)sizeof g_postFrames - at;
-    int n = snprintf(g_postFrames + at, (size_t)room, "%.100s\x1f%d\x1f%.100s\x1e",
-                     f.module ? f.module : "", f.line, f.function ? f.function : "");
+    int n = snprintf(g_postFrames + at, (size_t)room, "%.*s\x1f%d\x1f%.*s\x1e",
+                     utf8_prefix(module, 100), module, f.line, utf8_prefix(function, 100),
+                     function);
     if (n < 0 || n >= room) break;
     at += n;
   }
   return at;
+}
+
+// The bridge's own posts (`__wren.block`, `__wren.flush`, …) never fail as a
+// program's call does: they carry no frames.
+static bool post_is_control(const char* name, int len) {
+  return len >= 7 && memcmp(name, "__wren.", 7) == 0;
 }
 
 // Reads the argument slots into the flat arrays and makes the call. The
@@ -383,7 +400,8 @@ static int local_once(WrenVM* vm, int id, double* num, char** str, int* len) {
   }
   // A post's frames ride as one more string slot (POST_NAME above).
   if (argc == 3 && g_localTags[0] == 1 && g_localLens[0] == (int)(sizeof POST_NAME - 1) &&
-      memcmp(g_localStrs[0], POST_NAME, sizeof POST_NAME - 1) == 0) {
+      memcmp(g_localStrs[0], POST_NAME, sizeof POST_NAME - 1) == 0 && g_localTags[1] == 1 &&
+      !post_is_control(g_localStrs[1], g_localLens[1])) {
     g_localTags[argc] = 1;
     g_localLens[argc] = post_frames(vm);
     g_localStrs[argc] = g_postFrames;

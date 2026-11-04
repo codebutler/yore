@@ -133,6 +133,29 @@ export function bounds(d: OutputDamage): Rect | null {
   return box;
 }
 
+/** A damage whose bounding box covers at most this many times the rects'
+ *  summed area composes its bounding box, under one rectangle clip. */
+export const OUTPUT_DAMAGE_BOX_SLACK = 1.5;
+
+/**
+ * The region a compositor clips to for `d`, as cheap clips: the bounding box
+ * when it is at most `OUTPUT_DAMAGE_BOX_SLACK` times the rects' area (one
+ * rectangle; the extra pixels are recomposed, and reported as damage), else
+ * the rects themselves, each composed under its own rectangle clip. A
+ * multi-rectangle clip path is never needed: a GPU rasterizes one as a
+ * stencil mask, which costs more than recomposing a little extra.
+ */
+export function clipRegion(d: OutputDamage): OutputDamage {
+  if (d.kind === "full" || d.rects.length < 2) return d;
+  const box = bounds(d);
+  if (box === null) return d;
+  let area = 0;
+  for (const r of d.rects) if (!rectIsEmpty(r)) area += r.width * r.height;
+  return box.width * box.height <= area * OUTPUT_DAMAGE_BOX_SLACK
+    ? { kind: "rects", rects: [box] }
+    : d;
+}
+
 /**
  * Maps a CSS-px rect to device pixels: scaled, rounded outward, outset by
  * `OUTPUT_DAMAGE_AA_OUTSET` and clamped to the surface's real size. Null when

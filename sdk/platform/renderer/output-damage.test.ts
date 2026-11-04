@@ -5,6 +5,7 @@ import {
   OUTPUT_DAMAGE_AA_OUTSET,
   OUTPUT_DAMAGE_MAX_RECTS,
   bounds,
+  clipRegion,
   diffRoots,
   isEmpty,
   regionFor,
@@ -326,5 +327,32 @@ describe("output damage", () => {
     const top: OutputDamage = { kind: "rects", rects: [r(0, 0, 1000, 250)] };
     const mid: OutputDamage = { kind: "rects", rects: [r(0, 250, 1000, 500)] };
     expect(unionDamage(top, mid, area).kind).toBe("rects");
+  });
+});
+
+describe("clipRegion", () => {
+  test("full damage and a single rect are unchanged", () => {
+    expect(clipRegion(FULL_DAMAGE)).toBe(FULL_DAMAGE);
+    const one: OutputDamage = { kind: "rects", rects: [r(0, 0, 10, 10)] };
+    expect(clipRegion(one)).toBe(one);
+    expect(clipRegion(NO_DAMAGE)).toBe(NO_DAMAGE);
+  });
+
+  test("close rects compose their bounding box", () => {
+    // Two adjacent rows: box 20x22 = 440 <= 1.5 x 400.
+    const rows: OutputDamage = { kind: "rects", rects: [r(0, 0, 20, 10), r(0, 12, 20, 22)] };
+    expect(clipRegion(rows)).toEqual({ kind: "rects", rects: [r(0, 0, 20, 22)] });
+  });
+
+  test("distant rects stay separate", () => {
+    // A row and the far corner: box 1000x1000 against 200 + 100 px.
+    const far: OutputDamage = { kind: "rects", rects: [r(0, 0, 20, 10), r(990, 990, 1000, 1000)] };
+    expect(clipRegion(far)).toBe(far);
+  });
+
+  test("the slack is inclusive at 1.5", () => {
+    // Box 30x10 = 300 = 1.5 x (100 + 100).
+    const edge: OutputDamage = { kind: "rects", rects: [r(0, 0, 10, 10), r(20, 0, 30, 10)] };
+    expect(clipRegion(edge)).toEqual({ kind: "rects", rects: [r(0, 0, 30, 10)] });
   });
 });

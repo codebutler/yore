@@ -218,6 +218,7 @@ import {
   NO_DAMAGE,
   WINDOW_PICTURE_GUTTER,
   bounds as damageBounds,
+  clipRegion,
   diffRoots,
   isEmpty as damageIsEmpty,
   regionFor,
@@ -6317,9 +6318,13 @@ export class SkiaWidgetRenderer
             );
         changes = deviceDamage(css, scale, size);
       }
-      const region1 = regionFor(
-        unionDamage(changes, lastTint, size),
-        fullBecause === null && !state.nested ? 1 : 0,
+      // Composed under cheap clips (`clipRegion`): its bounding box, or
+      // each rect under its own.
+      const region1 = clipRegion(
+        regionFor(
+          unionDamage(changes, lastTint, size),
+          fullBecause === null && !state.nested ? 1 : 0,
+        ),
       );
 
       const background = this.#backgroundPaint(kit);
@@ -6337,31 +6342,30 @@ export class SkiaWidgetRenderer
       const compose = (region: OutputDamage) => {
         blitted.clear();
         if (damageIsEmpty(region)) return;
-        const clip = region.kind === "rects" ? region.rects : null;
+        const passes: readonly (Rect | null)[] = region.kind === "rects" ? region.rects : [null];
         // Device bounds of each root, once per compose: `true` when it must
         // be drawn whatever the clip (no known extent, or its state moved
         // since its prepare, so its blit prepares again and finds its late
         // damage there).
         const placed = new Map<SkiaTree, Rect | null | true>();
-        if (clip)
+        if (region.kind === "rects")
           for (const tree of trees) {
             if (!tree.visible) continue;
             const bounds = tree.isPrepared() ? tree.presentation([0, 0]).bounds : null;
             placed.set(tree, bounds === null ? true : toDevice(bounds, scale, size));
           }
+        let pass: Rect | null = null;
         const meets = (tree: SkiaTree) => {
-          if (clip === null) return true;
+          if (pass === null) return true;
+          const r = pass;
           const device = placed.get(tree) ?? true;
           if (device === true) return true;
           return (
             device !== null &&
-            clip.some(
-              (r) =>
-                r.left < device.right &&
-                device.left < r.right &&
-                r.top < device.bottom &&
-                device.top < r.bottom,
-            )
+            r.left < device.right &&
+            device.left < r.right &&
+            r.top < device.bottom &&
+            device.top < r.bottom
           );
         };
         const draw = (tree: SkiaTree, into: SkiaCanvas) => {
@@ -6379,37 +6383,28 @@ export class SkiaWidgetRenderer
           if (into === canvas) blitted.add(tree);
           paint(tree, into);
         };
-        canvas.save();
-        try {
-          if (clip === null)
-            canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
-          else {
-            // Whole device pixels, not antialiased: the damage edges never
-            // blend a fringe into the pixels kept around them.
-            if (clip.length === 1) {
-              const r = clip[0]!;
+        for (const rect of passes) {
+          pass = rect;
+          canvas.save();
+          try {
+            if (rect === null)
+              canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+            else {
+              // Whole device pixels, not antialiased: the damage edges never
+              // blend a fringe into the pixels kept around them.
               canvas.clipRect(
-                kit.LTRBRect(r.left, r.top, r.right, r.bottom),
+                kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom),
                 kit.ClipOp.Intersect,
                 false,
               );
-            } else {
-              const builder = new kit.PathBuilder();
-              for (const r of clip) builder.addRect(kit.LTRBRect(r.left, r.top, r.right, r.bottom));
-              const path = builder.detachAndDelete();
-              try {
-                canvas.clipPath(path, kit.ClipOp.Intersect, false);
-              } finally {
-                path.delete();
-              }
+              canvas.drawPaint(background);
             }
-            canvas.drawPaint(background);
+            if (effects)
+              effects.paint(canvas, trees, scale, size.width / scale, size.height / scale, draw);
+            else for (const tree of trees) if (tree.visible) draw(tree, canvas);
+          } finally {
+            canvas.restore();
           }
-          if (effects)
-            effects.paint(canvas, trees, scale, size.width / scale, size.height / scale, draw);
-          else for (const tree of trees) if (tree.visible) draw(tree, canvas);
-        } finally {
-          canvas.restore();
         }
       };
       /** What prepares after each root's first one in this composition
@@ -6494,7 +6489,7 @@ export class SkiaWidgetRenderer
           diffRoots(geometryOnly(before ?? presentations), geometryOnly(stacked())),
         );
       }
-      let region2 = state.nested ? FULL_DAMAGE : deviceDamage(css, scale, size);
+      let region2 = state.nested ? FULL_DAMAGE : clipRegion(deviceDamage(css, scale, size));
       // While effects run (or a drain callback queued one, which starts in
       // `paint`), a second compose redraws their frame: whole, never cut
       // by a clip that would leave part of the first one's meshes or let

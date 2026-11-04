@@ -1,0 +1,38 @@
+scripts/native/scriptc/probes/wasmtime/ffi-api.json
+  s_d32a35bef22d9f::t_bf0321cd4fb7c7 247-254
+scripts/native/scriptc/probes/wasmtime/yore-native/src/wasm.rs
+  s_d32a35bef22d9f::t_34be62f289b937 61-64,125,150
+  s_d32a35bef22d9f::t_62bfd36bc68883 81-85
+  s_d32a35bef22d9f::t_3016deddd28335 361-367
+  s_d32a35bef22d9f::t_bf0321cd4fb7c7 25,79-80,122,147,288-291,648-666,672,697,741-744
+  s_d32a35bef22d9f::t_0a8da9e4b379b8 745
+scripts/native/scriptc/probes/wasmtime/wasm-api.mjs
+  s_d32a35bef22d9f::t_3016deddd28335 88-92,105,108
+  s_d32a35bef22d9f::t_bf0321cd4fb7c7 28,303-318,340-343,374,419
+  s_d32a35bef22d9f::t_5686bce8f83f25 395-396,404-407,409
+  s_d32a35bef22d9f::t_be53c4a1a75b49 195-197,212-214,216,221
+  s_d32a35bef22d9f::t_34be62f289b937 31-32
+scripts/native/scriptc/probes/wasmtime/wasm-ffi.ts
+  s_d32a35bef22d9f::t_bf0321cd4fb7c7 29,109-110
+  s_d32a35bef22d9f::t_8889476556dace 111
+scripts/native/scriptc/probes/wasmtime/yore-native/Cargo.toml
+  s_d32a35bef22d9f::t_95c36f3b32ab6c 11
+scripts/native/scriptc/probes/wasmtime/yore-native/examples/validate.rs
+  s_d32a35bef22d9f::t_87ead4e92d3e83 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4731d73e8bc4c597818960dccf57901a09f6f86c",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

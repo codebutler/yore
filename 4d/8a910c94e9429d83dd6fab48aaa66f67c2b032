@@ -1,0 +1,19 @@
+scripts/native/desktop.ts
+  s_c8d97e7f5db6f0::t_45971e4917958a 767,769-770,778-779,826-828,830-832
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d8a910c94e9429d83dd6fab48aaa66f67c2b032",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

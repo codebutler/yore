@@ -1728,22 +1728,35 @@ the theme and resize steps are counted.
 | GPU, dpr 2 | 857 | 504 | 353 | 5 | 0 |
 | Software, no genie | 294 | 228 | 64 | 5 (boot, 2 themes, 2 resizes) | 0 |
 
-- **dpr 1.5: a real difference, at boot.** Both mismatches are single-rect
-  damage, so the compose ran under one `clipRect`: the taskbar band
-  `{0,1304,2160,1350}` read `rect {0,1306,2160,1325}`, roots
-  `[35,555,505,504,31]`, max delta 9; a toast rect `{1862,1112,2152,1294}`
-  read `rect {1862,1114,2152,1292}`, roots `[35,555,504,548,31]`, max delta 8.
-  Two full composes in one frame agree (a probe composed full twice and found
-  no difference), so this is not the clock: the clipped compose itself
-  differs. With a multi-rect damage, composed under a clip path whose bounds
-  reach higher, the same band matched; composing each rect under its own
-  `clipRect` (the clip change below) made every band frame mismatch (5-6 per
-  boot). It is pre-existing (single-rect damage took this path before Task 8,
-  the first oracle saw 1 per boot). Not root-caused: the renderer has no
-  backdrop filter; its shadows are `MaskFilter.MakeBlur` blurs, a lead only.
-  The wrong pixels are transient: a boot-time present check at dpr 1.5 (the
-  canvas read after boot settles, against a full frame of the same state,
-  3 runs) read 0 differing pixels, so a later band repaint covers them.
+- **dpr 1.5: a real difference at boot, found and fixed (fix round 2).**
+  Both mismatches were single-rect damage under one `clipRect`: the taskbar
+  band `{0,1304,2160,1350}` read `rect {0,1306,2160,1325}` (delta 9), a toast
+  rect `{1862,1112,2152,1294}` read `rect {1862,1114,2152,1292}` (delta 8).
+  Two full composes in one frame agree, so it was not the clock.
+  - *Instrument.* `yore.skia.outputDamageVerifyDetail="1"` (with verify): on
+    a mismatch the oracle composes the shown roots one by one, in full and
+    under the frame's clip, and logs the first root whose blit differs inside
+    the clip, with its blit plan, device placement, paint and children; the
+    crops go to `globalThis.yoreOutputDamageCrops`. In every reproducing boot
+    (5 of 7) it named root 31, the boot curtain: a full-screen `box`, plan
+    `list` (a replayed picture) at device (0, 0), whose child paints the 2 px
+    scanlines (`repeatingLinearGradient(0, …)`, a hard stop at 1 px). The
+    crops showed only every third device row differing (1306, 1309, …,
+    1324): the scanline rows, drawn in the other colour.
+  - *Cause.* At scale 1.5 a hard stop at an odd CSS px lands exactly on a
+    device pixel centre (1 px is 1.5 device px), so the shader's sample is a
+    tie, and which side wins depends on float rounding that changes when a
+    scissor clip crops the draw. A standalone CanvasKit WebGL repro (that
+    gradient over 1440x900 at scale 1.5, full against `clipRect`) gave
+    exactly the desktop's counts: clip top 1304 → 15120 px, 1112 → 17400
+    px, delta 14; clip top 1200 or 1305 → 0. That is also why a clip path
+    whose bounds started at 1200 had matched.
+  - *Fix.* `linearGeometry` moves a gradient that has a hard stop 1/64 CSS
+    px along its line, so no hard edge ties with a pixel centre at common
+    scales (a unit test walks 900 periods at scales 1-3); soft gradients keep
+    their exact line. The repro then reads 0 for every clip. Oracle at dpr
+    1.5 afterwards: 0 mismatches in 5 of 5 boots, and 0 in 5 more with the
+    cheap clips below.
 - **Software fallback and the genie (pre-existing, not Task 8).** On the
   software backing a genie minimize throws `Uncaught Error: effect meshes
   require a GPU surface` on every frame and the desktop stops drawing (the
@@ -1830,7 +1843,7 @@ stops), as in the baseline; no disjoint or skipped query.
 - **Mail idle GPU ms/s:** dpr 1, 159.5 (mean of 3) to 7.9: **-95%**; dpr 2,
   242.2 to 6.7: **-97%**. GPU per frame p50 from 2.7 / 4.1 ms to 0.1 ms: the
   frame draws the dot's rect, not the desktop.
-- **Hover p95 CPU did not improve:** dpr 1, 3.28-3.51 to 3.55-4.16; dpr 2,
+- **Hover p95 CPU did not improve (with clip paths; fixed by the cheap clips below):** dpr 1, 3.28-3.51 to 3.55-4.16; dpr 2,
   3.18-3.56 to 3.70-5.01 (a 0-40% rise, inside the run-to-run spread of the
   on arm). p50 halves (2.55-2.90 to 1.06-1.73). In the slowest 5% of hover
   frames (dpr 1, run c, 18 frames) observe is the same in both arms (1.49 /
@@ -1845,34 +1858,59 @@ stops), as in the baseline; no disjoint or skipped query.
   understated. With the gate passing on the timer alone, no CDP GPU trace was
   taken.
 
-### Cheap clips for multi-rect damage (fix round 1): held
+### Cheap clips for multi-rect damage (fix rounds 1-2): shipped
 
-The hover p95 rise above comes with a higher submit (flush) in the slowest
-frames. Candidate: never clip to a multi-rect path (which a GPU rasterizes as
-a stencil mask): compose the damage's bounding box under one `clipRect` when
-it is at most 1.5 times the rects' area, else one `clipRect` pass per rect.
-Measured on a build with it (A/B, kill switch as control, same harness as the
-checkpoint; submit = the flush phase, ms):
+The hover p95 rise above came with a higher submit (flush) in the slowest
+frames: a multi-rect damage was composed under one clip path, which a GPU
+rasterizes as a stencil mask. `clipRegion` (output-damage.ts) composes the
+damage's bounding box under one `clipRect` when it is at most 1.5 times the
+rects' area, else each rect in its own `clipRect` pass. Held in round 1
+because every rect then composes under a `clipRect`, the case the dpr-1.5
+tie hit (5-6 mismatches per boot); shipped once the tie was fixed.
 
-| dpr | Load | Arm | CPU p50 / p95 | GPU ms/s | Submit, slowest 5% / all |
-| --- | --- | --- | --- | ---: | --- |
-| 1 | hover | kill switch, a | 2.33 / 3.02 | 167.3 | 0.82 / 0.76 |
-| 1 | hover | cheap clips, a | 1.34 / 2.23 | 6.9 | 0.29 / 0.19 |
-| 1 | hover | kill switch, b | 2.63 / 3.45 | 162.6 | 0.95 / 0.84 |
-| 1 | hover | cheap clips, b | 1.36 / 2.22 | 7.0 | 0.34 / 0.20 |
-| 1 | idle | kill switch, a / b | 2.24 / 2.54, 2.61 / 3.11 | 164.9, 158.7 | 0.84 / 0.73, 0.96 / 0.81 |
-| 1 | idle | cheap clips, a / b | 1.42 / 1.93, 1.48 / 1.69 | 5.3, 5.4 | 0.29 / 0.19, 0.25 / 0.19 |
-| 2 | hover | kill switch | 3.02 / 3.72 | 233.7 | 1.02 / 0.91 |
-| 2 | hover | cheap clips | 1.89 / 4.00 | 7.7 | 0.45 / 0.24 |
-| 2 | idle | kill switch | 2.96 / 3.46 | 238.1 | 1.04 / 0.89 |
-| 2 | idle | cheap clips | 1.84 / 4.28 | 5.9 | 0.50 / 0.29 |
+Oracle with it: 0 mismatches at dpr 1, 1.5 (5 boots) and 2, and on software
+(theme and resize included, genie skipped); the present check reads 0 px at
+dpr 1 and 1.5.
 
-At dpr 1 it turns the hover p95 rise into a 26-36% drop and halves Mail-idle
-GPU ms/s again (about 7.9 to 5.3); at dpr 2 (one pair) submit halves but p95
-CPU does not move. It is **not shipped**: every damage rect then composes
-under a `clipRect`, which is the case that composes differently at dpr 1.5
-(above): 5-6 oracle mismatches per boot instead of 1-2. It waits on that
-clip defect. The patch is kept with the Task 8 report.
+A/B, kill switch as control, interleaved, full set with Mail, hover and idle
+5 s, `--gpu` (dpr 1.5 and 2 by viewport emulation); submit = the flush phase,
+mean of the slowest 5% of frames / of all, ms:
+
+| dpr | Load | Arm | Run | Age 1 | CPU p50 / p95 | GPU per frame | GPU ms/s | Submit |
+| --- | --- | --- | --- | ---: | --- | --- | ---: | --- |
+| 1 | hover | kill switch | a | 0 | 2.60 / 3.31 | 2.81 / 2.99 | 169.1 | 0.89 / 0.82 |
+| 1 | hover | on | a | 349 | 1.44 / 2.31 | 0.09 / 0.28 | 6.8 | 0.30 / 0.20 |
+| 1 | hover | kill switch | b | 0 | 2.78 / 3.69 | 2.73 / 2.85 | 163.4 | 1.00 / 0.86 |
+| 1 | hover | on | b | 349 | 1.46 / 2.43 | 0.09 / 0.25 | 6.6 | 0.30 / 0.20 |
+| 1 | idle | kill switch | a | 0 | 2.61 / 2.87 | 2.77 / 2.94 | 165.1 | 0.89 / 0.81 |
+| 1 | idle | on | a | 348 | 1.40 / 1.76 | 0.08 / 0.09 | 5.3 | 0.24 / 0.17 |
+| 1 | idle | kill switch | b | 0 | 2.83 / 3.51 | 2.70 / 2.81 | 160.7 | 1.07 / 0.86 |
+| 1 | idle | on | b | 348 | 1.35 / 1.80 | 0.08 / 0.09 | 5.3 | 0.25 / 0.18 |
+| 1.5 | hover | kill switch | a | 0 | 2.99 / 3.99 | 3.36 / 3.57 | 203.0 | 1.15 / 0.94 |
+| 1.5 | hover | on | a | 349 | 1.53 / 2.55 | 0.09 / 0.30 | 7.2 | 0.33 / 0.21 |
+| 1.5 | hover | kill switch | b | 0 | 2.77 / 3.45 | 3.43 / 3.67 | 207.3 | 0.93 / 0.85 |
+| 1.5 | hover | on | b | 349 | 1.43 / 2.19 | 0.09 / 0.29 | 7.2 | 0.29 / 0.19 |
+| 1.5 | idle | kill switch | a | 0 | 2.94 / 3.59 | 3.38 / 3.59 | 204.2 | 1.11 / 0.91 |
+| 1.5 | idle | on | a | 348 | 1.46 / 2.25 | 0.09 / 0.10 | 5.8 | 0.34 / 0.20 |
+| 1.5 | idle | kill switch | b | 0 | 2.78 / 3.05 | 3.55 / 3.74 | 212.3 | 0.90 / 0.84 |
+| 1.5 | idle | on | b | 348 | 1.56 / 1.72 | 0.09 / 0.10 | 5.6 | 0.22 / 0.19 |
+| 2 | hover | kill switch | a | 0 | 2.86 / 3.58 | 3.96 / 4.20 | 236.0 | 0.97 / 0.89 |
+| 2 | hover | on | a | 349 | 1.63 / 2.72 | 0.09 / 0.30 | 7.7 | 0.50 / 0.23 |
+| 2 | hover | kill switch | b | 0 | 2.94 / 3.69 | 4.04 / 4.27 | 242.5 | 0.96 / 0.91 |
+| 2 | hover | on | b | 349 | 1.80 / 3.25 | 0.09 / 0.28 | 7.7 | 0.39 / 0.24 |
+| 2 | idle | kill switch | a | 0 | 2.91 / 3.40 | 3.83 / 4.17 | 225.2 | 1.13 / 0.92 |
+| 2 | idle | on | a | 348 | 1.63 / 2.59 | 0.09 / 0.10 | 5.8 | 0.36 / 0.27 |
+| 2 | idle | kill switch | b | 0 | 2.93 / 3.25 | 4.15 / 4.32 | 247.3 | 1.00 / 0.91 |
+| 2 | idle | on | b | 348 | 2.15 / 3.00 | 0.09 / 0.10 | 5.9 | 0.36 / 0.29 |
+
+- **Hover p95 CPU now drops at every scale:** dpr 1 3.31 / 3.69 to 2.31 /
+  2.43 (-30 to -34%), dpr 1.5 3.99 / 3.45 to 2.55 / 2.19 (-36%), dpr 2 3.58
+  / 3.69 to 2.72 / 3.25 (-12 to -24%). The slowest frames' flush falls from
+  about 1 ms to 0.3-0.5.
+- **Mail-idle GPU ms/s:** dpr 1 about 163 to 5.3 (-97%), dpr 1.5 about 208
+  to 5.7 (-97%), dpr 2 about 236 to 5.8 (-98%).
+- Both gate metrics now pass at dpr 1 and 1.5; at dpr 2 the GPU one does
+  and hover p95 CPU improves short of 25%.
 
 ### Reproduce
 

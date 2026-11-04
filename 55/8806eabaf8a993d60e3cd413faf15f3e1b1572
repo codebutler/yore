@@ -1,0 +1,20 @@
+sdk/wren/bindings/marshal.ts
+  s_689a4b3c615236::t_acc0e1f5ade104 156-159,162-164,179-180,185-223
+  s_689a4b3c615236::t_cc73af5193e722 224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "558806eabaf8a993d60e3cd413faf15f3e1b1572",
+  "prompts": {},
+  "sessions": {
+    "s_689a4b3c615236": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55bcd3c6-1d3e-49b4-8cc8-0c0cfa177cd1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -5013,6 +5013,16 @@ export class SkiaWidgetRenderer
     // cannot see.
     const stagedPatches = new Set<RenderPatch>(sliderStaging.patches);
     const projected = patches.some((patch) => !stagedPatches.has(patch));
+    // An empty `changes` object is a deliberate poke (an editing session with
+    // no scene state asks for a repaint): the scene sees no change, but it is
+    // one.
+    const poked = patches.some(
+      (patch) =>
+        patch.type !== "children" &&
+        patch.type !== "release" &&
+        patch.type !== "dispose" &&
+        Object.keys(patch.changes).length === 0,
+    );
     const interaction = [tree.focus, tree.pressed, tree.keyPressed];
     type ProgressObservation = {
       readonly path: readonly WidgetId[];
@@ -5138,8 +5148,11 @@ export class SkiaWidgetRenderer
     return (
       sceneChanged ||
       projected ||
+      poked ||
       paperAppearanceChanged ||
       tree.stopped ||
+      // A guard: reconciliation moves these only after a scene change, so
+      // `sceneChanged` already covers it.
       tree.focus !== interaction[0] ||
       tree.pressed !== interaction[1] ||
       tree.keyPressed !== interaction[2]

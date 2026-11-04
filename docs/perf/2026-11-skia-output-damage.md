@@ -647,11 +647,15 @@ Measured: browser, SwiftShader (ANGLE Vulkan), dpr 1, 10 cores, 1440x900, full
 app set minus Mail and Clock (`--skip mail,clock --paint-trace`), idle load,
 5.8 s wall.
 
-| | frames | causes |
+| | frames per 5 s | causes |
 |---|---|---|
-| before (every apply invalidates) | 6 (about 1 per second) | 6x `apply root=505 content#521{text,styledText} …` (taskbar clock, value unchanged) |
-| after, same window | 11 | the taskbar tray pulse (`animate:tree#505:motion`, Task 3a's extent repaint); no clock applies |
-| after, 25.8 s idle | 32 | 28 `animate:tree#505:motion` and 3 `apply … paint#539{brightness}` (tray pulse), 1 clock apply (a changed minute) |
+| before (every apply invalidates), 5.8 s idle | 5.2 (6 in 5.8 s) | 6x `apply root=505 content#521{text,styledText} …` (taskbar clock, value unchanged) |
+| after, same 5.8 s window | 9.5 (11 in 5.8 s) | the taskbar tray pulse (`animate:tree#505:motion`, Task 3a's extent repaint); no clock applies |
+| after, 25.8 s idle | 6.2 (32 in 25.8 s) | 28 `animate:tree#505:motion` and 3 `apply … paint#539{brightness}` (tray pulse), 1 clock apply (a changed minute) |
+
+The pulse is the same in all three; its frames land at the start of the short
+window and thin out over the long one. Clock-caused frames per 5 s: 5.2 before,
+0 after in the same window, 0.2 after in the long one (the minute changing).
 
 So the clock's re-sent values cost 0 frames now; the one clock apply in 25.8 s
 is the minute actually changing. With the Clock app left in (it shows seconds),

@@ -9,6 +9,8 @@ import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { rgbColor } from "../../gui/internal/widgets/widget.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
+import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
+import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Progress } from "../../gui/internal/widgets/progress.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
@@ -1257,7 +1259,7 @@ test("a changed text value still schedules a frame", async () => {
   }
 });
 
-test("an apply that only changes focus/visibility still schedules a frame", async () => {
+test("an apply that changes hidden, enabled or focusable scene state still schedules a frame", async () => {
   const current = await hostFixture({ withFace: true });
   const button = new Button("OK");
   const root = new Box().w(12).h(8).child(button);
@@ -1292,6 +1294,58 @@ test("an apply that only changes focus/visibility still schedules a frame", asyn
     expect(
       current.host.renderer.apply(tree, [
         { type: "semantics", id: button.id, changes: { focusable: true } },
+      ]),
+    ).toBe(true);
+    expect(current.scheduler.pending).toBe(1);
+  } finally {
+    mount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("an empty content poke from an editing session still schedules a frame", async () => {
+  const current = await hostFixture({ withFace: true });
+  const label = new Text("12:00");
+  const root = new Box().w(12).h(8).child(label);
+  const mount = current.host.environment.mount(root);
+  const tree = current.host.renderer.tree(root.id);
+  try {
+    root.flush();
+    current.scheduler.advance(0);
+    expect(current.scheduler.pending).toBe(0);
+    expect(
+      current.host.renderer.apply(tree, [{ type: "content", id: label.id, changes: {} }]),
+    ).toBe(true);
+    expect(current.scheduler.pending).toBe(1);
+  } finally {
+    mount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("a checked-only or value-only patch (Check/Slider staging) still schedules a frame", async () => {
+  const current = await hostFixture({ withFace: true });
+  const box = new Checkbox("Option");
+  const slider = new Slider();
+  const root = new Box().w(12).h(8).child(box).child(slider);
+  const mount = current.host.environment.mount(root);
+  const tree = current.host.renderer.tree(root.id);
+  try {
+    root.flush();
+    current.scheduler.advance(0);
+    expect(current.scheduler.pending).toBe(0);
+    // Staging holds these back as a projection the next paint accepts, so the
+    // scene revision does not move.
+    expect(
+      current.host.renderer.apply(tree, [
+        { type: "control", id: box.id, changes: { checked: true } },
+      ]),
+    ).toBe(true);
+    expect(current.scheduler.pending).toBe(1);
+    current.scheduler.advance(0);
+    expect(
+      current.host.renderer.apply(tree, [
+        { type: "control", id: slider.id, changes: { value: 0.5 } },
       ]),
     ).toBe(true);
     expect(current.scheduler.pending).toBe(1);

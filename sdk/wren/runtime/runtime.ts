@@ -1092,7 +1092,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // Its close box is its Wren code's (the prelude's closeBox_): the
       // form hides to the tray or closes, its Unload first, as a block.
       .allowDrop(f.form.allowDrop);
-    if (doc && f.inode && docCfg) setDocumentWindowConfig(host, docCfg);
+    if (doc && f.inode && docCfg) setDocumentWindowConfig(host, { cfg: docCfg, file: f.inode });
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
     // A key held when another window is clicked, or the page loses the

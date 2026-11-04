@@ -1110,6 +1110,8 @@ export class SkiaTree {
   #displayList: SkiaPicture | null = null;
   #displayListInputs: unknown = null;
   #displayListAtlasPages = new Set<PictureOwner>();
+  /** The mask entries the display list drew (`SharedMasks.collectMasks`). */
+  #displayListMasks = new Set<PictureOwner>();
   /** The last paint sampled a live surface (a video, a canvas, a worker
    *  canvas, a drawing), whose pixels are read at paint time and are no
    *  presentation input: such a root paints directly, as a window with one
@@ -1155,6 +1157,7 @@ export class SkiaTree {
     this.#displayList = null;
     this.#displayListInputs = null;
     this.#displayListAtlasPages.clear();
+    this.#displayListMasks.clear();
     this.cachedPicture?.delete();
     this.cachedPicture = null;
     this.#pictureBacking?.dispose();
@@ -2692,6 +2695,7 @@ export class SkiaTree {
       // SkPicture playback does not call SkiaMasks.draw. Keep its sampled
       // atlas pages recent without pinning them or increasing the budget.
       for (const page of this.#displayListAtlasPages) iconAtlasPictures.touch(page);
+      for (const mask of this.#displayListMasks) maskPictures.touch(mask);
       if (Array.isArray(regions)) {
         if (paintTraceEnabled())
           this.#tracePaint("displayList", "reused", () => `animating extents: ${regions.length}`);
@@ -2706,13 +2710,16 @@ export class SkiaTree {
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
+    const masks = new Set<PictureOwner>();
     this.#sampledSurfaces.length = 0;
     const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
       // anywhere on the desktop.
       this.masks.cache.collectAtlasPages(atlasPages, () =>
-        paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+        this.masks.cache.collectMasks(masks, () =>
+          paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+        ),
       );
       recorded = recorder.finishRecordingAsPicture();
     } finally {
@@ -2745,6 +2752,7 @@ export class SkiaTree {
     }
     this.#displayList = recorded;
     this.#displayListAtlasPages = atlasPages;
+    this.#displayListMasks = masks;
     this.#displayListInputs = plainClone(inputs);
     // The record was a full paint: the painter's animating set is now this
     // instant's.
@@ -2917,6 +2925,7 @@ export class SkiaTree {
 
   #releaseDisplayList(): void {
     this.#displayListAtlasPages.clear();
+    this.#displayListMasks.clear();
     if (!this.#displayList) return;
     windowPictures.forget(this);
     this.#displayList.delete();

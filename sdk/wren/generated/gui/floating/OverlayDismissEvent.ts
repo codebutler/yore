@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const OverlayDismissEvent = defineValue("OverlayDismissEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.OverlayDismissEvent",
+  module: "gui/floating",
+  wire: "gui/floating.OverlayDismissEvent",
   description: "What a Overlay's Dismiss event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Overlay" }],

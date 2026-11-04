@@ -4,15 +4,15 @@
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { OverlayDismissEvent } from "./OverlayDismissEvent.ts";
-import { PressSample } from "./PressSample.ts";
+import { PressSample } from "../toolkit/PressSample.ts";
 import { Surface } from "./Surface.ts";
 
 export const Overlay = defineClass("Overlay", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Overlay",
+  module: "gui/floating",
+  wire: "gui/floating.Overlay",
   description:
     "A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dimming backdrop and whatever panel it holds. A press on the backdrop itself, or Escape when `dismissOnEscape` is set, reports `onDismiss`; the program decides whether to close it.",
-  docs: '```wren\nimport "gui/toolkit" for Overlay, Text\nvar shade = Overlay.new({"dismissOnEscape": true}).backdrop(0.2, 0.5).child(Text.new("Hello"))\nshade.onDismiss {|e| shade.close() }\n// shade.open() dims the desktop and shows the label.\n```',
+  docs: '```wren\nimport "gui/floating" for Overlay\nimport "gui/toolkit" for Text\nvar shade = Overlay.new({"dismissOnEscape": true}).backdrop(0.2, 0.5).child(Text.new("Hello"))\nshade.onDismiss {|e| shade.close() }\n// shade.open() dims the desktop and shows the label.\n```',
   extends: Surface,
   constructors: {
     new: ctor(

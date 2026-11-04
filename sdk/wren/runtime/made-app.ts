@@ -41,7 +41,6 @@ import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts
 import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
-import { windowSystem } from "../../gui/internal/widgets/window.ts";
 import { terminalIO } from "./terminal-io.ts";
 import type { DesktopLayerKind } from "../../system/wallpaper/internal/desktop-layer.ts";
 
@@ -92,6 +91,86 @@ function codeOf(project: ProjectDoc, unit: string): string {
   );
 }
 
+/** What a made app or a made visual does around its one run. */
+interface MadeRunHooks {
+  /** Whether the instance still wants the run (it has not quit or stopped). */
+  wanted(): boolean;
+  /** Its run is over, or never began: forget it. */
+  ended(): void;
+  /** After an error is shown: whether the app should quit now (a made app
+   *  quitting meanwhile already is). */
+  quitAfterError(): boolean;
+  /** The program, once loaded. */
+  loaded?(program: MadeAppProgram): void;
+  /** Its run, as soon as it has one (before any of its callbacks can end it). */
+  running(run: RunHandle): void;
+  /** A made visual's layer. */
+  readonly desktop?: { readonly kind: DesktopLayerKind };
+}
+
+/** Load the made program and start its run. A program that cannot load,
+ *  or a run that ends without having started (a compile error, no startup
+ *  object), says why before the app quits, so it never vanishes without a
+ *  word. */
+async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks): Promise<void> {
+  let program: MadeAppProgram;
+  try {
+    program = await deps.load();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    hooks.ended();
+    await deps.alert(`The app could not be opened: ${message}`, id);
+    if (hooks.quitAfterError()) deps.quit();
+    return;
+  }
+  if (!hooks.wanted()) return;
+  hooks.loaded?.(program);
+  const errors: string[] = [];
+  let started = false;
+  let over = false;
+  const run = deps.startRun(
+    program.project,
+    {
+      output: (entry) => {
+        if (entry.kind === "error") errors.push(entry.text);
+      },
+      print: () => {},
+      state: (state) => {
+        if (state === "running") started = true;
+        if (state !== "ended" || over) return;
+        over = true;
+        if (!hooks.wanted()) {
+          hooks.ended();
+          return;
+        }
+        hooks.ended();
+        const why = started ? null : errors[0];
+        void (why ? deps.alert(why, program.title) : Promise.resolve()).then(() => {
+          if (hooks.quitAfterError()) deps.quit();
+        });
+      },
+      diagnostics: () => {},
+      showCode: () => {},
+      code: (unit) => codeOf(program.project, unit),
+      projectName: () => program.title,
+    },
+    {
+      app: id,
+      mode: "app",
+      title: program.title,
+      path: program.path,
+      placeKey: id,
+      ...(program.file ? { file: program.file } : {}),
+      // Only the libraries it was made with: a made app is a build.
+      readLibrary: async (path) => program.libraries?.[path] ?? null,
+      // A made visual: Escape leaves through the registry, which stops it.
+      ...(hooks.desktop ? { desktop: hooks.desktop } : {}),
+    },
+  );
+  // A run that ended before startRun returned is already over.
+  if (!over) hooks.running(run);
+}
+
 export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance {
   let handle: RunHandle | null = null;
   /** Project Properties ▸ App ▸ Launch, of the program running. */
@@ -100,58 +179,13 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
   let quitting = false;
 
   async function start(): Promise<void> {
-    let program: MadeAppProgram;
-    try {
-      program = await deps.load();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      await deps.alert(`The app could not be opened: ${message}`, id);
-      if (!quitting) deps.quit();
-      return;
-    }
-    if (quitting) return;
-    launch = program.project.project.app.launch;
-    const errors: string[] = [];
-    let started = false;
-    let over = false;
-    const run = deps.startRun(
-      program.project,
-      {
-        output: (entry) => {
-          if (entry.kind === "error") errors.push(entry.text);
-        },
-        print: () => {},
-        state: (state) => {
-          if (state === "running") started = true;
-          if (state !== "ended" || over) return;
-          over = true;
-          handle = null;
-          if (quitting) return;
-          // A run that never started (a compile error, no startup object)
-          // would otherwise vanish without a word.
-          const why = started ? null : errors[0];
-          void (why ? deps.alert(why, program.title) : Promise.resolve()).then(() => {
-            if (!quitting) deps.quit();
-          });
-        },
-        diagnostics: () => {},
-        showCode: () => {},
-        code: (unit) => codeOf(program.project, unit),
-        projectName: () => program.title,
-      },
-      {
-        app: id,
-        mode: "app",
-        title: program.title,
-        path: program.path,
-        placeKey: id,
-        ...(program.file ? { file: program.file } : {}),
-        // Only the libraries it was made with: a made app is a build.
-        readLibrary: async (path) => program.libraries?.[path] ?? null,
-      },
-    );
-    // A run that ended before startRun returned is already over.
-    if (!over) handle = run;
+    await startMadeRun(id, deps, {
+      wanted: () => !quitting,
+      ended: () => void (handle = null),
+      quitAfterError: () => !quitting,
+      loaded: (program) => void (launch = program.project.project.app.launch),
+      running: (run) => void (handle = run),
+    });
   }
 
   async function ensureStarted(): Promise<RunHandle | null> {
@@ -239,55 +273,16 @@ export function madeVisualInstance(
   let handle: RunHandle | null = null;
 
   async function start(): Promise<void> {
-    let program: MadeAppProgram;
-    try {
-      program = await deps.load();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      active = false;
-      await deps.alert(`The app could not be opened: ${message}`, id);
-      deps.quit();
-      return;
-    }
-    if (!active) return;
-    const errors: string[] = [];
-    let started = false;
-    let over = false;
-    const run = deps.startRun(
-      program.project,
-      {
-        output: (entry) => {
-          if (entry.kind === "error") errors.push(entry.text);
-        },
-        print: () => {},
-        state: (state) => {
-          if (state === "running") started = true;
-          if (state !== "ended" || over) return;
-          over = true;
-          handle = null;
-          if (!active) return;
-          active = false;
-          const why = started ? null : errors[0];
-          void (why ? deps.alert(why, program.title) : Promise.resolve()).then(() => deps.quit());
-        },
-        diagnostics: () => {},
-        showCode: () => {},
-        code: (unit) => codeOf(program.project, unit),
-        projectName: () => program.title,
+    await startMadeRun(id, deps, {
+      wanted: () => active,
+      ended: () => {
+        handle = null;
+        active = false;
       },
-      {
-        app: id,
-        mode: "app",
-        title: program.title,
-        path: program.path,
-        placeKey: id,
-        ...(program.file ? { file: program.file } : {}),
-        readLibrary: async (path) => program.libraries?.[path] ?? null,
-        // Escape leaves through the registry, which stops it.
-        desktop: { kind },
-      },
-    );
-    if (!over) handle = run;
+      quitAfterError: () => true,
+      running: (run) => void (handle = run),
+      desktop: { kind },
+    });
   }
 
   return {
@@ -318,12 +313,8 @@ function systemDeps(
     load,
     quit: () => void quitApp(id),
     isSelf,
-    hideWindow: (win) => hideWindowGroup(win),
-    isShowing: (win) => {
-      if (win.lifecycle !== "mounted") return false;
-      const state = windowSystem(win).frameState();
-      return !state.closed && !state.minimized;
-    },
+    hideWindow: (win) => hideWindowGroup(win, { skipDirtyCheck: true }),
+    isShowing: (win) => win.isShowing() && !win.isMinimized() && !win.isClosed(),
     alert: async (message, title) => {
       await alertDialog(message, { title });
     },

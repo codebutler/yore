@@ -3,11 +3,9 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Toolkit } from "./Toolkit.ts";
+import { Widget } from "./Widget.ts";
 import { Frame } from "./Frame.ts";
 import { Radio } from "./Radio.ts";
-import { Widget } from "./Widget.ts";
-import { Surface } from "./Surface.ts";
-import { Overlay } from "./Overlay.ts";
 import { Box } from "./Box.ts";
 import { Button } from "./Button.ts";
 import { Checkbox } from "./Checkbox.ts";
@@ -32,13 +30,13 @@ import { Menu } from "./Menu.ts";
 import { Text } from "./Text.ts";
 import { Input } from "./Input.ts";
 import { Listbox } from "./Listbox.ts";
-import { Popover } from "./Popover.ts";
 import { SplitView } from "./SplitView.ts";
 import { Length } from "./Length.ts";
 import { ScreenBounds } from "./ScreenBounds.ts";
 import { ThemeColor } from "./ThemeColor.ts";
 import { Rect } from "./Rect.ts";
 import { EventModifiers } from "./EventModifiers.ts";
+import { PressSample } from "./PressSample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { WordSample } from "./WordSample.ts";
 import { OutsidePressSample } from "./OutsidePressSample.ts";
@@ -46,7 +44,6 @@ import { DragStartSample } from "./DragStartSample.ts";
 import { DragOverSample } from "./DragOverSample.ts";
 import { DropSample } from "./DropSample.ts";
 import { DragEndSample } from "./DragEndSample.ts";
-import { PressSample } from "./PressSample.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { ScrollSample } from "./ScrollSample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
@@ -73,7 +70,6 @@ import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
 import { WidgetDragEvent } from "./WidgetDragEvent.ts";
-import { OverlayDismissEvent } from "./OverlayDismissEvent.ts";
 import { CheckControlChangeEvent } from "./CheckControlChangeEvent.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
 import { TextControlInputEvent } from "./TextControlInputEvent.ts";
@@ -92,14 +88,11 @@ import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
 import { MenuOpenEvent } from "./MenuOpenEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
 import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
-import { PopoverDismissEvent } from "./PopoverDismissEvent.ts";
 export {
   Toolkit,
+  Widget,
   Frame,
   Radio,
-  Widget,
-  Surface,
-  Overlay,
   Box,
   Button,
   Checkbox,
@@ -124,13 +117,13 @@ export {
   Text,
   Input,
   Listbox,
-  Popover,
   SplitView,
   Length,
   ScreenBounds,
   ThemeColor,
   Rect,
   EventModifiers,
+  PressSample,
   SelectEntry,
   WordSample,
   OutsidePressSample,
@@ -138,7 +131,6 @@ export {
   DragOverSample,
   DropSample,
   DragEndSample,
-  PressSample,
   RightClickSample,
   ScrollSample,
   KeyStrokeSample,
@@ -165,7 +157,6 @@ export {
   WidgetWheelEvent,
   WidgetResizeEvent,
   WidgetDragEvent,
-  OverlayDismissEvent,
   CheckControlChangeEvent,
   TextControlValueEvent,
   TextControlInputEvent,
@@ -184,20 +175,17 @@ export {
   MenuOpenEvent,
   MenuClickEvent,
   ListboxDismissEvent,
-  PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Frame, Radio, Widget, Surface, Overlay, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, Popover, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, TextSelection, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, TextSelection, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
     Toolkit,
+    Widget,
     Frame,
     Radio,
-    Widget,
-    Surface,
-    Overlay,
     Box,
     Button,
     Checkbox,
@@ -222,13 +210,13 @@ export const MODULE = {
     Text,
     Input,
     Listbox,
-    Popover,
     SplitView,
     Length,
     ScreenBounds,
     ThemeColor,
     Rect,
     EventModifiers,
+    PressSample,
     SelectEntry,
     WordSample,
     OutsidePressSample,
@@ -236,7 +224,6 @@ export const MODULE = {
     DragOverSample,
     DropSample,
     DragEndSample,
-    PressSample,
     RightClickSample,
     ScrollSample,
     KeyStrokeSample,
@@ -263,7 +250,6 @@ export const MODULE = {
     WidgetWheelEvent,
     WidgetResizeEvent,
     WidgetDragEvent,
-    OverlayDismissEvent,
     CheckControlChangeEvent,
     TextControlValueEvent,
     TextControlInputEvent,
@@ -282,6 +268,5 @@ export const MODULE = {
     MenuOpenEvent,
     MenuClickEvent,
     ListboxDismissEvent,
-    PopoverDismissEvent,
   ] as readonly AnyDesc[],
 } as const;

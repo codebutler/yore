@@ -38,6 +38,7 @@ import { windowSystem as frameSystem } from "../../../gui/internal/widgets/windo
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { addEditCommands } from "../../../gui/internal/edit-commands.ts";
+import { addHistoryCommand } from "./history-command.ts";
 import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
@@ -555,7 +556,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       moveToDesktop: moveWindowToDesktop,
     });
     // Undo, Redo, Cut, Copy, Paste and Select All, which act on the focus.
-    const removeEditCommands = addEditCommands(win);
+    const removeEditCommands = bindEditCommands(win);
     const removeToolbarCommands = addToolbarCommands(win);
     const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) =>
       openMenuAt(windowFrameMenu(win), x, y),
@@ -569,6 +570,21 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       removeToolbarCommands();
       removeEditCommands();
       removeCommands();
+    };
+  }
+
+  /**
+   * The Edit commands — Undo, Redo, Cut, Copy, Paste, Select All, and
+   * History for a labeled history — which a sheet or modal a program shows
+   * has as well as its app windows (its form's fields and model are edited
+   * there too).
+   */
+  function bindEditCommands(win: Window): () => void {
+    const removeEditCommands = addEditCommands(win);
+    const removeHistoryCommand = addHistoryCommand(win);
+    return () => {
+      removeHistoryCommand();
+      removeEditCommands();
     };
   }
 
@@ -624,6 +640,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     snapWindow,
     bindWindowFrameActions,
     bindWindowCommands,
+    bindEditCommands,
   };
 }
 export type WindowActions = ReturnType<typeof createWindowActions>;

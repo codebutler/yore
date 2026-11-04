@@ -3498,7 +3498,8 @@ Testie.test("T") {|it|
       const results = await runWren(
         codeOnlyProject(),
         String.raw`import "wren-testie/testie" for Testie, Expect
-import "gui/toolkit" for Toolkit, Surface, Popover, Text, Window
+import "gui/toolkit" for Toolkit, Text, Window
+import "gui/floating" for Surface, Popover
 import "gui/values" for ColorPickerPanel
 Testie.test("Floats") {|it|
   it.should("open them") {

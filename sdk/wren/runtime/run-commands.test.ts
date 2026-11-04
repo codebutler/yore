@@ -398,22 +398,17 @@ describe("a form's commands on its window", () => {
 });
 
 describe("the tray's commands", () => {
-  test("a tray Store with no commands: Undo follows its history, History, and a slot", () => {
+  test("a tray Store with no commands: Undo follows its history, and a slot", () => {
     const host = recordingEnvironment(800);
     const win = new Window({ frame: { name: "store" } });
     buildFormCommands(blankForm(), win);
     host.environment.mount(win);
     win.setVisibility(true).activate();
     const remove = addEditCommands(win);
-    const shown: string[] = [];
-    const store = addStoreHistoryCommands(win, () => void shown.push("history"));
-    appendTitleCommands(win, ["form.history"]);
+    const store = addStoreHistoryCommands(win);
+    appendTitleCommands(win, ["edit.history"]);
     try {
       const undo = win.command("edit.undo")!;
-      const historyCommand = win.command("form.history")!;
-      expect(historyCommand.getLabel()).toBe("History");
-      expect(historyCommand.getIcon()).toBe("clock");
-      expect(historyCommand.isEnabled()).toBe(false);
       expect(undo.isEnabled()).toBe(false);
       // The Store posts: nothing to undo yet, then a change.
       const listeners = new Set<() => void>();
@@ -432,7 +427,6 @@ describe("the tray's commands", () => {
         subscribe: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
       };
       store.attach(history);
-      expect(historyCommand.isEnabled()).toBe(true);
       expect(undo.isEnabled()).toBe(false);
       position = 1;
       for (const fn of listeners) fn();
@@ -440,11 +434,9 @@ describe("the tray's commands", () => {
       undo.run();
       expect(steps).toEqual(["undo"]);
       expect(undo.isEnabled()).toBe(false);
-      historyCommand.run();
-      expect(shown).toEqual(["history"]);
       // The form's toolbar slot is declared (empty), so it can be customized.
       expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
-      expect(win.getTitleCommands()).toEqual(["form.history"]);
+      expect(win.getTitleCommands()).toEqual(["edit.history"]);
     } finally {
       remove();
       host.environment.dispose();
@@ -484,7 +476,6 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
       { store: true, share: true },
       {
         step: (trayId, op, arg) => void steps.push([trayId, op, arg]),
-        showHistory: () => {},
         showShare: () => {},
       },
     );
@@ -498,11 +489,11 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
     expect(early.made.install(w1)).toEqual([
       "edit.undo",
       "edit.redo",
-      "form.history",
+      "edit.history",
       "form.share",
     ]);
     expect(w1.getEditOperations()).toEqual(["undo"]);
-    expect(w1.command("form.history")!.isEnabled()).toBe(true);
+    expect(early.made.history()?.timeline?.().position).toBe(1);
     runEditOperation(w1, "undo");
     expect(early.steps).toEqual([["t_items", "undo", null]]);
 
@@ -510,9 +501,9 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
     const w2 = new Window({ frame: { name: "w2" } });
     late.made.install(w2);
     expect(w2.getEditOperations()).toEqual([]);
-    expect(w2.command("form.history")!.isEnabled()).toBe(false);
+    expect(late.made.history()).toBeNull();
     late.made.postHistory("t_items", timeline(0));
-    expect(w2.command("form.history")!.isEnabled()).toBe(true);
+    expect(late.made.history()).not.toBeNull();
     late.made.postHistory("t_items", timeline(1, 2));
     expect(w2.getEditOperations()).toEqual(["undo", "redo"]);
     // A second Store's posts are not this window's.
@@ -528,11 +519,10 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
     expect(made.history()).toBeNull();
     const again = new Window({ frame: { name: "again" } });
     made.install(again);
-    expect(again.command("form.history")!.isEnabled()).toBe(false);
     expect(again.getEditOperations()).toEqual([]);
     const doc = new Window({ frame: { name: "doc" } });
     expect(made.install(doc, { document: true })).toEqual(["form.share"]);
-    expect(doc.command("form.history")).toBeNull();
+    expect(doc.getEditOperations()).toEqual([]);
   });
 
   test("Share… waits for the Share's session", () => {
@@ -542,49 +532,6 @@ describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
     expect(win.command("form.share")!.isEnabled()).toBe(false);
     made.shareReady();
     expect(win.command("form.share")!.isEnabled()).toBe(true);
-  });
-
-  test("a sheet (no edit.* from the window system) gets the Store's own Undo and Redo", () => {
-    const { made, steps } = tray();
-    const sheet = new Window({ frame: { name: "sheet" } });
-    appendTitleCommands(sheet, made.install(sheet));
-    expect(sheet.getTitleCommands()).toEqual([
-      "edit.undo",
-      "edit.redo",
-      "form.history",
-      "form.share",
-    ]);
-    made.shown();
-    // Its title list leads with the Store's own Undo and Redo instead.
-    expect(sheet.getTitleCommands()).toEqual([
-      "form.undo",
-      "form.redo",
-      "form.history",
-      "form.share",
-    ]);
-    const undo = sheet.command("form.undo")!;
-    expect(undo.getLabel()).toBe("Undo");
-    expect(undo.getShortcuts()).toEqual(["mod+z"]);
-    expect(sheet.command("form.redo")!.getShortcuts()).toContain("mod+y");
-    expect(undo.isEnabled()).toBe(false);
-    made.postHistory("t_items", timeline(1));
-    expect(undo.isEnabled()).toBe(true);
-    expect(undo.run()).toBe(true);
-    expect(steps).toEqual([["t_items", "undo", null]]);
-    // A window with the system's Undo gets none of its own; shown twice adds none.
-    made.shown();
-    const host = recordingEnvironment(800);
-    const win = new Window({ frame: { name: "app" } });
-    host.environment.mount(win);
-    const remove = addEditCommands(win);
-    try {
-      made.install(win);
-      made.shown();
-      expect(win.command("form.undo")).toBeNull();
-    } finally {
-      remove();
-      host.environment.dispose();
-    }
   });
 });
 
@@ -958,9 +905,8 @@ class Form1 is Form {
   try {
     expect(run.vm.errors()).toEqual([]);
     const win = run.formWindow();
-    expect(win.command("form.history")).not.toBeNull();
     // Undo and Redo lead the title list, before History (as the menu had them).
-    expect(win.getTitleCommands()).toEqual(["edit.undo", "edit.redo", "form.history"]);
+    expect(win.getTitleCommands()).toEqual(["edit.undo", "edit.redo", "edit.history"]);
     expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
     expect(win.getEditOperations()).toEqual([]);
     await run.vm.interpret("Forms.Form1.people.remove(Forms.Form1.people.items.value[0])", {
@@ -969,7 +915,6 @@ class Form1 is Form {
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
     expect(win.getEditOperations()).toEqual(["undo"]);
-    expect(win.command("form.history")!.isEnabled()).toBe(true);
     runEditOperation(win, "undo");
     await run.settled();
     expect(run.vm.errors()).toEqual([]);

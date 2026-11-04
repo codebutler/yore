@@ -9,6 +9,8 @@ import type {
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { createHeldKeys, type HeldKeys } from "../held-keys.ts";
+import { onWindowBlur } from "../../../platform/input.ts";
 import {
   buildApplicationWindow,
   applySheetLayout,
@@ -497,6 +499,16 @@ function windowHostFor(owner: Window | null, environment: UiEnvironment | undefi
 }
 
 const noop = (): void => {};
+
+/** The widget with this id inside `root` (itself included), or null. */
+function findIn(root: WidgetNode, id: WidgetId): WidgetNode | null {
+  if (root.id === id) return root;
+  for (const child of root.childNodes) {
+    const found = findIn(child, id);
+    if (found) return found;
+  }
+  return null;
+}
 
 /** The content size a window built in code gets when none is given. */
 const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
@@ -1822,7 +1834,11 @@ export class Window extends WindowBody {
     environment?: UiEnvironment,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
-    if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
+    if (this.#frame.lifecycle === "mounted") {
+      if (this.#host?.show) this.#host.show(this);
+      else this.setVisibility(true).activate();
+      return this;
+    }
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
@@ -1860,10 +1876,64 @@ export class Window extends WindowBody {
   }
 
   #closeRequest: (() => void) | null = null;
+
+  #heldKeys: HeldKeys<WidgetId, KeyStrokeSample> | null = null;
+
+  /**
+   * Releases the keys still held down when the window stops being the
+   * active one or the page loses focus: each gets its key-up, from the widget
+   * it went down in. The real release goes to another window, or nowhere,
+   * so a game would otherwise keep the key held for ever (SDL does the same
+   * when a window loses the keyboard). Off unless asked.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var game = Window.new().title("Game").releaseKeysWhenInactive()
+   * ```
+   */
+  releaseKeysWhenInactive(on = true): this {
+    this.#releasingKeys = on;
+    if (!on) {
+      this.#heldKeys?.release();
+      return this;
+    }
+    if (this.#heldKeys) return this;
+    // Listened to once, for the window's life; turning it off and on again
+    // only flips #releasingKeys.
+    const held = (this.#heldKeys = createHeldKeys<WidgetId, KeyStrokeSample>());
+    let from: WidgetId = this.id;
+    // Which widget the key came through: listened to before anything routes it.
+    this.onKeyEvent((event) => void (from = event.id), "capture");
+    this.onKeyStroke((sample) => {
+      if (this.#releasingKeys) held.note(sample, from);
+    });
+    // Not only a shown window: a program's form may hear keys while it is
+    // not on the desktop (a made wallpaper's, whose layer delivers them).
+    const release = () => {
+      if (!this.#releasingKeys || this.#frame.lifecycle === "disposed") return;
+      for (const { sample, from: id } of held.release())
+        this.#deliverKey(sample, findIn(this, id) ?? undefined);
+    };
+    this.onActiveChange((active) => {
+      if (!active) release();
+    });
+    this.own(onWindowBlur(release));
+    return this;
+  }
+
+  #releasingKeys = false;
+
   /** The window host it was shown by. */
   #host: WindowHost | null = null;
   /** Settles once that host has mounted it (or given up). */
   #opened: Promise<void> = Promise.resolve();
+
+  /** Puts the window away as its host hides one (kept, to show again). */
+  protected conceal(): void {
+    if (this.#frame.lifecycle === "mounted" && this.#host?.hide) this.#host.hide(this);
+    else this.setVisibility(false);
+  }
 
   /** Takes the window off the desktop as its host closes one (a sheet or
    *  modal leaving through its presentation), disposing it once it has
@@ -1983,8 +2053,8 @@ export class Window extends WindowBody {
   /**
    * The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
    *
-   * A game that tracks held keys forgets them here: their releases go to
-   * whichever window is active by then.
+   * A key held down as it stops being active is released somewhere else (see
+   * `releaseKeysWhenInactive`).
    */
   onActiveChange(handler: (active: boolean) => void): this {
     return this.#onChange(this.#active, handler);

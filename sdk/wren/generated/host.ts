@@ -9,6 +9,7 @@ import { bindings as m_gui_commands } from "./gui/commands/host.ts";
 import { bindings as m_gui_content } from "./gui/content/host.ts";
 import { bindings as m_gui_document } from "./gui/document/host.ts";
 import { bindings as m_gui_engines } from "./gui/engines/host.ts";
+import { bindings as m_gui_floating } from "./gui/floating/host.ts";
 import { bindings as m_gui_form } from "./gui/form/host.ts";
 import { bindings as m_gui_lists } from "./gui/lists/host.ts";
 import { bindings as m_gui_mesh } from "./gui/mesh/host.ts";
@@ -70,6 +71,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_content,
   ...m_gui_document,
   ...m_gui_engines,
+  ...m_gui_floating,
   ...m_gui_form,
   ...m_gui_lists,
   ...m_gui_mesh,

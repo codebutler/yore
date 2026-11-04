@@ -247,3 +247,10 @@ test("close() takes a shown form off through its window host, and it is closed a
   unshown.close();
   expect(unshown.lifecycle).toBe("disposed");
 });
+
+test("a dialog whose window is disposed without close() answers null", async () => {
+  const dialog = new Form();
+  const answer = dialog.showDialog(null, null, env);
+  dialog.dispose();
+  expect(await answer).toBeNull();
+});

@@ -58,6 +58,13 @@ export class Form extends Window {
   constructor(options?: WindowOptions) {
     super(options);
     this.onCloseRequest(() => this.close());
+    // A dialog whose window goes without close() (its program ended, its
+    // owner closed) still answers: null, as for the close box.
+    this.own(() => {
+      const answer = this.#answer;
+      this.#answer = null;
+      answer?.(null);
+    });
   }
 
   /**
@@ -232,7 +239,8 @@ export class Form extends Window {
 
   /** Hides the form. It stays loaded: its controls keep their values. */
   hide(): this {
-    return this.setVisibility(false);
+    this.conceal();
+    return this;
   }
 
   /**

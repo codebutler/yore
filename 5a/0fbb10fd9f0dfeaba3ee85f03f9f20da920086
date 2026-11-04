@@ -1,0 +1,23 @@
+sdk/platform/renderer/paint-extent.ts
+  s_d8861c4feef8ba::t_4933bea2a92bd4 73,98
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_d8861c4feef8ba::t_63a61324e2d658 2367-2369
+sdk/gui/internal/widgets/tree.ts
+  s_d8861c4feef8ba::t_4933bea2a92bd4 1041-1043,1305,1367
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a0fbb10fd9f0dfeaba3ee85f03f9f20da920086",
+  "prompts": {},
+  "sessions": {
+    "s_d8861c4feef8ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03859d9-74dd-4e49-9512-e7d746e72bdb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

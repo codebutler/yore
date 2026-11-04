@@ -1,0 +1,47 @@
+sdk/platform/renderer/dom/canvas-ui-environment.ts
+  s_c8d97e7f5db6f0::t_42ac0940b230bd 130,234
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_c8d97e7f5db6f0::t_42ac0940b230bd 785
+sdk/platform/renderer/skia-api.ts
+  s_c8d97e7f5db6f0::t_67f8dafaf637be 330-333
+scripts/renderer/benchmark.ts
+  s_c8d97e7f5db6f0::t_879f8d00f3b2a0 200-201
+sdk/platform/renderer/skia-output-damage-compose.test.ts
+  s_c8d97e7f5db6f0::t_ed311263137797 528-534
+  s_c8d97e7f5db6f0::t_6825df8dbbd10b 1-15,17-384,394-527,535-633,675-678,681-683,686-691,696-698,729-805
+  s_c8d97e7f5db6f0::t_879f8d00f3b2a0 385-393
+  s_c8d97e7f5db6f0::t_a0e5ff6647aab0 16,634-674,679-680,684-685,692-695,699-728
+sdk/platform/renderer/output-damage-debug.ts
+  s_c8d97e7f5db6f0::t_059ba475d94503 1-37,39-40,42-81
+  s_c8d97e7f5db6f0::t_a3087384c11144 38,41
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_0b2c469d03f6f8 422,6392,6618
+  s_c8d97e7f5db6f0::t_43a08a237e4b67 219-224,229-233
+  s_c8d97e7f5db6f0::t_67f8dafaf637be 396-415
+  s_c8d97e7f5db6f0::t_f8c3ac3e814530 1009-1011,1420-1422,2338-2349
+  s_c8d97e7f5db6f0::t_dccd642517cbad 6428-6430,6432-6453,6463-6466,6471,6480-6486
+  s_c8d97e7f5db6f0::t_42ac0940b230bd 6599
+  s_c8d97e7f5db6f0::t_18aad68f06dd1c 6511
+  s_c8d97e7f5db6f0::t_879f8d00f3b2a0 6500-6501,6554-6557,6601-6602,6619-6620
+  s_c8d97e7f5db6f0::t_8737c07dce0fb1 179,347-351,353,357-395,416-421,423-427
+  s_c8d97e7f5db6f0::t_d4a3970addc562 2350,6138-6139,6141,6182-6200,6205-6206,6208,6212-6218,6227-6229,6232-6237,6241,6244-6245,6253-6256,6278,6321-6340,6366-6370,6385-6387,6390-6391,6393-6427,6454-6462,6467-6470,6472-6479,6487-6493,6495-6499,6502-6510,6512-6532,6534-6537,6539,6543,6545-6553,6558-6597,6600,6604,6607-6617,6621-6649,6652,6656-6757
+  s_c8d97e7f5db6f0::t_2a17f26407012a 2351,6758
+sdk/platform/renderer/skia-output-damage-roots.test.ts
+  s_c8d97e7f5db6f0::t_b7b1221990a457 586-593,595,599,603-604
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb81c363db51082728177f198341a9617ed78973",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

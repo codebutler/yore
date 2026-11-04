@@ -1305,7 +1305,9 @@ export async function startProgramHost(
         : {}),
     stdlib: true,
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
-    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
+    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records, {
+      closeToTray: p.project.app.closeToTray,
+    }),
     methods: {
       "wrench.enter": json((fid: string) => {
         entered.enter(fid, bindings?.runningBlocks().at(-1) ?? null);
@@ -1440,6 +1442,9 @@ export async function startProgramHost(
           case "key":
             keys.set(id, arg === null || arg === undefined ? null : String(arg));
             return null;
+          // runtime.ts's: whether the form is a document window.
+          case "closeBox":
+            return !!docSpec && id === docSpec.form;
           default:
             throw new Error(`form has no ${what}`);
         }
@@ -2249,11 +2254,9 @@ export async function startProgramHost(
     },
     async close(form) {
       const id = form !== undefined ? formOf(form) : p.forms[0]!.id;
-      const rc = await vm.interpret(`WrenchHost_.dispatch_([${wrenLiteral(id)}, "close"])`, {
-        library: true,
-      });
-      const queued = await settled();
-      return rc || queued;
+      // Its close box: the form's own close request handler, as a block.
+      windowSystem(hostForm(id)).pressCloseBox();
+      return settled();
     },
     windowOpen: (index) => windowOpen(index),
     async closeWindow(index) {
@@ -2406,7 +2409,7 @@ export async function startProgramHost(
       pending.push(() => dispatchEvent(object, event, data as Record<string, unknown>, form));
     },
     modalClose(form) {
-      pending.push(() => hostAction([formOf(form), "close"]));
+      pending.push(() => windowSystem(hostForm(formOf(form))).pressCloseBox());
     },
     modalDo(action) {
       pending.push(action);

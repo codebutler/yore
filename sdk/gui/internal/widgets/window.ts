@@ -290,6 +290,11 @@ export interface WindowSystem {
   isGroupDetached(): boolean;
   /** Mounted with the shared document-window chrome (a file-backed editor). */
   isDocument(): boolean;
+  /** What its close box does, from code: the close request handler the
+   *  program gave (`onCloseRequest`), or — none given — the window
+   *  closes. A host whose own policy closes a window as its user would (its
+   *  file is gone; a test host's close box) calls it. */
+  pressCloseBox(): void;
   /** How far the frame's edge reaches past its content on each side: the
    *  frame edge's width, or 0 for a frame that draws none (a phone frame, a
    *  guest that decorates its own window). */
@@ -556,6 +561,11 @@ export class Window extends WindowBody {
         usesIndependentStack: () => w.usesIndependentStack(),
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
+        pressCloseBox: () => {
+          const request = w.#closeRequest;
+          if (request) request();
+          else w.leave();
+        },
         frameEdge: () => (w.#clientDecorated || w.#frameOptions.mobile ? 0 : FRAME_EDGE.width),
         iconImage: () => w.iconImage(),
         iconPixels: () => w.iconPixels(),

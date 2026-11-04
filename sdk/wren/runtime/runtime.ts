@@ -110,7 +110,6 @@ import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Box } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { after, type Timer } from "../../std/timers.ts";
-import { programTrayIconCount } from "../../system/tray/internal/program-icons.ts";
 import { windowDeparture } from "../../system/windows/internal/window-departures.ts";
 import {
   onKeptWindowClosed,
@@ -586,9 +585,6 @@ function applyDbg(...args: unknown[]): void {
 let runSerial = 0;
 let replSerial = 0;
 
-/** The form's Unload may not hold a closing window's VM forever. */
-const UNLOAD_LIMIT_MS = 2000;
-
 /** One form of the running project. */
 interface RunForm {
   readonly id: string;
@@ -612,15 +608,8 @@ interface RunForm {
   layer: DesktopLayer | null;
   /** hide() put it away: still loaded, its window kept. */
   hidden: boolean;
-  /** Wrench itself is dropping the window (a hide or unload): its close
-   *  callback is not the user's. */
-  dropping: boolean;
   /** A shown dialog settles its parked call when it unloads. */
   dialog: { readonly closed: Promise<string> } | null;
-  /** The user pressed this form's close box, awaiting its close action. */
-  closeRequested: boolean;
-  /** Its close action entered the form (Unload may itself wait). */
-  closeStarted: boolean;
   /** The file it shows, when it is a document window (G7): a copy of the
    *  app's document form, made for one file. */
   document: OpenDocument | null;
@@ -688,11 +677,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       host: null,
       win: null,
       hidden: false,
-      dropping: false,
       layer: null,
       dialog: null,
-      closeRequested: false,
-      closeStarted: false,
       document: null,
       inode: null,
       userClose: false,
@@ -978,7 +964,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Close a document form as its close box would (its file is gone). */
   function closeDocumentForm(f: RunForm): void {
-    if (f.win && !f.win.isClosed()) onRunWindowClose(f);
+    if (f.win && !f.win.isClosed()) windowSystem(f.win).pressCloseBox();
   }
 
   const entered = createEnteredForms((fid, block) => currentDbg("dropped-stale", fid, block));
@@ -1329,9 +1315,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     })
       .setBodySize(f.doc.form.width, f.doc.form.height)
       .pageSetup(page)
-      .allowDrop(f.form.allowDrop)
-      // The close box runs the form's close action (its Unload) in the VM.
-      .onCloseRequest(() => onRunWindowClose(f));
+      // Its close box is its Wren code's (the prelude's closeBox_): the
+      // form hides to the tray or closes, its Unload first, as a block.
+      .allowDrop(f.form.allowDrop);
     if (doc && f.inode && docCfg) setDocumentWindowConfig(host, docCfg);
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
@@ -1485,24 +1471,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (win.lifecycle === "mounted" && !windowDeparture(win)) win.dispose();
       return;
     }
-    f.dropping = true;
     // A document window the user closed: its draft goes as the document
     // chrome's prompt decided (deleted, or to the Trash), then the window.
     if (f.document && f.userClose) void closeDocumentWindow(win);
     else win.close();
-    f.dropping = false;
-  }
-
-  function closesToTray(f: RunForm): boolean {
-    // Closing a document window closes the document, tray or not.
-    // The program's own icons: in the IDE the app's tray is Wrench's, every
-    // run's icons included.
-    return (
-      project.project.app.closeToTray &&
-      !f.dialog &&
-      !f.document &&
-      programTrayIconCount(program) > 0
-    );
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
@@ -1663,8 +1635,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.userClose = false;
     }
     f.dialog = null;
-    f.closeRequested = false;
-    f.closeStarted = false;
     // Its toolkit Form is done (closed with its window, or never shown);
     // the Wren object adopts a fresh one.
     if (f.host && !f.host.isClosed()) f.host.dispose();
@@ -1857,6 +1827,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       case "key":
         f.key = arg === null || arg === undefined ? null : String(arg);
         return null;
+      // The user pressed its close box (the prelude's closeBox_): a document
+      // window's draft goes as the document chrome decides when it closes.
+      // Answers whether it is one (a document window never hides to the tray).
+      case "closeBox":
+        if (f.document) f.userClose = true;
+        return f.document !== null;
       default:
         throw new Error(`Form has no ${what}.`);
     }
@@ -1958,8 +1934,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   type Wiring = { fid: string; object: string; event: string; method: string };
   let pendingWiring: Wiring | null = null;
   const wirings = new Map<number, Wiring>();
-  /** The last program action the host sent the dispatcher (a close box, a
-   *  history step): what a failure in it is called. */
+  /** The last program action the host sent the dispatcher (a history
+   *  step): what a failure in it is called. */
   let lastAction: { fid: string; kind: string; op: string | null } | null = null;
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
   const wiringTrace = (...args: unknown[]) => {
@@ -1971,9 +1947,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const action = lastAction;
       if (action) {
         const name = forms.get(action.fid)?.form.name ?? "the form";
-        return action.kind === "close"
-          ? `${name}'s close box`
-          : `${name}'s ${action.op === "jumpTo" ? "history jump" : (action.op ?? "history action")}`;
+        return `${name}'s ${action.op === "jumpTo" ? "history jump" : (action.op ?? "history action")}`;
       }
       return "a program action";
     }
@@ -2012,11 +1986,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (typeof id !== "string") return "null";
       const block = bindings?.runningBlocks().at(-1) ?? null;
       entered.enter(id, block);
-      const f = forms.get(id);
-      if (f?.closeRequested && block === dispatcher) {
-        f.closeStarted = true;
-        dbg("close-started", f.form.name);
-      }
       currentDbg("enter", id, block);
       return "null";
     },
@@ -2280,31 +2249,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.form.width = width;
       f.form.height = height;
     });
-  }
-
-  /** A form window's × runs its close action as a block, including inside a
-   * parked handler. A runaway interpret is bounded until the action starts. */
-  function onRunWindowClose(f: RunForm): void {
-    if (f.dropping || f.closeRequested) return;
-    if (f.document) f.userClose = true;
-    // Close to tray (Project Properties ▸ App): while the program has an
-    // icon in the tray, a form's close box hides it; the program runs on.
-    if (state === "running" && closesToTray(f)) {
-      hideForm(f);
-      return;
-    }
-    if (state === "starting") end();
-    else if (state === "running") {
-      f.closeRequested = true;
-      dbg("close-requested", f.form.name);
-      hostAction([f.id, "close"]);
-      later(UNLOAD_LIMIT_MS, () => {
-        if (f.view && f.closeRequested && !f.closeStarted) {
-          dbg("close-bound-ended", f.form.name);
-          end();
-        }
-      });
-    }
   }
 
   // ── Immediate + Watches ────────────────────────────────────────────────
@@ -2859,6 +2803,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           preludeForms(project.forms),
           preludeForms(project.userControls),
           project.records,
+          { closeToTray: project.project.app.closeToTray },
         ),
         methods,
         hosts: {
@@ -2897,17 +2842,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             if (failed !== null) {
               const runtime = reports.find((r) => r.kind === "runtime");
               if (runtime) void runtimeError(runtime, ` in ${labelOf(failed)}`);
-              // An Unload error leaves the form open. The dispatcher has
-              // finished, so a later × must be able to request another close.
-              if (kind === "fire" && id === dispatcher) {
-                const action = lastAction;
-                const form = action?.kind === "close" ? forms.get(action.fid) : null;
-                if (form?.view) {
-                  form.closeRequested = false;
-                  form.closeStarted = false;
-                  dbg("close-error-reset", form.form.name);
-                }
-              }
             }
             if (kind === "release") {
               blockOwners.delete(id);

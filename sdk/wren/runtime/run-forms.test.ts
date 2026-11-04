@@ -16,6 +16,7 @@ import {
 } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
+import { createFakes } from "./testing/fakes.ts";
 
 /** The fixtures write their handlers as `button1_Click`; test-wiring.ts
  *  wires them, as the Events panel would. */
@@ -739,5 +740,57 @@ class Notes {
     expect(await run.tell("addNote", { text: "eggs" })).toBe(2);
     expect(await run.tell("count")).toBe(2);
     await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
+});
+
+describe("the close box (R3)", () => {
+  const code = `import "gui/form" for Form
+import "system/tray" for Tray
+class Form1 is Form {
+  Form_Load() { Tray.add({"id": "main"}) }
+  Form_Unload() { System.print("unload") }
+}`;
+  const closingToTray = (on: boolean): ProjectDoc => {
+    const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, code));
+    return { ...p, project: { ...p.project, app: { ...p.project.app, closeToTray: on } } };
+  };
+  const loaded = async (run: Awaited<ReturnType<typeof startTestRun>>) => {
+    await run.vm.interpret("System.print(Forms.Form1.isLoaded())", { library: true });
+    return run.vm.output().trim().split("\n").at(-1);
+  };
+
+  test("closing to the tray, it hides the form while the program has an icon there", async () => {
+    // The tray is a stand-in of its own (testing/stand-ins.ts).
+    const run = await startTestRun(closingToTray(true), {
+      fakes: createFakes({ standIns: true }),
+    });
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).not.toContain("unload");
+      expect(await loaded(run)).toBe("true");
+      // No icon left: the close box closes it, its Unload first.
+      await run.vm.interpret('import "system/tray" for Tray\nTray.remove("main")', {
+        library: true,
+      });
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).toContain("unload");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("without close to tray, it closes whatever the tray holds", async () => {
+    const run = await startTestRun(closingToTray(false), {
+      fakes: createFakes({ standIns: true }),
+    });
+    try {
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).toContain("unload");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
   });
 });

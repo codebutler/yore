@@ -388,20 +388,15 @@ const HOST_SOURCE = `class WrenchHost_ {
   static leave_(fid) {
     Host.postJSON("wrench.leave", fid)
   }
-  // The block the host runs the program's own actions through: a window's
-  // close box or a tray Store's Undo, Redo or jump. Like any block it runs
-  // now, or inside a parked call.
+  // The block the host runs the program's own actions through: a tray
+  // Store's Undo, Redo or jump. Like any block it runs now, or inside a
+  // parked call.
   static listen_() {
     var id = Callbacks_.add(Fn.new {|ev| WrenchHost_.dispatch_(ev) }, null)
     Host.callJSON("wrench.dispatcher", id)
   }
   static dispatch_(ev) {
-    var kind = ev[1]
-    if (kind == "close") {
-      WrenchForms_.byId_(ev[0]).close()
-    } else if (kind == "history") {
-      WrenchTray_.historyStep_(ev[0], ev[2], ev[3], ev[4])
-    }
+    if (ev[1] == "history") WrenchTray_.historyStep_(ev[0], ev[2], ev[3], ev[4])
   }
   // Put a control (a widget) on a form, in a container on it or — fid
   // null — on no form: this.add(c), this.add(c, box), this.add(c, split,
@@ -969,6 +964,7 @@ class WrenchForm_ {
       Fiber.abort("%(form) is already loaded: close() it before showDialog(), which loads it fresh.")
     }
     form.result_ = null
+    form.modal_ = true
     load_(form, arg)
     // A dialog that closed itself in Load never shows. Otherwise one parked
     // call shows it and settles when it unloads; its events run inside.
@@ -986,6 +982,7 @@ class WrenchForm_ {
     if (!WrenchForms_.loaded_(fid) || WrenchForms_.closing_(fid)) return
     WrenchForms_.closing_(fid, true)
     form.result_ = result
+    form.modal_ = false
     var outer = WrenchHost_.enter_(fid)
     lifecycle_(form, "Unload", {})
     WrenchBind_.drop_(form)
@@ -1012,12 +1009,29 @@ class WrenchForm_ {
     WrenchHost_.leave_(fresh)
     WrenchForms_.closing_(fid, false)
   }
+  // The form's close box (R3): closing to the tray, it hides while the
+  // program has an icon there (not a dialog, not a document window);
+  // otherwise it closes, its Unload first. The host hears that the user
+  // closed it: a document window's draft then goes as its chrome decides.
+  static closeBox_(form) {
+    var fid = form.fid_
+    if (!WrenchForms_.loaded_(fid) || WrenchForms_.closing_(fid)) return
+    var document = WrenchHost_.form_(fid, "closeBox")
+    if (!document && !form.modal_ && WrenchCloseBox_.toTray_) return form.hide()
+    form.close()
+  }
   // this.controls (name null) and this.group(name): refs, in Tab order.
   static group_(fid, name) {
     WrenchForms_.ensure_(fid)
     return Host.callJSON("wrench.group", [fid, name]).map {|r| Refs_.get(r) }.toList
   }
 }`;
+
+/** What a project's settings make of its prelude. */
+export interface PreludeOptions {
+  /** Project Properties ▸ App ▸ Close to tray. */
+  readonly closeToTray?: boolean;
+}
 
 /** `Forms.<Name>` — each form of the project, by its class name. */
 function formsClass(forms: readonly PreludeForm[]): string {
@@ -1035,9 +1049,20 @@ export function preludeSource(
   forms: readonly PreludeForm[],
   userControls: readonly PreludeForm[] = [],
   records: readonly RecordUnit[] = [],
+  opts: PreludeOptions = {},
 ): string {
   const parts = [
     HOST_SOURCE,
+    // Close to tray (Project Properties ▸ App): a close box hides its form
+    // while the program has an icon in the tray (WrenchForm_.closeBox_).
+    ...(opts.closeToTray
+      ? [
+          'import "system/tray" for Tray as WrenchTrayIcons_',
+          "class WrenchCloseBox_ {",
+          "  static toTray_ { WrenchTrayIcons_.count() > 0 }",
+          "}",
+        ]
+      : ["class WrenchCloseBox_ {", "  static toTray_ { false }", "}"]),
     "class DesignContext { static isDesignMode { false } }",
     // `live { … }` on a form or a UserControl, a Record's cells and a bound
     // row's computed are std/signal values (F16 § 2.1, § 3, § 5); the
@@ -1137,6 +1162,8 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchStore_",
   "WrenchCommand_",
   "WrenchMenu_",
+  "WrenchCloseBox_",
+  "WrenchTrayIcons_",
   "Forms",
   "UserControl",
 ];
@@ -1392,6 +1419,7 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     ...objectGetters(form),
     ...formCommandLines(form, { id: form.id, name: form.name }),
     "  formWire_() {",
+    "    this.onCloseRequest {|e| WrenchForm_.closeBox_(this) }",
     ...Object.entries(form.formWires ?? {})
       .filter(([event]) => event !== "Load" && event !== "Unload")
       .map(
@@ -1927,6 +1955,9 @@ const FORM_RUN_MEMBERS = [
   "  }",
   "result_ { _result }",
   "result_=(value) { _result = value }",
+  // Shown with showDialog until it closes: its close box never hides it.
+  "modal_ { _modal == true }",
+  "modal_=(value) { _modal = value }",
   "toString { NAME }",
   // Which copy this is, as the program names it (a note's path): Forms.find
   // finds it by its key, and Remember Position keeps its place per key.

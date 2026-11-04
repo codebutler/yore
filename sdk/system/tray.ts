@@ -39,11 +39,16 @@ import {
   putIcon,
   removeIcon,
   setHandler,
+  trayIcons,
   type TrayClickSample,
   type TrayContextSample,
 } from "./tray/internal/model.ts";
 import { programSpec, type Program } from "./program/internal/program.ts";
-import { dropProgramIcon, noteProgramIcon } from "./tray/internal/program-icons.ts";
+import {
+  dropProgramIcon,
+  noteProgramIcon,
+  programTrayIconCount,
+} from "./tray/internal/program-icons.ts";
 import type { Color, Menu } from "../gui/toolkit.ts";
 
 export type {
@@ -122,6 +127,28 @@ export function add(spec: TrayIconSpec, options: TrayOptions = {}): void {
 /** Whether an icon with this id is in the tray. */
 export function has(id: string, options: TrayOptions = {}): boolean {
   return iconById(trayId(id, options)) !== null;
+}
+
+/**
+ * How many icons the program has in the tray now (a TypeScript caller with
+ * no program: how many the tray has).
+ *
+ * A program that closes its windows to the tray while it has an icon there
+ * asks this when a close box is pressed.
+ *
+ * @example
+ * ```wren
+ * import "system/tray" for Tray
+ * Tray.add({"id": "main", "icon": "px-heart"})
+ * System.print(Tray.count()) //> 1
+ * Tray.remove("main")
+ * System.print(Tray.count()) //> 0
+ * ```
+ *
+ * @wren-int
+ */
+export function count(options: TrayOptions = {}): number {
+  return options.program ? programTrayIconCount(options.program) : trayIcons.get().length;
 }
 
 /**

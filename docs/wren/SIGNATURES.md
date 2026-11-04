@@ -8036,6 +8036,7 @@ Puts an icon in the system tray: a running program's glyph beside the clock, wit
 
 - `static add(_)` → `system/tray.Tray.add` — `add(spec as TrayIconSpec)`. Puts an icon in the tray, or changes the one with this id (its handlers stay).
 - `static has(_)` → `system/tray.Tray.has` — `has(id as String) as Bool`. Whether an icon with this id is in the tray.
+- `static count()` → `system/tray.Tray.count` — `count() as Int`. How many icons the program has in the tray now (a TypeScript caller with no program: how many the tray has).
 - `static update(_,_)` → `system/tray.Tray.update` — `update(id as String, patch as TrayIconPatch)`. Changes some of the icon's fields, if it is in the tray.
 - `static flashActivity(_)` → `system/tray.Tray.flashActivity` — `flashActivity(id as String)`. Pulses the icon once (network traffic, a sync).
 - `static remove(_)` → `system/tray.Tray.remove` — `remove(id as String)`. Takes the icon out of the tray.

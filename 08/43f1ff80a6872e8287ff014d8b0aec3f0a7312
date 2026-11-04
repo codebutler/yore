@@ -1,0 +1,19 @@
+sdk/wren/bindings/dispatch.ts
+  s_689a4b3c615236::t_f53cd985a9b4c3 1661-1668,1671
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0843f1ff80a6872e8287ff014d8b0aec3f0a7312",
+  "prompts": {},
+  "sessions": {
+    "s_689a4b3c615236": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55bcd3c6-1d3e-49b4-8cc8-0c0cfa177cd1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

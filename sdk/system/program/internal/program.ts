@@ -54,8 +54,10 @@ export interface ProgramAsk {
   readonly kind: AskKind;
   readonly name: string;
   readonly value: JsonValue;
-  /** Answer it (the first answer wins; later ones are ignored). */
+  /** Answer it (the first answer or failure wins; later ones are ignored). */
   answer(value: JsonValue): void;
+  /** Fail it with `message`: the asker's call fails. */
+  fail(message: string): void;
 }
 
 /** One way the desktop launched the program. */
@@ -178,22 +180,30 @@ export function answersAsk(program: Program, kind: AskKind, name: string): boole
   return read(program).answerers.has(`${kind}:${name}`);
 }
 
-/** Ask the program: its answerer gets the ask now, and the promise settles
+/** One ask on its way: its answer, and the embedder's way to give up on it
+ *  (its handler finished, or failed, without answering). */
+export interface PendingAsk {
+  readonly answer: Promise<JsonValue>;
+  abandon(error: Error): void;
+}
+
+/** Ask the program: its answerer gets the ask now, and `answer` settles
  *  with its answer — or rejects (code NOT_ANSWERED) when nothing answers
- *  that name, or the embedder gives up on it (abandonAsks). */
-export function ask(
-  program: Program,
-  kind: AskKind,
-  name: string,
-  value: JsonValue,
-): Promise<JsonValue> {
+ *  that name, or the embedder gives up on it (`abandon`, abandonAsks). */
+export function ask(program: Program, kind: AskKind, name: string, value: JsonValue): PendingAsk {
   const state = read(program);
   const answerer = state.answerers.get(`${kind}:${name}`);
   if (!answerer)
-    return Promise.reject(
-      Object.assign(new Error(`the program answers no ${kind} ${name}`), { code: "NOT_ANSWERED" }),
-    );
-  return new Promise<JsonValue>((resolve, reject) => {
+    return {
+      answer: Promise.reject(
+        Object.assign(new Error(`the program answers no ${kind} ${name}`), {
+          code: "NOT_ANSWERED",
+        }),
+      ),
+      abandon() {},
+    };
+  let abandon: (error: Error) => void = () => {};
+  const answer = new Promise<JsonValue>((resolve, reject) => {
     let done = false;
     const entry = {
       reject(error: Error) {
@@ -204,6 +214,7 @@ export function ask(
       },
     };
     state.open.add(entry);
+    abandon = (error) => entry.reject(error);
     answerer({
       kind,
       name,
@@ -214,8 +225,12 @@ export function ask(
         state.open.delete(entry);
         resolve(result);
       },
+      fail(message) {
+        entry.reject(new Error(message));
+      },
     });
   });
+  return { answer, abandon: (error) => abandon(error) };
 }
 
 /** Give up on every ask the program has not answered (its code finished
@@ -224,9 +239,11 @@ export function abandonAsks(program: Program, error: () => Error): void {
   for (const entry of Array.from(read(program).open)) entry.reject(error());
 }
 
-/** The desktop launched the program with `url` (an invite, a link). */
+/** The desktop launched the program with `url` (an invite, a link): kept
+ *  from the launch, never replaced by a later one. */
 export function noteLaunchUrl(program: Program, url: string): void {
-  read(program).launchUrl = url;
+  const state = read(program);
+  state.launchUrl ??= url;
 }
 
 /** The URL the desktop launched the program with, or null. */

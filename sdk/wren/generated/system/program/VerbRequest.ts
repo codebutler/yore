@@ -19,7 +19,12 @@ export const VerbRequest = defineClass("VerbRequest", {
     answer: method(
       { value: t.any },
       t.void,
-      "Answers the request: what `Apps.tell` returns. Only the first answer counts.",
+      "Answers the request: what `Apps.tell` returns. Only the first answer (or failure) counts.",
+    ),
+    fail: method(
+      { message: t.string },
+      t.void,
+      "Fails the request: the caller's `Apps.tell` fails with `message`.",
     ),
   },
 });

@@ -11,10 +11,12 @@ export const UndoHistoryJump = defineValue("UndoHistoryJump", {
   docs: "",
   typeParams: [{ name: "T", bound: "UndoHistory" }],
   fields: {
+    history: t.handle(classRef("UndoHistory")),
     position: t.num,
     source: t.typeParam("T", t.optional(t.handle(classRef("UndoHistory")))),
   },
   fieldDocs: {
+    history: "The history asked.",
     position: "How many steps should be applied.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },

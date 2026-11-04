@@ -29,9 +29,12 @@ class VerbRequest {
   // What the caller passed (`Apps.tell(app, verb, args)`'s args).
   args as Any // read-only
 
-  // Answers the request: what `Apps.tell` returns. Only the first answer
-  // counts.
+  // Answers the request: what `Apps.tell` returns. Only the first answer (or
+  // failure) counts.
   answer(value as Any)
+
+  // Fails the request: the caller's `Apps.tell` fails with `message`.
+  fail(message as String)
 }
 
 // The desktop's request for the program's document in one export format.
@@ -42,8 +45,12 @@ class ExportRequest {
   // The document's value, to export.
   value as Any // read-only
 
-  // Answers with the exported text. Only the first answer counts.
+  // Answers with the exported text. Only the first answer (or failure)
+  // counts.
   answer(text as Any)
+
+  // Fails the request: the export fails with `message`.
+  fail(message as String)
 }
 
 // The running program: the one making the call — a Wrench project, a Scribe

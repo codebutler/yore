@@ -17,7 +17,12 @@ export const ExportRequest = defineClass("ExportRequest", {
     answer: method(
       { text: t.any },
       t.void,
-      "Answers with the exported text. Only the first answer counts.",
+      "Answers with the exported text. Only the first answer (or failure) counts.",
+    ),
+    fail: method(
+      { message: t.string },
+      t.void,
+      "Fails the request: the export fails with `message`.",
     ),
   },
 });

@@ -741,6 +741,27 @@ class Notes {
     expect(await run.tell("count")).toBe(2);
     await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
   });
+
+  test("the verbs are what the program registered with Program.onVerb, Verbs class or not", async () => {
+    const p = project(
+      `import "gui/form" for Form
+import "system/program" for Program
+class Form1 is Form {
+  Form_Load() {
+    Program.onVerb("greet") {|req| req.answer("Hello, %(req.args["name"])") }
+    Program.onVerb("refuse") {|req| req.fail("not today") }
+  }
+}
+`,
+      `import "gui/form" for Form
+class Form2 is Form {}
+`,
+    );
+    const run = await startTestRun(p);
+    expect(await run.tell("greet", { name: "Ada" })).toBe("Hello, Ada");
+    await expect(run.tell("refuse")).rejects.toThrow("not today");
+    await expect(run.tell("count")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
 });
 
 describe("the close box (R3)", () => {

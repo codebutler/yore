@@ -61,6 +61,7 @@ import {
 import { findClass, outline } from "../code-model.ts";
 import {
   abandonAsks,
+  answersAsk,
   ask,
   deliverIntent,
   makeProgram,
@@ -820,14 +821,16 @@ export async function startProgramHost(
   /** An ask's answer once the program has settled; one its handler left
    *  unanswered (it failed, or never answered) fails, with the errors. */
   async function answered(what: string, asked: Promise<JsonValue>): Promise<unknown> {
-    let result: { value: JsonValue } | null = null;
+    let result: { value: JsonValue } | { error: unknown } | null = null;
     asked.then(
       (value) => void (result = { value }),
-      () => {},
+      (error: unknown) => void (result = { error }),
     );
     await settled();
     await Promise.resolve();
-    if (result) return (result as { value: JsonValue }).value;
+    const got = result as { value: JsonValue } | { error: unknown } | null;
+    if (got && "value" in got) return got.value;
+    if (got) throw got.error;
     abandonAsks(program, () => new Error(`${what} did not answer`));
     throw new Error(`${what} failed: ${JSON.stringify(vm.errors())}`);
   }
@@ -2237,7 +2240,7 @@ export async function startProgramHost(
       await settled();
     },
     storeHistory(formId) {
-      return hostForm(formId).getHistory()?.getTimeline() ?? null;
+      return hostForm(formId).getUndoHistory()?.getTimeline() ?? null;
     },
     printed,
     tones: fakes.audio.played(),
@@ -2455,14 +2458,19 @@ export async function startProgramHost(
     // runtime.ts's callVerb / callExport: the program's Program.onVerb /
     // onExport handler answers; one that finishes without answering fails.
     async tell(verb, args) {
-      if (!verbs.has(verb)) throw new Error(`VERB_NOT_IMPLEMENTED: no Verbs.${verb}`);
-      return answered(`Verbs.${verb}`, ask(program, "verb", verb, (args ?? {}) as JsonValue));
+      if (!answersAsk(program, "verb", verb))
+        throw new Error(`VERB_NOT_IMPLEMENTED: the program answers no verb ${verb}`);
+      return answered(
+        `Verbs.${verb}`,
+        ask(program, "verb", verb, (args ?? {}) as JsonValue).answer,
+      );
     },
     async exportAs(format, value) {
-      if (!exportMethods.has(format)) throw new Error(`no Exports.${format}(value)`);
+      if (!answersAsk(program, "export", format))
+        throw new Error(`the program answers no export ${format}`);
       return answered(
         `Exports.${format}`,
-        ask(program, "export", format, (value ?? null) as JsonValue),
+        ask(program, "export", format, (value ?? null) as JsonValue).answer,
       );
     },
     copies: () =>

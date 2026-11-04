@@ -533,7 +533,7 @@ class WrenchTray_ {
     shown.onUndo {|e| store.history.undo() }
     shown.onRedo {|e| store.history.redo() }
     shown.onJumpTo {|e| store.history.jumpTo(e.position) }
-    form.history(shown)
+    form.undoHistory(shown)
     title_(form, ["edit.undo", "edit.redo", "edit.history"])
   }
   // Commands the tray gives the window, at the end of its title list (after

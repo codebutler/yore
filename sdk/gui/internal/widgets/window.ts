@@ -1298,29 +1298,30 @@ export class Window extends WindowBody {
     return this.#commands.get().find((c) => c.id === id) ?? null;
   }
 
-  readonly #history = signal<UndoHistory | null>(null);
+  readonly #undoHistory = signal<UndoHistory | null>(null);
 
   /**
    * Gives the window an undo history (null takes it away): the History
-   * command and panel show its steps, and Undo and Redo act on it unless a
-   * focused field has its own.
+   * command and panel show its steps, and Undo and Redo act on it when
+   * nothing focused (a field, an editor, the window's own edit operations)
+   * takes them.
    *
    * @example
    * ```wren
    * import "gui/toolkit" for Window
    * import "gui/undo-history" for UndoHistory
-   * var win = Window.new().history(UndoHistory.new())
-   * System.print(win.getHistory() != null) //> true
+   * var win = Window.new().undoHistory(UndoHistory.new())
+   * System.print(win.getUndoHistory() != null) //> true
    * ```
    */
-  history(value: UndoHistory | null): this {
-    this.#history.set(value);
+  undoHistory(value: UndoHistory | null): this {
+    this.#undoHistory.set(value);
     return this;
   }
 
   /** The window's undo history, or null (a reactive read). */
-  getHistory(): UndoHistory | null {
-    return this.#history.get();
+  getUndoHistory(): UndoHistory | null {
+    return this.#undoHistory.get();
   }
 
   /**

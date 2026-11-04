@@ -11,7 +11,7 @@
  * this object what it holds now with `timeline` — the steps, oldest first,
  * and how many are applied. What the user asks for comes back as events:
  * `onUndo`, `onRedo` and `onJumpTo` (a step picked in the History panel).
- * Give it to a window with `Window.history`.
+ * Give it to a window with `Window.undoHistory`.
  *
  * @example
  * ```wren
@@ -28,7 +28,7 @@
  * import { UndoHistory } from "../../sdk/gui/undo-history.ts";
  * const history = new UndoHistory().timeline({ steps: [{ id: 1, label: "Add" }], position: 1 });
  * history.onUndo(() => console.log("undo"));
- * window.history(history);
+ * window.undoHistory(history);
  * ```
  *
  * @wren-service
@@ -63,6 +63,8 @@ export interface UndoHistoryTimeline {
 
 /** The step the user picked in the History panel. */
 export interface UndoHistoryJump {
+  /** The history asked. */
+  readonly history: UndoHistory;
   /** How many steps should be applied. */
   readonly position: number;
 }
@@ -118,9 +120,14 @@ export class UndoHistory {
     for (const fn of this.#redo.slice()) fn({ history: this });
   }
 
-  /** Asks the program to apply exactly `position` steps: its onJumpTo handlers run. */
+  /** Asks the program to apply exactly `position` steps: its onJumpTo
+   *  handlers run, when the steps can be used and `position` is one of them
+   *  (0 to the number of steps) other than the current one. */
   jumpTo(position: number): void {
-    for (const fn of this.#jump.slice()) fn({ position });
+    const t = untrack(() => this.#timeline.get());
+    if (t.enabled === false || !Number.isInteger(position)) return;
+    if (position < 0 || position > t.steps.length || position === t.position) return;
+    for (const fn of this.#jump.slice()) fn({ history: this, position });
   }
 
   /** Undo was asked for (the Undo command, its key, the History panel). */

@@ -218,8 +218,10 @@ import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
   abandonAsks,
+  answersAsk,
   ask,
   deliverIntent,
+  type PendingAsk,
   makeProgram,
   noteLaunchUrl,
   type ProgramIntent,
@@ -724,7 +726,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const doc = [...forms.values()].find((g) => g.win === win)?.document;
           if (!doc || !docSpec) return Promise.reject(new Error("The window has no document."));
           return buildDocumentExport(docSpec.content, doc.document.value, format, {
-            answered: new Set(exportMethods.keys()),
+            answers: (format) => answersAsk(program, "export", format),
             call: (name, value) => callExport(name, value),
             pdf: async (text) =>
               (await import("../../platform/vendors/pdf-export.ts")).pdfFromText(text),
@@ -1456,38 +1458,55 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  start): verb calls queue behind it. */
   let startupDone: () => void = () => {};
   const startupQueued = new Promise<void>((resolve) => (startupDone = resolve));
-  /** The last error a block failed with: what an ask its code left
-   *  unanswered is rejected with. */
-  let lastBlockError: string | null = null;
+  /** True once the startup step has run: a URL delivered before it is the
+   *  one the program was launched with (Program.launchUrl). */
+  let startedUp = false;
 
-  /** `Apps.tell(app, verb, args)`: the program's Program.onVerb handler for
-   *  it (the prelude registers Verbs.<verb> there), after the startup
-   *  object; its answer. */
-  function callVerb(verb: string, args: unknown): Promise<unknown> {
-    if (over()) return Promise.reject(new Error("The app has ended."));
-    if (!verbs.has(verb))
-      return Promise.reject(
-        Object.assign(new Error(`its Verbs class has no static ${verb}(args)`), {
-          code: "VERB_NOT_IMPLEMENTED",
-        }),
-      );
+  /** `Apps.tell(app, verb, args)`: whatever the program registered with
+   *  Program.onVerb (the prelude registers a project's Verbs statics there),
+   *  asked after the startup object; its answer. A verb it does not answer
+   *  is VERB_NOT_IMPLEMENTED. */
+  async function callVerb(verb: string, args: unknown): Promise<unknown> {
+    if (over()) throw new Error("The app has ended.");
+    await startupQueued;
+    if (state !== "running") throw new Error("The app has ended.");
+    if (!answersAsk(program, "verb", verb))
+      throw Object.assign(new Error(`the app answers no verb ${verb}`), {
+        code: "VERB_NOT_IMPLEMENTED",
+      });
     return askProgram("verb", verb, (args ?? {}) as JsonValue);
   }
 
-  /** A document export: the program's Program.onExport handler (its
-   *  Exports.<format>); its answer. */
-  function callExport(format: string, value: unknown): Promise<unknown> {
-    if (over()) return Promise.reject(new Error("The app has ended."));
+  /** A document export: what the program registered with Program.onExport
+   *  (a project's Exports statics); its answer. */
+  async function callExport(format: string, value: unknown): Promise<unknown> {
+    if (over()) throw new Error("The app has ended.");
+    await startupQueued;
+    if (state !== "running") throw new Error("The app has ended.");
     return askProgram("export", format, (value ?? null) as JsonValue);
   }
 
-  /** Ask the program once its startup object is queued (a call that starts
-   *  the app runs after the startup form's Load, as the first event would). */
-  async function askProgram(kind: "verb" | "export", name: string, value: JsonValue) {
-    await startupQueued;
-    if (state !== "running") throw new Error("The app has ended.");
-    lastBlockError = null;
-    return ask(program, kind, name, value);
+  /** The asks each handler block was fired with, oldest first: when that
+   *  block's call settles, the oldest is given up on if it is still open —
+   *  with the block's own error when it failed (never another block's). */
+  const asksByBlock = new Map<number, PendingAsk[]>();
+  function askProgram(kind: "verb" | "export", name: string, value: JsonValue) {
+    const before = bindings?.lastFired()?.serial ?? 0;
+    const pending = ask(program, kind, name, value);
+    const fired = bindings?.lastFired();
+    if (fired && fired.serial !== before) {
+      const list = asksByBlock.get(fired.block) ?? [];
+      list.push(pending);
+      asksByBlock.set(fired.block, list);
+    }
+    return pending.answer;
+  }
+  /** A handler block's call settled: its oldest ask is over. */
+  function askSettled(block: number, error: string | null): void {
+    const list = asksByBlock.get(block);
+    const pending = list?.shift();
+    if (list && !list.length) asksByBlock.delete(block);
+    pending?.abandon(new Error(error ?? "The app did not answer."));
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
@@ -2722,7 +2741,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             dbg("block adopted", id, f?.form.name ?? "program");
             return f ? callerOf(f) : undefined;
           },
-          onBlockSettled: ({ kind, id, failed, idle }) => {
+          onBlockSettled: ({ kind, id, failed, idle, early }) => {
             const reports = errorReports(records.splice(0), true);
             const runtime = reports.find((r) => r.kind === "runtime");
             wiringTrace(
@@ -2733,10 +2752,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               idle,
               failed === null ? null : labelOf(failed, runtime),
             );
-            if (failed !== null && runtime) {
-              lastBlockError = runtime.message;
+            if (failed !== null && runtime)
               void runtimeError(runtime, ` in ${labelOf(failed, runtime)}`);
-            }
+            if (kind === "fire" && !early)
+              askSettled(id, failed === id ? (runtime?.message ?? "The app failed.") : null);
             if (kind === "release") {
               blockOwners.delete(id);
               blockEvents.delete(id);
@@ -2744,8 +2763,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             }
             if (kind === "fire" && idle && busy === 0 && !over()) cb.settled?.();
             if (idle && busy === 0) {
-              // An ask its handler finished without answering (or failed in).
-              abandonAsks(program, () => new Error(lastBlockError ?? "The app did not answer."));
+              // An ask its handler finished without answering (a handler
+              // that fails says so itself: the prelude's req.fail).
+              abandonAsks(program, () => new Error("The app did not answer."));
               maybeEnd();
               void applyWhenIdle();
             }
@@ -2885,6 +2905,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           );
       } finally {
         busy--;
+        startedUp = true;
         startupDone();
         if (state === "running" && !vmBusy()) {
           cb.settled?.();
@@ -2925,13 +2946,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         else guard(async () => void (await documentOpen(() => joinDocumentNow(intent.url))));
         return;
       }
-      // An invite (a made app opened with one): Program.launchUrl, which a
-      // form's tray Share joins instead of hosting (F16 § 7.5). One that
-      // arrives once the form has loaded is reported: the Share was made at
-      // its Load.
+      // The URL the program was launched with (before its startup step):
+      // Program.launchUrl, kept once. A form's tray Share joins it when it
+      // is an invite (F16 § 7.5); an invite that arrives once the form has
+      // loaded is reported: the Share was made at its Load.
+      if (intent.kind === "url" && !startedUp) noteLaunchUrl(program, intent.url);
       if (intent.kind === "url" && intent.rest.startsWith("join?")) {
-        noteLaunchUrl(program, intent.url);
-        if (!launchPaths && hasAnyTrayShare())
+        if (startedUp && hasAnyTrayShare())
           cb.output({
             kind: "error",
             text: "An invite arrived after the form loaded: its Share hosts; put the invite in its Invite row and run again to join.",

@@ -13,7 +13,6 @@ import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
 import { tidySeparators } from "./command-tree.ts";
 import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
-import { runEditOperation } from "../../gui/internal/widgets/widget.ts";
 import { documentCfgFor } from "./document-runtime.ts";
 import { menuRows } from "../../gui/internal/menu-tree.ts";
 import { allCommandsList, curatedList, searchRows } from "../../gui/internal/palette-model.ts";
@@ -682,7 +681,7 @@ class Form2 is Form {
   const run = await startTestRun(p);
   try {
     run.modal("Form2.button1", "Click");
-    run.modalDo(() => runEditOperation(run.formWindow("Form2"), "undo"));
+    run.modalDo(() => run.formWindow("Form2").getUndoHistory()!.undo());
     run.modal("Form2.button1", "Click");
     run.modalClose("Form2");
     await run.fire("button1", "Click");
@@ -824,18 +823,20 @@ class Form1 is Form {
     // Undo and Redo lead the title list, before History (as the menu had them).
     expect(win.getTitleCommands()).toEqual(["edit.undo", "edit.redo", "edit.history"]);
     expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
-    expect(win.getEditOperations()).toEqual([]);
+    const history = () => win.getUndoHistory()!;
+    expect([history().canUndo(), history().canRedo()]).toEqual([false, false]);
     await run.vm.interpret("Forms.Form1.people.remove(Forms.Form1.people.items.value[0])", {
       library: true,
     });
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
-    expect(win.getEditOperations()).toEqual(["undo"]);
-    runEditOperation(win, "undo");
+    expect([history().canUndo(), history().canRedo()]).toEqual([true, false]);
+    // The window's Undo (edit-commands.ts) asks the window's UndoHistory.
+    history().undo();
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
     expect((run.storeHistory("f_1") as HistoryTimeline).position).toBe(0);
-    expect(win.getEditOperations()).toEqual(["redo"]);
+    expect([history().canUndo(), history().canRedo()]).toEqual([false, true]);
   } finally {
     run.vm.dispose();
   }

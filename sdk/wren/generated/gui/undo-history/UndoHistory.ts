@@ -12,7 +12,7 @@ export const UndoHistory = defineClass("UndoHistory", {
   wire: "gui/undo-history.UndoHistory",
   description:
     "A program's undo history as its window shows it: the History panel lists its steps, and Undo and Redo act on it.",
-  docs: 'The program keeps the history itself (a model\'s own undo stack) and tells\nthis object what it holds now with `timeline` — the steps, oldest first,\nand how many are applied. What the user asks for comes back as events:\n`onUndo`, `onRedo` and `onJumpTo` (a step picked in the History panel).\nGive it to a window with `Window.history`.\n\n```wren\nimport "gui/undo-history" for UndoHistory\nvar steps = [{"id": 1, "label": "Add Ada"}]\nvar history = UndoHistory.new().timeline({"steps": steps, "position": 1})\nhistory.onUndo {|e| System.print("undo") }\nSystem.print(history.canUndo()) //> true\nhistory.undo() //> undo\n```',
+  docs: 'The program keeps the history itself (a model\'s own undo stack) and tells\nthis object what it holds now with `timeline` — the steps, oldest first,\nand how many are applied. What the user asks for comes back as events:\n`onUndo`, `onRedo` and `onJumpTo` (a step picked in the History panel).\nGive it to a window with `Window.undoHistory`.\n\n```wren\nimport "gui/undo-history" for UndoHistory\nvar steps = [{"id": 1, "label": "Add Ada"}]\nvar history = UndoHistory.new().timeline({"steps": steps, "position": 1})\nhistory.onUndo {|e| System.print("undo") }\nSystem.print(history.canUndo()) //> true\nhistory.undo() //> undo\n```',
   constructors: { new: ctor({}, "Makes an empty history.", { host: true }) },
   props: {
     timeline: prop(
@@ -82,7 +82,7 @@ export const UndoHistory = defineClass("UndoHistory", {
     jumpTo: method(
       { position: t.num },
       t.void,
-      "Asks the program to apply exactly `position` steps: its onJumpTo handlers run.",
+      "Asks the program to apply exactly `position` steps: its onJumpTo handlers run, when the steps can be used and `position` is one of them (0 to the number of steps) other than the current one.",
     ),
   },
   events: {

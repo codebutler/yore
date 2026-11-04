@@ -34,7 +34,8 @@ class UndoHistory {
   redo()
 
   // Asks the program to apply exactly `position` steps: its onJumpTo handlers
-  // run.
+  // run, when the steps can be used and `position` is one of them (0 to the
+  // number of steps) other than the current one.
   jumpTo(position as Num)
 
   // Undo was asked for (the Undo command, its key, the History panel).
@@ -78,6 +79,9 @@ class UndoHistoryRequest(of T as UndoHistory) {
 
 // The step the user picked in the History panel.
 class UndoHistoryJump(of T as UndoHistory) {
+  // The history asked.
+  history as UndoHistory
+
   // How many steps should be applied.
   position as Num
 

@@ -18,6 +18,9 @@ export const membersVerbRequest = (o: M.VerbRequest): ClassImpl<typeof D.VerbReq
       answer: (a, _c) => {
         o.answer(a.value);
       },
+      fail: (a, _c) => {
+        o.fail(a.message);
+      },
     },
     events: {},
   };
@@ -29,6 +32,9 @@ export const membersExportRequest = (o: M.ExportRequest): ClassImpl<typeof D.Exp
     methods: {
       answer: (a, _c) => {
         o.answer(a.text);
+      },
+      fail: (a, _c) => {
+        o.fail(a.message);
       },
     },
     events: {},

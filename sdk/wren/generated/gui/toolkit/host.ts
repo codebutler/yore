@@ -1937,11 +1937,11 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         const r = o.command(a.id);
         return r == null ? null : wrapCommand.wrap(r);
       },
-      history: (a, _c) => {
-        o.history(a.value == null ? null : wrapUndoHistory.unwrap(a.value));
+      undoHistory: (a, _c) => {
+        o.undoHistory(a.value == null ? null : wrapUndoHistory.unwrap(a.value));
       },
-      getHistory: (_a, _c) => {
-        const r = o.getHistory();
+      getUndoHistory: (_a, _c) => {
+        const r = o.getUndoHistory();
         return r == null ? null : wrapUndoHistory.wrap(r);
       },
       titleCommands: (a, _c) => {

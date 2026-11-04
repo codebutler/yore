@@ -268,9 +268,13 @@ export class VerbRequest {
   get args(): JsonValue {
     return this.#ask.value;
   }
-  /** Answers the request: what `Apps.tell` returns. Only the first answer counts. */
+  /** Answers the request: what `Apps.tell` returns. Only the first answer (or failure) counts. */
   answer(value: JsonValue): void {
     this.#ask.answer(value);
+  }
+  /** Fails the request: the caller's `Apps.tell` fails with `message`. */
+  fail(message: string): void {
+    this.#ask.fail(message);
   }
 }
 
@@ -291,18 +295,27 @@ export class ExportRequest {
   get value(): JsonValue {
     return this.#ask.value;
   }
-  /** Answers with the exported text. Only the first answer counts. */
+  /** Answers with the exported text. Only the first answer (or failure) counts. */
   answer(text: JsonValue): void {
     this.#ask.answer(text);
+  }
+  /** Fails the request: the export fails with `message`. */
+  fail(message: string): void {
+    this.#ask.fail(message);
   }
 }
 
 /**
  * Answers another program's requests for the verb `name` (`Apps.tell(app, name, args)`) with handler.
  *
- * Call `req.answer(value)` once: that is what `Apps.tell` returns. A
- * request the handler does not answer fails the caller's `Apps.tell`. The
- * latest handler for a name wins.
+ * Call `req.answer(value)` once — that is what `Apps.tell` returns — or
+ * `req.fail(message)`. A request the handler finishes without answering
+ * fails the caller's `Apps.tell`. The latest handler for a name wins, and
+ * the verbs a program answers are exactly the ones it registered.
+ *
+ * `Apps.tell` reaches a program running as an app (a made Wrench app; in
+ * the IDE, the run of the project whose app is told). A script run from
+ * Scribe or a droplet has no app to be told, so its handlers hear nothing.
  *
  * @example
  * ```wren
@@ -324,8 +337,11 @@ export function onVerb(
 /**
  * Answers the desktop's requests to export the program's document as `format` with handler.
  *
- * A document app's Export ▸ rows ask it: `req.value` is the document's
- * value, and `req.answer(text)` gives the exported text.
+ * A made document app's Export ▸ rows ask it (a program that is no
+ * document app is never asked): `req.value` is the document's value, and
+ * `req.answer(text)` gives the exported text, or `req.fail(message)` says
+ * why there is none. A format the program answers this way replaces the
+ * desktop's own export of it.
  *
  * @example
  * ```wren
@@ -346,6 +362,12 @@ export function onExport(
 
 /**
  * The URL the desktop launched the program with (a made app opened by an invite or a link), or null.
+ *
+ * It is the launch's, of any kind, and stays the same while the program
+ * runs: a URL that arrives later is only `Program.onUrl`'s. The launch URL
+ * reaches `Program.onUrl` too. A Wrench form's tray Share with an empty
+ * Invite row joins a launch URL that is an invite, so a program with such
+ * a Share must not join that URL again in its `onUrl` handler.
  *
  * @example
  * ```wren

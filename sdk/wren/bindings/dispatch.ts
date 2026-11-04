@@ -127,6 +127,10 @@ export interface HostBindings {
   fire(id: number, args: readonly JsonValue[]): void;
   /** Running blocks, outermost first. */
   runningBlocks(): readonly number[];
+  /** The block the host fired last (the one a call that fired a block just
+   *  handed its arguments to) and a serial that counts every fire, or null:
+   *  an embedder ties what it asked of a block to that block's settling. */
+  lastFired(): { readonly block: number; readonly serial: number } | null;
   /** A block's interpret is queued or running (including one parked in a host call). */
   blocksBusy(): boolean;
   /** The VM is waiting in a host call parked by the bindings. */
@@ -558,8 +562,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     borrowed?: boolean,
   ): void {
     if (disposed) return;
+    lastFired = { block: id, serial: ++fireSerial };
     deliver([id, JSON.stringify(list), answer, borrowed], merge);
   }
+  /** The block the host fired last (`HostBindings.lastFired`). */
+  let lastFired: { readonly block: number; readonly serial: number } | null = null;
+  let fireSerial = 0;
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
     if (disposed) {
@@ -1312,6 +1320,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       fireCallback(id, args);
     },
     runningBlocks: () => [...running],
+    lastFired: () => lastFired,
     blocksBusy: () => inflight > 0 || [...backlogs.values()].some((calls) => calls.length),
     parked: () => waiting !== null,
     ref: (instance) => intern(instance),

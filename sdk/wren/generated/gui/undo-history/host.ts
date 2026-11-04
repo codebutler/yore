@@ -45,7 +45,7 @@ export const membersUndoHistory = (o: M.UndoHistory): ClassImpl<typeof D.UndoHis
       },
       JumpTo: (fire) => {
         o.onJumpTo((p0) => {
-          fire({ e: { position: p0.position } });
+          fire({ e: { history: wrapUndoHistory.wrap(p0.history), position: p0.position } });
         });
       },
     },

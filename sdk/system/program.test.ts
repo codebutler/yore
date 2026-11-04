@@ -34,19 +34,25 @@ test("a verb or export is asked of its handler and answered once; unanswered ask
     req.answer(`${String(req.value)}!`);
     req.answer("ignored");
   });
-  expect(await ask(program, "verb", "count", { n: 41 })).toBe(42);
-  expect(await ask(program, "export", "txt", "doc")).toBe("doc!");
-  await expect(ask(program, "verb", "missing", null)).rejects.toMatchObject({
+  expect(await ask(program, "verb", "count", { n: 41 }).answer).toBe(42);
+  expect(await ask(program, "export", "txt", "doc").answer).toBe("doc!");
+  await expect(ask(program, "verb", "missing", null).answer).rejects.toMatchObject({
     code: "NOT_ANSWERED",
   });
   // A handler that never answers: the embedder gives up on the ask.
   onVerb(program, "silent", () => {});
-  const silent = ask(program, "verb", "silent", null);
+  const silent = ask(program, "verb", "silent", null).answer;
   abandonAsks(program, () => new Error("did not answer"));
   await expect(silent).rejects.toThrow("did not answer");
+  // A handler fails the request, or the embedder gives up on one ask.
+  onVerb(program, "refuse", (req) => req.fail("not today"));
+  await expect(ask(program, "verb", "refuse", null).answer).rejects.toThrow("not today");
+  const one = ask(program, "verb", "silent", null);
+  one.abandon(new Error("its block failed"));
+  await expect(one.answer).rejects.toThrow("its block failed");
   // A handler ends with its caller.
   life.abort();
-  await expect(ask(program, "verb", "count", { n: 1 })).rejects.toMatchObject({
+  await expect(ask(program, "verb", "count", { n: 1 }).answer).rejects.toMatchObject({
     code: "NOT_ANSWERED",
   });
 });
@@ -55,5 +61,8 @@ test("launchUrl is the URL the program was launched with", () => {
   const program = makeProgram({ title: "Shared", path: "", end() {} });
   expect(launchUrl(program)).toBeNull();
   noteLaunchUrl(program, "board:join?s=abc");
+  expect(launchUrl(program)).toBe("board:join?s=abc");
+  // Kept from the launch: a later URL does not replace it.
+  noteLaunchUrl(program, "board:open?id=7");
   expect(launchUrl(program)).toBe("board:join?s=abc");
 });

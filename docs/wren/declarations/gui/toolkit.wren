@@ -2933,14 +2933,16 @@ class Window is Widget {
   pageSetup=(value as PageSetup)
 
   // Gives the window an undo history (null takes it away): the History
-  // command and panel show its steps, and Undo and Redo act on it unless a
-  // focused field has its own.
-  history as UndoHistory or Null
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory as UndoHistory or Null
 
   // Gives the window an undo history (null takes it away): the History
-  // command and panel show its steps, and Undo and Redo act on it unless a
-  // focused field has its own.
-  history=(value as UndoHistory or Null)
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory=(value as UndoHistory or Null)
 
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
@@ -3017,17 +3019,19 @@ class Window is Widget {
   command(id as String) as Command or Null
 
   // Gives the window an undo history (null takes it away): the History
-  // command and panel show its steps, and Undo and Redo act on it unless a
-  // focused field has its own.
-  history() as Window
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory() as Window
 
   // Gives the window an undo history (null takes it away): the History
-  // command and panel show its steps, and Undo and Redo act on it unless a
-  // focused field has its own.
-  history(value as UndoHistory) as Window
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory(value as UndoHistory) as Window
 
   // The window's undo history, or null (a reactive read).
-  getHistory() as UndoHistory or Null
+  getUndoHistory() as UndoHistory or Null
 
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command

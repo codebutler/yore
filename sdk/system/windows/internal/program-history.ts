@@ -1,0 +1,72 @@
+// A program's UndoHistory (`Window.undoHistory`) as its window's history:
+// the window system installs it as the window's labeled history, so the
+// History command and panel show its steps. (Undo and Redo reach it through
+// the toolkit's Edit commands, which fall back to the window's UndoHistory
+// when nothing focused takes them — edit-commands.ts — so a window's own
+// edit operations keep working beside it.) The program keeps the history;
+// nothing is mirrored here.
+
+import { effect, root, signal, untrack } from "../../../std/signal.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import type { UndoHistory } from "../../../gui/undo-history.ts";
+import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
+import { getWindowHistory, setWindowHistory, type WindowHistory } from "./window-policy-state.ts";
+
+/** The window history an UndoHistory is: its reads and asks are the
+ *  object's own. */
+export function windowHistoryOf(history: UndoHistory): WindowHistory {
+  const timeline = (): HistoryTimeline => {
+    const t = history.getTimeline();
+    return {
+      steps: t.steps,
+      position: t.position,
+      enabled: t.enabled !== false,
+      reset: t.reset ?? null,
+      dropped: t.dropped ?? 0,
+    };
+  };
+  return {
+    canUndo: () => untrack(() => history.canUndo()),
+    canRedo: () => untrack(() => history.canRedo()),
+    undo: () => history.undo(),
+    redo: () => history.redo(),
+    timeline: () => untrack(timeline),
+    jumpTo: (position) => history.jumpTo(position),
+    subscribe: (listener) =>
+      root((dispose) => {
+        let first = true;
+        effect(() => {
+          history.getTimeline();
+          if (first) first = false;
+          else untrack(listener);
+        });
+        return dispose;
+      }),
+  };
+}
+
+/** Follow `win`'s UndoHistory: install it as the window's history while it
+ *  has one (a history the window got elsewhere — a document's — is left
+ *  alone). */
+export function bindProgramHistory(win: Window): () => void {
+  let installed: WindowHistory | null = null;
+  return root((dispose) => {
+    const current = signal<UndoHistory | null>(null);
+    effect(() => {
+      const h = win.getUndoHistory();
+      if (h === untrack(() => current.get())) return;
+      current.set(h);
+      untrack(() => {
+        // Only the history this binding installed is replaced or removed.
+        if (installed && getWindowHistory(win) === installed) setWindowHistory(win, null);
+        installed = h ? windowHistoryOf(h) : null;
+        if (installed) setWindowHistory(win, installed);
+      });
+    });
+    return () => {
+      dispose();
+      if (installed && getWindowHistory(win) === installed) setWindowHistory(win, null);
+      installed = null;
+    };
+  });
+}

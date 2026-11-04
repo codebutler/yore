@@ -75,9 +75,11 @@
 //           key, a toolbar button, a popup row — sends Run to the command's
 //           wired handler (a CommandRunEvent: e.command, and e.source, the
 //           same command), and blocks code gave onRun run through the
-//           bindings after it. A tray Store adds Undo / Redo (the window's
-//           edit operations) and History; a tray Share, Share…; a shared
-//           document, YoreLink…. `this.popupMenu(menu)` is the toolkit's.
+//           bindings after it. A shared document adds YoreLink…. A tray
+//           Store's history is the window's UndoHistory (History, Undo,
+//           Redo) and a tray Share's Share… a Command, both the form's own
+//           Wren (the prelude emits them).
+//           `this.popupMenu(menu)` is the toolkit's.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
@@ -108,7 +110,6 @@ import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Box } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { after, type Timer } from "../../std/timers.ts";
-import { programTrayIconCount } from "../../system/tray/internal/program-icons.ts";
 import { windowDeparture } from "../../system/windows/internal/window-departures.ts";
 import {
   onKeptWindowClosed,
@@ -130,7 +131,6 @@ import {
   setDocumentRevert,
   type DocumentCfg,
 } from "../../system/documents.ts";
-import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
 import { YoreError } from "../../std/errors.ts";
@@ -143,21 +143,14 @@ import {
   type DocumentShareHooks,
   type OpenDocument,
 } from "./document-runtime.ts";
-import { host as hostSession, join as joinSession } from "../../net/yorelink.ts";
-import { makeShareInfo } from "../../net/yorelink/share.ts";
+import { host as hostSession, join as joinSession, type Session } from "../../net/yorelink.ts";
 import {
   DOCUMENT_SHARE_COMMAND,
   appendTitleCommands,
-  buildFormCommands,
   desktopKeyRoute,
   desktopVisualTakesKey,
-  formTray,
-  type FormCommands,
-  type FormTray,
 } from "./run-commands.ts";
 import { Command } from "../../gui/commands.ts";
-import { wrapCommand } from "../generated/gui/commands/host.ts";
-import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { outputLine } from "./terminal-io.ts";
@@ -199,7 +192,6 @@ import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
-import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { rowDoc, rowSuffix, templateExtent, withoutTemplates } from "./repeater-model.ts";
 import {
   bootSource,
@@ -208,10 +200,10 @@ import {
   newCopySource,
   runnableFormCode,
   runnableUserControlCode,
-  exportCallSource,
-  verbCallSource,
   verbMethods,
   verbsSource,
+  programErrorText,
+  wrenString,
   formObjects,
   bootFormParts,
   type ObjectRef,
@@ -220,13 +212,18 @@ import {
   startSource,
   type BootForm,
 } from "./prelude.ts";
+import { createAskLedger } from "./ask-ledger.ts";
 import { createEnteredForms } from "./current-form.ts";
 import { errorReports, uncompiledLibrary, type ErrorReport } from "./run-bridge.ts";
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
+  abandonAsks,
+  answersAsk,
+  ask,
   deliverIntent,
   makeProgram,
+  noteLaunchUrl,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
@@ -290,23 +287,6 @@ export interface RunDiagnostic {
   readonly unit: string;
   readonly line: number;
   readonly message: string;
-}
-
-/** What a tray Share's session is now, as the VM posts it (`wrench.share`). */
-export interface TrayShareInfo {
-  readonly invite: string;
-  readonly role: string;
-  readonly state: string;
-  readonly hostName: string;
-  readonly members: readonly {
-    readonly name: string;
-    readonly role: string;
-    readonly isSelf: boolean;
-  }[];
-}
-interface TrayShareState extends TrayShareInfo {
-  /** The tray item's id. */
-  readonly id: string;
 }
 
 export interface RunCallbacks {
@@ -605,9 +585,6 @@ function applyDbg(...args: unknown[]): void {
 let runSerial = 0;
 let replSerial = 0;
 
-/** The form's Unload may not hold a closing window's VM forever. */
-const UNLOAD_LIMIT_MS = 2000;
-
 /** One form of the running project. */
 interface RunForm {
   readonly id: string;
@@ -631,17 +608,8 @@ interface RunForm {
   layer: DesktopLayer | null;
   /** hide() put it away: still loaded, its window kept. */
   hidden: boolean;
-  /** Wrench itself is dropping the window (a hide or unload): its close
-   *  callback is not the user's. */
-  dropping: boolean;
   /** A shown dialog settles its parked call when it unloads. */
   dialog: { readonly closed: Promise<string> } | null;
-  /** The user pressed this form's close box, awaiting its close action. */
-  closeRequested: boolean;
-  /** Its close action entered the form (Unload may itself wait). */
-  closeStarted: boolean;
-  /** Its Commands-panel commands on its window, while it is loaded. */
-  commands: FormCommands | null;
   /** The file it shows, when it is a document window (G7): a copy of the
    *  app's document form, made for one file. */
   document: OpenDocument | null;
@@ -652,15 +620,6 @@ interface RunForm {
   /** The UserControls on it, while it is loaded (F15): each a run form of
    *  its own, embedded in one of this form's containers (or itself). */
   parts: RunForm[];
-  /** Its tray's commands (run-commands.ts formTray): its first Store's
-   *  history, mirrored from the VM for the window's History panel and
-   *  Undo / Redo (F16 § 10.5), and its Share's Share…. */
-  readonly tray: FormTray;
-  /** The window its Store's history was given to (setDocumentHistory). */
-  historyOn: Window | null;
-  /** Its tray Share's session, as the VM last posted it (F16 § 7.5): what
-   *  the Share… command's sheet shows. */
-  share: TrayShareState | null;
 }
 
 /** The methods an event can reach on a form's class: name → how many
@@ -690,8 +649,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Step Into from design, until the first stop (see interpret). */
   let stepPending = false;
   let records: WrenErrorRecord[] = [];
-  /** The last interpret's printed value (watches read it). */
-  let captured: string[] | null = null;
   let resolveEnded: () => void = () => {};
   const ended = new Promise<void>((resolve) => {
     resolveEnded = resolve;
@@ -714,92 +671,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       host: null,
       win: null,
       hidden: false,
-      dropping: false,
       layer: null,
       dialog: null,
-      closeRequested: false,
-      closeStarted: false,
-      commands: null,
       document: null,
       inode: null,
       userClose: false,
       parts: [],
-      tray: formTray(
-        {
-          store: (doc.tray ?? []).some((t) => t.kind === "Store"),
-          share: (doc.tray ?? []).some((t) => t.kind === "Share"),
-        },
-        {
-          step: (trayId, op, arg) => hostAction([id, "history", trayId, op, arg]),
-          showShare: () => showTrayShare(f),
-        },
-      ),
-      historyOn: null,
-      share: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
     return f;
   }
-  /** A tray Store's history (F16 § 10.5) is the window's history, for the
-   *  History panel, once both are there (not a document window's: its
-   *  history is the document's). */
-  function installStoreHistory(f: RunForm): void {
-    const history = f.tray.history();
-    if (!history || !f.win || f.document || f.historyOn === f.win) return;
-    f.historyOn = f.win;
-    setDocumentHistory(f.win, history);
-  }
-  /** The invite sheet of each form with a tray Share (makeShareInfo). */
-  const trayShareSheets = new Map<RunForm, ReturnType<typeof makeShareInfo>>();
-  /** Share… (`form.share`) on a form with a tray Share: the invite sheet
-   *  (who is here, Copy link, Stop — which leaves the session). */
-  function showTrayShare(f: RunForm): void {
-    const share = f.share;
-    if (!share || !f.win) return;
-    let sheet = trayShareSheets.get(f);
-    if (!sheet) {
-      sheet = makeShareInfo({
-        app: info.app,
-        role: share.role === "host" ? "host" : "peer",
-        link: share.invite,
-        parentWin: f.win,
-        onStop: () => {
-          trayShareSheets.get(f)?.close();
-          trayShareSheets.delete(f);
-          void interpret(trayShareLeaveSource(f.id, share.id), true);
-        },
-      });
-      trayShareSheets.set(f, sheet);
-    }
-    updateTrayShareSheet(f);
-    void sheet.toggle();
-  }
-  function updateTrayShareSheet(f: RunForm): void {
-    const sheet = trayShareSheets.get(f);
-    const share = f.share;
-    if (!sheet || !share) return;
-    sheet.update({
-      participants: share.members.map((m) => ({
-        name: m.name,
-        role: m.role,
-        isSelf: m.isSelf,
-        pubkey: null,
-      })),
-      state: share.state,
-      hostName: share.hostName,
-    });
-  }
-  /** An invite the launch asked to open, for a form's tray Share to join
-   *  (a made app opened with its invite); null once taken, or when the
-   *  program was not launched by one. */
-  let pendingTrayInvite: string | null = null;
   function hasAnyTrayShare(): boolean {
     return project.forms.some((f) => (f.doc.tray ?? []).some((t) => t.kind === "Share"));
-  }
-  /** Stop in the Share… sheet: the tray Share leaves its session. */
-  function trayShareLeaveSource(fid: string, id: string): string {
-    return `WrenchTray_.own_(WrenchForms_.byId_(${JSON.stringify(fid)}), ${JSON.stringify(id)}).leave()`;
   }
   /** How many copies each designer form's class has made (`Note.new()`). */
   const copies = new Map<string, number>();
@@ -842,7 +726,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const doc = [...forms.values()].find((g) => g.win === win)?.document;
           if (!doc || !docSpec) return Promise.reject(new Error("The window has no document."));
           return buildDocumentExport(docSpec.content, doc.document.value, format, {
-            answered: new Set(exportMethods.keys()),
+            answers: (format) => answersAsk(program, "export", format),
             call: (name, value) => callExport(name, value),
             pdf: async (text) =>
               (await import("../../platform/vendors/pdf-export.ts")).pdfFromText(text),
@@ -874,12 +758,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // ── Sharing (G7.3): a document in a YoreLink session. The host's window
   // keeps its file; everyone who opens the invite gets a peer window, a copy
   // of the document form with no file, read only until the host is there.
-  /** The invite sheet of each shared document (makeShareInfo). */
-  const shareSheets = new Map<OpenDocument, ReturnType<typeof makeShareInfo>>();
+  // The session shows its own invite window (Session.showInvite).
   /** The invite's scheme: the app's own, so opening it opens the app. */
   const shareScheme = project.project.app.scheme || undefined;
   const windowOfDocument = (open: OpenDocument) =>
     [...forms.values()].find((f) => f.document === open)?.win ?? null;
+  /** The document stops being shared once its session is left (Stop or
+   *  Leave in the invite window). */
+  function detachWhenLeft(open: OpenDocument, session: Session): void {
+    session.onStatusChange((status) => {
+      if (status.state === "left" && open.session() === session) void open.detachSession();
+    });
+  }
   const shareHooks: DocumentShareHooks = {
     async share(open) {
       if (!docSpec?.share) throw new Error("This app's documents are not shared.");
@@ -892,6 +782,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       });
       if (over()) return void session.leave();
       open.attachSession(session);
+      detachWhenLeft(open, session);
       // The file's history names everyone who took part.
       session.onMembersChange(() => {
         const win = windowOfDocument(open);
@@ -901,46 +792,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             session.members().map((m) => ({ name: m.name, pubkey: m.pubkey ?? undefined })),
           );
       });
-      sheetFor(open, "host", session.invite).open();
+      await session.showInvite(windowOfDocument(open));
     },
     async stopSharing(open) {
-      shareSheets.get(open)?.close();
-      shareSheets.delete(open);
+      // Leaving the session takes its invite window with it.
       await open.detachSession();
     },
     showShareInfo(open) {
       const session = open.session();
       if (!session) return;
-      void sheetFor(open, session.role === "host" ? "host" : "peer", session.invite).toggle();
+      if (session.inviteShowing) void session.hideInvite();
+      else void session.showInvite(windowOfDocument(open));
     },
   };
-  /** The share sheet for a document: who is here, Copy link, Stop. */
-  function sheetFor(open: OpenDocument, role: "host" | "peer", invite: string) {
-    let sheet = shareSheets.get(open);
-    if (sheet) return sheet;
-    const win = windowOfDocument(open);
-    sheet = makeShareInfo({
-      app: info.app,
-      role,
-      link: invite,
-      ...(win ? { parentWin: win } : {}),
-      onStop: () => void shareHooks.stopSharing(open),
-    });
-    shareSheets.set(open, sheet);
-    const made = sheet;
-    const update = () => {
-      const session = open.session();
-      if (!session) return;
-      made.update({
-        participants: session.members(),
-        state: session.state,
-        hostName: session.hostName,
-      });
-    };
-    open.document.onShareChange(update);
-    update();
-    return sheet;
-  }
 
   /** Open an invite someone sent (`<scheme>:join?…`) in a peer window. */
   async function joinDocumentNow(invite: string): Promise<boolean> {
@@ -957,6 +821,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return false;
     }
     const open = openSharedDocument(docSpec, session, { share: shareHooks });
+    detachWhenLeft(open, session);
     pendingDocument = { inode: null, open };
     const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
     pendingDocument = null;
@@ -1075,7 +940,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Close a document form as its close box would (its file is gone). */
   function closeDocumentForm(f: RunForm): void {
-    if (f.win && !f.win.isClosed()) onRunWindowClose(f);
+    if (f.win && !f.win.isClosed()) windowSystem(f.win).pressCloseBox();
   }
 
   const entered = createEnteredForms((fid, block) => currentDbg("dropped-stale", fid, block));
@@ -1136,9 +1001,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         dropWindow(f);
         f.dialog = null;
       }
-    for (const waiting of verbWaits.values()) waiting.reject(new Error("The app has ended."));
+    abandonAsks(program, () => new Error("The app has ended."));
     startupDone();
-    verbWaits.clear();
     vm?.dispose();
     vm = null;
     for (const f of forms.values()) dropWindow(f);
@@ -1373,19 +1237,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     wireEvents(f);
   }
 
-  /** The form's commands on its window (run-commands.ts), and what its
-   *  tray and document add: a tray Store's Undo / Redo / History, a tray
-   *  Share's Share…, a shared document's YoreLink…. */
+  /** What a form's document adds to its window, after the form's own
+   *  commands (which its Wren code made: the prelude's commands_()): a
+   *  shared document's YoreLink…. (A tray Store's history and a tray
+   *  Share's Share… are its Wren code's too.) */
   function installCommands(f: RunForm): void {
-    // A UserControl (a part) has no window: its commands serve its code.
-    const win = hostOfPart.has(f.id) ? null : hostForm(f);
-    const made = buildFormCommands(f.doc, win, {
-      // Kept per project (the IDE) or made app, like the window's place.
-      toolbarId: `${info.placeKey}:${docFormId(f.id)}`,
-    });
-    f.commands = made;
-    if (!win) return;
-    const system = f.tray.install(win, { document: !!f.document });
+    // A UserControl (a part) has no window.
+    if (hostOfPart.has(f.id)) return;
+    const win = hostForm(f);
+    const made = win;
     const open = f.document;
     if (open && f.inode && docSpec?.share) {
       // YoreLink… / Stop YoreLink (G7.3): the host's window only; a peer
@@ -1399,14 +1259,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           );
         });
       const relabel = () => share.label(open.session() ? "Stop YoreLink" : "YoreLink…");
+      // The window this load put it on (a later load has a new one).
       open.document.onShareChange(() => {
-        if (f.commands === made) relabel();
+        if (f.host === made) relabel();
       });
       relabel();
       win.addCommand(share);
-      system.push(DOCUMENT_SHARE_COMMAND);
+      appendTitleCommands(win, [DOCUMENT_SHARE_COMMAND]);
     }
-    appendTitleCommands(win, system);
   }
 
   /** The toolkit Form form `f` is now: the one its Wren object adopted, or
@@ -1429,9 +1289,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     })
       .setBodySize(f.doc.form.width, f.doc.form.height)
       .pageSetup(page)
-      .allowDrop(f.form.allowDrop)
-      // The close box runs the form's close action (its Unload) in the VM.
-      .onCloseRequest(() => onRunWindowClose(f));
+      // Its close box is its Wren code's (the prelude's closeBox_): the
+      // form hides to the tray or closes, its Unload first, as a block.
+      .allowDrop(f.form.allowDrop);
     if (doc && f.inode && docCfg) setDocumentWindowConfig(host, docCfg);
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
@@ -1486,10 +1346,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       setDocumentHistory(win, f.document.history);
       setDocumentRevert(win, f.document.revert);
     }
-    // A tray Store's history (F16 § 10.5): the window's history, for the
-    // History panel (its Undo / Redo are the window's edit operations, or
-    // its own on a sheet, which the window system gives none).
-    installStoreHistory(f);
     const environment = desktopEnvironment();
     // Its windows are the run's app's, on the taskbar and in its window list.
     const app = { app: info.app };
@@ -1585,24 +1441,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (win.lifecycle === "mounted" && !windowDeparture(win)) win.dispose();
       return;
     }
-    f.dropping = true;
     // A document window the user closed: its draft goes as the document
     // chrome's prompt decided (deleted, or to the Trash), then the window.
     if (f.document && f.userClose) void closeDocumentWindow(win);
     else win.close();
-    f.dropping = false;
-  }
-
-  function closesToTray(f: RunForm): boolean {
-    // Closing a document window closes the document, tray or not.
-    // The program's own icons: in the IDE the app's tray is Wrench's, every
-    // run's icons included.
-    return (
-      project.project.app.closeToTray &&
-      !f.dialog &&
-      !f.document &&
-      programTrayIconCount(program) > 0
-    );
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
@@ -1612,64 +1454,43 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const exportMethods = new Map(
     [...verbMethods(codeUnits, "Exports")].filter(([, m]) => m.takesArgs),
   );
-  let verbSerial = 0;
   /** Settles once the startup object is queued (or the run could not
    *  start): verb calls queue behind it. */
   let startupDone: () => void = () => {};
   const startupQueued = new Promise<void>((resolve) => (startupDone = resolve));
-  const verbWaits = new Map<
-    number,
-    { resolve: (value: unknown) => void; reject: (error: Error) => void }
-  >();
+  /** True once the startup step has run: a URL delivered before it is the
+   *  one the program was launched with (Program.launchUrl). */
+  let startedUp = false;
 
-  /** Run `Verbs.<verb>(args)` in the program, between events, and answer
-   *  what it returned. */
-  function callVerb(verb: string, args: unknown): Promise<unknown> {
-    if (over()) return Promise.reject(new Error("The app has ended."));
-    if (!verbs.has(verb))
-      return Promise.reject(
-        Object.assign(new Error(`its Verbs class has no static ${verb}(args)`), {
-          code: "VERB_NOT_IMPLEMENTED",
-        }),
-      );
-    return callProgram(`Verbs.${verb}`, (serial) => verbCallSource(serial, verb, args));
+  /** `Apps.tell(app, verb, args)`: whatever the program registered with
+   *  Program.onVerb (the prelude registers a project's Verbs statics there),
+   *  asked after the startup object; its answer. A verb it does not answer
+   *  is VERB_NOT_IMPLEMENTED. */
+  async function callVerb(verb: string, args: unknown): Promise<unknown> {
+    if (over()) throw new Error("The app has ended.");
+    await startupQueued;
+    if (state !== "running") throw new Error("The app has ended.");
+    if (!answersAsk(program, "verb", verb))
+      throw Object.assign(new Error(`the app answers no verb ${verb}`), {
+        code: "VERB_NOT_IMPLEMENTED",
+      });
+    return askProgram("verb", verb, (args ?? {}) as JsonValue);
   }
 
-  /** Run `Exports.<format>(value)` in the program; its answer. */
-  function callExport(format: string, value: unknown): Promise<unknown> {
-    if (over()) return Promise.reject(new Error("The app has ended."));
-    return callProgram(`Exports.${format}`, (serial) => exportCallSource(serial, format, value));
+  /** A document export: what the program registered with Program.onExport
+   *  (a project's Exports statics); its answer. */
+  async function callExport(format: string, value: unknown): Promise<unknown> {
+    if (over()) throw new Error("The app has ended.");
+    await startupQueued;
+    if (state !== "running") throw new Error("The app has ended.");
+    return askProgram("export", format, (value ?? null) as JsonValue);
   }
 
-  /** Run a static method through the dispatcher (WrenchVerbs_), between
-   *  events, and answer what it returned (`wrench.verbResult`). */
-  function callProgram(what: string, source: (serial: number) => string): Promise<unknown> {
-    const serial = ++verbSerial;
-    return new Promise((resolve, reject) => {
-      verbWaits.set(serial, { resolve, reject });
-      // A call that starts the app runs after its startup object (the
-      // startup form's Load), as the first event would.
-      void startupQueued.then(() =>
-        guard(async () => {
-          if (state !== "running") {
-            verbWaits.delete(serial);
-            reject(new Error("The app has ended."));
-            return;
-          }
-          const { reports, failedBlock } = await interpret(source(serial), true);
-          const waiting = verbWaits.get(serial);
-          if (!waiting) return;
-          verbWaits.delete(serial);
-          const runtime = reports.find((r) => r.kind === "runtime");
-          waiting.reject(new Error(runtime?.message ?? `${what} did not answer.`));
-          if (runtime)
-            await runtimeError(
-              runtime,
-              ` in ${failedBlock === null ? what : labelOf(failedBlock)}`,
-            );
-        }),
-      );
-    });
+  /** Which handler block each open ask was fired into (ask-ledger.ts), so
+   *  a block that fails rejects its own ask with its own error. */
+  const asks = createAskLedger(() => bindings?.lastFired() ?? null);
+  function askProgram(kind: "verb" | "export", name: string, value: JsonValue) {
+    return asks.track(() => ask(program, kind, name, value));
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
@@ -1686,7 +1507,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (runtime)
         await runtimeError(
           runtime,
-          ` in ${failedBlock === null ? `a new ${f.form.name}` : labelOf(failedBlock)}`,
+          ` in ${failedBlock === null ? `a new ${f.form.name}` : labelOf(failedBlock, runtime)}`,
         );
     });
   }
@@ -1763,17 +1584,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.userClose = false;
     }
     f.dialog = null;
-    f.closeRequested = false;
-    f.closeStarted = false;
     // Its toolkit Form is done (closed with its window, or never shown);
     // the Wren object adopts a fresh one.
     if (f.host && !f.host.isClosed()) f.host.dispose();
     f.host = null;
     f.hidden = false;
-    // A form loaded again starts where the designer put it, commands included.
-    f.commands = null;
-    f.tray.unload();
-    f.historyOn = null;
+    // A form loaded again starts where the designer put it (its commands
+    // are its Wren code's, made again at its load).
     Object.assign(f.form, f.doc.form);
   }
 
@@ -1806,8 +1623,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // A control is its toolkit widget; Wren holds the widget's generated handle,
   // interned in the VM's own bindings (createVM's onBindings).
   let bindings: HostBindings | null = null;
-  /** The prelude's dispatcher block (WrenchHost_.listen_), a Callbacks_ id. */
-  let dispatcher: number | null = null;
   function widgetRef(c: RunControl): ObjectRef {
     if (!bindings) throw new Error("The run's bindings are not ready.");
     return bindings.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
@@ -1818,51 +1633,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Every control this run knows, by its widget. */
   const byWidget = new WeakMap<Widget, RunControl>();
   let madeSerial = 0;
-
-  /** A setter's post (`gui/toolkit.Widget.text` — the fluent setter a bound
-   *  row's computed calls — or `…text=`, with its `self` ref): the designed
-   *  control it landed on, for the designer's cord pulse (F16 § 8.1). A row
-   *  control's id carries its row key (`c_1@3`) and a copy's its copy number
-   *  (`c_1~2`): both are the designed control's. */
-  function bindingPost(member: string, json: string): void {
-    // Only a widget's setter lands on a control: a Timer's `enabled`, a
-    // Store's posts and the rest name no row (and `wrapWidget.unwrap`
-    // throws on a handle that is not a widget — that ended Stopwatch's run).
-    if (!bindings || !member.startsWith("gui/")) return;
-    let ref: unknown;
-    try {
-      ref = (JSON.parse(json) as { self?: unknown }).self;
-    } catch {
-      return;
-    }
-    if (typeof ref !== "string") return;
-    // A post's `self` is the bare handle id; resolve takes the wire ref.
-    const instance = bindings.resolve({ __ref: ["", ref] });
-    if (!instance) {
-      dbg("post: no instance for", member, json);
-      return;
-    }
-    let widget: Widget;
-    try {
-      widget = wrapWidget.unwrap(instance);
-    } catch {
-      return;
-    }
-    const c = byWidget.get(widget);
-    const f = c && formOfControl.get(c.spec.id);
-    if (!c || !f) {
-      dbg("post: no control for", member, !!c, !!f);
-      return;
-    }
-    const name = member.endsWith("=") ? member.slice(0, -1) : member;
-    const setter = name.slice(name.lastIndexOf(".") + 1);
-    // The row the setter belongs to (its key is what the designer binds by).
-    const key =
-      DESIGNER_CONTROLS.find((d) => d.widget === c.spec.type)?.rows.find((r) => r.setter === setter)
-        ?.key ?? setter;
-    const designed = c.spec.id.split(/[@~]/)[0]!;
-    cb.bindingPushed?.(docFormId(f.id), designed, key);
-  }
 
   /** The running control a widget Wren handed back is: one on a form, or —
    *  a widget code made with `Button.new()` — a new one around it. */
@@ -1983,25 +1753,25 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         hideForm(f);
         return null;
       case "unload":
-        const owners = new Set([f.id, ...partsOf(f).map((part) => part.id)]);
-        const released: number[] = [];
-        for (const [block, owner] of blockOwners) {
-          if (owner === null || !owners.has(owner)) continue;
-          released.push(block);
-          blockOwners.delete(block);
-          bindings?.releaseCallback(block);
-          const wiring = wirings.get(block);
-          wirings.delete(block);
-          if (wiring) wiringTrace("release", block, wiring);
-        }
+        // Its blocks (and its parts') go with its lifetime, which the
+        // unload ends: the bindings release them (R14).
         unloadForm(f);
         queueMicrotask(maybeEnd);
-        return released.length ? released : null;
+        return null;
       case "visible":
         return (f.win !== null || f.layer !== null) && !f.hidden;
       case "key":
         f.key = arg === null || arg === undefined ? null : String(arg);
         return null;
+      // The user pressed its close box (the prelude's closeBox_): a document
+      // window's draft goes as the document chrome decides when it closes.
+      // Answers whether it is one (a document window never hides to the tray).
+      // Whether it is a document window (its history is its document's).
+      case "document":
+        return f.document !== null;
+      case "closeBox":
+        if (f.document) f.userClose = true;
+        return f.document !== null;
       default:
         throw new Error(`Form has no ${what}.`);
     }
@@ -2100,39 +1870,37 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     currentDbg("current", id, running);
     return id === null ? null : (forms.get(id) ?? null);
   }
-  type Wiring = { fid: string; object: string; event: string; method: string; command: boolean };
-  let pendingWiring: Wiring | null = null;
-  const wirings = new Map<number, Wiring>();
-  const actions: { fid: string; kind: string; op: string | null; block: number | null }[] = [];
+  /** What each event block subscribed to (the object's name on its form,
+   *  and the event): what a sample it cannot be given is reported as. */
+  const blockEvents = new Map<number, { object: string; event: string }>();
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
+  /** The run form an event block's instance is on: the form itself, a
+   *  control of one, or a row control of a Repeater on one. */
+  function formOfInstance(instance: object): { f: RunForm; object: string } | null {
+    let widget: Widget;
+    try {
+      widget = wrapWidget.unwrap(instance as Parameters<typeof wrapWidget.unwrap>[0]);
+    } catch {
+      return null;
+    }
+    for (const f of forms.values()) if (f.host === widget) return { f, object: "Form" };
+    const c = byWidget.get(widget);
+    const f = c ? formOfControl.get(c.spec.id) : undefined;
+    return c && f ? { f, object: nameOf(c) } : null;
+  }
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
   };
 
-  function labelOf(id: number): string {
-    if (id === dispatcher) {
-      const action = actions.at(-1);
-      if (action) {
-        const name = forms.get(action.fid)?.form.name ?? "the form";
-        return action.kind === "close"
-          ? `${name}'s close box`
-          : `${name}'s ${action.op === "jumpTo" ? "history jump" : (action.op ?? "history action")}`;
-      }
-      return "a program action";
-    }
+  /** What a failing block is called: its form and the method its error's
+   *  frame runs ("Form1.button1_Click"), else its form's, else the program's. */
+  function labelOf(id: number, report?: ErrorReport): string {
     const owner = blockOwners.get(id);
     const form = owner ? forms.get(owner) : null;
-    const wiring = wirings.get(id);
-    return wiring && form
-      ? `${form.form.name}.${wiring.method}`
-      : form
-        ? `${form.form.name}'s timer`
-        : "a timer";
+    const method = report?.frame?.replace(/\(.*$/, "");
+    if (form) return method ? `${form.form.name}.${method}` : `${form.form.name}'s code`;
+    return method ?? "the program's code";
   }
-  function hostAction(event: readonly JsonValue[]): void {
-    if (state === "running" && dispatcher !== null) bindings?.fire(dispatcher, [event]);
-  }
-
   const json =
     (fn: (...args: never[]) => unknown) =>
     async (arg: string): Promise<string> => {
@@ -2143,25 +1911,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
-    "wrench.actionEnter": (json: string) => {
-      const [fid, kind, op] = JSON.parse(json) as [string, string, string | null];
-      actions.push({ fid, kind, op, block: bindings?.runningBlocks().at(-1) ?? null });
-      return "null";
-    },
-    "wrench.actionLeave": () => {
-      actions.pop();
-      return "null";
-    },
     "wrench.enter": (json: string) => {
       const id: unknown = JSON.parse(json);
       if (typeof id !== "string") return "null";
       const block = bindings?.runningBlocks().at(-1) ?? null;
       entered.enter(id, block);
-      const f = forms.get(id);
-      if (f?.closeRequested && block === dispatcher) {
-        f.closeStarted = true;
-        dbg("close-started", f.form.name);
-      }
       currentDbg("enter", id, block);
       return "null";
     },
@@ -2173,36 +1927,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       return "null";
     },
-    "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
-      const form = forms.get(fid);
-      pendingWiring = {
-        fid,
-        object,
-        event,
-        method,
-        command: event === "Run" && !!form?.doc.commands.some((c) => c.name === object),
-      };
-      wiringTrace("subscribe", pendingWiring);
-      return null;
-    }),
-    // Some host-backed subscriptions keep the block inside the VM instead
-    // of adopting it. Do not let their label attach to the next subscription.
-    "wrench.wiringDone": json(() => {
-      pendingWiring = null;
-      return null;
-    }),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
     // A Repeater's rows now hold these item keys (F16 § 6): the new rows'
     // controls by name, for the form's rowBindings_.
     "wrench.rows": json((fid: string, designed: string, keys: number[]) =>
       repeaterRows(formById(fid), designed, keys),
     ),
-    // A tray Store's history changed (F16 § 10.5): its timeline, for the
-    // form window's History panel.
-    "wrench.storeHistory": json((fid: string, trayId: string, timeline: HistoryTimeline) => {
-      const f = formById(fid);
-      f.tray.postHistory(trayId, timeline);
-      installStoreHistory(f);
+    // A bound row pushed a value to its control (F16 § 8.1): the designer
+    // pulses that row's cord. Posted only while an IDE run asks
+    // (WrenchBind_.pulsing_).
+    "wrench.bindingPushed": json((fid: string, control: string, key: string) => {
+      cb.bindingPushed?.(docFormId(fid), control, key);
       return null;
     }),
     // A bound row's formula failed (F16 § 8.1): the designer's form and the
@@ -2211,35 +1946,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       cb.bindingFailed?.(docFormId(fid), label);
       return null;
     }),
-    // A tray Share was made, or its session changed (F16 § 7.5): what the
-    // form window's Share… sheet shows.
-    "wrench.share": json((fid: string, id: string, state: TrayShareInfo) => {
-      const f = forms.get(fid);
-      if (!f) return null;
-      f.share = { id, ...state };
-      f.tray.shareReady();
-      updateTrayShareSheet(f);
-      return null;
-    }),
     // A tray Share with no invite of its own asks whether the program was
     // opened with one (a made app's invite); the first form's Share takes it.
-    "wrench.invite": json(() => {
-      const invite = pendingTrayInvite;
-      pendingTrayInvite = null;
-      return invite;
-    }),
-    // A designed control's widget, command's Command or popup's Menu, as
-    // its handle ref (the form's getter for it).
+    // A designed control's widget, as its handle ref (the form's getter
+    // for it).
     "wrench.control": json((formId: string, designed: string) => {
       const id = copyObjectId(formId, designed);
-      const made = formById(formId).commands;
-      const command = made?.byId.get(id);
-      if (command || made?.popups.has(id)) {
-        if (!bindings) throw new Error("The run's bindings are not ready.");
-        return bindings.ref(
-          command ? wrapCommand.wrap(command) : wrapMenu.wrap(made!.popups.get(id)!),
-        ) as ObjectRef;
-      }
       // A UserControl is its object in the VM (F15), by its run id.
       const part = partOfControl.get(id);
       if (part) return { part_: part.id };
@@ -2283,23 +1995,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return b.park(result, (answered) => {
         if (answered()) dialogDbg("answered", f.form.name, b.runningBlocks());
       });
-    },
-    // The held block a waiting dialog's entries run through (listen_).
-    "wrench.dispatcher": json((id: unknown) => {
-      dispatcher = typeof id === "number" ? id : null;
-      return null;
-    }),
-    // A verb's answer (WrenchVerbs_.call_).
-    "wrench.verbResult": json((serial: number, value: unknown) => {
-      const waiting = verbWaits.get(serial);
-      verbWaits.delete(serial);
-      waiting?.resolve(value);
-      return null;
-    }),
-    // Watches read an expression's value through here.
-    "wrench.watch": (arg: string) => {
-      captured?.push(String(JSON.parse(arg)));
-      return "null";
     },
   };
 
@@ -2450,31 +2145,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     });
   }
 
-  /** A form window's × runs its close action as a block, including inside a
-   * parked handler. A runaway interpret is bounded until the action starts. */
-  function onRunWindowClose(f: RunForm): void {
-    if (f.dropping || f.closeRequested) return;
-    if (f.document) f.userClose = true;
-    // Close to tray (Project Properties ▸ App): while the program has an
-    // icon in the tray, a form's close box hides it; the program runs on.
-    if (state === "running" && closesToTray(f)) {
-      hideForm(f);
-      return;
-    }
-    if (state === "starting") end();
-    else if (state === "running") {
-      f.closeRequested = true;
-      dbg("close-requested", f.form.name);
-      hostAction([f.id, "close"]);
-      later(UNLOAD_LIMIT_MS, () => {
-        if (f.view && f.closeRequested && !f.closeStarted) {
-          dbg("close-bound-ended", f.form.name);
-          end();
-        }
-      });
-    }
-  }
-
   // ── Immediate + Watches ────────────────────────────────────────────────
   // Between events they run at the project's top level: a form as
   // Forms.<Name>, its controls and menu items as Forms.<Name>.button1 (there
@@ -2537,7 +2207,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               ? { value: "", type: null }
               : r.ok
                 ? { value: r.value.value, type: r.value.type }
-                : { value: `<${r.message}>`, type: null },
+                : { value: `<${programErrorText(r.message)}>`, type: null },
           );
         }
         return values;
@@ -2548,17 +2218,27 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return (async () => {
       const values: WatchValue[] = [];
       for (const expr of expressions) {
-        if (state !== "running") break;
-        captured = [];
-        // A Fiber keeps a failing expression from aborting the others.
-        const src = `Fiber.new {\n  var value_ = (${expr})\n  Host.callJSON("wrench.watch", value_.toString)\n  Host.callJSON("wrench.watch", value_.type.name)\n}.try()`;
-        const { rc } = await interpret(src, true, false, false);
-        values.push(
-          rc === 0 && captured.length
-            ? { value: captured[0]!, type: captured[1] ?? null }
-            : { value: "<error>", type: null },
-        );
-        captured = null;
+        const running = vm;
+        if (state !== "running" || !running) break;
+        // Counted as running code, so the run cannot end under it.
+        busy++;
+        try {
+          const r = await running.evaluateValue(expr).catch(() => null);
+          // A failure reads as break mode's does: its message.
+          values.push(
+            r?.ok
+              ? { value: r.value, type: r.type }
+              : { value: r ? `<${programErrorText(r.message)}>` : "<error>", type: null },
+          );
+        } finally {
+          busy--;
+        }
+      }
+      // An edit applied while the watches ran waits for the VM to go
+      // quiet, which it now is.
+      if (state === "running" && !vmBusy()) {
+        maybeEnd();
+        void applyWhenIdle();
       }
       return values;
     })();
@@ -3017,6 +2697,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           preludeForms(project.forms),
           preludeForms(project.userControls),
           project.records,
+          { closeToTray: project.project.app.closeToTray },
         ),
         methods,
         hosts: {
@@ -3026,64 +2707,54 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             bindings = made;
           },
           onEventError: (id, error) => {
-            const wiring = wirings.get(id);
-            const form = wiring ? forms.get(wiring.fid) : null;
-            reportEventSampleError(cb.output, id, wiring, form?.form.name, error);
+            const owner = blockOwners.get(id);
+            const form = owner ? forms.get(owner) : null;
+            reportEventSampleError(cb.output, id, blockEvents.get(id), form?.form.name, error);
           },
-          blockCaller: (id) => {
-            const wiring = pendingWiring;
-            const f = wiring ? (forms.get(wiring.fid) ?? null) : currentForm();
-            pendingWiring = null;
-            if (wiring) {
-              wirings.set(id, wiring);
-              wiringTrace("adopt", id, wiring, wiring.fid);
+          // An event block belongs to the form its object is on (the form,
+          // a control, a row control); any other block to the form whose
+          // code handed it over.
+          blockCaller: (id, subscribed) => {
+            const on = subscribed ? formOfInstance(subscribed.instance) : null;
+            const f = on?.f ?? currentForm();
+            if (subscribed) {
+              blockEvents.set(id, { object: on?.object ?? "", event: subscribed.event });
+              wiringTrace("adopt", id, subscribed.event, on?.object, f?.form.name);
             }
             blockOwners.set(id, f?.id ?? null);
             dbg("block adopted", id, f?.form.name ?? "program");
             return f ? callerOf(f) : undefined;
           },
-          onBlockSettled: ({ kind, id, failed, idle, early }) => {
+          onBlockSettled: ({ kind, id, failed, idle }) => {
             const reports = errorReports(records.splice(0), true);
+            const runtime = reports.find((r) => r.kind === "runtime");
             wiringTrace(
               "settled",
               kind,
               id,
               failed,
               idle,
-              failed === null ? null : labelOf(failed),
+              failed === null ? null : labelOf(failed, runtime),
             );
-            if (failed !== null) {
-              const runtime = reports.find((r) => r.kind === "runtime");
-              if (runtime) void runtimeError(runtime, ` in ${labelOf(failed)}`);
-              // An Unload error leaves the form open. The dispatcher has
-              // finished, so a later × must be able to request another close.
-              if (kind === "fire" && id === dispatcher) {
-                const action = actions.at(-1);
-                const form = action?.kind === "close" ? forms.get(action.fid) : null;
-                if (form?.view) {
-                  form.closeRequested = false;
-                  form.closeStarted = false;
-                  dbg("close-error-reset", form.form.name);
-                }
-              }
-              if (early) {
-                const live = new Set(bindings?.runningBlocks() ?? []);
-                for (let i = actions.length - 1; i >= 0; i--) {
-                  const block = actions[i]!.block;
-                  if (block !== null && !live.has(block)) actions.splice(i, 1);
-                }
-              } else {
-                actions.length = 0;
-              }
-            }
+            if (failed !== null && runtime)
+              void runtimeError(runtime, ` in ${labelOf(failed, runtime)}`);
+            // A queued call that finished, or an early one (run inside a
+            // host call the VM was parked in) that failed: the bindings
+            // report a successful early block not at all, and its ask leaves
+            // the ledger when it is answered.
+            if (kind === "fire")
+              asks.settled(id, failed === id ? (runtime?.message ?? "The app failed.") : null);
             if (kind === "release") {
               blockOwners.delete(id);
-              const wiring = wirings.get(id);
-              wirings.delete(id);
-              if (wiring) wiringTrace("release", id, wiring);
+              blockEvents.delete(id);
+              wiringTrace("release", id);
             }
             if (kind === "fire" && idle && busy === 0 && !over()) cb.settled?.();
             if (idle && busy === 0) {
+              // An ask still open once the program is idle: its handler
+              // finished without answering (one that failed was rejected
+              // with its own error above, and one may call req.fail).
+              abandonAsks(program, () => new Error("The app did not answer."));
               maybeEnd();
               void applyWhenIdle();
             }
@@ -3096,7 +2767,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
-        ...(cb.bindingPushed ? { onPost: bindingPost } : {}),
         ...(debugging
           ? {
               debug: {
@@ -3146,7 +2816,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
 
-    // The Verbs class's statics, reachable by Apps.tell (G3.4).
+    // The Verbs class's statics answer Apps.tell, and the Exports class's
+    // the document's Export ▸ rows (G3.4, R7): Program.onVerb / onExport.
     if (verbs.size || exportMethods.size) {
       const declared = await interpret(verbsSource(verbs.values(), exportMethods.values()), true);
       if (over()) return;
@@ -3156,7 +2827,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       }
     }
-    const booted = await interpret(bootSource(boot, partBoot), true);
+    // The designer's binding cords pulse only for an IDE that shows them.
+    const pulses = cb.bindingPushed ? "\nWrenchBind_.pulsing_ = true" : "";
+    // Each form's toolbar arrangement is kept per project (the IDE) or made
+    // app, like its window's place.
+    const place = `\nWrenchForms_.place_ = ${wrenString(info.placeKey)}`;
+    const booted = await interpret(bootSource(boot, partBoot) + pulses + place, true);
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = booted.reports.find((r) => r.kind === "runtime");
@@ -3211,13 +2887,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           await runtimeError(
             runtime,
             failedBlock !== null
-              ? ` in ${labelOf(failedBlock)}`
+              ? ` in ${labelOf(failedBlock, runtime)}`
               : startup === STARTUP_MAIN
                 ? " in Main.run()"
                 : ` in ${forms.get(startup)?.form.name ?? ""}'s Load`,
           );
       } finally {
         busy--;
+        startedUp = true;
         startupDone();
         if (state === "running" && !vmBusy()) {
           cb.settled?.();
@@ -3245,6 +2922,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     debug,
     deliver: (intent) => {
       if (over()) return;
+      // The URL the program was launched with (before its startup step), of
+      // any kind: Program.launchUrl, kept once — even when a shared
+      // document's invite below opens a peer window instead of reaching the
+      // program's onUrl. A form's tray Share joins it when it is an invite
+      // (F16 § 7.5).
+      if (intent.kind === "url" && !startedUp) noteLaunchUrl(program, intent.url);
       // A document app opens files itself: each in a document window.
       if (docForm && intent.kind === "open") {
         // Before the startup step, it opens them (a cold launch by a file).
@@ -3258,17 +2941,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         else guard(async () => void (await documentOpen(() => joinDocumentNow(intent.url))));
         return;
       }
-      // An invite for a form's tray Share (F16 § 7.5): the first Share made
-      // after this joins it instead of hosting. One that arrives once the
-      // form has loaded is reported, not joined (the Share was made at Load).
-      if (intent.kind === "url" && intent.rest.startsWith("join?") && hasAnyTrayShare()) {
-        pendingTrayInvite = intent.url;
-        if (!launchPaths)
+      // An invite that arrives once the form has loaded is reported: the
+      // tray Share was made at its Load.
+      if (intent.kind === "url" && intent.rest.startsWith("join?")) {
+        if (startedUp && hasAnyTrayShare())
           cb.output({
             kind: "error",
             text: "An invite arrived after the form loaded: its Share hosts; put the invite in its Invite row and run again to join.",
           });
-        return;
       }
       deliverIntent(program, intent);
     },

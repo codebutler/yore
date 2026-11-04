@@ -41,6 +41,16 @@ interface Participant {
   isSelf: boolean;
 }
 
+/** One session's collab info window: open, toggle, hide, update, close. */
+export interface ShareInfo {
+  open(): Promise<void>;
+  toggle(): Promise<void>;
+  hide(): void;
+  update(s?: { participants?: Participant[]; state?: string; hostName?: string }): void;
+  close(): void;
+  readonly isOpen: boolean;
+}
+
 /**
  * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: Window, onStop?: () => void }} opts
  */
@@ -59,7 +69,7 @@ export function makeShareInfo({
   // lifecycle helper translates the app's close event to this identity.
   parentWin?: Window;
   onStop?: () => void;
-}) {
+}): ShareInfo {
   let win: Window | null = null;
   let listEl: Box | null = null;
   let headingEl: Box | null = null;
@@ -260,6 +270,7 @@ export function makeShareInfo({
       renderHeading();
       renderList();
     },
+    hide,
     close: destroy,
     get isOpen() {
       return shown;

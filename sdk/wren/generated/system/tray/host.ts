@@ -22,6 +22,7 @@ export const bindings: readonly ServiceBinding[] = [
       );
     },
     has: (a, c) => M.has(a.id, { program: c.program, signal: c.signal }),
+    count: (_a, c) => M.count({ program: c.program, signal: c.signal }),
     update: (a, c) => {
       M.update(
         a.id,

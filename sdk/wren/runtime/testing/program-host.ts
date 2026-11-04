@@ -23,7 +23,6 @@ import type {
 import type { RunPause } from "../runtime.ts";
 import { breakpointLines, runPauseOf, stepsOn, type ProgramLines } from "../debug-lines.ts";
 import { ProgramFailure } from "./program-failure.ts";
-import { wrenLiteral } from "../../bindings/dispatch.ts";
 import { createEnteredForms } from "../current-form.ts";
 import {
   createFakes,
@@ -61,19 +60,21 @@ import {
 } from "../controls/user-control.ts";
 import { findClass, outline } from "../code-model.ts";
 import {
+  abandonAsks,
+  answersAsk,
+  ask,
   deliverIntent,
   makeProgram,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../../system/program/internal/program.ts";
+import { createAskLedger } from "../ask-ledger.ts";
 import { resolveLibraries } from "../libraries.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "../form-copies.ts";
 import {
   bootSource,
   programErrorText,
   runnableFormCode,
-  exportCallSource,
-  verbCallSource,
   verbMethods,
   verbsSource,
   formObjects,
@@ -127,19 +128,11 @@ import { fixedBacking } from "../../../gui/internal/widgets/canvas-painting.ts";
 import { makePainter } from "../../../gui/internal/painters.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { HostBindings } from "../../bindings/dispatch.ts";
-import { wrapMenu, wrapWidget } from "../../generated/gui/toolkit/host.ts";
+import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../../generated/gui/form/host.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
-import {
-  appendTitleCommands,
-  buildFormCommands,
-  formTray,
-  type FormCommands,
-  type FormTray,
-} from "../run-commands.ts";
-import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
+import { bindProgramHistory } from "../../../system/windows/internal/program-history.ts";
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
-import { wrapCommand } from "../../generated/gui/commands/host.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
 import { endSandbox, runSandbox } from "./sandbox.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
@@ -248,12 +241,9 @@ export interface TestRun {
   /** Another program writes a file: `files` takes it and every Files.watch
    *  over its folder hears a write at the path. */
   writeFile(path: string, text: string): Promise<void>;
-  /** A tray Store's history as its window's History panel last heard it
-   *  (F16 § 10.5): null until the Store posted one. */
-  storeHistory(formId: string, trayId: string): unknown;
-  /** A tray Share's session as the VM last posted it (`wrench.share`):
-   *  invite, role, state, hostName, members. */
-  share(formId: string, trayId: string): unknown;
+  /** A tray Store's history as its form's window shows it (F16 § 10.5,
+   *  its UndoHistory's timeline): null until the form has one. */
+  storeHistory(formId: string): unknown;
   /** A control's retained picture as it last committed it (the
    *  PictureCommand[] a Shape's canvas shows), by control name: a picture is
    *  committed a moment after it changes, so this waits for it. */
@@ -456,6 +446,8 @@ export interface ProgramVM {
   readonly id: number;
   /** Wren result code: 0 ok, 1 compile error, 2 runtime error. */
   interpret: TestVM["interpret"];
+  /** WrenVM.evaluateValue: an expression's value at the top level. */
+  evaluateValue: TestVM["evaluateValue"];
   /** Everything written so far, concatenated. */
   output(): string;
   errors(): WrenErrorEvent[];
@@ -821,15 +813,28 @@ export async function startProgramHost(
   /** Each run form's key (`this.key`). */
   const keys = new Map<string, string | null>();
   const copyCount = new Map<string, number>();
-  /** Each verb call's answer, by serial (runtime.ts's verbWaits). */
-  const verbAnswers = new Map<number, unknown>();
-  let verbSerial = 0;
   const verbs = verbMethods([...p.forms.map((f) => f.doc), ...p.modules]);
   const exportMethods = new Map(
     [...verbMethods([...p.forms.map((f) => f.doc), ...p.modules], "Exports")].filter(
       ([, m]) => m.takesArgs,
     ),
   );
+  /** An ask's answer once the program has settled; one its handler left
+   *  unanswered (it failed, or never answered) fails, with the errors. */
+  async function answered(what: string, asked: Promise<JsonValue>): Promise<unknown> {
+    let result: { value: JsonValue } | { error: unknown } | null = null;
+    asked.then(
+      (value) => void (result = { value }),
+      (error: unknown) => void (result = { error }),
+    );
+    await settled();
+    await Promise.resolve();
+    const got = result as { value: JsonValue } | { error: unknown } | null;
+    if (got && "value" in got) return got.value;
+    if (got) throw got.error;
+    abandonAsks(program, () => new Error(`${what} did not answer`));
+    throw new Error(`${what} failed: ${JSON.stringify(vm.errors())}`);
+  }
   /** A copy of designer form `docId` its class made (runtime.ts's newCopy). */
   function newCopy(docId: string): string {
     const designed = forms.get(docId)!;
@@ -859,11 +864,8 @@ export async function startProgramHost(
   }
   let madeSerial = 0;
   let bindings: HostBindings | null = null;
-  /** The prelude's dispatcher block (WrenchHost_.listen_). */
-  let dispatcher: number | null = null;
-  const hostAction = (event: JsonValue[]): void => {
-    if (dispatcher !== null) bindings?.fire(dispatcher, [event]);
-  };
+  // runtime.ts's ledger: a handler block that fails rejects its own ask.
+  const asks = createAskLedger(() => bindings?.lastFired() ?? null);
   /** A dialog's one parked call settles when its form unloads. */
   const dialogEnds = new Map<string, (value: string) => void>();
   function widgetRef(c: TestControl): ObjectRef {
@@ -899,45 +901,12 @@ export async function startProgramHost(
     return c;
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
-  // Each loaded form's commands on its toolkit Form (runtime.ts's
-  // f.commands), built when it loads.
-  const formCommands = new Map<string, FormCommands>();
-  const commandsOf = (formId: string): FormCommands => {
-    let made = formCommands.get(formId);
-    if (made) return made;
-    // A UserControl (a part) has no window of its own.
-    const win = hostOfPart.has(formId) ? null : hostForm(formId);
-    made = buildFormCommands(forms.get(formId)!.doc, win);
-    formCommands.set(formId, made);
-    if (win) appendTitleCommands(win, trayOf(formId).install(win));
-    return made;
-  };
-  /** Each form's tray commands (runtime.ts's RunForm.tray). */
-  const trays = new Map<string, FormTray>();
-  const trayOf = (formId: string): FormTray => {
-    let tray = trays.get(formId);
-    if (tray) return tray;
-    const kinds = (forms.get(formId)!.doc.tray ?? []).map((t) => t.kind);
-    tray = formTray(
-      { store: kinds.includes("Store"), share: kinds.includes("Share") },
-      {
-        step: (trayId, op, arg) => hostAction([formId, "history", trayId, op, arg]),
-        showShare: () => {},
-      },
-    );
-    trays.set(formId, tray);
-    return tray;
-  };
   const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
   const messages = fakes.dialogs.shown();
   const clipboard = fakes.clipboard;
   const files = fakes.files.map;
-  /** Tray Stores' history timelines, by `<form id>/<tray id>` (the posts). */
-  const storeHistories = new Map<string, unknown>();
-  /** Tray Shares' sessions, by `<form id>/<tray id>` (the posts). */
-  const shares = new Map<string, unknown>();
   const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
@@ -951,9 +920,6 @@ export async function startProgramHost(
   const blockOwners = new Map<number, string | null>();
   const activeForm = (): string | null =>
     entered.current(bindings?.runningBlocks() ?? [], (id) => blockOwners.get(id) ?? null);
-  type Wiring = { fid: string; object: string; event: string; method: string };
-  let pendingWiring: Wiring | null = null;
-  const wirings = new Map<number, Wiring>();
   const formLives = new Map<string, AbortController>();
   const formLife = (fid: string): AbortSignal => {
     let life = formLives.get(fid);
@@ -1150,11 +1116,26 @@ export async function startProgramHost(
       .setBodySize(f.doc.form.width, f.doc.form.height);
     host.formSurface(formRoots.get(formId)!);
     if (docSpec && formId === docSpec.form) attachDocument(host, documentFor());
+    // What the desktop's window system gives every window: its program's
+    // UndoHistory is its history (History, Undo, Redo).
+    host.own(bindProgramHistory(host));
     formHosts.set(formId, host);
     return host;
   }
 
   const widgetOf = (id: string) => wrapWidget.wrap(all.get(id)!.instance.widget);
+  /** runtime.ts's: the form an event block's instance is on (the form
+   *  itself, or a control of one), or null. */
+  const formOfInstance = (instance: object): string | null => {
+    let widget: Widget;
+    try {
+      widget = wrapWidget.unwrap(instance as Parameters<typeof wrapWidget.unwrap>[0]);
+    } catch {
+      return null;
+    }
+    for (const [fid, host] of formHosts) if (host === widget) return fid;
+    return byWidget.get(widget)?.formId ?? null;
+  };
 
   const json =
     (fn: (...args: never[]) => unknown) =>
@@ -1324,10 +1305,10 @@ export async function startProgramHost(
         : {}),
     stdlib: true,
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
-    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records),
+    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records, {
+      closeToTray: p.project.app.closeToTray,
+    }),
     methods: {
-      "wrench.actionEnter": json(() => null),
-      "wrench.actionLeave": json(() => null),
       "wrench.enter": json((fid: string) => {
         entered.enter(fid, bindings?.runningBlocks().at(-1) ?? null);
         return null;
@@ -1336,22 +1317,9 @@ export async function startProgramHost(
         entered.leave(fid);
         return null;
       }),
-      "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
-        pendingWiring = { fid, object, event, method };
-        return null;
-      }),
-      "wrench.wiringDone": json(() => {
-        pendingWiring = null;
-        return null;
-      }),
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);
-        const made = formCommands.get(formId);
-        const command = made?.byId.get(id);
-        if (command) return bindings!.ref(wrapCommand.wrap(command));
-        const popup = made?.popups.get(id);
-        if (popup) return bindings!.ref(wrapMenu.wrap(popup));
         const part = partOfControl.get(id);
         if (part) return { part_: part };
         return widgetRef(all.get(id)!);
@@ -1373,10 +1341,6 @@ export async function startProgramHost(
         if (value !== undefined) c.instance.set(e.prop, value);
         const kind = types.type(c.spec.type).props.find((p) => p.key === e.prop)?.kind ?? "";
         return tagValue(kind, c.instance.get(e.prop));
-      }),
-      "wrench.verbResult": json((serial: number, value: unknown) => {
-        verbAnswers.set(serial, value);
-        return null;
       }),
       "wrench.place": json(
         (ref: unknown, formId: string | null, parent: unknown, slot?: string | null) => {
@@ -1407,28 +1371,10 @@ export async function startProgramHost(
         opts.onBindingFailed?.(docFormId(fid), label, message);
         return null;
       }),
-      // A tray Store's history timeline (F16 § 10.5): kept per form and tray
-      // item, for a test to read (storeHistory).
-      "wrench.storeHistory": json((fid: string, id: string, timeline: unknown) => {
-        storeHistories.set(`${fid}/${id}`, timeline);
-        trayOf(fid).postHistory(id, timeline as HistoryTimeline);
-        return null;
-      }),
-      // A tray Share's session as the VM posts it (F16 § 7.5): kept per
-      // form and tray item, for a test to read (share).
-      "wrench.share": json((fid: string, id: string, state: unknown) => {
-        shares.set(`${fid}/${id}`, state);
-        trayOf(fid).shareReady();
-        return null;
-      }),
-      // A tray Share with no invite of its own: a test run is never opened
-      // with one, so it hosts.
-      "wrench.invite": json(() => null),
       "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load": {
             loaded.add(id);
-            commandsOf(id);
             // Its parts, for the VM to make their objects (prelude load_).
             const parts = partsInnerFirst(id).map((part) => [
               part,
@@ -1446,14 +1392,6 @@ export async function startProgramHost(
             visible.delete(id);
             return null;
           case "unload":
-            const owners = new Set([id, ...partsOf(id)]);
-            const released = [...wirings]
-              .filter(([, wiring]) => owners.has(wiring.fid))
-              .map(([block]) => block);
-            for (const block of released) {
-              wirings.delete(block);
-              bindings?.releaseCallback(block);
-            }
             loaded.delete(id);
             visible.delete(id);
             formLives.get(id)?.abort();
@@ -1463,18 +1401,21 @@ export async function startProgramHost(
             dialogEnds.delete(id);
             formHosts.get(id)?.dispose();
             formHosts.delete(id);
-            // Loaded again, its commands are the Commands panel's again.
-            formCommands.delete(id);
-            trays.get(id)?.unload();
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
-            return released.length ? released : null;
+            return null;
           case "visible":
             return visible.has(id);
           case "key":
             keys.set(id, arg === null || arg === undefined ? null : String(arg));
             return null;
+          // runtime.ts's: whether the form is a document window.
+          // runtime.ts's: whether it is a document window.
+          case "document":
+            return !!docSpec && id === docSpec.form;
+          case "closeBox":
+            return !!docSpec && id === docSpec.form;
           default:
             throw new Error(`form has no ${what}`);
         }
@@ -1496,10 +1437,6 @@ export async function startProgramHost(
           if (!opts.holdDialogs) settle("null");
         });
       },
-      "wrench.dispatcher": json((id: unknown) => {
-        dispatcher = typeof id === "number" ? id : null;
-        return null;
-      }),
     },
     hosts: {
       bindings: fakes.bindings,
@@ -1521,11 +1458,10 @@ export async function startProgramHost(
             : {}),
         };
       },
-      blockCaller: (id) => {
-        const wiring = pendingWiring;
-        pendingWiring = null;
-        if (wiring) wirings.set(id, wiring);
-        const fid = wiring?.fid ?? activeForm();
+      // runtime.ts's: an event block is its object's form's; any other the
+      // form whose code handed it over.
+      blockCaller: (id, subscribed) => {
+        const fid = (subscribed && formOfInstance(subscribed.instance)) ?? activeForm();
         blockOwners.set(id, fid);
         if (fid === null) return;
         const owner = hostOfPart.get(fid)?.hostId ?? fid;
@@ -1537,10 +1473,14 @@ export async function startProgramHost(
         };
       },
       onBlockSettled: ({ kind, id, failed }) => {
-        if (kind === "release") {
-          blockOwners.delete(id);
-          wirings.delete(id);
-        }
+        if (kind === "release") blockOwners.delete(id);
+        if (kind === "fire")
+          asks.settled(
+            id,
+            failed === id
+              ? ([...errors].reverse().find((e) => e.type === 1)?.message ?? "The app failed.")
+              : null,
+          );
         if (failed !== null) blockFailed = true;
         for (const wake of blockSettlers) wake();
         blockSettlers.clear();
@@ -1568,6 +1508,7 @@ export async function startProgramHost(
         entered.interpretSettled();
       }
     },
+    evaluateValue: (expression) => engine.evaluateValue(expression),
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {
@@ -2075,7 +2016,10 @@ export async function startProgramHost(
         handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
       };
     });
+    // Its verbs and exports answer Apps.tell and Export (Program.onVerb /
+    // onExport); a design preview, which stops before Load, answers none.
     if (
+      !opts.stopBeforeLoad &&
       (verbs.size || exportMethods.size) &&
       (await untilEnded(
         vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
@@ -2283,11 +2227,9 @@ export async function startProgramHost(
     },
     async close(form) {
       const id = form !== undefined ? formOf(form) : p.forms[0]!.id;
-      const rc = await vm.interpret(`WrenchHost_.dispatch_([${wrenLiteral(id)}, "close"])`, {
-        library: true,
-      });
-      const queued = await settled();
-      return rc || queued;
+      // Its close box: the form's own close request handler, as a block.
+      windowSystem(hostForm(id)).pressCloseBox();
+      return settled();
     },
     windowOpen: (index) => windowOpen(index),
     async closeWindow(index) {
@@ -2307,11 +2249,8 @@ export async function startProgramHost(
       await fakes.files.notify(path);
       await settled();
     },
-    share(formId, trayId) {
-      return shares.get(`${formId}/${trayId}`) ?? null;
-    },
-    storeHistory(formId, trayId) {
-      return storeHistories.get(`${formId}/${trayId}`) ?? null;
+    storeHistory(formId) {
+      return hostForm(formId).getUndoHistory()?.getTimeline() ?? null;
     },
     printed,
     tones: fakes.audio.played(),
@@ -2443,7 +2382,7 @@ export async function startProgramHost(
       pending.push(() => dispatchEvent(object, event, data as Record<string, unknown>, form));
     },
     modalClose(form) {
-      pending.push(() => hostAction([formOf(form), "close"]));
+      pending.push(() => windowSystem(hostForm(formOf(form))).pressCloseBox());
     },
     modalDo(action) {
       pending.push(action);
@@ -2496,7 +2435,8 @@ export async function startProgramHost(
       const hit = p.forms.flatMap((f) => f.doc.commands.map((m) => ({ f, m })));
       const found = hit.find(({ m }) => m.name === name);
       if (!found) throw new Error(`no command ${name}`);
-      const command = commandsOf(found.f.id).byId.get(found.m.id)!;
+      const command = hostForm(found.f.id).command(found.m.name);
+      if (!command) throw new Error(`${found.f.doc.form.name} is not loaded: no command ${name}`);
       // As the palette, a key or a toolbar button does: the handler is
       // queued by the form's hook, then the blocks code gave its onRun.
       command.run();
@@ -2525,23 +2465,23 @@ export async function startProgramHost(
       deliverIntent(program, intent);
       return settled();
     },
+    // runtime.ts's callVerb / callExport: the program's Program.onVerb /
+    // onExport handler answers; one that finishes without answering fails.
     async tell(verb, args) {
-      if (!verbs.has(verb)) throw new Error(`VERB_NOT_IMPLEMENTED: no Verbs.${verb}`);
-      const serial = ++verbSerial;
-      const rc = await vm.interpret(verbCallSource(serial, verb, args), { library: true });
-      await settled();
-      if (rc !== 0 || !verbAnswers.has(serial))
-        throw new Error(`Verbs.${verb} failed: ${JSON.stringify(vm.errors())}`);
-      return verbAnswers.get(serial);
+      if (!answersAsk(program, "verb", verb))
+        throw new Error(`VERB_NOT_IMPLEMENTED: the program answers no verb ${verb}`);
+      return answered(
+        `Verbs.${verb}`,
+        asks.track(() => ask(program, "verb", verb, (args ?? {}) as JsonValue)),
+      );
     },
     async exportAs(format, value) {
-      if (!exportMethods.has(format)) throw new Error(`no Exports.${format}(value)`);
-      const serial = ++verbSerial;
-      const rc = await vm.interpret(exportCallSource(serial, format, value), { library: true });
-      await settled();
-      if (rc !== 0 || !verbAnswers.has(serial))
-        throw new Error(`Exports.${format} failed: ${JSON.stringify(vm.errors())}`);
-      return verbAnswers.get(serial);
+      if (!answersAsk(program, "export", format))
+        throw new Error(`the program answers no export ${format}`);
+      return answered(
+        `Exports.${format}`,
+        asks.track(() => ask(program, "export", format, (value ?? null) as JsonValue)),
+      );
     },
     copies: () =>
       [...forms.values()]

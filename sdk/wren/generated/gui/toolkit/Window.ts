@@ -9,6 +9,7 @@ import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
 import { PaletteSearch } from "../palette/PaletteSearch.ts";
 import { ToolbarItem } from "../toolbar-item/ToolbarItem.ts";
+import { UndoHistory } from "../undo-history/UndoHistory.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
@@ -104,6 +105,14 @@ export const Window = defineClass("Window", {
       {
         wren: { get: "return this.getPageSetup()", set: "this.pageSetup(value)" },
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
+      },
+    ),
+    undoHistory: prop(
+      t.optional(t.handle(UndoHistory)),
+      "Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.",
+      {
+        wren: { get: "return this.getUndoHistory()", set: "this.undoHistory(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Window\nimport "gui/undo-history" for UndoHistory\nvar win = Window.new().undoHistory(UndoHistory.new())\nSystem.print(win.getUndoHistory() != null) //> true\n```',
       },
     ),
     titleCommands: prop(
@@ -208,6 +217,21 @@ export const Window = defineClass("Window", {
       { id: t.string },
       t.optional(t.handle(Command)),
       "The command with this id, or null.",
+    ),
+    undoHistory: method(
+      { value: t.optional(t.handle(UndoHistory)) },
+      t.void,
+      "Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nimport "gui/undo-history" for UndoHistory\nvar win = Window.new().undoHistory(UndoHistory.new())\nSystem.print(win.getUndoHistory() != null) //> true\n```',
+      },
+    ),
+    getUndoHistory: method(
+      {},
+      t.optional(t.handle(UndoHistory)),
+      "The window's undo history, or null (a reactive read).",
     ),
     titleCommands: method(
       { entries: t.list(t.string) },

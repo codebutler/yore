@@ -71,9 +71,12 @@ const lazyServer = {
   /** @param {Uint8Array} bytes @param {number} cid */
   async handle(bytes: Uint8Array, cid: number) {
     serverPromise ||= Promise.all([
-      import("../../../../vendor/linux-wasm/runtime/ninep/server.js"),
+      import("../../../../vendor/linux-wasm/runtime/ninep/server.ts"),
       import("../../files.ts"),
-    ]).then(([{ createNinePServer }, vfs]) => createNinePServer({ vfs, msize: 512 * 1024 }));
+      import("../../files/internal/ninep-vfs.ts"),
+    ]).then(([{ createNinePServer }, files, { ninePVfs }]) =>
+      createNinePServer({ vfs: ninePVfs(files), msize: 512 * 1024 }),
+    );
     return (await serverPromise).handle(bytes, cid);
   },
 };

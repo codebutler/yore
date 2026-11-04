@@ -9,8 +9,8 @@
 // T-message → server → R-message round-trip runs headless.
 import { test, expect, describe } from "bun:test";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
-import { createNinePServer } from "../../../vendor/linux-wasm/runtime/ninep/server.js";
-import { MemVfs } from "../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { createNinePServer } from "../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { MemVfs } from "../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 import { createWriter } from "../../../sdk/system/files/internal/open-write.ts";
 import {
   encode,
@@ -18,7 +18,7 @@ import {
   P9,
   NOTAG,
   NOFID,
-} from "../../../vendor/linux-wasm/runtime/ninep/protocol.js";
+} from "../../../vendor/linux-wasm/runtime/ninep/protocol.ts";
 
 async function makeServer() {
   const vfs = new MemVfs();

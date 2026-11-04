@@ -827,7 +827,10 @@ not that file is tagged.
 `import "gui/toolkit" for Button, Column`). A handle class with a PUBLIC
 constructor is constructible from Wren: the host runs the constructor and
 the object is the script's handle (`Button.new("OK")`); a system-made handle
-keeps a private one. `extends` is the nearest generated superclass; a
+keeps a private one. Each host constructor is also a late constructor,
+`late<Name>_(…)` with every parameter (`lateNew_`): a subclass whose own
+constructor never calls `super(…)` (Wren runs a superclass's constructor
+only that way) makes its host object on first use with it. `extends` is the nearest generated superclass; a
 private ancestor (under `internal/` or `sdk/platform/`) folds its members
 into its subclass. One host object is one Wren object of its most specific
 generated class (`handleClass` in `bindings/marshal.ts`: a Button a

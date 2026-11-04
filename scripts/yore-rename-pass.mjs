@@ -100,8 +100,8 @@ for await (const file of walk(ROOT)) {
 
 // Also rewrite a few live vendor boot comments/paths that guests actually use.
 const vendorExtras = [
-  "vendor/linux-wasm/runtime/boot.js",
-  "vendor/linux-wasm/runtime/ninep/server.js",
+  "vendor/linux-wasm/runtime/boot.ts",
+  "vendor/linux-wasm/runtime/ninep/server.ts",
 ];
 for (const rel of vendorExtras) {
   const file = join(ROOT, rel);

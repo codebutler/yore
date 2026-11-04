@@ -8,7 +8,7 @@
 import { test, expect, describe } from "bun:test";
 import { handleCtlConnection, CTL_PORT } from "./protocol.ts";
 import { serveCtlVsock } from "./vsock.ts";
-import { VsockVirtioDevice } from "../../../../../vendor/linux-wasm/runtime/virtio/vsock-device.js";
+import { VsockVirtioDevice } from "../../../../../vendor/linux-wasm/runtime/virtio/vsock-device.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

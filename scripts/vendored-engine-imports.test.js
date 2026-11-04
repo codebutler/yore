@@ -16,18 +16,19 @@ import { join, dirname, normalize } from "node:path";
 // POSIX-only — fine, this runs under bun on Linux CI.
 const ROOT = normalize(join(new URL("../vendor/linux-wasm/runtime", import.meta.url).pathname));
 
-function jsFiles(dir) {
+// The engine is TypeScript (nix-wasm#255); abi.js stays JavaScript.
+function sourceFiles(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...jsFiles(p));
-    else if (name.endsWith(".js")) out.push(p);
+    if (statSync(p).isDirectory()) out.push(...sourceFiles(p));
+    else if (name.endsWith(".js") || name.endsWith(".ts")) out.push(p);
   }
   return out;
 }
 
 test("every relative import in the vendored engine resolves to a vendored file", () => {
-  const files = jsFiles(ROOT);
+  const files = sourceFiles(ROOT);
   expect(files.length).toBeGreaterThan(10); // the engine is ~25 modules; a near-empty dir is its own failure
   const missing = [];
   for (const f of files) {

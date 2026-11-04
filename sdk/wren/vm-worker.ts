@@ -136,8 +136,16 @@ scope.onmessage = ({ data }) => {
   if (data.type === "reply") {
     const job = pending.get(data.id);
     pending.delete(data.id);
-    if ("error" in data) job?.reject(new Error(data.error));
-    else job?.resolve(data.result);
+    // A host call's answer may carry blocks fired while the program waited
+    // in it (`Callbacks_.early_`): a Canvas's Paint among them, its surface
+    // attached just before (the page posts the attach first). Like a fresh
+    // interpret, it waits for that attach, or its Painter finds no surface
+    // ("this canvas is not drawn here"): a form whose canvas mounts while
+    // its show() call is parked paints inside that call.
+    void surfaces.ready().then(() => {
+      if ("error" in data) job?.reject(new Error(data.error));
+      else job?.resolve(data.result);
+    });
     return;
   }
   const started = wallMs();

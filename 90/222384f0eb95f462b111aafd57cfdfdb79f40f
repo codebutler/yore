@@ -1,0 +1,39 @@
+scripts/native/scriptc/probes/wasmtime/wasm-api.mjs
+  s_d32a35bef22d9f::t_aff9d4bc671f07 1-396
+scripts/native/scriptc/probes/wasmtime/wasm-ffi.ts
+  s_d32a35bef22d9f::t_fa4a793b1bd67b 6-7,101-106
+  s_d32a35bef22d9f::t_c2120854183881 1-5,8-100,107
+scripts/native/scriptc/probes/wasmtime/api-test.wat
+  s_d32a35bef22d9f::t_6d8930faffe000 1-25
+scripts/native/scriptc/probes/wasmtime/yore-native/src/lib.rs
+  s_d32a35bef22d9f::t_45f6263974f69d 8-9
+scripts/native/scriptc/probes/wasmtime/api-test.mjs
+  s_d32a35bef22d9f::t_d819d3c1d44de1 1-78
+scripts/native/scriptc/probes/wasmtime/yore-native/src/wasm.rs
+  s_d32a35bef22d9f::t_f5a99e5d4eba9e 1-112,114-136,138-193,197,200-206,210-357,359,363-413,415-517,519-712
+  s_d32a35bef22d9f::t_23997f61e0bc01 196,358,360-362
+  s_d32a35bef22d9f::t_0b6059a114c763 113,137,194-195,198-199,207-209
+  s_d32a35bef22d9f::t_dbb09f1c8c6209 414,518
+scripts/native/scriptc/probes/wasmtime/.gitignore
+  s_d32a35bef22d9f::t_59ece6a89ceffb 1
+scripts/native/scriptc/probes/wasmtime/ffi-api.json
+  s_d32a35bef22d9f::t_70368e3f0bbd87 1-257
+scripts/native/scriptc/probes/wasmtime/package.json
+  s_d32a35bef22d9f::t_c37c73f6ee6bcd 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "90222384f0eb95f462b111aafd57cfdfdb79f40f",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

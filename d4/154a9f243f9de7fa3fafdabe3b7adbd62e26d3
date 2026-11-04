@@ -1,0 +1,31 @@
+scripts/renderer/benchmark.ts
+  s_c8d97e7f5db6f0::t_cea1b1b79691d2 20,308
+sdk/platform/renderer/skia-masks.test.ts
+  s_c8d97e7f5db6f0::t_099ec246df1f0c 6,402,424-455,461,467,735,950
+sdk/platform/renderer/skia-masks.ts
+  s_c8d97e7f5db6f0::t_dc3df876683b72 12,301,399,584,613,657,707,725,893,910
+sdk/platform/renderer/skia-picture-budget.test.ts
+  s_c8d97e7f5db6f0::t_cbb2f4d4059dde 107-108,111-112,133-198
+sdk/platform/renderer/skia-picture-budget.ts
+  s_c8d97e7f5db6f0::t_4aae065c9dc26f 11-15,27-28,49,55-58,69,77,81-83,89-95
+sdk/platform/renderer/skia-picture-debug.ts
+  s_c8d97e7f5db6f0::t_0dce8692752d2b 6,35-37
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_2d126902d9deda 170,5374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4154a9f243f9de7fa3fafdabe3b7adbd62e26d3",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+--- a/shell/ash.c	2026-11-03 21:49:36
++++ b/shell/ash.c	2026-11-03 22:05:44
+@@ -10485,7 +10485,12 @@
+ static const char * FAST_FUNC
+ get_builtin_name(int i)
+ {
+-	return /*i >= 0 &&*/ i < ARRAY_SIZE(builtintab) ? builtintab[i].name + 1 : NULL;
++	/* yore: external commands are not files in a $PATH directory ash can
++	 * read; the host spawns them (yore_spawn). Offer the host's command
++	 * names after the builtins (yore_command_name, yore_spawn.c). */
++	extern const char *yore_command_name(int i);
++	return /*i >= 0 &&*/ i < ARRAY_SIZE(builtintab) ? builtintab[i].name + 1
++		: yore_command_name(i - ARRAY_SIZE(builtintab));
+ }
+ #endif
+ 
+@@ -11126,7 +11131,12 @@
+ 		if (nr == 0) {
+ 			/* ^C pressed, "convert" to SIGINT */
+ 			write(STDOUT_FILENO, "^C\n", 3);
+-			raise(SIGINT); /* here non-blocked SIGINT will longjmp */
++			/* yore: a WASI process gets no signals (sigaction is a no-op
++			 * stub), so raise() would take SIGINT's default action and end
++			 * the shell. Feed ash's own handler instead, as the #180 host
++			 * signal bridge does: an untrapped SIGINT longjmps back to the
++			 * prompt, a trapped one runs below. */
++			signal_handler(SIGINT); /* here non-blocked SIGINT will longjmp */
+ 			/* raise(SIGINT) did not work! (e.g. if SIGINT
+ 			 * is SIG_IGNed on startup, it stays SIG_IGNed)
+ 			 */

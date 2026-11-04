@@ -102,6 +102,21 @@ export class LineDiscipline {
     }
   }
 
+  /** Apply the local modes a process set with tcsetattr (termios c_lflag:
+   * ISIG 0o1, ICANON 0o2, ECHO 0o10). Leaving canonical mode hands any
+   * typed-ahead partial line to the program, as a real tty does. */
+  setLocalModes(lflag: number) {
+    const canonical = (lflag & 0o2) !== 0;
+    if (this.canonical && !canonical && this._line.length) {
+      const pending = Uint8Array.from(this._line);
+      this._line = [];
+      this._onRaw(pending);
+    }
+    this.canonical = canonical;
+    this.echo = (lflag & 0o10) !== 0;
+    this.isig = (lflag & 0o1) !== 0;
+  }
+
   /** Feed input bytes (keystrokes / paste) from the terminal side. */
   write(bytes: string | number[] | Uint8Array<ArrayBuffer>) {
     // Raw mode delivers a whole write() as ONE chunk to onRaw rather than

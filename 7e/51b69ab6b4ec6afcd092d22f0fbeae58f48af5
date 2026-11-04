@@ -1,0 +1,28 @@
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_c8d97e7f5db6f0::t_45a42e07c80a02 30-34,1969-1988,1990-2066,2068-2129,2135-2194,2197-2233,2235-2407,2412-2414,2418,2423-2424,2426-2427
+  s_c8d97e7f5db6f0::t_bacd14140520d3 1989,2067,2195-2196,2234
+  s_c8d97e7f5db6f0::t_43b65d9b75045e 2428-2452
+  s_c8d97e7f5db6f0::t_f40774bbfd22a0 2130-2134,2408-2411,2415-2417,2419-2422,2425
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_c8d97e7f5db6f0::t_b969df50c44a8f 868
+  s_c8d97e7f5db6f0::t_21b7ef19a107be 27,29-35,40,64-73,85-90,206-236,315,320-321,325-327,451-460,525-528
+  s_c8d97e7f5db6f0::t_43b65d9b75045e 866-867,894-898,941,976-977
+  s_c8d97e7f5db6f0::t_075fb04ef9acd9 506,975,1014,1100-1101,1174-1175,1220
+  s_c8d97e7f5db6f0::t_d9393e7cb5bdff 821-825,843-848,864-865,869-876,878-889,892-893,899,904-905,909-924,938-939,952,971-974,978-979,1022,1027-1033,1047-1049
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e51b69ab6b4ec6afcd092d22f0fbeae58f48af5",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

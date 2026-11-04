@@ -42,6 +42,11 @@ class Value_ {
 
 class JSON_ {
   static parse(string) {
+    // A host call that answers nothing (every fluent setter's) answers
+    // "null": no tokenizer for that.
+    if (string == "null") return null
+    if (string == "true") return true
+    if (string == "false") return false
     return JsonParser_.new(string).parse
   }
 
@@ -61,6 +66,18 @@ class JsonStringifier_ {
 
   toString { stringify(_object) }
 
+  // A map key's JSON text. The first 256 distinct keys are kept quoted:
+  // every host call's map has the same few (its parameters' names), and a
+  // program's own maps of many keys go on being quoted afresh.
+  static key_(key) {
+    if (__keys == null) __keys = {}
+    var quoted = __keys[key]
+    if (quoted != null) return quoted
+    quoted = JsonStringifier_.new(key).toString
+    if (__keys.count < 256) __keys[key] = quoted
+    return quoted
+  }
+
   stringify(obj) {
     if (obj is Num) {
       // JSON has no nan or infinity; write null, as JavaScript does.
@@ -68,6 +85,17 @@ class JsonStringifier_ {
     } else if (obj is Bool || obj is Null) {
       return obj.toString
     } else if (obj is String) {
+      // Most strings need no escape: one pass over the bytes finds out,
+      // and the string goes as it is (every host call's arguments are
+      // stringified, so this is the hot path).
+      var plain = true
+      for (b in obj.bytes) {
+        if (b < 0x20 || b == 0x22 || b == 0x5c) {
+          plain = false
+          break
+        }
+      }
+      if (plain) return "\"" + obj + "\""
       var substrings = []
       // Escape special characters
       for (char in obj) {
@@ -101,14 +129,24 @@ class JsonStringifier_ {
       return "[" + substrings.join(",") + "]"
 
     } else if (obj is Map) {
-      var substrings = obj.keys.map { |key|
-        return stringify(key) + ":" + stringify(obj[key])
+      // Built by concatenation: no closure or list per map (every host
+      // call's arguments are one map), its string keys quoted by key_.
+      var out = "{"
+      var first = true
+      for (key in obj.keys) {
+        if (first) {
+          first = false
+        } else {
+          out = out + ","
+        }
+        out = out + (key is String ? JsonStringifier_.key_(key) : stringify(key)) + ":" + stringify(obj[key])
       }
-      return "{" + substrings.join(",") + "}"
+      return out + "}"
 
     } else if (obj is Value_) {
-      // A generated value (a FileIcon, a Font): its fields.
-      return stringify(obj.toMap_)
+      // A generated value (a FileIcon, a Font): its fields, as the wire
+      // text it keeps (a value read from the host is that text already).
+      return obj.wire_
     }
   }
 }

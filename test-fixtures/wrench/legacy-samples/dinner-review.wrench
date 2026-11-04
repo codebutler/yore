@@ -144,7 +144,7 @@ tests:
         it.should("hear a rating change from the imported control") {
           var form = TestRun.start()
           Expect.value(form["summary"].text).toEqual("Rate the food and the service.")
-          form.click("c_star4~c_food")
+          form.click("c_food/c_star4")
           Expect.value(form["summary"].text).toEqual("Food 4, service 3, noise 4")
         }
       }

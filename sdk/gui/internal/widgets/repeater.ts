@@ -646,6 +646,12 @@ export class Repeater extends Widget {
     return this;
   }
 
+  /** Its rows, in order: every one it holds, whether or not it is drawn
+   *  now (a long list draws only the rows near the view). */
+  getRows(): readonly WidgetNode[] {
+    return this.#virtual ? [...this.#allRows] : this.#rows.get();
+  }
+
   /** The index of the picked row, or null. */
   getSelectedIndex(): number | null {
     if (this.#lazyItems) return this.#selectedLazyIndex.get();

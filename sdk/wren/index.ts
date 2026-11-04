@@ -191,6 +191,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       }
       let result: unknown;
       try {
+        applyHeld();
         result = await methods[name]?.(arg);
       } catch (error) {
         opts.onCallFailed?.(name, error, errorMessage(error));
@@ -201,6 +202,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     async callBin(name, bytes) {
       let result: unknown;
       try {
+        applyHeld();
         result = await binMethods[name]?.(bytes);
       } catch (error) {
         opts.onCallFailed?.(name, error, errorMessage(error));
@@ -218,21 +220,6 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     post(name, arg) {
       // Applied NOW, not on a microtask: on a main-thread VM the fiber's next
       // waited call starts before any microtask runs, and must see the post.
-      const apply = (member: string, json: string) => {
-        const method = methods[member];
-        const failed = (error: unknown) =>
-          host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
-        if (!method) {
-          failed(new Error("no host method answers this call."));
-          return;
-        }
-        try {
-          const result = method(json);
-          if (result instanceof Promise) result.catch(failed);
-        } catch (error) {
-          failed(error);
-        }
-      };
       if (name === BLOCK || name === FAILED || name === ANSWER || name === ENDED) {
         if (methods[name]) apply(name, arg);
         return;
@@ -275,6 +262,32 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   };
   let flushDepth = 0;
   let held: Array<[string, string]> | null = null;
+  /** One post, applied: a failure (no reply carries it) is a runtime error
+   *  naming the member. */
+  function apply(member: string, json: string): void {
+    const method = methods[member];
+    const failed = (error: unknown) => host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
+    if (!method) {
+      failed(new Error("no host method answers this call."));
+      return;
+    }
+    try {
+      const result = method(json);
+      if (result instanceof Promise) result.catch(failed);
+    } catch (error) {
+      failed(error);
+    }
+  }
+  /** A waited call inside a flush sees every post the program made before
+   *  it: the ones held so far are applied first, in order (a widget made and
+   *  set up, then put in a shown container, is shown as it was set up). The
+   *  posts after it are held again until the flush ends. */
+  function applyHeld(): void {
+    if (!held?.length) return;
+    const posts = held;
+    held = [];
+    for (const [member, json] of posts) apply(member, json);
+  }
   /** `localStorage["yore.wren.postDebug"]="1"`: time each flush's posts,
    *  by member (`[wren-post]`). */
   const postDbg = readLocalStorage("yore.wren.postDebug") === "1";

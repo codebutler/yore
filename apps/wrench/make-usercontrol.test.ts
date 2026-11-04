@@ -89,9 +89,10 @@ describe("Make UserControl (F15.4)", () => {
     const reread = parseProject(serializeProject(plan.project));
     const run = await startTestRun(reread);
     expect(run.vm.errors()).toEqual([]);
-    const part = `${plan.unitId}~${plan.instanceId}`;
+    // The UserControl on the form, by the control that places it.
+    const part = `${reread.forms[0]!.id}/${plan.instanceId}`;
     expect(run.controlOf(part, "text1")).toBe("5");
-    expect(await run.fire(`c_plus~${plan.instanceId}`, "Click")).toBe(0);
+    expect(await run.fire(`${plan.instanceId}/c_plus`, "Click")).toBe(0);
     expect(run.controlOf(part, "text1")).toBe("6");
     expect(run.get("text2", "text")).toBe("kept");
     run.vm.dispose();
@@ -239,7 +240,9 @@ describe("Make UserControl (F15.4)", () => {
     expect(unit.form.exposed).toEqual([{ name: "count", control: "c_count", prop: "text" }]);
     const run = await startTestRun(renamed.plan.project);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.controlOf(`${renamed.plan.unitId}~${renamed.plan.instanceId}`, "text1")).toBe("5");
+    expect(
+      run.controlOf(`${renamed.plan.project.forms[0]!.id}/${renamed.plan.instanceId}`, "text1"),
+    ).toBe("5");
     run.vm.dispose();
     // An empty field keeps the generated name.
     const blank = make("  ");

@@ -1908,6 +1908,7 @@ export function readProgram(
         ok = false;
         continue;
       }
+      if (optional && mapped.nullable) mapped = { ...mapped, absentOk: true };
       if (mapped.optional) optionalSeen = true;
       else if (optionalSeen) {
         problems.push(`${pWhere}: a required parameter after an optional one.`);

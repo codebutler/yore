@@ -239,7 +239,7 @@ export const bindings: readonly ServiceBinding[] = [
       wrapIcon.wrap(
         new M.Icon(
           a.spec == null
-            ? null
+            ? undefined
             : typeof a.spec === "object" && a.spec !== null
               ? ((r) => ({
                   ...compact(r),

@@ -866,7 +866,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
     cx.helpers.add("opt");
     return `opt(${expr})`;
   }
-  return `(${expr} == null ? ${t.nullable ? "null" : "undefined"} : ${inner(expr)})`;
+  // A shorter overload sends its left-out parameters as null: a nullable
+  // parameter TypeScript may leave out gets its default then (`Icon.new()`
+  // is `new Icon()`, its default icon), not a null it would read otherwise.
+  return `(${expr} == null ? ${t.nullable && !t.absentOk ? "null" : "undefined"} : ${inner(expr)})`;
 }
 
 /** What the TypeScript API returned → the binding value. */

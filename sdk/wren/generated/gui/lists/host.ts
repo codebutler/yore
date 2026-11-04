@@ -323,7 +323,7 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
         const r = o.fileTile(
           ((r) => ({ ...compact(r) }))(a.opts),
           a.glyph == null
-            ? null
+            ? undefined
             : typeof a.glyph === "object" && a.glyph !== null
               ? ((r) => ({
                   ...compact(r),
@@ -742,6 +742,10 @@ export const membersRepeater = (o: M.Repeater): ClassImpl<typeof D.Repeater> => 
       isRowsSelectable: (_a, _c) => o.isRowsSelectable(),
       selectedIndex: (a, _c) => {
         o.selectedIndex(nul(a.index));
+      },
+      getRows: (_a, _c) => {
+        const r = o.getRows();
+        return r.map((x) => wrapWidgetNode.wrap(x));
       },
       getSelectedIndex: (_a, _c) => {
         const r = o.getSelectedIndex();

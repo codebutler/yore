@@ -169,13 +169,17 @@ class Form2 is Form {
       ),
     );
     const run = await startTestRun(p);
-    run.modal("Form2.listView1", "Drop", {
-      x: 1,
-      y: 1,
-      dragSource: run.ref("c_3"),
-      data: null,
-      paths: [],
-    });
+    // Form2's controls exist once its dialog has loaded it (its Wren builds
+    // them then): the drop is made inside the dialog's loop.
+    run.modalDo(() =>
+      run.modal("Form2.listView1", "Drop", {
+        x: 1,
+        y: 1,
+        dragSource: run.ref("c_3"),
+        data: null,
+        paths: [],
+      }),
+    );
     await run.fire("listView1", "Click");
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("dropped mine: true, on mine: true\n");

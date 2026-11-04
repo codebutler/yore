@@ -51,7 +51,9 @@ export class Form extends Window {
   readonly #load: ((arg: JsonValue) => void | Promise<void>)[] = [];
   /** The load under way (or done): every Load handler, one after another. */
   #loading: Promise<void> | null = null;
-  readonly #unload: (() => void)[] = [];
+  readonly #unload: (() => void | Promise<void>)[] = [];
+  /** The close under way: its Unload handlers, one after another. */
+  #closing: Promise<this> | null = null;
   #answer: ((result: JsonValue) => void) | null = null;
   #surface: Widget | null = null;
   #surfacePress = false;
@@ -64,7 +66,9 @@ export class Form extends Window {
    *  (`{"frame": {"name": "prefs", "noResize": true}}`). */
   constructor(options?: WindowOptions) {
     super(options);
-    this.onCloseRequest(() => this.close());
+    // The close box has no caller to tell: a failing Unload handler's error
+    // is its own (a Wren block's is reported as the block's error).
+    this.onCloseRequest(() => void this.close().catch(() => {}));
     // A dialog whose window goes without close() (its program ended, its
     // owner closed) still answers: null, as for the close box.
     this.own(() => {
@@ -184,7 +188,7 @@ export class Form extends Window {
    * ```
    */
   async load(arg: JsonValue = null): Promise<this> {
-    if (this.#closed) return this;
+    if (this.#closed || this.#closing) return this;
     // Called from inside its own Load (a handler that loads the form): the
     // load under way is that handler's caller, so waiting for it would wait
     // for itself. It answers at once. Any other caller waits for the load.
@@ -235,7 +239,8 @@ export class Form extends Window {
     program?: ProgramContext,
     environment?: UiEnvironment,
   ): Promise<this> {
-    if (this.#closed) throw new Error("the form was closed: make another to show it again");
+    if (this.#closed || this.#closing)
+      throw new Error("the form was closed: make another to show it again");
     const present = () =>
       this.present(owner, { sheet: false, center: true }, signal, drawing, program, environment);
     if (inLoad(this)) {
@@ -281,7 +286,8 @@ export class Form extends Window {
     drawing?: DrawingThread,
     program?: ProgramContext,
   ): Promise<JsonValue> {
-    if (this.#closed) throw new Error("the form was closed: make another to show it again");
+    if (this.#closed || this.#closing)
+      throw new Error("the form was closed: make another to show it again");
     const inside = inLoad(this);
     // From inside its own Load it becomes a dialog at once.
     if (this.#loaded && !inside) throw new Error("the form is already loaded: close() it first");
@@ -330,20 +336,77 @@ export class Form extends Window {
   }
 
   /**
-   * Closes the form: its Unload handlers run, then its window goes, the way
-   * a window closes on its desktop (a dialog's sheet slides away). A
-   * dialog's showDialog answers `result` (null when none is given).
+   * Closes the form: its Unload handlers run, one after another, each
+   * finishing (an async one included) before the next, then its window
+   * goes, the way a window closes on its desktop (a dialog's sheet slides
+   * away). A dialog's showDialog answers `result` (null when none is
+   * given). It always closes: a failing handler does not stop the ones
+   * after it or the close, and the call then fails ("Unload failed").
+   * Called from inside its own Unload, it answers at once. Handlers that
+   * finish at once close the form before the call returns.
    */
-  close(result: JsonValue = null): this {
-    if (this.#closed) return this;
-    if (this.#loaded) for (const fn of this.#unload) fn();
-    this.#loaded = false;
-    this.#closed = true;
-    const answer = this.#answer;
-    this.#answer = null;
-    this.leave();
-    answer?.(result);
-    return this;
+  close(result: JsonValue = null): Promise<this> {
+    if (this.#closed) return Promise.resolve(this);
+    // From inside its own Unload: the close under way is that handler's
+    // caller, so waiting for it would wait for itself.
+    if (this.#closing) return inLoad(this) ? Promise.resolve(this) : this.#closing;
+    const handlers = this.#loaded ? this.#unload.slice() : [];
+    let failure: { cause: unknown } | null = null;
+    const finish = (): this => {
+      this.#loaded = false;
+      this.#closed = true;
+      this.#closing = null;
+      const answer = this.#answer;
+      this.#answer = null;
+      this.leave();
+      answer?.(result);
+      if (failure) throw new Error("Unload failed", failure);
+      return this;
+    };
+    // Each handler inside this form's Unload (load-context.ts covers a
+    // form's Unload as its Load); synchronous ones in this call.
+    const from = (i: number): this | Promise<this> => {
+      for (; i < handlers.length; i++) {
+        let ran: void | Promise<void>;
+        try {
+          ran = withLoadContext([this], handlers[i]!);
+        } catch (cause) {
+          failure ??= { cause };
+          continue;
+        }
+        if (ran instanceof Promise) {
+          const next = i + 1;
+          return ran.then(
+            () => from(next),
+            (cause: unknown) => {
+              failure ??= { cause };
+              return from(next);
+            },
+          );
+        }
+      }
+      return finish();
+    };
+    // Closing from the first handler on: a close() it makes (from inside
+    // its own Unload) answers at once instead of starting another.
+    let resolve!: (form: this) => void;
+    let reject!: (error: unknown) => void;
+    const closing = new Promise<this>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    // Marked handled here: a caller that awaits the close still sees it.
+    closing.catch(() => {});
+    this.#closing = closing;
+    try {
+      const done = from(0);
+      if (done instanceof Promise) done.then(resolve, reject);
+      else resolve(done);
+    } catch (error) {
+      this.#closing = null;
+      reject(error);
+    }
+    return closing;
   }
 
   /** Whether the form was closed: from `close()` on, while its window may
@@ -359,8 +422,9 @@ export class Form extends Window {
     return this;
   }
 
-  /** The form is closing (close(), or its close box). */
-  onUnload(handler: () => void): this {
+  /** The form is closing (close(), or its close box). A handler may be
+   *  async: the window goes once it has finished. */
+  onUnload(handler: () => void | Promise<void>): this {
     this.#unload.push(handler);
     return this;
   }

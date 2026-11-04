@@ -1834,7 +1834,9 @@ export class Window extends WindowBody {
    * canvases paint in that program's drawing thread (supplied for it). It
    * is put up by the window host of `environment` (the program's, supplied
    * for it), else of the environment `owner` is shown in; with neither
-   * there is no window host, and showing it throws.
+   * there is no window host, and showing it throws. It settles once the
+   * window is on the desktop (or its host gave up on it), so the code after
+   * it finds the window's content mounted.
    *
    * @example
    * ```wren
@@ -1848,15 +1850,11 @@ export class Window extends WindowBody {
     drawing?: DrawingThread,
     program?: ProgramContext,
     environment?: UiEnvironment,
-  ): this {
-    return this.present(
-      owner,
-      { sheet: false, center: false },
-      signal,
-      drawing,
-      program,
-      environment,
-    );
+  ): Promise<this> {
+    // Presented now (a show that cannot happen throws here); answered once
+    // its host has put it up.
+    this.present(owner, { sheet: false, center: false }, signal, drawing, program, environment);
+    return this.#opened.then(() => this);
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
@@ -2395,9 +2393,11 @@ export class Window extends WindowBody {
     return this.#frame.lifecycle === "mounted" && this.frameState().minimized;
   }
 
-  /** Whether the window is showing. */
+  /** Whether the window is showing: on the desktop (or opening there), not
+   *  hidden and not closed. A window never shown is not. */
   override isVisible(): boolean {
-    return this.frameState().visible;
+    if (this.#frame.lifecycle !== "mounted" && this.#host === null) return false;
+    return !this.isClosed() && this.frameState().visible;
   }
 
   /** Shows the window (or, given false, hides it). */

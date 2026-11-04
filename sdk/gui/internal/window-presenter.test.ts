@@ -12,9 +12,11 @@ test("a window shown with a lifetime is counted until it closes", () => {
   const life = new AbortController();
   const closed: string[] = [];
   onKeptWindowClosed(life.signal, () => closed.push("closed"));
-  const a = new Window().title("A").show(null, life.signal, undefined, undefined, env);
-  const b = new Window().title("B").show(null, life.signal, undefined, undefined, env);
-  new Window().title("Not kept").show(null, undefined, undefined, undefined, env);
+  const a = new Window().title("A");
+  const b = new Window().title("B");
+  void a.show(null, life.signal, undefined, undefined, env);
+  void b.show(null, life.signal, undefined, undefined, env);
+  void new Window().title("Not kept").show(null, undefined, undefined, undefined, env);
   expect(windowsKeptOpen(life.signal)).toBe(2);
   // The user closes one: its owner hears it.
   a.dispose();
@@ -47,7 +49,8 @@ function deferredHost(answer: () => void | Promise<unknown> = () => {}) {
 
 test("a window is opening from its show until it mounts", () => {
   const { environment, scheduler } = deferredHost();
-  const win = new Window().title("W").show(null, undefined, undefined, undefined, environment);
+  const win = new Window().title("W");
+  void win.show(null, undefined, undefined, undefined, environment);
   expect(windowsOpeningIn(environment)).toEqual([win]);
   environment.mount(win);
   scheduler.flush();
@@ -56,7 +59,8 @@ test("a window is opening from its show until it mounts", () => {
 
 test("a window shown and then closed before it mounts leaves no entry", () => {
   const { environment } = deferredHost();
-  const win = new Window().title("W").show(null, undefined, undefined, undefined, environment);
+  const win = new Window().title("W");
+  void win.show(null, undefined, undefined, undefined, environment);
   win.dispose();
   expect(windowsOpeningIn(environment)).toEqual([]);
 });
@@ -70,7 +74,7 @@ test("a window whose host fails to show it leaves no entry", async () => {
   // The desktop's host mounts later; its answer settles when it has (or failed).
   let fail!: () => void;
   const later = deferredHost(() => new Promise<void>((resolve) => (fail = resolve))).environment;
-  new Window().show(null, undefined, undefined, undefined, later);
+  void new Window().show(null, undefined, undefined, undefined, later);
   expect(windowsOpeningIn(later)).toHaveLength(1);
   fail();
   await Promise.resolve();

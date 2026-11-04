@@ -33,6 +33,7 @@ export const MediaControls = defineClass("MediaControls", {
     Download: event(
       { e: t.value(MediaControlsDownloadEvent) },
       "Offers a save action for the current media. The app supplies file policy.",
+      { awaited: true },
     ),
   },
 });

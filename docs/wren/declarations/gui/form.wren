@@ -54,10 +54,12 @@ record WindowOptions {
 
 // A window that loads once, shows (or shows as a dialog) and closes: build
 // its content in its Load handler, show it with `show()`, or ask something
-// with `showDialog()` — which waits for the answer `close(result)` gives. Its
-// frame switches are the window's (`Form.new({"frame": {"noResize":
-// true}})`). The close box closes it (Unload runs first). A closed form is
-// done: make another to show it again.
+// with `showDialog()` — which waits for the answer `close(result)` gives.
+// Both wait for Load to finish before the window appears (a Load handler may
+// be async: it may wait for a file or a dialog), and a Load that fails leaves
+// the form unshown. Its frame switches are the window's (`Form.new({"frame":
+// {"noResize": true}})`). The close box closes it (Unload runs first). A
+// closed form is done: make another to show it again.
 class Form is Window {
   // Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name":
   // "prefs", "noResize": true}}`).
@@ -72,12 +74,16 @@ class Form is Window {
   // press or pointer on a child belongs to the child, not the form.
   formSurface(widget as Widget) as Form
 
-  // Loads the form: its Load handlers run, once. `arg` is what they get
-  // (showDialog's argument).
+  // Loads the form: its Load handlers run, once, one after another, each
+  // finishing (an async one included) before the next. `arg` is what they get
+  // (showDialog's argument). Settles when the last has finished; a failing
+  // handler fails the load ("Load failed"), and the ones after it do not run.
   load() as Form
 
-  // Loads the form: its Load handlers run, once. `arg` is what they get
-  // (showDialog's argument).
+  // Loads the form: its Load handlers run, once, one after another, each
+  // finishing (an async one included) before the next. `arg` is what they get
+  // (showDialog's argument). Settles when the last has finished; a failing
+  // handler fails the load ("Load failed"), and the ones after it do not run.
   load(arg as Any) as Form
 
   // Whether the form is loaded (its Load has run and it is not closed).
@@ -97,6 +103,9 @@ class Form is Window {
   // `environment` (the program's, supplied for it), else of its owner's.
   showDialog(arg as Any) as Any
 
+  // Whether the form is shown as a dialog: from showDialog until it closes.
+  isDialog() as Bool
+
   // Hides the form. It stays loaded: its controls keep their values.
   hide() as Form
 
@@ -110,7 +119,8 @@ class Form is Window {
   // showDialog answers `result` (null when none is given).
   close(result as Any) as Form
 
-  // The form is loading: set it up here. It gets showDialog's argument.
+  // The form is loading: set it up here. It gets showDialog's argument. A
+  // handler may be async: the form shows once it has finished.
   onLoad(fn as Fn(FormLoadEvent))
 
   // The form is closing (close(), or its close box).
@@ -119,7 +129,8 @@ class Form is Window {
 
 // What a Form's Load event carries.
 class FormLoadEvent(of T as Form) {
-  // The form is loading: set it up here. It gets showDialog's argument.
+  // The form is loading: set it up here. It gets showDialog's argument. A
+  // handler may be async: the form shows once it has finished.
   arg as Any
 
   // The object the event happened to: the one whose handler or block it is.

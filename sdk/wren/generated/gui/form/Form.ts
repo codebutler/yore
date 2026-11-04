@@ -12,7 +12,7 @@ export const Form = defineClass("Form", {
   module: "gui/form",
   wire: "gui/form.Form",
   description:
-    'A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Its frame switches are the window\'s (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.',
+    'A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Both wait for Load to finish before the window appears (a Load handler may be async: it may wait for a file or a dialog), and a Load that fails leaves the form unshown. Its frame switches are the window\'s (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.',
   docs: '```wren\nimport "gui/form" for Form\nvar form = Form.new().title("Hello")\nform.load()\nSystem.print([form.isLoaded(), form.title]) //> [true, Hello]\nform.close()\nSystem.print(form.isLoaded()) //> false\n```',
   extends: Window,
   constructors: {
@@ -87,10 +87,9 @@ export const Form = defineClass("Form", {
     load: method(
       { arg: t.optional(t.any) },
       t.void,
-      "Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).",
+      'Loads the form: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog\'s argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.',
       {
         fluent: true,
-        nowait: true,
         docs: '```wren\nimport "gui/form" for Form\nvar form = Form.new()\nform.onLoad {|e| System.print("loading %(e.arg)") }\nform.load(3) //> loading 3\nform.load(4)\n```',
       },
     ),
@@ -103,6 +102,11 @@ export const Form = defineClass("Form", {
       { arg: t.optional(t.any) },
       t.any,
       "Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.",
+    ),
+    isDialog: method(
+      {},
+      t.bool,
+      "Whether the form is shown as a dialog: from showDialog until it closes.",
     ),
     hide: method({}, t.void, "Hides the form. It stays loaded: its controls keep their values.", {
       fluent: true,
@@ -118,7 +122,8 @@ export const Form = defineClass("Form", {
   events: {
     Load: event(
       { e: t.value(FormLoadEvent) },
-      "The form is loading: set it up here. It gets showDialog's argument.",
+      "The form is loading: set it up here. It gets showDialog's argument. A handler may be async: the form shows once it has finished.",
+      { awaited: true },
     ),
     Unload: event(
       { e: t.value(FormUnloadEvent) },

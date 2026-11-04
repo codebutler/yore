@@ -1389,7 +1389,15 @@ export function readProgram(
       { fn: MethodIR; type: TypeIR; design?: { row: boolean; tag: string; default?: string } }
     >();
     const readers = new Map<string, MethodIR>();
-    const isThisReturn = (m: ts.MethodDeclaration) => m.type?.kind === ts.SyntaxKind.ThisType;
+    // `this`, or `Promise<this>` (an async fluent method: Form.show waits for
+    // the desktop, then the chain goes on with the receiver).
+    const isThisReturn = (m: ts.MethodDeclaration) =>
+      m.type?.kind === ts.SyntaxKind.ThisType ||
+      (!!m.type &&
+        ts.isTypeReferenceNode(m.type) &&
+        m.type.typeName.getText() === "Promise" &&
+        m.type.typeArguments?.length === 1 &&
+        m.type.typeArguments[0]!.kind === ts.SyntaxKind.ThisType);
     /** A member's `@wren-slot`s: a constructor's Widget parameters, or a
      *  fluent setter's one Widget parameter (`setter` its name). */
     const addSlots = (
@@ -2143,6 +2151,19 @@ export function readProgram(
       );
       return null;
     }
+    // A handler that may return a Promise, and is no input event the kernel
+    // answers (a WidgetEventResponse), is one the host waits for (a Form's
+    // Load): its fire settles once its blocks have run (EventDesc.awaited).
+    const promises = (t: ts.Type): boolean =>
+      t.isUnion() ? t.types.some(promises) : t.getSymbol()?.name === "Promise";
+    const responds = (t: ts.Type): boolean =>
+      t.isUnion()
+        ? t.types.some(responds)
+        : !!generic &&
+          !(t.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) &&
+          t.getSymbol()?.name !== "Promise" &&
+          checker.isTypeAssignableTo(t, generic);
+    const awaited = promises(ret) && !responds(ret);
     const name = tags.event ?? tsName.slice(2);
     const doc = documented(docOf(jsDocs(m)), where);
     // Caller-supplied parameters after the handler (`onPaint(fn, drawing?)`)
@@ -2175,6 +2196,7 @@ export function readProgram(
         ...context,
         ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
         ...(tags.borrowed ? { borrowed: true } : {}),
+        ...(awaited ? { awaited: true } : {}),
         ...(tags.hold ? { hold: tags.hold } : {}),
         ...(tags.design !== undefined ? { design: true } : {}),
         ...doc,
@@ -2223,6 +2245,7 @@ export function readProgram(
       ...context,
       ...(tags.coalesce ? { coalesce: tags.coalesce } : {}),
       ...(tags.borrowed ? { borrowed: true } : {}),
+      ...(awaited ? { awaited: true } : {}),
       ...(tags.hold ? { hold: tags.hold } : {}),
       ...(tags.design !== undefined ? { design: true } : {}),
       ...doc,

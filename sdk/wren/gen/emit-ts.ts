@@ -299,6 +299,7 @@ function eventCode(e: EventIR, refs: Refs): string {
   const extra = [
     ...(e.coalesce ? [`coalesce: ${JSON.stringify(e.coalesce)}`] : []),
     ...(e.borrowed ? ["borrowed: true"] : []),
+    ...(e.awaited ? ["awaited: true"] : []),
     ...(e.hold ? [`hold: ${JSON.stringify(e.hold)}`] : []),
   ];
   return `event({ e: ${nullableSample(e) ? `t.optional(${sample})` : sample} }, ${str(e.description)}${docsOpt(e.docs, extra)})`;
@@ -1037,7 +1038,10 @@ function eventWire(e: EventIR, cx: HostCx): string {
   const context = (e.context ?? []).map((c) => (c ? `c.${c} ?? undefined` : "undefined"));
   const sample = `{ ${fields.join(", ")} }`;
   const value = nullableSample(e) ? `p0 == null ? null : ${sample}` : sample;
-  return `o.${e.tsName}((${names.join(", ")}) => { fire({ e: ${value} }); }${context.map((c) => `, ${c}`).join("")});`;
+  // An awaited event hands the host the fire's promise: it settles once the
+  // blocks it reached have run.
+  const handler = e.awaited ? `fire({ e: ${value} })` : `{ fire({ e: ${value} }); }`;
+  return `o.${e.tsName}((${names.join(", ")}) => ${handler}${context.map((c) => `, ${c}`).join("")});`;
 }
 
 function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] | null {

@@ -1,0 +1,39 @@
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_c8d97e7f5db6f0::t_a36234dbb6308b 483-484,540-542
+  s_c8d97e7f5db6f0::t_3f7d86f8e41494 15-16,256-284,300-303,338-343,385,400-401,451-482,485-539,543-587,594-614
+  s_c8d97e7f5db6f0::t_abf13a06357d2e 9-14,588-593
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_e30c413a7b8a34 66-68,163,167,313,618-699
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_13a8b08f5c0ada 6326-6331,6358,6373-6378,6460-6461,6463-6464,6466-6467
+  s_c8d97e7f5db6f0::t_3edefa76ab9e82 6462,6465
+sdk/platform/renderer/skia-window-effects.ts
+  s_c8d97e7f5db6f0::t_3759f86a9e0445 290
+  s_c8d97e7f5db6f0::t_abf13a06357d2e 639
+  s_c8d97e7f5db6f0::t_6208c3a75e6efd 198-212,240,242-254,257-280,283,468,531,537,543,565,567,574,642,644,659,661,687,698
+  s_c8d97e7f5db6f0::t_c8769b60b87cd3 230,281-282,308,319,385-392,394,400,409,413-414,416,427,448,460-467,521,744,748
+  s_c8d97e7f5db6f0::t_1b80770ea76fbf 10,64-72,81-173
+  s_c8d97e7f5db6f0::t_3edefa76ab9e82 522
+  s_c8d97e7f5db6f0::t_13a8b08f5c0ada 891
+  s_c8d97e7f5db6f0::t_32a145ae4f8686 508-511,513-519,523-528,530,532-536,538-542,544-564,566,568-573,575-638,640-641,643,645-658,660,662-686,688-697,699-700,710-711,737-743,745-747,752,756,787,822,844-850,852-853,859-860,866-869,875-876,879-884,886,890,892-903,908-912
+sdk/platform/renderer/skia-output-damage-compose.test.ts
+  s_c8d97e7f5db6f0::t_d486254357ea2e 1234-1257
+  s_c8d97e7f5db6f0::t_ba0fc503a27e67 27,884-885,1025-1119,1121,1123-1126,1128-1152,1161-1168,1175-1176,1178-1227,1229-1233
+  s_c8d97e7f5db6f0::t_abf13a06357d2e 1120,1122,1127,1153-1160,1169-1174,1177,1228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d26b5143f59e692a60cc96deb3eb563ee7faff72",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

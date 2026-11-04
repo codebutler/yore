@@ -26,6 +26,10 @@
 #include <unordered_map>
 using namespace yore::skia;
 namespace {
+// Whether a host draws into the persistent output texture (MetalHost::
+// outputMode) when ys_host_create's flags do not say. Chosen by measurement:
+// docs/perf/2026-11-skia-output-damage.md, "Output damage Task 9".
+constexpr bool kOutputTextureDefault = true;
 struct Event {
   std::array<double, 16> values{};
   std::string text;
@@ -257,6 +261,29 @@ struct MetalHost : Host {
   GpuFrameTiming gpuLast{};
   uint32_t gpuTimed = 0;
   sk_sp<GrDirectContext> context;
+  // The persistent output texture (Skia output damage, Task 9). When on, a
+  // frame draws into one BGRA8 texture the host keeps for the geometry
+  // revision, not into the drawable: the texture keeps its pixels, so a
+  // frame repaints only its damage (buffer age 1), and present copies the
+  // whole texture into a fresh drawable (whose contents CAMetalLayer leaves
+  // unknown). Off, a frame draws straight into the drawable (age 0, today's
+  // direct path). ys_host_create flags bits 1/2 force it on/off; otherwise
+  // kOutputTextureDefault. Its memory (4 bytes a device pixel, 11.8 MB at
+  // 2048x1440) is the host's, outside every PictureBudget.
+  bool outputMode = false;
+  id<MTLTexture> outputTexture = nil;
+  sk_sp<SkSurface> outputSurface;
+  // The texture's Surface handle, the one JS wraps once and hands every
+  // frame: the renderer keys its previous frame by that object. The handle
+  // holds the host (shared_ptr), so the host keeps only its id; JS releases
+  // it before ys_host_close.
+  uint32_t output = 0, outputRevision = 0;
+  // The texture holds a complete presented frame (buffer age 1). False when
+  // it is new and while a present is under way.
+  bool outputComplete = false;
+  // Presents that found no drawable (or a stale one): the texture is right,
+  // the screen is not, until the next present copies it.
+  uint32_t skippedPresents = 0;
   std::vector<Presented> pending;
   std::deque<Event> events;
   std::unordered_map<SDL_JoystickID, SDL_Gamepad *> gamepads;
@@ -521,9 +548,12 @@ struct MetalHost : Host {
       gpuPending.clear();
       if (context) {
         context->flushAndSubmit(GrSyncCpu::kYes);
+        outputSurface.reset();
         context->releaseResourcesAndAbandonContext();
         context.reset();
       }
+      outputSurface.reset();
+      outputTexture = nil;
       layer = nil;
       skiaQueue = nil;
       queue = nil;
@@ -631,6 +661,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
       GrMtlBackendContext backend;
       backend.fDevice.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->device));
       host->gpuTime = (flags & 1) != 0;
+      host->outputMode = (flags & 2) ? true : (flags & 4) ? false : kOutputTextureDefault;
       if (host->gpuTime)
         host->skiaQueue = [[YoreTimedCommandQueue alloc] initWithQueue:host->queue
                                                                    log:host->spans];
@@ -654,11 +685,12 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
 // latestPresentedTimeMs,latestPresentedFrame,SDL monotonic time ms,
 // dark,reducedMotion,hidden,focused,gpuLatencyMs, then the last measured
 // frame's gpuFrameMs,gpuBusyMs,gpuIdleGapMs,gpuTailMs,gpuBuffers,gpuFrame and
-// the count of frames measured (see MetalHost::measureGpu).
+// the count of frames measured (see MetalHost::measureGpu), then whether the
+// output texture is on and the presents it skipped (no drawable).
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
-      require(out && bytes >= 23 * sizeof(double), "short host status");
+      require(out && bytes >= 25 * sizeof(double), "short host status");
       auto host = get<MetalHost>(h);
       host->poll();
       out[0] = host->width;
@@ -688,6 +720,8 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
       out[20] = host->gpuLast.buffers;
       out[21] = host->gpuLast.frame;
       out[22] = host->gpuTimed;
+      out[23] = host->outputMode;
+      out[24] = host->skippedPresents;
       return 1;
     }
   });
@@ -814,9 +848,16 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
     }
   });
 }
-YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision) noexcept {
+// `info` receives two int32s: the frame's buffer age (1 when the surface
+// still holds the last frame presented on it, else 0) and the handle of the
+// surface to draw on when the output texture is on (0: draw on the returned
+// frame handle itself, the direct path). The output surface handle is the
+// same every frame of one geometry revision.
+YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *info,
+                                      size_t bytes) noexcept {
   return boundary<uint32_t>(0, [&] {
     @autoreleasepool {
+      require(info && bytes >= 2 * sizeof(int32_t), "short frame info");
       auto host = get<MetalHost>(h);
       host->poll();
       require(host->revision == revision, "stale geometry");
@@ -826,8 +867,54 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision) noexcept {
       frame->host = host;
       frame->frame = true;
       frame->revision = revision;
-      frame->drawable = [host->layer nextDrawable];
-      require(frame->drawable, "drawable unavailable");
+      int32_t age = 0;
+      if (host->outputMode) {
+        // The texture's handle is current while JS holds it and it belongs to
+        // this revision. Otherwise make a new one: a new texture for a new
+        // revision, or a new handle over the kept texture if JS released it.
+        auto it = handles.find(host->output);
+        auto current = it == handles.end() ? nullptr : std::dynamic_pointer_cast<Surface>(it->second);
+        const bool live = current && !current->ended && host->outputSurface &&
+                          current->surface == host->outputSurface &&
+                          host->outputRevision == revision;
+        if (!live) {
+          if (current) current->end(); // the old revision's: frees its texture
+          if (host->outputRevision != revision || !host->outputSurface) {
+            host->outputSurface.reset();
+            host->outputTexture = nil;
+            MTLTextureDescriptor *descriptor = [MTLTextureDescriptor
+                texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                             width:NSUInteger(host->width)
+                                            height:NSUInteger(host->height)
+                                         mipmapped:NO];
+            descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+            descriptor.storageMode = MTLStorageModePrivate;
+            host->outputTexture = [host->device newTextureWithDescriptor:descriptor];
+            require(host->outputTexture, "output texture unavailable");
+            GrMtlTextureInfo texture;
+            texture.fTexture.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->outputTexture));
+            auto backend = GrBackendTextures::MakeMtl(host->width, host->height,
+                                                      skgpu::Mipmapped::kNo, texture);
+            host->outputSurface = SkSurfaces::WrapBackendTexture(
+                host->context.get(), backend, kTopLeft_GrSurfaceOrigin, 1,
+                kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), nullptr);
+            require(bool(host->outputSurface), "output texture wrapping failed");
+            host->outputRevision = revision;
+          }
+          auto surface = std::make_shared<Surface>();
+          surface->host = host;
+          surface->surface = host->outputSurface;
+          host->output = put(surface);
+          // A new handle is a new surface to its caller: nothing it drew is
+          // on it yet.
+          host->outputComplete = false;
+        }
+        age = host->outputComplete ? 1 : 0;
+        frame->surface = host->outputSurface;
+      } else {
+        frame->drawable = [host->layer nextDrawable];
+        require(frame->drawable, "drawable unavailable");
+      }
       // The frame's GPU-time marker: committed before Skia records anything
       // for this frame, so it runs before all of the frame's GPU work. An
       // empty buffer may be given no GPU timestamps; one empty blit pass
@@ -838,20 +925,24 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision) noexcept {
         [[frame->marker blitCommandEncoder] endEncoding];
         [frame->marker commit];
       }
-      require(frame->drawable.texture.width == NSUInteger(host->width) &&
-                  frame->drawable.texture.height == NSUInteger(host->height),
-              "drawable geometry mismatch");
-      GrMtlTextureInfo texture;
-      texture.fTexture.reset(
-          SkCFSafeRetain((__bridge GrMTLHandle)frame->drawable.texture));
-      auto target =
-          GrBackendRenderTargets::MakeMtl(host->width, host->height, texture);
-      frame->surface = SkSurfaces::WrapBackendRenderTarget(
-          host->context.get(), target, kTopLeft_GrSurfaceOrigin,
-          kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), nullptr);
-      require(bool(frame->surface), "drawable wrapping failed");
+      if (!host->outputMode) {
+        require(frame->drawable.texture.width == NSUInteger(host->width) &&
+                    frame->drawable.texture.height == NSUInteger(host->height),
+                "drawable geometry mismatch");
+        GrMtlTextureInfo texture;
+        texture.fTexture.reset(
+            SkCFSafeRetain((__bridge GrMTLHandle)frame->drawable.texture));
+        auto target =
+            GrBackendRenderTargets::MakeMtl(host->width, host->height, texture);
+        frame->surface = SkSurfaces::WrapBackendRenderTarget(
+            host->context.get(), target, kTopLeft_GrSurfaceOrigin,
+            kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), nullptr);
+        require(bool(frame->surface), "drawable wrapping failed");
+      }
       frame->handleId = put(frame);
       host->active = frame->handleId;
+      info[0] = age;
+      info[1] = host->outputMode ? int32_t(host->output) : 0;
       return frame->handleId;
     }
   });
@@ -874,19 +965,62 @@ YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
     }
   });
 }
-YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
+// Presents the frame. `rects` holds `count` device-pixel rectangles (four
+// int32s each: left, top, right, bottom), what changed since the frame last
+// presented; `count` -1 means all of it, and 0 that nothing did: no present
+// at all. The output texture's present copies the whole texture into the
+// drawable whatever changed (a drawable's contents are unknown), so the rects
+// only ever decide 0 against not 0. Returns 1 when presented (or nothing to
+// present), 2 when there was no drawable to present into: the texture holds
+// the frame, and the next present shows it.
+YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
+                                 int32_t count) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
+      require(count >= -1, "invalid damage count");
+      require(count <= 0 || (rects && bytes >= size_t(count) * 4 * sizeof(int32_t)),
+              "short damage rectangles");
       auto frame = get<Frame>(h);
       require(!frame->ended && !frame->presented, "invalid frame receipt");
       auto host = std::static_pointer_cast<MetalHost>(frame->host);
       host->geometry();
       require(host->active == h && host->revision == frame->revision,
               "stale frame identity");
+      if (count == 0) {
+        // Nothing changed: the screen already shows this frame.
+        frame->presented = true;
+        return 1;
+      }
+      const bool texture = host->outputMode && !frame->drawable;
+      // From here until the copy is committed the texture may hold a frame
+      // that was never shown: a failure leaves it at age 0.
+      if (texture) host->outputComplete = false;
       host->flush(frame->surface.get());
       const double flushedMedia = CACurrentMediaTime();
+      if (texture) {
+        frame->drawable = [host->layer nextDrawable];
+        // No drawable (the layer has none free, or the window is hidden), or
+        // one from before a resize this frame did not see: skip, not fail. The
+        // texture holds the complete frame (age 1); the next present copies it.
+        if (!frame->drawable || frame->drawable.texture.width != host->outputTexture.width ||
+            frame->drawable.texture.height != host->outputTexture.height) {
+          frame->drawable = nil;
+          host->outputComplete = true;
+          ++host->skippedPresents;
+          frame->presented = true;
+          return 2;
+        }
+      }
       id<MTLCommandBuffer> command = [host->queue commandBuffer];
       require(command, "presentation command unavailable");
+      if (texture) {
+        // The whole texture, on the present buffer (so GPU time counts it),
+        // after Skia's buffers on the same queue.
+        id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
+        require(blit, "presentation blit unavailable");
+        [blit copyFromTexture:host->outputTexture toTexture:frame->drawable.texture];
+        [blit endEncoding];
+      }
       if (std::getenv("YORE_SKIA_PRESENTATION_TRACE") && host->submitted % 64 == 0) {
         size_t reported = 0, dropped = 0;
         for (const auto &entry : host->timings) {
@@ -895,8 +1029,8 @@ YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
             if (entry->presented.load() == 0) ++dropped;
           }
         }
-        std::fprintf(stderr, "[native-presentation] submitted=%u completed=%u pending=%zu timing=%zu reported=%zu dropped=%zu\n",
-          host->submitted, host->completed, host->pending.size(), host->timings.size(), reported, dropped);
+        std::fprintf(stderr, "[native-presentation] submitted=%u completed=%u pending=%zu timing=%zu reported=%zu dropped=%zu skipped=%u\n",
+          host->submitted, host->completed, host->pending.size(), host->timings.size(), reported, dropped, host->skippedPresents);
       }
       require(host->timings.size() < 256, "presentation timing queue overflow");
       auto timing = std::make_shared<Timing>();
@@ -928,6 +1062,7 @@ YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
                                CACurrentMediaTime(), command, frame->drawable});
       ++host->submitted;
       frame->presented = true;
+      if (texture) host->outputComplete = true;
       return 1;
     }
   });

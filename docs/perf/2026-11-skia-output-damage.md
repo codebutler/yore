@@ -1926,3 +1926,166 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --s
 # present check: --loads hover --load-ms 3000 --skip mail,clock,text --present-verify
 # software fallback: --args "--no-sandbox,--disable-3d-apis"; dpr 1.5: --force-device-scale-factor=1.5
 ```
+
+## Output damage Task 9: the native Metal host keeps its output
+
+### What changed
+
+- **A persistent output texture** (`metal.mm`, `MetalHost::outputMode`). The
+  host owns one BGRA8Unorm texture per geometry revision (`drawableSize`,
+  `RenderTarget | ShaderRead`, private storage) with a Skia surface over it
+  (`SkSurfaces::WrapBackendTexture`). A frame draws into the texture, not the
+  drawable. `ys_frame_acquire(h, revision, info)` writes the buffer age (1 once
+  the texture holds a presented frame, 0 when it is new) and the texture's
+  surface handle. That handle is the same for every frame of one revision, and
+  `ffi.ts` wraps it once, so the renderer sees one surface object and keys its
+  previous frame by it.
+- **Present** (`ys_frame_present(frame, rects, count)`): flush, `nextDrawable`,
+  one blit-encoder copy of the whole texture into the drawable (whose contents
+  CAMetalLayer leaves unknown), present, commit. `count` -1 is full damage and
+  0 is no present. The copy is encoded on the present buffer from
+  `host->queue`, so `gpuBusyMs` counts it; the GPU-time marker is still
+  committed at acquire, before Skia records.
+- **No drawable at present** (none free, or one from before a resize) is a
+  skipped present, not an error. The texture keeps age 1, the host counts it
+  (`skippedPresents` in `poll()`), and `ffi.ts`'s `present()` returns false;
+  `scripts/native/desktop.ts` then has `retryFrame()` call `drawNow()`, whose
+  full present copies the texture to the screen. Without that an idle desktop
+  would show the stale frame until something changed. 0 skipped presents in
+  every run below.
+- **Age 0** on a new texture (first frame, resize, a new revision) or a new
+  handle. A frame released without being presented keeps the age, as the
+  browser presentation does: an empty-damage frame is released unpresented
+  every idle frame, and the environment already makes the next frame full
+  after a frame that drew but did not present (Task 7's `touched`).
+- **The direct path stays**: `YORE_METAL_OUTPUT_TEXTURE=0` draws straight into
+  the drawable at age 0, as before. `=1` forces the texture; unset, the
+  library's build-time default (`kOutputTextureDefault`) applies, now **on**
+  (the A/B below). `ffi.ts` passes the choice as `ys_host_create` flag bits.
+- **Screenshot and capture** need no change: `desktop.ts` reads `frame.surface`
+  before present, and with the texture on that is the texture, which always
+  holds the complete frame.
+- **Memory.** The texture costs 4 bytes per device pixel (11.8 MB at
+  2048×1440) and belongs to the host. It sits outside every PictureBudget;
+  nothing evicts it.
+- **Headless and recording** (`headless-window.ts`). Age 1 after the first
+  frame on the same raster, 0 when the raster is reallocated, 0 while an
+  overlay is installed, and 0 on the first frame after the overlay is removed.
+  The recording cursor overlay paints into the retained raster outside the
+  renderer's damage, as wlroots' software cursor does.
+
+### Correctness
+
+Native desktop, full app set (Wrench, Text, Calc, Clock, Glyphs, Help,
+Settings, Tasks, Mail, Filer), scale 2 (2048×1440), texture on.
+`--damage-verify` turns on the output-damage oracle. Loads: hover the Filer
+tree, idle, drag Filer, genie-minimize and restore Filer, theme dark then
+light, resize the SDL window and back, the desktop cube, close Calc then
+Tasks.
+
+| Load | Frames | Age 1 | Full | Partial verified | Mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| hover | 118 | 118 | 1 | 117 | 0 |
+| idle | 123 | 123 | 0 | 123 | 0 |
+| drag | 161 | 161 | 61 | 100 | 0 |
+| genie minimize | 308 | 308 | 217 | 91 | 0 |
+| theme | 100 | 98 | 2 | 98 | 0 |
+| resize | 100 | 98 | 4 | 96 | 0 |
+| cube | 348 | 64 | 284 | 64 | 0 |
+| close | 127 | 127 | 39 | 88 | 0 |
+
+The verify oracle slows frames down, so the counts are lower than in the A/B.
+A theme switch and a resize each give exactly one age-0 frame. The cube's
+frames draw at age 0 while it runs. Two earlier runs (one with
+`YORE_METAL_OUTPUT_TEXTURE=1`, before the default changed) also read 0
+mismatches.
+
+**Present check** (`--pixel-check`, its new `presentCheck`). After the loads,
+with the pointer parked, the texture is read between frames: that is what the
+last present copied to the screen. It is compared with the same state drawn in
+full (kill switch on).
+
+| Run | shown vs full | partial again vs full | mark vs full | mark cleared vs full |
+| --- | ---: | ---: | ---: | ---: |
+| full set | 0 px | 0 px | 36 px (Δ228) | 0 px |
+| without Mail, Clock, Text | 0 px | 0 px | 36 px (Δ228) | 0 px |
+| full set, default library | 0 px | 0 px | 36 px (Δ228) | 0 px |
+
+The mark row proves the check can fail. A 6×6 mark is painted onto the texture
+outside any damage. A frame with damage on keeps it (36 px differ), and a full
+frame clears it. With the verify oracle on, the oracle also caught the mark
+(its one `[skia-output-damage] mismatch`, at rect 4,4–10,10) and repaired the
+frame in full. The screenshot after all the loads shows no trail from the
+drag, the genie or the closed windows.
+
+### A/B: direct (A) against the texture (B)
+
+Run on one library, interleaved: A = `YORE_METAL_OUTPUT_TEXTURE=0`,
+B = `=1`, and B′ = texture with the kill switch (`YORE_SKIA_OUTPUT_DAMAGE=0`),
+so every frame is full and also pays for the copy. All runs used
+`YORE_SKIA_GPU_TIME=1` and the verify oracle off. Setup: native, full set,
+scale 2, 120 Hz display, 5 s loads, the shared M1 Pro. Busy ms/s is the summed
+`gpuBusyMs` over the load's wall time.
+
+| Load | A busy ms/s (3 runs) | B busy ms/s (3 runs) | B′ busy ms/s (2 runs) |
+| --- | --- | --- | --- |
+| Mail idle | 481.5, 492.2, 470.8 | 35.2, 33.9, 34.2 | 489.5, 492.6 |
+| hover | 496.0, 495.2, 470.2 | 35.8, 35.8, 35.8 | 480.4, 490.7 |
+| drag (device-pixel) | 479.6, 478.9, 475.8 | 164.1, 155.9, 155.9 | 476.7, 489.8 |
+| desktop cube | 417.8, 415.0, 411.7 | 291.9, 282.3, 278.0 | 421.6, 424.7 |
+| genie minimize | 457.9 | 249.1 | 476.2 |
+
+| Load | Arm | GPU busy p50 / p95 | Compose CPU p50 / p95 | Interval p50 / p95 | GPU idle gap p50 |
+| --- | --- | --- | --- | --- | --- |
+| Mail idle | A | 3.96-4.06 / 4.16-4.37 | 0.85-1.02 / 0.98-1.18 | 8.18-8.38 / 10.2-10.5 | 2.76-3.22 |
+| Mail idle | B | 0.28 / 0.28-0.39 | 0.40-0.48 / 0.57-0.74 | 8.14-8.50 / 10.0-10.8 | 7.71-8.05 |
+| Mail idle | B′ | 4.17-4.19 / 4.26-4.34 | 0.89-0.98 / 1.04-1.06 | 8.20-8.24 / 10.3 | 3.73-3.77 |
+| drag | A | 3.96-3.99 / 4.15-4.23 | 0.87-0.99 / 1.0-1.14 | 8.14-8.31 / 10.2-10.3 | 2.80-3.12 |
+| drag | B | 0.28 / 4.20-4.55 | 0.44-0.50 / 0.97-1.02 | 8.16-8.47 / 10.3-10.5 | 7.47-7.57 |
+| cube | A | 3.52-3.55 / 4.30-4.38 | 0.82-0.87 / 0.97-1.15 | 8.33-8.36 / 10.1-10.2 | 2.65-2.79 |
+| cube | B | 2.95-3.12 / 4.39-4.59 | 0.66-0.73 / 0.92-0.99 | 8.23-8.46 / 9.9-10.0 | 5.27-5.53 |
+
+- Every arm presented every frame (693-697 per 5 s load, 952-955 for the
+  cube) and timed all of them, 1 Skia buffer each. The display paces all
+  three arms: interval p50 is 8.1-8.5 ms in each.
+- **B's floor.** A Mail-dot frame (tiny damage plus the whole-texture copy)
+  costs 0.28 ms of GPU busy. Without Mail (`--skip mail`, two pairs), a
+  clock-tick frame costs 0.89 ms against A's 3.95. Busy ms/s there: idle
+  8.1 / 4.9 against 1.3 / 4.5, hover 32.4 / 28.0 against 4.3 / 4.0. In one B
+  run all seven idle frames were full by damage (a union over half the
+  output). They did not recur in a traced re-run, so the cause is unknown.
+- **The copy's cost** is B′ against A: +0.1 to +0.2 ms busy per full frame
+  (4.13-4.20 against 3.96-4.10), and busy ms/s within A's own spread. Compose
+  CPU is +0.05 to +0.1 ms.
+- `gpuLatencyMs` drops from 4.4-4.7 to 0.55-0.6 ms under B. That is pacing,
+  not cost: the present buffer is now committed after `nextDrawable`, once
+  Skia's work is queued.
+
+### Decision: **the output texture is the default**
+
+The rule: B becomes the default only if its idle saving exceeds its
+drag/full-damage regression in busy ms/s, beyond the run-to-run spread
+(busy 3.4-4.3 ms).
+
+- The idle saving is about 450 busy ms/s (481 → 34), and hover's is the same.
+- Drag saves about 320 ms/s; with every frame of a drag full it would not.
+- The full-damage regression (B′ against A) is 0-20 busy ms/s, or 0.1-0.2 ms
+  a frame. That is inside the spread.
+- Even the cube and genie loads, which are mostly full frames, come out ahead
+  under B (415 → 284, 458 → 249), because their gaps go partial.
+
+`kOutputTextureDefault = true`; `YORE_METAL_OUTPUT_TEXTURE=0` restores the
+direct path.
+
+### Reproduce
+
+```sh
+LIB=<libyore-skia.dylib>
+for arm in 0 1; do   # interleave; a third arm adds YORE_SKIA_OUTPUT_DAMAGE=0
+  YORE_METAL_OUTPUT_TEXTURE=$arm bun scripts/perf/skia-output-damage-native-baseline.ts \
+    --library $LIB --loads idle,hover,drag,cube,minimize --out ab-$arm.json
+done
+# no-Mail: add --skip mail --loads idle,hover
+# correctness: --load-ms 4000 --loads hover,idle,drag,minimize,theme,resize,cube,close --damage-verify
+# present check (oracle off): --loads hover,drag,minimize,theme,resize,close --pixel-check --screenshot after.png
+```

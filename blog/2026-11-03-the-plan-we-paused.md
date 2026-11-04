@@ -180,6 +180,16 @@ from 240 to 6 at dpr 2. Hover CPU fell by about a third.
   standalone CanvasKit repro matched the desktop's pixel counts exactly.
   Hard-stop gradients now sit 1/64 px off the tie.
 
+
+**Native Metal followed.** Each `nextDrawable` hands back a buffer with
+unknown contents, and guessing its age risks stale pixels. So the native host
+draws into one persistent texture and blits it into each drawable. That
+texture is always the complete frame, so its buffer age is honestly 1.
+
+The obvious worry was that a full-screen blit every frame would eat the
+saving. Measured, the copy costs 0.1–0.2 ms of GPU on a full frame, inside
+run-to-run noise. Mail-idle GPU busy fell from about 480 ms per second to 35.
+
 ## Lessons
 
 - **Measure the ceiling before building the plan.** A two-hour throwaway

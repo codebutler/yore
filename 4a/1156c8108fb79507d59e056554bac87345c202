@@ -1,0 +1,72 @@
+docs/wren/declarations/gui/commands.wren
+  s_ea0966cc4014b6::t_143d6948a1750f 117,121,125
+test-fixtures/wrench/legacy-samples/tasks-form.wrench
+  s_ea0966cc4014b6::t_da01b79598baf2 155,161,353-354
+apps/wrench/store.ts
+  s_ea0966cc4014b6::t_b04855f3910728 38
+  s_ea0966cc4014b6::t_859d71962e0f30 2224,2226-2231
+sdk/gui/commands.ts
+  s_ea0966cc4014b6::t_04dedc8f1357d6 36,158,175
+  s_ea0966cc4014b6::t_c4b30d3196cf3f 160-165
+  s_ea0966cc4014b6::t_33af7f65c395e2 159
+sdk/wren/generated/gui/commands/Command.ts
+  s_ea0966cc4014b6::t_143d6948a1750f 109
+  s_ea0966cc4014b6::t_a48e072a84b38d 112
+sdk/wren/runtime/command-shortcut.test.ts
+  s_ea0966cc4014b6::t_29f81c5534cb4c 2-3,5-53,57,65-108
+sdk/wren/runtime/command-model.ts
+  s_ea0966cc4014b6::t_5336ede5527e55 41-44
+  s_ea0966cc4014b6::t_8dbc56e4bde0bc 34
+  s_ea0966cc4014b6::t_8e29cd4eb38b68 35
+  s_ea0966cc4014b6::t_4e872f712a0a48 408-417
+  s_ea0966cc4014b6::t_e4066b49311c41 19-21
+test-fixtures/wrench/legacy-samples/address-book.wrench
+  s_ea0966cc4014b6::t_da01b79598baf2 176,182
+apps/wrench/commands-editor.ts
+  s_ea0966cc4014b6::t_6a36004156acb3 42
+  s_ea0966cc4014b6::t_0018dd07e2cac4 47,155,157-164,167-172,179-184,187,189,230,793
+apps/wrench/help.md
+  s_ea0966cc4014b6::t_02d61887323787 1190-1194,1243,1247-1252
+  s_ea0966cc4014b6::t_bdfb89bbd165b9 1253
+sdk/gui/shortcuts.test.ts
+  s_ea0966cc4014b6::t_04dedc8f1357d6 2
+test-fixtures/wrench/legacy-samples/tasks-code.wrench
+  s_ea0966cc4014b6::t_da01b79598baf2 152-153
+docs/wren/SIGNATURES.md
+  s_ea0966cc4014b6::t_143d6948a1750f 112-114
+sdk/wren/runtime/command-model.test.ts
+  s_ea0966cc4014b6::t_a48e072a84b38d 252,264-271,389-400
+  s_ea0966cc4014b6::t_9d99c8bb88063d 401-402
+sdk/wren/runtime/command-shortcut.ts
+  s_ea0966cc4014b6::t_5bfab453ceb9f0 123-126
+  s_ea0966cc4014b6::t_bdfb90b9e9b6d6 196
+  s_ea0966cc4014b6::t_9a30ad21d74266 1-14,16,18-19,21-70,72-94,104-107,109-122,128-133,135,140,143-150,156-157,161-195
+  s_ea0966cc4014b6::t_ce2f5fb3e9198a 160
+  s_ea0966cc4014b6::t_b1cbc10b27fab6 95-99,102-103,108
+  s_ea0966cc4014b6::t_cb4189b0a1f4a2 127
+sdk/wren/runtime/form-model.ts
+  s_ea0966cc4014b6::t_3125a9bf337eba 41
+  s_ea0966cc4014b6::t_3899074d7529b5 2054
+  s_ea0966cc4014b6::t_19899bf6d5625d 2039-2046
+  s_ea0966cc4014b6::t_e60b5c555db249 280-281
+apps/wrench/commands-editor.test.ts
+  s_ea0966cc4014b6::t_9edbdc1414da9f 268,272-278,280,290,293-302
+sdk/wren/runtime/run-commands.test.ts
+  s_ea0966cc4014b6::t_647e1648bcf593 103,156,190,219,356,583,614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a1156c8108fb79507d59e056554bac87345c202",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

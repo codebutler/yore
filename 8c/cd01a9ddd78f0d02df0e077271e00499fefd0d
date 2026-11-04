@@ -1,0 +1,76 @@
+sdk/wren/generated/gui/floating/Popover.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-93
+sdk/wren/generated/gui/floating/Overlay.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-54
+sdk/wren/generated/gui/toolkit/index.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 6,39,93,126,186,219
+  s_ea0966cc4014b6::t_82f92c9385adca 180
+sdk/gui/floating.ts
+  s_ea0966cc4014b6::t_a2a64ccade8442 16-19,24-28
+  s_ea0966cc4014b6::t_4711ecd0b69837 1-15,20-23,29-34
+  s_ea0966cc4014b6::t_72edb7c7605f10 35
+sdk/gui/internal/widgets/surface.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 36-37
+sdk/wren/generated/gui/palette/QuickOpen.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 6
+sdk/wren/generated/gui/toolkit/host.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1298,1301-1304,1307-1308,1310-1336,1342-1344,1349-1350,1353,1356,2400-2412,2477
+  s_ea0966cc4014b6::t_601dc0417481a7 29
+sdk/wren/generated/gui/floating/Surface.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-37
+sdk/wren/runtime/testing/runner.test.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 3501-3502
+sdk/wren/generated/gui/floating/OverlayDismissEvent.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-15
+sdk/wren/runtime/testing/program-host.test.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 362-363
+sdk/wren/generated/gui/floating/index.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-9,11,13-23
+  s_ea0966cc4014b6::t_06fb2aaef19a89 10,12
+docs/wren/declarations/gui/toolkit.wren
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1323,2025-2032,2035-2036,2038-2039,2041-2042,2044-2046,2048-2050,2052-2053,2055-2056,2058-2111,3929-4010
+  s_ea0966cc4014b6::t_4d991fd340c277 234-236,4011
+sdk/wren/generated/gui/palette/host.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 8
+sdk/gui/toolkit.ts
+  s_ea0966cc4014b6::t_4711ecd0b69837 66
+  s_ea0966cc4014b6::t_b616a27fa058c7 67
+sdk/wren/generated/index.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 13,85
+docs/wren/SIGNATURES.md
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1547-1590,3000,3296,3494,3496,3498-3517,3519,3521,3523-3525,4138-4166
+  s_ea0966cc4014b6::t_7631f90f7ae691 4167
+sdk/wren/generated/gui/floating/host.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-3,5-135
+  s_ea0966cc4014b6::t_93fd2f6d64f65b 4
+sdk/wren/generated/gui/floating/PopoverDismissEvent.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-21
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1222
+docs/wren/declarations/gui/floating.wren
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 1-111
+sdk/gui/internal/widgets/overlay.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 21-22
+sdk/gui/internal/widgets/popover.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 48-49
+sdk/wren/generated/host.ts
+  s_ea0966cc4014b6::t_1d7b0bcfcc24a2 12,74
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_ea0966cc4014b6::t_62f7d67c486810 9,20-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ccd01a9ddd78f0d02df0e077271e00499fefd0d",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

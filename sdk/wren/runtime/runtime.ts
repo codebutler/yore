@@ -228,6 +228,7 @@ import {
   deliverIntent,
   makeProgram,
   type ProgramIntent,
+  type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
 import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
@@ -533,6 +534,15 @@ export interface WatchValue {
 
 /** What the Run-time error sheet's buttons answer. */
 export type RuntimeErrorChoice = "end" | "debug" | "continue";
+
+/** A run's terminal streams as the program's Terminal (system/terminal). */
+function programTerminal(terminal: NonNullable<RunInfo["terminal"]>): ProgramTerminal {
+  return {
+    args: () => terminal.args,
+    readLine: () => terminal.readLine(),
+    write: (text) => terminal.write(text),
+  };
+}
 
 /** VB6's Run-time error sheet, while a stopped program waits at the failing
  *  line: End ends it, Debug enters break mode there, Continue lets the error
@@ -2059,6 +2069,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         }
       : {}),
     ...(readResource ? { resource: readResource } : {}),
+    // A terminal app's process streams are its Terminal (system/terminal).
+    ...(info.terminal ? { terminal: programTerminal(info.terminal) } : {}),
   });
   /** Who is calling: the form whose code runs now. The bindings keep this
    *  for each block handed over and answer the block's own host calls with
@@ -2177,12 +2189,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // of adopting it. Do not let their label attach to the next subscription.
     "wrench.wiringDone": json(() => {
       pendingWiring = null;
-      return null;
-    }),
-    "wrench.terminalArgs": json(() => info.terminal?.args ?? []),
-    "wrench.terminalReadLine": json(() => info.terminal?.readLine() ?? null),
-    "wrench.terminalWrite": json((text: string) => {
-      info.terminal?.write(String(text));
       return null;
     }),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),

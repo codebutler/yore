@@ -9,11 +9,11 @@ export const FakeTerminal = defineClass("FakeTerminal", {
   wire: "system/testing.FakeTerminal",
   description:
     "The terminal of a test: the arguments a terminal program starts with, the lines typed into it, and everything it wrote.",
-  docs: '`TestRun.terminal()` starts the program and answers this terminal once\nthe program waits for input (`Terminal.readLine`) or has ended. `type`\nanswers its waiting `readLine` with a line and waits again; `close` ends\nthe input, so `readLine` answers null. `output` is all the program wrote,\n`Terminal.write` and `System.print` alike, in order. A program that fails\nends with `exitCode` 1 and its message in `error`: the test does not fail\nby itself, so check `exitCode`. While Main.run() runs, waiting for input\nincluded, the program runs nothing else: on the desktop a timer, a letter\nor a network message that comes then waits until Main.run() ends, but in\na test the call that delivered it cannot wait that long and fails,\nsaying the program is waiting for input (the program still gets it once\nMain.run() ends). It starts fresh each test.\n\n```wren\nimport "system/testing" for Fake\nSystem.print(Fake.terminal.output == "") //> true\nSystem.print(Fake.terminal.ended) //> false\n```',
+  docs: '`TestRun.terminal()` starts the program and answers this terminal once\nthe program waits for input (`Terminal.readLine`) or has ended. `type`\nanswers its waiting `readLine` with a line and waits again; `close` ends\nthe input, so `readLine` answers null. `output` is all the program wrote,\n`Terminal.write` and `System.print` alike, in order. A program that fails\nends with `exitCode` 1 and its message in `error`: the test does not fail\nby itself, so check `exitCode`. A timer, a letter or a network message\nthat comes due while `readLine` waits runs inside the wait, and the call\nthat delivered it returns once it has. What Main.run() set off before it\nbegan waiting runs once Main.run() ends, so a call that would wait for it\nfails, saying the program is waiting for input. It starts fresh each\ntest.\n\n```wren\nimport "system/testing" for Fake\nSystem.print(Fake.terminal.output == "") //> true\nSystem.print(Fake.terminal.ended) //> false\n```',
   props: {
     args: prop(
       t.list(t.string),
-      "The command-line arguments the program reads with `Terminal.args`.",
+      "The command-line arguments the program reads with `Terminal.args()`.",
       {
         readOnly: true,
         docs: '```wren\nimport "system/testing" for Fake\nSystem.print(Fake.terminal.args) //> []\n```',

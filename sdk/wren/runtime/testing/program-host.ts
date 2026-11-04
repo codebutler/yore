@@ -64,6 +64,7 @@ import {
   deliverIntent,
   makeProgram,
   type ProgramIntent,
+  type ProgramTerminal,
 } from "../../../system/program/internal/program.ts";
 import { resolveLibraries } from "../libraries.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "../form-copies.ts";
@@ -158,6 +159,10 @@ let nextRecordingSurface = 1_000_000;
 /** Each host's program is an app of its own (`droplet:test-<n>`), so the
  *  windows it shows are told from other programs'. */
 let nextHost = 0;
+
+/** How long a settle waits for blocks answered early into the program's
+ *  waiting Terminal.readLine to return (`inputWaitSettled`). */
+const INPUT_WAIT_LIMIT_MS = 10_000;
 
 export interface TestRunOptions {
   /** Keep showDialog parked for tests that deliver its events in separate turns. */
@@ -568,7 +573,6 @@ export async function startProgramHost(
   if (opts.stepInto && opts.debug)
     throw new Error("program host: stepInto and debug are exclusive");
   if (opts.startup) formOf(opts.startup.form);
-  const terminalLines = [...(opts.terminal?.lines ?? [])];
   // runtime.ts's start refuses the same project.
   const circular = selfPlacingUserControl(p);
   if (circular)
@@ -1200,7 +1204,45 @@ export async function startProgramHost(
           },
         }
       : {}),
+    // Its Terminal (system/terminal), as a run attaches a terminal app's
+    // streams: attached, the fakes' terminal a test types into; otherwise
+    // `terminal`'s arguments and lines, the input ending after them.
+    ...(attached || opts.terminal || p.project.app.kind === "terminal"
+      ? { terminal: attached ? attachedTerminal() : seededTerminal() }
+      : {}),
   });
+  /** The fakes' terminal: a read waits for the line the test types. */
+  function attachedTerminal(): ProgramTerminal {
+    return {
+      args: () => fakes.terminal.args(),
+      async readLine() {
+        if (inputClosed || !mainRunning) {
+          // A read at the end of input is a stop too: close() returns
+          // even when the program reads on.
+          for (const wake of parkWaiters.splice(0)) wake();
+          return null;
+        }
+        return new Promise<string | null>((resolve) => {
+          readWaiting = resolve;
+          for (const wake of parkWaiters.splice(0)) wake();
+        });
+      },
+      write(text) {
+        fakes.terminal.write(text);
+        opts.write?.(text);
+      },
+    };
+  }
+  /** `terminal`'s arguments and lines; what it writes goes nowhere (the
+   *  program's System.print output is the VM's). */
+  function seededTerminal(): ProgramTerminal {
+    const lines = [...(opts.terminal?.lines ?? [])];
+    return {
+      args: () => opts.terminal?.args ?? [],
+      readLine: async () => lines.shift() ?? null,
+      write() {},
+    };
+  }
   let debug: WrenDebugger | undefined;
   /** The generated lines before the project's first unit (the forms' base
    *  classes): a step that lands there steps on, as runtime.ts does. */
@@ -1300,31 +1342,6 @@ export async function startProgramHost(
       }),
       "wrench.wiringDone": json(() => {
         pendingWiring = null;
-        return null;
-      }),
-      "wrench.terminalArgs": json(() =>
-        attached ? fakes.terminal.args() : (opts.terminal?.args ?? []),
-      ),
-      // Attached, a read waits for the line the test types (`input`).
-      "wrench.terminalReadLine": attached
-        ? async (): Promise<string> => {
-            if (inputClosed || !mainRunning) {
-              // A read at the end of input is a stop too: close() returns
-              // even when the program reads on.
-              for (const wake of parkWaiters.splice(0)) wake();
-              return "null";
-            }
-            const line = await new Promise<string | null>((resolve) => {
-              readWaiting = resolve;
-              for (const wake of parkWaiters.splice(0)) wake();
-            });
-            return JSON.stringify(line);
-          }
-        : json(() => terminalLines.shift() ?? null),
-      "wrench.terminalWrite": json((text: string) => {
-        if (!attached) return null;
-        fakes.terminal.write(String(text));
-        opts.write?.(String(text));
         return null;
       }),
       // runtime.ts's control / placeControl / listen, over the maps.
@@ -1916,6 +1933,28 @@ export async function startProgramHost(
       settledErrors = vm.errors().length;
     }
   }
+  /** Main.run() waits in Terminal.readLine and the VM is running blocks
+   *  answered early into that wait: settles once it waits again (or the
+   *  read is answered, or Main.run() has ended). */
+  async function inputWaitSettled(): Promise<void> {
+    // The bindings announce no event for an early block's return, so this
+    // looks again, backing off from 1 ms to 16 ms, for at most
+    // INPUT_WAIT_LIMIT_MS (a block waiting in a host call of its own is
+    // parked, so only one that computes keeps it here; on a worker VM the
+    // watchdog ends that first).
+    const baseline = fakes.networkDeliveries();
+    const started = performance.now();
+    let delay = 1;
+    while (mainRunning && readWaiting !== null && bindings && !bindings.parked()) {
+      if (fakes.networkDeliveries() - baseline >= SETTLE_ROUNDS) throw notSettled();
+      if (performance.now() - started > INPUT_WAIT_LIMIT_MS)
+        throw new Error(
+          `what ran inside the program's waiting Terminal.readLine did not return within ${INPUT_WAIT_LIMIT_MS / 1000} s`,
+        );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay = Math.min(delay * 2, 16);
+    }
+  }
   async function settleRuns(): Promise<number> {
     let rc = 0;
     // What the program's handlers did may set off deliveries on the fake
@@ -1932,6 +1971,10 @@ export async function startProgramHost(
       if (++rounds >= SETTLE_ROUNDS) throw notSettled();
     };
     for (;;) {
+      // A block that came due while Main.run() waits in Terminal.readLine
+      // runs inside that wait (the call is answered early with it, as a
+      // Dialog's is): it is done once the VM waits on the read again.
+      await inputWaitSettled();
       while (runs.length || bindings?.blocksBusy()) {
         if (mainRunning) throw notNow();
         const done = await Promise.all(runs.splice(0));

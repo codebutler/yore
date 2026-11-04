@@ -262,9 +262,16 @@ describe("run view slots and own flow", () => {
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");
     const pane = view.controls.get("c_split")!.instance.slot!("b")!;
+    const text = view.controls.get("c_b")!.instance.widget;
+    // Until the pane has a size, the control sits at its top-left.
+    expect(text.state.layout.left).toEqual({ unit: "px", value: 8 });
     renderer.emit({ type: "resize", id: pane.id, width: 150, height: 200 });
+    // The first size is what it was drawn against: 150 - 8 - 60 = 82 from the right.
+    expect(text.state.layout.left).toEqual({ unit: "auto" });
+    expect(text.state.layout.right).toEqual({ unit: "px", value: 82 });
+    // Later sizes are the layout's to follow; nothing re-places it.
     renderer.emit({ type: "resize", id: pane.id, width: 200, height: 200 });
-    expect(view.controls.get("c_b")!.rect.x).toBe(58);
+    expect(text.state.layout.right).toEqual({ unit: "px", value: 82 });
     mounted.dispose();
   });
 });

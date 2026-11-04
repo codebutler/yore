@@ -215,7 +215,10 @@ anything understated.
 | + positional posts | 207 | 291 | 847 | 1154 |
 | + JSON in C | 175 | 293 | 735 | 1047 |
 | + frames by hand | **169** | **233** | **647** | **962** |
-| TypeScript-built rows, before step 8 (thin-runtime note) | ~109–125 | ~154–191 | ~596–765 | ~676–686 |
+| TypeScript-built rows, before step 8 (thin-runtime note)¹ | ~109–125 | ~154–191 | ~596–765 | ~676–686 |
+
+¹ From the thin-runtime note: other sessions and hosts, not run with these
+scripts. A rough reference, not a directly comparable row.
 
 Micro-benchmark after (µs): main post 9.1–9.9 → 2.9–3.2, main waited call
 12.2 → 6.0 (its map is now written in C); worker post 7.4–8.1 → 3.3–3.9,

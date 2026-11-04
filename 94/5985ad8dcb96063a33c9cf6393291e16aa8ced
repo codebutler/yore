@@ -1,0 +1,27 @@
+docs/superpowers/plans/2026-11-04-wren-wire-without-json.md
+  s_689a4b3c615236::t_7d0dec21cb7a4d 1-143
+scripts/bench-wren-wire.ts
+  s_689a4b3c615236::t_857fb2bdc43b13 28-31,47-49
+  s_689a4b3c615236::t_a006673d969c50 1-27,32-46,50-81
+scripts/bench-wren-rows.ts
+  s_689a4b3c615236::t_02b409096b031a 1-24,26-31,33-38,46-50
+  s_689a4b3c615236::t_eaea9da7cc9c4b 25
+  s_689a4b3c615236::t_e2f5ba01a6829b 39-43,45
+  s_689a4b3c615236::t_121e433e3cc574 32,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "945985ad8dcb96063a33c9cf6393291e16aa8ced",
+  "prompts": {},
+  "sessions": {
+    "s_689a4b3c615236": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55bcd3c6-1d3e-49b4-8cc8-0c0cfa177cd1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

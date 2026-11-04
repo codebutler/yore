@@ -1149,7 +1149,12 @@ export class SkiaTree {
       : this.#layoutRevision;
   }
 
-  releasePicture(): void {
+  /** The last release was the picture budget's (`"evicted"`), not a first
+   *  paint or this root's own choice: the trace's `recorded` detail says so. */
+  #evicted = false;
+
+  releasePicture(reason?: "evicted"): void {
+    this.#evicted = reason === "evicted";
     this.#preparedFrameDamage = null;
     this.#pictureSnapshotGeneration++;
     windowPictures.forget(this);
@@ -2431,10 +2436,20 @@ export class SkiaTree {
           this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
         this.#schedulePictureSnapshot();
         noteWindowPicture(this.scene.rootId, "recorded");
-        if (paintTraceEnabled())
-          this.#tracePaint("window", "recorded", () =>
-            previous ? `changed: ${this.#traceChangedInputs(previous, inputs)}` : "first record",
-          );
+        if (paintTraceEnabled()) {
+          const evicted = this.#evicted;
+          this.#tracePaint("window", "recorded", () => {
+            const changed = previous ? this.#traceChangedInputs(previous, inputs) : "";
+            return evicted
+              ? changed
+                ? `evicted; changed: ${changed}`
+                : "evicted"
+              : previous
+                ? `changed: ${changed}`
+                : "first record";
+          });
+        }
+        this.#evicted = false;
         completed = true;
       } finally {
         target.restore();
@@ -2621,6 +2636,8 @@ export class SkiaTree {
     const animatingDirect = regions !== null && !Array.isArray(regions);
     if (!otherwiseCached || animatingDirect) {
       this.#releaseDisplayList();
+      // A list recorded after direct paints is a first one again.
+      this.#evicted = false;
       noteWindowPicture(this.scene.rootId, "direct", "displayList");
       // Decided before painting; the surfaces sampled are this paint's.
       type Reason = Exclude<PaintOutcome, string>["direct"];
@@ -2731,6 +2748,7 @@ export class SkiaTree {
       // A sampled surface's pixels are in this picture, not in its inputs: a
       // replay would show this frame of the video forever (#2017 regressed
       // the VideoPlayer gate case this way). Draw it once and keep nothing.
+      this.#evicted = false;
       noteWindowPicture(this.scene.rootId, "direct", "displayList");
       this.#tracePaint(
         "displayList",
@@ -2744,6 +2762,7 @@ export class SkiaTree {
     const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
     if (!windowPictures.reserve(this, bytes)) {
       // Too big for the whole budget: draw it once and keep nothing.
+      this.#evicted = false;
       noteWindowPicture(this.scene.rootId, "allocationFailed", "displayList");
       this.#tracePaint("displayList", { direct: "budget" }, () => `${bytes} bytes refused`);
       canvas.drawPicture!(recorded);
@@ -2760,10 +2779,14 @@ export class SkiaTree {
       ? this.painter.animatingNodes().map(({ id }) => id)
       : [];
     noteWindowPicture(this.scene.rootId, "recorded", "displayList");
+    const evicted = this.#evicted;
+    this.#evicted = false;
     if (paintTraceEnabled())
       this.#tracePaint("displayList", "recorded", () =>
         !previousInputs
-          ? "first record"
+          ? evicted
+            ? "evicted"
+            : "first record"
           : plainEqual(inputs, previousInputs)
             ? "changed: animating nodes"
             : `changed: ${this.#traceChangedInputs(previousInputs, inputs)}`,

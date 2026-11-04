@@ -663,3 +663,134 @@ is the minute actually changing. With the Clock app left in (it shows seconds),
 text really changes, and its `command:canvas-surface` draws too; the unchanged
 sibling `content#1965` apply that used to draw as well is gone (12 -> the
 changed ones only). The remaining idle frames are the tray pulse, not this task.
+
+## Frame cost Task 3d: display-list pictures stay cached at device scale 2
+
+**Result: the dpr-2 churn Task 3a found is gone, and no renderer change was
+needed for it.** Two commits that landed after that measurement fixed it:
+253b14f07 (replayed lists touch the masks they drew) and 4b11d9e7f (the
+picture budget stops sweeping once the frame alone exceeds its limit; masks
+get their own `maskPictures` budget). This task measured that, attributed
+each half of the churn to one of them, extended the trace so an eviction
+reads as `evicted` instead of `first record`, and pinned both halves with a
+renderer test.
+
+All runs: browser, ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro),
+HeadlessChrome 156, 10 cores, viewport 1440x900, Vite dev server, full set
+with Mail open, a fresh agent-browser profile per run. dpr 2 is a real
+`--force-device-scale-factor=2` with `set viewport 1440 900 2`, and every
+run's environment reports `dpr: 2`. The control is 5a9ac31c5 (the end of Task
+3a) in a scratch worktree; the middle run is 253b14f07; "now" is this commit.
+
+### The cause, measured
+
+The control at dpr 2 reproduces Task 3a's churn (`--paint-trace`, 240 traced
+frames per load):
+
+| Root | hover | idle | drag |
+| --- | --- | --- | --- |
+| vignette `#504 box 1440x900` | recorded 159 (`first record` 159) | recorded 148 (`first record` 148) | recorded 162 (`first record` 162) |
+| icon surface `#555 surface 1440x872` | recorded 63 (`changed: paint` 63) | recorded 59 (`changed: paint` 59) | recorded 79 (`changed: paint` 79) |
+| taskbar `#505 surface 1440x28` | recorded 159 (`first record` 96, `changed: paint` 63) | recorded 146 (`first record` 81, `changed: paint` 65) | recorded 162 (`first record` 139, `changed: paint` 23) |
+
+`changed: paint` is the masks. The idle load's frame causes include 7,437
+`target.invalidate` calls, and every one comes from an icon mask coming back:
+
+```
+"SkiaTree.invalidateNode … <- SkiaTree.cachedBase [as invalidate] … <- SkiaMasks.restored (/sdk/platform/renderer/skia-masks.ts:785:9)": 5077,
+"SkiaTree.invalidate … <- SkiaTree.painter.SkiaPainter.rasterizeSvg [as invalidate] … <- SkiaMasks.invalidate (/sdk/platform/renderer/skia-icons.ts:25:86)": 2360
+```
+
+At scale 2 the window rasters alone exceed the 64 MiB limit. Masks were
+charged to the same `windowPictures` budget, and a window that replays its
+raster never draws, and so never touches, the masks inside it. Any
+reservation swept them. Each one restored asynchronously, and `restored`
+invalidated every root showing that icon, which bumped its `#paintRevision`.
+
+`first record` is the budget. The vignette has no children and nothing that
+could change its inputs, yet it lost its list on about two-thirds of frames.
+Before 4b11d9e7f a reservation swept every owner the current frame had not
+used yet. The vignette and the taskbar draw after the windows, so any record
+before them in the frame (a window, or the icon surface re-recording for its
+mask) evicted their lists, even when nothing could bring the total under the
+limit.
+
+The middle run, at 253b14f07 (masks touched by replayed lists, still in the
+shared budget, old sweep), splits the two:
+
+```
+hover  #504 {"recorded": 21, "reused": 219}  {"first record": 21}
+       #555 {"reused": 240}
+drag   #504 {"recorded": 175, "reused": 65}  {"first record": 175}
+       #505 {"recorded": 175, "reused": 65}  {"changed: paint": 82, "first record": 93}
+       target.invalidate: SkiaMasks.restored 2797, SkiaMasks.invalidate 2686
+```
+
+The icon surface now replays, because its list touches its masks. Masks
+inside window rasters are still swept, though, and the vignette still loses
+its list. 4b11d9e7f removes both.
+
+On b950beede (`--paint-trace`, before this commit's trace change; the
+verify run on this commit agrees), every display-list root is `reused` on
+every traced frame, apart from one real `changed: scene,layout` re-record of the taskbar:
+
+```
+hover  #504 {"reused": 240}  #555 {"reused": 240}  #505 {"reused": 239, "recorded": 1}  ("animating extents: 1": 239)
+idle   #504 {"reused": 240}  #555 {"reused": 240}  #505 {"reused": 225, "direct:motion": 14, "recorded": 1}
+drag   #504 {"reused": 240}  #555 {"reused": 240}  #505 {"reused": 240}
+```
+
+The 14 `direct:motion` frames are the tray pulse's brightness motion
+(`#539 box [brightness]`), the same as at dpr 1. No `target.invalidate` comes
+from `SkiaMasks` in any load.
+
+### Instrument: `evicted` vs `first record`
+
+The trace used to describe a list the budget had dropped as `first record`,
+because the release cleared its inputs. `PictureBudget.reserve` now calls
+`releasePicture("evicted")` and counts evictions (`windowPictures.evictions`,
+`maskPictures.evictions`, both shown in `yoreSkiaPictures.memory()`). A
+display list that records again after an eviction is traced `recorded`
+`evicted`, and a window raster `evicted` (or `evicted; changed: …`).
+
+### Test
+
+`skia-display-list-budget.test.ts` (CPU CanvasKit, gf-22, scale 2) composes
+three windows (one shows an icon), a full-surface display-list root drawn
+last that shows the same icon, and a window resized every other frame. The
+limit is set below what the frame's windows already hold. Over six frames the
+test asserts: the resized window `recorded` on its resize frames, everything
+else `reused`, and the replayed list identical to the root painted direct
+(0 differing bytes). A second test checks the `evicted` detail. RED was
+taken by reverting each fix in the working tree:
+
+| Code | still window | display-list root |
+| --- | --- | --- |
+| this commit | `reused` ×6 | `reused` ×6 |
+| old sweep (`const sweep = true`) | `reused` ×6 | `recorded (evicted)`, `reused`, ×3 |
+| old sweep + masks in `windowPictures` (= 253b14f07) | `reused`, `recorded (changed: paint)`, ×3 | `recorded (evicted)`, `recorded (changed: paint)`, ×3 |
+
+The reverted code reproduces both browser signatures.
+
+### Numbers
+
+Compose p50 / p95 ms, no trace or verify flags:
+
+| Load | dpr 2 before (5a9ac31c5) | dpr 2 now | dpr 1 before (5a9ac31c5) | dpr 1 now |
+| --- | --- | --- | --- | --- |
+| hover | 7.37 / 14.33 | 1.56 / 2.13 | 1.38 / 2.06 | 1.43 / 2.12 |
+| idle | 7.22 / 14.01 | 1.52 / 1.66 | 1.42 / 1.54 | 1.53 / 1.68 |
+| drag | 7.48 / 14.05 | 2.64 / 3.00 | 2.56 / 2.98 | 2.80 / 3.16 |
+
+dpr 2 now costs what dpr 1 does. The dpr-1 differences (+0.05 to +0.24 ms)
+come from runs that were not interleaved, on a shared machine. Frame total p50
+at dpr 2 went from 9.35, 9.33 and 9.39 to 2.78, 2.75 and 4.00.
+
+Damage verify at dpr 2 (`--paint-trace --damage-verify`, this commit) ran
+684 checks over the three loads (624 display-list, 60 window), with 0
+differing.
+
+Not in scope, and not dpr-specific: the dragged Filer window (`#3444`)
+alternates `recorded` (`changed: origin`, `changed: origin,width`) and
+`direct:misses` during the drag at both dpr 1 and dpr 2. That window really
+moves and resizes.

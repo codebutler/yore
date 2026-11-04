@@ -15,7 +15,9 @@
  * (and every frame after). A budget whose `ceiling`
  * does not exceed its `limit` has no such headroom and is a plain LRU. */
 export interface PictureOwner {
-  releasePicture(): void;
+  /** Drop the picture. `"evicted"` when the budget takes it to make room, so
+   *  an owner's trace can tell a dropped picture from a first one. */
+  releasePicture(reason?: "evicted"): void;
 }
 export class PictureBudget {
   /** Owner -> bytes, least recently used first. */
@@ -26,6 +28,7 @@ export class PictureBudget {
   #bytes = 0;
   /** Bytes of the entries reserved or touched in the current generation. */
   #protectedBytes = 0;
+  #evictions = 0;
   /** Decided at construction, so a caller that later overrides `limit`
    *  (tests, perf scripts) does not turn a plain LRU into a frame-protected
    *  one whose owners are never marked unused. */
@@ -41,6 +44,10 @@ export class PictureBudget {
   }
   get size(): number {
     return this.#entries.size;
+  }
+  /** Owners evicted to make room, since the budget was made. */
+  get evictions(): number {
+    return this.#evictions;
   }
   /** Start a new frame generation: every owner becomes evictable again until
    *  the frame reserves or touches it. */
@@ -59,7 +66,8 @@ export class PictureBudget {
       if (this.#bytes + bytes <= this.limit) break;
       if (protectFrame && this.#used.get(candidate) === this.#generation) continue;
       this.forget(candidate);
-      candidate.releasePicture();
+      this.#evictions++;
+      candidate.releasePicture("evicted");
     }
     if (this.#bytes + bytes > this.limit && (!protectFrame || this.#bytes + bytes > this.ceiling))
       return false;

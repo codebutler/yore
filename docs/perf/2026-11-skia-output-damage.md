@@ -2450,3 +2450,235 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --ski
 bun scripts/perf/skia-output-damage-native-baseline.ts --library "$LIB" --skip wrench \
   --loads covered --load-ms 6000   # YORE_SKIA_OPAQUE_REGIONS=0, YORE_SKIA_OUTPUT_DAMAGE=0
 ```
+
+## Output damage Task 13: the final scorecard
+
+The finished feature, measured on this tree (`17c7ec2a7`, plus a `cube` load
+added to the browser baseline script) against its own kill switch. How it
+works and the flags: `docs/skia-output-damage.md`.
+
+### Method
+
+- **Arms.** *off* is the kill switch (`localStorage["yore.skia.outputDamage"]="0"`
+  in the browser, `YORE_SKIA_OUTPUT_DAMAGE=0` natively): every frame is age 0
+  and full, which is what the desktop did before the feature on this tree
+  (opaque regions and the output texture stay as shipped). *on* is the
+  default. Nothing else differs.
+- **Interleaved, two runs per cell.** Per host: run 1 off, on; run 2 on, off.
+  A fresh agent-browser profile per run (native: a fresh process), the same
+  dev server. Each cell below shows both runs where the two differ ("a / b");
+  CPU and interval columns are the mean of the two runs' p50 or p95.
+- **App set.** Text, Calc, Clock, Glyphs, Help, Settings, Tasks, Mail and
+  Filer (`--skip wrench`, as Tasks 10-12; the start-of-session baseline above
+  used the full set). The no-Mail set also skips Mail. Native cannot skip Mail
+  (`appWindows("mail")` stays 1), so it has the Mail set only.
+- **Loads, 5 s each.** idle; hover (a sweep over Filer's Places tree); drag
+  (Filer's titlebar, device-pixel steps, 60 Hz); genie minimize and restore;
+  wobble (a drag with wobbly windows, let go and grabbed again); cube (the
+  desktop cube to the next desktop and back, every 1.2 s); covered (Filer
+  maximized over the rest, idle); occlude (active window traded, Filer
+  maximized over the Clock and restored, a window closed).
+- **Metrics.**
+  - *Browser:* `GPU ms/s` is the summed GL time of the page's CanvasKit
+    context per second of the load's frame span (`yore.skia.gpuTimerDebug`,
+    `EXT_disjoint_timer_query_webgl2`). **It excludes the present copy
+    (`drawImage` into the visible canvas) and the browser's own compositing
+    (Viz).** CPU is the whole frame sample (`duration`), p50 and p95 ms.
+    Interval is the rAF callback interval, so it is quantized to 16.67 ms.
+  - *Native:* `gpuBusy ms/s` is the summed `gpuBusyMs` per second of the
+    load's wall time (`YORE_SKIA_GPU_TIME=1`: the union of Skia's command
+    buffers' GPU spans and the present buffer's, **the present copy included**).
+    Compose is the CPU compose phase. The native frame sample (`duration`)
+    includes waiting on display pacing, so it sits at the display period
+    whatever the work; read compose for native CPU.
+  - *Both:* mean damage is the mean damaged fraction of the surface over the
+    load's frames (`noteSkiaDamage` rects); off is 1 by construction.
+- **Environment.** One MacBook Pro (Apple M1 Pro, 10 cores) that was also
+  running other agents' work, so sub-millisecond differences are noise.
+
+| Run | Renderer | dpr | Surface |
+| --- | --- | --- | --- |
+| Browser GPU | ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro), HeadlessChrome 156 | 1 | 1440x900 CSS |
+| Browser GPU | the same | 2 (`set viewport 1440 900 2`) | 2880x1800 px |
+| Browser SwiftShader | ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), `--use-angle=swiftshader --enable-unsafe-swiftshader` | 1 | 1440x900 CSS |
+| Native Metal | Apple M1 Pro (Metal), Skia Ganesh, SDL3 window, 120 Hz display, output texture on | 2 | 1024x720 logical, 2048x1440 px |
+
+**SwiftShader is a software rasterizer on the CPU.** Its "GPU ms/s" is the
+timer query on that emulated device, so it measures software raster work, not
+a GPU; it is labelled and kept apart. It also holds the page to 20-40 fps and
+the frame counts differ between arms (off draws fewer frames because each
+costs more), which is why its GPU ms/s varies more between the two runs of a
+cell.
+
+### Headline: GPU ms/s, Mail open, off to on (mean of two runs)
+
+| Load | Browser GPU dpr 1 | Browser GPU dpr 2 | Native Metal (gpuBusy, dpr 2) |
+| --- | --- | --- | --- |
+| idle | 153 to 5.1 (-97%) | 227 to 6.5 (-97%) | 465 to 33.7 (-93%) |
+| hover | 158 to 6.4 (-96%) | 229 to 7.1 (-97%) | 461 to 35.1 (-92%) |
+| drag | 156 to 12.2 (-92%) | 225 to 21.7 (-90%) | 460 to 153 (-67%) |
+| genie minimize | 157 to 53 (-66%) | 224 to 79 (-65%) | 447 to 231 (-48%) |
+| wobble | 156 to 11.8 (-92%) | 288 to 138 (-52%) | 419 to 105 (-75%) |
+| cube | 174 to 128 (-26%) | 246 to 177 (-28%) | 415 to 272 (-35%) |
+| covered (maximized Filer) | 149 to 5.9 (-96%) | 225 to 5.4 (-98%) | 443 to 33.5 (-92%) |
+| occlude | 117 to 13.5 (-88%) | 174 to 18.2 (-90%) | 452 to 58.8 (-87%) |
+
+For context, the start-of-session figures above: Mail-open idle cost 2.7
+ms/frame of browser GL time at dpr 1 (about 162 ms/s at 60 Hz) and 3.5 ms of
+GPU busy per native frame (about 420-470 ms/s at 120 Hz). The off arm
+reproduces both, so the kill switch is a faithful control.
+
+What the table says:
+
+- **A desktop that is only waiting is now nearly free.** Mail's 6x6
+  attention dot used to keep every pixel recomposited every frame; now idle,
+  hover and a maximized window cost 5-7 ms/s in the browser and about 34 ms/s
+  natively (which includes the present copy of the whole texture on every
+  frame the dot pulses; the split was not measured).
+- **The cost now follows what moves.** Drag (mean damage 0.37-0.39 of the
+  screen in the browser sweep: the window's old and new rects) and wobble sit
+  between idle and the effects; the genie's mesh and the cube's full-surface
+  effect are the floor.
+- **The cube is full by design** (a desktop effect that draws over every
+  root), so its saving is the idle gaps between transitions, not the frames
+  themselves.
+- **Native drag only gains 67%**: the native frame still copies the whole
+  output texture into the drawable every frame, and a moving window's damage
+  (28% of the surface on average) is a real redraw.
+
+### Full tables
+
+Browser GPU/SwiftShader columns: `GPU ms/s` is the timer query described
+above, off then on, one value per run. CPU columns are the whole frame sample
+in ms (mean of the two runs).
+
+#### Mail open, browser GPU, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 154.4 / 151.4 | 4.9 / 5.2 | 2.66 | 1.54 | 2.94 | 1.73 | 16.67 / 16.67 | 348 | 348 | 0.0016 / 0.0016 |
+| hover | 158.8 / 156.8 | 6.3 / 6.4 | 2.62 | 1.48 | 3.55 | 2.31 | 16.67 / 16.67 | 350 | 348 | 0.0032 / 0.0032 |
+| drag | 156.9 / 155.9 | 12.4 / 11.9 | 2.52 | 1.98 | 3.25 | 2.9 | 16.67 / 16.67 | 349 | 349 | 0.3795 / 0.3922 |
+| genie minimize | 157.2 / 156.7 | 52.3 / 54.5 | 3.13 | 2.77 | 5.03 | 5.5 | 16.67 / 16.67 | 374 | 374 | 0.4262 / 0.4254 |
+| wobble | 158.3 / 153.2 | 11.6 / 12 | 2.87 | 1.96 | 3.67 | 3.15 | 16.67 / 16.67 | 376 | 377 | 0.0683 / 0.0682 |
+| cube | 175 / 173.2 | 127.2 / 129.3 | 2.48 | 2.31 | 3.52 | 3.12 | 16.67 / 16.67 | 482 | 481 | 0.6682 / 0.6658 |
+| covered | 150.1 / 147.9 | 6.6 / 5.2 | 2.55 | 1.46 | 3 | 2.26 | 16.67 / 16.67 | 348 | 348 | 0.0027 / 0.0012 |
+| occlude | 118.3 / 116.1 | 13.7 / 13.3 | 2.63 | 1.5 | 4.74 | 4.08 | 16.67 / 16.67 | 982 | 981 | 0.0512 / 0.0508 |
+
+#### Mail open, browser GPU, dpr 2
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 227.9 / 225.9 | 7.5 / 5.5 | 2.87 | 1.63 | 3.32 | 2.48 | 16.67 / 16.67 | 348 | 348 | 0.003 / 0.0015 |
+| hover | 227 / 230.9 | 7.1 / 7.1 | 2.7 | 1.6 | 3.33 | 2.31 | 16.67 / 16.67 | 349 | 349 | 0.0031 / 0.0031 |
+| drag | 224.7 / 224.8 | 21.7 / 21.7 | 2.79 | 2.12 | 3.11 | 2.6 | 16.67 / 16.67 | 349 | 349 | 0.3886 / 0.3678 |
+| genie minimize | 224.8 / 223.4 | 80.1 / 78.7 | 3.42 | 3.02 | 5.44 | 5.74 | 16.67 / 16.67 | 374 | 374 | 0.4256 / 0.4221 |
+| wobble | 288.6 / 288.2 | 139.9 / 135.5 | 3.08 | 2.27 | 18.45 | 19.85 | 16.67 / 16.67 | 361 | 357 | 0.2813 / 0.2731 |
+| cube | 247.4 / 243.7 | 179.1 / 175 | 2.69 | 2.56 | 3.25 | 3.5 | 16.67 / 16.67 | 481 | 481 | 0.6678 / 0.6678 |
+| covered | 223.4 / 227.3 | 5.3 / 5.5 | 2.76 | 1.68 | 3.4 | 1.79 | 16.67 / 16.67 | 348 | 349 | 0.0012 / 0.0012 |
+| occlude | 173.8 / 174.2 | 18.8 / 17.5 | 2.97 | 1.65 | 4.96 | 4.4 | 16.67 / 16.67 | 982 | 982 | 0.0501 / 0.0484 |
+
+#### Mail open, browser SwiftShader, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 532.1 / 544.6 | 40.9 / 115.7 | 2.98 | 1.59 | 4.46 | 2.62 | 50 / 41.66 | 110 | 152 | 0.0022 / 0.004 |
+| hover | 514.6 / 552.5 | 45.5 / 91.9 | 3.33 | 1.64 | 5.59 | 3.23 | 50.01 / 25 | 103 | 175 | 0.0046 / 0.0074 |
+| drag | 500.4 / 559.1 | 179.8 / 323 | 2.83 | 2.12 | 4.67 | 4.03 | 50 / 49.99 | 106 | 124 | 0.3907 / 0.4468 |
+| genie minimize | 503.8 / 493.9 | 304.5 / 325.2 | 3.51 | 2.91 | 6.22 | 7.18 | 49.99 / 33.33 | 142 | 168 | 0.4025 / 0.4015 |
+| wobble | 547.4 / 640 | 126.6 / 308 | 3.3 | 1.95 | 5.25 | 4.57 | 50 / 33.33 | 113 | 161 | 0.0819 / 0.1055 |
+| cube | 509.4 / 606.7 | 479.8 / 477.7 | 2.47 | 2.37 | 4.51 | 4.13 | 41.66 / 33.33 | 162 | 183 | 0.6928 / 0.7615 |
+| covered | 520.4 / 596.2 | 70.3 / 183 | 2.69 | 1.5 | 3.93 | 2.64 | 50 / 41.66 | 104 | 116 | 0.0012 / 0.0012 |
+| occlude | 530.8 / 563.2 | 129.8 / 217 | 2.8 | 1.62 | 6.73 | 6.76 | 50 / 33.33 | 335 | 422 | 0.0621 / 0.0834 |
+
+#### No Mail, browser GPU, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 5.8 / 6.4 | 8.9 / 0.2 | 3.5 | 2.95 | 5.6 | 4.57 | 533.31 / 433.32 | 12 | 44 | 0.0372 / 0.0035 |
+| hover | 32.8 / 31.5 | 2.3 / 1.9 | 3 | 1.68 | 4.46 | 2.96 | 58.33 / 58.33 | 67 | 63 | 0.0159 / 0.0096 |
+
+#### No Mail, browser GPU, dpr 2
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 7.2 / 6.8 | 3.4 / 3.1 | 4.22 | 4.07 | 5.27 | 6.05 | 983.29 / 508.31 | 10 | 14 | 0.1143 / 0.6689 |
+| hover | 36.3 / 36.4 | 2.6 / 2 | 3.35 | 1.61 | 5.43 | 3.28 | 58.33 / 66.66 | 58 | 58 | 0.0212 / 0.0101 |
+
+#### No Mail, browser SwiftShader, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 40.9 / 21.3 | 26.8 / 16.8 | 4.55 | 4.09 | 5.39 | 5.04 | 999.96 / 516.64 | 6 | 12 | 0.8345 / 0.1356 |
+| hover | 297.2 / 173.6 | 31.1 / 10.6 | 3.23 | 1.77 | 4.82 | 3.24 | 66.66 / 58.34 | 60 | 58 | 0.0219 / 0.0099 |
+
+#### Native Metal (Mail open)
+
+| Load | gpuBusy ms/s off | gpuBusy ms/s on | Compose p50 off | Compose p50 on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 472.4 / 456.9 | 33.7 / 33.6 | 0.91 | 0.55 | 7.97 | 7.99 | 9.07 | 9.11 | 8.23 / 8.25 | 697 | 698 | 0 / 0 |
+| hover | 465.5 / 456.9 | 35.1 / 35.1 | 0.96 | 0.55 | 7.93 | 7.97 | 9.01 | 8.86 | 8.27 / 8.32 | 695 | 697 | 0 / 0 |
+| drag | 465.4 / 454.3 | 152.6 / 153.4 | 0.92 | 0.56 | 7.91 | 7.98 | 9.01 | 9.03 | 8.26 / 8.31 | 697 | 695 | 0.28 / 0.28 |
+| genie minimize | 447.8 / 445.8 | 230.6 / 231.2 | 1.11 | 1.27 | 8.06 | 7.99 | 9.03 | 9.02 | 8.36 / 8.28 | 745 | 743 | 0.48 / 0.48 |
+| wobble | 426.3 / 411.3 | 104.1 / 106.4 | 0.94 | 0.55 | 8.05 | 8.02 | 18.45 | 9.77 | 8.43 / 8.43 | 650 | 716 | 0.18 / 0.18 |
+| cube | 422.8 / 407.3 | 270.2 / 273.5 | 0.81 | 0.79 | 8.04 | 7.94 | 9.03 | 9.07 | 8.31 / 8.23 | 958 | 956 | 0.63 / 0.63 |
+| covered | 442.6 / 444.2 | 33.6 / 33.3 | 0.91 | 0.55 | 7.95 | 7.91 | 9.04 | 9.11 | 8.23 / 8.16 | 696 | 697 | 0 / 0 |
+| occlude | 458.2 / 445.2 | 58 / 59.6 | 0.92 | 0.55 | 7.96 | 7.95 | 9.09 | 9.09 | 8.25 / 8.23 | 1956 | 1951 | 0.04 / 0.04 |
+ENV {('gpu1', 'mail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 1), ('gpu1', 'nomail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 1), ('gpu2', 'mail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 2), ('gpu2', 'nomail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 2), ('swift', 'mail'): ('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)', 1), ('swift', 'nomail'): ('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)', 1), ('native', 'mail'): ('Apple M1 Pro (Metal)', 2)}
+
+### Notes on the numbers
+
+- **Browser CPU falls too.** Mail-open idle frame total p50 2.7 to 1.5 ms
+  (dpr 1), 2.9 to 1.6 ms (dpr 2); native compose p50 0.91 to 0.55 ms. The
+  Task 8 hover p95 CPU gain (-30 to -36% at dpr 1) holds (3.55 to 2.31 ms
+  here). The p95 columns of genie, wobble and the cube move little: their
+  slow frames are the effect's own mesh work, which the damage does not cut.
+- **Dpr 2 wobble still costs 138 ms/s** (the dpr-1 figure is 12) and its p95
+  CPU total is 18-20 ms in both arms: a dpr-2 frame spike that predates the
+  feature and that damage does not touch. Not investigated.
+- **The covered load shows no win from opaque regions** (Task 12): with
+  Mail's tray dot above every window, the dot's rect is damaged each frame in
+  both arms of Task 12's A/B. The gain here is output damage itself.
+- **No-Mail idle is noise.** An idle desktop draws 6-75 frames in 5 s (the
+  clock, settling frames), so its GPU ms/s is whichever few frames land: dpr
+  1 off 5.8 / 6.4, on 8.9 / 0.2. One on-run drew 75 frames (interval p50
+  16.7 ms) that the other did not, cause not investigated; mean damage in
+  these loads is 0.04-0.83 because a direct window with no current extent
+  reports unknown bounds and goes full (the follow-up listed in
+  `docs/skia-output-damage.md`). No-Mail hover is the informative no-Mail
+  row: dpr 1 32 to 2.1 ms/s (-93%), dpr 2 36 to 2.3 (-94%), SwiftShader 235
+  to 21 (-91%, software raster).
+- **SwiftShader**: every load gets cheaper, and the frame rate rises with
+  it (idle 110 to 152 frames in 5 s, hover 103 to 175), because the CPU
+  rasterizer has less to do. The cube and genie cut least, as on the GPU.
+- **Native `duration` does not move** (about 8 ms in every row): it includes
+  display pacing. Compose and gpuBusy are the native costs.
+
+### Correctness over this feature's life
+
+Not re-run for this scorecard beyond what each task recorded: the verify
+oracle (every clipped frame against a full compose of the same state) read 0
+mismatches at dpr 1, 1.5 and 2 and natively for every task's loads, and the
+present checks read 0 differing pixels (Tasks 8-12). The final gates are in
+the task report.
+
+### Reproduce
+
+```sh
+# Browser (dev server: bun run dev -- --port 5391 --strictPort). Do not edit any
+# file in the repo while it runs: Vite reloads the page and the run dies with
+# "Inspected target navigated or closed".
+S=od; bunx agent-browser --session $S --args "--no-sandbox" open about:blank   # SwiftShader: --args "--no-sandbox,--use-angle=swiftshader,--enable-unsafe-swiftshader"
+bunx agent-browser --session $S set viewport 1440 900          # dpr 2: set viewport 1440 900 2
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session $S get cdp-url)" \
+  --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" --skip wrench --gpu \
+  --loads idle,hover,drag,minimize,wobble,cube,covered,occlude --load-ms 5000 \
+  --local yore.skia.outputDamage=0 --out off.json      # arm on: yore.skia.outputDamage=1
+# no Mail: --skip wrench,mail --loads idle,hover
+
+# Native (build: bun scripts/native/build-skia-ffi.mjs --cache <skia cache> --sdl <SDL install> --output <dir>)
+for arm in off on; do   # interleave; off sets YORE_SKIA_OUTPUT_DAMAGE=0
+  bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> --skip wrench \
+    --loads idle,hover,drag,minimize,wobble,cube,covered,occlude --load-ms 5000 --out native-$arm.json
+done
+```

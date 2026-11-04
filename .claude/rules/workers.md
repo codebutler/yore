@@ -154,6 +154,18 @@ It is a promise: a false claim freezes windows that are still visible. Inactive 
 window occludes. A surface shown only in a taskbar thumbnail gets callbacks on
 every other display frame.
 
+The Skia desktop does the same with output damage (`docs/skia-output-damage.md`):
+a frame recomposites and presents only what changed, and a root wholly under
+opaque windows is not presented, so its worker's frame callback waits. A new
+root kind, effect or host overlay must report its bounds or damage full.
+`localStorage["yore.skia.outputDamage"]="0"` (native `YORE_SKIA_OUTPUT_DAMAGE=0`)
+forces full frames, `yore.skia.opaqueRegions="0"` turns occlusion off,
+`yore.skia.outputDamageDebug="1"` tints each frame's damage, and
+`yore.skia.outputDamageVerify="1"` compares every clipped frame with a full
+compose (`yoreOutputDamage.frames()`). A worker that stops drawing under a
+window is occlusion, not a stall: check `frames()` `occlusion` (with a debug
+flag on) before diagnosing it.
+
 ### How the compositor draws a canvas inside a window (and its known gap)
 
 Chrome 153's `drawElementImage` cannot draw a descendant `<canvas>` at its CSS

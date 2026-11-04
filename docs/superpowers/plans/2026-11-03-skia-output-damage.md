@@ -1,12 +1,12 @@
 # Skia Output Damage Implementation Plan
 
-> **Status (2026-11-04): resumed at Task 3.** Tasks 1–2 are done. Frame-cost work (#2224, #2228, #2229, #2237)
-> landed in between. Measured since then (`docs/perf/2026-11-skia-output-damage.md` § "GPU time", "Drag diagnosis",
-> "Idle redraw"): natively the full-surface recomposite is the dominant cost, about 4 ms of GPU busy per 8.3 ms
-> frame against about 1 ms of compose CPU. Mail's 6×6 attention dot alone keeps the GPU 48% busy. That
-> recomposite is the target. Line numbers in Design notes and Background below are as of 2026-11-03; each
-> task's **Amendments (2026-11-04)** block carries the current ones (tree `08355af4f`), and wins where they
-> differ.
+> **Status (2026-11-04): done.** Tasks 1-13 shipped: the browser (PR #2252), native Metal (PR #2255), window effects, non-window roots,
+> opaque regions, a cleanup batch of review minors, and the final scorecard. Numbers, method and reproduce commands:
+> `docs/perf/2026-11-skia-output-damage.md` (last section, "Output damage Task 13"); how it works, the full-damage triggers, the flags and
+> the rule for new roots: `docs/skia-output-damage.md`, which also lists the follow-ups (deferred minors and known gaps).
+> Task 2's ceiling spike said NO-GO as written; the frame-cost and GPU-time work that followed changed the value (GPU, not CPU, was the
+> cost) and the plan resumed at Task 3 against current code. The sections below are the plan as written, with each task's
+> **Amendments (2026-11-04)** block; they win over the older line numbers.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

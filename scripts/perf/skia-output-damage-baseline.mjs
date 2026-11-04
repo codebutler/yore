@@ -65,7 +65,7 @@
 //
 // --loads hover,idle,drag picks which loads run (default all three; the
 // opaque-region loads are occlude and covered (Task 12, below); the
-// window-effect loads are minimize (genie), maximize (morph), sheet, wobble
+// window-effect loads are cube (the desktop cube), minimize (genie), maximize (morph), sheet, wobble
 // (a drag with wobbly windows on) and close (fade); the non-window-root loads
 // are taskbar (a hover sweep along the taskbar and tray), start (the Start
 // menu opened, hovered, closed), popover (a context menu opened, hovered,
@@ -660,6 +660,18 @@ if (loads.has("minimize"))
       inPage(`while (performance.now() - began < ${loadMs}) {
         windows.minimizeWindow(filer()); await wait(900);
         windows.restoreWindow(filer()); await wait(900);
+      }`),
+    ),
+  );
+// Cube (Task 13): the desktop cube between two virtual desktops and back;
+// every frame of the transition is full damage (a desktop effect).
+if (loads.has("cube"))
+  results.push(
+    await record("desktop cube", () =>
+      inPage(`const desktops = await import('/sdk/system/desktops.ts');
+      while (performance.now() - began < ${loadMs}) {
+        desktops.nextDesktop(); await wait(1200);
+        desktops.prevDesktop(); await wait(1200);
       }`),
     ),
   );

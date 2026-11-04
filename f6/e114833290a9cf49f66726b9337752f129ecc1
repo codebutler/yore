@@ -1,0 +1,21 @@
+sdk/wren/vm-worker.ts
+  s_ea0966cc4014b6::t_8e9d80572ee359 139-148
+sdk/wren/worker-surface-vm.test.ts
+  s_ea0966cc4014b6::t_a156bde0feecf5 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6e114833290a9cf49f66726b9337752f129ecc1",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

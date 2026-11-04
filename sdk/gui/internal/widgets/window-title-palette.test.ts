@@ -80,12 +80,12 @@ function fixture(options: { coarse?: boolean; frame?: Record<string, unknown> } 
       clientY: 20,
       targetWidgets: [title.id],
     });
-  // The frame's roll-up requests, as the window system hears them.
-  const collapses: number[] = [];
+  // The frame's intents, as the window system hears them.
+  const frameIntents: string[] = [];
   windowSystem(win).onFrameEvent((event) => {
-    if (event.type === "intent" && event.intent.type === "collapse") collapses.push(1);
+    if (event.type === "intent") frameIntents.push(event.intent.type);
   });
-  return { host, win, title, press, hover, chevronShown, pointerDown, collapses };
+  return { host, win, title, press, hover, chevronShown, pointerDown, frameIntents };
 }
 
 test("pressing any window's title opens the palette anchored under it", () => {
@@ -192,8 +192,8 @@ test("a dialog's title is plain: no chevron, and a press opens nothing", () => {
   }
 });
 
-test("a double-click closes the palette and rolls a plain window up", () => {
-  const { host, win, press, collapses } = fixture();
+test("a double-click closes the palette and leaves a plain window's frame alone", () => {
+  const { host, win, press, frameIntents } = fixture();
   try {
     win.setVisibility(true).activate();
     press(1);
@@ -202,21 +202,23 @@ test("a double-click closes the palette and rolls a plain window up", () => {
     press(2);
     expect(palette.lifecycle).toBe("disposed");
     expect(windowSystem(win).commandPalette()).toBeNull();
-    // Like the rest of its titlebar.
-    expect(collapses).toHaveLength(1);
+    // Neither a roll-up nor the bare titlebar's maximize.
+    expect(frameIntents).not.toContain("collapse");
+    expect(frameIntents).not.toContain("maximize");
   } finally {
     host.environment.dispose();
   }
 });
 
-test("a document window's double-click does not roll it up (it renames)", () => {
-  const { host, win, press, collapses } = fixture({ frame: { document: true } });
+test("a document window's double-click leaves its frame alone (it renames)", () => {
+  const { host, win, press, frameIntents } = fixture({ frame: { document: true } });
   try {
     win.setVisibility(true).activate();
     press(1);
     press(2);
     expect(windowSystem(win).commandPalette()).toBeNull();
-    expect(collapses).toEqual([]);
+    expect(frameIntents).not.toContain("collapse");
+    expect(frameIntents).not.toContain("maximize");
   } finally {
     host.environment.dispose();
   }
@@ -246,7 +248,7 @@ test("pressing the title while its palette is open closes it", () => {
 });
 
 test("a title press does nothing while a modal holds the window", () => {
-  const { host, win, press, collapses } = fixture();
+  const { host, win, press, frameIntents } = fixture();
   try {
     win.setVisibility(true).activate();
     let modal = true;
@@ -254,7 +256,7 @@ test("a title press does nothing while a modal holds the window", () => {
     press(1);
     expect(windowSystem(win).commandPalette()).toBeNull();
     press(2);
-    expect(collapses).toEqual([]);
+    expect(frameIntents).not.toContain("collapse");
     modal = false;
     press(1);
     expect(windowSystem(win).commandPalette()).not.toBeNull();

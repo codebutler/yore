@@ -160,6 +160,10 @@ let nextRecordingSurface = 1_000_000;
  *  windows it shows are told from other programs'. */
 let nextHost = 0;
 
+/** How long a settle waits for blocks answered early into the program's
+ *  waiting Terminal.readLine to return (`inputWaitSettled`). */
+const INPUT_WAIT_LIMIT_MS = 10_000;
+
 export interface TestRunOptions {
   /** Keep showDialog parked for tests that deliver its events in separate turns. */
   readonly holdDialogs?: boolean;
@@ -1933,10 +1937,22 @@ export async function startProgramHost(
    *  answered early into that wait: settles once it waits again (or the
    *  read is answered, or Main.run() has ended). */
   async function inputWaitSettled(): Promise<void> {
+    // The bindings announce no event for an early block's return, so this
+    // looks again, backing off from 1 ms to 16 ms, for at most
+    // INPUT_WAIT_LIMIT_MS (a block waiting in a host call of its own is
+    // parked, so only one that computes keeps it here; on a worker VM the
+    // watchdog ends that first).
     const baseline = fakes.networkDeliveries();
+    const started = performance.now();
+    let delay = 1;
     while (mainRunning && readWaiting !== null && bindings && !bindings.parked()) {
       if (fakes.networkDeliveries() - baseline >= SETTLE_ROUNDS) throw notSettled();
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      if (performance.now() - started > INPUT_WAIT_LIMIT_MS)
+        throw new Error(
+          `what ran inside the program's waiting Terminal.readLine did not return within ${INPUT_WAIT_LIMIT_MS / 1000} s`,
+        );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay = Math.min(delay * 2, 16);
     }
   }
   async function settleRuns(): Promise<number> {

@@ -24,7 +24,7 @@ export const Terminal = defineService("Terminal", {
       t.optional(t.string),
       "Waits for the next line typed into the terminal and returns it without its line break; null at the end of the input.",
       {
-        docs: '```wren\nimport "system/terminal" for Terminal\nif (false) {\n  var line = Terminal.readLine()\n  while (line != null) {\n    System.print(line.count)\n    line = Terminal.readLine()\n  }\n}\n```',
+        docs: "Reads are answered in the order they were asked: a timer's block that\nreads while another read waits gets the line after that one's.\n\n```wren\nimport \"system/terminal\" for Terminal\nif (false) {\n  var line = Terminal.readLine()\n  while (line != null) {\n    System.print(line.count)\n    line = Terminal.readLine()\n  }\n}\n```",
       },
     ),
     write: method(

@@ -53,8 +53,15 @@ export function args(program: Program): string[] {
   return [...terminalOf(program).args()];
 }
 
+/** Each terminal's last read in line (`readLine`): the next one starts once
+ *  it has its answer. */
+const reads = new WeakMap<ProgramTerminal, Promise<void>>();
+
 /**
  * Waits for the next line typed into the terminal and returns it without its line break; null at the end of the input.
+ *
+ * Reads are answered in the order they were asked: a timer's block that
+ * reads while another read waits gets the line after that one's.
  *
  * @example
  * ```wren
@@ -69,7 +76,20 @@ export function args(program: Program): string[] {
  * ```
  */
 export async function readLine(program: Program): Promise<string | null> {
-  return terminalOf(program).readLine();
+  const terminal = terminalOf(program);
+  // One read at a time, in the order asked: a block that runs while a read
+  // waits (a timer's, inside the waiting call) may read too, and gets the
+  // line after the one the earlier read is waiting for.
+  const before = reads.get(terminal) ?? Promise.resolve();
+  const mine = before.then(() => terminal.readLine());
+  reads.set(
+    terminal,
+    mine.then(
+      () => {},
+      () => {},
+    ),
+  );
+  return mine;
 }
 
 /**

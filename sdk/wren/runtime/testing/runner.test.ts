@@ -2388,6 +2388,38 @@ Testie.test("Held") {|it|
   ]);
 }, 30000);
 
+test("a terminal program: a read inside a waiting read gets the next line", async () => {
+  const results = await runWren(
+    terminalOf(`import "std/timers" for Timers
+class Main {
+  static run() {
+    Timers.after(100) { System.print("timer got %(Terminal.readLine())") }
+    System.print("main got %(Terminal.readLine())")
+  }
+}
+`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Nested") {|it|
+  it.should("answer the reads in the order they were asked") {
+    var term = TestRun.terminal()
+    // The timer's block runs inside Main.run()'s waiting read and reads too.
+    Fake.clock.advance(100)
+    Expect.value(term.waiting).toBe(true)
+    term.type("one")
+    // Main.run()'s read has its line; the block's waits for the next.
+    Expect.value(term.waiting).toBe(true)
+    Expect.value(term.output).toEqual("")
+    term.type("two")
+    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.output).toEqual("timer got two\nmain got one\n")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
+}, 30000);
+
 test("a terminal program that fails before reading, is ended by the watchdog, or reads on past the end of input", async () => {
   const early = await runWren(
     terminalOf(`class Main {\n  static run() { Fiber.abort("no input file") }\n}\n`),

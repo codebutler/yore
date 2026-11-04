@@ -70,6 +70,46 @@ binding · 4 toolkit/system gap first.
    are the toolkit's and documents are separated from `newCopy`:
    8a emitted controls for plain forms · 8b Repeater on `each` ·
    8c UserControls as Wren composition · 8d lifecycle on the generated Form.
+
+   Status (2026-11-04):
+   - Prerequisites. Documents: done — a document's copy gets its run id before
+     any Wren runs (`newCopySource(name, { docId, fid })`, `WrenchForms_.next_`);
+     `pendingDocument` is gone. Anchors/layout: already the toolkit's
+     (`Widget.anchored`, `widthSizing`, flow setters); the rules in `layout.ts`
+     run at emit time and the Wren carries literal values. `placed()` defaults
+     stay Wrench's designer defaults, applied by the designer and emitted as
+     generated fluent calls (`placedCalls`, widget-control.ts) — no toolkit
+     API was needed.
+   - 8a + 8b + 8c: done, in one change, because a UserControl's surface and a
+     Repeater row are built by the same emitter as a form (a temporary host
+     path for either would have been written only to be deleted). Every form
+     and UserControl has a controls class (`control-source.ts`,
+     `<Name>__Build_`): `build_` makes each control with its generated class
+     and fluent setters, places it (sizing, anchoring, z, Tab order, Radio
+     groups, slots, state looks) and keeps it in `made_`; a UserControl is an
+     object of its class building its own surface; a Repeater's rows are the
+     generated `Widget.each` over its Items (`WrenchRepeat_` is now `list_`,
+     `rows_`, `index_`, `selected_`). Deleted: `wrench.control`, `place`,
+     `group`, `rows`, `forward` and their hosts (run-view.ts, embedPart,
+     repeaterRows, placeControl, forwardPart, copyDoc, placedSurface …), in
+     runtime.ts and the headless program host. Toolkit additions:
+     `Repeater.getRows()`, `Widget.getControlId()`. Binding fixes found on the
+     way: a waited call now sees the posts made before it inside a flush, and
+     a left-out nullable parameter is its TypeScript default (`Icon.new()`).
+     A file's ids are refused unless letters, digits, `_` and `-`, and every
+     stored value reaches the emitted source as a Wren literal.
+     `runtime.ts` handlers: 13 → 8 (`enter`, `leave`, `form`, `formRef`,
+     `dialog`, `newInstance`, `bindingPushed`, `bindingFailed`).
+   - Known gap: a slot's first laid-out size (a SplitView pane) anchors the
+     controls in it through a Wren `onResize` (`WrenchPlace_.watchSlot_`), one
+     VM round after the layout; the toolkit has no "anchor to the frame's first
+     size" yet. A code-added control in a flowing container is anchored, not
+     flowed.
+   - 8d: not started. It needs the toolkit `Form` to await a Wren Load
+     block before presenting (a host event whose handler's completion the host
+     can await — no binding has that shape yet), then the runtime's
+     `hostForm`/`showForm`/`hideForm`/`dropWindow`/`unloadForm`, the
+     `wrench.form` steps, `dialog` and `formRef` can go.
 9. R8.
 10. R9.
 

@@ -1,0 +1,38 @@
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_c8d97e7f5db6f0::t_87364ee7545b2d 21-25,47-48,78-85,87-106,122,264,277-279,319
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_c1b75ccb54d09e 1169-1388
+sdk/platform/renderer/skia-paint-trace.ts
+  s_c8d97e7f5db6f0::t_408a4642dd4d0d 9-13,60-73,80,185,193-200
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_bf3dd1c3b1da72 31-38,52-54,125-128,212-229,297-304,340,381-382
+sdk/platform/renderer/window-frame-math.ts
+  s_c8d97e7f5db6f0::t_6d75e8b7a5c259 30-45,52,56-57
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c8d97e7f5db6f0::t_c774a06c8537c1 637-641,822,1053-1060
+sdk/platform/renderer/skia-window-drag-raster.test.ts
+  s_c8d97e7f5db6f0::t_e4247d2b22cde6 1-260
+  s_c8d97e7f5db6f0::t_44a207b701d522 261-275
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_c8d97e7f5db6f0::t_0ce270b1bc6be4 113-114
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_a06e6367c5c8f8 177,230-241,1152-1155,1856-1864,1978,2091-2117,2129,2152-2161,2483,9289
+sdk/platform/renderer/window-frame-math.test.ts
+  s_c8d97e7f5db6f0::t_bf6f31eb0fe72d 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37ec37e2b8dc17e0a3b8079be657489ca3684d4f",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

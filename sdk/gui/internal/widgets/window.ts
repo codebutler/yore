@@ -828,7 +828,7 @@ export class Window extends WindowBody {
         const on = shown.get();
         untrack(() => {
           arrow.shown(on);
-          if (!arrow.reserveSpace) pill.mR(on ? -arrow.slotWidth : 0);
+          pill.mR(on ? -arrow.slotWidth : 0);
         });
       }),
     );

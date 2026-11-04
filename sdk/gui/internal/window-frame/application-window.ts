@@ -237,9 +237,9 @@ function buildTitlebar(
   title.child(
     new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
   );
-  // A document keeps its original inline menu slot. A plain title gains the
-  // slot only while shown, with its outside margin keeping the text in place.
-  if (opensPalette) title.child(new WindowTitleChevron(!!options.document, compact ? 2 : 4));
+  // The chevron's slot is there only while it shows, with the title's
+  // outside margin keeping the text in place (Window.#wireTitle).
+  if (opensPalette) title.child(new WindowTitleChevron(compact ? 2 : 4));
   bar.child(title);
   if (windowCanCollapse(options)) {
     bar.child(

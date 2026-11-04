@@ -969,6 +969,11 @@ export interface WidgetPaintContext {
   readonly focused?: boolean;
   readonly focusVisible?: boolean;
   readonly focusWithin?: boolean;
+  /** Focus is inside the node and came by keyboard: a `focusWithin` ring
+   *  shows. */
+  readonly focusWithinVisible?: boolean;
+  /** The focus stop around a `focusMark` node has keyboard-visible focus. */
+  readonly focusMarkVisible?: boolean;
   /** An accepted file drag is over the node. */
   readonly fileDropActive?: boolean;
   /** The node is a multi-line text field (its `input` recipe differs). */
@@ -1064,15 +1069,20 @@ export function resolveWidgetStyle(
   };
   // The focus ring a state asked for, resolved against the final border
   // once every state is in (`focus-ring.ts`). A later explicit outline wins.
-  // A control focused from the keyboard wears it even when its recipe and
-  // its program say nothing, so no control falls back to the browser's ring.
-  let ring: FocusRingPlacement | null = context.focusVisible
-    ? (DEFAULT_FOCUS_RING[context.kind ?? ""] ?? null)
+  // It shows only when focus came by keyboard (Windows 2000's keyboard
+  // cues): a click focuses a control without ringing it, and the next key
+  // brings the ring. A control focused from the keyboard wears it even when
+  // its recipe and its program say nothing, and a focused control whose ring
+  // is hidden draws "none", so none falls back to the browser's own ring.
+  let ring: FocusRingPlacement | null = context.focused
+    ? context.focusVisible
+      ? (DEFAULT_FOCUS_RING[context.kind ?? ""] ?? "none")
+      : "none"
     : null;
-  const apply = (refinement: PaintRefinementState | undefined) => {
+  const apply = (refinement: PaintRefinementState | undefined, visible = true) => {
     if (!refinement) return;
     const { weight, underline, underlineColor, focusRing, ...other } = defined(refinement);
-    if (focusRing !== undefined) ring = focusRing;
+    if (focusRing !== undefined) ring = visible ? focusRing : "none";
     else if (other.outline !== undefined) ring = null;
     resolvedPaint = {
       ...resolvedPaint,
@@ -1102,8 +1112,8 @@ export function resolveWidgetStyle(
   if (context.semanticSelected) apply(defaults?.semanticSelected);
   if (context.fileDropActive) apply(defaults?.fileDropActive);
   if (context.focusVisible) apply(defaults?.paint.states?.focus);
-  if (context.focused) apply(defaults?.focused);
-  if (context.focusWithin) apply(defaults?.focusWithin);
+  if (context.focused) apply(defaults?.focused, context.focusVisible === true);
+  if (context.focusWithin) apply(defaults?.focusWithin, context.focusWithinVisible === true);
   if (context.firstSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.firstSibling };
   if (context.lastSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.lastSibling };
   if (context.firstSibling === false)
@@ -1120,6 +1130,7 @@ export function resolveWidgetStyle(
   // Authored static values outrank recipe pseudo-classes (DOM inline styles),
   // an authored outline a recipe's focus ring included.
   if (paint.outline !== undefined) ring = null;
+  else if (paint.focusMark && context.focusMarkVisible) ring = "inside";
   resolvedPaint = {
     ...resolvedPaint,
     ...defined(paint),
@@ -1135,8 +1146,8 @@ export function resolveWidgetStyle(
   // specificity and source order of the DOM renderer's refinement selectors.
   const states: NamedPaintStates = paint.states ?? {};
   if (context.parentHovered) apply(states.parentHover);
-  if (context.focused) apply(states.focus);
-  if (context.focusWithin) apply(states.focusWithin);
+  if (context.focused) apply(states.focus, context.focusVisible === true);
+  if (context.focusWithin) apply(states.focusWithin, context.focusWithinVisible === true);
   if (context.enabled !== false) {
     if (context.hovered) apply(states.hover);
     if (context.pressed) apply(states.pressed);
@@ -1150,6 +1161,10 @@ export function resolveWidgetStyle(
   if (context.selected) apply(states.selected);
   if (ring !== null)
     resolvedPaint = { ...resolvedPaint, outline: focusRingOutline(ring, resolvedPaint) };
+  if (resolvedPaint.focusMark !== undefined) {
+    const { focusMark: _mark, ...rest } = resolvedPaint;
+    resolvedPaint = rest;
+  }
   // Ellipsis clips descendants as well as the node's own text. DOM realizes
   // this contract with overflow:hidden; retain it for composed table cells too.
   if (resolvedPaint.typography?.ellipsis) {

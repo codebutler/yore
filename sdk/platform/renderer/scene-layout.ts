@@ -2776,6 +2776,8 @@ const PAINT_CONTEXT_KEYS = [
   "focused",
   "focusVisible",
   "focusWithin",
+  "focusWithinVisible",
+  "focusMarkVisible",
   "fileDropActive",
   "multiline",
 ] as const satisfies readonly (keyof WidgetPaintContext)[];

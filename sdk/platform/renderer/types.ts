@@ -864,6 +864,10 @@ export interface PaintState {
   readonly shadow?: ShadowState;
   readonly shadows?: readonly ShadowState[];
   readonly outline?: OutlineState | "none";
+  /** The node is where the keyboard is inside the focus stop around it (a
+   *  multi-select tree's focus row, a table's cursor row): it wears the focus
+   *  ring while that focus stop has keyboard-visible focus (`focus-ring.ts`). */
+  readonly focusMark?: boolean;
   readonly transform?: TransformState;
   readonly motion?: MotionState;
   readonly animation?: AnimationState;
@@ -2422,6 +2426,10 @@ export interface WidgetRenderer<TTarget, TTree>
   /** Executes the retained mechanical key behavior after shared public and
    * shortcut stages. It must not re-enter the host key-input sink. */
   keyDefault?(tree: TTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult;
+  /** A key went down in this tree: keyboard cues show from now on, so a
+   *  control focused by a click wears its focus ring (`focus-ring.ts`). A
+   *  renderer that watches the keyboard itself (the DOM's) needs none. */
+  keyboardUsed?(tree: TTree): void;
   /** The renderer's default for a key while nothing in the tree has focus
    * (after shared public and shortcut stages): a renderer that keeps a text
    * selection of its own copies it here. */

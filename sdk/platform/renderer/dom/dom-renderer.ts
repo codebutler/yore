@@ -1213,6 +1213,29 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
 // Where the pointer and focus are, across every tree the renderer mounts
 // (one pointer, one focus). Fed by `trackInteractions` once a tree mounts.
 const interactions = new InteractionTracker<Attachment>();
+/** Nodes that mark where the keyboard is inside a focus stop
+ *  (`PaintState.focusMark`): restyled whenever focus or its visibility moves. */
+const focusMarks = new Set<Attachment>();
+
+/** A focus mark shows its ring while the focused widget around it has
+ *  keyboard-visible focus. */
+function focusMarkVisible(attachment: Attachment): boolean {
+  if (attachment.paintState.focusMark) focusMarks.add(attachment);
+  else {
+    focusMarks.delete(attachment);
+    return false;
+  }
+  const focused = interactions.focused();
+  if (!focused || !interactions.focusVisible() || focused.home !== attachment.home) return false;
+  const tree = attachment.home;
+  for (let id = attachment.parent; id !== null; ) {
+    const node = tree.attachments.get(id);
+    if (!node) return false;
+    if (node === focused) return true;
+    id = node.parent;
+  }
+  return false;
+}
 const attachmentOfElement = new WeakMap<EventTarget, Attachment>();
 let interactionEvents: InteractionEvents | null = null;
 
@@ -1254,6 +1277,12 @@ function ensureInteractionEvents(): void {
           const child = attachment.home.attachments.get(id);
           if (child?.paintState.states?.parentHover) restyle(child);
         }
+      }
+      // A focus mark follows the focus around it.
+      for (const mark of focusMarks) {
+        if (mark.home.stopped || mark.home.attachments.get(mark.id) !== mark)
+          focusMarks.delete(mark);
+        else restyle(mark);
       }
     },
   });
@@ -1376,6 +1405,7 @@ function restyle(attachment: Attachment): void {
     {
       ...interactions.observe(attachment),
       parentHovered: parent ? interactions.observe(parent).hovered : false,
+      focusMarkVisible: focusMarkVisible(attachment),
     },
   );
   let resolved = resolveWidgetStyle(
@@ -4937,6 +4967,10 @@ export class DomWidgetRenderer
     const current = tree.attachments.get(id);
     if (!current || (current.kind !== "checkbox" && current.kind !== "radio")) return;
     nativeControl(current).toggleAttribute("data-yore-check-pressed", pressed);
+  }
+
+  keyboardUsed(_tree: DomTree): void {
+    interactionEvents?.keyboardUsed();
   }
 
   prepareButtonKey(tree: DomTree, correlation: NativeButtonKeyCorrelation): void {

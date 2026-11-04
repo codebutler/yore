@@ -36,7 +36,8 @@ test("a multi-line field's input recipe is the text area's", () => {
   });
 });
 
-test("fields ring on any focus; a select rings while focus is inside it", () => {
+test("fields ring on keyboard-visible focus; a select rings while it is inside", () => {
+  // Both renderers report a text field's focus as visible: a caret is always worth showing.
   expect(resolveWidgetStyle({}, { recipe: "input" }, { focused: true }).paint.border).toEqual(
     INPUT_DEFAULTS.focused.border,
   );
@@ -44,12 +45,14 @@ test("fields ring on any focus; a select rings while focus is inside it", () => 
     token: "accent",
     opacity: 0.4,
   });
-  expect(resolveWidgetStyle({}, { recipe: "select" }, { focusWithin: true }).paint.outline).toEqual(
-    focusRingOutline("inside", { border: INPUT_DEFAULTS.paint.border }),
-  );
+  expect(
+    resolveWidgetStyle({}, { recipe: "select" }, { focusWithin: true, focusWithinVisible: true })
+      .paint.outline,
+  ).toEqual(focusRingOutline("inside", { border: INPUT_DEFAULTS.paint.border }));
   // Every field wears the desktop's focus ring inside its border.
   expect(
-    resolveWidgetStyle({}, { recipe: "input" }, { focused: true }).paint.outline,
+    resolveWidgetStyle({}, { recipe: "input" }, { focused: true, focusVisible: true }).paint
+      .outline,
   ).toMatchObject({
     pattern: "dashed",
     offset: -3,

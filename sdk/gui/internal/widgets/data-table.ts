@@ -2,7 +2,6 @@
 
 import { Style } from "../style.ts";
 import type { WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
-import { focusRingOutline } from "../../../platform/renderer/focus-ring.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -475,7 +474,7 @@ export class DataTable extends Widget {
     const focusedCell = this.#focusedCell;
     this.#columnCells.clear();
     this.#headerCells.clear();
-    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     this.#ringed = null;
     const headers = this.#model.headers();
     const count = this.#model.rowCount();
@@ -554,7 +553,7 @@ export class DataTable extends Widget {
     const range = this.#window(count);
     if (range.start === this.#range.start && range.end === this.#range.end) return;
     const focusedCell = this.#focusedCell;
-    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     this.#ringed = null;
     const built: string[] = [];
     withTableUpdates(table, () => this.#fillBody(range, count, built));
@@ -856,11 +855,10 @@ export class DataTable extends Widget {
     const row = index < 0 ? undefined : this.#rowWidgets[index - this.#range.start];
     const next = row && value && !this.#isSelected(value) ? row : null;
     if (next === this.#ringed) return;
-    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     if (next)
-      widgetKernel(next).paint({
-        outline: focusRingOutline("inside"),
-      });
+      // It wears the focus ring while the table's focus came by keyboard.
+      widgetKernel(next).paint({ focusMark: true });
     this.#ringed = next;
   }
 

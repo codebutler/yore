@@ -158,6 +158,42 @@ at the top, it scrolled away; right: the dashed ring holds the edge), a
 connected tab, a text field and a footer button with keyboard focus — dotted,
 solid, and Chrome's blue ring on the left; one dashed inset ring on the right](assets/one-focus-ring/before-after.png)
 
+## Rings that showed up too often
+
+Once every control had the same visible ring, a new problem showed up:
+clicking a button left a dashed rectangle on it. The obvious fix was to
+stop buttons taking focus on click, which is what the Mac does. That would
+break the habit of clicking a button and then pressing Space or Enter, and
+dialogs rely on it. Windows 9x drew the focus rectangle the moment you
+clicked. Windows 2000 kept the click-to-focus but added *keyboard cues*:
+focus rectangles stay hidden until the user presses a key. Browsers copied
+that rule as `:focus-visible`. We now follow it everywhere.
+
+The DOM's `InteractionTracker` already knew whether focus came from the
+keyboard. The problem was that most rings ignored it. Recipe rings only
+applied on keyboard focus, but any `paintState("focus", …)` applied on every
+focus, mouse clicks included. Now `resolveWidgetStyle` checks how focus came
+for every state: it draws a `focusRing` only for keyboard-visible focus, and
+otherwise draws `"none"`, so the browser can't put its own ring there either.
+Getting that to work turned up three more problems:
+
+- **The arrow key after a click never reached the tracker.** The tracker
+  listened for `keydown` at the document, but the toolkit's keyboard router
+  handles keys before the document hears them. The kernel's `publicKey` now
+  calls `renderer.keyboardUsed()` on every key that isn't a modifier or a
+  command chord. The DOM feeds that to its tracker, and Skia sets its own
+  flag.
+- **`focus()` called by a widget showed the ring after a click.** A tree
+  focuses itself when a row is clicked, and that request asked for a visible
+  ring. In Skia, which has no browser doing the focusing, that meant a click
+  always showed the ring. A request for a visible ring now follows how the
+  user last acted: keyboard shows it, a pointer press hides it until the next
+  key. Both renderers apply the same rule.
+- **Focus rows kept their own outline.** A multi-select tree's focus row
+  and a table's cursor row set an `outline` directly, which no renderer
+  could hide. They now set `focusMark`. The renderer draws the ring on a
+  marked row only while the focus stop around it has keyboard-visible focus.
+
 ## What's left
 
 The ring is not on everything that can take focus. Engine canvases
@@ -179,6 +215,9 @@ History's two-tier list and Archiver's PDF preview.
   ways of setting one. One function now resolves the ring, a default covers
   every control that says nothing, and a test catches anyone who goes back to
   writing their own outline.
+- **Consistency covers when a ring shows, not only how it looks.** A ring
+  that is right in every pixel still feels broken if a click leaves it
+  behind.
 - **Deleting a fallback shows what it was hiding.** The `:focus-visible`
   stylesheet ring was the only reason captioned check boxes ever showed focus.
 - **Pixel tests catch the clip.** Two pixels of dash phase were the visible

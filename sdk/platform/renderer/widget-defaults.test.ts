@@ -138,9 +138,10 @@ describe("shared widget defaults", () => {
     );
   });
   test("visible focus default and authored focus differ as in the DOM", () => {
-    expect(
-      resolveWidgetStyle({}, { recipe: "button" }, { focused: true }).paint.outline,
-    ).toBeUndefined();
+    // Focus from a click hides the ring, and the browser's own with it.
+    expect(resolveWidgetStyle({}, { recipe: "button" }, { focused: true }).paint.outline).toBe(
+      "none",
+    );
     expect(
       resolveWidgetStyle({}, { recipe: "button" }, { focusVisible: true }).paint.outline,
     ).toEqual(focusRingOutline("inside", BUTTON_DEFAULTS.paint));
@@ -151,6 +152,30 @@ describe("shared widget defaults", () => {
         { focused: true },
       ).paint.typography?.weight,
     ).toBe("bold");
+  });
+  test("a focus ring shows only when focus came by keyboard (keyboard cues)", () => {
+    const ring = { states: { focus: { focusRing: "inside" as const } } };
+    expect(resolveWidgetStyle({}, ring, { kind: "box", focused: true }).paint.outline).toBe("none");
+    expect(
+      resolveWidgetStyle({}, ring, { kind: "box", focused: true, focusVisible: true }).paint
+        .outline,
+    ).toEqual(focusRingOutline("inside"));
+    const row = { states: { focusWithin: { focusRing: "inside" as const } } };
+    expect(resolveWidgetStyle({}, row, { focusWithin: true }).paint.outline).toBe("none");
+    expect(
+      resolveWidgetStyle({}, row, { focusWithin: true, focusWithinVisible: true }).paint.outline,
+    ).toEqual(focusRingOutline("inside"));
+    // A focus mark (a tree's focus row) follows the focus stop around it.
+    expect(resolveWidgetStyle({}, { focusMark: true }).paint.outline).toBeUndefined();
+    const marked = resolveWidgetStyle({}, { focusMark: true }, { focusMarkVisible: true }).paint;
+    expect(marked.outline).toEqual(focusRingOutline("inside"));
+    expect(marked.focusMark).toBeUndefined();
+    // A drop target's own outline wins over the mark.
+    const drop = { width: 1, color: { token: "accent" as const, opacity: 1 }, offset: -1 };
+    expect(
+      resolveWidgetStyle({}, { focusMark: true, outline: drop }, { focusMarkVisible: true }).paint
+        .outline,
+    ).toEqual(drop);
   });
   test("specialized button recipes retain their distinct geometry and typography", () => {
     const tool = resolveWidgetStyle({}, { recipe: "tool-button" });
@@ -517,7 +542,7 @@ test("a bare text field takes the base sheet's frame, a bare box does not", () =
   const focused = resolveWidgetStyle(
     {},
     { recipe: "bare-input" },
-    { kind: "text-area", focused: true },
+    { kind: "text-area", focused: true, focusVisible: true },
   );
   expect(focused.paint.outline).toEqual(focusRingOutline("inside", field.paint));
   expect(resolveWidgetStyle({}, { recipe: "bare-input" }).paint.border).toBeUndefined();

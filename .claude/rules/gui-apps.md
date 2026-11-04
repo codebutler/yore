@@ -549,7 +549,13 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   row shows focus instead (`focusWithin(new Style().focusRing())` on the
   row — SearchField, Console's prompt, the IP-address group). A focus state
   never sets `outline(…)` of its own: `sdk/gui/focus-ring-rule.test.ts`
-  fails on one. A self-scrolling widget (Tree, ListView, DataTable…) must
+  fails on one. The ring follows Windows 2000's keyboard cues, in both
+  renderers: a click focuses a control (Space/Enter still act on it) but
+  draws no ring until the next non-modifier key; a text field always shows
+  it. A row that marks where the keyboard is inside a focus stop (a
+  multi-select tree's focus row, a table's cursor row) sets
+  `paint({ focusMark: true })`, never an outline, and wears the ring when
+  its focus stop does. A self-scrolling widget (Tree, ListView, DataTable…) must
   scroll ITSELF (`grow().minH(0)` in a column), never sit inside another
   `scrollY()` box, or its inset ring scrolls away with the rows.
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree

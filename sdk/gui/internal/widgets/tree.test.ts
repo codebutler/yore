@@ -460,7 +460,7 @@ function multi(list: TreeNode[] = nodes, expanded: string[] = ["a", "c"]) {
       .map((r) => r.state.semantics.label);
   const ringed = () =>
     tree.childNodes
-      .filter((r) => r.state.paint.outline !== undefined)
+      .filter((r) => r.state.paint.focusMark === true)
       .map((r) => r.state.semantics.label);
   return {
     renderer,

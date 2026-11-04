@@ -3,7 +3,6 @@
 import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { Rect, WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
-import { focusRingOutline } from "../../../platform/renderer/focus-ring.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -386,11 +385,10 @@ class TreeRow extends Widget {
     const value = this.#drop;
     this.paint({
       outline:
-        value === true
-          ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
-          : this.#ring
-            ? focusRingOutline("inside")
-            : undefined,
+        value === true ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 } : undefined,
+      // The focus row wears the focus ring while the tree's focus came by
+      // keyboard (`focus-ring.ts`).
+      focusMark: this.#ring,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
       shadow:

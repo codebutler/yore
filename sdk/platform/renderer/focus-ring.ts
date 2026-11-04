@@ -6,6 +6,15 @@
 // `resolveWidgetStyle` turns that into an outline against the widget's
 // resolved border.
 //
+// It shows only when focus came by keyboard: Windows 2000's keyboard cues.
+// A click focuses a control without ringing it (a button keeps the focus,
+// so Space and Enter still work), and the next key that is not a modifier
+// or a command chord brings the ring (`WidgetRenderer.keyboardUsed`, which
+// the kernel calls for both renderers). A text field always shows it: a caret
+// is always worth showing. A node marked `focusMark` (a multi-select tree's
+// focus row, a table's cursor row) wears it while the focus stop around it
+// does.
+//
 // "outside" is the one exception, for controls too small to hold a ring
 // inside themselves: a check box or radio button (the ring goes round the
 // box and its caption) and a slider (round the whole control). "none" says a

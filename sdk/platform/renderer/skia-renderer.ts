@@ -3457,11 +3457,7 @@ export class SkiaTree {
       if (body) canvas.drawRect(kit.LTRBRect(body.left, body.top, body.right, body.bottom), paint);
       const titleBand = this.#pictureTitle;
       if (!titleBand || !this.scene.has(titleBand.id) || titleBand.rect.height <= 0) return;
-      const label = this.scene.get(titleBand.id);
-      const suffix = label.children
-        .map((id) => this.scene.get(id).state.content.text ?? "")
-        .join("");
-      const title = `${label.state.content.windowTitleLabel ?? ""}${suffix} (Not Responding)`;
+      const title = this.#notRespondingTitle() ?? "";
       const band = titleBand.rect;
       canvas.save();
       try {

@@ -246,8 +246,9 @@ during its view's build leaves with that view.
 ⌘/Ctrl+Shift+P, the Window command `window.command-palette`) opens it, hung
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
 code. The chevron shows on hover or while the palette is open (always on touch). A
-document window keeps its icon; double-click renames a document and rolls up a
-plain window. One rule places every command: **each command group is
+document window keeps its icon; double-clicking the title renames a document and
+does nothing more to a plain window, while double-clicking the bare titlebar
+toggles Maximize/Restore (DOM renderer; Skia has no titlebar double-click). One rule places every command: **each command group is
 a page**. The curated empty view is **the app's title list** (its own picks,
 flat), then one row per group that opens its page: the app's groups in the
 order they first appear, then **File ▸** (the `doc.*` commands, with the app's

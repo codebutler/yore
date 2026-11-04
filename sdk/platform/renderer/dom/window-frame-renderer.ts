@@ -478,6 +478,9 @@ export class DomWindowFrameAttachment {
   private snapSource: (() => boolean) | null = null;
   private lastTitleClick: { timeStamp: number } | null = null;
   private suppressNativeTitleClick = false;
+  /** Whether the latest press landed on the bare titlebar (not its title or
+   *  a caption button) and has not become a drag: its double-click maximizes. */
+  private bareTitlebarPress = false;
   private titleCaptureCleanup: (() => void) | null = null;
   private readonly iconFocus = new PressFocusKeeper();
   private pendingDrag: {
@@ -973,10 +976,27 @@ export class DomWindowFrameAttachment {
         "contextmenu",
       ] as const)
         this.listen(titlebar, end, () => this.iconFocus.restore(doc));
-      this.listen(this.titlebar, "dblclick", (event) => {
-        const target = event.target as Element;
-        if (!target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`))
-          this.eventSink({ type: "intent", intent: { type: "collapse" } });
+      // A double-click on the bare titlebar maximizes or restores. The title
+      // pill's own double-click is the title's (the palette, a document's
+      // rename), and the caption buttons are their own. The drag path
+      // captures the pointer on the frame, so the native click and dblclick
+      // target the frame, not the titlebar: judge by where the press landed.
+      this.listen(
+        titlebar,
+        "pointerdown",
+        (event) => {
+          const target = event.target instanceof Element ? event.target : null;
+          this.bareTitlebarPress =
+            (event as PointerEvent).button === 0 &&
+            !!target &&
+            !target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`);
+        },
+        true,
+      );
+      this.listen(this.element, "dblclick", () => {
+        if (!this.bareTitlebarPress) return;
+        this.bareTitlebarPress = false;
+        this.eventSink({ type: "intent", intent: { type: "maximize" } });
       });
     }
     if (this.resizeHandle && !(this.options.mobile && !this.options.utility))
@@ -997,6 +1017,8 @@ export class DomWindowFrameAttachment {
       "pointerdown",
       () => {
         this.suppressNativeTitleClick = false;
+        // The titlebar's own capture listener, below this one, sets it again.
+        this.bareTitlebarPress = false;
       },
       true,
     );
@@ -1028,6 +1050,7 @@ export class DomWindowFrameAttachment {
         const deltaY = pointer.clientY - pending.y;
         if (!windowDragStarted(deltaX, deltaY)) return;
         this.pendingDrag = null;
+        this.bareTitlebarPress = false;
         this.drag = {
           pointerId: pending.pointerId,
           x: pending.x,

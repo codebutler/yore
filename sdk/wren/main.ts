@@ -141,7 +141,11 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     if (!h || h.disposed) throw new Error("wren: VM disposed");
     // Host.post: a one-way call to the page, in this thread, never parked.
     if (args[0] === POST) {
-      h.post?.(String(args[1] ?? ""), String(args[2] ?? ""));
+      h.post?.(
+        String(args[1] ?? ""),
+        String(args[2] ?? ""),
+        typeof args[3] === "string" ? args[3] : "",
+      );
       return null;
     }
     if (!h.local) throw new Error("wren: this VM answers no local calls");

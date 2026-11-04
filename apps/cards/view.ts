@@ -156,9 +156,9 @@ function cardsView(cx: ViewCx): {
 
   // ── list pane ── (width/divider come from the SplitView below)
   const listPane = new Box()
+    .flexCol()
     .minW(0)
-    .scrollY()
-    .thinScrollbar()
+    .minH(0)
     .background(accent(0.03))
     .boxBorder()
     .child(
@@ -168,7 +168,10 @@ function cardsView(cx: ViewCx): {
         .onChange(selectCard)
         .empty("(no cards)")
         .padY(4)
-        .size(16),
+        .size(16)
+        .grow()
+        .minH(0)
+        .thinScrollbar(),
     );
 
   // ── editor pane ──
@@ -181,7 +184,8 @@ function cardsView(cx: ViewCx): {
   // (0-1-1) out-specifies the class (0-1-0) on every overlapping property, so
   // the title really rendered the base 14px VT323 bordered-input face. Only
   // `.cards-title:focus{outline:none}` won its tie (equal specificity, later
-  // in the cascade) — mirrored below. See gui-apps.md "Port what PAINTED".
+  // in the cascade). See gui-apps.md "Port what PAINTED". Focus now shows the
+  // desktop's focus ring, like every other field.
   const titleInput = new Input({ bare: true })
     .grow()
     .minW(0)
@@ -193,7 +197,7 @@ function cardsView(cx: ViewCx): {
     .foreground(fg(0.9))
     .background(inputColor())
     .border(accent(0.4))
-    .focusStyle(new Style().outline(transparent(), 0))
+    .focusStyle(new Style().focusRing())
     .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
     .spellcheck(false)
     .placeholder("Title")
@@ -246,7 +250,7 @@ function cardsView(cx: ViewCx): {
       .background(inputColor())
       .foreground(fg(0.9))
       .rounded(3)
-      .focusStyle(new Style().outline(transparent(), 0).border(accent(0.8)))
+      .focusStyle(new Style().border(accent(0.8)).focusRing())
       .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
       .spellcheck(false)
       .autocomplete("off")
@@ -288,7 +292,7 @@ function cardsView(cx: ViewCx): {
     .size(16)
     .lineHeight(1.35)
     .resize("none")
-    .focusStyle(new Style().outline(transparent(), 0))
+    .focusStyle(new Style().focusRing())
     .spellcheck(false)
     .placeholder("Notes…")
     .onInput((v) => {

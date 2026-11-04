@@ -8,7 +8,6 @@ export const CHECK_CONTROL_DEFAULTS = {
   borderOpacity: 0.5,
   checkedBorderOpacity: 0.85,
   disabledOpacity: 0.5,
-  focusOpacity: 0.6,
   /** The checked box's mark (an icon name) and its pop-in. */
   checkIcon: "check",
   markTransitionMs: 60,
@@ -16,11 +15,9 @@ export const CHECK_CONTROL_DEFAULTS = {
   lineAlign: -0.15,
 } as const;
 
-export function checkControlPaint(
-  checked: boolean,
-  enabled: boolean,
-  focusVisible: boolean,
-): PaintState {
+/** The box's paint. Its focus ring is the control's own (`focus-ring.ts`,
+ *  round the box and its caption), not the box's. */
+export function checkControlPaint(checked: boolean, enabled: boolean): PaintState {
   return {
     background: { token: "input" },
     border: {
@@ -34,15 +31,5 @@ export function checkControlPaint(
       },
     },
     ...(enabled || checked ? {} : { opacity: CHECK_CONTROL_DEFAULTS.disabledOpacity }),
-    ...(focusVisible
-      ? {
-          outline: {
-            width: 1,
-            offset: 1,
-            pattern: "solid" as const,
-            color: { token: "accent" as const, opacity: CHECK_CONTROL_DEFAULTS.focusOpacity },
-          },
-        }
-      : {}),
   };
 }

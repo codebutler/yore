@@ -6,6 +6,9 @@
  * A window that loads once, shows (or shows as a dialog) and closes: build
  * its content in its Load handler, show it with `show()`, or ask something
  * with `showDialog()` — which waits for the answer `close(result)` gives.
+ * Both wait for Load to finish before the window appears (a Load handler
+ * may be async: it may wait for a file or a dialog), and a Load that fails
+ * leaves the form unshown.
  * Its frame switches are the window's (`Form.new({"frame": {"noResize":
  * true}})`). The close box closes it (Unload runs first). A closed form is
  * done: make another to show it again.
@@ -29,6 +32,8 @@ import type { ProgramContext } from "../std/program-context.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { WidgetEventResponse } from "../platform/renderer/types.ts";
 import { flagLog } from "../platform/perf-debug.ts";
+import { windowSystem } from "./internal/window-system.ts";
+import { inLoad, withLoadContext } from "./internal/load-context.ts";
 import { dragging } from "./internal/drag-drop.ts";
 import { Window, type WindowOptions } from "./internal/widgets/window.ts";
 import {
@@ -43,7 +48,9 @@ import {
 export class Form extends Window {
   #loaded = false;
   #closed = false;
-  readonly #load: ((arg: JsonValue) => void)[] = [];
+  readonly #load: ((arg: JsonValue) => void | Promise<void>)[] = [];
+  /** The load under way (or done): every Load handler, one after another. */
+  #loading: Promise<void> | null = null;
   readonly #unload: (() => void)[] = [];
   #answer: ((result: JsonValue) => void) | null = null;
   #surface: Widget | null = null;
@@ -161,8 +168,11 @@ export class Form extends Window {
   }
 
   /**
-   * Loads the form: its Load handlers run, once. `arg` is what they get
-   * (showDialog's argument).
+   * Loads the form: its Load handlers run, once, one after another, each
+   * finishing (an async one included) before the next. `arg` is what they
+   * get (showDialog's argument). Settles when the last has finished; a
+   * failing handler fails the load ("Load failed"), and the ones after it
+   * do not run.
    *
    * @example
    * ```wren
@@ -173,36 +183,87 @@ export class Form extends Window {
    * form.load(4)
    * ```
    */
-  load(arg: JsonValue = null): this {
-    if (this.#loaded || this.#closed) return this;
-    this.#loaded = true;
-    for (const fn of this.#load) fn(arg);
+  async load(arg: JsonValue = null): Promise<this> {
+    if (this.#closed) return this;
+    // Called from inside its own Load (a handler that loads the form): the
+    // load under way is that handler's caller, so waiting for it would wait
+    // for itself. It answers at once. Any other caller waits for the load.
+    if (inLoad(this)) return this;
+    if (!this.#loading) {
+      this.#loaded = true;
+      this.#loading = (async () => {
+        // The handlers there when the load began, each called inside this
+        // form's Load (load-context.ts).
+        for (const fn of this.#load.slice()) {
+          if (this.#closed) return;
+          try {
+            await withLoadContext([this], () => fn(arg));
+          } catch (cause) {
+            // A Load that failed leaves nothing to show or unload: the form
+            // is done (one-shot), and its Unload does not run.
+            this.#loaded = false;
+            this.close();
+            throw new Error("Load failed", { cause });
+          }
+        }
+      })();
+    }
+    await this.#loading;
     return this;
   }
+
+  /** The show or showDialog whose load is under way: its own Load may put
+   *  the form up first (`presented`), and then the outer call does not. */
+  #pending: { presented: boolean; readonly dialog: boolean } | null = null;
 
   /** Whether the form is loaded (its Load has run and it is not closed). */
   isLoaded(): boolean {
     return this.#loaded;
   }
 
-  /** Shows the form, loading it first. The code after it runs at once. */
-  override show(
+  /**
+   * Shows the form, loading it first: it appears once its Load has
+   * finished, and the call settles once it is on the desktop, so the code
+   * after it finds the form's controls there. A Load that fails leaves it
+   * unshown, and the call fails too; one that closes the form shows nothing.
+   * Called from inside its own Load, it shows the form at once.
+   */
+  override async show(
     owner: Window | null = null,
     signal?: AbortSignal,
     drawing?: DrawingThread,
     program?: ProgramContext,
     environment?: UiEnvironment,
-  ): this {
+  ): Promise<this> {
     if (this.#closed) throw new Error("the form was closed: make another to show it again");
-    this.load();
-    return this.present(
-      owner,
-      { sheet: false, center: true },
-      signal,
-      drawing,
-      program,
-      environment,
-    );
+    const present = () =>
+      this.present(owner, { sheet: false, center: true }, signal, drawing, program, environment);
+    if (inLoad(this)) {
+      // Inside its own Load: up at once, and the outer call is told. Under a
+      // showDialog the dialog is how it shows: nothing more here.
+      const outer = this.#pending;
+      if (!outer?.dialog) {
+        if (outer) outer.presented = true;
+        present();
+      }
+    } else if (!this.#loading) {
+      const pending = { presented: false, dialog: false };
+      this.#pending = pending;
+      try {
+        await this.load();
+      } finally {
+        if (this.#pending === pending) this.#pending = null;
+      }
+      if (this.#closed) return this;
+      if (!pending.presented) present();
+    } else {
+      // Loaded (or loading) already: wait for the load, then show it.
+      await this.load();
+      if (this.#closed) return this;
+      present();
+    }
+    await windowSystem(this).opened();
+    return this;
   }
 
   /**
@@ -213,7 +274,7 @@ export class Form extends Window {
    * host of `environment` (the program's, supplied for it), else of its
    * owner's.
    */
-  showDialog(
+  async showDialog(
     arg: JsonValue = null,
     owner: Window | null = null,
     environment?: UiEnvironment,
@@ -221,11 +282,12 @@ export class Form extends Window {
     program?: ProgramContext,
   ): Promise<JsonValue> {
     if (this.#closed) throw new Error("the form was closed: make another to show it again");
-    if (this.#loaded) throw new Error("the form is already loaded: close() it first");
+    const inside = inLoad(this);
+    // From inside its own Load it becomes a dialog at once.
+    if (this.#loaded && !inside) throw new Error("the form is already loaded: close() it first");
+    if (this.#answer) throw new Error("the form is already a dialog");
     const answer = new Promise<JsonValue>((resolve) => (this.#answer = resolve));
-    this.load(arg);
-    // A dialog closed by its own Load never shows.
-    if (this.#loaded)
+    const present = () =>
       this.present(
         owner,
         { sheet: owner !== null, modal: owner === null, center: true },
@@ -234,7 +296,31 @@ export class Form extends Window {
         program,
         environment,
       );
+    if (inside) {
+      // Under an outer show: the dialog is how it shows, and only once.
+      if (this.#pending) this.#pending.presented = true;
+      present();
+      return answer;
+    }
+    const pending = { presented: false, dialog: true };
+    this.#pending = pending;
+    try {
+      await this.load(arg);
+    } catch (error) {
+      // A Load that failed: no dialog, and nothing to answer.
+      this.#answer = null;
+      throw error;
+    } finally {
+      if (this.#pending === pending) this.#pending = null;
+    }
+    // A dialog closed by its own Load never shows.
+    if (!this.#closed && !pending.presented) present();
     return answer;
+  }
+
+  /** Whether the form is shown as a dialog: from showDialog until it closes. */
+  isDialog(): boolean {
+    return this.#answer !== null;
   }
 
   /** Hides the form. It stays loaded: its controls keep their values. */
@@ -266,8 +352,9 @@ export class Form extends Window {
     return this.#closed || super.isClosed();
   }
 
-  /** The form is loading: set it up here. It gets showDialog's argument. */
-  onLoad(handler: (arg: JsonValue) => void): this {
+  /** The form is loading: set it up here. It gets showDialog's argument. A
+   *  handler may be async: the form shows once it has finished. */
+  onLoad(handler: (arg: JsonValue) => void | Promise<void>): this {
     this.#load.push(handler);
     return this;
   }

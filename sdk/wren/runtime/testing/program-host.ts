@@ -1305,6 +1305,10 @@ export async function startProgramHost(
             return null;
           case "visible":
             return visible.has(id);
+          // runtime.ts's: whether a failed show's toolkit Form closed
+          // itself. Here a show is a flag, so no toolkit Load runs.
+          case "hostClosed":
+            return formHosts.get(id)?.isClosed() === true;
           case "key":
             keys.set(id, arg === null || arg === undefined ? null : String(arg));
             return null;

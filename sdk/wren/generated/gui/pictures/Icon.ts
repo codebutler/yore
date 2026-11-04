@@ -120,7 +120,7 @@ export const Icon = defineClass("Icon", {
       },
       t.void,
       "Sets the sizes of a composed icon.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     spec: method(
       {
@@ -143,22 +143,23 @@ export const Icon = defineClass("Icon", {
       },
       t.void,
       "Shows an icon, image or composite picture (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     inheritForeground: method(
       { value: t.optional(t.bool) },
       t.void,
       "Tints the main symbol in the surrounding text colour.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pictureShadow: method(
       { value: t.optional(t.value(Color)) },
       t.void,
       "Changes the picture's shadow without replacing its artwork or badges.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     syncing: method({ value: t.bool }, t.void, "Shows or hides the syncing badge.", {
       fluent: true,
+      nowait: true,
     }),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

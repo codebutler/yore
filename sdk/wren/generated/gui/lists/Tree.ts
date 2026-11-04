@@ -92,31 +92,31 @@ export const Tree = defineClass("Tree", {
       },
       t.void,
       "The top-level rows (each with its own `children`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     expanded: method(
       { value: t.list(t.string) },
       t.void,
       "The branches that are open (and no others).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     value: method(
       { value: t.optional(t.string) },
       t.void,
       "The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     multiSelect: method(
       {},
       t.void,
       "Opt in to multi-select (single-select is the default). The selection is the app's: show it with `values()`/`bindValues()` and take proposals from `onSelectionChange` — a click selects one row, Ctrl/Cmd-click toggles one, Shift-click selects the visible range from the anchor (Ctrl/Cmd + Shift adds it); Shift+arrows/Home/End/PageUp/PageDown extend the range, Ctrl/Cmd+arrows move the focus row alone, Space toggles it. `onSelect` is not reported, and Enter is left to `onKeys` and the window. A sortable drag of a selected row moves its selected siblings with it; a `dnd()` drop onto a branch moves every selected row (see `onMove`). Dragging a row that is not selected selects it first, and it moves alone.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     values: method(
       { ids: t.list(t.string) },
       t.void,
       "The multi-selection to show (ids that are not in the tree are ignored). When it changes from outside the tree — the app selected something itself — and no longer holds the focus row, the focus and anchor move to its last id so the next key continues from there, and that row is revealed as `value()` reveals one. The app answering a proposal (a click, a key) reveals nothing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindValues: method(
       { signal: t.follows(t.list(t.string)) },
@@ -129,8 +129,9 @@ export const Tree = defineClass("Tree", {
     ),
     dnd: method({}, t.void, "Lets rows be dragged INTO a branch (reported by `onMove`).", {
       fluent: true,
+      nowait: true,
     }),
-    expand: method({ id: t.string }, t.void, "Opens one branch.", { fluent: true }),
+    expand: method({ id: t.string }, t.void, "Opens one branch.", { fluent: true, nowait: true }),
     beginRename: method(
       { id: t.string },
       t.bool,
@@ -140,7 +141,7 @@ export const Tree = defineClass("Tree", {
       { options: t.optional(t.record({ topLevel: t.optional(t.bool) }, "TreeSortOptions")) },
       t.void,
       "Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

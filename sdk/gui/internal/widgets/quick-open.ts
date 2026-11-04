@@ -261,7 +261,7 @@ export function quickOpenInput(placeholder: string): Input {
     .background(transparentColor())
     .noBorder()
     .foreground(foregroundColor())
-    .focusStyle(new Style().outline(transparentColor(), 0));
+    .focusStyle(new Style().focusRing());
 }
 
 /** The palette's frame: a field over its list, a rule between them, edge to

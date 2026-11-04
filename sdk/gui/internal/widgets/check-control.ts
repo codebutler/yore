@@ -6,6 +6,7 @@ import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { captionContent } from "../mnemonic.ts";
 import { Widget } from "./widget.ts";
+import { Style } from "../style.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 
 /**
@@ -27,6 +28,9 @@ export class CheckControl extends Widget {
     super(kind);
     this.control({ checked, enabled: true }).semantics({ role: kind, checked });
     this.flexRow().gap(CHECK_CONTROL_DEFAULTS.gap).cursor("pointer");
+    // The box is too small to hold the ring inside it: it goes round the
+    // box and its caption (`focus-ring.ts`).
+    this.paintState("focus", new Style().focusRing("outside"));
     if (label !== undefined) this.text(label);
   }
 

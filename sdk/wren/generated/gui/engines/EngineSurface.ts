@@ -59,7 +59,7 @@ export const EngineSurface = defineClass("EngineSurface", {
       },
       t.void,
       "Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     empty: method(
       { text: t.string },
@@ -77,9 +77,9 @@ export const EngineSurface = defineClass("EngineSurface", {
         fluent: true,
       },
     ),
-    reload: method({}, t.void, "Loads the current address again.", { fluent: true }),
-    back: method({}, t.void, "Goes back a page (Gecko).", { fluent: true }),
-    forward: method({}, t.void, "Goes forward a page (Gecko).", { fluent: true }),
+    reload: method({}, t.void, "Loads the current address again.", { fluent: true, nowait: true }),
+    back: method({}, t.void, "Goes back a page (Gecko).", { fluent: true, nowait: true }),
+    forward: method({}, t.void, "Goes forward a page (Gecko).", { fluent: true, nowait: true }),
     evaluate: method(
       { js: t.string },
       t.string,
@@ -89,9 +89,9 @@ export const EngineSurface = defineClass("EngineSurface", {
       {},
       t.void,
       "Hides the surface and pauses its drawing; the engine keeps its state.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    unpark: method({}, t.void, "Shows a parked surface again.", { fluent: true }),
+    unpark: method({}, t.void, "Shows a parked surface again.", { fluent: true, nowait: true }),
   },
   events: {
     Status: event(

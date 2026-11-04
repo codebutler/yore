@@ -3,6 +3,7 @@
 import type { NumericRange } from "./input.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
+import { Style } from "../style.ts";
 import type { ControlState } from "../../../platform/renderer/types.ts";
 import { sliderState } from "../slider-model.ts";
 
@@ -16,6 +17,8 @@ export class Slider extends Widget {
   /** Makes a slider at a value, between min and max, moving in steps of step. */
   constructor(valueOrOpts: number | NumericRange = 0, min = 0, max = 100, step = 1) {
     super("slider");
+    // The thumb is too small to hold the ring: it goes round the control.
+    this.paintState("focus", new Style().focusRing("outside"));
     const opts =
       typeof valueOrOpts === "number"
         ? { value: valueOrOpts, min, max, step }

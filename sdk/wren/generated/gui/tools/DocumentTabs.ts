@@ -114,7 +114,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       { id: t.string, widget: t.handle(Widget) },
       t.void,
       "The pane of the tab `id` (the answer to `onPaneNeeded`), replacing the one it had. (Named `pane…`, not `content`: `Widget.content` is the retained content patch every widget already has.)",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     empty: method(
       { text: t.string },
@@ -136,19 +136,19 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       { widget: t.handle(Widget) },
       t.void,
       "Shown in the pane area while the tab list is empty.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     trailing: method(
       { widget: t.optional(t.handle(Widget)) },
       t.void,
       'A widget pinned at the right end of the bar (Terminal\'s "+").',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     dragMime: method(
       { mime: t.string },
       t.void,
       "Lets tabs be dragged between strips that share `mime` (Terminal's windows). A strip with no `onAdopt` still rejects foreign drags.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     releaseContent: method(
       { id: t.string },

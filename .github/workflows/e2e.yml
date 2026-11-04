@@ -3,43 +3,63 @@ name: E2E
 # Browser and system e2e (issues #400 + #437): everything runs against
 # committed same-origin fixtures or a cached, sha256-pinned artifact — no live
 # Worker/R2 dependency, so green here never depends on production hosting.
+#
+# `workflow_dispatch` re-runs the suite when GitHub drops a push event, and
+# runs EVERY scenario (a dispatch has no push range to filter by):
+#   gh workflow run e2e.yml --ref main
 
 on:
   push:
     branches:
       - main
-    # The catalog rebuild's follow-up commit needs no browser/emulator gate.
-    # This avoids allocating even the `changes` filter runner for that push.
-    paths-ignore:
-      - blog/feed.xml
-      - apps/help/sdk-index.json
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # New pushes to main supersede in-flight runs.
+#
+# rebuild-catalogs.yml's follow-up commit touches only the generated catalogs
+# and needs no browser/emulator gate: the `changes` job's `if:` skips it, and
+# every job below is skipped with it. Its run still exists, so it gets a group
+# of its own: in main's group it would cancel the in-flight suite of the very
+# merge it follows. The message must match rebuild-catalogs.yml's
+# `git commit -m` exactly.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref_name }}
+  group: >-
+    ${{ github.event_name == 'push' &&
+    github.event.head_commit.message == 'chore: regenerate blog feed and help index' &&
+    format('e2e-catalog-{0}', github.run_id) ||
+    format('e2e-{0}-{1}', github.workflow, github.ref_name) }}
   cancel-in-progress: true
 
 jobs:
   # Scope the heavy browser/emulator jobs to paths changed on main. This cheap
   # filter avoids booting unrelated scenarios after each merge.
   changes:
+    # Skip the catalog rebuild's commit (see the concurrency comment above).
+    # Folded scalar: an unquoted `chore:` in `if:` is invalid YAML.
+    if: >-
+      github.event_name != 'push' ||
+      github.event.head_commit.message != 'chore: regenerate blog feed and help index'
     runs-on: [self-hosted, linux, ARM64, lima] # trivial: checkout + paths-filter
+    # On a dispatch `base: github.ref` would compare the ref with itself and
+    # select nothing, so a dispatch skips the filter and runs every scenario.
     outputs:
-      atlas: ${{ steps.filter.outputs.atlas }}
-      guest: ${{ steps.filter.outputs.guest }}
-      wine: ${{ steps.filter.outputs.wine }}
-      hostdriver: ${{ steps.filter.outputs.hostdriver }}
-      wrench: ${{ steps.filter.outputs.wrench }}
+      atlas: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.atlas }}
+      guest: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.guest }}
+      wine: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.wine }}
+      hostdriver: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.hostdriver }}
+      wrench: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.wrench }}
     steps:
       # On push, paths-filter fetches enough history to find the merge base.
       # Keep checkout shallow so this job does not download the full history.
       - uses: actions/checkout@v4.2.2
+        if: github.event_name == 'push'
         with:
           fetch-depth: 1
       - uses: dorny/paths-filter@v3.0.2
+        if: github.event_name == 'push'
         id: filter
         with:
           base: ${{ github.ref }}

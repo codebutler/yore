@@ -18,6 +18,7 @@ export const Radio = defineClass("Radio", {
   methods: {
     group: method({ value: t.string }, t.void, "Sets the name of the set this radio belongs to.", {
       fluent: true,
+      nowait: true,
     }),
   },
 });

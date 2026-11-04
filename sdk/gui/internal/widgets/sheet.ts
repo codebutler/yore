@@ -558,7 +558,7 @@ export class Sheet extends Widget {
       .size(12)
       .tabKey("input")
       .focusStop()
-      .paintState("focus", new Style().outline(Color.accent.withOpacity(0.55), 1, -1, "dashed"))
+      .paintState("focus", new Style().focusRing())
       .children([
         new Box().flexRow().flexNone().children([corner, this.#columnStrip]),
         new Box()

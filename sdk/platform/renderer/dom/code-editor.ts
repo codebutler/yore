@@ -34,6 +34,7 @@ import {
 } from "../code-editor-presentation.ts";
 import { onCoreCodeFontChange } from "../../font-assets.ts";
 import type { EditingInput, EditingPresentation, EditingRequest } from "../editing-contract.ts";
+import type { OutlineState } from "../types.ts";
 import type { TextRangeFormat } from "../types.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { iconAsset } from "../icon-assets.ts";
@@ -106,6 +107,9 @@ export class CodeEditorSurface {
   #state: CodeEditorState;
   #view: EditingPresentation | null = null;
   readonly #frame = document.createElement("div");
+  /** The focus ring, over the editor's own layers (an outline on the host
+   *  would paint under them). */
+  readonly #ring = document.createElement("div");
   readonly #viewport = document.createElement("div");
   readonly #text = document.createElement("div");
   readonly #planePoints = [
@@ -173,6 +177,24 @@ export class CodeEditorSurface {
   #rendering = false;
   #revealCaret = false;
   #executionRevealRevision = 0;
+
+  /** Draw the widget's resolved outline (its focus ring) above the editor. */
+  outline(value: OutlineState | "none" | undefined): void {
+    const style = this.#ring.style;
+    if (!value || value === "none") {
+      style.outline = "";
+      style.outlineOffset = "";
+      return;
+    }
+    style.outline = `${value.width}px ${value.pattern ?? "solid"} ${cssColor(value.color)}`;
+    style.outlineOffset = `${value.offset}px`;
+  }
+
+  /** The private element that holds the keyboard focus for the editor:
+   *  focus on it is the editor widget's own focus (its focus ring). */
+  get focusPeer(): HTMLElement {
+    return this.#input;
+  }
 
   constructor(
     private readonly host: HTMLElement,
@@ -274,7 +296,14 @@ export class CodeEditorSurface {
     this.#input.wrap = "off";
     this.#viewport.append(this.#marks, this.#text, this.#input, ...this.#planeProbes);
     this.#gutter.append(this.#gutterMarks, this.#gutterControls);
-    this.#frame.append(this.#viewport, this.#gutter);
+    Object.assign(this.#ring.style, {
+      position: "absolute",
+      inset: "0",
+      pointerEvents: "none",
+      zIndex: "3",
+    });
+    this.#ring.setAttribute("aria-hidden", "true");
+    this.#frame.append(this.#viewport, this.#gutter, this.#ring);
     host.append(this.#frame);
     const options = { signal: this.#abort.signal };
     this.#input.addEventListener(

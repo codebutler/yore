@@ -273,7 +273,7 @@ export function trayMakerSource(item: TrayItemSpec): string {
       const invite = typeof item.props.invite === "string" ? item.props.invite.trim() : "";
       // An empty Invite row asks the host for one the program was opened
       // with (a made app's invite), else hosts.
-      return `Share.open(${session ? JSON.stringify(session) : "WrenchTray_.sessionName_(this)"}, WrenchTray_.invite_(${JSON.stringify(invite)}))`;
+      return `Share.open(${session ? JSON.stringify(session) : "WrenchTray_.sessionName_(this)"}, WrenchTray_.invite_(this, ${JSON.stringify(invite)}))`;
     }
     default: {
       // A generated kind: its class's constructor takes its rows as a map.

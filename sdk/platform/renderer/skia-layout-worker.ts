@@ -57,6 +57,8 @@ const NO_INTERACTION: WidgetPaintContext = Object.freeze({
   focused: false,
   focusVisible: false,
   focusWithin: false,
+  focusWithinVisible: false,
+  focusMarkVisible: false,
 });
 
 scope.onmessage = ({ data }) => {

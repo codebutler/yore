@@ -34,10 +34,11 @@ export const MarkdownView = defineClass("MarkdownView", {
       { scroller: t.optional(t.handle(Widget)) },
       t.void,
       "Window top-level blocks in an owning scroll viewport. The scroller must wrap this view and be the only vertical scroller between them. Pass null to detach; a detached view returns to full document layout. Offscreen blocks are absent from native selection/copy and browser Find. Short documents and float/embed layouts retain the full document tree.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     document: method({ document: t.value(StyledDocument) }, t.void, "The document to show.", {
       fluent: true,
+      nowait: true,
     }),
     markdown: method(
       { text: t.string },
@@ -119,7 +120,7 @@ export const MarkdownView = defineClass("MarkdownView", {
       },
       t.void,
       "Change the look; unspecified fields keep the default document look.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     resources: method(
       {
@@ -136,16 +137,17 @@ export const MarkdownView = defineClass("MarkdownView", {
       },
       t.void,
       "Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     embed: method(
       { key: t.string, widget: t.optional(t.handle(Widget)) },
       t.void,
       "Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     clearEmbeds: method({}, t.void, "Disposes every embedded widget (a new page brings its own).", {
       fluent: true,
+      nowait: true,
     }),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

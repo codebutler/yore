@@ -32,52 +32,53 @@ export const CodeEditor = defineClass("CodeEditor", {
       { document: t.string },
       t.void,
       "Loads a new document (replacing the text, its history and marks).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     language: method(
       { language: t.optional(t.enum(["markdown", "html", "wren", "json", "typescript"])) },
       t.void,
       "The language it colours and folds (null: plain text).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     readOnly: method({ readOnly: t.bool }, t.void, "Whether the text can be edited.", {
       fluent: true,
+      nowait: true,
     }),
     lineNumbers: method(
       { lineNumbers: t.optional(t.bool) },
       t.void,
       "Shows line numbers in a gutter.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     commandLine: method(
       { on: t.optional(t.bool) },
       t.void,
       "A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     transparentBackground: method(
       { on: t.optional(t.bool) },
       t.void,
       "Let a surrounding prompt row supply the editor's background.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     placeholder: method(
       { text: t.optional(t.string) },
       t.void,
       "Text shown while the document is empty; null for none.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     fitContent: method(
       {},
       t.void,
       "A code sample in a page (Help's examples): as tall as its document, in a thin frame, so nothing scrolls up and down and the page's own scroll carries it. The height follows the document; long lines still scroll sideways. Pair it with `readOnly(true)` for a sample nobody edits.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     lineWrap: method(
       { on: t.optional(t.bool) },
       t.void,
       "Wraps long lines at the edge (off by default: they scroll sideways).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     completions: method(
       {
@@ -148,7 +149,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "The completion vocabulary: bare words complete from `symbols`, and `<Name>.` completes from that symbol's `members`. Data, not a callback — no app parsing runs inside the renderer. `null` turns completion off.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     contextCompletions: method(
       {
@@ -175,7 +176,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       'Completions for one place, worked out by the app (the values an argument takes: `"left"`, a record\'s keys). Offered while the caret is there, inside a string literal too; the list opens by itself when a new place arrives under the caret. Data only; null offers none.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     diagnostics: method(
       {
@@ -194,19 +195,19 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "Gutter marks + squiggles, each message shown on hover. `line` is 1-based; `col`/`endCol` narrow the squiggle to a span of the line. The renderer clamps to the live document, so a stale marker from an earlier run cannot point past the end. An empty list clears every mark and hides the lint gutter.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     separators: method(
       { lines: t.list(t.num) },
       t.void,
       "Thin rules above these 1-based lines — a code editor's procedure separators. Data only: the app decides where procedures begin.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     breakpoints: method(
       { lines: t.optional(t.list(t.num)) },
       t.void,
       "Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     testMarks: method(
       {
@@ -223,6 +224,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       "Show the run gutter with a ▶ beside each marked test line, tinted by its last result, or remove the gutter with `null` (the default). An empty list keeps the gutter with no marks. A click on a ▶ reports `onTestMarkClick`; the app decides what runs.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/content" for CodeEditor\nvar code = CodeEditor.new().language("wren").doc("test(\\"adds\\") {}")\ncode.testMarks([{"line": 1, "status": "pass"}])\ncode.onTestMarkClick {|e| System.print("run line %(e.line)") }\n```',
       },
     ),
@@ -230,13 +232,13 @@ export const CodeEditor = defineClass("CodeEditor", {
       { line: t.optional(t.num) },
       t.void,
       "Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     dataTips: method(
       { on: t.bool },
       t.void,
       "Report the expression the pointer rests on (`onHoverExpression`), so the app can answer with `dataTip` — a debugger's data tips.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     dataTip: method(
       {
@@ -253,13 +255,13 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "The tip for the last hover: shown under the expression while the pointer stays on it. A tip for another place is ignored; null hides. `detail` adds a paragraph under `text`; `link` adds a link at its foot that reports `onDataTipLink`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     foldRanges: method(
       { ranges: t.optional(t.list(t.record({ from: t.num, to: t.num }, "CodeEditorFoldRange"))) },
       t.void,
       "The regions a fold gutter offers to fold (1-based lines; the `from` line stays visible), or null for no fold gutter at all. Data only: the app decides what a region is (Wrench: its classes and members). Folds already made follow the text; a region that no longer exists unfolds.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     signatureHelp: method(
       {
@@ -287,7 +289,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "Signature help: every way to call what the caret is inside, the one the arguments match, and the parameter being typed — drawn in a popup over the call that, like completion's list, stays inside the editor. Data only: the app decides when it shows (a typed `(` or `,`) and what it says; null hides it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     highlights: method(
       {
@@ -305,7 +307,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "Mark every occurrence of the symbol under the caret (document highlight): a declaration differently from a use. The marks follow the text as it is edited until the next list replaces them; an empty list (the default) draws nothing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     semanticTokens: method(
       {
@@ -336,7 +338,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "Classify names (semantic colouring): each token draws over the syntax colouring by what it is — a class, a field, a parameter — and how (static, the library's, deprecated). The marks follow edits until the next list replaces them; an empty list (the default) draws nothing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     inlayHints: method(
       {
@@ -355,21 +357,21 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "Draw inlay hints — a parameter's name before an argument, a variable's class after its name — that are never part of the text. They follow edits until the next list replaces them; an empty list (the default) draws nothing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     codeActions: method(
       { lines: t.optional(t.list(t.num)) },
       t.void,
       "Lightbulbs on these 1-based lines (code actions are offered there), or null for no lightbulb gutter at all (the default). An empty list keeps the gutter, so the text does not shift as lightbulbs come and go. A click reports `onCodeActionClick`; the app decides what shows.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     foldAll: method(
       {},
       t.void,
       "Fold every innermost region `foldRanges` offers (one that holds no other): members fold and the classes around them stay open, so the text reads as its outline.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    unfoldAll: method({}, t.void, "Unfold everything.", { fluent: true }),
+    unfoldAll: method({}, t.void, "Unfold everything.", { fluent: true, nowait: true }),
     caretBounds: method(
       {},
       t.optional(t.value(ScreenBounds)),
@@ -383,6 +385,7 @@ export const CodeEditor = defineClass("CodeEditor", {
     getValue: method({}, t.string, "The text now."),
     setValue: method({ document: t.string }, t.void, "Replaces the text (the same as `doc`).", {
       fluent: true,
+      nowait: true,
     }),
     getSelection: method(
       {},
@@ -413,35 +416,35 @@ export const CodeEditor = defineClass("CodeEditor", {
       },
       t.void,
       "Replace spans of the document (1-based, end exclusive) as ONE undo step named `label` — a rename's edits. Unlike `setValue`, the caret, bookmarks, folds and breakpoints follow the text, and the change is reported through `onChange` as the user's edit.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     labelNextEdit: method(
       { label: t.string },
       t.void,
       "Name the undo step of the next document change the program makes (`setValue` of a restored version, say). Typing names its own steps.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    undo: method({}, t.void, "Undoes the last edit.", { fluent: true }),
-    redo: method({}, t.void, "Redoes the last undone edit.", { fluent: true }),
+    undo: method({}, t.void, "Undoes the last edit.", { fluent: true, nowait: true }),
+    redo: method({}, t.void, "Redoes the last undone edit.", { fluent: true, nowait: true }),
     toggleBookmark: method(
       {},
       t.void,
       "Bookmarks — marks on lines that follow the text as it is edited (replacing the whole document clears them). Toggle acts on the caret's line; next/previous move the caret, wrapping around.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     nextBookmark: method(
       {},
       t.void,
       "Moves the caret to the next bookmarked line (wrapping round).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     previousBookmark: method(
       {},
       t.void,
       "Moves the caret to the previous bookmarked line (wrapping round).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    clearBookmarks: method({}, t.void, "Removes every bookmark.", { fluent: true }),
+    clearBookmarks: method({}, t.void, "Removes every bookmark.", { fluent: true, nowait: true }),
     bookmarkCount: method({}, t.num, "How many lines are bookmarked."),
     closeCompletion: method(
       {},
@@ -452,38 +455,43 @@ export const CodeEditor = defineClass("CodeEditor", {
       {},
       t.void,
       "Open the in-editor find/replace panel (also bound to mod+f inside the editor). For an app's Edit ▸ Find menu item.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     findNext: method({}, t.void, "Selects the next match of the find panel's text.", {
       fluent: true,
+      nowait: true,
     }),
     findPrevious: method({}, t.void, "Selects the previous match of the find panel's text.", {
       fluent: true,
+      nowait: true,
     }),
     setSelection: method(
       { selection: t.record({ line: t.num, col: t.num }, "CodeEditorSelection") },
       t.void,
       "Move the caret to a 1-based line/column and scroll it into view.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     insertAtCursor: method(
       { text: t.string },
       t.void,
       "Types text at the caret (replacing the selection).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     insertAtEnd: method(
       { text: t.string, cursorOffset: t.optional(t.num) },
       t.void,
       "Adds text as a line of its own at the end and puts the caret there (at `cursorOffset` into it, or after it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    appendLine: method({ text: t.string }, t.void, "Adds a line at the end.", { fluent: true }),
+    appendLine: method({ text: t.string }, t.void, "Adds a line at the end.", {
+      fluent: true,
+      nowait: true,
+    }),
     replaceAll: method(
       { text: t.string },
       t.void,
       "Replaces the whole text as one edit that can be undone (`doc` loads a new document instead).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

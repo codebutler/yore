@@ -1015,6 +1015,22 @@ export class SkiaTree {
     return shade.from + (to - shade.from) * windowCollapseProgress(progress);
   }
 
+  /** The nodes inside the focused widget that mark where the keyboard is in
+   *  it (`PaintState.focusMark`). */
+  #focusMarks(): Set<WidgetId> {
+    const marks = new Set<WidgetId>();
+    if (this.focus === null || !this.scene.has(this.focus)) return marks;
+    const walk = (id: WidgetId) => {
+      for (const child of this.scene.get(id).children) {
+        if (!this.scene.has(child)) continue;
+        if (this.scene.get(child).state.paint.focusMark) marks.add(child);
+        walk(child);
+      }
+    };
+    walk(this.focus);
+    return marks;
+  }
+
   isEditor(id: WidgetId): boolean {
     return (
       this.scene.has(id) &&
@@ -4424,11 +4440,17 @@ export class SkiaTree {
     const focusWithin = new Set<WidgetId>();
     for (let id = this.focus; id !== null && this.scene.has(id); id = this.scene.get(id).parent)
       focusWithin.add(id);
+    // The focus marks inside the focused widget (a multi-select tree's focus
+    // row): they wear the ring while its focus came by keyboard.
+    const focusMarks = this.#focusMarks();
+    // Focus shows its ring when it came by keyboard, or when it takes text:
+    // a caret is always worth showing (the DOM's InteractionTracker rule).
+    const visible = this.focusVisible || (this.focus !== null && this.isEditor(this.focus));
     // Every node `interaction` may answer other than at rest for: the hover
     // path and its children (parentHovered), what is pressed, the focus and
     // its ancestors. With the scene's change log, a flush visits only what
     // changed instead of every node (#2014).
-    const unrested = new Set<WidgetId>(focusWithin);
+    const unrested = new Set<WidgetId>([...focusWithin, ...focusMarks]);
     for (const id of presentationPath) {
       unrested.add(id);
       if (this.scene.has(id)) for (const child of this.scene.get(id).children) unrested.add(child);
@@ -4537,17 +4559,21 @@ export class SkiaTree {
             this.checkPressed.has(id) ||
             this.sliderActive.has(id),
           focused = this.focus === id,
-          within = focusWithin.has(id);
+          within = focusWithin.has(id),
+          marked = focusMarks.has(id) && visible;
         // Nearly every node is at rest: one shared value, which a layout's
         // remembered style compares by identity (#1991).
-        if (!hovered && !parentHovered && !pressed && !focused && !within) return AT_REST;
+        if (!hovered && !parentHovered && !pressed && !focused && !within && !marked)
+          return AT_REST;
         return {
           hovered,
           parentHovered,
           pressed,
           focused,
-          focusVisible: focused && this.focusVisible,
+          focusVisible: focused && visible,
           focusWithin: within,
+          focusWithinVisible: within && visible,
+          focusMarkVisible: marked,
         };
       },
       motionActive: () => this.widgetMotion.active,
@@ -5109,6 +5135,8 @@ const AT_REST: WidgetPaintContext = Object.freeze({
   focused: false,
   focusVisible: false,
   focusWithin: false,
+  focusWithinVisible: false,
+  focusMarkVisible: false,
 });
 /** Kinds an assistive technology may focus without a declared focusability. */
 const ASSISTIVE_FOCUSABLE_KINDS: ReadonlySet<WidgetKind> = new Set([
@@ -5301,6 +5329,10 @@ export class SkiaWidgetRenderer
     SliderRendererContract<SkiaTree>,
     WindowFrameRendererContract<SkiaTree>
 {
+  /** Keyboard was the last way the user acted (a pointer press clears
+   *  it): a focus asked for with a ring shows one only then, as the DOM's
+   *  InteractionTracker decides. True before any input. */
+  #keyboardLastUsed = true;
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
   readonly #framePatchCosts = new Map<WidgetId, number>();
@@ -7205,7 +7237,7 @@ export class SkiaWidgetRenderer
       });
     tree.focus = id;
     const revision = ++tree.focusRevision;
-    tree.focusVisible = visible;
+    tree.focusVisible = visible && this.#keyboardLastUsed;
     if (old !== id) {
       if (old !== null && tree.terminals.has(old)) tree.terminals.get(old)!.focus(false);
       if (id !== null && tree.isTerminal(id)) tree.terminal(id).focus(true);
@@ -9489,6 +9521,7 @@ export class SkiaWidgetRenderer
   }
 
   pointer(tree: SkiaTree, sample: SkiaPointerSample): KeyDeliveryResult {
+    if (sample.type === "down") this.#keyboardLastUsed = false;
     const pointerId = sample.pointerId ?? 1;
     const delivery: SkiaPointerDelivery = {};
     try {
@@ -11266,6 +11299,13 @@ export class SkiaWidgetRenderer
       return false;
     const text = tree.textSelection.selectedText();
     return !!text && !!tree.editingHost?.writeClipboard(text);
+  }
+
+  keyboardUsed(tree: SkiaTree): void {
+    this.#keyboardLastUsed = true;
+    if (tree.stopped || tree.focusVisible || tree.focus === null) return;
+    tree.focusVisible = true;
+    tree.invalidate();
   }
 
   keyDefault(tree: SkiaTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult {

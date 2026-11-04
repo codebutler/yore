@@ -89,7 +89,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       },
       t.void,
       "The buttons, in groups a rule apart. Replacing them rebuilds every button; the value, the toggles and each group's value and visibility are kept by id.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     empty: method(
       { text: t.string },
@@ -143,7 +143,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       { group: t.string, tool: t.optional(t.string) },
       t.void,
       "Shows `tool` pressed in the `own` group `group` (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getGroupValue: method(
       { group: t.string },
@@ -154,14 +154,14 @@ export const ToolPalette = defineClass("ToolPalette", {
       { group: t.string, on: t.bool },
       t.void,
       "Shows or hides the group `group`, its rule included; a hidden group leaves the keyboard order.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isGroupVisible: method({ group: t.string }, t.bool, "Whether the group `group` is shown."),
     toggled: method(
       { id: t.string, on: t.bool },
       t.void,
       "Shows the `toggle` item `id` pressed or not.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isToggled: method({ id: t.string }, t.bool, "Whether the `toggle` item `id` shows pressed."),
     viewMenu: method(
@@ -173,7 +173,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       { content: t.handle(Widget) },
       t.void,
       "The area under the tools — size pips, fill modes, a colour and a slider — separated from them by the same rule as a group. Replaces what it held before.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     optionsVisible: method(
       { on: t.bool },

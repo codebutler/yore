@@ -766,34 +766,6 @@ export class WindowHandle {
     return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
   }
 
-  /** Observe title clicks without handing a native event to policy code. */
-  onTitleClick(fn: (clickCount: number) => void): Dispose {
-    const title = this.win.querySelector<HTMLElement>(".yore-titlebar > .yore-title");
-    if (!title) return () => {};
-    const listener = (event: MouseEvent) => {
-      event.stopPropagation();
-      if (this.win.querySelector(".yore-title-label[contenteditable]")) return;
-      fn(event.detail);
-    };
-    title.addEventListener("click", listener);
-    return () => title.removeEventListener("click", listener);
-  }
-
-  /** Observe title double-clicks without exposing the title-label element. */
-  onTitleDoubleClick(fn: () => void): Dispose {
-    const label = this.win.querySelector<HTMLElement>(
-      ".yore-titlebar > .yore-title > .yore-title-label",
-    );
-    if (!label) return () => {};
-    const listener = (event: MouseEvent) => {
-      event.stopPropagation();
-      event.preventDefault();
-      if (label.isContentEditable) return;
-      fn();
-    };
-    label.addEventListener("dblclick", listener);
-    return () => label.removeEventListener("dblclick", listener);
-  }
   // ── lifecycle ───────────────────────────────────────────────────────────
   /** Whether the window is still attached to the document. */
   isConnected(): boolean {

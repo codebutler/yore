@@ -63,6 +63,9 @@ export const FAILED = "__wren.failed";
 export const ENDED = "__wren.ended";
 /** A key sample's immediate answer, or the boundary where its block waited. */
 export const ANSWER = "__wren.answer";
+/** A fired block that did not run (released before its turn, or ended by
+ *  the watchdog): an awaited run waiting on it fails (EventDesc.awaited). */
+export const DROPPED = "__wren.dropped";
 
 /** Most params a `t.fn` block may declare (the block runner's arity arms). */
 export const MAX_FN_PARAMS = 8;
@@ -259,7 +262,10 @@ class Callbacks_ {
   // the boundary: a decode error means the binding itself is broken.
   static runBlock_(id, json, early, ticket) {
     var fn = __fns == null ? null : __fns[id]
-    if (fn == null) return
+    if (fn == null) {
+      Host.post("${DROPPED}", "%(id)")
+      return
+    }
     var a = JSON_.parse(json)
     if (__decode[id] != null) a = __decode[id].call(a)
     var ts = Answers_.take_()
@@ -270,7 +276,10 @@ class Callbacks_ {
     var r = f.try()
     Answers_.leave_(ts)
     // End must still stop the whole interpret, including a waiting handler.
-    if (f.error == ${wrenString(WATCHDOG_MESSAGE)}) Fiber.abort(f.error)
+    if (f.error == ${wrenString(WATCHDOG_MESSAGE)}) {
+      Host.post("${DROPPED}", "%(id)")
+      Fiber.abort(f.error)
+    }
     if (f.error == null) {
       Host.post("${BLOCK}", "%(-id)")
     } else {

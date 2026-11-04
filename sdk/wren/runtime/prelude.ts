@@ -830,13 +830,17 @@ class WrenchTray_ {
     for (id in shares) if (items.containsKey(id)) items[id].leave()
     __items.remove(form.fid_)
   }
-  // A tray Share's session name: its Session row, else the form's name.
-  static sessionName_(form) { form.title }
+  // A tray Share's session name: its Session row, else its owner's
+  // (trayName_: a form's title, a UserControl's class name).
+  static sessionName_(owner) { owner.trayName_ }
   // A tray Share's invite: its Invite row, else the one the program was
-  // launched with (Program.launchUrl: a made app opened by an invite) — the
-  // first Share takes it — else null: it hosts.
-  static invite_(text) {
+  // launched with (Program.launchUrl: a made app opened by an invite) —
+  // the first Share a FORM makes takes it; a UserControl's never does
+  // (takesLaunchInvite_), so which Share joins does not depend on whether a
+  // UserControl's tray was made first — else null: it hosts.
+  static invite_(owner, text) {
     if (text is String && text.trim() != "") return text
+    if (!owner.takesLaunchInvite_) return null
     if (__launchTaken == true) return null
     __launchTaken = true
     var url = WrenchProgram_.launchUrl()
@@ -1131,6 +1135,78 @@ class WrenchRepeat_ {
   }
 }
 class WrenchParts_ {
+  // A design-time preview builds parts but runs no wiring and no Load.
+  static preview_=(on) { __preview = on }
+  // Parts made on form fid start (a form's load, a Repeater row's build):
+  // the form's stored values for their code properties (F15.3), then each
+  // one's components, wiring and bound rows (F16 § 4, § 5) before its Load,
+  // as a form's are. Nested ones come first (all_).
+  static start_(fid, parts) {
+    if (__ran == null) __ran = {}
+    for (part in parts) part.commands_()
+    for (part in parts) apply_(part, part.props_)
+    for (part in parts) {
+      var was = WrenchHost_.enter_(fid)
+      part.tray_()
+      if (__preview != true) part.wire_()
+      part.bindings_()
+      // Whether its Load ran (not in a design preview): its Unload runs
+      // only then.
+      __ran[part.fid_] = __preview != true
+      if (__preview != true) WrenchForm_.lifecycle_(part, "Load", {"arg": null})
+      WrenchHost_.leave_(was)
+    }
+  }
+  // They stop (the form unloads, the row goes): each one's Unload, then its
+  // bound rows, tables and components, then it is let go.
+  static stop_(fid, parts) {
+    for (part in parts) {
+      var was = WrenchHost_.enter_(fid)
+      if (__ran != null && __ran.remove(part.fid_) == true) {
+        WrenchForm_.lifecycle_(part, "Unload", {})
+      }
+      WrenchBind_.drop_(part)
+      WrenchTable_.drop_(part)
+      part.trayDrop_()
+      drop_(part.fid_)
+      WrenchHost_.leave_(was)
+    }
+    for (part in parts) WrenchForms_.loaded_(part.fid_, false)
+  }
+  // A Repeater row's own parts (a UserControl in its template): they start
+  // with the row, before its own bindings (as a form's parts start before
+  // its bindings). They stop when the row's item leaves (the host disposes
+  // the row's widget and fires its own block) or, kept per form here, when
+  // the form closes (close_ calls rowsStop_ first: by then the form's
+  // lifetime is over and a host-fired block would be dropped).
+  static row_(fid, made, root) {
+    var parts = all_(made, false)
+    if (parts.isEmpty) return
+    start_(fid, parts)
+    var entry = [all_(made, true), false]
+    if (__rows == null) __rows = {}
+    var form = fid.split("/")[0]
+    if (!__rows.containsKey(form)) __rows[form] = []
+    __rows[form].add(entry)
+    root.own { rowStop_(fid, entry) }
+  }
+  static rowStop_(fid, entry) {
+    if (entry[1]) return
+    entry[1] = true
+    var list = __rows == null ? null : __rows[fid.split("/")[0]]
+    if (list != null) {
+      var i = list.indexOf(entry)
+      if (i >= 0) list.removeAt(i)
+    }
+    stop_(fid, entry[0])
+  }
+  // Every row part still running on form fid (its close).
+  static rowsStop_(fid) {
+    if (__rows == null) return
+    var entries = __rows.remove(fid)
+    if (entries == null) return
+    for (entry in entries) rowStop_(fid, entry)
+  }
   static maker_(docId, fn) {
     if (__makers == null) __makers = {}
     __makers[docId] = fn
@@ -1221,18 +1297,8 @@ class WrenchForm_ {
     // before their host's, and theirs before the form's.
     form.build_()
     WrenchHost_.form_(fid, "load")
-    var parts = WrenchParts_.all_(form.made_, false)
-    for (part in parts) part.commands_()
-    // The form's stored values for each one's code properties (F15.3).
-    for (part in parts) WrenchParts_.apply_(part, part.props_)
-    for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
-      if (run) {
-        part.wire_()
-        lifecycle_(part, "Load", {"arg": null})
-      }
-      WrenchHost_.leave_(was)
-    }
+    WrenchParts_.preview_ = !run
+    WrenchParts_.start_(fid, WrenchParts_.all_(form.made_, false))
     var outer = WrenchHost_.enter_(fid)
     // The form's components (F16 § 4) and its bound rows (§ 5) exist before
     // its Load runs.
@@ -1256,7 +1322,17 @@ class WrenchForm_ {
   }
   static show_(form) {
     load_(form, null)
-    WrenchHost_.form_(form.fid_, "show")
+    var fid = form.fid_
+    var showing = Fiber.new { WrenchHost_.form_(fid, "show") }
+    showing.try()
+    if (showing.error != null) {
+      // Its window can never come up (its toolkit Load failed, and its
+      // toolkit Form closed itself): the form is done, as a toolkit Form
+      // is, and the next show is a fresh copy, built and loaded again. A
+      // show refused for any other reason leaves it as it was.
+      if (WrenchForms_.loaded_(fid) && WrenchHost_.form_(fid, "hostClosed")) close_(form, null)
+      Fiber.abort(showing.error)
+    }
   }
   static showDialog_(form, arg) {
     var fid = form.fid_
@@ -1268,7 +1344,21 @@ class WrenchForm_ {
     load_(form, arg)
     // A dialog that closed itself in Load never shows. Otherwise one parked
     // call shows it and settles when it unloads; its events run inside.
-    if (WrenchForms_.loaded_(fid)) Callbacks_.resume_(Host.callJSON("wrench.dialog", fid))
+    if (WrenchForms_.loaded_(fid)) {
+      var asking = Fiber.new { Callbacks_.resume_(Host.callJSON("wrench.dialog", fid)) }
+      asking.try()
+      if (asking.error != null) {
+        // The dialog can never come up (see show_): done; the next is
+        // fresh. Refused for another reason (it is showing already), it
+        // stays loaded, and it is no dialog.
+        if (WrenchForms_.loaded_(fid) && WrenchHost_.form_(fid, "hostClosed")) {
+          close_(form, null)
+        }
+        form.modal_ = false
+        form.result_ = null
+        Fiber.abort(asking.error)
+      }
+    }
     var result = form.result_
     form.result_ = null
     return result
@@ -1289,16 +1379,11 @@ class WrenchForm_ {
     WrenchTable_.drop_(form)
     form.trayDrop_()
     WrenchHost_.leave_(outer)
-    // Its UserControls go with it: their Unload, then they are let go.
-    var parts = WrenchParts_.all_(form.made_, true)
-    for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
-      lifecycle_(part, "Unload", {})
-      WrenchParts_.drop_(part.fid_)
-      WrenchHost_.leave_(was)
-    }
+    // Its UserControls go with it: their Unload, then they are let go; its
+    // Repeater rows' too (WrenchParts_.row_), before its lifetime ends.
+    WrenchParts_.rowsStop_(fid)
+    WrenchParts_.stop_(fid, WrenchParts_.all_(form.made_, true))
     WrenchForms_.loaded_(fid, false)
-    for (part in parts) WrenchForms_.loaded_(part.fid_, false)
     // Its blocks end with it: the host releases them as its lifetime ends.
     WrenchHost_.form_(fid, "unload")
     // Its window is gone; a later load shows a fresh one.
@@ -1435,9 +1520,8 @@ export function preludeSource(
         id: u.id,
         name: u.name,
         handlers: u.handlers ?? [],
-        objects: formObjects(u),
-        controls: u.controls,
-        formWires: u.formWires,
+        // Its getters, tray, bound rows and Repeaters, as a form's base gets.
+        ...bootFormParts(u),
         surface: u.surface ?? { forwarded: [], codeProps: [], raises: [] },
       }),
     ),
@@ -1733,6 +1817,10 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `    return super.id_`,
     `  }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
+    // A tray Share's default session name, and the one owner whose first
+    // Share takes the launch invite (WrenchTray_).
+    "  trayName_ { title }",
+    "  takesLaunchInvite_ { true }",
     // Its controls: the prelude's controls class builds them (control-source.ts).
     `  build_() { ${buildClassName(form.name)}.build_(this) }`,
     ...objectGetters(form),
@@ -1763,82 +1851,9 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
           ]
         : [],
     ),
-    ...(form.tray ?? []).flatMap((t) =>
-      Object.entries(t.handlers ?? {}).map(
-        ([event, method]) =>
-          `    ${wireLine("this", t.name, `this.${t.name}`, event, method, trayKind(t.kind)?.events.find((e) => e.name === event)?.params.length ?? 1)}`,
-      ),
-    ),
+    ...trayWires(form),
     "  }",
-    "  rowWire_(id, row, item) {",
-    ...(form.repeaters ?? []).flatMap((r) => [
-      `    if (id == ${wrenString(r.id)}) {`,
-      ...controlWires(form, { rid: r.id, key: "item" }).map((line) => `      ${line}`),
-      "    }",
-    ]),
-    "  }",
-    // The component tray (F16 § 4): a getter per item, and tray_() making
-    // them in order when the form loads (a Computed may name a Signal
-    // before it), before any Load. trayDrop_() lets them go at unload.
-    ...(form.tray ?? []).map((t) => `  ${t.name} { WrenchTray_.own_(this, ${wrenString(t.id)}) }`),
-    "  tray_() {",
-    ...(form.tray ?? []).flatMap((t) => [
-      `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
-    ]),
-    // The form's first Store's history is its window's (History, Undo, Redo).
-    ...(form.tray ?? [])
-      .filter((t) => t.kind === "Store")
-      .slice(0, 1)
-      .map((t) => `    WrenchTray_.history_(this, ${wrenString(t.id)})`),
-    // The form's first Share gives its window Share… (F16 § 7.5): a
-    // command that shows the session's own invite window.
-    ...shareCommandLines(form.tray ?? []),
-    "  }",
-    `  trayDrop_() { WrenchTray_.drop_(this, [${(form.tray ?? [])
-      .filter((t) => t.kind === "Timer")
-      .map((t) => wrenString(t.id))
-      .join(", ")}], [${(form.tray ?? [])
-      .filter((t) => t.kind === "Store")
-      .map((t) => wrenString(t.id))
-      .join(", ")}], [${(form.tray ?? [])
-      .filter((t) => t.kind === "Share")
-      .map((t) => wrenString(t.id))
-      .join(", ")}]) }`,
-    // The bound rows (F16 § 5): bindings_() makes them after tray_() and
-    // before Load, inside one reactive root the form disposes at unload. A
-    // one-way row is a computed over the formula (a cell or computed the
-    // formula gives is read through); a two-way row links the cell.
-    "  bindings_() {",
-    "    WrenchBind_.start_(this, Fn.new {",
-    ...(form.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
-    ...(form.tables ?? []).flatMap(tableLines),
-    // Each Repeater (F16 § 6): its rows follow its Items (the host builds a
-    // template copy per item and this class runs rowBindings_ on it), and
-    // its Selected cell is linked to the picked row.
-    ...(form.repeaters ?? []).flatMap((r) => [
-      ...(r.items !== null
-        ? [
-            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(form.name)}.${rowBuilderName(r.id)}(this, item, index) })`,
-          ]
-        : []),
-      ...(r.selected !== null
-        ? [
-            `      WrenchRepeat_.selected_(this, ${wrenString(r.id)}, this.${r.name}, WrenchBind_.cell_(${r.selected}, ${wrenString(`${r.name}.Selected`)}), ${wrenString(`${r.name}.Selected`)})`,
-          ]
-        : []),
-    ]),
-    "    })",
-    "  }",
-    // One row's bindings: `row` is the row's controls by name, `item` the
-    // item it stands for and `index` its place when it was made (a handler
-    // gets the live index). The formulas read `item`/`index` as names.
-    `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_INDEX}) {`,
-    ...(form.repeaters ?? []).flatMap((r) => [
-      `    if (id == ${wrenString(r.id)}) {`,
-      ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, b)}`),
-      "    }",
-    ]),
-    "  }",
+    ...boundRowsLines(form, { window: true }),
   ];
   // The form's handlers by name (the toolkit Form has none of its own).
   lines.push("  raise_(method, args) {");
@@ -1853,6 +1868,99 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   lines.push("    return null", "  }");
   lines.push("}");
   return lines.join("\n");
+}
+
+/** Its tray items' wired events (a Timer's Tick), in its wire_(). */
+function trayWires(unit: Pick<BootForm, "tray">): string[] {
+  return (unit.tray ?? []).flatMap((t) =>
+    Object.entries(t.handlers ?? {}).map(
+      ([event, method]) =>
+        `    ${wireLine("this", t.name, `this.${t.name}`, event, method, trayKind(t.kind)?.events.find((e) => e.name === event)?.params.length ?? 1)}`,
+    ),
+  );
+}
+
+/** What a form's and a UserControl's base classes share for their bound rows:
+ *  each Repeater's row wiring (`rowWire_`), the component tray (a getter per
+ *  item, `tray_()` making them and `trayDrop_()` letting them go), the bound
+ *  rows (`bindings_()`) and each Repeater row's own (`rowBindings_`). A
+ *  window (a form) also gives its first Store's history and its first
+ *  Share's Share... to its window; a UserControl has no window. */
+function boundRowsLines(
+  unit: Pick<BootForm, "name" | "controls" | "tray" | "bindings" | "repeaters" | "tables">,
+  opts: { readonly window: boolean },
+): string[] {
+  return [
+    "  rowWire_(id, row, item) {",
+    ...(unit.repeaters ?? []).flatMap((r) => [
+      `    if (id == ${wrenString(r.id)}) {`,
+      ...controlWires(unit, { rid: r.id, key: "item" }).map((line) => `      ${line}`),
+      "    }",
+    ]),
+    "  }",
+    // The component tray (F16 § 4): a getter per item, and tray_() making
+    // them in order when the form loads (a Computed may name a Signal
+    // before it), before any Load. trayDrop_() lets them go at unload.
+    ...(unit.tray ?? []).map((t) => `  ${t.name} { WrenchTray_.own_(this, ${wrenString(t.id)}) }`),
+    "  tray_() {",
+    ...(unit.tray ?? []).flatMap((t) => [
+      `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
+    ]),
+    // The form's first Store's history is its window's (History, Undo, Redo).
+    ...(!opts.window ? [] : (unit.tray ?? []))
+      .filter((t) => t.kind === "Store")
+      .slice(0, 1)
+      .map((t) => `    WrenchTray_.history_(this, ${wrenString(t.id)})`),
+    // The form's first Share gives its window Share… (F16 § 7.5): a
+    // command that shows the session's own invite window.
+    ...(opts.window ? shareCommandLines(unit.tray ?? []) : []),
+    "  }",
+    `  trayDrop_() { WrenchTray_.drop_(this, [${(unit.tray ?? [])
+      .filter((t) => t.kind === "Timer")
+      .map((t) => wrenString(t.id))
+      .join(", ")}], [${(unit.tray ?? [])
+      .filter((t) => t.kind === "Store")
+      .map((t) => wrenString(t.id))
+      .join(", ")}], [${(unit.tray ?? [])
+      .filter((t) => t.kind === "Share")
+      .map((t) => wrenString(t.id))
+      .join(", ")}]) }`,
+    // The bound rows (F16 § 5): bindings_() makes them after tray_() and
+    // before Load, inside one reactive root the form disposes at unload. A
+    // one-way row is a computed over the formula (a cell or computed the
+    // formula gives is read through); a two-way row links the cell.
+    "  bindings_() {",
+    "    WrenchBind_.start_(this, Fn.new {",
+    ...(unit.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
+    ...(unit.tables ?? []).flatMap(tableLines),
+    // Each Repeater (F16 § 6): its rows follow its Items (the host builds a
+    // template copy per item and this class runs rowBindings_ on it), and
+    // its Selected cell is linked to the picked row.
+    ...(unit.repeaters ?? []).flatMap((r) => [
+      ...(r.items !== null
+        ? [
+            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) })`,
+          ]
+        : []),
+      ...(r.selected !== null
+        ? [
+            `      WrenchRepeat_.selected_(this, ${wrenString(r.id)}, this.${r.name}, WrenchBind_.cell_(${r.selected}, ${wrenString(`${r.name}.Selected`)}), ${wrenString(`${r.name}.Selected`)})`,
+          ]
+        : []),
+    ]),
+    "    })",
+    "  }",
+    // One row's bindings: `row` is the row's controls by name, `item` the
+    // item it stands for and `index` its place when it was made (a handler
+    // gets the live index). The formulas read `item`/`index` as names.
+    `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_INDEX}) {`,
+    ...(unit.repeaters ?? []).flatMap((r) => [
+      `    if (id == ${wrenString(r.id)}) {`,
+      ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, b)}`),
+      "    }",
+    ]),
+    "  }",
+  ];
 }
 
 /** A form's getters for its controls, commands and popups: a control is
@@ -2003,6 +2111,8 @@ export function userControlBaseSource(
     `  bind_(fid) { _fid = fid }`,
     `  fid_ { _fid }`,
     `  toString { ${wrenString(u.name)} }`,
+    `  trayName_ { ${wrenString(u.name)} }`,
+    "  takesLaunchInvite_ { false }",
     // WrenchForms_.ensure_ loads a form on its first use; a UserControl
     // loads only with the form that places it.
     `  load() { Fiber.abort(${wrenString(`A ${u.name} loads with the form it is on, and that form is not loaded.`)}) }`,
@@ -2017,8 +2127,6 @@ export function userControlBaseSource(
     "  surface_=(value) { _surface = value }",
     "  repeatItems_ { _repeatItems }",
     "  repeatItems_=(value) { _repeatItems = value }",
-    "  rowWire_(id, row, item) {}",
-    "  rowBindings_(id, row, item, index) {}",
     "  host_ { _host }",
     "  props_ { _props }",
     // Placed on a form as one of its controls (`fid`): built, its surface
@@ -2056,7 +2164,10 @@ export function userControlBaseSource(
     "  }",
     "  wire_() {",
     ...controlWires(u).map((line) => `    ${line}`),
+    ...trayWires(u),
     "  }",
+    // Its Repeaters, tray and bound rows, as a form's (F16).
+    ...boundRowsLines(u, { window: false }),
     "  raises_ {",
     `    return ${wrenLiteral(Object.fromEntries(raises.map((e) => [e.name, e.params.map((p) => p.name)])))}`,
     "  }",

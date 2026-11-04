@@ -590,6 +590,10 @@ export interface ShadowState {
   readonly inset?: boolean;
 }
 
+/** Where a focus ring sits: inside the border, round the outside (a control
+ *  too small to hold one), or not at all. */
+export type FocusRingPlacement = "inside" | "outside" | "none";
+
 export interface OutlineState {
   readonly width: number;
   readonly color: ThemeColor;
@@ -713,6 +717,9 @@ export interface PaintRefinementState {
   readonly borderBottom?: BorderState;
   readonly shadow?: ShadowState;
   readonly outline?: OutlineState;
+  /** Draw the desktop's focus ring (`focus-ring.ts`): resolved against the
+   *  widget's border into an outline. A later explicit `outline` wins. */
+  readonly focusRing?: FocusRingPlacement;
   readonly transform?: TransformState;
   readonly opacity?: number;
   readonly weight?: "normal" | "medium" | "bold" | number;
@@ -857,6 +864,10 @@ export interface PaintState {
   readonly shadow?: ShadowState;
   readonly shadows?: readonly ShadowState[];
   readonly outline?: OutlineState | "none";
+  /** The node is where the keyboard is inside the focus stop around it (a
+   *  multi-select tree's focus row, a table's cursor row): it wears the focus
+   *  ring while that focus stop has keyboard-visible focus (`focus-ring.ts`). */
+  readonly focusMark?: boolean;
   readonly transform?: TransformState;
   readonly motion?: MotionState;
   readonly animation?: AnimationState;
@@ -1020,7 +1031,7 @@ export interface ContentState {
   readonly windowTitleLabel?: string;
   /** Marks a pressable title pill (any app window's: a press opens the
    *  Command Palette). A press on it that never became a drag is reported
-   *  as a press; its double-click is not the titlebar's roll-up. */
+   *  as a press; its double-click is not the titlebar's maximize. */
   readonly documentTitle?: boolean;
   /** Marks a document window's title icon, the file's proxy: a right-click
    *  on it is reported as the icon's (`WindowFrameContextSample.titleIcon`). */
@@ -2415,6 +2426,10 @@ export interface WidgetRenderer<TTarget, TTree>
   /** Executes the retained mechanical key behavior after shared public and
    * shortcut stages. It must not re-enter the host key-input sink. */
   keyDefault?(tree: TTree, id: WidgetId, sample: KeyValueSample): KeyDefaultResult;
+  /** A key went down in this tree: keyboard cues show from now on, so a
+   *  control focused by a click wears its focus ring (`focus-ring.ts`). A
+   *  renderer that watches the keyboard itself (the DOM's) needs none. */
+  keyboardUsed?(tree: TTree): void;
   /** The renderer's default for a key while nothing in the tree has focus
    * (after shared public and shortcut stages): a renderer that keeps a text
    * selection of its own copies it here. */

@@ -18,22 +18,23 @@ export const ListViewRow = defineClass("ListViewRow", {
       { widget: t.optional(t.handle(WidgetNode)) },
       t.void,
       "A widget at the row's start (a glyph, a checkbox).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     trailing: method(
       { widget: t.optional(t.handle(WidgetNode)) },
       t.void,
       "A widget kept at the row's end, after anything added later.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     plain: method(
       {},
       t.void,
       "Makes the row its content alone: no padding, gap, hover or selected wash and the default cursor — for content that is a row by itself (a transcript's line).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     rule: method({ on: t.optional(t.bool) }, t.void, "Draws a hairline under the row.", {
       fluent: true,
+      nowait: true,
     }),
   },
 });

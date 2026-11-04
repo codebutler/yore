@@ -277,6 +277,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const top = running.at(-1);
     const owner = explicit || (top !== undefined ? owners.get(top) : undefined) || ctx.caller?.();
     if (owner) owners.set(id, owner);
+    liveState(id);
     // A block ends with its caller (a form that unloads, a program that
     // ends): its subscriptions go and the VM lets go of it.
     const signal = owner?.signal;
@@ -747,15 +748,22 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return park(ticket);
   }
 
-  /** Blocks released, whatever released them first (their callback's
-   *  `release`, their caller's end): each is released once. */
-  const released = new Set<number>();
+  /** Each adopted block not released yet: its callback (if any) holds the
+   *  same state, so a release by either route (its `release`, its caller's
+   *  end) is seen by the other, and the entry goes with the release. */
+  const blockStates = new Map<number, { released: boolean }>();
+  function liveState(id: number): { released: boolean } {
+    let state = blockStates.get(id);
+    if (!state) blockStates.set(id, (state = { released: false }));
+    return state;
+  }
 
   /** Let go of block `id`: the host forgets it (its owner, its event
    *  subscriptions) and the VM releases it, once. */
   function releaseBlock(id: number, later = false): void {
-    if (released.has(id)) return;
-    released.add(id);
+    const state = blockStates.get(id);
+    if (!state || state.released) return;
+    state.released = true;
     forget(id);
     const inVm = () => {
       if (!disposed) void queue(`Callbacks_.release(${id})`, "release", id);
@@ -766,6 +774,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   /** The host's side of a released block. */
   function forget(id: number): void {
+    blockStates.delete(id);
     owners.delete(id);
     backlogs.delete(id);
     releaseOnAbort.get(id)?.();
@@ -783,8 +792,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function callback(id: number, params: Params, where: string, rule?: EventCoalesce) {
     adopt(id);
+    const state = liveState(id);
     const call = (args: Record<string, unknown>) => {
-      if (!released.has(id))
+      if (!state.released)
         fireCallback(id, blockArgs(params, args ?? {}, where), mergeOf(rule, args ?? {}));
     };
     return Object.assign(call, { release: () => releaseBlock(id) });

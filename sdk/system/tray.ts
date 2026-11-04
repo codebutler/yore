@@ -130,8 +130,7 @@ export function has(id: string, options: TrayOptions = {}): boolean {
 }
 
 /**
- * How many icons the program has in the tray now (a TypeScript caller with
- * no program: how many the tray has).
+ * How many icons the program has in the tray now.
  *
  * A program that closes its windows to the tray while it has an icon there
  * asks this when a close box is pressed.
@@ -148,6 +147,8 @@ export function has(id: string, options: TrayOptions = {}): boolean {
  * @wren-int
  */
 export function count(options: TrayOptions = {}): number {
+  // A Wren caller always supplies its program; the desktop's own TypeScript,
+  // which has none, gets how many icons the whole tray has.
   return options.program ? programTrayIconCount(options.program) : trayIcons.get().length;
 }
 

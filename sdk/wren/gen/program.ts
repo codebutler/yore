@@ -2507,6 +2507,42 @@ export function readProgram(
     }
   }
 
+  // `@wren-local <field>.<member>`: the field is the value's (its own or the
+  // `source` every event sample carries), a handle, and its class (or an
+  // ancestor) has that member callable with no arguments.
+  {
+    const byName = new Map([...classes.values(), ...synthetic].map((c) => [c.name, c]));
+    for (const c of byName.values())
+      for (const flag of c.flags ?? []) {
+        if (!flag.alsoCalls) continue;
+        const where = `${c.file}: ${c.name}.${flag.name}`;
+        const [fieldName, member] = flag.alsoCalls.split(".") as [string, string];
+        const field = c.fields.find((f) => f.name === fieldName);
+        if (!field) {
+          problems.push(
+            `${where}: @wren-local ${flag.alsoCalls}: ${c.name} has no field ${fieldName}.`,
+          );
+          continue;
+        }
+        const cls = field.type.k === "handle" ? field.type.cls : null;
+        let callable = false;
+        for (
+          let at = cls ? byName.get(cls) : undefined;
+          at && !callable;
+          at = at.extends ? byName.get(at.extends) : undefined
+        )
+          callable = at.methods.some(
+            (m) =>
+              m.name === member &&
+              m.params.every((p) => p.type.optional === true || !!p.context || !!p.hidden),
+          );
+        if (!callable)
+          problems.push(
+            `${where}: @wren-local ${flag.alsoCalls}: ${fieldName} is ${cls ? `a ${cls}, which has no ${member}() to call` : "not a handle"}.`,
+          );
+      }
+  }
+
   // Every public widget a program can make and place is a designer control
   // (G1.5: opt-out, not opt-in) — a Widget subclass with a public
   // constructor that is not a window or a floating surface. A widget that must not be one lives

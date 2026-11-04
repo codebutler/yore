@@ -700,6 +700,71 @@ export function every(ms: number): void {}`),
     ]);
   });
 
+  describe("@wren-local <field>.<member>", () => {
+    const dragging = (tag: string) => ({
+      "sdk/ui.ts": files["sdk/ui.ts"]!.replace(
+        'export { Label, Base } from "./ui/internal/widgets.ts";',
+        'export { Label, Base, type DragSample } from "./ui/internal/widgets.ts";',
+      ),
+      "sdk/ui/internal/widgets.ts": files["sdk/ui/internal/widgets.ts"]!.replace(
+        "/** The root. */\nexport class Base {",
+        `/** A drag began. */
+export interface DragSample {
+  /** Where it was pressed. */
+  readonly x: number;
+  /**
+   * Stops the drag.
+   *
+   * ${tag}
+   */
+  preventDefault(): void;
+}
+/** The root. */
+export class Base {
+  /** Stops a drag of it. */
+  cancel(): this {
+    return this;
+  }
+  /** A drag of it began. */
+  onDrag(handler: (e: DragSample) => void): this {
+    void handler;
+    return this;
+  }`,
+      ),
+    });
+
+    test("the VM body records the call, then calls the field's member", () => {
+      const ir = readProgram(fixture(dragging("@wren-local source.cancel")), ["sdk/ui.ts"]);
+      const sample = ir.modules[0]!.classes.find((c) => c.name === "DragSample")!;
+      expect(sample.flags).toEqual([
+        { name: "preventDefault", description: "Stops the drag.", alsoCalls: "source.cancel" },
+      ]);
+      const emitted = [...emitProgram(ir).values()].join("\n");
+      expect(emitted).toContain(
+        String.raw`{ wren: "_called_preventDefault = Answers_.report_(answer_, \"preventDefault\")\nif (source != null) source.cancel()" }`,
+      );
+    });
+
+    test("a field the value lacks, a member its class lacks, or a bad argument is an error", () => {
+      expect(problems(dragging("@wren-local origin.cancel"))).toEqual([
+        expect.stringContaining(
+          "DragSample.preventDefault: @wren-local origin.cancel: DragSample has no field origin.",
+        ),
+      ]);
+      expect(problems(dragging("@wren-local source.vanish"))).toEqual([
+        expect.stringContaining(
+          "DragSample.preventDefault: @wren-local source.vanish: source is a Base, which has no vanish() to call.",
+        ),
+      ]);
+      expect(problems(dragging("@wren-local x.cancel"))).toEqual([
+        expect.stringContaining("@wren-local x.cancel: x is not a handle."),
+      ]);
+      expect(problems(dragging("@wren-local cancel"))).toEqual([
+        expect.stringContaining("takes nothing, or the field and member the VM body also calls"),
+      ]);
+    });
+  });
+
   test("a member on the not-generated list is left out; a stale entry is an error", () => {
     const ir = readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.children"] });
     const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;

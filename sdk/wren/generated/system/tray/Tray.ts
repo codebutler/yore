@@ -38,14 +38,9 @@ export const Tray = defineService("Tray", {
       },
     ),
     has: method({ id: t.string }, t.bool, "Whether an icon with this id is in the tray."),
-    count: method(
-      {},
-      t.int,
-      "How many icons the program has in the tray now (a TypeScript caller with no program: how many the tray has).",
-      {
-        docs: 'A program that closes its windows to the tray while it has an icon there\nasks this when a close box is pressed.\n\n```wren\nimport "system/tray" for Tray\nTray.add({"id": "main", "icon": "px-heart"})\nSystem.print(Tray.count()) //> 1\nTray.remove("main")\nSystem.print(Tray.count()) //> 0\n```',
-      },
-    ),
+    count: method({}, t.int, "How many icons the program has in the tray now.", {
+      docs: 'A program that closes its windows to the tray while it has an icon there\nasks this when a close box is pressed.\n\n```wren\nimport "system/tray" for Tray\nTray.add({"id": "main", "icon": "px-heart"})\nSystem.print(Tray.count()) //> 1\nTray.remove("main")\nSystem.print(Tray.count()) //> 0\n```',
+    }),
     update: method(
       {
         id: t.string,

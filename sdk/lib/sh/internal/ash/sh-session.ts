@@ -2,8 +2,8 @@ import type { TerminalIO } from "../../../../system/kernel/futex.ts";
 // sdk/lib/sh/internal/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
 // desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
-// through the yore.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
-// same applet runner the JS shell uses. Pipelines of external commands are
+// through the yore.spawn import → OP.SPAWN servicer → makeWorkerBinRunner.
+// Pipelines of external commands are
 // routed through yore.spawn_pipeline → OP.SPAWN_PIPELINE → spawnPipeline, which
 // runs stages concurrently joined by async pipe queues (M5, was serial in
 // M2b). M2c: terminal input is
@@ -30,8 +30,6 @@ import { runPing } from "../commands/ping-command.ts";
 import { runIfconfig } from "../commands/ifconfig-command.ts";
 import { createModuleWorker } from "../../../../platform/make-worker.ts";
 import { LineDiscipline } from "../../../../system/kernel/internal/tty/line-discipline.ts";
-import { createReadline } from "../readline.ts";
-import { tryParse, initParser } from "../parser.ts";
 import * as vfs from "../../../../system/files.ts";
 import { desktop } from "./desktop.ts";
 import { createVfsAdapter } from "./vfs-adapter.ts";
@@ -131,8 +129,7 @@ interface Job {
   stopResolve: ((v: "stopped") => void) | null;
 }
 
-/** Resolve a possibly-relative path against `cwd`, collapsing `.`/`..` — the
- * same normalization the JS shell uses (exec.js resolvePath). Redirect targets
+/** Resolve a possibly-relative path against `cwd`, collapsing `.`/`..`. Redirect targets
  * arrive relative to ash's cwd, but the host opens them by absolute VFS path. */
 function resolveAgainstCwd(cwd: string, p: string) {
   const abs = p.startsWith("/") ? p : (cwd === "/" ? "" : cwd) + "/" + p;
@@ -149,43 +146,6 @@ function resolveAgainstCwd(cwd: string, p: string) {
 // terminal switches the line discipline to RAW so keystrokes reach the program
 // byte-for-byte, and passes the window size in COLUMNS/LINES (#91 item 3).
 const FULLSCREEN = new Set(["vi", "vim", "less", "more", "hexedit", "ed", "bc", "dc"]);
-
-// ash builtins surfaced to tab-completion (the spawn bridge handles
-// everything else; these run inside sh.wasm and never reach the host).
-const ASH_BUILTINS = [
-  "alias",
-  "bg",
-  "cd",
-  "command",
-  "echo",
-  "eval",
-  "exec",
-  "exit",
-  "export",
-  "false",
-  "fg",
-  "getopts",
-  "hash",
-  "jobs",
-  "kill",
-  "local",
-  "printf",
-  "pwd",
-  "read",
-  "return",
-  "set",
-  "shift",
-  "sleep",
-  "test",
-  "trap",
-  "true",
-  "type",
-  "ulimit",
-  "umask",
-  "unalias",
-  "unset",
-  "wait",
-];
 
 const SH_WASM_URL = new URL("../../../../../vendor/busybox/sh.wasm", import.meta.url);
 const SH_WORKER_URL = new URL("./sh-worker.ts", import.meta.url);
@@ -235,18 +195,16 @@ export async function openShSession(
   let winRows = _opts.winsize?.rows ?? 24;
 
   // ash's last-known working directory, carried by the yore_spawn bridge (#143)
-  // on every external command. Tab completion resolves relative paths against
-  // it (see `complete` below). Seeded with the launch cwd; refreshed whenever a
+  // on every external command. Seeded with the launch cwd; refreshed whenever a
   // spawn op reports ash's live cwd.
   let lastCwd = _opts.cwd || "/Home";
 
-  // Load applet packages, the curl CA bundle, sh.wasm, and the line parser
-  // (readline's PS2 completeness check) in parallel — all cached after first launch.
+  // Load applet packages, the curl CA bundle and sh.wasm in parallel — all
+  // cached after first launch.
   const [packages, caBundle, shModule] = await Promise.all([
     loadPackages(),
     loadCaBundle(),
     loadSh(),
-    initParser(),
   ]);
 
   // Build the runner used by spawnApplet. Each ash tab gets its own runner
@@ -338,7 +296,7 @@ export async function openShSession(
     listeners.push(cb);
   }
   function emitData(bytes: Uint8Array) {
-    if (bytes.length === 0) return; // ash flushes empty writes (PS1="") — drop them
+    if (bytes.length === 0) return; // ash flushes empty writes — drop them
     for (const cb of listeners) cb(bytes);
   }
 
@@ -1282,86 +1240,17 @@ export async function openShSession(
     });
   }
 
-  // ── Interactive prompt: the SAME readline the JS shell uses ──────────────
-  // (history ↑/↓, ^R reverse-search, Tab completion, kill/yank, multi-line
-  // PS2 via the JS parser's completeness check). ash's own PS1 is silenced
-  // (env PS1=""); readline paints the prompt — armed exactly when ash blocks
-  // on stdin (OP.READ_STDIN), so it appears AFTER a command's output, never
-  // mid-run. The line discipline stays in charge for raw mode (vi) and for
-  // foreground applets/jobs reading the terminal.
-  const completionNames = [
-    ...new Set([
-      ...packages.flatMap((pkg: { applets: string[] }) => pkg.applets),
-      ...hostCommands.keys(),
-      ...jobCommands.keys(),
-      "ssh", // Go SSH client (sdk/net/ssh.ts) — not a WASI applet
-      "ping", // vnet ICMP + p2p echo (sdk/lib/sh/internal/commands/ping-command.ts) — not a WASI applet
-      "ifconfig", // interface report (sdk/lib/sh/internal/commands/ifconfig-command.ts) — not a WASI applet
-      ...ASH_BUILTINS,
-    ]),
-  ].sort();
-  const complete = async (
-    /** @type {string} */ line: string,
-    /** @type {number} */ cursor: number,
-  ) => {
-    const left = line.slice(0, cursor);
-    const frag = /(\S*)$/.exec(left)?.[1] ?? "";
-    const start = cursor - frag.length;
-    const isFirstWord = left.slice(0, start).trim() === "";
-    // A bare first word with no path separator completes a COMMAND name.
-    if (isFirstWord && !frag.includes("/")) {
-      return { start, end: cursor, candidates: completionNames.filter((n) => n.startsWith(frag)) };
-    }
-    // Otherwise complete a FILE/FOLDER path against ash's live cwd (#143). Split
-    // the fragment into the directory it points into and the basename being
-    // typed; only the basename gets replaced, so an existing `dir/` is kept.
-    const slash = frag.lastIndexOf("/");
-    const dirPart = slash >= 0 ? frag.slice(0, slash + 1) : "";
-    const base = slash >= 0 ? frag.slice(slash + 1) : frag;
-    const absDir = resolveAgainstCwd(lastCwd, dirPart || ".");
-    let entries;
-    try {
-      entries = await vfs.list(absDir);
-    } catch {
-      return { start: cursor, end: cursor, candidates: [] };
-    }
-    // Hide dotfiles unless the user has started typing a leading dot.
-    const showHidden = base.startsWith(".");
-    const candidates = entries
-      .filter((e) => !!e.name && e.name.startsWith(base) && (showHidden || !e.name.startsWith(".")))
-      // Mark directories with a trailing slash — readline then skips the
-      // word-ending space so the next Tab can descend (see Readline._tab).
-      .map((e) => (e.type === "folder" ? e.name + "/" : e.name))
-      .sort();
-    return { start: cursor - base.length, end: cursor, candidates };
-  };
-  const rl = createReadline({
-    write: (b: Uint8Array) => emitData(b),
-    prompt: "$ ",
-    ps2: "> ",
-    history: [],
-    // The JS shell's parser is close enough to ash's grammar to drive PS2
-    // continuation (quotes, heredocs, compound commands); if it ever
-    // disagrees, ash still parses the submitted text itself.
-    accept: (text: string) => tryParse(text).status !== "incomplete",
-    complete,
-  });
-
-  // Arm one readline read when ash blocks for stdin; the resolved line (or
-  // accumulated multi-line text) is pushed onto ash's queue.
-  let rlPending = false;
-  function armReadline() {
-    if (rlPending) return;
-    rlPending = true;
-    void rl.read().then((line) => {
-      rlPending = false;
-      if (line === null) {
-        closeStdin(); // ^D at an empty prompt: ash exits
-        return;
-      }
-      ashQueue.push(enc.encode(line + "\n"));
-    });
-  }
+  // ── Interactive prompt: ash's own line editor (§23.14) ──────────────────
+  // sh.wasm is built with FEATURE_EDITING: ash paints PS1/PS2 and owns
+  // history, ^R, Tab completion (with quoting) and cursor editing. It reads
+  // the tty's termios, clears ICANON/ECHO/ISIG for its prompt and restores
+  // them before running a command; those tcsetattr calls reach the line
+  // discipline below through OP.TTY_MODE, so the tty is raw exactly while ash
+  // edits a line and cooked while anything else reads it.
+  //
+  // True while ash itself is blocked reading stdin — a ^C delivered to ash
+  // then also wakes that read (see the LD's SIGINT handler).
+  let ashReading = false;
 
   // The OP.READ_STDIN servicer pulls from ash's queue only.  Applets get their
   // own queue wired directly through the runner's stdin pipe (above).
@@ -1369,9 +1258,12 @@ export async function openShSession(
   const servicer = createServicer(sab, adapter.sync, {
     terminal: controllingTerminal,
     stdin: () => {
-      armReadline(); // ash is at (or returning to) the prompt — paint it
-      return ashQueue.read();
+      ashReading = true;
+      return ashQueue.read().finally(() => {
+        ashReading = false;
+      });
     },
+    ttyMode: (lflag: number) => ld.setLocalModes(lflag),
     stdinReadable: (ms: number) => ashQueue.waitReadable(ms), // read -t (#182)
     ...rootEnv,
   });
@@ -1403,11 +1295,11 @@ export async function openShSession(
     worker.terminate();
   };
 
-  // Cooked-mode line discipline for the renderer↔ash input path. ash is a raw
-  // stdin reader with no FEATURE_EDITING, so it never echoes; wired straight to
-  // the renderer the user would type blind. The LD echoes keystrokes, handles
-  // Backspace/^U/^W, and delivers whole lines to ash's stdin on Enter. (The JS
-  // shell self-echoes via its own readline; ash relies on the tty for this.)
+  // The line discipline for the renderer↔ash input path, in the modes ash
+  // last set (OP.TTY_MODE). Raw while ash's line editor reads a command line;
+  // cooked otherwise — echoing keystrokes, handling Backspace/^U/^W and
+  // delivering whole lines on Enter to `read`, here-documents typed at the
+  // terminal, and the applets ash runs.
   //
   // M2c: while a foreground applet is running, `currentSink` points at the
   // applet's queue, so typed lines go to the applet rather than ash.  ^D and
@@ -1429,10 +1321,11 @@ export async function openShSession(
           // No foreground fork job / applet: deliver SIGINT to the root
           // shell itself (#180) — a trap handler runs, an untrapped ^C
           // aborts whatever evaltree is mid-flight (finally: ^C breaks a
-          // busy loop running INSIDE ash) — and nudge a prompt-blocked
-          // shell awake so the cmdloop poll picks the signal up now.
+          // busy loop running INSIDE ash) — and wake a cooked `read` so the
+          // poll after it picks the signal up now. (At ash's own prompt the
+          // tty is raw and the line editor handles ^C itself.)
           raiseSignal(sab, 2);
-          ashQueue.push(enc.encode("\n"));
+          if (ashReading) ashQueue.push(enc.encode("\n"));
         }
       } else if (sig === "SIGTSTP") {
         // ^Z: stop the foreground fork job via deferred service (#180) —
@@ -1458,35 +1351,29 @@ export async function openShSession(
     module: shModule,
     sab,
     argv: ["sh"],
-    // PS1 empty: readline paints the prompt (ash printing its own would
-    // double it). cwd honors the caller (Filer's "open terminal here").
-    env: { ..._opts.env, HOME: "/Home", USER: "user", PS1: "", PATH: "/bin", PWD: startCwd },
+    // cwd honors the caller (Filer's "open terminal here").
+    env: { PS1: "$ ", ..._opts.env, HOME: "/Home", USER: "user", PATH: "/bin", PWD: startCwd },
     cwd: startCwd,
     hasTerminal: true,
+    // What the spawn bridge runs, for ash's command-name completion (§23.14):
+    // they are not files in a $PATH directory ash could list.
+    commands: [
+      ...new Set([
+        ...packages.flatMap((pkg: { applets: string[] }) => pkg.applets),
+        ...hostCommands.keys(),
+        ...jobCommands.keys(),
+        "ssh", // Go SSH client (sdk/net/ssh.ts) — not a WASI applet
+        "ping", // vnet ICMP + p2p echo (commands/ping-command.ts) — not a WASI applet
+        "ifconfig", // interface report (commands/ifconfig-command.ts) — not a WASI applet
+      ]),
+    ].sort(),
   });
 
   return {
     write: (bytes: Uint8Array) => {
-      // Raw mode (vi) and foreground applets/jobs keep the line-discipline
-      // path (echo + cooking + ^C/^Z signal handling). At the ash prompt the
-      // readline owns the bytes — except ^C, which also delivers SIGINT to
-      // ash (trap handlers, #189) alongside readline's discard-line, and ^Z,
-      // which is meaningless with no foreground job.
-      if (!ld.canonical || currentSink !== ashQueue) {
-        // Same narrowing LineDiscipline.write needs everywhere it's called
-        // with caller-supplied bytes — see sdk/system/kernel/internal/tty/pty.ts's `master.write`.
-        ld.write(bytes as Uint8Array<ArrayBuffer>);
-        return;
-      }
-      for (const b of bytes) {
-        if (b === 0x03) {
-          raiseSignal(sab, 2);
-          ashQueue.push(enc.encode("\n")); // wake a prompt-blocked ash to run the trap
-        } else if (b === 0x1a) {
-          continue; // ^Z at the prompt: no foreground job to stop
-        }
-        rl.feed(Uint8Array.of(b));
-      }
+      // Same narrowing LineDiscipline.write needs everywhere it's called
+      // with caller-supplied bytes — see sdk/system/kernel/internal/tty/pty.ts's `master.write`.
+      ld.write(bytes as Uint8Array<ArrayBuffer>);
     },
     onData,
     resize: (cols: number, rows: number) => {

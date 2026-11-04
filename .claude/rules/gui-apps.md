@@ -247,21 +247,29 @@ during its view's build leaves with that view.
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
 code. The chevron shows on hover or while the palette is open (always on touch). A
 document window keeps its icon; double-click renames a document and rolls up a
-plain window. The curated empty view is what the app itself offers:
-**Document** (`edit.undo`/`edit.redo` + the `doc.*` commands, document windows
-only), then **the app's title list**, then **All Commands ▸**, which holds the
-rest — the Window and Toolbar commands among it — when those leave out a
-command other than an `edit.*` one (those are always a search away; a child
-of a listed submenu is reached through it). A window with no Document section
-and no title list opens straight on All Commands' grouped rows. Pushing a
-list slides it in from the right, Back from the left. The curated view
+plain window. One rule places every command: **each command group is
+a page**. The curated empty view is **the app's title list** (its own picks,
+flat), then one row per group that opens its page: the app's groups in the
+order they first appear, then **File ▸** (the `doc.*` commands, with the app's
+File commands after them), **Edit ▸** (every `edit.*` command, Undo/Redo/
+History first, then the app's Edit commands) and **Window ▸** (every
+`window.*` command, then the `toolbar.*` ones). A group whose every command
+the title list already shows has no page row. There are no section headers
+and no All Commands: every command is reached through its group, and the
+Edit and Window commands are never rows beside the app's, even when a title
+list names one. A window with no title list opens on its group pages. Every
+pushed list opens with a back row that is its title ("‹ EDIT", dim, the way
+back out, never a command) and a rule under it. Pushing a
+list slides it in from the right, Back from the left. The palette's height eases
+to the new list's as it goes. Every row keeps a glyph slot, so labels line up
+whether a command has an icon or not. The curated view
 chooses no row: Enter does nothing until the user types (which chooses the
 best match) or arrows, so an accidental Enter never runs Undo. Typing searches
 every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
 checked. A submenu child the window also holds as a command of its own (so
 its key runs it — a Wren form's File ▸ Open) is still listed once, under its
-parent, and All Commands shows a submenu as one row that opens. Submenus, All
-Commands and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
+parent, and a group page shows a submenu as one row that opens. Group pages, submenus
+and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
 Backspace on an empty field go back, Escape closes). Picking closes the
 palette, gives the focus back, then runs the command. Other searches are
 `PaletteSearch`es: `window.addPaletteSearch(new PaletteSearch(prefix,
@@ -288,7 +296,7 @@ Delete Card), then `slide.share`; Scribe `scribe.save-as-droplet`; Groove
 reached by search, beside the document's Open). Surf's own titlebar menu
 became `surf.new-tab`, `surf.new-window`, `surf.close-tab`, `surf.next-tab`,
 `surf.previous-tab`, `surf.console`; Burst's View ▸ rows are the
-`view.panel.*` commands its `DockLayout` registers (search, All Commands).
+`view.panel.*` commands its `DockLayout` registers (search, its View page).
 YoreLink is `<app>.share` in every app, Text included (group Share, glyph
 `handshake`, "YoreLink…" / "Stop YoreLink"). A peer or guest window builds the
 same view, so it has the same commands and slot, minus `doc.*` and minus
@@ -495,7 +503,10 @@ hint, never hand-write it: `cx.shortcut(action)` for a `cx.bindKeys` keymap,
 `formatShortcut(chord)` for a chord from an app's own table (Wrench's
 `WRENCH_SHORTCUTS`), and `standardShortcut("undo" | "redo" | "cut" | "copy" |
 "paste" | "select-all" | "find" | "print")` for the shared editing commands
-(`sdk/gui/shortcuts.ts`). They spell keys for the platform — "Ctrl+Shift+F8"
+(`sdk/gui/shortcuts.ts`). The palette's and menus' rows draw a Mac hint's
+⌘⌥⇧⌃ and arrow/return/tab/delete/escape symbols as pixel key-cap glyphs
+(`sdk/gui/internal/shortcut-glyphs.ts`, `img/icons/yore/key-*.svg`): the UI
+face has none, and the fallback symbol font looked wrong beside it. They spell keys for the platform — "Ctrl+Shift+F8"
 elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere);
 `shell/main.ts` sets the platform at boot.
 

@@ -31,6 +31,8 @@ const cbStubs = {
   poll_stdin: () => 0,
   poll_fd: () => 0,
   get_winsize: () => 0,
+  tty_mode: () => {},
+  command_names: () => 0,
   sock_connect: () => -5,
   sock_send: () => -5,
   sock_recv: () => -5,
@@ -58,6 +60,9 @@ describe("vendor/busybox boot smoke (#181)", () => {
         "here_fd",
         "poll_signal",
         "poll_stdin_ms",
+        "tty_mode",
+        "get_winsize",
+        "command_names",
       ].sort(),
     );
     const other = WebAssembly.Module.imports(module).filter(

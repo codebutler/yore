@@ -25,8 +25,10 @@ five-command build. uutils retains precedence for overlapping names.
 `sh.wasm` is the separate ash shell, with builtins, arithmetic, functions,
 external commands, redirections, streaming pipelines, and serialized shell
 children through the existing host bridge. Its shell-only configuration remains
-separate from the applet policy. The committed ash binary is unchanged by this
-applet expansion. See `docs/terminal.md` §23 for the shell architecture and
+separate from the applet policy. It includes BusyBox's line editor
+(`FEATURE_EDITING`, Tab completion, reverse search, prompt escapes, Unicode
+editing; no saved history file), which reads and sets the terminal through sh.wasm's own termios
+(`docs/terminal.md` §23.14). See `docs/terminal.md` §23 for the shell architecture and
 milestone history; early milestone limitations are not the current contract.
 
 ## Local source changes
@@ -43,7 +45,20 @@ milestone history; early milestone limitations are not the current contract.
   zero, which is false in WASI's fcntl ABI.
 - `ash-yore-spawn.patch`, `ash-m3-m4.patch`, `ash-forkshell.patch`, and
   `yore_spawn.c`: the existing ash command, pipeline, redirect, and shell-child
-  bridge. They are applied only for `sh.wasm`.
+  bridge. They are applied only for `sh.wasm`. `yore_spawn.c` also holds the
+  shell's termios (`tcgetattr`/`tcsetattr` reported to the host through
+  `yore.tty_mode`) and its `ioctl(TIOCGWINSZ)` (`yore.get_winsize`) for the
+  line editor; `wasi_sh_stubs.c`'s cooked-tty termios no-ops are weak so these
+  replace them in `sh.wasm` only.
+- `ash-lineedit.patch`: a ^C at the line editor's prompt calls ash's own
+  `signal_handler(SIGINT)` instead of `raise(SIGINT)`, which under WASI would
+  terminate the shell; command-name completion also offers the host's spawnable
+  commands (`yore_command_name` in `yore_spawn.c`, from `yore.command_names`).
+  Applied only for `sh.wasm`.
+- `lineedit-quoted-completion.patch`: Tab completion inside an open `"` or `'`
+  writes the name in that quote's syntax and closes the quote on a finished
+  name. Upstream backslash-escapes, which is literal inside double quotes.
+  Applied only for `sh.wasm`; the applet binary keeps upstream's editor.
 
 `include/` and `wasi_extra.h` supply missing POSIX declarations.
 `wasi_stubs.c` and `wasi_sh_stubs.c` contain the original filesystem, identity,

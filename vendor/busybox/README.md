@@ -28,7 +28,9 @@ silently disabled. `busybox.config` records the resolved configuration;
 multicall entry. Never edit either generated file by hand.
 
 The separate `sh.wasm` intentionally keeps its shell-only configuration. It has
-the existing shell process bridge. Ordinary applets use the shared sequential
+the existing shell process bridge and BusyBox's line editor (history, `^R`,
+quoting-aware Tab completion), driven through a host termios bridge; see
+`docs/terminal.md` §23.14. Ordinary applets use the shared sequential
 command runner described below; general fork remains unsupported.
 
 ## Rebuild and update

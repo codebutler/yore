@@ -7,8 +7,8 @@ import type { TerminalIO } from "./kernel/futex.ts";
 // against this; they never branch on builtin-vs-wasi beyond resolution.
 //
 // Pure, browser-free — no DOM, no registry import — so the whole kernel runs
-// headless under `bun test`. The service registration (registerService,
-// Internals) lives in bootstrap.js, the one DOM-coupled file.
+// headless under `bun test`. Since the JS shell was removed, nothing on the
+// desktop creates one: the WASI tests use it as their spawn harness.
 
 import { Stream } from "./kernel/internal/stream.ts";
 import { Process } from "./kernel/internal/process.ts";

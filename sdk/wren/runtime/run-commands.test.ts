@@ -15,7 +15,7 @@ import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import { documentCfgFor } from "./document-runtime.ts";
 import { menuRows } from "../../gui/internal/menu-tree.ts";
-import { allCommandsList, curatedList, searchRows } from "../../gui/internal/palette-model.ts";
+import { curatedList, paletteGroups, searchRows } from "../../gui/internal/palette-model.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { WindowToolbar } from "../../gui/internal/widgets/window-toolbar.ts";
@@ -437,8 +437,8 @@ describe("a document form", () => {
     fixtureCommands(win);
     expect(win.command("recentOne")).not.toBeNull();
     expect(searchRows("one", "everything", win).map((hit) => hit.label)).toEqual(["Recent ▸ One"]);
-    const all = allCommandsList(win).rows.flatMap((r) =>
-      r.kind === "command" ? [r.command.id] : [],
+    const all = paletteGroups(win).flatMap((group) =>
+      group.rows.flatMap((r) => (r.kind === "command" ? [r.command.id] : [])),
     );
     expect(all).toContain("recent");
     expect(all).not.toContain("recentOne");

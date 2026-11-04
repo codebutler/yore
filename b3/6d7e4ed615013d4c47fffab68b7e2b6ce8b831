@@ -1,0 +1,149 @@
+apps/scribe/view.ts
+  s_d8861c4feef8ba::t_76d8c52c8e4266 121
+apps/settings-display/view.ts
+  s_d8861c4feef8ba::t_76d8c52c8e4266 419
+sdk/gui/internal/widgets/search-field.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 44,54
+sdk/platform/renderer/skia-painter.test.ts
+  s_d8861c4feef8ba::t_b7f38bf2ca11fc 332,335
+sdk/gui/internal/widgets/icon-grid.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 778
+sdk/gui/internal/style.ts
+  s_d8861c4feef8ba::t_fe54f4487bacaa 71,82-92,94-97
+  s_d8861c4feef8ba::t_eac4a8ef33f28d 93
+  s_d8861c4feef8ba::t_dd2899024011c8 98-100
+sdk/gui/internal/widgets/repeater.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 615
+  s_d8861c4feef8ba::t_7b3235e9a3545a 20
+sdk/gui/internal/widgets/tree.ts
+  s_d8861c4feef8ba::t_46b4e9b774b8bc 685
+  s_d8861c4feef8ba::t_b4d9c00d10194d 6
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 392,540-542
+shell/taskbar/keyboard-button.ts
+  s_d8861c4feef8ba::t_f91bf0434dfd61 11
+  s_d8861c4feef8ba::t_7b3235e9a3545a 1
+sdk/platform/renderer/recipe-defaults.test.ts
+  s_d8861c4feef8ba::t_d47577d3e37040 50,54-56
+  s_d8861c4feef8ba::t_52104f8e411988 47-49,52-53
+  s_d8861c4feef8ba::t_c97088b891f993 2
+apps/settings-yorenet/status-view.ts
+  s_d8861c4feef8ba::t_76d8c52c8e4266 144
+sdk/gui/internal/widgets/quick-open.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 264
+apps/page/find.ts
+  s_d8861c4feef8ba::t_ccf8c77a47eb38 113
+sdk/gui/internal/widgets/property-grid.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 901
+sdk/platform/renderer/skia-painter.ts
+  s_d8861c4feef8ba::t_d5795a888aefa8 618-622,654-684
+  s_d8861c4feef8ba::t_6cd3886c6f6589 1650
+  s_d8861c4feef8ba::t_dc2c63c45defd6 685-686
+sdk/platform/renderer/dom/code-editor.ts
+  s_d8861c4feef8ba::t_bf3e8f95e93eb9 37,110-112,181-192,299-306
+  s_d8861c4feef8ba::t_f0be97efcc5a35 193-198
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_d8861c4feef8ba::t_52104f8e411988 7
+  s_d8861c4feef8ba::t_d47577d3e37040 362-364
+sdk/system/dialog/internal/file-picker.ts
+  s_d8861c4feef8ba::t_9d9c11f3ea1209 347
+  s_d8861c4feef8ba::t_7b3235e9a3545a 304
+sdk/wren/generated/gui/toolkit/host.ts
+  s_d8861c4feef8ba::t_c36a7fbf677b67 1646-1648
+shell/run-dialog.ts
+  s_d8861c4feef8ba::t_76d8c52c8e4266 281
+sdk/platform/renderer/widget-defaults.test.ts
+  s_d8861c4feef8ba::t_d47577d3e37040 146,522
+  s_d8861c4feef8ba::t_c97088b891f993 2
+sdk/system/files/path-bar.ts
+  s_d8861c4feef8ba::t_9d9c11f3ea1209 407,420-421
+sdk/platform/renderer/widget-defaults.ts
+  s_d8861c4feef8ba::t_46b4e9b774b8bc 1151-1152
+  s_d8861c4feef8ba::t_502147cc614a38 1033-1034,1036-1040,1067-1069,1071
+  s_d8861c4feef8ba::t_fa8332268ed59e 679
+  s_d8861c4feef8ba::t_9fa54844d4c1fa 1035,1070
+  s_d8861c4feef8ba::t_0de3d5f9939c11 1065-1066,1074-1076
+  s_d8861c4feef8ba::t_26cfd81d8afc13 63,430,526,698,716,745
+  s_d8861c4feef8ba::t_81da9bf60a82cb 1120-1122
+  s_d8861c4feef8ba::t_f5d763e5b382c7 3,5,1041
+sdk/gui/internal/widgets/code-editor.ts
+  s_d8861c4feef8ba::t_bfcd6062261160 123-124
+  s_d8861c4feef8ba::t_6dc623ba1f70e7 247
+docs/wren/declarations/gui/toolkit.wren
+  s_d8861c4feef8ba::t_c36a7fbf677b67 2650-2651,2654-2655,2658-2659,2662-2663,2666-2678
+  s_d8861c4feef8ba::t_4c5f0e44e9893c 2679
+sdk/gui/internal/widgets/data-table.ts
+  s_d8861c4feef8ba::t_b4d9c00d10194d 5
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 232,862
+apps/cards/view.ts
+  s_d8861c4feef8ba::t_436c69829ad19a 159,161,171-174
+  s_d8861c4feef8ba::t_ccf8c77a47eb38 187-188
+  s_d8861c4feef8ba::t_76d8c52c8e4266 200,253,295
+sdk/platform/renderer/dom/native-controls-css.ts
+  s_d8861c4feef8ba::t_c51aa01813bb82 65-66
+  s_d8861c4feef8ba::t_82efe664b64f15 64
+sdk/gui/internal/widgets/slider.ts
+  s_d8861c4feef8ba::t_b4d9c00d10194d 6,20-21
+sdk/gui/internal/widgets/button.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 624
+sdk/gui/focus-ring-rule.test.ts
+  s_d8861c4feef8ba::t_e6a544a7339de6 1-78
+sdk/wren/generated/gui/toolkit/Style.ts
+  s_d8861c4feef8ba::t_c36a7fbf677b67 66,69-76
+  s_d8861c4feef8ba::t_5013eef307be9a 77
+sdk/gui/internal/widgets/sidebar.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 275
+sdk/gui/internal/widgets/list-view.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 362
+sdk/gui/internal/widgets/input.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 135
+sdk/platform/renderer/check-control-defaults.ts
+  s_d8861c4feef8ba::t_6cd3886c6f6589 18-20
+sdk/lib/clipart.ts
+  s_d8861c4feef8ba::t_9d9c11f3ea1209 116
+sdk/gui/internal/widgets/check-control.ts
+  s_d8861c4feef8ba::t_b4d9c00d10194d 9,31-33
+sdk/platform/renderer/focus-ring.ts
+  s_d8861c4feef8ba::t_ed196c52b69b90 51
+  s_d8861c4feef8ba::t_bf09e1cf595077 1-50,52-54
+.claude/rules/gui-apps.md
+  s_d8861c4feef8ba::t_e1e966afbc5db4 541-554
+sdk/gui/internal/widgets/toolbar-customizer.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 166
+sdk/gui/internal/widgets/color-picker.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 69
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_d8861c4feef8ba::t_f0be97efcc5a35 2487-2488
+  s_d8861c4feef8ba::t_bf3e8f95e93eb9 1426-1432
+docs/wren/SIGNATURES.md
+  s_d8861c4feef8ba::t_c36a7fbf677b67 3705-3710
+sdk/system/desktops.ts
+  s_d8861c4feef8ba::t_9d9c11f3ea1209 252
+sdk/gui/internal/widgets/sheet.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 561
+apps/butler/view.ts
+  s_d8861c4feef8ba::t_76d8c52c8e4266 97,124
+sdk/gui/internal/widgets/tool-palette.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 599
+sdk/gui/internal/widgets/console.ts
+  s_d8861c4feef8ba::t_a52d4c43c3cdd5 165,180
+apps/settings-network/view.ts
+  s_d8861c4feef8ba::t_76d8c52c8e4266 132,139,224,236,425
+sdk/platform/renderer/types.ts
+  s_d8861c4feef8ba::t_0061817bd30141 593-596,720-722
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b36d7e4ed615013d4c47fffab68b7e2b6ce8b831",
+  "prompts": {},
+  "sessions": {
+    "s_d8861c4feef8ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a03859d9-74dd-4e49-9512-e7d746e72bdb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+docs/superpowers/plans/2026-11-03-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_e0f544e76b670a 591
+sdk/platform/renderer/output-damage.ts
+  s_c8d97e7f5db6f0::t_64271b58d2b17d 234,236,303-304
+  s_c8d97e7f5db6f0::t_e0f544e76b670a 13-21,67-75,135-136,143-145,155-160,166-171,193,235,256-257
+  s_c8d97e7f5db6f0::t_c0b68f54dfcf45 237-238
+sdk/platform/renderer/output-damage.test.ts
+  s_c8d97e7f5db6f0::t_730b49ee89ca6a 259,321-324
+  s_c8d97e7f5db6f0::t_f43380387dbd99 314
+  s_c8d97e7f5db6f0::t_587facae24fe2c 216-219,223-224,231-258,260-313,315-320,325-329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0d98390a385f5a1e4dc495799ea2969325c8b19",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

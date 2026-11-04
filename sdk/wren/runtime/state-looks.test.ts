@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { composeStates, lowerStateLook, sameStateLooks } from "./state-looks.ts";
+import { lowerStateLook, lowerStateLooks, sameStateLooks } from "./state-looks.ts";
 import { Color } from "../../std/color.ts";
 import { colorThemeValue } from "../../platform/renderer/color-value.ts";
 
@@ -41,29 +41,12 @@ describe("lowerStateLook", () => {
   });
 });
 
-describe("composeStates", () => {
-  const wash = { token: "foreground", opacity: 0.08 } as const;
-
-  test("a look goes over the widget's own state; a state without one keeps it", () => {
-    const base = { hover: { overlay: wash }, pressed: { opacity: 0.7 } };
-    const next = composeStates(base, { hover: { foreground: "accent" } });
-    expect(next.hover).toEqual({ overlay: wash, foreground: paint("accent") });
-    expect(next.pressed).toBe(base.pressed);
-  });
-
-  test("a look's background replaces the widget's wash", () => {
-    const next = composeStates({ hover: { overlay: wash } }, { hover: { background: "accent" } });
-    expect(next.hover).toEqual({ background: paint("accent") });
-  });
-
-  test("a look not yet given a field changes nothing", () => {
-    const base = { hover: { overlay: wash } };
-    expect(composeStates(base, { hover: {}, selected: {} })).toEqual(base);
-  });
-
-  test("no looks is the widget's own states", () => {
-    const base = { focus: { opacity: 0.9 } };
-    expect(composeStates(base, {})).toEqual(base);
+describe("lowerStateLooks", () => {
+  test("each state's look is lowered; an empty or missing one is left out", () => {
+    expect(
+      lowerStateLooks({ hover: { foreground: "accent" }, selected: {}, focus: { margin: 4 } }),
+    ).toEqual({ hover: { foreground: paint("accent") } });
+    expect(lowerStateLooks({})).toEqual({});
   });
 });
 

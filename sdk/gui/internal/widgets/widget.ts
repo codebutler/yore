@@ -12,6 +12,7 @@ import {
 import type {
   Length,
   MotionProperty,
+  NamedPaintStates,
   PaintRecipe,
   PaintState,
   Rect,
@@ -36,6 +37,7 @@ import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import { Style, styleRefinement } from "../style.ts";
+import { layerRefinement } from "../state-layers.ts";
 import type { ItemAdopt, ItemReorder, ReorderableOptions } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
@@ -3508,22 +3510,23 @@ export class Widget extends WidgetNode {
     if (Widget.#reorderActive === active) Widget.#reorderActive = null;
   }
 
-  #stateStyle(
-    state: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
-    style: Style,
-  ): this {
-    const { overlay: wash, ...previous } = this.state.paint.states?.[state] ?? {};
-    const next = styleRefinement(style);
-    // A state that chooses a new fill replaces a wash stored for the old one.
-    const kept =
-      next.background !== undefined && next.overlay === undefined
-        ? previous
-        : { ...previous, ...(wash === undefined ? {} : { overlay: wash }) };
+  /** A caller's look for a state (`hover`, `active`…): laid over the
+   *  widget's own, so the widget restyling itself keeps it. */
+  #stateStyle(state: keyof NamedPaintStates, style: Style): this {
+    const overrides = this.paintStateOverrides();
+    return this.setStateOverrides({
+      ...overrides,
+      [state]: layerRefinement(overrides[state], styleRefinement(style)),
+    });
+  }
+
+  /** A widget's own look for one of its states (set as it builds or
+   *  restyles itself): a caller's `hover`, `active`… go over it and stay
+   *  through a later restyle. What `style` sets merges into the state's own. */
+  protected paintState(state: keyof NamedPaintStates, style: Style): this {
+    const own = this.ownPaintStates();
     return this.paint({
-      states: {
-        ...this.state.paint.states,
-        [state]: { ...kept, ...next },
-      },
+      states: { ...own, [state]: layerRefinement(own[state], styleRefinement(style)) },
     });
   }
 }

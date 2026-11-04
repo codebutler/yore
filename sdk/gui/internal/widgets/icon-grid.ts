@@ -777,7 +777,7 @@ export class IconGrid extends Widget {
     if (own === this.#ownRing) return;
     this.#ownRing = own;
     const ring = own ? accentColor(0.55) : transparentColor();
-    this.focusStyle(new Style().outline(ring, 1, -1, "dashed"));
+    this.paintState("focus", new Style().outline(ring, 1, -1, "dashed"));
   }
 
   #nearest(

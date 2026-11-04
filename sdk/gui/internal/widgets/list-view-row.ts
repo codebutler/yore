@@ -30,8 +30,8 @@ export class ListViewRow extends Widget {
       .padY(6)
       .padX(10)
       .cursor("pointer")
-      .hover(new Style().background(accentColor(0.1)))
-      .selectedStyle(new Style().background(accentColor(0.2)));
+      .paintState("hover", new Style().background(accentColor(0.1)))
+      .paintState("selected", new Style().background(accentColor(0.2)));
   }
 
   /** A widget at the row's start (a glyph, a checkbox). */
@@ -54,7 +54,7 @@ export class ListViewRow extends Widget {
    *  wash and the default cursor — for content that is a row by itself (a
    *  transcript's line). */
   plain(): this {
-    const states = { ...this.state.paint.states };
+    const states = { ...this.ownPaintStates() };
     delete states.hover;
     delete states.selected;
     return this.layout({

@@ -13,6 +13,7 @@ import type {
   FileDropTarget,
   InteractionState,
   LayoutState,
+  NamedPaintStates,
   PaintState,
   RenderSnapshot,
   SemanticsState,
@@ -57,6 +58,14 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   sizing(value: WidgetSizing): N;
   readonly sizingValue: WidgetSizing | null;
   paint(changes: Partial<PaintState>): N;
+  /** The widget's own state styles (`state.paint.states` is them with the
+   *  overrides laid over them). */
+  readonly ownStates: NamedPaintStates;
+  /** The looks laid over the widget's own state styles. */
+  readonly stateOverrides: NamedPaintStates;
+  /** Replaces the looks laid over the widget's own state styles (a state
+   *  left out shows the widget's own); its own restyling keeps them. */
+  setStateOverrides(states: NamedPaintStates): N;
   content(changes: Partial<ContentState>): N;
   control(changes: Partial<ControlState>): N;
   semantics(changes: Partial<SemanticsState>): N;

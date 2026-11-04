@@ -3617,6 +3617,28 @@ class Text is Widget {
   // Load handler.
   borderColor=(value as Color or Null)
 
+  // Sets how a string text is read: "plain" shows it as written, "markdown"
+  // formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no
+  // access key. Text given as runs shows as it is either way, and the text
+  // reads back as it was set.
+  format as "plain" or "markdown"
+
+  // Sets how a string text is read: "plain" shows it as written, "markdown"
+  // formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no
+  // access key. Text given as runs shows as it is either way, and the text
+  // reads back as it was set.
+  format=(value as "plain" or "markdown")
+
+  // Whether an `&` in the text marks its access key when the text labels a
+  // control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the
+  // focus to the control. Off shows every `&` as written.
+  useMnemonic as Bool
+
+  // Whether an `&` in the text marks its access key when the text labels a
+  // control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the
+  // focus to the control. Off shows every `&` as written.
+  useMnemonic=(value as Bool)
+
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "section" or "heading1" to "heading6". The style's own
   // typography applies unless the caller has set that property; set the style
@@ -3643,6 +3665,23 @@ class Text is Widget {
 
   // The frame colour chosen with `borderColor`, or null.
   getBorderColor() as Color or Null
+
+  // Sets how a string text is read: "plain" shows it as written, "markdown"
+  // formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no
+  // access key. Text given as runs shows as it is either way, and the text
+  // reads back as it was set.
+  format(value as "plain" or "markdown") as Text
+
+  // How a string text is read: "plain" or "markdown".
+  getFormat() as "plain" or "markdown"
+
+  // Whether an `&` in the text marks its access key when the text labels a
+  // control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the
+  // focus to the control. Off shows every `&` as written.
+  useMnemonic(on as Bool) as Text
+
+  // Whether an `&` in the text marks its access key.
+  isUseMnemonic() as Bool
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "section" or "heading1" to "heading6". The style's own

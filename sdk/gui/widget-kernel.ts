@@ -2,6 +2,7 @@ import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./interna
 import { RichEditingController } from "./internal/rich-text/controller.ts";
 import { ownsPointer } from "./internal/pointer-ownership.ts";
 import { DragGestures } from "./internal/drag-gesture.ts";
+import { composeStateLayers } from "./internal/state-layers.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -110,6 +111,7 @@ import type {
   ControlState,
   InteractionState,
   LayoutState,
+  NamedPaintStates,
   PaintState,
   PrintOptions,
   Rect,
@@ -299,6 +301,9 @@ interface ContentGeneration {
   readonly state: RenderSnapshot["state"];
   readonly fileDragSource: FileDragSource | null;
   readonly fileDropTarget: FileDropTarget | null;
+  /** The two layers `paint.states` is composed from, at the mark. */
+  readonly ownStates: NamedPaintStates | undefined;
+  readonly stateOverrides: NamedPaintStates;
   /** Subclass state captured by `_contentGenerationMark()` at the mark. */
   readonly extra: unknown;
 }
@@ -766,6 +771,13 @@ export class WidgetNode {
             return node.sizingValue;
           },
           paint: (changes) => node.paint(changes),
+          get ownStates() {
+            return node.ownPaintStates();
+          },
+          get stateOverrides() {
+            return node.paintStateOverrides();
+          },
+          setStateOverrides: (states) => node.setStateOverrides(states),
           content: (changes) => node.content(changes),
           control: (changes) => node.control(changes),
           semantics: (changes) => node.semantics(changes),
@@ -820,6 +832,10 @@ export class WidgetNode {
    *  done once at the end instead of once per insert and removal. */
   #childBatch: { queued: boolean; membership: boolean; admitted: Set<WidgetNode> } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
+  /** The widget's own state styles and the looks laid over them; `paint.states`
+   *  is their composition (internal/state-layers.ts). */
+  #ownStates: NamedPaintStates | undefined = undefined;
+  #stateOverrides: NamedPaintStates = {};
   #fileDropRevision = 0;
   #fileDragExport: FileDragSnapshot | FileDragRefusal | null = null;
   #fileDragPaths: readonly string[] = [];
@@ -1012,10 +1028,39 @@ export class WidgetNode {
     };
   }
 
+  /**
+   * Patches the widget's paint. A `states` here is the widget's OWN state
+   * styles (its face's hover wash, its focus ring): what is painted is them
+   * with the state overrides (`setStateOverrides`) laid over them, so the
+   * widget restyling itself never wipes a caller's looks.
+   */
   protected paint(changes: Partial<PaintState>): this {
+    if ("states" in changes) {
+      this.#ownStates = changes.states;
+      changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
+    }
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
     return this;
+  }
+
+  /** The widget's own state styles, as `paint({ states })` last wrote them
+   *  (`state.paint.states` is them with the overrides over them). */
+  protected ownPaintStates(): NamedPaintStates {
+    return this.#ownStates ?? {};
+  }
+
+  /** The looks laid over the widget's own state styles. */
+  protected paintStateOverrides(): NamedPaintStates {
+    return this.#stateOverrides;
+  }
+
+  /** Replaces the looks laid over the widget's own state styles: per state,
+   *  what a look sets wins over the widget's own (internal/state-layers.ts);
+   *  a state left out shows the widget's own. */
+  protected setStateOverrides(states: NamedPaintStates): this {
+    this.#stateOverrides = states;
+    return this.#update("paint", { states: composeStateLayers(this.#ownStates, states) });
   }
 
   protected content(changes: Partial<ContentState>): this {
@@ -1833,6 +1878,8 @@ export class WidgetNode {
       state: this.snapshot().state,
       fileDragSource: this.#fileDragSource,
       fileDropTarget: this.#fileDropTarget,
+      ownStates: this.#ownStates,
+      stateOverrides: this.#stateOverrides,
       extra: this._contentGenerationMark(),
     };
     this.#generations.push(generation);
@@ -1861,6 +1908,9 @@ export class WidgetNode {
       this.fileDragSource(generation.fileDragSource);
     if (this.#fileDropTarget !== generation.fileDropTarget)
       this.fileDropTarget(generation.fileDropTarget);
+    // `paint.states` below is the composition of these, as it was at the mark.
+    this.#ownStates = generation.ownStates;
+    this.#stateOverrides = generation.stateOverrides;
     for (const area of STATE_AREAS) {
       const target = generation.state[area] as Record<string, unknown>;
       const current = this.state[area] as Record<string, unknown>;

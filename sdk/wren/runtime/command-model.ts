@@ -33,6 +33,9 @@ import {
 } from "./form-model.ts";
 import { parseShortcut } from "./command-shortcut.ts";
 
+/** A shortcut as stored, or why it cannot be one (command-shortcut.ts). */
+export { parseShortcut };
+
 export function newCommandId(): string {
   return "cm_" + Math.random().toString(36).slice(2, 10);
 }

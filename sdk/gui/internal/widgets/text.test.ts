@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { HEADING_SIZES } from "../type-scale.ts";
 import { Text } from "./text.ts";
+import { Input } from "./input.ts";
 import { Color } from "../../../std/color.ts";
 import { colorPaint } from "./widget.ts";
 
@@ -59,4 +60,23 @@ test("the text is kept as written, an access key included", () => {
   const caption = new Text("&Name:").labelFor(new Text());
   expect(caption.getText()).toBe("&Name:");
   expect(caption.state.semantics.accessKey).toBe("n");
+});
+
+test("useMnemonic off shows a labelling & as written; Markdown has no access key", () => {
+  const field = new Input();
+  const caption = new Text("&Name:").labelFor(field);
+  expect(caption.state.semantics.accessKey).toBe("n");
+  caption.useMnemonic(false);
+  expect(caption.isUseMnemonic()).toBe(false);
+  expect(caption.state.semantics.accessKey).toBeUndefined();
+  expect(caption.state.content.text).toBe("&Name:");
+  expect(caption.getText()).toBe("&Name:");
+  caption.useMnemonic(true).format("markdown");
+  expect(caption.getFormat()).toBe("markdown");
+  expect(caption.state.semantics.accessKey).toBeUndefined();
+  caption.text("**Bold** name");
+  expect(caption.state.content.text).toBe("Bold name");
+  expect(caption.getText()).toBe("**Bold** name");
+  caption.format("plain");
+  expect(caption.state.content.text).toBe("**Bold** name");
 });

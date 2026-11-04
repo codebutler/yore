@@ -114,7 +114,7 @@
 
 ## Decisions Eric owns
 
-- **D1, before Phase 1 — the v1 native app set.** (D5 removes the wasm-feature exclusions below.)
+- **D1, before Phase 1 — the v1 native app set.** Decided 2026-11-04: v1 is every app except ScummVM, TIC-80, DOSBox, ClassiCube and the Ruffle-based hosts (`new Function` in their worker hosts, until Phase 4) and Butler (web-llm). Terminal, Wine, Machines, Executor, DOOM and Linux are in: D5 runs their wasm. The original recommendation follows.
   - Recommendation: ship v1 with apps whose engines translate and whose hosts use no runtime code generation.
   - Excluded until Phase 8:
     - Terminal (SIMD);

@@ -798,10 +798,65 @@ test("running window effects compose a full frame", async () => {
   const running = d.age1();
   expect(running.damage.kind).toBe("full");
   now += 1000;
-  d.age1();
-  // The frame after the run ends is full once, then quiet.
-  d.age1();
-  expect(rectsOf(d.age1().damage)).toEqual([]);
+  // The run ends inside this frame's paint.
+  expect(d.age1().damage.kind).toBe("full");
+  // The frame after it is full once (the effects' settle frame); the
+  // window's own geometry change may take one more; then quiet.
+  expect(d.age1().damage.kind).toBe("full");
+  let quiet = false;
+  for (let i = 0; i < 3 && !quiet; i++) quiet = damageIsQuiet(d.age1().damage);
+  expect(quiet).toBe(true);
+});
+
+function damageIsQuiet(damage: OutputDamage): boolean {
+  return damage.kind === "rects" && damage.rects.length === 0;
+}
+
+test("an effect ending in the same frame as late damage leaves no stale mesh", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  const b = d.window(380, 220, "B");
+  await d.settle();
+  let now = 0;
+  const effects = new SkiaWindowEffects(
+    kit,
+    { program: () => ({ delete() {} }), buffer: () => ({ delete() {} }), draw() {} },
+    () => d.trees,
+    () => {},
+    () => now,
+    () => false,
+  );
+  disposers.push(() => effects.dispose());
+  d.useEffects(effects);
+  d.full();
+  expect(damageIsQuiet(d.age1().damage)).toBe(true);
+  void effects.reveal([a.tree.scene.rootId], "fade");
+  expect(d.age1().damage.kind).toBe("full");
+  now += 10_000;
+  // In the frame the run ends, something moves B after its prepare: its
+  // blit prepares again and reports late damage.
+  const prepare = b.tree.prepare.bind(b.tree);
+  let moved = false;
+  b.tree.prepare = (scale, canvas) => {
+    const damage = prepare(scale, canvas);
+    if (!moved) {
+      moved = true;
+      b.root.setGeometry({ left: 420, top: 240 });
+      b.tree.flush();
+    }
+    return damage;
+  };
+  try {
+    expect(d.age1().damage.kind).toBe("full");
+  } finally {
+    b.tree.prepare = prepare;
+  }
+  expect(moved).toBe(true);
+  // The run's last frame is still on screen: the next frame replaces it
+  // with the live windows, whole.
+  expect(effects.outputDamage().kind).toBe("full");
+  expect(d.age1().damage.kind).toBe("full");
+  d.check();
 });
 
 test("a full frame with a drained patch recomposes only the patch, not the desktop", async () => {
@@ -841,4 +896,102 @@ test("a full frame with a drained patch recomposes only the patch, not the deskt
     stop();
     release();
   }
+});
+
+test("a drained tree whose re-prepare samples nothing still gets its worker frame callback", async () => {
+  const frames: SkiaImage[] = [];
+  const host: SkiaWorkerSurfaces = {
+    open(width, height) {
+      return {
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take: () => frames.shift() ?? null,
+        close: () => {},
+      };
+    },
+  };
+  const d = desk(640, 420, 1, { workerSurfaces: host });
+  const canvas = new Canvas().w(40).h(30);
+  const due: number[] = [];
+  onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
+  const swatch = new Box()
+    .w(40)
+    .h(20)
+    .background(Color.rgb(30, 120, 200));
+  const win = d.window(
+    30,
+    20,
+    "Worker",
+    new Box().flow("column").gap(40).p(8).children([canvas, swatch]),
+  );
+  await d.settle();
+  transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+  win.mounted.flush();
+  await d.settle();
+  await Promise.resolve();
+  const delivered = due.length;
+  frames.push(
+    kit.MakeImage(
+      {
+        width: 40,
+        height: 30,
+        alphaType: kit.AlphaType.Unpremul,
+        colorType: kit.ColorType.RGBA_8888,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      new Uint8Array(40 * 30 * 4).fill(200),
+      160,
+    )!,
+  );
+  commitCanvasWorkerFrame(canvas);
+  // A held window that has to record this frame: the first compose samples
+  // the worker canvas. The drained patch then changes only the swatch.
+  const frameId = win.tree.scene.rootId;
+  const release = holdWindowPresentation(frameId, performance.now() + 1000);
+  win.tree.releasePicture();
+  let calls = 0;
+  const stop = ownFrameEndPatchDrain(frameId, () => {
+    if (++calls === 1) return false;
+    swatch.background(Color.rgb(220, 30, 30));
+    win.root.flush();
+    release();
+    return true;
+  });
+  // The drain's prepare of this window samples nothing (a bounded repaint
+  // of the swatch, or a reuse): whatever it sampled is dropped here.
+  const prepare = win.tree.prepare.bind(win.tree);
+  let prepares = 0;
+  win.tree.prepare = (scale, into) => {
+    const damage = prepare(scale, into);
+    if (++prepares === 2) win.tree.presentedCanvases.clear();
+    return damage;
+  };
+  try {
+    const result = withinFrameBudget(() => d.age1());
+    expect(calls).toBe(2);
+    expect(prepares).toBe(2);
+    expect(result.drawn).toBe(true);
+    await Promise.resolve();
+    expect(due.length).toBe(delivered + 1);
+  } finally {
+    win.tree.prepare = prepare;
+    stop();
+    release();
+  }
+});
+
+test("a compose that throws leaves the next frame full", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  await hoverBetween(d, a.tree);
+  const blit = a.tree.blit.bind(a.tree);
+  a.tree.blit = () => {
+    throw new Error("blit failed");
+  };
+  try {
+    expect(() => d.age1()).toThrow("blit failed");
+  } finally {
+    a.tree.blit = blit;
+  }
+  expect(d.age1().damage.kind).toBe("full");
 });

@@ -5,7 +5,7 @@
 // With either on, `yoreOutputDamage.dump()` logs the recent frames and
 // `yoreOutputDamage.frames()` returns them. Log prefix `[skia-output-damage]`.
 // Installed by the first `drawSurface`.
-import { storageHost } from "../storage-host.ts";
+import { storageHost, storageHostBound } from "../storage-host.ts";
 import type { Rect } from "./types.ts";
 
 /** One composed frame, as the renderer saw it. */
@@ -30,15 +30,16 @@ const recent: OutputDamageFrame[] = [];
 
 /** Read the flags once and, when either is on, install `yoreOutputDamage`. */
 export function installOutputDamageDebug(): void {
-  if (installed) return;
+  // Storage is not bound yet: read it at a later frame.
+  if (installed || !storageHostBound()) return;
   try {
     tint = storageHost().local.get("yore.skia.outputDamageDebug") === "1";
     verify = storageHost().local.get("yore.skia.outputDamageVerify") === "1";
   } catch {
-    // Storage is not bound yet: read it at a later frame.
     return;
+  } finally {
+    installed = true;
   }
-  installed = true;
   if (tint || verify) exposeGlobal();
 }
 

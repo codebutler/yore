@@ -167,7 +167,7 @@ import {
   noteDamageDebug,
   pictureCachingEnabled,
 } from "./skia-picture-debug.ts";
-import { windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
+import { maskPictures, windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 import {
   beginPaintTraceFrame,
   endPaintTraceFrame,
@@ -5371,6 +5371,7 @@ export class SkiaWidgetRenderer
     // A new generation: pictures this frame uses must not be evicted to
     // make room for another window's.
     windowPictures.beginFrame();
+    maskPictures.beginFrame();
     for (const tree of trees)
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia tree is unmounted");

@@ -9,7 +9,7 @@ import type {
   SkiaSurface,
   SkiaSvgDocument,
 } from "./skia-api.ts";
-import { PictureBudget, windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
+import { PictureBudget, maskPictures, type PictureOwner } from "./skia-picture-budget.ts";
 import type { Rect, RgbColor, WidgetId } from "./types.ts";
 
 type Mask =
@@ -298,7 +298,7 @@ class SharedMasks {
               ),
               idleSources: this.idleIcons.size,
               idleBytes: this.idleBytes,
-              budgetBytes: windowPictures.bytes,
+              budgetBytes: maskPictures.bytes,
               atlasBudgetBytes: iconAtlasPictures.bytes,
               atlasEnabled: this.atlasEnabled,
               atlases: [...this.atlases].map(([key, pages]) => ({
@@ -396,7 +396,7 @@ class SharedMasks {
     }
     const entry = this.ready.get(source);
     if (entry) {
-      windowPictures.forget(entry);
+      maskPictures.forget(entry);
       entry.releasePicture();
     }
     this.ready.delete(source);
@@ -581,7 +581,7 @@ class SharedMasks {
       if (parsed) await vectorJobs.enqueue(() => this.realize(entry, svg, rasterizeSvg), "source");
       else await this.realize(entry, svg, rasterizeSvg);
       if (this.disposed || this.tokens.get(source) !== token) {
-        windowPictures.forget(entry);
+        maskPictures.forget(entry);
         entry.releasePicture();
         return entry;
       }
@@ -610,7 +610,7 @@ class SharedMasks {
   ): Promise<void> {
     if (this.disposed) return;
     if (entry.mask) {
-      windowPictures.touch(entry);
+      maskPictures.touch(entry);
       return;
     }
     const kit = this.kit;
@@ -654,7 +654,7 @@ class SharedMasks {
           }
         }
         const bytes = Math.max(1, picture.approximateBytesUsed?.() ?? 4096) + width * height * 8;
-        if (image && windowPictures.reserve(entry, bytes)) {
+        if (image && maskPictures.reserve(entry, bytes)) {
           entry.mask = { kind: "vector", width, height, picture, image };
           this.stats.vectorBuilds++;
           const elapsed = performance.now() - started;
@@ -704,7 +704,7 @@ class SharedMasks {
     }
     if (!image) throw new Error(`Could not decode mask: ${entry.source}`);
     const bytes = image.width() * image.height() * 8;
-    if (!windowPictures.reserve(entry, bytes)) {
+    if (!maskPictures.reserve(entry, bytes)) {
       image.delete();
       throw new Error("Mask exceeds picture budget");
     }
@@ -722,7 +722,7 @@ class SharedMasks {
     this.#atlasQuietTimer = undefined;
     caches.delete(this.kit);
     for (const entry of this.ready.values()) {
-      windowPictures.forget(entry);
+      maskPictures.forget(entry);
       entry.releasePicture();
     }
     for (const page of [...this.atlases.values()].flat()) {
@@ -890,7 +890,7 @@ export class SkiaMasks<TKey = WidgetId> {
         )
         .then(() => {
           if (cache.ready.get(source) !== entry) {
-            windowPictures.forget(entry);
+            maskPictures.forget(entry);
             entry.releasePicture();
             return;
           }
@@ -907,7 +907,7 @@ export class SkiaMasks<TKey = WidgetId> {
     const dimensions = mask ?? entry?.parsed;
     if (!entry || !dimensions) return;
     const started = performance.now();
-    if (mask) windowPictures.touch(entry);
+    if (mask) maskPictures.touch(entry);
     const scale = Math.min(rect.width / dimensions.width, rect.height / dimensions.height);
     const left = rect.left + (rect.width - dimensions.width * scale) / 2;
     const top = rect.top + (rect.height - dimensions.height * scale) / 2;

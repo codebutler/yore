@@ -1,0 +1,25 @@
+sdk/wren/runtime/user-control-rows.test.ts
+  s_ea0966cc4014b6::t_525685432c3392 199-202
+  s_ea0966cc4014b6::t_96faf9b1798254 203-205
+sdk/wren/runtime/control-source.ts
+  s_ea0966cc4014b6::t_aae610838a5d1e 545-548
+sdk/wren/runtime/prelude.ts
+  s_ea0966cc4014b6::t_b0943d018df38c 1196-1200
+  s_ea0966cc4014b6::t_aae610838a5d1e 1145,1153-1155,1165-1167,1177-1181,1186-1195,1201-1208,1358-1360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87cbc5d3fbfbd73a2a41f5cd525c9ceaf7b86f95",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

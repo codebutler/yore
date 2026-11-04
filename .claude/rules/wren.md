@@ -953,6 +953,10 @@ the bindings record `BindContext.caller` when a block crosses to the host,
 the block runner posts `__wren.block` as the block starts and ends, so
 its host calls get that caller (getters read when they run: a Wrench form's
 window). A block whose recorded signal has aborted is not fired.
+Every fire is one RUN with a token of its own: `__wren.block`,
+`__wren.failed` and `__wren.dropped` name it, so an awaited run (a Form's
+Load) settles exactly once with its own result however a block's runs
+interleave (released mid-run, an ordinary run beside a queued awaited one).
 An embedder can supply `blockCaller` when a newly handed block belongs to a
 nested owner, and `onEventError` to label an event sample that cannot be
 encoded. `onBlockSettled` reports the failing block and whether block delivery

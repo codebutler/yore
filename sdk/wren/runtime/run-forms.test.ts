@@ -433,7 +433,7 @@ class Form2 is Form {}`,
     }
   });
 
-  test("a failed early Unload permits a second close and guards it while waiting", async () => {
+  test("a failing Unload still closes the dialog: its error is the block's, and showDialog answers null", async () => {
     const run = await startTestRun(
       project(
         `import "gui/form" for Form
@@ -443,13 +443,10 @@ class Form1 is Form {
         `import "gui/form" for Form
 import "std/time" for Time
 class Form2 is Form {
-  __tries as Num
-  button1_Click() { close() }
   Form_Unload() {
-    __tries = (__tries == null ? 0 : __tries) + 1
-    System.print("unload %(__tries)")
-    if (__tries == 1) Fiber.abort("unload failed")
-    Time.sleep(80)
+    System.print("unload")
+    Time.sleep(20)
+    Fiber.abort("unload failed")
   }
 }`,
       ),
@@ -457,20 +454,11 @@ class Form2 is Form {
     );
     try {
       run.modalClose("Form2");
-      const waiting = run.fire("button1", "Click");
-      for (let i = 0; i < 100 && !run.shown().includes("Form2"); i++)
-        await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(run.shown()).toContain("Form2");
-      for (let i = 0; i < 100 && !run.vm.errors().length; i++)
-        await new Promise((resolve) => setTimeout(resolve, 1));
+      await run.fire("button1", "Click");
       expect(run.vm.errors().some((error) => error.message.includes("unload failed"))).toBe(true);
-      expect(run.shown()).toContain("Form2");
-      const secondClose = run.fire("Form2.button1", "Click");
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      const guardedClose = run.fire("Form2.button1", "Click");
-      await Promise.all([waiting, secondClose, guardedClose]);
       expect(run.shown()).not.toContain("Form2");
-      expect(run.vm.output()).toBe("unload 1\nunload 2\nanswer: null\n");
+      expect(run.loaded()).toEqual(["Form1"]);
+      expect(run.vm.output()).toBe("unload\nanswer: null\n");
     } finally {
       run.vm.dispose();
     }
@@ -566,7 +554,7 @@ class Form2 is Form {
         .errors()
         .map((e) => e.message)
         .join("\n"),
-    ).toContain("Form2 is already loaded: close() it before showDialog(), which loads it fresh.");
+    ).toContain("the form is already loaded: close() it first");
     run.vm.reset();
     await run.fire("Form", "Click");
     expect(run.vm.output()).toBe("early\n");
@@ -681,10 +669,13 @@ class Note is Form {
     expect(await run.fire("button1", "Click")).toBe(0);
     // One copy per path: the second /a found the first by its key.
     expect(run.copies()).toEqual([
-      { id: "f_2~1", name: "Note", key: "/a", loaded: true, shown: true },
-      { id: "f_2~2", name: "Note", key: "/b", loaded: true, shown: true },
+      { id: "f_2~1", name: "Note", loaded: true, shown: true },
+      { id: "f_2~2", name: "Note", loaded: true, shown: true },
     ]);
     expect(run.vm.output()).toBe("load /a\nload /b\n");
+    // Its key is its Wren's.
+    expect(await run.vm.interpret('System.print(Forms.find(Note, "/b").key)')).toBe(0);
+    expect(run.vm.output()).toEndWith("/b\n");
     // Each copy has its own label, and its events run on that copy.
     expect(run.controlOf("f_2~1", "text1")).toBe("/a");
     expect(run.controlOf("f_2~2", "text1")).toBe("/b");
@@ -698,13 +689,14 @@ class Note is Form {
     const run = await startTestRun(notes(NOTE));
     await run.fire("button1", "Click");
     expect(await run.vm.interpret('Forms.find(Note, "/a").close()')).toBe(0);
-    expect(run.copies()[0]).toMatchObject({ key: "/a", loaded: false, shown: false });
+    expect(run.copies()[0]).toMatchObject({ id: "f_2~1", loaded: false, shown: false });
     expect(await run.vm.interpret('Note.open("/a")')).toBe(0);
-    expect(run.copies().map((c) => [c.id, c.key, c.loaded])).toEqual([
-      ["f_2~1", "/a", false],
-      ["f_2~2", "/b", true],
-      ["f_2~3", "/a", true],
+    expect(run.copies().map((c) => [c.id, c.loaded])).toEqual([
+      ["f_2~1", false],
+      ["f_2~2", true],
+      ["f_2~3", true],
     ]);
+    expect(run.vm.output()).toBe("load /a\nload /b\nload /a\n");
   });
 });
 

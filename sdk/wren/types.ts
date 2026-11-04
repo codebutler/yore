@@ -355,6 +355,7 @@ export type VMHosts = {
   readonly blockCaller?: BindContext["blockCaller"];
   readonly onEventError?: BindContext["onEventError"];
   readonly onBlockSettled?: BindContext["onBlockSettled"];
+  readonly onWait?: BindContext["onWait"];
   /** Classes to dispatch beyond those the services reach, and the
    *  embedder's own instances (see BindContext). */
   readonly classes?: BindContext["classes"];

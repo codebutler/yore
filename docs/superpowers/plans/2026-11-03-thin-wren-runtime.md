@@ -166,7 +166,7 @@ binding · 4 toolkit/system gap first.
      lets a Wren Unload block run BEFORE the window and the form's lifetime
      go — a plain toolkit event would have run after `close()` returned,
      too late for a form whose blocks end with it.
-   - 8d, second half — the Wrench collapse (not started). `wrench.*`
+   - 8d, second half — the Wrench collapse (done 2026-11-04, see "Collapse done" below; the draft as it was). `wrench.*`
      handlers in `runtime.ts` are still 8. Design checks done before
      starting, which correct the first draft of this step:
      - **The close box replaces, it does not stack.** `Window.onCloseRequest`
@@ -190,7 +190,7 @@ binding · 4 toolkit/system gap first.
        prelude would work and is not the shape to ship.
      - **One host seam replaces `formRef`/`newInstance`/`form`/`dialog`.**
        The base's first use ends with ONE post carrying the handle and its
-       Wren-minted fid (`"<docId>#<serial>"`; the default copy keeps
+       Wren-minted fid (`"<docId>~<serial>"`; the default copy keeps
        `docId`, which `docFormId`/`controlOwner` already parse), made right
        after `lateNew_` and BEFORE the base subscribes its Load/Unload/close
        blocks (corrected 2026-11-04, see "Corrections" below). The host
@@ -286,8 +286,8 @@ binding · 4 toolkit/system gap first.
        window is the form's own lifetime; where its dialog sheets is the
        asker's window. The alternative is a second lifetime on `Caller`
        ("what keeps the windows it shows"), a bindings change.
-     - **Fid namespaces.** VM serials are `docId#<n>`, host document tokens
-       `docId#d<n>`, the default copy `docId`. Default copies are still made
+     - **Fid namespaces.** VM serials are `docId~<n>` (form-copies.ts' separator), host document tokens
+       `docId~d<n>`, the default copy `docId`. Default copies are still made
        at boot (today's behaviour): the boot claims `docId` through
        `next_`/`claim_` before the run class constructs, so `claim_` also
        covers "this is the default copy".
@@ -316,6 +316,45 @@ binding · 4 toolkit/system gap first.
      - So the steps do not stand alone: the base class is shared prelude
        code both hosts run, so the base, the runtime's seam and the program
        host's seam land in ONE change (commits per milestone inside it).
+   - Collapse done (2026-11-04), with the corrections above. Every form IS
+     its toolkit Form: its base's `boot_` (first use) mints or claims its
+     run id, makes the Form with `super.lateNew_` (the designer's frame,
+     `WrenchChrome_`), posts `wrench.form` [handle, fid], then sizes it and
+     subscribes — through `super`, since a form may name a handler `onLoad`
+     — two Load blocks (system half, then the wired method) and two Unload
+     blocks (the wired method, then the system half) and the close box.
+     `show`/`showDialog`/`load` run as the form (`asSelf_`, the caller-signal
+     fix as proposed: `callerOf(f).signal` reads `enteredForm()`), and a
+     failed one leaves the form closed. Default copies are made at boot by
+     `WrenchForms_.default_`, and `Forms.X` is a fresh one once its last
+     closed. Deleted: `WrenchForm_`, the lifecycle rows of
+     `FORM_RUN_MEMBERS`, `lifecycle_`, `formStep`, `showForm`/`hideForm`/
+     `unloadForm`/`dropWindow`/`loadForm`/`installCommands`/`hostForm`,
+     `WrenchForms_.add_/adopt_/byId_/loaded_/closing_`, `wrench.formRef`/
+     `dialog`/`newInstance`, and their mirror in `testing/program-host.ts`.
+     `runtime.ts` handlers 8 → 6 (`enter`, `leave`, `form`, `desktop`,
+     `bindingPushed`, `bindingFailed`). Found on the way:
+     - `Window.isVisible()` threw "widget is not mounted" for a window still
+       opening (its doc counts that as showing); it now says true.
+     - An error passing through a form's base class lines (a show whose
+       Load failed) stopped the debugger a second time at no file's line:
+       such a stop continues (`passesThrough`, debug-lines.ts).
+     - The headless host keeps forms' windows as flags through a stubbed
+       `Form` constructor (a `TestForm` whose present/conceal/leave are
+       flags for designer forms; a code-built Form still goes to the
+       sandbox), and drives a waiting dialog's queued actions from a new
+       generic `BindContext.onWait(wire, answered, call)` hook.
+     - Semantics that changed, each a test updated: a failing Unload closes
+       the form anyway (#2253's rule); `showDialog` on a loaded form fails
+       with the toolkit's "the form is already loaded: close() it first";
+       a window a form's Load showed is that form's and closes with it; the
+       test host's `copies()` no longer carries a key (it is the VM's).
+     - Gaps left: a Form disposed without `close()` (its sheet's owner
+       went) leaves `Forms.X`'s closed flag false; the first form shown in
+       a made visual takes the layer (as before); the form lifetime aborts
+       when the Form is disposed (after its close animation), not at
+       Unload's end; the document claim (`next_`/`claim_`/`unclaim_`) and
+       the desktop layer stay seams for steps 9 and 10.
 9. R8.
 10. R9.
 

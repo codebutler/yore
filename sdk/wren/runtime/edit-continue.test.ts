@@ -1,8 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import { Form } from "../../gui/form.ts";
-import type { HostBindings } from "../bindings/dispatch.ts";
-import { wrapForm } from "../generated/gui/form/host.ts";
+import { afterAll, describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
+import { recordingEnvironment } from "../../gui/test-environment.ts";
+import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import {
   bootSource,
@@ -93,26 +92,25 @@ describe("restartReason", () => {
 
 // ── Executed: a real form on the real VM (stdlib + generated prelude) ──────
 
+// The forms show on a recorded window host.
+afterAll(installDesktopEnvironment(recordingEnvironment().environment));
+
 describe("Edit and Continue on the real VM", () => {
   const CONTROLS = [{ id: "c_btn", name: "button1", type: "Button" }];
   const CLICK = [{ method: "button1_Click", arity: 0 }];
   const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS, handlers: CLICK }];
   /** A form's text as the run compiles it: its class on its base class. */
   const runnable = (code: string, name = "Form1") => runnableFormCode(code, name)!;
-  // The form lifecycle's host call (show() loads and shows the form), the
-  // boot registering the dispatcher block a waiting dialog runs, and the
-  // toolkit Form each form's Wren object adopts at boot.
-  const lifecycle = () => {
-    let bindings: HostBindings | null = null;
-    return {
-      methods: {
-        "wrench.form": () => "null",
-        "wrench.dispatcher": () => "null",
-        "wrench.formRef": () => JSON.stringify(bindings!.ref(wrapForm.wrap(new Form()))),
-      },
-      hosts: { onBindings: (made: HostBindings) => (bindings = made) },
-    };
-  };
+  // The form seam (each form object's toolkit Form, made on its first
+  // use, and its run id) and a show's entry posts: nothing to answer.
+  const lifecycle = () => ({
+    methods: {
+      "wrench.form": () => "null",
+      "wrench.enter": () => "null",
+      "wrench.leave": () => "null",
+    },
+    hosts: {},
+  });
   const boot = (handlers: BootHandler[] = [{ method: "button1_Click", arity: 0 }]) =>
     bootSource([{ id: "f_1", name: "Form1", userConstructor: false, handlers, objects: CONTROLS }]);
   const FORM = `import "gui/form" for Form
@@ -141,7 +139,7 @@ var Greeting = "hi"
     expect(await vm.interpret(startSource({ form: "f_1" }), { library: true })).toBe(0);
     const click = async () => {
       out.length = 0;
-      const rc = await vm.interpret('WrenchForms_.byId_("f_1").raise_("button1_Click", [null])', {
+      const rc = await vm.interpret('WrenchForms_.form_("f_1").raise_("button1_Click", [null])', {
         library: true,
       });
       return { rc, text: out.join("") };
@@ -219,7 +217,7 @@ var Greeting = "hi"
       const plan = planSwap(FORM, code, "Form1");
       if (plan.kind !== "swap") throw new Error(plan.kind);
       expect(await vm.hotSwap(runnable(plan.source), "Form1")).toEqual({ status: "ok" });
-      const raise = 'System.print(WrenchForms_.byId_("f_1").raise_("button1_DblClick", []))';
+      const raise = 'System.print(WrenchForms_.form_("f_1").raise_("button1_DblClick", []))';
       out.length = 0;
       expect(await vm.interpret(raise, { library: true })).toBe(0);
       expect(out.join("")).toBe("null\n"); // the old table does not know it
@@ -241,7 +239,7 @@ var Greeting = "hi"
       // for it, so the ask fails — but the getter is there).
       out.length = 0;
       expect(
-        await vm.interpret('System.print(Fiber.new { WrenchForms_.byId_("f_1").button1 }.try())', {
+        await vm.interpret('System.print(Fiber.new { WrenchForms_.form_("f_1").button1 }.try())', {
           library: true,
         }),
       ).toBe(0);
@@ -253,16 +251,12 @@ var Greeting = "hi"
 
   test("a form with a constructor: its copies run the swapped handler, with their fields", async () => {
     const out: string[] = [];
-    let copies = 0;
     const base = lifecycle();
     const vm = await createVM({
       thread: "worker",
       stdlib: true,
       library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
-      methods: {
-        ...base.methods,
-        "wrench.newInstance": () => JSON.stringify(`f_1~${++copies}`),
-      },
+      methods: base.methods,
       hosts: base.hosts,
       write: (text) => out.push(text),
     });
@@ -283,9 +277,7 @@ class Form1 is Form {
       expect(await vm.interpret('var copy = Form1.new("Ada")\ncopy.load()')).toBe(0);
       const click = async () => {
         out.length = 0;
-        await vm.interpret('WrenchForms_.byId_("f_1~1").raise_("button1_Click", [null])', {
-          library: true,
-        });
+        await vm.interpret('copy.raise_("button1_Click", [null])');
         return out.join("");
       };
       expect(await click()).toBe("hello Ada\n");
@@ -358,7 +350,7 @@ class Form2 is Form {
         status: "ok",
       });
       expect(
-        await vm.interpret('WrenchForms_.byId_("f_2").raise_("button2_Click", [null])', {
+        await vm.interpret('WrenchForms_.form_("f_2").raise_("button2_Click", [null])', {
           library: true,
         }),
       ).toBe(2);

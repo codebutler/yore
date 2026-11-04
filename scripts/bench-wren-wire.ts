@@ -22,7 +22,7 @@ const THREADS = (process.argv[4] ?? "both") === "both" ? ["main", "worker"] : [p
 
 const VARIANTS: Record<string, string> = {
   floor: "Bench_.noop(b, true)",
-  map: 'Bench_.map(b, true)',
+  map: "Bench_.map(b, true)",
   encode: "Bench_.encode(b, true)",
   localNoop: 'LocalHost_.local("__wren.post", "bench.noop", "{}")',
   localDeep: "Bench_.deep(b)",

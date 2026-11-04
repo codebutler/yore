@@ -272,10 +272,11 @@ static void fn_encode_lists(WrenVM* vm) {
 // the member's numeric id (the generator assigns the table both sides use).
 // A failure comes back as an error string and aborts the calling fiber.
 #define LOCAL_MAX_ARGS 16  // Wren's own limit on a method's parameters
-static uint8_t g_localTags[LOCAL_MAX_ARGS];
-static double g_localNums[LOCAL_MAX_ARGS];
-static const char* g_localStrs[LOCAL_MAX_ARGS];
-static int g_localLens[LOCAL_MAX_ARGS];
+// One more than the slots: a post's frames ride after its arguments.
+static uint8_t g_localTags[LOCAL_MAX_ARGS + 1];
+static double g_localNums[LOCAL_MAX_ARGS + 1];
+static const char* g_localStrs[LOCAL_MAX_ARGS + 1];
+static int g_localLens[LOCAL_MAX_ARGS + 1];
 
 // Tags in: 0 number, 1 string (text, or a copy of its bytes for a slot the
 // member declares binary), 2 bool, 3 null, 4 anything else.
@@ -334,6 +335,9 @@ EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double
 // enters with its frame stored ("let the foreign method walk the stack from
 // the current line"). Innermost first: "module\x1fline\x1ffunction\x1e".
 #define POST_NAME "__wren.post"
+// A generated post whose arguments are positional typed slots (host-source.ts's
+// POST_ARGS): its frames ride after the last of them.
+#define POST_ARGS_NAME "__wren.postArgs"
 #define POST_FRAMES 8
 static char g_postFrames[POST_FRAMES * 256];
 
@@ -399,9 +403,14 @@ static int local_once(WrenVM* vm, int id, double* num, char** str, int* len) {
     }
   }
   // A post's frames ride as one more string slot (POST_NAME above).
-  if (argc == 3 && g_localTags[0] == 1 && g_localLens[0] == (int)(sizeof POST_NAME - 1) &&
-      memcmp(g_localStrs[0], POST_NAME, sizeof POST_NAME - 1) == 0 && g_localTags[1] == 1 &&
-      !post_is_control(g_localStrs[1], g_localLens[1])) {
+  bool post = argc == 3 && g_localTags[0] == 1 &&
+              g_localLens[0] == (int)(sizeof POST_NAME - 1) &&
+              memcmp(g_localStrs[0], POST_NAME, sizeof POST_NAME - 1) == 0 &&
+              g_localTags[1] == 1 && !post_is_control(g_localStrs[1], g_localLens[1]);
+  bool postArgs = argc >= 2 && g_localTags[0] == 1 &&
+                  g_localLens[0] == (int)(sizeof POST_ARGS_NAME - 1) &&
+                  memcmp(g_localStrs[0], POST_ARGS_NAME, sizeof POST_ARGS_NAME - 1) == 0;
+  if (post || postArgs) {
     g_localTags[argc] = 1;
     g_localLens[argc] = post_frames(vm);
     g_localStrs[argc] = g_postFrames;

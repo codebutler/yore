@@ -19,6 +19,7 @@ import {
   errorMessage,
   type VMOptions,
   type VMHost,
+  type LocalValue,
   type EngineDebugger,
   type WrenDebugPause,
   type WrenHotSwapResult,
@@ -141,6 +142,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     ...(opts.hostAccess === "embedder-only" ? {} : generated?.methods),
     ...opts.methods,
   };
+  // Positional posts (host-source.ts's POST_ARGS) are answered by the
+  // bindings' slot methods; a member the embedder answers itself gets the
+  // JSON map its twin would have carried.
+  const slotMethods = opts.hostAccess === "embedder-only" ? {} : (generated?.slotMethods ?? {});
+  const slotArgs = generated?.slotArgs ?? {};
   const binMethods: NonNullable<VMOptions["binMethods"]> = {
     ...(opts.hostAccess === "embedder-only" ? {} : generated?.binMethods),
     ...opts.binMethods,
@@ -268,13 +274,12 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     },
   };
   let flushDepth = 0;
-  let held: Array<[string, string, string]> | null = null;
+  let held: Array<[string, string | readonly LocalValue[], string]> | null = null;
   /** One post, applied: a failure (no reply carries it) is a runtime error
    *  naming the member, with the frames the post was made in as its stack
    *  trace, so it is blamed on the line that made it, as any runtime error
    *  is (the program has gone on: nothing aborts). */
-  function apply(member: string, json: string, frames = ""): void {
-    const method = methods[member];
+  function apply(member: string, arg: string | readonly LocalValue[], frames = ""): void {
     const failed = (error: unknown) => {
       host.onError(1, "", -1, `${member}: ${errorMessage(error)}`, true);
       for (const frame of frames.split("\x1e")) {
@@ -283,12 +288,20 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         host.onError(2, module, Number(line), fn, true);
       }
     };
-    if (!method) {
+    const own = opts.methods?.[member];
+    const slotted = typeof arg !== "string" && !own ? slotMethods[member] : undefined;
+    const method = slotted ? null : methods[member];
+    if (!slotted && !method) {
       failed(new Error("no host method answers this call."));
       return;
     }
     try {
-      const result = method(json, true);
+      const result = slotted
+        ? slotted(arg as readonly LocalValue[])
+        : method!(
+            typeof arg === "string" ? arg : JSON.stringify(slotArgs[member]?.(arg) ?? null),
+            true,
+          );
       if (result instanceof Promise) result.catch(failed);
     } catch (error) {
       failed(error);

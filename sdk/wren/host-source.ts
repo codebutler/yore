@@ -7,6 +7,11 @@ export const TAKE_ERROR = "__wren.takeError";
 // the fiber never parks; the page applies it in order with the waited calls
 // (one FIFO channel) and reports a failure asynchronously, by member name.
 export const POST = "__wren.post";
+// A generated post whose arguments cross as positional typed slots, not a
+// JSON map (emit-wren's `postArgs`): `LocalHost_.local(POST_ARGS, wire,
+// receiver?, a, b, …)`; wren_host.c appends the caller's frames as the last
+// slot, and the page decodes by the member's parameter types.
+export const POST_ARGS = "__wren.postArgs";
 // Where a reactive flush begins and ends (std/signal's hostFlush_): the
 // posts between them land on the page as one batch.
 export const FLUSH = "__wren.flush";

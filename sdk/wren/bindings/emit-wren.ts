@@ -46,7 +46,7 @@ import {
   type ValueDesc,
 } from "./define.ts";
 import { localSlot, wrenClassName, type Params, type WrenType } from "./types.ts";
-import { FLUSH } from "../host-source.ts";
+import { FLUSH, POST_ARGS } from "../host-source.ts";
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 
 /** The host method a parked call is waited on again through
@@ -543,6 +543,63 @@ function localCall(wire: string, lead: readonly string[], params: Params): strin
   return `LocalHost_.local(${args.join(", ")})`;
 }
 
+// ── Positional posts ─────────────────────────────────────────────────────
+//
+// A one-way post's arguments cross as typed slots of the synchronous local
+// foreign (`LocalHost_.local(POST_ARGS, wire, receiver?, a, b, …)`), not as a
+// JSON map: numbers, strings, bools and null as themselves, a handle as its
+// id, a value as its cached wire text, anything else as JSON text. Building
+// the map and stringifying it in Wren allocated a String per piece, and in a
+// large program each one cost a share of a collection over the whole heap
+// (docs/superpowers/plans/2026-11-04-wren-wire-without-json.md).
+// dispatch.ts's `fromSlot` decodes by the same `localSlot` table.
+
+/** The most params a positional post takes: Wren's 16 slots, less the
+ *  marker, the wire, the receiver and the frames wren_host.c appends. */
+export const MAX_POST_PARAMS = 12;
+
+/** A positional post's receiver slot, from the map entry the JSON wire
+ *  would have carried, or undefined when it has no slot form. */
+function leadSlots(lead: readonly string[]): string[] | undefined {
+  if (lead.length === 0) return [];
+  if (lead.length !== 1) return undefined;
+  if (lead[0] === `"self": id_`) return ["id_"];
+  // A value's fields: the text it keeps (a value read from the host is
+  // that text already), as JSON_ would have written it.
+  if (lead[0] === `"self": toMap_`) return ["wire_"];
+  return undefined;
+}
+
+function postSlot(name: string, type: WrenType): string {
+  switch (localSlot(type)) {
+    case "scalar":
+      return name;
+    case "handle":
+      return `(${name} == null ? null : ${name}.id_)`;
+    case "value":
+      // A Map literal may stand for a value: it crosses as its JSON.
+      return `(${name} == null ? null : (${name} is Value_ ? ${name}.wire_ : JSON_.stringify(${name})))`;
+    default:
+      return `JSON_.stringify(${encode(name, type)})`;
+  }
+}
+
+/** The positional post for a one-way member, or undefined when one of its
+ *  params cannot cross as a slot (bytes ride the waited binary call). */
+function postArgs(wire: string, lead: readonly string[], params: Params): string | undefined {
+  const receiver = leadSlots(lead);
+  const names = Object.keys(params);
+  if (!receiver || names.length > MAX_POST_PARAMS) return undefined;
+  if (names.some((n) => localSlot(params[n]!) === "bytes")) return undefined;
+  const slots = [
+    wrenString(POST_ARGS),
+    wrenString(wire),
+    ...receiver,
+    ...names.map((n) => postSlot(n, params[n]!)),
+  ];
+  return `LocalHost_.local(${slots.join(", ")})`;
+}
+
 /** The body of one full-arity host member: checks, then the host call. */
 function callBody(call: Call): string[] {
   if (call.local) {
@@ -577,7 +634,10 @@ function callBody(call: Call): string[] {
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
     lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
   } else if (call.nowait) {
-    lines.push(`Host.postJSON(${wrenString(call.wire)}, ${map})`);
+    lines.push(
+      postArgs(call.wire, call.lead, call.params) ??
+        `Host.postJSON(${wrenString(call.wire)}, ${map})`,
+    );
   } else {
     lines.push(`return ${decode(`Host.callJSON(${wrenString(call.wire)}, ${map})`, ret)}`);
   }
@@ -705,7 +765,8 @@ function propLines(
         ? [localCall(`${wire}=`, lead, { value: p.type })]
         : [
             // A setter is a one-way post: the page is told, the fiber goes on.
-            `Host.postJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
+            postArgs(`${wire}=`, lead, { value: p.type }) ??
+              `Host.postJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
           ]),
     "return value",
   ];

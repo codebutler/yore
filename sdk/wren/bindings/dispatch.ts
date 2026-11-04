@@ -44,7 +44,7 @@ import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import type { JsonValue } from "../../std/json-value.ts";
-import type { Params, WrenType } from "./types.ts";
+import { localSlot, type Params, type WrenType } from "./types.ts";
 
 const noop = (): void => {};
 
@@ -52,6 +52,13 @@ const noop = (): void => {};
  *  fiber waits on, so it is never parked (see `register`). */
 export type JsonMethod = (json: string, oneWay?: boolean) => Promise<string>;
 export type BinMethod = (bytes: Uint8Array) => Promise<Uint8Array | string>;
+/** One typed slot of a positional post (wren_host.c's `host_call_local`). */
+export type WireSlot = number | string | boolean | Uint8Array | null | undefined;
+/** A post whose arguments cross as positional typed slots
+ *  (`LocalHost_.local("__wren.postArgs", wire, …)`): the receiver's id when
+ *  the member has one, then each parameter in declared order, each slot as
+ *  `localSlot` classifies its type (emit-wren's `postArgs`). */
+export type SlotMethod = (slots: readonly WireSlot[]) => Promise<string>;
 
 /** A handle on the wire: `{"__ref": [className, id]}`. */
 export interface WireRef {
@@ -140,6 +147,11 @@ export interface SubscribedBlock {
 export interface HostBindings {
   readonly methods: Record<string, JsonMethod>;
   readonly binMethods: Record<string, BinMethod>;
+  /** Members by wire name that take a positional post (see SlotMethod). */
+  readonly slotMethods: Record<string, SlotMethod>;
+  /** A positional post's slots as the wire map its JSON twin would carry:
+   *  for an embedder that answers a member with its own JSON method. */
+  readonly slotArgs: Record<string, (slots: readonly WireSlot[]) => Record<string, unknown>>;
   /** Intern a host instance and return the wire ref Wren's `Refs_.get`
    *  turns into its proxy — for an embedder handing the VM an object it did
    *  not ask for (a form's controls), and for tests. */
@@ -261,6 +273,8 @@ export function textBytes(text: string): Uint8Array {
 
 export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
   const methods: Record<string, JsonMethod> = {};
+  const slotMethods: Record<string, SlotMethod> = {};
+  const slotArgs: Record<string, (slots: readonly WireSlot[]) => Record<string, unknown>> = {};
   const binMethods: Record<string, BinMethod> = {};
   // The traces every waited call would ask about, read once per binding: a
   // persistent read per call cost more than many a member's own work (a
@@ -1137,11 +1151,29 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return { cls, reason };
   }
 
+  /** One positional slot back to what the JSON wire carried for `ty`. */
+  function fromSlot(v: WireSlot, ty: WrenType): unknown {
+    if (v == null) return null;
+    switch (localSlot(ty)) {
+      case "scalar":
+        // JSON has no NaN or infinity: JSON_ wrote null.
+        return typeof v === "number" && !Number.isFinite(v) ? null : v;
+      case "handle":
+        return { __ref: [ty.cls!.name, String(v)] };
+      case "bytes":
+        return v;
+      default:
+        // A value's cached wire text, or JSON the VM wrote.
+        return JSON.parse(String(v));
+    }
+  }
+
   function register(
     wire: string,
     params: Params,
     returns: WrenType,
     allowed: (raw: Record<string, unknown>, args: Record<string, unknown>) => unknown,
+    receiver = false,
   ): void {
     if (methods[wire] || binMethods[wire])
       throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
@@ -1171,6 +1203,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       } catch (error) {
         throw coded(error);
       }
+    };
+    // A positional post: the receiver's id, then each param in order.
+    const names = Object.keys(params);
+    const decodeSlots = (slots: readonly WireSlot[]): Record<string, unknown> => {
+      const raw: Record<string, unknown> = {};
+      const at = receiver ? 1 : 0;
+      if (receiver) raw.self = slots[0];
+      for (let i = 0; i < names.length; i++)
+        raw[names[i]!] = fromSlot(slots[at + i], params[names[i]!]!);
+      return raw;
+    };
+    slotArgs[wire] = decodeSlots;
+    slotMethods[wire] = async (slots) => {
+      const raw = decodeSlots(slots);
+      return reply(await run(raw, args(params, raw, wire)), returns);
     };
     const bytesParam = Object.keys(params).find((k) => params[k]!.type === "bytes");
     const stringLists = Object.keys(params).filter((k) => {
@@ -1361,43 +1408,59 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     for (const [name, p] of Object.entries(c.props)) {
       if (p.where !== "host") continue;
       const wire = `${c.wire}.${name}`;
-      register(wire, {}, p.type, (raw) => self(raw, wire).instance.props[name]!.get());
+      register(wire, {}, p.type, (raw) => self(raw, wire).instance.props[name]!.get(), true);
       if (p.readOnly) continue;
       const setter = `${wire}=`;
-      register(setter, { value: p.type }, { type: "void" }, async (raw, a) => {
-        await self(raw, setter).instance.props[name]!.set!(a.value);
-      });
+      register(
+        setter,
+        { value: p.type },
+        { type: "void" },
+        async (raw, a) => {
+          await self(raw, setter).instance.props[name]!.set!(a.value);
+        },
+        true,
+      );
     }
     for (const [name, m] of Object.entries(c.methods) as [string, MethodDesc][]) {
       if (m.where !== "host") continue;
       const wire = `${c.wire}.${name}`;
-      register(wire, m.params, m.returns, (raw, a) =>
-        self(raw, wire).instance.methods[name]!(a, caller()),
+      register(
+        wire,
+        m.params,
+        m.returns,
+        (raw, a) => self(raw, wire).instance.methods[name]!(a, caller()),
+        true,
       );
     }
     // Events the VM delivers itself (listeners "vm") have no host side.
     for (const name of c.listeners === "host" ? Object.keys(c.events) : []) {
       const wire = `${c.wire}.${eventMethodName(name)}`;
       // The block stays in the VM; the host keeps its Callbacks_ id.
-      register(wire, { fn: { type: "int" } }, { type: "void" }, (raw, a) => {
-        const entry = self(raw, wire);
-        // Event blocks have the same lifetime owner as ordinary callbacks;
-        // the embedder hears what they subscribed to.
-        adopt(a.fn as number, { instance: entry.instance, event: name });
-        const list = entry.subs.get(name) ?? [];
-        list.push(a.fn as number);
-        entry.subs.set(name, list);
-        const owned = subscriptions.get(a.fn as number) ?? [];
-        owned.push({ entry, event: name });
-        subscriptions.set(a.fn as number, owned);
-        // A lazily wired event subscribes its hook on the first block.
-        const lazy = entry.instance.events?.[name];
-        if (lazy && !entry.wired.has(name)) {
-          entry.wired.add(name);
-          const e = allEvents(entry.cls).get(name)!;
-          lazy((args) => fireEventHook(entry, name, e, args), caller());
-        }
-      });
+      register(
+        wire,
+        { fn: { type: "int" } },
+        { type: "void" },
+        (raw, a) => {
+          const entry = self(raw, wire);
+          // Event blocks have the same lifetime owner as ordinary callbacks;
+          // the embedder hears what they subscribed to.
+          adopt(a.fn as number, { instance: entry.instance, event: name });
+          const list = entry.subs.get(name) ?? [];
+          list.push(a.fn as number);
+          entry.subs.set(name, list);
+          const owned = subscriptions.get(a.fn as number) ?? [];
+          owned.push({ entry, event: name });
+          subscriptions.set(a.fn as number, owned);
+          // A lazily wired event subscribes its hook on the first block.
+          const lazy = entry.instance.events?.[name];
+          if (lazy && !entry.wired.has(name)) {
+            entry.wired.add(name);
+            const e = allEvents(entry.cls).get(name)!;
+            lazy((args) => fireEventHook(entry, name, e, args), caller());
+          }
+        },
+        true,
+      );
     }
   }
 
@@ -1503,6 +1566,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   return {
     methods,
     binMethods,
+    slotMethods,
+    slotArgs,
     fire(id, args, awaited = false) {
       const label = awaited ? "the block" : undefined;
       return fireCallback(id, args, undefined, undefined, undefined, label);

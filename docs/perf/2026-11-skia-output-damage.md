@@ -1391,10 +1391,13 @@ bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.d
 
 Every frame an idle desktop draws, by cause; what each costs; and whether the
 no-Mail count that rose from 16 to 27 frames in 5.8 s (frame-cost Task 4) is a
-regression from #2224/#2228. **Result: attributed, no regression, nothing
-fixed.** Every idle frame shows a real change; the remaining cost is real
-animation drawn at the display rate, so the pacing options are listed below
-for a decision rather than changed.
+regression from #2224/#2228. **Result: no regression, nothing fixed.** Every
+traced idle frame carries a cause, except the first frame of each traced
+load (`(no cause)`, below); the one pacing source with Mail open is the
+attention dot's animate chain, shown by throttling that chain (see "What
+paces the Mail-open frames"). Every idle frame shows a real change; the
+remaining cost is real animation drawn at the display rate, so the pacing
+options are listed below for a decision rather than changed.
 
 ### Runs
 
@@ -1468,8 +1471,9 @@ ms during idle; and (browser) `--local key=value` for localStorage keys.
    in a 30 s Mail run, one in Task 4's 5.8 s load; it comes from the other
    peers on the relays, so it depends on who is online.
 
-**With Mail.** Every frame (browser 1,848 of 1,848 in 30.8 s; native 3,683 of
-3,683) has `animate:tree#505:painter` (native `#387`): the unread dot's
+**With Mail.** Every traced frame but the first (browser 1,847 of 1,848 in
+30.8 s; native 3,682 of 3,683) has `animate:tree#505:painter` (native
+`#387`): the unread dot's
 1400 ms `attention` loop (opacity 1 → 0.6 → 1, scale 1 → 1.3 → 1, eased). The
 taskbar reuses its picture and repaints only the animating extent
 (`reused`, `animating extents: 1`, 240 of 240 traced frames). The clock frames
@@ -1500,8 +1504,9 @@ count of 27 was a flash landing in the window.
 Per frame, p50 / p95 ms. Browser CPU = the whole frame sample (`duration`);
 browser GPU = the CanvasKit context's TIME_ELAPSED from acquire to the surface
 flush (excludes the `present()` 2D copy into the visible canvas and Chrome's
-compositor; the timer delivered 1,847 of 1,848 Mail frames with 0 skipped or
-disjoint, and the profiler's GPU list keeps the last 887, so the Mail p50s are
+compositor; the timer timed all 1,848 Mail frames and had delivered 1,847
+when read (1 pending), 0 skipped or disjoint, and the profiler's GPU list
+keeps the last 887, so the Mail p50s are
 over the load's last 887 frames). Native CPU = compose; GPU busy =
 Skia's command buffers plus the present buffer (`YORE_SKIA_GPU_TIME=1`; the
 GPU's own timeline, so an upper bound when other processes share the GPU).
@@ -1523,6 +1528,65 @@ frame is still a full recomposite (clear, blit every reused picture, and in
 the browser a full-surface copy), which is what the output-damage plan
 targets; pacing and output damage multiply.
 
+### What paces the Mail-open frames
+
+The first version of this section reported a scratch throttle that slowed a
+Mail-only desktop but not the full set, and left the full set's pacing
+unexplained. Instrumented, that was a bug in the scratch patch, not a second
+pacing source.
+
+The scratch patch (not committed; `skia-desktop-environment.ts`): when a
+frame ends with only an animating tree to ask for another
+(`!invalidated && animate`), arm `setTimeout(delay)` and call `schedule()`
+from it instead of at once (`yore.skia.scratchAnimateDelay`, ms); counters
+and an event log in `globalThis.__scratch` for every `schedule()` request
+(by caller: `invalidate`, the end of a frame, the throttle), every skip
+(already pending, drawing) and every arm and fire, plus a
+`scratch:throttle-armed` frame cause. The script ran it with `--dump
+__scratch` and `--raf-tally` (every `requestAnimationFrame` request in the
+page by caller stack, with the gaps between them).
+
+- **First version, full set, Mail, 20 ms delay, 10.8 s:** the throttle
+  armed 649 times and fired 650; 647 frames were requested by it and 2 by
+  `invalidate`; the page's only `requestAnimationFrame` caller was the
+  desktop's `schedule()` (650 requests); yet frames came every 16.67 ms
+  (650 of 650). The event log shows why: armed at 24281.0, fired at 24286.2
+  (5 ms, not 20). Each frame armed a new timer whether or not one was
+  pending, so a frame drawn for another reason (the Clock app's
+  invalidations) started a second timer chain, and two chains 20 ms long
+  fill every display frame. In the Mail-only session nothing else drew, so
+  there was one chain and the delay showed.
+- **Fixed (one armed timer at most), same run:** 337 frames in 10.8 s,
+  intervals 33.33 ms on 313 and 16.67 ms on 24 (the Clock app's frames
+  between throttled ones); 325 arms and fires (30 a second); 13 frames from
+  `invalidate`; 12 frames where a timer was already armed; the only
+  `requestAnimationFrame` caller was still `schedule()`. Every frame's
+  causes, with stacks: 335 `animate:tree#505:painter` and 323
+  `scratch:throttle-armed` (both raised from `profileSkiaFrame <-
+  dom-ui-scheduler.ts:47 <- :28`, the end of the previous frame), 11 each of
+  the clock's `target.invalidate` (from `acceptWorkerCanvasFrame` and
+  `MountedRoot.command`), `command:canvas-surface root=1950` and `apply
+  root=1950 content#1964`; 0 dropped causes; 0 raised `during` a frame.
+- **`(no cause)`: one frame per traced load, always the load's first** (the
+  Mail runs; 0 in the 30 s no-Mail run). The perf script calls
+  `yoreSkiaPaint.reset()` at the load's start, which clears the causes
+  already raised for the next frame, so that frame has none. A harness
+  artifact, not an unattributed frame.
+
+So with Mail open the dot's animate chain is the only thing that paces the
+desktop, and throttling it does slow the full set. The same patch gave the
+measured rows of the options table (browser dpr 1, 30.8 s idle, full set
+with Mail; native scale 2, 30.8 s):
+
+| Delay (rate) | Browser frames / 5 s | Browser CPU / GPU per frame | Native frames / 5 s | Native compose / GPU busy per frame |
+| --- | ---: | --- | ---: | --- |
+| none (display rate) | 300 | 2.66 / 2.74 | 598 | 1.00 / 3.96 |
+| 20 ms browser, 25 ms native (about 30 Hz) | 157 | 2.64 / 2.69 | 170 | 1.11 / 3.73 |
+| 55 ms browser, 58 ms native (about 15 Hz) | 84 | 2.77 / 2.71 | 87 | 1.13 / 3.77 |
+
+A frame costs about the same at the lower rates, so the projected rows
+below use the display-rate per-frame cost.
+
 ### Nothing fixed: why
 
 Every idle frame above draws a real change. The clock's two frames show two
@@ -1541,38 +1605,33 @@ a clock frame); the Clock window records its whole raster each face commit
 
 ### Pacing options (a product decision; not changed)
 
-Savings use the measured per-frame costs above (attention-dot rows: browser
-dpr 1 2.66 ms CPU + 2.74 ms GPU, native 1.0 ms compose + 4.0 ms GPU busy;
-clock and flash rows: their own frames' costs), assuming a frame costs
-the same at a lower rate (each is a full recomposite). Frames per 5 s are the
-animation's own arithmetic, except "as is" and "static", which are measured
-(no Mail = no dot). Dot rows count the dot's frames; the Clock app's 10 per
+**Measured** rows: as is, the 30 Hz and 15 Hz caps (the scratch throttle
+above, each a 30.8 s run on both hosts), and static (no Mail = no dot).
+**Projected** rows (savings columns marked so): frames per 5 s from the
+animation's own arithmetic times the measured per-frame cost (attention-dot
+rows: browser dpr 1 2.66 ms CPU + 2.74 ms GPU, native 1.0 ms compose + 3.96 ms
+GPU busy; clock and flash rows: their own frames' costs). Native GPU in a
+projected row is upper-bound busy × frame-count arithmetic, not validated by
+a run. Dot rows count the dot's frames; the Clock app's 10 per
 5 s come on top of the slower rows (at the display rate they coincide with
 dot frames).
 
-| Option | Browser frames / 5 s | Native frames / 5 s | Browser saved per s (CPU / GPU) | Native saved per s (CPU / GPU) | Trade |
+| Option | Browser frames / 5 s | Native frames / 5 s | Browser saved per s, CPU / GPU | Native saved per s, compose / GPU busy | Trade |
 | --- | ---: | ---: | --- | --- | --- |
-| As is: the attention loop at the display rate | 300 | 598 | — | — | smoothest |
-| Looping paint animations capped at 30 Hz | 150 | 150 | 80 / 82 ms | 90 / 359 ms | slightly steppier dot; generic for every `PaintState.animation` |
-| Capped at 15 Hz | 75 | 75 | 120 / 123 ms | 105 / 418 ms | visibly stepped tween |
-| Two-state blink (no tween, toggle every 700 ms) | 7 | 7 | 156 / 160 ms | 118 / 473 ms | a blink, not a pulse |
-| Pulse for three loops (4.2 s) after new mail, then a steady dot | 0 after 4.2 s | 0 after 4.2 s | as static, once settled | as static, once settled | attention fades |
-| Static dot (measured: no-Mail idle) | 0 | 0 | about 155 / 160 ms | about 118 / 470 ms | no motion |
-| Skip frames whose sampled values do not change (8-bit alpha, 1/64 px) | about 279 | about 520 | 11 / 12 ms | 16 / 62 ms | no visible change; small |
-| Clock face and seconds text on one tick (app change) | −5 (clock 10 → 5) | −5 | 3 / 3 ms | 3 / 3 ms | none visible |
-| YoreNet flash as a step (2 frames, no 220 ms tween) | 15 → 2 per flash | 28 → 2 per flash | per flash: 53 / 34 ms | per flash: 56 / 98 ms | flash without the fade |
+| As is: the attention loop at the display rate (measured) | 300 | 598 | — | — | smoothest |
+| Animate-only frames held to about 30 Hz (measured) | 157 | 170 | 77 / 80 ms | 82 / 347 ms | slightly steppier dot; generic for every animating tree |
+| Held to about 15 Hz (measured) | 84 | 87 | 113 / 119 ms | 100 / 407 ms | visibly stepped tween |
+| Two-state blink, no tween, toggle every 700 ms (projected) | 7 | 7 | 156 / 160 ms | 118 / 468 ms | a blink, not a pulse |
+| Pulse three loops (4.2 s) after new mail, then a steady dot (projected) | 0 after 4.2 s | 0 after 4.2 s | as static, once settled | as static, once settled | attention fades |
+| Static dot (measured: no-Mail idle) | 0 | 0 | about 155 / 160 ms | about 118 / 466 ms | no motion |
+| Skip frames whose sampled values do not change, 8-bit alpha and 1/64 px (projected) | about 279 | about 520 | 11 / 12 ms | 16 / 62 ms | no visible change; small |
+| Clock face and seconds text on one tick, app change (projected) | −5 (clock 10 → 5) | −5 | 3 / 3 ms | 3 / 3 ms | none visible |
+| YoreNet flash as a step, 2 frames, no 220 ms tween (projected) | 15 → 2 per flash | 28 → 2 per flash | per flash: 53 / 34 ms | per flash: 56 / 98 ms | flash without the fade |
 
-**The cap rows are arithmetic, not a demonstrated mechanism.** A scratch
-experiment (not committed) that delayed the animate-only reschedule by 20 or
-55 ms slowed a desktop with only Mail open to 33 / 67 ms frames, but in the
-full-set script runs the desktop still drew every 16.67 ms with only
-`animate:tree#505:painter` causes. An `animate:` cause says the previous
-frame left an animating tree and asked again; a cause attaches to whatever
-frame comes next, so it does not prove nothing else fired that frame. The
-browser's other entry, `drawNow()` (`browser-skia-desktop.ts`), runs only on
-a WebGL context restore and a font load, not per frame; what else paces the
-full-set frames is unknown, and finding it comes first for whoever builds a
-cap.
+The measured caps throttle the whole desktop's animate-only frames (a
+window effect or another animating tree would slow too), which is a
+desktop-wide pacing policy, not a change to the dot. The scratch patch is
+not committed.
 
 The flash and clock rows are small and occasional; the attention dot is the
 only idle cost that runs continuously, and only while Mail has unread mail.
@@ -1587,4 +1646,6 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --s
 # with Mail: drop --skip mail; dpr 2 as in "GPU time"
 bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
   --loads hover,idle --idle-ms 30000 --paint-trace [--skip mail] [--flash-ms 2500]
+# pacing: apply the scratch throttle (described above), then add
+#   --local yore.skia.scratchAnimateDelay=20 (browser: --dump __scratch --raf-tally)
 ```

@@ -37,6 +37,10 @@
 // position, device-pixel phase and changed inputs, and a tally.
 //
 // --local key=value[,key=value…] sets localStorage keys before the page loads.
+// --dump name adds the page global `name` (JSON) to each load, reset at the
+// load's start when it has a reset(). --raf-tally wraps requestAnimationFrame
+// before the page loads and reports, per load, its callers by stack with the
+// gaps between their requests (`rafTally`): what drives the page's frames.
 //
 // --loads hover,idle,drag picks which loads run (default all three);
 // --load-ms sets each load's length (--idle-ms the idle load's alone). With --paint-trace every traced frame
@@ -72,6 +76,8 @@ const cdp = arg("--cdp"),
   gpu = process.argv.includes("--gpu"),
   fractional = process.argv.includes("--fractional"),
   noSnap = process.argv.includes("--no-snap"),
+  dumpGlobal = arg("--dump"),
+  rafTally = process.argv.includes("--raf-tally"),
   loads = new Set(arg("--loads", "hover,idle,drag").split(","));
 if (!cdp || !url)
   throw new Error("usage: --cdp <ws url> --url <desktop url> [--label x] [--out f]");
@@ -150,6 +156,22 @@ if (noSnap)
 if (gpu)
   await call("Page.addScriptToEvaluateOnNewDocument", {
     source: `try { localStorage.setItem("yore.skia.gpuTimerDebug", "1"); } catch {}`,
+  });
+if (rafTally)
+  await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      const tally = (window.__rafTally = { callers: {}, reset() { this.callers = {}; } });
+      window.requestAnimationFrame = (fn) => {
+        const at = performance.now();
+        const key = (new Error().stack || "").split("\\n").slice(2, 6).map((l) => l.trim()
+          .replace(/[a-z]+:\\/\\/[^/\\s)]+/g, "").replace(/\\?[^:\\s)]*(?=:\\d)/g, "")).join(" <- ");
+        const c = (tally.callers[key] ??= { n: 0, last: 0, gaps: [] });
+        if (c.last && c.gaps.length < 400) c.gaps.push(Math.round((at - c.last) * 10) / 10);
+        c.n++; c.last = at;
+        return raf(fn);
+      };
+    })();`,
   });
 const local = Object.fromEntries(
   arg("--local", "")
@@ -245,7 +267,8 @@ const networkState = () =>
 const record = async (name, drive) => {
   const stateBefore = await networkState();
   await evaluate(
-    `(() => { window.__damageFrames.length = 0; window.__flashes.length = 0; window.__paintFrames.length = 0; window.yoreSkiaPaint?.reset();
+    `(() => { window.__damageFrames.length = 0; window.__flashes.length = 0; window.__rafTally?.reset();
+      ${dumpGlobal ? `window[${JSON.stringify(dumpGlobal)}]?.reset?.();` : ""} window.__paintFrames.length = 0; window.yoreSkiaPaint?.reset();
       if (window.__damageVerify) window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
       window.yoreSkiaPerformance.start(); })()`,
   );
@@ -285,11 +308,23 @@ const record = async (name, drive) => {
           return { summary: window.yoreSkiaPaint.dump(), last: frames.slice(-3), moving,
             frameCauses: { frames: frames.length, causeKinds,
               timeline: frames.map((f) => ({ frame: f.frame, at: Math.round(f.at),
-                causes: f.causes.map((c) => c.cause), paints: f.paints.filter((p) => p.outcome !== "reused").map((p) => p.root + " " + p.outcome + (p.detail ? " " + p.detail : "")) })) } };
+                causes: f.causes.map((c) => c.cause), droppedCauses: f.droppedCauses,
+                causeDetail: f.causes.map((c) => ({ cause: c.cause, during: !!c.during, stack: (c.stack || []).join(" <- ") })),
+                paints: f.paints.filter((p) => p.outcome !== "reused").map((p) => p.root + " " + p.outcome + (p.detail ? " " + p.detail : "")) })) } };
         })())`,
       )
     : null;
   const verified = damageVerify ? await evaluate(`JSON.stringify(window.__damageVerify)`) : null;
+  const dumped = dumpGlobal
+    ? JSON.parse(await evaluate(`JSON.stringify(window[${JSON.stringify(dumpGlobal)}] ?? null)`))
+    : undefined;
+  const rafCallers = rafTally
+    ? JSON.parse(
+        await evaluate(`JSON.stringify(Object.fromEntries(Object.entries(window.__rafTally.callers)
+          .map(([k, c]) => { const g = c.gaps.slice().sort((a, b) => a - b);
+            return [k, { n: c.n, gapP50: g[Math.floor(g.length / 2)] ?? null, gapMin: g[0] ?? null }]; })))`),
+      )
+    : undefined;
   const trayFlashes = {
     stateBefore,
     stateAfter: await networkState(),
@@ -318,6 +353,8 @@ const record = async (name, drive) => {
     wallMs: Date.now() - began,
     frames,
     trayFlashes,
+    ...(dumped !== undefined ? { dumped } : {}),
+    ...(rafCallers ? { rafTally: rafCallers } : {}),
     ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
     ...(verified ? { damageVerify: JSON.parse(verified) } : {}),
     ...(gpuTimes ? { gpu: gpuTimes } : {}),
@@ -334,6 +371,7 @@ const summarize = ({
   wallMs,
   frames,
   trayFlashes,
+  rafTally: rafCallers,
   paintTrace: traced,
   damageVerify: verified,
   gpu: timed,
@@ -360,6 +398,7 @@ const summarize = ({
     wallMs,
     frames: frames.length,
     presented: frames.filter((f) => f.outcome === "presented").length,
+    ...(rafCallers ? { rafTally: rafCallers } : {}),
     trayFlashes: {
       stateBefore: trayFlashes.stateBefore,
       stateAfter: trayFlashes.stateAfter,

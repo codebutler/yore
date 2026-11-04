@@ -1,0 +1,27 @@
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/README.md
+  s_d32a35bef22d9f::t_aa8a67ee22ae18 1-71
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/p0.ts
+  s_d32a35bef22d9f::t_9d030d7e021f41 1-3
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/p1.ts
+  s_d32a35bef22d9f::t_cd258e360e64d8 1-6
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/poison.mjs
+  s_d32a35bef22d9f::t_037c35113e79e6 1
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/sink2.ts
+  s_d32a35bef22d9f::t_933db2898f7001 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c78f06f57ace2d1c2e591372f5b576f4e342eb4",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

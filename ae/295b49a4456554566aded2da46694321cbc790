@@ -1,0 +1,42 @@
+sdk/wren/bindings/dispatch.ts
+  s_ea0966cc4014b6::t_ae0a7a2a94081e 410-412,436,1414-1423
+  s_ea0966cc4014b6::t_902f7900c24af6 159-162,1455-1469
+  s_ea0966cc4014b6::t_a686d842917e60 1430-1432
+  s_ea0966cc4014b6::t_0e6808f97d7b90 30-39
+sdk/wren/form-load-vm.test.ts
+  s_ea0966cc4014b6::t_cda4b013cf89b5 115,119,134
+  s_ea0966cc4014b6::t_c7338699e7099e 91-112
+  s_ea0966cc4014b6::t_ea6d5822b31713 149-151
+  s_ea0966cc4014b6::t_6c93b16a2cfea3 10-11,140-148,152-178
+  s_ea0966cc4014b6::t_d9fac12249854e 9,113-114,116-118,120-133,135-139
+sdk/wren/fluent-posts-vm.test.ts
+  s_ea0966cc4014b6::t_d67410c81cd464 89-93,109
+sdk/gui/form.ts
+  s_ea0966cc4014b6::t_e581fa589ed7a9 187-190,194-207,209-210,218-222,242-244,246-251,272-275,278
+sdk/wren/runtime/runtime.ts
+  s_ea0966cc4014b6::t_902f7900c24af6 1625-1627
+  s_ea0966cc4014b6::t_d67410c81cd464 1162-1177,1345-1348,1621-1624
+  s_ea0966cc4014b6::t_04364f98d347fb 1628
+sdk/gui/form.test.ts
+  s_ea0966cc4014b6::t_a3136360789336 377-413
+sdk/wren/bindings/emit-wren.ts
+  s_ea0966cc4014b6::t_66613a816e1e30 66-68,265-268,279-282
+sdk/wren/index.ts
+  s_ea0966cc4014b6::t_cff65f16cb3701 6,223-229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae295b49a4456554566aded2da46694321cbc790",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

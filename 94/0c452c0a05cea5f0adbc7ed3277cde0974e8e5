@@ -1,0 +1,76 @@
+sdk/wren/runtime/control-source.test.ts
+  s_ea0966cc4014b6::t_91e092740cf2c8 223-286,292-296,303-307
+  s_ea0966cc4014b6::t_3a0ae519b0fe8d 9,20-26
+  s_ea0966cc4014b6::t_aef31c8cdae952 11-18,287-291,297-302
+sdk/wren/runtime/runtime.ts
+  s_ea0966cc4014b6::t_04ec1f3b625551 1553-1556,1559-1562
+  s_ea0966cc4014b6::t_bcabd646aa76f8 2330-2333
+  s_ea0966cc4014b6::t_d6f11aeafb40d2 1557-1558
+sdk/wren/runtime/control-source.ts
+  s_ea0966cc4014b6::t_fc769939602683 169-171
+  s_ea0966cc4014b6::t_1bf38ec8961705 55
+  s_ea0966cc4014b6::t_04ec1f3b625551 450-455
+  s_ea0966cc4014b6::t_aef31c8cdae952 73
+  s_ea0966cc4014b6::t_c957424ac585e9 331
+  s_ea0966cc4014b6::t_353b3c656a4c2d 522,543
+  s_ea0966cc4014b6::t_d3fa634a8c173c 525-528,544
+sdk/wren/stdlib/json-parser.wren
+  s_ea0966cc4014b6::t_3845ff9735e3b6 45-49,69-80,88-98,132-142,144,147-149
+sdk/wren/runtime/testing/program-host.ts
+  s_ea0966cc4014b6::t_d9fb214d9d36a8 152-154,1260
+  s_ea0966cc4014b6::t_04ec1f3b625551 1082-1084,1087
+  s_ea0966cc4014b6::t_d6f11aeafb40d2 1085-1086
+sdk/wren/runtime/controls/widget-control.ts
+  s_ea0966cc4014b6::t_fc769939602683 662-665,669-676,698-701
+  s_ea0966cc4014b6::t_aef31c8cdae952 666-668
+sdk/wren/runtime/repeater.test.ts
+  s_ea0966cc4014b6::t_9b6c6bdd6b491f 95
+  s_ea0966cc4014b6::t_aef31c8cdae952 377
+  s_ea0966cc4014b6::t_74724c6c1cb1ca 186
+  s_ea0966cc4014b6::t_6c2e46150e9ece 9-10,12,324-330,332-337,339-347,349-376,378-395
+  s_ea0966cc4014b6::t_7f7b4c0ab29d50 174,177-178,184-185,193-198,214
+  s_ea0966cc4014b6::t_10192b3d946463 176,179-183
+  s_ea0966cc4014b6::t_a3697bf43257e9 199-201
+  s_ea0966cc4014b6::t_ddb250bf9967db 331,338,348
+sdk/wren/runtime/prelude.ts
+  s_ea0966cc4014b6::t_353b3c656a4c2d 1042-1044,1046-1047,1050-1052,1080-1081,1083,1097,1100-1110,1114
+  s_ea0966cc4014b6::t_b6e73a340db123 1807
+  s_ea0966cc4014b6::t_bcabd646aa76f8 1053-1075,1314-1316,1350
+  s_ea0966cc4014b6::t_c957424ac585e9 251,682-686,691-699
+  s_ea0966cc4014b6::t_53c3bed2e1d0b0 2133
+sdk/wren/runtime/emitted-layout.test.ts
+  s_ea0966cc4014b6::t_ee02f4a2b932e2 1-7,16-18,26-212,221-301,304-310,315-331
+  s_ea0966cc4014b6::t_aef31c8cdae952 8-15,19-25,311-314
+  s_ea0966cc4014b6::t_53d6de3918cfe0 213-220,302-303
+sdk/wren/runtime/design-preview.test.ts
+  s_ea0966cc4014b6::t_6a61ebdb95b9f4 14
+  s_ea0966cc4014b6::t_a1e191a6a0d5d0 66-78
+sdk/std/signal.wren
+  s_ea0966cc4014b6::t_353b3c656a4c2d 298-300
+  s_ea0966cc4014b6::t_bcabd646aa76f8 294-296,305-309
+sdk/wren/bindings/emit-wren.ts
+  s_ea0966cc4014b6::t_3845ff9735e3b6 319-323
+sdk/wren/worker.test.ts
+  s_ea0966cc4014b6::t_40995e0ecee0b0 74
+sdk/wren/bindings/dispatch.ts
+  s_ea0966cc4014b6::t_3845ff9735e3b6 232-236,697-698,727-728,1021
+  s_ea0966cc4014b6::t_09aa2d4484446d 595
+  s_ea0966cc4014b6::t_160cc845fba494 396-404,590,598,603,606,652,665-669,699-701,729-732,1301-1307
+  s_ea0966cc4014b6::t_1e4e783c76a14c 653
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "940c452c0a05cea5f0adbc7ed3277cde0974e8e5",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

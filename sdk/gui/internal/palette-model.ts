@@ -2,15 +2,17 @@
 // headless (palette-model.test.ts): the widget (widgets/command-palette.ts)
 // draws these lists and runs what is picked.
 //
-// With nothing typed the palette shows a window's curated list: what the app
-// itself offers. That is a document window's Undo and Redo (`edit.undo`,
-// `edit.redo`) and the document system's `doc.*` commands, then the app's
-// own `titleCommands` — then All Commands, which holds everything else (the
-// `window.*` and `toolbar.*` commands among it), when there is anything else
-// besides the `edit.*` commands (always a search away) and the children of a
-// placed command (reached through it). A window with nothing of its own to
-// offer opens straight on what All Commands lists. A command's submenu, All
-// Commands and a command's `Menu` submenu (its rows are `menu` rows) are
+// With nothing typed the palette shows a window's curated list, the app's
+// own commands first: its `titleCommands`, then a document window's `doc.*`
+// commands, then one row per system submenu — Edit ▸ (every `edit.*`
+// command) and Window ▸ (every `window.*` and `toolbar.*` command) — and
+// All Commands ▸, which holds everything else, when there is anything else.
+// The Edit and Window commands are never rows of a list beside the app's:
+// they are always behind their submenu, in All Commands too, and a title
+// list that names one leaves it there. A window whose title list and
+// document commands are empty opens on what All Commands lists (the app's
+// groups, then the system submenus). A command's submenu, a system submenu,
+// All Commands and a command's `Menu` submenu (its rows are `menu` rows) are
 // lists pushed on top, each with a back row. Typing searches every command,
 // a child as "Parent ▸ Child", disabled ones kept (they show dimmed); a
 // `Menu` submenu is searched only once it is pushed.
@@ -35,7 +37,19 @@ export type PaletteRow =
   | { readonly kind: "separator" }
   | { readonly kind: "back" }
   | { readonly kind: "all-commands" }
+  | { readonly kind: "system"; readonly submenu: SystemSubmenu }
   | { readonly kind: "menu"; readonly row: MenuItem };
+
+/** A system submenu row: the window system's Edit or Window commands,
+ *  which the palette keeps behind one row. */
+export interface SystemSubmenu {
+  /** Its label ("Edit", "Window"). */
+  readonly title: string;
+  /** Its glyph. */
+  readonly icon: string;
+  /** Its rows: the commands, with rules between their runs. */
+  readonly rows: readonly PaletteRow[];
+}
 
 /** A list the palette shows: the root (no title) or one pushed on it. */
 export interface PaletteList {
@@ -62,6 +76,56 @@ export const COMMAND_PALETTE_ID = "window.command-palette";
 export const ALL_COMMANDS = "All Commands";
 const OTHER_GROUP = "Other";
 const PATH_JOIN = " ▸ ";
+
+/** The system submenus, in palette order: which command ids each takes
+ *  (`runs`, each run of prefixes ruled off from the next). */
+const SYSTEM_SUBMENUS: readonly {
+  readonly title: string;
+  readonly icon: string;
+  readonly runs: readonly (readonly string[])[];
+}[] = [
+  {
+    title: "Edit",
+    icon: "edit-box",
+    runs: [["edit.undo", "edit.redo", "edit.history"], ["edit."]],
+  },
+  { title: "Window", icon: "window-frame", runs: [["window."], ["toolbar."]] },
+];
+
+/** Whether `id` names `prefix`: an exact id, or every id under a prefix
+ *  that ends in a dot. */
+const names = (prefix: string, id: string): boolean =>
+  prefix.endsWith(".") ? id.startsWith(prefix) : id === prefix;
+
+/** Whether the command is the window system's own, kept behind a system
+ *  submenu (an Edit or Window command). */
+export function isSystemCommand(command: Command): boolean {
+  return SYSTEM_SUBMENUS.some((menu) =>
+    menu.runs.some((run) => run.some((prefix) => names(prefix, command.id))),
+  );
+}
+
+/** The system submenu rows for these top-level commands: one per submenu
+ *  that has any. A command goes to the first run that names it. */
+function systemRows(top: readonly Command[]): PaletteRow[] {
+  const rows: PaletteRow[] = [];
+  const taken = new Set<Command>();
+  for (const menu of SYSTEM_SUBMENUS) {
+    const body: PaletteRow[] = [];
+    for (const run of menu.runs) {
+      body.push({ kind: "separator" });
+      for (const command of top)
+        if (!taken.has(command) && run.some((prefix) => names(prefix, command.id))) {
+          taken.add(command);
+          body.push(commandRow(command));
+        }
+    }
+    const kept = tidy(body);
+    if (kept.length)
+      rows.push({ kind: "system", submenu: { title: menu.title, icon: menu.icon, rows: kept } });
+  }
+  return rows;
+}
 
 /** The commands a palette may list: labeled, and not the palette itself.
  *  (The Toolbar commands are on a window only while it declares a toolbar.) */
@@ -96,6 +160,7 @@ export function rowOpens(row: PaletteRow): boolean {
     case "menu":
       return row.row.items !== undefined;
     case "all-commands":
+    case "system":
       return true;
     default:
       return false;
@@ -121,11 +186,10 @@ function menuRow(item: MenuItem): PaletteRow {
 }
 
 /**
- * A window's curated list: Document (a document window's Undo, Redo and
- * `doc.*` commands) and the app's title commands, then All Commands when
- * those leave out a command other than an `edit.*` one (typing reaches
- * those) — the Window and Toolbar commands are there. With neither section,
- * it is All Commands' own rows.
+ * A window's curated list: the app's title commands, then a document
+ * window's `doc.*` commands, then the system submenus (Edit ▸, Window ▸) and
+ * All Commands when those leave out a command of the app's own. With no
+ * title commands and no document commands, it is All Commands' own rows.
  */
 export function curatedList(window: PaletteWindow): PaletteList {
   const commands = listed(window);
@@ -141,36 +205,45 @@ export function curatedList(window: PaletteWindow): PaletteList {
   };
   const top = topLevel(commands);
 
+  // The app's own, first. A title list's Edit or Window command stays in
+  // its submenu.
   const app: PaletteRow[] = [];
   for (const entry of window.getTitleCommands()) {
     if (entry === "separator") app.push({ kind: "separator" });
     else {
       const command = commands.find((c) => c.id === entry);
-      if (command) app.push(commandRow(command));
+      if (command && !isSystemCommand(command)) app.push(commandRow(command));
     }
   }
-  // A document window's Document section opens with Undo and Redo, as the
-  // document menu did, then its `doc.*` commands.
   const document = top.filter((c) => c.id.startsWith("doc.")).map(commandRow);
-  const undoRedo = document.length
-    ? commands.filter((c) => c.id === "edit.undo" || c.id === "edit.redo").map(commandRow)
-    : [];
-  const rows = [...section([...undoRedo, ...document]), ...section(app)];
-  // Nothing of the app's own: open on everything, grouped.
-  if (!tidy(rows).length) return { title: null, rows: allCommandsList(window).rows.slice(1) };
-  // The Edit commands alone do not earn the row: typing always reaches them.
-  // Neither does a child of a placed command: its parent's submenu has it.
-  if (top.some((c) => !placed.has(c) && !c.id.startsWith("edit.")))
-    rows.push({ kind: "all-commands" });
-  return { title: null, rows: tidy(rows) };
+  const own = [...section(app), ...section(document)];
+  // Nothing of the app's own placed: open on everything, the app's first.
+  if (!tidy(own).length) return { title: null, rows: allCommandsList(window).rows.slice(1) };
+  const system = systemRows(top);
+  // A child of a placed command is reached through it; the system commands
+  // through their submenus.
+  const unplaced = top.some((c) => !placed.has(c) && !isSystemCommand(c));
+  return {
+    title: null,
+    rows: tidy([...own, ...system, ...(unplaced ? [{ kind: "all-commands" } as const] : [])]),
+  };
 }
 
-/** Every command the window has, under a header per group (in the order the
- *  groups first appear; no group is "Other"), after a back row. A submenu is
- *  one row that opens its children, never its children flattened beside it. */
+/** Every command the window has, after a back row: the app's under a
+ * header per group (in the order the groups first appear; no group is
+ * "Other"), its `doc.*` commands' groups after them, then the system
+ * submenus. A submenu is one row that opens its children, never its
+ * children flattened beside it. */
 export function allCommandsList(window: PaletteWindow): PaletteList {
+  const top = topLevel(listed(window));
   const groups = new Map<string, Command[]>();
-  for (const command of topLevel(listed(window))) {
+  const own = top.filter((c) => !isSystemCommand(c));
+  // The app's own groups first, the document's after them.
+  const ordered = [
+    ...own.filter((c) => !c.id.startsWith("doc.")),
+    ...own.filter((c) => c.id.startsWith("doc.")),
+  ];
+  for (const command of ordered) {
     const group = command.getGroup();
     const members = groups.get(group);
     if (members) members.push(command);
@@ -180,7 +253,15 @@ export function allCommandsList(window: PaletteWindow): PaletteList {
   for (const [group, members] of groups) {
     rows.push({ kind: "header", text: group || OTHER_GROUP }, ...members.map(commandRow));
   }
-  return { title: ALL_COMMANDS, rows };
+  // The system submenus last, ruled off from the app's groups.
+  if (groups.size) rows.push({ kind: "separator" });
+  rows.push(...systemRows(top));
+  return { title: ALL_COMMANDS, rows: tidy(rows) };
+}
+
+/** A system submenu's commands as a list, after a back row. */
+export function systemSubmenuList(submenu: SystemSubmenu): PaletteList {
+  return { title: submenu.title, rows: [{ kind: "back" }, ...submenu.rows] };
 }
 
 /** A command's child commands as a list, after a back row. */
@@ -228,7 +309,12 @@ export function searchRows(
   } else {
     for (const row of scope.rows) {
       if (row.kind === "command") commandCandidates(row.command, [], candidates);
-      else if (row.kind === "menu" && row.row.label) candidates.push({ row, label: row.row.label });
+      else if (row.kind === "system") {
+        // A system submenu's commands are found from the list that holds it.
+        for (const inner of row.submenu.rows)
+          if (inner.kind === "command") commandCandidates(inner.command, [], candidates);
+      } else if (row.kind === "menu" && row.row.label)
+        candidates.push({ row, label: row.row.label });
     }
   }
   return fuzzyFilter(query, candidates, (c) => c.label).map(({ item, marks }) => ({

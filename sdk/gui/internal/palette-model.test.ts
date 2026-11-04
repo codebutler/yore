@@ -7,6 +7,7 @@ import {
   menuSubmenuList,
   searchRows,
   submenuList,
+  systemSubmenuList,
   type PaletteList,
   type PaletteRow,
   type PaletteWindow,
@@ -29,6 +30,8 @@ function shape(row: PaletteRow): string {
       return `header:${row.text}`;
     case "menu":
       return `menu:${row.row.label ?? ""}`;
+    case "system":
+      return `system:${row.submenu.title}`;
     default:
       return row.kind;
   }
@@ -55,38 +58,81 @@ test("curated sections in order: the app's own, then All Commands", () => {
   ];
   const list = curatedList(windowOf(commands, ["print", "separator", "wrap", "missing"]));
   expect(list.title).toBeNull();
-  // The Window and Toolbar commands are under All Commands, not at the root.
+  // The app's own first, then the document's, then the system submenus.
   expect(shapes(list)).toEqual([
-    "command:doc.save",
-    "command:doc.open",
-    "separator",
     "command:print",
     "separator",
     "command:wrap",
     "separator",
+    "command:doc.save",
+    "command:doc.open",
+    "separator",
+    "system:Edit",
+    "system:Window",
     "all-commands",
   ]);
 });
 
-test("the Window commands are under All Commands", () => {
+test("the Edit and Window commands are behind their submenus", () => {
+  const commands = [
+    ...windowCommands(),
+    cmd("edit.copy", "Copy", "Edit"),
+    cmd("edit.undo", "Undo", "Edit"),
+    cmd("edit.history", "History", "Edit"),
+    cmd("toolbar.customize", "Customize Toolbar…", "Toolbar"),
+    cmd("print", "Print…"),
+  ];
+  const rows = curatedList(windowOf(commands, ["print"])).rows;
+  const submenu = (title: string) => {
+    const row = rows.find((r) => r.kind === "system" && r.submenu.title === title);
+    if (row?.kind !== "system") throw new Error(`no ${title} row`);
+    return systemSubmenuList(row.submenu);
+  };
+  // Undo, Redo and History lead the Edit submenu, ruled off from the rest.
+  expect(shapes(submenu("Edit"))).toEqual([
+    "back",
+    "command:edit.undo",
+    "command:edit.history",
+    "separator",
+    "command:edit.copy",
+  ]);
+  // The Toolbar commands are the Window submenu's, after its own.
+  expect(shapes(submenu("Window"))).toEqual([
+    "back",
+    "command:window.minimize",
+    "command:window.close",
+    "separator",
+    "command:toolbar.customize",
+  ]);
+  // Search reaches them: from the root, and from a list that holds their submenu.
+  const win = windowOf(commands, ["print"]);
+  expect(searchRows("copy", "everything", win).map((hit) => hit.label)).toEqual(["Copy"]);
+  expect(searchRows("copy", allCommandsList(win), win).map((hit) => hit.label)).toEqual(["Copy"]);
+  // A title list that names one leaves it in its submenu.
+  expect(shapes(curatedList(windowOf(commands, ["edit.copy", "print"])))).toEqual([
+    "command:print",
+    "separator",
+    "system:Edit",
+    "system:Window",
+  ]);
+});
+
+test("the Window commands earn no All Commands row: their submenu has them", () => {
   const full = [...windowCommands(), cmd("print", "Print…")];
   expect(shapes(curatedList(windowOf(full, ["print"])))).toEqual([
     "command:print",
     "separator",
-    "all-commands",
+    "system:Window",
   ]);
 });
 
 test("a window with nothing of its own opens on All Commands' rows", () => {
   const list = curatedList(windowOf([...windowCommands(), cmd("edit.copy", "Copy", "Edit")]));
   expect(list.title).toBeNull();
-  expect(shapes(list)).toEqual([
-    "header:Window",
-    "command:window.minimize",
-    "command:window.close",
-    "header:Edit",
-    "command:edit.copy",
-  ]);
+  expect(shapes(list)).toEqual(["system:Edit", "system:Window"]);
+  // An app with commands but no title list: its groups first.
+  const app = curatedList(windowOf([...windowCommands(), cmd("calc.clear", "Clear", "Calc")]));
+  expect(shapes(app)).toEqual(["header:Calc", "command:calc.clear", "separator", "system:Window"]);
 });
 
 test("the Edit commands alone left out earn no All Commands row", () => {
@@ -94,7 +140,11 @@ test("the Edit commands alone left out earn no All Commands row", () => {
     cmd(`edit.${op}`, op, "Edit"),
   );
   const app = [...edit, cmd("calc.clear", "Clear")];
-  expect(shapes(curatedList(windowOf(app, ["calc.clear"])))).toEqual(["command:calc.clear"]);
+  expect(shapes(curatedList(windowOf(app, ["calc.clear"])))).toEqual([
+    "command:calc.clear",
+    "separator",
+    "system:Edit",
+  ]);
   // Search still reaches them.
   const hits = searchRows("copy", "everything", windowOf(app));
   expect(hits.map((hit) => shape(hit.row))).toContain("command:edit.copy");
@@ -104,7 +154,7 @@ test("the Edit commands alone left out earn no All Commands row", () => {
   );
 });
 
-test("a document window's Document section is Undo, Redo, then its doc commands", () => {
+test("a document window's doc commands follow the app's; Undo and Redo are Edit's", () => {
   const document = [
     cmd("edit.undo", "Undo", "Edit"),
     cmd("edit.redo", "Redo", "Edit"),
@@ -114,21 +164,14 @@ test("a document window's Document section is Undo, Redo, then its doc commands"
   ];
   const full = [...document, ...windowCommands(), cmd("print", "Print…")];
   expect(shapes(curatedList(windowOf(full, ["print"])))).toEqual([
-    "command:edit.undo",
-    "command:edit.redo",
+    "command:print",
+    "separator",
     "command:doc.new",
     "command:doc.open",
     "separator",
-    "command:print",
-    "separator",
-    "all-commands",
+    "system:Edit",
+    "system:Window",
   ]);
-  // A window without doc commands leaves Undo and Redo to a search.
-  expect(
-    shapes(
-      curatedList(windowOf([...windowCommands(), document[0]!, cmd("print", "Print…")], ["print"])),
-    ),
-  ).toEqual(["command:print", "separator", "all-commands"]);
 });
 
 test("all commands groups under headers", () => {
@@ -140,16 +183,17 @@ test("all commands groups under headers", () => {
   ];
   const list = allCommandsList(windowOf(commands));
   expect(list.title).toBe("All Commands");
+  // The app's groups first (the document's commands join their group after
+  // the app's), then the system submenus.
   expect(shapes(list)).toEqual([
     "back",
     "header:File",
     "command:print",
     "command:doc.save",
-    "header:Window",
-    "command:window.minimize",
-    "command:window.close",
     "header:Other",
     "command:wrap",
+    "separator",
+    "system:Window",
   ]);
 });
 
@@ -200,7 +244,7 @@ test("a Menu submenu is a pushed list of menu rows, searched only once pushed", 
   const commands = [...windowCommands(), command];
   const win = windowOf(commands, ["slide.card"]);
   // The curated list holds commands only: the window has no menu of its own.
-  expect(shapes(curatedList(win))).toEqual(["command:slide.card", "separator", "all-commands"]);
+  expect(shapes(curatedList(win))).toEqual(["command:slide.card", "separator", "system:Window"]);
   const list = menuSubmenuList("Card", menuRows(card));
   expect(list.title).toBe("Card");
   expect(shapes(list)).toEqual(["back", "menu:New Card", "separator", "menu:Delete Card"]);
@@ -232,11 +276,10 @@ test("a submenu's children that are window commands too are listed once, under i
   expect(shapes(curatedList(unplaced))).toEqual(shapes(allCommandsList(unplaced)).slice(1));
   expect(shapes(allCommandsList(unplaced))).toEqual([
     "back",
-    "header:Window",
-    "command:window.minimize",
-    "command:window.close",
     "header:File",
     "command:file",
+    "separator",
+    "system:Window",
   ]);
   expect(shapes(submenuList(file))).toEqual(["back", "command:fileOpen", "command:filePrint"]);
 });
@@ -246,5 +289,10 @@ test("a child placed on its own in the title list is still its own row", () => {
   const file = cmd("file", "File", "File").submenu([open]);
   const win = windowOf([...windowCommands(), file, open], ["fileOpen"]);
   // File itself is unplaced, so All Commands shows (and holds File).
-  expect(shapes(curatedList(win))).toEqual(["command:fileOpen", "separator", "all-commands"]);
+  expect(shapes(curatedList(win))).toEqual([
+    "command:fileOpen",
+    "separator",
+    "system:Window",
+    "all-commands",
+  ]);
 });

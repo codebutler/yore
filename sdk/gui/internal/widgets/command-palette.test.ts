@@ -62,7 +62,7 @@ test("push, back, back at root is a no-op", () => {
   try {
     const palette = open();
     expect(palette.depth()).toBe(1);
-    expect(labels(palette)).toEqual(["Card", "", "All Commands"]);
+    expect(labels(palette)).toEqual(["Card", "", "Window"]);
     // The root cannot be popped.
     palette.back();
     expect(palette.depth()).toBe(1);
@@ -236,7 +236,7 @@ test("checked toggles show checked", () => {
       ["Word Wrap", true],
       ["Ruler", false],
       ["", false],
-      ["All Commands", false],
+      ["Window", false],
     ]);
     // A toggle flipped while the palette is open shows at once.
     wrap.checked(false);
@@ -296,7 +296,7 @@ test("a command's Menu submenu pushes its rows, checks and radios shown", async 
   const { host, open } = fixture([view, cmd("window.close", "Close", "Window")], ["view"]);
   try {
     const palette = open();
-    expect(labels(palette)).toEqual(["View", "", "All Commands"]);
+    expect(labels(palette)).toEqual(["View", "", "Window"]);
     palette.pick(0);
     // A Menu's rows are read as it opens.
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -355,14 +355,14 @@ test("a window opens its palette with its commands and searches", async () => {
     // It opens at once: nothing is read first.
     const palette = windowSystem(win).commandPalette()!;
     expect(palette).not.toBeNull();
-    expect(labels(palette)).toEqual(["Print…", "", "All Commands"]);
+    expect(labels(palette)).toEqual(["Print…", "", "Window"]);
     palette.type("@app");
     expect(labels(palette)).toEqual(["Apples"]);
     palette.type("");
-    // Close is under All Commands.
+    // Close is behind the Window submenu.
     palette.pick(2);
-    expect(labels(palette)).toEqual(["Back", "Other", "Print…", "Window", "Close"]);
-    palette.pick(4);
+    expect(labels(palette)).toEqual(["Back", "Close"]);
+    palette.pick(1);
     // The focus went back to the button before Close ran.
     expect(log).toEqual([`close, focus ${button.id}`]);
     expect(palette.lifecycle).toBe("disposed");
@@ -483,12 +483,13 @@ test("clicking a header or a rule leaves the choice where it was", () => {
   );
   try {
     const palette = open();
-    expect(labels(palette)).toEqual(["Save", "", "Print", "", "All Commands"]);
+    expect(labels(palette)).toEqual(["Save", "", "Print", "", "Window"]);
     host.keyboard.dispatch(key("ArrowDown"));
     host.keyboard.dispatch(key("ArrowDown"));
     expect(palette.entries().findIndex((e) => e.chosen)).toBe(2);
     // A press on the rule's row: the list reports it as its change.
-    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!;
+    // The frame holds the field, a rule and the list's clipping box.
+    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!.childNodes[0]!;
     const rule = list.childNodes[1]!;
     host.renderer.emit({
       type: "press",
@@ -532,7 +533,7 @@ test("a search with no prefix takes the plain query; commands move behind >", ()
     expect(labels(palette)).toEqual(["Bananas"]);
     // `>` is the commands: the curated list, then a search of them.
     palette.type(">");
-    expect(labels(palette)).toEqual(["Card", "", "All Commands"]);
+    expect(labels(palette)).toEqual(["Card", "", "Window"]);
     palette.type("> clo");
     expect(labels(palette)).toEqual(["Close"]);
     // A pushed list keeps the commands in the field, and ← goes back to them.
@@ -543,13 +544,13 @@ test("a search with no prefix takes the plain query; commands move behind >", ()
     expect(labels(palette)).toEqual(["Back", "New Card"]);
     host.keyboard.dispatch(key("Backspace"));
     expect(palette.depth()).toBe(1);
-    expect(labels(palette)).toEqual(["Card", "", "All Commands"]);
+    expect(labels(palette)).toEqual(["Card", "", "Window"]);
     palette.type("app");
     palette.pick(0);
     expect(picked).toEqual(["a"]);
     // With no query it opens on the commands.
     const again = open({ searches: [symbols] });
-    expect(labels(again)).toEqual(["Card", "", "All Commands"]);
+    expect(labels(again)).toEqual(["Card", "", "Window"]);
     again.close();
   } finally {
     host.environment.dispose();
@@ -583,7 +584,8 @@ test("a query that matches nothing shows its note, in a list with room for it", 
     const palette = open();
     palette.type("zzzz");
     expect(labels(palette)).toEqual([]);
-    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!;
+    // The frame holds the field, a rule and the list's clipping box.
+    const list = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!.childNodes[0]!;
     // The note is laid over the list: an empty list of no height hid it.
     const minHeight = list.state.layout.minHeight as { unit: string; value: number };
     expect(minHeight.unit).toBe("px");
@@ -593,6 +595,55 @@ test("a query that matches nothing shows its note, in a list with room for it", 
     );
     expect(note).toBeDefined();
     expect(note!.state.layout.hidden).not.toBe(true);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a pushed or popped list eases the palette's height to its own", () => {
+  const card = cmd("card", "Card").submenu([cmd("card.new", "New Card")]);
+  const host = recordingEnvironment(800, false);
+  const window: PaletteWindow = {
+    commands: () => [card, cmd("window.close", "Close", "Window")],
+    getTitleCommands: () => ["card"],
+  };
+  // The list's box measures as tall as its list: the root's three rows, or
+  // the pushed list's two.
+  let palette: CommandPalette | null = null;
+  let boxId: unknown = null;
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) =>
+    request.type === "measure"
+      ? {
+          type: "rect",
+          rect: {
+            ...rectangle.rect,
+            height:
+              request.id === boxId ? (palette!.depth() === 1 ? 3 : 2) * 20 : rectangle.rect.height,
+          },
+        }
+      : command(tree, request);
+  try {
+    palette = openCommandPalette(
+      { window, at: { center: 200, top: 30 }, width: 400 },
+      host.environment,
+    );
+    const box = palette.childNodes[0]!.childNodes[0]!.childNodes[2]!;
+    boxId = box.id;
+    const layout = () => widgetKernel(box).snapshot().state;
+    palette.pick(0);
+    // It rests at the old height for a frame…
+    expect(layout().layout.height).toEqual({ unit: "px", value: 60 });
+    // …then eases to the new one…
+    host.scheduler.advance(0);
+    expect(layout().layout.height).toEqual({ unit: "px", value: 40 });
+    expect(layout().paint.motion?.properties).toEqual(["height"]);
+    // …and hugs its list again once there.
+    host.scheduler.advance(200);
+    expect(layout().layout.height).toEqual({ unit: "auto" });
+    palette.back();
+    host.scheduler.advance(0);
+    expect(layout().layout.height).toEqual({ unit: "px", value: 60 });
   } finally {
     host.environment.dispose();
   }

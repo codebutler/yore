@@ -247,14 +247,19 @@ during its view's build leaves with that view.
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
 code. The chevron shows on hover or while the palette is open (always on touch). A
 document window keeps its icon; double-click renames a document and rolls up a
-plain window. The curated empty view is what the app itself offers:
-**Document** (`edit.undo`/`edit.redo` + the `doc.*` commands, document windows
-only), then **the app's title list**, then **All Commands ▸**, which holds the
-rest — the Window and Toolbar commands among it — when those leave out a
-command other than an `edit.*` one (those are always a search away; a child
-of a listed submenu is reached through it). A window with no Document section
-and no title list opens straight on All Commands' grouped rows. Pushing a
-list slides it in from the right, Back from the left. The curated view
+plain window. The curated empty view puts what the app itself offers
+first: **the app's title list**, then the **`doc.*` commands** (document
+windows only), then the system submenus **Edit ▸** (every `edit.*` command,
+Undo/Redo/History first) and **Window ▸** (every `window.*` command, then the
+`toolbar.*` ones), then **All Commands ▸**, which holds the rest, when the
+title list leaves out a command of the app's own (a child of a listed submenu
+is reached through it). The Edit and Window commands are never rows beside
+the app's — not at the root, not in All Commands, not even when a title list
+names one. A window with no title list and no document commands opens
+straight on All Commands' rows: the app's groups, then the system submenus. Pushing a
+list slides it in from the right, Back from the left. The palette's height eases
+to the new list's as it goes. Every row keeps a glyph slot, so labels line up
+whether a command has an icon or not. The curated view
 chooses no row: Enter does nothing until the user types (which chooses the
 best match) or arrows, so an accidental Enter never runs Undo. Typing searches
 every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
@@ -495,7 +500,10 @@ hint, never hand-write it: `cx.shortcut(action)` for a `cx.bindKeys` keymap,
 `formatShortcut(chord)` for a chord from an app's own table (Wrench's
 `WRENCH_SHORTCUTS`), and `standardShortcut("undo" | "redo" | "cut" | "copy" |
 "paste" | "select-all" | "find" | "print")` for the shared editing commands
-(`sdk/gui/shortcuts.ts`). They spell keys for the platform — "Ctrl+Shift+F8"
+(`sdk/gui/shortcuts.ts`). The palette's and menus' rows draw a Mac hint's
+⌘⌥⇧⌃ and arrow/return/tab/delete/escape symbols as pixel key-cap glyphs
+(`sdk/gui/internal/shortcut-glyphs.ts`, `img/icons/yore/key-*.svg`): the UI
+face has none, and the fallback symbol font looked wrong beside it. They spell keys for the platform — "Ctrl+Shift+F8"
 elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere);
 `shell/main.ts` sets the platform at boot.
 

@@ -64,6 +64,17 @@ type Wobble = {
   remainder: number;
 };
 
+function unionRect(rects: readonly WindowEffectRect[]): WindowEffectRect {
+  const left = Math.min(...rects.map((r) => r.left)),
+    top = Math.min(...rects.map((r) => r.top));
+  return {
+    left,
+    top,
+    width: Math.max(...rects.map((r) => r.left + r.width)) - left,
+    height: Math.max(...rects.map((r) => r.top + r.height)) - top,
+  };
+}
+
 /** Window overlays share the desktop's acquired GPU frame and frame clock.
  * A queued capture is admitted only for the exact still-mounted tree. */
 export class SkiaWindowEffects implements WindowEffectsHost {
@@ -225,15 +236,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     };
   };
   #bounds(trees: readonly SkiaTree[]): WindowEffectRect {
-    const rects = trees.map((tree) => tree.rect(tree.scene.rootId));
-    const left = Math.min(...rects.map((r) => r.left)),
-      top = Math.min(...rects.map((r) => r.top));
-    return {
-      left,
-      top,
-      width: Math.max(...rects.map((r) => r.right)) - left,
-      height: Math.max(...rects.map((r) => r.bottom)) - top,
-    };
+    return unionRect(trees.map((tree) => tree.rect(tree.scene.rootId)));
   }
   #capture(
     tree: SkiaTree,
@@ -503,6 +506,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
           this.#finish(run, false);
           continue;
         }
+        // A minimized cluster (genie or plain scale) pours into its button as
+        // one body: the warp spans every member, and each draws its slice.
+        const whole = unionRect([...run.snapshots.values()].map((snapshot) => snapshot.rect));
         for (const [tree, snapshot] of run.snapshots) {
           const effect = run.effects.get(tree);
           if (effect) {
@@ -524,19 +530,26 @@ export class SkiaWindowEffects implements WindowEffectsHost {
                     left: tree.rect(tree.scene.rootId).left - 16,
                     top: tree.rect(tree.scene.rootId).top - 16,
                   }
-                : snapshot.rect,
+                : whole,
               run.sheetTarget?.() ?? run.target!,
               progress,
               width,
               height,
               run.kind === "sheet",
+              run.kind === "sheet" ? undefined : rangeWithin(whole, snapshot.rect),
             );
             for (let i = 0; i < positions.length; i += 2) {
               positions[i] = ((positions[i]! + 1) * width) / 2;
               positions[i + 1] = ((1 - positions[i + 1]!) * height) / 2;
             }
           } else {
-            const dest = run.target!;
+            const range = rangeWithin(whole, snapshot.rect);
+            const dest = {
+              left: run.target!.left + range.u0 * run.target!.width,
+              top: run.target!.top + range.v0 * run.target!.height,
+              width: (range.u1 - range.u0) * run.target!.width,
+              height: (range.v1 - range.v0) * run.target!.height,
+            };
             const t = 1 - Math.pow(1 - progress, 3);
             const r = snapshot.rect;
             const left = r.left + (dest.left - r.left) * t,

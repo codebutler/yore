@@ -16,7 +16,7 @@ export const TableHeaderCell = defineClass("TableHeaderCell", {
       { sortable: t.optional(t.bool) },
       t.void,
       "Draws it as a data grid's column header (with the sort affordance when `sortable`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

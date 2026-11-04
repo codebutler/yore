@@ -82,7 +82,7 @@ export const Form = defineClass("Form", {
       { widget: t.handle(Widget) },
       t.void,
       "The widget behind the form's own content. Once set, the form's Click, DoubleClick, MouseDown, MouseUp and MouseMove are that surface's own: a press or pointer on a child belongs to the child, not the form.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     load: method(
       { arg: t.optional(t.any) },
@@ -90,6 +90,7 @@ export const Form = defineClass("Form", {
       "Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/form" for Form\nvar form = Form.new()\nform.onLoad {|e| System.print("loading %(e.arg)") }\nform.load(3) //> loading 3\nform.load(4)\n```',
       },
     ),
@@ -105,12 +106,13 @@ export const Form = defineClass("Form", {
     ),
     hide: method({}, t.void, "Hides the form. It stays loaded: its controls keep their values.", {
       fluent: true,
+      nowait: true,
     }),
     close: method(
       { result: t.optional(t.any) },
       t.void,
       "Closes the form: its Unload handlers run, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

@@ -112,6 +112,7 @@ export const ListView = defineClass("ListView", {
       "Replaces the list by string keys for a program that fills visible rows with `onRowNeeded`. A parallel version string changes when the program's data for a row changes, so that row is requested again. The two string lists cross a scripting bridge in one call instead of one item map per row.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/lists" for ListView\nvar list = ListView.new().onRowNeeded {|e| e.row.child(Text.new("%(e.key)")) }\nlist.keys(["ada", "grace"], ["Ada Lovelace", "Grace Hopper"])\n```',
       },
     ),
@@ -169,13 +170,13 @@ export const ListView = defineClass("ListView", {
       { on: t.bool },
       t.void,
       "Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selectOnPress: method(
       { value: t.optional(t.bool) },
       t.void,
       "Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     empty: method({ text: t.string }, t.void, "The text shown when there are no items.", {
       fluent: true,
@@ -200,24 +201,25 @@ export const ListView = defineClass("ListView", {
       { option: t.string },
       t.void,
       "Adds an option at the end (in order, when sorted).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     insertOption: method(
       { index: t.num, option: t.string },
       t.void,
       "Adds an option at an index.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setOption: method(
       { index: t.num, option: t.string },
       t.void,
       "Changes the option at an index.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     removeOptionAt: method({ index: t.num }, t.void, "Removes the option at an index.", {
       fluent: true,
+      nowait: true,
     }),
-    clearOptions: method({}, t.void, "Removes every option.", { fluent: true }),
+    clearOptions: method({}, t.void, "Removes every option.", { fluent: true, nowait: true }),
     sorted: method(
       { value: t.optional(t.bool) },
       t.void,
@@ -248,7 +250,7 @@ export const ListView = defineClass("ListView", {
       },
       t.void,
       "Windows the rows: only the ones near the viewport exist.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     scrollToIndex: method(
       { index: t.num },

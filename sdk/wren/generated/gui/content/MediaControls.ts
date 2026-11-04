@@ -26,7 +26,7 @@ export const MediaControls = defineClass("MediaControls", {
       { value: t.handle(MediaPlayer) },
       t.void,
       "Pair these controls with a player. Neither widget owns the other's lifetime.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

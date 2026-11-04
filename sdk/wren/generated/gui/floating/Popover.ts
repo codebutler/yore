@@ -65,7 +65,7 @@ export const Popover = defineClass("Popover", {
       {},
       t.void,
       "Opens the popover on the desktop's floating layer (it must not be in a tree).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     anchor: method(
       {
@@ -76,7 +76,7 @@ export const Popover = defineClass("Popover", {
       },
       t.void,
       "Follow a moving anchor, constrained to a containing pane when supplied.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     close: method(
       { reason: t.optional(t.enum(["escape", "outside", "close"])) },

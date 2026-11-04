@@ -36,10 +36,11 @@ export const PrintDocument = defineClass("PrintDocument", {
       'Adds one line: any value, as text. A "\\n" inside starts another line; `line()` adds a blank one.',
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/printer" for PrintDocument\nvar doc = PrintDocument.new()\ndoc.line("Total: %(3 * 4)")\ndoc.line()\n```',
       },
     ),
-    pageBreak: method({}, t.void, "Starts the next page.", { fluent: true }),
+    pageBreak: method({}, t.void, "Starts the next page.", { fluent: true, nowait: true }),
     pages: method(
       {},
       t.list(t.list(t.value(PrintLine))),

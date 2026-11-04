@@ -19,21 +19,23 @@ export const Style = defineClass("Style", {
   methods: {
     background: method({ value: t.value(Color) }, t.void, "Sets the background colour.", {
       fluent: true,
+      nowait: true,
     }),
     foreground: method({ value: t.value(Color) }, t.void, "Sets the text colour.", {
       fluent: true,
+      nowait: true,
     }),
     opacity: method(
       { value: t.num },
       t.void,
       "Sets how opaque the widget is, from 0 (invisible) to 1.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     weight: method(
       { value: t.oneOf(t.enum(["normal", "bold", "medium"]), t.num) },
       t.void,
       'Sets the text\'s weight: "normal", "medium", "bold", or a number (400, 700).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     border: method(
       {
@@ -43,7 +45,7 @@ export const Style = defineClass("Style", {
       },
       t.void,
       "Sets a border all round: its colour, width in pixels and pattern.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     borderBottom: method(
       {
@@ -53,7 +55,7 @@ export const Style = defineClass("Style", {
       },
       t.void,
       "Sets a border along the bottom edge only.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     outline: method(
       {
@@ -64,7 +66,7 @@ export const Style = defineClass("Style", {
       },
       t.void,
       "Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     shadow: method(
       {
@@ -76,13 +78,13 @@ export const Style = defineClass("Style", {
       },
       t.void,
       "Sets a drop shadow: its colour, offset, blur and spread in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     underline: method(
       { color: t.optional(t.value(Color)) },
       t.void,
       "Underlines the text (in `color`, or the text's own).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     cursor: method(
       {
@@ -109,7 +111,7 @@ export const Style = defineClass("Style", {
       },
       t.void,
       'Sets the pointer\'s shape over the widget ("pointer", "text", "move"…).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

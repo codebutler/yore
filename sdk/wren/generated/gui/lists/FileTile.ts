@@ -44,13 +44,13 @@ export const FileTile = defineClass("FileTile", {
       },
       t.void,
       "A better glyph, once the file's content type is known.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     syncing: method(
       { value: t.optional(t.enum(["up", "down"])) },
       t.void,
       "The syncing badge, and the tooltip naming its direction.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     beginRename: method(
       {},

@@ -63,7 +63,7 @@ export const Slider = defineClass("Slider", {
       { on: t.optional(t.bool) },
       t.void,
       "Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pageStep: method(
       { step: t.num },

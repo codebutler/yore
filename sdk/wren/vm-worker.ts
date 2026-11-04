@@ -199,9 +199,9 @@ scope.onmessage = ({ data }) => {
               scope.postMessage({ type: "error", kind, module, line, message }),
             call: async (name, arg) => (await call(name, arg)) as string,
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
-            post: (name, arg) => {
+            post: (name, arg, frames) => {
               if (activeBridge) activeBridge.posts[name] = (activeBridge.posts[name] ?? 0) + 1;
-              scope.postMessage({ type: "post", name, arg });
+              scope.postMessage({ type: "post", name, arg, ...(frames ? { frames } : {}) });
             },
           },
           data.bootstrap,

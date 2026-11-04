@@ -139,7 +139,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       },
       t.void,
       "The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     empty: method(
       { text: t.string },
@@ -262,7 +262,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { values: t.map(t.oneOf(t.string, t.num, t.bool)) },
       t.void,
       "The value of each row, by its spec's key. A key the map leaves out shows empty. Every editor updates in place; the rows are not rebuilt.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindValues: method(
       { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
@@ -277,7 +277,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { values: t.optional(t.map(t.oneOf(t.string, t.num, t.bool))) },
       t.void,
       "Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindDefaults: method(
       { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
@@ -304,7 +304,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       },
       t.void,
       "The rows a formula drives (F16 § 5): each shows its binding in place of its editor.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindBound: method(
       {
@@ -338,19 +338,19 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { key: t.string, path: t.string },
       t.void,
       "The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     valueEdited: method(
       { key: t.string, value: t.string },
       t.void,
       "The answer to `onEditValue`: commits `value` as the row's value (one `commit` edit).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     mixed: method(
       { keys: t.list(t.string) },
       t.void,
       "Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindMixed: method(
       { signal: t.follows(t.list(t.string)) },
@@ -382,14 +382,14 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { sectionId: t.string, collapsed: t.bool },
       t.void,
       "Collapse or expand a category.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     nameWidth: method({}, t.num, "The name column's width, in px."),
     setNameWidth: method(
       { width: t.num },
       t.void,
       "Set the name column's width (clamped) and persist it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     focusRow: method(
       { key: t.string, typed: t.optional(t.string) },

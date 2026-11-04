@@ -1602,10 +1602,14 @@ export function readProgram(
             docs: fn.docs,
           });
         else {
+          // A fluent method answers nothing (Wren returns its receiver), so
+          // it is a one-way post like a property setter: the page is told
+          // and the fiber goes on. A failure is the run's error at the
+          // caller's line, not something Fiber.try can catch.
           const method: MethodIR = {
             ...fn,
             ...(fluent ? { fluent: true } : {}),
-            ...(tags.nowait ? { nowait: true } : {}),
+            ...(tags.nowait || (fluent && !fn.async) ? { nowait: true } : {}),
           };
           ir.methods.push(method);
           const crossing = wrenParams(fn.params);
@@ -1704,9 +1708,6 @@ export function readProgram(
         description: fn.description,
         docs: fn.docs,
       });
-      // A setter is a one-way post: the page is told, the fiber goes on.
-      const at = ir.methods.indexOf(fn);
-      if (at >= 0) ir.methods[at] = { ...fn, nowait: true };
       // A live property with a bind links both ways: `linkChecked(cell)`.
       if (live && bind)
         ir.methods.push({

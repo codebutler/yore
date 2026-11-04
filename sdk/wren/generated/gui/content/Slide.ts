@@ -457,15 +457,15 @@ export const Slide = defineClass("Slide", {
       },
       t.void,
       "Presents a stack full screen, from a card (0 is the first): the arrow keys, Space, Home and End move through it, a linked button follows its link (`onPlayLink`), and Escape or a press outside the card ends it (`onPlayStop`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     navigatePresentation: method(
       { card: t.num },
       t.void,
       "Moves the presentation to a card (0 is the first).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    stopPresentation: method({}, t.void, "Ends the presentation.", { fluent: true }),
+    stopPresentation: method({}, t.void, "Ends the presentation.", { fluent: true, nowait: true }),
     printCards: method(
       {
         document: t.record(
@@ -577,7 +577,7 @@ export const Slide = defineClass("Slide", {
       },
       t.void,
       "Prints a stack, one card to a page (landscape when its cards are wider than tall), from the program's window. A stack with no cards prints nothing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

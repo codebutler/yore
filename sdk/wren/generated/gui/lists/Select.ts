@@ -89,7 +89,7 @@ export const Select = defineClass("Select", {
       {},
       t.void,
       "Open 11px disclosure chevron used by low-emphasis form selectors.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     caretVisible: method(
       { on: t.bool },
@@ -111,7 +111,7 @@ export const Select = defineClass("Select", {
       { value: t.enum(["select", "context"]) },
       t.void,
       "Preserve controls whose historical dropdown used the context-menu presentation.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     entries: method(
       {
@@ -183,24 +183,25 @@ export const Select = defineClass("Select", {
       { option: t.string },
       t.void,
       "Adds an option at the end (in order, when sorted).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     insertOption: method(
       { index: t.num, option: t.string },
       t.void,
       "Adds an option at an index.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setOption: method(
       { index: t.num, option: t.string },
       t.void,
       "Changes the option at an index.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     removeOptionAt: method({ index: t.num }, t.void, "Removes the option at an index.", {
       fluent: true,
+      nowait: true,
     }),
-    clearOptions: method({}, t.void, "Removes every option.", { fluent: true }),
+    clearOptions: method({}, t.void, "Removes every option.", { fluent: true, nowait: true }),
     sorted: method(
       { value: t.optional(t.bool) },
       t.void,

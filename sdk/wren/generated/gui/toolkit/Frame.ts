@@ -68,16 +68,17 @@ export const Frame = defineClass("Frame", {
       { color: t.value(Color) },
       t.void,
       "Sets the colour of a group box's border.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     section: method(
       { icon: t.string, title: t.string },
       t.void,
       "Makes the frame a settings or details page's section: a thin rounded border on the window's colour and a band across the top with a glyph and the title. Its body is what you add after; it pads itself.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     borderless: method({}, t.void, "Drops the border, tint and padding: the frame only groups.", {
       fluent: true,
+      nowait: true,
     }),
     headerBand: method(
       {
@@ -86,7 +87,7 @@ export const Frame = defineClass("Frame", {
       },
       t.void,
       "Puts a band across the top of the frame with those widgets (a header of the program's own).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

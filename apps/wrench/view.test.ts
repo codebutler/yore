@@ -6,7 +6,7 @@ import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { Box, type ToolPalette, Window, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
-import { allCommandsList, searchRows } from "../../sdk/gui/internal/palette-model.ts";
+import { paletteGroups, searchRows } from "../../sdk/gui/internal/palette-model.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { formAppProject } from "../../sdk/wren/runtime/project-model.ts";
 import { codeTabId, createProjectStore } from "./project-store.ts";
@@ -1518,19 +1518,19 @@ test("Edit ▸, Code ▸, Debug ▸, Format ▸ and View ▸ list their group's 
   // The menus are rows over the commands: a search finds Duplicate once.
   const hits = searchRows("duplicate", "everything", s.view.root).map((hit) => hit.label);
   expect(hits.filter((label) => label.endsWith("Duplicate"))).toEqual(["Duplicate"]);
-  // They have no group, so All Commands does not list Edit ▸ among the
-  // Edit commands (or Debug ▸ among Debug's): each group's rows are its
+  // They have no group, so the Edit page does not list Edit ▸ among the
+  // Edit commands (or Debug ▸ among Debug's): each group's page is its
   // commands, once.
   const menus = ["Edit", "Code", "Debug", "Format", "View"].map(
     (name) => s.view.root.command(`wrench.menu-${name.toLowerCase()}`)!,
   );
   for (const menu of menus) expect(menu.getGroup()).toBe("");
   const sections = new Map<string, string[]>();
-  let header = "";
-  for (const row of allCommandsList(s.view.root).rows) {
-    if (row.kind === "header") sections.set((header = row.text), []);
-    else if (row.kind === "command") sections.get(header)!.push(row.command.id);
-  }
+  for (const group of paletteGroups(s.view.root))
+    sections.set(
+      group.title,
+      group.rows.flatMap((row) => (row.kind === "command" ? [row.command.id] : [])),
+    );
   for (const name of ["Edit", "Code", "Debug", "Format", "View"]) {
     const ids = sections.get(name) ?? [];
     expect(ids.some((id) => id.startsWith("wrench.menu-"))).toBe(false);

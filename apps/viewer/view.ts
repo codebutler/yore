@@ -179,7 +179,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   ];
   for (const command of commands) window.addCommand(command);
   // No title rows of its own: Open PDF… is the document's Open (doc.open),
-  // so it is reached through search and All Commands.
+  // so it is reached through search and the palette's File page.
   window.titleCommands([]);
 
   // The page field with its "of N", and the zoom list, are widgets, so they

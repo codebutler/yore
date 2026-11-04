@@ -4,10 +4,12 @@
 // pieces (quick-open.ts) and shows the lists palette-model.ts lays out:
 //
 // - with nothing typed, the window's curated list;
-// - a submenu, All Commands or a command's Menu submenu as a list pushed on top, with
-//   a back row; → or Enter opens one, ← or Backspace on an empty field goes
-//   back (a no-op at the root), Escape closes. A pushed list slides in from
-//   the right, the one under it from the left;
+// - a command group's page, a submenu or a command's Menu submenu as a list
+//   pushed on top, opening with a back row (the list's title) and a rule;
+//   → or Enter opens one, ← or Backspace on an empty field goes back (a
+//   no-op at the root), Escape closes. A pushed list slides in from the
+//   right, the one under it from the left, and the palette's height eases
+//   to the new list's;
 // - typing searches every command at the root, and only the list on top once
 //   one is pushed; a query that starts with a search's prefix searches that
 //   search's items instead (`Window.addPaletteSearch`). A search whose prefix
@@ -30,9 +32,8 @@ import { captureFocus, restoreFocus } from "../focus-restore.ts";
 import type { MenuItem } from "../menu-engine.ts";
 import { sourceRows } from "../menu-tree.ts";
 import {
-  ALL_COMMANDS,
-  allCommandsList,
   curatedList,
+  groupList,
   menuSubmenuList,
   rowOpens,
   searchRows,
@@ -48,6 +49,7 @@ import type { ListView, ListViewItem } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Popover } from "./popover.ts";
 import {
+  QUICK_OPEN_LABEL_INSET,
   QUICK_OPEN_MAX_ROWS,
   fillQuickOpenRow,
   quickOpenFrame,
@@ -57,7 +59,9 @@ import {
   type QuickOpenItem,
 } from "./quick-open.ts";
 import { Text } from "./text.ts";
-import { foregroundColor, px, type Widget } from "./widget.ts";
+import { Icon } from "./icon.ts";
+import { Style } from "../style.ts";
+import { accentColor, foregroundColor, px, type Widget } from "./widget.ts";
 
 /** Where a palette hangs: centred on `center`, its top at `top`. */
 export interface CommandPalettePlacement {
@@ -106,7 +110,8 @@ const PLACEHOLDER = "Search commands";
 const COMMANDS_PREFIX = ">";
 const EMPTY = "No matching commands";
 const FLAT = { checked: false, disabled: false, opens: false } as const;
-/** How far a list slides in when one is pushed or popped, and for how long. */
+/** How far a list slides in when one is pushed or popped, and for how long;
+ *  the palette's height follows the new list over the same time. */
 const SLIDE_PX = 32;
 const SLIDE_MS = 140;
 
@@ -131,6 +136,9 @@ export class CommandPalette extends Popover {
   #shown!: ReadSignal<readonly Shown[]>;
   #input!: Input;
   #list!: ListView<string>;
+  // The list's clipping box: its height eases to a pushed or popped list's.
+  #listBox!: Box;
+  #cancelHeight: (() => void) | null = null;
   // The palette's reactive scope: its computeds and effects read the
   // window's long-lived command signals, so they end when it closes (not
   // after its fade), never with whoever opened it.
@@ -212,7 +220,8 @@ export class CommandPalette extends Popover {
           using = search;
         }),
       );
-      content.child(quickOpenFrame(width, "Command Palette", this.#input, this.#list));
+      this.#listBox = new Box().flexCol().clip().child(this.#list);
+      content.child(quickOpenFrame(width, "Command Palette", this.#input, this.#listBox));
     });
     this.own(() => this.#endScope());
   }
@@ -234,9 +243,12 @@ export class CommandPalette extends Popover {
   push(list: PaletteList): this {
     if (this.#closed) return this;
     this.#request++;
-    this.#stack.set([...this.#stack.get(), list]);
+    this.#resize(() => {
+      this.#stack.set([...this.#stack.get(), list]);
+      this.type(this.#rootText());
+    });
     this.#slide(1);
-    return this.type(this.#rootText());
+    return this;
   }
 
   /** Takes the top list off and clears the field; at the root it does nothing. */
@@ -244,9 +256,12 @@ export class CommandPalette extends Popover {
     const stack = this.#stack.get();
     if (stack.length <= 1) return this;
     this.#request++;
-    this.#stack.set(stack.slice(0, -1));
+    this.#resize(() => {
+      this.#stack.set(stack.slice(0, -1));
+      this.type(this.#rootText());
+    });
     this.#slide(-1);
-    return this.type(this.#rootText());
+    return this;
   }
 
   /** Sets the field's text, as if it was typed. */
@@ -276,6 +291,46 @@ export class CommandPalette extends Popover {
       .enter({ translateX: px(from * SLIDE_PX), opacity: 0 }, SLIDE_MS);
   }
 
+  /** Changes the list (`change`) with the palette's height easing from the
+   *  old list's to the new one's, rather than jumping. */
+  #resize(change: () => void): void {
+    const box = this.#listBox;
+    const environment = this.environment;
+    this.#cancelHeight?.();
+    this.#cancelHeight = null;
+    if (
+      box.lifecycle !== "mounted" ||
+      !environment ||
+      environment.services.preferences.read().reducedMotion
+    ) {
+      change();
+      return;
+    }
+    // Both heights are laid out ones: the box hugs the list, which is
+    // capped and scrolls.
+    box.motion([], 0).h("auto");
+    const from = box.measure().height;
+    change();
+    box.flush();
+    const to = box.measure().height;
+    if (Math.abs(to - from) < 1) return;
+    // Rest at the old height for a frame, then ease to the new one; once
+    // there, hug the list again so typing narrows it at once.
+    box.h(from).flush();
+    box.measure();
+    let settle = environment.services.scheduler.frame(() => {
+      box.motion(["height"], SLIDE_MS, "ease-out").h(to);
+      settle = environment.services.scheduler.delay(SLIDE_MS, () => {
+        this.#cancelHeight = null;
+        if (box.lifecycle === "mounted") box.motion([], 0).h("auto");
+      });
+    });
+    this.#cancelHeight = () => {
+      settle();
+      box.motion([], 0).h("auto");
+    };
+  }
+
   #open(environment: UiEnvironment): this {
     const focus = captureFocus(environment);
     const offKeys = environment.services.keyboard.push("command-palette", (e) => {
@@ -285,6 +340,7 @@ export class CommandPalette extends Popover {
     this.openOverlay(environment);
     this.onDismiss((reason) => {
       offKeys();
+      this.#cancelHeight?.();
       this.#closed = true;
       this.#endScope();
       // A press elsewhere puts the focus where it pressed; a pick or Escape
@@ -452,17 +508,31 @@ export class CommandPalette extends Popover {
       case "separator":
         return { entry: { ...FLAT, kind: "separator", label: "" }, marks: [], pick: null };
       case "back":
+        // The list's title: where the user is, and the way back out.
         return {
-          entry: { ...FLAT, kind: "back", label: "Back", icon: "chevron-left" },
+          entry: {
+            ...FLAT,
+            kind: "back",
+            label: this.#stack.get().at(-1)?.title ?? "",
+            icon: "chevron-left",
+          },
           marks: [],
           pick: () => this.back(),
         };
-      case "all-commands":
+      case "group": {
+        const { group } = row;
         return {
-          entry: { ...FLAT, kind: "all-commands", label: ALL_COMMANDS, opens: true },
+          entry: {
+            ...FLAT,
+            kind: "group",
+            label: group.title,
+            ...(group.icon ? { icon: group.icon } : {}),
+            opens: true,
+          },
           marks: [],
-          pick: () => this.push(allCommandsList(this.#options.window)),
+          pick: () => this.push(groupList(group)),
         };
+      }
     }
   }
 
@@ -535,8 +605,25 @@ export class CommandPalette extends Popover {
         .padY(3)
         .child(new Box().h(1).grow().background(foregroundColor(0.15)));
     } else if (entry.kind === "header") {
-      row.plain().padX(10).padT(6).padB(2).child(new Text(entry.label).style("section"));
-    } else fillQuickOpenRow(row, { ...entry, id: String(index) }, marks);
+      // Lined up with the labels under it, past their glyph slot.
+      row
+        .plain()
+        .padL(QUICK_OPEN_LABEL_INSET)
+        .padR(10)
+        .padT(6)
+        .padB(2)
+        .child(new Text(entry.label).style("section"));
+    } else if (entry.kind === "back") {
+      // Not a command: the list's title bar, dim, with the way back before
+      // it (a rule follows it in every pushed list).
+      row
+        .gap(6)
+        .padY(3)
+        .foreground(foregroundColor(0.6))
+        .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()))
+        .leading(new Icon("chevron-left").w(14).h(14).flexNone())
+        .child(new Text(entry.label).style("section").ellipsis().minW(0).grow());
+    } else fillQuickOpenRow(row, { ...entry, id: String(index) }, marks, { glyphSlot: true });
   }
 }
 

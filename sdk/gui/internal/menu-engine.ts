@@ -35,6 +35,7 @@ import { captionContent, captionText, parseMnemonic } from "./mnemonic.ts";
  *  name in a Recents menu). */
 export { literalCaption } from "./mnemonic.ts";
 import { MenuRow } from "./widgets/menu-row.ts";
+import { shortcutContent } from "./shortcut-glyphs.ts";
 import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
 import {
@@ -723,8 +724,11 @@ function mountLevel(opts: MountOpts): void {
 function fillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): KbRow[] {
   const kbItems: KbRow[] = [];
   let rowCount = 0;
+  // A level whose rows mix glyphs and none keeps a glyph's slot in every
+  // row, so all its labels start at one edge.
+  const glyphSlot = items.some((it) => !it.separator && (it.icon || it.iconName || it.swatch));
   for (const it of items) {
-    const { el, kb } = buildRow(it, ctrl, openedAt);
+    const { el, kb } = buildRow(it, ctrl, openedAt, glyphSlot);
     if (it.header != null && rowCount > 0) el.borderTop(accentColor(0.4));
     ctrl.container.child(el);
     if (kb) kbItems.push(kb);
@@ -865,10 +869,14 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
   });
 }
 
+/** A menu row's glyph, and the slot kept for one in a row without. */
+const MENU_GLYPH = 16;
+
 function buildRow(
   it: MenuItem,
   ctrl: LevelCtrl,
   openedAt: number,
+  glyphSlot = false,
 ): { el: Widget; kb: KbRow | null } {
   const { stack, safeZone } = menuContext(ctrl.environment);
   if (it.separator) {
@@ -897,12 +905,12 @@ function buildRow(
   if (it.disabled) row.noPointer();
 
   if (it.icon) row.child(it.icon);
-  else if (it.iconName) row.child(new Icon(it.iconName));
+  else if (it.iconName) row.child(new Icon(it.iconName).w(MENU_GLYPH).h(MENU_GLYPH).flexNone());
   else if (it.swatch) {
     const chip = new Box().flexNone().w(14).h(14).mR(6);
     chip.background(it.swatch).border(foregroundColor(0.25));
     row.child(chip);
-  }
+  } else if (glyphSlot) row.child(new Box().w(MENU_GLYPH).h(MENU_GLYPH).flexNone());
   // `&Open` underlines the O; typing O while the menu is open chooses it.
   // A menu is as wide as its longest row, so the label grows from its own
   // width (flex-basis auto) and never wraps. `grow()`'s zero basis gave the
@@ -919,11 +927,19 @@ function buildRow(
   } else if (it.trailingIconName) {
     row.child(new Icon(it.trailingIconName).opacity(0.55));
   }
-  // Key glyphs the UI face lacks (⌘, ⇧, ⇥) fall back to a font with a taller
-  // line; a fixed line height keeps a row with a shortcut as tall as one
-  // without (⌃⇥ grew Surf's Next Tab row from 26px to 41px).
+  // The key symbols the UI face lacks (⌘, ⇧, ⇥) are pixel key-cap glyphs,
+  // inline 1em boxes; a fixed line height keeps a row with a shortcut as
+  // tall as one without (⌃⇥ once grew Surf's Next Tab row from 26px to 41px).
   if (it.shortcut)
-    row.child(new Text(it.shortcut).style("inline").flexNone().mL(16).opacity(0.55).lineHeight(1));
+    row.child(
+      new Text()
+        .style("inline")
+        .text(shortcutContent(it.shortcut))
+        .flexNone()
+        .mL(16)
+        .opacity(0.55)
+        .lineHeight(1),
+    );
   if (hasSub) row.child(new Text("▸").style("inline").opacity(0.7).size(em(0.9)));
   if (it.indicator) {
     const indicator = new MenuIndicator(it.indicator, !!it.current);

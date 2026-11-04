@@ -102,7 +102,8 @@ test("pressing any window's title opens the palette anchored under it", () => {
     // It opens at once, with no delay.
     const palette = windowSystem(win).commandPalette();
     expect(palette).not.toBeNull();
-    expect(palette!.entries().map((entry) => entry.label)).toEqual(["Window", "Close"]);
+    // Close is the window system's: it is behind the Window submenu.
+    expect(palette!.entries().map((entry) => entry.label)).toEqual(["Window"]);
     // Hung just under the title.
     const top = widgetKernel(palette!).snapshot().state.layout.top;
     expect(top).toEqual({ unit: "px", value: titleBox.bottom + 2 });
@@ -138,6 +139,20 @@ test("the chevron shows on hover, including an inactive window, and always on to
     expect(touch.chevronShown()).toBe(true);
   } finally {
     touch.host.environment.dispose();
+  }
+});
+
+test("a document window's title has the chevron's slot only while it shows", () => {
+  const { host, title, hover, chevronShown } = fixture({ frame: { document: true } });
+  try {
+    // At rest the title is as wide as its text: no blank slot after it.
+    expect(chevronShown()).toBe(false);
+    expect(widgetKernel(title).snapshot().state.layout.margin?.right).toBe(0);
+    hover("enter");
+    expect(chevronShown()).toBe(true);
+    expect(widgetKernel(title).snapshot().state.layout.margin?.right).toBe(-16);
+  } finally {
+    host.environment.dispose();
   }
 });
 

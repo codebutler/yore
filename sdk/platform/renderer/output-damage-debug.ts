@@ -1,0 +1,118 @@
+// Output-damage debugging. Enable before reload:
+//   localStorage["yore.skia.outputDamageDebug"] = "1"   tints each frame's damage
+//   localStorage["yore.skia.outputDamageVerify"] = "1"  checks each clipped frame
+//                                                       against a full compose
+//   localStorage["yore.skia.outputDamageVerifyDetail"] = "1"  (with verify) on a
+//       mismatch, composes the roots one by one in full and under the clip and
+//       logs the first root that differs ("first differing root")
+// With either on, `yoreOutputDamage.dump()` logs the recent frames and
+// `yoreOutputDamage.frames()` returns them. Log prefix `[skia-output-damage]`.
+// Installed by the first `drawSurface`.
+import { storageHost, storageHostBound } from "../storage-host.ts";
+import type { Rect } from "./types.ts";
+
+/** One composed frame, as the renderer saw it. */
+export interface OutputDamageFrame {
+  readonly frame: number;
+  /** The buffer age the caller passed (0 when it passed none). */
+  readonly age: 0 | 1;
+  /** Device px: `"full"`, or the damaged rectangles (empty: nothing drawn). */
+  readonly damage: "full" | readonly Rect[];
+  /** Why the frame went full, when it did and the age was 1. */
+  readonly fullBecause?: string;
+  /** The oracle's answer: undefined when it did not run. */
+  readonly verified?: "match" | "mismatch";
+}
+
+const RECENT = 120;
+let tint = false;
+let verify = false;
+let detail = false;
+let installed = false;
+let serial = 0;
+const recent: OutputDamageFrame[] = [];
+
+/** Read the flags once and, when either is on, install `yoreOutputDamage`. */
+export function installOutputDamageDebug(): void {
+  // Storage is not bound yet: read it at a later frame.
+  if (installed || !storageHostBound()) return;
+  try {
+    tint = storageHost().local.get("yore.skia.outputDamageDebug") === "1";
+    verify = storageHost().local.get("yore.skia.outputDamageVerify") === "1";
+    detail = verify && storageHost().local.get("yore.skia.outputDamageVerifyDetail") === "1";
+  } catch {
+    return;
+  } finally {
+    installed = true;
+  }
+  if (tint || verify) exposeGlobal();
+}
+
+function exposeGlobal(): void {
+  (globalThis as { yoreOutputDamage?: unknown }).yoreOutputDamage = {
+    frames: () => recent.slice(),
+    dump: () => {
+      const counts = { frames: recent.length, full: 0, partial: 0, empty: 0, mismatches: 0 };
+      for (const frame of recent) {
+        if (frame.damage === "full") counts.full++;
+        else if (frame.damage.length === 0) counts.empty++;
+        else counts.partial++;
+        if (frame.verified === "mismatch") counts.mismatches++;
+      }
+      console.log("[skia-output-damage] recent frames", counts, recent.slice());
+      return counts;
+    },
+  };
+}
+
+/** The tint and verify flags. */
+export function outputDamageDebug(): { tint: boolean; verify: boolean; detail: boolean } {
+  return { tint, verify, detail };
+}
+
+/** Turn the flags on or off without storage (tests, and a console session
+ *  that wants them without a reload). */
+export function setOutputDamageDebug(flags: {
+  tint?: boolean;
+  verify?: boolean;
+  detail?: boolean;
+}): void {
+  installed = true;
+  if (flags.tint !== undefined) tint = flags.tint;
+  if (flags.verify !== undefined) verify = flags.verify;
+  if (flags.detail !== undefined) detail = flags.detail;
+  if (tint || verify) exposeGlobal();
+}
+
+/** Record a frame for `yoreOutputDamage`; nothing is kept while both flags are off. */
+export function noteOutputDamageFrame(frame: Omit<OutputDamageFrame, "frame">): void {
+  if (!tint && !verify) return;
+  recent.push({ frame: ++serial, ...frame });
+  if (recent.length > RECENT) recent.shift();
+}
+
+// The kill switch: every frame draws at age 0, so in full. The browser reads
+// `localStorage["yore.skia.outputDamage"]="0"`; a host with a switch of its
+// own (native: `YORE_SKIA_OUTPUT_DAMAGE=0`) binds a reader for it. Read on
+// every frame, so an A/B needs no reload.
+let boundSwitch: (() => boolean) | null = null;
+
+/** Bind a host's own kill switch: `disabled()` true draws every frame in
+ *  full. Returns the unbind. */
+export function bindOutputDamageSwitch(disabled: () => boolean): () => void {
+  boundSwitch = disabled;
+  return () => {
+    if (boundSwitch === disabled) boundSwitch = null;
+  };
+}
+
+/** Whether the kill switch is on: the bound host switch, or the storage key. */
+export function outputDamageDisabled(): boolean {
+  if (boundSwitch?.()) return true;
+  if (!storageHostBound()) return false;
+  try {
+    return storageHost().local.get("yore.skia.outputDamage") === "0";
+  } catch {
+    return false;
+  }
+}

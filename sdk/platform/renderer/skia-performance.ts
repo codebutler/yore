@@ -230,7 +230,7 @@ export function noteSkiaDamage(rects: number, fraction: number, bufferAge: numbe
   if (active) active.damage = { rects, fraction, bufferAge };
 }
 
-/** Host phases are nested within the desktop sample; cursor is inside present. */
+/** Host phases are nested within the desktop sample; cursor is inside post. */
 export function profileSkiaPhase<T>(phase: SkiaFramePhase, run: () => T): T {
   if (!active) return run();
   const start = performance.now();

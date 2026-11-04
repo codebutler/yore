@@ -62,12 +62,6 @@ test("a completed held-window patch is repainted before the same surface present
   const frameId = windowSystem(win).frameId();
   const tree = renderer.tree(frameId);
   tree.visible = true;
-  const visibility: boolean[] = [];
-  const paintCached = tree.paintCached.bind(tree);
-  tree.paintCached = (canvas, fullVisibility = true) => {
-    visibility.push(fullVisibility);
-    return paintCached(canvas, fullVisibility);
-  };
   const pixel = () => {
     const shot = surface.makeImageSnapshot();
     try {
@@ -101,9 +95,6 @@ test("a completed held-window patch is repainted before the same surface present
     try {
       withinFrameBudget(() => renderer.drawSurface(target, [tree]));
       expect(calls).toBe(2);
-      // A damage clip must not suppress callbacks from visible media outside
-      // that region; the painter's viewport culler is disabled on this pass.
-      expect(visibility).toContain(false);
       expect(pixel()[0]).toBeLessThan(40);
       expect(pixel()[2]).toBeGreaterThan(240);
     } finally {

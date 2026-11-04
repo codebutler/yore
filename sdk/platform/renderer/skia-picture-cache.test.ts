@@ -175,8 +175,8 @@ test("window placement reuses local layout and pixel-aligned rasters", () => {
       draw();
       expect(layouts).toBe(beforeFractional);
       const raster = pixels();
-      const original = tree.paintCached;
-      tree.paintCached = (canvas) =>
+      const original = tree.blit;
+      tree.blit = (canvas) =>
         tree.painter.paint(
           canvas,
           tree.scene,
@@ -192,7 +192,7 @@ test("window placement reuses local layout and pixel-aligned rasters", () => {
           error = Math.max(error, Math.abs(raster[i]! - direct[i]!));
         expect(error).toBeLessThanOrEqual(3);
       } finally {
-        tree.paintCached = original;
+        tree.blit = original;
       }
       root.setGeometry({ width: 220 });
       draw();
@@ -263,8 +263,8 @@ test("bulk picture culling matches direct paint through insertion, re-add, reord
     culls.length = 0;
     const cached = pixels();
     expect(culls.some((cull) => cull.children === undefined)).toBe(bulk);
-    const original = tree.paintCached;
-    tree.paintCached = (canvas) =>
+    const original = tree.blit;
+    tree.blit = (canvas) =>
       tree.painter.paint(
         canvas,
         tree.scene,
@@ -276,7 +276,7 @@ test("bulk picture culling matches direct paint through insertion, re-add, reord
     try {
       direct = pixels();
     } finally {
-      tree.paintCached = original;
+      tree.blit = original;
     }
     let maximum = 0;
     for (let index = 0; index < cached.length; index++)
@@ -471,8 +471,8 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
       root.move(17.3, 13.7);
       draw();
       const cached = draw()!;
-      const method = tree.paintCached;
-      tree.paintCached = (canvas) =>
+      const method = tree.blit;
+      tree.blit = (canvas) =>
         tree.painter.paint(
           canvas,
           tree.scene,
@@ -484,7 +484,7 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
       try {
         direct = draw()!;
       } finally {
-        tree.paintCached = method;
+        tree.blit = method;
       }
       let maxDifference = 0;
       for (let i = 0; i < cached.length; i++)

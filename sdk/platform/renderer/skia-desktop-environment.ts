@@ -25,11 +25,20 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
 import { storageHost } from "../storage-host.ts";
+import { outputDamageDisabled } from "./output-damage-debug.ts";
 import { noteFrameCause, paintTraceEnabled } from "./skia-paint-trace.ts";
+import {
+  FULL_DAMAGE,
+  NO_DAMAGE,
+  isEmpty,
+  unionDamage,
+  type OutputDamage,
+} from "./output-damage.ts";
 import type { RenderPatch } from "./types.ts";
 import {
   installSkiaPerformance,
   skiaFrameProfiler,
+  noteSkiaDamage,
   profileSkiaFrame,
   profileSkiaPhase,
 } from "./skia-performance.ts";
@@ -53,7 +62,16 @@ export interface SkiaDesktopFrameTarget extends SkiaDesktopGeometry {
 
 export interface SkiaDesktopAcquiredFrame {
   readonly surface: Surface;
-  present(): void;
+  /** 1 when `surface` still holds the frame this environment last presented
+   *  on it, 0 (or absent) when it may not: just made, resized, lost. Only a
+   *  host that can prove its contents survived reports 1. */
+  readonly bufferAge?: 0 | 1;
+  /** Show the frame. `damage` is what changed since the last presented
+   *  frame, in device px; outside it the surface holds what was presented
+   *  before. A host that cannot present partially presents in full. Not
+   *  called when nothing changed (empty damage), except from `drawNow()`,
+   *  which always presents `FULL_DAMAGE`. */
+  present(damage: OutputDamage): void;
   release(): void;
 }
 
@@ -65,6 +83,12 @@ export interface SkiaDesktopFrameSnapshot {
 
 export interface SkiaDesktopFrameReceipt {
   readonly frame: SkiaDesktopFrameSnapshot;
+  /** What the frame changed on the surface, in device px (`NO_DAMAGE`: the
+   *  surface is as presented before). A static target's receipt is one
+   *  object for the target's life, so this reads its latest frame's damage
+   *  (`NO_DAMAGE` before the first). The surface always holds the complete
+   *  frame; damage only says which part of it is new. */
+  readonly damage: OutputDamage;
   current(): boolean;
 }
 
@@ -99,7 +123,9 @@ interface SkiaDesktopEnvironmentCommonOptions {
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
   readonly typography?: TypographyState;
   /** Runs synchronously after one complete draw while the receipt's target is
-   * retained. The callback owns any immutable pixel snapshot it makes. */
+   * retained, on every such frame: one whose damage is empty runs it too,
+   * though it skips `present`. The callback owns any immutable pixel snapshot
+   * it makes. */
   readonly postDraw?: (receipt: SkiaDesktopFrameReceipt) => void;
 }
 
@@ -180,6 +206,22 @@ interface FrameRecord {
   readonly resource: SkiaDesktopResource<Surface>;
   receipt: SkiaDesktopFrameReceipt;
   released: boolean;
+  /** A complete frame was presented on this target: its buffer age is 1. */
+  complete: boolean;
+  /** The latest frame's damage, which the receipt reads. */
+  damage: OutputDamage;
+}
+
+/** The profiler's damage note: how many rects and what fraction of the surface. */
+function noteDamage(damage: OutputDamage, surface: Surface, age: 0 | 1): void {
+  if (damage.kind === "full") {
+    noteSkiaDamage(1, 1, age);
+    return;
+  }
+  const total = surface.width() * surface.height();
+  let covered = 0;
+  for (const rect of damage.rects) covered += rect.width * rect.height;
+  noteSkiaDamage(damage.rects.length, total > 0 ? Math.min(1, covered / total) : 0, age);
 }
 
 interface InputRootRecord {
@@ -258,14 +300,19 @@ export async function createSkiaDesktopEnvironment(
 
   const makeRecord = (candidate: SkiaDesktopFrameTarget): FrameRecord => {
     const snapshot = validateFrameTarget(candidate);
-    const record = {
+    const record: FrameRecord = {
       snapshot,
       resource: candidate.surface,
       receipt: null as unknown as SkiaDesktopFrameReceipt,
       released: false,
+      complete: false,
+      damage: NO_DAMAGE,
     };
     record.receipt = Object.freeze({
       frame: snapshot,
+      get damage() {
+        return record.damage;
+      },
       current: () => !disposed && !record.released && activeFrame === record,
     });
     return record;
@@ -389,6 +436,16 @@ export async function createSkiaDesktopEnvironment(
   let nextRoot = 0;
   let inputRevision = 0;
   let invalidated = false;
+  // Buffer age. Every trigger that makes the surface's previous pixels
+  // unusable bumps `fullGeneration`; a frame draws at age 1 only when the
+  // last complete frame was drawn at the current generation and font
+  // revision. A frame snapshots both when it starts and commits them when
+  // it completes, so a trigger that fires during a frame still makes the
+  // next one full.
+  let fullGeneration = 0;
+  let completedGeneration = -1;
+  let completedFontRevision = -1;
+  const requestFullFrame = () => void fullGeneration++;
 
   let lastStackTrace = "";
   const currentTrees = () => {
@@ -434,7 +491,7 @@ export async function createSkiaDesktopEnvironment(
     }
   };
 
-  let drawFrame: (timestamp?: number) => void;
+  let drawFrame: (timestamp?: number, presentAll?: boolean) => void;
   const schedule = () => {
     if (disposed || cancelFrame !== null || drawing) return;
     cancelFrame = services.scheduler.frame((timestamp) => {
@@ -453,7 +510,10 @@ export async function createSkiaDesktopEnvironment(
   const updateMonoFonts = () => {
     const ids = (role: "mono" | "code") => CORE_FONT_ASSETS[role].map((face) => face.id);
     void options.text.value.replaceFontStacks({ mono: ids("mono"), code: ids("code") }).then(
-      () => invalidate("fonts"),
+      () => {
+        requestFullFrame();
+        invalidate("fonts");
+      },
       (error: unknown) => {
         if (!disposed) console.error("[skia-font] monospace change failed", error);
       },
@@ -746,7 +806,11 @@ export async function createSkiaDesktopEnvironment(
     if (errors.length) throw new AggregateError(errors, "Skia desktop host teardown failed");
   };
 
-  const performFrame = () => {
+  /** One frame. `presentAll` (drawNow) presents `FULL_DAMAGE` even when
+   *  nothing changed, so a host that reads pixels in `present` (a native
+   *  screenshot or capture) always gets the frame. `displayPeriodMs` is the
+   *  scheduler's measured interval, the renderer's drain budget. */
+  const performFrame = (presentAll: boolean, displayPeriodMs: number | undefined) => {
     if (drawing) throw new Error("Skia desktop drawing is already in progress");
     if (disposed) throw new Error("Skia desktop environment is disposed");
     const trees = currentTrees();
@@ -764,6 +828,12 @@ export async function createSkiaDesktopEnvironment(
     let acquired: SkiaDesktopAcquiredFrame | null = null;
     let unavailable = false;
     let presented = false;
+    // Whether this frame touched the surface without completing: the next
+    // frame must then be full. A frame that drew nothing leaves it alone.
+    let touched = false;
+    let complete = false;
+    const generation = fullGeneration;
+    const fontRevision = options.text.value.fontRevision;
     try {
       if (options.presentation) {
         acquired = profileSkiaPhase("acquire", () => options.presentation!.acquireFrame(geometry!));
@@ -779,29 +849,70 @@ export async function createSkiaDesktopEnvironment(
           });
         }
       }
+      // The surface holds the last presented frame only when the host
+      // says so (an acquired frame's `bufferAge`; a static target once it
+      // completed a frame), no trigger asked for a full frame since, and the
+      // desktop cube is not running or just ended (it drew over the roots).
+      const hostAge = acquired ? (acquired.bufferAge ?? 0) : frame?.complete ? 1 : 0;
+      const bufferAge: 0 | 1 =
+        hostAge === 1 &&
+        completedGeneration === generation &&
+        completedFontRevision === fontRevision &&
+        !(desktopEffects && desktopEffects.outputDamage().kind === "full") &&
+        !outputDamageDisabled()
+          ? 1
+          : 0;
       // drawSurface is false when observing a root ran a callback that
-      // retired or replaced one: nothing was drawn. Keep the last presented
-      // frame and draw again with the roots as they are now.
-      if (!unavailable && !renderer.drawSurface(target, trees, effects)) {
+      // retired or replaced one. Before compose nothing was drawn (no
+      // damage): keep the last presented frame and draw again with the roots
+      // as they are now. After compose the damage is full, so the next frame
+      // must be too.
+      const result = unavailable
+        ? null
+        : renderer.drawSurface(target, trees, effects, {
+            bufferAge,
+            ...(displayPeriodMs !== undefined ? { displayPeriodMs } : {}),
+          });
+      if (result) touched = !result.drawn ? !isEmpty(result.damage) : true;
+      if (result && !result.drawn) {
         invalidated = true;
         noteFrameCause("frame skipped: composition changed");
-      } else if (!unavailable) {
+      } else if (result) {
+        const surface = acquired ? acquired.surface : frame!.snapshot.surface;
+        // The cube draws over the whole desktop after the roots. Read what it
+        // changes now: a callback in drawSurface may have queued it. While
+        // it runs and on the frame after it ends this is full, which also
+        // makes those next frames draw at age 0 (above): the surface holds
+        // cube pixels, not the roots.
+        const cubeDamage = desktopEffects?.outputDamage() ?? NO_DAMAGE;
+        profileSkiaPhase("effects", () => {
+          desktopEffects?.paint(
+            target.surface.getCanvas(),
+            () => target.surface.makeImageSnapshot(),
+            (geometry ?? frame!.snapshot).geometry.width,
+            (geometry ?? frame!.snapshot).geometry.height,
+            target.scale,
+          );
+          // The renderer flushed only its own damage; the cube painted over
+          // the whole surface after it, so flush that too.
+          if (!isEmpty(cubeDamage)) target.surface.flush();
+        });
+        const damage = presentAll
+          ? FULL_DAMAGE
+          : unionDamage(result.damage, cubeDamage, {
+              width: surface.width(),
+              height: surface.height(),
+            });
+        noteDamage(damage, surface, bufferAge);
+        if (frame && !acquired) frame.damage = damage;
         const receipt: SkiaDesktopFrameReceipt = acquired
           ? Object.freeze({
               frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
+              damage,
               current: () =>
                 !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
             })
           : frame!.receipt;
-        profileSkiaPhase("effects", () =>
-          desktopEffects?.paint(
-            target.surface.getCanvas(),
-            () => target.surface.makeImageSnapshot(),
-            receipt.frame.geometry.width,
-            receipt.frame.geometry.height,
-            target.scale,
-          ),
-        );
         animate =
           renderer.mirrorsAnimating ||
           !!desktopEffects?.animating ||
@@ -815,8 +926,10 @@ export async function createSkiaDesktopEnvironment(
           try {
             profileSkiaPhase("post", () => options.postDraw?.(receipt));
             if (receipt.current()) {
-              profileSkiaPhase("present", () => acquired?.present());
+              // Nothing changed: the host already shows this frame.
+              if (!isEmpty(damage)) profileSkiaPhase("present", () => acquired?.present(damage));
               presented = true;
+              complete = true;
             }
           } catch (error) {
             presentationFailure = error;
@@ -827,6 +940,7 @@ export async function createSkiaDesktopEnvironment(
       }
     } catch (error) {
       failure = error;
+      touched = true;
     } finally {
       // Clear access before releasing. A release callback cannot reuse this
       // frame, recursively draw, or replace geometry while drawing is guarded.
@@ -845,6 +959,15 @@ export async function createSkiaDesktopEnvironment(
       }
     }
     drawing = false;
+    if (complete && presentationFailure === undefined) {
+      completedGeneration = generation;
+      completedFontRevision = fontRevision;
+      if (frame && !acquired) frame.complete = true;
+    } else if (touched) {
+      // Drawn but not shown (a stale receipt, a failure): the surface no
+      // longer holds the presented frame.
+      requestFullFrame();
+    }
     budget.end(shared);
     // A drawn frame closes each window's budget frame: what it cost since the
     // last one, dispatch between draws included.
@@ -879,7 +1002,7 @@ export async function createSkiaDesktopEnvironment(
 
   // Scheduler timestamp of the previous callback, for the sample's interval.
   let lastCallbackTimestamp: number | undefined;
-  drawFrame = (timestamp) => {
+  drawFrame = (timestamp, presentAll = false) => {
     installSkiaPerformance();
     const interval =
       timestamp !== undefined && lastCallbackTimestamp !== undefined
@@ -887,12 +1010,18 @@ export async function createSkiaDesktopEnvironment(
         : undefined;
     if (timestamp !== undefined) lastCallbackTimestamp = timestamp;
     if (!skiaFrameProfiler.enabled) {
-      performFrame();
+      performFrame(presentAll, interval);
       return;
     }
     const delay =
       timestamp === undefined ? undefined : Math.max(0, services.scheduler.now() - timestamp);
-    profileSkiaFrame(roots.size, performFrame, "desktop", delay, interval);
+    profileSkiaFrame(
+      roots.size,
+      () => performFrame(presentAll, interval),
+      "desktop",
+      delay,
+      interval,
+    );
   };
 
   environment = new UiEnvironment(
@@ -906,6 +1035,9 @@ export async function createSkiaDesktopEnvironment(
       services.preferences.subscribe(() => {
         const preferences = services.preferences.read();
         Object.assign(palette, preferences.palette);
+        // A palette, colour scheme, motion or accent change repaints
+        // everything: the next frame is full.
+        requestFullFrame();
         for (const tree of currentTrees()) {
           if (tree.stopped) continue;
           renderer.observeProgressMotion(tree, preferences.reducedMotion);
@@ -956,6 +1088,8 @@ export async function createSkiaDesktopEnvironment(
       // Ownership transfers at this assignment, before subscribers can run.
       frames.add(next);
       activeFrame = next;
+      // A new surface holds nothing: its first frame is full.
+      requestFullFrame();
       const errors: unknown[] = [];
       publishingGeometry = true;
       try {
@@ -1028,6 +1162,8 @@ export async function createSkiaDesktopEnvironment(
       )
         return;
       presentationGeometry = next;
+      // The drawable's size or scale changed: the next frame is full.
+      requestFullFrame();
       const errors: unknown[] = [];
       publishingGeometry = true;
       try {
@@ -1072,7 +1208,7 @@ export async function createSkiaDesktopEnvironment(
       if (disposed) throw new Error("Skia desktop environment is disposed");
       cancelFrame?.();
       cancelFrame = null;
-      drawFrame();
+      drawFrame(undefined, true);
     },
     dispose() {
       environment.dispose();

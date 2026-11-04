@@ -109,8 +109,8 @@ function fixture(scale: number) {
     })!;
   /** The frame painted with no raster: the painter straight onto the surface. */
   const direct = () => {
-    const method = tree.paintCached;
-    tree.paintCached = (canvas) =>
+    const method = tree.blit;
+    tree.blit = (canvas) =>
       tree.painter.paint(
         canvas,
         tree.scene,
@@ -124,7 +124,7 @@ function fixture(scale: number) {
       renderer.drawSurface(target, [tree]);
       return pixels();
     } finally {
-      tree.paintCached = method;
+      tree.blit = method;
     }
   };
   /** The frame from a raster recorded at the current position. */

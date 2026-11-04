@@ -215,7 +215,13 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
       const tree = renderer.tree(windowSystem(root).frameId());
       root.reveal(false);
       renderer.draw(tree);
-      const methods = [tree.paintCached, tree.scrollTo, tree.invalidate, tree.invalidateNode];
+      const methods = [
+        tree.prepare,
+        tree.blit,
+        tree.scrollTo,
+        tree.invalidate,
+        tree.invalidateNode,
+      ];
       const measure = policy === "sampled";
       const probe = installScrollRasterProbe(
         tree,
@@ -374,10 +380,14 @@ for (const policy of ["strict", "offscreen", "sampled"] as const)
         expect(probe.stats.fullReasons.fractional).toBeGreaterThan(0);
         probe.stop();
         probe.stop();
-        expect([tree.paintCached, tree.scrollTo, tree.invalidate, tree.invalidateNode]).toEqual(
-          methods,
-        );
-        for (const key of ["paintCached", "scrollTo", "invalidate", "invalidateNode"])
+        expect([
+          tree.prepare,
+          tree.blit,
+          tree.scrollTo,
+          tree.invalidate,
+          tree.invalidateNode,
+        ]).toEqual(methods);
+        for (const key of ["prepare", "blit", "scrollTo", "invalidate", "invalidateNode"])
           expect(Object.hasOwn(tree, key)).toBe(false);
         renderer.draw(tree);
         const pixels = () =>

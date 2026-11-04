@@ -348,6 +348,16 @@ export async function createBrowserSkiaDesktop(
       presentation?.dispose();
       presentation = null;
     });
+    // The browser dropped the visible canvas's 2D pixels and gave it back
+    // blank: the presentation's age is 0 again (canvas-presentation.ts), and
+    // an idle desktop draws no frame by itself, so draw one.
+    const outputRestored = () => {
+      view.requestAnimationFrame(() => {
+        if (live && !contextLost) live.drawNow();
+      });
+    };
+    canvas.addEventListener("contextrestored", outputRestored);
+    cleanups.push(() => canvas.removeEventListener("contextrestored", outputRestored));
 
     // Whether a Skia editor holds focus, read from the renderer like the
     // native host's pump does: a window raised back to the front regains its
@@ -519,25 +529,42 @@ export async function createBrowserSkiaDesktop(
           let timing = timer !== null;
           return {
             surface: frame.surface,
-            present() {
-              frame.surface.flush();
+            // 1 once this backing presented a frame. A new presentation
+            // (first frame, resize, WebGL context restore) starts at 0.
+            bufferAge: frame.bufferAge(),
+            present(damage) {
+              // The renderer flushed the surface, with the damage's bounds,
+              // as the frame's last GL work (the desktop cube's paint is
+              // flushed by the environment): the query ends here, before
+              // the 2D copy, which it never covered.
               if (timing) {
                 timing = false;
                 timer!.end();
                 scheduleGpuCollect(timer!);
               }
-              frame.present();
-              syncEditing();
-              profileSkiaPhase("cursor", syncCursorAtPointer);
+              frame.present(damage);
+              // Only when pixels changed: the first-paint preload and
+              // desktop capture's onChanged.
               for (const listener of paintListeners) listener();
             },
             release() {
-              // A frame released unpresented still ends its query.
+              // A frame released unpresented (nothing changed, or it failed)
+              // still ends its query; its result is dropped.
               if (timing) timer!.end(false);
               timing = false;
             },
           };
         },
+      },
+      // Every drawn frame, presented or not: a frame whose damage is empty
+      // skips present, but the focused editor and the cursor under the
+      // pointer (a hover that changes only the cursor) still follow it.
+      // postDraw runs before present, on purpose: neither sync reads the
+      // presented pixels (only the renderer's state, final once the frame
+      // is drawn), and the 2D copy should not wait for either.
+      postDraw() {
+        syncEditing();
+        profileSkiaPhase("cursor", syncCursorAtPointer);
       },
     });
     live = host;

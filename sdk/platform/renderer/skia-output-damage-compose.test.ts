@@ -1,0 +1,1024 @@
+// Output damage, Task 6: `drawSurface` composites only inside the frame's
+// output damage when the caller says the surface still holds the previous
+// frame (`bufferAge: 1`). Every test draws at age 1, then composes the same
+// state again in full (no `frame`) on the same surface and requires the two
+// to be pixel-identical: a clipped frame may never present pixels a full
+// recomposite would not.
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Color } from "../../std/color.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Canvas } from "../../gui/internal/widgets/canvas.ts";
+import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { commitCanvasWorkerFrame, onCanvasWorkerFrameDue } from "../../gui/canvas-surface.ts";
+import { transferCanvasToWorker } from "../../gui/canvas-surface.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer, type SkiaTree, type SkiaWorkerSurfaces } from "./skia-renderer.ts";
+import { SkiaWindowEffects } from "./skia-window-effects.ts";
+import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
+import { themePalette } from "../theme-palette.ts";
+import { WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
+import { setOutputDamageDebug } from "./output-damage-debug.ts";
+import type { SkiaImage } from "./skia-api.ts";
+import type { Rect } from "./types.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+const disposers: Array<() => void> = [];
+afterEach(() => {
+  setOutputDamageDebug({ tint: false, verify: false });
+  for (const dispose of disposers.splice(0).reverse()) dispose();
+});
+
+type CpuSurface = NonNullable<ReturnType<typeof kit.MakeSurface>>;
+
+function pixels(surface: CpuSurface): Uint8Array {
+  const image = surface.makeImageSnapshot();
+  try {
+    return image.readPixels(0, 0, {
+      width: surface.width(),
+      height: surface.height(),
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Premul,
+      colorSpace: kit.ColorSpace.SRGB,
+    }) as Uint8Array;
+  } finally {
+    image.delete();
+  }
+}
+
+function pixelAt(surface: CpuSurface, x: number, y: number): number[] {
+  const all = pixels(surface);
+  const i = (y * surface.width() + x) * 4;
+  return Array.from(all.slice(i, i + 4));
+}
+
+function maxDelta(a: Uint8Array, b: Uint8Array): number {
+  if (a.length !== b.length) return Infinity;
+  let max = 0;
+  for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(a[i]! - b[i]!));
+  return max;
+}
+
+function rectsOf(damage: OutputDamage): readonly Rect[] {
+  if (damage.kind !== "rects") throw new Error("expected rects, got full damage");
+  return damage.rects;
+}
+
+function area(rects: readonly Rect[]): number {
+  return rects.reduce((sum, r) => sum + (r.right - r.left) * (r.bottom - r.top), 0);
+}
+
+function covers(rects: readonly Rect[], inner: Rect): boolean {
+  // Every corner-ish sample of `inner` lies in some rect.
+  const xs = [inner.left, (inner.left + inner.right) / 2, inner.right - 1];
+  const ys = [inner.top, (inner.top + inner.bottom) / 2, inner.bottom - 1];
+  return xs.every((x) =>
+    ys.every((y) => rects.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)),
+  );
+}
+
+interface Clock {
+  t: number;
+  now(): number;
+  frame?(callback: (time: number) => void): () => void;
+}
+
+/** A desktop: one surface, one renderer, roots composed in `trees` order. */
+function desk(
+  cssWidth: number,
+  cssHeight: number,
+  scale = 1,
+  options: {
+    surfaceWidth?: number;
+    surfaceHeight?: number;
+    clock?: Clock;
+    workerSurfaces?: SkiaWorkerSurfaces;
+  } = {},
+) {
+  const surface = kit.MakeSurface(
+    options.surfaceWidth ?? Math.round(cssWidth * scale),
+    options.surfaceHeight ?? Math.round(cssHeight * scale),
+  )!;
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  let invalidations = 0;
+  const target = {
+    kit,
+    surface,
+    text,
+    scale,
+    palette: themePalette("light"),
+    reducedMotion: false,
+    invalidate: () => void invalidations++,
+    ...(options.clock ? { clock: options.clock } : {}),
+    ...(options.workerSurfaces ? { workerSurfaces: options.workerSurfaces } : {}),
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: cssWidth,
+        viewportHeight: cssHeight,
+        containingWidth: cssWidth,
+        containingHeight: cssHeight,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const renderer = new SkiaWidgetRenderer();
+  const trees: SkiaTree[] = [];
+  const mounts: Array<{ dispose(): void }> = [];
+  disposers.push(() => {
+    for (const mount of mounts.splice(0).reverse()) mount.dispose();
+    text.dispose();
+    surface.dispose();
+  });
+  let effects: SkiaWindowEffects | undefined;
+  const d = {
+    surface,
+    target,
+    renderer,
+    trees,
+    invalidations: () => invalidations,
+    useEffects(e: SkiaWindowEffects) {
+      effects = e;
+    },
+    window(left: number, top: number, name = "Window", body?: Box) {
+      const buttons = [new Button("One").w(100).h(30), new Button("Two").w(100).h(30)];
+      const swatch = new Box()
+        .w(60)
+        .h(24)
+        .background(Color.rgb(30, 120, 200));
+      const content =
+        body ??
+        new Box()
+          .flow("column")
+          .gap(8)
+          .p(8)
+          .items("start")
+          .background(Color.rgb(255, 255, 255))
+          .children([...buttons, swatch]);
+      const root = new Window({ frame: { name, width: 200, height: 160 } }).child(content);
+      const mounted = root.mount(renderer, { ...target, left, top });
+      mounts.push(mounted);
+      const tree = renderer.tree(windowSystem(root).frameId());
+      tree.visible = true;
+      root.reveal(false);
+      trees.push(tree);
+      const close = () => {
+        trees.splice(trees.indexOf(tree), 1);
+        mounts.splice(mounts.indexOf(mounted), 1);
+        mounted.dispose();
+      };
+      return { root, buttons, swatch, mounted, tree, close };
+    },
+    box(box: Box, left: number, top: number) {
+      const mounted = box.mount(renderer, { ...target, left, top });
+      mounts.push(mounted);
+      const tree = renderer.tree(box.id);
+      tree.visible = true;
+      trees.push(tree);
+      const close = () => {
+        trees.splice(trees.indexOf(tree), 1);
+        mounts.splice(mounts.indexOf(mounted), 1);
+        mounted.dispose();
+      };
+      return { box, mounted, tree, close };
+    },
+    flush() {
+      for (const tree of trees) tree.flush();
+    },
+    /** A frame at age 1 (the surface holds the last one). */
+    age1() {
+      d.flush();
+      return renderer.drawSurface(target, trees, effects, { bufferAge: 1 });
+    },
+    /** A frame without a buffer age: a full compose. */
+    full() {
+      d.flush();
+      return renderer.drawSurface(target, trees, effects);
+    },
+    /** Draw until every window's raster is recorded and indexed. */
+    async settle() {
+      for (let i = 0; i < 3; i++) {
+        d.full();
+        await Bun.sleep(0);
+      }
+    },
+    /** An age-1 frame, then a full compose of the same state: identical. */
+    check() {
+      const result = d.age1();
+      expect(result.drawn).toBe(true);
+      const ours = pixels(surface);
+      d.full();
+      const theirs = pixels(surface);
+      expect(maxDelta(ours, theirs)).toBe(0);
+      return result;
+    },
+  };
+  return d;
+}
+
+function deviceBounds(tree: SkiaTree, scale: number): Rect {
+  const rect = tree.rect(tree.scene.rootId);
+  const g = WINDOW_PICTURE_GUTTER;
+  const left = Math.floor((rect.left - g) * scale) - 1;
+  const top = Math.floor((rect.top - g) * scale) - 1;
+  const right = Math.ceil((rect.right + g) * scale) + 1;
+  const bottom = Math.ceil((rect.bottom + g) * scale) + 1;
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function inside(outer: Rect, inner: Rect): boolean {
+  return (
+    inner.left >= outer.left &&
+    inner.top >= outer.top &&
+    inner.right <= outer.right &&
+    inner.bottom <= outer.bottom
+  );
+}
+
+/** Hover the pointer over a window's first, then second, button. */
+async function hoverBetween(d: ReturnType<typeof desk>, tree: SkiaTree): Promise<void> {
+  const box = tree.rect(tree.scene.rootId);
+  d.renderer.pointer(tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  await d.settle();
+  d.renderer.pointer(tree, { type: "move", x: box.left + 50, y: box.top + 90 });
+}
+
+function frameState(active: boolean, collapsed = false) {
+  return {
+    visible: true,
+    minimized: false,
+    active,
+    closed: false,
+    collapsed,
+    maximized: false,
+    attention: false,
+    notResponding: false,
+    offDesktop: false,
+    taskButtonHidden: false,
+    pinned: false,
+    unsaved: false,
+  };
+}
+
+function project(
+  renderer: SkiaWidgetRenderer,
+  tree: SkiaTree,
+  state: ReturnType<typeof frameState>,
+): void {
+  const projection = renderer.prepareWindowFrameProjection(tree, {
+    id: tree.scene.rootId,
+    revision: tree.frameProjectionIssuedRevision + 1,
+    expectedAcceptedRevision: tree.frameProjectionAcceptedRevision,
+    state,
+  });
+  projection.commit();
+  projection.publish();
+}
+
+// The frame-end drain is gated by a frame budget: freeze the clock so a busy
+// test host still drains.
+function withinFrameBudget<T>(run: () => T): T {
+  const now = performance.now;
+  const instant = now.call(performance);
+  performance.now = () => instant;
+  try {
+    return run();
+  } finally {
+    performance.now = now;
+  }
+}
+
+for (const scale of [1, 1.5])
+  test(`hover inside one window (scale ${scale})`, async () => {
+    const d = desk(640, 420, scale);
+    const a = d.window(30, 20, "A");
+    d.window(360, 40, "B");
+    await d.settle();
+    await hoverBetween(d, a.tree);
+    const result = d.check();
+    const rects = rectsOf(result.damage);
+    expect(rects.length).toBeGreaterThan(0);
+    const bounds = deviceBounds(a.tree, scale);
+    for (const rect of rects) expect(inside(bounds, rect)).toBe(true);
+    expect(area(rects)).toBeLessThan(bounds.width * bounds.height);
+  });
+
+test("translucent inactive window over a changing window beneath it", async () => {
+  const d = desk(640, 420);
+  const lower = d.window(30, 20, "Lower");
+  const upper = d.window(110, 60, "Upper");
+  await d.settle();
+  project(d.renderer, upper.tree, frameState(false));
+  d.check();
+  expect(upper.tree.presentation([0, 0]).opacity).toBeCloseTo(0.92, 5);
+  // The swatch sits under the inactive window's overlap.
+  lower.swatch.background(Color.rgb(220, 30, 30));
+  lower.mounted.flush();
+  const result = d.check();
+  expect(result.damage.kind).toBe("rects");
+});
+
+test("window moved 37px then closed leaves no shadow trail", async () => {
+  const d = desk(640, 420);
+  d.window(300, 200, "Below");
+  const moving = d.window(40, 30, "Moving");
+  await d.settle();
+  moving.root.setGeometry({ left: moving.tree.left + 37, top: moving.tree.top });
+  const moved = d.check();
+  expect(moved.damage.kind).toBe("rects");
+  moving.close();
+  const closed = d.check();
+  expect(closed.damage.kind).toBe("rects");
+});
+
+test("scale 1.5 hover leaves no seam", async () => {
+  // Odd desktop offsets land damage edges on fractional device pixels.
+  const d = desk(640, 420, 1.5);
+  const a = d.window(33, 21, "A");
+  await d.settle();
+  await hoverBetween(d, a.tree);
+  d.check();
+  d.renderer.pointer(a.tree, { type: "move", x: a.tree.rect(a.tree.scene.rootId).left + 51, y: 0 });
+  d.check();
+});
+
+test("popover opened and closed while hover changes elsewhere", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  d.window(360, 40, "B");
+  await d.settle();
+  const box = a.tree.rect(a.tree.scene.rootId);
+  d.renderer.pointer(a.tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  await d.settle();
+  const popover = d.box(
+    new Box()
+      .w(120)
+      .h(80)
+      .background(Color.rgb(250, 240, 200)),
+    400,
+    260,
+  );
+  d.renderer.pointer(a.tree, { type: "move", x: box.left + 50, y: box.top + 90 });
+  const opened = d.check();
+  expect(opened.damage.kind).toBe("rects");
+  d.renderer.pointer(a.tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  popover.close();
+  const closed = d.check();
+  expect(closed.damage.kind).toBe("rects");
+});
+
+test("vignette above every window stays correct", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  d.box(
+    new Box()
+      .w(640)
+      .h(420)
+      .background(Color.rgb(0, 0, 0))
+      .opacity(0.25),
+    0,
+    0,
+  );
+  await d.settle();
+  await hoverBetween(d, a.tree);
+  const result = d.check();
+  expect(result.damage.kind).toBe("rects");
+});
+
+test("drained worker patch that moves its window repaints R1 ∪ R2", async () => {
+  const d = desk(640, 420);
+  const other = d.window(360, 40, "Other");
+  const moving = d.window(40, 30, "Drained");
+  await d.settle();
+  const oldBounds = deviceBounds(moving.tree, 1);
+  // R1: a hover in the other window.
+  const box = other.tree.rect(other.tree.scene.rootId);
+  d.renderer.pointer(other.tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  const frameId = moving.tree.scene.rootId;
+  const release = holdWindowPresentation(frameId, performance.now() + 1000);
+  let calls = 0;
+  const stop = ownFrameEndPatchDrain(frameId, () => {
+    if (++calls === 1) return false; // the worker publishes during the composition
+    moving.root.setGeometry({ left: moving.tree.left + 37, top: moving.tree.top });
+    moving.root.flush();
+    release();
+    return true;
+  });
+  try {
+    const result = withinFrameBudget(() => d.age1());
+    expect(calls).toBe(2);
+    expect(result.drawn).toBe(true);
+    const ours = pixels(d.surface);
+    const rects = rectsOf(result.damage);
+    const newBounds = deviceBounds(moving.tree, 1);
+    expect(covers(rects, oldBounds)).toBe(true);
+    expect(covers(rects, newBounds)).toBe(true);
+    d.full();
+    expect(maxDelta(ours, pixels(d.surface))).toBe(0);
+  } finally {
+    stop();
+    release();
+  }
+});
+
+test("surface larger than geometry: full frame clears the slack strip", async () => {
+  // The surface is 40 device px wider and taller than the desktop.
+  const d = desk(300, 200, 1, { surfaceWidth: 340, surfaceHeight: 240 });
+  const a = d.window(20, 10, "A");
+  const canvas = d.surface.getCanvas();
+  canvas.clear(kit.Color(255, 0, 255, 1));
+  d.surface.flush();
+  // No previous frame on this surface: age 1 is not trusted, the frame is full.
+  d.flush();
+  const first = d.renderer.drawSurface(d.target, d.trees, undefined, { bufferAge: 1 });
+  expect(first.damage.kind).toBe("full");
+  const background = [...d.target.palette.background.rgb, 255];
+  expect(pixelAt(d.surface, 330, 230)).toEqual(background);
+  expect(pixelAt(d.surface, 320, 5)).toEqual(background);
+  await d.settle();
+  await hoverBetween(d, a.tree);
+  d.check();
+  expect(pixelAt(d.surface, 330, 230)).toEqual(background);
+});
+
+test("empty damage presents nothing and still delivers worker frames", async () => {
+  const frames: SkiaImage[] = [];
+  const host: SkiaWorkerSurfaces = {
+    open(width, height) {
+      return {
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take: () => frames.shift() ?? null,
+        close: () => {},
+      };
+    },
+  };
+  const d = desk(640, 420, 1, { workerSurfaces: host });
+  d.window(30, 20, "A");
+  // A window entirely off the surface: what it changes damages no device px.
+  const canvas = new Canvas().w(40).h(30);
+  const due: number[] = [];
+  onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
+  const off = d.window(-600, 20, "Off", new Box().w(120).h(80).child(canvas));
+  await d.settle();
+  transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+  off.mounted.flush();
+  await d.settle();
+  const flushes: unknown[][] = [];
+  const flush = d.surface.flush.bind(d.surface);
+  d.surface.flush = (...args: unknown[]) => {
+    flushes.push(args);
+    return flush(...(args as []));
+  };
+  try {
+    const before = pixels(d.surface);
+    // Nothing changed: nothing is drawn or flushed.
+    const quiet = d.age1();
+    expect(quiet.drawn).toBe(true);
+    expect(rectsOf(quiet.damage)).toEqual([]);
+    expect(flushes).toEqual([]);
+    expect(maxDelta(before, pixels(d.surface))).toBe(0);
+    // The off-surface worker commits: still no device damage, but its
+    // canvas was presented, so the worker is paced.
+    const pixel = new Uint8Array(40 * 30 * 4).fill(200);
+    frames.push(
+      kit.MakeImage(
+        {
+          width: 40,
+          height: 30,
+          alphaType: kit.AlphaType.Unpremul,
+          colorType: kit.ColorType.RGBA_8888,
+          colorSpace: kit.ColorSpace.SRGB,
+        },
+        pixel,
+        160,
+      )!,
+    );
+    commitCanvasWorkerFrame(canvas);
+    const invalidations = d.invalidations();
+    const worker = d.age1();
+    expect(rectsOf(worker.damage)).toEqual([]);
+    expect(flushes).toEqual([]);
+    await Promise.resolve();
+    expect(due.length).toBeGreaterThan(0);
+    // Counted as presented: no request for yet another frame.
+    expect(d.invalidations()).toBe(invalidations);
+    expect(maxDelta(before, pixels(d.surface))).toBe(0);
+  } finally {
+    d.surface.flush = flush;
+  }
+});
+
+test("tint rects are repainted away on the next frame", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  setOutputDamageDebug({ tint: true });
+  const box = a.tree.rect(a.tree.scene.rootId);
+  d.renderer.pointer(a.tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  await d.settle();
+  // A full frame tints the surface's edges; a quiet frame repaints them.
+  expect(rectsOf(d.age1().damage).length).toBe(4);
+  expect(rectsOf(d.age1().damage)).toEqual([]);
+  d.renderer.pointer(a.tree, { type: "move", x: box.left + 50, y: box.top + 90 });
+  const tinted = d.age1();
+  const rects = rectsOf(tinted.damage);
+  const withTint = pixels(d.surface);
+  // Nothing changes: the frame repaints last frame's tint and adds none.
+  const next = d.age1();
+  for (const rect of rects) expect(covers(rectsOf(next.damage), rect)).toBe(true);
+  const after = pixels(d.surface);
+  setOutputDamageDebug({ tint: false });
+  d.full();
+  const clean = pixels(d.surface);
+  expect(maxDelta(after, clean)).toBe(0);
+  expect(maxDelta(withTint, clean)).toBeGreaterThan(0);
+});
+
+test("frame without a bufferAge is identical to today", async () => {
+  const d = desk(640, 420);
+  d.window(30, 20, "A");
+  await d.settle();
+  const canvas = d.surface.getCanvas();
+  const paint = new kit.Paint();
+  paint.setColor(kit.Color(255, 0, 255, 1));
+  canvas.drawRect(kit.LTRBRect(500, 300, 520, 320), paint);
+  paint.delete();
+  const flushes: unknown[][] = [];
+  const flush = d.surface.flush.bind(d.surface);
+  d.surface.flush = (...args: unknown[]) => {
+    flushes.push(args);
+    return flush(...(args as []));
+  };
+  try {
+    const result = d.full();
+    expect(result.drawn).toBe(true);
+    expect(result.damage.kind).toBe("full");
+    // One flush, without a dirty rect, as before.
+    expect(flushes).toEqual([[]]);
+    expect(pixelAt(d.surface, 510, 310)).toEqual([...d.target.palette.background.rgb, 255]);
+    const ours = pixels(d.surface);
+    d.renderer.drawSurface(d.target, d.trees, undefined, { bufferAge: 0 });
+    expect(maxDelta(ours, pixels(d.surface))).toBe(0);
+  } finally {
+    d.surface.flush = flush;
+  }
+});
+
+test("a frame unpresented after compose is full damage, and so is the next", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  const doomed = d.window(360, 40, "Doomed");
+  await d.settle();
+  const frameId = a.tree.scene.rootId;
+  const release = holdWindowPresentation(frameId, performance.now() + 1000);
+  let calls = 0;
+  const stop = ownFrameEndPatchDrain(frameId, () => {
+    if (++calls === 1) return false;
+    // A drain callback retires another root of the composition.
+    doomed.mounted.dispose();
+    release();
+    return true;
+  });
+  try {
+    const result = withinFrameBudget(() => d.age1());
+    expect(result.drawn).toBe(false);
+    expect(result.damage.kind).toBe("full");
+  } finally {
+    stop();
+    release();
+  }
+  d.trees.splice(d.trees.indexOf(doomed.tree), 1);
+  const next = d.age1();
+  expect(next.damage.kind).toBe("full");
+});
+
+test("a window rolling up repaints every frame of the roll", async () => {
+  const callbacks: Array<(time: number) => void> = [];
+  const clock: Clock = {
+    t: 0,
+    now() {
+      return this.t;
+    },
+    frame(callback) {
+      callbacks.push(callback);
+      return () => {
+        const i = callbacks.indexOf(callback);
+        if (i >= 0) callbacks.splice(i, 1);
+      };
+    },
+  };
+  const d = desk(640, 420, 1, { clock });
+  d.window(300, 220, "Below");
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  project(d.renderer, a.tree, frameState(true, true));
+  for (let step = 0; step < 6; step++) {
+    clock.t += 40;
+    for (const callback of callbacks.splice(0)) callback(clock.t);
+    d.check();
+  }
+});
+
+/** A taskbar-like display-list root with one spinning node: the Mail dot's
+ *  shape. It keeps its picture and repaints only the spinner's extent. */
+function spinnerBar() {
+  const spinner = new Box()
+    .w(16)
+    .h(6)
+    .background(Color.rgb(200, 30, 30));
+  widgetKernel(spinner).paint({ animation: { kind: "spin", axis: "z", durationMs: 1000 } });
+  return new Box()
+    .flow("row")
+    .w(300)
+    .h(28)
+    .gap(6)
+    .p(10)
+    .items("center")
+    .background(Color.rgb(250, 250, 245))
+    .child(spinner);
+}
+
+test("a reused display list repaints its animating extent inside the compose clip", async () => {
+  const clock: Clock = {
+    t: 0,
+    now() {
+      return this.t;
+    },
+  };
+  const d = desk(640, 420, 1, { clock });
+  const a = d.window(30, 20, "A");
+  d.box(spinnerBar(), 200, 380);
+  await d.settle();
+  for (let step = 0; step < 3; step++) {
+    clock.t += 125;
+    const result = d.check();
+    expect(result.damage.kind).toBe("rects");
+  }
+  // The spinner and a hover elsewhere in one frame.
+  await hoverBetween(d, a.tree);
+  clock.t += 125;
+  d.check();
+});
+
+test("the verify oracle pins the painter clock and passes an animating frame", async () => {
+  const clock: Clock = {
+    t: 1000,
+    now() {
+      // Time moves inside a frame too, far enough to turn the spinner.
+      return (this.t += 37);
+    },
+  };
+  const d = desk(640, 420, 1, { clock });
+  d.window(30, 20, "A");
+  d.box(spinnerBar(), 200, 380);
+  await d.settle();
+  setOutputDamageDebug({ verify: true });
+  const logs: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void logs.push(String(args[0]));
+  try {
+    for (let step = 0; step < 3; step++) {
+      const result = d.age1();
+      expect(result.damage.kind).toBe("rects");
+    }
+    expect(logs.filter((line) => line.startsWith("[skia-output-damage] mismatch"))).toEqual([]);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("a root moved after its prepare is drawn where it went", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  const b = d.window(400, 240, "B");
+  await d.settle();
+  const box = a.tree.rect(a.tree.scene.rootId);
+  d.renderer.pointer(a.tree, { type: "move", x: box.left + 50, y: box.top + 50 });
+  await d.settle();
+  d.renderer.pointer(a.tree, { type: "move", x: box.left + 50, y: box.top + 90 });
+  const prepare = b.tree.prepare.bind(b.tree);
+  let moved = false;
+  b.tree.prepare = (scale, canvas) => {
+    const damage = prepare(scale, canvas);
+    // Something moves B between the composition's prepare and B's blit,
+    // onto the hover's damage in A.
+    if (!moved) {
+      moved = true;
+      b.root.setGeometry({ left: 40, top: 80 });
+      b.tree.flush();
+    }
+    return damage;
+  };
+  try {
+    d.check();
+    expect(moved).toBe(true);
+  } finally {
+    b.tree.prepare = prepare;
+  }
+});
+
+test("the verify oracle catches pixels outside the damage and presents a full frame", async () => {
+  const d = desk(640, 420);
+  d.window(30, 20, "A");
+  await d.settle();
+  setOutputDamageDebug({ verify: true });
+  // Something wrote the surface behind the compositor's back.
+  const canvas = d.surface.getCanvas();
+  const paint = new kit.Paint();
+  paint.setColor(kit.Color(255, 0, 255, 1));
+  canvas.drawRect(kit.LTRBRect(500, 300, 520, 320), paint);
+  paint.delete();
+  const logs: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void logs.push(String(args[0]));
+  try {
+    const result = d.age1();
+    expect(result.damage.kind).toBe("full");
+    expect(logs.some((line) => line.startsWith("[skia-output-damage] mismatch"))).toBe(true);
+    expect(pixelAt(d.surface, 510, 310)).toEqual([...d.target.palette.background.rgb, 255]);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("the oracle's per-root diagnosis names no root for corruption and leaves the full frame", async () => {
+  const d = desk(640, 420);
+  d.window(30, 20, "A");
+  await d.settle();
+  setOutputDamageDebug({ verify: true, detail: true });
+  const canvas = d.surface.getCanvas();
+  const paint = new kit.Paint();
+  paint.setColor(kit.Color(255, 0, 255, 1));
+  canvas.drawRect(kit.LTRBRect(500, 300, 520, 320), paint);
+  paint.delete();
+  const logs: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void logs.push(String(args[0]));
+  try {
+    const result = d.age1();
+    expect(result.damage.kind).toBe("full");
+    // Every root composes alike in full and under the clip: the difference
+    // was not a root's, and the diagnosis says so.
+    expect(logs).toContain("[skia-output-damage] no root differs alone");
+    expect(logs).not.toContain("[skia-output-damage] first differing root");
+    expect(pixelAt(d.surface, 510, 310)).toEqual([...d.target.palette.background.rgb, 255]);
+  } finally {
+    console.warn = warn;
+    setOutputDamageDebug({ verify: false, detail: false });
+  }
+});
+
+test("a nested drawSurface makes the outer frame full", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  const other = desk(100, 80);
+  const box = other.box(new Box().w(40).h(40), 0, 0);
+  const prepare = a.tree.prepare.bind(a.tree);
+  let nested = false;
+  a.tree.prepare = (scale, canvas) => {
+    if (!nested) {
+      nested = true;
+      other.renderer.drawSurface(other.target, [box.tree]);
+    }
+    return prepare(scale, canvas);
+  };
+  try {
+    const result = d.age1();
+    expect(nested).toBe(true);
+    expect(result.damage.kind).toBe("full");
+  } finally {
+    a.tree.prepare = prepare;
+  }
+});
+
+test("running window effects compose a full frame", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  let now = 0;
+  const effects = new SkiaWindowEffects(
+    kit,
+    { program: () => ({ delete() {} }), buffer: () => ({ delete() {} }), draw() {} },
+    () => d.trees,
+    () => {},
+    () => now,
+    () => false,
+  );
+  disposers.push(() => effects.dispose());
+  d.useEffects(effects);
+  d.full();
+  expect(rectsOf(d.age1().damage)).toEqual([]);
+  void effects.morphResize(a.tree.scene.rootId, () => a.root.setGeometry({ width: 280 }));
+  const running = d.age1();
+  expect(running.damage.kind).toBe("full");
+  now += 1000;
+  // The run ends inside this frame's paint.
+  expect(d.age1().damage.kind).toBe("full");
+  // The frame after it is full once (the effects' settle frame); the
+  // window's own geometry change may take one more; then quiet.
+  expect(d.age1().damage.kind).toBe("full");
+  let quiet = false;
+  for (let i = 0; i < 3 && !quiet; i++) quiet = damageIsQuiet(d.age1().damage);
+  expect(quiet).toBe(true);
+});
+
+function damageIsQuiet(damage: OutputDamage): boolean {
+  return damage.kind === "rects" && damage.rects.length === 0;
+}
+
+test("an effect ending in the same frame as late damage leaves no stale mesh", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  const b = d.window(380, 220, "B");
+  await d.settle();
+  let now = 0;
+  const effects = new SkiaWindowEffects(
+    kit,
+    { program: () => ({ delete() {} }), buffer: () => ({ delete() {} }), draw() {} },
+    () => d.trees,
+    () => {},
+    () => now,
+    () => false,
+  );
+  disposers.push(() => effects.dispose());
+  d.useEffects(effects);
+  d.full();
+  expect(damageIsQuiet(d.age1().damage)).toBe(true);
+  void effects.reveal([a.tree.scene.rootId], "fade");
+  expect(d.age1().damage.kind).toBe("full");
+  now += 10_000;
+  // In the frame the run ends, something moves B after its prepare: its
+  // blit prepares again and reports late damage.
+  const prepare = b.tree.prepare.bind(b.tree);
+  let moved = false;
+  b.tree.prepare = (scale, canvas) => {
+    const damage = prepare(scale, canvas);
+    if (!moved) {
+      moved = true;
+      b.root.setGeometry({ left: 420, top: 240 });
+      b.tree.flush();
+    }
+    return damage;
+  };
+  try {
+    expect(d.age1().damage.kind).toBe("full");
+  } finally {
+    b.tree.prepare = prepare;
+  }
+  expect(moved).toBe(true);
+  // The run's last frame is still on screen: the next frame replaces it
+  // with the live windows, whole.
+  expect(effects.outputDamage().kind).toBe("full");
+  expect(d.age1().damage.kind).toBe("full");
+  d.check();
+});
+
+test("a full frame with a drained patch recomposes only the patch, not the desktop", async () => {
+  const d = desk(640, 420);
+  const far = d.window(380, 220, "Far");
+  const patched = d.window(30, 20, "Patched");
+  await d.settle();
+  let blits = 0;
+  const blit = far.tree.blit.bind(far.tree);
+  far.tree.blit = (canvas, fullVisibility) => {
+    blits++;
+    return blit(canvas, fullVisibility);
+  };
+  const frameId = patched.tree.scene.rootId;
+  const release = holdWindowPresentation(frameId, performance.now() + 1000);
+  let calls = 0;
+  const stop = ownFrameEndPatchDrain(frameId, () => {
+    if (++calls === 1) return false;
+    patched.swatch.background(Color.rgb(220, 30, 30));
+    patched.root.flush();
+    release();
+    return true;
+  });
+  try {
+    // No buffer age: today's full frame, plus the drained patch.
+    const result = withinFrameBudget(() => d.full());
+    expect(calls).toBe(2);
+    expect(result.damage.kind).toBe("full");
+    // Drawn by the full compose, not again by the patch's.
+    expect(blits).toBe(1);
+    const ours = pixels(d.surface);
+    far.tree.blit = blit;
+    d.full();
+    expect(maxDelta(ours, pixels(d.surface))).toBe(0);
+  } finally {
+    far.tree.blit = blit;
+    stop();
+    release();
+  }
+});
+
+test("a drained tree whose re-prepare samples nothing still gets its worker frame callback", async () => {
+  const frames: SkiaImage[] = [];
+  const host: SkiaWorkerSurfaces = {
+    open(width, height) {
+      return {
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take: () => frames.shift() ?? null,
+        close: () => {},
+      };
+    },
+  };
+  const d = desk(640, 420, 1, { workerSurfaces: host });
+  const canvas = new Canvas().w(40).h(30);
+  const due: number[] = [];
+  onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
+  const swatch = new Box()
+    .w(40)
+    .h(20)
+    .background(Color.rgb(30, 120, 200));
+  const win = d.window(
+    30,
+    20,
+    "Worker",
+    new Box().flow("column").gap(40).p(8).children([canvas, swatch]),
+  );
+  await d.settle();
+  transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+  win.mounted.flush();
+  await d.settle();
+  await Promise.resolve();
+  const delivered = due.length;
+  frames.push(
+    kit.MakeImage(
+      {
+        width: 40,
+        height: 30,
+        alphaType: kit.AlphaType.Unpremul,
+        colorType: kit.ColorType.RGBA_8888,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      new Uint8Array(40 * 30 * 4).fill(200),
+      160,
+    )!,
+  );
+  commitCanvasWorkerFrame(canvas);
+  // A held window that has to record this frame: the first compose samples
+  // the worker canvas. The drained patch then changes only the swatch.
+  const frameId = win.tree.scene.rootId;
+  const release = holdWindowPresentation(frameId, performance.now() + 1000);
+  win.tree.releasePicture();
+  let calls = 0;
+  const stop = ownFrameEndPatchDrain(frameId, () => {
+    if (++calls === 1) return false;
+    swatch.background(Color.rgb(220, 30, 30));
+    win.root.flush();
+    release();
+    return true;
+  });
+  // The drain's prepare of this window samples nothing (a bounded repaint
+  // of the swatch, or a reuse): whatever it sampled is dropped here.
+  const prepare = win.tree.prepare.bind(win.tree);
+  let prepares = 0;
+  win.tree.prepare = (scale, into) => {
+    const damage = prepare(scale, into);
+    if (++prepares === 2) win.tree.presentedCanvases.clear();
+    return damage;
+  };
+  try {
+    const result = withinFrameBudget(() => d.age1());
+    expect(calls).toBe(2);
+    expect(prepares).toBe(2);
+    expect(result.drawn).toBe(true);
+    await Promise.resolve();
+    expect(due.length).toBe(delivered + 1);
+  } finally {
+    win.tree.prepare = prepare;
+    stop();
+    release();
+  }
+});
+
+test("a compose that throws leaves the next frame full", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  await hoverBetween(d, a.tree);
+  const blit = a.tree.blit.bind(a.tree);
+  a.tree.blit = () => {
+    throw new Error("blit failed");
+  };
+  try {
+    expect(() => d.age1()).toThrow("blit failed");
+  } finally {
+    a.tree.blit = blit;
+  }
+  expect(d.age1().damage.kind).toBe("full");
+});

@@ -1,0 +1,85 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "wtLoadWat",
+      "symbol": "wt_load_wat",
+      "params": [
+        "bytes"
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "wtCall",
+      "symbol": "wt_call",
+      "params": [
+        "i32",
+        "bytes",
+        "i32",
+        {
+          "callback": {
+            "id": "imp",
+            "params": [
+              "i32",
+              "i32",
+              {
+                "context": "imp"
+              }
+            ],
+            "returns": "i32",
+            "lifetime": "call"
+          }
+        },
+        {
+          "context": "imp"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "wtErrorLen",
+      "symbol": "wt_error_len",
+      "params": [],
+      "returns": "i32"
+    },
+    {
+      "name": "wtErrorCopy",
+      "symbol": "wt_error_copy",
+      "params": [
+        "mutable-bytes"
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "wtSharedData",
+      "symbol": "wt_shared_data",
+      "params": [],
+      "returns": "pointer"
+    },
+    {
+      "name": "wtMemoryData",
+      "symbol": "wt_memory_data",
+      "params": [
+        "i32"
+      ],
+      "returns": "pointer"
+    },
+    {
+      "name": "wtMemorySize",
+      "symbol": "wt_memory_size",
+      "params": [
+        "i32"
+      ],
+      "returns": "u64"
+    }
+  ],
+  "libraries": [
+    "./libwtshim.a",
+    "./wasmtime/lib/libwasmtime.a"
+  ],
+  "system_libraries": [],
+  "frameworks": [
+    "CoreFoundation",
+    "Security"
+  ]
+}

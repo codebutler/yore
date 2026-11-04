@@ -177,6 +177,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             : a.value,
         );
       },
+      anchored: (a, _c) => {
+        o.anchored(compact(a.placement));
+      },
       grow: (a, _c) => {
         o.grow(opt(a.value));
       },

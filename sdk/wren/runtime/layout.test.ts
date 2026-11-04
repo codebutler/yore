@@ -3,16 +3,28 @@ import {
   ANCHOR_OPTIONS,
   anchorValue,
   anchoredRect,
+  axisAnchors,
   effectiveAnchors,
   flowOf,
   hostSizing,
   modesOf,
   parseAnchor,
-  placedSizing,
   realizedModes,
 } from "./layout.ts";
 
 describe("anchors", () => {
+  test("an Anchor is the toolkit's per-axis anchors: the edge pinned, or the middle", () => {
+    expect(axisAnchors({})).toEqual({ horizontal: "start", vertical: "start" });
+    expect(axisAnchors({ anchor: "bottom right" })).toEqual({
+      horizontal: "end",
+      vertical: "end",
+    });
+    expect(axisAnchors({ anchor: "top" })).toEqual({ horizontal: "center", vertical: "start" });
+    expect(axisAnchors({ anchor: "none" })).toEqual({
+      horizontal: "center",
+      vertical: "center",
+    });
+  });
   const rect = { x: 10, y: 20, width: 100, height: 30 };
   const was = { width: 400, height: 300 },
     now = { width: 500, height: 350 };
@@ -111,14 +123,14 @@ describe("sizing", () => {
     });
     expect(modesOf({ widthSizing: "grow" })).toEqual({ width: "fixed", height: "fixed" });
   });
-  test("a host's toolkit sizing: Fixed at its size; placed Fill is its stretched rectangle", () => {
+  test("a host's toolkit sizing: Fixed at its size; a placed Fill stops at its minimum", () => {
     const size = { width: 120, height: 30 };
     expect(hostSizing({ width: "fill", height: "fixed" }, size)).toEqual({
       width: { mode: "fill" },
       height: { mode: "fixed", size: 30 },
     });
-    expect(placedSizing({ width: "fill", height: "hug" }, size)).toEqual({
-      width: { mode: "fixed", size: 120 },
+    expect(hostSizing({ width: "fill", height: "hug" }, size, { width: 16, height: 16 })).toEqual({
+      width: { mode: "fill", min: 16 },
       height: { mode: "hug" },
     });
   });

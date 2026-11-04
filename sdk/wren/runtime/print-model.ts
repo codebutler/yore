@@ -11,11 +11,12 @@
 
 import { controlShape, type PropValue } from "./controls/registry.ts";
 import { changedProps, type FormDoc } from "./form-model.ts";
+import type { PrintOptions } from "../../gui/toolkit.ts";
 
 // ── Page setup ─────────────────────────────────────────────────────────────
 
-export type PageOrientation = "portrait" | "landscape";
-export type PageMargin = "normal" | "narrow" | "none";
+export type PageOrientation = NonNullable<PrintOptions["orientation"]>;
+export type PageMargin = NonNullable<PrintOptions["margin"]>;
 
 export interface PageSetup {
   readonly orientation: PageOrientation;

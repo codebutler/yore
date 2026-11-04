@@ -297,9 +297,11 @@ workflow file with the PR head's scripts. That is why every `bun test` in
 `ci.yml` goes through a package script (`bun run test`, `bun run test:renderer`,
 both `scripts/test.mjs`): the PR controls the script, not the step. Anything a
 PR must control goes in a checked-out file, not the workflow. The main E2E
-workflow now runs only after a push to `main`; its path filter selects heavy
-scenarios from the push's changed files. A change to `e2e.yml` is exercised
-after it reaches `main`.
+workflow now runs only after a push to `main` (or a `workflow_dispatch`, which
+runs every scenario); its path filter selects heavy scenarios from the push's
+changed files. A change to `e2e.yml` is exercised after it reaches `main`, or
+by dispatching it on its branch (`gh workflow run e2e.yml --ref <branch>`)
+once `main`'s copy has the dispatch trigger.
 
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**

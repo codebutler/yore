@@ -1,0 +1,230 @@
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_ea0966cc4014b6::t_a0d943d6115567 2,763-765,767-768
+  s_ea0966cc4014b6::t_5e4dc6d5e3ae24 744-745,761-762,769-770,772-775
+  s_ea0966cc4014b6::t_36e880f0b34c02 746-760,766,771
+  s_ea0966cc4014b6::t_be73674ba88261 796
+  s_ea0966cc4014b6::t_345a56a34bcc8e 789-790,798-800
+  s_ea0966cc4014b6::t_7ba720ddeec458 11,776-788,791-795,797,801-805
+  s_ea0966cc4014b6::t_1aad1c051b806b 806-809
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_ea0966cc4014b6::t_b23698ea69d3e7 547-552
+sdk/wren/runtime/runtime.ts
+  s_ea0966cc4014b6::t_34c44a00e9fb5e 1588-1591,1593
+  s_ea0966cc4014b6::t_bbcf17f3c7adf8 1432-1435,1452-1455,1476-1481,1493,1506
+  s_ea0966cc4014b6::t_ce8dfafdf614c2 118,266,628-629,1144,1565-1566,1568-1569,1571,1577-1581,1756,1768-1770
+  s_ea0966cc4014b6::t_f0f2bcc72f5fdf 1494-1495,1505
+  s_ea0966cc4014b6::t_ea0cab1e44385b 1564,1567,1592
+  s_ea0966cc4014b6::t_e490b0cbd585e7 1470
+  s_ea0966cc4014b6::t_f4b33cd672eff8 113-117,1703-1704,1714-1725,3238
+  s_ea0966cc4014b6::t_401150ea33014c 109
+  s_ea0966cc4014b6::t_5432777727fe93 990,1466,1701,1705-1713,1739
+  s_ea0966cc4014b6::t_c09cee001abe23 127,868
+  s_ea0966cc4014b6::t_2b9cdcf56f5fe0 164,560,562,565-566,2399-2411
+  s_ea0966cc4014b6::t_e11b0a0dc15f18 108
+  s_ea0966cc4014b6::t_fadb4a77d65eaa 111,1598-1605
+  s_ea0966cc4014b6::t_4d4de35551ef3b 110,870,1151-1153
+  s_ea0966cc4014b6::t_76d21d5b4cc44e 112,1582-1587
+  s_ea0966cc4014b6::t_4dbb577be495b6 638,1132-1138,1497-1503,1765
+  s_ea0966cc4014b6::t_5fe07a828404bb 106,129-130,659,751,1486-1487
+  s_ea0966cc4014b6::t_be73674ba88261 2433
+  s_ea0966cc4014b6::t_42f0405ec7f0ce 1526-1527,1534-1538,2429
+  s_ea0966cc4014b6::t_2ed9c3d2c034fb 1438-1440
+  s_ea0966cc4014b6::t_064845677061b4 231
+  s_ea0966cc4014b6::t_4d16dbb1523e6e 2072-2073
+  s_ea0966cc4014b6::t_6030d43fd4f5ea 538-546
+sdk/system/documents/internal/document-window-config.ts
+  s_ea0966cc4014b6::t_089247f19672d6 1-25
+sdk/system/windows/internal/window-placement.ts
+  s_ea0966cc4014b6::t_44fce4254b3a71 67-71,121,138-140
+  s_ea0966cc4014b6::t_e5a71aa1c53b56 7-8,13-28,45-46,156-158,162-167
+sdk/system/windows/internal/window-actions.ts
+  s_ea0966cc4014b6::t_9ebc6e5d3d207c 2,204-208,210
+  s_ea0966cc4014b6::t_720ddcc675743c 41,559,576-587
+  s_ea0966cc4014b6::t_78190d840e9a7d 643
+  s_ea0966cc4014b6::t_c39739b9b408b8 588-590
+sdk/system/windows/internal/window-mount-contract.ts
+  s_ea0966cc4014b6::t_44fce4254b3a71 46-49
+sdk/gui/internal/host-services.ts
+  s_ea0966cc4014b6::t_952c9c8953d0b5 33-36
+  s_ea0966cc4014b6::t_a00e02e4238faf 37-42
+sdk/gui/form.ts
+  s_ea0966cc4014b6::t_48a9566e33f664 209-214,220-221,231,233-234,247-248,258,263-266
+  s_ea0966cc4014b6::t_67905531742db4 267-268
+  s_ea0966cc4014b6::t_6231d7c2a37dab 196,223
+  s_ea0966cc4014b6::t_6cbdd1c095d221 61-67
+  s_ea0966cc4014b6::t_a00e02e4238faf 242-243
+docs/wren/SIGNATURES.md
+  s_ea0966cc4014b6::t_4af4f55ef35e56 1601-1602,1604-1605
+  s_ea0966cc4014b6::t_4fb3f550fc3b81 3866-3867
+  s_ea0966cc4014b6::t_e8f852a8a12086 7965
+  s_ea0966cc4014b6::t_f197583d0b9626 7787-7794
+sdk/system/windows/internal/window-departures.ts
+  s_ea0966cc4014b6::t_629c91ef10071d 1-25
+sdk/system/windows/internal/window-placement.test.ts
+  s_ea0966cc4014b6::t_0334eec89a6289 1-10,16-80
+  s_ea0966cc4014b6::t_60893a8af2eb65 15,82-83,86-88,90-93,95,97-107,110-118,123,126-144
+  s_ea0966cc4014b6::t_8b25027567c4b8 89,94,96,109
+  s_ea0966cc4014b6::t_70395ac15b6a59 81,85,122,124-125
+  s_ea0966cc4014b6::t_7dd29022556ec7 11-14
+docs/wren/declarations/gui/form.wren
+  s_ea0966cc4014b6::t_4af4f55ef35e56 86-90,93-97,103-105,108-110
+sdk/system/apps/internal/app-runtime.test.ts
+  s_ea0966cc4014b6::t_e5625a8467dce1 23,308-334
+  s_ea0966cc4014b6::t_bd53c5087e13ed 335-336
+sdk/system/windows/internal/window-toolbar-geometry.test.ts
+  s_ea0966cc4014b6::t_01048acc26863a 102
+  s_ea0966cc4014b6::t_2f06d5daad2997 78
+sdk/wren/generated/gui/form/host.ts
+  s_ea0966cc4014b6::t_4af4f55ef35e56 24-25
+sdk/gui/form.test.ts
+  s_ea0966cc4014b6::t_c3b77e11e587a3 11,209-238,244-249
+  s_ea0966cc4014b6::t_41a6b48c5865db 239-243
+  s_ea0966cc4014b6::t_6cbdd1c095d221 250-256
+sdk/gui/internal/widgets/window.ts
+  s_ea0966cc4014b6::t_280227a977692f 432-434,550,1861,1929-1930
+  s_ea0966cc4014b6::t_6bebe17b9ef8f8 501-502
+  s_ea0966cc4014b6::t_1e16793456da93 1830,1847,1849,1857,1927-1928,1931,1938-1945
+  s_ea0966cc4014b6::t_6bffb037250572 2415-2421
+  s_ea0966cc4014b6::t_b39c4a81de3129 1932
+  s_ea0966cc4014b6::t_a00e02e4238faf 1837-1841,1933-1937
+  s_ea0966cc4014b6::t_054911291b9974 12-13,503-512,1879-1895,1897,1899-1901,1904-1908,1910,1913,1915-1923,2056-2057
+sdk/wren/generated/gui/form/Form.ts
+  s_ea0966cc4014b6::t_4af4f55ef35e56 104,112
+sdk/system/apps/internal/app-runtime.ts
+  s_ea0966cc4014b6::t_d33163d75cb9c4 22,1022-1028
+sdk/gui/internal/window-presenter.ts
+  s_ea0966cc4014b6::t_952c9c8953d0b5 28-30
+  s_ea0966cc4014b6::t_f4b33cd672eff8 74-78
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_ea0966cc4014b6::t_44fce4254b3a71 77,203,250
+  s_ea0966cc4014b6::t_2f06d5daad2997 9
+  s_ea0966cc4014b6::t_e5a71aa1c53b56 127-128,160,170-171
+  s_ea0966cc4014b6::t_78190d840e9a7d 436-439
+shell/desktop-host-services.ts
+  s_ea0966cc4014b6::t_eb263f72b3ad72 22-25,28,43,62,64,68-70,82-85
+  s_ea0966cc4014b6::t_b1a9be0c56da52 97
+  s_ea0966cc4014b6::t_c53fec8ec74e02 26,90-95
+  s_ea0966cc4014b6::t_6231d7c2a37dab 27,86-89,96
+  s_ea0966cc4014b6::t_a00e02e4238faf 21,75-81
+  s_ea0966cc4014b6::t_e490b0cbd585e7 55-61
+sdk/system/windows/internal/window-presentation-state.ts
+  s_ea0966cc4014b6::t_9ebc6e5d3d207c 2,68
+shell/desktop-host-services.test.ts
+  s_ea0966cc4014b6::t_e6202f7d5ba2f8 1-71
+blog/2026-11-03-wrench-sheets-stop-being-special.md
+  s_ea0966cc4014b6::t_55f13c6dda2f8d 1-172
+sdk/system/documents.ts
+  s_ea0966cc4014b6::t_c09cee001abe23 1182-1186
+sdk/system/tray.test.ts
+  s_ea0966cc4014b6::t_020351733d5a3e 5,72-91
+  s_ea0966cc4014b6::t_e969251bd2d677 92-93
+sdk/system/tray.ts
+  s_ea0966cc4014b6::t_fadb4a77d65eaa 46,110,116,149-151
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_ea0966cc4014b6::t_2f06d5daad2997 4
+  s_ea0966cc4014b6::t_e5a71aa1c53b56 146
+sdk/system/tray/internal/program-icons.ts
+  s_ea0966cc4014b6::t_fadb4a77d65eaa 1-7,9,14,17,20-29,31-32
+sdk/wren/runtime/made-app.ts
+  s_ea0966cc4014b6::t_c2112695dd07fd 105-106,114-115,124,126,171,182,187,276,283
+  s_ea0966cc4014b6::t_d5616e3c86e4af 317
+  s_ea0966cc4014b6::t_5c9c4ae735394f 94-104,107-113,116-123,125,127-170,172-173,183-186,188,277-280,282,284-285
+  s_ea0966cc4014b6::t_5432777727fe93 316
+sdk/gui/internal/held-keys.ts
+  s_ea0966cc4014b6::t_054911291b9974 1-9,11-40
+  s_ea0966cc4014b6::t_c32c27bca1d502 10
+docs/wren/declarations/gui/toolkit.wren
+  s_ea0966cc4014b6::t_4fb3f550fc3b81 3081-3094
+sdk/wren/runtime/run-commands.test.ts
+  s_ea0966cc4014b6::t_ffe096c9c5cdcb 401,408-409,439,492,496,504,506,525,909
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_ea0966cc4014b6::t_4fb3f550fc3b81 334-342,568
+sdk/wren/runtime/run-commands.ts
+  s_ea0966cc4014b6::t_1173b3201fd517 23,163-164,178-179,181-182,184,281-283,321,323
+  s_ea0966cc4014b6::t_ed987cbd323b70 10-12
+sdk/system/windows/internal/window-commands.test.ts
+  s_ea0966cc4014b6::t_938f0442f0d8f4 180-182,189
+sdk/gui/internal/widgets/window.test.ts
+  s_ea0966cc4014b6::t_957301e28a3d96 1137-1144,1146-1171
+  s_ea0966cc4014b6::t_af95011569c0ee 16
+  s_ea0966cc4014b6::t_5c3c2f27f046c5 1145
+sdk/system/windows/internal/history-command.ts
+  s_ea0966cc4014b6::t_720ddcc675743c 36
+  s_ea0966cc4014b6::t_345a56a34bcc8e 3-5,14,25-33
+  s_ea0966cc4014b6::t_cacbb5f6b972bd 1-2,6-13,15-22,24,34-35,37-38
+  s_ea0966cc4014b6::t_bd7f5fc57ea4b1 23
+sdk/wren/generated/gui/toolkit/host.ts
+  s_ea0966cc4014b6::t_4fb3f550fc3b81 1980-1982
+sdk/gui/internal/held-keys.test.ts
+  s_ea0966cc4014b6::t_054911291b9974 1-26
+sdk/system/wallpaper/internal/desktop-layer.ts
+  s_ea0966cc4014b6::t_42f0405ec7f0ce 24,32-35,81
+apps/wrench/samples.test.ts
+  s_ea0966cc4014b6::t_56cac2b6697b99 1054
+sdk/wren/runtime/testing/runner.test.ts
+  s_ea0966cc4014b6::t_4be311df510830 2272,2342,2387
+  s_ea0966cc4014b6::t_da64b6aee183f3 2177-2181
+  s_ea0966cc4014b6::t_473d8dd782bea5 2371,2373-2376,2380
+  s_ea0966cc4014b6::t_2b3aa0fc2afa1e 2249,2253-2254,2256
+  s_ea0966cc4014b6::t_b72a117b42497b 2175,2187,2279,2350
+test-fixtures/wrench/legacy-samples/hello-terminal.wrench
+  s_ea0966cc4014b6::t_b2792e4772a50a 19-20,23
+sdk/system/program/internal/program.ts
+  s_ea0966cc4014b6::t_a147fe429ee3b6 30-43
+sdk/wren/generated/host.ts
+  s_ea0966cc4014b6::t_f197583d0b9626 64,127
+sdk/wren/generated/system/testing/FakeTerminal.ts
+  s_ea0966cc4014b6::t_e8f852a8a12086 16
+  s_ea0966cc4014b6::t_dca6925516c26d 12
+docs/wren/declarations/system/testing.wren
+  s_ea0966cc4014b6::t_e8f852a8a12086 358
+sdk/wren/bindings/roundtrip.test.ts
+  s_ea0966cc4014b6::t_9dc65ac72a2af6 47-48
+sdk/wren/runtime/project-model.ts
+  s_ea0966cc4014b6::t_fa562dff190300 851-852
+sdk/wren/generated/index.ts
+  s_ea0966cc4014b6::t_f197583d0b9626 72,145
+sdk/wren/generated/system/terminal/index.ts
+  s_ea0966cc4014b6::t_f197583d0b9626 1-13
+apps/wrench/help.md
+  s_ea0966cc4014b6::t_53a2f3d4ce2f56 1863-1864
+  s_ea0966cc4014b6::t_95a8cdc9bcea1f 880,1838,1867-1868
+  s_ea0966cc4014b6::t_f35e6364643937 877-878
+  s_ea0966cc4014b6::t_be40bdee23e1d1 1851-1858
+sdk/wren/stdlib.ts
+  s_ea0966cc4014b6::t_bc351b02854387 142-143,170-177
+sdk/wren/runtime/testing/fakes.ts
+  s_ea0966cc4014b6::t_4ac08a14873057 200
+sdk/system/terminal.ts
+  s_ea0966cc4014b6::t_741b932c0151c6 1-88
+sdk/system/testing.ts
+  s_ea0966cc4014b6::t_273f964c872ac7 1850-1855
+  s_ea0966cc4014b6::t_4ac08a14873057 1878
+sdk/wren/runtime/testing/program-host.ts
+  s_ea0966cc4014b6::t_032b1b7eb01ff9 67
+  s_ea0966cc4014b6::t_e5f8ee91b12591 1932-1941
+  s_ea0966cc4014b6::t_e7c081264d0d31 1203-1208,1210-1241
+  s_ea0966cc4014b6::t_dbd5b38a76e31d 1958-1961
+docs/wren/declarations/system/terminal.wren
+  s_ea0966cc4014b6::t_f197583d0b9626 1-22
+sdk/wren/generated/system/terminal/Terminal.ts
+  s_ea0966cc4014b6::t_f197583d0b9626 1-39
+sdk/wren/generated/system/terminal/host.ts
+  s_ea0966cc4014b6::t_f197583d0b9626 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e236bf52e777c9c080f4ec7a14e771bbdff53ce",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

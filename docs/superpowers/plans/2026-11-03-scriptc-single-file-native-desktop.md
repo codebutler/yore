@@ -83,7 +83,7 @@
 
 **Dynamic imports.** 71 `import()` expressions (67 app thunks), plus about 25 computed specifiers in workers and engines. Computed `import()` is unsupported (`limitations/language-features/dynamic-imports.mdx`).
 
-**Wasm.**
+**Wasm.** (Superseded by D5: Wasmtime runs every row below, translatable or not.)
 - Translatable as built (Wasm 2.0): Wren, Yoga, CanvasKit, the speech engines, file/libarchive/curl/viu, tree-sitter, ssh, tcpip, minivmac, BasiliskII, tinyemu, classicube, scummvm, tic80, projectm.
 - Not translatable as built:
   - SIMD: ghostty-vt (Terminal), coreutils, v86, the pdfjs codecs, one ruffle build.
@@ -114,7 +114,7 @@
 
 ## Decisions Eric owns
 
-- **D1, before Phase 1 — the v1 native app set.**
+- **D1, before Phase 1 — the v1 native app set.** (D5 removes the wasm-feature exclusions below.)
   - Recommendation: ship v1 with apps whose engines translate and whose hosts use no runtime code generation.
   - Excluded until Phase 8:
     - Terminal (SIMD);
@@ -122,13 +122,23 @@
     - ScummVM, TIC-80, DOSBox, ClassiCube, Ruffle-based hosts (`new Function` in their worker hosts, even where their wasm translates);
     - Butler (web-llm).
   - The table is data, so the set grows without code changes.
-- **D2, before Phase 8 — SIMD, threads and exception handling.** Choose one:
+- **D2, before Phase 8 — SIMD, threads and exception handling.** (Moot after D5.) Choose one:
   - rebuild the engines we build ourselves without them;
   - teach the fork's Wasm translator SIMD;
   - keep those apps out.
 
   Recommendation: rebuild first, measure each engine, and fork the translator only for an engine that is too slow without SIMD.
 - **D3, before Phase 4 — AudioWorklet processors.** Today they are source strings evaluated at run time. A processor becomes a module named at build time, which changes how apps and Wren register processors.
+- **D5, decided by measurement on 2026-11-04 — wasm runs on Wasmtime, not the build-time translator.** The engines' wasm is compiled at run time by Wasmtime, linked into the executable as a Rust static library (`scripts/native/scriptc/probes/wasmtime/`, pc#2259). `wasm-api.ts` stands in for the `WebAssembly` namespace over it.
+  - **What it runs:** wasm supplied at run time, including SIMD, threads, shared memory with `memory.atomic.wait32`/`notify` across scriptc workers, exceptions and tags, and host calls.
+  - **What it proved:** the Linux guest (vmlinux, 11,927 exports, busybox through the softmmu pass, 60 workers) boots to a shell in 3.6 s warm, against Node's 4.5–5.0 s on the same runtime commit. With an empty code cache it is 7.0 s, because Wasmtime compiles vmlinux and busybox up front.
+  - **Consequences:**
+    - The SIMD, shared-memory and exception-handling rows of the survey's Wasm section no longer exclude an engine.
+    - D1's exclusions for Terminal, Wine, Machines, Executor and DOOM fall away. The `new Function` hosts stay excluded until Phase 4.
+    - D2 is moot; Phase 8's rebuild rows 1–3, 6 and 7 are unnecessary.
+    - Phase 5 links the Wasmtime shim with the other static libraries.
+    - The pack carries precompiled Wasmtime code for the v1 engines, so a first launch does not compile.
+  - **Cost:** the `WebAssembly` stand-in is TypeScript the program compiles, so scriptc's lowering cliffs apply to it. Two were fixed in the fork for the Linux boot (codebutler/scriptc#2, #3), and the dispatch defect (`dispatch-repro/`) is in progress.
 - **D4, before Phase 9 — distribution.** Ad-hoc signing (today, `package-compiled-desktop.mjs`) or Developer ID with hardened runtime and notarization.
 
 ## Review Focus
@@ -500,6 +510,8 @@ The task plan for this phase is written from the first lowering report, once Pha
 5. Check that `strings` shows no path under `/Users/`.
 
 ## Phase 8 — Engines beyond v1 (one task per engine, per D2)
+
+D5 makes the rebuild and translator rows (1–3, 6, 7) unnecessary: those engines run on Wasmtime as built. What remains is row 4's `new Function`/`importScripts` removal, and each engine's parity smoke on Wasmtime.
 
 | Order | Engine | Work |
 |---|---|---|

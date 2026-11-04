@@ -9,6 +9,7 @@ import { Text } from "./internal/widgets/text.ts";
 import { windowsKeptOpen } from "./internal/window-presenter.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { attachHostServices, memoryWidgetState } from "./internal/host-services.ts";
+import { windowSystem } from "./internal/window-system.ts";
 
 // Every form here is shown on this environment's recorded window host.
 const host = recordingEnvironment();
@@ -340,4 +341,36 @@ test("a dialog whose window is disposed without close() answers null", async () 
   await settle();
   dialog.dispose();
   expect(await answer).toBeNull();
+});
+
+test("presented() waits for a dialog's present, which follows its Load, and for its host", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let mounted!: () => void;
+  const desk = recordingEnvironment(320, true, { host: null });
+  attachHostServices(desk.environment, {
+    windows: { present: () => new Promise<void>((resolve) => (mounted = resolve)) },
+    widgetState: memoryWidgetState(),
+  });
+  const dialog = new Form().onLoad(async () => {
+    await gate;
+  });
+  void dialog.showDialog(null, null, desk.environment);
+  let done = false;
+  const presented = windowSystem(dialog)
+    .presented()
+    .then(() => {
+      done = true;
+    });
+  release();
+  await settle();
+  expect(done).toBe(false);
+  mounted();
+  await presented;
+  expect(done).toBe(true);
+  // A form that goes without being shown: nothing to wait for.
+  const unshown = new Form();
+  const gone = windowSystem(unshown).presented();
+  unshown.dispose();
+  await gone;
 });

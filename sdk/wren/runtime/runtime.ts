@@ -1156,8 +1156,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       });
       f.dialog = { closed };
       dialogDbg("show", f.form.name, owner?.form.name ?? "program", sheet ? "sheet" : "screen");
-    } else win.show(null, undefined, undefined, app, environment);
-    await windowSystem(win).opened();
+      // The toolkit Form presents once its load has run: wait for that
+      // present, not for the show so far — or for the dialog to end (or
+      // fail) without one.
+      await Promise.race([windowSystem(win).presented(), closed.then(() => undefined)]);
+    } else await win.show(null, undefined, undefined, app, environment);
   }
 
   /** Put form `f` full-desktop as a made visual's layer (G5): no window,

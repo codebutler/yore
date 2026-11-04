@@ -378,7 +378,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
           const [wire, token] = heldBlockArgs(e, list);
           // An awaited event's run is counted before it is delivered: a
           // main-thread VM may run (and end) the block inside the delivery.
-          if (e.awaited) runs.push(awaitRun(id));
+          if (e.awaited) runs.push(awaitRun(id, `${entry.cls.name}.${name}`));
           fireCallback(id, wire, merge, token, e.borrowed, e.awaited);
         }
       }
@@ -397,11 +397,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // error already reported), in the order its runs were fired. A run that
   // is never delivered (the block was released, the VM disposed) settles
   // at once: nothing will run.
-  const awaitedRuns = new Map<number, { resolve(): void; reject(error: Error): void }[]>();
-  function awaitRun(id: number): Promise<void> {
+  const awaitedRuns = new Map<
+    number,
+    { label: string; resolve(): void; reject(error: Error): void }[]
+  >();
+  /** `label` names what failed (`MediaControls.Download`). */
+  function awaitRun(id: number, label = "the block"): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       const runs = awaitedRuns.get(id) ?? [];
-      runs.push({ resolve, reject });
+      runs.push({ label, resolve, reject });
       awaitedRuns.set(id, runs);
     });
   }
@@ -410,7 +414,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const run = runs?.shift();
     if (runs && !runs.length) awaitedRuns.delete(id);
     if (!run) return;
-    if (failed) run.reject(new Error("the block failed"));
+    if (failed) run.reject(new Error(`${run.label} failed`));
     else run.resolve();
   }
   function runsDropped(id: number): void {
@@ -1443,7 +1447,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const runs: Promise<void>[] = [];
       for (const id of entry.subs.get(event) ?? []) {
         const [wire, token] = heldBlockArgs(e, list);
-        if (e.awaited) runs.push(awaitRun(id));
+        if (e.awaited) runs.push(awaitRun(id, `${entry.cls.name}.${event}`));
         fireCallback(id, wire, merge, token, e.borrowed, e.awaited);
       }
       if (e.awaited) return Promise.all(runs).then(noop);

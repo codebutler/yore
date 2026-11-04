@@ -438,6 +438,11 @@ export interface WindowSystem {
   /** Settles once the window host it was shown by has put it on the desktop,
    *  or has given up on it; at once when it was never handed to one. */
   opened(): Promise<void>;
+  /** Settles once the window has been handed to its host and that host has
+   *  put it up (or given up on it), or once it goes without being shown: a
+   *  Form presents only after its Load, so a caller that started its show
+   *  waits here rather than on `opened()`, which reads the show so far. */
+  presented(): Promise<void>;
   /** Sets an image, by URL, as the window's icon (null: none). */
   setIconImage(imageUrl: string | null | undefined): Window;
   /** Read frame state as values; native classes/attributes remain renderer-private. */
@@ -554,6 +559,7 @@ export class Window extends WindowBody {
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
         opened: () => w.#opened,
+        presented: () => w.#whenPresented(),
         onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
@@ -1894,6 +1900,10 @@ export class Window extends WindowBody {
       closeRequest: this.#closeRequest,
     });
     if (shown instanceof Promise) this.#opened = shown.then(noop, noop);
+    // A caller waiting for this present (`presented`) waits for its host too.
+    const waiter = this.#presentWaiter;
+    this.#presentWaiter = null;
+    if (waiter) void this.#opened.then(waiter);
     // Not mounted yet: it is opening in the environment it joins, and what is
     // inside it belongs there meanwhile — until it mounts, closes, or its
     // host gives up on it.
@@ -1961,6 +1971,18 @@ export class Window extends WindowBody {
 
   /** The window host it was shown by. */
   #host: WindowHost | null = null;
+  /** A wait for its first present (windowSystem's `presented`). */
+  #presentWaiter: (() => void) | null = null;
+  #presentWait: Promise<void> | null = null;
+  #whenPresented(): Promise<void> {
+    if (this.#host !== null || this.#frame.lifecycle !== "detached") return this.#opened;
+    if (!this.#presentWait) {
+      this.#presentWait = new Promise<void>((resolve) => (this.#presentWaiter = resolve));
+      // Gone without being shown: nothing to wait for.
+      this.own(() => this.#presentWaiter?.());
+    }
+    return this.#presentWait;
+  }
   /** Settles once that host has mounted it (or given up). */
   #opened: Promise<void> = Promise.resolve();
 

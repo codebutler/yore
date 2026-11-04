@@ -265,6 +265,9 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
   pane.own(() => api.dispose());
 
   async function openRequestedLink(url: string): Promise<void> {
+    // A page may not open a view-source: tab (other browsers refuse it too):
+    // only the user does, by typing one or choosing View Source.
+    if (isViewSource(url)) return;
     if (!isSurf(url)) return options.openTab(url);
     let path: string;
     try {

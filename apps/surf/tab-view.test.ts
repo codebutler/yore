@@ -272,3 +272,16 @@ test("Back from a source that could not be fetched steps to the page, not a page
     globalThis.fetch = realFetch;
   }
 });
+
+test("a page cannot open a view-source tab", async () => {
+  const { view, renderer, opened } = tab();
+  view.pane.mount(renderer, "root", hosted());
+  view.setShown(true);
+  await view.navigate("https://example.test/");
+  await settle();
+  engine.events!.newWindow("view-source:file:///Home/Documents/secret.txt");
+  engine.events!.newWindow("https://example.test/next");
+  await settle();
+  expect(opened).toEqual(["https://example.test/next"]);
+  view.dispose();
+});

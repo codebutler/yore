@@ -128,20 +128,23 @@ export const DesignSurface = defineClass("DesignSurface", {
       { step: t.num },
       t.void,
       "The grid step, in pixels, that gestures snap to (1: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     snap: method(
       { enabled: t.bool },
       t.void,
       "Whether gestures snap to the grid step (Alt still bypasses it). Off, the dots can stay visible while moves and resizes land on any pixel.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    showGrid: method({ show: t.bool }, t.void, "Draws the grid's dots.", { fluent: true }),
+    showGrid: method({ show: t.bool }, t.void, "Draws the grid's dots.", {
+      fluent: true,
+      nowait: true,
+    }),
     minItemSize: method(
       { size: t.num },
       t.void,
       "The smallest a resize or a new item may make an item, in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     empty: method(
       { text: t.string },
@@ -275,7 +278,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       { id: t.string, widget: t.handle(Widget) },
       t.void,
       "The widget of item `id` (the answer to `onItemNeeded`), replacing the one it had. It fills the item's rectangle.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     itemSlot: method(
       {
@@ -299,7 +302,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       },
       t.void,
       "Makes `widget`, a part of item `id`'s content (a split's pane), the container its children with `slot: name` sit in: they are drawn inside it, their x/y in its frame, and a create or move dropped over it lands there (the change carries `slot`). `flow` says the widget lays them out itself (a toolbar), for the drop's insertion line. A child whose slot was not given sits in the item's first. `itemContent` clears an item's slots: give them again for the new content.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selection: method(
       { ids: t.list(t.string) },
@@ -364,7 +367,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       { ids: t.list(t.string), active: t.optional(t.string) },
       t.void,
       "Rings the items that could take what a connect drag carries (its valid targets); `active` is the one under the pointer, drawn brighter. An empty list clears them.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     placed: method(
       {},
@@ -375,7 +378,7 @@ export const DesignSurface = defineClass("DesignSurface", {
       { widget: t.optional(t.handle(Widget)) },
       t.void,
       "A layer over the surface that takes every press (a designer mode, a tab-order view); null removes it, disposing it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

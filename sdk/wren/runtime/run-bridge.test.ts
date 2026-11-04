@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { errorReports, uncompiledLibrary } from "./run-bridge.ts";
+import {
+  errorReports,
+  fiberEnding,
+  postFailureCounter,
+  uncompiledLibrary,
+  type ErrorReport,
+} from "./run-bridge.ts";
 
 describe("errorReports", () => {
   test("a dispatch blames the handler frame, never its own (script) line", () => {
@@ -56,5 +62,29 @@ describe("errorReports", () => {
     expect(errorReports([{ type: 0, module: "std/json", line: 3, message: "x" }], false)).toEqual(
       [],
     );
+  });
+});
+
+describe("posts that fail, and the error that stops a fiber", () => {
+  const post: ErrorReport = {
+    kind: "runtime",
+    message: "gui/toolkit.Widget.child: widget cycle",
+    line: 3,
+  };
+  const abort: ErrorReport = { kind: "runtime", message: "Null does not implement 'x'.", line: 4 };
+  test("the sheet shows the error that stopped the fiber; the failed posts before it are Output lines", () => {
+    expect(fiberEnding([post, abort])).toEqual({ posts: [post], ending: abort });
+    // Code that went on: every runtime report is a post.
+    expect(fiberEnding([post, post], false)).toEqual({ posts: [post, post], ending: undefined });
+    expect(fiberEnding([])).toEqual({ posts: [], ending: undefined });
+  });
+  test("the same failed post again is counted, not printed: its count shows at 10, 100", () => {
+    const seen = postFailureCounter();
+    const said = Array.from({ length: 100 }, () => seen(post));
+    expect(said[0]).toBe("print");
+    expect(said.filter((s) => s === "print")).toHaveLength(1);
+    expect(said.filter((s) => typeof s === "number")).toEqual([10, 100]);
+    // Another place or message prints on its own.
+    expect(seen({ ...post, line: 9 })).toBe("print");
   });
 });

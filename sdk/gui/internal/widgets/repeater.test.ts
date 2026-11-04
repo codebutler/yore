@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import { Box } from "../../toolkit.ts";
 import { Repeater } from "./repeater.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { effect, root } from "../../../std/signal.ts";
 
 function batchOrder(batch: readonly { type: string; id: number }[]): string[] {
   return batch.map((p) => `${p.type}:${p.id}`);
@@ -180,4 +181,37 @@ test("data-backed repeaters keep overlapping rows through 200 one-row scrolls", 
   expect(maxPerStep).toBeLessThanOrEqual(2);
   expect(made.length).toBeLessThan(firstWindow + 400);
   mounted.dispose();
+});
+
+test("changing the rows inside an effect does not make the effect depend on them", () => {
+  // Wrench's designer builds a placed UserControl's image inside an effect:
+  // a Repeater on it, whose template child was appended there, read its rows
+  // (tracked), and the next change to them (the image mounting) ran the
+  // effect again, which built a new Repeater, and so on until the stack ran
+  // out.
+  let runs = 0;
+  const lists: Repeater[] = [];
+  const stop = root((dispose) => {
+    effect(() => {
+      runs++;
+      if (runs > 5) return;
+      const list = new Repeater().rowsSelectable(true);
+      const first = new Box();
+      list.append(first);
+      list.insert(new Box(), 0);
+      list.selectedIndex(1);
+      list.remove(first);
+      list.replaceChildren([new Box()]);
+      lists.push(list);
+    });
+    return dispose;
+  });
+  // Later changes to the rows, outside the effect (each its own flush).
+  const list = lists[0]!;
+  list.append(new Box());
+  list.replaceChildren([new Box(), new Box()]);
+  list.selectedIndex(1);
+  list.remove(list.getRows()[1]!);
+  stop();
+  expect(runs).toBe(1);
 });

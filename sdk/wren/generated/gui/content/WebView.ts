@@ -21,7 +21,7 @@ export const WebView = defineClass("WebView", {
       { value: t.optional(t.string) },
       t.void,
       "Shows the page at an address (null: nothing).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindSource: method(
       { signal: t.follows(t.string) },
@@ -41,7 +41,7 @@ export const WebView = defineClass("WebView", {
       },
       t.void,
       "Shows HTML text; desktopChrome asks the host to style its embedded page.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     sandbox: method(
       {
@@ -56,13 +56,13 @@ export const WebView = defineClass("WebView", {
       },
       t.void,
       "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     postMessage: method(
       { message: t.any },
       t.void,
       "Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

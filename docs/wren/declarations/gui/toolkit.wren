@@ -3152,7 +3152,9 @@ class Window is Widget {
   // paint in that program's drawing thread (supplied for it). It is put up by
   // the window host of `environment` (the program's, supplied for it), else
   // of the environment `owner` is shown in; with neither there is no window
-  // host, and showing it throws.
+  // host, and showing it throws. It settles once the window is on the desktop
+  // (or its host gave up on it), so the code after it finds the window's
+  // content mounted.
   show() as Window
 
   // Releases the keys still held down when the window stops being the active

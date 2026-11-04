@@ -3,7 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
-import { ANSWER, BLOCK, ENDED, FAILED } from "./bindings/emit-wren.ts";
+import { ANSWER, BLOCK, DROPPED, ENDED, FAILED } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import { VALUE_CALL, VALUE_ERROR_CALL, valueSource } from "./repl.ts";
@@ -217,10 +217,16 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // the posts are held and applied together, so every property a flush
     // pushed changes in one turn of the page; a failure (no reply carries
     // it) is a runtime error naming the member.
-    post(name, arg) {
+    post(name, arg, frames = "") {
       // Applied NOW, not on a microtask: on a main-thread VM the fiber's next
       // waited call starts before any microtask runs, and must see the post.
-      if (name === BLOCK || name === FAILED || name === ANSWER || name === ENDED) {
+      if (
+        name === BLOCK ||
+        name === FAILED ||
+        name === ANSWER ||
+        name === ENDED ||
+        name === DROPPED
+      ) {
         if (methods[name]) apply(name, arg);
         return;
       }
@@ -235,9 +241,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           held = null;
           const t0 = postDbg ? performance.now() : 0;
           const perMember = postDbg ? new Map<string, [number, number]>() : null;
-          for (const [member, json] of posts) {
+          for (const [member, json, at] of posts) {
             const p0 = perMember ? performance.now() : 0;
-            apply(member, json);
+            apply(member, json, at);
             if (perMember) {
               const at = perMember.get(member) ?? [0, 0];
               perMember.set(member, [at[0] + 1, at[1] + performance.now() - p0]);
@@ -256,23 +262,32 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         return;
       }
-      if (held) held.push([name, arg]);
-      else apply(name, arg);
+      if (held) held.push([name, arg, frames]);
+      else apply(name, arg, frames);
     },
   };
   let flushDepth = 0;
-  let held: Array<[string, string]> | null = null;
+  let held: Array<[string, string, string]> | null = null;
   /** One post, applied: a failure (no reply carries it) is a runtime error
-   *  naming the member. */
-  function apply(member: string, json: string): void {
+   *  naming the member, with the frames the post was made in as its stack
+   *  trace, so it is blamed on the line that made it, as any runtime error
+   *  is (the program has gone on: nothing aborts). */
+  function apply(member: string, json: string, frames = ""): void {
     const method = methods[member];
-    const failed = (error: unknown) => host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
+    const failed = (error: unknown) => {
+      host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
+      for (const frame of frames.split("\x1e")) {
+        if (!frame) continue;
+        const [module = "", line = "", fn = ""] = frame.split("\x1f");
+        host.onError(2, module, Number(line), fn);
+      }
+    };
     if (!method) {
       failed(new Error("no host method answers this call."));
       return;
     }
     try {
-      const result = method(json);
+      const result = method(json, true);
       if (result instanceof Promise) result.catch(failed);
     } catch (error) {
       failed(error);
@@ -286,7 +301,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     if (!held?.length) return;
     const posts = held;
     held = [];
-    for (const [member, json] of posts) apply(member, json);
+    for (const [member, json, at] of posts) apply(member, json, at);
   }
   /** `localStorage["yore.wren.postDebug"]="1"`: time each flush's posts,
    *  by member (`[wren-post]`). */

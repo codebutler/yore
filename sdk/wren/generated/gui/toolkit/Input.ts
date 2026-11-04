@@ -28,7 +28,7 @@ export const Input = defineClass("Input", {
       { opts: t.record({ min: t.num, max: t.num, step: t.optional(t.num) }, "NumericRange") },
       t.void,
       "Makes the field take numbers between min and max (in steps of step).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     password: method(
       { value: t.optional(t.bool) },
@@ -41,7 +41,7 @@ export const Input = defineClass("Input", {
       { value: t.enum(["text", "url", "date", "time", "number", "password"]) },
       t.void,
       'Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     numericBounds: method(
       {
@@ -52,13 +52,13 @@ export const Input = defineClass("Input", {
       },
       t.void,
       "Sets the smallest and largest number the field takes, and its step.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     flat: method(
       {},
       t.void,
       "The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
 });

@@ -250,6 +250,7 @@ export const Sheet = defineClass("Sheet", {
       "Ends an open cell edit and keeps what was typed (`onCellCommit`), as Enter does without moving.",
       {
         fluent: true,
+        nowait: true,
         docs: "A command from outside the grid (a toolbar button, which leaves the\nfocus in the cell editor) calls it first, so it acts on the cell's new\nvalue instead of discarding the edit. Nothing happens when no cell is\nbeing edited.",
       },
     ),

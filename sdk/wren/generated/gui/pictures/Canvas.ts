@@ -33,32 +33,36 @@ export const Canvas = defineClass("Canvas", {
     getAnimate: method({}, t.bool, "Whether the canvas asks for a frame every display frame."),
     refresh: method({}, t.void, "Asks for the picture again (a Paint, with no Update).", {
       fluent: true,
+      nowait: true,
     }),
     backing: method(
       { width: t.num, height: t.num },
       t.void,
       "Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     opaque: method(
       { value: t.optional(t.bool) },
       t.void,
       "Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     keepFocused: method(
       { value: t.optional(t.bool) },
       t.void,
       "Keeps the keyboard on the canvas when its window's frame is clicked (a game's).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     requestPointerLock: method(
       {},
       t.void,
       "Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    exitPointerLock: method({}, t.void, "Gives a captured pointer back.", { fluent: true }),
+    exitPointerLock: method({}, t.void, "Gives a captured pointer back.", {
+      fluent: true,
+      nowait: true,
+    }),
     isPointerLocked: method({}, t.bool, "Whether the canvas has captured the pointer."),
   },
   events: {

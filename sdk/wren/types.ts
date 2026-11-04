@@ -308,7 +308,9 @@ export type VMOptions = {
   onCallFailed?: (member: string, error: unknown, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
-  methods?: Record<string, (arg: string) => unknown>;
+  /** Host members by wire name. `oneWay` is true when a post
+   *  (`Host.post`) applies it: no fiber waits on it. */
+  methods?: Record<string, (arg: string, oneWay?: boolean) => unknown>;
   /** Main thread only: implementations of `@wren-thread vm` members that
    *  replace the generated ones (a test's recording double). */
   localBindings?: readonly ServiceBinding[];
@@ -380,10 +382,13 @@ export type VMHost = {
   call(name: string, arg: string): Promise<string>;
   callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
   /** A one-way call (`Host.post`): applied in order with the waited calls,
-   *  never answered; a failure is reported through `onError`, by member
-   *  name. `__wren.flush` begin/end brackets a reactive flush, whose posts
-   *  the page applies as one batch. Absent: posts are dropped. */
-  post?(name: string, arg: string): void;
+   *  never answered; a failure is reported through `onError` as a runtime
+   *  error naming the member, then `frames` (where the post was made,
+   *  innermost first: `module\x1fline\x1ffunction\x1e` each, read by the
+   *  VM at the call) as its stack trace. `__wren.flush` begin/end brackets
+   *  a reactive flush, whose posts the page applies as one batch. Absent:
+   *  posts are dropped. */
+  post?(name: string, arg: string, frames?: string): void;
   /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
    *  synchronously in the VM's own thread. The first argument is the
    *  member's id; a throw aborts the calling fiber with its message. */

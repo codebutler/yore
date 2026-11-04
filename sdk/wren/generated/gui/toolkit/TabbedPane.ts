@@ -102,7 +102,7 @@ export const TabbedPane = defineClass("TabbedPane", {
       { value: t.string, widget: t.handle(Widget) },
       t.void,
       "Adds `widget` as the page of tab `value`, shown while that tab is selected.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     value: method(
       { value: t.string },

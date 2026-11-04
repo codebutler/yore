@@ -94,3 +94,31 @@ export function errorReports(
   }
   return out;
 }
+
+/** What stopped a fiber, and what failed on the way: an interpret or block
+ *  that ended with an error reports it LAST; the runtime reports before it
+ *  are posts the page could not apply (recorded at once on a main-thread
+ *  VM). The error sheet shows `ending`; `posts` are Output lines. When
+ *  nothing stopped (`stopped` false), every runtime report is a post. */
+export function fiberEnding(
+  reports: readonly ErrorReport[],
+  stopped = true,
+): { readonly posts: readonly ErrorReport[]; readonly ending: ErrorReport | undefined } {
+  const runtime = reports.filter((r) => r.kind === "runtime");
+  if (!stopped) return { posts: runtime, ending: undefined };
+  return { posts: runtime.slice(0, -1), ending: runtime.at(-1) };
+}
+
+/** Counts post failures by place and message, so a loop that fails the same
+ *  post each time prints it once: "print" the first time, then a count at
+ *  10, 100, 1000…, else "quiet". */
+export function postFailureCounter(): (r: ErrorReport) => "print" | "quiet" | number {
+  const counts = new Map<string, number>();
+  return (r) => {
+    const key = `${r.module ?? ""}:${r.line ?? ""}:${r.message}`;
+    const n = (counts.get(key) ?? 0) + 1;
+    counts.set(key, n);
+    if (n === 1) return "print";
+    return /^10+$/.test(String(n)) ? n : "quiet";
+  };
+}

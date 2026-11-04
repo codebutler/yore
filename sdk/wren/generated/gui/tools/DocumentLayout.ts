@@ -68,7 +68,7 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       },
       t.void,
       "The app's tab records, in any order. Rows are kept by id (reuse a record to keep its row), and where each tab sits is the layout's.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindTabs: method(
       {
@@ -112,19 +112,19 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       { id: t.string, widget: t.handle(Widget) },
       t.void,
       "The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any it had. The layout keeps it while the tab is hidden or moves.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     emptyState: method(
       { widget: t.handle(Widget) },
       t.void,
       "Shown in the pane area while there are no tabs.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     trailing: method(
       { widget: t.optional(t.handle(Widget)) },
       t.void,
       "A widget pinned at the end of the focused group's strip (Terminal's \"+\").",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     value: method(
       {},
@@ -160,7 +160,7 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       },
       t.void,
       "Place this layout's tabs as `value` arranges them (a restored window).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     placeNext: method(
       {
@@ -174,13 +174,13 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       },
       t.void,
       "Say where a tab the app is about to add should land: right after `after`, in `after`'s group (else at the end of the focused group), and — with `background` — without taking that group's active tab. Used once, when the tab first appears; a tab added without one joins the focused group and becomes active.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     moveTabToNewWindow: method(
       { id: t.string },
       t.void,
       "Open a new window (through the window host) and move the tab into it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     paneFor: method(
       { id: t.string },
@@ -191,25 +191,25 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       { id: t.string, side: t.enum(["left", "right", "top", "bottom"]) },
       t.void,
       "Move a tab into a new group on `side` of its own.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     moveTabToGroup: method(
       { id: t.string, group: t.string },
       t.void,
       "Move a tab to the end of the group `group` (an id from `groups`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     moveTabToNeighbour: method(
       { id: t.string, direction: t.enum(["left", "right", "up", "down"]) },
       t.void,
       "Move a tab into the group beside its own (a new one when there is none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     focusGroup: method(
       { direction: t.enum(["left", "right", "up", "down"]) },
       t.void,
       "Give the focus to the group beside the focused one.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     tabMenu: method({ tab: t.string }, t.handle(Menu), "A tab's right-click menu."),
   },

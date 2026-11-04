@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { Box, Input, Window } from "../../../gui/toolkit.ts";
+import { Form } from "../../../gui/form.ts";
+import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
@@ -11,8 +13,8 @@ import { closeWindowPresentation, setDialogDismiss } from "./window-presentation
 import { setWindowHistory } from "./window-policy-state.ts";
 import { environmentRootHost, type DesktopRootHost } from "./semantic-window-mounts.ts";
 
-function fixture(peer?: DesktopRootHost["presentWindow"]) {
-  const host = recordingWindowEnvironment(1024, 720);
+function fixture(peer?: DesktopRootHost["presentWindow"], options: { ownHost?: boolean } = {}) {
+  const host = recordingWindowEnvironment(1024, 720, options.ownHost ? { host: null } : {});
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged() {},
     windowOpened() {},
@@ -803,6 +805,62 @@ test("a program's sheet has the Edit commands and History; a system dialog has n
       null,
     );
     expect(alert.command("edit.undo")).toBeNull();
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a program's form leaving as a sheet still shows to its host until it has gone", async () => {
+  // A Form says it is closed from close() on (Form.isClosed), while its
+  // window is still leaving through its presentation. The host's departure
+  // (the genie) asks whether the sheet still shows: the frame's answer, not
+  // the program's.
+  let request: { visible(): boolean } | null = null;
+  const atDismiss: Array<{ visible: boolean; formVisible: boolean }> = [];
+  const host = fixture(
+    (win, presentation) => {
+      request = presentation;
+      return {
+        backdrop() {},
+        appear() {},
+        dismiss(hide) {
+          atDismiss.push({ visible: presentation.visible(), formVisible: win.isVisible() });
+          const receipt = hide();
+          return Promise.resolve(!!receipt?.current() && !receipt.visible);
+        },
+        dispose() {},
+      };
+    },
+    { ownHost: true },
+  );
+  try {
+    attachHostServices(host.environment, {
+      windows: {
+        present: (win, shown) =>
+          host.mounts.mountExistingWindow(
+            win,
+            {
+              app: "probe",
+              title: win.name(),
+              width: 180,
+              height: 100,
+              ...(shown.sheet && shown.owner ? { sheet: shown.owner } : {}),
+            },
+            null,
+          ),
+        close: (win) => void closeWindowPresentation(win),
+      },
+    });
+    const parent = await host.mount("Parent");
+    const form = new Form({ frame: { name: "Connect" } }).child(new Box());
+    const answer = form.showDialog(null, parent, host.environment);
+    await frameSystem(form).presented();
+    expect(request!.visible()).toBe(true);
+    await form.close("ok");
+    expect(await answer).toBe("ok");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(atDismiss).toEqual([{ visible: true, formVisible: false }]);
+    expect(form.lifecycle).toBe("disposed");
   } finally {
     host.dispose();
   }

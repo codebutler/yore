@@ -197,7 +197,7 @@ export interface FakeTerminalHost {
  *  reads and arranges, and what the program host writes and attaches. */
 export interface FakeTerminalApi {
   args(): readonly string[];
-  /** The command-line arguments the next program reads (Terminal.args);
+  /** The command-line arguments the next program reads (Terminal.args());
    *  refused while a program is attached and running. */
   setArgs(args: readonly string[]): void;
   /** Everything the program wrote (Terminal.write and System.print), in order. */

@@ -3162,6 +3162,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
 - `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value as "fill" or "hug" or AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
 - `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value as "fill" or "hug" or AxisSizing)`. How tall this widget is — see `widthSizing`.
+- `anchored(_)` → `gui/toolkit.Widget.anchored` — `anchored(placement as AnchoredPlacement)`. Places a positioned widget in its frame and keeps it there as the frame changes size: at `x`, `y`, `width` × `height` when the frame is `frameWidth` × `frameHeight`, keeping its distance to the frame's left or right edge (`horizontal`: "start" or "end") or its place relative to the middle ("center"), and the same down. An axis whose sizing is Fill keeps both distances: it stretches, never past its Fill min or max. The layout does the following, in the same pass that resizes the frame; nothing re-places the widget. Moving or resizing it later (`left`, `width`, …) places it again from where it is, against the frame as it is then; `right`, `bottom` or `inset` stop the anchoring.
 - `bindWidthSizing(_)` (Wren) — `bindWidthSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing))`. Follows a signal with how the width is decided.
 - `bindHeightSizing(_)` (Wren) — `bindHeightSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing))`. Follows a signal with how the height is decided.
 - `grow()` → `gui/toolkit.Widget.grow` — `grow()`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
@@ -3195,10 +3196,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `move(_,_,_,_)` → `gui/toolkit.Widget.move` — `move(x as Num, y as Num, width as Num, height as Num)`. Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.
 - `width(_)` → `gui/toolkit.Widget.width` — `width(value as Num)`. Makes the width Fixed at this many pixels (keeping its min and max).
 - `height(_)` → `gui/toolkit.Widget.height` — `height(value as Num)`. Makes the height Fixed at this many pixels (keeping its min and max).
-- `getLeft()` → `gui/toolkit.Widget.getLeft` — `getLeft() as Num`. The left offset, in pixels (0 when it has none).
-- `getTop()` → `gui/toolkit.Widget.getTop` — `getTop() as Num`. The top offset, in pixels (0 when it has none).
-- `getWidth()` → `gui/toolkit.Widget.getWidth` — `getWidth() as Num`. The width, in pixels: a Fixed width, else as laid out on screen (0 until it is).
-- `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() as Num`. The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).
+- `getLeft()` → `gui/toolkit.Widget.getLeft` — `getLeft() as Num`. The left offset, in pixels: where an anchored widget is in its frame now, else the left offset it was given (0 when it has none).
+- `getTop()` → `gui/toolkit.Widget.getTop` — `getTop() as Num`. The top offset, in pixels: where an anchored widget is in its frame now, else the top offset it was given (0 when it has none).
+- `getWidth()` → `gui/toolkit.Widget.getWidth` — `getWidth() as Num`. The width, in pixels: a Fixed width, an anchored one stretched with its frame, else as laid out on screen (0 until it is).
+- `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() as Num`. The height, in pixels: a Fixed height, an anchored one stretched with its frame, else as laid out on screen (0 until it is).
 - `bringToFront()` → `gui/toolkit.Widget.bringToFront` — `bringToFront()`. Paints the widget in front of every other widget in its container.
 - `sendToBack()` → `gui/toolkit.Widget.sendToBack` — `sendToBack()`. Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)
 - `display(_)` → `gui/toolkit.Widget.display` — `display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid")`. How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default).
@@ -7784,6 +7785,14 @@ A folder this desktop syncs.
 - `lastSyncAt` — `lastSyncAt as Num or Null`. When it last synced, in milliseconds since 1970, or null.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 
+## Terminal (service, import "system/terminal")
+
+The terminal a command-line program runs in: the arguments it was opened with, a line of input at a time, and output. A Wrench project whose App Type is Terminal (Project Properties ▸ App) has one; any other program has none, and every member aborts with `NO_TERMINAL`.
+
+- `static args()` → `system/terminal.Terminal.args` — `args() as List(of String)`. The arguments after the program's name on the command line that opened it (none when it was opened from the desktop).
+- `static readLine()` → `system/terminal.Terminal.readLine` — `readLine() as String or Null`. Waits for the next line typed into the terminal and returns it without its line break; null at the end of the input.
+- `static write(_)` → `system/terminal.Terminal.write` — `write(text as Printable)`. Writes a value's text to the terminal, without a line break (`System.print` adds one).
+
 ## TestRun (value, import "system/testing")
 
 Starts the project under test and opens its forms.
@@ -7954,7 +7963,7 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 
 The terminal of a test: the arguments a terminal program starts with, the lines typed into it, and everything it wrote.
 
-- `args` → `system/testing.FakeTerminal.args` — `args as List(of String) (read-only)`. The command-line arguments the program reads with `Terminal.args`.
+- `args` → `system/testing.FakeTerminal.args` — `args as List(of String) (read-only)`. The command-line arguments the program reads with `Terminal.args()`.
 - `output` → `system/testing.FakeTerminal.output` — `output as String (read-only)`. Everything the program wrote, with `Terminal.write` and `System.print`, in order.
 - `waiting` → `system/testing.FakeTerminal.waiting` — `waiting as Bool (read-only)`. Whether the program is waiting in `Terminal.readLine` for a line.
 - `ended` → `system/testing.FakeTerminal.ended` — `ended as Bool (read-only)`. Whether the program's Main.run() has returned or failed.

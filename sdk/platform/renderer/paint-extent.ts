@@ -70,7 +70,7 @@ export function rectsMeet(a: Rect, b: Rect): boolean {
 }
 
 /** How far a node paints outside its box. */
-function overhang(kind: string, style: PaintState): number {
+function overhang(style: PaintState): number {
   let by = EDGE;
   const outline = style.outline;
   if (outline && outline !== "none")
@@ -95,7 +95,7 @@ function overhang(kind: string, style: PaintState): number {
  * layer rectangles as paint, including filters and badges, before propagating
  * the extent through parents. Raster glyphs are clipped to the content box. */
 function boundedOwnExtent(kind: string, item: LaidOutNode, glyph?: GlyphState): Rect {
-  let extent = expand(item.rect, overhang(kind, item.paint));
+  let extent = expand(item.rect, overhang(item.paint));
   if (kind !== "icon" || !glyph) return extent;
   for (const layer of glyphIconLayers(glyph, item.contentRect)) {
     let margin = EDGE;

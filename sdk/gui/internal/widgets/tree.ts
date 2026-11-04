@@ -1038,8 +1038,9 @@ export class Tree extends Widget {
   }
 
   /** The part of a windowed tree that shows, in its own content's pixels,
-   *  when a container around it scrolls too (Help's tree grows to its rows
-   *  in a scrolling pane, so its own height is not what shows). Null when
+   *  when a container around it scrolls too (a tree placed at its full
+   *  height in a scrolling page, so its own height is not what shows; a
+   *  tree should scroll itself, but this keeps such a placement working). Null when
    *  nothing around it scrolls, or the renderer cannot measure. Watches that
    *  container's scroll and size, so the window follows it. */
   #band(): { top: number; height: number } | null {
@@ -1301,7 +1302,7 @@ export class Tree extends Widget {
       this.#renderWindow();
       if (this.lifecycle === "mounted") this.scrollTo(this.#scrollLeft, this.#scrollTop);
     }
-    // A tree that grows to its rows is scrolled by its pane instead (Help's):
+    // A tree that grows to its rows is scrolled by its pane instead:
     // its own scroll never moves, so the realized row scrolls that one in.
     const row = this.#rows.get(this.#flat[index]!.node.id);
     if (row?.lifecycle === "mounted" && this.#realized.includes(row))
@@ -1363,7 +1364,7 @@ export class Tree extends Widget {
 
   /** The part of the tree that shows: its box clipped by every scrolling
    *  container around it (a tree that grows to its rows scrolls in its
-   *  pane — Help's). Null when the renderer cannot say. */
+   *  pane). Null when the renderer cannot say. */
   #viewport(box: Rect): { top: number; bottom: number } | null {
     let top = box.top;
     let bottom = box.bottom;

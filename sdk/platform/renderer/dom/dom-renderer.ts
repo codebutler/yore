@@ -2364,6 +2364,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
   attachmentOfElement.set(attachment.element, attachment);
+  // Focus on a captioned check control's native input is the control's own
+  // (its focus ring goes round the box and caption, on the label).
+  if (attachment.controlElement) attachmentOfElement.set(attachment.controlElement, attachment);
   if (attachment.windowFrame)
     attachment.windowFrame.onChromeChange = () => restyleChrome(attachment);
   if (attachment.windowFrame) {

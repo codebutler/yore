@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-03T23:55:00Z</updated>
+  <updated>2026-11-04T02:43:22Z</updated>
+  <entry>
+    <title>The terminal that never had a scroll bar</title>
+    <id>2026-11-03-the-terminal-that-never-had-a-scroll-bar</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-03-the-terminal-that-never-had-a-scroll-bar.md"/>
+    <published>2026-11-04T02:43:22Z</published>
+    <updated>2026-11-04T02:43:22Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="terminal"/>
+    <category term="scrollbars"/>
+    <category term="renderer-parity"/>
+    <category term="debugging"/>
+    <summary>The Skia renderer&#39;s Terminal was reported as having lost the desktop&#39;s scroll bar. It had never had one: since the terminal was admitted on Skia it painted its own faint 6px thumb. The fix routed its history through the same document-scroller seam the code editor already uses, so layout reserves the shared gutter and the shared bar paints and drives it.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-03-the-terminal-that-never-had-a-scroll-bar.md"/>
+  </entry>
   <entry>
     <title>The plan we paused</title>
     <id>2026-11-03-the-plan-we-paused</id>

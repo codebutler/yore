@@ -34,7 +34,7 @@ await page.waitForTimeout(1500);
 const result = await page.evaluate(async () => {
   const log = (...a) => console.log(...a);
   try {
-    const rt = await import("/vendor/linux-wasm/runtime/index.js");
+    const rt = await import("/vendor/linux-wasm/runtime/index.ts");
     const wc = await import("/sdk/platform/vendors/wayland/compositor.ts");
     const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
     const compositor = await wc.getWaylandCompositor(host.waylandWindowHost);

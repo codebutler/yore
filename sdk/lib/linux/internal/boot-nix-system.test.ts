@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bootNixSystem } from "../../../../vendor/linux-wasm/runtime/boot-nix-system.js";
+import { bootNixSystem } from "../../../../vendor/linux-wasm/runtime/boot-nix-system.ts";
 
 test("bytes-mode without squashfs does not construct a URL from a null base", async () => {
   let captured: { squashfs?: ArrayBuffer; nixCache?: unknown } | undefined;

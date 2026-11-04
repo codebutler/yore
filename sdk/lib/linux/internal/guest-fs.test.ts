@@ -4,8 +4,8 @@
 // vendored 9P server.
 
 import { describe, expect, test } from "bun:test";
-import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.js";
-import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 import type { createGuest9pFs } from "../../../system/files/internal/backends/guest-9p.ts";
 import { serveGuestFs, GUEST_FS_PORT, type GuestFsConn, type GuestFsDevice } from "./guest-fs.ts";
 

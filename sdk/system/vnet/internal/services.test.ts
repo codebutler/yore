@@ -18,8 +18,8 @@ import {
 import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { CTL_PORT } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
-import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.js";
-import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

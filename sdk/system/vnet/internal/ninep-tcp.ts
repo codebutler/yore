@@ -1,6 +1,6 @@
 // ninep-tcp.js — 9P2000.L over TCP on the virtual LAN.
 //
-// Binds the existing 9P server (vendor/linux-wasm/runtime/ninep/server.js —
+// Binds the existing 9P server (vendor/linux-wasm/runtime/ninep/server.ts —
 // bytes-in/bytes-out over injected VFS backends, already cid-multiplexed) to a
 // vnet TCP listener on the standard 9pfs port (564). Any Linux guest in
 // Machines then mounts pc's real VFS with the STOCK tcp transport — no
@@ -9,7 +9,7 @@
 //   mount -t 9p -o trans=tcp,port=564,version=9p2000.L,msize=65536 <gateway> /mnt/yore
 //
 // (The wasm Linux guest keeps its virtio-9p mount — same server code, different
-// transport binding; see vendor/linux-wasm/runtime/virtio/ninep-device.js.)
+// transport binding; see vendor/linux-wasm/runtime/virtio/ninep-device.ts.)
 //
 // Framing: 9P messages are already self-delimiting — size[4] (LE, inclusive)
 // type[1] tag[2] … — and a TCP stream carries them back-to-back, so the only

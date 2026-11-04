@@ -39,7 +39,12 @@ import {
   type WindowResizeMetrics,
 } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
-import { windowMoveProgress } from "./window-motion.ts";
+import { FRAME_EDGE } from "./frame-defaults.ts";
+import {
+  WINDOW_FRAME_MOTION,
+  windowCollapseProgress,
+  windowMoveProgress,
+} from "./window-motion.ts";
 import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
@@ -429,6 +434,16 @@ export type SkiaHostInputCancellation =
   | { readonly type: "pointer"; readonly pointerId: number }
   | { readonly type: "session" };
 
+/** A capability that scrolls its own document (a code editor, a terminal's
+ *  history): the shared scroll bars read its extent and offsets and move it
+ *  through `scrollTo`. */
+interface DocumentScroller {
+  readonly scrollExtent: { readonly width: number; readonly height: number } | null;
+  readonly scrollLeft: number;
+  readonly scrollTop: number;
+  scrollTo(left: number, top: number): void;
+}
+
 interface SkiaPointerLifetime {
   frameResize?: {
     x: number;
@@ -776,6 +791,15 @@ export class SkiaTree {
   active = true;
   visible = true;
   collapsed = false;
+  /** A roll-up or unroll under way (the DOM's CSS height transition). The
+   *  expanded layout stays presented while it runs, drawn cut at
+   *  `shadeHeight()`; a roll-up's collapsed layout lands when it ends. */
+  shade: {
+    readonly from: number;
+    readonly rollUp: boolean;
+    readonly start: number;
+    cancel: () => void;
+  } | null = null;
   frameProjectionState: Readonly<WindowFrameProjectionState> | null = null;
   frameProjectionIssuedRevision = 0;
   frameProjectionAcceptedRevision = 0;
@@ -784,6 +808,24 @@ export class SkiaTree {
   expandedSize: Pick<LayoutState, "width" | "height"> | null = null;
   readonly bodyVisibility = new Map<WidgetId, boolean | undefined>();
 
+  /** The frame's presented height while it rolls up or down, from the
+   *  root's top; null when settled. Read from the expanded layout each time,
+   *  so a layout that lands mid-motion is followed. */
+  shadeHeight(): number | null {
+    const shade = this.shade;
+    const root = this.scene.rootId;
+    if (!shade || !this.layout.has(root)) return null;
+    const height = this.layout.get(root).rect.height;
+    const body = attachedWindowBody(this, root);
+    const to =
+      shade.rollUp && body && this.layout.has(body.id)
+        ? height - this.layout.get(body.id).rect.height
+        : height;
+    const elapsed = (this.target.clock?.now() ?? shade.start) - shade.start;
+    const progress = Math.min(1, Math.max(0, elapsed / WINDOW_FRAME_MOTION.collapseMs));
+    return shade.from + (to - shade.from) * windowCollapseProgress(progress);
+  }
+
   isEditor(id: WidgetId): boolean {
     return (
       this.scene.has(id) &&
@@ -791,17 +833,28 @@ export class SkiaTree {
     );
   }
 
-  /** A drawn code editor: it scrolls its document itself, and its scroll
-   *  bars follow its offsets and extent, not `scrollOffsets` and children. */
-  documentScroller(id: WidgetId): SkiaEditorSurface | null {
-    const editor = this.editors.get(id);
-    return editor?.scrollExtent && this.scene.has(id) && this.scene.get(id).kind === "code-editor"
-      ? editor
-      : null;
+  /** A drawn code editor or terminal: it scrolls its document itself, and
+   *  its scroll bars follow its offsets and extent, not `scrollOffsets` and
+   *  children. */
+  documentScroller(id: WidgetId): DocumentScroller | null {
+    if (!this.scene.has(id)) return null;
+    const kind = this.scene.get(id).kind;
+    const scroller =
+      kind === "code-editor"
+        ? this.editors.get(id)
+        : kind === "terminal-surface"
+          ? this.terminals.get(id)
+          : undefined;
+    return scroller?.scrollExtent ? scroller : null;
   }
 
-  /** Where a scroll container is scrolled to: a code editor's own offsets,
-   *  or the tree's. */
+  /** Every capability that may scroll its own document. */
+  documentScrollerIds(): WidgetId[] {
+    return [...this.editors.keys(), ...this.terminals.keys()];
+  }
+
+  /** Where a scroll container is scrolled to: a document scroller's own
+   *  offsets, or the tree's. */
   scrollPosition(id: WidgetId): { left: number; top: number } {
     const editor = this.documentScroller(id);
     if (editor) return { left: editor.scrollLeft, top: editor.scrollTop };
@@ -3549,6 +3602,7 @@ export class SkiaTree {
         : null,
       active: this.active,
       collapsed: this.collapsed,
+      shading: this.shade !== null,
       unsaved: this.frameProjectionState?.unsaved ?? false,
       presentationPath: this.presentationPath,
       focus: this.focus,
@@ -3558,8 +3612,8 @@ export class SkiaTree {
       checkPressed: [...this.checkPressed],
       sliderActive: [...this.sliderActive],
       scrollOffsets: [...this.scrollOffsets],
-      // A code editor's bars follow its document's size, known after a draw.
-      documentExtents: [...this.editors.keys()].map((id) => [
+      // A document scroller's bars follow its document's size, known after a draw.
+      documentExtents: this.documentScrollerIds().map((id) => [
         id,
         this.documentScroller(id)?.scrollExtent ?? null,
       ]),
@@ -3987,13 +4041,13 @@ export class SkiaTree {
         measuredOutside: new Set([
           ...this.images.keys(),
           ...this.scrollOffsets.keys(),
-          ...this.editors.keys(),
+          ...this.documentScrollerIds(),
         ]),
         // What imageSize, scrollOffset and scrollExtent answer from.
         inputs: [
           this.images.revision,
           [...this.scrollOffsets],
-          [...this.editors.keys()].map((id) => [
+          this.documentScrollerIds().map((id) => [
             id,
             this.documentScroller(id)?.scrollExtent ?? null,
           ]),
@@ -4003,7 +4057,12 @@ export class SkiaTree {
     // A collapsed (shaded) window lays out twice, expanded then presented;
     // a threaded one does both here rather than show the expanded layout
     // for a frame (#1974).
-    if (this.collapsed && !expandedOnly && this.layout instanceof ThreadedSceneLayout) {
+    if (
+      this.collapsed &&
+      !this.shade &&
+      !expandedOnly &&
+      this.layout instanceof ThreadedSceneLayout
+    ) {
       this.layout.exact(() => this.#layOut(environment, expandedOnly));
       return;
     }
@@ -4024,7 +4083,8 @@ export class SkiaTree {
     // Sizes and visibility follow geometry and the scene's watch flags: a
     // restyle that moved nothing (a hover) has nothing new to report.
     this.#observeLayout();
-    if (!this.collapsed || expandedOnly) return;
+    // While it rolls up, the expanded layout is drawn cut (`shadeHeight`).
+    if (!this.collapsed || this.shade || expandedOnly) return;
     const body = attachedWindowBody(this, this.scene.rootId);
     if (!body) return;
     this.layout.flush(this.scene, {
@@ -5465,6 +5525,41 @@ export class SkiaWidgetRenderer
     return this.drawSurface(tree.target, [tree]);
   }
 
+  /** A window, cut at its roll-up edge while one runs: the expanded picture
+   *  above the edge, then the picture's own bottom (the body's rule and the
+   *  frame's drop shadow) moved up to it. Both halves replay the one cached
+   *  picture, so a moving edge records nothing. */
+  #paintShaded(tree: SkiaTree, canvas: SkiaCanvas, fullVisibility: boolean): void {
+    const height = tree.shadeHeight();
+    const root = tree.scene.rootId;
+    if (height === null || !tree.layout.has(root)) {
+      tree.paintCached(canvas, fullVisibility);
+      return;
+    }
+    const { kit, scale } = tree.target;
+    const rect = tree.layout.get(root).rect;
+    // On the device grid, so the cut never samples half a row.
+    const edge = Math.round((rect.top + height) * scale) / scale;
+    const shift = edge - rect.bottom;
+    const cut = Math.max(rect.top, edge - FRAME_EDGE.width);
+    const far = 1e6;
+    canvas.save();
+    try {
+      canvas.clipRect(kit.LTRBRect(-far, -far, far, cut), kit.ClipOp.Intersect, false);
+      tree.paintCached(canvas, fullVisibility);
+    } finally {
+      canvas.restore();
+    }
+    canvas.save();
+    try {
+      canvas.clipRect(kit.LTRBRect(-far, cut, far, far), kit.ClipOp.Intersect, false);
+      canvas.translate(0, shift);
+      tree.paintCached(canvas, fullVisibility);
+    } finally {
+      canvas.restore();
+    }
+  }
+
   /** The observation step a frame is running, for `[skia-frame]` logs. */
   #observing: string | null = null;
 
@@ -5577,7 +5672,7 @@ export class SkiaWidgetRenderer
       try {
         canvas.scale(scale, scale);
         canvas.translate(tree.left, tree.top);
-        tree.paintCached(canvas, fullVisibility);
+        this.#paintShaded(tree, canvas, fullVisibility);
       } finally {
         canvas.restore();
         budget.end(charge);
@@ -5828,6 +5923,16 @@ export class SkiaWidgetRenderer
     // Keep every new hit input here and in #containsSelf in sync with
     // hitUnchangedOutsideChanges; its spatial reuse skips this walk.
     if (!tree.visible || !tree.scene.has(tree.scene.rootId)) return null;
+    // Below a rolling edge is the desktop. A body rolling up takes no input
+    // from the start, as the DOM's goes inert at once.
+    const shaded = tree.shadeHeight();
+    if (shaded !== null && tree.layout.has(tree.scene.rootId)) {
+      let edge = tree.layout.get(tree.scene.rootId).rect.top + shaded;
+      const body = tree.shade!.rollUp ? attachedWindowBody(tree, tree.scene.rootId) : null;
+      if (body && tree.layout.has(body.id))
+        edge = Math.min(edge, tree.layout.get(body.id).rect.top);
+      if (y >= edge) return null;
+    }
     const sceneRevision = tree.scene.revision;
     const hitRevision = tree.hitRevision;
     const layoutObject = tree.layout;
@@ -6674,6 +6779,52 @@ export class SkiaWidgetRenderer
       )
         tree.target.invalidate?.();
     }
+  }
+
+  /** Roll a window up or down. The frame state changes at once (the body
+   *  is inert, the grip goes, the control's mark flips); the presented
+   *  height follows over `collapseMs` on the host's frame clock, like the
+   *  DOM's height transition: the expanded window is drawn cut at
+   *  `shadeHeight()` (`#paintShaded`) and a roll-up's collapsed layout lands
+   *  at the end. A flip mid-motion starts from where the edge is. Keys
+   *  still reach a focused body until a roll-up ends (the DOM's goes inert
+   *  at once). */
+  #setCollapsed(tree: SkiaTree, collapsed: boolean, shown: boolean): void {
+    if (tree.collapsed === collapsed) return;
+    const root = tree.scene.rootId;
+    const from =
+      tree.shadeHeight() ?? (tree.layout.has(root) ? tree.layout.get(root).rect.height : null);
+    this.#cancelShade(tree);
+    tree.collapsed = collapsed;
+    const clock = tree.target.clock;
+    if (
+      from === null ||
+      !shown ||
+      !tree.visible ||
+      tree.target.reducedMotion ||
+      !clock?.frame ||
+      !attachedWindowBody(tree, root)
+    )
+      return;
+    const shade = { from, rollUp: collapsed, start: clock.now(), cancel: () => {} };
+    tree.shade = shade;
+    // Both ends are read from a complete layout, not a worker's pending one.
+    tree.exactLayout(() => tree.flush());
+    const step = (time: number) => {
+      if (tree.shade !== shade || tree.stopped) return;
+      if (time - shade.start >= WINDOW_FRAME_MOTION.collapseMs) {
+        tree.shade = null;
+        tree.flush();
+      } else shade.cancel = clock.frame!(step);
+      tree.target.invalidate?.();
+    };
+    shade.cancel = clock.frame!(step);
+  }
+
+  #cancelShade(tree: SkiaTree): void {
+    const shade = tree.shade;
+    tree.shade = null;
+    shade?.cancel();
   }
 
   #cancelFrameMotion(tree: SkiaTree): void {
@@ -10517,7 +10668,8 @@ export class SkiaWidgetRenderer
           restoreProgress(tree.scene.rootId, false);
         }
         tree.active = state.active;
-        tree.collapsed = state.collapsed;
+        // A window restored already rolled up appears that way.
+        this.#setCollapsed(tree, state.collapsed, prior.visible);
         tree.flush();
       },
       rollback: () => {
@@ -10533,6 +10685,7 @@ export class SkiaWidgetRenderer
         tree.frameProjectionToken = null;
         tree.visible = prior.visible;
         tree.active = prior.active;
+        this.#cancelShade(tree);
         tree.collapsed = prior.collapsed;
         tree.progressStarts.clear();
         for (const [id, start] of prior.progressStarts) tree.progressStarts.set(id, start);
@@ -10734,6 +10887,7 @@ export class SkiaWidgetRenderer
     tree.frameProjectionToken = null;
     tree.expandedFrame = null;
     tree.expandedSize = null;
+    this.#cancelShade(tree);
     tree.bodyVisibility.clear();
     tree.stopped = true;
     if (dragFailure !== undefined) throw dragFailure;

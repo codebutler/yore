@@ -593,7 +593,8 @@ describe("Dinner Review (a Controls pack, F15.5)", () => {
     expect(project.userControls).toEqual([]);
     const sample = await run(project, sampleOptions("dinner-review.wrench"));
     expect(sample.vm.errors()).toEqual([]);
-    const part = (unit: string, control: string) => `lib:${REVIEW_CONTROLS}#${unit}~${control}`;
+    // A UserControl on the form, by the control that places it.
+    const part = (_unit: string, control: string) => `${project.forms[0]!.id}/${control}`;
     expect(sample.controlOf(part("u_card", "c_ratings"), "box", "title")).toBe("Food and service");
     expect(sample.controlOf(part("u_card", "c_room"), "box", "title")).toBe("Atmosphere");
     // Stored values reached each one before Load: service's value, noise's
@@ -649,7 +650,7 @@ describe("Star Rating", () => {
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.get("food", "visible")).toBe(false);
     expect(sample.get("service", "enabled")).toBe(false);
-    expect(sample.controlOf("u_rating~c_rating2", "score")).toBe("4 / 5");
+    expect(sample.controlOf("f_1/c_rating2", "score")).toBe("4 / 5");
     expect(sample.get("foodLabel", "text")).toBe("false false 4 danger");
     // Its size and tag are the placing control's.
     expect(sample.get("serviceLabel", "text")).toBe("200 180 40 4 null");
@@ -721,9 +722,9 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.messages).toEqual(["Rating", "Rating", "Rating", "Pair", "Form1"]);
     // The Rating inside the Pair is its own instance too.
-    expect(await sample.fire("c_star2~c_inner~c_pair", "Click")).toBe(0);
-    expect(sample.controlOf("u_rating~c_inner~c_pair", "score")).toBe("2 / 5");
-    expect(sample.controlOf("u_rating~c_rating1", "score")).toBe("0 / 5");
+    expect(await sample.fire("c_pair/c_inner/c_star2", "Click")).toBe(0);
+    expect(sample.controlOf("f_1/c_pair/c_inner", "score")).toBe("2 / 5");
+    expect(sample.controlOf("f_1/c_rating1", "score")).toBe("0 / 5");
     sample.vm.dispose();
   });
 });

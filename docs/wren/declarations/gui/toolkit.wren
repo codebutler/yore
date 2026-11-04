@@ -3,6 +3,17 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record AnchoredPlacement {
+  x as Num
+  y as Num
+  width as Num
+  height as Num
+  frameWidth as Num
+  frameHeight as Num
+  horizontal as "start" or "center" or "end"
+  vertical as "start" or "center" or "end"
+}
+
 record AxisSizing {
   mode as "fixed" or "hug" or "fill"
   size as Num or Null
@@ -381,6 +392,14 @@ class Widget is WidgetNode {
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Gives the widget an id the desktop's own scripts and tests can find it
+  // by.
+  controlId as String
+
+  // Gives the widget an id the desktop's own scripts and tests can find it
+  // by.
+  controlId=(value as String)
+
   // Sets whether a pointer press moves the keyboard focus to the widget
   // (true, the default for a control). With false the press still activates
   // it but the focus stays where it was, as a Mac's buttons take the focus
@@ -671,6 +690,9 @@ class Widget is WidgetNode {
   // by.
   controlId(value as String) as Widget
 
+  // The id `controlId` gave the widget ("" for none).
+  getControlId() as String
+
   // Marks the widget as taking the keyboard for itself (a game, a terminal):
   // window shortcuts stand down while it has focus.
   capturesInput() as Widget
@@ -852,6 +874,18 @@ class Widget is WidgetNode {
   // How tall this widget is — see `widthSizing`.
   heightSizing(value as "fill" or "hug" or AxisSizing) as Widget
 
+  // Places a positioned widget in its frame and keeps it there as the frame
+  // changes size: at `x`, `y`, `width` × `height` when the frame is
+  // `frameWidth` × `frameHeight`, keeping its distance to the frame's left or
+  // right edge (`horizontal`: "start" or "end") or its place relative to the
+  // middle ("center"), and the same down. An axis whose sizing is Fill keeps
+  // both distances: it stretches, never past its Fill min or max. The layout
+  // does the following, in the same pass that resizes the frame; nothing
+  // re-places the widget. Moving or resizing it later (`left`, `width`, …)
+  // places it again from where it is, against the frame as it is then;
+  // `right`, `bottom` or `inset` stop the anchoring.
+  anchored(placement as AnchoredPlacement) as Widget
+
   // Follows a signal with how the width is decided.
   bindWidthSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing)) as Widget
 
@@ -972,18 +1006,20 @@ class Widget is WidgetNode {
   // Makes the height Fixed at this many pixels (keeping its min and max).
   height(value as Num) as Widget
 
-  // The left offset, in pixels (0 when it has none).
+  // The left offset, in pixels: where an anchored widget is in its frame now,
+  // else the left offset it was given (0 when it has none).
   getLeft() as Num
 
-  // The top offset, in pixels (0 when it has none).
+  // The top offset, in pixels: where an anchored widget is in its frame now,
+  // else the top offset it was given (0 when it has none).
   getTop() as Num
 
-  // The width, in pixels: a Fixed width, else as laid out on screen (0 until
-  // it is).
+  // The width, in pixels: a Fixed width, an anchored one stretched with its
+  // frame, else as laid out on screen (0 until it is).
   getWidth() as Num
 
-  // The height, in pixels: a Fixed height, else as laid out on screen (0
-  // until it is).
+  // The height, in pixels: a Fixed height, an anchored one stretched with its
+  // frame, else as laid out on screen (0 until it is).
   getHeight() as Num
 
   // Paints the widget in front of every other widget in its container.
@@ -2907,6 +2943,18 @@ class Window is Widget {
   // win over it.
   pageSetup=(value as PageSetup)
 
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory as UndoHistory or Null
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory=(value as UndoHistory or Null)
+
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
   // for is skipped when the palette is drawn.
@@ -2980,6 +3028,21 @@ class Window is Widget {
 
   // The command with this id, or null.
   command(id as String) as Command or Null
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory() as Window
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory(value as UndoHistory) as Window
+
+  // The window's undo history, or null (a reactive read).
+  getUndoHistory() as UndoHistory or Null
 
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
@@ -4067,9 +4130,8 @@ class DragStartSample(of T as Widget) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 
-  // Stops the drag. From Wren it is recorded, and the embedder that runs the
-  // handler honours it after the handler returns (a block cannot: use the
-  // widget's `cancelDrag()`).
+  // Stops the drag. From Wren, whether a handler or a block calls it, it
+  // stops the drag by the widget's `cancelDrag()`.
   preventDefault()
 }
 

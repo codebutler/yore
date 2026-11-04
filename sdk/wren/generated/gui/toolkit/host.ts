@@ -30,6 +30,7 @@ import { wrapPopover } from "../floating/host.ts";
 import { wrapQuickOpen } from "../palette/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapToolbarItem } from "../toolbar-item/host.ts";
+import { wrapUndoHistory } from "../undo-history/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
@@ -65,6 +66,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       controlId: (a, _c) => {
         o.controlId(a.value);
       },
+      getControlId: (_a, _c) => o.getControlId(),
       capturesInput: (a, _c) => {
         o.capturesInput(opt(a.value));
       },
@@ -176,6 +178,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             ? (((r) => ({ ...compact(r) }))(a.value) as S_AxisSizing)
             : a.value,
         );
+      },
+      anchored: (a, _c) => {
+        o.anchored(compact(a.placement));
       },
       grow: (a, _c) => {
         o.grow(opt(a.value));
@@ -1932,6 +1937,13 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       command: (a, _c) => {
         const r = o.command(a.id);
         return r == null ? null : wrapCommand.wrap(r);
+      },
+      undoHistory: (a, _c) => {
+        o.undoHistory(a.value == null ? null : wrapUndoHistory.unwrap(a.value));
+      },
+      getUndoHistory: (_a, _c) => {
+        const r = o.getUndoHistory();
+        return r == null ? null : wrapUndoHistory.wrap(r);
       },
       titleCommands: (a, _c) => {
         o.titleCommands([...a.entries]);

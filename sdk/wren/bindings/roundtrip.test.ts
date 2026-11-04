@@ -44,6 +44,8 @@ const BYTES = new Uint8Array([0, 1, 10, 13, 34, 37, 92, 127, 128, 255]);
 function sample(type: WrenType): unknown {
   switch (type.type) {
     case "string":
+    // Any value's text (`@wren-text`): a String is its own.
+    case "text":
       return 'he said "hi" %(x) \\ and\nleft';
     case "path":
       return "/Home/round trip/a%b.txt";

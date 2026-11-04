@@ -3,8 +3,10 @@
 
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ExportRequest } from "./ExportRequest.ts";
 import { OpenEvent } from "./OpenEvent.ts";
 import { UrlEvent } from "./UrlEvent.ts";
+import { VerbRequest } from "./VerbRequest.ts";
 
 export const Program = defineValue("Program", {
   module: "system/program",
@@ -75,6 +77,30 @@ export const Program = defineValue("Program", {
       "Calls handler each time the program is launched again while it runs.",
       {
         docs: 'The Start menu, a shortcut or `Apps.launch` on a made app that is\nalready running: its windows come forward (or, with Launch set to "New\nwindow", a new copy of its startup form opens), then handler runs.\n\n```wren\nimport "system/program" for Program\nProgram.onLaunch { System.print("launched again") }\n```',
+      },
+    ),
+    onVerb: method(
+      { name: t.string, handler: t.fn({ req: t.handle(VerbRequest) }) },
+      t.void,
+      "Answers another program's requests for the verb `name` (`Apps.tell(app, name, args)`) with handler.",
+      {
+        docs: 'Call `req.answer(value)` once — that is what `Apps.tell` returns — or\n`req.fail(message)`. A request the handler finishes without answering\nfails the caller\'s `Apps.tell`. The latest handler for a name wins, and\nthe verbs a program answers are exactly the ones it registered.\n\n`Apps.tell` reaches a program running as an app (a made Wrench app; in\nthe IDE, the run of the project whose app is told). A script run from\nScribe or a droplet has no app to be told, so its handlers hear nothing.\n\n```wren\nimport "system/program" for Program\nProgram.onVerb("greet") {|req| req.answer("Hello, %(req.args["name"])") }\n```',
+      },
+    ),
+    onExport: method(
+      { format: t.string, handler: t.fn({ req: t.handle(ExportRequest) }) },
+      t.void,
+      "Answers the desktop's requests to export the program's document as `format` with handler.",
+      {
+        docs: 'A made document app\'s Export ▸ rows ask it (a program that is no\ndocument app is never asked): `req.value` is the document\'s value, and\n`req.answer(text)` gives the exported text, or `req.fail(message)` says\nwhy there is none. A format the program answers this way replaces the\ndesktop\'s own export of it.\n\n```wren\nimport "system/program" for Program\nProgram.onExport("txt") {|req| req.answer(req.value.toString) }\n```',
+      },
+    ),
+    launchUrl: method(
+      {},
+      t.optional(t.string),
+      "The URL the desktop launched the program with (a made app opened by an invite or a link), or null.",
+      {
+        docs: "It is the launch's, of any kind, and stays the same while the program\nruns: a URL that arrives later is only `Program.onUrl`'s. The launch URL\nreaches `Program.onUrl` too. A Wrench form's tray Share with an empty\nInvite row joins a launch URL that is an invite, so a program with such\na Share must not join that URL again in its `onUrl` handler.\n\n```wren\nimport \"system/program\" for Program\nSystem.print(Program.launchUrl() == null || Program.launchUrl() is String) //> true\n```",
       },
     ),
     disc: method(

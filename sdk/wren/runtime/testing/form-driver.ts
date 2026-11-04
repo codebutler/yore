@@ -138,9 +138,11 @@ function makeDriver(host: ProgramHost, formName: string, raster: Rasterizer): Fo
    *  the form shown, the control and every container it sits in shown and
    *  enabled (the nearest container that is not names it). */
   const reachable = (name: string): string => {
-    const id = idOf(name);
+    // A closed form has no controls (the next load builds new ones): what
+    // the user cannot reach is said before what the form holds.
     if (host.hasEnded()) throw new Error(`${name} cannot be reached: ${formName} has closed`);
     if (!driver.isShown()) throw new Error(`${name} is hidden: ${formName} is not shown`);
+    const id = idOf(name);
     if (host.get(id, "visible") === false) throw new Error(`${name} is hidden`);
     if (host.get(id, "enabled") === false) throw new Error(`${name} is disabled`);
     for (let p = host.parentOf(id); p !== null; p = host.parentOf(p.id)) {

@@ -4,7 +4,7 @@
 // these; app/shell code holds the returned handle and calls `wait()`.
 //
 // Pure, browser-free — no DOM, no registry import — so it loads headless for
-// `bun test`. The registry/service wiring lives in bootstrap.js.
+// `bun test`.
 
 /** Signal name → number (POSIX-ish; enough for exit-code encoding + tests). */
 export const SIGNUM = {

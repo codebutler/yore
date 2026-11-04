@@ -30,6 +30,7 @@ import type { RefuseUnfaked, VMHosts, VMProgram } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
+import { DESIGNER_CONTROLS } from "./generated/designer/index.ts";
 
 /** `localStorage["yore.wren.bindingsDebug"]="1"` dumps the bootstrap and
  *  every module's source, numbered, when the stdlib is first assembled. */
@@ -139,7 +140,8 @@ type VmRefLike = {
  *    drawing in code, and those reach the desktop only through the UI
  *    environment they act in: a run has its own (testing/sandbox.ts), which
  *    shows its windows on recording renderers and has no float host and no
- *    sessions. `Program` (`DESKTOP_OWN`) is the caller's own handle, bar
+ *    sessions. `Program` and `Terminal` (`DESKTOP_OWN`) act on the caller's
+ *    own handle, bar
  *    the members refused by name (`DESKTOP_OWN_REFUSED`).
  *
  *  A module answered in the VM's own thread (`@wren-thread vm`: gui/drawing,
@@ -166,8 +168,14 @@ function refusedUnfaked(
  *  OWN handle (the `Program` the embedder supplied), not on the desktop.
  *  `Program.title`/`path`/`app`/`end`/`openFile`/`resource` and its
  *  `onOpen`/`onUrl`/`onLaunch` listeners go through that handle; the one
- *  member that installs a disc package is refused by name below. */
-const DESKTOP_OWN: ReadonlySet<string> = new Set(["system/program:Program"]);
+ *  member that installs a disc package is refused by name below.
+ *  `Terminal.args`/`readLine`/`write` reach the terminal the embedder
+ *  attached to that handle (`ProgramSpec.terminal`): the test runner's fake
+ *  terminal. */
+const DESKTOP_OWN: ReadonlySet<string> = new Set([
+  "system/program:Program",
+  "system/terminal:Terminal",
+]);
 
 /** `"desktop"`'s members of a `DESKTOP_OWN` class refused one by one
  *  (`<module>.<Class>.<member>`, the host wire): the ones that act on the
@@ -182,8 +190,21 @@ const DESKTOP_OWN: ReadonlySet<string> = new Set(["system/program:Program"]);
 export const DESKTOP_OWN_REFUSED: ReadonlySet<string> = new Set(["system/program.Program.disc"]);
 
 /** The refuse rule's exceptions: `<module>:<Class>` of generated bindings the
- *  form boot provably needs, each justified. */
-const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([]);
+ *  form boot provably needs, each justified.
+ *
+ *  - Every Toolbox widget class, and Box: a Wrench form's Wren builds its
+ *    own controls (sdk/wren/runtime/control-source.ts), so the boot makes
+ *    them with their constructors and sets their stored rows. A widget made
+ *    and set up reaches nothing until a window shows it, and a preview
+ *    shows none: Window, Form and Surface, and the toolkit's floating
+ *    layer (`Toolkit.openPopover` and the rest), stay refused. */
+const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([
+  ...DESIGNER_CONTROLS.filter((d) => !d.tray).map((d) => `${d.module}:${d.widget}`),
+  "gui/toolkit:Box",
+  // A control's state looks (control-source.ts): a Style is a value the
+  // widget keeps, and draws nothing of its own.
+  "gui/toolkit:Style",
+]);
 
 /** Pure helpers a partial fake may keep from the real implementation under
  *  `refuseUnfaked` (`<Class>.<member>`): string/number computation only, no

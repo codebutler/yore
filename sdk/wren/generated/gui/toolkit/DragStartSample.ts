@@ -31,8 +31,10 @@ export const DragStartSample = defineValue("DragStartSample", {
     preventDefault: method(
       {},
       t.void,
-      "Stops the drag. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns (a block cannot: use the widget's `cancelDrag()`).",
-      { wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")' },
+      "Stops the drag. From Wren, whether a handler or a block calls it, it stops the drag by the widget's `cancelDrag()`.",
+      {
+        wren: '_called_preventDefault = Answers_.report_(answer_, "preventDefault")\nif (source != null) source.cancelDrag()',
+      },
     ),
   },
 });

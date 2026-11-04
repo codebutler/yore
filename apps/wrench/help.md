@@ -874,9 +874,10 @@ opens a Terminal window for the run. Terminal projects run inside Wrench;
 **Hello (Terminal)** sample is available as a Wrench project in the shipped
 sample files.
 
-`System.print(value)` writes a line. `Terminal.write(text)` writes without a
+`System.print(value)` writes a line. The terminal itself is
+`import "system/terminal" for Terminal`: `Terminal.write(text)` writes without a
 newline, `Terminal.readLine()` waits for a line and returns `null` at end of
-input, and `Terminal.args` contains the command's arguments. A run ends when
+input, and `Terminal.args()` lists the command's arguments. A run ends when
 `Main.run()` returns or `Program.end()` is called. The direct Terminal tab
 keeps the output visible after the run ends; closing it ends a running program.
 
@@ -1190,11 +1191,12 @@ Build them in the **Commands** panel (**Commands** in the title palette, or
   **Form Toolbar…** below). **Add Popup** and **Delete Popup** make and
   remove designed popup menus; each is named like a control.
 - The grid below sets the selected command's **Text**, **(Name)**,
-  **Icon** (a glyph name), **Group**, **Shortcut** (`Ctrl+S`,
-  `Ctrl+Shift+Z`, `F5`, `Alt+Up` — Ctrl means ⌘ on a Mac; Alt without Ctrl
-  never goes with a letter, digit or Space, since Option types a character
-  with those and Alt+letter is an access key; the grid warns when another
-  command has the key or it is a system key such as Ctrl+Z),
+  **Icon** (a glyph name), **Group**, **Shortcut** (type `Ctrl+S`,
+  `Ctrl+Shift+Z`, `F5`, `Alt+Up`, or `⌘S` — Ctrl means ⌘ on a Mac and ⌃ is
+  the Control key itself; Alt without Ctrl never goes with a letter, digit
+  or Space, since Option types a character with those and Alt+letter is an
+  access key; the grid warns when another command has the key or it is a
+  system key such as Ctrl+Z),
   **Toggle**, **Checked**, **Enabled**, **Handler** and **Tag**.
 - A new command's name follows its text — "Open" under File is `fileOpen` —
   until you rename it. Names follow the control rules: lowerCamel, unique
@@ -1243,9 +1245,16 @@ fileExit.onRun {|e| this.close() }
 ```
 
 Code can set `label`, `icon`, `group`, `tooltip`, `checked`, `enabled` and
-`tag`, and call `shortcut("Ctrl+P")`; the toolbar button, the palette and
+`tag`, and call `shortcut("mod+p")`; the toolbar button, the palette and
 the keys show the change at once, so a toolbar button is disabled by
 `export.enabled = false`. `run()` runs a command as its button does.
+
+A shortcut is a **chord**, written the same way in code and in the file:
+modifiers, then one key, joined by `+` and in lowercase — `mod+s` (Ctrl, or
+⌘ on a Mac), `mod+shift+z`, `ctrl+tab` (the Control key itself, on a Mac
+too), `alt+f4`, `f5`, `mod+arrowup`. The Shortcut row takes what you type
+(`Ctrl+S`, `⌘S`) and keeps its chord; Wrench refuses to open a project whose
+file spells a shortcut any other way, and says which chord to write.
 
 `Command.new(id, label)` makes a command in code, and a window takes it
 with `addCommand`. A designed form already has its title list and toolbar
@@ -1834,7 +1843,7 @@ form, so `TestRun.start()` refuses it. **`TestRun.terminal()`** starts its
 program while it runs; once it has ended, it starts it again.
 
 - **`setArgs(["a", "b"])`**, before the program starts, sets what
-  `Terminal.args` reads; `args` reads it back. Each test starts with none.
+  `Terminal.args()` reads; `args` reads it back. Each test starts with none.
 - **`type(line)`** answers the waiting `readLine` with the line, then waits
   until the program asks for the next one or ends. **`close()`** ends the
   input: that `readLine`, and every one after it, answers `null`. Typing
@@ -1847,20 +1856,24 @@ program while it runs; once it has ended, it starts it again.
   its message in **`error`**; that does not fail the test by itself, so
   check `exitCode`.
 
-While `Main.run()` runs — waiting for a line included — the program runs
-nothing else. On the desktop a timer that comes due then, a letter or a
-network message waits until `Main.run()` ends. In a test the call that
-delivered it (`Fake.clock.advance`, `Fake.mail.receive`, `FakeNet`, …)
-cannot wait that long, so it fails, saying the program is waiting for
-input; the program still gets it once `Main.run()` ends. Type a line
-first.
+While `Terminal.readLine()` waits for a line, a timer that comes due, a
+letter or a network message runs inside the wait, as it does while a
+dialog waits; `readLine` goes on waiting after it. In a test,
+`Fake.clock.advance`, `Fake.mail.receive` and the rest return once it has
+run. What `Main.run()` itself set off before it began waiting (a change
+it made, which its own handler hears) runs once `Main.run()` ends; a test
+call that would wait for that fails, saying the program is waiting for
+input. Type a line first.
 
 A greeter that takes its name as an argument, or asks for it:
 
 ```wren
+import "system/terminal" for Terminal
+
 class Main {
   static run() {
-    var name = Terminal.args.count > 0 ? Terminal.args[0] : null
+    var args = Terminal.args()
+    var name = args.count > 0 ? args[0] : null
     if (name == null) {
       Terminal.write("Your name? ")
       name = Terminal.readLine()

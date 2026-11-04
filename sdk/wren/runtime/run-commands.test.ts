@@ -9,26 +9,13 @@ import {
   setToolbar,
 } from "./command-model.ts";
 import { addForm, blankProject, replaceForm, type DocumentSpec } from "./project-model.ts";
-import {
-  addStoreHistoryCommands,
-  addTrayShareCommand,
-  appendTitleCommands,
-  buildFormCommands,
-  desktopKeyRoute,
-  desktopVisualTakesKey,
-  formTray,
-  tidySeparators,
-  type StoreHistory,
-  type StoreStep,
-} from "./run-commands.ts";
-import { shortcutChord } from "./command-shortcut.ts";
+import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
+import { tidySeparators } from "./command-tree.ts";
+import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
-import { runEditOperation } from "../../gui/internal/widgets/widget.ts";
 import { documentCfgFor } from "./document-runtime.ts";
 import { menuRows } from "../../gui/internal/menu-tree.ts";
-import { allCommandsList, curatedList, searchRows } from "../../gui/internal/palette-model.ts";
-import { addEditCommands } from "../../gui/internal/edit-commands.ts";
-import { recordingEnvironment } from "../../gui/test-environment.ts";
+import { curatedList, paletteGroups, searchRows } from "../../gui/internal/palette-model.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { WindowToolbar } from "../../gui/internal/widgets/window-toolbar.ts";
@@ -36,13 +23,13 @@ import { Button } from "../../gui/internal/widgets/button.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
 import { ListView } from "../../gui/internal/widgets/list-view.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
-import { signal } from "../../std/signal.ts";
 import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { holdForCommandKey, matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import { wireByName } from "./test-wiring.ts";
 import { setShortcutPlatform } from "../../gui/shortcuts.ts";
 import { Command } from "../../gui/commands.ts";
+import { Session } from "../../net/yorelink.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 
 /** The fixtures name their handlers; test-wiring.ts wires `<name>Run`. */
@@ -92,56 +79,95 @@ function commands(): FormDoc {
   return doc;
 }
 
-describe("a form's commands on its window", () => {
-  test("each command on the window by its name; toolbar, title list and popups", () => {
-    const win = new Window({ frame: { name: "form" } });
-    const doc = commands();
-    const { byId, popups, specOf } = buildFormCommands(doc, win);
-    expect(win.commands().map((c) => c.id)).toEqual([
-      "create",
-      "open",
-      "recent",
-      "recentOne",
-      "recentTwo",
-      "statusBar",
-    ]);
-    const open = win.command("open")!;
-    expect(byId.get("c_open")).toBe(open);
-    expect(open.getLabel()).toBe("Open");
-    expect(open.getShortcut()).toBe("mod+o");
-    expect(open.getIcon()).toBe("folder-open");
-    expect(win.command("create")!.getGroup()).toBe("File");
-    expect(win.command("statusBar")!.isChecked()).toBe(true);
-    expect(open.isChecked()).toBeNull();
-    expect(win.command("recentOne")!.getTag()).toBe("/Home/one.txt");
-    expect(specOf.get(win.command("recentTwo")!)!.handler).toBe("Recent_Run");
-    expect(
-      win
-        .command("recent")!
-        .getChildren()
-        .map((c) => c.id),
-    ).toEqual(["recentOne", "recentTwo"]);
-    expect(win.toolbarEntries()).toEqual(["create", "separator", "open"]);
-    expect(windowSystem(win).toolbarDefaults()).toEqual({
-      entries: ["create", "separator", "open"],
-      labels: "icons",
-    });
-    expect(win.getTitleCommands()).toEqual(["statusBar", "separator", "recent"]);
-    const popup = popups.get("p_edit")!;
-    expect(menuRows(popup).map((r) => (r.separator ? "-" : r.label))).toEqual([
-      "Create",
-      "-",
-      "Open",
-    ]);
-  });
+/** The fixture's commands as toolkit Commands on `win` (what the form's
+ *  emitted commands_() makes, made here directly), for the tests of the
+ *  toolkit's key routing around a form's commands. Each run is recorded. */
+function fixtureCommands(
+  win: Window,
+  runs: string[] = [],
+  shortcuts: Readonly<Record<string, string>> = {},
+) {
+  const make = (id: string, label: string) => {
+    const command = new Command(id, label).onRun(() => void runs.push(id));
+    const shortcut = shortcuts[id] ?? (id === "open" ? "mod+o" : undefined);
+    if (shortcut) command.shortcut(shortcut);
+    return command;
+  };
+  const create = make("create", "Create");
+  const open = make("open", "Open");
+  const one = make("recentOne", "One");
+  const two = make("recentTwo", "Two");
+  const recent = make("recent", "Recent").submenu([one, two]);
+  const status = make("statusBar", "Status Bar").checked(true);
+  for (const command of [create, open, recent, one, two, status]) win.addCommand(command);
+  win.toolbar(["create", "separator", "open"], { id: "Form1", labels: "icons" });
+  win.titleCommands(["statusBar", "separator", "recent"]);
+  const popup = new Menu().replaceItems([
+    create.menuItem(),
+    new Menu().separator(),
+    open.menuItem(),
+  ]);
+  return { open, popup };
+}
 
-  test("shortcuts become chords: Ctrl is mod, named keys are KeyboardEvent keys", () => {
-    expect(shortcutChord("Ctrl+Shift+S")).toBe("mod+shift+s");
-    expect(shortcutChord("Alt+Up")).toBe("alt+arrowup");
-    expect(shortcutChord("F5")).toBe("f5");
-    expect(shortcutChord("Ctrl+Delete")).toBe("mod+delete");
-    expect(shortcutChord("Ctrl+PageDown")).toBe("mod+pagedown");
-    expect(shortcutChord("Ctrl+Space")).toBe("mod+space");
+/** A popup's rows as their text ("-" a rule), read by the program. */
+async function popupRows(run: Awaited<ReturnType<typeof startTestRun>>, popup: string) {
+  await run.vm.interpret(
+    `System.print(Forms.Form1.${popup}.items().map {|m| m.isSeparator() ? "-" : m.getText() }.toList)`,
+    { library: true },
+  );
+  return run.vm.output().trim().split("\n").at(-1);
+}
+
+describe("a form's commands on its window", () => {
+  test("each command on the window by its name; toolbar, title list and popups (emitted Wren)", async () => {
+    let doc = setCode(
+      commands(),
+      `import "gui/form" for Form
+class Form1 is Form {
+  Recent_Run(e) {}
+}
+`,
+    );
+    doc = { ...doc, popups: doc.popups.map((p) => ({ ...p, name: "editPopup" })) };
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      const win = run.formWindow();
+      expect(
+        win
+          .commands()
+          .map((c) => c.id)
+          .filter((id) => !id.includes(".")),
+      ).toEqual(["create", "open", "recent", "recentOne", "recentTwo", "statusBar"]);
+      const open = win.command("open")!;
+      expect(open.getLabel()).toBe("Open");
+      // The panel's typed "Ctrl+O" is kept as its chord: Ctrl or ⌘.
+      expect(open.getShortcut()).toBe("mod+o");
+      expect(open.getIcon()).toBe("folder-open");
+      expect(win.command("create")!.getGroup()).toBe("File");
+      expect(win.command("statusBar")!.isChecked()).toBe(true);
+      expect(open.isChecked()).toBeNull();
+      expect(win.command("recentOne")!.getTag()).toBe("/Home/one.txt");
+      expect(
+        win
+          .command("recent")!
+          .getChildren()
+          .map((c) => c.id),
+      ).toEqual(["recentOne", "recentTwo"]);
+      expect(win.toolbarEntries()).toEqual(["create", "separator", "open"]);
+      expect(windowSystem(win).toolbarDefaults()).toEqual({
+        entries: ["create", "separator", "open"],
+        labels: "icons",
+      });
+      expect(win.getTitleCommands()).toEqual(["statusBar", "separator", "recent"]);
+      expect(await popupRows(run, "editPopup")).toBe("[Create, -, Open]");
+      // The form's getter is the window's own command.
+      await run.vm.interpret("System.print(Forms.Form1.open.getShortcut())", { library: true });
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("mod+o");
+    } finally {
+      run.vm.dispose();
+    }
   });
 
   test("a popup row and a key run the command; a child's key too", () => {
@@ -149,14 +175,10 @@ describe("a form's commands on its window", () => {
     const win = new Window({ frame: { name: "form" } });
     const field = new Button("x");
     win.child(field);
-    let doc = commands();
-    doc = setCommandProp(doc, "c_two", "shortcut", "Ctrl+2");
     const runs: string[] = [];
-    const { popups } = buildFormCommands(doc, win, {
-      run: (command) => void runs.push(command.id),
-    });
+    const { popup } = fixtureCommands(win, runs, { recentTwo: "mod+2" });
     const mounted = win.mount(renderer, "desktop");
-    menuRows(popups.get("p_edit")!)
+    menuRows(popup)
       .find((r) => r.label === "Open")!
       .action?.();
     const key = (k: string) =>
@@ -182,10 +204,8 @@ describe("a form's commands on its window", () => {
     const box = new Input();
     const button = new Button("Go");
     win.child(box).child(button);
-    let doc = commands();
-    doc = setCommandProp(doc, "c_new", "shortcut", "Ctrl+A");
     const runs: string[] = [];
-    buildFormCommands(doc, win, { run: (command) => void runs.push(command.id) });
+    fixtureCommands(win, runs, { create: "mod+a" });
     const mounted = win.mount(renderer, "desktop");
     const press = (id: number) =>
       renderer.emit({
@@ -218,7 +238,7 @@ describe("a form's commands on its window", () => {
       answer = deferKeyDefault({ origin: "window" });
     });
     const runs: string[] = [];
-    buildFormCommands(commands(), win, { run: (command) => void runs.push(command.id) });
+    fixtureCommands(win, runs);
     const mounted = win.mount(renderer, "desktop");
     windowSystem(win).reveal(false);
     mounted.selectInputLead(true);
@@ -267,12 +287,10 @@ describe("a form's commands on its window", () => {
       return { type: "consume" };
     });
     const runs: string[] = [];
-    const { byId } = buildFormCommands(commands(), win, {
-      run: (command) => void runs.push(command.id),
-    });
-    // A plain chord from code (parseShortcut refuses it, so it stays a chord).
-    byId.get("c_open")!.shortcut("delete");
-    expect(byId.get("c_open")!.getShortcut()).toBe("delete");
+    const { open } = fixtureCommands(win, runs);
+    // A plain chord from code.
+    open.shortcut("delete");
+    expect(open.getShortcut()).toBe("delete");
     const mounted = win.mount(renderer, "desktop");
     const press = (inLocalControl: boolean) =>
       renderer.emit({
@@ -308,9 +326,9 @@ describe("a form's commands on its window", () => {
   });
 
   test("a wallpaper leaves desktop Enter/Escape alone and takes a shortcut assigned in Load", () => {
-    const doc = addCommand(blankForm(), { parent: null, index: 0, text: "Save", id: "c_save" }).doc;
     const host = new Window({ frame: { name: "wallpaper" } });
-    const { byId } = buildFormCommands(doc, host);
+    const save = new Command("save", "Save");
+    host.addCommand(save);
     const key = (name: string, ctrl = false) => ({
       key: name,
       code: name === "s" ? "KeyS" : name,
@@ -324,7 +342,7 @@ describe("a form's commands on its window", () => {
     expect(desktopVisualTakesKey(false, false, host.commands(), key("Escape"))).toBe(false);
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(false);
     // Form_Load sets this on the live command, after the desktop layer mounts.
-    byId.get("c_save")!.shortcut("Ctrl+S");
+    save.shortcut("mod+s");
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(true);
     expect(desktopVisualTakesKey(false, true, host.commands(), key("s", true))).toBe(false);
     expect(desktopVisualTakesKey(true, true, host.commands(), key("Enter"))).toBe(true);
@@ -350,18 +368,24 @@ describe("a form's commands on its window", () => {
     }
   });
 
-  test("the toolbar's arrangement is kept under the id the run gives (a project's own)", () => {
-    const a = new Window({ frame: { name: "a" } });
-    const b = new Window({ frame: { name: "b" } });
-    buildFormCommands(commands(), a, { toolbarId: "proj-a:f_1" });
-    buildFormCommands(commands(), b, { toolbarId: "proj-b:f_1" });
-    a.setToolbarEntries(["open"]);
-    expect([...stored.keys()]).toEqual(["yore-toolbar.system.proj-a:f_1"]);
-    expect(a.toolbarEntries()).toEqual(["open"]);
-    expect(b.toolbarEntries()).toEqual(["create", "separator", "open"]);
+  test("the toolbar's arrangement is kept under the id the run gives (a project's own)", async () => {
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", commands()));
+    try {
+      // Without a place (the test host), the form's name; a run gives its own.
+      expect(run.formWindow().toolbarEntries()).toEqual(["create", "separator", "open"]);
+      run.formWindow().setToolbarEntries(["open"]);
+      expect([...stored.keys()]).toEqual(["yore-toolbar.system.Form1"]);
+      await run.vm.interpret(
+        'WrenchForms_.place_ = "proj-a"\nSystem.print(WrenchForms_.toolbarId_("Form1", "f_1"))',
+        { library: true },
+      );
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("proj-a:f_1");
+    } finally {
+      run.vm.dispose();
+    }
   });
 
-  test("a popup drops names no command has and tidies its rules", () => {
+  test("a popup drops names no command has and tidies its rules", async () => {
     let doc = commands();
     doc = setPopupItems(doc, "p_edit", [
       "separator",
@@ -372,166 +396,15 @@ describe("a form's commands on its window", () => {
       "open",
       "separator",
     ]);
-    const { popups } = buildFormCommands(doc, new Window({ frame: { name: "p" } }));
-    expect(menuRows(popups.get("p_edit")!).map((r) => (r.separator ? "-" : r.label))).toEqual([
-      "Create",
-      "-",
-      "Open",
-    ]);
-    expect(tidySeparators(["-", "-"], (e) => e === "-")).toEqual([]);
-  });
-
-  test("a shortcut set from code is spelled as the Commands panel spells it", () => {
-    const win = new Window({ frame: { name: "s" } });
-    const { byId } = buildFormCommands(commands(), win);
-    const open = byId.get("c_open")!;
-    open.shortcut("Ctrl+P");
-    expect(open.getShortcut()).toBe("mod+p");
-    open.shortcut("ctrl+shift+f5", "Alt+Up");
-    expect(open.getShortcuts()).toEqual(["mod+shift+f5", "alt+arrowup"]);
-    // A chord already (what Command takes everywhere) is kept as written.
-    open.shortcut("meta+k");
-    expect(open.getShortcut()).toBe("meta+k");
-    open.shortcut(null);
-    expect(open.getShortcuts()).toEqual([]);
-  });
-});
-
-describe("the tray's commands", () => {
-  test("a tray Store with no commands: Undo follows its history, and a slot", () => {
-    const host = recordingEnvironment(800);
-    const win = new Window({ frame: { name: "store" } });
-    buildFormCommands(blankForm(), win);
-    host.environment.mount(win);
-    win.setVisibility(true).activate();
-    const remove = addEditCommands(win);
-    const store = addStoreHistoryCommands(win);
-    appendTitleCommands(win, ["edit.history"]);
+    doc = { ...doc, popups: doc.popups.map((p) => ({ ...p, name: "editPopup" })) };
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
     try {
-      const undo = win.command("edit.undo")!;
-      expect(undo.isEnabled()).toBe(false);
-      // The Store posts: nothing to undo yet, then a change.
-      const listeners = new Set<() => void>();
-      let position = 0;
-      const steps: string[] = [];
-      const history: StoreHistory = {
-        canUndo: () => position > 0,
-        canRedo: () => false,
-        // The VM answers a step with its next timeline (storeHistoryPost).
-        undo: () => {
-          position--;
-          steps.push("undo");
-          for (const fn of listeners) fn();
-        },
-        redo: () => {},
-        subscribe: (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
-      };
-      store.attach(history);
-      expect(undo.isEnabled()).toBe(false);
-      position = 1;
-      for (const fn of listeners) fn();
-      expect(undo.isEnabled()).toBe(true);
-      undo.run();
-      expect(steps).toEqual(["undo"]);
-      expect(undo.isEnabled()).toBe(false);
-      // The form's toolbar slot is declared (empty), so it can be customized.
-      expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
-      expect(win.getTitleCommands()).toEqual(["edit.history"]);
+      expect(run.vm.errors()).toEqual([]);
+      expect(await popupRows(run, "editPopup")).toBe("[Create, -, Open]");
     } finally {
-      remove();
-      host.environment.dispose();
+      run.vm.dispose();
     }
-  });
-});
-
-test("a tray Share's Share… waits for its session", () => {
-  const win = new Window({ frame: { name: "share" } });
-  const ready = signal(false);
-  const shown: string[] = [];
-  addTrayShareCommand(win, ready, () => void shown.push("sheet"));
-  const share = win.command("form.share")!;
-  expect([share.getLabel(), share.getIcon(), share.getGroup()]).toEqual([
-    "Share…",
-    "handshake",
-    "Share",
-  ]);
-  expect(share.run()).toBe(false);
-  ready.set(true);
-  expect(share.run()).toBe(true);
-  expect(shown).toEqual(["sheet"]);
-});
-
-describe("a form's tray across its loads (runtime.ts's RunForm.tray)", () => {
-  const timeline = (position: number, steps = position): HistoryTimeline =>
-    ({
-      steps: Array.from({ length: steps }, (_, i) => ({ id: i + 1, label: `Step ${i + 1}` })),
-      position,
-      enabled: true,
-      reset: null,
-      dropped: 0,
-    }) as unknown as HistoryTimeline;
-  const tray = () => {
-    const steps: [string, StoreStep, number | null][] = [];
-    const made = formTray(
-      { store: true, share: true },
-      {
-        step: (trayId, op, arg) => void steps.push([trayId, op, arg]),
-        showShare: () => {},
-      },
-    );
-    return { made, steps };
-  };
-
-  test("a history posted before load is attached at load; one posted after, then", () => {
-    const early = tray();
-    early.made.postHistory("t_items", timeline(1));
-    const w1 = new Window({ frame: { name: "w1" } });
-    expect(early.made.install(w1)).toEqual([
-      "edit.undo",
-      "edit.redo",
-      "edit.history",
-      "form.share",
-    ]);
-    expect(w1.getEditOperations()).toEqual(["undo"]);
-    expect(early.made.history()?.timeline?.().position).toBe(1);
-    runEditOperation(w1, "undo");
-    expect(early.steps).toEqual([["t_items", "undo", null]]);
-
-    const late = tray();
-    const w2 = new Window({ frame: { name: "w2" } });
-    late.made.install(w2);
-    expect(w2.getEditOperations()).toEqual([]);
-    expect(late.made.history()).toBeNull();
-    late.made.postHistory("t_items", timeline(0));
-    expect(late.made.history()).not.toBeNull();
-    late.made.postHistory("t_items", timeline(1, 2));
-    expect(w2.getEditOperations()).toEqual(["undo", "redo"]);
-    // A second Store's posts are not this window's.
-    late.made.postHistory("t_other", timeline(0));
-    expect(w2.getEditOperations()).toEqual(["undo", "redo"]);
-  });
-
-  test("unload starts the history over; a document window gets no Store commands", () => {
-    const { made } = tray();
-    made.postHistory("t_items", timeline(1));
-    made.install(new Window({ frame: { name: "first" } }));
-    made.unload();
-    expect(made.history()).toBeNull();
-    const again = new Window({ frame: { name: "again" } });
-    made.install(again);
-    expect(again.getEditOperations()).toEqual([]);
-    const doc = new Window({ frame: { name: "doc" } });
-    expect(made.install(doc, { document: true })).toEqual(["form.share"]);
-    expect(doc.getEditOperations()).toEqual([]);
-  });
-
-  test("Share… waits for the Share's session", () => {
-    const { made } = tray();
-    const win = new Window({ frame: { name: "s" } });
-    made.install(win);
-    expect(win.command("form.share")!.isEnabled()).toBe(false);
-    made.shareReady();
-    expect(win.command("form.share")!.isEnabled()).toBe(true);
+    expect(tidySeparators(["-", "-"], (e) => e === "-")).toEqual([]);
   });
 });
 
@@ -550,7 +423,7 @@ describe("a document form", () => {
     const cfg = documentCfgFor(SPEC, "droplet:Jotter", { open: async () => true });
     expect("extraMenuItems" in cfg).toBe(false);
     const win = new Window({ frame: { name: "doc", document: true } });
-    buildFormCommands(commands(), win);
+    fixtureCommands(win);
     const list = curatedList(win);
     expect(list.rows.some((r) => r.kind === "menu")).toBe(false);
     const ids = list.rows.flatMap((r) => (r.kind === "command" ? [r.command.id] : []));
@@ -561,11 +434,11 @@ describe("a document form", () => {
   test("its palette lists a submenu's children once, under it", () => {
     // Recent's One and Two are window commands too (their keys run them).
     const win = new Window({ frame: { name: "form" } });
-    buildFormCommands(commands(), win);
+    fixtureCommands(win);
     expect(win.command("recentOne")).not.toBeNull();
     expect(searchRows("one", "everything", win).map((hit) => hit.label)).toEqual(["Recent ▸ One"]);
-    const all = allCommandsList(win).rows.flatMap((r) =>
-      r.kind === "command" ? [r.command.id] : [],
+    const all = paletteGroups(win).flatMap((group) =>
+      group.rows.flatMap((r) => (r.kind === "command" ? [r.command.id] : [])),
     );
     expect(all).toContain("recent");
     expect(all).not.toContain("recentOne");
@@ -591,7 +464,7 @@ class Form1 is Form {
   statusBarRun(e) {
     statusBar.checked = !statusBar.checked
     open.icon = "folder"
-    open.shortcut("Ctrl+P")
+    open.shortcut("mod+p")
     open.enabled = !open.enabled
     create.label = "Create (" + open.enabled.toString + ")"
   }
@@ -622,7 +495,7 @@ describe("run-time dispatch (real VM)", () => {
       doc,
       `import "gui/form" for Form
 class Form1 is Form {
-  Form_Load() { save.shortcut("Ctrl+S") }
+  Form_Load() { save.shortcut("mod+s") }
   save_Run() { System.print("saved") }
 }
 `,
@@ -808,7 +681,7 @@ class Form2 is Form {
   const run = await startTestRun(p);
   try {
     run.modal("Form2.button1", "Click");
-    run.modalDo(() => runEditOperation(run.formWindow("Form2"), "undo"));
+    run.modalDo(() => run.formWindow("Form2").getUndoHistory()!.undo());
     run.modal("Form2.button1", "Click");
     run.modalClose("Form2");
     await run.fire("button1", "Click");
@@ -874,6 +747,48 @@ class Form3 is Form {
   }
 });
 
+test("a tray Share gives its form's window Share…, which shows the session's invite", async () => {
+  let doc = setCode(
+    blankForm(),
+    `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() {}
+}
+`,
+  );
+  doc = { ...doc, tray: [{ id: "t_share", kind: "Share", name: "share", props: {} }] };
+  const shown: (string | null)[] = [];
+  const showInvite = Session.prototype.showInvite;
+  Session.prototype.showInvite = async function (owner) {
+    shown.push(owner?.getTitle() ?? null);
+  };
+  const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+  try {
+    expect(run.vm.errors()).toEqual([]);
+    const win = run.formWindow();
+    const share = win.command("form.share")!;
+    expect([share.getLabel(), share.getIcon(), share.getGroup()]).toEqual([
+      "Share…",
+      "handshake",
+      "Share",
+    ]);
+    expect(win.getTitleCommands()).toEqual(["form.share"]);
+    expect(share.run()).toBe(true);
+    await run.settled();
+    expect(run.vm.errors()).toEqual([]);
+    // The session's own invite window, on the form's window.
+    expect(shown).toEqual([win.getTitle()]);
+    // Once the session is left, Share… has nothing to show.
+    await run.vm.interpret("Forms.Form1.share.leave()", { library: true });
+    await run.settled();
+    expect(run.vm.errors()).toEqual([]);
+    expect(share.isEnabled()).toBe(false);
+  } finally {
+    Session.prototype.showInvite = showInvite;
+    run.vm.dispose();
+  }
+});
+
 test("a tray Store's change on the VM enables the window's Undo, which steps the Store", async () => {
   let doc = setCode(
     blankForm(),
@@ -908,18 +823,20 @@ class Form1 is Form {
     // Undo and Redo lead the title list, before History (as the menu had them).
     expect(win.getTitleCommands()).toEqual(["edit.undo", "edit.redo", "edit.history"]);
     expect(windowSystem(win).toolbarDefaults()).toEqual({ entries: [], labels: "icons" });
-    expect(win.getEditOperations()).toEqual([]);
+    const history = () => win.getUndoHistory()!;
+    expect([history().canUndo(), history().canRedo()]).toEqual([false, false]);
     await run.vm.interpret("Forms.Form1.people.remove(Forms.Form1.people.items.value[0])", {
       library: true,
     });
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
-    expect(win.getEditOperations()).toEqual(["undo"]);
-    runEditOperation(win, "undo");
+    expect([history().canUndo(), history().canRedo()]).toEqual([true, false]);
+    // The window's Undo (edit-commands.ts) asks the window's UndoHistory.
+    history().undo();
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
-    expect((run.storeHistory("f_1", "t_people") as HistoryTimeline).position).toBe(0);
-    expect(win.getEditOperations()).toEqual(["redo"]);
+    expect((run.storeHistory("f_1") as HistoryTimeline).position).toBe(0);
+    expect([history().canUndo(), history().canRedo()]).toEqual([false, true]);
   } finally {
     run.vm.dispose();
   }

@@ -1,0 +1,76 @@
+--- a/libbb/lineedit.c	2026-11-03 22:02:35
++++ b/libbb/lineedit.c	2026-11-03 22:02:35
+@@ -972,6 +972,9 @@
+  * not Unicode chars. Therefore it works correctly even in Unicode mode.
+  */
+ #define QUOT (UCHAR_MAX+1)
++/* The quote (' or ") left open before the cursor when <tab> was pressed, or 0.
++ * input_tab() writes the completion in that quote's own syntax. */
++static char tab_open_quote;
+ static void remove_chunk(int16_t *int_buf, int beg, int end)
+ {
+ 	/* beg must be <= end */
+@@ -1032,6 +1035,7 @@
+ 				int_buf[i] = cur | QUOT;
+ 			i++;
+ 		}
++		tab_open_quote = in_quote;
+ 	}
+ 
+ 	/* Remove everything up to command delimiters:
+@@ -1185,15 +1189,33 @@
+ 	// #: needs escaping to not start a shell comment.
+ 	return strchr(" `'\"\\#$~?*[{()&;|<>", c);
+ 	// Used to also have %^=+}]: but not necessary to escape?
++}
++
++/* How many chars quoting c takes beyond c itself, given the quote the word
++ * is open in: none in '...' but a ' (written '\''), only "\$` in "..."
++ * (other chars are literal there, and a \ before them would be too) */
++static int quote_extra_len(char c)
++{
++	if (tab_open_quote == '\'')
++		return c == '\'' ? 3 : 0;
++	if (tab_open_quote == '"')
++		return strchr("\"\\$`", c) ? 1 : 0;
++	return is_special_char(c) ? 1 : 0;
+ }
+ 
+ static char *quote_special_chars(char *found)
+ {
+ 	int l = 0;
+-	char *s = xzalloc((strlen(found) + 1) * 2);
++	char *s = xzalloc((strlen(found) + 1) * 4);
+ 
+ 	while (*found) {
+-		if (is_special_char(*found))
++		if (tab_open_quote == '\'' && *found == '\'') {
++			strcpy(s + l, "'\\''");
++			l += 4;
++			found++;
++			continue;
++		}
++		if (quote_extra_len(*found))
+ 			s[l++] = '\\';
+ 		s[l++] = *found++;
+ 	}
+@@ -1274,8 +1296,7 @@
+ 		const char *e = match_buf + strlen(match_buf);
+ 		const char *s = e - match_pfx_len;
+ 		while (s < e)
+-			if (is_special_char(*s++))
+-				match_pfx_len++;
++			match_pfx_len += quote_extra_len(*s++);
+ 	}
+ 
+ 	/* Remove duplicates */
+@@ -1328,6 +1349,9 @@
+ 		chosen_match = quote_special_chars(matches[0]);
+ 		len_found = strlen(chosen_match);
+ 		if (chosen_match[len_found-1] != '/') {
++			/* a finished word closes the quote it was typed in */
++			if (tab_open_quote)
++				chosen_match[len_found++] = tab_open_quote;
+ 			chosen_match[len_found] = ' ';
+ 			chosen_match[++len_found] = '\0';
+ 		}

@@ -151,7 +151,7 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
     label: "Share",
     icon: "user-plus",
     description:
-      "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's titlebar menu has Share…, which shows the invite.",
+      "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's title palette has Share…, which shows the session's invite window.",
     module: "lib/share",
     className: "Share",
     rows: [

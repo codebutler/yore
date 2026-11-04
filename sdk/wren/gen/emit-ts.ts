@@ -428,7 +428,7 @@ function classFileCode(
             ...c.methods.map((f) => `${f.name}: ${methodCode(f, refs)}`),
             ...flags.map(
               (f) =>
-                `${f.name}: method({}, t.void, ${str(f.description)}, { wren: ${str(`_called_${f.name} = Answers_.report_(answer_, ${JSON.stringify(f.name)})`)} })`,
+                `${f.name}: method({}, t.void, ${str(f.description)}, { wren: ${str(localBody(f))} })`,
             ),
           ].join(", ")}},`
         : "",
@@ -866,7 +866,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
     cx.helpers.add("opt");
     return `opt(${expr})`;
   }
-  return `(${expr} == null ? ${t.nullable ? "null" : "undefined"} : ${inner(expr)})`;
+  // A shorter overload sends its left-out parameters as null: a nullable
+  // parameter TypeScript may leave out gets its default then (`Icon.new()`
+  // is `new Icon()`, its default icon), not a null it would read otherwise.
+  return `(${expr} == null ? ${t.nullable && !t.absentOk ? "null" : "undefined"} : ${inner(expr)})`;
 }
 
 /** What the TypeScript API returned → the binding value. */
@@ -1405,4 +1408,14 @@ export function emitProgram(program: ProgramIR): GeneratedFiles {
   }
   for (const [path, text] of rootIndexes(program)) files.set(path, text);
   return files;
+}
+
+/** A `@wren-local` method's VM body: record the call (the embedder reads
+ *  `<name>Called_`, a held key answers through `Answers_`), then call the
+ *  field's member it names, if any (`source.cancelDrag`). */
+function localBody(f: { readonly name: string; readonly alsoCalls?: string }): string {
+  const record = `_called_${f.name} = Answers_.report_(answer_, ${JSON.stringify(f.name)})`;
+  if (!f.alsoCalls) return record;
+  const [field, member] = f.alsoCalls.split(".");
+  return `${record}\nif (${field} != null) ${field}.${member}()`;
 }

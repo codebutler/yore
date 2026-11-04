@@ -12,13 +12,14 @@ test("sync waits for pending VFS commits and stat preserves modification time", 
   });
   const vfs = {
     stat: async () => ({ type: "file", size: 4, modifiedAt: 1700000000123 }),
+    readBlob: async () => new Blob([]),
     write: async () => {
       started();
       await committed;
     },
   } as unknown as Parameters<typeof createVfsAdapter>[0];
   const adapter = createVfsAdapter(vfs);
-  const write = adapter.execHook.write("/note", new Uint8Array(4));
+  const write = adapter.sync.write("/note", 0, new Uint8Array(4));
   await writing;
   let synced = false;
   const barrier = adapter.sync.sync().then(() => {
@@ -41,9 +42,11 @@ test("sync propagates an in-flight commit failure", async () => {
   const commit = new Promise<void>((_, reject) => {
     fail = reject;
   });
-  const vfs = { write: () => commit } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const vfs = { stat: async () => null, write: () => commit } as unknown as Parameters<
+    typeof createVfsAdapter
+  >[0];
   const adapter = createVfsAdapter(vfs);
-  const write = adapter.execHook.write("/note", new Uint8Array(4));
+  const write = adapter.sync.write("/note", 0, new Uint8Array(4));
   const barrier = adapter.sync.sync();
   const results = Promise.allSettled([write, barrier]);
   fail(new Error("storage failed"));
@@ -66,7 +69,7 @@ test("range I/O preserves untouched bytes, zero-fills holes and never reads the 
       noWholeRead();
     },
   } as unknown as Parameters<typeof createVfsAdapter>[0];
-  const { sync, execHook } = createVfsAdapter(vfs);
+  const { sync } = createVfsAdapter(vfs);
   const enc = new TextEncoder();
   expect(new TextDecoder().decode(await sync.read("/note", 2, 2))).toBe("cd");
   await sync.write("/note", 2, enc.encode("XY"));
@@ -77,7 +80,7 @@ test("range I/O preserves untouched bytes, zero-fills holes and never reads the 
   expect(await blob.text()).toBe("abXY");
   await sync.truncate("/note", 6);
   expect(await blob.text()).toBe("abXY\0\0");
-  await execHook.append("/note", enc.encode("!"));
+  await sync.write("/note", 6, enc.encode("!"));
   expect(await blob.text()).toBe("abXY\0\0!");
 });
 
@@ -95,4 +98,21 @@ test("a failed backing read cannot turn a partial write into file replacement", 
   const { sync } = createVfsAdapter(vfs);
   await expect(sync.write("/note", 0, new Uint8Array([1]))).rejects.toThrow("read failed");
   expect(writes).toBe(0);
+});
+
+test("stat reports the bytes of a file whose record carries no size, reading it once", async () => {
+  // Seeded `file:`-backed records and inline `body:` notes have no `size`
+  // field; POSIX stat must still report their length (`ls -l`, `file`).
+  let reads = 0;
+  const vfs = {
+    stat: async () => ({ type: "file", id: "teapot", modifiedAt: 7, file: "documents/teapot.obj" }),
+    readBlob: async () => {
+      reads++;
+      return new Blob(["v 0 0 0\n"]);
+    },
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const adapter = createVfsAdapter(vfs);
+  expect((await adapter.sync.stat("/Home/Documents/Teapot.obj"))?.size).toBe(8);
+  expect((await adapter.sync.stat("/Home/Documents/Teapot.obj"))?.size).toBe(8);
+  expect(reads).toBe(1);
 });

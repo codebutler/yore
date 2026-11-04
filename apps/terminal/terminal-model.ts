@@ -16,13 +16,11 @@ export interface ProviderMeta {
   cwd: boolean;
 }
 
-// Everything a tab's "shell" can be. `ash` (Yore Shell) is the default; `js` is
-// the legacy JS shell (reachable only via the defaults menu); `linux` boots the
-// Linux kernel console on demand; `remote` opens a peer's ash over P2P
+// Everything a tab's "shell" can be. `ash` (Yore Shell) is the default; `linux`
+// boots the Linux kernel console on demand; `remote` opens a peer's ash over P2P
 // (shell-server). Mirrors the classic PROVIDERS table.
 export const PROVIDER_META: ProviderMeta[] = [
   { id: "ash", label: "Yore Shell", menu: true, cwd: true },
-  { id: "js", label: "JS shell (legacy)", menu: false, cwd: true },
   { id: "linux", label: "Linux", menu: true, cwd: false },
   { id: "remote", label: "Remote…", menu: true, cwd: false },
 ];

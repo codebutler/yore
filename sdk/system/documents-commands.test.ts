@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { addEditCommands } from "../gui/internal/edit-commands.ts";
-import { curatedList } from "../gui/internal/palette-model.ts";
+import { curatedList, groupList } from "../gui/internal/palette-model.ts";
 import { menuOpening } from "../gui/internal/menu-tree.ts";
 import { Window } from "../gui/toolkit.ts";
 import { windowSystem } from "../gui/internal/window-system.ts";
@@ -316,14 +316,18 @@ test("with no field focused, Undo and Redo run the window's history", async () =
   }
 });
 
-test("the palette's Document section is the doc commands, each once", async () => {
+test("the palette's File page is the doc commands, each once", async () => {
   const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
   try {
     setWindowHistory(win, history());
     installDocumentCommands(win, cfg);
     await tick();
     const list = curatedList(win);
-    const commands = list.rows.flatMap((row) => (row.kind === "command" ? [row.command.id] : []));
+    const file = list.rows.find((row) => row.kind === "group" && row.group.title === "File");
+    if (file?.kind !== "group") throw new Error("no File page");
+    const commands = groupList(file.group).rows.flatMap((row) =>
+      row.kind === "command" ? [row.command.id] : [],
+    );
     expect(commands.filter((id) => id.startsWith("doc."))).toEqual(docIds(win));
     // Commands only: a document window has no menu rows of its own.
     expect(list.rows.every((row) => row.kind !== "menu")).toBe(true);

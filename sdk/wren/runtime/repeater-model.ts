@@ -6,8 +6,6 @@
 // Repeater; they are NOT members of the form's class (a row's control exists
 // once per item), so everything that lists a form's members skips them.
 
-import type { ControlSpec, FormDoc } from "./form-model.ts";
-
 /** The control type that repeats its template (the toolkit's Repeater). */
 export const REPEATER_TYPE = "Repeater";
 
@@ -86,56 +84,6 @@ export function templateExtent<T extends Placed>(
   return { width, height };
 }
 
-/** The form as the run builds it: without any Repeater's template controls
- *  (those are built per row, `rowDoc`). */
-export function withoutTemplates(doc: FormDoc): FormDoc {
-  const under = templateMap(doc.controls);
-  if (!under.size) return doc;
-  return { ...doc, controls: doc.controls.filter((c) => !under.has(c.id)) };
-}
-
-/** One row's form document: the Repeater's template controls with their
- *  ids suffixed `suffix` (a row's key), the top-level ones re-based onto the
- *  row (no `parent`: their x/y were relative to the Repeater already), the
- *  nested ones following their containers. The row is `width` × `height`
- *  (the Repeater's width across the flow, the template's extent along it). */
-export function rowDoc(
-  doc: FormDoc,
-  repeaterId: string,
-  suffix: string,
-  size: { readonly width: number; readonly height: number },
-): FormDoc {
-  const templates = templateControls(doc.controls, repeaterId);
-  const ids = new Set(templates.map((c) => c.id));
-  const controls: ControlSpec[] = templates.map((c) => {
-    const { parent, slot, ...rest } = c;
-    const inRow = parent !== undefined && parent !== repeaterId && ids.has(parent);
-    return {
-      ...rest,
-      id: `${c.id}${suffix}`,
-      ...(inRow ? { parent: `${parent}${suffix}`, ...(slot ? { slot } : {}) } : {}),
-    };
-  });
-  return {
-    form: {
-      ...doc.form,
-      width: size.width,
-      height: size.height,
-      // A row has no frame of its own: the Repeater's host clips it.
-      resizable: false,
-      handlers: {},
-    },
-    controls,
-    commands: [],
-    titleCommands: [],
-    // DEFAULT_FORM_TOOLBAR: spelled out, since form-model imports this
-    // module and a runtime import back would be a cycle.
-    toolbar: { entries: [], labels: "icons" },
-    popups: [],
-    code: "",
-  };
-}
-
 /** The item type a Repeater's rows see as `item`, as type text (`Todo`),
  *  when the file says it: Items is the bare name of a tray item whose Type
  *  is `List(of X)` (or `Signal(of List(of X))`). Null when the type is not
@@ -171,10 +119,4 @@ export function repeaterItemType(
   if (!type) return null;
   const m = /^(?:Signal\(of |Computed\(of )?List\(of (.+?)\)\)?$/.exec(type);
   return m ? m[1]! : null;
-}
-
-/** The suffix a row's control ids carry: `c_done@3` is template control
- *  `c_done` in the row whose item key is 3. */
-export function rowSuffix(key: number): string {
-  return `@${key}`;
 }

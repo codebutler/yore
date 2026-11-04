@@ -16,9 +16,11 @@ modules:
   - id: m_main
     name: Main
     code: |
+      import "system/terminal" for Terminal
+
       class Main {
         static run() {
-          var args = Terminal.args
+          var args = Terminal.args()
           var name = args.count > 0 ? args[0] : null
           if (name == null) {
             Terminal.write("Your name? ")

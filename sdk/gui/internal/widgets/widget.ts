@@ -40,6 +40,13 @@ import { Style, styleRefinement } from "../style.ts";
 import { layerRefinement } from "../state-layers.ts";
 import type { ItemAdopt, ItemReorder, ReorderableOptions } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
+import {
+  placementAxis,
+  rebaseAxis,
+  withPlacementAxis,
+  type AnchoredPlacement,
+  type AnchorAxis,
+} from "../../anchoring.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import {
   cancelDragOf,
@@ -770,6 +777,11 @@ export class Widget extends WidgetNode {
     return this.content({ elementId: value });
   }
 
+  /** The id `controlId` gave the widget ("" for none). */
+  getControlId(): string {
+    return this.state.content.elementId ?? "";
+  }
+
   /** Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus. */
   capturesInput(value = true): this {
     return this.semantics({ capturesInput: value });
@@ -1139,12 +1151,68 @@ export class Widget extends WidgetNode {
    *  left/right offsets when positioned). The value is resolved against the
    *  container again whenever either changes (sdk/gui/sizing.ts). */
   widthSizing(value: AxisSizing | "hug" | "fill"): this {
-    return this.sizing({ width: axisSizing(value) });
+    return this.#resizeAnchored("x", () => this.sizing({ width: axisSizing(value) }));
   }
 
   /** How tall this widget is — see `widthSizing`. */
   heightSizing(value: AxisSizing | "hug" | "fill"): this {
-    return this.sizing({ height: axisSizing(value) });
+    return this.#resizeAnchored("y", () => this.sizing({ height: axisSizing(value) }));
+  }
+
+  /**
+   * Places a positioned widget in its frame and keeps it there as the frame
+   * changes size: at `x`, `y`, `width` × `height` when the frame is
+   * `frameWidth` × `frameHeight`, keeping its distance to the frame's left
+   * or right edge (`horizontal`: "start" or "end") or its place relative to
+   * the middle ("center"), and the same down. An axis whose sizing is Fill
+   * keeps both distances: it stretches, never past its Fill min or max.
+   * The layout does the following, in the same pass that resizes the frame;
+   * nothing re-places the widget. Moving or resizing it later (`left`,
+   * `width`, …) places it again from where it is, against the frame as it
+   * is then; `right`, `bottom` or `inset` stop the anchoring.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box, Button
+   * var form = Box.new().width(300).height(200)
+   * var ok = Button.new("OK").width(80).height(24)
+   * form.child(ok)
+   * ok.anchored({"x": 210, "y": 166, "width": 80, "height": 24, "frameWidth": 300, "frameHeight": 200, "horizontal": "end", "vertical": "end"})
+   * form.width(400)
+   * System.print(ok.left) //> 310
+   * ```
+   */
+  anchored(placement: AnchoredPlacement): this {
+    this.layout({ position: "absolute" });
+    return this.anchoring(placement);
+  }
+
+  /** Change an anchored axis's sizing or size from where the widget is
+   *  now, against the frame as it is now. */
+  #resizeAnchored(axis: AnchorAxis, change: () => this, size?: number): this {
+    if (!this.anchoringValue) return change();
+    const rebased = this.#rebased(axis, size === undefined ? {} : { size });
+    change();
+    return this.anchoring(rebased);
+  }
+
+  /** The anchoring, given again from where the widget is now on `axis`
+   *  (with `changes` applied) against its frame as it is now. */
+  #rebased(
+    axis: AnchorAxis,
+    changes: { readonly start?: number; readonly size?: number },
+  ): AnchoredPlacement {
+    const placement = this.anchoringValue!;
+    const box = this.anchoredBox()!;
+    const current =
+      axis === "x" ? { start: box.x, size: box.width } : { start: box.y, size: box.height };
+    const value = rebaseAxis(
+      placementAxis(placement, axis),
+      this.anchorFrameNow(axis),
+      current,
+      changes,
+    );
+    return withPlacementAxis(placement, axis, value);
   }
 
   /** Follows a signal with how the width is decided. */
@@ -1231,27 +1299,40 @@ export class Widget extends WidgetNode {
 
   /** Puts all four edges this far in from the frame a placed widget uses (0: fills it). */
   inset(value = 0): this {
+    if (this.anchoringValue) this.anchoring(null);
     return this.layout({ inset: insets(value) });
   }
 
   /** Sets the top offset (which places a positioned widget): pixels, or a Length. */
   top(value: LengthValue): this {
-    return this.layout({ top: length(value) });
+    return this.#offset("y", "top", value);
   }
 
   /** How far a placed widget's right edge is from its frame's. */
   right(value: LengthValue): this {
+    if (this.anchoringValue) this.anchoring(null);
     return this.layout({ right: length(value) });
   }
 
   /** How far a placed widget's bottom edge is from its frame's. */
   bottom(value: LengthValue): this {
+    if (this.anchoringValue) this.anchoring(null);
     return this.layout({ bottom: length(value) });
   }
 
   /** Sets the left offset (which places a positioned widget): pixels, or a Length. */
   left(value: LengthValue): this {
-    return this.layout({ left: length(value) });
+    return this.#offset("x", "left", value);
+  }
+
+  /** A start offset: an anchored widget moves there (keeping its anchors);
+   *  anything but pixels stops the anchoring. */
+  #offset(axis: AnchorAxis, side: "left" | "top", value: LengthValue): this {
+    if (this.anchoringValue) {
+      if (typeof value === "number") return this.anchoring(this.#rebased(axis, { start: value }));
+      this.anchoring(null);
+    }
+    return this.layout({ [side]: length(value) });
   }
 
   /** Sets the width: a number of pixels, or a Length. */
@@ -1293,35 +1374,43 @@ export class Widget extends WidgetNode {
 
   /** Makes the width Fixed at this many pixels (keeping its min and max). */
   width(value: number): this {
-    return this.widthSizing(fixedAt(this.sizingValue?.width, value));
+    const sizing = fixedAt(this.sizingValue?.width, value);
+    return this.#resizeAnchored("x", () => this.sizing({ width: sizing }), value);
   }
 
   /** Makes the height Fixed at this many pixels (keeping its min and max). */
   height(value: number): this {
-    return this.heightSizing(fixedAt(this.sizingValue?.height, value));
+    const sizing = fixedAt(this.sizingValue?.height, value);
+    return this.#resizeAnchored("y", () => this.sizing({ height: sizing }), value);
   }
 
-  /** The left offset, in pixels (0 when it has none). */
+  /** The left offset, in pixels: where an anchored widget is in its frame now, else the left offset it was given (0 when it has none). */
   getLeft(): number {
-    return pixels(this.state.layout.left);
+    const box = this.anchoredBox();
+    return box ? Math.round(box.x) : pixels(this.state.layout.left);
   }
 
-  /** The top offset, in pixels (0 when it has none). */
+  /** The top offset, in pixels: where an anchored widget is in its frame now, else the top offset it was given (0 when it has none). */
   getTop(): number {
-    return pixels(this.state.layout.top);
+    const box = this.anchoredBox();
+    return box ? Math.round(box.y) : pixels(this.state.layout.top);
   }
 
-  /** The width, in pixels: a Fixed width, else as laid out on screen (0 until it is). */
+  /** The width, in pixels: a Fixed width, an anchored one stretched with its frame, else as laid out on screen (0 until it is). */
   getWidth(): number {
     const fixed = this.sizingValue?.width;
     if (fixed?.mode === "fixed") return fixed.size;
+    const box = this.anchoredBox();
+    if (box && fixed?.mode === "fill") return Math.round(box.width);
     return this.#laidOut("width");
   }
 
-  /** The height, in pixels: a Fixed height, else as laid out on screen (0 until it is). */
+  /** The height, in pixels: a Fixed height, an anchored one stretched with its frame, else as laid out on screen (0 until it is). */
   getHeight(): number {
     const fixed = this.sizingValue?.height;
     if (fixed?.mode === "fixed") return fixed.size;
+    const box = this.anchoredBox();
+    if (box && fixed?.mode === "fill") return Math.round(box.height);
     return this.#laidOut("height");
   }
 

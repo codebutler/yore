@@ -1038,7 +1038,11 @@ export function readProgram(
           ok = false;
           continue;
         }
-        flags.push({ name: tags.name ?? prop.name, description });
+        flags.push({
+          name: tags.name ?? prop.name,
+          description,
+          ...(tags.localThen ? { alsoCalls: tags.localThen } : {}),
+        });
         continue;
       }
       const cx = contextOf(pt);
@@ -1904,6 +1908,7 @@ export function readProgram(
         ok = false;
         continue;
       }
+      if (optional && mapped.nullable) mapped = { ...mapped, absentOk: true };
       if (mapped.optional) optionalSeen = true;
       else if (optionalSeen) {
         problems.push(`${pWhere}: a required parameter after an optional one.`);
@@ -2501,6 +2506,42 @@ export function readProgram(
         description: "The object the event happened to: the one whose handler or block it is.",
       });
     }
+  }
+
+  // `@wren-local <field>.<member>`: the field is the value's (its own or the
+  // `source` every event sample carries), a handle, and its class (or an
+  // ancestor) has that member callable with no arguments.
+  {
+    const byName = new Map([...classes.values(), ...synthetic].map((c) => [c.name, c]));
+    for (const c of byName.values())
+      for (const flag of c.flags ?? []) {
+        if (!flag.alsoCalls) continue;
+        const where = `${c.file}: ${c.name}.${flag.name}`;
+        const [fieldName, member] = flag.alsoCalls.split(".") as [string, string];
+        const field = c.fields.find((f) => f.name === fieldName);
+        if (!field) {
+          problems.push(
+            `${where}: @wren-local ${flag.alsoCalls}: ${c.name} has no field ${fieldName}.`,
+          );
+          continue;
+        }
+        const cls = field.type.k === "handle" ? field.type.cls : null;
+        let callable = false;
+        for (
+          let at = cls ? byName.get(cls) : undefined;
+          at && !callable;
+          at = at.extends ? byName.get(at.extends) : undefined
+        )
+          callable = at.methods.some(
+            (m) =>
+              m.name === member &&
+              m.params.every((p) => p.type.optional === true || !!p.context || !!p.hidden),
+          );
+        if (!callable)
+          problems.push(
+            `${where}: @wren-local ${flag.alsoCalls}: ${fieldName} is ${cls ? `a ${cls}, which has no ${member}() to call` : "not a handle"}.`,
+          );
+      }
   }
 
   // Every public widget a program can make and place is a designer control

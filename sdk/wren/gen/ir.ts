@@ -10,6 +10,9 @@ export type TypeIR = {
   readonly optional?: boolean;
   /** Optional as `T | null` with no undefined: the API takes null, not absent. */
   readonly nullable?: boolean;
+  /** A nullable parameter TypeScript may also leave out (`?`, a default):
+   *  the null a shorter overload sends for it is its default. */
+  readonly absentOk?: boolean;
   /** The class's type parameter this is (a sample's `source` is its `T`);
    *  the rest of the type is its bound, what crosses the wire. */
   readonly param?: string;
@@ -274,7 +277,12 @@ export interface ClassIR extends DocIR {
   /** A value's `@wren-local` methods (`preventDefault()`): calling one
    *  records it in the VM, and the embedder reads `<name>Called_` after
    *  the handler ran (a worker VM cannot answer an event synchronously). */
-  readonly flags?: readonly { readonly name: string; readonly description: string }[];
+  readonly flags?: readonly {
+    readonly name: string;
+    readonly description: string;
+    /** `<field>.<method>` the VM body also calls (`@wren-local source.cancelDrag`). */
+    readonly alsoCalls?: string;
+  }[];
   readonly props: readonly PropIR[];
   readonly methods: readonly MethodIR[];
   readonly statics: readonly FunctionIR[];

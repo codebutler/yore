@@ -1946,6 +1946,7 @@ A list of rows the program builds itself: one child per item, laid out top to bo
 - `bindRowsSelectable(_)` (Wren) — `bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the user may pick a row.
 - `selectedIndex()` → `gui/lists.Repeater.selectedIndex` — `selectedIndex()`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
 - `selectedIndex(_)` → `gui/lists.Repeater.selectedIndex` — `selectedIndex(index as Num)`. Picks the row at that index (null: none). The pick stays on the row when the rows reorder, and clears when the row leaves.
+- `getRows()` → `gui/lists.Repeater.getRows` — `getRows() as List(of WidgetNode)`. Its rows, in order: every one it holds, whether or not it is drawn now (a long list draws only the rows near the view).
 - `getSelectedIndex()` → `gui/lists.Repeater.getSelectedIndex` — `getSelectedIndex() as Num or Null`. The index of the picked row, or null.
 - `bindSelectedIndex(_)` (Wren) — `bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the picked row's index.
 - `linkSelectedIndex(_)` (Wren) — `linkSelectedIndex(cell as Signal(of Num))`. Links selectedIndex both ways to a cell (a Signal): the cell drives it, and its SelectionChange writes the cell.
@@ -3046,6 +3047,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `text=(_)` (Wren) — `text=(value as String or Run or List(of String or Run) or Signal(of String or Run or List(of String or Run)) or Computed(of String or Run or List(of String or Run)) or (Fn() as String or Run or List(of String or Run)))`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `tooltip` (Wren) — `tooltip as String`. Sets the text shown when the pointer rests on the widget.
 - `tooltip=(_)` (Wren) — `tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text shown when the pointer rests on the widget.
+- `controlId` (Wren) — `controlId as String`. Gives the widget an id the desktop's own scripts and tests can find it by.
+- `controlId=(_)` (Wren) — `controlId=(value as String)`. Gives the widget an id the desktop's own scripts and tests can find it by.
 - `focusOnPress` (Wren) — `focusOnPress as Bool`. Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.
 - `focusOnPress=(_)` (Wren) — `focusOnPress=(value as Bool)`. Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.
 - `editOperations` (Wren) — `editOperations as List(of "undo" or "redo" or "cut" or "copy" or "paste" or "select-all")`. Sets the standard editing commands (Undo, Redo, Cut, Copy, Paste, Select All) this widget performs now. Every app window has those commands: each goes to the focused widget, or the nearest widget around it, that declares it, and runs its `onEditCommand` handlers; with none it is greyed out. Text fields and editors declare their own. Declaring them only routes the commands; it does not make the widget focusable. A leaf surface with no native focus (a drawing) also calls `takeFocusOnPress`.
@@ -3118,6 +3121,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `tooltip(_)` → `gui/toolkit.Widget.tooltip` — `tooltip(value as String)`. Sets the text shown when the pointer rests on the widget.
 - `getTooltip()` → `gui/toolkit.Widget.getTooltip` — `getTooltip() as String`. The tooltip text ("" for none).
 - `controlId(_)` → `gui/toolkit.Widget.controlId` — `controlId(value as String)`. Gives the widget an id the desktop's own scripts and tests can find it by.
+- `getControlId()` → `gui/toolkit.Widget.getControlId` — `getControlId() as String`. The id `controlId` gave the widget ("" for none).
 - `capturesInput()` → `gui/toolkit.Widget.capturesInput` — `capturesInput()`. Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.
 - `capturesInput(_)` → `gui/toolkit.Widget.capturesInput` — `capturesInput(value as Bool)`. Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.
 - `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode as "traverse" or "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
@@ -3162,6 +3166,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
 - `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value as "fill" or "hug" or AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
 - `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value as "fill" or "hug" or AxisSizing)`. How tall this widget is — see `widthSizing`.
+- `anchored(_)` → `gui/toolkit.Widget.anchored` — `anchored(placement as AnchoredPlacement)`. Places a positioned widget in its frame and keeps it there as the frame changes size: at `x`, `y`, `width` × `height` when the frame is `frameWidth` × `frameHeight`, keeping its distance to the frame's left or right edge (`horizontal`: "start" or "end") or its place relative to the middle ("center"), and the same down. An axis whose sizing is Fill keeps both distances: it stretches, never past its Fill min or max. The layout does the following, in the same pass that resizes the frame; nothing re-places the widget. Moving or resizing it later (`left`, `width`, …) places it again from where it is, against the frame as it is then; `right`, `bottom` or `inset` stop the anchoring.
 - `bindWidthSizing(_)` (Wren) — `bindWidthSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing))`. Follows a signal with how the width is decided.
 - `bindHeightSizing(_)` (Wren) — `bindHeightSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing))`. Follows a signal with how the height is decided.
 - `grow()` → `gui/toolkit.Widget.grow` — `grow()`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
@@ -3195,10 +3200,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `move(_,_,_,_)` → `gui/toolkit.Widget.move` — `move(x as Num, y as Num, width as Num, height as Num)`. Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.
 - `width(_)` → `gui/toolkit.Widget.width` — `width(value as Num)`. Makes the width Fixed at this many pixels (keeping its min and max).
 - `height(_)` → `gui/toolkit.Widget.height` — `height(value as Num)`. Makes the height Fixed at this many pixels (keeping its min and max).
-- `getLeft()` → `gui/toolkit.Widget.getLeft` — `getLeft() as Num`. The left offset, in pixels (0 when it has none).
-- `getTop()` → `gui/toolkit.Widget.getTop` — `getTop() as Num`. The top offset, in pixels (0 when it has none).
-- `getWidth()` → `gui/toolkit.Widget.getWidth` — `getWidth() as Num`. The width, in pixels: a Fixed width, else as laid out on screen (0 until it is).
-- `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() as Num`. The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).
+- `getLeft()` → `gui/toolkit.Widget.getLeft` — `getLeft() as Num`. The left offset, in pixels: where an anchored widget is in its frame now, else the left offset it was given (0 when it has none).
+- `getTop()` → `gui/toolkit.Widget.getTop` — `getTop() as Num`. The top offset, in pixels: where an anchored widget is in its frame now, else the top offset it was given (0 when it has none).
+- `getWidth()` → `gui/toolkit.Widget.getWidth` — `getWidth() as Num`. The width, in pixels: a Fixed width, an anchored one stretched with its frame, else as laid out on screen (0 until it is).
+- `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() as Num`. The height, in pixels: a Fixed height, an anchored one stretched with its frame, else as laid out on screen (0 until it is).
 - `bringToFront()` → `gui/toolkit.Widget.bringToFront` — `bringToFront()`. Paints the widget in front of every other widget in its container.
 - `sendToBack()` → `gui/toolkit.Widget.sendToBack` — `sendToBack()`. Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)
 - `display(_)` → `gui/toolkit.Widget.display` — `display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid")`. How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default).
@@ -3826,6 +3831,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `title=(_)` (Wren) — `title=(value as String or Null)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup as PageSetup`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `pageSetup=(_)` (Wren) — `pageSetup=(value as PageSetup)`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
+- `undoHistory` (Wren) — `undoHistory as UndoHistory or Null`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.
+- `undoHistory=(_)` (Wren) — `undoHistory=(value as UndoHistory or Null)`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.
 - `titleCommands` (Wren) — `titleCommands as List(of String)`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `titleCommands=(_)` (Wren) — `titleCommands=(value as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `document` → `gui/toolkit.Window.document` — `document as Document or Null (read-only)`. The document the window shows, or null when it shows none.
@@ -3843,6 +3850,9 @@ The semantic application window: the program-facing content root, plus the typed
 - `removeCommand(_)` → `gui/toolkit.Window.removeCommand` — `removeCommand(id as String)`. Takes the command with this id off the window, and its keys with it.
 - `commands()` → `gui/toolkit.Window.commands` — `commands() as List(of Command)`. The window's commands in the order they were added.
 - `command(_)` → `gui/toolkit.Window.command` — `command(id as String) as Command or Null`. The command with this id, or null.
+- `undoHistory()` → `gui/toolkit.Window.undoHistory` — `undoHistory()`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.
+- `undoHistory(_)` → `gui/toolkit.Window.undoHistory` — `undoHistory(value as UndoHistory)`. Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.
+- `getUndoHistory()` → `gui/toolkit.Window.getUndoHistory` — `getUndoHistory() as UndoHistory or Null`. The window's undo history, or null (a reactive read).
 - `titleCommands(_)` → `gui/toolkit.Window.titleCommands` — `titleCommands(entries as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `getTitleCommands()` → `gui/toolkit.Window.getTitleCommands` — `getTitleCommands() as List(of String)`. The command ids and separators the title palette lists.
 - `toolbar(_,_)` → `gui/toolkit.Window.toolbar` — `toolbar(defaults as List(of String), options as WindowToolbarOptions)`. Gives the window a toolbar: `defaults` is the app's arrangement — command ids, toolbar item ids, "separator", "space" and "flexible-space" — and `options.id` names the toolbar, so the user's own arrangement of it is saved for the app. An id the window has no command or item for is left out until it has one. The toolbar is drawn only while it shows a command or an item and the user has not hidden it.
@@ -4199,7 +4209,7 @@ A drag of the widget began (it was pressed and moved).
 - `x` — `x as Num`. Where the press was, in pixels from the widget's left edge.
 - `y` — `y as Num`. Where the press was, in pixels from the widget's top edge.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops the drag. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns (a block cannot: use the widget's `cancelDrag()`).
+- `preventDefault()` (Wren) — `preventDefault()`. Stops the drag. From Wren, whether a handler or a block calls it, it stops the drag by the widget's `cancelDrag()`.
 
 ## DragOverSample (value, import "gui/toolkit")
 
@@ -5425,6 +5435,57 @@ What a DocumentLayout's Press event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## UndoHistory (class, import "gui/undo-history")
+
+A program's undo history as its window shows it: the History panel lists its steps, and Undo and Redo act on it.
+
+- `static new()` (Wren) — `new()`. Makes an empty history.
+- `timeline` (Wren) — `timeline as UndoHistoryTimeline`. Says what the history holds now: its steps and how many are applied.
+- `timeline=(_)` (Wren) — `timeline=(value as UndoHistoryTimeline)`. Says what the history holds now: its steps and how many are applied.
+- `timeline(_)` → `gui/undo-history.UndoHistory.timeline` — `timeline(value as UndoHistoryTimeline)`. Says what the history holds now: its steps and how many are applied.
+- `getTimeline()` → `gui/undo-history.UndoHistory.getTimeline` — `getTimeline() as UndoHistoryTimeline`. What the history holds now (a reactive read).
+- `canUndo()` → `gui/undo-history.UndoHistory.canUndo` — `canUndo() as Bool`. Whether a step can be undone: one is applied, and the steps can be used.
+- `canRedo()` → `gui/undo-history.UndoHistory.canRedo` — `canRedo() as Bool`. Whether an undone step can be redone.
+- `undo()` → `gui/undo-history.UndoHistory.undo` — `undo()`. Asks the program to undo the last step: its onUndo handlers run.
+- `redo()` → `gui/undo-history.UndoHistory.redo` — `redo()`. Asks the program to redo the last undone step: its onRedo handlers run.
+- `jumpTo(_)` → `gui/undo-history.UndoHistory.jumpTo` — `jumpTo(position as Num)`. Asks the program to apply exactly `position` steps: its onJumpTo handlers run, when the steps can be used and `position` is one of them (0 to the number of steps) other than the current one.
+- `onUndo(_)` → `gui/undo-history.UndoHistory.onUndo` — `onUndo(fn as Fn(UndoHistoryRequest))`. Undo was asked for (the Undo command, its key, the History panel).
+- `onRedo(_)` → `gui/undo-history.UndoHistory.onRedo` — `onRedo(fn as Fn(UndoHistoryRequest))`. Redo was asked for.
+- `onJumpTo(_)` → `gui/undo-history.UndoHistory.onJumpTo` — `onJumpTo(fn as Fn(UndoHistoryJump))`. A step was picked in the History panel: apply `e.position` steps.
+
+## UndoHistoryTimeline (value, import "gui/undo-history")
+
+What a history holds now, as its window shows it.
+
+- `steps` — `steps as List(of UndoHistoryStep)`. Every step, oldest first: the applied ones, then the undone ones (the nearest redo first).
+- `position` — `position as Num`. How many steps are applied: 0 is the state the history starts from.
+- `enabled` — `enabled as Bool or Null`. False while the steps cannot be used (a live collaboration). Default true.
+- `reset` — `reset as UndoHistoryStep or Null`. Why the history last started over (a reload), if it did.
+- `dropped` — `dropped as Num or Null`. How many of the oldest steps were dropped. Default 0.
+
+## UndoHistoryRequest (value, import "gui/undo-history")
+
+What `onUndo` and `onRedo` handlers are told.
+
+- `history` — `history as UndoHistory`. The history asked.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## UndoHistoryJump (value, import "gui/undo-history")
+
+The step the user picked in the History panel.
+
+- `history` — `history as UndoHistory`. The history asked.
+- `position` — `position as Num`. How many steps should be applied.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## UndoHistoryStep (value, import "gui/undo-history")
+
+One step of a history: a stable id and what it did ("Add Ada").
+
+- `id` — `id as Num`. Stays the step's while it moves between the applied and undone ends.
+- `label` — `label as String`. What the step did.
+- `icon` — `icon as String or Null`. A glyph for it (an icon name), if any.
+
 ## Progress (class is Widget, import "gui/values")
 
 A progress bar: how much of a task is done, or an animated bar when that is unknown.
@@ -6339,11 +6400,14 @@ A YoreLink session this program is in: its people, its state, and its shared val
 - `state` → `net/yorelink.Session.state` — `state as String (read-only)`. "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "left".
 - `hostName` → `net/yorelink.Session.hostName` — `hostName as String (read-only)`. The host's screen name, once they have proved who they are ("" before).
 - `canEdit` → `net/yorelink.Session.canEdit` — `canEdit as Bool (read-only)`. Whether this program may change the session's values now (the host always; a peer while connected).
+- `inviteShowing` → `net/yorelink.Session.inviteShowing` — `inviteShowing as Bool (read-only)`. Whether the invite window is showing.
 - `members()` → `net/yorelink.Session.members` — `members() as List(of SessionMember)`. Who is in the session, the user first.
 - `waitForHost()` → `net/yorelink.Session.waitForHost` — `waitForHost() as Bool`. Waits until the host is there (true) or the session gave up on them (false). The host is there at once.
 - `map(_)` → `net/yorelink.Session.map` — `map(name as String) as SharedMap`. The shared map called `name` (the same one for everyone in the session, made on first use).
 - `list(_)` → `net/yorelink.Session.list` — `list(name as String) as SharedList`. The shared list called `name` (the same one for everyone in the session, made on first use).
 - `text(_)` → `net/yorelink.Session.text` — `text(name as String) as SharedText`. The shared text called `name` (the same one for everyone in the session, made on first use).
+- `showInvite()` → `net/yorelink.Session.showInvite` — `showInvite()`. Shows the session's invite window, attached to the program's window: who is here, a button that copies the invite link, and Stop (the host) or Leave (a peer), which leaves the session. It follows the session as people come and go, and goes when the session is left.
+- `hideInvite()` → `net/yorelink.Session.hideInvite` — `hideInvite()`. Hides the invite window (it comes back with showInvite).
 - `leave()` → `net/yorelink.Session.leave` — `leave()`. Leaves the session: its values stop changing here, and the others see you go.
 - `onStatusChange(_)` → `net/yorelink.Session.onStatusChange` — `onStatusChange(fn as Fn(SessionStatus))`. The session's state changed (a peer connected, the host left, the session was left).
 - `onMembersChange(_)` → `net/yorelink.Session.onMembersChange` — `onMembersChange(fn as Fn(SessionMembersChangeEvent))`. Someone came into the session or left it.
@@ -7424,6 +7488,24 @@ A URL for the program's scheme (`notes:new`, `notes:open?id=7`).
 - `scheme` — `scheme as String`. Its scheme, lowercase, without the colon.
 - `rest` — `rest as String`. Everything after `scheme:`.
 
+## VerbRequest (class, import "system/program")
+
+Another program's request for one of this program's verbs (`Apps.tell`).
+
+- `name` → `system/program.VerbRequest.name` — `name as String (read-only)`. The verb asked for.
+- `args` → `system/program.VerbRequest.args` — `args as Any (read-only)`. What the caller passed (`Apps.tell(app, verb, args)`'s args).
+- `answer(_)` → `system/program.VerbRequest.answer` — `answer(value as Any)`. Answers the request: what `Apps.tell` returns. Only the first answer (or failure) counts.
+- `fail(_)` → `system/program.VerbRequest.fail` — `fail(message as String)`. Fails the request: the caller's `Apps.tell` fails with `message`.
+
+## ExportRequest (class, import "system/program")
+
+The desktop's request for the program's document in one export format.
+
+- `format` → `system/program.ExportRequest.format` — `format as String (read-only)`. The format asked for ("csv", "html").
+- `value` → `system/program.ExportRequest.value` — `value as Any (read-only)`. The document's value, to export.
+- `answer(_)` → `system/program.ExportRequest.answer` — `answer(text as Any)`. Answers with the exported text. Only the first answer (or failure) counts.
+- `fail(_)` → `system/program.ExportRequest.fail` — `fail(message as String)`. Fails the request: the export fails with `message`.
+
 ## Program (value, import "system/program")
 
 The running program: the one making the call — a Wrench project, a Scribe script, a droplet, a page's server code.
@@ -7438,6 +7520,9 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler as Fn(OpenEvent))`. Calls handler with each set of files the desktop asks the program to open.
 - `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler as Fn(UrlEvent))`. Calls handler with each URL of the program's scheme the desktop opens.
 - `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler as Fn())`. Calls handler each time the program is launched again while it runs.
+- `static onVerb(_,_)` → `system/program.Program.onVerb` — `onVerb(name as String, handler as Fn(VerbRequest))`. Answers another program's requests for the verb `name` (`Apps.tell(app, name, args)`) with handler.
+- `static onExport(_,_)` → `system/program.Program.onExport` — `onExport(format as String, handler as Fn(ExportRequest))`. Answers the desktop's requests to export the program's document as `format` with handler.
+- `static launchUrl()` → `system/program.Program.launchUrl` — `launchUrl() as String or Null`. The URL the desktop launched the program with (a made app opened by an invite or a link), or null.
 - `static disc(_)` → `system/program.Program.disc` — `disc(id as String) as String`. Installs a disc package if it is not installed yet, mounts it, and returns where.
 
 ## SignedProof (value, import "system/proof")
@@ -7784,6 +7869,14 @@ A folder this desktop syncs.
 - `lastSyncAt` — `lastSyncAt as Num or Null`. When it last synced, in milliseconds since 1970, or null.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 
+## Terminal (service, import "system/terminal")
+
+The terminal a command-line program runs in: the arguments it was opened with, a line of input at a time, and output. A Wrench project whose App Type is Terminal (Project Properties ▸ App) has one; any other program has none, and every member aborts with `NO_TERMINAL`.
+
+- `static args()` → `system/terminal.Terminal.args` — `args() as List(of String)`. The arguments after the program's name on the command line that opened it (none when it was opened from the desktop).
+- `static readLine()` → `system/terminal.Terminal.readLine` — `readLine() as String or Null`. Waits for the next line typed into the terminal and returns it without its line break; null at the end of the input.
+- `static write(_)` → `system/terminal.Terminal.write` — `write(text as Printable)`. Writes a value's text to the terminal, without a line break (`System.print` adds one).
+
 ## TestRun (value, import "system/testing")
 
 Starts the project under test and opens its forms.
@@ -7954,7 +8047,7 @@ What a test's desktop shares with its neighbors: arrange it, and read what the p
 
 The terminal of a test: the arguments a terminal program starts with, the lines typed into it, and everything it wrote.
 
-- `args` → `system/testing.FakeTerminal.args` — `args as List(of String) (read-only)`. The command-line arguments the program reads with `Terminal.args`.
+- `args` → `system/testing.FakeTerminal.args` — `args as List(of String) (read-only)`. The command-line arguments the program reads with `Terminal.args()`.
 - `output` → `system/testing.FakeTerminal.output` — `output as String (read-only)`. Everything the program wrote, with `Terminal.write` and `System.print`, in order.
 - `waiting` → `system/testing.FakeTerminal.waiting` — `waiting as Bool (read-only)`. Whether the program is waiting in `Terminal.readLine` for a line.
 - `ended` → `system/testing.FakeTerminal.ended` — `ended as Bool (read-only)`. Whether the program's Main.run() has returned or failed.
@@ -8024,6 +8117,7 @@ Puts an icon in the system tray: a running program's glyph beside the clock, wit
 
 - `static add(_)` → `system/tray.Tray.add` — `add(spec as TrayIconSpec)`. Puts an icon in the tray, or changes the one with this id (its handlers stay).
 - `static has(_)` → `system/tray.Tray.has` — `has(id as String) as Bool`. Whether an icon with this id is in the tray.
+- `static count()` → `system/tray.Tray.count` — `count() as Int`. How many icons the program has in the tray now.
 - `static update(_,_)` → `system/tray.Tray.update` — `update(id as String, patch as TrayIconPatch)`. Changes some of the icon's fields, if it is in the tray.
 - `static flashActivity(_)` → `system/tray.Tray.flashActivity` — `flashActivity(id as String)`. Pulses the icon once (network traffic, a sync).
 - `static remove(_)` → `system/tray.Tray.remove` — `remove(id as String)`. Takes the icon out of the tray.

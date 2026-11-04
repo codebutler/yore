@@ -29,6 +29,7 @@ module("shell/desktop/index.ts", { initDesktop: async () => {
 } });
 module("shell/desktop/context-menu.ts", { initDesktopContextMenu: install("context") });
 module("shell/window-shortcuts.ts", { initWindowShortcuts: install("shortcuts") });
+module("shell/window-switcher.ts", { initWindowSwitcher: install("switcher") });
 module("sdk/system/desktops.ts", { initVirtualDesktops: install("workspaces") });
 module("shell/run-dialog.ts", { initRunDialog: install("run") });
 module("sdk/system/dialog/internal/file-picker-browse.ts", { providePickerBrowseView: install("picker") });

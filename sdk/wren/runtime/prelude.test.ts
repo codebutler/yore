@@ -65,7 +65,7 @@ describe("prelude source", () => {
       ],
     });
     expect(source).toContain('WrenchHost_.wire_(this, "button1", "Click", "button1Click"');
-    expect(preludeSource([], [], [])).toContain('Host.callJSON("wrench.wiringDone", null)');
+    expect(preludeSource([], [], [])).not.toContain("wrench.wiring");
   });
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
     // The base classes compile with the project's text (formBasesSource,
@@ -105,11 +105,18 @@ describe("prelude source", () => {
   test("boot declares a run subclass per form for its default copy", () => {
     const boot = boot1().split("\n");
     expect(boot[0]).toBe("class Form1__Run_ is Form1 {");
-    expect(boot[1]).toBe("  construct new() {}");
-    expect(boot.at(-2)).toBe('WrenchForms_.add_("f_1", Form1__Run_.new())');
-    expect(boot.at(-1)).toBe("WrenchHost_.listen_()");
-    expect(bootClassSource({ name: "Form1", userConstructor: true })).toContain(
-      "construct new() { super() }",
+    // It takes a run id a copy made for it waits with, before the form's code.
+    expect(boot.slice(1, 4)).toEqual([
+      "  construct new() {",
+      '    WrenchForms_.claim_(this, "f_1")',
+      "  }",
+    ]);
+    expect(boot.at(-1)).toBe('WrenchForms_.add_("f_1", Form1__Run_.new())');
+    expect(bootClassSource({ name: "Form1", userConstructor: true })).toBe(
+      "class Form1__Run_ is Form1 {\n  construct new() {\n    super()\n  }\n}",
+    );
+    expect(bootClassSource({ name: "Form1", userConstructor: false })).toContain(
+      "construct new() {}",
     );
     // The form's own text runs on its base class, every line where it was.
     const code =

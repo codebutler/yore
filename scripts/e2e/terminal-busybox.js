@@ -1,7 +1,6 @@
 // Run through the repository-pinned agent-browser in an initialized desktop.
 export async function verifyTerminalBusybox({ onCheck = () => {} } = {}) {
   const { openShSession } = await import("/sdk/lib/sh/internal/ash/sh-session.ts");
-  const { openSession } = await import("/apps/terminal/session.ts");
   const { writeBlob, readBlob } = await import("/sdk/system/files.ts");
   const enc = new TextEncoder();
   await writeBlob("/Home/Documents/busybox-test.txt", enc.encode("hello\nworld\n"));
@@ -13,10 +12,7 @@ export async function verifyTerminalBusybox({ onCheck = () => {} } = {}) {
   );
   const checks = [];
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (const [name, open] of [
-    ["ash", openShSession],
-    ["js", openSession],
-  ]) {
+  for (const [name, open] of [["ash", openShSession]]) {
     let output = "";
     const session = await open({ cwd: "/Home/Documents", winsize: { cols: 80, rows: 24 } });
     const decoder = new TextDecoder();

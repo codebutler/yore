@@ -17,12 +17,12 @@ const packed = (c: RgbColor) => (c.rgb[0] << 16) | (c.rgb[1] << 8) | c.rgb[2];
 export class SkiaTerminal {
   readonly session: TerminalSession;
   readonly #release: () => void;
+  readonly #invalidate: () => void;
   readonly #blink: CaretBlink;
   readonly #images = new Map<number, { generation: bigint; image: SkiaImage }>();
   #box: Rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
   #theme = "";
   focused = false;
-  #scrollDrag: number | null = null;
   #pendingKey: TerminalKey | null = null;
   preedit = "";
   get composing() {
@@ -38,6 +38,7 @@ export class SkiaTerminal {
     readonly dark: boolean,
     identity: TerminalSessionId = Symbol(),
   ) {
+    this.#invalidate = invalidate;
     this.#blink = new CaretBlink(invalidate);
     const lease = acquireTerminalSession(
       identity,
@@ -46,6 +47,7 @@ export class SkiaTerminal {
       (grid) => {
         this.#blink.enable(this.focused && grid.cursor.blinking);
         this.#blink.reset();
+        this.#syncExtent();
         invalidate();
       },
       {
@@ -79,6 +81,32 @@ export class SkiaTerminal {
       },
     });
   }
+  /** The history as a document the shared scroll bar scrolls: the live
+   *  screen plus every scrollback line, scrolled to the history position. */
+  scrollExtent: { readonly width: number; readonly height: number } | null = null;
+  get scrollLeft(): number {
+    return 0;
+  }
+  get scrollTop(): number {
+    return (this.session.grid?.top ?? 0) * this.session.cellHeight;
+  }
+  /** Scrolls to an offset (a scroll bar's thumb, track or arrows). */
+  scrollTo(_left: number, top: number): void {
+    const scrollback = this.session.grid?.scrollback ?? 0;
+    const ch = this.session.cellHeight;
+    if (!scrollback || !ch) return;
+    const line = Math.max(0, Math.min(scrollback, Math.round(top / ch)));
+    if (line !== this.session.grid?.top) this.session.send({ type: "scroll", line });
+  }
+  #syncExtent(): void {
+    const height =
+      this.#box.height + (this.session.grid?.scrollback ?? 0) * this.session.cellHeight;
+    if (this.scrollExtent?.height === height) return;
+    // Width 0: the terminal reflows, so it never scrolls sideways.
+    this.scrollExtent = { width: 0, height };
+    // Layout decides the bar from it: lay out and draw again.
+    this.#invalidate();
+  }
   sync(box: Rect) {
     this.#box = box;
     const size = this.session.fontSize;
@@ -87,18 +115,18 @@ export class SkiaTerminal {
       ch = Math.ceil(m.height);
     if (box.width > 0 && box.height > 0)
       this.session.resize(
-        Math.max(2, Math.floor((box.width - 12) / cw)),
+        Math.max(2, Math.floor(box.width / cw)),
         Math.max(1, Math.floor(box.height / ch)),
         cw,
         ch,
       );
+    this.#syncExtent();
   }
   focus(focused: boolean) {
     this.focused = focused;
     if (!focused) {
       this.#pendingKey = null;
       this.preedit = "";
-      this.#scrollDrag = null;
     }
     this.#blink.enable(focused && (this.session.grid?.cursor.blinking ?? false));
     this.session.send({ type: "focus", focused });
@@ -151,27 +179,6 @@ export class SkiaTerminal {
     x -= this.#box.left;
     y -= this.#box.top;
     const grid = this.session.grid;
-    if (grid && grid.scrollback && kind !== "wheel") {
-      const h = Math.min(
-        this.#box.height,
-        Math.max(8, (this.#box.height * grid.rows) / (grid.scrollback + grid.rows)),
-      );
-      const travel = this.#box.height - h;
-      const top = (travel * grid.top) / grid.scrollback;
-      if (kind === "down" && button === 0 && x >= this.#box.width - 12)
-        this.#scrollDrag = y >= top && y <= top + h ? y - top : h / 2;
-      if (this.#scrollDrag !== null) {
-        this.session.send({
-          type: "scroll",
-          line: Math.round(
-            (Math.max(0, Math.min(travel, y - this.#scrollDrag)) / Math.max(1, travel)) *
-              grid.scrollback,
-          ),
-        });
-        if (kind === "up" && button === 0) this.#scrollDrag = null;
-        return;
-      }
-    }
     if (kind === "up" && (keys.meta || keys.ctrl)) {
       const cell =
         grid?.lines[Math.floor(y / this.session.cellHeight)]?.[
@@ -193,7 +200,6 @@ export class SkiaTerminal {
     });
   }
   cancelPointer() {
-    this.#scrollDrag = null;
     this.session.send({
       type: "pointer",
       kind: "cancel",
@@ -334,16 +340,6 @@ export class SkiaTerminal {
           paint,
         );
         canvas.drawRect(kit.XYWHRect(x, y + ch - 1, this.preedit.length * cw, 1), paint);
-      }
-      // Scrollbar geometry is just a projection of the shared history position.
-      if (grid.scrollback) {
-        const h = Math.min(
-          box.height,
-          Math.max(8, (box.height * grid.rows) / (grid.scrollback + grid.rows)),
-        );
-        const y = ((box.height - h) * grid.top) / grid.scrollback;
-        paint.setColor(color(grid.foreground, 0.3));
-        canvas.drawRect(rect(box.width - 9, y, 6, h), paint);
       }
     } finally {
       canvas.restore();

@@ -283,7 +283,7 @@ describe("sharing (G7.3)", () => {
 
 describe("export", () => {
   const deps = (answers: Record<string, unknown>) => ({
-    answered: new Set(Object.keys(answers)),
+    answers: (format: string) => format in answers,
     call: async (format: string) => answers[format],
     pdf: async (text: string) => `PDF(${text})`,
   });

@@ -230,7 +230,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   ])
     window.addCommand(command);
   // The one row the titlebar menu appended (its View rows are the dock's
-  // `view.panel.*` commands, reached through search and All Commands).
+  // `view.panel.*` commands, reached through search and the palette's View page).
   window.titleCommands(shareCommand ? ["burst.share"] : []);
   // A fresh Burst draws no toolbar strip: its tools live in the Tools panel and
   // its commands in the title palette. Show Toolbar or Customize Toolbar… adds one.

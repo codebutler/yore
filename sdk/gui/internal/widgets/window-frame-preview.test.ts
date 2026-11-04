@@ -366,8 +366,7 @@ test("every window's title keeps the palette chevron hidden at rest", () => {
   for (const look of looks) {
     const chevrons = chevronsOf(setup(look).frame);
     expect(chevrons).toHaveLength(1);
-    const chevron = chevrons[0].snapshot();
-    if (look.document) expect(chevron.state.paint.visibility).toBe("hidden");
-    else expect(chevron.state.layout.hidden).toBe(true);
+    // Out of the title, a document's included: no empty slot at rest.
+    expect(chevrons[0].snapshot().state.layout.hidden).toBe(true);
   }
 });

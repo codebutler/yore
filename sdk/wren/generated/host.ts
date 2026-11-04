@@ -23,6 +23,7 @@ import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
 import { bindings as m_gui_toolbar_item } from "./gui/toolbar-item/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_tools } from "./gui/tools/host.ts";
+import { bindings as m_gui_undo_history } from "./gui/undo-history/host.ts";
 import { bindings as m_gui_values } from "./gui/values/host.ts";
 import { bindings as m_gui_vector } from "./gui/vector/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
@@ -61,6 +62,7 @@ import { bindings as m_system_security } from "./system/security/host.ts";
 import { bindings as m_system_sharing } from "./system/sharing/host.ts";
 import { bindings as m_system_speech } from "./system/speech/host.ts";
 import { bindings as m_system_sync } from "./system/sync/host.ts";
+import { bindings as m_system_terminal } from "./system/terminal/host.ts";
 import { bindings as m_system_testing } from "./system/testing/host.ts";
 import { bindings as m_system_tray } from "./system/tray/host.ts";
 import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
@@ -85,6 +87,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_toolbar_item,
   ...m_gui_toolkit,
   ...m_gui_tools,
+  ...m_gui_undo_history,
   ...m_gui_values,
   ...m_gui_vector,
   ...m_gui_widget_kernel,
@@ -123,6 +126,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_sharing,
   ...m_system_speech,
   ...m_system_sync,
+  ...m_system_terminal,
   ...m_system_testing,
   ...m_system_tray,
   ...m_system_yorenet,

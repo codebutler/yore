@@ -1,0 +1,43 @@
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_ea0966cc4014b6::t_087cf621a3b5ac 261-268,354-389
+sdk/wren/runtime/runtime.ts
+  s_ea0966cc4014b6::t_5aa168a4fc5466 693,1059-1069,1096,1098,1111-1115,1117-1118,1120-1128,1131-1133,1135,1387-1390
+  s_ea0966cc4014b6::t_37d556b84ac638 1954-1955,2008-2012,2016,2314
+sdk/wren/runtime/testing/program-host.ts
+  s_ea0966cc4014b6::t_8dbc1271f00f53 1241-1242,1402-1403
+  s_ea0966cc4014b6::t_37d556b84ac638 1304-1307,1309-1312
+sdk/gui/internal/widgets/window.ts
+  s_ea0966cc4014b6::t_a11f8b81f7681d 309-313,591,2007-2010,2016-2018
+  s_ea0966cc4014b6::t_c37442768ca7c8 2019
+sdk/wren/runtime/run-forms.test.ts
+  s_ea0966cc4014b6::t_c831b63d27b3fe 20,862,879
+  s_ea0966cc4014b6::t_482e6231bf8b60 858-861,866-871,873-875,878,880-882,887-904
+  s_ea0966cc4014b6::t_f3bea21225e8e8 863-865,872,876-877,883-886
+sdk/gui/form.ts
+  s_ea0966cc4014b6::t_913bb398730056 72-74,76-79
+sdk/gui/form.test.ts
+  s_ea0966cc4014b6::t_19af42ce08e6d1 375-396
+sdk/wren/bindings/emit-wren.ts
+  s_ea0966cc4014b6::t_ea4b7b037a9bfa 831-839
+sdk/wren/runtime/prelude.ts
+  s_ea0966cc4014b6::t_fc1280c2042937 629-631,634,698-703,750,794-797,851-856,2478-2480
+sdk/wren/runtime/run-lifecycle.test.ts
+  s_ea0966cc4014b6::t_a6c603123fea4e 5-116,119-123,125-126,131-134,136-141,147-153,155-156
+  s_ea0966cc4014b6::t_f0f1aa1738bc5a 1-4,117-118,124,127-130,135,142-146,154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "44fc105e06154a9a4fd11752aa3b93e7c75e07f2",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

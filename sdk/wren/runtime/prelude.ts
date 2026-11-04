@@ -830,13 +830,17 @@ class WrenchTray_ {
     for (id in shares) if (items.containsKey(id)) items[id].leave()
     __items.remove(form.fid_)
   }
-  // A tray Share's session name: its Session row, else the form's name.
-  static sessionName_(form) { form.title }
+  // A tray Share's session name: its Session row, else its owner's
+  // (trayName_: a form's title, a UserControl's class name).
+  static sessionName_(owner) { owner.trayName_ }
   // A tray Share's invite: its Invite row, else the one the program was
-  // launched with (Program.launchUrl: a made app opened by an invite) — the
-  // first Share takes it — else null: it hosts.
-  static invite_(text) {
+  // launched with (Program.launchUrl: a made app opened by an invite) —
+  // the first Share a FORM makes takes it; a UserControl's never does
+  // (takesLaunchInvite_), so which Share joins does not depend on whether a
+  // UserControl's tray was made first — else null: it hosts.
+  static invite_(owner, text) {
     if (text is String && text.trim() != "") return text
+    if (!owner.takesLaunchInvite_) return null
     if (__launchTaken == true) return null
     __launchTaken = true
     var url = WrenchProgram_.launchUrl()
@@ -1131,6 +1135,48 @@ class WrenchRepeat_ {
   }
 }
 class WrenchParts_ {
+  // A design-time preview builds parts but runs no wiring and no Load.
+  static preview_=(on) { __preview = on }
+  // Parts made on form fid start (a form's load, a Repeater row's build):
+  // the form's stored values for their code properties (F15.3), then each
+  // one's components, wiring and bound rows (F16 § 4, § 5) before its Load,
+  // as a form's are. Nested ones come first (all_).
+  static start_(fid, parts) {
+    for (part in parts) part.commands_()
+    for (part in parts) apply_(part, part.props_)
+    for (part in parts) {
+      var was = WrenchHost_.enter_(fid)
+      part.tray_()
+      if (__preview != true) part.wire_()
+      part.bindings_()
+      if (__preview != true) WrenchForm_.lifecycle_(part, "Load", {"arg": null})
+      WrenchHost_.leave_(was)
+    }
+  }
+  // They stop (the form unloads, the row goes): each one's Unload, then its
+  // bound rows, tables and components, then it is let go.
+  static stop_(fid, parts) {
+    for (part in parts) {
+      var was = WrenchHost_.enter_(fid)
+      WrenchForm_.lifecycle_(part, "Unload", {})
+      WrenchBind_.drop_(part)
+      WrenchTable_.drop_(part)
+      part.trayDrop_()
+      drop_(part.fid_)
+      WrenchHost_.leave_(was)
+    }
+    for (part in parts) WrenchForms_.loaded_(part.fid_, false)
+  }
+  // A Repeater row's own parts (a UserControl in its template): they start
+  // with the row and stop when it goes (the row's widget is disposed when
+  // its item leaves, or with the form).
+  static row_(fid, made, root) {
+    var parts = all_(made, false)
+    if (parts.isEmpty) return
+    start_(fid, parts)
+    var stopping = all_(made, true)
+    root.own { stop_(fid, stopping) }
+  }
   static maker_(docId, fn) {
     if (__makers == null) __makers = {}
     __makers[docId] = fn
@@ -1221,20 +1267,8 @@ class WrenchForm_ {
     // before their host's, and theirs before the form's.
     form.build_()
     WrenchHost_.form_(fid, "load")
-    var parts = WrenchParts_.all_(form.made_, false)
-    for (part in parts) part.commands_()
-    // The form's stored values for each one's code properties (F15.3).
-    for (part in parts) WrenchParts_.apply_(part, part.props_)
-    // Each one's components and bound rows (F16 § 4, § 5) exist before its
-    // Load runs, as a form's do.
-    for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
-      part.tray_()
-      if (run) part.wire_()
-      part.bindings_()
-      if (run) lifecycle_(part, "Load", {"arg": null})
-      WrenchHost_.leave_(was)
-    }
+    WrenchParts_.preview_ = !run
+    WrenchParts_.start_(fid, WrenchParts_.all_(form.made_, false))
     var outer = WrenchHost_.enter_(fid)
     // The form's components (F16 § 4) and its bound rows (§ 5) exist before
     // its Load runs.
@@ -1291,19 +1325,10 @@ class WrenchForm_ {
     WrenchTable_.drop_(form)
     form.trayDrop_()
     WrenchHost_.leave_(outer)
-    // Its UserControls go with it: their Unload, then they are let go.
-    var parts = WrenchParts_.all_(form.made_, true)
-    for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
-      lifecycle_(part, "Unload", {})
-      WrenchBind_.drop_(part)
-      WrenchTable_.drop_(part)
-      part.trayDrop_()
-      WrenchParts_.drop_(part.fid_)
-      WrenchHost_.leave_(was)
-    }
+    // Its UserControls go with it: their Unload, then they are let go (a
+    // Repeater row's go with their row, WrenchParts_.row_).
+    WrenchParts_.stop_(fid, WrenchParts_.all_(form.made_, true))
     WrenchForms_.loaded_(fid, false)
-    for (part in parts) WrenchForms_.loaded_(part.fid_, false)
     // Its blocks end with it: the host releases them as its lifetime ends.
     WrenchHost_.form_(fid, "unload")
     // Its window is gone; a later load shows a fresh one.
@@ -1737,6 +1762,10 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `    return super.id_`,
     `  }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
+    // A tray Share's default session name, and the one owner whose first
+    // Share takes the launch invite (WrenchTray_).
+    "  trayName_ { title }",
+    "  takesLaunchInvite_ { true }",
     // Its controls: the prelude's controls class builds them (control-source.ts).
     `  build_() { ${buildClassName(form.name)}.build_(this) }`,
     ...objectGetters(form),
@@ -2027,6 +2056,8 @@ export function userControlBaseSource(
     `  bind_(fid) { _fid = fid }`,
     `  fid_ { _fid }`,
     `  toString { ${wrenString(u.name)} }`,
+    `  trayName_ { ${wrenString(u.name)} }`,
+    "  takesLaunchInvite_ { false }",
     // WrenchForms_.ensure_ loads a form on its first use; a UserControl
     // loads only with the form that places it.
     `  load() { Fiber.abort(${wrenString(`A ${u.name} loads with the form it is on, and that form is not loaded.`)}) }`,

@@ -17,7 +17,7 @@ import { startTestRun } from "./test-run.ts";
 
 /** A UserControl `List` whose Repeater shows its tray Signal `items`, one
  *  Label per item, placed once on Form1. */
-function listProject(): ProjectDoc {
+function listProject(opts: { share?: boolean } = {}): ProjectDoc {
   let p = addUserControl(blankProject(), "u_list").project;
   const unit = p.userControls.find((u) => u.id === "u_list")!;
   let doc = addControl(unit.doc, "Repeater", {
@@ -36,7 +36,12 @@ function listProject(): ProjectDoc {
   doc = setBind(doc, "c_label", "text", { formula: `System.print("row %(item)") && item` });
   doc = {
     ...doc,
-    tray: [{ id: "t_items", kind: "Signal", name: "items", value: '["a", "b"]', props: {} }],
+    tray: [
+      { id: "t_items", kind: "Signal", name: "items", value: '["a", "b"]', props: {} },
+      // A Share with no Session row: named after its owner (a UserControl
+      // has no title).
+      ...(opts.share ? [{ id: "t_share", kind: "Share", name: "share", props: {} }] : []),
+    ],
   };
   doc = setCode(doc, `class ${unit.doc.form.name} is UserControl {\n}\n`);
   p = {
@@ -78,6 +83,119 @@ describe("a Repeater inside a UserControl", () => {
       await run.vm.interpret('Forms.Form1.part.items.set(["q"])');
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["q"]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+/** The UserControl alone as a library, and a program whose form imports it. */
+async function libraryRun(whole: ProjectDoc) {
+  const LIB = "/Home/Library/Wrench/Controls/Lists.wrench";
+  const name = whole.userControls[0]!.doc.form.name;
+  const library: ProjectDoc = {
+    ...whole,
+    project: { ...whole.project, name: "Lists", startup: "main" },
+    forms: [],
+  };
+  const program: ProjectDoc = {
+    ...whole,
+    userControls: [],
+    forms: whole.forms.map((f) => ({
+      ...f,
+      doc: { ...f.doc, code: `import "${LIB}" for ${name}\n${f.doc.code}` },
+    })),
+  };
+  return startTestRun(program, {
+    file: "/Home/Documents/Lists Demo.wrench",
+    libraries: new Map([[LIB, serializeProject(library)]]),
+  });
+}
+
+describe("a Share in a UserControl's tray", () => {
+  for (const where of ["the project", "a library"] as const)
+    test(`starts, its session named after the UserControl (${where})`, async () => {
+      const whole = parseProject(serializeProject(listProject({ share: true })));
+      const run = where === "a library" ? await libraryRun(whole) : await startTestRun(whole);
+      try {
+        expect(run.vm.errors()).toEqual([]);
+        await run.vm.interpret("System.print(Forms.Form1.part.trayName_)", { library: true });
+        expect(run.vm.errors()).toEqual([]);
+        expect(run.vm.output()).toContain(`${whole.userControls[0]!.doc.form.name}\n`);
+      } finally {
+        run.vm.dispose();
+      }
+    });
+  test("never takes the launch invite: only a form's Share may (deterministic)", async () => {
+    const { trayMakerSource } = await import("./tray-model.ts");
+    expect(trayMakerSource({ id: "t", kind: "Share", name: "share", props: {} })).toContain(
+      'WrenchTray_.invite_(this, "")',
+    );
+    const run = await startTestRun(listProject({ share: true }));
+    try {
+      await run.vm.interpret(
+        "System.print([Forms.Form1.takesLaunchInvite_, Forms.Form1.part.takesLaunchInvite_])",
+        { library: true },
+      );
+      expect(run.vm.output()).toContain("[true, false]\n");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+describe("a UserControl in a Repeater's row", () => {
+  test("starts with its row (tray, bound rows, Load) and stops when the row goes", async () => {
+    let p = addUserControl(blankProject(), "u_chip").project;
+    const unit = p.userControls.find((u) => u.id === "u_chip")!;
+    const chip = unit.doc.form.name;
+    let doc = addControl(unit.doc, "Text", {
+      rect: { x: 0, y: 0, width: 100, height: 20 },
+      id: "c_t",
+      name: "caption",
+    }).doc;
+    doc = setBind(doc, "c_t", "text", { formula: "word.value" });
+    doc = {
+      ...doc,
+      form: { ...doc.form, handlers: { Load: "loaded", Unload: "unloaded" } },
+      tray: [{ id: "t_word", kind: "Signal", name: "word", value: '"chip"', props: {} }],
+    };
+    doc = setCode(
+      doc,
+      `class ${chip} is UserControl {
+  loaded(e) { System.print("load %(word.value)") }
+  unloaded(e) { System.print("unload") }
+}
+`,
+    );
+    p = { ...p, userControls: p.userControls.map((u) => (u.id === "u_chip" ? { ...u, doc } : u)) };
+    let host = addControl(blankForm(), "Repeater", {
+      rect: { x: 0, y: 0, width: 200, height: 120 },
+      id: "c_rep",
+      name: "rep",
+    }).doc;
+    host = addControl(host, chip, {
+      rect: { x: 0, y: 0, width: 100, height: 20 },
+      id: "c_chip",
+      name: "chip",
+      parent: "c_rep",
+    }).doc;
+    host = setBind(host, "c_rep", "items", { formula: "items" });
+    host = {
+      ...host,
+      tray: [{ id: "t_items", kind: "Signal", name: "items", value: '["a", "b"]', props: {} }],
+    };
+    host = setCode(host, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
+    p = replaceForm(p, "f_1", host);
+    const run = await startTestRun(parseProject(serializeProject(p)));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.vm.output()).toBe("load chip\nload chip\n");
+      run.vm.reset();
+      await run.vm.interpret('Forms.Form1.items.set(["a"])', { library: true });
+      await run.settled();
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.vm.output()).toBe("unload\n");
     } finally {
       run.vm.dispose();
     }

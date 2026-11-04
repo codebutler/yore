@@ -516,7 +516,7 @@ function helpView(
   ])
     .bindValue(pane)
     .onChange((value) => pane.set(value))
-    .pane("contents", new Box().grow().minH(0).scrollY().thinScrollbar().child(tree))
+    .pane("contents", tree.grow().minH(0))
     .pane("index", indexPane)
     .pane("search", searchPane);
 

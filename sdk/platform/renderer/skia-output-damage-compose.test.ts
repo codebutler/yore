@@ -15,6 +15,7 @@ import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import type { Widget } from "../../gui/internal/widgets/widget.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
+import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { commitCanvasWorkerFrame, onCanvasWorkerFrameDue } from "../../gui/canvas-surface.ts";
 import { transferCanvasToWorker } from "../../gui/canvas-surface.ts";
@@ -1421,7 +1422,16 @@ for (const verify of [false, true])
     expect(covered).toContain(BLIT_OCCLUDED);
     await Promise.resolve();
     expect(due.length).toBe(delivered);
-    const ours = pixels(d.surface);
+    // The covered frame shows what a full compose of its state shows.
+    const covering = pixels(d.surface);
+    d.full();
+    expect(maxDelta(covering, pixels(d.surface))).toBe(0);
+    if (verify) {
+      const frames = (
+        globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }
+      ).yoreOutputDamage!.frames();
+      expect(frames.at(-2)!.verified).toBe("match");
+    }
     // Uncovered: the upper window closes; the lower one is presented with its
     // latest frame, and its worker gets the callback.
     upper.close();
@@ -1436,8 +1446,6 @@ for (const verify of [false, true])
     const shown = pixels(d.surface);
     d.full();
     expect(maxDelta(shown, pixels(d.surface))).toBe(0);
-    // And the covered frames matched a full compose of their state.
-    expect(ours.length).toBe(shown.length);
   });
 
 test("a 0.92 inactive window is never opaque", async () => {
@@ -1469,8 +1477,190 @@ test("a 0.92 inactive window is never opaque", async () => {
   lower.swatch.background(Color.rgb(30, 220, 30));
   lower.mounted.flush();
   expect(rectsOf(d.check().damage)).toEqual([]);
-  // A window rolling up, or one with no opaque background, is not opaque.
+  // The window beneath was never in the way: its own claim is unaffected.
   expect(lower.tree.presentation([0, 0]).opaque).not.toBeNull();
+  // (The other ways a claim is withheld, one test each, follow below.)
+});
+
+// Output damage, cleanup of Task 12: each way a window's opaque claim is
+// withheld. The covering window then proves nothing about the one beneath
+// it: `opaque` is null, a change below shows through (damaged, not
+// occluded), and the frame equals a full compose.
+
+/** A lower window under a larger upper one, both active and settled. */
+async function coveredPair(options: Parameters<typeof desk>[3] = {}, upperBody?: Box) {
+  const d = desk(640, 420, 1, options);
+  const lower = d.window(60, 60, "Lower");
+  const upper = d.window(20, 20, "Upper", upperBody, { width: 300, height: 260 });
+  project(d.renderer, lower.tree, frameState(true));
+  project(d.renderer, upper.tree, frameState(true));
+  await d.settle();
+  d.age1();
+  return { d, lower, upper };
+}
+
+/** The lower window changes under `upper`: the change shows, and the frame
+ *  matches a full compose. */
+function expectShowsThrough(
+  d: ReturnType<typeof desk>,
+  lower: ReturnType<ReturnType<typeof desk>["window"]>,
+  upper: ReturnType<ReturnType<typeof desk>["window"]>,
+): void {
+  expect(upper.tree.presentation([0, 0]).opaque).toBeNull();
+  lower.swatch.background(Color.rgb(220, 30, 30));
+  lower.mounted.flush();
+  let result!: ReturnType<typeof d.age1>;
+  const outcomes = outcomesOf(lower.tree, () => {
+    result = d.check();
+  });
+  expect(rectsOf(result.damage).length).toBeGreaterThan(0);
+  expect(outcomes).not.toContain(BLIT_OCCLUDED);
+  expect(upper.tree.presentation([0, 0]).opaque).toBeNull();
+}
+
+test("a window holding a canvas not declared opaque is not opaque", async () => {
+  const canvas = new Canvas().w(40).h(30);
+  const { d, lower, upper } = await coveredPair(
+    { workerSurfaces: workerHost([]) },
+    new Box()
+      .p(8)
+      .background(Color.rgb(255, 255, 255))
+      .child(canvas),
+  );
+  transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+  upper.mounted.flush();
+  await d.settle();
+  d.age1();
+  expectShowsThrough(d, lower, upper);
+  // Declared opaque, the same window is.
+  canvas.opaque();
+  upper.mounted.flush();
+  d.check();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+});
+
+test("a window whose effect is running is not opaque", async () => {
+  const { d, lower, upper } = await coveredPair();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  void effects.morphResize(upper.tree.scene.rootId, () => upper.root.setGeometry({ width: 280 }));
+  now += 100;
+  d.age1();
+  expect(effects.animating).toBe(true);
+  expect(upper.tree.presentation([0, 0]).opaque).toBeNull();
+  // The effect frames are full composes: the result is what one shows.
+  lower.swatch.background(Color.rgb(220, 30, 30));
+  lower.mounted.flush();
+  now += 100;
+  d.check();
+  now += 1000;
+  d.check();
+  d.check();
+  expect(effects.animating).toBe(false);
+  // Once it settles, the window is opaque again.
+  d.check();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+});
+
+test("a window with a corner radius is not opaque", async () => {
+  const { d, lower, upper } = await coveredPair();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+  widgetKernel(windowFrameNode(upper.root)).paint({ radius: 8 });
+  upper.mounted.flush();
+  d.check();
+  expectShowsThrough(d, lower, upper);
+});
+
+test("a window whose background is inset is not opaque", async () => {
+  const { d, lower, upper } = await coveredPair();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+  widgetKernel(windowFrameNode(upper.root)).paint({
+    backgroundInset: { left: 4, top: 0, right: 0, bottom: 0 },
+  });
+  upper.mounted.flush();
+  d.check();
+  expectShowsThrough(d, lower, upper);
+});
+
+test("a window whose raster is held is not opaque", async () => {
+  const { d, lower, upper } = await coveredPair();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+  const release = holdWindowPresentation(upper.tree.scene.rootId, performance.now() + 5000);
+  try {
+    d.check();
+    expectShowsThrough(d, lower, upper);
+  } finally {
+    release();
+  }
+  // Released, it is opaque again after its next prepare.
+  d.check();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+});
+
+test("a client-decorated window with no background is not opaque", async () => {
+  const { d, lower, upper } = await coveredPair();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+  upper.root.appearance({ clientDecorated: true });
+  d.check();
+  expectShowsThrough(d, lower, upper);
+});
+
+test("a partly covered root that paints live is painted once per pass, pixels equal full compose", async () => {
+  setOutputDamageDebug({ verify: true });
+  const d = desk(1200, 800);
+  const lower = d.window(40, 40, "Lower", undefined, { width: 300, height: 240 });
+  // Two opaque windows over opposite corners: what shows of the lower window
+  // is a diagonal band in two pieces, too far apart to merge into a box.
+  const upper = d.window(20, 20, "Upper", undefined, { width: 150, height: 130 });
+  const corner = d.window(190, 160, "Corner", undefined, { width: 150, height: 130 });
+  project(d.renderer, lower.tree, frameState(true));
+  project(d.renderer, upper.tree, frameState(true));
+  project(d.renderer, corner.tree, frameState(true));
+  await d.settle();
+  const band = new Box()
+    .w(330)
+    .h(270)
+    .background(Color.rgb(30, 120, 200));
+  const over = d.box(band, 20, 20);
+  await d.settle();
+  // A window that changes every frame is drawn live (three misses in a row).
+  for (let i = 0; i < 4; i++) {
+    lower.tree.invalidate();
+    d.age1();
+  }
+  expect(lower.tree.blitPlanKind()).toBe("direct");
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+  expect(corner.tree.presentation([0, 0]).opaque).not.toBeNull();
+  band.background(Color.rgb(220, 30, 30));
+  over.mounted.flush();
+  lower.tree.invalidate();
+  let paints = 0;
+  const blit = lower.tree.blit.bind(lower.tree);
+  lower.tree.blit = (canvas, full) => {
+    paints++;
+    return blit(canvas, full);
+  };
+  let result!: ReturnType<typeof d.age1>;
+  try {
+    result = d.age1();
+  } finally {
+    lower.tree.blit = blit;
+  }
+  // The lower window is drawn live once in each pass, not once per piece
+  // around the upper window.
+  const rects = rectsOf(result.damage);
+  expect(rects.length).toBe(1);
+  // One live paint in the frame's one pass, and one in the oracle's whole
+  // compose (several before: one per sub-clip of what shows).
+  expect(paints).toBe(2);
+  // The oracle composed the same state whole, in the same frame and with the
+  // same live paint: a later full compose would draw the settled window from
+  // its picture instead, which differs by rounding.
+  const frames = (
+    globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }
+  ).yoreOutputDamage!.frames();
+  expect(frames.at(-1)!.verified).toBe("match");
 });
 
 for (const scale of [1, 1.5])
@@ -1497,7 +1687,8 @@ for (const scale of [1, 1.5])
     const opaque = upper.tree.presentation([0, 0]).opaque!;
     expect(opaque).not.toBeNull();
     const edge = Math.round(opaque.left * scale);
-    // A root above both changes (a display list: never opaque): its damage spans the lower
+    // A display-list root drawn above both windows changes. A display list
+    // is never opaque, so it hides nothing, and its damage spans the lower
     // window's uncovered part and the part under the upper window.
     const band = new Box()
       .w(240)

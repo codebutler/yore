@@ -6779,7 +6779,15 @@ export class SkiaWidgetRenderer
               return;
             }
             blitted.add(tree);
-            underEach(showing, whole, () => paint(tree, into));
+            // A root that paints live walks its whole tree for every clip it
+            // is drawn under. The opaque roots above overdraw whatever of it
+            // lies under them, so such a root takes one pass under the
+            // bounding box of what shows rather than one per sub-clip.
+            const box =
+              tree.isPrepared() && tree.blitPlanKind() === "direct" ? damageBounds(showing) : null;
+            underEach(box ? { kind: "rects", rects: [box] } : showing, whole, () =>
+              paint(tree, into),
+            );
             return;
           }
           if (into === canvas) blitted.add(tree);

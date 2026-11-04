@@ -64,8 +64,13 @@ export interface RootPresentation {
   readonly content: OutputDamage;
   /** Where every pixel the root presents is fully opaque, desktop CSS px
    *  (wlroots' `set_opaque_region`): roots below it need not be drawn
-   *  there. Already snapped inward to whole device pixels (`toDeviceInner`).
-   *  `null` when that cannot be proven: when in doubt, not opaque. */
+   *  there. Already snapped inward to whole device pixels (`toDeviceInner`,
+   *  which also insets one antialiasing pixel). The compositor insets it one
+   *  pixel more when it maps the region to device pixels to cut what it
+   *  draws (`occlusion()`), on purpose: a root below is drawn one extra pixel
+   *  around the opaque root above, which paints over it, so the double inset
+   *  only ever draws more, never less. `occludeContent` uses the region as
+   *  given. `null` when that cannot be proven: when in doubt, not opaque. */
   readonly opaque: Rect | null;
 }
 

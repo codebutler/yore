@@ -137,7 +137,7 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@f697ba7 on 2026-11-04: the runtime is
+<!-- runtime-sync --> Engine synced from nix-wasm@8010f37 on 2026-11-04: the runtime is
 strict TypeScript now (codebutler/nix-wasm#255–#257), served through the same `.ts`
 path as the rest of the tree. The two fixes that had lived only in this copy (one
 deferred 9P writer per path; no `base.squashfs` fetch without a `baseUrl`) went

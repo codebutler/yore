@@ -6239,6 +6239,9 @@ export class SkiaWidgetRenderer
     const presented = new Set<SkiaTree>();
     for (const tree of this.#trees.values()) tree.presentedCanvases.clear();
     this.#presented = presented;
+    // The verify oracle's own full compose: it leaves the mask atlases as
+    // the frame left them, so turning the oracle on changes no later frame.
+    let verifying = false;
     const paint = (
       tree: SkiaTree,
       canvas: ReturnType<typeof surface.getCanvas>,
@@ -6251,7 +6254,11 @@ export class SkiaWidgetRenderer
       try {
         canvas.scale(scale, scale);
         canvas.translate(tree.left, tree.top);
-        this.#paintShaded(tree, canvas, fullVisibility);
+        if (verifying)
+          tree.masks.cache.withoutAtlasChanges(() =>
+            this.#paintShaded(tree, canvas, fullVisibility),
+          );
+        else this.#paintShaded(tree, canvas, fullVisibility);
       } finally {
         canvas.restore();
         budget.end(charge);
@@ -6516,7 +6523,18 @@ export class SkiaWidgetRenderer
       changes = unionDamage(changes, region2, size);
       let verified: "match" | "mismatch" | undefined;
       if (debug.verify && damage.kind === "rects") {
-        verified = this.#verifyFrame(target, canvas, trees, damage) ? "mismatch" : "match";
+        verified = this.#verifyFrame(target, canvas, trees, damage, () => {
+          // The frame's own compose path, whole: the same blit plans,
+          // pictures and live paints a full frame of this state draws.
+          verifying = true;
+          try {
+            compose(FULL_DAMAGE);
+          } finally {
+            verifying = false;
+          }
+        })
+          ? "mismatch"
+          : "match";
         if (verified === "mismatch") damage = changes = FULL_DAMAGE;
       }
       // The debug tint: this frame's own changes (a full frame: its edges),
@@ -6605,17 +6623,22 @@ export class SkiaWidgetRenderer
     return paint;
   }
 
-  /** The output-damage oracle (`yore.skia.outputDamageVerify`): compose the
-   *  whole frame into a scratch surface of the same size and compare. On a
-   *  difference, log it and copy the full frame onto the surface. True when
-   *  they differed. */
+  /** The output-damage oracle (`yore.skia.outputDamageVerify`): read the
+   *  clipped frame, compose the whole frame onto the surface through the
+   *  frame's own compose path (`composeFull`), read it again and compare.
+   *  The first oracle composed into a separate Premul scratch surface
+   *  instead; on the CPU raster that read 2-4 levels apart from the frame's
+   *  compose (129-132 mismatches per software run, none in the presented
+   *  output; Task 8). On a difference, log it; the surface then already
+   *  holds the full frame. True when they differed. */
   #verifyFrame(
-    target: Pick<SkiaTarget, "kit" | "surface" | "scale" | "palette">,
+    target: Pick<SkiaTarget, "kit" | "surface" | "scale">,
     canvas: SkiaCanvas,
     trees: readonly SkiaTree[],
     damage: OutputDamage,
+    composeFull: () => void,
   ): boolean {
-    const { kit, surface, scale, palette } = target;
+    const { kit, surface, scale } = target;
     const width = surface.width(),
       height = surface.height();
     const info = {
@@ -6625,76 +6648,50 @@ export class SkiaWidgetRenderer
       colorType: kit.ColorType.RGBA_8888,
       colorSpace: kit.ColorSpace.SRGB,
     };
-    const scratch = canvas.makeSurface(info);
-    if (!scratch) return false;
-    try {
-      const full = scratch.getCanvas();
-      full.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
-      for (const tree of trees) {
-        if (!tree.visible || tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) continue;
-        full.save();
-        try {
-          full.scale(scale, scale);
-          full.translate(tree.left, tree.top);
-          tree.masks.cache.withoutAtlasChanges(() => this.#paintShaded(tree, full, true));
-        } finally {
-          full.restore();
-        }
-      }
-      const ours = canvas.readPixels(0, 0, info);
-      const theirs = full.readPixels(0, 0, info);
-      if (!ours || !theirs || ours.length !== theirs.length) return false;
-      let maximum = 0;
-      let left = width,
-        top = height,
-        right = 0,
-        bottom = 0;
-      for (let i = 0; i < ours.length; i++) {
-        const delta = Math.abs(ours[i]! - theirs[i]!);
-        if (delta <= 1) continue;
-        maximum = Math.max(maximum, delta);
-        const pixel = i >> 2;
-        const x = pixel % width,
-          y = (pixel - x) / width;
-        left = Math.min(left, x);
-        top = Math.min(top, y);
-        right = Math.max(right, x + 1);
-        bottom = Math.max(bottom, y + 1);
-      }
-      if (maximum === 0) return false;
-      const rect = { left, top, right, bottom, width: right - left, height: bottom - top };
-      const roots = trees
-        .filter((tree) => {
-          const bounds = tree.visible ? tree.presentation([0, 0]).bounds : null;
-          const device = bounds && toDevice(bounds, scale, { width, height });
-          return (
-            !bounds ||
-            (device !== null &&
-              device.left < right &&
-              left < device.right &&
-              device.top < bottom &&
-              top < device.bottom)
-          );
-        })
-        .map((tree) => tree.scene.rootId);
-      console.warn(
-        "[skia-output-damage] mismatch",
-        { rect, roots },
-        `max delta ${maximum}; damage ${damage.kind === "full" ? "full" : JSON.stringify(damage.rects)}`,
-      );
-      const image = scratch.makeImageSnapshot();
-      const copy = new kit.Paint();
-      try {
-        copy.setBlendMode(kit.BlendMode.Src);
-        canvas.drawImage(image, 0, 0, copy);
-      } finally {
-        copy.delete();
-        image.delete();
-      }
-      return true;
-    } finally {
-      scratch.dispose();
+    const ours = canvas.readPixels(0, 0, info);
+    if (!ours) return false;
+    composeFull();
+    const theirs = canvas.readPixels(0, 0, info);
+    if (!theirs || ours.length !== theirs.length) return true;
+    let maximum = 0;
+    let left = width,
+      top = height,
+      right = 0,
+      bottom = 0;
+    for (let i = 0; i < ours.length; i++) {
+      const delta = Math.abs(ours[i]! - theirs[i]!);
+      if (delta <= 1) continue;
+      maximum = Math.max(maximum, delta);
+      const pixel = i >> 2;
+      const x = pixel % width,
+        y = (pixel - x) / width;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x + 1);
+      bottom = Math.max(bottom, y + 1);
     }
+    if (maximum === 0) return false;
+    const rect = { left, top, right, bottom, width: right - left, height: bottom - top };
+    const roots = trees
+      .filter((tree) => {
+        const bounds = tree.visible ? tree.presentation([0, 0]).bounds : null;
+        const device = bounds && toDevice(bounds, scale, { width, height });
+        return (
+          !bounds ||
+          (device !== null &&
+            device.left < right &&
+            left < device.right &&
+            device.top < bottom &&
+            top < device.bottom)
+        );
+      })
+      .map((tree) => tree.scene.rootId);
+    console.warn(
+      "[skia-output-damage] mismatch",
+      { rect, roots },
+      `max delta ${maximum}; damage ${damage.kind === "full" ? "full" : JSON.stringify(damage.rects)}`,
+    );
+    return true;
   }
 
   /** Mirror sources painted during the current frame (null outside a frame). */

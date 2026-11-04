@@ -2005,7 +2005,7 @@ async function agedHostFixture(
   const flush = surface.flush.bind(surface);
   surface.flush = (dirtyRect?: readonly [number, number, number, number]) => {
     flushes.push(dirtyRect);
-    flush(dirtyRect as never);
+    flush(dirtyRect);
   };
   const host = await createSkiaDesktopEnvironment({
     kit,
@@ -2275,46 +2275,6 @@ test("empty damage skips present but runs postDraw with no damage", async () => 
     current.scheduler.advance(16);
     expect(current.ages()).toEqual([0, 1, 1]);
     expect(current.presents[1]!.kind).toBe("rects");
-  } finally {
-    current.dispose();
-  }
-});
-
-test("postDraw runs on a frame with empty damage and reads the current cursor state", async () => {
-  // The browser host re-reads the cursor under the pointer in postDraw
-  // (browser-skia-desktop.ts), so it follows every drawn frame: a frame whose
-  // damage is empty skips present but still runs it. (A widget's cursor
-  // change itself re-records its root, so that frame is damaged; the empty
-  // frame after it is a no-op command.)
-  const cursors: unknown[] = [];
-  let at: (() => unknown) | null = null;
-  const current = await agedHostFixture({
-    bufferAge: 1,
-    postDraw: () => cursors.push(at?.()),
-  });
-  // What the host's cursor sync would read: the swatch's cursor state (the
-  // pointer query itself needs pointer input, which this fixture has none of).
-  at = () => {
-    const tree = current.host.renderer.tree(current.swatch.id);
-    return tree.scene.get(current.swatch.id).state.paint.cursor ?? null;
-  };
-  try {
-    current.scheduler.advance(16);
-    expect(cursors.at(-1) ?? null).toBeNull();
-    current.swatch.cursor("pointer");
-    current.scheduler.advance(16);
-    expect(cursors).toHaveLength(2);
-    expect(cursors.at(-1)).not.toBeNull();
-    current.host.renderer.command(current.host.renderer.tree(current.swatch.id), {
-      type: "window-frame",
-      id: current.swatch.id,
-      command: { type: "set-geometry", geometry: { left: 60, top: 50 } },
-    });
-    current.scheduler.advance(16);
-    expect(current.ages()).toEqual([0, 1, 1]);
-    expect(current.presents).toHaveLength(2);
-    expect(cursors).toHaveLength(3);
-    expect(cursors.at(-1)).toEqual(cursors[1]);
   } finally {
     current.dispose();
   }

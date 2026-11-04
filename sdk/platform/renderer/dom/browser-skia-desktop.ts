@@ -559,6 +559,9 @@ export async function createBrowserSkiaDesktop(
       // Every drawn frame, presented or not: a frame whose damage is empty
       // skips present, but the focused editor and the cursor under the
       // pointer (a hover that changes only the cursor) still follow it.
+      // postDraw runs before present, on purpose: neither sync reads the
+      // presented pixels (only the renderer's state, final once the frame
+      // is drawn), and the 2D copy should not wait for either.
       postDraw() {
         syncEditing();
         profileSkiaPhase("cursor", syncCursorAtPointer);

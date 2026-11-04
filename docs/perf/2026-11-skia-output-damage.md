@@ -1695,34 +1695,62 @@ Headless Chrome 156, ANGLE Metal (M1 Pro), 1440x900 CSS.
 | Software fallback, run 2 | 327 | 159 | 165 | 1 | 129 |
 
 The full frames are the window opens, the close and genie effects (the
-effects present full while they run), the age-0 frames and, on the software
-backing, every frame the oracle corrected (a mismatch presents full). On the
-software backing the tally stops after the genie minimize: the CPU oracle
-saturated the page's main thread, and the in-page poll that collects frames
-did not run again before the end (the theme and resize steps ran, uncounted). The `--damage-verify`
+effects present full while they run), the age-0 frames and every frame the
+oracle corrected (a mismatch presents full). On the software backing the
+tally stops after the genie minimize: from there the desktop draws no frame
+at all (below, "Software fallback and the genie"). The `--damage-verify`
 baseline script run (hover / idle / drag, dpr 1, every frame verified): every
 verified frame partial and matching (248 / 169 / 154; that run predates the
 per-load filter, so the counts include frames from just before each load), 0
 mismatches, 0 `[skia-damage]` differences.
 
-- **dpr 1.5, one mismatch per run, both at boot** (before the app set
-  opens): `rect {left 0, top 1306, right 2160, bottom 1325}`, roots
-  `[35,555,505,504,31]`, max delta 9, damage the 46 px taskbar band. It is
-  inside the damage, so not missed damage: a clipped compose of the taskbar
-  band disagrees with the oracle's live paint at fractional scale. The oracle
-  copied its frame over it, so nothing wrong was shown. Not Task 8 code (the
-  renderer's compose, Task 6); left as a finding.
-- **Software fallback: the oracle disagrees, the output does not.** 129
-  mismatches with max delta 2 (78), 3 (42) or 4 (9) in run 2; 94 inside the damage, 35
-  outside. The oracle paints every root live (`#paintShaded`) into its
-  scratch; the real compose blits cached window rasters. On the GPU the two
-  agree within 1; on the CPU raster they differ by 2-4 levels, and the
-  mismatch rects lie where cached rasters and translucent windows are. The
-  present check below, which compares the page's visible canvas with a full
-  frame drawn by the real compose (kill switch), reads 0 differing pixels on
-  the software backing. So partial frames there show what a full frame shows;
-  the oracle is too strict for the CPU raster (a finding for its owner, not
-  changed here).
+That first oracle composed into a separate Premul scratch surface. It
+reached each root through the same `#paintShaded` → `tree.blit` as the frame
+(not a live paint), but on its own surface; why that read 2-4 levels apart
+from the frame's compose on the CPU raster is not established. On software:
+129 mismatches with max delta 2 (78), 3 (42) or 4 (9) in run 2; 94 inside
+the damage, 35 outside. The present check below (the page's visible canvas
+against a full frame drawn by the real compose, kill switch) read 0 differing
+pixels on the software backing, so the output was right and the oracle was
+not like-with-like.
+
+**Oracle, like-with-like (fix round 1).** The oracle now reads the clipped
+frame, composes the whole frame onto the surface through the frame's own
+compose path (`compose(FULL_DAMAGE)`, mask atlases untouched, clocks pinned),
+reads it again and compares; on a difference the surface already holds the
+full frame. Same driver; on software the genie step is skipped (see below), so
+the theme and resize steps are counted.
+
+| Backing | Frames | Partial | Full | Age-0 frames | Mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPU, dpr 1 | 1562 | 1212 | 350 | 5 | 0 |
+| GPU, dpr 1.5 | 1048 | 677 | 371 | 5 | 2 (boot) |
+| GPU, dpr 2 | 857 | 504 | 353 | 5 | 0 |
+| Software, no genie | 294 | 228 | 64 | 5 (boot, 2 themes, 2 resizes) | 0 |
+
+- **dpr 1.5: a real difference, at boot.** Both mismatches are single-rect
+  damage, so the compose ran under one `clipRect`: the taskbar band
+  `{0,1304,2160,1350}` read `rect {0,1306,2160,1325}`, roots
+  `[35,555,505,504,31]`, max delta 9; a toast rect `{1862,1112,2152,1294}`
+  read `rect {1862,1114,2152,1292}`, roots `[35,555,504,548,31]`, max delta 8.
+  Two full composes in one frame agree (a probe composed full twice and found
+  no difference), so this is not the clock: the clipped compose itself
+  differs. With a multi-rect damage, composed under a clip path whose bounds
+  reach higher, the same band matched; composing each rect under its own
+  `clipRect` (the clip change below) made every band frame mismatch (5-6 per
+  boot). It is pre-existing (single-rect damage took this path before Task 8,
+  the first oracle saw 1 per boot). Not root-caused: the renderer has no
+  backdrop filter; its shadows are `MaskFilter.MakeBlur` blurs, a lead only.
+  The wrong pixels are transient: a boot-time present check at dpr 1.5 (the
+  canvas read after boot settles, against a full frame of the same state,
+  3 runs) read 0 differing pixels, so a later band repaint covers them.
+- **Software fallback and the genie (pre-existing, not Task 8).** On the
+  software backing a genie minimize throws `Uncaught Error: effect meshes
+  require a GPU surface` on every frame and the desktop stops drawing (the
+  window never minimizes, a theme switch never paints). Reproduced on the
+  parent commit 7e51b69ab and on origin/main 5b6c4e0cb, with the kill switch
+  too. The seam to look at is `canvasKitEffectMeshBackend(kit, () => …
+  presentation?.gpu === true)` in `browser-skia-desktop.ts`.
 
 **Present check** (new `--present-verify` in the baseline script): the
 pointer sweeps the Filer tree with partial frames, hovers one row and then
@@ -1816,6 +1844,35 @@ stops), as in the baseline; no disjoint or skipped query.
   compositor are outside it, so the browser's GPU saving is if anything
   understated. With the gate passing on the timer alone, no CDP GPU trace was
   taken.
+
+### Cheap clips for multi-rect damage (fix round 1): held
+
+The hover p95 rise above comes with a higher submit (flush) in the slowest
+frames. Candidate: never clip to a multi-rect path (which a GPU rasterizes as
+a stencil mask): compose the damage's bounding box under one `clipRect` when
+it is at most 1.5 times the rects' area, else one `clipRect` pass per rect.
+Measured on a build with it (A/B, kill switch as control, same harness as the
+checkpoint; submit = the flush phase, ms):
+
+| dpr | Load | Arm | CPU p50 / p95 | GPU ms/s | Submit, slowest 5% / all |
+| --- | --- | --- | --- | ---: | --- |
+| 1 | hover | kill switch, a | 2.33 / 3.02 | 167.3 | 0.82 / 0.76 |
+| 1 | hover | cheap clips, a | 1.34 / 2.23 | 6.9 | 0.29 / 0.19 |
+| 1 | hover | kill switch, b | 2.63 / 3.45 | 162.6 | 0.95 / 0.84 |
+| 1 | hover | cheap clips, b | 1.36 / 2.22 | 7.0 | 0.34 / 0.20 |
+| 1 | idle | kill switch, a / b | 2.24 / 2.54, 2.61 / 3.11 | 164.9, 158.7 | 0.84 / 0.73, 0.96 / 0.81 |
+| 1 | idle | cheap clips, a / b | 1.42 / 1.93, 1.48 / 1.69 | 5.3, 5.4 | 0.29 / 0.19, 0.25 / 0.19 |
+| 2 | hover | kill switch | 3.02 / 3.72 | 233.7 | 1.02 / 0.91 |
+| 2 | hover | cheap clips | 1.89 / 4.00 | 7.7 | 0.45 / 0.24 |
+| 2 | idle | kill switch | 2.96 / 3.46 | 238.1 | 1.04 / 0.89 |
+| 2 | idle | cheap clips | 1.84 / 4.28 | 5.9 | 0.50 / 0.29 |
+
+At dpr 1 it turns the hover p95 rise into a 26-36% drop and halves Mail-idle
+GPU ms/s again (about 7.9 to 5.3); at dpr 2 (one pair) submit halves but p95
+CPU does not move. It is **not shipped**: every damage rect then composes
+under a `clipRect`, which is the case that composes differently at dpr 1.5
+(above): 5-6 oracle mismatches per boot instead of 1-2. It waits on that
+clip defect. The patch is kept with the Task 8 report.
 
 ### Reproduce
 

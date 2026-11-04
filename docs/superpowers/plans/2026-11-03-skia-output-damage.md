@@ -82,7 +82,7 @@
 
 - **Never present pixels that differ from a full recomposite of the same state.** When a change's bounds are unknown, damage the whole output. A host that cannot prove it kept its contents reports `bufferAge: 0`.
 - **Renderer-boundary rules** (`.claude/rules/platform-layering.md`): nothing below the app branches on an app or window identity. A host without partial present keeps working and never reaches for browser APIs on native.
-- **Do not hand-edit `vendor/<name>/`.** Type CanvasKit's existing `flush(dirtyRect)` by interface augmentation in our own `.d.ts`.
+- **Do not hand-edit `vendor/<name>/`.** CanvasKit's existing `flush(dirtyRect)` is typed by the renderer's own `SkiaSurface` (`skia-api.ts`); no augmentation of the vendor types is needed (ruling R12).
 - **Tests:**
   - Pure logic imports cleanly headless and is tested with `bun test`.
   - Renderer behaviour is tested on the CPU CanvasKit build with the `fonts/gf-22.woff2` face, the way `skia-hover-invalidate.test.ts` does it.
@@ -411,7 +411,6 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 
 **Files:**
 - Modify: `sdk/platform/renderer/dom/canvas-presentation.ts`, `sdk/platform/renderer/dom/browser-skia-desktop.ts`
-- Create: `sdk/platform/renderer/dom/canvaskit-flush-region.d.ts`. It augments the `Surface` interface with `flush(dirtyRect?: readonly [number, number, number, number]): void`.
 - Test: `sdk/platform/renderer/dom/canvas-presentation.test.ts` (create; a fake 2D context records calls)
 
 **Interfaces:**

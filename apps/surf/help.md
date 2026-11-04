@@ -51,6 +51,18 @@ the tab in front.
   `Ctrl`+`T` new tab, `Ctrl`+`W` close tab, `Ctrl`+`N` new window,
   `Ctrl`+`Tab` / `Ctrl`+`Shift`+`Tab` next and previous tab.
 
+## Page source
+
+**View Source** (`Ctrl`+`U`, or from the menu under the window title) opens
+the page's source in a new tab beside it: the text exactly as the server sent
+it, before any script ran, with line numbers and syntax colouring. You can
+select, search (`Ctrl`+`F`) and copy it, but not edit it.
+
+The source tab's address is `view-source:` followed by the page's address. Type
+one into the address bar to see any address's source. For a web page that is
+not already open, the server may not let Surf fetch the source directly. If
+so, open the page and choose View Source.
+
 ## Markdown & HTML
 
 `.md` files are rendered as formatted documents; `.html` files are shown as

@@ -1,18 +1,17 @@
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Global window-level keyboard shortcuts. Owns Cmd/Ctrl-modifier combos
-// that should work regardless of which app is focused — close, minimize,
-// cycle windows. Also home of the `?` cheat-sheet overlay, but the `?` KEY
-// belongs to the DESKTOP's key handler (shell/desktop/index.js imports
-// toggleHelp) — a keystroke inside a window/dialog/terminal is that
+// that should work regardless of which app is focused — minimizing.
+// Switching windows (⌘` / Option+Tab) is shell/window-switcher.ts. Also
+// home of the `?` cheat-sheet overlay, but the `?` KEY belongs to the
+// DESKTOP's key handler (shell/desktop/index.js imports toggleHelp) — a keystroke inside a window/dialog/terminal is that
 // surface's to consume, so the overlay only opens from the bare desktop.
 //
 // Registered at app boot near the bottom of the broker stack: games and
 // menus push above this, so they only see the keys we don't claim.
 
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
-import { activateWindow, listSemanticWindows } from "../sdk/system/windows/internal/index.ts";
+import { listSemanticWindows } from "../sdk/system/windows/internal/index.ts";
 import { minimizeWindow } from "../sdk/system/windows.ts";
-import type { Window } from "../sdk/gui/toolkit.ts";
 import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 function activeWindow() {
@@ -20,19 +19,6 @@ function activeWindow() {
   // `activeSemanticWindow()` intentionally follows focus history and may still
   // return a window after a desktop click has stripped its active marker.
   return listSemanticWindows().find((w) => windowSystem(w).frameState().active) ?? null;
-}
-
-function visibleWindows(): Window[] {
-  return listSemanticWindows().filter((w) => !windowSystem(w).frameState().minimized);
-}
-
-function cycleWindow(direction: number) {
-  const list = visibleWindows();
-  if (list.length < 2) return;
-  const cur = activeWindow();
-  const i = cur ? list.indexOf(cur) : -1;
-  const next = list[(i + direction + list.length) % list.length];
-  if (next) activateWindow(next);
 }
 
 export function initWindowShortcuts() {
@@ -65,15 +51,6 @@ export function initWindowShortcuts() {
       if (!ctrlInText && (e.key === "m" || e.key === "M")) {
         const a = activeWindow();
         if (a) minimizeWindow(a);
-        return true;
-      }
-      // Cmd+` → cycle forward through visible windows; Cmd+~ (Shift+`) → back.
-      if (e.key === "`") {
-        cycleWindow(1);
-        return true;
-      }
-      if (e.key === "~") {
-        cycleWindow(-1);
         return true;
       }
       return false;
@@ -145,7 +122,7 @@ const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
     [
       ["⌘ H", "Minimize active window"],
       ["⌘ M", "Minimize active window"],
-      ["⌘ `", "Cycle visible windows"],
+      ["⌥ Tab / ⌘ `", "Switch windows (hold, then let go)"],
       ["?", "Toggle this help (from the desktop)"],
     ],
   ],

@@ -7,6 +7,7 @@ import { createDesktopShell } from "./taskbar/index.ts";
 import { initDesktop } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
 import { initWindowShortcuts } from "./window-shortcuts.ts";
+import { initWindowSwitcher } from "./window-switcher.ts";
 import { initVirtualDesktops } from "../sdk/system/desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
@@ -179,6 +180,7 @@ export async function startDesktop(
     options.platform.desktop.desktopLaidOut();
     own(initDesktopContextMenu());
     own(initWindowShortcuts());
+    own(initWindowSwitcher());
     own(initVirtualDesktops());
     own(initRunDialog());
     own(

@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-04T03:32:24Z</updated>
+  <updated>2026-11-04T04:04:38Z</updated>
+  <entry>
+    <title>Every group is a page</title>
+    <id>2026-11-04-every-group-is-a-page</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-every-group-is-a-page.md"/>
+    <published>2026-11-04T04:04:38Z</published>
+    <updated>2026-11-04T04:04:38Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="gui"/>
+    <category term="command-palette"/>
+    <category term="menus"/>
+    <category term="icons"/>
+    <category term="design"/>
+    <summary>A round of polish on the Command Palette that every window title opens. The first pass put Edit and Window behind submenus but left the other groups under headers, which made the structure inconsistent. The fix was a single rule: every command group is a page. Along the way the Mac shortcut symbols became pixel key-cap glyphs, because the UI font never had them.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-every-group-is-a-page.md"/>
+  </entry>
   <entry>
     <title>Rolling up a window without laying it out</title>
     <id>2026-11-04-rolling-up-a-window-without-laying-it-out</id>
@@ -20,6 +36,23 @@
     <summary>In the DOM renderer a window rolls up to its titlebar over 150 ms; in the Skia renderer it snapped. The fix animates it without relaying out the window every frame: the expanded layout stays presented and its cached picture is drawn cut at an eased edge, in two slices so the bottom rule and drop shadow travel with the edge.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
     <content type="text/markdown" src="2026-11-04-rolling-up-a-window-without-laying-it-out.md"/>
+  </entry>
+  <entry>
+    <title>The shell that wasn&#39;t editing its own line</title>
+    <id>2026-11-04-the-shell-that-wasnt-editing-its-own-line</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-the-shell-that-wasnt-editing-its-own-line.md"/>
+    <published>2026-11-04T03:09:10Z</published>
+    <updated>2026-11-04T03:09:10Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="terminal"/>
+    <category term="busybox"/>
+    <category term="ash"/>
+    <category term="wasi"/>
+    <category term="termios"/>
+    <category term="debugging"/>
+    <summary>Yore Shell showed every seeded file as 0 bytes, `file` called them empty, and Tab completion broke on names with spaces. Two causes: the VFS adapter defaulted a missing size to 0, and BusyBox ash was not editing its command line at all. A JavaScript readline sat in front of it. The fix gave sh.wasm BusyBox&#39;s own line editor, a real termios bridge for it, and two small patches where the editor itself was wrong.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-the-shell-that-wasnt-editing-its-own-line.md"/>
   </entry>
   <entry>
     <title>The terminal that never had a scroll bar</title>

@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-04T18:26:48Z</updated>
+  <updated>2026-11-04T19:29:39Z</updated>
+  <entry>
+    <title>The frame that forgot the stack moved</title>
+    <id>2026-11-04-the-frame-that-forgot-the-stack-moved</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-the-frame-that-forgot-the-stack-moved.md"/>
+    <published>2026-11-04T19:29:39Z</published>
+    <updated>2026-11-04T19:29:39Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wren"/>
+    <category term="vm"/>
+    <category term="memory-safety"/>
+    <category term="asan"/>
+    <category term="fork"/>
+    <summary>A foreign method that asked the Wren VM for more slots could move the fiber&#39;s stack, and the interpreter kept using the old one. Fixing it in the codebutler/wren fork turned up a second bug in foreign constructors. The first test written for it passed against the broken VM.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-the-frame-that-forgot-the-stack-moved.md"/>
+  </entry>
   <entry>
     <title>Whose run is it? Settling Wren&#39;s awaited blocks, and why the Wrench collapse waited</title>
     <id>2026-11-04-whose-run-is-it</id>

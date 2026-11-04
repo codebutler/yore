@@ -1,0 +1,24 @@
+shell/window-switcher-model.test.ts
+  s_d6d5b8da45ae02::t_0e2c4e2161702f 74-78
+shell/window-switcher.ts
+  s_d6d5b8da45ae02::t_0e2c4e2161702f 232-234
+  s_d6d5b8da45ae02::t_c1569d409776f7 96-98,170-182,238-239
+shell/window-switcher-model.ts
+  s_d6d5b8da45ae02::t_0e2c4e2161702f 64-65,67,69-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de0d87ae64fe6435d9d77cdb2153034631b52009",
+  "prompts": {},
+  "sessions": {
+    "s_d6d5b8da45ae02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8aadd84b-c337-410a-b08e-0df2b2baac30",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

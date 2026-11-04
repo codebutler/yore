@@ -137,17 +137,11 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@d02e11f on 2026-08-17.
-<!-- runtime-sync --> `runtime/{boot,kernel-host,kernel-worker}.js` and
-`runtime/virtio/wl-device.js` (+ the `wayland` JSDoc line of
-`boot-nix-system.js`) from nix-wasm@1fbc67b (codebutler/nix-wasm#249, merged; virtio-wl
-pipes for clipboard transfers) on 2026-10-16. Copied file by file rather than
-by `sync-to-pc.sh`, which would drop the pending-upstream edits below.
-<!-- pending-upstream --> `runtime/boot-nix-system.js`: bytes-mode with `nix: true`
-and no `squashfs` used to call `new URL("base.squashfs", null)` (`Invalid base
-URL`). Schema-3 preseeded images omit squashfs because the system is already on
-the state disk. Guard: only fetch `base.squashfs` when `baseUrl` is set. Push
-this to codebutler/nix-wasm before the next `sync-to-pc.sh`.
+<!-- runtime-sync --> Engine synced from nix-wasm@f697ba7 on 2026-11-04: the runtime is
+strict TypeScript now (codebutler/nix-wasm#255–#257), served through the same `.ts`
+path as the rest of the tree. The two fixes that had lived only in this copy (one
+deferred 9P writer per path; no `base.squashfs` fetch without a `baseUrl`) went
+upstream in codebutler/nix-wasm#258, so `sync-to-pc.sh` reproduces this tree.
 
 <!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@67d0713 on 2026-06-21 — **full reproducible `.#wasm-initramfs` from the committed flake** (networking: udhcpc auto-config). The baked `/init` configures `eth0` via busybox `udhcpc` at boot (before the init handoff; both nix-system and busybox-only boots come up networked), and the initramfs ships the udhcpc lease script at `/usr/share/udhcpc/default.script` plus the NAK-case handler. This is the unmodified `nix build .#wasm-initramfs` output at that commit (~23 MB gzipped) — it includes all `extraBins` from the flake (Wayland dev binaries: wl-eyes, weston-flowers, wltest, waylandproxyd, wlclient, wlhandshake, wl-anim, plus GTK/pango/glib/galculator test bins). Reproducible from the committed nix-wasm flake with no hand-trimming. Verified: `net-spike.mjs` PASS (host→guest ping OK, guest→host ping OK, guest→host TCP OK) against vmlinux.wasm from net-spike-artifacts. Kernel unchanged.
 

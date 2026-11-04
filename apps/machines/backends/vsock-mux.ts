@@ -10,7 +10,7 @@
 // REQUEST/RESPONSE handshake, credit-based flow control, RW payload, and
 // SHUTDOWN/RST. Keeping the smarts in JS (a) makes them unit-testable under
 // `bun test` and (b) mirrors the wasm Linux guest, whose host-side
-// VsockVirtioDevice (vendor/linux-wasm/runtime/virtio/vsock-device.js) runs the
+// VsockVirtioDevice (vendor/linux-wasm/runtime/virtio/vsock-device.ts) runs the
 // same protocol — this module is that logic re-expressed at raw-packet
 // granularity instead of over a shared vring.
 //

@@ -124,7 +124,6 @@ import { setDocumentWindowConfig } from "../../system/documents/internal/documen
 import type { KeySample } from "../../platform/input.ts";
 import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import {
-  closeDocumentWindow,
   createDraft,
   isDraftPath,
   markDocumentEdited,
@@ -691,6 +690,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           icon: docSpec?.icon ? `px-${docSpec.icon}` : null,
           key: open.document.path,
           share: !!(inode && docSpec?.share),
+          file: inode !== null,
         },
       },
     );
@@ -1056,7 +1056,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       setDocumentRevert(host, doc.revert);
       if (docSpec?.share) addShareCommand(f, doc);
     }
-    host.own(() => teardownForm(f));
+    // It goes once its Unload has run: as its window starts to leave (still
+    // on its desktop, so a draft the user closed goes by the document
+    // chrome's rule), or — disposed without a close (its sheet's owner
+    // went) — once the Unload that disposal runs has finished.
+    windowSystem(host).onLeave(() => teardownForm(f));
+    host.own(() => {
+      void host
+        .close()
+        .catch(() => {})
+        .finally(() => teardownForm(f));
+    });
   }
 
   /** YoreLink… / Stop YoreLink (G7.3) on a document host's window; its
@@ -1083,7 +1093,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  ended): what its code started ends, its layer goes, and its file is let
    *  go — a draft the user closed as the document chrome decided. */
   function teardownForm(f: RunForm): void {
+    if (f.life.signal.aborted) return;
     dbg("teardown", f.doc.form.name, f.id);
+    // What its code started ends with its Unload (Timers, Bus, its blocks).
     f.life.abort();
     if (f.layer) {
       f.layer.dispose();
@@ -1096,20 +1108,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     queueMicrotask(maybeEnd);
   }
 
-  /** A document window's file once its window has gone: a draft the user
-   *  closed goes as the document chrome decided (closeDocumentWindow: the
-   *  chrome's own rule), and what is pending is written. */
+  /** A document window's file as its window leaves: what is pending is
+   *  written, then a draft the user closed goes as the document chrome
+   *  decides (removeDocumentDraft's rule: untouched, deleted; edited, to the
+   *  Trash after the chrome asked) — read from the window now, while it is
+   *  still mounted (its policy state goes when it is disposed). */
   async function closeDocument(open: OpenDocument, host: Form, userClose: boolean): Promise<void> {
-    if (userClose)
-      void closeDocumentWindow(host).catch((error: unknown) =>
-        dbg("draft not let go", errorText(error)),
-      );
+    const key = userClose && host.lifecycle === "mounted" ? windowSystem(host).instanceKey() : null;
+    const edited = key !== null && isDocumentEdited(host);
     await open.close();
+    if (key === null || !docCfg) return;
+    const path = await pathFor(String(key)).catch(() => null);
+    if (!path || !isDraftPath(docCfg, path)) return;
+    try {
+      if (edited) await browserVfs.moveToTrash(path);
+      else await browserVfs.remove(path);
+    } catch (error) {
+      cb.output({ kind: "error", text: `The draft could not be removed: ${errorText(error)}` });
+    }
   }
 
-  /** Whether form `f` is showing in its window. */
+  /** Whether form `f`'s window is on its desktop — its Unload running
+   *  included (it is closed then and still there, the parent of a "Save
+   *  changes?" its Unload asks). */
   function showing(f: RunForm): boolean {
-    return f.host.lifecycle === "mounted" && !f.host.isClosed();
+    return windowSystem(f.host).onDesktop();
   }
 
   /** Put form `f` full-desktop as a made visual's layer (G5), or hide it
@@ -1361,7 +1384,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function callerOf(f: RunForm | null): Omit<Caller, "environment"> {
     return {
       get window() {
-        return f && showing(f) ? f.host : dialogParent();
+        // The form whose code asks, while its window is on its desktop;
+        // otherwise (hidden away, or code outside any form) a screen
+        // modal, never a sheet on an unrelated window.
+        return f && showing(f) ? f.host : null;
       },
       get signal() {
         return (enteredForm() ?? f)?.life.signal ?? runLifetime.signal;
@@ -1925,6 +1951,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let cursorStop: readonly number[] | null = null;
   /** The error sheet already asked about the error now unwinding. */
   let errorAsked = false;
+  /** An error stopped the program since it was last idle (passesThrough). */
+  let errorStopped = false;
 
   /** A file's line as lines of the running program: the project's text and
    *  every class Edit and Continue has swapped in for it. Calls made since a
@@ -1977,10 +2005,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       vm?.debugger?.resume("stepInto");
       return;
     }
-    if (passesThrough(programLines(), raw, next)) {
+    // An error passing through a form's base class after it already stopped
+    // the program (a show whose Load failed: the Load's own error stopped
+    // at its line) does not stop again. One that starts in the glue (a
+    // dialog's hide(), a UserControl's undeclared raise) stops as any does.
+    if (errorStopped && passesThrough(programLines(), raw, next)) {
       vm?.debugger?.resume("continue");
       return;
     }
+    if (next.reason === "error") errorStopped = true;
     // An import of a library that does not compile: its compile error, not
     // this stop, says why (errorReports), so let the import fail.
     if (next.reason === "error" && !pause && uncompiledLibrary(next.message ?? "")) {
@@ -2278,6 +2311,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             }
             if (kind === "fire" && idle && busy === 0 && !over()) cb.settled?.();
             if (idle && busy === 0) {
+              errorStopped = false;
               // An ask still open once the program is idle: its handler
               // finished without answering (one that failed was rejected
               // with its own error above, and one may call req.fail).

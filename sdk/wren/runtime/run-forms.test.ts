@@ -17,6 +17,7 @@ import {
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { createFakes } from "./testing/fakes.ts";
+import { startProgramHost } from "./testing/program-host.ts";
 
 /** The fixtures write their handlers as `button1_Click`; test-wiring.ts
  *  wires them, as the Events panel would. */
@@ -849,6 +850,53 @@ class Form1 is Form {
       expect(await run.close()).toBe(0);
       expect(run.vm.output()).toContain("unload");
       expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+describe("the debugger and the form's glue", () => {
+  test("an error that starts in the glue stops; one passing through it after a stop does not stop again", async () => {
+    const pauses: { reason: string; message?: string }[] = [];
+    const run = await startProgramHost(
+      wireByName(
+        project(
+          `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    var f = Fiber.new { Forms.Form2.showDialog() }
+    f.try()
+  }
+}`,
+          `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { this.hide() }
+}`,
+        ),
+      ),
+      {
+        thread: "worker",
+        debug: {
+          breakpoints: () => new Map(),
+          onPause: (pause, debug) => {
+            pauses.push({
+              reason: pause.reason,
+              ...(pause.message ? { message: pause.message } : {}),
+            });
+            debug.debugger.resume("continue");
+          },
+        },
+      },
+    );
+    try {
+      await run.fire("button1", "Click");
+      const errors = pauses.filter((p) => p.reason === "error");
+      // hide() refused in the glue (a dialog ends with close): it stops.
+      expect(errors.some((p) => p.message?.includes("is a dialog"))).toBe(true);
+      // The show's "Load failed" passes through the base class after that
+      // stop: no second stop.
+      expect(errors.filter((p) => p.message?.includes("Load failed"))).toEqual([]);
     } finally {
       run.vm.dispose();
     }

@@ -1238,6 +1238,8 @@ export async function startProgramHost(
   /** Debug: the error stop whose runtime error has not been recorded yet,
    *  and each recorded error's stop (`shownStop`). */
   let unrecordedErrorStop: RunPause | null = null;
+  /** An error stopped the program since it was last idle (passesThrough). */
+  let errorStopped = false;
   const errorStops = new WeakMap<WrenErrorEvent, RunPause>();
   const shownStop = (events: readonly WrenErrorEvent[]): RunPause | null => {
     for (const e of events) {
@@ -1299,9 +1301,15 @@ export async function startProgramHost(
                   ...(raw.message !== undefined ? { message: programErrorText(raw.message) } : {}),
                 });
                 if (stepsOn(lines, raw, pause)) debug!.resume("stepInto");
-                else if (passesThrough(lines, raw, pause)) debug!.resume("continue");
+                // runtime.ts's rule: an error passing through a form's base
+                // class after an error stopped already does not stop again.
+                else if (errorStopped && passesThrough(lines, raw, pause))
+                  debug!.resume("continue");
                 else {
-                  if (pause.reason === "error") unrecordedErrorStop = pause;
+                  if (pause.reason === "error") {
+                    unrecordedErrorStop = pause;
+                    errorStopped = true;
+                  }
                   debugging.onPause(pause, programDebug!);
                 }
               },
@@ -1391,7 +1399,8 @@ export async function startProgramHost(
           signal: formLife(fid),
         };
       },
-      onBlockSettled: ({ kind, id, failed }) => {
+      onBlockSettled: ({ kind, id, failed, idle }) => {
+        if (idle) errorStopped = false;
         if (kind === "release") blockOwners.delete(id);
         if (kind === "fire")
           asks.settled(

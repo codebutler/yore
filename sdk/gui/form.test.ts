@@ -372,6 +372,28 @@ test("a dialog whose window is disposed without close() answers null", async () 
   expect(await answer).toBeNull();
 });
 
+test("a loaded form disposed without close() still runs its Unload, and its dialog answers null after it", async () => {
+  const seen: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const dialog = new Form().onUnload(async () => {
+    seen.push("unload begins");
+    await gate;
+    seen.push("unload ends");
+  });
+  const answer = dialog.showDialog(null, null, env);
+  await settle();
+  // Its owner went, taking its sheet with it.
+  dialog.dispose();
+  await settle();
+  expect(seen).toEqual(["unload begins"]);
+  expect([dialog.isClosed(), dialog.isLoaded()]).toEqual([true, true]);
+  release();
+  expect(await answer).toBeNull();
+  expect(seen).toEqual(["unload begins", "unload ends"]);
+  expect(dialog.isLoaded()).toBe(false);
+});
+
 test("presented() waits for a dialog's present, which follows its Load, and for its host", async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));

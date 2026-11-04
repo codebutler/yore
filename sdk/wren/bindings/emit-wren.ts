@@ -828,7 +828,15 @@ function classSource(c: ClassDesc): string {
   // it answers (a subclass cannot reach its root's `_id`: `init_` can).
   // Every root gets it: a subclass's host constructor calls it.
   if (!c.extends && c.construct && c.idGetter)
-    lines.push(`  init_(ref) {`, `    _id = ref["__ref"][1]`, `    Refs_.add(_id, this)`, `  }`);
+    lines.push(
+      `  init_(ref) {`,
+      // Bound once: a second binding would re-point the object and leak the
+      // host object it had.
+      `    if (_id != null) Fiber.abort(${wrenString(`${c.name} is made already: it is bound to its host object once.`)})`,
+      `    _id = ref["__ref"][1]`,
+      `    Refs_.add(_id, this)`,
+      `  }`,
+    );
   // Whether the object has its host object yet (a late constructor's guard).
   if (!c.extends && c.construct) lines.push(`  hostMade_ { _id != null }`);
   lines.push(

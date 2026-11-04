@@ -258,12 +258,14 @@ binding · 4 toolkit/system gap first.
        the host in order (checked on both threads), so the seam posted right
        after `lateNew_` is in place before the first subscription crosses.
      - **So the host's teardown cannot be an `onUnload` after the Wren
-       blocks** (it would be the first handler). It goes on the Form's
-       disposal (`own`), after `leave()`: the form's lifetime aborts and its
-       document closes once the window has left (after the close animation,
-       not at Unload's end). A tray Timer is cancelled by the system Unload
-       block before that; a `Timers.every` started by code may tick during
-       the departure — a named cost.
+       blocks** (it would be the first handler). It goes on the window's
+       leave (`windowSystem(win).onLeave`, review round below): the moment
+       a Form's close starts its window's departure, right after its last
+       Unload handler, while it is still mounted — so the form's lifetime
+       ends at the end of Unload (what its code started cannot outlive it
+       by the close animation) and a draft's disposition still reads the
+       window's state. A Form disposed without leaving runs its Unload
+       (toolkit) and is torn down when that has run.
      - **A draft's user close moves to `DocumentCfg.beforeClose`.** The close
        box no longer asks the host (`closeBox` step). The runtime owns its
        DocumentCfg, and `beforeClose` runs only on a close-box close the
@@ -349,12 +351,42 @@ binding · 4 toolkit/system gap first.
        with the toolkit's "the form is already loaded: close() it first";
        a window a form's Load showed is that form's and closes with it; the
        test host's `copies()` no longer carries a key (it is the VM's).
-     - Gaps left: a Form disposed without `close()` (its sheet's owner
-       went) leaves `Forms.X`'s closed flag false; the first form shown in
-       a made visual takes the layer (as before); the form lifetime aborts
-       when the Form is disposed (after its close animation), not at
-       Unload's end; the document claim (`next_`/`claim_`/`unclaim_`) and
-       the desktop layer stay seams for steps 9 and 10.
+     - Review round (2026-11-04, "fix it all"):
+       - #2257: a closing Form stays a valid sheet parent — sheet
+         reachability, the retired-owner checks, an app's live-window check
+         and a tool window's owner check read `windowSystem(win).onDesktop()`
+         (mounted and not closed by its window system), not `isClosed()`;
+         `Window.isVisible()` reads the frame. A late constructor runs once
+         (`hostMade_` before the host call; `init_` binds once — on #2258,
+         where nothing re-binds any more) and its body has a class-unique
+         name (`late<Class><Name>_`), so a constructor never reaches a
+         subclass's method of the same name.
+       - `Forms.X` hands out a fresh copy only once the old one's Unload has
+         run (`closed_ && !loaded_`; `unloading_` clears `loaded_` last, a
+         failed Load clears it too), and `Forms.find` finds a closing form
+         until then — no phantom copy loading inside an Unload.
+       - The teardown runs at the window's leave (above); an edited draft
+         the user closed goes to the Trash (its edited state and instance
+         key read while mounted).
+       - The caller's window is the form whose code asks while its window
+         is on its desktop (its Unload included), else null — a screen
+         modal, never a sheet on an unrelated form.
+       - `passesThrough` continues only after an error already stopped the
+         program since it was last idle; an error that starts in the glue
+         (`hide()` on a dialog) stops.
+       - A loaded Form disposed without `close()` runs its Unload (toolkit),
+         and its dialog answers null after it.
+       - A peer's copy of a shared document has no document chrome
+         (`file: false`); a made visual's layer is free again once its form
+         closes.
+       - Not changed: a default copy made again reuses its run id. With the
+         teardown at the end of Unload and a fresh copy only after it, the
+         old copy has left `forms` before the new one is adopted; giving
+         re-made defaults new ids would break every name lookup the test
+         host keys on the designer id.
+     - Gaps left: the first form shown in a made visual takes the layer (as
+       before); the document claim (`next_`/`claim_`/`unclaim_`) and the
+       desktop layer stay seams for steps 9 and 10.
 9. R8.
 10. R9.
 

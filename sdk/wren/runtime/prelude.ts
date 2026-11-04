@@ -626,9 +626,12 @@ class WrenchForms_ {
     __defaults[docId] = form
     return form
   }
+  // Fresh only once the old copy's Unload has finished: inside it (its own
+  // code, or another form's during an async Unload) Forms.X is still the
+  // closing form, not a new one that would load.
   static form_(docId) {
     var form = __defaults[docId]
-    return form.closed_ ? makeDefault_(docId) : form
+    return form.closed_ && !form.loaded_ ? makeDefault_(docId) : form
   }
   // The run id (and frame) the next copy of form docId its run class makes
   // takes: the default copy's (docId), or a document's copy made for its
@@ -691,9 +694,13 @@ class WrenchForms_ {
     frame["name"] = "%(WrenchChrome_.run_):%(form.fid_)"
     var document = form.documentInfo_
     if (document != null) {
-      frame["document"] = true
       frame["label"] = document["label"]
-      if (document["icon"] != null) frame["documentIcon"] = document["icon"]
+      // A document window's chrome only with a file (a peer's copy of a
+      // shared document has none).
+      if (document["file"] == true) {
+        frame["document"] = true
+        if (document["icon"] != null) frame["documentIcon"] = document["icon"]
+      }
     }
     return {"frame": frame}
   }
@@ -740,7 +747,7 @@ class WrenchForms_ {
   static find_(cls, key) {
     if (__live == null) return null
     for (form in __live) {
-      if (form is cls && form.key == key && form.loaded_ && !form.closed_) return form
+      if (form is cls && form.key == key && form.loaded_) return form
     }
     return null
   }
@@ -783,8 +790,11 @@ class WrenchForms_ {
     // Repeater rows' too (WrenchParts_.row_), before its lifetime ends.
     WrenchParts_.rowsStop_(form.fid_)
     WrenchParts_.stop_(form.fid_, WrenchParts_.all_(form.made_, true))
-    form.loaded_ = false
     gone_(form)
+    // The desktop layer a made visual's form had is free again.
+    if (form.onLayer_) __layerTaken = false
+    // Last: from here Forms.X is a fresh copy.
+    form.loaded_ = false
   }
   // The method an object's handlers wire its Load or Unload to, with the
   // event's value.
@@ -838,7 +848,12 @@ class WrenchForms_ {
     var fiber = Fiber.new { fn.call() }
     var result = fiber.try()
     if (fiber.error != null) {
-      if (form.isClosed()) form.closed_ = true
+      // Its toolkit Form closed itself (its Load failed): done, no Unload.
+      if (form.isClosed()) {
+        form.closed_ = true
+        form.loaded_ = false
+        gone_(form)
+      }
       Fiber.abort(fiber.error)
     }
     return result
@@ -2460,6 +2475,9 @@ export function startSource(
  *  name as its label, the app's document icon, the file's path as its key
  *  (Remember Position), and whether it lists YoreLink…. */
 export interface CopyDocument {
+  /** It shows a file (a peer's copy of a shared document does not): its
+   *  window is a document window, with the document chrome and its icon. */
+  readonly file: boolean;
   readonly label: string;
   readonly icon: string | null;
   readonly key: string;

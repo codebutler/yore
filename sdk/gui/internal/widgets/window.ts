@@ -306,6 +306,11 @@ export interface WindowSystem {
   iconPixels(): CanvasPixels | null;
   /** Whether the window is on the current virtual desktop. */
   isOnCurrentWorkspace(): boolean;
+  /** Run `fn` as the window starts to leave its desktop — closed by its
+   *  program (a Form's close(), after its Unload), its lifetime ended, or
+   *  its close box — while it is still mounted, before its host takes it
+   *  away. Once. Not run for a window disposed without leaving. */
+  onLeave(fn: () => void): void;
   /** Whether the window is on its desktop: mounted and not left (closed by
    *  its window system). A Form whose Unload is running is closed
    *  (`isClosed()`) and still here — a valid owner for the sheet that asks
@@ -583,6 +588,7 @@ export class Window extends WindowBody {
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         onDesktop: () => w.#onDesktop(),
+        onLeave: (fn) => void w.#leaveHooks.push(fn),
         instanceKey: () => w.instanceKey(),
         selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
         notePointerActivation: (pointerId, activated) =>
@@ -1998,10 +2004,18 @@ export class Window extends WindowBody {
    *  modal leaving through its presentation), disposing it once it has
    *  gone; a window not on a desktop is disposed at once. */
   protected leave(): void {
+    // Told first, while the window is still on its desktop (windowSystem's
+    // onLeave), once.
+    const hooks = this.#leaveHooks.splice(0);
+    for (const hook of hooks) hook();
     const host = this.#host;
     if (this.#frame.lifecycle === "mounted" && host?.close) host.close(this);
     else this.dispose();
   }
+
+  /** What runs as the window starts to leave its desktop (windowSystem's
+   *  onLeave): before its host takes it away, or before it is disposed. */
+  readonly #leaveHooks: (() => void)[] = [];
 
   /**
    * Takes over the close box: pressing it calls the handler instead of

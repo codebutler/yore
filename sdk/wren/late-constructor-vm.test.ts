@@ -55,6 +55,45 @@ System.print([Button.new().getText(), Button.new("OK").getText(), Form.new().isL
     }
   });
 
+  test("a late constructor runs once: a second one aborts before making another host object", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    try {
+      await vm.interpret(`import "gui/form" for Form
+class Twice is Form {
+  construct new() {
+    lateNew_(null)
+    lateNew_(null)
+  }
+}
+Twice.new()
+`);
+      expect(vm.errors().map((e) => e.message)).toContain(
+        "Form is made already: its constructor runs once.",
+      );
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a constructor reaches its own class's late constructor, never a subclass's", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    try {
+      const rc = await vm.interpret(`import "gui/form" for Form
+class Odd is Form {
+  construct new() { super({"frame": {"name": "odd"}}) }
+  // A method of the subclass's own, named like the late constructor.
+  lateNew_(options) { System.print("the subclass's lateNew_") }
+}
+System.print(Odd.new().isLoaded())
+`);
+      expect(vm.errors()).toEqual([]);
+      expect(rc).toBe(0);
+      expect(vm.output()).toBe("false\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
   test("a late constructor checks its arguments as the constructor does", async () => {
     const vm = await createTestVM({ stdlib: true });
     try {

@@ -735,14 +735,22 @@ function ctorLines(
     for (const c of ctorList(entry)) {
       const names = Object.keys(c.params);
       if (late && c.where === "host" && c.wren === undefined) {
-        const member = lateConstructorName(name);
+        // The body under a name only this class has, so a constructor
+        // reaches its own class's late constructor and never a subclass's
+        // of the same arity; `late<Name>_` is the name callers use.
+        const member = lateConstructorName(name, owner);
+        const params = names.join(", ");
         out.push(
-          `  // ${owner}.${name}(${names.join(", ")}) on an object already made`,
+          `  // ${owner}.${name}(${params}) on an object already made`,
           ...block(
-            `${member}(${names.join(", ")})`,
-            vmBody(c.params, fallback(c, name, names)),
+            `${member}(${params})`,
+            [
+              `if (hostMade_) Fiber.abort(${wrenString(`${owner} is made already: its constructor runs once.`)})`,
+              ...vmBody(c.params, fallback(c, name, names)),
+            ],
             "  ",
           ),
+          `  ${lateConstructorName(name)}(${params}) { ${member}(${params}) }`,
         );
         for (let arity = requiredCount(c.params); arity <= names.length; arity++) {
           const args = names.map((n, i) => {
@@ -778,9 +786,10 @@ function ctorLines(
   return out;
 }
 
-/** A host constructor's late form (ctorLines): `new` is `lateNew_`. */
-export function lateConstructorName(ctor: string): string {
-  return `late${ctor[0]!.toUpperCase()}${ctor.slice(1)}_`;
+/** A host constructor's late form (ctorLines): `new` is `lateNew_`; with
+ *  its class, the body only that class has (`lateFormNew_`). */
+export function lateConstructorName(ctor: string, owner = ""): string {
+  return `late${owner}${ctor[0]!.toUpperCase()}${ctor.slice(1)}_`;
 }
 
 /** A fragment's members, indented into a class body. */
@@ -820,6 +829,8 @@ function classSource(c: ClassDesc): string {
   // Every root gets it: a subclass's host constructor calls it.
   if (!c.extends && c.construct && c.idGetter)
     lines.push(`  init_(ref) {`, `    _id = ref["__ref"][1]`, `    Refs_.add(_id, this)`, `  }`);
+  // Whether the object has its host object yet (a late constructor's guard).
+  if (!c.extends && c.construct) lines.push(`  hostMade_ { _id != null }`);
   lines.push(
     ...ctorLines(
       c.name,

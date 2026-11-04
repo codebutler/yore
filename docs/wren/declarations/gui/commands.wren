@@ -114,15 +114,21 @@ class Command {
   getTooltip() as String
 
   // Sets the keys that run the command ("mod+p", "f5"); null for none. Every
-  // chord runs it, and a hint shows the first.
+  // chord runs it, and a hint shows the first. A shortcut may also be written
+  // as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then Ctrl or ⌘,
+  // and the command keeps the chord ("mod+s").
   shortcut() as Command
 
   // Sets the keys that run the command ("mod+p", "f5"); null for none. Every
-  // chord runs it, and a hint shows the first.
+  // chord runs it, and a hint shows the first. A shortcut may also be written
+  // as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then Ctrl or ⌘,
+  // and the command keeps the chord ("mod+s").
   shortcut(chord as String) as Command
 
   // Sets the keys that run the command ("mod+p", "f5"); null for none. Every
-  // chord runs it, and a hint shows the first.
+  // chord runs it, and a hint shows the first. A shortcut may also be written
+  // as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then Ctrl or ⌘,
+  // and the command keeps the chord ("mod+s").
   shortcut(chord as String, more as String or List(of String)) as Command
 
   // The first chord that runs the command, or null.

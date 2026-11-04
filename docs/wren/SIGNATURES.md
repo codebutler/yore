@@ -109,9 +109,9 @@ One command an app declares once and shows on any surface.
 - `tooltip()` → `gui/commands.Command.tooltip` — `tooltip()`. Sets the text a tooltip shows; null shows the label.
 - `tooltip(_)` → `gui/commands.Command.tooltip` — `tooltip(value as String)`. Sets the text a tooltip shows; null shows the label.
 - `getTooltip()` → `gui/commands.Command.getTooltip` — `getTooltip() as String`. The text a tooltip shows: its own, or the label.
-- `shortcut()` → `gui/commands.Command.shortcut` — `shortcut()`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
-- `shortcut(_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String)`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
-- `shortcut(_,_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String, more as String or List(of String))`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.
+- `shortcut()` → `gui/commands.Command.shortcut` — `shortcut()`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first. A shortcut may also be written as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then Ctrl or ⌘, and the command keeps the chord ("mod+s").
+- `shortcut(_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String)`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first. A shortcut may also be written as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then Ctrl or ⌘, and the command keeps the chord ("mod+s").
+- `shortcut(_,_)` → `gui/commands.Command.shortcut` — `shortcut(chord as String, more as String or List(of String))`. Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first. A shortcut may also be written as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then Ctrl or ⌘, and the command keeps the chord ("mod+s").
 - `getShortcut()` → `gui/commands.Command.getShortcut` — `getShortcut() as String or Null`. The first chord that runs the command, or null.
 - `getShortcuts()` → `gui/commands.Command.getShortcuts` — `getShortcuts() as List(of String)`. Every chord that runs the command.
 - `shortcutHint()` → `gui/commands.Command.shortcutHint` — `shortcutHint() as String or Null`. The first chord as display text ("Ctrl+P", "⌘P" on a Mac), or null.

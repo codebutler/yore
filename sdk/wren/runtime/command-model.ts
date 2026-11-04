@@ -24,7 +24,6 @@ import {
   HANDLER_RE,
   RESERVED_COMMAND_NAMES,
   reservedNameReason,
-  commandParents,
   validateControlName,
   type CommandSpec,
   type FormDoc,
@@ -32,6 +31,10 @@ import {
   type PopupSpec,
 } from "./form-model.ts";
 import { parseShortcut } from "./command-shortcut.ts";
+import { commandChildren, commandParents } from "./command-tree.ts";
+
+/** A submenu's commands, in order (command-tree.ts). */
+export { commandChildren };
 
 /** A shortcut as stored, or why it cannot be one (command-shortcut.ts). */
 export { parseShortcut };
@@ -42,15 +45,6 @@ export function newCommandId(): string {
 
 export function newPopupId(): string {
   return "pp_" + Math.random().toString(36).slice(2, 10);
-}
-
-/** The commands of `parent`'s submenu (null = the top level), in order. */
-export function commandChildren(
-  commands: readonly CommandSpec[],
-  parent: string | null,
-): CommandSpec[] {
-  const up = commandParents(commands);
-  return commands.filter((c) => (up.get(c.id) ?? null) === parent);
 }
 
 /** One command and its submenu, for anything that draws the list as a tree. */

@@ -64,7 +64,13 @@
 // It returns when the dialog unloads — with what it
 // passed to close(result), or null when the user closed its window.
 
-import type { FormDoc, CommandSpec, PopupSpec, RaisedEvent } from "./form-model.ts";
+import type {
+  FormDoc,
+  CommandSpec,
+  FormToolbarSpec,
+  PopupSpec,
+  RaisedEvent,
+} from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
 import {
@@ -88,6 +94,7 @@ import { completionMembers, inheritedSignatures } from "../bindings/model.ts";
 import { eventOf } from "../bindings/define.ts";
 import { builtinControlType } from "./controls/registry.ts";
 import { Command as CommandDesc } from "../generated/gui/commands/Command.ts";
+import { commandChildren, tidySeparators } from "./command-tree.ts";
 
 /** A control as the prelude needs it. */
 export interface PreludeControl {
@@ -244,6 +251,10 @@ export interface PreludeForm {
   readonly commands?: readonly CommandSpec[];
   /** The form's popup menus; absent: none. */
   readonly popups?: readonly PopupSpec[];
+  /** Its toolbar slot's default arrangement and its title list; absent:
+   *  none (a UserControl's, or test fixtures). */
+  readonly toolbar?: FormToolbarSpec;
+  readonly titleCommands?: readonly string[];
   /** The handlers its base class raises (formHandlers); absent: none. */
   readonly handlers?: readonly BootHandler[];
   readonly formWires?: Readonly<Record<string, string>>;
@@ -271,6 +282,8 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       controls: f.doc.controls,
       commands: f.doc.commands,
       popups: f.doc.popups,
+      toolbar: f.doc.toolbar,
+      titleCommands: f.doc.titleCommands,
       handlers: formHandlers(f.doc),
       formWires: f.doc.form.handlers,
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
@@ -421,6 +434,16 @@ class WrenchForms_ {
     }
     return mine[id]
   }
+  // A form's command or popup (R4): its Command or Menu, made by the
+  // form's commands_() each time it loads.
+  static command_(form, id) {
+    ensure_(form.fid_)
+    return form.commands__[id]
+  }
+  // Where a form's toolbar arrangement is kept: per run (the IDE's project,
+  // a made app) when the host says (place_), else by the form's name.
+  static place_=(key) { __place = key }
+  static toolbarId_(name, docId) { __place == null ? name : "%(__place):%(docId)" }
   // A UserControl's object on a loaded form (F15): its run id is its own.
   static addPart_(fid, part) {
     if (__byId == null) __byId = {}
@@ -892,12 +915,16 @@ class WrenchForm_ {
     var fid = form.fid_
     if (WrenchForms_.loaded_(fid)) return
     WrenchForms_.loaded_(fid, true)
+    // Its commands and popups, on its window before the host adds what its
+    // tray and document give it.
+    form.commands_()
     // The load builds the form's UserControls (F15): each is an object of
     // its class, made here before anything can raise an event on it, and
     // its own Load runs before the form's.
     var parts = WrenchHost_.form_(fid, "load")
     if (parts != null) {
       for (p in parts) WrenchForms_.addPart_(p[0], WrenchParts_.make_(p[1]))
+      for (p in parts) WrenchForms_.byId_(p[0]).commands_()
       // The form's stored values for each one's code properties (F15.3).
       for (p in parts) {
         if (p.count > 2 && p[2] != null) WrenchParts_.apply_(WrenchForms_.byId_(p[0]), p[2])
@@ -1033,10 +1060,21 @@ export function preludeSource(
           "}",
         ]
       : ["class WrenchStore_ {", "  static items_(v) { null }", "}"]),
-    // A tray Share is lib/share's (F16 § 7.5): imported when one exists,
-    // with the Command its Share… is.
+    // A tray Share is lib/share's (F16 § 7.5): imported when one exists.
     ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Share"))
-      ? ['import "lib/share" for Share', 'import "gui/commands" for Command']
+      ? ['import "lib/share" for Share']
+      : []),
+    // A form's commands and popups are the toolkit's Command and Menu
+    // (formCommandLines), and so is a tray Share's Share…: imported under
+    // names of the prelude's own, so the project may still declare a
+    // class Command or Menu.
+    ...([...forms, ...userControls].some(
+      (f) => f.commands?.length || f.tray?.some((t) => t.kind === "Share"),
+    )
+      ? ['import "gui/commands" for Command as WrenchCommand_']
+      : []),
+    ...([...forms, ...userControls].some((f) => f.popups?.length)
+      ? ['import "gui/toolkit" for Menu as WrenchMenu_']
       : []),
     // The project's Records (F16 § 3): their classes before anything that
     // names them.
@@ -1097,6 +1135,8 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchRepeat_",
   "WrenchTable_",
   "WrenchStore_",
+  "WrenchCommand_",
+  "WrenchMenu_",
   "Forms",
   "UserControl",
 ];
@@ -1119,6 +1159,11 @@ export interface BootForm {
   readonly formWires?: Readonly<Record<string, string>>;
   readonly controls?: readonly PreludeControl[];
   readonly commands?: readonly CommandSpec[];
+  /** Its popup menus, its toolbar slot's defaults and its title list
+   *  (formCommandLines). */
+  readonly popups?: readonly PopupSpec[];
+  readonly toolbar?: FormToolbarSpec;
+  readonly titleCommands?: readonly string[];
   /** Its component tray (F16 § 4): one getter each, made in `tray_()`. */
   readonly tray?: readonly TrayItemSpec[];
   /** Its bound rows (F16 § 5); absent: none. */
@@ -1157,12 +1202,24 @@ export function bootFormParts(doc: {
   readonly controls: readonly PreludeControl[];
   readonly commands?: readonly CommandSpec[];
   readonly popups?: readonly PopupSpec[];
+  readonly toolbar?: FormToolbarSpec;
+  readonly titleCommands?: readonly string[];
   readonly tray?: readonly TrayItemSpec[];
   readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
   readonly formWires?: Readonly<Record<string, string>>;
 }): Pick<
   BootForm,
-  "objects" | "tray" | "bindings" | "repeaters" | "tables" | "controls" | "commands" | "formWires"
+  | "objects"
+  | "tray"
+  | "bindings"
+  | "repeaters"
+  | "tables"
+  | "controls"
+  | "commands"
+  | "popups"
+  | "toolbar"
+  | "titleCommands"
+  | "formWires"
 > {
   const bindings = formBindings(doc.controls);
   const repeaters = formRepeaters(doc.controls);
@@ -1171,6 +1228,9 @@ export function bootFormParts(doc: {
     objects: formObjects(doc),
     controls: doc.controls,
     commands: doc.commands,
+    ...(doc.popups?.length ? { popups: doc.popups } : {}),
+    ...(doc.toolbar ? { toolbar: doc.toolbar } : {}),
+    ...(doc.titleCommands?.length ? { titleCommands: doc.titleCommands } : {}),
     formWires: doc.form?.handlers ?? doc.formWires,
     ...(doc.tray?.length ? { tray: doc.tray } : {}),
     ...(bindings.length ? { bindings } : {}),
@@ -1329,7 +1389,8 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `    return super.id_`,
     `  }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
-    ...form.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    ...objectGetters(form),
+    ...formCommandLines(form, { id: form.id, name: form.name }),
     "  formWire_() {",
     ...Object.entries(form.formWires ?? {})
       .filter(([event]) => event !== "Load" && event !== "Unload")
@@ -1444,6 +1505,97 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   return lines.join("\n");
 }
 
+/** A form's getters for its controls, commands and popups: a control is
+ *  its widget (the host's), a command its Command and a popup its Menu,
+ *  which commands_() made. Each loads the form on first use. */
+function objectGetters(form: {
+  readonly objects: readonly { readonly id: string; readonly name: string }[];
+  readonly commands?: readonly CommandSpec[];
+  readonly popups?: readonly PopupSpec[];
+}): string[] {
+  const made = new Set([
+    ...(form.commands ?? []).map((c) => c.id),
+    ...(form.popups ?? []).map((p) => p.id),
+  ]);
+  return form.objects.map((o) =>
+    made.has(o.id)
+      ? `  ${o.name} { WrenchForms_.command_(this, ${wrenString(o.id)}) }`
+      : `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`,
+  );
+}
+
+/**
+ * A form's Commands-panel commands as Wren over the generated toolkit
+ * (R4): `commands_()` makes each one a `Command` (its text, glyph, group,
+ * shortcut as the panel spells it, enabled state, tag and — a toggle — its
+ * check; a submenu's children too) and each popup a `Menu` of its
+ * commands' rows (a name no command has left out, the rules around it
+ * tidied). On a form (`window`, its designer id and name), every command
+ * goes on the form's window, the toolbar slot is declared with the form's
+ * arrangement (kept per run under WrenchForms_.toolbarId_) and its title
+ * list is the form's. A UserControl (`window` null) has no window: its
+ * commands serve its code and popups. The form's load runs it, each time,
+ * before the host adds what its tray and document give the window.
+ */
+function formCommandLines(
+  form: {
+    readonly commands?: readonly CommandSpec[];
+    readonly popups?: readonly PopupSpec[];
+    readonly toolbar?: FormToolbarSpec;
+    readonly titleCommands?: readonly string[];
+  },
+  window: { readonly id: string; readonly name: string } | null,
+): string[] {
+  const commands = form.commands ?? [];
+  const body: string[] = [];
+  const added: string[] = [];
+  const varOf = new Map<string, string>();
+  const build = (parent: string | null): string[] =>
+    commandChildren(commands, parent).map((spec) => {
+      const v = `c${varOf.size}`;
+      varOf.set(spec.name, v);
+      const chain = [
+        `WrenchCommand_.new(${wrenString(spec.name)}, ${wrenString(spec.text)})`,
+        ...(spec.icon ? [`icon(${wrenString(spec.icon)})`] : []),
+        `group(${wrenString(spec.group)})`,
+        `enabled(${spec.enabled})`,
+        ...(spec.toggle ? [`checked(${spec.checked})`] : []),
+        `tag(${wrenString(spec.tag)})`,
+        ...(spec.shortcut ? [`shortcut(${wrenString(spec.shortcut)})`] : []),
+      ];
+      body.push(
+        `    var ${v} = ${chain.join(".")}`,
+        `    _commands[${wrenString(spec.id)}] = ${v}`,
+      );
+      added.push(v);
+      const children = build(spec.id);
+      if (children.length) body.push(`    ${v}.submenu([${children.join(", ")}])`);
+      return v;
+    });
+  build(null);
+  if (window) {
+    for (const v of added) body.push(`    this.addCommand(${v})`);
+    const toolbar = form.toolbar ?? { entries: [], labels: "icons" };
+    body.push(
+      `    this.toolbar(${wrenLiteral(toolbar.entries)}, {"id": WrenchForms_.toolbarId_(${wrenString(window.name)}, ${wrenString(window.id)}), "labels": ${wrenString(toolbar.labels)}})`,
+      `    this.titleCommands(${wrenLiteral(form.titleCommands ?? [])})`,
+    );
+  }
+  for (const popup of form.popups ?? []) {
+    const items = tidySeparators(
+      popup.items.filter((item) => item === "separator" || varOf.has(item)),
+      (item) => item === "separator",
+    );
+    const rows = items.map((item) =>
+      item === "separator" ? "WrenchMenu_.new().separator()" : `${varOf.get(item)}.menuItem()`,
+    );
+    body.push(
+      `    _commands[${wrenString(popup.id)}] = WrenchMenu_.new().replaceItems([${rows.join(", ")}])`,
+    );
+  }
+  return ["  commands__ { _commands }", "  commands_() {", "    _commands = {}", ...body, "  }"];
+}
+
 /** A tray Share's Share… command's id. */
 export const FORM_SHARE_COMMAND = "form.share";
 
@@ -1455,7 +1607,7 @@ function shareCommandLines(tray: readonly { readonly kind: string; readonly name
   const share = tray.find((t) => t.kind === "Share");
   if (!share) return [];
   return [
-    `    var share = Command.new(${wrenString(FORM_SHARE_COMMAND)}, "Share…").icon("handshake").group("Share")`,
+    `    var share = WrenchCommand_.new(${wrenString(FORM_SHARE_COMMAND)}, "Share…").icon("handshake").group("Share")`,
     `    share.onRun {|e| this.${share.name}.showInvite() }`,
     // Live while the session is: once left, its invite has nothing to show.
     `    share.bindEnabled(Fn.new { this.${share.name}.state.value != "left" })`,
@@ -1507,7 +1659,8 @@ export function userControlBaseSource(
     `  load() { Fiber.abort(${wrenString(`A ${u.name} loads with the form it is on, and that form is not loaded.`)}) }`,
     `  controls { WrenchForm_.group_(fid_, null) }`,
     `  group(name) { WrenchForm_.group_(fid_, name) }`,
-    ...u.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    ...objectGetters(u),
+    ...formCommandLines(u, null),
     "  wired_(event) {",
     ...["Load", "Unload"].flatMap((event) =>
       u.formWires?.[event]

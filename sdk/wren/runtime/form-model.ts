@@ -66,6 +66,10 @@ import {
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
 import { newDataTableSpec, parseDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
+import { commandParents } from "./command-tree.ts";
+
+/** Each command's parent id (command-tree.ts). */
+export { commandParents };
 export { newDataTableSpec, staticTableRows } from "./datatable-model.ts";
 export type { DataTableSpec, TableColumnSpec, TableStaticRowSpec } from "./datatable-model.ts";
 
@@ -2071,29 +2075,6 @@ function parsePopup(raw: unknown, at: string): PopupSpec {
     name,
     items: stringList(raw.items, `${at}.items`),
   };
-}
-
-/** Each command's parent id, or null (the top level): a parent that is
- *  missing, the command itself, or part of a cycle is the top level — as a
- *  control's container is (parentMap). */
-export function commandParents(commands: readonly CommandSpec[]): Map<string, string | null> {
-  const byId = new Map(commands.map((c) => [c.id, c]));
-  const parent = new Map<string, string | null>();
-  for (const m of commands) {
-    const up = m.parent === undefined ? undefined : byId.get(m.parent);
-    parent.set(m.id, up && up.id !== m.id ? up.id : null);
-  }
-  for (const m of commands) {
-    const seen = new Set<string>([m.id]);
-    for (let at = parent.get(m.id) ?? null; at !== null; at = parent.get(at) ?? null) {
-      if (seen.has(at)) {
-        parent.set(m.id, null);
-        break;
-      }
-      seen.add(at);
-    }
-  }
-  return parent;
 }
 
 /** One form's fields (`form`, `controls`, `commands`, `code`, …) off one entry of

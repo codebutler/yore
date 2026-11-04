@@ -127,19 +127,12 @@ import { fixedBacking } from "../../../gui/internal/widgets/canvas-painting.ts";
 import { makePainter } from "../../../gui/internal/painters.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { HostBindings } from "../../bindings/dispatch.ts";
-import { wrapMenu, wrapWidget } from "../../generated/gui/toolkit/host.ts";
+import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../../generated/gui/form/host.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
-import {
-  appendTitleCommands,
-  buildFormCommands,
-  formTray,
-  type FormCommands,
-  type FormTray,
-} from "../run-commands.ts";
+import { appendTitleCommands, formTray, type FormTray } from "../run-commands.ts";
 import type { HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
-import { wrapCommand } from "../../generated/gui/commands/host.ts";
 import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
 import { endSandbox, runSandbox } from "./sandbox.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
@@ -898,18 +891,12 @@ export async function startProgramHost(
     return c;
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
-  // Each loaded form's commands on its toolkit Form (runtime.ts's
-  // f.commands), built when it loads.
-  const formCommands = new Map<string, FormCommands>();
-  const commandsOf = (formId: string): FormCommands => {
-    let made = formCommands.get(formId);
-    if (made) return made;
-    // A UserControl (a part) has no window of its own.
-    const win = hostOfPart.has(formId) ? null : hostForm(formId);
-    made = buildFormCommands(forms.get(formId)!.doc, win);
-    formCommands.set(formId, made);
-    if (win) appendTitleCommands(win, trayOf(formId).install(win));
-    return made;
+  // What a loaded form's tray adds to its window (runtime.ts's
+  // installCommands), after the commands its Wren code made.
+  const installTray = (formId: string): void => {
+    if (hostOfPart.has(formId)) return;
+    const win = hostForm(formId);
+    appendTitleCommands(win, trayOf(formId).install(win));
   };
   /** Each form's tray commands (runtime.ts's RunForm.tray). */
   const trays = new Map<string, FormTray>();
@@ -1339,11 +1326,6 @@ export async function startProgramHost(
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);
-        const made = formCommands.get(formId);
-        const command = made?.byId.get(id);
-        if (command) return bindings!.ref(wrapCommand.wrap(command));
-        const popup = made?.popups.get(id);
-        if (popup) return bindings!.ref(wrapMenu.wrap(popup));
         const part = partOfControl.get(id);
         if (part) return { part_: part };
         return widgetRef(all.get(id)!);
@@ -1413,7 +1395,7 @@ export async function startProgramHost(
         switch (what) {
           case "load": {
             loaded.add(id);
-            commandsOf(id);
+            installTray(id);
             // Its parts, for the VM to make their objects (prelude load_).
             const parts = partsInnerFirst(id).map((part) => [
               part,
@@ -1448,8 +1430,6 @@ export async function startProgramHost(
             dialogEnds.delete(id);
             formHosts.get(id)?.dispose();
             formHosts.delete(id);
-            // Loaded again, its commands are the Commands panel's again.
-            formCommands.delete(id);
             trays.get(id)?.unload();
             // Controls code added go with the form.
             for (const c of all.values())
@@ -2479,7 +2459,8 @@ export async function startProgramHost(
       const hit = p.forms.flatMap((f) => f.doc.commands.map((m) => ({ f, m })));
       const found = hit.find(({ m }) => m.name === name);
       if (!found) throw new Error(`no command ${name}`);
-      const command = commandsOf(found.f.id).byId.get(found.m.id)!;
+      const command = hostForm(found.f.id).command(found.m.name);
+      if (!command) throw new Error(`${found.f.doc.form.name} is not loaded: no command ${name}`);
       // As the palette, a key or a toolbar button does: the handler is
       // queued by the form's hook, then the blocks code gave its onRun.
       command.run();

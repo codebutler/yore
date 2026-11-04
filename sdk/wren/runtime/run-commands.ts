@@ -1,22 +1,13 @@
-// Wrench run-time commands — pure, no DOM. A form's Commands-panel commands
-// as the toolkit's Command objects on its run window, built afresh each time
-// the form loads, with the toolbar slot it declared, its curated title list
-// and its designed popup menus (rows that follow their commands). The
-// Command is the live state: code changes one (enabled, checked, label) and
-// the toolbar button, palette row and popup row follow. runtime.ts and the
-// test program host both build through here, so the two cannot drift; only
-// what a run does (send the Run event to the form's handler) is theirs.
-//
-// Also here: what a form's component tray adds to its window — a tray
+// Wrench run-time commands — pure, no DOM. A form's Commands-panel commands,
+// toolbar slot, title list and popups are Wren over the generated toolkit
+// (the prelude's commands_(), R4); what is here is what the run's host adds
+// to the window after them: a tray
 // Store's Undo / Redo (the window's edit operations; its History is the
 // window system's `edit.history`). A tray Share's Share… (`form.share`) is
 // emitted Wren (prelude.ts): a Command that shows the session's invite.
 
 import { computed, signal, untrack, type ReadSignal } from "../../std/signal.ts";
-import { Command, Menu, type EditOperation, type Window } from "../../gui/toolkit.ts";
-import type { CommandSpec, FormDoc } from "./form-model.ts";
-import { commandChildren } from "./command-model.ts";
-import { shortcutChord } from "./command-shortcut.ts";
+import type { Command, EditOperation, Window } from "../../gui/toolkit.ts";
 import type { ChordSample } from "../../gui/shortcuts.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import type { WindowHistory } from "../../system/windows/internal/window-policy-state.ts";
@@ -28,126 +19,6 @@ import { WINDOW_HISTORY_COMMAND } from "../../system/windows/internal/history-co
  *  namespace of its own (its form's commands are bare names), and `doc.*`
  *  is the document system's, so the run window names it for what it shares. */
 export const DOCUMENT_SHARE_COMMAND = "document.share";
-
-/** One loaded form's commands. */
-export interface FormCommands {
-  /** Each designed command, by its designer id (what the form's getters
-   *  and the handlers route by). */
-  readonly byId: ReadonlyMap<string, Command>;
-  /** Each designed popup menu, by its designer id. */
-  readonly popups: ReadonlyMap<string, Menu>;
-  /** The Commands panel's command each Command was built from. */
-  readonly specOf: ReadonlyMap<Command, CommandSpec>;
-}
-
-/** A form's command: its shortcuts, set by the designer or by the form's
- *  code (`save.shortcut = "Ctrl+S"`), are spelled as the Commands panel
- *  spells them and read back as chords (`mod+s`). */
-class FormCommand extends Command {
-  override shortcut(chord: string | null, ...more: string[]): this {
-    return super.shortcut(chord === null ? null : shortcutChord(chord), ...more.map(shortcutChord));
-  }
-}
-
-/** What a form's commands are built with. */
-export interface FormCommandOptions {
-  /** Hears every run of a designed command (a palette pick, its key, a
-   *  toolbar button, a popup row), before any block code gave its onRun. */
-  readonly run?: (command: Command, spec: CommandSpec) => void;
-  /** Where the user's arrangement of the toolbar is kept, under the app: a
-   *  project's forms (and a made app's) apart from another's. Defaults to
-   *  the form's name. */
-  readonly toolbarId?: string;
-}
-
-/** The entries with no separator first, last or after another. */
-export function tidySeparators<T>(entries: readonly T[], isSeparator: (entry: T) => boolean): T[] {
-  const out: T[] = [];
-  for (const entry of entries) {
-    if (isSeparator(entry) && (out.length === 0 || isSeparator(out.at(-1)!))) continue;
-    out.push(entry);
-  }
-  while (out.length && isSeparator(out.at(-1)!)) out.pop();
-  return out;
-}
-
-/** The method a run of the command `spec` designed calls on its form, or
- *  null when it has none (or the form's code does not declare it). */
-export function commandMethod(
-  spec: CommandSpec,
-  handlers: ReadonlyMap<string, number>,
-): string | null {
-  if (!spec.handler) return null;
-  return handlers.has(spec.handler) ? spec.handler : null;
-}
-
-/**
- * The form's commands as Commands on its run window: each one added
- * (submenu children too, so their keys run them) with the Commands panel's
- * text, glyph, group, shortcut, enabled state, tag and — for a toggle — its
- * check. The window's toolbar slot is declared with the form's default
- * arrangement, its title list is the form's, and each popup is a Menu of
- * its commands' rows (a name no command has is left out, and the rules
- * around it tidied). A UserControl has no window of its own (`window`
- * null): its commands are built for its code and popups, on no window.
- */
-export function buildFormCommands(
-  doc: FormDoc,
-  window: Window | null,
-  options: FormCommandOptions = {},
-): FormCommands {
-  const byId = new Map<string, Command>();
-  const byName = new Map<string, Command>();
-  const specOf = new Map<Command, CommandSpec>();
-  const all: Command[] = [];
-  const build = (parent: string | null): Command[] =>
-    commandChildren(doc.commands, parent).map((spec) => {
-      const command = new FormCommand(spec.name, spec.text)
-        .icon(spec.icon)
-        .group(spec.group)
-        .enabled(spec.enabled)
-        .checked(spec.toggle ? spec.checked : null)
-        .tag(spec.tag);
-      if (spec.shortcut) {
-        // A hand-edited file's refused shortcut (Alt+S) binds nothing; the
-        // Commands panel says why (commands-editor's shortcutWarning).
-        try {
-          command.shortcut(spec.shortcut);
-        } catch (error) {
-          console.warn(`[wrench-commands] ${spec.name}: ${(error as Error).message}`);
-        }
-      }
-      if (options.run) command.onRun(() => options.run!(command, spec));
-      byId.set(spec.id, command);
-      byName.set(spec.name, command);
-      specOf.set(command, spec);
-      all.push(command);
-      const children = build(spec.id);
-      if (children.length) command.submenu(children);
-      return command;
-    });
-  build(null);
-  if (window) {
-    for (const command of all) window.addCommand(command);
-    window.toolbar(doc.toolbar.entries, {
-      id: options.toolbarId ?? doc.form.name,
-      labels: doc.toolbar.labels,
-    });
-    window.titleCommands(doc.titleCommands);
-  }
-  const popups = new Map<string, Menu>();
-  for (const popup of doc.popups) {
-    const items = tidySeparators(
-      popup.items.filter((item) => item === "separator" || byName.has(item)),
-      (item) => item === "separator",
-    );
-    const rows = items.map((item) =>
-      item === "separator" ? new Menu().separator() : byName.get(item)!.menuItem(),
-    );
-    popups.set(popup.id, new Menu().replaceItems(rows));
-  }
-  return { byId, popups, specOf };
-}
 
 /** Puts system commands at the end of the window's title list, after a
  *  rule when the form listed its own. */

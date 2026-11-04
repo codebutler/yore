@@ -33,7 +33,7 @@ import type { JsonValue } from "../std/json-value.ts";
 import { effect, signal, untrack, type Dispose, type ReadSignal } from "../std/signal.ts";
 import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
-import { availableShortcuts, formatShortcut } from "./shortcuts.ts";
+import { availableShortcuts, chordOf, formatShortcut } from "./shortcuts.ts";
 
 /** How a command's toolbar button looks: "tool", a glyph (or its label when
  *  it has none), or "iconLabel", its glyph over its label. */
@@ -155,17 +155,23 @@ export class Command {
 
   /**
    * Sets the keys that run the command ("mod+p", "f5"); null for none. Every
-   * chord runs it, and a hint shows the first.
+   * chord runs it, and a hint shows the first. A shortcut may also be
+   * written as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then
+   * Ctrl or ⌘, and the command keeps the chord ("mod+s").
    *
    * @example
    * ```wren
    * import "gui/commands" for Command
    * var save = Command.new("save", "Save").shortcut("mod+s", "f2")
    * System.print(save.getShortcuts().count) //> 2
+   * save.shortcut("Ctrl+Shift+S")
+   * System.print(save.getShortcut()) //> mod+shift+s
    * ```
    */
   shortcut(chord: string | null, ...more: string[]): this {
-    this.#chords.set(chord === null ? [] : [chord, ...more].filter((c) => c.trim() !== ""));
+    this.#chords.set(
+      chord === null ? [] : [chord, ...more].filter((c) => c.trim() !== "").map(chordOf),
+    );
     return this;
   }
 

@@ -12,15 +12,14 @@ import { addForm, blankProject, replaceForm, type DocumentSpec } from "./project
 import {
   addStoreHistoryCommands,
   appendTitleCommands,
-  buildFormCommands,
   desktopKeyRoute,
   desktopVisualTakesKey,
   formTray,
-  tidySeparators,
   type StoreHistory,
   type StoreStep,
 } from "./run-commands.ts";
-import { shortcutChord } from "./command-shortcut.ts";
+import { tidySeparators } from "./command-tree.ts";
+import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import { runEditOperation } from "../../gui/internal/widgets/widget.ts";
 import { documentCfgFor } from "./document-runtime.ts";
@@ -91,56 +90,95 @@ function commands(): FormDoc {
   return doc;
 }
 
-describe("a form's commands on its window", () => {
-  test("each command on the window by its name; toolbar, title list and popups", () => {
-    const win = new Window({ frame: { name: "form" } });
-    const doc = commands();
-    const { byId, popups, specOf } = buildFormCommands(doc, win);
-    expect(win.commands().map((c) => c.id)).toEqual([
-      "create",
-      "open",
-      "recent",
-      "recentOne",
-      "recentTwo",
-      "statusBar",
-    ]);
-    const open = win.command("open")!;
-    expect(byId.get("c_open")).toBe(open);
-    expect(open.getLabel()).toBe("Open");
-    expect(open.getShortcut()).toBe("mod+o");
-    expect(open.getIcon()).toBe("folder-open");
-    expect(win.command("create")!.getGroup()).toBe("File");
-    expect(win.command("statusBar")!.isChecked()).toBe(true);
-    expect(open.isChecked()).toBeNull();
-    expect(win.command("recentOne")!.getTag()).toBe("/Home/one.txt");
-    expect(specOf.get(win.command("recentTwo")!)!.handler).toBe("Recent_Run");
-    expect(
-      win
-        .command("recent")!
-        .getChildren()
-        .map((c) => c.id),
-    ).toEqual(["recentOne", "recentTwo"]);
-    expect(win.toolbarEntries()).toEqual(["create", "separator", "open"]);
-    expect(windowSystem(win).toolbarDefaults()).toEqual({
-      entries: ["create", "separator", "open"],
-      labels: "icons",
-    });
-    expect(win.getTitleCommands()).toEqual(["statusBar", "separator", "recent"]);
-    const popup = popups.get("p_edit")!;
-    expect(menuRows(popup).map((r) => (r.separator ? "-" : r.label))).toEqual([
-      "Create",
-      "-",
-      "Open",
-    ]);
-  });
+/** The fixture's commands as toolkit Commands on `win` (what the form's
+ *  emitted commands_() makes, made here directly), for the tests of the
+ *  toolkit's key routing around a form's commands. Each run is recorded. */
+function fixtureCommands(
+  win: Window,
+  runs: string[] = [],
+  shortcuts: Readonly<Record<string, string>> = {},
+) {
+  const make = (id: string, label: string) => {
+    const command = new Command(id, label).onRun(() => void runs.push(id));
+    const shortcut = shortcuts[id] ?? (id === "open" ? "Ctrl+O" : undefined);
+    if (shortcut) command.shortcut(shortcut);
+    return command;
+  };
+  const create = make("create", "Create");
+  const open = make("open", "Open");
+  const one = make("recentOne", "One");
+  const two = make("recentTwo", "Two");
+  const recent = make("recent", "Recent").submenu([one, two]);
+  const status = make("statusBar", "Status Bar").checked(true);
+  for (const command of [create, open, recent, one, two, status]) win.addCommand(command);
+  win.toolbar(["create", "separator", "open"], { id: "Form1", labels: "icons" });
+  win.titleCommands(["statusBar", "separator", "recent"]);
+  const popup = new Menu().replaceItems([
+    create.menuItem(),
+    new Menu().separator(),
+    open.menuItem(),
+  ]);
+  return { open, popup };
+}
 
-  test("shortcuts become chords: Ctrl is mod, named keys are KeyboardEvent keys", () => {
-    expect(shortcutChord("Ctrl+Shift+S")).toBe("mod+shift+s");
-    expect(shortcutChord("Alt+Up")).toBe("alt+arrowup");
-    expect(shortcutChord("F5")).toBe("f5");
-    expect(shortcutChord("Ctrl+Delete")).toBe("mod+delete");
-    expect(shortcutChord("Ctrl+PageDown")).toBe("mod+pagedown");
-    expect(shortcutChord("Ctrl+Space")).toBe("mod+space");
+/** A popup's rows as their text ("-" a rule), read by the program. */
+async function popupRows(run: Awaited<ReturnType<typeof startTestRun>>, popup: string) {
+  await run.vm.interpret(
+    `System.print(Forms.Form1.${popup}.items().map {|m| m.isSeparator() ? "-" : m.getText() }.toList)`,
+    { library: true },
+  );
+  return run.vm.output().trim().split("\n").at(-1);
+}
+
+describe("a form's commands on its window", () => {
+  test("each command on the window by its name; toolbar, title list and popups (emitted Wren)", async () => {
+    let doc = setCode(
+      commands(),
+      `import "gui/form" for Form
+class Form1 is Form {
+  Recent_Run(e) {}
+}
+`,
+    );
+    doc = { ...doc, popups: doc.popups.map((p) => ({ ...p, name: "editPopup" })) };
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      const win = run.formWindow();
+      expect(
+        win
+          .commands()
+          .map((c) => c.id)
+          .filter((id) => !id.includes(".")),
+      ).toEqual(["create", "open", "recent", "recentOne", "recentTwo", "statusBar"]);
+      const open = win.command("open")!;
+      expect(open.getLabel()).toBe("Open");
+      // The panel's "Ctrl+O" is Ctrl or ⌘.
+      expect(open.getShortcut()).toBe("mod+o");
+      expect(open.getIcon()).toBe("folder-open");
+      expect(win.command("create")!.getGroup()).toBe("File");
+      expect(win.command("statusBar")!.isChecked()).toBe(true);
+      expect(open.isChecked()).toBeNull();
+      expect(win.command("recentOne")!.getTag()).toBe("/Home/one.txt");
+      expect(
+        win
+          .command("recent")!
+          .getChildren()
+          .map((c) => c.id),
+      ).toEqual(["recentOne", "recentTwo"]);
+      expect(win.toolbarEntries()).toEqual(["create", "separator", "open"]);
+      expect(windowSystem(win).toolbarDefaults()).toEqual({
+        entries: ["create", "separator", "open"],
+        labels: "icons",
+      });
+      expect(win.getTitleCommands()).toEqual(["statusBar", "separator", "recent"]);
+      expect(await popupRows(run, "editPopup")).toBe("[Create, -, Open]");
+      // The form's getter is the window's own command.
+      await run.vm.interpret("System.print(Forms.Form1.open.getShortcut())", { library: true });
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("mod+o");
+    } finally {
+      run.vm.dispose();
+    }
   });
 
   test("a popup row and a key run the command; a child's key too", () => {
@@ -148,14 +186,10 @@ describe("a form's commands on its window", () => {
     const win = new Window({ frame: { name: "form" } });
     const field = new Button("x");
     win.child(field);
-    let doc = commands();
-    doc = setCommandProp(doc, "c_two", "shortcut", "Ctrl+2");
     const runs: string[] = [];
-    const { popups } = buildFormCommands(doc, win, {
-      run: (command) => void runs.push(command.id),
-    });
+    const { popup } = fixtureCommands(win, runs, { recentTwo: "Ctrl+2" });
     const mounted = win.mount(renderer, "desktop");
-    menuRows(popups.get("p_edit")!)
+    menuRows(popup)
       .find((r) => r.label === "Open")!
       .action?.();
     const key = (k: string) =>
@@ -181,10 +215,8 @@ describe("a form's commands on its window", () => {
     const box = new Input();
     const button = new Button("Go");
     win.child(box).child(button);
-    let doc = commands();
-    doc = setCommandProp(doc, "c_new", "shortcut", "Ctrl+A");
     const runs: string[] = [];
-    buildFormCommands(doc, win, { run: (command) => void runs.push(command.id) });
+    fixtureCommands(win, runs, { create: "Ctrl+A" });
     const mounted = win.mount(renderer, "desktop");
     const press = (id: number) =>
       renderer.emit({
@@ -217,7 +249,7 @@ describe("a form's commands on its window", () => {
       answer = deferKeyDefault({ origin: "window" });
     });
     const runs: string[] = [];
-    buildFormCommands(commands(), win, { run: (command) => void runs.push(command.id) });
+    fixtureCommands(win, runs);
     const mounted = win.mount(renderer, "desktop");
     windowSystem(win).reveal(false);
     mounted.selectInputLead(true);
@@ -266,12 +298,10 @@ describe("a form's commands on its window", () => {
       return { type: "consume" };
     });
     const runs: string[] = [];
-    const { byId } = buildFormCommands(commands(), win, {
-      run: (command) => void runs.push(command.id),
-    });
-    // A plain chord from code (parseShortcut refuses it, so it stays a chord).
-    byId.get("c_open")!.shortcut("delete");
-    expect(byId.get("c_open")!.getShortcut()).toBe("delete");
+    const { open } = fixtureCommands(win, runs);
+    // A plain chord from code.
+    open.shortcut("delete");
+    expect(open.getShortcut()).toBe("delete");
     const mounted = win.mount(renderer, "desktop");
     const press = (inLocalControl: boolean) =>
       renderer.emit({
@@ -307,9 +337,9 @@ describe("a form's commands on its window", () => {
   });
 
   test("a wallpaper leaves desktop Enter/Escape alone and takes a shortcut assigned in Load", () => {
-    const doc = addCommand(blankForm(), { parent: null, index: 0, text: "Save", id: "c_save" }).doc;
     const host = new Window({ frame: { name: "wallpaper" } });
-    const { byId } = buildFormCommands(doc, host);
+    const save = new Command("save", "Save");
+    host.addCommand(save);
     const key = (name: string, ctrl = false) => ({
       key: name,
       code: name === "s" ? "KeyS" : name,
@@ -323,7 +353,7 @@ describe("a form's commands on its window", () => {
     expect(desktopVisualTakesKey(false, false, host.commands(), key("Escape"))).toBe(false);
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(false);
     // Form_Load sets this on the live command, after the desktop layer mounts.
-    byId.get("c_save")!.shortcut("Ctrl+S");
+    save.shortcut("Ctrl+S");
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(true);
     expect(desktopVisualTakesKey(false, true, host.commands(), key("s", true))).toBe(false);
     expect(desktopVisualTakesKey(true, true, host.commands(), key("Enter"))).toBe(true);
@@ -349,18 +379,24 @@ describe("a form's commands on its window", () => {
     }
   });
 
-  test("the toolbar's arrangement is kept under the id the run gives (a project's own)", () => {
-    const a = new Window({ frame: { name: "a" } });
-    const b = new Window({ frame: { name: "b" } });
-    buildFormCommands(commands(), a, { toolbarId: "proj-a:f_1" });
-    buildFormCommands(commands(), b, { toolbarId: "proj-b:f_1" });
-    a.setToolbarEntries(["open"]);
-    expect([...stored.keys()]).toEqual(["yore-toolbar.system.proj-a:f_1"]);
-    expect(a.toolbarEntries()).toEqual(["open"]);
-    expect(b.toolbarEntries()).toEqual(["create", "separator", "open"]);
+  test("the toolbar's arrangement is kept under the id the run gives (a project's own)", async () => {
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", commands()));
+    try {
+      // Without a place (the test host), the form's name; a run gives its own.
+      expect(run.formWindow().toolbarEntries()).toEqual(["create", "separator", "open"]);
+      run.formWindow().setToolbarEntries(["open"]);
+      expect([...stored.keys()]).toEqual(["yore-toolbar.system.Form1"]);
+      await run.vm.interpret(
+        'WrenchForms_.place_ = "proj-a"\nSystem.print(WrenchForms_.toolbarId_("Form1", "f_1"))',
+        { library: true },
+      );
+      expect(run.vm.output().trim().split("\n").at(-1)).toBe("proj-a:f_1");
+    } finally {
+      run.vm.dispose();
+    }
   });
 
-  test("a popup drops names no command has and tidies its rules", () => {
+  test("a popup drops names no command has and tidies its rules", async () => {
     let doc = commands();
     doc = setPopupItems(doc, "p_edit", [
       "separator",
@@ -371,26 +407,27 @@ describe("a form's commands on its window", () => {
       "open",
       "separator",
     ]);
-    const { popups } = buildFormCommands(doc, new Window({ frame: { name: "p" } }));
-    expect(menuRows(popups.get("p_edit")!).map((r) => (r.separator ? "-" : r.label))).toEqual([
-      "Create",
-      "-",
-      "Open",
-    ]);
+    doc = { ...doc, popups: doc.popups.map((p) => ({ ...p, name: "editPopup" })) };
+    const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(await popupRows(run, "editPopup")).toBe("[Create, -, Open]");
+    } finally {
+      run.vm.dispose();
+    }
     expect(tidySeparators(["-", "-"], (e) => e === "-")).toEqual([]);
   });
 
-  test("a shortcut set from code is spelled as the Commands panel spells it", () => {
-    const win = new Window({ frame: { name: "s" } });
-    const { byId } = buildFormCommands(commands(), win);
-    const open = byId.get("c_open")!;
+  test("a shortcut set from code may be spelled as a hint shows it", () => {
+    const open = new Command("open", "Open");
     open.shortcut("Ctrl+P");
     expect(open.getShortcut()).toBe("mod+p");
-    open.shortcut("ctrl+shift+f5", "Alt+Up");
+    open.shortcut("Ctrl+Shift+F5", "Alt+Up");
     expect(open.getShortcuts()).toEqual(["mod+shift+f5", "alt+arrowup"]);
-    // A chord already (what Command takes everywhere) is kept as written.
-    open.shortcut("meta+k");
-    expect(open.getShortcut()).toBe("meta+k");
+    // A chord (what Command takes everywhere) is kept as written: a
+    // lowercase ctrl is the Control key itself.
+    open.shortcut("meta+k", "ctrl+tab");
+    expect(open.getShortcuts()).toEqual(["meta+k", "ctrl+tab"]);
     open.shortcut(null);
     expect(open.getShortcuts()).toEqual([]);
   });
@@ -400,7 +437,8 @@ describe("the tray's commands", () => {
   test("a tray Store with no commands: Undo follows its history, and a slot", () => {
     const host = recordingEnvironment(800);
     const win = new Window({ frame: { name: "store" } });
-    buildFormCommands(blankForm(), win);
+    // The form's (empty) toolbar slot, as its commands_() declares it.
+    win.toolbar([], { id: "Form1", labels: "icons" });
     host.environment.mount(win);
     win.setVisibility(true).activate();
     const remove = addEditCommands(win);
@@ -515,7 +553,7 @@ describe("a document form", () => {
     const cfg = documentCfgFor(SPEC, "droplet:Jotter", { open: async () => true });
     expect("extraMenuItems" in cfg).toBe(false);
     const win = new Window({ frame: { name: "doc", document: true } });
-    buildFormCommands(commands(), win);
+    fixtureCommands(win);
     const list = curatedList(win);
     expect(list.rows.some((r) => r.kind === "menu")).toBe(false);
     const ids = list.rows.flatMap((r) => (r.kind === "command" ? [r.command.id] : []));
@@ -526,7 +564,7 @@ describe("a document form", () => {
   test("its palette lists a submenu's children once, under it", () => {
     // Recent's One and Two are window commands too (their keys run them).
     const win = new Window({ frame: { name: "form" } });
-    buildFormCommands(commands(), win);
+    fixtureCommands(win);
     expect(win.command("recentOne")).not.toBeNull();
     expect(searchRows("one", "everything", win).map((hit) => hit.label)).toEqual(["Recent ▸ One"]);
     const all = allCommandsList(win).rows.flatMap((r) =>

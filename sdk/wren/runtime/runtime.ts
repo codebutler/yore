@@ -149,16 +149,12 @@ import { host as hostSession, join as joinSession, type Session } from "../../ne
 import {
   DOCUMENT_SHARE_COMMAND,
   appendTitleCommands,
-  buildFormCommands,
   desktopKeyRoute,
   desktopVisualTakesKey,
   formTray,
-  type FormCommands,
   type FormTray,
 } from "./run-commands.ts";
 import { Command } from "../../gui/commands.ts";
-import { wrapCommand } from "../generated/gui/commands/host.ts";
-import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { outputLine } from "./terminal-io.ts";
@@ -213,6 +209,7 @@ import {
   verbMethods,
   verbsSource,
   programErrorText,
+  wrenString,
   formObjects,
   bootFormParts,
   type ObjectRef,
@@ -624,8 +621,6 @@ interface RunForm {
   closeRequested: boolean;
   /** Its close action entered the form (Unload may itself wait). */
   closeStarted: boolean;
-  /** Its Commands-panel commands on its window, while it is loaded. */
-  commands: FormCommands | null;
   /** The file it shows, when it is a document window (G7): a copy of the
    *  app's document form, made for one file. */
   document: OpenDocument | null;
@@ -698,7 +693,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dialog: null,
       closeRequested: false,
       closeStarted: false,
-      commands: null,
       document: null,
       inode: null,
       userClose: false,
@@ -1282,18 +1276,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     wireEvents(f);
   }
 
-  /** The form's commands on its window (run-commands.ts), and what its
-   *  tray and document add: a tray Store's Undo / Redo / History, a shared
-   *  document's YoreLink…. */
+  /** What a form's tray and document add to its window, after the form's
+   *  own commands (which its Wren code made: the prelude's commands_()): a
+   *  tray Store's Undo / Redo / History, a shared document's YoreLink…. */
   function installCommands(f: RunForm): void {
-    // A UserControl (a part) has no window: its commands serve its code.
-    const win = hostOfPart.has(f.id) ? null : hostForm(f);
-    const made = buildFormCommands(f.doc, win, {
-      // Kept per project (the IDE) or made app, like the window's place.
-      toolbarId: `${info.placeKey}:${docFormId(f.id)}`,
-    });
-    f.commands = made;
-    if (!win) return;
+    // A UserControl (a part) has no window.
+    if (hostOfPart.has(f.id)) return;
+    const win = hostForm(f);
+    const made = win;
     const system = f.tray.install(win, { document: !!f.document });
     const open = f.document;
     if (open && f.inode && docSpec?.share) {
@@ -1308,8 +1298,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           );
         });
       const relabel = () => share.label(open.session() ? "Stop YoreLink" : "YoreLink…");
+      // The window this load put it on (a later load has a new one).
       open.document.onShareChange(() => {
-        if (f.commands === made) relabel();
+        if (f.host === made) relabel();
       });
       relabel();
       win.addCommand(share);
@@ -1679,8 +1670,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.host && !f.host.isClosed()) f.host.dispose();
     f.host = null;
     f.hidden = false;
-    // A form loaded again starts where the designer put it, commands included.
-    f.commands = null;
+    // A form loaded again starts where the designer put it (its commands
+    // are its Wren code's, made again at its load).
     f.tray.unload();
     f.historyOn = null;
     Object.assign(f.form, f.doc.form);
@@ -2082,18 +2073,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pendingTrayInvite = null;
       return invite;
     }),
-    // A designed control's widget, command's Command or popup's Menu, as
-    // its handle ref (the form's getter for it).
+    // A designed control's widget, as its handle ref (the form's getter
+    // for it).
     "wrench.control": json((formId: string, designed: string) => {
       const id = copyObjectId(formId, designed);
-      const made = formById(formId).commands;
-      const command = made?.byId.get(id);
-      if (command || made?.popups.has(id)) {
-        if (!bindings) throw new Error("The run's bindings are not ready.");
-        return bindings.ref(
-          command ? wrapCommand.wrap(command) : wrapMenu.wrap(made!.popups.get(id)!),
-        ) as ObjectRef;
-      }
       // A UserControl is its object in the VM (F15), by its run id.
       const part = partOfControl.get(id);
       if (part) return { part_: part.id };
@@ -3007,7 +2990,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     // The designer's binding cords pulse only for an IDE that shows them.
     const pulses = cb.bindingPushed ? "\nWrenchBind_.pulsing_ = true" : "";
-    const booted = await interpret(bootSource(boot, partBoot) + pulses, true);
+    // Each form's toolbar arrangement is kept per project (the IDE) or made
+    // app, like its window's place.
+    const place = `\nWrenchForms_.place_ = ${wrenString(info.placeKey)}`;
+    const booted = await interpret(bootSource(boot, partBoot) + pulses + place, true);
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = booted.reports.find((r) => r.kind === "runtime");

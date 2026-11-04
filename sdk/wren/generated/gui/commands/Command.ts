@@ -106,10 +106,10 @@ export const Command = defineClass("Command", {
     shortcut: method(
       { chord: t.optional(t.string), more: t.optional(t.oneOf(t.string, t.list(t.string))) },
       t.void,
-      'Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.',
+      'Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first. A shortcut may also be written as a hint shows it ("Ctrl+S", "Alt+Up", "Del"): `Ctrl` is then Ctrl or ⌘, and the command keeps the chord ("mod+s").',
       {
         fluent: true,
-        docs: '```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").shortcut("mod+s", "f2")\nSystem.print(save.getShortcuts().count) //> 2\n```',
+        docs: '```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").shortcut("mod+s", "f2")\nSystem.print(save.getShortcuts().count) //> 2\nsave.shortcut("Ctrl+Shift+S")\nSystem.print(save.getShortcut()) //> mod+shift+s\n```',
       },
     ),
     getShortcut: method(

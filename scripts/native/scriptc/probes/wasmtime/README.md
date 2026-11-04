@@ -166,19 +166,23 @@ nix-wasm's runtime is strict TypeScript now (codebutler/nix-wasm#255, then the
 stacked branches `runtime-env-neutral` and `runtime-strict-types`).
 `linux/typed/build.sh` exports a nix-wasm checkout, applies
 `linux/typed/apply-shims.py` and `apply-env.py`, and compiles it against
-`wasm-api.ts`. No untyped `.js` is left on the boot path; the `.mjs` left are
-the host shims from the JavaScript variant.
+`wasm-api.ts`. The runtime itself is typed; the untyped remainder is the five
+host shims from the JavaScript variant (`worker-self.mjs`, `host-fetch.mjs`,
+`web-shims.mjs`, `boot-node.mjs`, `yore-baseline.mjs`).
 
-| Boot to shell prompt (3 runs each, same session, load average 9–12) | Node 26 | scriptc + Wasmtime |
-|---|---|---|
-| Code cache off (`YW_CACHE=0`) | 5.04–5.06 s | 11.1–13.2 s |
-| Code cache warm | | 7.11–7.14 s |
-| `echo` round trip | 101–103 ms | 102–110 ms |
+| Boot to shell prompt (3 runs each, one session, load average 7–9) | Time |
+|---|---|
+| Node 26, the same nix-wasm commit | 5.1–6.1 s |
+| scriptc, JavaScript runtime (`linux/prepare.sh`), code cache warm | 11.2–11.7 s |
+| scriptc, typed runtime (`linux/typed/`), code cache warm | 6.6–7.2 s |
+| scriptc, typed runtime, code cache off (load 9–12) | 11.1–13.2 s |
+| `echo` round trip, every build | 101–110 ms |
 
-Warm, that is 7.1 s against the JavaScript variant's 8.7–9.2 s, and 2 s
-behind Node. The MMU pass takes 0.75 s inside the boot (`YW_CALLSTATS=1`
+Warm, the typed runtime is about 1.6 times as fast as the JavaScript runtime
+in the same executable, and 1–2 s behind Node. The MMU pass takes 0.75 s inside the boot (`YW_CALLSTATS=1`
 prints it): it took 5.7 s until one write in the dynamic loader was typed
-(see `dispatch-repro/`, second trigger). The remaining gap is not yet
+(see `dispatch-repro/`, second trigger). `scriptc-gaps/` has two smaller
+repros the boot found. The remaining gap is not yet
 measured phase by phase; `sample` hangs on this 20 MB binary.
 
 The boot found one real type bug in the runtime: `wasm_virtio_setup_queue`'s

@@ -23,6 +23,21 @@
     <content type="text/markdown" src="2026-11-04-every-group-is-a-page.md"/>
   </entry>
   <entry>
+    <title>View Source asks the page</title>
+    <id>2026-11-04-view-source-asks-the-page</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-view-source-asks-the-page.md"/>
+    <published>2026-11-04T03:35:00Z</published>
+    <updated>2026-11-04T03:35:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="surf"/>
+    <category term="gecko"/>
+    <category term="code-editor"/>
+    <category term="browser"/>
+    <summary>Surf gained View Source: a view-source: tab with the page&#39;s text in the desktop&#39;s read-only CodeEditor. The hard part was getting the text. The desktop cannot fetch most web pages because of CORS, so the page&#39;s own Gecko engine fetches it with a synchronous XHR.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-view-source-asks-the-page.md"/>
+  </entry>
+  <entry>
     <title>Rolling up a window without laying it out</title>
     <id>2026-11-04-rolling-up-a-window-without-laying-it-out</id>
     <link rel="alternate" type="text/markdown" href="2026-11-04-rolling-up-a-window-without-laying-it-out.md"/>
@@ -53,6 +68,22 @@
     <summary>Yore Shell showed every seeded file as 0 bytes, `file` called them empty, and Tab completion broke on names with spaces. Two causes: the VFS adapter defaulted a missing size to 0, and BusyBox ash was not editing its command line at all. A JavaScript readline sat in front of it. The fix gave sh.wasm BusyBox&#39;s own line editor, a real termios bridge for it, and two small patches where the editor itself was wrong.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
     <content type="text/markdown" src="2026-11-04-the-shell-that-wasnt-editing-its-own-line.md"/>
+  </entry>
+  <entry>
+    <title>Option+Tab, and the key-up that belonged to someone else</title>
+    <id>2026-11-04-option-tab</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-option-tab.md"/>
+    <published>2026-11-04T02:51:44Z</published>
+    <updated>2026-11-04T02:51:44Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="shell"/>
+    <category term="windows"/>
+    <category term="keyboard"/>
+    <category term="switcher"/>
+    <category term="previews"/>
+    <summary>Yore had a blind ⌘` window cycle and no switcher. Now holding Option and tapping Tab brings up a centred panel of live window thumbnails, the same mirrors the taskbar hover previews use. Building it was mostly about keys: how to hear a modifier being released when that key&#39;s press began before the switcher existed, and how to beat a focused text field to Tab. Along the way: a crash screen from mirroring a canvas that wasn&#39;t mounted yet, thumbnails that were blank only because the test browser couldn&#39;t draw them, and two edge cases that only turned up when probed on purpose.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-option-tab.md"/>
   </entry>
   <entry>
     <title>The terminal that never had a scroll bar</title>

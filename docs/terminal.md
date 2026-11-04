@@ -2823,7 +2823,9 @@ BusyBox system.
 
 - **The build** (`vendor/busybox/build.sh`, sh.wasm only). `FEATURE_EDITING`
   with `TAB_COMPLETION`, `REVERSE_SEARCH` and `EDITING_FANCY_PROMPT`.
-  `EDITING_SAVEHISTORY` is off: a saved `$HOME/.ash_history` would appear in
+  `UNICODE_SUPPORT` (with wide and combining characters) makes it move, erase
+  and wrap by character rather than by byte; without it Backspace left half a
+  UTF-8 sequence. `EDITING_SAVEHISTORY` is off: a saved `$HOME/.ash_history` would appear in
   the user's Home folder, so history lasts as long as the tab, as it did
   before. `USERNAME_COMPLETION` and `EDITING_WINCH` are off (one user; no
   SIGWINCH reaches a WASI process).

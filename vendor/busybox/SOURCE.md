@@ -26,8 +26,8 @@ five-command build. uutils retains precedence for overlapping names.
 external commands, redirections, streaming pipelines, and serialized shell
 children through the existing host bridge. Its shell-only configuration remains
 separate from the applet policy. It includes BusyBox's line editor
-(`FEATURE_EDITING`, Tab completion, reverse search, prompt escapes; no saved
-history file), which reads and sets the terminal through sh.wasm's own termios
+(`FEATURE_EDITING`, Tab completion, reverse search, prompt escapes, Unicode
+editing; no saved history file), which reads and sets the terminal through sh.wasm's own termios
 (`docs/terminal.md` §23.14). See `docs/terminal.md` §23 for the shell architecture and
 milestone history; early milestone limitations are not the current contract.
 

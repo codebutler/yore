@@ -1265,6 +1265,9 @@ function ensureInteractionEvents(): void {
 // clears a longhand still in force.
 const LAYOUT_GROUPS: readonly (readonly string[])[] = [
   ["mode", "inline", "position"],
+  // A centred offset is written as `left`/`top`, after them.
+  ["left", "centerLeft"],
+  ["top", "centerTop"],
   [
     "padding",
     "paddingTop",

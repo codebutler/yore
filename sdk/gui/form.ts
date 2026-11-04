@@ -69,9 +69,14 @@ export class Form extends Window {
     // The close box has no caller to tell: a failing Unload handler's error
     // is its own (a Wren block's is reported as the block's error).
     this.onCloseRequest(() => void this.close().catch(() => {}));
-    // A dialog whose window goes without close() (its program ended, its
-    // owner closed) still answers: null, as for the close box.
+    // A form disposed without close() (its owner closed, its sheet went with
+    // it) still closes: its Unload runs, as for the close box. A dialog then
+    // answers null — at once if no Unload has to run.
     this.own(() => {
+      if (this.#loaded && !this.#closed && !this.#closing) {
+        void this.close().catch(() => {});
+        return;
+      }
       const answer = this.#answer;
       this.#answer = null;
       answer?.(null);
@@ -409,10 +414,10 @@ export class Form extends Window {
     return closing;
   }
 
-  /** Whether the form was closed: from `close()` on, while its window may
-   *  still be leaving the desktop. */
+  /** Whether the form was closed: from `close()` on — while its Unload
+   *  handlers run and while its window may still be leaving the desktop. */
   override isClosed(): boolean {
-    return this.#closed || super.isClosed();
+    return this.#closed || this.#closing !== null || super.isClosed();
   }
 
   /** The form is loading: set it up here. It gets showDialog's argument. A

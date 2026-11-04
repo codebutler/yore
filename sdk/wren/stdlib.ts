@@ -337,6 +337,7 @@ export async function stdlibBindings(
     ...(opts.hosts?.blockCaller ? { blockCaller: opts.hosts.blockCaller } : {}),
     ...(opts.hosts?.onEventError ? { onEventError: opts.hosts.onEventError } : {}),
     ...(opts.hosts?.onBlockSettled ? { onBlockSettled: opts.hosts.onBlockSettled } : {}),
+    ...(opts.hosts?.onWait ? { onWait: opts.hosts.onWait } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
     // The embedder's caller as it is, getters kept: a block records it when

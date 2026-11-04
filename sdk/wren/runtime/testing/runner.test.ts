@@ -1305,7 +1305,7 @@ Testie.test("Closed") {|it|
   ]);
 }, 20000);
 
-test("a code-built window hears press at its root; a form with a window open has not ended", async () => {
+test("a code-built window hears press at its root; it ends with the form whose code showed it", async () => {
   const p = blankProject();
   const doc = setCode(
     p.forms[0]!.doc,
@@ -1326,10 +1326,12 @@ class Form1 is Form {
     String.raw`import "wren-testie/testie" for Testie, Expect
 import "system/testing" for TestRun
 Testie.test("Mixed") {|it|
-  it.should("keep the program while its window is open") {
+  // What a form's code starts ends with it (its Load is the form's own
+  // block): the window closes with the form, and the program ends.
+  it.should("end the program, window and all, once its form closes") {
     var f = TestRun.start()
     f.close()
-    Expect.value(TestRun.start()).toBe(f)
+    Expect.value(Object.same(TestRun.start(), f)).toBe(false)
   }
 }
 `,

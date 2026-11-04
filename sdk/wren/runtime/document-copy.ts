@@ -7,14 +7,14 @@
 // Pure over injected steps: no VM, window or file here.
 
 import type { ErrorReport } from "./run-bridge.ts";
-import { newCopySource, wrenString } from "./prelude.ts";
+import { newCopySource, wrenString, type CopyDocument } from "./prelude.ts";
 
 export interface DocumentCopySteps {
   /** Run Wren in the program (dispatching its events, as an open does). */
   interpret(source: string): Promise<{ rc: number; reports: readonly ErrorReport[] }>;
   /** Report the construction's runtime error (`where` names the open). */
   reportRuntime(report: ErrorReport): Promise<void>;
-  /** Whether a Wren object took run id `id` (its form has its host now). */
+  /** Whether a Wren object took run id `id` (its Form told the host). */
   adopted(id: string): boolean;
   /** Forget run id `id`'s run form: nothing will show it. */
   drop(id: string): void;
@@ -28,10 +28,19 @@ export interface DocumentCopySteps {
  *  its run form and its file. */
 export async function constructDocumentCopy(
   steps: DocumentCopySteps,
-  copy: { readonly formName: string; readonly docId: string; readonly id: string },
+  copy: {
+    readonly formName: string;
+    readonly docId: string;
+    readonly id: string;
+    readonly document?: CopyDocument;
+  },
 ): Promise<boolean> {
   const { rc, reports } = await steps.interpret(
-    newCopySource(copy.formName, { docId: copy.docId, fid: copy.id }),
+    newCopySource(copy.formName, {
+      docId: copy.docId,
+      fid: copy.id,
+      ...(copy.document ? { document: copy.document } : {}),
+    }),
   );
   if (rc !== 0) {
     const runtime = reports.find((r) => r.kind === "runtime");

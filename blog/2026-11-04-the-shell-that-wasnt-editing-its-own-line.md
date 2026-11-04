@@ -176,6 +176,20 @@ Enabling `UNICODE_SUPPORT` (plus wide and combining characters, with
 That build uses a different branch of `input_tab`, so every quoting case was
 tested again on it.
 
+## The old shell goes too
+
+With the readline gone from the ash session, the question came back from the
+other side: what still used it? Only the JS shell itself, the TypeScript
+shell that ash replaced as the default, still reachable from one entry in the
+Terminal's right-click defaults menu. Eric had it deleted. The parser,
+expander, executor, intrinsics and readline went with it, along with
+`apps/terminal/session.ts` and three things nothing else called: the
+host-command installer, the VFS adapter's whole-file hook, the kernel's
+desktop singleton, and 1.7 MB of vendored tree-sitter that only the old
+parser loaded. The process kernel stays for now. Four WASI test files
+still use it to spawn programs, so it waits until they are moved onto the
+runner.
+
 ## What's still honest-gap
 
 The builtin `sleep` waits in WASI's `poll_oneoff`, not the signal-aware

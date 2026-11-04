@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const PopoverDismissEvent = defineValue("PopoverDismissEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.PopoverDismissEvent",
+  module: "gui/floating",
+  wire: "gui/floating.PopoverDismissEvent",
   description: "What a Popover's Dismiss event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Popover" }],

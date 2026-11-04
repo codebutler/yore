@@ -75,6 +75,7 @@ function launch(
     viewport: () => ({ width: 800, height: 600 }),
     nextPosition: () => ({ left: 40, top: 40 }),
     geometryKey: () => "notes",
+    appWindowPlaces: () => [],
     isSnapped: () => false,
     onGeometrySettled: (listener) => {
       settled.push(listener);

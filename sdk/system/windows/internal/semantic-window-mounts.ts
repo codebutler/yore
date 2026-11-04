@@ -6,6 +6,7 @@ import type {
   WindowPresentationRequest,
 } from "./window-presentation-contract.ts";
 import {
+  appWindowPlaces,
   initializeWindowSize,
   placeWindow,
   cascadePosition,
@@ -123,6 +124,8 @@ export function environmentDesktopWindowComposition(
 ): DesktopWindowComposition {
   let cascadeIndex = 0;
   const mobile = isMobile();
+  /** The windows this composition has placed, while they are mounted. */
+  const placed = new Set<Window>();
   return Object.freeze({
     host: Object.freeze({
       mountWindow: (appWindow: Window) => environment.mount(appWindow),
@@ -154,6 +157,7 @@ export function environmentDesktopWindowComposition(
           viewport: environment.services.geometry.read,
           nextPosition: () => cascadePosition(cascadeIndex++),
           geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
+          appWindowPlaces: () => appWindowPlaces(appWindow, placed),
           isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
           onGeometrySettled: (listener) =>
             frameSystem(appWindow).onFrameEvent((event) => {
@@ -163,6 +167,8 @@ export function environmentDesktopWindowComposition(
         };
         initializeWindowSize(appWindow, request, placement);
         placeWindow(appWindow, request, placement);
+        placed.add(appWindow);
+        appWindow.own(() => void placed.delete(appWindow));
       },
       isWindowMounted: (appWindow: Window) => appWindow.lifecycle === "mounted",
     }),
@@ -427,6 +433,10 @@ export function createSemanticWindowMounts(
       // Added here, before `setup` builds the view, so a view rebuild keeps them.
       if (!manifest.modal && !manifest.sheet && !manifest.dialog)
         appWindow.own(actions.bindWindowCommands(appWindow));
+      // A sheet or modal a program shows is edited like any of its windows:
+      // it has the Edit commands (not the Window ones). The Dialog service's
+      // own dialogs keep their keys to themselves.
+      else if (!manifest.dialog) appWindow.own(actions.bindEditCommands(appWindow));
       releaseOwnership = processScope?.ownWindow(appWindow) ?? null;
       let ownershipCurrent = releaseOwnership !== null;
       appWindow.own(() => {

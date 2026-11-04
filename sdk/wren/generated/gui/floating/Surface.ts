@@ -3,14 +3,14 @@
 
 import { ctor, defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Surface = defineClass("Surface", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Surface",
+  module: "gui/floating",
+  wire: "gui/floating.Surface",
   description:
     "A layer over the desktop, above every window — a full-screen canvas, a floating panel. `open()` puts it up; position it with `fixed()` and the edge offsets. A closed surface cannot open again.",
-  docs: '```wren\nimport "gui/toolkit" for Surface, Text\nvar banner = Surface.new().child(Text.new("Saved"))\n// banner.open() puts it up over every window; banner.close() takes it down.\n```',
+  docs: '```wren\nimport "gui/floating" for Surface\nimport "gui/toolkit" for Text\nvar banner = Surface.new().child(Text.new("Saved"))\n// banner.open() puts it up over every window; banner.close() takes it down.\n```',
   extends: Widget,
   constructors: {
     new: ctor(

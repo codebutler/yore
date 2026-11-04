@@ -3,7 +3,7 @@
 
 import { defineClass, event } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Popover } from "../toolkit/Popover.ts";
+import { Popover } from "../floating/Popover.ts";
 import { QuickOpenPick } from "./QuickOpenPick.ts";
 
 export const QuickOpen = defineClass("QuickOpen", {

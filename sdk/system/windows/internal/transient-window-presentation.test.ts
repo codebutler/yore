@@ -8,6 +8,7 @@ import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { closeWindowPresentation, setDialogDismiss } from "./window-presentation-state.ts";
+import { setWindowHistory } from "./window-policy-state.ts";
 import { environmentRootHost, type DesktopRootHost } from "./semantic-window-mounts.ts";
 
 function fixture(peer?: DesktopRootHost["presentWindow"]) {
@@ -768,6 +769,40 @@ test("a sheet built to mount minimized arrives un-minimized, so it is measured w
       null,
     );
     expect(atAppear).toEqual({ minimized: false, visible: true });
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a program's sheet has the Edit commands and History; a system dialog has none", async () => {
+  const host = fixture();
+  try {
+    const parent = await host.mount("Parent");
+    const sheet = await host.mounts.mountWindow(
+      { app: "probe", title: "Sheet", sheet: parent, width: 180, height: 100, body: new Box() },
+      null,
+    );
+    expect(sheet.command("edit.undo")).not.toBeNull();
+    expect(sheet.command("edit.copy")).not.toBeNull();
+    // No Window commands: a sheet is part of its parent's window.
+    expect(sheet.command("window.minimize")).toBeNull();
+    // History comes with a labeled history.
+    expect(sheet.command("edit.history")).toBeNull();
+    setWindowHistory(sheet, {
+      canUndo: () => false,
+      undo() {},
+      canRedo: () => false,
+      redo() {},
+      timeline: () => ({ steps: [], position: 0, enabled: true, reset: null, dropped: 0 }) as never,
+    });
+    expect(sheet.command("edit.history")?.getLabel()).toBe("History");
+    setWindowHistory(sheet, null);
+    expect(sheet.command("edit.history")).toBeNull();
+    const alert = await host.mounts.mountWindow(
+      { app: "dialog", title: "Alert", sheet: parent, dialog: "alert", body: new Box() },
+      null,
+    );
+    expect(alert.command("edit.undo")).toBeNull();
   } finally {
     host.dispose();
   }

@@ -63,6 +63,8 @@ export * from "./vector.ts";
 export * from "./sheet.ts";
 export * from "./engines.ts";
 export * from "./values.ts";
+export * from "./floating.ts";
+export { openPopover } from "./internal/widgets/popover.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
@@ -71,8 +73,6 @@ export { each } from "./each.ts";
 export { Widget, type EditOperation } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
 export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
-export { Surface, type SurfaceOptions } from "./internal/widgets/surface.ts";
-export { Overlay, type OverlayOptions } from "./internal/widgets/overlay.ts";
 export { Box, type BoxFlow } from "./internal/widgets/box.ts";
 export { Button, type ButtonLook } from "./internal/widgets/button.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
@@ -160,7 +160,6 @@ export {
 } from "./internal/widgets/listbox.ts";
 export { openQuickOpen } from "./internal/widgets/quick-open.ts";
 export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "../std/fuzzy.ts";
-export { Popover, openPopover, type PopoverOptions } from "./internal/widgets/popover.ts";
 export {
   type Bounds,
   type Placement,

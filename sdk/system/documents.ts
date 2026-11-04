@@ -1179,6 +1179,11 @@ export function markDocumentEdited(win: DocWin) {
   markPolicyDocumentEdited(win);
 }
 
+/** Whether the window's document was edited this session (markDocumentEdited). */
+export function isDocumentEdited(win: DocWin): boolean {
+  return isWindowDocumentEdited(win);
+}
+
 const DOCUMENTS_ROOT = "/Home/Documents";
 
 async function ensureDocumentsDir(documentCfg: DocumentCfg) {

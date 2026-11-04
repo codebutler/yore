@@ -5,7 +5,7 @@ import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bi
 import { compact, handleClass, nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/palette.ts";
 import * as D from "./index.ts";
-import { membersPopover } from "../toolkit/host.ts";
+import { membersPopover } from "../floating/host.ts";
 
 export const membersPaletteSearch = (o: M.PaletteSearch): ClassImpl<typeof D.PaletteSearch> => {
   return {

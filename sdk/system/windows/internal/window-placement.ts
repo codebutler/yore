@@ -4,9 +4,27 @@ import { planInitialWindowSize } from "./window-size-plan.ts";
 import { CELL } from "./state.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
+/** How far a window that would cover another of its app's steps off it. */
+const CASCADE_STEP = 30;
 export const DEFAULT_WIDTH = 600;
 export const DEFAULT_HEIGHT = 420;
 const snap = (value: number) => Math.round(value / CELL) * CELL;
+
+/** The top-left corners of `appWindow`'s app's other showing windows. */
+export function appWindowPlaces(
+  appWindow: Window,
+  windows: Iterable<Window>,
+): { left: number; top: number }[] {
+  const app = appWindow.app();
+  const places: { left: number; top: number }[] = [];
+  for (const other of windows) {
+    if (other === appWindow || other.lifecycle !== "mounted" || other.app() !== app) continue;
+    if (!other.isShowing()) continue;
+    const frame = other.frame();
+    places.push({ left: Math.round(frame.left), top: Math.round(frame.top) });
+  }
+  return places;
+}
 
 /** Original cascade policy; the mount owner supplies its own counter. */
 export function cascadePosition(index: number): { left: number; top: number } {
@@ -24,6 +42,8 @@ export interface WindowPlacementHost {
   viewport(): { width: number; height: number };
   nextPosition(): { left: number; top: number };
   geometryKey(): string | null;
+  /** Where the top-left corners of the app's other showing windows are. */
+  appWindowPlaces(): readonly { left: number; top: number }[];
   isSnapped(): boolean;
   onGeometrySettled(listener: () => void): () => void;
   readonly geometry: {
@@ -133,10 +153,18 @@ export function placeWindow(
       const stop = host.observeSize((width, height) => {
         if (!width || !height || !host.current()) return;
         const screen = host.viewport();
-        appWindow.setGeometry({
-          left: snap(Math.max(0, (screen.width - width) / 2)),
-          top: snap(Math.max(0, (screen.height - height) / 2)),
-        });
+        let left = snap(Math.max(0, (screen.width - width) / 2));
+        let top = snap(Math.max(0, (screen.height - height) / 2));
+        // Opening exactly where another of its app's windows sits (a second
+        // copy of the same window), it steps down and right off it. Not a
+        // Dialog service dialog: those stay centred where the user looks.
+        const taken = request.dialog ? [] : host.appWindowPlaces();
+        for (let step = 0; step < 16; step++) {
+          if (!taken.some((place) => place.left === left && place.top === top)) break;
+          left += CASCADE_STEP;
+          top += CASCADE_STEP;
+        }
+        appWindow.setGeometry({ left, top });
         stop();
       });
       appWindow.own(stop);

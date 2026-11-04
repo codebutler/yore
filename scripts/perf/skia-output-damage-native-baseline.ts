@@ -32,7 +32,7 @@
 // `yore.sharing.request`) and the YoreNet state at its start and end
 // (`trayFlashes`); --flash-ms N emits `yore.network.activity` every N ms
 // during the idle load (a stimulus: what one YoreNet traffic flash costs).
-// --local key=value[,key=value…] sets storage keys before the desktop boots.
+// --local key=value[,key=value…] (repeatable) sets storage keys before the desktop boots.
 // --damage-verify turns on `yore.skia.damageVerify` and tallies each load's
 // `[skia-damage]` checks (cached paths compared with a full paint).
 // --pixel-check (after the loads, pointer parked) screenshots the desktop with
@@ -69,6 +69,11 @@ const arg = (name: string, fallback?: string) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? fallback : process.argv[i + 1];
 };
+/** Every value of a repeatable option (`--local a=1 --local b=2`). */
+const args = (name: string) =>
+  process.argv.flatMap((value, i) =>
+    value === name && i + 1 < process.argv.length ? [process.argv[i + 1]!] : [],
+  );
 const library = arg("--library");
 if (!library) throw new Error("usage: --library <libyore-skia.dylib> [--skip a,b] [--out f]");
 const skip = new Set((arg("--skip", "") ?? "").split(",").filter(Boolean));
@@ -228,7 +233,7 @@ try {
     storage.local.set("yore.skia.outputDamageVerify", "1");
   }
   if (pixelCheck) storage.local.set("yore.skia.pictureDebug", "1");
-  for (const pair of (arg("--local", "") ?? "").split(",").filter(Boolean))
+  for (const pair of args("--local").join(",").split(",").filter(Boolean))
     storage.local.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
   storage.dispose();
   // The native GPU-time instrument is opt-in; read when the window is made.

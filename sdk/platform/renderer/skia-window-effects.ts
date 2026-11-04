@@ -204,8 +204,13 @@ export class SkiaWindowEffects implements WindowEffectsHost {
    *  to; `null` when no `advance` has planned the current state (anything
    *  queued, ended or moved since makes it stale). */
   #planned: OutputDamage | null = null;
-  /** A paint drew outside `#planned`, or changed the effects' state, on a
-   *  frame planned bounded. The renderer then composes the frame whole. */
+  /** The plan the last `advance` published: what the renderer read for this
+   *  frame. Kept when `#planned` goes stale, so `paint` still knows the frame
+   *  was clipped to it. */
+  #published: OutputDamage | null = null;
+  /** A paint drew outside `#published`, or changed the effects' state (or
+   *  found them replanned since), on a frame published bounded. The
+   *  renderer then composes the frame whole. */
   #overflow = false;
   /** The output the last paint drew into, desktop CSS px (a genie mesh is
    *  built in its clip space). */
@@ -507,8 +512,8 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   }
   /** This frame's clock: read by `advance` and kept until the next one, so
    *  every paint of one frame (the drain's second compose, the verify
-   *  oracle) draws the same instant. Null until the first `advance`; a paint
-   *  without one reads the clock. */
+   *  oracle) draws the same instant. Before the first `advance` a paint reads
+   *  the clock; after it, a paint keeps the last `advance`'s instant. */
   #frameNow: number | null = null;
   /** Move the effects to this frame before the frame's roots prepare, then
    *  plan what they change (`outputDamage`). Running morphs move their
@@ -518,7 +523,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
    *  the windows it moves prepare where they are drawn. `paint` then keeps
    *  that clock and state, and moves nothing again at it. */
   advance(trees: readonly SkiaTree[]): void {
-    this.#planned = null;
+    this.#planned = this.#published = null;
     this.#overflow = false;
     if (this.#disposed) return;
     const now = (this.#frameNow = this.now());
@@ -527,7 +532,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     for (const run of Array.from(this.#runs))
       if (this.#runs.has(run) && run.start !== null) this.#stepRun(run, now);
     if (this.#disposed) return;
-    this.#planned = this.#plan(trees, now);
+    this.#planned = this.#published = this.#plan(trees, now);
   }
   #timing(run: Run, now: number): { elapsed: number; progress: number } {
     const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start!) / run.duration);
@@ -679,7 +684,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         run.trees.some((tree) => tree.stopped || !trees.includes(tree))
       )
         return FULL_DAMAGE;
-      rects.push(...run.drawn, ...this.#runExtras(run));
+      // Last frame's draw already holds its capture and target rects; only
+      // a moved one (a sheet's target, a morph's geometry) is new.
+      const last = new Set(run.drawn.map((r) => `${r.left},${r.top},${r.right},${r.bottom}`));
+      rects.push(...run.drawn);
+      for (const r of this.#runExtras(run))
+        if (!last.has(`${r.left},${r.top},${r.right},${r.bottom}`)) rects.push(r);
       for (const draw of this.#runDraws(run, progress, viewport!.width, viewport!.height)) {
         if (!draw.bounds) return FULL_DAMAGE;
         rects.push(draw.bounds);
@@ -735,13 +745,16 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   ): void {
     this.#painted = true;
     this.#viewport = { width, height };
-    // A frame `advance` planned bounded: every draw must land inside it,
+    // A frame `advance` published bounded: every draw must land inside it,
     // and nothing may start or end (the renderer then composes it whole).
-    const planned = this.#planned;
-    const bounded = planned?.kind === "rects" ? planned.rects : null;
+    // Something queued, grabbed or captured since the renderer read it (a
+    // prepare- or blit-time callback) replanned the effects: whole too.
+    const published = this.#published;
+    const bounded = published?.kind === "rects" ? published.rects : null;
     const overflow = () => {
       if (bounded) this.#overflow = true;
     };
+    if (this.#planned !== published) overflow();
     const inside = (bounds: Rect | null) => {
       if (bounded && (!bounds || !bounded.some((rect) => contains(rect, bounds))))
         this.#overflow = true;
@@ -793,6 +806,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       // capture: its effect starts with its first layout (#1974).
       if (run.trees.some((tree) => !tree.layout.has(tree.scene.rootId))) continue;
       run.start = now;
+      run.steppedAt = now;
       run.onFrame?.(0);
       if (!this.#runs.has(run) || this.#disposed) continue;
       if (run.trees.some((tree) => tree.stopped)) {

@@ -57,7 +57,7 @@
 // root whose position changed, the outcome of every traced frame with its
 // position, device-pixel phase and changed inputs, and a tally.
 //
-// --local key=value[,key=value…] sets localStorage keys before the page loads.
+// --local key=value[,key=value…] (repeatable) sets localStorage keys before the page loads.
 // --dump name adds the page global `name` (JSON) to each load, reset at the
 // load's start when it has a reset(). --raf-tally wraps requestAnimationFrame
 // before the page loads and reports, per load, its callers by stack with the
@@ -87,6 +87,11 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? fallback : process.argv[i + 1];
 };
+/** Every value of a repeatable option (`--local a=1 --local b=2`). */
+const args = (name) =>
+  process.argv.flatMap((value, i) =>
+    value === name && i + 1 < process.argv.length ? [process.argv[i + 1]] : [],
+  );
 const cdp = arg("--cdp"),
   url = arg("--url"),
   label = arg("--label", "run"),
@@ -210,7 +215,8 @@ if (rafTally)
     })();`,
   });
 const local = Object.fromEntries(
-  arg("--local", "")
+  args("--local")
+    .join(",")
     .split(",")
     .filter(Boolean)
     .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),

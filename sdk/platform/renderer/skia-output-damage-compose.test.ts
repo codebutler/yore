@@ -1255,3 +1255,54 @@ test("a wobble cancelled mid-drag draws the window where it went", async () => {
   expect(after.bounded).toBe(3);
   d.check();
 });
+
+test("a run queued by a prepare-time callback after a bounded read composes the frame whole", async () => {
+  const d = desk(1024, 640);
+  const a = d.window(30, 20, "A");
+  const b = d.window(700, 300, "B");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  void effects.genieMinimize(a.tree.scene.rootId, { left: 300, top: 610, width: 60, height: 24 }, [
+    a.tree.scene.rootId,
+  ]);
+  // Into the run: its frames are bounded.
+  for (let i = 0; i < 3; i++) {
+    now += 40;
+    d.age1();
+  }
+  now += 40;
+  d.flush();
+  // B's prepare (after the renderer read the bounded plan) starts another
+  // effect: it captures and replaces B inside `paint`, outside the plan.
+  const prepare = b.tree.prepare.bind(b.tree);
+  let queued = false;
+  b.tree.prepare = (scale, canvas) => {
+    if (!queued) {
+      queued = true;
+      expect(effects.outputDamage().kind).toBe("rects");
+      void effects.genieMinimize(
+        b.tree.scene.rootId,
+        { left: 400, top: 610, width: 60, height: 24 },
+        [b.tree.scene.rootId],
+      );
+    }
+    return prepare(scale, canvas);
+  };
+  setOutputDamageDebug({ verify: true });
+  const logs: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void logs.push(String(args[0]));
+  try {
+    const result = d.renderer.drawSurface(d.target, d.trees, effects, { bufferAge: 1 });
+    expect(queued).toBe(true);
+    expect(result.damage.kind).toBe("full");
+    expect(logs.filter((line) => line.startsWith("[skia-output-damage] mismatch"))).toEqual([]);
+    expect(logs.some((line) => line.startsWith("[skia-output-damage] window effects"))).toBe(true);
+  } finally {
+    console.warn = warn;
+    b.tree.prepare = prepare;
+  }
+  d.check();
+});

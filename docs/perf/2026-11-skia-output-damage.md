@@ -2184,10 +2184,32 @@ worktree and Vite server, driven by the same script.
   more than half the output, so `OUTPUT_DAMAGE_FULL_FRACTION` makes those
   frames full either way: the effects report bounded (339 of 351 reads) and
   the union goes full. The gaps between effects were already partial.
-- The browser kill switch (`--local yore.skia.outputDamage=0`) did not take
-  in these runs: the off arm drew at age 1 (its frames matched the on arm),
-  though an in-page `outputDamageDisabled()` read true. Unexplained; the A/B
-  above uses the parent commit instead.
+
+### GPU: kill switch against output damage on
+
+The brief's arm: the same Task 10 tree, every frame full
+(`--local yore.skia.outputDamage=0` in the browser, `YORE_SKIA_OUTPUT_DAMAGE=0`
+natively) against output damage on, interleaved, a fresh session per run,
+after the fix round (overflow net, below). The kill switch takes: its frames
+draw at age 0.
+
+| Host | Load | Kill switch (per run) | On (per run) |
+| --- | --- | --- | --- |
+| browser dpr 1 | genie | 161.9, 167.4, 168.0 ms/s | 58.3, 60.8, 58.1 ms/s |
+| browser dpr 1 | wobble | 162.0, 167.7, 162.7 ms/s | 16.6, 15.8, 15.4 ms/s |
+| native | genie | 481.3, 474.0 busy ms/s | 256.9, 254.5 busy ms/s |
+| native | wobble | 484.3, 485.9 busy ms/s | 165.9, 158.2 busy ms/s |
+
+The parent-commit delta above is what Task 10 itself saves (browser only);
+the kill switch compares against no output damage at all.
+
+**Fix round 1.** `paint`'s overflow check now uses the plan `advance`
+published (the one the renderer read), and flags the frame when the effects
+were replanned since (a run queued, a wobble grabbed, a close capture asked
+for by a prepare- or blit-time callback). Before, such a replan dropped the
+plan and the check with it, so a run started inside a clipped frame went
+unflagged. Oracle after the fix: browser dpr 1 and 2 and native, the same
+five loads, 0 mismatches and 0 overflows.
 
 ### Reproduce
 
@@ -2195,6 +2217,7 @@ worktree and Vite server, driven by the same script.
 # browser correctness, dpr 1 and 2 (set viewport 1440 900 2)
 bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" \
   --damage-verify --loads minimize,close,wobble,maximize,sheet --load-ms 4000
-# browser GPU: --gpu --loads minimize,wobble, against a worktree of the parent commit
+# browser GPU: --gpu --loads minimize,wobble, against a worktree of the parent commit,
+#   and with --local yore.skia.outputDamage=0 (kill switch) against =1
 # native: --library <dylib> --load-ms 4000 --loads minimize,maximize,sheet,wobble,close --damage-verify
 ```

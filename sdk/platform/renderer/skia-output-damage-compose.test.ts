@@ -1359,80 +1359,84 @@ function outcomesOf(tree: SkiaTree, run: () => void): string[] {
   }
 }
 
-test("root fully under an opaque active window is skipped and gets no worker callbacks", async () => {
-  const frames: SkiaImage[] = [];
-  const d = desk(640, 420, 1, { workerSurfaces: workerHost(frames) });
-  const canvas = new Canvas().w(40).h(30);
-  const due: number[] = [];
-  onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
-  const lower = d.window(60, 60, "Lower", new Box().w(120).h(80).p(8).child(canvas));
-  const upper = d.window(20, 20, "Upper", undefined, { width: 300, height: 260 });
-  project(d.renderer, lower.tree, frameState(true));
-  project(d.renderer, upper.tree, frameState(true));
-  await d.settle();
-  transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
-  lower.mounted.flush();
-  await d.settle();
-  await Promise.resolve();
-  d.age1();
-  // The upper window is active (opacity 1) and plain: its frame is opaque.
-  const opaque = upper.tree.presentation([0, 0]).opaque!;
-  expect(opaque).not.toBeNull();
-  expect(opaque.left).toBeGreaterThanOrEqual(20);
-  expect(opaque.right).toBeLessThanOrEqual(320);
-  const delivered = due.length;
-  const before = pixels(d.surface);
-  // The covered worker commits a frame.
-  frames.push(grey(40, 30, 200));
-  commitCanvasWorkerFrame(canvas);
-  const invalidations = d.invalidations();
-  let result!: ReturnType<typeof d.age1>;
-  const outcomes = outcomesOf(lower.tree, () => {
-    result = d.age1();
+for (const verify of [false, true])
+  test(`root fully under an opaque active window is skipped and gets no worker callbacks${verify ? " (oracle on)" : ""}`, async () => {
+    // The oracle's whole compose draws every root; on a match the frame still
+    // presents only what its own compose drew.
+    setOutputDamageDebug({ verify });
+    const frames: SkiaImage[] = [];
+    const d = desk(640, 420, 1, { workerSurfaces: workerHost(frames) });
+    const canvas = new Canvas().w(40).h(30);
+    const due: number[] = [];
+    onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
+    const lower = d.window(60, 60, "Lower", new Box().w(120).h(80).p(8).child(canvas));
+    const upper = d.window(20, 20, "Upper", undefined, { width: 300, height: 260 });
+    project(d.renderer, lower.tree, frameState(true));
+    project(d.renderer, upper.tree, frameState(true));
+    await d.settle();
+    transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+    lower.mounted.flush();
+    await d.settle();
+    await Promise.resolve();
+    d.age1();
+    // The upper window is active (opacity 1) and plain: its frame is opaque.
+    const opaque = upper.tree.presentation([0, 0]).opaque!;
+    expect(opaque).not.toBeNull();
+    expect(opaque.left).toBeGreaterThanOrEqual(20);
+    expect(opaque.right).toBeLessThanOrEqual(320);
+    const delivered = due.length;
+    const before = pixels(d.surface);
+    // The covered worker commits a frame.
+    frames.push(grey(40, 30, 200));
+    commitCanvasWorkerFrame(canvas);
+    const invalidations = d.invalidations();
+    let result!: ReturnType<typeof d.age1>;
+    const outcomes = outcomesOf(lower.tree, () => {
+      result = d.age1();
+    });
+    expect(result.drawn).toBe(true);
+    // Its change shows nowhere: nothing is damaged, nothing drawn.
+    expect(rectsOf(result.damage)).toEqual([]);
+    expect(outcomes).not.toContain("blit:skipped outside damage");
+    await Promise.resolve();
+    // Not presented, so the callback is withheld, and no frame is asked for.
+    expect(due.length).toBe(delivered);
+    expect(d.invalidations()).toBe(invalidations);
+    expect(maxDelta(before, pixels(d.surface))).toBe(0);
+    // Another quiet frame keeps it parked.
+    d.age1();
+    await Promise.resolve();
+    expect(due.length).toBe(delivered);
+    expect(d.invalidations()).toBe(invalidations);
+    // A change of the upper window in the damage: the lower window under it
+    // is occluded in that pass, not just outside the damage.
+    upper.buttons[0]!.text("Uno");
+    upper.mounted.flush();
+    const covered = outcomesOf(lower.tree, () => {
+      result = d.age1();
+    });
+    expect(rectsOf(result.damage).length).toBeGreaterThan(0);
+    expect(covered).toContain(BLIT_OCCLUDED);
+    await Promise.resolve();
+    expect(due.length).toBe(delivered);
+    const ours = pixels(d.surface);
+    // Uncovered: the upper window closes; the lower one is presented with its
+    // latest frame, and its worker gets the callback.
+    upper.close();
+    const uncovered = d.age1();
+    expect(rectsOf(uncovered.damage).length).toBeGreaterThan(0);
+    await Promise.resolve();
+    expect(due.length).toBe(delivered + 1);
+    const canvasBox = lower.tree.rect(canvas.id);
+    expect(
+      pixelAt(d.surface, Math.round(canvasBox.left + 20), Math.round(canvasBox.top + 15)),
+    ).toEqual([200, 200, 200, 255]);
+    const shown = pixels(d.surface);
+    d.full();
+    expect(maxDelta(shown, pixels(d.surface))).toBe(0);
+    // And the covered frames matched a full compose of their state.
+    expect(ours.length).toBe(shown.length);
   });
-  expect(result.drawn).toBe(true);
-  // Its change shows nowhere: nothing is damaged, nothing drawn.
-  expect(rectsOf(result.damage)).toEqual([]);
-  expect(outcomes).not.toContain("blit:skipped outside damage");
-  await Promise.resolve();
-  // Not presented, so the callback is withheld, and no frame is asked for.
-  expect(due.length).toBe(delivered);
-  expect(d.invalidations()).toBe(invalidations);
-  expect(maxDelta(before, pixels(d.surface))).toBe(0);
-  // Another quiet frame keeps it parked.
-  d.age1();
-  await Promise.resolve();
-  expect(due.length).toBe(delivered);
-  expect(d.invalidations()).toBe(invalidations);
-  // A change of the upper window in the damage: the lower window under it
-  // is occluded in that pass, not just outside the damage.
-  upper.buttons[0]!.text("Uno");
-  upper.mounted.flush();
-  const covered = outcomesOf(lower.tree, () => {
-    result = d.age1();
-  });
-  expect(rectsOf(result.damage).length).toBeGreaterThan(0);
-  expect(covered).toContain(BLIT_OCCLUDED);
-  await Promise.resolve();
-  expect(due.length).toBe(delivered);
-  const ours = pixels(d.surface);
-  // Uncovered: the upper window closes; the lower one is presented with its
-  // latest frame, and its worker gets the callback.
-  upper.close();
-  const uncovered = d.age1();
-  expect(rectsOf(uncovered.damage).length).toBeGreaterThan(0);
-  await Promise.resolve();
-  expect(due.length).toBe(delivered + 1);
-  const canvasBox = lower.tree.rect(canvas.id);
-  expect(
-    pixelAt(d.surface, Math.round(canvasBox.left + 20), Math.round(canvasBox.top + 15)),
-  ).toEqual([200, 200, 200, 255]);
-  const shown = pixels(d.surface);
-  d.full();
-  expect(maxDelta(shown, pixels(d.surface))).toBe(0);
-  // And the covered frames matched a full compose of their state.
-  expect(ours.length).toBe(shown.length);
-});
 
 test("a 0.92 inactive window is never opaque", async () => {
   const d = desk(640, 420);

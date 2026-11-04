@@ -64,6 +64,7 @@
 // gaps between their requests (`rafTally`): what drives the page's frames.
 //
 // --loads hover,idle,drag picks which loads run (default all three; the
+// opaque-region loads are occlude and covered (Task 12, below); the
 // window-effect loads are minimize (genie), maximize (morph), sheet, wobble
 // (a drag with wobbly windows on) and close (fade); the non-window-root loads
 // are taskbar (a hover sweep along the taskbar and tray), start (the Start
@@ -399,7 +400,7 @@ const record = async (name, drive) => {
       const v = t.partialFraction.sort((a, b) => a - b);
       t.partialFraction = v.length ? { p50: v[Math.floor(v.length / 2)], mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
       // Each frame's damage rects (device px) stay in the raw output only.
-      const list = window.__outputFrames.map((f) => ({ frame: f.frame, damage: f.damage, verified: f.verified }));
+      const list = window.__outputFrames.map((f) => ({ frame: f.frame, damage: f.damage, verified: f.verified, occlusion: f.occlusion }));
       return { ...t, oracle: window.__outputDamageVerify ?? null, list };
     })())`),
   );
@@ -802,6 +803,53 @@ if (loads.has("theme"))
       await call("Emulation.setEmulatedMedia", { features: [] });
     }),
   );
+// Opaque regions (Task 12). `occlude`: the active Filer and Mail traded
+// (inactive windows are 0.92, never opaque), Filer maximized over the Clock
+// face (a worker canvas, occluded) and restored, then the top window closed.
+// Reports per phase the output-damage frames whose damage meets the Clock
+// window (`clockFrames`): ~0 while covered (its worker parked), and again
+// some once uncovered (it resumed). `covered`: Filer maximized over the rest
+// while Mail's dot pulses behind it; the load is the idle part only.
+if (loads.has("occlude"))
+  results.push(
+    await record("occlude: focus, maximize over the clock, close the top", async () => {
+      const phases = await inPage(`
+        const mail = apps.appWindows('mail').at(-1);
+        const clock = apps.appWindows('clock').at(-1);
+        const f = filer();
+        const frame = () => window.yoreOutputDamage?.frames().at(-1)?.frame ?? -1;
+        const meets = (from, to) => {
+          if (!clock || !window.yoreOutputDamage) return null;
+          const r = clock.rect(), s = devicePixelRatio;
+          const [l, t, rr, b] = [r.left * s, r.top * s, (r.left + r.width) * s, (r.top + r.height) * s];
+          // The load's poll keeps every frame (the ring holds 120).
+          const seen = new Set(window.__outputFrames.map((x) => x.frame));
+          for (const x of window.yoreOutputDamage.frames()) if (!seen.has(x.frame)) window.__outputFrames.push(x);
+          return window.__outputFrames.filter((x) => x.frame > from && x.frame <= to)
+            .filter((x) => x.damage === 'full' || x.damage.some((d) => d.left < rr && l < d.right && d.top < b && t < d.bottom)).length;
+        };
+        for (let i = 0; i < 3; i++) { mail?.activate(); await wait(700); f.activate(); await wait(700); }
+        clock?.activate(); await wait(600); f.activate(); await wait(600);
+        windows.toggleMaximize(f); await wait(1500);
+        const covered = frame(); await wait(2500); const coveredEnd = frame();
+        windows.toggleMaximize(f); await wait(1500);
+        const uncovered = frame(); await wait(2500); const uncoveredEnd = frame();
+        const calc = apps.appWindows('calc').at(-1);
+        calc?.activate(); await wait(600);
+        if (calc) windows.closeWindow(calc);
+        await wait(1500);
+        return { coveredClockFrames: meets(covered, coveredEnd), uncoveredClockFrames: meets(uncovered, uncoveredEnd) };
+      `);
+      console.error("occlude phases", JSON.stringify(phases));
+    }),
+  );
+if (loads.has("covered")) {
+  await inPage(
+    `filer().activate(); await wait(600); windows.toggleMaximize(filer()); await wait(2000);`,
+  );
+  results.push(await record("filer maximized over the rest", () => sleep(loadMs)));
+  await inPage(`windows.toggleMaximize(filer()); await wait(1500);`);
+}
 let presentCheck = null;
 if (presentVerify) {
   const rest = () => mouse("mouseMoved", vw - 40, vh - 140);

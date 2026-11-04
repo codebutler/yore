@@ -52,7 +52,8 @@
 // between two desktops: every frame full), `close` (close Calc, then Tasks),
 // `maximize` (maximize and restore Filer: a morph), `sheet` (an alert sheet
 // on Filer, shown and dismissed), `wobble` (a Filer drag with wobbly windows
-// on, let go and grabbed again). Each load's `effectsDamage` counts the window
+// on, let go and grabbed again), `occlude` and `covered` (opaque regions,
+// as the browser baseline's). Each load's `effectsDamage` counts the window
 // effects' damage reads while one ran, bounded or full.
 // `--pixel-check` also runs the present check: with damage on, the output
 // texture is read between frames (what the screen shows), the kill switch
@@ -172,6 +173,7 @@ interface OutputDamageGlobal {
     damage: "full" | unknown[];
     fullBecause?: string;
     verified?: string;
+    occlusion?: { opaque: readonly number[]; occluded: readonly number[] } | string;
   }[];
 }
 const outputDamageGlobal = () =>
@@ -183,6 +185,7 @@ const damageFrames: {
   empty: boolean;
   fullBecause?: string;
   verified?: string;
+  occluded: number;
 }[] = [];
 let lastDamageFrame = 0;
 const drainDamage = () => {
@@ -195,6 +198,7 @@ const drainDamage = () => {
         empty: f.damage !== "full" && f.damage.length === 0,
         ...(f.fullBecause ? { fullBecause: f.fullBecause } : {}),
         ...(f.verified ? { verified: f.verified } : {}),
+        occluded: typeof f.occlusion === "object" ? f.occlusion.occluded.length : 0,
       });
     }
 };
@@ -528,6 +532,7 @@ try {
               empty: damageFrames.filter((f) => f.empty).length,
               verifiedMatch: damageFrames.filter((f) => f.verified === "match").length,
               verifiedMismatch: damageFrames.filter((f) => f.verified === "mismatch").length,
+              occludedFrames: damageFrames.filter((f) => f.occluded > 0).length,
               // Why age-1 frames went full, by reason.
               fullBecause: damageFrames.reduce<Record<string, number>>((t, f) => {
                 if (f.fullBecause) t[f.fullBecause] = (t[f.fullBecause] ?? 0) + 1;
@@ -681,6 +686,44 @@ try {
         }
       }),
     );
+  }
+  // Opaque regions (Task 12): as the browser baseline's `occlude` and
+  // `covered` loads.
+  if (loads.has("occlude"))
+    results.push(
+      await record("occlude: focus, maximize over the clock, close the top", async () => {
+        const mail = apps.appWindows("mail").at(-1);
+        const clock = apps.appWindows("clock").at(-1);
+        const f = apps.appWindows("filer").at(-1)!;
+        for (let i = 0; i < 3; i++) {
+          mail?.activate();
+          await sleep(700);
+          f.activate();
+          await sleep(700);
+        }
+        clock?.activate();
+        await sleep(600);
+        f.activate();
+        await sleep(600);
+        windowsApi.toggleMaximize(f);
+        await sleep(4000);
+        windowsApi.toggleMaximize(f);
+        await sleep(4000);
+        const calc = apps.appWindows("calc").at(-1);
+        calc?.activate();
+        await sleep(600);
+        if (calc) windowsApi.closeWindow(calc);
+        await sleep(1500);
+      }),
+    );
+  if (loads.has("covered")) {
+    apps.appWindows("filer").at(-1)!.activate();
+    await sleep(600);
+    windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+    await sleep(2000);
+    results.push(await record("filer maximized over the rest", () => sleep(loadMs)));
+    windowsApi.toggleMaximize(apps.appWindows("filer").at(-1)!);
+    await sleep(1500);
   }
   if (loads.has("close"))
     results.push(

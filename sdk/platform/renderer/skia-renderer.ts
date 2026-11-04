@@ -6915,6 +6915,11 @@ export class SkiaWidgetRenderer
       changes = unionDamage(changes, region2, size);
       let verified: "match" | "mismatch" | undefined;
       if (debug.verify && damage.kind === "rects") {
+        // The oracle's whole compose draws every root, occluded ones too; on a
+        // match the surface holds the same pixels as the frame's own compose,
+        // so the frame presents what that compose did.
+        const framePresented = new Set(presented);
+        const frameOccluded = occluded;
         verified = this.#verifyFrame(target, canvas, trees, damage, (only, clip) => {
           // The frame's own compose path, whole: the same blit plans,
           // pictures and live paints a full frame of this state draws.
@@ -6961,6 +6966,11 @@ export class SkiaWidgetRenderer
           ? "mismatch"
           : "match";
         if (verified === "mismatch") damage = changes = FULL_DAMAGE;
+        else {
+          presented.clear();
+          for (const tree of framePresented) presented.add(tree);
+          occluded = frameOccluded;
+        }
       }
       // The debug tint: this frame's own changes (a full frame: its edges),
       // repainted by the next frame.
@@ -7013,6 +7023,18 @@ export class SkiaWidgetRenderer
               }
             : {}),
           ...(verified ? { verified } : {}),
+          occlusion: occludes
+            ? {
+                opaque: trees
+                  .filter((tree) => tree.visible && tree.presentation([0, 0]).opaque)
+                  .map((tree) => tree.scene.rootId),
+                occluded: [...occluded].map((tree) => tree.scene.rootId),
+              }
+            : fullBecause !== null || state.nested
+              ? "full frame"
+              : !damageIsEmpty(effectsDamage) || effects?.animating
+                ? "window effects"
+                : "switched off",
         });
       // An occluded root's canvases its prepare sampled are in its raster,
       // not on screen: their callbacks wait until it is presented again.

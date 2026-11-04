@@ -2326,3 +2326,119 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --ski
 # clock tick: --skip every app but filer --gpu --loads idle --idle-ms 65000,
 #   against the parent commit's worktree and with --local yore.skia.outputDamage=0
 ```
+
+## Output damage Task 12: opaque regions
+
+### What changed
+
+- **A window root reports an opaque region** (`RootPresentation.opaque`, wlroots'
+  `set_opaque_region`): its frame rect, snapped inward to whole device pixels
+  and inset one more (`toDeviceInner`), only when every pixel it presents
+  there is provably opaque (`#opaqueNow` in `skia-renderer.ts`). The test is
+  `hostOpaque`'s, plus what the Skia frame can do that the DOM's cannot:
+  - a window root, settled: no roll (`shade`), morph (`effectGeometry`),
+    frame motion, or held raster (deferred work, held presentation, pending
+    bulk layout: it may show an older state);
+  - blit plan cached or direct, and prepared in this composition;
+  - composite opacity 1 (an inactive 0.92 window is never opaque);
+  - the root's own background an opaque solid (resolved alpha 1, not
+    `inherit`) over a square border box: no inset, radius, transform,
+    motion, animation, mask, backdrop blur, brightness or saturation;
+  - no window mirror, no video, and every canvas (surface, worker, drawing)
+    declared `opaque`.
+
+  Everything else in a window paints source-over onto that background, so it
+  stays opaque. Client-decorated windows have no background and are never
+  opaque.
+- **On a clipped frame with the window effects idle** (no run, wobble,
+  settle or close capture), three things use the regions:
+  - a change wholly under an opaque root above it damages nothing
+    (`occludeContent`, before `diffRoots`; bounds, opacity, stacking and
+    visibility changes still damage their whole extent);
+  - in each pass, a root is drawn only under `subtractOpaque(pass ∩ its
+    bounds, opaque regions above it)`, under `clipRegion`'s cheap clips (its
+    bounding box, or each rect), and skipped when that is empty (trace
+    outcome `blit:skipped occluded`); the background is painted only where
+    no opaque region covers;
+  - a root its opaque roots above cover wholly on screen is **occluded**:
+    not presented. `#deliverWorkerFrames` no longer re-invalidates it (only
+    a root behind an effect snapshot is), so its worker's frame callback
+    waits: occlusion parks it. The canvases its prepare sampled while
+    covered are presented with the first frame that presents it again, so
+    the worker resumes when it is uncovered.
+- Full frames and the verify oracle's reference compose never occlude, so a
+  wrong opaque claim is a mismatch. On a match, the frame presents what its
+  own compose drew (the oracle's whole compose no longer marks every root
+  presented, so worker callbacks are the same with the oracle on).
+- Occluded roots still prepare, and so still touch their pictures in the
+  budget generation: an uncovered root blits at once instead of re-recording.
+- Switch: `yore.skia.opaqueRegions=0` (native `YORE_SKIA_OPAQUE_REGIONS=0`).
+  With `outputDamageDebug` or `outputDamageVerify` on, each
+  `yoreOutputDamage.frames()` entry carries `occlusion` (the root ids with a
+  region and those occluded, or why it was off).
+- Baseline loads: `occlude` (Mail and Filer traded active three times,
+  Filer maximized over the Clock and restored, Calc closed; reports the
+  frames whose damage meets the Clock window while covered and after) and
+  `covered` (Filer maximized, the idle part only). The native baseline has
+  both, and counts `occludedFrames`.
+
+### Correctness
+
+Browser on ANGLE Metal (M1 Pro), Vite, `?renderer=skia`, app set without
+Wrench, 1440×900; `--damage-verify` (every age-1 frame against a full
+unoccluded compose). Native: Task 9 dylib, scale 2.
+
+| Host | Load | Partial verified | Frames with occluded roots | Mismatches |
+| --- | --- | ---: | ---: | ---: |
+| browser dpr 1 | drag Filer over the others | 139 | 150 | 0 |
+| browser dpr 1 | occlude | 489 | 440 | 0 |
+| browser dpr 1.5 (`--fractional`) | hover, drag, occlude | 80, 84, 309 | 80, 111, 276 | 0 |
+| browser dpr 2 | hover, drag, occlude | 50, 56, 224 | 50, 72, 200 | 0 |
+| native scale 2 | hover, drag, occlude | 135, 112, 398 | 135, 112, 360 | 0 |
+
+- Clock face behind maximized Filer (2.5 s each phase, browser): frames
+  damaging the Clock window 0 while covered and 3 after uncovering (dpr 1,
+  1.5 and 2). The parent commit draws 4 while covered.
+- dpr 1.5: 11 `[skia-damage]` window-repaint differences (a one-pixel column
+  of one window's bounded repaint), identical on the parent commit: not
+  this task.
+
+### GPU: a maximized window over the rest
+
+`covered`, 6 s, two interleaved runs per arm. Browser dpr 1 `--gpu` (GL
+time of the page's CanvasKit context); native `gpuBusyMsPerSecond`.
+
+| Host | Arm | GPU ms/s |
+| --- | --- | --- |
+| browser | opaque regions on | 5.45, 5.16 |
+| browser | `opaqueRegions=0` | 5.48, 5.21 |
+| browser | kill switch | 156.4, 153.4 |
+| native | opaque regions on | 36.0, 33.4 |
+| native | `YORE_SKIA_OPAQUE_REGIONS=0` | 36.5, 34.1 |
+| native | kill switch | 471.8, 474.2 |
+
+- **No measurable gain here.** Mail's pulsing dot is in the taskbar tray,
+  which stacks above every window, so a maximized window never covers it;
+  every frame still damages the tray rect, and nothing under it is opaque.
+  The browser's mean damaged fraction drops 0.0029 → 0.0012 (the covered
+  windows' own changes are gone), at the noise floor of GPU time.
+- Without Mail (`--skip wrench,mail`) the idle desktop draws 7–14 frames in
+  6 s in every arm (3–4 ms/s), and most are full: a window whose text
+  changes every second goes direct after three misses, and a direct window
+  with no current extent has unknown bounds (full damage). Opaque regions
+  apply only to clipped frames, so they do not help it. Pre-existing.
+- Where it does apply: covered worker canvases stop drawing (the Clock face
+  above), and a change under an opaque window presents nothing.
+
+### Reproduce
+
+```sh
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --skip wrench \
+  --damage-verify --loads hover,drag,occlude --load-ms 5000   # add --fractional at dpr 1.5
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --skip wrench --gpu \
+  --loads covered --load-ms 6000 --local yore.skia.outputDamage=1,yore.skia.opaqueRegions=1
+#   arms: yore.skia.opaqueRegions=0; yore.skia.outputDamage=0 (set every key each run:
+#   localStorage keeps the last run's)
+bun scripts/perf/skia-output-damage-native-baseline.ts --library "$LIB" --skip wrench \
+  --loads covered --load-ms 6000   # YORE_SKIA_OPAQUE_REGIONS=0, YORE_SKIA_OUTPUT_DAMAGE=0
+```

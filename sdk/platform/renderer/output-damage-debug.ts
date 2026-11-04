@@ -22,6 +22,12 @@ export interface OutputDamageFrame {
   readonly fullBecause?: string;
   /** The oracle's answer: undefined when it did not run. */
   readonly verified?: "match" | "mismatch";
+  /** Opaque regions (Task 12): the root ids of the shown roots that had
+   *  one and of those wholly covered (not drawn, not presented); or why they
+   *  were off this frame. */
+  readonly occlusion?:
+    | { readonly opaque: readonly number[]; readonly occluded: readonly number[] }
+    | string;
 }
 
 const RECENT = 120;

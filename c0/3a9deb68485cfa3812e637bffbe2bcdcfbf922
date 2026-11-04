@@ -1,0 +1,24 @@
+sdk/platform/renderer/output-damage.test.ts
+  s_c8d97e7f5db6f0::t_cef5a2d1c4a062 8,332-357
+  s_c8d97e7f5db6f0::t_007dcdc1bd9275 358
+sdk/platform/renderer/output-damage.ts
+  s_c8d97e7f5db6f0::t_cef5a2d1c4a062 136-158
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_cef5a2d1c4a062 221,6321-6327,6345,6351,6357,6359-6360,6365-6368,6386-6394,6396,6400,6402-6406,6492
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c03a9deb68485cfa3812e637bffbe2bcdcfbf922",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4200,7 +4200,7 @@ A drag of the widget began (it was pressed and moved).
 - `x` — `x as Num`. Where the press was, in pixels from the widget's left edge.
 - `y` — `y as Num`. Where the press was, in pixels from the widget's top edge.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops the drag. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns (a block cannot: use the widget's `cancelDrag()`).
+- `preventDefault()` (Wren) — `preventDefault()`. Stops the drag. From Wren, whether a handler or a block calls it, it stops the drag by the widget's `cancelDrag()`.
 
 ## DragOverSample (value, import "gui/toolkit")
 

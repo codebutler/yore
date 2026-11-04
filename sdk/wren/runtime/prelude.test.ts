@@ -65,7 +65,7 @@ describe("prelude source", () => {
       ],
     });
     expect(source).toContain('WrenchHost_.wire_(this, "button1", "Click", "button1Click"');
-    expect(preludeSource([], [], [])).toContain('Host.callJSON("wrench.wiringDone", null)');
+    expect(preludeSource([], [], [])).not.toContain("wrench.wiring");
   });
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
     // The base classes compile with the project's text (formBasesSource,

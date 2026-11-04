@@ -1537,7 +1537,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           if (runtime)
             await runtimeError(
               runtime,
-              ` in ${failedBlock === null ? what : labelOf(failedBlock)}`,
+              ` in ${failedBlock === null ? what : labelOf(failedBlock, runtime)}`,
             );
         }),
       );
@@ -1558,7 +1558,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (runtime)
         await runtimeError(
           runtime,
-          ` in ${failedBlock === null ? `a new ${f.form.name}` : labelOf(failedBlock)}`,
+          ` in ${failedBlock === null ? `a new ${f.form.name}` : labelOf(failedBlock, runtime)}`,
         );
     });
   }
@@ -1808,20 +1808,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         hideForm(f);
         return null;
       case "unload":
-        const owners = new Set([f.id, ...partsOf(f).map((part) => part.id)]);
-        const released: number[] = [];
-        for (const [block, owner] of blockOwners) {
-          if (owner === null || !owners.has(owner)) continue;
-          released.push(block);
-          blockOwners.delete(block);
-          bindings?.releaseCallback(block);
-          const wiring = wirings.get(block);
-          wirings.delete(block);
-          if (wiring) wiringTrace("release", block, wiring);
-        }
+        // Its blocks (and its parts') go with its lifetime, which the
+        // unload ends: the bindings release them (R14).
         unloadForm(f);
         queueMicrotask(maybeEnd);
-        return released.length ? released : null;
+        return null;
       case "visible":
         return (f.win !== null || f.layer !== null) && !f.hidden;
       case "key":
@@ -1931,18 +1922,34 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     currentDbg("current", id, running);
     return id === null ? null : (forms.get(id) ?? null);
   }
-  type Wiring = { fid: string; object: string; event: string; method: string };
-  let pendingWiring: Wiring | null = null;
-  const wirings = new Map<number, Wiring>();
+  /** What each event block subscribed to (the object's name on its form,
+   *  and the event): what a sample it cannot be given is reported as. */
+  const blockEvents = new Map<number, { object: string; event: string }>();
   /** The last program action the host sent the dispatcher (a history
    *  step): what a failure in it is called. */
   let lastAction: { fid: string; kind: string; op: string | null } | null = null;
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
+  /** The run form an event block's instance is on: the form itself, a
+   *  control of one, or a row control of a Repeater on one. */
+  function formOfInstance(instance: object): { f: RunForm; object: string } | null {
+    let widget: Widget;
+    try {
+      widget = wrapWidget.unwrap(instance as Parameters<typeof wrapWidget.unwrap>[0]);
+    } catch {
+      return null;
+    }
+    for (const f of forms.values()) if (f.host === widget) return { f, object: "Form" };
+    const c = byWidget.get(widget);
+    const f = c ? formOfControl.get(c.spec.id) : undefined;
+    return c && f ? { f, object: nameOf(c) } : null;
+  }
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
   };
 
-  function labelOf(id: number): string {
+  /** What a failing block is called: its form and the method its error's
+   *  frame runs ("Form1.button1_Click"), else its form's, else the program's. */
+  function labelOf(id: number, report?: ErrorReport): string {
     if (id === dispatcher) {
       const action = lastAction;
       if (action) {
@@ -1953,12 +1960,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const owner = blockOwners.get(id);
     const form = owner ? forms.get(owner) : null;
-    const wiring = wirings.get(id);
-    return wiring && form
-      ? `${form.form.name}.${wiring.method}`
-      : form
-        ? `${form.form.name}'s timer`
-        : "a timer";
+    const method = report?.frame?.replace(/\(.*$/, "");
+    if (form) return method ? `${form.form.name}.${method}` : `${form.form.name}'s code`;
+    return method ?? "the program's code";
   }
   function hostAction(event: readonly JsonValue[]): void {
     if (state !== "running" || dispatcher === null) return;
@@ -1997,17 +2001,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       return "null";
     },
-    "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
-      pendingWiring = { fid, object, event, method };
-      wiringTrace("subscribe", pendingWiring);
-      return null;
-    }),
-    // Some host-backed subscriptions keep the block inside the VM instead
-    // of adopting it. Do not let their label attach to the next subscription.
-    "wrench.wiringDone": json(() => {
-      pendingWiring = null;
-      return null;
-    }),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
     // A Repeater's rows now hold these item keys (F16 § 6): the new rows'
     // controls by name, for the form's rowBindings_.
@@ -2813,17 +2806,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             bindings = made;
           },
           onEventError: (id, error) => {
-            const wiring = wirings.get(id);
-            const form = wiring ? forms.get(wiring.fid) : null;
-            reportEventSampleError(cb.output, id, wiring, form?.form.name, error);
+            const owner = blockOwners.get(id);
+            const form = owner ? forms.get(owner) : null;
+            reportEventSampleError(cb.output, id, blockEvents.get(id), form?.form.name, error);
           },
-          blockCaller: (id) => {
-            const wiring = pendingWiring;
-            const f = wiring ? (forms.get(wiring.fid) ?? null) : currentForm();
-            pendingWiring = null;
-            if (wiring) {
-              wirings.set(id, wiring);
-              wiringTrace("adopt", id, wiring, wiring.fid);
+          // An event block belongs to the form its object is on (the form,
+          // a control, a row control); any other block to the form whose
+          // code handed it over.
+          blockCaller: (id, subscribed) => {
+            const on = subscribed ? formOfInstance(subscribed.instance) : null;
+            const f = on?.f ?? currentForm();
+            if (subscribed) {
+              blockEvents.set(id, { object: on?.object ?? "", event: subscribed.event });
+              wiringTrace("adopt", id, subscribed.event, on?.object, f?.form.name);
             }
             blockOwners.set(id, f?.id ?? null);
             dbg("block adopted", id, f?.form.name ?? "program");
@@ -2831,23 +2826,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           },
           onBlockSettled: ({ kind, id, failed, idle }) => {
             const reports = errorReports(records.splice(0), true);
+            const runtime = reports.find((r) => r.kind === "runtime");
             wiringTrace(
               "settled",
               kind,
               id,
               failed,
               idle,
-              failed === null ? null : labelOf(failed),
+              failed === null ? null : labelOf(failed, runtime),
             );
-            if (failed !== null) {
-              const runtime = reports.find((r) => r.kind === "runtime");
-              if (runtime) void runtimeError(runtime, ` in ${labelOf(failed)}`);
-            }
+            if (failed !== null && runtime)
+              void runtimeError(runtime, ` in ${labelOf(failed, runtime)}`);
             if (kind === "release") {
               blockOwners.delete(id);
-              const wiring = wirings.get(id);
-              wirings.delete(id);
-              if (wiring) wiringTrace("release", id, wiring);
+              blockEvents.delete(id);
+              wiringTrace("release", id);
             }
             if (kind === "fire" && idle && busy === 0 && !over()) cb.settled?.();
             if (idle && busy === 0) {
@@ -2982,7 +2975,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           await runtimeError(
             runtime,
             failedBlock !== null
-              ? ` in ${labelOf(failedBlock)}`
+              ? ` in ${labelOf(failedBlock, runtime)}`
               : startup === STARTUP_MAIN
                 ? " in Main.run()"
                 : ` in ${forms.get(startup)?.form.name ?? ""}'s Load`,

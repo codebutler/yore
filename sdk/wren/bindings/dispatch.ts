@@ -51,8 +51,10 @@ export interface BindContext {
   /** A callback's glue failed to queue (the VM died). */
   readonly onWarn?: (error: unknown) => void;
   /** The caller of a block just handed to the host, when the embedder knows
-   *  its owner better than the running block's caller. */
-  readonly blockCaller?: (id: number) => Partial<Caller> | void;
+   *  its owner better than the running block's caller. An event block names
+   *  what it subscribed to (`subscribed`: the instance and the event), so
+   *  the embedder can tell whose it is from the object itself. */
+  readonly blockCaller?: (id: number, subscribed?: SubscribedBlock) => Partial<Caller> | void;
   /** A subscribed event's arguments could not be encoded for this block. */
   readonly onEventError?: (id: number, error: unknown) => void;
   /** A block's interpret settled. `id` is the callback fired or released;
@@ -105,6 +107,13 @@ export interface BindContext {
     resolve(id: string): Instance<ClassDesc> | undefined;
     idOf(instance: object): string | undefined;
   };
+}
+
+/** What an event block subscribed to: the host instance whose event it is
+ *  (a widget's, a form's) and the event's name. */
+export interface SubscribedBlock {
+  readonly instance: object;
+  readonly event: string;
 }
 
 export interface HostBindings {
@@ -260,11 +269,27 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const failedDispatches = new Map<number, number>();
   let inflight = 0;
 
-  function adopt(id: number): void {
-    const explicit = ctx.blockCaller?.(id);
+  /** Each adopted block's release when its caller's signal aborts. */
+  const releaseOnAbort = new Map<number, () => void>();
+
+  function adopt(id: number, subscribed?: SubscribedBlock): void {
+    const explicit = ctx.blockCaller?.(id, subscribed);
     const top = running.at(-1);
     const owner = explicit || (top !== undefined ? owners.get(top) : undefined) || ctx.caller?.();
     if (owner) owners.set(id, owner);
+    // A block ends with its caller (a form that unloads, a program that
+    // ends): its subscriptions go and the VM lets go of it.
+    const signal = owner?.signal;
+    if (signal && signal !== lifetime.signal) {
+      // The VM's side waits a microtask: a program ending disposes its VM
+      // right after its lifetime aborts, and a disposed VM releases nothing.
+      const release = () => releaseBlock(id, true);
+      if (signal.aborted) queueMicrotask(release);
+      else {
+        signal.addEventListener("abort", release, { once: true });
+        releaseOnAbort.set(id, () => signal.removeEventListener("abort", release));
+      }
+    }
     if (readPersistentValue("yore.wren.callerDebug") === "1")
       flagLog(
         "yore.wren.callerDebug",
@@ -722,22 +747,47 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return park(ticket);
   }
 
+  /** Blocks released, whatever released them first (their callback's
+   *  `release`, their caller's end): each is released once. */
+  const released = new Set<number>();
+
+  /** Let go of block `id`: the host forgets it (its owner, its event
+   *  subscriptions) and the VM releases it, once. */
+  function releaseBlock(id: number, later = false): void {
+    if (released.has(id)) return;
+    released.add(id);
+    forget(id);
+    const inVm = () => {
+      if (!disposed) void queue(`Callbacks_.release(${id})`, "release", id);
+    };
+    if (later) queueMicrotask(inVm);
+    else inVm();
+  }
+
+  /** The host's side of a released block. */
+  function forget(id: number): void {
+    owners.delete(id);
+    backlogs.delete(id);
+    releaseOnAbort.get(id)?.();
+    releaseOnAbort.delete(id);
+    for (const { entry, event } of subscriptions.get(id) ?? []) {
+      const ids = entry.subs.get(event);
+      if (ids)
+        entry.subs.set(
+          event,
+          ids.filter((candidate) => candidate !== id),
+        );
+    }
+    subscriptions.delete(id);
+  }
+
   function callback(id: number, params: Params, where: string, rule?: EventCoalesce) {
     adopt(id);
-    let released = false;
     const call = (args: Record<string, unknown>) => {
-      if (!released)
+      if (!released.has(id))
         fireCallback(id, blockArgs(params, args ?? {}, where), mergeOf(rule, args ?? {}));
     };
-    return Object.assign(call, {
-      release: () => {
-        if (released) return;
-        released = true;
-        owners.delete(id);
-        if (disposed) return;
-        queue(`Callbacks_.release(${id})`, "release", id);
-      },
-    });
+    return Object.assign(call, { release: () => releaseBlock(id) });
   }
 
   // ── Handles ────────────────────────────────────────────────────────────
@@ -1151,8 +1201,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // The block stays in the VM; the host keeps its Callbacks_ id.
       register(wire, { fn: { type: "int" } }, { type: "void" }, (raw, a) => {
         const entry = self(raw, wire);
-        // Event blocks have the same lifetime owner as ordinary callbacks.
-        adopt(a.fn as number);
+        // Event blocks have the same lifetime owner as ordinary callbacks;
+        // the embedder hears what they subscribed to.
+        adopt(a.fn as number, { instance: entry.instance, event: name });
         const list = entry.subs.get(name) ?? [];
         list.push(a.fn as number);
         entry.subs.set(name, list);
@@ -1271,17 +1322,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     interpretEnded,
     answerToken,
     releaseCallback(id) {
-      owners.delete(id);
-      backlogs.delete(id);
-      for (const { entry, event } of subscriptions.get(id) ?? []) {
-        const ids = entry.subs.get(event);
-        if (ids)
-          entry.subs.set(
-            event,
-            ids.filter((candidate) => candidate !== id),
-          );
-      }
-      subscriptions.delete(id);
+      forget(id);
     },
     debugPaused(value) {
       paused = value;

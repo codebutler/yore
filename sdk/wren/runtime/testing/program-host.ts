@@ -23,7 +23,6 @@ import type {
 import type { RunPause } from "../runtime.ts";
 import { breakpointLines, runPauseOf, stepsOn, type ProgramLines } from "../debug-lines.ts";
 import { ProgramFailure } from "./program-failure.ts";
-import { wrenLiteral } from "../../bindings/dispatch.ts";
 import { createEnteredForms } from "../current-form.ts";
 import {
   createFakes,
@@ -932,9 +931,6 @@ export async function startProgramHost(
   const blockOwners = new Map<number, string | null>();
   const activeForm = (): string | null =>
     entered.current(bindings?.runningBlocks() ?? [], (id) => blockOwners.get(id) ?? null);
-  type Wiring = { fid: string; object: string; event: string; method: string };
-  let pendingWiring: Wiring | null = null;
-  const wirings = new Map<number, Wiring>();
   const formLives = new Map<string, AbortController>();
   const formLife = (fid: string): AbortSignal => {
     let life = formLives.get(fid);
@@ -1136,6 +1132,18 @@ export async function startProgramHost(
   }
 
   const widgetOf = (id: string) => wrapWidget.wrap(all.get(id)!.instance.widget);
+  /** runtime.ts's: the form an event block's instance is on (the form
+   *  itself, or a control of one), or null. */
+  const formOfInstance = (instance: object): string | null => {
+    let widget: Widget;
+    try {
+      widget = wrapWidget.unwrap(instance as Parameters<typeof wrapWidget.unwrap>[0]);
+    } catch {
+      return null;
+    }
+    for (const [fid, host] of formHosts) if (host === widget) return fid;
+    return byWidget.get(widget)?.formId ?? null;
+  };
 
   const json =
     (fn: (...args: never[]) => unknown) =>
@@ -1317,14 +1325,6 @@ export async function startProgramHost(
         entered.leave(fid);
         return null;
       }),
-      "wrench.wiring": json((fid: string, object: string, event: string, method: string) => {
-        pendingWiring = { fid, object, event, method };
-        return null;
-      }),
-      "wrench.wiringDone": json(() => {
-        pendingWiring = null;
-        return null;
-      }),
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);
@@ -1415,14 +1415,6 @@ export async function startProgramHost(
             visible.delete(id);
             return null;
           case "unload":
-            const owners = new Set([id, ...partsOf(id)]);
-            const released = [...wirings]
-              .filter(([, wiring]) => owners.has(wiring.fid))
-              .map(([block]) => block);
-            for (const block of released) {
-              wirings.delete(block);
-              bindings?.releaseCallback(block);
-            }
             loaded.delete(id);
             visible.delete(id);
             formLives.get(id)?.abort();
@@ -1436,7 +1428,7 @@ export async function startProgramHost(
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
-            return released.length ? released : null;
+            return null;
           case "visible":
             return visible.has(id);
           case "key":
@@ -1491,11 +1483,10 @@ export async function startProgramHost(
             : {}),
         };
       },
-      blockCaller: (id) => {
-        const wiring = pendingWiring;
-        pendingWiring = null;
-        if (wiring) wirings.set(id, wiring);
-        const fid = wiring?.fid ?? activeForm();
+      // runtime.ts's: an event block is its object's form's; any other the
+      // form whose code handed it over.
+      blockCaller: (id, subscribed) => {
+        const fid = (subscribed && formOfInstance(subscribed.instance)) ?? activeForm();
         blockOwners.set(id, fid);
         if (fid === null) return;
         const owner = hostOfPart.get(fid)?.hostId ?? fid;
@@ -1507,10 +1498,7 @@ export async function startProgramHost(
         };
       },
       onBlockSettled: ({ kind, id, failed }) => {
-        if (kind === "release") {
-          blockOwners.delete(id);
-          wirings.delete(id);
-        }
+        if (kind === "release") blockOwners.delete(id);
         if (failed !== null) blockFailed = true;
         for (const wake of blockSettlers) wake();
         blockSettlers.clear();

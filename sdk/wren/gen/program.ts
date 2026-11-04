@@ -1038,7 +1038,11 @@ export function readProgram(
           ok = false;
           continue;
         }
-        flags.push({ name: tags.name ?? prop.name, description });
+        flags.push({
+          name: tags.name ?? prop.name,
+          description,
+          ...(tags.localThen ? { alsoCalls: tags.localThen } : {}),
+        });
         continue;
       }
       const cx = contextOf(pt);

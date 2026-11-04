@@ -358,28 +358,19 @@ const HOST_SOURCE = `class WrenchHost_ {
   static form_(fid, what) { Host.callJSON("wrench.form", [fid, what]) }
   static form_(fid, what, arg) { Host.callJSON("wrench.form", [fid, what, arg]) }
   static wire_(form, object, event, method, subscribe, arity) {
-    Host.callJSON("wrench.wiring", [form.fid_, object, event, method])
     if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null]) })
-    if (arity == 1) subscribe.call(Fn.new {|a0| runWired_(form, event, method, a0) })
-    if (arity == 2) subscribe.call(Fn.new {|a0, a1| runWired_(form, event, method, a0) })
-    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| runWired_(form, event, method, a0) })
-    Host.callJSON("wrench.wiringDone", null)
-  }
-  static runWired_(form, event, method, e) {
-    form.raise_(method, [e])
-    if (event == "DragStart" && e.preventDefaultCalled_) e.source.cancelDrag()
+    if (arity == 1) subscribe.call(Fn.new {|a0| form.raise_(method, [a0]) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| form.raise_(method, [a0]) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| form.raise_(method, [a0]) })
   }
   static wireRow_(form, rid, key, object, event, method, subscribe, arity) {
-    Host.callJSON("wrench.wiring", [form.fid_, object, event, method])
     if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)]) })
-    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, key, event, method, a0) })
-    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, key, event, method, a0) })
-    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, key, event, method, a0) })
-    Host.callJSON("wrench.wiringDone", null)
+    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, key, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, key, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, key, method, a0) })
   }
-  static rowWired_(form, rid, key, event, method, e) {
+  static rowWired_(form, rid, key, method, e) {
     form.raise_(method, [e, WrenchRepeat_.item_(form, rid, key), WrenchRepeat_.index_(form, rid, key)])
-    if (event == "DragStart" && e.preventDefaultCalled_) e.source.cancelDrag()
   }
   static enter_(fid) {
     Host.postJSON("wrench.enter", fid)
@@ -1000,8 +991,8 @@ class WrenchForm_ {
     }
     WrenchForms_.loaded_(fid, false)
     for (p in parts) WrenchForms_.loaded_(p, false)
-    var blocks = WrenchHost_.form_(fid, "unload")
-    if (blocks != null) for (id in blocks) Callbacks_.release(id)
+    // Its blocks end with it: the host releases them as its lifetime ends.
+    WrenchHost_.form_(fid, "unload")
     // Its window is gone; a later load shows a fresh one.
     form.init_(Host.callJSON("wrench.formRef", fid))
     var fresh = WrenchHost_.enter_(fid)

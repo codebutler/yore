@@ -9,7 +9,9 @@ describe("errorReports", () => {
       { type: 2, module: "main", line: 7, message: "Button1_Click()" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ];
-    expect(errorReports(records, true)).toEqual([{ kind: "runtime", message: "boom", line: 7 }]);
+    expect(errorReports(records, true)).toEqual([
+      { kind: "runtime", message: "boom", line: 7, frame: "Button1_Click()" },
+    ]);
     // Only library frames + the dispatch line: no user line to blame.
     expect(errorReports([records[0]!, records[1]!, records[3]!], true)).toEqual([
       { kind: "runtime", message: "boom", line: null },
@@ -32,7 +34,7 @@ describe("errorReports", () => {
     ];
     // The innermost written frame is the library's.
     expect(errorReports(records, true)).toEqual([
-      { kind: "runtime", message: "boom", line: 12, module: LIB },
+      { kind: "runtime", message: "boom", line: 12, module: LIB, frame: "add(_,_)" },
     ]);
     expect(
       errorReports([{ type: 0, module: LIB, line: 3, message: "Error at '}'" }], false),

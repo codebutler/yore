@@ -20,6 +20,9 @@ export interface ErrorReport {
   /** A library the error is in (its path, F12): `line` is then a line of
    *  that library's module source. Absent: the program's own text. */
   readonly module?: string;
+  /** The method that frame runs, as Wren names it ("button1_Click()",
+   *  "add(_)"): what a failing block is called. Absent with no user frame. */
+  readonly frame?: string;
 }
 
 /** The library an import could not load because it does not compile (the
@@ -63,6 +66,7 @@ export function errorReports(
     if (uncompiled && broken.has(uncompiled)) continue;
     let line: number | null = null;
     let module: string | undefined;
+    let frameName: string | undefined;
     // The innermost frame of code someone wrote: the program's, or a
     // library's (a library is user code too; the stdlib is not).
     for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
@@ -71,14 +75,22 @@ export function errorReports(
       if (isLibraryImport(frame.module)) {
         line = frame.line;
         module = frame.module;
+        frameName = frame.message;
         break;
       }
       if (frame.module !== USER_MODULE) continue;
       if (dispatch && frame.message === "(script)") continue;
       line = frame.line;
+      frameName = frame.message;
       break;
     }
-    out.push({ kind: "runtime", message: rec.message, line, ...(module ? { module } : {}) });
+    out.push({
+      kind: "runtime",
+      message: rec.message,
+      line,
+      ...(module ? { module } : {}),
+      ...(frameName ? { frame: frameName } : {}),
+    });
   }
   return out;
 }

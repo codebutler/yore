@@ -1,34 +1,438 @@
-// @ts-nocheck
 // oxlint-disable -- vendored upstream linux-wasm host runtime (adapted from linux.js/linux-worker.js); exempt from our lint rules, like pc's vendor/ tree
 // SPDX-License-Identifier: GPL-2.0-only
-// @ts-nocheck — vendored upstream glue (wasm/BigInt browser-isms; not pc-typed)
 //
 // Adapted from linux-wasm's runtime/linux-worker.js (Joel Severin, GPL-2.0) —
 // the per-task Web Worker that runs vmlinux/user wasm over the shared memory.
 // pc additions (ticket #74) are marked "pc:". The 9P filesystem rides the stock
 // virtio-9p transport (issue #10), serviced by the main-thread host devices —
 // this worker only forwards the vq kick. See vendor/linux-wasm/SOURCE.md.
-import { DynamicLoader } from "./dylink.js";
-import { makeCaptureStack, isPendingUnwind, stopUnwind, startRewind } from "./asyncify.js";
-import { instrument as softmmuInstrument, isInstrumented } from "./softmmu-pass.js";
-import { UserFault, readUser, readUserCString, writeUser } from "./mmu-uaccess.js";
-import { FfiTrampolines } from "./ffi-codegen.js";
-import { WlDevice } from "./virtio/wl-device.js";
-import { NetDevice } from "./virtio/net-device.js";
-import { BlkDevice } from "./virtio/blk-device.js";
-import { NinePVirtioDevice } from "./virtio/ninep-device.js";
-import { ConsoleVirtioDevice, CONSOLE_BASE, CONSOLE_DEVICES } from "./virtio/console-device.js";
-import { VsockVirtioDevice } from "./virtio/vsock-device.js";
-import { SndVirtioDevice } from "./virtio/snd-device.js";
-import { SharedQueues } from "./virtio/shared-queues.js";
+import { DynamicLoader } from "./dylink.ts";
+import type { EnvImports } from "./dylink.ts";
+import { makeCaptureStack, isPendingUnwind, stopUnwind, startRewind } from "./asyncify.ts";
+import type { CaptureStack } from "./asyncify.ts";
+import { instrument as softmmuInstrument, isInstrumented } from "./softmmu-pass.ts";
+import { UserFault, readUser, readUserCString, writeUser } from "./mmu-uaccess.ts";
+import { FfiTrampolines, isFunctionExport } from "./ffi-codegen.ts";
+import type { WasmFunction, WasmValType } from "./ffi-codegen.ts";
+import { WlDevice } from "./virtio/wl-device.ts";
+import type { WaylandBridge } from "./virtio/wl-device.ts";
+import { NetDevice } from "./virtio/net-device.ts";
+import { BlkDevice } from "./virtio/blk-device.ts";
+import { NinePVirtioDevice } from "./virtio/ninep-device.ts";
+import { ConsoleVirtioDevice, CONSOLE_BASE, CONSOLE_DEVICES } from "./virtio/console-device.ts";
+import { VsockVirtioDevice } from "./virtio/vsock-device.ts";
+import { SndVirtioDevice } from "./virtio/snd-device.ts";
+import { SharedQueues } from "./virtio/shared-queues.ts";
+import type {
+  ExecModuleEntry,
+  InitMessage,
+  LockName,
+  TaskLocks,
+  UserExecutable,
+  WorkerMessage,
+} from "./kernel-host.ts";
+import type { WorkerScope } from "./worker-port.ts";
+import { VirtioWasmDevice } from "./virtio/device.ts";
+import type { VirtioWasmDeviceOptions } from "./virtio/device.ts";
+
+// This module runs as a dedicated Web Worker (the Node harness shims `self` as a
+// plain object with the same postMessage/onmessage shape).
+declare const self: WorkerScope;
+
+/// An error-like value's stack, else its message (what a thrown value or a
+/// rejection reason says about itself), or undefined.
+function stackOrMessage(value: unknown): unknown {
+  if (!value || typeof value !== "object") return undefined;
+  const v = value as { stack?: unknown; message?: unknown };
+  return v.stack || v.message;
+}
+
+/// Wall-clock milliseconds at the epoch of performance.now(). Every engine
+/// host has performance.timeOrigin except some ahead-of-time hosts; there,
+/// the same anchor is computed once at load.
+const TIME_ORIGIN: number =
+  (performance as { timeOrigin?: number }).timeOrigin ?? Date.now() - performance.now();
+
+/// Node's process global, read only to detect the Node harness (absent in a
+/// browser worker).
+declare const process: { env?: Record<string, string | undefined> } | undefined;
+
+/// A function or class a captured stack trace starts below (V8 omits its frame
+/// and every frame above it).
+type StackTraceBoundary =
+  | ((...args: never[]) => unknown)
+  | (abstract new (...args: never[]) => unknown);
+
+/// V8's ErrorConstructor extension (not in the standard lib; absent elsewhere).
+interface V8ErrorConstructor {
+  readonly prototype: Error;
+  captureStackTrace?(target: object, constructorOpt?: StackTraceBoundary): void;
+}
+
+/// A wasm integer of the kernel's word size: number on wasm32, bigint on wasm64.
+type UlongValue = number | bigint;
+
+/// A mutable/immutable wasm global holding a kernel word (i32 or i64).
+type UlongGlobal = WebAssembly.Global<"i32" | "i64">;
+
+/// The shared kernel memory. On a wasm64 variant it is a memory64 (address
+/// "i64"), whose grow() takes and returns a bigint — lib.dom's
+/// WebAssembly.AddressValue is still number-only, so the bigint form is added.
+type KernelMemory = WebAssembly.Memory & { grow(delta: bigint): bigint };
+
+/// The parent's dynamic-linking state carried into a cloned child worker.
+type DynSnapshot = ReturnType<DynamicLoader["snapshot"]>;
+
+/// The params wasm_load_executable records for user_executable_setup().
+interface UserExecutableParams {
+  data_start: number;
+  table_start: number;
+  pt_base: number;
+  table_initial: number;
+}
+
+/// A user syscall entry: (sp, tp, nr, arg0..argN), wasm integers in and out.
+type SyscallFn = (...args: UlongValue[]) => UlongValue;
+
+/// The vmlinux exports this worker calls: the kernel's side of the ABI, read
+/// from the instance by bindVmlinuxExports().
+type VmlinuxExports = {
+  init_task: UlongGlobal;
+  boot_command_line: UlongGlobal;
+  initrd_start: UlongGlobal;
+  initrd_end: UlongGlobal;
+  _start: () => void;
+  _start_secondary: (idle_task: UlongValue) => void;
+  /// 1 for a task created without a kernel-thread fn (a clone child), else 0.
+  ret_from_fork: (prev_task: UlongValue, new_task: UlongValue) => number;
+  raise_interrupt: (cpu: number, irq: number) => void;
+  raise_exception: () => void;
+  get_user_stack_pointer: () => UlongValue;
+  get_user_tls_base: () => UlongValue;
+  wasm_raised_irqs_ptr?: (cpu: number) => UlongValue;
+  wasm_collapse?: () => void;
+  /// Only MMU kernels export it (patch 0026).
+  wasm_fork_current?: (sp: UlongValue, tls: UlongValue, ctl: UlongValue) => UlongValue;
+  wasm_syscall_0: SyscallFn;
+  wasm_syscall_1: SyscallFn;
+  wasm_syscall_2: SyscallFn;
+  wasm_syscall_3: SyscallFn;
+  wasm_syscall_4: SyscallFn;
+  wasm_syscall_5: SyscallFn;
+  wasm_syscall_6: SyscallFn;
+};
+/// The user-executable exports this worker calls (all optional: which ones a
+/// binary has depends on how it was linked and instrumented). The asyncify
+/// controls are read from the instance itself (asyncify.ts).
+type UserExports = {
+  _start?: () => void;
+  __libc_clone_callback?: () => void;
+  __libc_handle_signal?: () => void;
+  __set_tls_base?: (tls: UlongValue) => void;
+  __get_tls_base?: () => UlongValue;
+  __mmu_pt_base?: UlongGlobal;
+  __mmu_start?: () => void;
+  __wasm_apply_data_relocs?: () => void;
+  __wasm_early_tp_init?: () => void;
+  __wasm_call_ctors?: () => void;
+};
+
+/// A user executable's instance with its exports bound.
+interface UserProgram {
+  instance: WebAssembly.Instance;
+  exports: UserExports;
+}
+
+/// A function the module exports, or undefined when it has none.
+function exportedFunction(exports: WebAssembly.Exports, name: string): WasmFunction | undefined {
+  const value = exports[name];
+  if (value === undefined) return undefined;
+  if (!isFunctionExport(value)) throw new Error(`wasm export ${name} is not a function`);
+  return value;
+}
+
+/// A kernel-word global the module exports, or undefined when it has none.
+function exportedGlobal(exports: WebAssembly.Exports, name: string): UlongGlobal | undefined {
+  const value = exports[name];
+  if (value === undefined) return undefined;
+  if (!(value instanceof WebAssembly.Global))
+    throw new Error(`wasm export ${name} is not a global`);
+  return value as UlongGlobal;
+}
+
+/// An export the ABI cannot run without.
+function requiredExport<T>(value: T | undefined, module: string, name: string): T {
+  if (value === undefined) throw new Error(`${module} does not export ${name}`);
+  return value;
+}
+
+/// Read the vmlinux exports this worker calls, checking each one's kind.
+function bindVmlinuxExports(exports: WebAssembly.Exports): VmlinuxExports {
+  const global = (name: string) => requiredExport(exportedGlobal(exports, name), "vmlinux", name);
+  const fn = (name: string) => requiredExport(exportedFunction(exports, name), "vmlinux", name);
+  return {
+    init_task: global("init_task"),
+    boot_command_line: global("boot_command_line"),
+    initrd_start: global("initrd_start"),
+    initrd_end: global("initrd_end"),
+    _start: fn("_start") as VmlinuxExports["_start"],
+    _start_secondary: fn("_start_secondary") as VmlinuxExports["_start_secondary"],
+    ret_from_fork: fn("ret_from_fork") as VmlinuxExports["ret_from_fork"],
+    raise_interrupt: fn("raise_interrupt") as VmlinuxExports["raise_interrupt"],
+    raise_exception: fn("raise_exception") as VmlinuxExports["raise_exception"],
+    get_user_stack_pointer: fn(
+      "get_user_stack_pointer",
+    ) as VmlinuxExports["get_user_stack_pointer"],
+    get_user_tls_base: fn("get_user_tls_base") as VmlinuxExports["get_user_tls_base"],
+    wasm_raised_irqs_ptr: exportedFunction(
+      exports,
+      "wasm_raised_irqs_ptr",
+    ) as VmlinuxExports["wasm_raised_irqs_ptr"],
+    wasm_collapse: exportedFunction(exports, "wasm_collapse") as VmlinuxExports["wasm_collapse"],
+    wasm_fork_current: exportedFunction(
+      exports,
+      "wasm_fork_current",
+    ) as VmlinuxExports["wasm_fork_current"],
+    wasm_syscall_0: fn("wasm_syscall_0") as VmlinuxExports["wasm_syscall_0"],
+    wasm_syscall_1: fn("wasm_syscall_1") as VmlinuxExports["wasm_syscall_1"],
+    wasm_syscall_2: fn("wasm_syscall_2") as VmlinuxExports["wasm_syscall_2"],
+    wasm_syscall_3: fn("wasm_syscall_3") as VmlinuxExports["wasm_syscall_3"],
+    wasm_syscall_4: fn("wasm_syscall_4") as VmlinuxExports["wasm_syscall_4"],
+    wasm_syscall_5: fn("wasm_syscall_5") as VmlinuxExports["wasm_syscall_5"],
+    wasm_syscall_6: fn("wasm_syscall_6") as VmlinuxExports["wasm_syscall_6"],
+  };
+}
+
+/// Read the user-executable exports this worker calls, checking each one's kind.
+function bindUserExports(exports: WebAssembly.Exports): UserExports {
+  return {
+    _start: exportedFunction(exports, "_start") as UserExports["_start"],
+    __libc_clone_callback: exportedFunction(
+      exports,
+      "__libc_clone_callback",
+    ) as UserExports["__libc_clone_callback"],
+    __libc_handle_signal: exportedFunction(
+      exports,
+      "__libc_handle_signal",
+    ) as UserExports["__libc_handle_signal"],
+    __set_tls_base: exportedFunction(exports, "__set_tls_base") as UserExports["__set_tls_base"],
+    __get_tls_base: exportedFunction(exports, "__get_tls_base") as UserExports["__get_tls_base"],
+    __mmu_pt_base: exportedGlobal(exports, "__mmu_pt_base"),
+    __mmu_start: exportedFunction(exports, "__mmu_start") as UserExports["__mmu_start"],
+    __wasm_apply_data_relocs: exportedFunction(
+      exports,
+      "__wasm_apply_data_relocs",
+    ) as UserExports["__wasm_apply_data_relocs"],
+    __wasm_early_tp_init: exportedFunction(
+      exports,
+      "__wasm_early_tp_init",
+    ) as UserExports["__wasm_early_tp_init"],
+    __wasm_call_ctors: exportedFunction(
+      exports,
+      "__wasm_call_ctors",
+    ) as UserExports["__wasm_call_ctors"],
+  };
+}
+
+/// The host imports vmlinux calls, in their wasm32 form: every argument is an
+/// i32 (a number). The two i64 results are bigints. On wasm64 vmlinux passes
+/// and takes kernel words as i64; wasm64HostCallbacks() adapts these.
+interface HostCallbacks {
+  wasm_start_cpu(cpu: number, idle_task: number): void;
+  wasm_stop_cpu(cpu: number): void;
+  wasm_create_and_run_task(
+    prev_task: number,
+    new_task: number,
+    name: number,
+    bin_start: number,
+    bin_end: number,
+    data_start: number,
+    table_start: number,
+    pt_base: number,
+    fork_ctl: number,
+  ): number;
+  wasm_release_task(dead_task: number): void;
+  wasm_serialize_tasks(prev_task: number, next_task: number): number;
+  wasm_panic(msg: number): never;
+  wasm_dump_stacktrace(stack_trace: number, max_size: number): void;
+  __mmu_set_pt_base(pt_base: number): void;
+  wasm_load_executable(
+    bin_start: number,
+    bin_end: number,
+    data_start: number,
+    table_start: number,
+    pt_base: number,
+  ): number;
+  wasm_user_mode_tail(flow: number): void;
+  wasm_cpu_clock_get_monotonic(): bigint;
+  wasm_random_get_bytes(buffer: number, count: number): number;
+  /// The ring addresses are i64 in both builds.
+  wasm_virtio_setup_queue(
+    dev: number,
+    q: number,
+    desc: bigint,
+    avail: bigint,
+    used: bigint,
+    num: number,
+  ): void;
+  wasm_virtio_notify(dev: number, q: number): void;
+  wasm_virtio_get_features(dev: number): bigint;
+  /// The buffer address is i64 in both builds.
+  wasm_virtio_config_read(dev: number, off: number, buf: bigint, len: number): void;
+  wasm_virtio_config_write(dev: number, off: number, buf: bigint, len: number): void;
+  wasm_virtio_reset(dev: number): void;
+}
+
+/// The host imports as a wasm64 vmlinux calls them: kernel words arrive as
+/// i64 (bigint) and every result goes back as an i64. Each argument is
+/// truncated to a number, which holds for memories under 4G.
+const wasm64HostCallbacks = (c: HostCallbacks) => {
+  const n = Number;
+  return {
+    wasm_start_cpu: (cpu: UlongValue, idle_task: UlongValue) =>
+      c.wasm_start_cpu(n(cpu), n(idle_task)),
+    wasm_stop_cpu: (cpu: UlongValue) => c.wasm_stop_cpu(n(cpu)),
+    wasm_create_and_run_task: (
+      prev_task: UlongValue,
+      new_task: UlongValue,
+      name: UlongValue,
+      bin_start: UlongValue,
+      bin_end: UlongValue,
+      data_start: UlongValue,
+      table_start: UlongValue,
+      pt_base: UlongValue,
+      fork_ctl: UlongValue,
+    ) =>
+      BigInt(
+        c.wasm_create_and_run_task(
+          n(prev_task),
+          n(new_task),
+          n(name),
+          n(bin_start),
+          n(bin_end),
+          n(data_start),
+          n(table_start),
+          n(pt_base),
+          n(fork_ctl),
+        ),
+      ),
+    wasm_release_task: (dead_task: UlongValue) => c.wasm_release_task(n(dead_task)),
+    wasm_serialize_tasks: (prev_task: UlongValue, next_task: UlongValue) =>
+      BigInt(c.wasm_serialize_tasks(n(prev_task), n(next_task))),
+    wasm_panic: (msg: UlongValue) => c.wasm_panic(n(msg)),
+    wasm_dump_stacktrace: (stack_trace: UlongValue, max_size: UlongValue) =>
+      c.wasm_dump_stacktrace(n(stack_trace), n(max_size)),
+    __mmu_set_pt_base: (pt_base: UlongValue) => c.__mmu_set_pt_base(n(pt_base)),
+    wasm_load_executable: (
+      bin_start: UlongValue,
+      bin_end: UlongValue,
+      data_start: UlongValue,
+      table_start: UlongValue,
+      pt_base: UlongValue,
+    ) =>
+      BigInt(
+        c.wasm_load_executable(n(bin_start), n(bin_end), n(data_start), n(table_start), n(pt_base)),
+      ),
+    wasm_user_mode_tail: (flow: UlongValue) => c.wasm_user_mode_tail(n(flow)),
+    wasm_cpu_clock_get_monotonic: () => c.wasm_cpu_clock_get_monotonic(),
+    wasm_random_get_bytes: (buffer: UlongValue, count: UlongValue) =>
+      BigInt(c.wasm_random_get_bytes(n(buffer), n(count))),
+    wasm_virtio_setup_queue: (
+      dev: UlongValue,
+      q: UlongValue,
+      desc: UlongValue,
+      avail: UlongValue,
+      used: UlongValue,
+      num: UlongValue,
+    ) => c.wasm_virtio_setup_queue(n(dev), n(q), BigInt(desc), BigInt(avail), BigInt(used), n(num)),
+    wasm_virtio_notify: (dev: UlongValue, q: UlongValue) => c.wasm_virtio_notify(n(dev), n(q)),
+    wasm_virtio_get_features: (dev: UlongValue) => c.wasm_virtio_get_features(n(dev)),
+    wasm_virtio_config_read: (dev: UlongValue, off: UlongValue, buf: UlongValue, len: UlongValue) =>
+      c.wasm_virtio_config_read(n(dev), n(off), BigInt(buf), n(len)),
+    wasm_virtio_config_write: (
+      dev: UlongValue,
+      off: UlongValue,
+      buf: UlongValue,
+      len: UlongValue,
+    ) => c.wasm_virtio_config_write(n(dev), n(off), BigInt(buf), n(len)),
+    wasm_virtio_reset: (dev: UlongValue) => c.wasm_virtio_reset(n(dev)),
+  } satisfies { [K in keyof HostCallbacks]: unknown };
+};
+
+/// The user executable's `env` imports (see user_executable_setup()).
+/// lib.dom's WebAssembly.ImportValue predates the exception-handling proposal
+/// and omits WebAssembly.Tag (__cpp_exception), which engines accept as an
+/// import; every other member is a standard ImportValue. It is an EnvImports
+/// (dylink.ts) as written; the WebAssembly.instantiate call asserts it to the
+/// lib's Imports, which has no room for the Tag.
+type UserEnv = {
+  memory: KernelMemory;
+  __memory_base: UlongGlobal;
+  __stack_pointer: UlongGlobal;
+  __indirect_function_table: WebAssembly.Table;
+  __table_base: UlongGlobal;
+  __table_base32: WebAssembly.Global<"i32">;
+  __wasm_syscall_0: SyscallFn;
+  __wasm_syscall_1: SyscallFn;
+  __wasm_syscall_2: SyscallFn;
+  __wasm_syscall_3: SyscallFn;
+  __wasm_syscall_4: SyscallFn;
+  __wasm_syscall_5: SyscallFn;
+  __wasm_syscall_6: SyscallFn;
+  __wasm_abort: () => never;
+  capture_stack: CaptureStack["importFn"];
+  __cpp_exception: WebAssembly.Tag;
+  logAPIs: () => void;
+  __dlsym_time64: () => number;
+  __cxa_thread_atexit_impl: () => number;
+  __wasm_dl_probe: (bufPtr: UlongValue, bufLen: UlongValue, outPtr: UlongValue) => number;
+  __wasm_dlopen: (
+    bufPtr: UlongValue,
+    bufLen: UlongValue,
+    memoryBase: UlongValue,
+    flags: UlongValue,
+  ) => number;
+  __wasm_dlsym: (handle: UlongValue, namePtr: UlongValue) => number;
+  __wasm_ffi_call: (
+    funcIndex: UlongValue,
+    argPtr: UlongValue,
+    retPtr: UlongValue,
+    sigPtr: UlongValue,
+    sigLen: UlongValue,
+  ) => number;
+  __lsan_disable: () => void;
+  __lsan_enable: () => void;
+  __lsan_ignore_object: () => void;
+};
+type UserImports = {
+  env: UserEnv;
+  "GOT.func": Record<string, UlongGlobal>;
+  "GOT.mem": Record<string, UlongGlobal>;
+};
+
+/// The worker's end of the channel to kernel-host.ts.
+interface HostPort {
+  postMessage(message: WorkerMessage, transfer?: ArrayBuffer[]): void;
+}
+
+/// What init() reads: kernel-host.ts's InitMessage, with the memory64 grow()
+/// (see KernelMemory) and the opt-in trace_syscalls debug flag, which the host
+/// does not send by default (set it in the runner options for a debug session).
+/// init() also reads user_executable before checking runner_type; a CPU
+/// runner's message simply has none.
+type WorkerInitMessage = InitMessage & {
+  memory: KernelMemory;
+  trace_syscalls?: boolean;
+  user_executable?: UserExecutable | null;
+};
 
 (function (console) {
-  let port = self;
-  let variant;
-  let arch_bits;
-  let Ulong;
-  let memory = null; // Note: memory.buffer has to be re-accessed after growing the memory!
-  let locks = null;
+  let port: HostPort = self;
+  let variant: string;
+  let arch_bits: 32 | 64;
+  let Ulong: (value: UlongValue) => UlongValue;
+  let memory: KernelMemory | null = null; // Note: memory.buffer has to be re-accessed after growing the memory!
+  let locks: TaskLocks | null = null;
   const text_decoder = new TextDecoder("utf-8");
   const text_encoder = new TextEncoder();
 
@@ -40,7 +444,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   // event so the opaque one is suppressed lets the host surface a real cause.
   // Errors thrown BEFORE this handler registers still reach worker.onerror as a
   // backstop (kernel-host.js), so a failure is never silent.
-  const reportFatal = (detail) => {
+  const reportFatal = (detail: unknown) => {
     try {
       self.postMessage({ method: "fatal", detail: String(detail) });
     } catch {}
@@ -50,12 +454,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   // detail-less-ErrorEvent problem this works around is browser-specific.
   if (typeof self.addEventListener === "function") {
     self.addEventListener("error", (e) => {
-      reportFatal((e.error && (e.error.stack || e.error.message)) || e.message || e);
+      reportFatal(stackOrMessage(e.error) || e.message || e);
       e.preventDefault();
     });
     self.addEventListener("unhandledrejection", (e) => {
       const r = e.reason;
-      reportFatal((r && (r.stack || r.message)) || r || "unhandledrejection");
+      reportFatal(stackOrMessage(r) || r || "unhandledrejection");
     });
   }
 
@@ -68,12 +472,17 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   // When off, syscalls take the upstream zero-overhead path (no wrapper try/
   // catch, no logging). Enable for a debug session by setting `trace_syscalls`
   // in the worker init message (the init handler spreads `...options`).
+  /// `e.message` when the thrown value has one (what `e && e.message` read).
+  const message_of = (e: unknown): unknown =>
+    (typeof e === "object" || typeof e === "function") && e !== null && "message" in e
+      ? e.message
+      : undefined;
+
   let trace_enabled = false;
   let syscall_trace_budget = 120;
-  const syscall_logged =
-    (fn) =>
+  const syscall_traced =
+    (fn: SyscallFn): SyscallFn =>
     (...args) => {
-      if (!trace_enabled) return fn(...args); // fast path: upstream behaviour
       let r;
       try {
         r = fn(...args);
@@ -83,9 +492,9 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // (call_indirect type check fails). The wrappers are (sp, tp, nr,
         // arg0..argN), so nr is args[2]. Skip the BENIGN exec/sigreturn unwind
         // exceptions (host glue control flow) — only real traps are interesting.
-        if (!/should be ignored/.test(String((e && e.message) || e))) {
+        if (!/should be ignored/.test(String(message_of(e) || e))) {
           console.error(
-            `[user-exec ${runner_name}] TRAP at syscall nr=${args[2]} args=[${args.slice(3).join(", ")}] : ${e}`,
+            `[user-exec ${runner_name}] TRAP at syscall nr=${args[2]} args=[${args.slice(3).map(String).join(", ")}] : ${e}`,
           );
         }
         throw e;
@@ -97,11 +506,15 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       if (rn < 0 && rn > -4096 && syscall_trace_budget > 0) {
         syscall_trace_budget--;
         console.error(
-          `[user-exec ${runner_name}] syscall nr=${args[2]} = ${rn} args=[${args.slice(3).join(", ")}]`,
+          `[user-exec ${runner_name}] syscall nr=${args[2]} = ${rn} args=[${args.slice(3).map(String).join(", ")}]`,
         );
       }
       return r;
     };
+  /// The user's syscall import: `fn` itself (the upstream path), or the tracing
+  /// wrapper when init enabled tracing. init() sets trace_enabled before any
+  /// user executable's imports are built.
+  const syscall_logged = (fn: SyscallFn): SyscallFn => (trace_enabled ? syscall_traced(fn) : fn);
   const reset_syscall_trace = () => {
     syscall_trace_budget = 120;
   };
@@ -124,7 +537,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   // after, before the child produced any output — see userspace/spawn-canary-
   // test.c's file comment for the full case history).
   const SPAWN_DEBUG = typeof process !== "undefined" && !!(process.env && process.env.SPAWN_DEBUG);
-  const sdbg = (...args) => {
+  const sdbg = (...args: unknown[]) => {
     if (SPAWN_DEBUG) console.error(`[spawn-dbg ${runner_name}]`, ...args);
   };
 
@@ -140,8 +553,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// the module back (exec_module_add) for all future workers. Keyed on a
   /// 2xFNV-1a content hash + length of the PRE-instrument bytes (instrumentation
   /// is deterministic, so equal inputs => equal instrumented module).
-  let exec_modules = new Map();
-  const exec_hash = (bytes) => {
+  let exec_modules: Map<string, ExecModuleEntry> = new Map();
+  const exec_hash = (bytes: Uint8Array) => {
     let h1 = 0x811c9dc5 | 0;
     let h2 = 0x01000193 | 0;
     for (let i = 0; i < bytes.length; i++) {
@@ -152,18 +565,18 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   };
 
   /// SAB-backed storage for last process in switch_to (when it returns back from another task).
-  let switch_to_last_task = null;
+  let switch_to_last_task: Uint32Array | null = null;
 
-  /// The vmlinux instance, to handle boot, idle, kthreads and syscalls etc.
-  let vmlinux_instance = null;
+  /// The vmlinux exports, to handle boot, idle, kthreads and syscalls etc.
+  let vmlinux_exports: VmlinuxExports | null = null;
 
   /// The user executable (if any) to run when we're not in vmlinux.
-  let user_executable = null;
-  let user_executable_params = null;
+  let user_executable: Promise<WebAssembly.Module> | null = null;
+  let user_executable_params: UserExecutableParams | null = null;
 
-  /// The user executabe instance, or null. Try using the instance variable in the promise over this one if possible.
-  let user_executable_instance = null;
-  let user_executable_imports = null;
+  /// The user executable's instance and exports, or null. Try using the program in the promise over this one if possible.
+  let user_executable_program: UserProgram | null = null;
+  let user_executable_imports: UserImports | null = null;
 
   /// pc (#126 Track C / #130): per-process dynamic linking (dlopen/dlsym).
   /// dyn_loader is built LAZILY on the first dl host-import call (parsing the
@@ -175,17 +588,18 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// tables. dyn_replay carries a cloning parent's side-module snapshot into
   /// this (child) worker; it is replayed right after the user instance exists,
   /// before any user code runs (Track 0 §4 step 3).
-  let dyn_loader = null;
-  let dyn_replay = null;
-  let user_executable_range = null;
+  let dyn_loader: DynamicLoader | null = null;
+  let dyn_replay: DynSnapshot | null = null;
+  let user_executable_range: { bin_start: number; bin_end: number } | null = null;
 
   /// pc (#130): the per-process runtime-FFI trampoline cache (runtime/
   /// ffi-codegen.js) — built lazily on the first __wasm_ffi_call, sharing this
   /// process's Memory + function table.
-  let ffi_trampolines = null;
+  let ffi_trampolines: FfiTrampolines | null = null;
 
   /// Flag that a clone callback should be called instead of _start().
-  let should_call_clone_callback = false;
+  /// (ret_from_fork's i32 result once the task has run, hence the number.)
+  let should_call_clone_callback: boolean | number = false;
 
   /// pc (#129 MMU fork): nonzero when THIS worker's task is a fork child — the
   /// asyncify ctl pointer to REWIND at first run (fork() returns 0 there)
@@ -199,7 +613,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// _Fork seam calls it; asyncify unwinds the caller's stack and the run loop
   /// (run_user_entry) drives the kernel clone + the dual rewind. One fn per
   /// worker; late-binds the instance (exec replaces it).
-  let capture_stack_fn = null;
+  let capture_stack: CaptureStack | null = null;
 
   /// pc (#128/#129): THIS worker's own page-table root — the pt_base baked into
   /// its user instance's __mmu_pt_base at instantiation (its task's mm->pgd).
@@ -225,17 +639,42 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// Only MMU-fork kernels export wasm_collapse; NOMMU keeps the JS-throw path.
   let reload_pending = false;
 
+  const V8Error: V8ErrorConstructor = Error;
+
+  /// A value a code path cannot run without: the old code would have thrown a
+  /// TypeError on null/undefined here, so throw a clear error instead.
+  const required = <T>(value: T | null | undefined, what: string): T => {
+    if (value === null || value === undefined)
+      throw new Error(`[Runner ${runner_name}] ${what} is not available`);
+    return value;
+  };
+  /// The shared kernel memory (set by init() before any wasm runs).
+  const kernel_memory = (): KernelMemory => required(memory, "kernel memory");
+  /// The vmlinux exports (set once vmlinux_setup() has instantiated it).
+  const vmlinux = (): VmlinuxExports => required(vmlinux_exports, "vmlinux instance");
+  /// The current user image's instance and exports, imports and load params.
+  const user_program = (): UserProgram =>
+    required(user_executable_program, "user executable instance");
+  const user_imports = (): UserImports =>
+    required(user_executable_imports, "user executable imports");
+  const user_params = (): UserExecutableParams =>
+    required(user_executable_params, "user executable params");
+
+  /// Why a Trap was thrown (see the throw sites and user_executable_error).
+  type TrapKind = "panic" | "reload_program" | "signal_return";
+
   /// An exception type used to abort part of execution (useful for collapsing the call stack of user code).
   class Trap extends Error {
-    constructor(kind) {
+    declare kind: TrapKind;
+    constructor(kind: TrapKind) {
       super("This exception should be ignored. It is part of Linux/Wasm host glue.");
-      Error.captureStackTrace && Error.captureStackTrace(this, Trap);
+      V8Error.captureStackTrace && V8Error.captureStackTrace(this, Trap);
       this.name = "Trap";
       this.kind = kind;
     }
   }
 
-  const log = (message) => {
+  const log = (message: string | undefined) => {
     port.postMessage({
       method: "log",
       message: "[Runner " + runner_name + "]: " + message,
@@ -248,8 +687,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   // smaller than the binary declares, and big programs blow past any fixed
   // guess — clang.wasm needs ~27k entries vs the 4096 previously hardcoded.
   // Returns 0 when no table import exists (caller keeps a sane floor).
-  const table_import_initial = (bytes) => {
-    const uleb = (i) => {
+  const table_import_initial = (bytes: Uint8Array) => {
+    const uleb = (i: number): [number, number] => {
       let r = 0,
         s = 0,
         b;
@@ -315,28 +754,28 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   const ensure_dyn_loader = () => {
     if (!dyn_loader) {
       dyn_loader = new DynamicLoader({
-        memory,
-        table: user_executable_imports.env.__indirect_function_table,
-        baseEnv: user_executable_imports.env,
+        memory: kernel_memory(),
+        table: user_imports().env.__indirect_function_table,
+        baseEnv: user_imports().env,
         archBits: arch_bits,
         log: (m) => log(m),
         mmu: own_pt_base
           ? {
               ptBase: own_pt_base,
-              syscall2: user_executable_imports.env.__wasm_syscall_2,
-              stackPointer: user_executable_imports.env.__stack_pointer,
-              getTlsBase: user_executable_instance.exports.__get_tls_base,
+              syscall2: user_imports().env.__wasm_syscall_2,
+              stackPointer: user_imports().env.__stack_pointer,
+              // An MMU image is softmmu-instrumented, and the pass refuses one
+              // without __get_tls_base (#179).
+              getTlsBase: required(user_program().exports.__get_tls_base, "__get_tls_base export"),
             }
           : undefined,
       });
+      const range = required(user_executable_range, "user executable range");
       dyn_loader.registerMain({
-        instance: user_executable_instance,
-        bytes: new Uint8Array(memory.buffer).subarray(
-          user_executable_range.bin_start,
-          user_executable_range.bin_end,
-        ),
-        memoryBase: Number(user_executable_params.data_start),
-        tableBase: Number(user_executable_params.table_start),
+        instance: user_program().instance,
+        bytes: new Uint8Array(kernel_memory().buffer).subarray(range.bin_start, range.bin_end),
+        memoryBase: Number(user_params().data_start),
+        tableBase: Number(user_params().table_start),
       });
     }
     return dyn_loader;
@@ -347,14 +786,15 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   const ensure_ffi = () => {
     if (!ffi_trampolines) {
       ffi_trampolines = new FfiTrampolines({
-        memory,
-        table: user_executable_imports.env.__indirect_function_table,
+        memory: kernel_memory(),
+        table: user_imports().env.__indirect_function_table,
         mmu: own_pt_base
           ? {
               ptBase: own_pt_base,
-              syscall2: user_executable_imports.env.__wasm_syscall_2,
-              stackPointer: user_executable_imports.env.__stack_pointer,
-              getTlsBase: user_executable_instance.exports.__get_tls_base,
+              syscall2: user_imports().env.__wasm_syscall_2,
+              stackPointer: user_imports().env.__stack_pointer,
+              // As in ensure_dyn_loader: an MMU image always exports it.
+              getTlsBase: required(user_program().exports.__get_tls_base, "__get_tls_base export"),
             }
           : undefined,
       });
@@ -363,21 +803,23 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   };
 
   /// Get a JS string object from a (nul-terminated) C-string in a Uint8Array.
-  const get_cstring = (memory, index) => {
+  const get_cstring = (memory: WebAssembly.Memory, index: number) => {
     const memory_u8 = new Uint8Array(memory.buffer);
     let end;
     for (end = index; memory_u8[end]; ++end); // Find terminating nul-character.
     return text_decoder.decode(memory_u8.slice(index, end));
   };
 
-  const lock_notify = (lock, count) => {
-    Atomics.store(locks._memory, locks[lock], 1);
-    Atomics.notify(locks._memory, locks[lock], count || 1);
+  const lock_notify = (lock: LockName, count?: number) => {
+    const l = required(locks, "task locks");
+    Atomics.store(l._memory, l[lock], 1);
+    Atomics.notify(l._memory, l[lock], count || 1);
   };
 
-  const lock_wait = (lock) => {
-    Atomics.wait(locks._memory, locks[lock], 0);
-    Atomics.store(locks._memory, locks[lock], 0);
+  const lock_wait = (lock: LockName) => {
+    const l = required(locks, "task locks");
+    Atomics.wait(l._memory, l[lock], 0);
+    Atomics.store(l._memory, l[lock], 0);
   };
 
   const serialize_me = () => {
@@ -389,30 +831,30 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     // instance's __mmu_pt_base. Re-apply the baked root so the instrumented
     // user code we're about to return to walks OUR table. No-op for tasks
     // without a softmmu instance (idle/kthreads, own_pt_base 0).
-    if (own_pt_base && user_executable_instance && user_executable_instance.exports.__mmu_pt_base) {
-      user_executable_instance.exports.__mmu_pt_base.value = own_pt_base;
+    if (own_pt_base && user_executable_program && user_executable_program.exports.__mmu_pt_base) {
+      user_executable_program.exports.__mmu_pt_base.value = own_pt_base;
     }
-    return switch_to_last_task[0]; // last_task was written by the caller just prior to waking.
+    return required(switch_to_last_task, "last_task store")[0]; // last_task was written by the caller just prior to waking.
   };
 
   /// Wayland Phase 1 (1b): cross-worker virtio queue-layout store (SAB),
   /// attached in init(). Shared so a queue set up on the boot worker is
   /// serviceable from a userspace task worker.
-  let virtio_queues = null;
+  let virtio_queues: SharedQueues | null = null;
 
   /// squashfs image bytes for the seed BlkDevice (VW_DEV_BLK=3); set from the
   /// boot message in init(). Zero-length when no squashfs was provided (--no-nix).
-  let squashfsImage = new Uint8Array(0);
+  let squashfsImage: Uint8Array = new Uint8Array(0);
   /// #177: RW state-disk image + dirty bitmap (VW_DEV_BLK_STATE=1 → /dev/vdb).
   /// SharedArrayBuffer views handed in via the boot message; absent → no state
   /// disk (installer-only / busybox boots).
-  let stateDiskImage = null;
-  let stateDiskDirty = null;
+  let stateDiskImage: Uint8Array | null = null;
+  let stateDiskDirty: Uint8Array | null = null;
 
   /// Wayland Phase 1 (1a/1b): the JS virtio device models for the `virtio_wasm`
   /// transport, keyed by the host device index `dev` the guest passes in every
   /// import call. Lazily built on first use because they need the guest's
-  /// raise_interrupt export (only available once vmlinux_instance exists; the
+  /// raise_interrupt export (only available once vmlinux_exports exists; the
   /// kick comes from the CPU-0 worker, which holds the same shared `memory`).
   /// The transport assigns dev=0 to virtio_wl and (since ABI 12 / #177) dev=1 to
   /// the RW state blk (reclaiming the echo self-test slot), with
@@ -463,7 +905,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   // index); the main-thread instance owns the sink (guest output) + input buffer
   // (host input) per console and raises the completion IRQ via the raised_irqs
   // self-wake.
-  const isConsoleDev = (id) => id >= CONSOLE_BASE && id < CONSOLE_BASE + CONSOLE_DEVICES;
+  const isConsoleDev = (id: number) => id >= CONSOLE_BASE && id < CONSOLE_BASE + CONSOLE_DEVICES;
 
   // raised_irqs[0] address is per-cpu-fixed post-boot; publish it once for the
   // main-thread self-wake (shared by virtio-wl/net AND virtio-9p — so 9P works
@@ -472,7 +914,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   const publish_raised_irqs_addr = () => {
     if (raised_irqs_published) return;
     try {
-      const fn = vmlinux_instance.exports.wasm_raised_irqs_ptr;
+      const fn = vmlinux().wasm_raised_irqs_ptr;
       if (typeof fn === "function") {
         port.postMessage({ method: "wayland_irq_addr", addr: Number(fn(0)) >>> 0 });
         raised_irqs_published = true;
@@ -484,17 +926,27 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     }
   };
 
-  /** @type {Map<number, import("./virtio/device.js").VirtioWasmDevice>} */
-  const virtio_devices = new Map();
-  const get_virtio_device = (dev) => {
+  /// A buffer this worker transfers to the host. The devices hand over
+  /// .slice()/Uint8Array.from() copies, which own a plain ArrayBuffer; a
+  /// SharedArrayBuffer cannot be transferred (postMessage would throw a
+  /// DataCloneError), so say so clearly instead.
+  const transferable = (buffer: ArrayBufferLike): ArrayBuffer => {
+    if (!(buffer instanceof ArrayBuffer)) {
+      throw new Error(`[Runner ${runner_name}] cannot transfer a shared buffer to the host`);
+    }
+    return buffer;
+  };
+
+  const virtio_devices: Map<number, VirtioWasmDevice> = new Map();
+  const get_virtio_device = (dev: number): VirtioWasmDevice | null | undefined => {
     const id = dev >>> 0;
     let d = virtio_devices.get(id);
-    if (!d && vmlinux_instance && virtio_queues) {
-      const common = {
+    if (!d && vmlinux_exports && virtio_queues) {
+      const common: VirtioWasmDeviceOptions & { waylandBridge?: WaylandBridge } = {
         dev: id,
         irq: VIRTIO_WASM_IRQ_BASE + id,
-        memory,
-        raiseInterrupt: (cpu, irq) => vmlinux_instance.exports.raise_interrupt(cpu, irq),
+        memory: kernel_memory(),
+        raiseInterrupt: (cpu, irq) => vmlinux().raise_interrupt(cpu, irq),
         onlineCpus: [0], // maxcpus=1
         sharedQueues: virtio_queues,
         log: (m) => log(m),
@@ -538,11 +990,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             port.postMessage({ method: "wayland_close", dev: id, clientId: clientId >>> 0 }),
           // The guest wrote into, or closed, a pipe the host created (the
           // compositor reading a guest clipboard selection).
-          onPipeData: (pipe, data) =>
-            port.postMessage(
-              { method: "wayland_pipe_data", dev: id, pipe: pipe >>> 0, buffer: data.buffer },
-              [data.buffer],
-            ),
+          onPipeData: (pipe, data) => {
+            const buffer = transferable(data.buffer);
+            port.postMessage({ method: "wayland_pipe_data", dev: id, pipe: pipe >>> 0, buffer }, [
+              buffer,
+            ]);
+          },
           onPipeClose: (pipe) =>
             port.postMessage({ method: "wayland_pipe_close", dev: id, pipe: pipe >>> 0 }),
           // A guest pipe opened or closed: the host writes only into open ones.
@@ -564,7 +1017,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // host instance runs server.handle() and raises the completion IRQ via the
         // raised_irqs self-wake. Publish that wake address (9P needs it even with
         // no wayland device present).
-        const m = ninepVirtioByDev.get(id);
+        const m = required(ninepVirtioByDev.get(id), "9P channel " + id); // has(id) above
         d = new NinePVirtioDevice({
           ...common,
           tag: m.tag,
@@ -601,7 +1054,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           ...common,
           image,
           readOnly: false,
-          dirtyBitmap: stateDiskDirty,
+          dirtyBitmap: stateDiskDirty ?? undefined, // BlkDevice treats both as "none"
           onDirty: () => port.postMessage({ method: "blk_dirty", dev: id }),
         });
       } else if (id === VW_DEV_NET) {
@@ -611,9 +1064,13 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // by the MAIN-thread NetDevice (kernel-host hostNet()) over the same
         // shared queue-layout SAB + raised_irqs self-wake, so a parked idle CPU
         // is woken without this worker servicing a postMessage (the wl pattern).
-        const net = new NetDevice({ ...common, mac: [0x52, 0x54, 0x00, 0xcb, 0x00, 0x02] });
+        const net = new NetDevice({
+          ...common,
+          mac: Uint8Array.of(0x52, 0x54, 0x00, 0xcb, 0x00, 0x02),
+        });
         net.setFrameSink((frame) => {
-          port.postMessage({ method: "net_out", dev: id, frame: frame.buffer }, [frame.buffer]);
+          const buffer = transferable(frame.buffer);
+          port.postMessage({ method: "net_out", dev: id, frame: buffer }, [buffer]);
         });
         d = net;
       } else if (id === VW_DEV_BLK) {
@@ -657,7 +1114,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   };
 
   /// Callbacks from within Linux/Wasm out to our host code (cpu is not neccessarily ours).
-  const host_callbacks = {
+  const host_callbacks: HostCallbacks = {
     /// Start secondary CPU.
     wasm_start_cpu: (cpu, idle_task) => {
       // New web workers cannot be spawned from within a Worker in most browsers. It can currently not be spawned from
@@ -687,7 +1144,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         method: "create_and_run_task",
         prev_task: prev_task,
         new_task: new_task,
-        name: get_cstring(memory, name),
+        name: get_cstring(kernel_memory(), name),
 
         // For user tasks, there is user code to load first before trying to run
         // it. pc (new exec ABI): pass the binary's byte range in the SHARED
@@ -744,7 +1201,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
     /// Kernel panic. We can't proceed.
     wasm_panic: (msg) => {
-      const message = "Kernel panic: " + get_cstring(memory, msg);
+      const message = "Kernel panic: " + get_cstring(kernel_memory(), msg);
       console.error(message);
       log(message);
 
@@ -757,7 +1214,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       try {
         throw new Error();
       } catch (error) {
-        const memory_u8 = new Uint8Array(memory.buffer);
+        if (!(error instanceof Error)) throw error; // it is the Error thrown just above
+        const memory_u8 = new Uint8Array(kernel_memory().buffer);
         const encoded = text_encoder.encode(error.stack).slice(0, max_size - 1);
         memory_u8.set(encoded, stack_trace);
         memory_u8[stack_trace + encoded.length] = 0;
@@ -775,8 +1233,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     __mmu_set_pt_base: (pt_base) => {
       const v = Number(pt_base || 0);
       if (user_executable_params) user_executable_params.pt_base = v;
-      if (user_executable_instance && user_executable_instance.exports.__mmu_pt_base) {
-        user_executable_instance.exports.__mmu_pt_base.value = v;
+      if (user_executable_program && user_executable_program.exports.__mmu_pt_base) {
+        user_executable_program.exports.__mmu_pt_base.value = v;
       }
     },
 
@@ -811,7 +1269,10 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       dyn_replay = null;
       ffi_trampolines = null;
       user_executable_range = { bin_start, bin_end };
-      let bytes = new Uint8Array(memory.buffer).slice(bin_start, bin_end);
+      let bytes: Uint8Array<ArrayBuffer> = new Uint8Array(kernel_memory().buffer).slice(
+        bin_start,
+        bin_end,
+      );
       // pc (#128 software MMU): a nonzero pt_base means the MMU kernel — the
       // user code must go through the per-access translate. Instrument the image
       // AT LOAD, right here, so EVERY execed binary (busybox, nix, any tool) runs
@@ -834,7 +1295,10 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             table_initial = hit.table_initial;
           } else {
             if (!isInstrumented(bytes)) {
-              bytes = softmmuInstrument(bytes, { checked: true, exportControls: true });
+              bytes = softmmuInstrument(bytes, {
+                checked: true,
+                exportControls: true,
+              });
             }
             table_initial = table_import_initial(bytes);
             user_executable = WebAssembly.compile(bytes);
@@ -873,7 +1337,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         if (user_executable) user_executable.catch(() => {});
         user_executable = null;
         user_executable_params = null;
-        user_executable_instance = null;
+        user_executable_program = null;
         user_executable_imports = null;
         return 1;
       }
@@ -897,7 +1361,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
       // We release our reference already, just to be sure. The promise chain will still have a reference until the
       // kernel exits back to userland, which will termintate the user executable with a Trap.
-      user_executable_instance = null;
+      user_executable_program = null;
       user_executable_imports = null;
       return 0; // #179: image loaded (see the doc comment above)
     },
@@ -908,7 +1372,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // Exec has been called and we should not return from the syscall. Collapse the call stack of the user
         // executable. When collapsed, run the new user executable that was already preloaded by wasm_load_executable().
         // This takes precedence of signal handlers or signal return - no reason to run any old user code!
-        if (vmlinux_instance.exports.wasm_collapse) {
+        const kernel = vmlinux();
+        if (kernel.wasm_collapse) {
           // #175: MMU-fork kernels export wasm_collapse(), which raises a GENUINE wasm trap
           // (unreachable). Unlike a host JS throw (below), a real trap is NOT catchable by user
           // wasm-EH catch/catch_all — so nix's fork child (execve wrapped in catch(...) under
@@ -917,7 +1382,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // .catch this RuntimeError is the deliberate collapse. See probes: a trap stays
           // uncatchable across the __wasm_syscall_N and wasm_user_mode_tail JS import frames.
           reload_pending = true;
-          vmlinux_instance.exports.wasm_collapse(); // never returns (traps)
+          kernel.wasm_collapse(); // never returns (traps)
           throw new Error("wasm_collapse() returned (it should trap)!");
         }
         // Legacy NOMMU path: no catch_all is ever live across exec (posix_spawn execs from a C
@@ -928,15 +1393,18 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // If exec() happens, we will slip out in the catch-else clause, ensuring the sigreturn does not proceed.
         if (flow & 1) {
           try {
-            if (user_executable_instance.exports.__libc_handle_signal) {
+            if (user_program().exports.__libc_handle_signal) {
               // Setup signal frame...
-              user_executable_imports.env.__stack_pointer.value =
-                vmlinux_instance.exports.get_user_stack_pointer();
-              user_executable_instance.exports.__set_tls_base(
-                vmlinux_instance.exports.get_user_tls_base(),
-              );
+              user_imports().env.__stack_pointer.value = vmlinux().get_user_stack_pointer();
+              required(
+                user_program().exports.__set_tls_base,
+                "__set_tls_base export",
+              )(vmlinux().get_user_tls_base());
 
-              user_executable_instance.exports.__libc_handle_signal();
+              required(
+                user_program().exports.__libc_handle_signal,
+                "__libc_handle_signal export",
+              )();
               throw new Error(
                 "Wasm function __libc_handle_signal() returned (it should never return)!",
               );
@@ -946,11 +1414,11 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           } catch (error) {
             if (error instanceof Trap && error.kind == "signal_return") {
               // ...restore signal frame.
-              user_executable_imports.env.__stack_pointer.value =
-                vmlinux_instance.exports.get_user_stack_pointer();
-              user_executable_instance.exports.__set_tls_base(
-                vmlinux_instance.exports.get_user_tls_base(),
-              );
+              user_imports().env.__stack_pointer.value = vmlinux().get_user_stack_pointer();
+              required(
+                user_program().exports.__set_tls_base,
+                "__set_tls_base export",
+              )(vmlinux().get_user_tls_base());
             } else {
               // Either a genuine error, or a Trap() from exec() (signal handlers are allowed to call exec()).
               throw error;
@@ -980,7 +1448,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // here would silently boot the guest at the 1970 epoch, which breaks TLS certificate
       // validation ("not yet valid") and with it Cachix substitution. The clocksource itself only
       // consumes deltas, which is why this doubled as the persistent clock with no new import.
-      return BigInt(Math.round(1000 * (performance.timeOrigin + performance.now()))) * 1000n;
+      return BigInt(Math.round(1000 * (TIME_ORIGIN + performance.now()))) * 1000n;
     },
 
     // Host callbacks by the Wasm-default random number generator.
@@ -991,7 +1459,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
       const data = new Uint8Array(count);
       crypto.getRandomValues(data);
-      new Uint8Array(memory.buffer).set(data, buffer);
+      new Uint8Array(kernel_memory().buffer).set(data, buffer);
 
       return count;
     },
@@ -1021,11 +1489,11 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     },
     wasm_virtio_config_read: (dev, off, buf, len) => {
       const d = get_virtio_device(dev);
-      if (d) d.configRead(Number(off), d.memView(buf, len));
+      if (d) d.configRead(off, d.memView(buf, len));
     },
     wasm_virtio_config_write: (dev, off, buf, len) => {
       const d = get_virtio_device(dev);
-      if (d) d.configWrite(Number(off), d.memView(buf, len));
+      if (d) d.configWrite(off, d.memView(buf, len));
     },
     wasm_virtio_reset: (dev) => {
       const d = get_virtio_device(dev);
@@ -1034,24 +1502,11 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   };
 
   /// Callbacks from the main thread.
-  const message_callbacks = {
+  const message_callbacks: { init: (message: WorkerInitMessage) => void } = {
     init: (message) => {
       variant = message.variant;
       arch_bits = variant.startsWith("wasm32_") ? 32 : 64;
       Ulong = arch_bits == 32 ? Number : BigInt;
-
-      if (arch_bits == 64) {
-        // Quick hack that truncates parameters to 32-bit Number, then upsamples them to BigInt. Ugly but works in practice for memories <4G.
-        for (const method in host_callbacks) {
-          const original = host_callbacks[method];
-          host_callbacks[method] = function (...args) {
-            const result = original(...args.map(Number));
-            if (typeof result !== "undefined") {
-              return BigInt(result);
-            }
-          };
-        }
-      }
 
       runner_name = message.runner_name;
       if (message.trace_syscalls) trace_enabled = true; // pc (#139): opt-in deep-debug syscall tracing (off by default)
@@ -1060,7 +1515,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // modules first compiled AFTER this worker was created aren't in it, which
       // is fine: exec falls back to instrument+compile and posts the result back
       // for future workers.
-      if (message.exec_modules) exec_modules = message.exec_modules;
+      if (message.exec_modules) exec_modules = new Map(message.exec_modules);
       memory = message.memory;
       locks = message.locks;
       switch_to_last_task = message.last_task; // Only defined for tasks and CPU 0 (init task).
@@ -1115,7 +1570,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
       let import_object = {
         env: {
-          ...host_callbacks,
+          // On wasm64 the callbacks take and return i64 words (see wasm64HostCallbacks).
+          ...(arch_bits == 64 ? wasm64HostCallbacks(host_callbacks) : host_callbacks),
           memory: message.memory,
         },
       };
@@ -1128,14 +1584,14 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // worth hardcoding — scan the words just before the thrown object for
       // a pointer that dereferences like a type_info with a plausible
       // mangled-name string, and report what we find. Best-effort.
-      const describe_cpp_exception = (error) => {
+      const describe_cpp_exception = (error: unknown) => {
         try {
           const tag = user_executable_imports && user_executable_imports.env.__cpp_exception;
           if (!tag || !(error instanceof WebAssembly.Exception) || !error.is(tag)) return null;
           const ptr = Number(error.getArg(tag, 0));
-          const dv = new DataView(memory.buffer);
-          const u8 = new Uint8Array(memory.buffer);
-          const cstr = (p, max = 256) => {
+          const dv = new DataView(kernel_memory().buffer);
+          const u8 = new Uint8Array(kernel_memory().buffer);
+          const cstr = (p: number, max = 256) => {
             if (p < 8 || p + max > u8.length) return null;
             let s = "";
             for (let i = 0; i < max && u8[p + i]; i++) s += String.fromCharCode(u8[p + i]);
@@ -1159,7 +1615,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       };
 
       // This is a global error handler that is used when calling Wasm code.
-      const wasm_error = (error) => {
+      const wasm_error = (error: unknown) => {
         // pc (#196): worker.terminate() can land a V8 "termination exception"
         // on whichever promise chain happens to be in flight in THIS worker
         // right now: user_executable_chain's .catch(user_executable_error),
@@ -1239,8 +1695,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         log("Wasm crash: " + error.toString());
         console.error(error);
 
-        if (vmlinux_instance) {
-          vmlinux_instance.exports.raise_exception();
+        if (vmlinux_exports) {
+          vmlinux().raise_exception();
           throw new Error("raise_exception() returned");
         } else {
           // Only log stack if vmlinux is not up already - it will dump stacks itself.
@@ -1256,7 +1712,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // * Drop all passive data segments.
         // An in-memory atomic flag ensures this only happens the first time vmlinux is instantiated on the main memory.
         return WebAssembly.instantiate(message.vmlinux, import_object).then((instance) => {
-          vmlinux_instance = instance;
+          vmlinux_exports = bindVmlinuxExports(instance.exports);
         });
       };
 
@@ -1265,46 +1721,55 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // Notify the main thread about init task so that it knows where it resides in memory.
           port.postMessage({
             method: "start_primary",
-            init_task: vmlinux_instance.exports.init_task.value,
+            init_task: vmlinux().init_task.value,
           });
 
           // Setup the boot command line. We have the luxury to be able to write to it directly. The maximum length is
           // not set here but is set by COMMAND_LINE_SIZE (defaults to 512 bytes).
           const cmdline = message.boot_cmdline + "\0";
-          const cmdline_buffer = Number(vmlinux_instance.exports.boot_command_line.value);
-          new Uint8Array(memory.buffer).set(text_encoder.encode(cmdline), cmdline_buffer);
+          const cmdline_buffer = Number(vmlinux().boot_command_line.value);
+          new Uint8Array(kernel_memory().buffer).set(text_encoder.encode(cmdline), cmdline_buffer);
 
           // Grow the memory to fit initrd and copy it.
           //
           // All typed arrays and views on memory.buffer become invalid by growing and need to be re-created. grow()
           // will return the old size, which becomes our base address for initrd.
+          // (The host hands CPU 0 its initrd; it only drops its own copy afterwards.)
+          if (!message.initrd) throw new Error("primary_cpu init message has no initrd");
           if (arch_bits == 64) {
             const initrd_start =
-              memory.grow(BigInt(((message.initrd.byteLength + 0xffff) / 0x10000) | 0)) * 0x10000n;
+              kernel_memory().grow(BigInt(((message.initrd.byteLength + 0xffff) / 0x10000) | 0)) *
+              0x10000n;
             const initrd_end = initrd_start + BigInt(message.initrd.byteLength);
-            new Uint8Array(memory.buffer).set(new Uint8Array(message.initrd), Number(initrd_start));
-            new DataView(memory.buffer).setBigUint64(
-              Number(vmlinux_instance.exports.initrd_start.value),
+            new Uint8Array(kernel_memory().buffer).set(
+              new Uint8Array(message.initrd),
+              Number(initrd_start),
+            );
+            new DataView(kernel_memory().buffer).setBigUint64(
+              Number(vmlinux().initrd_start.value),
               initrd_start,
               true,
             );
-            new DataView(memory.buffer).setBigUint64(
-              Number(vmlinux_instance.exports.initrd_end.value),
+            new DataView(kernel_memory().buffer).setBigUint64(
+              Number(vmlinux().initrd_end.value),
               initrd_end,
               true,
             );
           } else {
             const initrd_start =
-              memory.grow(((message.initrd.byteLength + 0xffff) / 0x10000) | 0) * 0x10000;
+              kernel_memory().grow(((message.initrd.byteLength + 0xffff) / 0x10000) | 0) * 0x10000;
             const initrd_end = initrd_start + message.initrd.byteLength;
-            new Uint8Array(memory.buffer).set(new Uint8Array(message.initrd), initrd_start);
-            new DataView(memory.buffer).setUint32(
-              vmlinux_instance.exports.initrd_start.value,
+            new Uint8Array(kernel_memory().buffer).set(
+              new Uint8Array(message.initrd),
+              initrd_start,
+            );
+            new DataView(kernel_memory().buffer).setUint32(
+              Number(vmlinux().initrd_start.value),
               initrd_start,
               true,
             );
-            new DataView(memory.buffer).setUint32(
-              vmlinux_instance.exports.initrd_end.value,
+            new DataView(kernel_memory().buffer).setUint32(
+              Number(vmlinux().initrd_end.value),
               initrd_end,
               true,
             );
@@ -1314,18 +1779,19 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           //
           // _start sets up the Wasm global __stack_pointer to init_stack and calls start_kernel(). Note that this will
           // grow the memory and thus all views on memory.buffer become invalid.
-          vmlinux_instance.exports._start();
+          vmlinux()._start();
 
           // _start() will never return, unless it fails to allocate all memoy it wants to.
           throw new Error("_start did not even succeed in allocating 16 pages of RAM, aborting...");
         } else if (message.runner_type == "secondary_cpu") {
           // start_secondary() will never return. It can be killed by terminate() on this Worker.
-          vmlinux_instance.exports._start_secondary(Ulong(message.idle_task));
+          // The host starts every secondary CPU with its idle task (start_secondary).
+          vmlinux()._start_secondary(Ulong(required(message.idle_task, "secondary_cpu idle_task")));
 
           throw new Error("start_secondary returned");
         } else if (message.runner_type == "task") {
           // A fresh task, possibly serialized on CPU 0 before secondaries are brought up.
-          should_call_clone_callback = vmlinux_instance.exports.ret_from_fork(
+          should_call_clone_callback = vmlinux().ret_from_fork(
             Ulong(message.prev_task),
             Ulong(message.new_task),
           );
@@ -1345,34 +1811,34 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       };
 
       const user_executable_setup = () => {
-        const stack_pointer = vmlinux_instance.exports.get_user_stack_pointer();
-        const tls_base = vmlinux_instance.exports.get_user_tls_base();
+        const stack_pointer = vmlinux().get_user_stack_pointer();
+        const tls_base = vmlinux().get_user_tls_base();
 
         user_executable_imports = {
           env: {
-            memory: memory,
+            memory: kernel_memory(),
             __memory_base: new WebAssembly.Global(
-              { value: "i" + arch_bits, mutable: false },
-              Ulong(user_executable_params.data_start),
+              { value: `i${arch_bits}`, mutable: false },
+              Ulong(user_params().data_start),
             ),
             __stack_pointer: new WebAssembly.Global(
-              { value: "i" + arch_bits, mutable: true },
+              { value: `i${arch_bits}`, mutable: true },
               stack_pointer,
             ),
             // Sized per-binary from the import section (pc, #139 Gate 0.2) —
             // a table smaller than the binary's declared initial fails
             // instantiate. 4096 remains the floor for safety.
             __indirect_function_table: new WebAssembly.Table({
-              initial: Math.max(4096, user_executable_params.table_initial || 0),
+              initial: Math.max(4096, user_params().table_initial || 0),
               element: "anyfunc",
             }),
             __table_base: new WebAssembly.Global(
-              { value: "i" + arch_bits, mutable: false },
-              Ulong(user_executable_params.table_start),
+              { value: `i${arch_bits}`, mutable: false },
+              Ulong(user_params().table_start),
             ),
             __table_base32: new WebAssembly.Global(
               { value: "i32", mutable: false },
-              Number(user_executable_params.table_start),
+              Number(user_params().table_start),
             ),
 
             // To be correct, we should save AND restore these globals between the user instance and vmlinux instance:
@@ -1389,10 +1855,10 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // To make syscalls faster (allowing them to not go through a slow JavaScript wrapper), we skip transferring
             // them back to the user instance. They always have to be transferred to vmlinux at syscall sites, as a
             // signal being handled in its return path would need to save (and restore) them on its signal stack.
-            __wasm_syscall_0: syscall_logged(vmlinux_instance.exports.wasm_syscall_0),
-            __wasm_syscall_1: syscall_logged(vmlinux_instance.exports.wasm_syscall_1),
-            __wasm_syscall_2: syscall_logged(vmlinux_instance.exports.wasm_syscall_2),
-            __wasm_syscall_3: syscall_logged(vmlinux_instance.exports.wasm_syscall_3),
+            __wasm_syscall_0: syscall_logged(vmlinux().wasm_syscall_0),
+            __wasm_syscall_1: syscall_logged(vmlinux().wasm_syscall_1),
+            __wasm_syscall_2: syscall_logged(vmlinux().wasm_syscall_2),
+            __wasm_syscall_3: syscall_logged(vmlinux().wasm_syscall_3),
             // pc: futex_time64 (nr=422) split-arity shim — see patch 0015.
             // glib's g_futex_simple calls __NR_futex_time64 with 4 args
             // (uaddr, op, val, utime) via __wasm_syscall_4.  The kernel's
@@ -1405,12 +1871,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             __wasm_syscall_4: syscall_logged((sp, tp, nr, a0, a1, a2, a3) => {
               // nr is a Number (wasm32) or BigInt (wasm64); compare both
               if (nr == 422) {
-                return vmlinux_instance.exports.wasm_syscall_6(sp, tp, nr, a0, a1, a2, a3, 0, 0);
+                return vmlinux().wasm_syscall_6(sp, tp, nr, a0, a1, a2, a3, 0, 0);
               }
-              return vmlinux_instance.exports.wasm_syscall_4(sp, tp, nr, a0, a1, a2, a3);
+              return vmlinux().wasm_syscall_4(sp, tp, nr, a0, a1, a2, a3);
             }),
-            __wasm_syscall_5: syscall_logged(vmlinux_instance.exports.wasm_syscall_5),
-            __wasm_syscall_6: syscall_logged(vmlinux_instance.exports.wasm_syscall_6),
+            __wasm_syscall_5: syscall_logged(vmlinux().wasm_syscall_5),
+            __wasm_syscall_6: syscall_logged(vmlinux().wasm_syscall_6),
 
             __wasm_abort: () => {
               debugger;
@@ -1422,10 +1888,10 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // providing it unconditionally is harmless (wasm wires only the
             // imports a module asks for). One fn per worker, late-binding the
             // instance; ctlPtr is recorded per call for the run loop's rewind.
-            capture_stack: (capture_stack_fn ||= makeCaptureStack(
-              () => user_executable_instance,
+            capture_stack: (capture_stack ??= makeCaptureStack(
+              () => user_program().instance,
               () => fork_result,
-            )),
+            )).importFn,
 
             // pc additions (#139 Gate 0.1 — C++ programs in-guest):
             // * __cpp_exception — wasm-ld links guest programs with -shared
@@ -1435,7 +1901,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             //   never cross instances, so per-worker identity is enough.)
             // * logAPIs — debug-logging hook referenced by some objects from
             //   the linux-wasm musl hacks; harmless no-op.
-            __cpp_exception: new WebAssembly.Tag({ parameters: ["i" + arch_bits] }),
+            __cpp_exception: new WebAssembly.Tag({ parameters: [`i${arch_bits}`] }),
             logAPIs: () => {},
             // pc additions (#139 Gate 0.2 — clang/lld-sized programs):
             // * __dlsym_time64 — musl's dlsym(3) time64 redirector; only
@@ -1476,7 +1942,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // into the surface's clean failure code, never a wrong read.
             __wasm_dl_probe: (bufPtr, bufLen, outPtr) => {
               try {
-                const b = readUser(memory.buffer, own_pt_base, Number(bufPtr), Number(bufLen));
+                const b = readUser(
+                  kernel_memory().buffer,
+                  own_pt_base,
+                  Number(bufPtr),
+                  Number(bufLen),
+                );
                 const r = ensure_dyn_loader().probe(b);
                 if (typeof r === "number") return r;
                 const out = new Uint8Array(12);
@@ -1484,7 +1955,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
                 odv.setUint32(0, r.memSize, true);
                 odv.setUint32(4, r.memAlign, true); // log2, as in dylink.0
                 odv.setUint32(8, r.tableSize, true);
-                writeUser(memory.buffer, own_pt_base, Number(outPtr), out);
+                writeUser(kernel_memory().buffer, own_pt_base, Number(outPtr), out);
                 return 0;
               } catch (e) {
                 if (!(e instanceof UserFault)) throw e;
@@ -1495,7 +1966,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             __wasm_dlopen: (bufPtr, bufLen, memoryBase, flags) => {
               if (Number(bufPtr) === 0) return 1; // dlopen(NULL) → the main program
               try {
-                const b = readUser(memory.buffer, own_pt_base, Number(bufPtr), Number(bufLen));
+                const b = readUser(
+                  kernel_memory().buffer,
+                  own_pt_base,
+                  Number(bufPtr),
+                  Number(bufLen),
+                );
                 // musl RTLD_GLOBAL = 0x100; default (RTLD_LOCAL) modules don't
                 // serve symbols to later loads or RTLD_DEFAULT searches.
                 return ensure_dyn_loader().load(b, Number(memoryBase), {
@@ -1512,7 +1988,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
               try {
                 return ensure_dyn_loader().dlsym(
                   Number(handle),
-                  readUserCString(memory.buffer, own_pt_base, Number(namePtr)),
+                  readUserCString(kernel_memory().buffer, own_pt_base, Number(namePtr)),
                 );
               } catch (e) {
                 if (!(e instanceof UserFault)) throw e;
@@ -1543,12 +2019,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
                 // parameter count, so 257 is its absolute representable max.
                 // Reject nonsense before readUser can allocate from it.
                 if (len < 2 || len > 257) return 1;
-                const sig = readUser(memory.buffer, own_pt_base, Number(sigPtr), len);
-                const CODES = [null, "i32", "i64", "f32", "f64"];
+                const sig = readUser(kernel_memory().buffer, own_pt_base, Number(sigPtr), len);
+                const CODES: (WasmValType | null)[] = [null, "i32", "i64", "f32", "f64"];
                 const np = sig[0];
                 if (sig.length !== 2 + np || sig[1] >= CODES.length) return 1;
                 const ret = CODES[sig[1]];
-                const params = [];
+                const params: WasmValType[] = [];
                 for (let i = 0; i < np; i++) {
                   const p = CODES[sig[2 + i]];
                   if (!p) return 1;
@@ -1595,7 +2071,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // genuinely-absent weak symbol has address 0 (NULL) — exactly what the
           // referencing C code's `&sym != NULL` guard tests for. We don't have a
           // dynamic linker; the static-link answer is NULL. So resolve every
-          // GOT.func/GOT.mem request to a fresh i{arch_bits} global of 0.
+          // GOT.func/GOT.mem import to a fresh i{arch_bits} global of 0.
           //
           // First triggered by glib (M3a): glib's slice allocator references
           // `__lsan_enable`/`__lsan_ignore_object` as weak-undefined (its
@@ -1604,24 +2080,9 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // the lsan path is skipped, which is correct. Shared across the whole
           // glib/GTK stack (and any future weak-undefined-address consumer);
           // mirrors the env.* weak-undefined-function stubs above.
-          "GOT.func": new Proxy(
-            {},
-            {
-              get: (_target, prop) =>
-                typeof prop === "string"
-                  ? new WebAssembly.Global({ value: "i" + arch_bits, mutable: true }, Ulong(0))
-                  : undefined,
-            },
-          ),
-          "GOT.mem": new Proxy(
-            {},
-            {
-              get: (_target, prop) =>
-                typeof prop === "string"
-                  ? new WebAssembly.Global({ value: "i" + arch_bits, mutable: true }, Ulong(0))
-                  : undefined,
-            },
-          ),
+          // Filled from the module's own import list once it is compiled (below).
+          "GOT.func": {},
+          "GOT.mem": {},
         };
 
         // Instantiate a user Wasm Module. This will implicitly run __wasm_init_memory, which will effectively:
@@ -1642,11 +2103,31 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // * clone: clone explicitly passes its tls pointer to the kernel as part of the syscall. Unless the tls pointer
         //   has been overridden with CLONE_SETTLS, it will be copied from the old task to the new one. This is mostly
         //   useful when CLONE_VFORK is used, in which case the new task can borrow the TLS until it calls exec or exit.
-        let woken = user_executable.then((user_module) =>
-          WebAssembly.instantiate(user_module, user_executable_imports),
-        );
+        // The import object carries a WebAssembly.Tag the lib's Imports type omits (see UserEnv).
+        const woken = required(user_executable, "user executable module").then((user_module) => {
+          const imports = user_imports();
+          for (const imp of WebAssembly.Module.imports(user_module)) {
+            if (imp.kind !== "global") continue;
+            const table =
+              imp.module === "GOT.func"
+                ? imports["GOT.func"]
+                : imp.module === "GOT.mem"
+                  ? imports["GOT.mem"]
+                  : null;
+            if (table)
+              table[imp.name] = new WebAssembly.Global(
+                { value: `i${arch_bits}`, mutable: true },
+                Ulong(0),
+              );
+          }
+          return WebAssembly.instantiate(
+            user_module,
+            imports as Record<string, EnvImports> as WebAssembly.Imports,
+          );
+        });
 
-        woken = woken.then((instance) => {
+        return woken.then((instance) => {
+          const exports = bindUserExports(instance.exports);
           // pc (#128 software MMU): a softmmu-instrumented image exports the
           // mutable __mmu_pt_base global its inlined translate reads — point
           // it at this task's page-table root BEFORE any of the module's own
@@ -1656,15 +2137,15 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // instantiate, before pt_base could be set, and place data through a
           // zero table) and re-exports it as __mmu_start — run it now, after
           // pt_base and before relocs.
-          if (instance.exports.__mmu_pt_base && user_executable_params.pt_base) {
-            instance.exports.__mmu_pt_base.value = user_executable_params.pt_base;
+          if (exports.__mmu_pt_base && user_params().pt_base) {
+            exports.__mmu_pt_base.value = user_params().pt_base;
             // pc (#128/#129): remember OUR immutable root so serialize_me can
             // restore it after a context switch clobbers the instance global
             // with a foreign pgd (see own_pt_base's declaration).
-            own_pt_base = user_executable_params.pt_base;
+            own_pt_base = user_params().pt_base;
           }
-          if (instance.exports.__mmu_start) {
-            instance.exports.__mmu_start();
+          if (exports.__mmu_start) {
+            exports.__mmu_start();
           }
           // wasm-ld only emits __wasm_apply_data_relocs when the module actually has
           // data relocations to apply. A program that references no relocatable data
@@ -1706,24 +2187,25 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // execs re-instantiates through user_executable_chain with the flag
           // already false, so the fresh image still gets its relocs.
           sdbg(
-            `__wasm_apply_data_relocs check: present=${!!instance.exports.__wasm_apply_data_relocs} ` +
+            `__wasm_apply_data_relocs check: present=${!!exports.__wasm_apply_data_relocs} ` +
               `should_call_clone_callback(=clone child, NOT a fresh exec)=${should_call_clone_callback} ` +
               `${should_call_clone_callback ? "SKIPPING (shared/COW parent memory already relocated)" : "applying"} ` +
-              `data_start=0x${Number(user_executable_params.data_start).toString(16)} ` +
+              `data_start=0x${Number(user_params().data_start).toString(16)} ` +
               `bin=[0x${user_executable_range ? Number(user_executable_range.bin_start).toString(16) : "?"}..` +
               `0x${user_executable_range ? Number(user_executable_range.bin_end).toString(16) : "?"}]`,
           );
-          if (instance.exports.__wasm_apply_data_relocs && !should_call_clone_callback) {
-            instance.exports.__wasm_apply_data_relocs();
+          if (exports.__wasm_apply_data_relocs && !should_call_clone_callback) {
+            exports.__wasm_apply_data_relocs();
           }
           if (should_call_clone_callback) {
             // Note: __wasm_init_tls cannot be used as it would also re-initilize the _Thread_local variables' data. But
             // on a clone(), it is none of our business to do that. It's up to the libc to do that as part of pthreads.
             // Indeed, for example on a clone with CLONE_VFORK, the right thing to do may be to borrow the parent's TLS.
             // Unfortunately, LLVM does not export __tls_base directly on dynamic libraries, so we go through a wrapper.
-            instance.exports.__set_tls_base(tls_base);
+            required(exports.__set_tls_base, "__set_tls_base export")(tls_base);
           }
-          user_executable_instance = instance;
+          const program: UserProgram = { instance, exports };
+          user_executable_program = program;
 
           // pc (#130): a cloning parent had dlopen'd side modules / handed out
           // dynamic table slots — replay them into this child NOW, before any
@@ -1736,10 +2218,8 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             dyn_replay = null;
             ensure_dyn_loader().replay(snap);
           }
-          return instance;
+          return program;
         });
-
-        return woken;
       };
 
       // pc (#129 MMU fork): drive a user entry export, orchestrating forks.
@@ -1750,29 +2230,30 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       // lazily with fork_ctl and rewinds in ITS worker), then REWIND this
       // (parent) instance so capture_stack returns the child pid, re-entering
       // through the SAME export. Loops so nested forks just work.
-      const run_user_entry = (instance, enter, label) => {
+      const run_user_entry = (program: UserProgram, enter: () => void, label: string) => {
         for (;;) {
           enter();
-          if (!isPendingUnwind(instance)) {
+          if (!isPendingUnwind(program.instance)) {
             throw new Error("Wasm function " + label + " returned (it should never return)!");
           }
-          stopUnwind(instance);
-          const ctl = capture_stack_fn.ctlPtr;
+          stopUnwind(program.instance);
+          const ctl = required(capture_stack, "capture_stack").ctlPtr; // set by user_executable_setup()
           // The true fork-time user SP/TLS — fork bypasses syscall entry (the
           // unwind returned out of the entry export), so the kernel's pt_regs
           // still hold the LAST syscall's stale values; wasm_fork_current
           // stamps these before kernel_clone so the child resumes correctly.
-          const sp = user_executable_imports.env.__stack_pointer.value;
-          const tls = instance.exports.__get_tls_base ? instance.exports.__get_tls_base() : 0;
-          const pid = vmlinux_instance.exports.wasm_fork_current(Ulong(sp), Ulong(tls), Ulong(ctl));
+          const sp = user_imports().env.__stack_pointer.value;
+          const tls = program.exports.__get_tls_base ? program.exports.__get_tls_base() : 0;
+          const fork_current = required(vmlinux().wasm_fork_current, "wasm_fork_current export");
+          const pid = fork_current(Ulong(sp), Ulong(tls), Ulong(ctl));
           fork_result = Number(pid); // -errno on failure; musl __syscall_ret handles it
-          startRewind(instance, ctl);
+          startRewind(program.instance, ctl);
           // loop: re-enter the same export; asyncify fast-forwards to the
           // fork() call site, where capture_stack (REWINDING) returns the pid.
         }
       };
 
-      const user_executable_run = (instance) => {
+      const user_executable_run = (program: UserProgram) => {
         if (fork_rewind_ctl) {
           // pc (#129 MMU fork): this task IS a fork child. Its memory image is
           // the parent's via the kernel's COW page tables (same shared arena,
@@ -1790,23 +2271,28 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           fork_rewind_ctl = 0; // consume-once: a later exec must _start fresh
           should_call_clone_callback = false;
           fork_result = 0;
-          startRewind(instance, ctl);
-          run_user_entry(instance, () => instance.exports._start(), "_start (fork rewind)");
+          startRewind(program.instance, ctl);
+          run_user_entry(
+            program,
+            () => required(program.exports._start, "_start export")(),
+            "_start (fork rewind)",
+          );
         } else if (should_call_clone_callback) {
           // We have to reset this state, because if the clone callback calls exec, we have to run _start() instead!
           should_call_clone_callback = false;
 
-          if (instance.exports.__libc_clone_callback) {
+          if (program.exports.__libc_clone_callback) {
             run_user_entry(
-              instance,
-              () => instance.exports.__libc_clone_callback(),
+              program,
+              () =>
+                required(program.exports.__libc_clone_callback, "__libc_clone_callback export")(),
               "__libc_clone_callback()",
             );
           } else {
             throw new Error("Wasm function __libc_clone_callback() not defined!");
           }
         } else {
-          if (instance.exports._start) {
+          if (program.exports._start) {
             // Ideally libc would do this instead of the usual __init_array stuff (e.g. override __libc_start_init in
             // musl). However, a reference to __wasm_call_ctors becomes a GOT import in -fPIC code, perhaps rightfully
             // so with the current implementation and use case on LLVM. Anyway, we do it here, slightly early on...
@@ -1819,9 +2305,9 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // main-thread pointer first (musl __set_thread_area.c __wasm_early_tp_init, when present);
             // __init_tp later installs the real main pthread. Guarded so an older guest libc without the export
             // just keeps the pre-fix behaviour (fine on NOMMU) — but LOUD on the MMU, see #179 below.
-            if (instance.exports.__wasm_early_tp_init) {
-              instance.exports.__wasm_early_tp_init();
-            } else if (user_executable_params.pt_base) {
+            if (program.exports.__wasm_early_tp_init) {
+              program.exports.__wasm_early_tp_init();
+            } else if (user_params().pt_base) {
               // pc (#179): on the software MMU the seed is NOT optional — without
               // it the first TLS-touching ctor stores through a null `struct
               // pthread` (libc++ ios_base::Init -> errno at VA 0x1c) and the
@@ -1839,20 +2325,24 @@ import { SharedQueues } from "./virtio/shared-queues.js";
                   "(nix-wasm#179).",
               );
             }
-            if (instance.exports.__wasm_call_ctors) {
-              instance.exports.__wasm_call_ctors();
+            if (program.exports.__wasm_call_ctors) {
+              program.exports.__wasm_call_ctors();
             }
 
             // TLS: somewhat incorrectly contains 0 instead of the TP before exec(). Since we will anyway not care about
             // its value (__wasm_apply_data_relocs() called would have overwritten it in this case) it does not matter.
-            run_user_entry(instance, () => instance.exports._start(), "_start()");
+            run_user_entry(
+              program,
+              () => required(program.exports._start, "_start export")(),
+              "_start()",
+            );
           } else {
             throw new Error("Wasm function _start() not defined!");
           }
         }
       };
 
-      const user_executable_error = (error) => {
+      const user_executable_error = (error: unknown): Promise<void> | void => {
         if (reload_pending) {
           // #175: the deliberate exec stack-collapse arrived as an UNCATCHABLE wasm trap
           // (RuntimeError from the kernel's wasm_collapse()). Consume the flag and run the new
@@ -1877,7 +2367,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         }
       };
 
-      const user_executable_chain = () => {
+      const user_executable_chain = (): Promise<void> => {
         // user_executable_error() may deal with an exec() trap and recursively call run_chain() again.
         return user_executable_setup().then(user_executable_run).catch(user_executable_error);
       };
@@ -1899,7 +2389,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     // frame callbacks (4f). The worker forwards VQ_IN refills via wayland_in_refill.
   };
 
-  self.onmessage = (message_event) => {
+  self.onmessage = (message_event: { data: WorkerInitMessage }) => {
     const data = message_event.data;
     message_callbacks[data.method](data);
   };

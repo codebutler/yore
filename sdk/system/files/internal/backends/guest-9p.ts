@@ -8,7 +8,7 @@
 // as a removable volume (kernel boot → appears, shutdown/eject → gone).
 //
 // Wire codec is the vendored engine's own 9P2000.L marshaller
-// (vendor/linux-wasm/runtime/ninep/protocol.js) — used server-direction by the
+// (vendor/linux-wasm/runtime/ninep/protocol.ts) — used server-direction by the
 // engine today, client-direction here. This module is a pure leaf (no
 // DOM/IDB): the client half is driven through a generic stream connection
 // surface ({ onData, write, onClose, close }), so the whole request path
@@ -32,7 +32,8 @@ import {
   DOTL_VERSION,
   encode,
   decode,
-} from "../../../../../vendor/linux-wasm/runtime/ninep/protocol.js";
+  type P9Request,
+} from "../../../../../vendor/linux-wasm/runtime/ninep/protocol.ts";
 import { mimeForName } from "../mime.ts";
 
 const ROOT_FID = 0;
@@ -96,12 +97,6 @@ interface NinePMessage {
   [field: string]: unknown;
 }
 
-/** A 9P request before a tag is assigned (rpc() stamps one on send). */
-interface NinePRequest {
-  type: number;
-  [field: string]: unknown;
-}
-
 /**
  * Narrow a decoded reply to the shape this call-site's message type
  * guarantees. protocol.js's SCHEMA fixes the reply fields per message type
@@ -158,7 +153,7 @@ export function createNinePClient(
   const pending: Map<number, { resolve: (m: NinePMessage) => void; reject: (e: Error) => void }> =
     new Map();
 
-  function dispatch(frame: ArrayBuffer | Uint8Array<ArrayBufferLike>) {
+  function dispatch(frame: Uint8Array) {
     let msg: NinePMessage;
     try {
       msg = decode(frame) as NinePMessage;
@@ -193,7 +188,8 @@ export function createNinePClient(
     }
   }
 
-  function rpc(msg: NinePRequest): Promise<NinePMessage> {
+  // A request before a tag is assigned: rpc() stamps one on send.
+  function rpc(msg: P9Request): Promise<NinePMessage> {
     if (dead) return Promise.reject(new YoreError("Guest 9p connection closed", "EIO"));
     let tag = nextTag++;
     if (nextTag > 0xfffe) nextTag = 1;

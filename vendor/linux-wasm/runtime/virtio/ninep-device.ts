@@ -32,13 +32,35 @@
 // happens before the notify, so there is no lost-wakeup race (the next wait64
 // sees the pending bit and returns immediately).
 
-import { VirtioWasmDevice } from "./device.js";
+import { VirtioWasmDevice } from "./device.ts";
+import type { ForwardNotify, VirtioWasmDeviceOptions } from "./device.ts";
+import type { VringChain } from "./vring.ts";
+import type { NinePServer } from "../ninep/server.ts";
+
+// Re-exported for callers that type a 9P server alongside this device.
+export type { NinePServer };
 
 // virtio-9p feature bits (uapi/linux/virtio_9p.h + virtio_config.h).
 const VIRTIO_9P_MOUNT_TAG = 0n; // device carries a mount tag in config space
 const VIRTIO_F_VERSION_1 = 32n; // modern (v1) device
 
+/** NinePVirtioDevice constructor options (the base opts plus these). */
+export interface NinePVirtioDeviceOptions extends VirtioWasmDeviceOptions {
+  tag: string;
+  cid?: number;
+  server?: NinePServer;
+  forwardNotify?: ForwardNotify;
+}
+
 export class NinePVirtioDevice extends VirtioWasmDevice {
+  tag: string;
+  cid: number;
+  server: NinePServer | null;
+  forwardNotify: ForwardNotify | null;
+  _tagBytes: Uint8Array;
+  _servicing: boolean;
+  _rearm: boolean;
+
   /**
    * Extends the base VirtioWasmDevice opts with:
    * - `tag` (string): mount tag advertised in config space.
@@ -48,10 +70,8 @@ export class NinePVirtioDevice extends VirtioWasmDevice {
    *   only — the 9P server that services the vq.
    * - `forwardNotify` ((dev, q) => void): WORKER only — forwards the kick to the
    *   main thread (where the async server lives) instead of servicing it here.
-   *
-   * @param {ConstructorParameters<typeof VirtioWasmDevice>[0] & { tag: string, cid?: number, server?: { handle(bytes: Uint8Array, cid?: number): Promise<Uint8Array>|Uint8Array }, forwardNotify?: (dev: number, q: number) => void }} opts
    */
-  constructor(opts) {
+  constructor(opts: NinePVirtioDeviceOptions) {
     super(opts);
     this.tag = opts.tag;
     this.cid = (opts.cid ?? 0) >>> 0;
@@ -64,14 +84,14 @@ export class NinePVirtioDevice extends VirtioWasmDevice {
     this._rearm = false;
   }
 
-  getFeatures() {
+  override getFeatures(): bigint {
     return (1n << VIRTIO_9P_MOUNT_TAG) | (1n << VIRTIO_F_VERSION_1);
   }
 
   // struct virtio_9p_config { __virtio16 tag_len; __u8 tag[]; } — little-endian.
   // The guest driver reads tag_len (offset 0) then tag (offset 2). Serve the
   // requested slice from that buffer, zero-padding past the end.
-  configRead(offset, bytes) {
+  override configRead(offset: number, bytes: Uint8Array): void {
     const cfg = new Uint8Array(2 + this._tagBytes.length);
     new DataView(cfg.buffer).setUint16(0, this._tagBytes.length, true);
     cfg.set(this._tagBytes, 2);
@@ -81,7 +101,7 @@ export class NinePVirtioDevice extends VirtioWasmDevice {
     }
   }
 
-  onNotify(q) {
+  override onNotify(q: number): void {
     const qi = q >>> 0;
     if (this.forwardNotify) {
       // Worker side: the 9P server is on the main thread — forward the kick.
@@ -99,13 +119,15 @@ export class NinePVirtioDevice extends VirtioWasmDevice {
    * VFS is async) and re-entrancy-safe: a kick arriving while a drain is in
    * flight re-scans instead of overlapping. Never throws — server.handle turns
    * 9P errors into Rlerror frames itself; the catch is a last-resort guard.
-   * @param {number} q
    */
-  async service(q) {
+  async service(q: number): Promise<void> {
     if (!this.server) {
       this.log(`[virtio-9p ${this.tag}] service() with no server`);
       return;
     }
+    // `server` is assigned only in the constructor, so this is the same object
+    // the closures below would read from `this.server`.
+    const server = this.server;
     if (this._servicing) {
       this._rearm = true;
       return;
@@ -123,15 +145,15 @@ export class NinePVirtioDevice extends VirtioWasmDevice {
         // bytes out of the vring), then service them concurrently — matching the
         // concurrently so independent in-flight 9P requests (distinct tags)
         // aren't serialized behind one slow VFS call.
-        const work = [];
-        let chain;
+        const work: { chain: VringChain; req: Uint8Array }[] = [];
+        let chain: VringChain | null;
         while ((chain = vr.next())) work.push({ chain, req: vr.readOut(chain) });
         if (work.length === 0) continue;
         await Promise.all(
           work.map(async ({ chain, req }) => {
-            let reply;
+            let reply: Uint8Array;
             try {
-              reply = await this.server.handle(req, this.cid);
+              reply = await server.handle(req, this.cid);
             } catch (e) {
               // server.handle is supposed to encode errors as Rlerror; if it
               // throws anyway, complete the chain (0-length) so the guest's

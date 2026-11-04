@@ -503,6 +503,8 @@ static int utf8_prefix(const char* s, int max) {
   return max;
 }
 
+// Written by hand: every post carries its frames, and snprintf was a tenth
+// of a Repeater row's time.
 static int post_frames(WrenVM* vm) {
   int at = 0;
   int count = wrenGetStackFrameCount(vm);
@@ -511,11 +513,29 @@ static int post_frames(WrenVM* vm) {
     if (!wrenGetStackFrame(vm, i, &f)) break;
     const char* module = f.module ? f.module : "";
     const char* function = f.function ? f.function : "";
-    int room = (int)sizeof g_postFrames - at;
-    int n = snprintf(g_postFrames + at, (size_t)room, "%.*s\x1f%d\x1f%.*s\x1e",
-                     utf8_prefix(module, 100), module, f.line, utf8_prefix(function, 100),
-                     function);
-    if (n < 0 || n >= room) break;
+    int moduleLength = utf8_prefix(module, 100);
+    int functionLength = utf8_prefix(function, 100);
+    // The line's digits, last first.
+    char digits[12];
+    int digitCount = 0;
+    bool negative = f.line < 0;
+    unsigned int line = negative ? 0u - (unsigned int)f.line : (unsigned int)f.line;
+    do {
+      digits[digitCount++] = (char)('0' + line % 10);
+      line /= 10;
+    } while (line);
+    int n = moduleLength + 1 + negative + digitCount + 1 + functionLength + 1;
+    if (at + n > (int)sizeof g_postFrames) break;
+    char* out = g_postFrames + at;
+    memcpy(out, module, (size_t)moduleLength);
+    out += moduleLength;
+    *out++ = '\x1f';
+    if (negative) *out++ = '-';
+    while (digitCount) *out++ = digits[--digitCount];
+    *out++ = '\x1f';
+    memcpy(out, function, (size_t)functionLength);
+    out += functionLength;
+    *out++ = '\x1e';
     at += n;
   }
   return at;

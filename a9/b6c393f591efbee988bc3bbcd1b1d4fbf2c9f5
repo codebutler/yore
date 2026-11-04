@@ -1,0 +1,19 @@
+blog/2026-11-04-view-source-asks-the-page.md
+  s_e5f089565c9415::t_475b0ba807b841 1-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9b6c393f591efbee988bc3bbcd1b1d4fbf2c9f5",
+  "prompts": {},
+  "sessions": {
+    "s_e5f089565c9415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd922254-797e-4bba-b619-2299798f7991",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

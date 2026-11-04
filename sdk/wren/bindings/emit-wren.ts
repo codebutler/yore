@@ -580,7 +580,7 @@ function postSlot(name: string, type: WrenType): string {
       // A Map literal may stand for a value: it crosses as its JSON.
       return `(${name} == null ? null : (${name} is Value_ ? ${name}.wire_ : JSON_.stringify(${name})))`;
     default:
-      return `JSON_.stringify(${encode(name, type)})`;
+      return `Host.stringify(${encode(name, type)})`;
   }
 }
 

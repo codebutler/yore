@@ -4,6 +4,7 @@
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
 import { ANSWER, BLOCK, DROPPED, ENDED, FAILED } from "./bindings/emit-wren.ts";
+import type { JsonMethod } from "./bindings/dispatch.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import { VALUE_CALL, VALUE_ERROR_CALL, valueSource } from "./repl.ts";
@@ -142,10 +143,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     ...(opts.hostAccess === "embedder-only" ? {} : generated?.methods),
     ...opts.methods,
   };
-  // Positional posts (host-source.ts's POST_ARGS) are answered by the
-  // bindings' slot methods; a member the embedder answers itself gets the
-  // JSON map its twin would have carried.
-  const slotMethods = opts.hostAccess === "embedder-only" ? {} : (generated?.slotMethods ?? {});
+  // A positional post (host-source.ts's POST_ARGS) goes to its member's slot
+  // form (a bound member's `slots`); a member an embedder answers with a
+  // plain JSON method gets the map its JSON twin would have carried.
   const slotArgs = generated?.slotArgs ?? {};
   const binMethods: NonNullable<VMOptions["binMethods"]> = {
     ...(opts.hostAccess === "embedder-only" ? {} : generated?.binMethods),
@@ -288,17 +288,16 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         host.onError(2, module, Number(line), fn, true);
       }
     };
-    const own = opts.methods?.[member];
-    const slotted = typeof arg !== "string" && !own ? slotMethods[member] : undefined;
-    const method = slotted ? null : methods[member];
-    if (!slotted && !method) {
+    const method = methods[member];
+    if (!method) {
       failed(new Error("no host method answers this call."));
       return;
     }
     try {
-      const result = slotted
-        ? slotted(arg as readonly LocalValue[])
-        : method!(
+      const slots = typeof arg === "string" ? undefined : (method as JsonMethod).slots;
+      const result = slots
+        ? slots(arg as readonly LocalValue[])
+        : method(
             typeof arg === "string" ? arg : JSON.stringify(slotArgs[member]?.(arg) ?? null),
             true,
           );

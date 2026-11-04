@@ -29,7 +29,8 @@
 // (typed argument slots, answered synchronously in the VM's own thread); the
 // C side just forwards (vmId, name, arg) to JS and returns what JS hands back.
 // RawHost_.encodeLists is a synchronous bulk encoder for generated bindings:
-// it copies Wren string lists into one binary call buffer. Output
+// it copies Wren string lists into one binary call buffer; RawHost_.json
+// writes an argument's JSON text without running Wren code. Output
 // and errors are forwarded the same way. The VM's integer id is stashed in
 // its userData and passed on every callback so JS routes to the right VM's
 // host (globalThis.__wrenHosts in js/wren/index.js). The nice-looking host
@@ -262,6 +263,159 @@ static void fn_encode_lists(WrenVM* vm) {
   memcpy(cursor, raw, (size_t)rawLen);
   wrenSetSlotBytes(vm, 0, (const char*)buffer, (size_t)total);
   free(buffer);
+}
+
+// ── RawHost_.json(value) -> String or null ────────────────────────────────
+// A generated binding's argument as JSON text, written here instead of by
+// the Wren JSON_ writer: that one builds the text with `+`, a new String per
+// piece, and in a large program every collection then traces the whole heap
+// (docs/superpowers/plans/2026-11-04-wren-wire-without-json.md). It writes
+// what JSON_ writes for numbers, bools, null, strings, lists and maps with
+// string keys; anything else (an instance, a non-string key, nesting deeper
+// than its spare slots) answers null and the binding falls back to JSON_.
+//
+// It never grows the fiber's stack: the interpreter does not reload its
+// frame after a foreign call, so a stack the call reallocated would leave it
+// reading the old one. Its scratch slots are the call's own fifteen trailing
+// arguments (`RawHost_.json(value, null, …)`): a list nests one slot deep, a
+// map two.
+
+typedef struct {
+  char* bytes;
+  int length;
+  int capacity;
+} JsonOut;
+
+static char* g_jsonBytes;
+static int g_jsonCapacity;
+
+static void json_reserve(JsonOut* o, int more) {
+  if (o->length + more <= o->capacity) return;
+  int capacity = o->capacity ? o->capacity : 256;
+  while (capacity < o->length + more) capacity *= 2;
+  o->bytes = (char*)realloc(o->bytes, (size_t)capacity);
+  o->capacity = capacity;
+}
+
+static void json_bytes(JsonOut* o, const char* bytes, int length) {
+  json_reserve(o, length);
+  memcpy(o->bytes + o->length, bytes, (size_t)length);
+  o->length += length;
+}
+
+static void json_char(JsonOut* o, char c) {
+  json_reserve(o, 1);
+  o->bytes[o->length++] = c;
+}
+
+// JSON_ writes a number as Num.toString does ("%.14g"), and null for nan or
+// infinity (JSON has neither). Integers below 1e14 are written directly:
+// "%.14g" prints them as plain digits, and printf is the slow path here.
+static void json_num(JsonOut* o, double value) {
+  if (isnan(value) || isinf(value)) {
+    json_bytes(o, "null", 4);
+    return;
+  }
+  if (value == floor(value) && fabs(value) < 1e14 && !(value == 0 && signbit(value))) {
+    char digits[24];
+    int at = (int)sizeof digits;
+    long long n = (long long)value;
+    bool negative = n < 0;
+    unsigned long long u = negative ? (unsigned long long)(-n) : (unsigned long long)n;
+    do {
+      digits[--at] = (char)('0' + u % 10);
+      u /= 10;
+    } while (u);
+    if (negative) digits[--at] = '-';
+    json_bytes(o, digits + at, (int)sizeof digits - at);
+    return;
+  }
+  char buffer[40];
+  int n = snprintf(buffer, sizeof buffer, "%.14g", value);
+  json_bytes(o, buffer, n);
+}
+
+static void json_string(JsonOut* o, const char* bytes, int length) {
+  json_reserve(o, length + 2);
+  o->bytes[o->length++] = '"';
+  int start = 0;
+  for (int i = 0; i < length; i++) {
+    unsigned char c = (unsigned char)bytes[i];
+    if (c >= 0x20 && c != '"' && c != '\\') continue;
+    json_bytes(o, bytes + start, i - start);
+    start = i + 1;
+    switch (c) {
+      case '"': json_bytes(o, "\\\"", 2); break;
+      case '\\': json_bytes(o, "\\\\", 2); break;
+      case '\b': json_bytes(o, "\\b", 2); break;
+      case '\f': json_bytes(o, "\\f", 2); break;
+      case '\n': json_bytes(o, "\\n", 2); break;
+      case '\r': json_bytes(o, "\\r", 2); break;
+      case '\t': json_bytes(o, "\\t", 2); break;
+      default: {
+        static const char hex[] = "0123456789abcdef";
+        char escape[6] = {'\\', 'u', '0', '0', hex[c >> 4], hex[c & 15]};
+        json_bytes(o, escape, 6);
+      }
+    }
+  }
+  json_bytes(o, bytes + start, length - start);
+  json_char(o, '"');
+}
+
+static bool json_value(WrenVM* vm, JsonOut* o, int slot) {
+  switch (wrenGetSlotType(vm, slot)) {
+    case WREN_TYPE_NUM: json_num(o, wrenGetSlotDouble(vm, slot)); return true;
+    case WREN_TYPE_BOOL:
+      if (wrenGetSlotBool(vm, slot)) json_bytes(o, "true", 4);
+      else json_bytes(o, "false", 5);
+      return true;
+    case WREN_TYPE_NULL: json_bytes(o, "null", 4); return true;
+    case WREN_TYPE_STRING: {
+      int length = 0;
+      const char* bytes = wrenGetSlotBytes(vm, slot, &length);
+      json_string(o, bytes, length);
+      return true;
+    }
+    case WREN_TYPE_LIST: {
+      if (slot + 1 >= wrenGetSlotCount(vm)) return false;
+      int count = wrenGetListCount(vm, slot);
+      json_char(o, '[');
+      for (int i = 0; i < count; i++) {
+        if (i > 0) json_char(o, ',');
+        wrenGetListElement(vm, slot, i, slot + 1);
+        if (!json_value(vm, o, slot + 1)) return false;
+      }
+      json_char(o, ']');
+      return true;
+    }
+    case WREN_TYPE_MAP: {
+      if (slot + 2 >= wrenGetSlotCount(vm)) return false;
+      json_char(o, '{');
+      for (int i = 0; wrenGetMapEntry(vm, slot, i, slot + 1, slot + 2); i++) {
+        if (wrenGetSlotType(vm, slot + 1) != WREN_TYPE_STRING) return false;
+        if (i > 0) json_char(o, ',');
+        int length = 0;
+        const char* key = wrenGetSlotBytes(vm, slot + 1, &length);
+        json_string(o, key, length);
+        json_char(o, ':');
+        if (!json_value(vm, o, slot + 2)) return false;
+      }
+      json_char(o, '}');
+      return true;
+    }
+    default: return false;
+  }
+}
+
+static void fn_json(WrenVM* vm) {
+  JsonOut o = {g_jsonBytes, 0, g_jsonCapacity};
+  bool ok = json_value(vm, &o, 1);
+  // The buffer is kept for the next call (most arguments are small).
+  g_jsonBytes = o.bytes;
+  g_jsonCapacity = o.capacity;
+  if (ok) wrenSetSlotBytes(vm, 0, o.bytes ? o.bytes : "", (size_t)o.length);
+  else wrenSetSlotNull(vm, 0);
 }
 
 // ── Worker-placed calls: LocalHost_.local(id, a, …) -> value ──────────────
@@ -535,6 +689,8 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
   if (isStatic && strcmp(signature, "callBin(_,_)") == 0) return fn_call_bin;
   if (isStatic && strcmp(className, "RawHost_") == 0 &&
       strcmp(signature, "encodeLists(_,_,_,_,_)") == 0) return fn_encode_lists;
+  if (isStatic && strcmp(className, "RawHost_") == 0 && strcmp(signature, "json(_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_)") == 0)
+    return fn_json;
   if (isStatic && strcmp(className, "LocalHost_") == 0 && isLocalSignature(signature))
     return fn_local;
   if (isStatic && strcmp(className, "Callbacks_") == 0 &&

@@ -25,6 +25,7 @@ class RawHost_ {
   foreign static call(name, arg)
   foreign static callBin(name, arg)
   foreign static encodeLists(wire, header, lists, names, bytes)
+  foreign static json(value, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o)
 }
 class Host {
   static checked_(value) {
@@ -38,9 +39,10 @@ class Host {
   static post(name, arg) { LocalHost_.local("${POST}", name, arg) }
   ${
     stdlib
-      ? `static callJSON(name, arg) { Callbacks_.resume_(JSON_.parse(Host.call(name, JSON_.stringify(arg)))) }
+      ? `static callJSON(name, arg) { Callbacks_.resume_(JSON_.parse(Host.call(name, Host.stringify(arg)))) }
   static callJSON(name) { Host.callJSON(name, null) }
-  static postJSON(name, arg) { Host.post(name, JSON_.stringify(arg)) }`
+  static postJSON(name, arg) { Host.post(name, Host.stringify(arg)) }
+  static stringify(v) { RawHost_.json(v, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null) || JSON_.stringify(v) }`
       : ""
   }
 }

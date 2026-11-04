@@ -50,7 +50,10 @@ const noop = (): void => {};
 
 /** A JSON host member. `oneWay`: applied as a post (`Host.post`), which no
  *  fiber waits on, so it is never parked (see `register`). */
-export type JsonMethod = (json: string, oneWay?: boolean) => Promise<string>;
+export type JsonMethod = ((json: string, oneWay?: boolean) => Promise<string>) & {
+  /** The same member, for a post whose arguments are positional slots. */
+  readonly slots?: SlotMethod;
+};
 export type BinMethod = (bytes: Uint8Array) => Promise<Uint8Array | string>;
 /** One typed slot of a positional post (wren_host.c's `host_call_local`). */
 export type WireSlot = number | string | boolean | Uint8Array | null | undefined;
@@ -147,8 +150,6 @@ export interface SubscribedBlock {
 export interface HostBindings {
   readonly methods: Record<string, JsonMethod>;
   readonly binMethods: Record<string, BinMethod>;
-  /** Members by wire name that take a positional post (see SlotMethod). */
-  readonly slotMethods: Record<string, SlotMethod>;
   /** A positional post's slots as the wire map its JSON twin would carry:
    *  for an embedder that answers a member with its own JSON method. */
   readonly slotArgs: Record<string, (slots: readonly WireSlot[]) => Record<string, unknown>>;
@@ -273,7 +274,6 @@ export function textBytes(text: string): Uint8Array {
 
 export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
   const methods: Record<string, JsonMethod> = {};
-  const slotMethods: Record<string, SlotMethod> = {};
   const slotArgs: Record<string, (slots: readonly WireSlot[]) => Record<string, unknown>> = {};
   const binMethods: Record<string, BinMethod> = {};
   // The traces every waited call would ask about, read once per binding: a
@@ -1215,8 +1215,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return raw;
     };
     slotArgs[wire] = decodeSlots;
-    slotMethods[wire] = async (slots) => {
-      const raw = decodeSlots(slots);
+    const slots: SlotMethod = async (given) => {
+      const raw = decodeSlots(given);
       return reply(await run(raw, args(params, raw, wire)), returns);
     };
     const bytesParam = Object.keys(params).find((k) => params[k]!.type === "bytes");
@@ -1242,18 +1242,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return reply(result, returns);
       };
       // One-way posts still use their existing JSON channel.
-      methods[wire] = (json, oneWay) => {
-        const body = async () => {
-          const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
-          const result = await run(raw ?? {}, args(params, raw, wire));
-          return reply(result, returns);
-        };
-        // A post has no fiber parked on it: a block it fires is delivered as
-        // a host-initiated one (queued after the interpret that posted, on a
-        // main-thread VM as on a worker), never held on a call nobody
-        // answers.
-        return oneWay ? body() : parkable(body, wire);
-      };
+      methods[wire] = Object.assign(
+        (json: string, oneWay?: boolean) => {
+          const body = async () => {
+            const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
+            const result = await run(raw ?? {}, args(params, raw, wire));
+            return reply(result, returns);
+          };
+          // A post has no fiber parked on it: a block it fires is delivered as
+          // a host-initiated one (queued after the interpret that posted, on a
+          // main-thread VM as on a worker), never held on a call nobody
+          // answers.
+          return oneWay ? body() : parkable(body, wire);
+        },
+        { slots },
+      );
     } else if (bytesParam !== undefined || returns.type === "bytes") {
       binMethods[wire] = async (bytes) => {
         const nl = bytes.indexOf(0x0a);
@@ -1266,18 +1269,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return reply(result, returns);
       };
     } else {
-      methods[wire] = (json, oneWay) => {
-        const body = async () => {
-          const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
-          const result = await run(raw ?? {}, args(params, raw, wire));
-          return reply(result, returns);
-        };
-        // A post has no fiber parked on it: a block it fires is delivered as
-        // a host-initiated one (queued after the interpret that posted, on a
-        // main-thread VM as on a worker), never held on a call nobody
-        // answers.
-        return oneWay ? body() : parkable(body, wire);
-      };
+      methods[wire] = Object.assign(
+        (json: string, oneWay?: boolean) => {
+          const body = async () => {
+            const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
+            const result = await run(raw ?? {}, args(params, raw, wire));
+            return reply(result, returns);
+          };
+          // A post has no fiber parked on it: a block it fires is delivered as
+          // a host-initiated one (queued after the interpret that posted, on a
+          // main-thread VM as on a worker), never held on a call nobody
+          // answers.
+          return oneWay ? body() : parkable(body, wire);
+        },
+        { slots },
+      );
     }
   }
 
@@ -1566,7 +1572,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   return {
     methods,
     binMethods,
-    slotMethods,
     slotArgs,
     fire(id, args, awaited = false) {
       const label = awaited ? "the block" : undefined;

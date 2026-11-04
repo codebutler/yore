@@ -424,12 +424,12 @@ export function reviveWasm(value) {
     return new Memory(value);
   }
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) return value;
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) value[i] = reviveWasm(value[i]);
-    return value;
-  }
-  for (const key of Object.keys(value)) value[key] = reviveWasm(value[key]);
-  return value;
+  // Copies, never writes into the value it was given: a computed-key write on
+  // an arbitrary object makes scriptc treat every class instance in the
+  // program as a dynamic, key-addressable object (measured: the softmmu pass
+  // ran 6.5x slower in any program that imported this module).
+  if (Array.isArray(value)) return value.map(reviveWasm);
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, reviveWasm(v)]));
 }
 
 export const YoreWebAssembly = {

@@ -27,6 +27,9 @@ sed -e "s#@WASM_API@#$probe/wasm-api.mjs#g" \
   -e "s#@YORE_NATIVE_LIB@#$target/release/libyore_native.a#g" \
   -e "s#@BUSYBOX@#${BUSYBOX:-$work/bin_busybox}#g" \
   "$here/runtime.patch" | (cd "$work" && patch -p1 --quiet)
+# The patch adds softmmu-pass.ts, the TypeScript port of softmmu-pass.js
+# (scriptc compiles a .js file as untyped); the JavaScript original goes.
+rm -f "$work/runtime/softmmu-pass.js"
 
 (cd "$probe/yore-native" && CARGO_TARGET_DIR="$target" cargo build --release)
 

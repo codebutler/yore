@@ -64,15 +64,50 @@ Where the cold boot's time goes:
 
 | Phase | Time |
 |---|---|
-| softmmu pass over busybox (`softmmu-pass.js`, 4.4 MB → 21.6 MB), once per boot | 6.5 s (0.8 s in Node; 3.9 s on an idle machine). It runs in scriptc's dynamic tier |
+| softmmu pass over busybox (`softmmu-pass.js`, 4.4 MB → 21.6 MB), once per boot | 6.5 s at first (0.8 s in Node); 5.6 s after the port below |
 | Wasmtime compile of the instrumented busybox | 2.0 s |
 | Wasmtime compile of `vmlinux.wasm` | 0.8 s (53 ms from the cache, measured alone) |
 | Kernel boot and `/init` | about 4 s, close to Node's whole boot |
 
-The warm cache saves less in the boot (about 0.5 s) than the two compiles
-cost alone; not yet explained. Next: type the softmmu pass. Treated as TypeScript it has 307 type errors to
-fix before scriptc compiles it statically. The other choice is to cache its
-output by content hash. Either should bring the boot to about 7–8 s (an estimate).
+### The softmmu pass, ported to TypeScript
+
+scriptc compiles a `.js` file as untyped, and JSDoc does not change that: in
+JavaScript it widens array and typed-array parameters and returns to dynamic
+values on purpose, because unchecked callers may pass anything. So the pass
+is now `softmmu-pass.ts` (in `linux/runtime.patch`). TypeScript's own
+"annotate from JSDoc" fix converted its existing JSDoc; the rest was typing
+uninitialized `let`s and the opcode tables. Its byte sink also stopped using a
+variadic `push(...bytes)`: a rest parameter allocates an array per call in
+both engines, so the hot path appends through chained `byte(x)`, `u(n)` and
+`s(n)` that write LEB128 straight into the buffer.
+
+Output is byte-identical to the JavaScript original on busybox, gtk3-demo
+and spawn-canary-test, under four option sets each (checked and unchecked,
+helper-call mode through `inlineLimit`, no export controls), and nix-wasm's
+own tests pass against it (119 tests: softmmu-pass, softmmu-fork,
+mmu-uaccess, dylink, ffi-codegen, exec-reject, exec-collapse).
+
+| busybox, measured alone | Node | scriptc |
+|---|---|---|
+| Original JavaScript | 0.80 s | 6.5–7.5 s |
+| TypeScript port | 0.24 s | 0.41 s |
+
+| Boot to shell (3 runs each) | Node (unported) | scriptc before | scriptc after |
+|---|---|---|---|
+| Code cache off | 4.0–4.5 s | 14.2–14.8 s | 11.6–13.1 s |
+| Code cache warm | | 13.7–14.3 s | 8.7–9.2 s |
+
+**Why the boot did not follow: one scriptc defect.** Inside the boot the
+ported pass still takes about 5.6 s. Any untyped computed-key write anywhere
+in the program (`for (const k of Object.keys(v)) v[k] = 1`) makes scriptc
+treat every class instance as possibly carrying own properties, so every
+method call on every typed class first looks the name up in the instance's
+property bag. The minimal repro (a typed class with a hot method-call loop,
+plus that one untyped line in another module) runs 15× slower: 91 ms → 1374
+ms. `wasm-api.mjs`'s `reviveWasm` was one such write (it now copies instead,
+which alone took the pass from 2.7 s back to 0.41 s in a program that
+imports it); the rest of the Linux runtime has more. The fix belongs in
+scriptc's dispatch, not in each untyped file.
 
 Bugs the boot found, and what fixed them:
 

@@ -1,7 +1,8 @@
 // Help view (sdk/gui toolkit, DOM-free) — the documentation/help center,
 // styled after the classic MSDN Library: a Back/Forward/Home toolbar with a
-// breadcrumb locator, a tabbed left pane (Contents tree, a keyword Index
-// with a filter field, and full-text Search), and an article pane.
+// breadcrumb locator, dockable panels (the Contents tree, a keyword Index
+// with a filter field, and full-text Search), tabbed together left of the
+// article pane by default.
 //
 // Three kinds of content, one window:
 //   Applications — one page per app that declares a `help` manifest field.
@@ -12,7 +13,8 @@
 //                  Classes, built by wren-store.ts from source + authored
 //                  docs/wren/ pages.
 //   Reference    — every public module of the SDK, in TypeScript and in Wren
-//                  (a toolbar switch picks which, remembered in Prefs), from
+//                  (a toolbar switch, shown on these pages only, picks
+//                  which, remembered in Prefs), from
 //                  the generated catalog sdk-index.json (reference.ts).
 //
 // The data model — the SDK index loader, the Contents outline build, markdown
@@ -28,16 +30,21 @@
 
 import {
   Box,
+  Button,
   CodeEditor,
-  Segmented,
+  Menu,
   Icon,
-  TabbedPane,
+  DockLayout,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  StatusBar,
   MarkdownView,
   markdownDocument,
   Command,
   ToolbarItem,
   Tree,
-  SplitView,
   SearchField,
   accentColor as accent,
   foregroundColor as fg,
@@ -45,7 +52,7 @@ import {
   Text,
   ListView,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import { signal, computed, effect, onCleanup, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
@@ -87,6 +94,15 @@ import {
   referenceLinkMap,
 } from "./reference.ts";
 
+/** The path bar's height, which the language picker beside it shares. */
+const TOOLBAR_FIELD_HEIGHT = 24;
+
+/** Contents, Index and Search tabbed together in the old sidebar's column
+ *  (224px fits the three tabs), left of the article. */
+const HELP_DEFAULT_LAYOUT = dockLayout(
+  dockSplit("x", [dockTabs(["contents", "index", "search"]), dockCenter()], [224, 1]),
+);
+
 // The registry's inferred literal type has no string index — the help pages
 // look apps up dynamically by id.
 const APPS = APPS_RAW as AppsMap;
@@ -113,6 +129,8 @@ function helpView(
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   });
   const helpHistory = createHelpHistory();
+  let disposed = false;
+  onCleanup(() => (disposed = true));
   const wren = createWrenCatalog(APPS_RAW, readText);
 
   let outline: Outline = { nodes: [], labelOf: new Map(), parentOf: new Map(), leaves: [] };
@@ -131,7 +149,8 @@ function helpView(
   const canBack = signal(false);
   const canForward = signal(false);
   const locatorText = signal("");
-  const pane = signal("contents");
+  // The language switch changes only the Reference's pages.
+  const onReferencePage = computed(() => isReferencePage(currentSig.get()));
   const indexEntries = signal<readonly IndexEntry[]>([]);
   const indexQuery = signal("");
   const searchQuery = signal("");
@@ -220,8 +239,8 @@ function helpView(
       md = `# Couldn't load this page\n\n\`\`\`\n${String(err)}\n\`\`\``;
     }
     // Stale-guard: a faster click (or a language switch) may have moved on
-    // while we awaited.
-    if (helpHistory.current() !== value || language.get() !== lang) return;
+    // while we awaited, or the window closed.
+    if (disposed || helpHistory.current() !== value || language.get() !== lang) return;
     // Wren pages cross-link the core classes first; every page links the
     // reference's modules and classes.
     const all = value.startsWith("wren") ? new Map([...refLinks, ...wren.linkMap()]) : refLinks;
@@ -335,26 +354,32 @@ function helpView(
         .group("Reference")
         .tooltip("Show the API Reference in " + label)
         .indicator("radio")
+        .bindEnabled(onReferencePage)
         .bindChecked(computed(() => language.get() === lang))
         .onRun(() => chooseLanguage(lang)),
     );
   win.titleCommands([]);
 
-  // The pill look, as in Calendar's toolbar: the default "tabs" look is a
-  // padded tab bar that made the toolbar slot far taller than Filer's. Pill
-  // segments share the width equally, so the switch is given one.
-  const languageSwitch = new Segmented<ReferenceLanguage>(
-    [
-      { value: "ts", label: "TypeScript" },
-      { value: "wren", label: "Wren" },
-    ],
-    { variant: "pill" },
-  )
-    .bindValue(language)
-    .onChange(chooseLanguage)
-    .w(180)
-    .flexNone()
-    .tooltip("The language the API Reference is shown in");
+  // A labeled picker (Wrench's `Run: Form1▾`) over the two language
+  // commands, framed like the path bar beside it and as tall, so their
+  // borders line up.
+  const languageSwitch = () =>
+    new Button()
+      .look("tool")
+      .dropdown()
+      .bindText(computed(() => (language.get() === "wren" ? "Wren" : "TypeScript")))
+      .tooltip("The language the API Reference is shown in")
+      .menu(
+        new Menu().replaceItems([
+          new Menu("Reference Language").header(),
+          ...languages.map(([, id]) => win.command(id)!.menuItem()),
+        ]),
+      )
+      .flexNone()
+      .h(TOOLBAR_FIELD_HEIGHT)
+      .boxBorder()
+      .border(accent(0.35))
+      .background(accent(0.06));
   win.addToolbarItem(
     new ToolbarItem("help.locator", "Location")
       .icon("book-open")
@@ -364,7 +389,7 @@ function helpView(
         new Box()
           .grow()
           .minW(0)
-          .minH(24)
+          .h(TOOLBAR_FIELD_HEIGHT)
           .flexRow()
           .items("center")
           .padX(6)
@@ -384,9 +409,15 @@ function helpView(
           ),
       ),
   );
-  win.addToolbarItem(
-    new ToolbarItem("help.language", "Reference language").icon("script").content(languageSwitch),
-  );
+  // The switch shows only on the Reference's pages. An item without content
+  // takes no room on the toolbar, and a content it gives up is disposed, so
+  // each return to the Reference makes the switch again.
+  const languageItem = new ToolbarItem("help.language", "Reference language").icon("script");
+  win.addToolbarItem(languageItem);
+  effect(() => {
+    const show = onReferencePage.get();
+    untrack(() => languageItem.content(show ? languageSwitch() : null));
+  });
   win.toolbar(["help.back", "help.forward", "help.home", "help.locator", "help.language"], {
     id: "main",
   });
@@ -407,7 +438,7 @@ function helpView(
     }
   });
 
-  // ── Left pane: Contents tree + Index + Search ──────────────────────
+  // ── Panels: Contents tree + Index + Search ─────────────────────────
   const indexRows = computed(() => filterIndexEntries(indexEntries.get(), indexQuery.get()));
   const indexKey = (entry: { label: string; value: string }) =>
     `${entry.label}\u0000${entry.value}`;
@@ -432,8 +463,7 @@ function helpView(
       computed(() => indexRows.get().map((entry) => ({ id: indexKey(entry), label: entry.label }))),
     )
     .grow()
-    .minH(0)
-    .thinScrollbar();
+    .minH(0);
   const indexPane = new Box()
     .flexCol()
     .grow()
@@ -489,7 +519,6 @@ function helpView(
     .child(new Text().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
     .child(
       new ListView<string>()
-
         .bindValue(computed(() => currentSig.get()))
         .onChange((value) => select(value))
         .onRowNeeded(({ index, row }) => {
@@ -505,36 +534,32 @@ function helpView(
           computed(() => searchResults.get().map((hit) => ({ id: hit.value, label: hit.label }))),
         )
         .grow()
-        .minH(0)
-        .thinScrollbar(),
+        .minH(0),
     );
 
-  const paneTabs = new TabbedPane([
-    { value: "contents", label: "Contents" },
-    { value: "index", label: "Index" },
-    { value: "search", label: "Search" },
-  ])
-    .bindValue(pane)
-    .onChange((value) => pane.set(value))
-    .pane("contents", tree.grow().minH(0))
-    .pane("index", indexPane)
-    .pane("search", searchPane);
-
-  const leftPane = new Box().flexCol().minH(0).background(accent(0.04)).child(paneTabs);
-
   // ── Assembly ────────────────────────────────────────────────────────
-  // `slotPx` is the rail's border-box width including the divider. 224 fits
-  // the Contents/Index/Search strip's natural 220px; the classic 210 clipped
-  // Search and, since tab strips overflow into a » menu, hid it.
-  const split = new SplitView(leftPane, articlePane, {
-    persistKey: "help.sidebar.w",
-    slotPx: 224,
-    min: 150,
-    max: 420,
-  });
+  // The panels dock, tab, float and auto-hide like Viewer's; Panels▾ at the
+  // end of the status bar opens a closed one.
+  const dock = new DockLayout({ persistKey: "help.dock", defaultLayout: HELP_DEFAULT_LAYOUT })
+    .panel({
+      id: "contents",
+      title: "Contents",
+      minWidth: 150,
+      // The tree scrolls itself, so its focus ring stays at the panel's edge.
+      content: tree.grow().minH(0),
+    })
+    .panel({ id: "index", title: "Index", minWidth: 150, content: indexPane })
+    .panel({ id: "search", title: "Search", minWidth: 150, content: searchPane })
+    .floating()
+    .center(articlePane)
+    .grow()
+    .minW(0)
+    .minH(0);
+
+  const status = new StatusBar().child(new Box().grow()).child(dock.panelsButton());
 
   cx.window.fill().minH(0);
-  const root = cx.window.child(split);
+  const root = cx.window.child(dock).child(status);
 
   let loaded = false;
   async function load(): Promise<void> {

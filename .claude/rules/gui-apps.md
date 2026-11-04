@@ -246,8 +246,9 @@ during its view's build leaves with that view.
 ⌘/Ctrl+Shift+P, the Window command `window.command-palette`) opens it, hung
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
 code. The chevron shows on hover or while the palette is open (always on touch). A
-document window keeps its icon; double-click renames a document and rolls up a
-plain window. One rule places every command: **each command group is
+document window keeps its icon; double-clicking the title renames a document and
+does nothing more to a plain window, while double-clicking the bare titlebar
+toggles Maximize/Restore (DOM renderer; Skia has no titlebar double-click). One rule places every command: **each command group is
 a page**. The curated empty view is **the app's title list** (its own picks,
 flat), then one row per group that opens its page: the app's groups in the
 order they first appear, then **File ▸** (the `doc.*` commands, with the app's
@@ -849,8 +850,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst, Wrench, and, at Eric's direction, Viewer
-  (Pages/Contents/Find), Filer (Places/Preview) and Beacon (Feeds, beside a
-  plain list/reader `SplitView`), and nothing else.** A sidebar,
+  (Pages/Contents/Find), Filer (Places/Preview), Beacon (Feeds, beside a
+  plain list/reader `SplitView`) and Help (Contents/Index/Search), and
+  nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
@@ -1029,8 +1031,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   widget value=tabLabels Page`, a keyed slot — and Selected Tab is the page
   the designer shows). **Three looks**
   (`variant`): `strip` — the tinted bar, the default of `TabbedPane` (and of a
-  strip `Segmented`) (fixed option strips like help's Contents/Index/Search, app
-  section navigation); `panes` stays unframed. `connected` — OPT-IN
+  strip `Segmented`) (fixed option strips, app section navigation); `panes` stays unframed. `connected` — OPT-IN
   (`{ variant: "connected" }`) for property sheets and dialogs (Wrench's New
   Project, YoreNet, TCP/IP, the Executor hub), the classic tab control:
   the strip draws the frame's top rule, `panes` draws the other three sides
@@ -1054,8 +1055,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   menu or arrowing past the edge scrolls the run to it. One shared
   implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
   hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
-  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) and help's
-  Contents/Index are the reference uses — these are FIXED option strips, not
+  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) is
+  the reference use — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
   plain records (`{ id, title, icon?, dirty?, closable?, tooltip? }`, rows

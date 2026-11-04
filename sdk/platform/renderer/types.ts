@@ -1031,7 +1031,7 @@ export interface ContentState {
   readonly windowTitleLabel?: string;
   /** Marks a pressable title pill (any app window's: a press opens the
    *  Command Palette). A press on it that never became a drag is reported
-   *  as a press; its double-click is not the titlebar's roll-up. */
+   *  as a press; its double-click is not the titlebar's maximize. */
   readonly documentTitle?: boolean;
   /** Marks a document window's title icon, the file's proxy: a right-click
    *  on it is reported as the icon's (`WindowFrameContextSample.titleIcon`). */

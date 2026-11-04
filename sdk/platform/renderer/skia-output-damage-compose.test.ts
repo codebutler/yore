@@ -22,7 +22,8 @@ import { SkiaWindowEffects } from "./skia-window-effects.ts";
 import { holdWindowPresentation, ownFrameEndPatchDrain } from "../window-work.ts";
 import { themePalette } from "../theme-palette.ts";
 import { WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
-import { setOutputDamageDebug } from "./output-damage-debug.ts";
+import { bindOpaqueRegionsSwitch, setOutputDamageDebug } from "./output-damage-debug.ts";
+import { BLIT_OCCLUDED, setPaintTraceEnabled, type PaintTraceFrame } from "./skia-paint-trace.ts";
 import type { SkiaImage } from "./skia-api.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type { Rect } from "./types.ts";
@@ -153,7 +154,13 @@ function desk(
     useEffects(e: SkiaWindowEffects) {
       effects = e;
     },
-    window(left: number, top: number, name = "Window", body?: Box) {
+    window(
+      left: number,
+      top: number,
+      name = "Window",
+      body?: Box,
+      size: { width: number; height: number } = { width: 200, height: 160 },
+    ) {
       const buttons = [new Button("One").w(100).h(30), new Button("Two").w(100).h(30)];
       const swatch = new Box()
         .w(60)
@@ -168,7 +175,7 @@ function desk(
           .items("start")
           .background(Color.rgb(255, 255, 255))
           .children([...buttons, swatch]);
-      const root = new Window({ frame: { name, width: 200, height: 160 } }).child(content);
+      const root = new Window({ frame: { name, ...size } }).child(content);
       const mounted = root.mount(renderer, { ...target, left, top });
       mounts.push(mounted);
       const tree = renderer.tree(windowSystem(root).frameId());
@@ -1306,3 +1313,239 @@ test("a run queued by a prepare-time callback after a bounded read composes the 
   }
   d.check();
 });
+
+// Task 12: opaque regions. A root under an opaque window is not drawn there.
+
+function workerHost(frames: SkiaImage[]): SkiaWorkerSurfaces {
+  return {
+    open(width, height) {
+      return {
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take: () => frames.shift() ?? null,
+        close: () => {},
+      };
+    },
+  };
+}
+
+function grey(width: number, height: number, level: number): SkiaImage {
+  return kit.MakeImage(
+    {
+      width,
+      height,
+      alphaType: kit.AlphaType.Unpremul,
+      colorType: kit.ColorType.RGBA_8888,
+      colorSpace: kit.ColorSpace.SRGB,
+    },
+    new Uint8Array(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : level)),
+    width * 4,
+  )!;
+}
+
+/** The paint trace's outcomes for one root in the frame `run` draws. */
+function outcomesOf(tree: SkiaTree, run: () => void): string[] {
+  setPaintTraceEnabled(true);
+  try {
+    run();
+    const frames = (
+      globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } }
+    ).yoreSkiaPaint!.frames();
+    return frames
+      .at(-1)!
+      .paints.filter((paint) => paint.root === tree.scene.rootId)
+      .map((paint) => paint.outcome);
+  } finally {
+    setPaintTraceEnabled(false);
+  }
+}
+
+test("root fully under an opaque active window is skipped and gets no worker callbacks", async () => {
+  const frames: SkiaImage[] = [];
+  const d = desk(640, 420, 1, { workerSurfaces: workerHost(frames) });
+  const canvas = new Canvas().w(40).h(30);
+  const due: number[] = [];
+  onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
+  const lower = d.window(60, 60, "Lower", new Box().w(120).h(80).p(8).child(canvas));
+  const upper = d.window(20, 20, "Upper", undefined, { width: 300, height: 260 });
+  project(d.renderer, lower.tree, frameState(true));
+  project(d.renderer, upper.tree, frameState(true));
+  await d.settle();
+  transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+  lower.mounted.flush();
+  await d.settle();
+  await Promise.resolve();
+  d.age1();
+  // The upper window is active (opacity 1) and plain: its frame is opaque.
+  const opaque = upper.tree.presentation([0, 0]).opaque!;
+  expect(opaque).not.toBeNull();
+  expect(opaque.left).toBeGreaterThanOrEqual(20);
+  expect(opaque.right).toBeLessThanOrEqual(320);
+  const delivered = due.length;
+  const before = pixels(d.surface);
+  // The covered worker commits a frame.
+  frames.push(grey(40, 30, 200));
+  commitCanvasWorkerFrame(canvas);
+  const invalidations = d.invalidations();
+  let result!: ReturnType<typeof d.age1>;
+  const outcomes = outcomesOf(lower.tree, () => {
+    result = d.age1();
+  });
+  expect(result.drawn).toBe(true);
+  // Its change shows nowhere: nothing is damaged, nothing drawn.
+  expect(rectsOf(result.damage)).toEqual([]);
+  expect(outcomes).not.toContain("blit:skipped outside damage");
+  await Promise.resolve();
+  // Not presented, so the callback is withheld, and no frame is asked for.
+  expect(due.length).toBe(delivered);
+  expect(d.invalidations()).toBe(invalidations);
+  expect(maxDelta(before, pixels(d.surface))).toBe(0);
+  // Another quiet frame keeps it parked.
+  d.age1();
+  await Promise.resolve();
+  expect(due.length).toBe(delivered);
+  expect(d.invalidations()).toBe(invalidations);
+  // A change of the upper window in the damage: the lower window under it
+  // is occluded in that pass, not just outside the damage.
+  upper.buttons[0]!.text("Uno");
+  upper.mounted.flush();
+  const covered = outcomesOf(lower.tree, () => {
+    result = d.age1();
+  });
+  expect(rectsOf(result.damage).length).toBeGreaterThan(0);
+  expect(covered).toContain(BLIT_OCCLUDED);
+  await Promise.resolve();
+  expect(due.length).toBe(delivered);
+  const ours = pixels(d.surface);
+  // Uncovered: the upper window closes; the lower one is presented with its
+  // latest frame, and its worker gets the callback.
+  upper.close();
+  const uncovered = d.age1();
+  expect(rectsOf(uncovered.damage).length).toBeGreaterThan(0);
+  await Promise.resolve();
+  expect(due.length).toBe(delivered + 1);
+  const canvasBox = lower.tree.rect(canvas.id);
+  expect(
+    pixelAt(d.surface, Math.round(canvasBox.left + 20), Math.round(canvasBox.top + 15)),
+  ).toEqual([200, 200, 200, 255]);
+  const shown = pixels(d.surface);
+  d.full();
+  expect(maxDelta(shown, pixels(d.surface))).toBe(0);
+  // And the covered frames matched a full compose of their state.
+  expect(ours.length).toBe(shown.length);
+});
+
+test("a 0.92 inactive window is never opaque", async () => {
+  const d = desk(640, 420);
+  const lower = d.window(60, 60, "Lower");
+  const upper = d.window(20, 20, "Upper", undefined, { width: 300, height: 260 });
+  project(d.renderer, lower.tree, frameState(true));
+  project(d.renderer, upper.tree, frameState(true));
+  await d.settle();
+  d.age1();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+  project(d.renderer, upper.tree, frameState(false));
+  d.check();
+  expect(upper.tree.presentation([0, 0]).opacity).toBeCloseTo(0.92, 5);
+  expect(upper.tree.presentation([0, 0]).opaque).toBeNull();
+  // The lower window's change shows through the translucent one.
+  lower.swatch.background(Color.rgb(220, 30, 30));
+  lower.mounted.flush();
+  let result!: ReturnType<typeof d.age1>;
+  const outcomes = outcomesOf(lower.tree, () => {
+    result = d.check();
+  });
+  expect(rectsOf(result.damage).length).toBeGreaterThan(0);
+  expect(outcomes).not.toContain(BLIT_OCCLUDED);
+  // Active again: opaque again, and a change under it damages nothing.
+  project(d.renderer, upper.tree, frameState(true));
+  d.check();
+  expect(upper.tree.presentation([0, 0]).opaque).not.toBeNull();
+  lower.swatch.background(Color.rgb(30, 220, 30));
+  lower.mounted.flush();
+  expect(rectsOf(d.check().damage)).toEqual([]);
+  // A window rolling up, or one with no opaque background, is not opaque.
+  expect(lower.tree.presentation([0, 0]).opaque).not.toBeNull();
+});
+
+for (const scale of [1, 1.5])
+  test(`partially covered root paints only its visible part; pixels equal full compose (scale ${scale})`, async () => {
+    const d = desk(640, 420, scale);
+    const stripe = new Box()
+      .w(180)
+      .h(20)
+      .background(Color.rgb(30, 120, 200));
+    const lower = d.window(
+      40,
+      40,
+      "Lower",
+      new Box()
+        .p(8)
+        .background(Color.rgb(255, 255, 255))
+        .child(stripe),
+    );
+    // Covers the lower window's right half, at an odd offset.
+    const upper = d.window(141.5, 21.5, "Upper", undefined, { width: 260, height: 240 });
+    project(d.renderer, upper.tree, frameState(true));
+    await d.settle();
+    d.age1();
+    const opaque = upper.tree.presentation([0, 0]).opaque!;
+    expect(opaque).not.toBeNull();
+    const edge = Math.round(opaque.left * scale);
+    // A root above both changes (a display list: never opaque): its damage spans the lower
+    // window's uncovered part and the part under the upper window.
+    const band = new Box()
+      .w(240)
+      .h(20)
+      .background(Color.rgb(30, 120, 200));
+    const over = d.box(band, 60, 100);
+    await d.settle();
+    d.age1();
+    band.background(Color.rgb(220, 30, 30));
+    over.mounted.flush();
+    const clips: number[][] = [];
+    const blit = lower.tree.blit.bind(lower.tree);
+    lower.tree.blit = (canvas, full) => {
+      clips.push(Array.from(canvas.getDeviceClipBounds!()));
+      return blit(canvas, full);
+    };
+    let result!: ReturnType<typeof d.age1>;
+    try {
+      result = d.age1();
+    } finally {
+      lower.tree.blit = blit;
+    }
+    const rects = rectsOf(result.damage);
+    expect(rects.length).toBeGreaterThan(0);
+    // The damage reaches under the upper window, but the lower one is drawn
+    // only left of the upper one's opaque edge.
+    expect(Math.max(...rects.map((r) => r.right))).toBeGreaterThan(edge + 10);
+    expect(clips.length).toBeGreaterThan(0);
+    // (getDeviceClipBounds reports the clip outset by one pixel.)
+    for (const [, , right] of clips) expect(right).toBeLessThanOrEqual(edge + 1);
+    const ours = pixels(d.surface);
+    d.full();
+    expect(maxDelta(ours, pixels(d.surface))).toBe(0);
+    // With opaque regions off, the same kind of frame draws it whole, and
+    // equals a full compose too.
+    const off = bindOpaqueRegionsSwitch(() => true);
+    try {
+      band.background(Color.rgb(30, 220, 30));
+      over.mounted.flush();
+      clips.length = 0;
+      lower.tree.blit = (canvas, full) => {
+        clips.push(Array.from(canvas.getDeviceClipBounds!()));
+        return blit(canvas, full);
+      };
+      try {
+        result = d.age1();
+      } finally {
+        lower.tree.blit = blit;
+      }
+      expect(Math.max(...clips.map(([, , right]) => right!))).toBeGreaterThan(edge + 10);
+      const plain = pixels(d.surface);
+      d.full();
+      expect(maxDelta(plain, pixels(d.surface))).toBe(0);
+    } finally {
+      off();
+    }
+  });

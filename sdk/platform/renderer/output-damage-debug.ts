@@ -116,3 +116,31 @@ export function outputDamageDisabled(): boolean {
     return false;
   }
 }
+
+// Opaque regions' own switch, for an A/B of their increment alone:
+// `localStorage["yore.skia.opaqueRegions"]="0"` (native:
+// `YORE_SKIA_OPAQUE_REGIONS=0`, bound by the host) composes every root
+// whatever covers it, as before opaque regions. The output-damage kill
+// switch turns them off too (a full frame never subtracts them). Read on
+// every frame.
+let boundOpaqueSwitch: (() => boolean) | null = null;
+
+/** Bind a host's own opaque-regions switch: `disabled()` true draws every
+ *  root, covered or not. Returns the unbind. */
+export function bindOpaqueRegionsSwitch(disabled: () => boolean): () => void {
+  boundOpaqueSwitch = disabled;
+  return () => {
+    if (boundOpaqueSwitch === disabled) boundOpaqueSwitch = null;
+  };
+}
+
+/** Whether opaque regions are off: the bound host switch, or the storage key. */
+export function opaqueRegionsDisabled(): boolean {
+  if (boundOpaqueSwitch?.()) return true;
+  if (!storageHostBound()) return false;
+  try {
+    return storageHost().local.get("yore.skia.opaqueRegions") === "0";
+  } catch {
+    return false;
+  }
+}

@@ -648,10 +648,12 @@ export async function createNativeRenderer(options: {
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const { createAudioMedia } = await import("../../sdk/platform/media.ts");
     // The output-damage kill switch: YORE_SKIA_OUTPUT_DAMAGE=0 draws every
-    // frame in full (read per frame, like the browser's storage key).
-    const { bindOutputDamageSwitch } =
+    // frame in full (read per frame, like the browser's storage key);
+    // YORE_SKIA_OPAQUE_REGIONS=0 composes roots under opaque windows too.
+    const { bindOutputDamageSwitch, bindOpaqueRegionsSwitch } =
       await import("../../sdk/platform/renderer/output-damage-debug.ts");
     cleanups.push(bindOutputDamageSwitch(() => process.env.YORE_SKIA_OUTPUT_DAMAGE === "0"));
+    cleanups.push(bindOpaqueRegionsSwitch(() => process.env.YORE_SKIA_OPAQUE_REGIONS === "0"));
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       pictureContext: native.kit,

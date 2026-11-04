@@ -8,7 +8,7 @@ publish = false
 crate-type = ["staticlib"]
 
 [dependencies]
-wasmtime = { version = "=50.0.1", default-features = false, features = ["cranelift", "runtime", "threads", "wat", "std", "parallel-compilation", "cache"] }
+wasmtime = { version = "=50.0.1", default-features = false, features = ["cranelift", "runtime", "threads", "wat", "std", "parallel-compilation", "cache", "gc", "gc-drc"] }
 
 [profile.release]
 panic = "abort"

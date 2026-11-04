@@ -25,9 +25,11 @@ const K_FUNC = 0;
 const K_MEMORY = 1;
 const K_TABLE = 2;
 const K_GLOBAL = 3;
+const K_TAG = 4;
 const NO_MEMORY = -2147483648;
 
-const scratch = new DataView(ffi.toArrayBuffer(yw.scratch(), 8 * 1024, false));
+// 65536 slots of 8 bytes: yore-native's SCRATCH_SLOTS.
+const scratch = new DataView(ffi.toArrayBuffer(yw.scratch(), 8 * 65536, false));
 const decoder = new TextDecoder();
 
 function lastError() {
@@ -83,7 +85,11 @@ function readValue(slot, code) {
   return null;
 }
 
-// Host functions: one handler per thread, dispatching by host id.
+// Host functions: one handler per thread, dispatching by host id. The handler
+// answers 1 only when the host function completed; anything else traps the
+// guest. A worker that is terminated mid-call never returns from its JS, and
+// the callback then answers the runtime's default 0: the guest must not run on
+// as if the call had succeeded.
 const hostFunctions = [];
 let pendingError = null;
 let handlerInstalled = false;
@@ -96,10 +102,10 @@ function hostHandler(hostId) {
     const result = host.fn(...args);
     if (host.results.length === 1) writeValue(0, host.results[0], result);
     else for (let i = 0; i < host.results.length; i++) writeValue(i, host.results[i], result[i]);
-    return 0;
+    return 1;
   } catch (error) {
     pendingError = error;
-    return 1;
+    return 2;
   }
 }
 
@@ -186,10 +192,11 @@ export class Module {
 
 // ── Memory ──────────────────────────────────────────────────────────────────
 export class Memory {
+  // Private, so a Memory posted to another thread carries only its id.
+  #view = null;
+  #size = -1n;
   constructor(descriptor) {
     this.__yw = "memory";
-    this._view = null;
-    this._size = -1n;
     if (descriptor.__yw === "memory") {
       this.id = descriptor.id;
       return;
@@ -202,16 +209,16 @@ export class Memory {
   /** A borrowed view of the memory; a new one after the memory grows. */
   get buffer() {
     const size = yw.memorySize(this.id);
-    if (this._view === null || size !== this._size) {
-      this._size = size;
-      this._view = ffi.toArrayBuffer(yw.memoryData(this.id), Number(size), false);
+    if (this.#view === null || size !== this.#size) {
+      this.#size = size;
+      this.#view = ffi.toArrayBuffer(yw.memoryData(this.id), Number(size), false);
     }
-    return this._view;
+    return this.#view;
   }
   grow(delta) {
     const previous = yw.memoryGrow(this.id, delta);
     if (previous < 0n) throw new RangeError(lastError());
-    this._view = null;
+    this.#view = null;
     return Number(previous);
   }
   /** Atomics.notify on a shared memory, through Wasmtime's wait queue. */
@@ -293,6 +300,22 @@ export class Global {
   }
 }
 
+// ── Tag ─────────────────────────────────────────────────────────────────────
+export class Tag {
+  constructor(descriptor) {
+    this.__yw = "tag";
+    if (descriptor.__yw === "tag") {
+      this.id = descriptor.id;
+      return;
+    }
+    const codes = descriptor.parameters.map((name) => VALUE_CODES[name]);
+    for (let i = 0; i < codes.length; i++) scratch.setBigInt64(i * 8, BigInt(codes[i]), true);
+    const id = yw.tagNew(codes.length);
+    if (id < 0) throw new TypeError(lastError());
+    this.id = id;
+  }
+}
+
 // ── Instance ────────────────────────────────────────────────────────────────
 function importPair(imp, value) {
   const type = imp.type;
@@ -313,6 +336,10 @@ function importPair(imp, value) {
     if (value instanceof Global) return [K_GLOBAL, value.id];
     const g = new Global({ value: VALUE_NAMES[type.value] || "i32", mutable: false }, value);
     return [K_GLOBAL, g.id];
+  }
+  if (type.kind === "tag") {
+    if (!(value instanceof Tag)) throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Tag`);
+    return [K_TAG, value.id];
   }
   throw new LinkError(`unsupported import kind ${type.kind}`);
 }
@@ -344,6 +371,7 @@ export class Instance {
       else if (kind === K_MEMORY) exportsObject[e.name] = new Memory({ __yw: "memory", id });
       else if (kind === K_TABLE) exportsObject[e.name] = new Table({ __yw: "table", id });
       else if (kind === K_GLOBAL) exportsObject[e.name] = new Global({ __yw: "global", id, code: e.type.value });
+      else if (kind === K_TAG) exportsObject[e.name] = new Tag({ __yw: "tag", id });
     }
     this.exports = Object.freeze(exportsObject);
   }
@@ -364,7 +392,8 @@ export async function instantiate(source, importObject) {
   return { module, instance: new Instance(module, importObject) };
 }
 
-/** Turns `{ __yw, id }` records that crossed a thread back into objects. */
+/** Turns `{ __yw, id }` records that crossed a thread back into objects. A
+ *  received message is a fresh clone, so plain objects are revived in place. */
 export function reviveWasm(value) {
   if (value === null || typeof value !== "object") return value;
   if (value.__yw === "module") return new Module(value);
@@ -372,12 +401,12 @@ export function reviveWasm(value) {
     if (value.id >= 0) throw new TypeError("only a shared WebAssembly.Memory can cross threads");
     return new Memory(value);
   }
-  if (Array.isArray(value)) return value.map(reviveWasm);
-  if (Object.getPrototypeOf(value) === Object.prototype) {
-    const out = {};
-    for (const key of Object.keys(value)) out[key] = reviveWasm(value[key]);
-    return out;
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) return value;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) value[i] = reviveWasm(value[i]);
+    return value;
   }
+  for (const key of Object.keys(value)) value[key] = reviveWasm(value[key]);
   return value;
 }
 
@@ -387,6 +416,7 @@ export const YoreWebAssembly = {
   Memory,
   Table,
   Global,
+  Tag,
   CompileError,
   LinkError,
   RuntimeError,

@@ -22,7 +22,7 @@ use std::time::Duration;
 use wasmtime::{
     AsContextMut, Caller, Config, Engine, Extern, ExternType, Func, FuncType, Global, GlobalType,
     Instance, Memory, MemoryType, Module, Mutability, Ref, RefType, SharedMemory, Store,
-    StoreContextMut, Table, TableType, Val, ValType, WaitResult,
+    StoreContextMut, Table, TableType, Tag, TagType, Val, ValType, WaitResult,
 };
 
 // ── value encoding ──────────────────────────────────────────────────────────
@@ -58,6 +58,10 @@ fn type_of(code: u8) -> ValType {
     }
 }
 
+/// Slots in each thread's scratch buffer: enough for the import and export
+/// tables of a large module (a kernel exports hundreds of symbols).
+pub const SCRATCH_SLOTS: usize = 65536;
+
 // ── process-wide state ──────────────────────────────────────────────────────
 static ENGINE: OnceLock<Engine> = OnceLock::new();
 static MODULES: RwLock<Vec<Arc<Module>>> = RwLock::new(Vec::new());
@@ -72,7 +76,13 @@ fn engine() -> &'static Engine {
             .shared_memory(true)
             .wasm_simd(true)
             .wasm_bulk_memory(true)
-            .wasm_multi_value(true);
+            .wasm_multi_value(true)
+            .wasm_exceptions(true);
+        // YW_PERFMAP=1 writes /tmp/perf-<pid>.map so a native profiler's
+        // JIT addresses can be resolved to wasm function names.
+        if std::env::var_os("YW_PERFMAP").is_some() {
+            config.profiler(wasmtime::ProfilingStrategy::PerfMap);
+        }
         Engine::new(&config).expect("wasmtime engine")
     })
 }
@@ -109,9 +119,10 @@ struct ThreadState {
     memories: Vec<Memory>,
     tables: Vec<Table>,
     globals: Vec<(Global, u8)>,
+    tags: Vec<Tag>,
     instances: Vec<Instance>,
     func_ids: std::collections::HashMap<usize, i64>,
-    scratch: Box<[u64; 1024]>,
+    scratch: Box<[u64]>,
     handler: Option<(HostHandler, *mut c_void)>,
 }
 
@@ -133,9 +144,10 @@ fn state() -> &'static mut ThreadState {
                 memories: Vec::new(),
                 tables: Vec::new(),
                 globals: Vec::new(),
+                tags: Vec::new(),
                 instances: Vec::new(),
                 func_ids: std::collections::HashMap::new(),
-                scratch: Box::new([0; 1024]),
+                scratch: vec![0u64; SCRATCH_SLOTS].into_boxed_slice(),
                 handler: None,
             });
         }
@@ -273,7 +285,10 @@ fn describe_type(ty: &ExternType) -> String {
             code_of(g.content()),
             g.mutability() == Mutability::Var
         ),
-        _ => "{\"kind\":\"tag\"}".into(),
+        ExternType::Tag(t) => format!(
+            "{{\"kind\":\"tag\",\"params\":[{}]}}",
+            t.ty().params().map(|v| code_of(&v).to_string()).collect::<Vec<_>>().join(",")
+        ),
     }
 }
 
@@ -343,8 +358,13 @@ pub extern "C" fn yw_func_new_host(host_id: i32, nparams: i32, nresults: i32) ->
             let previous = CURRENT_CALLER.with(|c| c.replace(&mut caller as *mut Caller<'_, ()> as *mut c_void));
             let status = handler(host_id, hctx);
             CURRENT_CALLER.with(|c| c.set(previous));
-            if status != 0 {
-                return Err(wasmtime::Error::msg("host function threw"));
+            // 1 = completed. 2 = the JS threw (its error is pending on the
+            // JS side). Anything else is a call that never finished, such
+            // as a worker terminated while the host function ran.
+            match status {
+                1 => {}
+                2 => return Err(wasmtime::Error::msg("host function threw")),
+                _ => return Err(wasmtime::Error::msg("host function did not complete")),
             }
             let mut ctx = caller.as_context_mut();
             for (i, code) in rc.iter().enumerate() {
@@ -625,11 +645,31 @@ pub extern "C" fn yw_global_set(id: i32) -> i32 {
     })
 }
 
+// ── tags ────────────────────────────────────────────────────────────────────
+/// A tag whose parameter types are in scratch (one code per slot).
+#[unsafe(no_mangle)]
+pub extern "C" fn yw_tag_new(nparams: i32) -> i32 {
+    let codes: Vec<u8> = state().scratch[..nparams as usize].iter().map(|v| *v as u8).collect();
+    let ty = TagType::new(FuncType::new(engine(), codes.iter().map(|c| type_of(*c)), []));
+    match with_store(|mut ctx| Tag::new(&mut ctx, &ty)) {
+        Ok(t) => {
+            let st = state();
+            st.tags.push(t);
+            (st.tags.len() - 1) as i32
+        }
+        Err(e) => {
+            set_error(format!("{e:#}"));
+            -1
+        }
+    }
+}
+
 // ── instances ───────────────────────────────────────────────────────────────
 pub const K_FUNC: u64 = 0;
 pub const K_MEMORY: u64 = 1;
 pub const K_TABLE: u64 = 2;
 pub const K_GLOBAL: u64 = 3;
+pub const K_TAG: u64 = 4;
 
 /// Instantiates module `module_id`. Imports come from scratch as (kind, id)
 /// pairs in the module's import order. On success the exports replace them, as
@@ -654,6 +694,7 @@ pub extern "C" fn yw_instantiate(module_id: i32) -> i32 {
             K_MEMORY => st.memories.get(id as usize).copied().map(Extern::Memory),
             K_TABLE => st.tables.get(id as usize).copied().map(Extern::Table),
             K_GLOBAL => st.globals.get(id as usize).map(|(g, _)| Extern::Global(*g)),
+            K_TAG => st.tags.get(id as usize).copied().map(Extern::Tag),
             _ => None,
         };
         match ext {
@@ -696,6 +737,11 @@ pub extern "C" fn yw_instantiate(module_id: i32) -> i32 {
                 let st = state();
                 st.globals.push((g, code));
                 (K_GLOBAL, (st.globals.len() - 1) as i64)
+            }
+            Some(Extern::Tag(t)) => {
+                let st = state();
+                st.tags.push(t);
+                (K_TAG, (st.tags.len() - 1) as i64)
             }
             _ => (9, -1),
         };

@@ -244,6 +244,14 @@
         "i32"
       ],
       "returns": "i32"
+    },
+    {
+      "name": "ywTagNew",
+      "symbol": "yw_tag_new",
+      "params": [
+        "i32"
+      ],
+      "returns": "i32"
     }
   ],
   "libraries": [

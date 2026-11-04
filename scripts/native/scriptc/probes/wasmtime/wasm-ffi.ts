@@ -26,6 +26,7 @@ declare function ywGlobalNew(code: number, mutable: number): number;
 declare function ywGlobalGet(id: number): number;
 declare function ywGlobalSet(id: number): number;
 declare function ywInstantiate(moduleId: number): number;
+declare function ywTagNew(nparams: number): number;
 
 export function errorLen(): number {
   return ywErrorLen();
@@ -104,4 +105,7 @@ export function setHostHandler(handler: (hostId: number) => number): void {
 }
 export function clearHostHandler(handler: (hostId: number) => number): void {
   ywClearHostHandler(handler);
+}
+export function tagNew(nparams: number): number {
+  return ywTagNew(nparams);
 }

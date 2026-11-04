@@ -64,7 +64,7 @@ test("Filer declares its commands, an empty title list and the old toolbar as de
     expect([id, command.getLabel(), command.getShortcuts()]).toEqual([id, label, chords]);
   }
   expect(win.getTitleCommands()).toEqual([]);
-  expect(win.toolbarEntries()).toEqual(["filer.path", "filer.view", "filer.find-toggle"]);
+  expect(win.toolbarEntries()).toEqual(["filer.path", "filer.view", "filer.find"]);
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["filer.path", "filer.view"]);
   // One command per chord.
   const seen = new Map<string, string>();
@@ -92,18 +92,25 @@ test("navigation commands call the tab's history and follow what it allows", () 
   expect(calls).toEqual(["back", "up"]);
 });
 
-test("Find opens the find bar and leaves an open one open", () => {
+test("Find opens the closed Find panel and leaves an open one open", () => {
   const { win, view } = build([]);
+  expect(view.findVisible.get()).toBe(false);
+  expect(view.dock.isPanelVisible("places")).toBe(true);
   const find = win.command("filer.find")!;
   find.run();
   expect(view.findVisible.get()).toBe(true);
   find.run();
   expect(view.findVisible.get()).toBe(true);
-  const toggle = win.command("filer.find-toggle")!;
-  expect(toggle.isChecked()).toBe(true);
-  toggle.run();
+  // Find opens as a tab beside Places, on the left.
+  const root = view.dock.value().root;
+  expect(root.kind === "split" && root.children[0]).toEqual({
+    kind: "tabs",
+    panels: ["places", "find"],
+    active: "find",
+  });
+  view.dock.close("find");
   expect(view.findVisible.get()).toBe(false);
-  toggle.run();
+  view.dock.toggle("find");
   expect(view.findVisible.get()).toBe(true);
 });
 

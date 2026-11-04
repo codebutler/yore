@@ -17,7 +17,7 @@ import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { Widget, accentColor } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
@@ -637,7 +637,7 @@ export class Repeater extends Widget {
       this.#selectable.set(value);
       this.control({ focusStop: value });
       this.semantics({ role: value ? "listbox" : "list", focusable: value });
-      if (value) this.paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "dashed"));
+      if (value) this.paintState("focus", new Style().focusRing());
       else {
         this.paintState("focus", new Style());
         for (const row of this.#rows.get()) if (row instanceof Widget) row.selected(false);

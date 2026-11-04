@@ -16,6 +16,13 @@ name: CI
 # catalogs (blog/feed.xml, Help's sdk-index.json) are rebuilt on main by
 # rebuild-catalogs.yml — they are not PR gates.
 #
+# `workflow_dispatch` re-runs CI for a branch when GitHub drops its push event
+# (an outage once left a merge to main with no run at all):
+#   gh workflow run ci.yml --ref main
+# A dispatch runs the workflow file and code of the ref it is given (github.sha
+# is that ref's head, which the checkout below falls back to), needs write
+# access to trigger, and gets the same read-only token as every other run.
+#
 # SECURITY: pull_request_target runs the workflow definition from the BASE
 # branch, but the checkout below pulls the PR HEAD, so PR code executes with the
 # base repo's token. That is safe here ONLY because pc is private and
@@ -30,19 +37,24 @@ on:
     branches:
       - main
       - wrench-integration
-    # rebuild-catalogs.yml commits only these generated files after a merge.
-    # The merge itself already ran CI; skip the follow-up push when it contains
-    # no source changes. PR checks above are unaffected.
-    paths-ignore:
-      - blog/feed.xml
-      - apps/help/sdk-index.json
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # New pushes to the same PR (or main) supersede in-flight runs.
+#
+# rebuild-catalogs.yml's follow-up commit touches only the generated catalogs,
+# and the merge before it already ran CI, so the `checks` job's `if:` skips it.
+# Its run still exists, so it gets a group of its own: in the branch's group
+# it would cancel the in-flight CI of the very merge it follows. The message
+# must match rebuild-catalogs.yml's `git commit -m` exactly.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
+  group: >-
+    ${{ github.event_name == 'push' &&
+    github.event.head_commit.message == 'chore: regenerate blog feed and help index' &&
+    format('ci-catalog-{0}', github.run_id) ||
+    format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref_name) }}
   cancel-in-progress: true
 
 jobs:
@@ -63,6 +75,13 @@ jobs:
   # this one) or PRs will park on "expected — waiting" forever.
   checks:
     name: check (checks, xs)
+    # Skip rebuild-catalogs.yml's catalog-only commit on push (see the
+    # concurrency comment above). The run is recorded as skipped, where a
+    # trigger-level paths-ignore left no run at all. PRs and dispatches always
+    # run. Folded scalar: an unquoted `chore:` in `if:` is invalid YAML.
+    if: >-
+      github.event_name != 'push' ||
+      github.event.head_commit.message != 'chore: regenerate blog feed and help index'
     runs-on: [self-hosted, linux, ARM64, lima]
     # Several of these jobs running at once share the Lima host's CPUs. Under
     # that load typecheck and tests balloon from minutes to 15+ minutes and

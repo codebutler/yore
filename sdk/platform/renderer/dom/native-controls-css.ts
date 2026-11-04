@@ -14,7 +14,6 @@ const accent = (opacity: number) => color({ token: "accent", opacity });
 const fg = (opacity: number) => color({ token: "foreground", opacity });
 const input = color({ token: "input" });
 const cursor = (name: string) => `var(--cursor-${name})`;
-const ring = (opacity: number) => `outline: 1px solid ${accent(opacity)}; outline-offset: 1px;`;
 const checkMask = `url(../../../../../${ICON_ASSETS[C.checkIcon]}) center/contain no-repeat`;
 // Centres the thumb on the track.
 const thumbOffset = (S.trackHeight - S.thumbHeight) / 2 - S.borderWidth;
@@ -62,7 +61,9 @@ input[type="radio"]::before {
 }
 input[type="checkbox"]:checked, input[type="radio"]:checked { border-color: ${accent(C.checkedBorderOpacity)}; }
 input[type="checkbox"]:checked::before, input[type="radio"]:checked::before { transform: scale(1); }
-input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { ${ring(C.focusOpacity)} }
+/* The focus ring is the control's (focus-ring.ts), drawn round the box and
+   its caption from the widget's resolved paint, never the browser's. */
+input[type="checkbox"]:focus, input[type="radio"]:focus { outline: none; }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: ${cursor("not-allowed")}; }
 /* A checked disabled control stays visibly selected; only an unchecked one dims. */
 input[type="checkbox"]:disabled:not(:checked), input[type="radio"]:disabled:not(:checked) {
@@ -116,13 +117,11 @@ ${range}:active::-moz-range-thumb {
   background: ${accent(S.thumbHoverOpacity)};
   cursor: ${cursor(S.thumbActiveCursor)};
 }
-${range}:focus-visible::-moz-range-thumb { ${ring(S.focusOpacity)} }
 ${range}:active::-webkit-slider-thumb {
   background: ${accent(S.thumbHoverOpacity)};
   cursor: ${cursor(S.thumbActiveCursor)};
 }
 ${range}:focus { outline: none; }
-${range}:focus-visible::-webkit-slider-thumb { ${ring(S.focusOpacity)} }
 ${range}:disabled { opacity: ${S.disabledOpacity}; cursor: ${cursor(S.disabledCursor)}; }
 /* Vertical: a native vertical control (vertical writing mode, min at the
    bottom), not a rotated horizontal one, so layout, hit testing, keys and the

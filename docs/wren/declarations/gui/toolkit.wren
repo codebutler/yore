@@ -2647,21 +2647,35 @@ class Style {
   // Sets a border along the bottom edge only.
   borderBottom(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color) as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color, width as Num) as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color, width as Num, offset as Num) as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color, width as Num, offset as Num, pattern as "solid" or "dashed" or "dotted") as Style
+
+  // Draws the desktop's focus ring: a dashed accent rectangle a pixel inside
+  // the border ("inside", the default), round the outside of a control too
+  // small to hold one ("outside"), or none, for a focus stop that shows its
+  // focus another way ("none"). Every focus stop uses it, so focus looks the
+  // same everywhere; give a focus state no `outline` of its own.
+  focusRing() as Style
+
+  // Draws the desktop's focus ring: a dashed accent rectangle a pixel inside
+  // the border ("inside", the default), round the outside of a control too
+  // small to hold one ("outside"), or none, for a focus stop that shows its
+  // focus another way ("none"). Every focus stop uses it, so focus looks the
+  // same everywhere; give a focus state no `outline` of its own.
+  focusRing(placement as "inside" or "outside" or "none") as Style
 
   // Sets a drop shadow: its colour, offset, blur and spread in pixels.
   shadow(color as Color) as Style

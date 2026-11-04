@@ -1213,6 +1213,29 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
 // Where the pointer and focus are, across every tree the renderer mounts
 // (one pointer, one focus). Fed by `trackInteractions` once a tree mounts.
 const interactions = new InteractionTracker<Attachment>();
+/** Nodes that mark where the keyboard is inside a focus stop
+ *  (`PaintState.focusMark`): restyled whenever focus or its visibility moves. */
+const focusMarks = new Set<Attachment>();
+
+/** A focus mark shows its ring while the focused widget around it has
+ *  keyboard-visible focus. */
+function focusMarkVisible(attachment: Attachment): boolean {
+  if (attachment.paintState.focusMark) focusMarks.add(attachment);
+  else {
+    focusMarks.delete(attachment);
+    return false;
+  }
+  const focused = interactions.focused();
+  if (!focused || !interactions.focusVisible() || focused.home !== attachment.home) return false;
+  const tree = attachment.home;
+  for (let id = attachment.parent; id !== null; ) {
+    const node = tree.attachments.get(id);
+    if (!node) return false;
+    if (node === focused) return true;
+    id = node.parent;
+  }
+  return false;
+}
 const attachmentOfElement = new WeakMap<EventTarget, Attachment>();
 let interactionEvents: InteractionEvents | null = null;
 
@@ -1254,6 +1277,12 @@ function ensureInteractionEvents(): void {
           const child = attachment.home.attachments.get(id);
           if (child?.paintState.states?.parentHover) restyle(child);
         }
+      }
+      // A focus mark follows the focus around it.
+      for (const mark of focusMarks) {
+        if (mark.home.stopped || mark.home.attachments.get(mark.id) !== mark)
+          focusMarks.delete(mark);
+        else restyle(mark);
       }
     },
   });
@@ -1376,6 +1405,7 @@ function restyle(attachment: Attachment): void {
     {
       ...interactions.observe(attachment),
       parentHovered: parent ? interactions.observe(parent).hovered : false,
+      focusMarkVisible: focusMarkVisible(attachment),
     },
   );
   let resolved = resolveWidgetStyle(
@@ -1423,7 +1453,13 @@ function restyle(attachment: Attachment): void {
   }) as PaintState;
   const caret = menuCaretOf(attachment, nextPaint, iconChild);
   // An inset fill is drawn by a peer behind the content; the node has none.
-  const elementPaint = insetFill(attachment, nextPaint);
+  let elementPaint = insetFill(attachment, nextPaint);
+  // A code editor's layers cover its host, so it draws its outline itself.
+  if (attachment.codeEditor) {
+    attachment.codeEditor.outline(elementPaint.outline);
+    const { outline: _outline, ...rest } = elementPaint;
+    elementPaint = rest;
+  }
   // A caret or an inset fill is placed against the node's own box.
   const nextLayout = defined(
     (caret || elementPaint !== nextPaint) && resolved.layout.position === undefined
@@ -2358,6 +2394,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
   attachmentOfElement.set(attachment.element, attachment);
+  // Focus on a captioned check control's native input is the control's own
+  // (its focus ring goes round the box and caption, on the label).
+  if (attachment.controlElement) attachmentOfElement.set(attachment.controlElement, attachment);
   if (attachment.windowFrame)
     attachment.windowFrame.onChromeChange = () => restyleChrome(attachment);
   if (attachment.windowFrame) {
@@ -2478,6 +2517,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
+    // Focus on the editor's input peer is the editor's own (its focus ring).
+    attachmentOfElement.set(surface.focusPeer, attachment);
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "vector-canvas") {
@@ -4926,6 +4967,10 @@ export class DomWidgetRenderer
     const current = tree.attachments.get(id);
     if (!current || (current.kind !== "checkbox" && current.kind !== "radio")) return;
     nativeControl(current).toggleAttribute("data-yore-check-pressed", pressed);
+  }
+
+  keyboardUsed(_tree: DomTree): void {
+    interactionEvents?.keyboardUsed();
   }
 
   prepareButtonKey(tree: DomTree, correlation: NativeButtonKeyCorrelation): void {

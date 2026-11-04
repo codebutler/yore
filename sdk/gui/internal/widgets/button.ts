@@ -621,7 +621,7 @@ export class Button extends Widget {
           .border(accentColor(0.7))
           .foreground(accentColor()),
       )
-      .paintState("focus", new Style().outline(accentColor(0.55), 1, 2, "dashed"));
+      .paintState("focus", new Style().focusRing());
     if (opts.primary) {
       this.paintBackground(accentColor(0.18))
         .border(accentColor(0.7))

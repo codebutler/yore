@@ -72,7 +72,9 @@ const NO_INTERACTION = (context: WidgetPaintContext | undefined) =>
     context.pressed ||
     context.focused ||
     context.focusVisible ||
-    context.focusWithin
+    context.focusWithin ||
+    context.focusWithinVisible ||
+    context.focusMarkVisible
   );
 
 /** What the debug dump reads of one threaded window. */

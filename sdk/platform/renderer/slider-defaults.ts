@@ -17,7 +17,6 @@ export const SLIDER_DEFAULTS = {
   /** The thumb while pointed at or dragged. */
   thumbHoverOpacity: 1,
   thumbBorderOpacity: 0.4,
-  focusOpacity: 0.7,
   disabledOpacity: 0.45,
 } as const;
 

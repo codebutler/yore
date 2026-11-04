@@ -4,8 +4,7 @@ import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/typ
 import { Box } from "./box.ts";
 import { IconGrid } from "./icon-grid.ts";
 import { IconGridLabel } from "./icon-grid-label.ts";
-import { type Widget, accentColor, transparentColor } from "./widget.ts";
-import { colorPaint } from "../../canvas-surface.ts";
+import type { Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -360,14 +359,9 @@ test("IconGrid marquee stays under the pointer when its content is scrolled", ()
 });
 
 test("IconGrid is one Tab stop with one focus ring: its own, or the selected tile's", () => {
-  const ring = (grid: IconGrid) => grid.state.paint.states?.focus?.outline;
-  const own = { color: colorPaint(accentColor(0.55)), width: 1, offset: -1, pattern: "dashed" };
-  const handedOff = {
-    color: colorPaint(transparentColor()),
-    width: 1,
-    offset: -1,
-    pattern: "dashed",
-  };
+  const ring = (grid: IconGrid) => grid.state.paint.states?.focus?.focusRing;
+  const own = "inside";
+  const handedOff = "none";
 
   const empty = new IconGrid();
   expect(empty.state.control.focusStop).toBe(true);

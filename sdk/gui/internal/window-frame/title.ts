@@ -10,7 +10,7 @@ export class WindowTitle extends Widget {
    *  window's (a dialog's stays plain). The `documentTitle` content marker
    *  tells the renderers it is pressable — a titlebar press on it that never
    *  becomes a drag is reported as a press, and a double-click on it renames
-   *  rather than rolling the window up. */
+   *  rather than maximizing the window. */
   pressable(): this {
     return this.content({ documentTitle: true })
       .cursor("pointer")

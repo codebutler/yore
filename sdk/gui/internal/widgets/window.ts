@@ -772,9 +772,10 @@ export class Window extends WindowBody {
 
   // A pressable title (every app window's) opens the Command Palette, hung
   // under it, on the first press of a click — with no delay — and closes it
-  // when it is open. A double-click's second press closes it and rolls a
-  // plain window up (a document window renames in place: its handler hears
-  // the same press after this one). The chevron after it shows on hover,
+  // when it is open. A double-click's second press closes it and does
+  // nothing more to the frame: the bare titlebar's double-click maximizes,
+  // the title's never does (a document window renames in place: its handler
+  // hears the same press after this one). The chevron after it shows on hover,
   // while the palette is open, and on touch. A document's title icon is a proxy for
   // its file (#wireTitleIcon).
   #wireTitle(): void {
@@ -804,13 +805,8 @@ export class Window extends WindowBody {
       if (this.lifecycle !== "mounted") return;
       // A modal holds the window: its title does nothing, rename included.
       if (this.#titleBlocked()) return { type: "consume" };
-      if (event.clickCount > 1) {
-        this.#closePalette();
-        // A plain window's title rolls it up like the rest of its titlebar;
-        // a document window's renames (its own handler, after this one).
-        if (!this.#frameOptions.document && windowCanCollapse(this.#frameOptions))
-          this.#policy.emit({ type: "intent", intent: { type: "collapse" } });
-      } else if (!this.#closePalette())
+      if (event.clickCount > 1) this.#closePalette();
+      else if (!this.#closePalette())
         // A press on the icon inside reports the icon's box; the palette
         // still hangs under the whole title.
         this.#openPalette({ anchor: event.id === pill.id ? event.bounds : pillBounds(event) });

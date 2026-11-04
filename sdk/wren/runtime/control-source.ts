@@ -542,10 +542,12 @@ export function buildClassSource(unit: BuildUnit): string {
       ...row.controls
         .filter((c) => c.name)
         .map((c) => `    named[${wrenString(c.name)}] = made["c"][${wrenString(c.id)}]`),
+      // A UserControl in the row lives with the row (WrenchParts_.row_):
+      // it starts before the row's own wiring and bindings, as a form's
+      // parts start before the form's.
+      `    WrenchParts_.row_(${self}.fid_, made, root)`,
       `    ${self}.rowWire_(${wrenString(repeater.id)}, named, item)`,
       `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, index)`,
-      // A UserControl in the row lives with the row (WrenchParts_.row_).
-      `    WrenchParts_.row_(${self}.fid_, made, root)`,
       "    return root",
       "  }",
     );

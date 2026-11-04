@@ -1448,6 +1448,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return null;
       case "visible":
         return (f.win !== null || f.layer !== null) && !f.hidden;
+      // A show failed: whether its toolkit Form closed itself (its Load
+      // failed), so its window can never come up (the prelude's show_).
+      case "hostClosed":
+        return f.host?.isClosed() === true;
       case "key":
         f.key = arg === null || arg === undefined ? null : String(arg);
         return null;
@@ -1759,12 +1763,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const r of fiberEnding(reports, false).posts) {
       const seen = postFailureSeen(r);
       if (seen === "print") report(r, "");
-      else if (typeof seen === "number")
-        cb.output({ kind: "error", text: `(the same error, ${seen} times: ${r.message})` });
+      else if (typeof seen === "number") {
+        const at = r.module ? null : place(r.line);
+        const where = at ? `${unitName(at.unit)}, line ${at.line}` : (r.module ?? "the program");
+        cb.output({
+          kind: "error",
+          text: `(the same error at ${where}, ${seen} times: ${r.message})`,
+          ...(at ? { unit: at.unit, line: at.line } : {}),
+        });
+      }
     }
   }
-  /** The report that ended a fiber (the sheet's); the posts that failed on
-   *  the way are Output lines (run-bridge.ts fiberEnding). */
+  /** The report that ended a fiber (the sheet's); the other runtime
+   *  reports on the way (failed posts, an earlier error that did not stop
+   *  it) are Output lines (run-bridge.ts fiberEnding). */
   function stoppedBy(reports: readonly ErrorReport[]): ErrorReport | undefined {
     const { posts, ending } = fiberEnding(reports);
     postFailures(posts);
@@ -2458,8 +2470,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const line = outputLine(text);
           if (line !== null && state !== "ended") cb.print({ kind: "stdout", text: line });
         },
-        onError: (type, module, line, message) => {
-          records.push({ type, module, line, message });
+        onError: (type, module, line, message, post) => {
+          records.push({ type, module, line, message, ...(post ? { post: true } : {}) });
         },
         ...(debugging
           ? {

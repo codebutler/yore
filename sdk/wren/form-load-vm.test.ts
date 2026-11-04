@@ -176,4 +176,103 @@ System.print("after")
         vm.dispose();
       }
     });
+
+  for (const thread of THREADS)
+    test(`a block that runs nested in a sleeping Load is inside it: its show() does not deadlock (${thread})`, async () => {
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await Promise.race([
+          vm.interpret(`import "gui/form" for Form
+import "std/time" for Time
+import "std/timers" for Timers
+var form = Form.new().title("Nested")
+form.onLoad {|e|
+  Timers.after(5) {
+    form.show()
+    System.print("timer showed")
+  }
+  Time.sleep(60)
+  System.print("load ends")
+}
+form.show()
+System.print("shown")
+`),
+          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+        ]);
+        expect(rc).toBe(0);
+        expect(vm.errors()).toEqual([]);
+        expect(vm.output()).toBe("timer showed\nload ends\nshown\n");
+      } finally {
+        vm.dispose();
+      }
+    });
+
+  // Every Load on the VM's stack counts, not only the innermost: a block
+  // below the top cannot move until the top returns, so a show() of any
+  // form whose Load is on the stack answers at once.
+  for (const thread of THREADS)
+    test(`two forms whose Loads show each other do not deadlock (${thread})`, async () => {
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await Promise.race([
+          vm.interpret(`import "gui/form" for Form
+var a = Form.new().title("A")
+var b = Form.new().title("B")
+a.onLoad {|e|
+  b.show()
+  System.print("a load")
+}
+b.onLoad {|e|
+  a.show()
+  System.print("b load")
+}
+a.show()
+System.print("shown")
+`),
+          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+        ]);
+        expect(rc).toBe(0);
+        expect(vm.errors()).toEqual([]);
+        expect(vm.output()).toBe("b load\na load\nshown\n");
+        expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["A", "B"]);
+      } finally {
+        vm.dispose();
+      }
+    });
+
+  for (const thread of THREADS)
+    test(`a Load nested in another form's sleeping Load may show the sleeping one (${thread})`, async () => {
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await Promise.race([
+          vm.interpret(`import "gui/form" for Form
+import "std/time" for Time
+import "std/timers" for Timers
+var a = Form.new().title("A")
+var b = Form.new().title("B")
+a.onLoad {|e|
+  Timers.after(5) {
+    b.show()
+    System.print("timer showed b")
+  }
+  Time.sleep(60)
+  System.print("a load ends")
+}
+b.onLoad {|e|
+  a.show()
+  System.print("b load")
+}
+a.show()
+System.print("shown")
+`),
+          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+        ]);
+        expect(rc).toBe(0);
+        expect(vm.errors()).toEqual([]);
+        expect(vm.output()).toBe("b load\ntimer showed b\na load ends\nshown\n");
+        expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["A", "B"]);
+      } finally {
+        vm.dispose();
+      }
+    });
 });

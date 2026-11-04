@@ -23,6 +23,8 @@ export interface ErrorReport {
   /** The method that frame runs, as Wren names it ("button1_Click()",
    *  "add(_)"): what a failing block is called. Absent with no user frame. */
   readonly frame?: string;
+  /** A post the page could not apply, not what stopped a fiber. */
+  readonly post?: boolean;
 }
 
 /** The library an import could not load because it does not compile (the
@@ -90,34 +92,44 @@ export function errorReports(
       line,
       ...(module ? { module } : {}),
       ...(frameName ? { frame: frameName } : {}),
+      ...(rec.post ? { post: true } : {}),
     });
   }
   return out;
 }
 
-/** What stopped a fiber, and what failed on the way: an interpret or block
- *  that ended with an error reports it LAST; the runtime reports before it
- *  are posts the page could not apply (recorded at once on a main-thread
- *  VM). The error sheet shows `ending`; `posts` are Output lines. When
- *  nothing stopped (`stopped` false), every runtime report is a post. */
+/** What stopped a fiber, and what failed on the way. A failed post's report
+ *  says so (`post`, tagged where the page applies it), whatever order it
+ *  arrived in: on a main-thread VM a post that fails at once comes before
+ *  the abort and one that fails later (a post that awaits) after it; on a
+ *  worker, in the order the messages came. The error sheet shows `ending`
+ *  (the last report that is no post); every other runtime report — the
+ *  posts, and any earlier error that did not stop it (a block's own) — is
+ *  an Output line, in arrival order. When nothing stopped (`stopped`
+ *  false), every runtime report is an Output line. */
 export function fiberEnding(
   reports: readonly ErrorReport[],
   stopped = true,
 ): { readonly posts: readonly ErrorReport[]; readonly ending: ErrorReport | undefined } {
   const runtime = reports.filter((r) => r.kind === "runtime");
-  if (!stopped) return { posts: runtime, ending: undefined };
-  return { posts: runtime.slice(0, -1), ending: runtime.at(-1) };
+  const ending = stopped ? runtime.filter((r) => !r.post).at(-1) : undefined;
+  return { posts: runtime.filter((r) => r !== ending), ending };
 }
 
-/** Counts post failures by place and message, so a loop that fails the same
- *  post each time prints it once: "print" the first time, then a count at
- *  10, 100, 1000…, else "quiet". */
-export function postFailureCounter(): (r: ErrorReport) => "print" | "quiet" | number {
+/** Counts post failures by where they were made and the member that
+ *  failed (not the message, whose value may change each time), so a loop
+ *  that fails the same post prints it once: "print" the first time, then a
+ *  count at 10, 100, 1000…, else "quiet". At most `cap` places are kept
+ *  (the oldest is forgotten first). */
+export function postFailureCounter(cap = 200): (r: ErrorReport) => "print" | "quiet" | number {
   const counts = new Map<string, number>();
   return (r) => {
-    const key = `${r.module ?? ""}:${r.line ?? ""}:${r.message}`;
+    const member = /^([\w/.-]+):/.exec(r.message)?.[1] ?? r.message;
+    const key = `${r.module ?? ""}:${r.line ?? ""}:${member}`;
     const n = (counts.get(key) ?? 0) + 1;
+    counts.delete(key);
     counts.set(key, n);
+    if (counts.size > cap) counts.delete(counts.keys().next().value!);
     if (n === 1) return "print";
     return /^10+$/.test(String(n)) ? n : "quiet";
   };

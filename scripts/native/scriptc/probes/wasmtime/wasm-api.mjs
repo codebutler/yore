@@ -96,6 +96,10 @@ let handlerInstalled = false;
 
 function hostHandler(hostId) {
   const host = hostFunctions[hostId];
+  if (CALL_STATS) {
+    host.calls++;
+    if (++callTotal % 100000 === 0) reportCalls();
+  }
   try {
     const args = [];
     for (let i = 0; i < host.params.length; i++) args.push(readValue(i, host.params[i]));
@@ -109,12 +113,27 @@ function hostHandler(hostId) {
   }
 }
 
-function hostFunction(fn, params, results) {
+// YW_CALLSTATS=1 counts host calls per import and prints the busiest every
+// 100,000 calls on this thread.
+const CALL_STATS = typeof process !== "undefined" && Boolean(process.env.YW_CALLSTATS);
+let callTotal = 0;
+
+function reportCalls() {
+  const rows = hostFunctions
+    .map((h) => [h.calls, h.name])
+    .filter((r) => r[0] > 0)
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 8)
+    .map((r) => `${r[1]}=${r[0]}`);
+  console.error(`[yw-calls] ${callTotal} ${rows.join(" ")}`);
+}
+
+function hostFunction(fn, params, results, name) {
   if (!handlerInstalled) {
     yw.setHostHandler(hostHandler);
     handlerInstalled = true;
   }
-  hostFunctions.push({ fn, params, results });
+  hostFunctions.push({ fn, params, results, name: name || "?", calls: 0 });
   const codes = params.concat(results);
   for (let i = 0; i < codes.length; i++) scratch.setBigInt64(i * 8, BigInt(codes[i]), true);
   return yw.funcNewHost(hostFunctions.length - 1, params.length, results.length);
@@ -175,7 +194,10 @@ export class Module {
       this.id = source.id;
       return;
     }
-    const id = yw.moduleCompile(bytesOf(source));
+    const bytes = bytesOf(source);
+    const t0 = CALL_STATS ? performance.now() : 0;
+    const id = yw.moduleCompile(bytes);
+    if (CALL_STATS) console.error(`[yw-compile] ${bytes.length} bytes in ${Math.round(performance.now() - t0)} ms`);
     if (id < 0) throw new CompileError(lastError());
     this.id = id;
   }
@@ -322,7 +344,7 @@ function importPair(imp, value) {
   if (type.kind === "function") {
     if (typeof value !== "function") throw new LinkError(`import ${imp.module}.${imp.name} must be a function`);
     const wasmId = idsOfWrappers.get(value);
-    return [K_FUNC, wasmId !== undefined ? wasmId : hostFunction(value, type.params, type.results)];
+    return [K_FUNC, wasmId !== undefined ? wasmId : hostFunction(value, type.params, type.results, imp.name)];
   }
   if (type.kind === "memory") {
     if (!(value instanceof Memory)) throw new LinkError(`import ${imp.module}.${imp.name} must be a WebAssembly.Memory`);

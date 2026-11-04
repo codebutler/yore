@@ -43,16 +43,64 @@ Import calls are 6× slower than JavaScriptCore. Guest syscall and GL rates are
 thousands per frame, well inside this; the round-trip gap is mostly the shim's
 per-call name lookup and is the first optimization (cache export handles).
 
-## Linux guest (Experiment C, in progress)
+## Linux guest (Experiment C)
 
 Reference: nix-wasm `93a222a`, `runtime/demo/node/boot-node.mjs` booting the
 live MMU channel image (`51e67006…`: `vmlinux.wasm` 7.7 MB, initramfs 47 MB,
 `base.squashfs` 266 MB), busybox only.
 
-| Measurement | Node 26 |
+| Measurement | Node 26 | scriptc + Wasmtime |
+|---|---|---|
+| Boot to shell prompt | 4.0 s | 13.0–15.0 s cold (3 runs), 12.7 s with Wasmtime's code cache warm |
+| `echo` round trip | 102 ms | 101–106 ms |
+
+The guest boots in a 23 MB scriptc executable that links only libSystem,
+CoreFoundation and Security, with no JavaScript engine. `linux/prepare.sh`
+rebuilds it from a nix-wasm checkout: it exports `runtime/` at `93a222a`,
+applies `linux/runtime.patch` and compiles `demo/node/yore-baseline.mjs`.
+
+Where the cold boot's time goes:
+
+| Phase | Time |
 |---|---|
-| Boot to shell prompt | 4.0 s |
-| `echo` round trip | 102 ms |
+| softmmu pass over busybox (`softmmu-pass.js`, 4.4 MB → 21.6 MB), once per boot | 6.5 s (0.8 s in Node; 3.9 s on an idle machine). It runs in scriptc's dynamic tier |
+| Wasmtime compile of the instrumented busybox | 2.0 s (cached on disk after the first boot) |
+| Wasmtime compile of `vmlinux.wasm` | 0.8 s (53 ms from the cache) |
+| Kernel boot and `/init` | about 4 s, close to Node's whole boot |
+
+Next: type the softmmu pass. Treated as TypeScript it has 307 type errors to
+fix before scriptc compiles it statically. The other choice is to cache its
+output by content hash. Either should bring a cold boot to about 7 s and a warm one to about 5 s (estimates).
+
+Bugs the boot found, and what fixed them:
+
+- **A dead task kept running** (the hang after `process '/bin/busybox'
+  started`). The host stops a dead task's worker with `terminate()` while it
+  waits in `Atomics.wait`. scriptc then unwinds the worker's JavaScript, and
+  the FFI callback it was in returns the runtime default `0`. The shim read
+  `0` as success, so the guest's wasm went on: `__switch_to` returned in the
+  dead task, `put_task_stack` underflowed (a `refcount_t` WARN), and the
+  WARN's console write spun forever with a spinlock held, because its
+  host-call kick was never posted. Host callbacks now answer `1` when they
+  complete. Anything else traps.
+- **`exec_hash` took 54 s of a 68 s boot**: FNV-1a over the 4.4 MB image in
+  the dynamic tier, about 1 s for each of 56 execs. JSDoc types do not help,
+  because scriptc treats a `.js` file as untyped. The same function in a `.ts`
+  module takes 6 ms.
+- **Module descriptions raced across threads.** `yw_module_describe` returned
+  its JSON through a process-wide error slot, and another thread's trap
+  message replaced it. The slot is now per thread.
+- **scriptc gaps** (for the fork): `TextEncoder.encode(undefined)` throws
+  instead of encoding `""`, and an `undefined` stored into a field inferred
+  as `string` throws `expected string at $`. Also missing:
+  `performance.timeOrigin`, spread of a typed array into a call, structured
+  clone of `Map`, transfer lists, and `globalThis` assignment.
+
+Tracing that stays in the variant (all off by default): `SPAWN_DEBUG=1`
+(exec, scheduler and worker life cycle), `CON_DEBUG=1` (virtio-console
+kicks and drains), `YW_CALLSTATS=1` (host calls per import, compile times),
+`YW_PERFMAP=1` (a perf map, so `sample` stacks resolve to guest function
+names).
 
 `scriptc coverage` over that boot path (fork `56054ee`, after a one-line
 JSDoc fix in `boot-nix-system.js:35`: `ReturnType<import(...).bootLinux>`

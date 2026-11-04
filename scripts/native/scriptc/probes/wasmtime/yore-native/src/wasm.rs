@@ -17,7 +17,7 @@
 
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::c_void;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 use wasmtime::{
     AsContextMut, Caller, Config, Engine, Extern, ExternType, Func, FuncType, Global, GlobalType,
@@ -66,7 +66,12 @@ pub const SCRATCH_SLOTS: usize = 65536;
 static ENGINE: OnceLock<Engine> = OnceLock::new();
 static MODULES: RwLock<Vec<Arc<Module>>> = RwLock::new(Vec::new());
 static SHARED: RwLock<Vec<SharedMemory>> = RwLock::new(Vec::new());
-static LAST_ERROR: Mutex<String> = Mutex::new(String::new());
+thread_local! {
+    // Per thread: the error text (and describe/signature JSON) a call leaves
+    // for its caller. A process-wide slot let one thread's trap message
+    // overwrite another thread's describe result before it was read.
+    static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
+}
 
 fn engine() -> &'static Engine {
     ENGINE.get_or_init(|| {
@@ -83,24 +88,57 @@ fn engine() -> &'static Engine {
         if std::env::var_os("YW_PERFMAP").is_some() {
             config.profiler(wasmtime::ProfilingStrategy::PerfMap);
         }
+        // Compiled code is cached on disk, keyed by the module bytes and
+        // the engine's settings, so a second launch skips compilation.
+        // YW_CACHE_DIR picks the directory; YW_CACHE=0 turns it off.
+        if std::env::var("YW_CACHE").as_deref() != Ok("0") {
+            if let Some(dir) = cache_directory() {
+                let mut cache_config = wasmtime::CacheConfig::new();
+                cache_config.with_directory(dir);
+                match wasmtime::Cache::new(cache_config) {
+                    Ok(cache) => {
+                        config.cache(Some(cache));
+                    }
+                    Err(error) => set_error(format!("wasm cache disabled: {error}")),
+                }
+            }
+        }
         Engine::new(&config).expect("wasmtime engine")
     })
 }
 
+fn cache_directory() -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("YW_CACHE_DIR") {
+        return Some(dir.into());
+    }
+    let home = std::env::var_os("HOME")?;
+    let mut dir = std::path::PathBuf::from(home);
+    if cfg!(target_os = "macos") {
+        dir.push("Library/Caches");
+    } else {
+        dir.push(".cache");
+    }
+    dir.push("yore-wasm");
+    Some(dir)
+}
+
 fn set_error(message: impl std::fmt::Display) {
-    *LAST_ERROR.lock().unwrap() = message.to_string();
+    let text = message.to_string();
+    LAST_ERROR.with(|e| *e.borrow_mut() = text);
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yw_error_len() -> i32 {
-    LAST_ERROR.lock().unwrap().len() as i32
+    LAST_ERROR.with(|e| e.borrow().len() as i32)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yw_error_copy(out: *mut u8, len: usize) {
-    let error = LAST_ERROR.lock().unwrap();
-    let n = len.min(error.len());
-    unsafe { std::ptr::copy_nonoverlapping(error.as_ptr(), out, n) };
+    LAST_ERROR.with(|e| {
+        let error = e.borrow();
+        let n = len.min(error.len());
+        unsafe { std::ptr::copy_nonoverlapping(error.as_ptr(), out, n) };
+    });
 }
 
 // ── per-thread state ────────────────────────────────────────────────────────
@@ -752,7 +790,3 @@ pub extern "C" fn yw_instantiate(module_id: i32) -> i32 {
     st.instances.push(instance);
     (st.instances.len() - 1) as i32
 }
-
-// Keep RefCell imported for future per-thread caches.
-#[allow(dead_code)]
-type _Unused = RefCell<()>;

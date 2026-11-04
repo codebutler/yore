@@ -1,0 +1,1148 @@
+--- a/runtime/asyncify.js
++++ b/runtime/asyncify.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // asyncify.js — host-side asyncify double-return orchestration for Phase-2
+ // fork(). The shared module the worker fork path (kernel-worker.js) builds on;
+ // extracted verbatim-in-spirit from the Task-0 spike (spikes/asyncify-fork/),
+--- a/runtime/boot-nix-system.js
++++ b/runtime/boot-nix-system.js
+@@ -1,3 +1,4 @@
++import { hostFetch } from "./host-fetch.mjs";
+ // boot-nix-system.js — the high-level boot every consumer uses. Two artifact
+ // sources:
+ //   • bytes-mode (pc#315): the caller passes vmlinux/initramfs/squashfs bytes
+@@ -8,7 +9,7 @@
+ //     nix-cache/.
+ // Returns the same handle as bootLinux.
+ //
+-// NOTE: bytes-mode uses URL.createObjectURL + fetch(blob:) — available in the
++// NOTE: bytes-mode uses URL.createObjectURL + hostFetch(blob:) — available in the
+ // browser/worker (where pc runs) and in bun; not in plain Node. Node harnesses
+ // use baseUrl-mode.
+ import { bootLinux } from "./boot.js";
+@@ -32,7 +33,7 @@
+  *   snd?: { onReady: (device: import("./virtio/snd-device.js").SndVirtioDevice) => void },  // issue #145: virtio-snd PCM sink hook, passed through to bootLinux
+  *   _bootLinux?: typeof bootLinux,    // test seam
+  * }} opts
+- * @returns {ReturnType<import('./boot.js').bootLinux>}
++ * @returns {ReturnType<typeof import('./boot.js').bootLinux>}
+  */
+ export async function bootNixSystem(opts) {
+   const bl = opts._bootLinux || bootLinux;
+@@ -47,8 +48,9 @@
+     : null;
+   const u = (p) => new URL(p, base).href;
+ 
+-  const toUrl = (bytesOrBlob) =>
+-    URL.createObjectURL(bytesOrBlob instanceof Blob ? bytesOrBlob : new Blob([bytesOrBlob]));
++  const toUrl = (bytesOrBlob) => {
++    throw new Error("scriptc variant: in-memory images need a blob: URL host" + String(bytesOrBlob).slice(0, 0));
++  };
+ 
+   const vmlinuxUrl = opts.vmlinux != null ? toUrl(opts.vmlinux) : u("vmlinux.wasm");
+   const initrdUrl = opts.initramfs != null ? toUrl(opts.initramfs) : u("initramfs.cpio.gz");
+@@ -58,13 +60,13 @@
+   if (useNix) {
+     if (typeof opts.squashfs === "function") squashfs = await opts.squashfs();
+     else if (opts.squashfs) squashfs = opts.squashfs;
+-    else squashfs = await (await fetch(u("base.squashfs"))).arrayBuffer();
++    else squashfs = await (await hostFetch(u("base.squashfs"))).arrayBuffer();
+   }
+ 
+   const nixCacheBase =
+     opts.nixCacheBaseUrl != null ? opts.nixCacheBaseUrl : hasBaseUrl ? u("nix-cache") : null;
+ 
+-  return bl({
++  return await bl({
+     vfs: opts.vfs,
+     vmlinuxUrl,
+     initrdUrl,
+--- a/runtime/boot.js
++++ b/runtime/boot.js
+@@ -1,3 +1,5 @@
++import { hostFetch } from "./host-fetch.mjs";
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // boot.js — boot the linux-wasm kernel and mount a VFS into it over 9P.
+ //
+ // Wiring:
+@@ -102,13 +104,14 @@
+   const onLog = opts.onLog || (() => {});
+ 
+   const [vmlinux, initrd] = await Promise.all([
+-    WebAssembly.compile(await (await fetch(vmlinuxUrl)).arrayBuffer()),
+-    (await fetch(initrdUrl)).arrayBuffer(),
++    WebAssembly.compile(await (await hostFetch(vmlinuxUrl)).arrayBuffer()),
++    (await hostFetch(initrdUrl)).arrayBuffer(),
+   ]);
+ 
+   // Per-console output fan-out. Bytes for a console with no attached renderer
+   // are buffered so its boot/prompt output survives the gap before onData().
+   /** @type {Map<number, Set<(b: Uint8Array) => void>>} */
++  /** @type {Map<number, Set<(bytes: Uint8Array) => void>>} */
+   const sinks = new Map();
+   /** @type {Map<number, Uint8Array[]>} */
+   const backlog = new Map();
+@@ -144,10 +147,10 @@
+   // under the software MMU (guest-copy-fault vs transport). Off by default;
+   // enabled via opts.ninepTrace or the NINEP_TRACE env (node/CI only — the
+   // browser has no `process`, so this stays undefined there).
+-  const proc = /** @type {any} */ (globalThis).process;
++  const traceEnv = typeof process !== "undefined" && Boolean(process.env.NINEP_TRACE);
+   const ninepTrace =
+     opts.ninepTrace ||
+-    (proc && proc.env && proc.env.NINEP_TRACE
++    (traceEnv
+       ? (/** @type {string} */ line) => console.error(`[9p] ${line}`)
+       : undefined);
+   const ninepServer = createNinePServer({ exports, msize: NINEP_MSIZE, trace: ninepTrace });
+@@ -232,6 +235,7 @@
+           os.console_input(vt, typeof data === "string" ? enc.encode(data) : data);
+         },
+         /** Subscribe to this console's output; replays any pre-attach backlog. */
++        /** @param {(bytes: Uint8Array) => void} cb */
+         onData(cb) {
+           let set = sinks.get(vt);
+           if (!set) sinks.set(vt, (set = new Set()));
+--- a/runtime/demo/node/asyncify-link.test.mjs
++++ b/runtime/demo/node/asyncify-link.test.mjs
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // Phase 2 Task 1a — host asyncify build-path smoke.
+ //
+ // Asserts the host build path (.#asyncify-cc-smoke = cross.stdenv.cc + host
+--- a/runtime/demo/node/asyncify.test.mjs
++++ b/runtime/demo/node/asyncify.test.mjs
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // Phase-2 Task 4a — unit coverage for the shipped asyncify orchestration helpers
+ // (runtime/asyncify.js). The Task-0 spike (spikes/asyncify-fork/) already proves
+ // the mechanism against REAL clang -O2 codegen; this asserts the extracted,
+--- /dev/null
++++ b/runtime/demo/node/softmmu-time.mjs
+@@ -0,0 +1,11 @@
++import { readFileSync } from "node:fs";
++import { instrument } from "../../softmmu-pass.js";
++const bytes = new Uint8Array(readFileSync("@BUSYBOX@"));
++const t0 = performance.now();
++const out = instrument(bytes, { checked: true, exportControls: true });
++const t1 = performance.now();
++console.log(`softmmu busybox ${bytes.length} -> ${out.length} bytes in ${(t1 - t0).toFixed(0)} ms`);
++const { YoreWebAssembly } = await import("@WASM_API@");
++const t2 = performance.now();
++const m = await YoreWebAssembly.compile(out);
++console.log(`compile instrumented: ${(performance.now() - t2).toFixed(0)} ms, imports ${YoreWebAssembly.Module.imports(m).length}`);
+--- a/runtime/demo/node/sommelier-x-smoke.mjs
++++ b/runtime/demo/node/sommelier-x-smoke.mjs
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // sommelier-x-smoke.mjs — M-X3 of the XChat/X11 epic. Boots (nix:true) with
+ // NO manual setup: userspace/init.nix's guest-owned `xwaylandLine` respawn
+ // entry should already be spawning a SECOND, independent Sommelier instance
+--- a/runtime/demo/node/web-shims.mjs
++++ b/runtime/demo/node/web-shims.mjs
+@@ -5,8 +5,8 @@
+ import { Worker as NodeWorker } from "node:worker_threads";
+ import { readFile } from "node:fs/promises";
+ import { fileURLToPath } from "node:url";
++import { reviveWasm } from "@WASM_API@";
+ 
+-const BOOTSTRAP = new URL("./worker-bootstrap.mjs", import.meta.url);
+ 
+ // Registry of all live WebWorker instances so terminateAllWorkers() can sweep them.
+ const _liveWorkers = new Set();
+@@ -18,10 +18,10 @@
+     this.onmessage = null;
+     this.onmessageerror = null;
+     this.onerror = null;
+-    this._w = new NodeWorker(fileURLToPath(BOOTSTRAP), {
++    this._w = new NodeWorker(new URL("./worker-bootstrap.mjs", import.meta.url), {
+       workerData: { realUrl: String(url) },
+     });
+-    this._w.on("message", (data) => this.onmessage?.({ data }));
++    this._w.on("message", (data) => this.onmessage?.({ data: reviveWasm(data) }));
+     this._w.on("messageerror", (e) => this.onmessageerror?.(e));
+     this._w.on("error", (err) =>
+       this.onerror?.({
+@@ -32,11 +32,16 @@
+         error: err,
+       }),
+     );
++    this._w.on("exit", (code) => {
++      if (process.env.SPAWN_DEBUG) console.error(`[shim-dbg] worker exit code=${code} terminated=${!_liveWorkers.has(this)}`);
++    });
+     _liveWorkers.add(this);
+   }
+   // Host posts Module + shared Memory + SAB arrays — all cloneable, no transfer.
+   postMessage(msg, transfer) {
+-    this._w.postMessage(msg, transfer);
++    // scriptc refuses ArrayBuffer transfer lists: a transfer is a copy here.
++    void transfer;
++    this._w.postMessage(msg);
+   }
+   terminate() {
+     _liveWorkers.delete(this);
+@@ -60,7 +65,7 @@
+   if (globalThis.__fileFetchInstalled) return;
+   const native = globalThis.fetch;
+   globalThis.fetch = async (input, init) => {
+-    const url = typeof input === "string" ? input : (input?.url ?? input?.href ?? String(input));
++    const url = typeof input === "string" ? input : input instanceof URL ? input.href : String(input?.url ?? input);
+     if (url.startsWith("file:")) return fileResponse(url);
+     return native(input, init);
+   };
+@@ -104,9 +109,5 @@
+   };
+ }
+ 
+-export function installWebShims() {
+-  if (globalThis.Worker !== WebWorker) globalThis.Worker = WebWorker;
+-  installFetchShim();
+-}
+-
+-installWebShims();
++// scriptc variant: nothing is installed on globalThis (scriptc cannot assign
++// to it); the runtime imports WebWorker and hostFetch directly.
+--- a/runtime/demo/node/worker-bootstrap.mjs
++++ b/runtime/demo/node/worker-bootstrap.mjs
+@@ -1,19 +1,2 @@
+-// worker-bootstrap.mjs — Node worker entry. Installs the `self` shim the
+-// linux-wasm kernel-worker expects, re-applies the file:// fetch shim, then
+-// imports the real worker module passed as workerData.realUrl.
+-import { parentPort, workerData } from "node:worker_threads";
+-import { installFetchShim } from "./web-shims.mjs";
+-
+-installFetchShim();
+-
+-const self = {
+-  onmessage: null,
+-  onmessageerror: null,
+-  postMessage: (msg, transfer) => parentPort.postMessage(msg, transfer),
+-};
+-globalThis.self = self;
+-
+-parentPort.on("message", (data) => self.onmessage?.({ data }));
+-parentPort.on("messageerror", (e) => self.onmessageerror?.({ data: e }));
+-
+-await import(workerData.realUrl);
++// scriptc variant: the kernel worker is the only worker module.
++import "../../kernel-worker.js";
+--- a/runtime/demo/node/worker-bridge.test.mjs
++++ b/runtime/demo/node/worker-bridge.test.mjs
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // worker-bridge.test.mjs
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+--- /dev/null
++++ b/runtime/demo/node/yore-baseline.mjs
+@@ -0,0 +1,28 @@
++// Baseline for the scriptc+Wasmtime PoC: boot busybox-only, run two commands.
++import { bootNode } from "./boot-node.mjs";
++const t0 = performance.now();
++const logs = [];
++let session = null;
++process.on("uncaughtException", (e) => {
++  console.log("uncaught:", e && e.stack ? e.stack : String(e));
++  if (session) console.log("── console (tail) ──\n" + session.snapshot().slice(-1500));
++  process.exit(2);
++});
++const s = await bootNode({ nix: false, onLog: (m) => logs.push(String(m)) });
++session = s;
++const limit = Number(process.env.YORE_BOOT_LIMIT_MS || 60000);
++const reached = await s.waitForPrompt(limit).catch((e) => (console.log("boot error", e.message), false));
++const tPrompt = performance.now();
++console.log(`prompt ${reached ? "reached" : "NOT reached"} in ${Math.round(tPrompt - t0)} ms`);
++if (reached) {
++  s.send("echo yore-$((6*7)); uname -sm\n");
++  const deadline = Date.now() + 30000;
++  while (Date.now() < deadline && !s.snapshot().includes("yore-42")) await new Promise((r) => setTimeout(r, 100));
++  console.log(s.snapshot().split("\n").filter((l) => /yore-42|Linux/.test(l)).slice(-2).join("\n"));
++  console.log(`command round trip ${Math.round(performance.now() - tPrompt)} ms`);
++} else {
++  console.log("── kernel log (tail) ──\n" + logs.slice(-40).join("\n"));
++  console.log("── console (tail) ──\n" + s.snapshot().slice(-3000));
++}
++s.kill();
++process.exit(reached ? 0 : 1);
+--- a/runtime/dylink.js
++++ b/runtime/dylink.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // dylink.js — the runtime dynamic loader for PIC wasm SIDE_MODULEs (#126 Track C,
+ // #130; contract: docs/superpowers/specs/2026-07-01-process-model-track0-design.md).
+ //
+@@ -380,9 +381,16 @@
+   // The cb.dynsym custom section (dynsym-inject seam) is authoritative when
+   // present — it survives fpcast, which renumbers elem entries to thunks and
+   // breaks the export-index matching below.
+-  if (info.dynsym.size > 0) return new Map(info.dynsym);
++  if (info.dynsym.size > 0) {
++    /** @type {Map<string, number>} */
++    const copy = new Map();
++    for (const [name, slot] of info.dynsym) copy.set(name, slot);
++    return copy;
++  }
++  /** @type {Map<string, number>} */
+   const slots = new Map();
+   if (!info.elem) return slots;
++  /** @type {Map<number, number>} */
+   const slotByFuncIndex = new Map();
+   info.elem.funcIndices.forEach((funcIndex, slot) => {
+     // First slot wins if a function appears twice (it can't under wasm-ld,
+--- /dev/null
++++ b/runtime/exec-hash.ts
+@@ -0,0 +1,12 @@
++/** 2x FNV-1a content hash + length of an executable image (the exec Module cache key). */
++export function execHash(bytes: Uint8Array): string {
++  let h1 = 0x811c9dc5 | 0;
++  let h2 = 0x01000193 | 0;
++  const n = bytes.length;
++  for (let i = 0; i < n; i++) {
++    const b = bytes[i];
++    h1 = Math.imul(h1 ^ b, 0x01000193) | 0;
++    h2 = Math.imul(h2 ^ b, 0x0100019b) | 0;
++  }
++  return (h1 >>> 0).toString(16) + ":" + (h2 >>> 0).toString(16) + ":" + n;
++}
+--- /dev/null
++++ b/runtime/ffi-api.json
+@@ -0,0 +1,265 @@
++{
++  "ffi_format": 7,
++  "functions": [
++    {
++      "name": "ywErrorLen",
++      "symbol": "yw_error_len",
++      "params": [],
++      "returns": "i32"
++    },
++    {
++      "name": "ywErrorCopy",
++      "symbol": "yw_error_copy",
++      "params": [
++        "mutable-bytes"
++      ],
++      "returns": "void"
++    },
++    {
++      "name": "ywScratch",
++      "symbol": "yw_scratch",
++      "params": [],
++      "returns": "pointer"
++    },
++    {
++      "name": "ywSetHostHandler",
++      "symbol": "yw_set_host_handler",
++      "params": [
++        {
++          "callback": {
++            "id": "host",
++            "params": [
++              "i32",
++              {
++                "context": "host"
++              }
++            ],
++            "returns": "i32",
++            "lifetime": "retained"
++          }
++        },
++        {
++          "context": "host"
++        }
++      ],
++      "returns": "void"
++    },
++    {
++      "name": "ywClearHostHandler",
++      "symbol": "yw_clear_host_handler",
++      "params": [
++        {
++          "callback": {
++            "release": "ywSetHostHandler:host"
++          }
++        },
++        {
++          "context": "ywSetHostHandler:host"
++        }
++      ],
++      "returns": "void"
++    },
++    {
++      "name": "ywModuleCompile",
++      "symbol": "yw_module_compile",
++      "params": [
++        "bytes"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywValidate",
++      "symbol": "yw_validate",
++      "params": [
++        "bytes"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywModuleDescribe",
++      "symbol": "yw_module_describe",
++      "params": [
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywFuncNewHost",
++      "symbol": "yw_func_new_host",
++      "params": [
++        "i32",
++        "i32",
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywFuncCall",
++      "symbol": "yw_func_call",
++      "params": [
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywFuncSignature",
++      "symbol": "yw_func_signature",
++      "params": [
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywMemoryNew",
++      "symbol": "yw_memory_new",
++      "params": [
++        "u32",
++        "i32",
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywMemoryData",
++      "symbol": "yw_memory_data",
++      "params": [
++        "i32"
++      ],
++      "returns": "pointer"
++    },
++    {
++      "name": "ywMemorySize",
++      "symbol": "yw_memory_size",
++      "params": [
++        "i32"
++      ],
++      "returns": "u64"
++    },
++    {
++      "name": "ywMemoryGrow",
++      "symbol": "yw_memory_grow",
++      "params": [
++        "i32",
++        "u32"
++      ],
++      "returns": "i64"
++    },
++    {
++      "name": "ywMemoryNotify",
++      "symbol": "yw_memory_notify",
++      "params": [
++        "i32",
++        "u64",
++        "u32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywMemoryWait32",
++      "symbol": "yw_memory_wait32",
++      "params": [
++        "i32",
++        "u64",
++        "i32",
++        "i64"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywTableNew",
++      "symbol": "yw_table_new",
++      "params": [
++        "u8",
++        "u32",
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywTableSize",
++      "symbol": "yw_table_size",
++      "params": [
++        "i32"
++      ],
++      "returns": "u64"
++    },
++    {
++      "name": "ywTableGet",
++      "symbol": "yw_table_get",
++      "params": [
++        "i32",
++        "u64"
++      ],
++      "returns": "i64"
++    },
++    {
++      "name": "ywTableSet",
++      "symbol": "yw_table_set",
++      "params": [
++        "i32",
++        "u64",
++        "i64"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywTableGrow",
++      "symbol": "yw_table_grow",
++      "params": [
++        "i32",
++        "u64",
++        "i64"
++      ],
++      "returns": "i64"
++    },
++    {
++      "name": "ywGlobalNew",
++      "symbol": "yw_global_new",
++      "params": [
++        "u8",
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywGlobalGet",
++      "symbol": "yw_global_get",
++      "params": [
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywGlobalSet",
++      "symbol": "yw_global_set",
++      "params": [
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywInstantiate",
++      "symbol": "yw_instantiate",
++      "params": [
++        "i32"
++      ],
++      "returns": "i32"
++    },
++    {
++      "name": "ywTagNew",
++      "symbol": "yw_tag_new",
++      "params": [
++        "i32"
++      ],
++      "returns": "i32"
++    }
++  ],
++  "libraries": [
++    "@YORE_NATIVE_LIB@"
++  ],
++  "system_libraries": [],
++  "frameworks": [
++    "CoreFoundation",
++    "Security"
++  ]
++}
+\ No newline at end of file
+--- a/runtime/ffi-codegen.js
++++ b/runtime/ffi-codegen.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // ffi-codegen.js — runtime wasm trampoline generator for libffi-on-wasm (#126
+ // Track C / #130). The production form of spikes/ffi-codegen/gen.mjs.
+ //
+--- /dev/null
++++ b/runtime/host-fetch.mjs
+@@ -0,0 +1,16 @@
++// scriptc variant: fetch that also reads file: URLs (Node's fetch does not).
++import { readFile } from "node:fs/promises";
++import { fileURLToPath } from "node:url";
++
++export async function hostFetch(input, init) {
++  const url = typeof input === "string" ? input : input instanceof URL ? input.href : String(input);
++  if (!url.startsWith("file:")) return fetch(input, init);
++  let buf;
++  try {
++    buf = await readFile(fileURLToPath(url));
++  } catch (e) {
++    if (e && e.code === "ENOENT") return new Response(null, { status: 404 });
++    throw e;
++  }
++  return new Response(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength), { status: 200 });
++}
+--- a/runtime/kernel-host.js
++++ b/runtime/kernel-host.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // @ts-nocheck
+ // oxlint-disable -- vendored upstream linux-wasm host runtime (adapted from linux.js/linux-worker.js); exempt from our lint rules, like pc's vendor/ tree
+ // SPDX-License-Identifier: GPL-2.0-only
+@@ -201,7 +202,8 @@
+     const i32 = new Int32Array(memory.buffer);
+     const word = wlRaisedIrqsAddr >>> 2; // counter at offset 0; irq (8) < 32 → low word
+     Atomics.or(i32, word, 1 << irq);
+-    Atomics.notify(i32, word, 1);
++    // Wakes a vCPU parked in memory.atomic.wait32: Wasmtime's wait queue.
++    memory.notify(word * 4, 1);
+   };
+   const hostWl = () => {
+     if (!hostWlDevice && wlRaisedIrqsAddr != null) {
+@@ -456,6 +458,7 @@
+     },
+ 
+     create_and_run_task: (message) => {
++      if (process.env.SPAWN_DEBUG) console.error(`[host-dbg] create_and_run_task ${message.prev_task} -> ${message.new_task} ${message.name} exe=${!!message.user_executable} at=${Date.now() % 100000}`);
+       // ret_from_fork will make sure the task switch finishes.
+       make_task(message.prev_task, message.new_task, message.name, message.user_executable);
+     },
+@@ -479,6 +482,7 @@
+     },
+ 
+     serialize_tasks: (message) => {
++      if (process.env.SPAWN_DEBUG) console.error(`[host-dbg] serialize ${message.prev_task} -> ${message.next_task} prevKill=${tasks[message.prev_task] && tasks[message.prev_task].kill} nextExists=${!!tasks[message.next_task]}`);
+       // next_task was previously suspended, wake it up.
+ 
+       // Tell the next task where we switched from, so that it can finish the task switch.
+@@ -545,7 +549,9 @@
+     // completion IRQ (raised_irqs self-wake). The device routes the queue index.
+     virtioconsole_notify: (message) => {
+       const idx = (message.dev >>> 0) - CONSOLE_BASE;
+-      hostConsole(idx)?.onNotify(message.q >>> 0);
++      const hc = hostConsole(idx);
++      if (process.env.CON_DEBUG) console.error(`[con-dbg] notify dev=${message.dev} q=${message.q} idx=${idx} device=${!!hc} sink=${!!console_sink} irqs=${wlRaisedIrqsAddr}`);
++      hc?.onNotify(message.q >>> 0);
+     },
+ 
+     // Issue #10 option 3: a guest virtio-vsock kick the task worker forwarded.
+@@ -690,6 +696,7 @@
+ 
+   const kill_task = (dead_task) => {
+     const task = tasks[dead_task];
++    if (process.env.SPAWN_DEBUG) console.error(`[host-dbg] kill_task ${dead_task} running=${task && task.running}`);
+     if (task.running) {
+       // Case 1: current task is killing itself => we know that the reaped task is currently running (probably kthread).
+       //
+@@ -753,7 +760,7 @@
+       // pc (#128 MMU boot speed): snapshot of the compiled-Module cache (clones
+       // share compiled code — cheap). Workers created before a module was first
+       // compiled miss it and fall back to instrument+compile (then post it back).
+-      exec_modules: exec_module_cache,
++      exec_modules: Array.from(exec_module_cache),
+     };
+     worker.postMessage(init_msg);
+ 
+--- a/runtime/kernel-worker.js
++++ b/runtime/kernel-worker.js
+@@ -1,3 +1,8 @@
++import { self } from "./worker-self.mjs";
++
++// scriptc has no performance.timeOrigin yet: derive it from the wall clock.
++const TIME_ORIGIN = typeof performance.timeOrigin === "number" ? performance.timeOrigin : Date.now() - performance.now();
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // @ts-nocheck
+ // oxlint-disable -- vendored upstream linux-wasm host runtime (adapted from linux.js/linux-worker.js); exempt from our lint rules, like pc's vendor/ tree
+ // SPDX-License-Identifier: GPL-2.0-only
+@@ -10,6 +15,7 @@
+ // this worker only forwards the vq kick. See vendor/linux-wasm/SOURCE.md.
+ import { DynamicLoader } from "./dylink.js";
+ import { makeCaptureStack, isPendingUnwind, stopUnwind, startRewind } from "./asyncify.js";
++import { execHash } from "./exec-hash.ts";
+ import { instrument as softmmuInstrument, isInstrumented } from "./softmmu-pass.js";
+ import { UserFault, readUser, readUserCString, writeUser } from "./mmu-uaccess.js";
+ import { FfiTrampolines } from "./ffi-codegen.js";
+@@ -22,6 +28,15 @@
+ import { SndVirtioDevice } from "./virtio/snd-device.js";
+ import { SharedQueues } from "./virtio/shared-queues.js";
+ 
++/// An exception type used to abort part of execution (useful for collapsing the call stack of user code).
++class Trap extends Error {
++  constructor(kind) {
++    super("This exception should be ignored. It is part of Linux/Wasm host glue.");
++    this.name = "Trap";
++    this.kind = kind;
++  }
++}
++
+ (function (console) {
+   let port = self;
+   let variant;
+@@ -141,15 +156,7 @@
+   /// 2xFNV-1a content hash + length of the PRE-instrument bytes (instrumentation
+   /// is deterministic, so equal inputs => equal instrumented module).
+   let exec_modules = new Map();
+-  const exec_hash = (bytes) => {
+-    let h1 = 0x811c9dc5 | 0;
+-    let h2 = 0x01000193 | 0;
+-    for (let i = 0; i < bytes.length; i++) {
+-      h1 = (Math.imul(h1 ^ bytes[i], 0x01000193) | 0) >>> 0;
+-      h2 = (Math.imul(h2 ^ bytes[i], 0x0100019b) | 0) >>> 0;
+-    }
+-    return h1.toString(16) + ":" + h2.toString(16) + ":" + bytes.length;
+-  };
++  const exec_hash = (bytes) => execHash(bytes);
+ 
+   /// SAB-backed storage for last process in switch_to (when it returns back from another task).
+   let switch_to_last_task = null;
+@@ -225,15 +232,6 @@
+   /// Only MMU-fork kernels export wasm_collapse; NOMMU keeps the JS-throw path.
+   let reload_pending = false;
+ 
+-  /// An exception type used to abort part of execution (useful for collapsing the call stack of user code).
+-  class Trap extends Error {
+-    constructor(kind) {
+-      super("This exception should be ignored. It is part of Linux/Wasm host glue.");
+-      Error.captureStackTrace && Error.captureStackTrace(this, Trap);
+-      this.name = "Trap";
+-      this.kind = kind;
+-    }
+-  }
+ 
+   const log = (message) => {
+     port.postMessage({
+@@ -383,6 +381,7 @@
+   const serialize_me = () => {
+     // Wait for some other task or CPU to wake us up.
+     lock_wait("serialize");
++    sdbg(`serialize_me resumed last_task=${switch_to_last_task && switch_to_last_task[0]}`);
+     // pc (#128/#129): our task is resuming on THIS worker. Restore our own
+     // page-table root — a switch_mm while we were scheduled out (ours, when we
+     // parked, or another worker's) may have written a foreign pgd into our
+@@ -827,17 +826,22 @@
+       let table_initial;
+       try {
+         if (Number(pt_base || 0) !== 0) {
++          const tl0 = performance.now();
+           const key = exec_hash(bytes);
+           const hit = exec_modules.get(key);
++          sdbg(`exec cache ${hit ? "HIT" : "MISS"} hash=${(performance.now() - tl0).toFixed(1)}ms entries=${exec_modules.size}`);
+           if (hit) {
+             user_executable = Promise.resolve(hit.module);
+             table_initial = hit.table_initial;
+           } else {
++            const ti0 = performance.now();
+             if (!isInstrumented(bytes)) {
+               bytes = softmmuInstrument(bytes, { checked: true, exportControls: true });
+             }
++            const ti1 = performance.now();
+             table_initial = table_import_initial(bytes);
+             user_executable = WebAssembly.compile(bytes);
++            sdbg(`exec instrument ${(ti1 - ti0).toFixed(0)}ms compile ${(performance.now() - ti1).toFixed(0)}ms`);
+             const ti = table_initial;
+             user_executable.then(
+               (m) => {
+@@ -864,7 +868,7 @@
+         // half-loaded image behind (the kernel will not set _TIF_RELOAD_PROGRAM,
+         // but be explicit) and let the kernel kill just the execing task.
+         console.error(
+-          `[user-exec ${runner_name}] rejecting exec image (${bytes.length} bytes): ${e}`,
++          `[user-exec ${runner_name}] rejecting exec image (${bytes.length} bytes): ${e} ${e && e.stack}`,
+         );
+         // A WebAssembly.compile() may already be in flight (the throw can come
+         // from the table probe that runs after it). Nobody will await it now, so
+@@ -980,7 +984,7 @@
+       // here would silently boot the guest at the 1970 epoch, which breaks TLS certificate
+       // validation ("not yet valid") and with it Cachix substitution. The clocksource itself only
+       // consumes deltas, which is why this doubled as the persistent clock with no new import.
+-      return BigInt(Math.round(1000 * (performance.timeOrigin + performance.now()))) * 1000n;
++      return BigInt(Math.round(1000 * (TIME_ORIGIN + performance.now()))) * 1000n;
+     },
+ 
+     // Host callbacks by the Wasm-default random number generator.
+@@ -1013,6 +1017,7 @@
+     },
+     wasm_virtio_notify: (dev, q) => {
+       const d = get_virtio_device(dev);
++      if (typeof process !== "undefined" && process.env.CON_DEBUG) console.error(`[con-dbg] worker notify dev=${dev} q=${q} device=${d ? d.constructor.name : null}`);
+       if (d) d.onNotify(q);
+     },
+     wasm_virtio_get_features: (dev) => {
+@@ -1060,9 +1065,10 @@
+       // modules first compiled AFTER this worker was created aren't in it, which
+       // is fine: exec falls back to instrument+compile and posts the result back
+       // for future workers.
+-      if (message.exec_modules) exec_modules = message.exec_modules;
++      if (message.exec_modules) exec_modules = new Map(message.exec_modules);
+       memory = message.memory;
+       locks = message.locks;
++      if (typeof process !== "undefined" && process.env.SPAWN_DEBUG) console.error(`[spawn-dbg] worker init ${message.runner_name || message.name || "?"} type=${message.runner_type} at=${Date.now() % 100000}`);
+       switch_to_last_task = message.last_task; // Only defined for tasks and CPU 0 (init task).
+ 
+       // Wayland Phase 1 (1b): attach the shared virtio queue-layout store.
+@@ -1413,8 +1419,7 @@
+             __wasm_syscall_6: syscall_logged(vmlinux_instance.exports.wasm_syscall_6),
+ 
+             __wasm_abort: () => {
+-              debugger;
+-              throw WebAssembly.RuntimeError("abort");
++              throw new WebAssembly.RuntimeError("abort");
+             },
+ 
+             // pc (#129 MMU fork): the asyncify fork seam (musl patch 0010's
+@@ -1642,9 +1647,12 @@
+         // * clone: clone explicitly passes its tls pointer to the kernel as part of the syscall. Unless the tls pointer
+         //   has been overridden with CLONE_SETTLS, it will be copied from the old task to the new one. This is mostly
+         //   useful when CLONE_VFORK is used, in which case the new task can borrow the TLS until it calls exec or exit.
+-        let woken = user_executable.then((user_module) =>
+-          WebAssembly.instantiate(user_module, user_executable_imports),
+-        );
++        let woken = user_executable.then((user_module) => {
++          const tn0 = performance.now();
++          const r = WebAssembly.instantiate(user_module, user_executable_imports);
++          sdbg(`user instantiate ${(performance.now() - tn0).toFixed(0)}ms`);
++          return r;
++        });
+ 
+         woken = woken.then((instance) => {
+           // pc (#128 software MMU): a softmmu-instrumented image exports the
+@@ -1752,7 +1760,9 @@
+       // through the SAME export. Loops so nested forks just work.
+       const run_user_entry = (instance, enter, label) => {
+         for (;;) {
++          sdbg(`run_user_entry ${label}`);
+           enter();
++          sdbg(`run_user_entry ${label} returned pendingUnwind=${isPendingUnwind(instance)}`);
+           if (!isPendingUnwind(instance)) {
+             throw new Error("Wasm function " + label + " returned (it should never return)!");
+           }
+@@ -1853,6 +1863,7 @@
+       };
+ 
+       const user_executable_error = (error) => {
++        sdbg(`user_executable_error reload_pending=${reload_pending} trap=${error instanceof Trap ? error.kind : "-"} ${error && error.constructor && error.constructor.name}: ${error && error.message}`);
+         if (reload_pending) {
+           // #175: the deliberate exec stack-collapse arrived as an UNCATCHABLE wasm trap
+           // (RuntimeError from the kernel's wasm_collapse()). Consume the flag and run the new
+--- a/runtime/make-worker.js
++++ b/runtime/make-worker.js
+@@ -1,35 +1,6 @@
+-// js/make-worker.js — create a module Worker that actually loads under
+-// cross-origin isolation on GitHub Pages.
+-//
+-// Prod (GitHub Pages) can't send COOP/COEP headers, so isolation is provided by
+-// `coi-serviceworker.js`, which intercepts fetches and re-serves them with COEP.
+-// Chromium then BLOCKS a top-level module-worker *script* fetched through that
+-// reconstructed response with `net::ERR_BLOCKED_BY_RESPONSE` — silently breaking
+-// every wasm worker in production (the Terminal's WASI bridge, Butler's web-llm).
+-// The worker never starts; you only get a detail-less `ErrorEvent`.
+-//
+-// The block is specific to the top-level worker *script*: a module worker's
+-// `import`s are served fine by the SW, and Blob-URL workers bypass the SW
+-// entirely while still inheriting cross-origin isolation (so SharedArrayBuffer +
+-// Atomics work). So when a service worker controls the page, we load the worker
+-// from a tiny Blob shim that just `import`s the real worker by absolute URL. Off
+-// the SW path (the dev-server sends real headers; `bun test` has no SW) nothing
+-// changes — the worker is created directly.
++// scriptc variant: workers come from the harness's Worker shim.
++import { WebWorker } from "./demo/node/web-shims.mjs";
+ 
+-/**
+- * @param {string | URL} url absolute URL of the real `{ type: "module" }` worker
+- * @returns {Worker}
+- */
+ export function createModuleWorker(url) {
+-  const swControlled = typeof navigator !== "undefined" && navigator.serviceWorker?.controller;
+-  if (!swControlled) return new Worker(url, { type: "module" });
+-
+-  // Blob shim: a module whose only job is to import the real worker. Its imports
+-  // (host.js, futex.js, …) are normal subresource fetches the SW serves fine.
+-  const boot = `import ${JSON.stringify(String(url))};`;
+-  const blobUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));
+-  const worker = new Worker(blobUrl, { type: "module" });
+-  // The blob URL is only needed until the worker script has been fetched.
+-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+-  return worker;
++  return new WebWorker(url);
+ }
+--- a/runtime/nix-cache.js
++++ b/runtime/nix-cache.js
+@@ -1,3 +1,4 @@
++import { hostFetch } from "./host-fetch.mjs";
+ // nix-cache.js — a lazy, read-only 9P export that serves a STANDARD Nix binary
+ // cache (a `file://` store: nix-cache-info + <hash>.narinfo + nar/<hash>.nar) to
+ // the Linux guest, so in-guest `nix` can SUBSTITUTE host-built wasm32-linux-musl
+@@ -9,7 +10,7 @@
+ // (nix-cache-info, then <storehash>.narinfo, then the nar/ URL from it) — it does
+ // NOT readdir — so this only needs stat + readBlob.
+ //
+-// This is a thin HTTP proxy: each guest file read over 9P becomes a fetch() of
++// This is a thin HTTP proxy: each guest file read over 9P becomes a hostFetch() of
+ // `baseUrl + "/" + relpath`, so the cache can live anywhere reachable by URL —
+ // a same-origin path, a CI-published dir, or a CORS/CORP-enabled bucket (a
+ // different ORIGIN additionally needs cross-origin-isolation-compatible headers,
+@@ -80,7 +81,7 @@
+   const probe = (p) => {
+     let entry = statCache.get(p);
+     if (!entry) {
+-      entry = fetch(base + "/" + p, { method: "HEAD" }).then((r) => {
++      entry = hostFetch(base + "/" + p, { method: "HEAD" }).then((r) => {
+         if (r.ok) return fileRec(p);
+         if (r.status === 404) return null;
+         throw vfsError("EIO", base + "/" + p + " (HTTP " + r.status + ")");
+@@ -113,12 +114,12 @@
+       const p = norm(path);
+       let blob = blobCache.get(p);
+       if (!blob) {
+-        blob = fetch(base + "/" + p).then((r) => {
++        blob = hostFetch(base + "/" + p).then((r) => {
+           if (!r.ok) {
+             if (r.status === 404) throw vfsError("ENOENT", "/" + p);
+             throw vfsError("EIO", base + "/" + p + " (HTTP " + r.status + ")");
+           }
+-          return r.blob();
++          return r.arrayBuffer().then((bytes) => new Blob([bytes]));
+         });
+         blob.catch(() => blobCache.delete(p)); // evict failures so a later read re-fetches
+         blobCache.set(p, blob);
+--- a/runtime/package.json
++++ b/runtime/package.json
+@@ -1,30 +1 @@
+-{
+-  "name": "linux-wasm-runtime",
+-  "version": "0.0.0",
+-  "private": true,
+-  "description": "JS runtime that boots the linux-wasm guest (kernel host + 9P server + Nix store wiring) in Node and the browser.",
+-  "license": "GPL-2.0",
+-  "bin": {
+-    "linux-wasm-attach": "./demo/node/attach.mjs"
+-  },
+-  "type": "module",
+-  "scripts": {
+-    "typecheck": "tsc -p jsconfig.json",
+-    "lint": "oxlint --max-warnings 0 .",
+-    "lint:fix": "oxlint --fix .",
+-    "format": "oxfmt --write --threads=1 . && oxfmt --write --threads=1 .",
+-    "format:check": "oxfmt --check --threads=1 .",
+-    "test": "bun test ./*.test.js ./ninep/*.test.js ./virtio/*.test.js",
+-    "test:node": "node --test demo/node/",
+-    "artifacts": "bash scripts/build-artifacts.sh",
+-    "serve": "node demo/web/serve.mjs",
+-    "demo": "bun run artifacts && node demo/web/serve.mjs",
+-    "smoke:web": "node demo/web/smoke.mjs"
+-  },
+-  "devDependencies": {
+-    "oxfmt": "0.52.0",
+-    "oxlint": "1.67.0",
+-    "playwright": "^1.61.0",
+-    "typescript": "6.0.2"
+-  }
+-}
++{"name":"linux-scriptc","type":"module"}
+--- a/runtime/session.js
++++ b/runtime/session.js
+@@ -11,13 +11,16 @@
+ export function makeConsoleSession(con, hooks = {}) {
+   let killed = false;
+   /** @type {Set<(b: Uint8Array) => void>} renderer callbacks (for hangup) */
++  /** @type {Set<(bytes: Uint8Array) => void>} */
+   const listeners = new Set();
+   /** @type {Set<() => void>} console-side unsubscribers for every onData() */
++  /** @type {Set<() => void>} */
+   const unsubs = new Set();
+   return {
+     write(data) {
+       if (!killed) con.write(data);
+     },
++    /** @param {(bytes: Uint8Array) => void} cb */
+     onData(cb) {
+       if (killed) return () => {};
+       const off = con.onData(cb);
+--- a/runtime/softmmu-pass.js
++++ b/runtime/softmmu-pass.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // softmmu-pass.js — the software-MMU instrumentation pass (#126 Track A / #128).
+ //
+ // Routes EVERY guest wasm load/store through a per-access software page-table
+@@ -487,7 +488,7 @@
+   for (let k = 0; k < n; k++) {
+     let len;
+     [len, i] = readU(b, i);
+-    const nm = String.fromCharCode(...b.subarray(i, i + len));
++    const nm = String.fromCharCode(...Array.from(b.subarray(i, i + len)));
+     i += len;
+     const kind = b[i++];
+     let idx;
+@@ -2143,11 +2144,10 @@
+     checkedCtx.faultTypeIdx = checkedTranslateType;
+   }
+   const translateFunc = nImpFuncs + nDefFuncs;
+-  const bulkFns = {
+-    memcpy: translateFunc + 1,
+-    memfill: translateFunc + 2,
+-    meminit: new Map(unhandled.initSegs.map((seg, k) => [seg, translateFunc + 3 + k])),
+-  };
++  /** @type {Map<number, number>} */
++  const meminit = new Map();
++  unhandled.initSegs.forEach((seg, k) => meminit.set(seg, translateFunc + 3 + k));
++  const bulkFns = { memcpy: translateFunc + 1, memfill: translateFunc + 2, meminit };
+   const nAppended = 2 + unhandled.initSegs.length; // memcpy + memfill + per-seg meminit (translate counted separately)
+   const checkedTranslateFunc = checkedCtx ? translateFunc + 1 + nAppended : null;
+   // #202 §6.2: the INLINE checked translate's combined-predicate fast path
+--- a/runtime/virtio/blk-disk.js
++++ b/runtime/virtio/blk-disk.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // blk-disk.js — sparse dirty-sector journal for the RW state virtio-blk.
+ //
+ // Same CBHD wire format Machines uses (pc js/apps/machines/disk-overlay.ts):
+--- a/runtime/virtio/console-device.js
++++ b/runtime/virtio/console-device.js
+@@ -192,6 +192,7 @@
+       vr.pushUsed(chain.head, 0); // transmit buffers are read-only
+       serviced++;
+     }
++    if (typeof process !== "undefined" && process.env.CON_DEBUG) console.error(`[con-dbg] drainTx dev=${this.dev} serviced=${serviced} lastAvail=${vr.lastAvail}`);
+     if (serviced) this.raiseIrq();
+   }
+ 
+--- a/runtime/virtio/device.js
++++ b/runtime/virtio/device.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // device.js — base JS host model for a `virtio_wasm` transport device
+ // (Linux/Wasm, "pc" Wayland Phase 1). Generalized in 1b from the 1a echo spike.
+ //
+@@ -38,7 +39,7 @@
+     this.shared = sharedQueues;
+     // The interrupt-target CPU is DERIVED from the online mask, never chosen by
+     // a device. Lowest online CPU; defaults to 0 under maxcpus=1.
+-    const cpus = onlineCpus ? [...onlineCpus] : [0];
++    const cpus = onlineCpus ? Array.from(onlineCpus) : [0];
+     this.irqCpu = cpus.length ? Math.min(...cpus) : 0;
+     this.log = log || (() => {});
+   }
+--- a/runtime/virtio/ninep-device.js
++++ b/runtime/virtio/ninep-device.js
+@@ -53,11 +53,11 @@
+    */
+   constructor(opts) {
+     super(opts);
+-    this.tag = opts.tag;
++    this.tag = opts.tag ?? "";
+     this.cid = (opts.cid ?? 0) >>> 0;
+     this.server = opts.server || null;
+     this.forwardNotify = opts.forwardNotify || null;
+-    this._tagBytes = new TextEncoder().encode(this.tag);
++    this._tagBytes = new TextEncoder().encode(this.tag ?? "");
+     // Re-entrancy: service() is async; a kick arriving mid-drain sets _rearm so
+     // the drain loop re-scans rather than overlapping two drains on one vq.
+     this._servicing = false;
+--- a/runtime/virtio/shared-queues.js
++++ b/runtime/virtio/shared-queues.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // shared-queues.js — cross-worker storage for virtio_wasm queue layouts
+ // (Linux/Wasm, "pc" Wayland Phase 1 1b).
+ //
+--- a/runtime/virtio/vring.js
++++ b/runtime/virtio/vring.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // vring.js — split-virtqueue accessor for the `virtio_wasm` transport
+ // (Linux/Wasm, "pc" Wayland Phase 1). Factored out of the 1a echo spike so the
+ // echo device and the virtio-wl device share one correct vring implementation.
+@@ -32,16 +33,21 @@
+     this.avail = layout.avail;
+     this.used = layout.used;
+     this.num = layout.num;
+-    if (cursor) {
+-      Object.defineProperty(this, "lastAvail", {
+-        get: () => cursor.load(),
+-        set: (v) => cursor.store(v),
+-      });
+-    } else {
+-      this.lastAvail = 0; // host-side index into the avail ring
+-    }
++    // The host-side index into the avail ring: in a shared cursor when one is
++    // given (cross-worker), else local.
++    this._cursor = cursor || null;
++    this._lastAvail = 0;
+   }
+ 
++  get lastAvail() {
++    return this._cursor ? this._cursor.load() : this._lastAvail;
++  }
++
++  set lastAvail(v) {
++    if (this._cursor) this._cursor.store(v);
++    else this._lastAvail = v;
++  }
++
+   // Re-fetch the DataView: memory.buffer detaches when the wasm memory grows.
+   _dv() {
+     return new DataView(this.memory.buffer);
+--- a/runtime/virtio/wl-device.js
++++ b/runtime/virtio/wl-device.js
+@@ -1,3 +1,4 @@
++import { YoreWebAssembly as WebAssembly } from "@WASM_API@";
+ // @ts-nocheck -- vendored linux-wasm runtime (browser-isms; not pc-typed), like
+ // kernel-host.js / kernel-worker.js. Pulled into the typecheck graph once
+ // kernel-host.js began importing WlDevice for host-side idle-wake injection.
+@@ -103,6 +104,8 @@
+    *   onPipeData?: (pipe: number, data: Uint8Array) => void,
+    *   onPipeClose?: (pipe: number) => void,
+    *   onGuestPipe?: (pipe: number, open: boolean) => void,
++   *   onInRefill?: () => void,
++   *   onClose?: (vfdId: number) => void,
+    * }} [opts.waylandBridge]
+    *   Phase 4f bridge hook. When present, a VFD_SEND's wayland bytes are routed
+    *   OUT to the host (which feeds the main-thread Greenfield compositor) instead
+@@ -115,7 +118,9 @@
+    *   WlServer (Phase 1 1d behavior + tests), which still uses inReply.
+    */
+   constructor(opts) {
+-    super(opts);
++    super(/** @type {ConstructorParameters<typeof VirtioWasmDevice>[0]} */ (opts));
++    /** @type {Map<number, {offset: number, size: number, pfn: number, pending: boolean}> | null} */
++    this._shmRegions = null;
+     this._nextVfdId = 1; // host-allocated vfd ids would set the HOST bit; the
+     // guest allocates ctx/pipe ids itself, so we only echo them back.
+     // Monotonic counter for HOST-originated vfds (server→client fds, e.g. the
+--- /dev/null
++++ b/runtime/worker-self.mjs
+@@ -0,0 +1,15 @@
++// scriptc variant: the worker's `self`, over node:worker_threads, with posted
++// wasm objects revived before the worker sees them.
++import { parentPort } from "node:worker_threads";
++import { reviveWasm } from "@WASM_API@";
++
++export const self = {
++  onmessage: null,
++  onmessageerror: null,
++  // scriptc refuses ArrayBuffer transfer lists: a transfer is a copy here.
++  postMessage: (msg) => parentPort.postMessage(msg),
++};
++
++parentPort.on("message", (data) => {
++  if (self.onmessage) self.onmessage({ data: reviveWasm(data) });
++});

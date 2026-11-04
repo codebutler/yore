@@ -1,0 +1,21 @@
+vendor/wren/SOURCE.md
+  s_689a4b3c615236::t_3894117a6d613f 6,19
+vendor/wren/wren_host.c
+  s_689a4b3c615236::t_f622310aa9d037 506-507,516-538
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "76caa4797a1e7e275497beac5e1f50d209b36a84",
+  "prompts": {},
+  "sessions": {
+    "s_689a4b3c615236": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55bcd3c6-1d3e-49b4-8cc8-0c0cfa177cd1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

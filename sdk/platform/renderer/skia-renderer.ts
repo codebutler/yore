@@ -6706,8 +6706,10 @@ export class SkiaWidgetRenderer
    *  height follows over `collapseMs` on the host's frame clock, like the
    *  DOM's height transition: the expanded window is drawn cut at
    *  `shadeHeight()` (`#paintShaded`) and a roll-up's collapsed layout lands
-   *  at the end. A flip mid-motion starts from where the edge is. */
-  #setCollapsed(tree: SkiaTree, collapsed: boolean): void {
+   *  at the end. A flip mid-motion starts from where the edge is. Keys
+   *  still reach a focused body until a roll-up ends (the DOM's goes inert
+   *  at once). */
+  #setCollapsed(tree: SkiaTree, collapsed: boolean, shown: boolean): void {
     if (tree.collapsed === collapsed) return;
     const root = tree.scene.rootId;
     const from =
@@ -6717,6 +6719,7 @@ export class SkiaWidgetRenderer
     const clock = tree.target.clock;
     if (
       from === null ||
+      !shown ||
       !tree.visible ||
       tree.target.reducedMotion ||
       !clock?.frame ||
@@ -10584,7 +10587,8 @@ export class SkiaWidgetRenderer
           restoreProgress(tree.scene.rootId, false);
         }
         tree.active = state.active;
-        this.#setCollapsed(tree, state.collapsed);
+        // A window restored already rolled up appears that way.
+        this.#setCollapsed(tree, state.collapsed, prior.visible);
         tree.flush();
       },
       rollback: () => {

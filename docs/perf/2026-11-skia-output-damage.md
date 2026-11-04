@@ -962,63 +962,86 @@ half of a frame, on both hosts, and says what each number includes.
 
 ### Instruments
 
-**Native Metal** (`metal.mm` `MetalHost::measureGpu`, `ffi.ts` `poll()`):
+**Native Metal** (`metal.mm` `MetalHost::measureGpu` and `GpuAttribution`,
+`ffi.ts` `poll()`). **Opt-in:** `YORE_SKIA_GPU_TIME=1` in the process
+environment when the window is created (`ffi.ts` passes it to
+`ys_host_create` as a flag). Off, which is how a production desktop runs, Skia
+draws on the raw Metal queue, no marker is committed and nothing is timed
+(`gpuFrames` stays empty). The native baseline script and the GPU-time tests
+set it. `YORE_SKIA_GPU_TIME_TRACE=1` adds `[native-gpu-time]` lines.
 
 - `ys_frame_acquire` commits a **marker** command buffer (one empty blit pass:
   an empty buffer may get no timestamps) on `host->queue` after the drawable is
   acquired and before Skia records anything. The present buffer is committed
   after Skia's final submit and waits on the frame's drawing.
-- The frame's **window** runs from the marker's `GPUStartTime` to the present
-  buffer's `GPUEndTime`, opening earlier at the frame's first Skia buffer if the
-  GPU started that sooner, and never before the previous frame's present ended.
-  The marker alone is not a reliable lower bound: in a first version that took
-  the window from the marker, 4-6% of frames per load (42, 30, 35 of ~690) had
-  no Skia buffer inside it. `YORE_SKIA_GPU_TIME_TRACE=1` showed why: in each,
-  Skia's buffer (committed after the marker) had started 0.1-5.8 ms *before*
-  the empty marker's `GPUStartTime`. The GPU does not start an empty buffer in
-  strict commit order. So Skia's buffers are assigned by their **end**: those
-  that ended after the previous frame's present and by this one's.
 - Skia's own command buffers are visible after all: Ganesh takes every buffer it
   commits from the queue in its backend context (`GrMtlCommandBuffer::Make` →
   `[queue commandBufferWithDescriptor:]`), so the host hands Skia a forwarding
   wrapper (`YoreTimedCommandQueue`, an `NSProxy`) that adds a completed handler
-  to each buffer it makes and logs its `GPUStartTime`/`GPUEndTime`. Everything
-  else forwards to the real queue; the marker and present buffers come from the
-  real queue. (The `gpuMs` removed in the first section failed because it read
-  only the present buffer.)
-- Per frame, all ms:
+  to each buffer it makes and logs its creation time (CPU) and its
+  `GPUStartTime`/`GPUEndTime`. Everything else forwards to the real queue; the
+  marker and present buffers come from the real queue. (The `gpuMs` removed in
+  the first section failed because it read only the present buffer.)
+- **Which buffers are a frame's.** A Skia buffer belongs to the first frame
+  whose present was committed after the buffer was created: Ganesh records into
+  one current buffer, created on first use after its previous submit and
+  committed at the next flush, before that frame's present. GPU order does not
+  identify them, measured twice:
+  - The marker is no reliable start. In a first version that took the window
+    from the marker, 4-6% of frames per load (42, 30, 35 of ~690) had no Skia
+    buffer in it: the trace showed Skia's buffer (committed after the marker)
+    starting 0.1-5.8 ms *before* the empty marker's `GPUStartTime`.
+  - End order is no better. A second version assigned buffers by GPU end
+    (ended after the previous present, by this one's); the two-frames-in-flight
+    test then read 2 buffers for the first frame and 0 for the second: the
+    second frame's clear finished before the first frame's present did.
+- **Late spans.** Metal runs one queue's buffers in commit order but does not
+  promise that every earlier buffer's completed handler has run when the present
+  buffer's has. A span created before the previous measured present's commit
+  that arrives after that frame was measured is counted in the next frame (in
+  its busy time and its `lateSpans`), never dropped. (The second version dropped
+  them.) A frame dropped unmeasured (an errored buffer, or more than 16 waiting)
+  likewise passes its spans to the next measured frame.
+- Per frame, all ms. GPU-timeline stamps include time the GPU spent on other
+  work while a buffer ran (other processes' GPU work time-sliced in, and
+  queueing behind earlier buffers), so busy is an **upper bound** on the frame's
+  own work.
+  - `frameMs` (`gpuFrameMs`): the window, from the earlier of the marker's
+    `GPUStartTime` and the frame's first Skia buffer's to the present's
+    `GPUEndTime`, but never before the previous measured frame's last GPU end.
+    It includes the time the GPU sat idle while the CPU composed the frame
+    (Review Focus 3).
   - `busyMs` (`gpuBusyMs`): the union of the GPU spans of the frame's Skia
-    buffers plus the present buffer's, clipped to the window. **The frame's
-    own GPU work.** Excludes idle between buffers. Includes anything the
-    GPU did inside one buffer's span, a stall inside the buffer included (for
-    example waiting on the drawable's texture). Work overlapping the previous
-    frame's present is counted in that frame, not twice. A Skia buffer outside
-    any frame (a readback between frames) is counted in the next frame.
-  - `frameMs` (`gpuFrameMs`): the window. An upper bound: it includes the time
-    the GPU sat idle while the CPU composed the frame (Review Focus 3).
-  - `idleGapMs` (`gpuIdleGapMs`): `frameMs − busyMs`: time in the window no
-    buffer of the frame was running, the GPU waiting on the CPU. Under
-    backpressure (two frames in flight) the window opens when the previous
-    present ends, so the previous frame's work is counted in neither.
+    buffers and its present buffer, each clipped to start no sooner than the
+    window, plus what late spans add. **The frame's own GPU work.** Excludes
+    idle between buffers. Clipping matters under backpressure: a buffer's span
+    starts when the GPU takes it, so a buffer committed while the previous frame
+    still runs reads that frame's work too (a clear-only frame read 22 ms
+    unclipped behind a 300-rect frame). Counted once, in the earlier frame.
+    A Skia buffer outside any frame (a readback between frames) is counted in
+    the next frame.
+  - `idleGapMs` (`gpuIdleGapMs`): `frameMs` less the in-window busy time: the
+    GPU waiting on the CPU.
   - `tailMs`: present `GPUEndTime` − max(window start, CPU time just after
     Skia's final submit). The GPU work left once the CPU was done, plus the
     commit-to-start launch latency; needs no wrapper.
-  - `buffers`: Skia buffers inside the window (1 per frame in every load below).
+  - `buffers`: the frame's own Skia buffers (1 per frame in every load below);
+    `lateSpans`: earlier frames' spans counted here.
 - `poll()` returns the last frame's values and `gpuFrames`, every frame measured
   since the previous poll (drained from `ys_host_gpu_frames`), keyed by the
   acquired frame's id. While `yoreSkiaPerformance` profiles, each frame's
   `busyMs` lands on its sample as `gpuMs` (`frameMs` as `gpuSpanMs`).
+  `ys_gpu_time_replay` runs the attribution over a scripted arrival order for
+  tests (late spans, two frames in flight).
 - Checked with a probe (one window, 2048x1440): a clear-only frame read busy
-  0.25-1.6 ms; 200 full-surface translucent rects 11.9 ms; the clear-only frame
-  with a 20 ms CPU spin before present read frame 20.6-21.0 ms, **busy
-  0.09-0.14 ms**, idle gap 20.5-20.9 ms. Busy follows the GPU work and not the
+  0.25-1.6 ms; 200 full-surface translucent rects 11.6-11.9 ms; the clear-only
+  frame with a 20 ms CPU spin before present read frame 20.5-21.0 ms, **busy
+  0.09-0.14 ms**, idle gap 20.4-20.9 ms. Busy follows the GPU work and not the
   CPU's.
-- Measured, not assumed: a frame is measured once its present buffer's completed
-  handler has run, and every Skia span had arrived by then. In the final runs
-  every timed frame had a Skia buffer (`gpuZeroBufferFrames` 0 in all six loads;
-  a frame always flushes at least a clear, so 0 would mean a late or lost span),
-  and the trace logged no frame with spans still waiting. A late span would be
-  counted in the next frame, not lost.
+- In the confirmation run (final attribution, trace on, one run): every timed
+  frame had exactly one Skia buffer (`gpuZeroBufferFrames` 0, `gpuLateSpans` 0
+  in all three loads; a frame always flushes at least a clear). The trace's 47
+  lines were all frames whose first Skia buffer started before their marker.
 
 **Browser** (`gpu-frame-timer.ts`, `canvas-presentation.ts`,
 `browser-skia-desktop.ts`): headless Chrome 156 on this Mac exposes
@@ -1033,6 +1056,8 @@ skipped and dropped). A true `GPU_DISJOINT_EXT` drops every result in flight.
 
 - Includes: the GPU time of every GL command the page's CanvasKit context
   issued between acquire and the flush, as ANGLE's Metal backend measures it.
+  Like the native stamps, it is GPU-timeline time, so other processes' GPU work
+  time-sliced in counts: an upper bound on the page's own work.
   ANGLE Metal reports **busy** time: an in-page probe with one draw and a 20 ms
   CPU spin inside the query (with and without a `gl.flush()` before the spin)
   read 1.4 ms; 50 heavy draws read 38-54 ms.
@@ -1063,9 +1088,17 @@ backpressure view; run 1 with `YORE_SKIA_GPU_TIME_TRACE=1`):
 | idle | 2 | 697 | 8.32 / 10.64 | 1.32 / 2.27 | 3.51 / 6.09 | 6.64 / 9.49 | 3.06 / 4.23 | 3.67 / 6.28 | 3.66 / 6.23 |
 | drag | 1 | 685 | 8.40 / 12.53 | 1.32 / 3.22 | 3.47 / 6.92 | 6.35 / 13.10 | 2.89 / 6.39 | 3.61 / 7.82 | 3.59 / 5.88 |
 | drag | 2 | 681 | 8.39 / 12.40 | 1.40 / 3.26 | 3.37 / 6.86 | 6.39 / 13.26 | 3.07 / 6.55 | 3.52 / 7.75 | 3.51 / 6.18 |
+| hover | 3 | 697 | 8.44 / 10.54 | 1.11 / 2.08 | 4.09 / 4.67 | 7.01 / 8.27 | 2.89 / 3.93 | 4.47 / 5.02 | 4.46 / 4.98 |
+| idle | 3 | 694 | 8.38 / 10.30 | 1.01 / 2.00 | 4.11 / 4.41 | 6.84 / 7.73 | 2.70 / 3.42 | 4.50 / 4.85 | 4.49 / 4.83 |
+| drag | 3 | 690 | 8.44 / 11.30 | 1.13 / 2.77 | 4.04 / 5.26 | 6.77 / 10.34 | 2.88 / 5.24 | 4.40 / 5.69 | 4.39 / 5.62 |
 
-Every frame was timed (frames = timed frames), with exactly one Skia buffer each
-(0 frames with none). The first version's two runs (marker-only window, so
+Runs 1-2 used the by-end attribution (see "Which buffers are a frame's"); run
+3 is the confirmation run with the final, by-creation attribution, opt-in flag
+on and the trace on. With one frame at a time on the GPU the two assign the
+same buffer, and run 3 falls within the earlier runs' spread (busy p50 4.0-4.1
+against 3.4-4.2 across all four earlier runs; a lower p95). Every frame was
+timed (frames = timed frames), with exactly one Skia buffer each (0 frames with
+none). The first version's two runs (marker-only window, so
 5% of frames read the present buffer alone) gave busy p50 3.4-4.2 and p95
 5.0-5.9: the same p50, a lower p95.
 Control: the parent commit (`0633bd143`, its `sdd-task4-ffi` library, no

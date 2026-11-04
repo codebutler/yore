@@ -9,7 +9,9 @@
 // union of Skia's command-buffer GPU spans plus the present buffer's: the
 // frame's own GPU work), `gpuFrameMs` (marker at acquire to present end, the
 // GPU idle while the CPU composed included), `gpuIdleGapMs` (the difference)
-// and `gpuTailMs` (GPU work left after the CPU's final submit).
+// and `gpuTailMs` (GPU work left after the CPU's final submit). The script
+// sets YORE_SKIA_GPU_TIME=1, which turns the instrument on; production
+// desktops leave it off.
 //
 //   bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> \
 //     [--skip mail] [--load-ms 5000] [--out run.json] [--paint-trace]
@@ -85,6 +87,8 @@ try {
   if (damageVerify) storage.local.set("yore.skia.damageVerify", "1");
   if (pixelCheck) storage.local.set("yore.skia.pictureDebug", "1");
   storage.dispose();
+  // The native GPU-time instrument is opt-in; read when the window is made.
+  process.env.YORE_SKIA_GPU_TIME = "1";
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
   await desktop.ready;
   await sleep(3000);
@@ -258,6 +262,8 @@ try {
       // Every frame flushes at least a clear, so a frame with no Skia buffer
       // means a span arrived after its present handler: busy undercounted.
       gpuZeroBufferFrames: gpuFramesCaptured.filter((g) => g.buffers === 0).length,
+      // Spans that completed after their frame was measured, counted in a later frame.
+      gpuLateSpans: gpuFramesCaptured.reduce((n, g) => n + g.lateSpans, 0),
       // Window and display-list pictures per frame, by outcome (recorded
       // every frame means the picture budget is thrashing).
       pictures: Object.fromEntries(

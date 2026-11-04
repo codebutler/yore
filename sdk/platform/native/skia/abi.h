@@ -376,7 +376,8 @@ YORE_EXPORT int ys_paragraph_rects(uint32_t h, int placeholders, uint32_t start,
                                    size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
                                               size_t n) YORE_NOEXCEPT;
-YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) YORE_NOEXCEPT;
+// flags bit 0: the GPU-time instrument (ffi.ts sets it from YORE_SKIA_GPU_TIME=1).
+YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out,
                              size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,

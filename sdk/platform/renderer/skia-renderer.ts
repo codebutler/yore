@@ -2237,6 +2237,12 @@ export class SkiaTree {
     return this.#preparedCurrent();
   }
 
+  /** What `blit` draws, as the last prepare decided (the output-damage
+   *  oracle's per-root diagnosis). */
+  blitPlanKind(): BlitPlan["kind"] {
+    return this.#blitPlan.kind;
+  }
+
   /** Pin the painter's clock (`null` releases it); returns the old pin. The
    *  output-damage oracle composes a frame twice at one instant. */
   pinClock(now: number | null): number | null {
@@ -6523,12 +6529,45 @@ export class SkiaWidgetRenderer
       changes = unionDamage(changes, region2, size);
       let verified: "match" | "mismatch" | undefined;
       if (debug.verify && damage.kind === "rects") {
-        verified = this.#verifyFrame(target, canvas, trees, damage, () => {
+        verified = this.#verifyFrame(target, canvas, trees, damage, (only, clip) => {
           // The frame's own compose path, whole: the same blit plans,
           // pictures and live paints a full frame of this state draws.
           verifying = true;
           try {
-            compose(FULL_DAMAGE);
+            if (only === undefined) compose(FULL_DAMAGE);
+            else {
+              // The per-root diagnosis: the first `only` roots, under `clip`
+              // (null: none), over the background.
+              canvas.save();
+              try {
+                if (!clip)
+                  canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+                else {
+                  if (clip.length === 1) {
+                    const r = clip[0]!;
+                    canvas.clipRect(
+                      kit.LTRBRect(r.left, r.top, r.right, r.bottom),
+                      kit.ClipOp.Intersect,
+                      false,
+                    );
+                  } else {
+                    const builder = new kit.PathBuilder();
+                    for (const r of clip)
+                      builder.addRect(kit.LTRBRect(r.left, r.top, r.right, r.bottom));
+                    const path = builder.detachAndDelete();
+                    try {
+                      canvas.clipPath(path, kit.ClipOp.Intersect, false);
+                    } finally {
+                      path.delete();
+                    }
+                  }
+                  canvas.drawPaint(background);
+                }
+                for (const tree of only) if (tree.visible) paint(tree, canvas);
+              } finally {
+                canvas.restore();
+              }
+            }
           } finally {
             verifying = false;
           }
@@ -6636,7 +6675,7 @@ export class SkiaWidgetRenderer
     canvas: SkiaCanvas,
     trees: readonly SkiaTree[],
     damage: OutputDamage,
-    composeFull: () => void,
+    composeFull: (only?: readonly SkiaTree[], clip?: readonly Rect[] | null) => void,
   ): boolean {
     const { kit, surface, scale } = target;
     const width = surface.width(),
@@ -6691,7 +6730,113 @@ export class SkiaWidgetRenderer
       { rect, roots },
       `max delta ${maximum}; damage ${damage.kind === "full" ? "full" : JSON.stringify(damage.rects)}`,
     );
+    if (damage.kind === "rects" && outputDamageDebug().detail)
+      this.#diagnoseMismatch(target, canvas, trees, damage.rects, composeFull, info);
     return true;
+  }
+
+  /** The oracle's per-root diagnosis (`yore.skia.outputDamageVerifyDetail`):
+   *  compose the first k shown roots in full and under the frame's clip, for
+   *  each k, and log where the two first differ inside the clip, with that
+   *  root's blit plan and device placement. Leaves the surface holding the
+   *  full frame. */
+  #diagnoseMismatch(
+    target: Pick<SkiaTarget, "kit" | "surface" | "scale">,
+    canvas: SkiaCanvas,
+    trees: readonly SkiaTree[],
+    clip: readonly Rect[],
+    composeFull: (only?: readonly SkiaTree[], clip?: readonly Rect[] | null) => void,
+    info: Parameters<SkiaCanvas["readPixels"]>[2],
+  ): void {
+    const { scale, surface } = target;
+    const width = surface.width();
+    const shown = trees.filter((tree) => tree.visible && !tree.stopped);
+    const inside = (x: number, y: number) =>
+      clip.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom);
+    const steps: unknown[] = [];
+    try {
+      for (let k = 1; k <= shown.length; k++) {
+        const only = shown.slice(0, k);
+        composeFull(only, null);
+        const full = canvas.readPixels(0, 0, info);
+        composeFull(only, clip);
+        const clipped = canvas.readPixels(0, 0, info);
+        if (!full || !clipped) return;
+        let maximum = 0,
+          count = 0,
+          left = Infinity,
+          top = Infinity,
+          right = -1,
+          bottom = -1;
+        for (let i = 0; i < full.length; i += 4) {
+          const pixel = i >> 2;
+          const x = pixel % width,
+            y = (pixel - x) / width;
+          if (!inside(x, y)) continue;
+          let delta = 0;
+          for (let c = 0; c < 4; c++)
+            delta = Math.max(delta, Math.abs(full[i + c]! - clipped[i + c]!));
+          if (delta <= 1) continue;
+          count++;
+          maximum = Math.max(maximum, delta);
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x + 1);
+          bottom = Math.max(bottom, y + 1);
+        }
+        const tree = shown[k - 1]!;
+        const step = {
+          k,
+          root: tree.scene.rootId,
+          kind: tree.scene.get(tree.scene.rootId).kind,
+          plan: tree.blitPlanKind(),
+          device: { left: tree.left * scale, top: tree.top * scale },
+          size: tree.layout.has(tree.scene.rootId) ? tree.layout.get(tree.scene.rootId).rect : null,
+          paint: JSON.stringify(tree.scene.get(tree.scene.rootId).state.paint).slice(0, 600),
+          children: (tree.scene.get(tree.scene.rootId).children ?? []).map((id) => {
+            const node = tree.scene.get(id);
+            return {
+              kind: node.kind,
+              rect: tree.layout.has(id) ? tree.layout.get(id).rect : null,
+              paint: JSON.stringify(node.state.paint).slice(0, 300),
+              opacity: node.state.paint?.opacity,
+            };
+          }),
+          count,
+          maximum,
+          rect: count ? [left, top, right, bottom] : null,
+        };
+        steps.push(step);
+        if (count) {
+          console.warn("[skia-output-damage] first differing root", step, { clip, scale });
+          // The two composes around the difference, for a closer look
+          // (`globalThis.yoreOutputDamageCrops`, the last 4).
+          const pad = 8;
+          const cl = Math.max(0, left - pad),
+            ct = Math.max(0, top - pad),
+            cr = Math.min(width, right + pad),
+            cb = Math.min(surface.height(), bottom + pad);
+          const crop = (data: ArrayLike<number>) => {
+            const out = new Uint8ClampedArray((cr - cl) * (cb - ct) * 4);
+            for (let y = ct; y < cb; y++)
+              for (let x = cl; x < cr; x++)
+                for (let c = 0; c < 4; c++)
+                  out[((y - ct) * (cr - cl) + (x - cl)) * 4 + c] = data[(y * width + x) * 4 + c]!;
+            return out;
+          };
+          const store = ((
+            globalThis as { yoreOutputDamageCrops?: unknown[] }
+          ).yoreOutputDamageCrops ??= []);
+          store.push({ step, rect: [cl, ct, cr, cb], full: crop(full), clipped: crop(clipped) });
+          if (store.length > 4) store.shift();
+          break;
+        }
+      }
+    } finally {
+      composeFull();
+    }
+    if (!steps.some((step) => (step as { count: number }).count))
+      console.warn("[skia-output-damage] no root differs alone", { steps, clip, scale });
   }
 
   /** Mirror sources painted during the current frame (null outside a frame). */

@@ -2,6 +2,9 @@
 //   localStorage["yore.skia.outputDamageDebug"] = "1"   tints each frame's damage
 //   localStorage["yore.skia.outputDamageVerify"] = "1"  checks each clipped frame
 //                                                       against a full compose
+//   localStorage["yore.skia.outputDamageVerifyDetail"] = "1"  (with verify) on a
+//       mismatch, composes the roots one by one in full and under the clip and
+//       logs the first root that differs ("first differing root")
 // With either on, `yoreOutputDamage.dump()` logs the recent frames and
 // `yoreOutputDamage.frames()` returns them. Log prefix `[skia-output-damage]`.
 // Installed by the first `drawSurface`.
@@ -24,6 +27,7 @@ export interface OutputDamageFrame {
 const RECENT = 120;
 let tint = false;
 let verify = false;
+let detail = false;
 let installed = false;
 let serial = 0;
 const recent: OutputDamageFrame[] = [];
@@ -35,6 +39,7 @@ export function installOutputDamageDebug(): void {
   try {
     tint = storageHost().local.get("yore.skia.outputDamageDebug") === "1";
     verify = storageHost().local.get("yore.skia.outputDamageVerify") === "1";
+    detail = verify && storageHost().local.get("yore.skia.outputDamageVerifyDetail") === "1";
   } catch {
     return;
   } finally {
@@ -61,16 +66,21 @@ function exposeGlobal(): void {
 }
 
 /** The tint and verify flags. */
-export function outputDamageDebug(): { tint: boolean; verify: boolean } {
-  return { tint, verify };
+export function outputDamageDebug(): { tint: boolean; verify: boolean; detail: boolean } {
+  return { tint, verify, detail };
 }
 
 /** Turn the flags on or off without storage (tests, and a console session
  *  that wants them without a reload). */
-export function setOutputDamageDebug(flags: { tint?: boolean; verify?: boolean }): void {
+export function setOutputDamageDebug(flags: {
+  tint?: boolean;
+  verify?: boolean;
+  detail?: boolean;
+}): void {
   installed = true;
   if (flags.tint !== undefined) tint = flags.tint;
   if (flags.verify !== undefined) verify = flags.verify;
+  if (flags.detail !== undefined) detail = flags.detail;
   if (tint || verify) exposeGlobal();
 }
 

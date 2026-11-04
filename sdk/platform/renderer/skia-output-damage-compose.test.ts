@@ -753,6 +753,33 @@ test("the verify oracle catches pixels outside the damage and presents a full fr
   }
 });
 
+test("the oracle's per-root diagnosis names no root for corruption and leaves the full frame", async () => {
+  const d = desk(640, 420);
+  d.window(30, 20, "A");
+  await d.settle();
+  setOutputDamageDebug({ verify: true, detail: true });
+  const canvas = d.surface.getCanvas();
+  const paint = new kit.Paint();
+  paint.setColor(kit.Color(255, 0, 255, 1));
+  canvas.drawRect(kit.LTRBRect(500, 300, 520, 320), paint);
+  paint.delete();
+  const logs: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void logs.push(String(args[0]));
+  try {
+    const result = d.age1();
+    expect(result.damage.kind).toBe("full");
+    // Every root composes alike in full and under the clip: the difference
+    // was not a root's, and the diagnosis says so.
+    expect(logs).toContain("[skia-output-damage] no root differs alone");
+    expect(logs).not.toContain("[skia-output-damage] first differing root");
+    expect(pixelAt(d.surface, 510, 310)).toEqual([...d.target.palette.background.rgb, 255]);
+  } finally {
+    console.warn = warn;
+    setOutputDamageDebug({ verify: false, detail: false });
+  }
+});
+
 test("a nested drawSurface makes the outer frame full", async () => {
   const d = desk(640, 420);
   const a = d.window(30, 20, "A");

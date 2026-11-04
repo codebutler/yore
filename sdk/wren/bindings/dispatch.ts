@@ -38,6 +38,7 @@ import {
   RESUME,
 } from "./emit-wren.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
+import { currentLoad, withLoadContext } from "../../gui/internal/load-context.ts";
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
@@ -415,7 +416,24 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     { label: string; resolve(): void; reject(error: Error): void }[]
   >();
   /** `label` names what failed (`MediaControls.Download`). */
+  /** The form whose Load each block with an awaited run is running for
+   *  (load-context.ts: the Form fires its Load inside its own context). */
+  const awaitedOwners = new Map<number, object>();
+  /** The form whose Load the running code belongs to, or null: the
+   *  innermost running block that serves a Load. A block that runs nested
+   *  inside a Load block's parked call (a timer while Load sleeps) is inside
+   *  that Load too: the VM has one stack, so waiting for the load there
+   *  would wait for the Load block under it. */
+  function loadOwner(): object | null {
+    for (let i = running.length - 1; i >= 0; i--) {
+      const owner = awaitedOwners.get(running[i]!);
+      if (owner) return owner;
+    }
+    return null;
+  }
   function awaitRun(id: number, label = "the block"): Promise<void> {
+    const owner = currentLoad();
+    if (owner) awaitedOwners.set(id, owner);
     return new Promise<void>((resolve, reject) => {
       const runs = awaitedRuns.get(id) ?? [];
       runs.push({ label, resolve, reject });
@@ -425,7 +443,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function runEnded(id: number, failed: boolean): void {
     const runs = awaitedRuns.get(id);
     const run = runs?.shift();
-    if (runs && !runs.length) awaitedRuns.delete(id);
+    if (runs && !runs.length) {
+      awaitedRuns.delete(id);
+      awaitedOwners.delete(id);
+    }
     if (!run) return;
     if (failed) run.reject(new Error(`${run.label} failed`));
     else run.resolve();
@@ -433,6 +454,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function runsDropped(id: number): void {
     const runs = awaitedRuns.get(id) ?? [];
     awaitedRuns.delete(id);
+    awaitedOwners.delete(id);
     for (const run of runs) run.reject(new Error(`${run.label} did not run`));
   }
 
@@ -1113,7 +1135,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
             wire,
             caller().window?.name ?? "program",
           );
-        return await body(raw, a);
+        // Called by a block running as a form's Load: inside that Load, so
+        // the form's own load()/show() answer at once (load-context.ts).
+        return await withLoadContext(loadOwner(), () => body(raw, a));
       } catch (error) {
         throw coded(error);
       }

@@ -33,6 +33,7 @@ import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { WidgetEventResponse } from "../platform/renderer/types.ts";
 import { flagLog } from "../platform/perf-debug.ts";
 import { windowSystem } from "./internal/window-system.ts";
+import { currentLoad, withLoadContext } from "./internal/load-context.ts";
 import { dragging } from "./internal/drag-drop.ts";
 import { Window, type WindowOptions } from "./internal/widgets/window.ts";
 import {
@@ -184,30 +185,26 @@ export class Form extends Window {
    */
   async load(arg: JsonValue = null): Promise<this> {
     if (this.#closed) return this;
-    // Called from its own Load (a handler that shows or loads the form):
-    // the load under way is that handler's caller, so waiting for it would
-    // wait for itself. It answers at once.
-    if (this.#inLoad) return this;
+    // Called from inside its own Load (a handler that loads the form): the
+    // load under way is that handler's caller, so waiting for it would wait
+    // for itself. It answers at once. Any other caller waits for the load.
+    if (currentLoad() === this) return this;
     if (!this.#loading) {
       this.#loaded = true;
       this.#loading = (async () => {
-        this.#inLoad = true;
-        try {
-          // The handlers there when the load began.
-          for (const fn of this.#load.slice()) {
-            if (this.#closed) return;
-            try {
-              await fn(arg);
-            } catch (cause) {
-              // A Load that failed leaves nothing to show or unload: the
-              // form is done (one-shot), and its Unload does not run.
-              this.#loaded = false;
-              this.close();
-              throw new Error("Load failed", { cause });
-            }
+        // The handlers there when the load began, each called inside this
+        // form's Load (load-context.ts).
+        for (const fn of this.#load.slice()) {
+          if (this.#closed) return;
+          try {
+            await withLoadContext(this, () => fn(arg));
+          } catch (cause) {
+            // A Load that failed leaves nothing to show or unload: the form
+            // is done (one-shot), and its Unload does not run.
+            this.#loaded = false;
+            this.close();
+            throw new Error("Load failed", { cause });
           }
-        } finally {
-          this.#inLoad = false;
         }
       })();
     }
@@ -215,10 +212,9 @@ export class Form extends Window {
     return this;
   }
 
-  /** A Load handler is running (load/show from inside one answer at once). */
-  #inLoad = false;
-  /** Its own Load showed it: the show that started the load does not again. */
-  #shownInLoad = false;
+  /** The show or showDialog whose load is under way: its own Load may put
+   *  the form up first (`presented`), and then the outer call does not. */
+  #pending: { presented: boolean; readonly dialog: boolean } | null = null;
 
   /** Whether the form is loaded (its Load has run and it is not closed). */
   isLoaded(): boolean {
@@ -230,6 +226,7 @@ export class Form extends Window {
    * finished, and the call settles once it is on the desktop, so the code
    * after it finds the form's controls there. A Load that fails leaves it
    * unshown, and the call fails too; one that closes the form shows nothing.
+   * Called from inside its own Load, it shows the form at once.
    */
   override async show(
     owner: Window | null = null,
@@ -239,15 +236,31 @@ export class Form extends Window {
     environment?: UiEnvironment,
   ): Promise<this> {
     if (this.#closed) throw new Error("the form was closed: make another to show it again");
-    // From inside its own Load it shows at once (waiting for the load would
-    // wait for the handler that asked).
-    if (!this.#inLoad) await this.load();
-    if (this.#closed) return this;
-    // Shown already by its own Load (which asked first): not twice.
-    if (this.#shownInLoad && !this.#inLoad) this.#shownInLoad = false;
-    else {
-      if (this.#inLoad) this.#shownInLoad = true;
+    const present = () =>
       this.present(owner, { sheet: false, center: true }, signal, drawing, program, environment);
+    if (currentLoad() === this) {
+      // Inside its own Load: up at once, and the outer call is told. Under a
+      // showDialog the dialog is how it shows: nothing more here.
+      const outer = this.#pending;
+      if (!outer?.dialog) {
+        if (outer) outer.presented = true;
+        present();
+      }
+    } else if (!this.#loading) {
+      const pending = { presented: false, dialog: false };
+      this.#pending = pending;
+      try {
+        await this.load();
+      } finally {
+        if (this.#pending === pending) this.#pending = null;
+      }
+      if (this.#closed) return this;
+      if (!pending.presented) present();
+    } else {
+      // Loaded (or loading) already: wait for the load, then show it.
+      await this.load();
+      if (this.#closed) return this;
+      present();
     }
     await windowSystem(this).opened();
     return this;
@@ -269,20 +282,12 @@ export class Form extends Window {
     program?: ProgramContext,
   ): Promise<JsonValue> {
     if (this.#closed) throw new Error("the form was closed: make another to show it again");
-    // From inside its own Load it becomes a dialog at once (see show).
-    if (this.#loaded && !this.#inLoad)
-      throw new Error("the form is already loaded: close() it first");
+    const inside = currentLoad() === this;
+    // From inside its own Load it becomes a dialog at once.
+    if (this.#loaded && !inside) throw new Error("the form is already loaded: close() it first");
     if (this.#answer) throw new Error("the form is already a dialog");
     const answer = new Promise<JsonValue>((resolve) => (this.#answer = resolve));
-    try {
-      if (!this.#inLoad) await this.load(arg);
-    } catch (error) {
-      // A Load that failed: no dialog, and nothing to answer.
-      this.#answer = null;
-      throw error;
-    }
-    // A dialog closed by its own Load never shows.
-    if (!this.#closed)
+    const present = () =>
       this.present(
         owner,
         { sheet: owner !== null, modal: owner === null, center: true },
@@ -291,6 +296,25 @@ export class Form extends Window {
         program,
         environment,
       );
+    if (inside) {
+      // Under an outer show: the dialog is how it shows, and only once.
+      if (this.#pending) this.#pending.presented = true;
+      present();
+      return answer;
+    }
+    const pending = { presented: false, dialog: true };
+    this.#pending = pending;
+    try {
+      await this.load(arg);
+    } catch (error) {
+      // A Load that failed: no dialog, and nothing to answer.
+      this.#answer = null;
+      throw error;
+    } finally {
+      if (this.#pending === pending) this.#pending = null;
+    }
+    // A dialog closed by its own Load never shows.
+    if (!this.#closed && !pending.presented) present();
     return answer;
   }
 

@@ -176,4 +176,34 @@ System.print("after")
         vm.dispose();
       }
     });
+
+  for (const thread of THREADS)
+    test(`a block that runs nested in a sleeping Load is inside it: its show() does not deadlock (${thread})`, async () => {
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await Promise.race([
+          vm.interpret(`import "gui/form" for Form
+import "std/time" for Time
+import "std/timers" for Timers
+var form = Form.new().title("Nested")
+form.onLoad {|e|
+  Timers.after(5) {
+    form.show()
+    System.print("timer showed")
+  }
+  Time.sleep(60)
+  System.print("load ends")
+}
+form.show()
+System.print("shown")
+`),
+          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+        ]);
+        expect(rc).toBe(0);
+        expect(vm.errors()).toEqual([]);
+        expect(vm.output()).toBe("timer showed\nload ends\nshown\n");
+      } finally {
+        vm.dispose();
+      }
+    });
 });

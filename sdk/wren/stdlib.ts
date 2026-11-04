@@ -139,7 +139,8 @@ type VmRefLike = {
  *    drawing in code, and those reach the desktop only through the UI
  *    environment they act in: a run has its own (testing/sandbox.ts), which
  *    shows its windows on recording renderers and has no float host and no
- *    sessions. `Program` (`DESKTOP_OWN`) is the caller's own handle, bar
+ *    sessions. `Program` and `Terminal` (`DESKTOP_OWN`) act on the caller's
+ *    own handle, bar
  *    the members refused by name (`DESKTOP_OWN_REFUSED`).
  *
  *  A module answered in the VM's own thread (`@wren-thread vm`: gui/drawing,
@@ -166,8 +167,14 @@ function refusedUnfaked(
  *  OWN handle (the `Program` the embedder supplied), not on the desktop.
  *  `Program.title`/`path`/`app`/`end`/`openFile`/`resource` and its
  *  `onOpen`/`onUrl`/`onLaunch` listeners go through that handle; the one
- *  member that installs a disc package is refused by name below. */
-const DESKTOP_OWN: ReadonlySet<string> = new Set(["system/program:Program"]);
+ *  member that installs a disc package is refused by name below.
+ *  `Terminal.args`/`readLine`/`write` reach the terminal the embedder
+ *  attached to that handle (`ProgramSpec.terminal`): the test runner's fake
+ *  terminal. */
+const DESKTOP_OWN: ReadonlySet<string> = new Set([
+  "system/program:Program",
+  "system/terminal:Terminal",
+]);
 
 /** `"desktop"`'s members of a `DESKTOP_OWN` class refused one by one
  *  (`<module>.<Class>.<member>`, the host wire): the ones that act on the

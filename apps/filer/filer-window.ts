@@ -88,7 +88,6 @@ interface FolderTab extends FilerDocumentTab {
   selectedPaths: Set<string>;
   folderView: FolderViewHandle | null;
   lastEntries: FilerEntry[];
-  findVisible: boolean;
   findQuery: string;
   findResults: FilerEntry[] | null;
   findTimer: ReturnType<typeof setTimeout> | null;
@@ -225,13 +224,9 @@ export async function openFiler(
 
   function showTab(tab: FolderTab): void {
     if (!view || !win || !live()) return;
-    if (presented && presented !== tab) {
-      presented.findVisible = view.findVisible.get();
-      presented.findQuery = view.findQuery.get();
-    }
+    if (presented && presented !== tab) presented.findQuery = view.findQuery.get();
     presented = tab;
     switching = true;
-    view.findVisible.set(tab.findVisible);
     view.findQuery.set(tab.findQuery);
     switching = false;
     view.findCountText.set(tab.findResults ? countLabel(tab.findResults.length, false) : "");
@@ -311,7 +306,7 @@ export async function openFiler(
         multi: true,
         focusList,
         selection: new Set(tab.selectedPaths),
-        entries: tab.findVisible && tab.findQuery.trim() ? (tab.findResults ?? []) : null,
+        entries: finding(tab) ? (tab.findResults ?? []) : null,
         onOpen: (entry) => void openEntryTile(tab, entry as FilerEntry),
         onSelectionChange: (paths) => {
           tab.selectedPaths = paths;
@@ -323,7 +318,7 @@ export async function openFiler(
         onListChange: (entries) => {
           tab.lastEntries = entries as FilerEntry[];
           if (tab === current()) {
-            const noun = tab.findVisible && tab.findQuery.trim() ? "match" : "item";
+            const noun = finding(tab) ? "match" : "item";
             view!.statusText.set(
               `${entries.length} ${noun}${entries.length === 1 ? "" : noun === "match" ? "es" : "s"}`,
             );
@@ -342,10 +337,21 @@ export async function openFiler(
     tab.findToken++;
   }
 
+  /** Whether the Find panel is open. Read untracked: callers run inside
+   *  effects that must not re-run when the panel opens or closes. */
+  function findOpen(): boolean {
+    return !!view && untrack(() => view!.findVisible.get());
+  }
+
+  /** Whether `tab` shows Find's matches instead of its folder. */
+  function finding(tab: FolderTab): boolean {
+    return findOpen() && !!tab.findQuery.trim();
+  }
+
   function search(tab: FolderTab): void {
     stopFind(tab);
     const query = tab.findQuery.trim().toLowerCase();
-    if (!tab.findVisible || !query) {
+    if (!findOpen() || !query) {
       tab.findResults = null;
       tab.folderView?.setEntries(null);
       if (tab === current()) view?.findCountText.set("");
@@ -385,7 +391,7 @@ export async function openFiler(
             bindFollow(tab);
           }
           void refresh(tab, nextPath, nextId);
-          if (tab.findVisible && tab.findQuery.trim()) search(tab);
+          if (finding(tab)) search(tab);
         },
       },
       restored,
@@ -406,7 +412,6 @@ export async function openFiler(
       selectedPaths: new Set(selected ? [selected] : []),
       folderView: null,
       lastEntries: [],
-      findVisible: false,
       findQuery: "",
       findResults: null,
       findTimer: null,
@@ -429,7 +434,7 @@ export async function openFiler(
     tabs.set([...tabs.get(), tab]);
     active.set(tab.id);
     void refresh(tab, tab.currentPath, tab.currentId);
-    if (tab.findVisible && tab.findQuery.trim()) search(tab);
+    if (finding(tab)) search(tab);
   }
 
   function detachTab(id: string): FolderTab | null {
@@ -437,10 +442,7 @@ export async function openFiler(
     const index = old.findIndex((item) => item.id === id);
     if (index < 0) return null;
     const tab = old[index]!;
-    if (tab === presented && view) {
-      tab.findVisible = view.findVisible.get();
-      tab.findQuery = view.findQuery.get();
-    }
+    if (tab === presented && view) tab.findQuery = view.findQuery.get();
     stopFind(tab);
     tab.refreshToken++;
     tab.unfollow?.();
@@ -538,17 +540,25 @@ export async function openFiler(
     for (const tab of tabs.get()) tab.folderView?.setViewMode(mode);
   });
   effect(() => {
-    const visible = view!.findVisible.get();
     const query = view!.findQuery.get();
     const tab = current();
     if (!tab || tab !== presented || switching) return;
-    tab.findVisible = visible;
     tab.findQuery = query;
     stopFind(tab);
     tab.findTimer = setTimeout(() => search(tab), FIND_DEBOUNCE_MS);
   });
+  // The Find panel is the window's, the query each tab's own: opening the
+  // panel searches every tab that has a query, closing it puts each back
+  // to its folder. A panel that opens focuses its field; one the window
+  // opens with (a saved layout) leaves the focus where it is.
+  let findWasOpen = untrack(() => view!.findVisible.get());
   effect(() => {
-    if (view!.findVisible.get()) view!.findField.focus();
+    const open = view!.findVisible.get();
+    untrack(() => {
+      for (const tab of tabs.get()) if (tab.findQuery.trim() || tab.findResults) search(tab);
+      if (open && !findWasOpen) view!.findField.focus();
+    });
+    findWasOpen = open;
   });
   view.findField.onEnter(() => {
     const tab = current();

@@ -1,0 +1,27 @@
+sdk/platform/native/skia/ffi.test.ts
+  s_c8d97e7f5db6f0::t_d599986c454b70 1278-1297
+sdk/platform/native/skia/abi.h
+  s_c8d97e7f5db6f0::t_a25813e539b864 379-383
+sdk/platform/native/skia/ffi.ts
+  s_c8d97e7f5db6f0::t_8100e4df6d5a4e 1885
+  s_c8d97e7f5db6f0::t_5bb6b89844faec 1886-1888
+sdk/platform/native/skia/metal.mm
+  s_c8d97e7f5db6f0::t_c09af396e447fe 252
+  s_c8d97e7f5db6f0::t_a25813e539b864 270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17c7ec2a72a9eff56cefaf7ffac0eeb467e16b75",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,59 @@
+sdk/lib/sh/internal/ash/sh-session.ts
+  s_b744b5e9e75b0c::t_0570d6eb02ab12 199,203-204,1244-1254,1262-1265,1267,1299-1303,1325-1327,1329,1355-1356,1375-1377
+  s_b744b5e9e75b0c::t_107e7c21cf2375 300
+  s_b744b5e9e75b0c::t_4d04c83056cf16 1359-1370
+sdk/system/kernel/internal/wasi/sh-boot-smoke.test.ts
+  s_b744b5e9e75b0c::t_8f950bad07ba3c 35,65
+  s_b744b5e9e75b0c::t_26813524be0045 34,63-64
+sdk/system/kernel/futex.ts
+  s_b744b5e9e75b0c::t_0a6912e3794cc9 106,790-802,1112-1113,1234-1236
+  s_b744b5e9e75b0c::t_83544c8cf5f30e 1237-1238
+sdk/system/kernel/internal/tty/line-discipline.test.ts
+  s_b744b5e9e75b0c::t_676b470f3113cc 237-280
+sdk/system/kernel/internal/tty/line-discipline.ts
+  s_b744b5e9e75b0c::t_500065e3bd74f0 105-119
+sdk/lib/sh/internal/ash/sh-worker.ts
+  s_b744b5e9e75b0c::t_8f950bad07ba3c 46-52,141-147
+  s_b744b5e9e75b0c::t_14c51bb3cf1d3b 134-140,148
+docs/terminal.md
+  s_b744b5e9e75b0c::t_52dd3fa67dc5eb 2235-2238,2812-2851,2870-2879
+  s_b744b5e9e75b0c::t_5660082a40811a 2852-2869
+vendor/busybox/README.md
+  s_b744b5e9e75b0c::t_046b6b4ea052f3 31-33
+vendor/busybox/SOURCE.md
+  s_b744b5e9e75b0c::t_23af294602bda1 28-31,48-61
+vendor/busybox/build.sh
+  s_b744b5e9e75b0c::t_fff333f09c3e5a 163-165,261-265,268-274,276-277,280-285,289-290,306
+vendor/busybox/wasi-compat/ash-lineedit.patch
+  s_b744b5e9e75b0c::t_560bc24cf26a0e 1-30
+vendor/busybox/wasi-compat/lineedit-quoted-completion.patch
+  s_b744b5e9e75b0c::t_f42132738e0176 1-76
+vendor/busybox/wasi-compat/wasi_sh_stubs.c
+  s_b744b5e9e75b0c::t_db91c639b08a26 118-122
+vendor/busybox/wasi-compat/yore_spawn.c
+  s_2967cde1778b05::t_92f743578a55f9 43-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e072f9e64bd3c371cd1f4b967f9769f03ef7063",
+  "prompts": {},
+  "sessions": {
+    "s_2967cde1778b05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-acee99a82d51b295e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b744b5e9e75b0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "999d3920-5647-48e9-a0fa-ef3d17f52ffe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

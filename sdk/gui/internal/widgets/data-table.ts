@@ -2,6 +2,7 @@
 
 import { Style } from "../style.ts";
 import type { WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
+import { focusRingOutline } from "../../../platform/renderer/focus-ring.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -228,7 +229,7 @@ export class DataTable extends Widget {
       .localKeys(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", "Enter"])
       // The desktop's dashed accent ring (Tree's), inset so the scrolling edge
       // does not clip it, instead of the browser's own outline.
-      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .paintState("focus", new Style().focusRing())
       .onKeyEvent((event) => {
         if (event.kind !== "down") return;
         if (event.composing || this.#focusedCell !== null) return;
@@ -858,12 +859,7 @@ export class DataTable extends Widget {
     if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
     if (next)
       widgetKernel(next).paint({
-        outline: {
-          width: 1,
-          color: colorPaint(accentColor(0.55)),
-          offset: -1,
-          pattern: "dashed",
-        },
+        outline: focusRingOutline("inside"),
       });
     this.#ringed = next;
   }

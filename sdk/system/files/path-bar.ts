@@ -404,6 +404,7 @@ function initializePathBar(
 
     if (editMode) {
       crumbsBox.background(input());
+      scroll.focusWithin(new Style().focusRing());
       const field = new Input({ bare: true })
         .growAuto()
         .wFull()
@@ -416,7 +417,8 @@ function initializePathBar(
         .padY(0)
         .background(transparent())
         .foreground(fg(0.95))
-        .focusStyle(new Style().outline(transparent(), 0))
+        // The crumb strip around it wears the ring.
+        .focusStyle(new Style().focusRing("none"))
         .spellcheck(false)
         .autocapitalize("none")
         .autocomplete("off")

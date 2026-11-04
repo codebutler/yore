@@ -1,6 +1,8 @@
 // Semantic defaults shared by renderer implementations. DOM projects these
 // values into its recipe stylesheet; raster renderers resolve the same values.
+import { focusRingOutline } from "./focus-ring.ts";
 import type {
+  FocusRingPlacement,
   LayoutState,
   NamedPaintStates,
   PaintRecipe,
@@ -58,9 +60,7 @@ export const BUTTON_DEFAULTS = {
     states: {
       hover: { background: { token: "accent", opacity: 0.1 } },
       pressed: { background: { token: "accent", opacity: 0.18 } },
-      focus: {
-        outline: { color: { token: "accent", opacity: 1 }, width: 2, offset: -2, pattern: "solid" },
-      },
+      focus: { focusRing: "inside" },
     },
   },
   // A button held down or marked selected shows it latched (the tool
@@ -427,14 +427,7 @@ export const TAB_DEFAULTS = {
     cursor: "pointer",
     states: {
       hover: { foreground: { token: "foreground", opacity: 0.9 } },
-      focus: {
-        outline: {
-          color: { token: "accent", opacity: 0.85 },
-          width: 1,
-          offset: -3,
-          pattern: "dotted",
-        },
-      },
+      focus: { focusRing: "inside" },
     },
   },
   semanticSelected: {
@@ -530,14 +523,7 @@ export const TAB_CONNECTED_DEFAULTS = {
         background: { token: "accent", opacity: 0.12 },
         foreground: { token: "foreground", opacity: 0.9 },
       },
-      focus: {
-        outline: {
-          color: { token: "accent", opacity: 0.85 },
-          width: 1,
-          offset: -3,
-          pattern: "dotted",
-        },
-      },
+      focus: { focusRing: "inside" },
     },
   },
   semanticSelected: {
@@ -620,12 +606,6 @@ const FIELD_BORDER = {
 } as const;
 /** A disabled text field: dimmed, and the not-allowed cursor. */
 const FIELD_DISABLED = { opacity: 0.55, cursor: "not-allowed" } as const satisfies PaintState;
-const FIELD_RING = {
-  width: 1,
-  pattern: "solid",
-  color: { token: "accent", opacity: 0.6 },
-  offset: -1,
-} as const;
 
 /** Phone mode (the browser shell's mobile layout): editable fields and
  * standard dialog buttons sized for a fingertip. */
@@ -696,6 +676,7 @@ export const INPUT_DEFAULTS = {
   },
   focused: {
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.8 } },
+    focusRing: "inside",
   },
   disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
@@ -714,7 +695,7 @@ export const TEXT_AREA_DEFAULTS = {
     foreground: { token: "foreground", opacity: 0.9 },
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
-  focused: { border: FIELD_BORDER, outline: FIELD_RING },
+  focused: { border: FIELD_BORDER, focusRing: "inside" },
   disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
@@ -732,7 +713,7 @@ export const BARE_FIELD_DEFAULTS = {
     foreground: { token: "foreground", opacity: 0.9 },
     typography: { family: "ui", size: 14, letterSpacing: 0.03 },
   },
-  focused: { outline: FIELD_RING },
+  focused: { focusRing: "inside" },
   disabled: FIELD_DISABLED,
 } as const satisfies WidgetRecipeDefaults;
 
@@ -761,7 +742,7 @@ export const SELECT_DEFAULTS = {
     selectableText: false,
     states: { hover: { background: { token: "accent", opacity: 0.05 } } },
   },
-  focusWithin: { outline: FIELD_RING },
+  focusWithin: { focusRing: "inside" },
 } as const satisfies WidgetRecipeDefaults;
 
 /** The floating list a drop-down opens. */
@@ -1049,6 +1030,15 @@ function defined<T extends object>(value: T): T {
   return result;
 }
 
+/** The focus ring a kind of control wears by default, before its recipe and
+ *  its program choose. A link's text is inline, so its ring goes round it. */
+const DEFAULT_FOCUS_RING: Readonly<Record<string, FocusRingPlacement>> = {
+  button: "inside",
+  "text-field": "inside",
+  "text-area": "inside",
+  link: "outside",
+};
+
 export function resolveWidgetStyle(
   layout: LayoutState,
   paint: PaintState,
@@ -1072,9 +1062,18 @@ export function resolveWidgetStyle(
     ...(context.fileDropActive ? FILE_DROP_ACTIVE : undefined),
     ...defaults?.paint,
   };
+  // The focus ring a state asked for, resolved against the final border
+  // once every state is in (`focus-ring.ts`). A later explicit outline wins.
+  // A control focused from the keyboard wears it even when its recipe and
+  // its program say nothing, so no control falls back to the browser's ring.
+  let ring: FocusRingPlacement | null = context.focusVisible
+    ? (DEFAULT_FOCUS_RING[context.kind ?? ""] ?? null)
+    : null;
   const apply = (refinement: PaintRefinementState | undefined) => {
     if (!refinement) return;
-    const { weight, underline, underlineColor, ...other } = defined(refinement);
+    const { weight, underline, underlineColor, focusRing, ...other } = defined(refinement);
+    if (focusRing !== undefined) ring = focusRing;
+    else if (other.outline !== undefined) ring = null;
     resolvedPaint = {
       ...resolvedPaint,
       ...other,
@@ -1118,7 +1117,9 @@ export function resolveWidgetStyle(
   ) {
     resolvedPaint = { ...resolvedPaint, overlay: resolvedPaint.background };
   }
-  // Authored static values outrank recipe pseudo-classes (DOM inline styles).
+  // Authored static values outrank recipe pseudo-classes (DOM inline styles),
+  // an authored outline a recipe's focus ring included.
+  if (paint.outline !== undefined) ring = null;
   resolvedPaint = {
     ...resolvedPaint,
     ...defined(paint),
@@ -1147,6 +1148,8 @@ export function resolveWidgetStyle(
     resolvedPaint = { ...resolvedPaint, ...defaults.disabledDirectIcon };
   }
   if (context.selected) apply(states.selected);
+  if (ring !== null)
+    resolvedPaint = { ...resolvedPaint, outline: focusRingOutline(ring, resolvedPaint) };
   // Ellipsis clips descendants as well as the node's own text. DOM realizes
   // this contract with overflow:hidden; retain it for composed table cells too.
   if (resolvedPaint.typography?.ellipsis) {

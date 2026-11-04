@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { focusRingOutline } from "./focus-ring.ts";
 import { FRAME_DEFAULTS } from "./frame-defaults.ts";
 import {
   BUTTON_DEFAULTS,
@@ -142,7 +143,7 @@ describe("shared widget defaults", () => {
     ).toBeUndefined();
     expect(
       resolveWidgetStyle({}, { recipe: "button" }, { focusVisible: true }).paint.outline,
-    ).toEqual(BUTTON_DEFAULTS.paint.states.focus.outline);
+    ).toEqual(focusRingOutline("inside", BUTTON_DEFAULTS.paint));
     expect(
       resolveWidgetStyle(
         {},
@@ -518,7 +519,7 @@ test("a bare text field takes the base sheet's frame, a bare box does not", () =
     { recipe: "bare-input" },
     { kind: "text-area", focused: true },
   );
-  expect(focused.paint.outline).toMatchObject({ offset: -1, width: 1 });
+  expect(focused.paint.outline).toEqual(focusRingOutline("inside", field.paint));
   expect(resolveWidgetStyle({}, { recipe: "bare-input" }).paint.border).toBeUndefined();
 });
 

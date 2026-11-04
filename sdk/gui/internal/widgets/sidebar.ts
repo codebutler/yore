@@ -272,7 +272,7 @@ export class Sidebar extends Widget {
         row
           .cursor("pointer")
           .hover(new Style().background(accentColor(0.08)))
-          .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"))
+          .focusStyle(new Style().focusRing())
           .bindSelected({ get: () => current.get() === item.id })
           .selectedStyle(
             new Style().background(accentColor(0.22)).foreground(foregroundColor()).weight("bold"),

@@ -163,7 +163,7 @@ export class ToolbarCustomizer extends Box {
     this.#model = model;
     this.flow("column").gap(8).p(12).minW(0);
 
-    const focusRing = new Style().outline(accentColor(0.55), 1, -1, "solid");
+    const focusRing = new Style().focusRing();
     this.well = new Box()
       .flow("column")
       .gap(6)

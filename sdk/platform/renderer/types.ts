@@ -590,6 +590,10 @@ export interface ShadowState {
   readonly inset?: boolean;
 }
 
+/** Where a focus ring sits: inside the border, round the outside (a control
+ *  too small to hold one), or not at all. */
+export type FocusRingPlacement = "inside" | "outside" | "none";
+
 export interface OutlineState {
   readonly width: number;
   readonly color: ThemeColor;
@@ -713,6 +717,9 @@ export interface PaintRefinementState {
   readonly borderBottom?: BorderState;
   readonly shadow?: ShadowState;
   readonly outline?: OutlineState;
+  /** Draw the desktop's focus ring (`focus-ring.ts`): resolved against the
+   *  widget's border into an outline. A later explicit `outline` wins. */
+  readonly focusRing?: FocusRingPlacement;
   readonly transform?: TransformState;
   readonly opacity?: number;
   readonly weight?: "normal" | "medium" | "bold" | number;

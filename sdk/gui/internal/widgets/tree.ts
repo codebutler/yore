@@ -3,6 +3,7 @@
 import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { Rect, WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
+import { focusRingOutline } from "../../../platform/renderer/focus-ring.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -388,7 +389,7 @@ class TreeRow extends Widget {
         value === true
           ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
           : this.#ring
-            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1 }
+            ? focusRingOutline("inside")
             : undefined,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
@@ -536,9 +537,9 @@ export class Tree extends Widget {
       .semantics({ role: "tree", focusable: true })
       // One Tab stop for the whole tree; arrows move the selection inside it.
       .focusStop()
-      // The desktop's accent ring (Button's), inset so the scrolling
-      // edge does not clip it, instead of the browser's own outline.
-      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1))
+      // The desktop's focus ring, inside the edge so scrolling does not
+      // clip it, instead of the browser's own outline.
+      .paintState("focus", new Style().focusRing())
       .onContextPressEvent((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
@@ -681,10 +682,7 @@ export class Tree extends Widget {
     this.#multi = true;
     this.localKeys(treeKeys(true));
     // The focus row carries the ring; the tree's own would double it.
-    this.semantics({ multiselectable: true }).paintState(
-      "focus",
-      new Style().outline(transparentColor(), 1, -1),
-    );
+    this.semantics({ multiselectable: true }).paintState("focus", new Style().focusRing("none"));
     this.#render();
     return this;
   }

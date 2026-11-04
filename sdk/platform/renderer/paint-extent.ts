@@ -35,8 +35,6 @@ export interface PaintCull {
 
 /** Antialiasing and glyph overhang at a box's edge. */
 const EDGE = 2;
-/** A check or radio control's focus outline, sized at paint time. */
-const CHECK_RING = 6;
 
 function expand(rect: Rect, by: number): Rect {
   return {
@@ -74,7 +72,6 @@ export function rectsMeet(a: Rect, b: Rect): boolean {
 /** How far a node paints outside its box. */
 function overhang(kind: string, style: PaintState): number {
   let by = EDGE;
-  if (kind === "checkbox" || kind === "radio") by = Math.max(by, CHECK_RING);
   const outline = style.outline;
   if (outline && outline !== "none")
     by = Math.max(by, EDGE + Math.max(0, outline.offset + outline.width));

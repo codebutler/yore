@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { focusRingOutline } from "./focus-ring.ts";
 import {
   INPUT_DEFAULTS,
   RECIPE_DEFAULTS,
@@ -43,9 +44,16 @@ test("fields ring on any focus; a select rings while focus is inside it", () => 
     token: "accent",
     opacity: 0.4,
   });
+  expect(resolveWidgetStyle({}, { recipe: "select" }, { focusWithin: true }).paint.outline).toEqual(
+    focusRingOutline("inside", { border: INPUT_DEFAULTS.paint.border }),
+  );
+  // Every field wears the desktop's focus ring inside its border.
   expect(
-    resolveWidgetStyle({}, { recipe: "select" }, { focusWithin: true }).paint.outline,
-  ).toMatchObject({ width: 1, offset: -1 });
+    resolveWidgetStyle({}, { recipe: "input" }, { focused: true }).paint.outline,
+  ).toMatchObject({
+    pattern: "dashed",
+    offset: -3,
+  });
 });
 
 test("the Start button paints its own wash and holds while pressed", () => {

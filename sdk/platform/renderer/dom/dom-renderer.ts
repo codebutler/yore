@@ -1423,7 +1423,13 @@ function restyle(attachment: Attachment): void {
   }) as PaintState;
   const caret = menuCaretOf(attachment, nextPaint, iconChild);
   // An inset fill is drawn by a peer behind the content; the node has none.
-  const elementPaint = insetFill(attachment, nextPaint);
+  let elementPaint = insetFill(attachment, nextPaint);
+  // A code editor's layers cover its host, so it draws its outline itself.
+  if (attachment.codeEditor) {
+    attachment.codeEditor.outline(elementPaint.outline);
+    const { outline: _outline, ...rest } = elementPaint;
+    elementPaint = rest;
+  }
   // A caret or an inset fill is placed against the node's own box.
   const nextLayout = defined(
     (caret || elementPaint !== nextPaint) && resolved.layout.position === undefined
@@ -2478,6 +2484,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
+    // Focus on the editor's input peer is the editor's own (its focus ring).
+    attachmentOfElement.set(surface.focusPeer, attachment);
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "vector-canvas") {

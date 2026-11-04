@@ -538,6 +538,20 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `lineAlign()` (an inline box on its line, a table cell's content) — not
   box alignment; do not reach for it to centre text in a box.
 
+- **Focus has ONE look: `Style.focusRing()`** (`sdk/platform/renderer/focus-ring.ts`),
+  a 1px dashed accent rectangle a pixel INSIDE the control's border (the
+  border itself never changes for it). Buttons, text fields, links and code
+  editors wear it with no code (`DEFAULT_FOCUS_RING` and the recipes in
+  `widget-defaults.ts`); a container focus stop (a list, tree, grid, table)
+  says `paintState("focus", new Style().focusRing())`. `focusRing("outside")`
+  is for a control too small to hold one inside (check box, radio, slider:
+  the ring goes round it); `focusRing("none")` for a field whose surrounding
+  row shows focus instead (`focusWithin(new Style().focusRing())` on the
+  row — SearchField, Console's prompt, the IP-address group). A focus state
+  never sets `outline(…)` of its own: `sdk/gui/focus-ring-rule.test.ts`
+  fails on one. A self-scrolling widget (Tree, ListView, DataTable…) must
+  scroll ITSELF (`grow().minH(0)` in a column), never sit inside another
+  `scrollY()` box, or its inset ring scrolls away with the rows.
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
   from focus, pointer interaction and accessibility without changing its paint
   or descendants' enabled state.** Use this for temporarily inactive content;

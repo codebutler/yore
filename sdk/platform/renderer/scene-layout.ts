@@ -741,7 +741,6 @@ export class SceneLayout implements LaidOutScene {
                       ...checkControlPaint(
                         node.state.control.checked ?? false,
                         node.state.control.enabled !== false,
-                        interaction?.focusVisible ?? false,
                       ),
                       ...(node.kind === "radio" ? { radius: CHECK_CONTROL_DEFAULTS.size / 2 } : {}),
                     },

@@ -152,13 +152,13 @@ forms:
         name: undoEdit
         text: Undo
         icon: undo
-        shortcut: Ctrl+Z
+        shortcut: mod+z
         handler: undoEditRun
       - id: m_redo
         name: redoEdit
         text: Redo
         icon: redo
-        shortcut: Ctrl+Shift+Z
+        shortcut: mod+shift+z
         handler: redoEditRun
       - id: m_host
         name: shareTasks
@@ -350,8 +350,8 @@ modules:
         }
         commands {
           return [
-            Command.new("tasks.undo", "Undo").icon("undo").shortcut("Ctrl+Z").bindEnabled(Signal.computed { canUndo }).onRun {|e| undo() },
-            Command.new("tasks.redo", "Redo").icon("redo").shortcut("Ctrl+Shift+Z").bindEnabled(Signal.computed { canRedo }).onRun {|e| redo() },
+            Command.new("tasks.undo", "Undo").icon("undo").shortcut("mod+z").bindEnabled(Signal.computed { canUndo }).onRun {|e| undo() },
+            Command.new("tasks.redo", "Redo").icon("redo").shortcut("mod+shift+z").bindEnabled(Signal.computed { canRedo }).onRun {|e| redo() },
             Command.new("tasks.host", "Share Tasks…").group("Share").onRun {|e| host() },
             Command.new("tasks.leave", "Leave Sharing").group("Share").bindEnabled(Signal.computed { _share.value != null }).onRun {|e| leave() },
             Command.new("tasks.join", "Join Tasks…").group("Share").bindEnabled(Signal.computed { _share.value == null }).onRun {|e| join() }

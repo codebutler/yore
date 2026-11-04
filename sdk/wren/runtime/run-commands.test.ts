@@ -100,7 +100,7 @@ function fixtureCommands(
 ) {
   const make = (id: string, label: string) => {
     const command = new Command(id, label).onRun(() => void runs.push(id));
-    const shortcut = shortcuts[id] ?? (id === "open" ? "Ctrl+O" : undefined);
+    const shortcut = shortcuts[id] ?? (id === "open" ? "mod+o" : undefined);
     if (shortcut) command.shortcut(shortcut);
     return command;
   };
@@ -153,7 +153,7 @@ class Form1 is Form {
       ).toEqual(["create", "open", "recent", "recentOne", "recentTwo", "statusBar"]);
       const open = win.command("open")!;
       expect(open.getLabel()).toBe("Open");
-      // The panel's "Ctrl+O" is Ctrl or ⌘.
+      // The panel's typed "Ctrl+O" is kept as its chord: Ctrl or ⌘.
       expect(open.getShortcut()).toBe("mod+o");
       expect(open.getIcon()).toBe("folder-open");
       expect(win.command("create")!.getGroup()).toBe("File");
@@ -187,7 +187,7 @@ class Form1 is Form {
     const field = new Button("x");
     win.child(field);
     const runs: string[] = [];
-    const { popup } = fixtureCommands(win, runs, { recentTwo: "Ctrl+2" });
+    const { popup } = fixtureCommands(win, runs, { recentTwo: "mod+2" });
     const mounted = win.mount(renderer, "desktop");
     menuRows(popup)
       .find((r) => r.label === "Open")!
@@ -216,7 +216,7 @@ class Form1 is Form {
     const button = new Button("Go");
     win.child(box).child(button);
     const runs: string[] = [];
-    fixtureCommands(win, runs, { create: "Ctrl+A" });
+    fixtureCommands(win, runs, { create: "mod+a" });
     const mounted = win.mount(renderer, "desktop");
     const press = (id: number) =>
       renderer.emit({
@@ -353,7 +353,7 @@ class Form1 is Form {
     expect(desktopVisualTakesKey(false, false, host.commands(), key("Escape"))).toBe(false);
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(false);
     // Form_Load sets this on the live command, after the desktop layer mounts.
-    save.shortcut("Ctrl+S");
+    save.shortcut("mod+s");
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(true);
     expect(desktopVisualTakesKey(false, true, host.commands(), key("s", true))).toBe(false);
     expect(desktopVisualTakesKey(true, true, host.commands(), key("Enter"))).toBe(true);
@@ -416,20 +416,6 @@ class Form1 is Form {
       run.vm.dispose();
     }
     expect(tidySeparators(["-", "-"], (e) => e === "-")).toEqual([]);
-  });
-
-  test("a shortcut set from code may be spelled as a hint shows it", () => {
-    const open = new Command("open", "Open");
-    open.shortcut("Ctrl+P");
-    expect(open.getShortcut()).toBe("mod+p");
-    open.shortcut("Ctrl+Shift+F5", "Alt+Up");
-    expect(open.getShortcuts()).toEqual(["mod+shift+f5", "alt+arrowup"]);
-    // A chord (what Command takes everywhere) is kept as written: a
-    // lowercase ctrl is the Control key itself.
-    open.shortcut("meta+k", "ctrl+tab");
-    expect(open.getShortcuts()).toEqual(["meta+k", "ctrl+tab"]);
-    open.shortcut(null);
-    expect(open.getShortcuts()).toEqual([]);
   });
 });
 
@@ -594,7 +580,7 @@ class Form1 is Form {
   statusBarRun(e) {
     statusBar.checked = !statusBar.checked
     open.icon = "folder"
-    open.shortcut("Ctrl+P")
+    open.shortcut("mod+p")
     open.enabled = !open.enabled
     create.label = "Create (" + open.enabled.toString + ")"
   }
@@ -625,7 +611,7 @@ describe("run-time dispatch (real VM)", () => {
       doc,
       `import "gui/form" for Form
 class Form1 is Form {
-  Form_Load() { save.shortcut("Ctrl+S") }
+  Form_Load() { save.shortcut("mod+s") }
   save_Run() { System.print("saved") }
 }
 `,

@@ -1191,11 +1191,12 @@ Build them in the **Commands** panel (**Commands** in the title palette, or
   **Form Toolbar…** below). **Add Popup** and **Delete Popup** make and
   remove designed popup menus; each is named like a control.
 - The grid below sets the selected command's **Text**, **(Name)**,
-  **Icon** (a glyph name), **Group**, **Shortcut** (`Ctrl+S`,
-  `Ctrl+Shift+Z`, `F5`, `Alt+Up` — Ctrl means ⌘ on a Mac; Alt without Ctrl
-  never goes with a letter, digit or Space, since Option types a character
-  with those and Alt+letter is an access key; the grid warns when another
-  command has the key or it is a system key such as Ctrl+Z),
+  **Icon** (a glyph name), **Group**, **Shortcut** (type `Ctrl+S`,
+  `Ctrl+Shift+Z`, `F5`, `Alt+Up`, or `⌘S` — Ctrl means ⌘ on a Mac and ⌃ is
+  the Control key itself; Alt without Ctrl never goes with a letter, digit
+  or Space, since Option types a character with those and Alt+letter is an
+  access key; the grid warns when another command has the key or it is a
+  system key such as Ctrl+Z),
   **Toggle**, **Checked**, **Enabled**, **Handler** and **Tag**.
 - A new command's name follows its text — "Open" under File is `fileOpen` —
   until you rename it. Names follow the control rules: lowerCamel, unique
@@ -1244,9 +1245,16 @@ fileExit.onRun {|e| this.close() }
 ```
 
 Code can set `label`, `icon`, `group`, `tooltip`, `checked`, `enabled` and
-`tag`, and call `shortcut("Ctrl+P")`; the toolbar button, the palette and
+`tag`, and call `shortcut("mod+p")`; the toolbar button, the palette and
 the keys show the change at once, so a toolbar button is disabled by
 `export.enabled = false`. `run()` runs a command as its button does.
+
+A shortcut is a **chord**, written the same way in code and in the file:
+modifiers, then one key, joined by `+` and in lowercase — `mod+s` (Ctrl, or
+⌘ on a Mac), `mod+shift+z`, `ctrl+tab` (the Control key itself, on a Mac
+too), `alt+f4`, `f5`, `mod+arrowup`. The Shortcut row takes what you type
+(`Ctrl+S`, `⌘S`) and keeps its chord; Wrench refuses to open a project whose
+file spells a shortcut any other way, and says which chord to write.
 
 `Command.new(id, label)` makes a command in code, and a window takes it
 with `addCommand`. A designed form already has its title list and toolbar

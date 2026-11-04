@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chordOf, formatShortcut, standardShortcut } from "./shortcuts.ts";
+import { formatShortcut, standardShortcut } from "./shortcuts.ts";
 
 test("hints spell keys for the platform's keyboard", () => {
   expect(formatShortcut("mod+shift+z", "other")).toBe("Ctrl+Shift+Z");
@@ -153,23 +153,4 @@ test("a trailing ++ is a modifier chord on the plus key", async () => {
   expect(parseChord("ctrl+shift++")).toMatchObject({ key: "+", ctrl: true, shift: true });
   expect(parseChord("+")).toMatchObject({ key: "+", mod: false });
   expect(parseChord("mod+-")).toMatchObject({ key: "-", mod: true });
-});
-
-test("a shortcut written as a hint shows it is the chord that shows that way", () => {
-  expect(chordOf("Ctrl+Shift+S")).toBe("mod+shift+s");
-  expect(chordOf("Alt+Up")).toBe("alt+arrowup");
-  expect(chordOf("F5")).toBe("f5");
-  expect(chordOf("Ctrl+Del")).toBe("mod+delete");
-  expect(chordOf("Ctrl+PgDn")).toBe("mod+pagedown");
-  expect(chordOf("Ctrl+PageDown")).toBe("mod+pagedown");
-  expect(chordOf("Esc")).toBe("escape");
-  expect(chordOf("Ctrl+Space")).toBe("mod+space");
-  expect(formatShortcut(chordOf("Ctrl+Shift+S"), "other")).toBe("Ctrl+Shift+S");
-  // Chords are kept: a lowercase ctrl is the Control key itself.
-  expect(chordOf("mod+p")).toBe("mod+p");
-  expect(chordOf("ctrl+tab")).toBe("ctrl+tab");
-  expect(chordOf("ctrl+alt+arrowdown")).toBe("ctrl+alt+arrowdown");
-  expect(chordOf("mod++")).toBe("mod++");
-  expect(chordOf("+")).toBe("+");
-  expect(chordOf("hyper+k")).toBe("hyper+k");
 });

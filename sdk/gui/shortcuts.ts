@@ -83,44 +83,6 @@ export function parseChord(chord: string): Chord {
   return out;
 }
 
-/** The key names a shortcut may be written with, as a hint shows them
- *  ("Up", "Esc", "PgDn") or spelled out ("Delete", "PageDown"): the chord
- *  key each one is (`KeyboardEvent.key`, lowercased). */
-const WRITTEN_KEYS: Readonly<Record<string, string>> = {
-  up: "arrowup",
-  down: "arrowdown",
-  left: "arrowleft",
-  right: "arrowright",
-  esc: "escape",
-  del: "delete",
-  ins: "insert",
-  bksp: "backspace",
-  pgup: "pageup",
-  pgdn: "pagedown",
-  break: "pause",
-};
-
-/**
- * A shortcut as a chord. A chord ("mod+shift+s", "ctrl+tab", "f5") is kept
- * as it is; a shortcut written the way a hint shows it off a Mac
- * ("Ctrl+Shift+S", "Alt+Up", "Del") becomes the chord that shows that way:
- * `Ctrl` — capitalised, as a hint writes it — is Ctrl or ⌘ (`mod`), and a
- * key name a hint uses is its key ("Up" is "arrowup", "PgDn" "pagedown").
- * A lowercase `ctrl` stays the Control key itself. Anything that is not
- * modifiers and a key is a literal key ("+", "-").
- */
-export function chordOf(shortcut: string): string {
-  const plusKey = shortcut.length > 2 && shortcut.endsWith("++");
-  const parts = (plusKey ? shortcut.slice(0, -2) : shortcut).split("+");
-  if (plusKey) parts.push("+");
-  if (parts.length > 1 && !parts.slice(0, -1).every((p) => MODIFIER_NAMES.has(p.toLowerCase())))
-    return shortcut;
-  const key = parts.pop()!;
-  const mods = parts.map((p) => (p === "Ctrl" ? "mod" : p.toLowerCase()));
-  const lower = key.toLowerCase();
-  return [...mods, WRITTEN_KEYS[lower] ?? lower].join("+");
-}
-
 /** The parts of a key press a chord is matched against. */
 export interface ChordSample {
   readonly key: string;

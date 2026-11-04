@@ -38,6 +38,7 @@ import {
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+import { checkShortcut } from "./command-shortcut.ts";
 import {
   STATE_NAMES,
   isStateName,
@@ -276,7 +277,8 @@ export interface CommandSpec {
   readonly icon: string | null;
   /** The palette's group heading ("" = none). */
   readonly group: string;
-  /** "Ctrl+S", "F5", "Ctrl+Shift+Z" (command-model's parseShortcut); null = none. */
+  /** A toolkit chord ("mod+s", "f5", "mod+shift+z"), what `Command.shortcut`
+   *  takes (command-shortcut.ts's `checkShortcut`); null = none. */
   readonly shortcut: string | null;
   /** Whether the command is a toggle (its `checked` state is shown). */
   readonly toggle: boolean;
@@ -2034,6 +2036,14 @@ function parseCommand(raw: unknown, at: string): CommandSpec {
   const handler = text(raw.handler, `${at}.handler`);
   if (handler && !HANDLER_RE.test(handler))
     throw new FormParseError(`${at}.handler "${handler}" is not a method name.`);
+  const shortcut = text(raw.shortcut, `${at}.shortcut`) || null;
+  if (shortcut) {
+    try {
+      checkShortcut(shortcut);
+    } catch (error) {
+      throw new FormParseError(`${at}.shortcut: ${(error as Error).message}`);
+    }
+  }
   return {
     id,
     ...parent,
@@ -2041,7 +2051,7 @@ function parseCommand(raw: unknown, at: string): CommandSpec {
     text: text(raw.text, `${at}.text`),
     icon: text(raw.icon, `${at}.icon`) || null,
     group: text(raw.group, `${at}.group`),
-    shortcut: text(raw.shortcut, `${at}.shortcut`) || null,
+    shortcut,
     toggle: raw.toggle === true,
     checked: raw.checked === true,
     enabled: raw.enabled !== false,

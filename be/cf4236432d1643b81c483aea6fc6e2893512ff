@@ -1,0 +1,44 @@
+sdk/platform/native/skia/metal.mm
+  s_c8d97e7f5db6f0::t_e442df0a6cf972 18,20,45-124,136-144,159,161-248,284,444,451,465-466,474,556-558,575-577,581,604-610,615-638,710-717,764,787-790,792-795
+sdk/platform/renderer/dom/gpu-frame-timer.ts
+  s_c8d97e7f5db6f0::t_8889100263dd30 1-132
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_49a1ecd8bd218d 23-30,43-44,115-118,202-210,215,226,235-242,268-292
+sdk/platform/renderer/dom/canvas-presentation.ts
+  s_c8d97e7f5db6f0::t_1c9e5f74e11eca 6,71-77,142,151-159,163
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_55c62628aa97b3 957-1135
+  s_c8d97e7f5db6f0::t_5dc18716881070 24
+sdk/platform/native/skia/ffi.ts
+  s_c8d97e7f5db6f0::t_11437197de1591 6,279,402-430,1668-1669,1742,1744-1766,1787-1791,1829-1834
+sdk/platform/native/skia/ffi.test.ts
+  s_c8d97e7f5db6f0::t_69c450de9c1dbe 877-1028
+sdk/platform/renderer/dom/browser-skia-desktop.ts
+  s_c8d97e7f5db6f0::t_f3d047b079c61f 1-2,5,297-327,508-519,524-528,534-538
+sdk/platform/renderer/skia-performance.test.ts
+  s_c8d97e7f5db6f0::t_6cb88e7dba8fbb 10-11,201-246
+sdk/platform/renderer/skia-performance.ts
+  s_c8d97e7f5db6f0::t_a1d0eb831c4e10 1-2,38-51,75,107-125,156-157,177,204,209-223,264-265,273,281
+sdk/platform/renderer/dom/gpu-frame-timer.test.ts
+  s_c8d97e7f5db6f0::t_b922e0f2e4a58a 1-139
+  s_c8d97e7f5db6f0::t_535e0dd2300417 140-146
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_c8d97e7f5db6f0::t_1e546c37999671 6-12,92-94,97,107,231,240,252-257
+  s_c8d97e7f5db6f0::t_9f6e55ce2dc0a0 258-260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "becf4236432d1643b81c483aea6fc6e2893512ff",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

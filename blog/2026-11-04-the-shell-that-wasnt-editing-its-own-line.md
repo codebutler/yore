@@ -186,9 +186,14 @@ expander, executor, intrinsics and readline went with it, along with
 `apps/terminal/session.ts` and three things nothing else called: the
 host-command installer, the VFS adapter's whole-file hook, the kernel's
 desktop singleton, and 1.7 MB of vendored tree-sitter that only the old
-parser loaded. The process kernel stays for now. Four WASI test files
-still use it to spawn programs, so it waits until they are moved onto the
-runner.
+parser loaded.
+
+The process kernel went in a follow-up. Once the JS shell was gone, its only
+callers were four WASI test files that used it as a spawn harness: a pipe
+for stdin, `kill(pid, "SIGINT")` for ^C. A small test fixture builds the
+same context ash's spawn bridge hands a runner, with an `AbortController`
+for ^C, so the tests call the runners directly. The kernel, its process
+table, streams, `/dev` model and the unused `Pty` went with it.
 
 ## What's still honest-gap
 

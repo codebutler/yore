@@ -34,6 +34,15 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(failed).toMatchObject({ ok: false, kind: "runtime" });
     expect(failed.ok ? "" : failed.message).toContain("nope");
     expect(await vm.evaluateValue("counter +")).toMatchObject({ ok: false, kind: "compile" });
+    // Overlapping calls each get their own answer.
+    const [a, b, c] = await Promise.all([
+      vm.evaluateValue("1"),
+      vm.evaluateValue("counter.nope"),
+      vm.evaluateValue("counter +"),
+    ]);
+    expect(a).toEqual({ ok: true, value: "1", type: "Num" });
+    expect(b).toMatchObject({ ok: false, kind: "runtime" });
+    expect(c).toMatchObject({ ok: false, kind: "compile" });
     // Its errors are its answer: nothing reaches onError.
     expect(vm.errors()).toEqual([]);
     // The program's state is unchanged, and it runs on.

@@ -870,6 +870,11 @@ class Form1 is Form {
     expect(run.vm.errors()).toEqual([]);
     // The session's own invite window, on the form's window.
     expect(shown).toEqual([win.getTitle()]);
+    // Once the session is left, Share… has nothing to show.
+    await run.vm.interpret("Forms.Form1.share.leave()", { library: true });
+    await run.settled();
+    expect(run.vm.errors()).toEqual([]);
+    expect(share.isEnabled()).toBe(false);
   } finally {
     Session.prototype.showInvite = showInvite;
     run.vm.dispose();

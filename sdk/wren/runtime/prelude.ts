@@ -1457,6 +1457,8 @@ function shareCommandLines(tray: readonly { readonly kind: string; readonly name
   return [
     `    var share = Command.new(${wrenString(FORM_SHARE_COMMAND)}, "Share…").icon("handshake").group("Share")`,
     `    share.onRun {|e| this.${share.name}.showInvite() }`,
+    // Live while the session is: once left, its invite has nothing to show.
+    `    share.bindEnabled(Fn.new { this.${share.name}.state.value != "left" })`,
     "    this.addCommand(share)",
     "    var titled = this.getTitleCommands()",
     `    this.titleCommands(titled.isEmpty ? [share.id] : titled + ["separator", share.id])`,

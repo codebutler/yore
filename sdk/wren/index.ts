@@ -19,7 +19,10 @@ import {
   errorMessage,
   type VMOptions,
   type VMHost,
+  type EngineDebugger,
   type WrenDebugPause,
+  type WrenHotSwapResult,
+  type WrenValueResult,
   type WrenVM,
 } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
@@ -341,6 +344,37 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       return run;
     };
     let swapSerial = 0;
+    /** Swaps and value evaluations, one at a time: each collects the
+     *  error records of its own interpret. */
+    let exclusive: Promise<unknown> = Promise.resolve();
+    const serially = <T>(step: () => Promise<T>): Promise<T> => {
+      const run = exclusive.then(step, step);
+      exclusive = run.catch(() => {});
+      return run;
+    };
+    const evaluate = async (expression: string): Promise<WrenValueResult> => {
+      const records: SwapErrorRecord[] = [];
+      const reports: [string, string][] = [];
+      captured = records;
+      valueCapture = reports;
+      let rc: number;
+      try {
+        rc = await track(engine.interpret(valueSource(String(expression))));
+      } finally {
+        captured = null;
+        valueCapture = null;
+      }
+      const failed = reports.find(([name]) => name === VALUE_ERROR_CALL);
+      if (failed) return { ok: false, kind: "runtime", message: failed[1] };
+      const values = reports.filter(([name]) => name === VALUE_CALL).map(([, text]) => text);
+      if (rc === 0 && values.length === 2) return { ok: true, value: values[0]!, type: values[1]! };
+      const record = records.find((r) => r.type === 0 || r.type === 1);
+      return {
+        ok: false,
+        kind: rc === 1 ? "compile" : "runtime",
+        message: record?.message ?? "The expression has no value.",
+      };
+    };
     const vm: WrenVM = {
       id: engine.id,
       ...(engine.drawing ? { drawing: engine.drawing } : {}),
@@ -389,55 +423,38 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         // interpret that is stopped never settles until resumed, so the swap
         // compiles and replaces on the stopped thread itself.
         const stopped = engine.debugger?.isPaused() ? engine.debugger : null;
-        if (!stopped) await quiet;
-        // The replacement is the running program's own code, so it compiles in
-        // that program's line range: a frame in a swapped method reports the
-        // caller's line exactly as the original did. The range grows if the
-        // edit made the program longer.
-        const padStart = swapOpts?.library ? 0 : offset;
-        if (!swapOpts?.library) nextPad = Math.max(nextPad, padStart + lineCount(text));
-        const records: SwapErrorRecord[] = [];
-        captured = records;
-        let rc: number;
-        try {
-          const padded = "\n".repeat(padStart) + renamed;
-          rc = stopped
-            ? await stopped.interpretStopped(padded)
-            : await track(engine.interpret(padded));
-        } finally {
-          captured = null;
+        // A swap between interprets waits for every earlier one, and for an
+        // evaluateValue in flight: each collects its own error records.
+        if (!stopped) return serially(() => quiet.then(() => swap(null)));
+        return swap(stopped);
+        async function swap(stopped: EngineDebugger | null): Promise<WrenHotSwapResult> {
+          // The replacement is the running program's own code, so it compiles in
+          // that program's line range: a frame in a swapped method reports the
+          // caller's line exactly as the original did. The range grows if the
+          // edit made the program longer.
+          const padStart = swapOpts?.library ? 0 : offset;
+          if (!swapOpts?.library) nextPad = Math.max(nextPad, padStart + lineCount(text));
+          const records: SwapErrorRecord[] = [];
+          captured = records;
+          let rc: number;
+          try {
+            const padded = "\n".repeat(padStart) + renamed;
+            rc = stopped
+              ? await stopped.interpretStopped(padded)
+              : await track(engine.interpret(padded));
+          } finally {
+            captured = null;
+          }
+          if (rc !== 0) return swapCompileError(records);
+          const { code, detail } = stopped
+            ? await stopped.replaceStopped(className, temp)
+            : await engine.replaceMethods(className, temp);
+          return swapResult(code, detail);
         }
-        if (rc !== 0) return swapCompileError(records);
-        const { code, detail } = stopped
-          ? await stopped.replaceStopped(className, temp)
-          : await engine.replaceMethods(className, temp);
-        return swapResult(code, detail);
       },
-      async evaluateValue(expression) {
-        await quiet;
-        const records: SwapErrorRecord[] = [];
-        const reports: [string, string][] = [];
-        captured = records;
-        valueCapture = reports;
-        let rc: number;
-        try {
-          rc = await track(engine.interpret(valueSource(String(expression))));
-        } finally {
-          captured = null;
-          valueCapture = null;
-        }
-        const failed = reports.find(([name]) => name === VALUE_ERROR_CALL);
-        if (failed) return { ok: false, kind: "runtime", message: failed[1] };
-        const values = reports.filter(([name]) => name === VALUE_CALL).map(([, text]) => text);
-        if (rc === 0 && values.length === 2)
-          return { ok: true, value: values[0]!, type: values[1]! };
-        const record = records.find((r) => r.type === 0 || r.type === 1);
-        return {
-          ok: false,
-          kind: rc === 1 ? "compile" : "runtime",
-          message: record?.message ?? "The expression has no value.",
-        };
-      },
+      // One at a time (and never during a swap between interprets): each
+      // has the error records and value reports of its own interpret.
+      evaluateValue: (expression) => serially(() => quiet.then(() => evaluate(expression))),
       setRandomSeed: async (seed) => engine.setRandomSeed(checkRandomSeed(seed)),
       alive: () => engine.alive(),
       ...(engine.inspectGlobals ? { inspectGlobals: () => engine.inspectGlobals!() } : {}),

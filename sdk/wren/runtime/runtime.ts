@@ -2402,7 +2402,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         busy++;
         try {
           const r = await running.evaluateValue(expr).catch(() => null);
-          values.push(r?.ok ? { value: r.value, type: r.type } : { value: "<error>", type: null });
+          // A failure reads as break mode's does: its message.
+          values.push(
+            r?.ok
+              ? { value: r.value, type: r.type }
+              : { value: r ? `<${r.message}>` : "<error>", type: null },
+          );
         } finally {
           busy--;
         }

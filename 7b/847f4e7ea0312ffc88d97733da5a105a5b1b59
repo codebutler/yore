@@ -1,0 +1,23 @@
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_d877112be20cd7 401-403,559
+  s_c8d97e7f5db6f0::t_08264a06371a67 68-71,728-804
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_19e52d493c7553 2308
+  s_c8d97e7f5db6f0::t_76993e1be1b327 2224-2307,2309-2328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b847f4e7ea0312ffc88d97733da5a105a5b1b59",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

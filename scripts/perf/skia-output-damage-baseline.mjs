@@ -65,7 +65,10 @@
 //
 // --loads hover,idle,drag picks which loads run (default all three; the
 // window-effect loads are minimize (genie), maximize (morph), sheet, wobble
-// (a drag with wobbly windows on) and close (fade));
+// (a drag with wobbly windows on) and close (fade); the non-window-root loads
+// are taskbar (a hover sweep along the taskbar and tray), start (the Start
+// menu opened, hovered, closed), popover (a context menu opened, hovered,
+// closed) and theme (dark/light and the accent switched));
 // --load-ms sets each load's length (--idle-ms the idle load's alone). With --paint-trace every traced frame
 // of the load is collected (the in-page ring keeps only the last 240), and
 // the load reports `frameCauses`: per frame, the kinds of cause that asked
@@ -395,7 +398,9 @@ const record = async (name, drive) => {
       }
       const v = t.partialFraction.sort((a, b) => a - b);
       t.partialFraction = v.length ? { p50: v[Math.floor(v.length / 2)], mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
-      return { ...t, oracle: window.__outputDamageVerify ?? null };
+      // Each frame's damage rects (device px) stay in the raw output only.
+      const list = window.__outputFrames.map((f) => ({ frame: f.frame, damage: f.damage, verified: f.verified }));
+      return { ...t, oracle: window.__outputDamageVerify ?? null, list };
     })())`),
   );
   const effectsDamage = JSON.parse(await evaluate(`JSON.stringify(window.__effectsDamage)`));
@@ -551,7 +556,7 @@ const summarize = ({
         }
       : {}),
     ...(verified ? { damageVerify: verified } : {}),
-    ...(outputDamage ? { outputDamage } : {}),
+    ...(outputDamage ? { outputDamage: { ...outputDamage, list: undefined } } : {}),
     ...(timed
       ? (() => {
           // Only this load's frames (a result keyed by an earlier frame may land after start()).
@@ -719,6 +724,83 @@ if (loads.has("close"))
         await wait(1500);
       }`),
     ),
+  );
+// Non-window roots (Task 11): the taskbar strip and its tray, the Start
+// menu, a context menu (a popover root), and a theme switch.
+if (loads.has("taskbar"))
+  results.push(
+    await record("hover taskbar and tray", () =>
+      sweep((t) => [vw / 2 + (vw / 2 - 8) * Math.sin(t * 0.9), vh - 14]),
+    ),
+  );
+if (loads.has("start"))
+  results.push(
+    await record("start menu open, hover, close", async () => {
+      const start = Date.now();
+      const click = async (x, y) => {
+        await mouse("mouseMoved", x, y);
+        await mouse("mousePressed", x, y, { button: "left", clickCount: 1, buttons: 1 });
+        await mouse("mouseReleased", x, y, { button: "left", clickCount: 1 });
+      };
+      while (Date.now() - start < loadMs) {
+        await click(24, vh - 14);
+        await sleep(400);
+        const began = Date.now();
+        while (Date.now() - began < 900) {
+          const t = (Date.now() - began) / 900;
+          void mouse("mouseMoved", 90, Math.round(vh - 50 - 220 * t));
+          await sleep(16);
+        }
+        await click(24, vh - 14);
+        await sleep(500);
+      }
+    }),
+  );
+if (loads.has("popover"))
+  results.push(
+    await record("context menu open, hover, close", async () => {
+      const start = Date.now();
+      const [x, y] = [Math.round(vw / 2), Math.round(vh / 3)];
+      while (Date.now() - start < loadMs) {
+        await evaluate(`(async () => {
+          const { openContextMenu } = await import('/sdk/gui/menu.ts');
+          const { Menu } = await import('/sdk/gui/toolkit.ts');
+          const { desktopEnvironment } = await import('/sdk/system/environment/internal/ui-environment.ts');
+          const menu = new Menu().replaceItems(['One', 'Two', 'Three', 'Four', 'Five'].map((l) => new Menu(l)));
+          openContextMenu(${x}, ${y}, menu, desktopEnvironment());
+        })()`);
+        const began = Date.now();
+        while (Date.now() - began < 800) {
+          const t = (Date.now() - began) / 800;
+          void mouse("mouseMoved", x + 30, Math.round(y + 8 + 100 * t));
+          await sleep(16);
+        }
+        await evaluate(`(async () => {
+          const { closeAllMenus } = await import('/sdk/gui/menu.ts');
+          const { desktopEnvironment } = await import('/sdk/system/environment/internal/ui-environment.ts');
+          closeAllMenus(desktopEnvironment());
+        })()`);
+        await sleep(500);
+      }
+    }),
+  );
+if (loads.has("theme"))
+  results.push(
+    await record("theme dark/light and accent", async () => {
+      const start = Date.now();
+      let dark = false;
+      while (Date.now() - start < loadMs) {
+        dark = !dark;
+        await call("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }],
+        });
+        await evaluate(
+          `import('/sdk/system/appearance.ts').then((a) => a.setAccent(${JSON.stringify(dark ? "green" : "purple")}))`,
+        );
+        await sleep(1200);
+      }
+      await call("Emulation.setEmulatedMedia", { features: [] });
+    }),
   );
 let presentCheck = null;
 if (presentVerify) {

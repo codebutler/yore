@@ -2221,3 +2221,108 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" \
 #   and with --local yore.skia.outputDamage=0 (kill switch) against =1
 # native: --library <dylib> --load-ms 4000 --loads minimize,maximize,sheet,wobble,close --damage-verify
 ```
+
+## Output damage Task 11: bounded damage for non-window roots
+
+### What changed
+
+- **A display list that re-records reports what changed, not its bounds**
+  (`#prepareDisplayList` → `#displayListDamage` in `skia-renderer.ts`).
+  Each kept record snapshots the root's laid-out nodes and painted extents.
+  The next record diffs against that snapshot with the synchronous scene diff
+  the window path uses (`#snapshotDamage`, split out of `#syncSceneDamage`):
+  every node the scene log names or whose laid-out node differs, at its old
+  and new extent. Display-list roots always lay out synchronously.
+- The painter's direct reads join the damage like the window path's: the old
+  and new hover, link hover, scrollbar hover and focus targets' extents. A
+  root that animates (the Mail dot) adds its animating regions, since a
+  record paints them at a new instant.
+- **Old ∪ new bounds stay** whenever any of these hold. Nothing names the
+  change, so nothing bounds it:
+  - It is the first record, or the last presentation was not this list
+    (direct, once, budget).
+  - The root moved since its last prepare.
+  - The animating set changed.
+  - An input other than scene, layout or interaction changed. This covers
+    `invalidate()`, fonts, images, masks, palette and colour scheme, reduced
+    motion and scale, so a theme switch is bounds.
+  - The scene log is gone or more than 128 nodes changed.
+  - An extent is unbounded, or the union exceeds half the root.
+- Reuse, the animating-extents path, sampled surfaces, mirrors and direct
+  paints are unchanged.
+- `scripts/perf/skia-output-damage-baseline.mjs` gains four loads:
+  - `taskbar`: a hover sweep along the taskbar and tray.
+  - `start`: the Start menu opened, hovered and closed.
+  - `popover`: a context menu opened, hovered and closed.
+  - `theme`: dark/light through emulated `prefers-color-scheme`, plus an
+    accent change.
+
+  The raw output also keeps each frame's damage rects (`outputDamage.list`).
+
+### Correctness
+
+`--damage-verify`, every age-1 frame compared with a full compose of the
+same state. Browser on ANGLE Metal (M1 Pro), Vite, `?renderer=skia`, app set
+without Wrench (Mail open, so its dot animates beside the clock), 1440×900.
+The idle loads ran 65 s so they cross a minute boundary: the taskbar clock
+shows minutes.
+
+| dpr | Load | Frames | Full | Partial verified | Mismatches |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | idle 65 s (one clock tick) | 1729 | 0 | 1721 | 0 |
+| 1 | taskbar hover | 241 | 30 | 209 | 0 |
+| 1 | Start menu | 369 | 252 | 109 | 0 |
+| 1 | context menu | 247 | 57 | 182 | 0 |
+| 1 | theme + accent | 216 | 13 | 195 | 0 |
+| 2 | idle 65 s (one clock tick) | 749 | 0 | 741 | 0 |
+| 2 | taskbar hover | 111 | 1 | 102 | 0 |
+| 2 | Start menu | 163 | 98 | 57 | 0 |
+| 2 | context menu | 121 | 30 | 83 | 0 |
+| 2 | theme + accent | 96 | 8 | 80 | 0 |
+
+- The `[skia-damage]` display-list checks all matched.
+- The clock-tick frame re-recorded the taskbar (`changed: scene,layout`) and
+  damaged only two areas, verified `match`:
+  - dpr 1: the time text and the Mail dot, (1196, 861) 94×39 device px.
+  - dpr 2: (2393, 1724) 185×76 device px.
+- dpr 2 was set by viewport emulation (`set viewport 1440 900 2`).
+- The Start menu's full frames are the menu itself and its submenus, which
+  are new roots. Task 11 does not change that.
+
+### Clock tick: damage and GPU
+
+The idle desktop with Filer alone open (no Mail dot, no Clock window), so the
+65 s idle load draws exactly one frame: the taskbar clock's minute tick.
+Browser dpr 1, `--gpu`, a fresh session per run, interleaved. "Before" is the
+Task 10 head (191855918) served from its own worktree.
+
+| Arm | Damaged fraction per tick | GPU ms for the tick frame | GPU ms/s over 65 s |
+| --- | --- | --- | --- |
+| before (Task 10) | 0.0344, 0.0344 (the whole strip) | 1.18, 0.93 | 0.018, 0.014 |
+| Task 11 | 0.00088, 0.00088 (the time text) | 1.56, 0.74 | 0.024, 0.011 |
+| kill switch | 1, 1 | 2.62, 3.24 | 0.040, 0.049 |
+
+- The tick's damage is 39 times smaller, about 1,140 px² against the
+  1440×31 strip.
+- At this size, GPU time per frame is fixed cost and noise. Two samples per
+  arm cannot separate a 1,140 px² text redraw from a strip redraw. Against the
+  kill switch, the gain is the output damage of Tasks 6–8.
+- The no-Mail app set (Clock window open) is dominated by the Clock face's
+  once-a-second frames, most of them full in both arms. GPU ms/s over 65 s:
+  - before: 3.6
+  - Task 11: 2.8
+  - kill switch: 4.2
+
+  These are single runs; the taskbar tick is one frame in 65.
+- Native was not measured.
+
+### Reproduce
+
+```sh
+# correctness (dpr 1; dpr 2 with set viewport 1440 900 2)
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --skip wrench \
+  --damage-verify --paint-trace --loads idle,taskbar,start,popover,theme --load-ms 6000
+# ...and --loads idle --idle-ms 65000 for a clock tick
+# clock tick: --skip every app but filer --gpu --loads idle --idle-ms 65000,
+#   against the parent commit's worktree and with --local yore.skia.outputDamage=0
+```

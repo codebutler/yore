@@ -746,7 +746,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }),
     isDraftPath: (path: string) => (docCfg ? isDraftPath(docCfg, path) : false),
     isWritable: (path: string) => isWritablePath(path),
-    markEdited: (win: Window) => markDocumentEdited(win),
+    // Only once its window is on the desktop: a document form's Load runs
+    // before it shows, and what its Load sets (Notes fills an empty draft)
+    // is the document's first value, not the user's edit. Marked then, an
+    // untouched draft asked "Delete this draft?".
+    markEdited: (win: Window) => {
+      if (windowSystem(win).onDesktop()) markDocumentEdited(win);
+    },
     isEdited: (win: Window) => isDocumentEdited(win),
     setTimeout: (fn: () => void, ms: number) => later(ms, fn),
     clearTimeout: (handle: unknown) => (handle as Timer).cancel(),
@@ -1051,7 +1057,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // A document window carries the document chrome (its doc.*
       // commands), its Undo/Redo, History and Revert to ▸ (G7.2): the
       // document's own history, over its value.
-      if (docCfg) setDocumentWindowConfig(host, docCfg);
+      if (docCfg) setDocumentWindowConfig(host, { cfg: docCfg, file: f.inode });
       setDocumentHistory(host, doc.history);
       setDocumentRevert(host, doc.revert);
       if (docSpec?.share) addShareCommand(f, doc);

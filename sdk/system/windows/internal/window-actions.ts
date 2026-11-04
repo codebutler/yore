@@ -151,6 +151,13 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function setWindowDirty(value: Window, dirty = true): void {
     const win = value;
+    // A window leaving its desktop keeps the mark it left with: a frame
+    // state written now supersedes the close's own transition, and the
+    // close then never disposes it. A made app's draft goes to the Trash as
+    // its window leaves, and the document chrome's path follower wrote
+    // `unsaved: false` here mid-departure, stranding a closed, mounted Notes
+    // window.
+    if (frameSystem(win).frameState().closed) return;
     setWindowDocumentEdited(win, dirty);
     frameSystem(win).applyFrameState({ unsaved: dirty });
   }

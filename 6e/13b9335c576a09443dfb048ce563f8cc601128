@@ -1,0 +1,34 @@
+sdk/system/kernel/internal/wasi/terminal-device.test.ts
+  s_b744b5e9e75b0c::t_8b5c7c263d6459 5,125-127,129-137,139-140,143,146-148,151-159,161-164,166-167
+sdk/system/kernel/internal/wasi/applet-run.fixture.ts
+  s_b744b5e9e75b0c::t_7d862e5c9bc4e8 1-109
+sdk/system/kernel/internal/wasi/commands.test.ts
+  s_b744b5e9e75b0c::t_4a8d5b070f66e3 5,21-22,31,34,241-254,257,259-260
+sdk/system/kernel/internal/wasi/coreutils.ts
+  s_b744b5e9e75b0c::t_338940ecce11b8 1-3,73-75,183,303
+sdk/lib/sh/internal/ash/sh-session.ts
+  s_b744b5e9e75b0c::t_338940ecce11b8 1374-1375
+sdk/system/kernel/internal/wasi/worker.test.ts
+  s_b744b5e9e75b0c::t_6fef1feaeb5bf1 8,20-24,31,33,38,45-46,52-53,56-57,61-62,67-68,74-75,77-78,84,86
+docs/terminal.md
+  s_b744b5e9e75b0c::t_f3e16f6cd74c8b 397-400,450-455,2897-2910
+sdk/system/kernel/internal/wasi/host.test.ts
+  s_b744b5e9e75b0c::t_b0953ea72080aa 8,123,125-127
+  s_b744b5e9e75b0c::t_39e71119b278ec 114-115,117-118,120,124,131-132,134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e13b9335c576a09443dfb048ce563f8cc601128",
+  "prompts": {},
+  "sessions": {
+    "s_b744b5e9e75b0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "999d3920-5647-48e9-a0fa-ef3d17f52ffe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

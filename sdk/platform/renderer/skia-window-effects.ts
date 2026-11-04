@@ -56,7 +56,8 @@ type Run = {
   apply?: () => void;
 };
 type Wobble = {
-  trees: readonly SkiaTree[];
+  /** The grabbed window first, then the companions still shown. */
+  trees: SkiaTree[];
   model: WobbleModel;
   released: boolean;
   last: number;
@@ -192,8 +193,15 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     ids: readonly WidgetId[],
     grab: { x: number; y: number } | null,
   ): WindowWobbleGesture | null => {
-    const trees = this.#members(ids);
-    if (!trees.length || this.#disposed || this.reducedMotion()) return null;
+    // Only the grabbed window is required. A drag carries its whole docked
+    // tree, closed members included (Amp's Sequencer), and those are left
+    // out rather than ending the wobble for the windows on screen.
+    const all = this.trees();
+    const [grabbed, ...companions] = ids.map((id) => all.find((tree) => tree.scene.rootId === id));
+    const shown = (tree: SkiaTree | undefined): tree is SkiaTree =>
+      !!tree && !tree.stopped && tree.visible;
+    if (!shown(grabbed) || this.#disposed || this.reducedMotion()) return null;
+    const trees = [grabbed, ...companions.filter(shown)];
     for (const value of this.#wobbles)
       if (value.trees.some((tree) => trees.includes(tree))) this.#wobbles.delete(value);
     const rect = this.#bounds(trees);
@@ -441,11 +449,15 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         .filter((run) => run.kind !== "morph")
         .flatMap((run) => [...run.trees]),
     );
+    const shown = (tree: SkiaTree) => !tree.stopped && tree.visible && trees.includes(tree);
     for (const wobble of Array.from(this.#wobbles)) {
-      if (wobble.trees.some((tree) => tree.stopped || !tree.visible || !trees.includes(tree))) {
+      // The grabbed window going ends the wobble; a companion that closes
+      // mid-gesture just leaves it.
+      if (!shown(wobble.trees[0])) {
         this.#wobbles.delete(wobble);
         continue;
       }
+      wobble.trees = wobble.trees.filter(shown);
       setRect(wobble.model, this.#bounds(wobble.trees));
       wobble.remainder = stepModel(wobble.model, now - wobble.last + wobble.remainder);
       wobble.last = now;

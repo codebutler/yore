@@ -105,10 +105,18 @@ describe("prelude source", () => {
   test("boot declares a run subclass per form for its default copy", () => {
     const boot = boot1().split("\n");
     expect(boot[0]).toBe("class Form1__Run_ is Form1 {");
-    expect(boot[1]).toBe("  construct new() {}");
+    // It takes a run id a copy made for it waits with, before the form's code.
+    expect(boot.slice(1, 4)).toEqual([
+      "  construct new() {",
+      '    WrenchForms_.claim_(this, "f_1")',
+      "  }",
+    ]);
     expect(boot.at(-1)).toBe('WrenchForms_.add_("f_1", Form1__Run_.new())');
-    expect(bootClassSource({ name: "Form1", userConstructor: true })).toContain(
-      "construct new() { super() }",
+    expect(bootClassSource({ name: "Form1", userConstructor: true })).toBe(
+      "class Form1__Run_ is Form1 {\n  construct new() {\n    super()\n  }\n}",
+    );
+    expect(bootClassSource({ name: "Form1", userConstructor: false })).toContain(
+      "construct new() {}",
     );
     // The form's own text runs on its base class, every line where it was.
     const code =

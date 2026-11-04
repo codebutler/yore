@@ -441,14 +441,36 @@ class WrenchForms_ {
   // A copy of form docId made with its class's constructor: the host gives
   // it an id of its own (and its own controls) the first time it is used.
   static adopt_(form, docId) {
-    var fid = __next == null ? null : __next.remove(docId)
+    var fid = null
+    if (__claimed != null) {
+      var i = 0
+      while (i < __claimed.count) {
+        if (Object.same(__claimed[i][0], form)) {
+          fid = __claimed.removeAt(i)[1]
+          break
+        }
+        i = i + 1
+      }
+    }
     add_(fid != null ? fid : Host.callJSON("wrench.newInstance", docId), form)
   }
-  // The run id the next copy of form docId adopts (newCopySource): one the
-  // host made for it already, a document's copy with its file.
+  // The run id the next copy of form docId its run class makes adopts
+  // (newCopySource): one the host made for it already, a document's copy
+  // with its file.
   static next_(docId, fid) {
     if (__next == null) __next = {}
     __next[docId] = fid
+  }
+  // A run class's construction takes the id waiting for it before any of
+  // the form's own code runs, so a constructor that fails leaves none
+  // waiting for the next copy (which would mount as a window for a file
+  // that never opened).
+  static claim_(form, docId) {
+    if (__next == null || !__next.containsKey(docId)) return
+    var fid = __next.remove(docId)
+    if (fid == null) return
+    if (__claimed == null) __claimed = []
+    __claimed.add([form, fid])
   }
   static byId_(fid) { __byId[fid] }
   // The loaded form of class cls whose key is key (Forms.find).
@@ -1766,10 +1788,20 @@ export function userControlBaseSource(
 /** One form's run class, declared AFTER the user's text: it makes the
  *  form's default copy, `super()` running the user's own `construct new()`
  *  when there is one. */
-export function bootClassSource(form: Pick<BootForm, "name" | "userConstructor">): string {
+export function bootClassSource(
+  form: Pick<BootForm, "name" | "userConstructor"> & { readonly id?: string },
+): string {
+  // A form's run class first takes the run id a copy made for it waits with
+  // (newCopySource, WrenchForms_.claim_).
+  const body = [
+    ...(form.id === undefined ? [] : [`WrenchForms_.claim_(this, ${wrenString(form.id)})`]),
+    ...(form.userConstructor ? ["super()"] : []),
+  ];
   return [
     `class ${runClassName(form.name)} is ${form.name} {`,
-    `  construct new() {${form.userConstructor ? " super() " : ""}}`,
+    body.length
+      ? ["  construct new() {", ...body.map((line) => `    ${line}`), "  }"].join("\n")
+      : "  construct new() {}",
     `}`,
   ].join("\n");
 }
@@ -1783,7 +1815,9 @@ export function bootSource(
   return [
     ...forms.map((f) => bootClassSource(f)),
     // A UserControl's instances are made when a form that places it loads.
-    ...userControls.map((u) => bootClassSource(u)),
+    ...userControls.map((u) =>
+      bootClassSource({ name: u.name, userConstructor: u.userConstructor }),
+    ),
     ...userControls.map(
       (u) => `WrenchParts_.maker_(${wrenString(u.id)}, Fn.new { ${runClassName(u.name)}.new() })`,
     ),

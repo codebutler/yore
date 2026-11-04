@@ -709,6 +709,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.key = open.document.path;
     return id;
   }
+  /** A document's copy no Wren object took (its form's constructor failed
+   *  before its first use of `this`): its run form goes, and with it the
+   *  file it was made for. Whether it went. */
+  function dropUnadoptedCopy(id: string, open: OpenDocument): boolean {
+    const f = forms.get(id);
+    // Adopted, the copy has its toolkit Form (wrench.formRef made it).
+    if (!f || f.host) return false;
+    forms.delete(id);
+    for (const c of f.doc.controls) if (formOfControl.get(c.id) === f) formOfControl.delete(c.id);
+    dbg("dropped unadopted copy", f.form.name, id);
+    void open.close();
+    return true;
+  }
   // ── Documents (G7): a document app opens one copy of its document form
   // per file, mounted with the file's inode and the shared document chrome
   // (document-runtime.ts). The program reads the file as `this.document`.
@@ -829,11 +842,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       newCopySource(docForm.doc.form.name, { docId: docForm.id, fid: id }),
       true,
     );
-    const made = forms.get(id);
     if (rc !== 0) {
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime) await runtimeError(runtime, " opening a shared document");
     }
+    if (dropUnadoptedCopy(id, open)) return false;
+    const made = forms.get(id);
     if (!made?.win) {
       void open.close();
       return false;
@@ -889,11 +903,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       newCopySource(docForm.doc.form.name, { docId: docForm.id, fid: id }),
       true,
     );
-    made = forms.get(id);
     if (rc !== 0) {
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime) await runtimeError(runtime, ` opening ${documentTitle(path)}`);
     }
+    if (dropUnadoptedCopy(id, open)) return false;
+    made = forms.get(id);
     return !!made?.win;
   }
 

@@ -33,13 +33,41 @@ const NO_MEMORY = -2147483648;
 
 /** An exported wasm function, or a host function an import supplies. Its
  *  arguments and result are WasmValues; the signature does not say so, because
- *  scriptc's compiler loops on a type that refers back to itself. */
-export type WasmFunction = (...args: unknown[]) => unknown;
+ *  scriptc's compiler loops on a type that refers back to itself. Written as a
+ *  method type so it is compared bivariantly: a host function with precise
+ *  parameters (`(fd: number) => number`) is an import. */
+export type WasmFunction = { bivarianceHack(...args: unknown[]): unknown }["bivarianceHack"];
 /** A value a wasm function takes or returns. `null` is a null reference. */
 export type WasmValue = number | bigint | WasmFunction | null;
-export type ImportValue = WasmFunction | Memory | Table | Global | Tag | number | bigint;
+/** A wasm export handed to another module as an import, as itself. scriptc's
+ *  typed view of a function is a new function, and only the export itself
+ *  links wasm to wasm; this carries the export through typed code untouched. */
+export class ExportRef {
+  readonly value: unknown;
+  constructor(value: unknown) {
+    this.value = value;
+  }
+}
+export type ImportValue =
+  | WasmFunction
+  | Memory
+  | Table
+  | Global
+  | Tag
+  | ExportRef
+  | number
+  | bigint;
 export type ImportObject = Record<string, Record<string, ImportValue>>;
 export type ValueTypeName = "i32" | "i64" | "f32" | "f64" | "anyfunc" | "funcref" | "externref";
+// The type names of the browser's WebAssembly namespace, so a module written
+// against lib.dom can `import * as WebAssembly` from here unchanged.
+export type ModuleImports = Record<string, ImportValue>;
+export type Imports = Record<string, ModuleImports>;
+/** An export: a WasmFunction, Memory, Table, Global or Tag. `unknown` because
+ *  scriptc cannot represent a union of a function and classes. */
+export type ExportValue = unknown;
+export type Exports = Record<string, ExportValue>;
+export type AddressValue = number | bigint;
 
 // 65536 slots of 8 bytes: yore-native's SCRATCH_SLOTS.
 const scratch = new DataView(ffi.toArrayBuffer(yw.scratch(), 8 * 65536, false));
@@ -55,6 +83,18 @@ export class CompileError extends Error {}
 export class LinkError extends Error {}
 export class RuntimeError extends Error {}
 
+/** A wasm exception that reached JavaScript. Guest exceptions currently trap
+ *  instead (a RuntimeError), so none is ever made; the class exists for
+ *  `instanceof` checks written against the browser's API. */
+export class Exception extends Error {
+  is(_tag: Tag): boolean {
+    return false;
+  }
+  getArg(_tag: Tag, _index: number): unknown {
+    return undefined;
+  }
+}
+
 // Exported functions: one wrapper per function id on this thread.
 const wrappers = new Map<number, WasmFunction>();
 const idsOfWrappers = new Map<unknown, number>();
@@ -62,7 +102,8 @@ const idsOfWrappers = new Map<unknown, number>();
 function funcIdOf(value: unknown): number {
   if (value === null || value === undefined) return -1;
   const id = typeof value === "function" ? idsOfWrappers.get(value) : undefined;
-  if (id === undefined) throw new TypeError("a reference slot only takes exported wasm functions or null");
+  if (id === undefined)
+    throw new TypeError("a reference slot only takes exported wasm functions or null");
   return id;
 }
 
@@ -78,7 +119,11 @@ function writeValue(slot: number, code: number, value: unknown): void {
     scratch.setInt32(at, numberOf(value) | 0, true);
     scratch.setInt32(at + 4, 0, true);
   } else if (code === T_I64) {
-    scratch.setBigInt64(at, typeof value === "bigint" ? value : BigInt(Math.trunc(numberOf(value))), true);
+    scratch.setBigInt64(
+      at,
+      typeof value === "bigint" ? value : BigInt(Math.trunc(numberOf(value))),
+      true,
+    );
   } else if (code === T_F32) {
     scratch.setFloat32(at, numberOf(value), true);
     scratch.setInt32(at + 4, 0, true);
@@ -165,7 +210,8 @@ function hostFunction(fn: WasmFunction, params: number[], results: number[], nam
   }
   hostFunctions.push({ fn, params, results, name, calls: 0 });
   for (let i = 0; i < params.length; i++) scratch.setBigInt64(i * 8, BigInt(params[i]), true);
-  for (let i = 0; i < results.length; i++) scratch.setBigInt64((params.length + i) * 8, BigInt(results[i]), true);
+  for (let i = 0; i < results.length; i++)
+    scratch.setBigInt64((params.length + i) * 8, BigInt(results[i]), true);
   return yw.funcNewHost(hostFunctions.length - 1, params.length, results.length);
 }
 
@@ -184,7 +230,8 @@ function exportedFunction(id: number): WasmFunction {
   const params: number[] = [];
   const results: number[] = [];
   for (let i = 0; i < nparams; i++) params.push(Number(scratch.getBigInt64(i * 8, true)));
-  for (let i = 0; i < nresults; i++) results.push(Number(scratch.getBigInt64((nparams + i) * 8, true)));
+  for (let i = 0; i < nresults; i++)
+    results.push(Number(scratch.getBigInt64((nparams + i) * 8, true)));
   const wrapper: WasmFunction = (...args: unknown[]): unknown => {
     for (let i = 0; i < params.length; i++) writeValue(i, params[i], i < args.length ? args[i] : 0);
     if (yw.funcCall(id) !== 0) throw takeError(new RuntimeError(lastError()));
@@ -281,16 +328,25 @@ export class Module {
     const bytes = bytesOf(source);
     const t0 = CALL_STATS ? performance.now() : 0;
     const id = yw.moduleCompile(bytes);
-    if (CALL_STATS) console.error(`[yw-compile] ${bytes.length} bytes in ${Math.round(performance.now() - t0)} ms`);
+    if (CALL_STATS)
+      console.error(
+        `[yw-compile] ${bytes.length} bytes in ${Math.round(performance.now() - t0)} ms`,
+      );
     if (id < 0) throw new CompileError(lastError());
     this.id = id;
   }
   static imports(module: unknown): { module: string; name: string; kind: string }[] {
-    if (!(module instanceof Module)) throw new TypeError("WebAssembly.Module.imports(): argument 0 must be a WebAssembly.Module");
-    return shapeOf(module.id).imports.map((i) => ({ module: i.module, name: i.name, kind: i.type.kind }));
+    if (!(module instanceof Module))
+      throw new TypeError("WebAssembly.Module.imports(): argument 0 must be a WebAssembly.Module");
+    return shapeOf(module.id).imports.map((i) => ({
+      module: i.module,
+      name: i.name,
+      kind: i.type.kind,
+    }));
   }
   static exports(module: unknown): { name: string; kind: string }[] {
-    if (!(module instanceof Module)) throw new TypeError("WebAssembly.Module.exports(): argument 0 must be a WebAssembly.Module");
+    if (!(module instanceof Module))
+      throw new TypeError("WebAssembly.Module.exports(): argument 0 must be a WebAssembly.Module");
     return shapeOf(module.id).exports.map((e) => ({ name: e.name, kind: e.type.kind }));
   }
   static customSections(): ArrayBuffer[] {
@@ -344,7 +400,11 @@ export class Memory {
     return yw.memoryNotify(this.id, BigInt(byteOffset), count);
   }
   /** Atomics.wait on a shared memory, through Wasmtime's wait queue. */
-  wait32(byteOffset: number, expected: number, timeoutMs = Infinity): "ok" | "not-equal" | "timed-out" {
+  wait32(
+    byteOffset: number,
+    expected: number,
+    timeoutMs = Infinity,
+  ): "ok" | "not-equal" | "timed-out" {
     const ns = timeoutMs === Infinity ? -1n : BigInt(Math.round(timeoutMs * 1e6));
     const r = yw.memoryWait32(this.id, BigInt(byteOffset), expected | 0, ns);
     if (r < 0) throw new RangeError(lastError());
@@ -368,7 +428,11 @@ export class Table {
       return;
     }
     const element = field(descriptor, "element") === "externref" ? T_EXTERNREF : T_FUNCREF;
-    const id = yw.tableNew(element, sizeField(descriptor, "initial", 0), sizeField(descriptor, "maximum", -1));
+    const id = yw.tableNew(
+      element,
+      sizeField(descriptor, "initial", 0),
+      sizeField(descriptor, "maximum", -1),
+    );
     if (id < 0) throw new RangeError(lastError());
     this.id = id;
   }
@@ -380,8 +444,9 @@ export class Table {
     if (id === -2n) throw new RangeError("table index out of bounds");
     return id < 0n ? null : exportedFunction(Number(id));
   }
-  set(index: number, value: WasmFunction | null = null): void {
-    if (yw.tableSet(this.id, BigInt(index), BigInt(funcIdOf(value))) !== 0) throw new RangeError(lastError());
+  set(index: number, value: unknown = null): void {
+    if (yw.tableSet(this.id, BigInt(index), BigInt(funcIdOf(value))) !== 0)
+      throw new RangeError(lastError());
   }
   grow(delta: number, init: WasmFunction | null = null): number {
     const previous = yw.tableGrow(this.id, BigInt(delta), BigInt(funcIdOf(init)));
@@ -416,6 +481,8 @@ export interface GlobalDescriptor {
   mutable?: boolean;
 }
 
+/** A numeric global. Not generic (scriptc compiles no generic class values),
+ *  and numeric only: a reference-typed global is refused at construction. */
 export class Global {
   readonly __yw = "global";
   readonly id: number;
@@ -428,23 +495,27 @@ export class Global {
     }
     const type = field(descriptor, "value");
     const code = valueCode(typeof type === "string" ? type : "");
-    if (code < 0) throw new TypeError(`unsupported global type ${String(type)}`);
-    const initial = value !== undefined ? value : code === T_I64 ? 0n : code === T_FUNCREF ? null : 0;
+    if (code < 0 || code === T_FUNCREF || code === T_EXTERNREF)
+      throw new TypeError(`unsupported global type ${String(type)}`);
+    const initial = value !== undefined ? value : code === T_I64 ? 0n : 0;
     writeValue(0, code, initial);
     const id = yw.globalNew(code, field(descriptor, "mutable") ? 1 : 0);
     if (id < 0) throw new TypeError(lastError());
     this.id = id;
     this.code = code;
   }
-  get value(): WasmValue {
+  get value(): number | bigint {
     yw.globalGet(this.id);
-    return readValue(0, this.code);
+    const value = readValue(0, this.code);
+    if (typeof value !== "number" && typeof value !== "bigint")
+      throw new TypeError("reference-typed globals are not supported");
+    return value;
   }
-  set value(v: WasmValue) {
+  set value(v: number | bigint) {
     writeValue(0, this.code, v);
     if (yw.globalSet(this.id) !== 0) throw new TypeError(lastError());
   }
-  valueOf(): WasmValue {
+  valueOf(): number | bigint {
     return this.value;
   }
 }
@@ -464,7 +535,8 @@ export class Tag {
     }
     const list = field(descriptor, "parameters");
     const parameters: string[] = Array.isArray(list) ? list.map((p) => String(p)) : [];
-    for (let i = 0; i < parameters.length; i++) scratch.setBigInt64(i * 8, BigInt(valueCode(parameters[i])), true);
+    for (let i = 0; i < parameters.length; i++)
+      scratch.setBigInt64(i * 8, BigInt(valueCode(parameters[i])), true);
     const id = yw.tagNew(parameters.length);
     if (id < 0) throw new TypeError(lastError());
     this.id = id;
@@ -472,20 +544,42 @@ export class Tag {
 }
 
 // ── Instance ────────────────────────────────────────────────────────────────
+/** An import given as an ExportRef: the export itself, wasm to wasm. */
+function exportRefPair(imp: ModuleImport, value: unknown): [number, number] {
+  const where = `import ${imp.module}.${imp.name}`;
+  if (imp.type.kind === "function") {
+    const wasmId = idsOfWrappers.get(value);
+    if (wasmId === undefined)
+      throw new LinkError(`${where}: an ExportRef must hold a wasm function`);
+    return [K_FUNC, wasmId];
+  }
+  if (value instanceof Memory) return [K_MEMORY, value.id];
+  if (value instanceof Table) return [K_TABLE, value.id];
+  if (value instanceof Global) return [K_GLOBAL, value.id];
+  if (value instanceof Tag) return [K_TAG, value.id];
+  throw new LinkError(`${where}: an ExportRef must hold a wasm export`);
+}
+
 function importPair(imp: ModuleImport, value: ImportValue | undefined): [number, number] {
+  const object: Memory | Table | Global | Tag | ExportRef | null =
+    typeof value === "object" && value !== null ? value : null;
+  if (object instanceof ExportRef) return exportRefPair(imp, object.value);
   const type = imp.type;
   const where = `import ${imp.module}.${imp.name}`;
   if (type.kind === "function") {
     if (typeof value !== "function") throw new LinkError(`${where} must be a function`);
     const wasmId = idsOfWrappers.get(value);
-    return [K_FUNC, wasmId !== undefined ? wasmId : hostFunction(value, type.params ?? [], type.results ?? [], imp.name)];
+    return [
+      K_FUNC,
+      wasmId !== undefined
+        ? wasmId
+        : hostFunction(value, type.params ?? [], type.results ?? [], imp.name),
+    ];
   }
   if (type.kind === "global" && (typeof value === "number" || typeof value === "bigint")) {
     const g = new Global({ value: VALUE_NAMES[type.value ?? 0] ?? "i32", mutable: false }, value);
     return [K_GLOBAL, g.id];
   }
-  const object: Memory | Table | Global | Tag | null =
-    typeof value === "object" && value !== null ? value : null;
   if (type.kind === "memory") {
     if (!(object instanceof Memory)) throw new LinkError(`${where} must be a WebAssembly.Memory`);
     return [K_MEMORY, object.id];
@@ -495,7 +589,8 @@ function importPair(imp: ModuleImport, value: ImportValue | undefined): [number,
     return [K_TABLE, object.id];
   }
   if (type.kind === "global") {
-    if (!(object instanceof Global)) throw new LinkError(`${where} must be a number or a WebAssembly.Global`);
+    if (!(object instanceof Global))
+      throw new LinkError(`${where} must be a number or a WebAssembly.Global`);
     return [K_GLOBAL, object.id];
   }
   if (type.kind === "tag") {
@@ -512,7 +607,8 @@ export class Instance {
   // `module` is checked here rather than typed: JavaScript callers hand in
   // values their own JSDoc types as the browser's WebAssembly.Module.
   constructor(module: unknown, importObject: ImportObject = {}) {
-    if (!(module instanceof Module)) throw new TypeError("WebAssembly.Instance(): argument 0 must be a WebAssembly.Module");
+    if (!(module instanceof Module))
+      throw new TypeError("WebAssembly.Instance(): argument 0 must be a WebAssembly.Module");
     const shape = shapeOf(module.id);
     // Reflect.get, not an index: an import namespace may be a Proxy that
     // answers any name (a dynamic linker's GOT), and scriptc cannot index a
@@ -520,7 +616,9 @@ export class Instance {
     const pairs = shape.imports.map((imp) => {
       const namespace: unknown = Reflect.get(importObject, imp.module);
       const value =
-        typeof namespace === "object" && namespace !== null ? Reflect.get(namespace, imp.name) : undefined;
+        typeof namespace === "object" && namespace !== null
+          ? Reflect.get(namespace, imp.name)
+          : undefined;
       return importPair(imp, value as ImportValue | undefined);
     });
     for (let i = 0; i < pairs.length; i++) {
@@ -545,7 +643,8 @@ export class Instance {
       if (kind === K_FUNC) entries.push([e.name, exportedFunction(id)]);
       else if (kind === K_MEMORY) entries.push([e.name, new Memory({ __yw: "memory", id })]);
       else if (kind === K_TABLE) entries.push([e.name, new Table({ __yw: "table", id })]);
-      else if (kind === K_GLOBAL) entries.push([e.name, new Global({ __yw: "global", id, code: e.type.value })]);
+      else if (kind === K_GLOBAL)
+        entries.push([e.name, new Global({ __yw: "global", id, code: e.type.value })]);
       else if (kind === K_TAG) entries.push([e.name, new Tag({ __yw: "tag", id })]);
     }
     // Built from entries, not by writing names into an object one by one.
@@ -562,6 +661,11 @@ export async function compile(source: BufferSource): Promise<Module> {
   return new Module(source);
 }
 
+export function instantiate(source: Module, importObject?: ImportObject): Promise<Instance>;
+export function instantiate(
+  source: BufferSource,
+  importObject?: ImportObject,
+): Promise<{ module: Module; instance: Instance }>;
 export async function instantiate(
   source: BufferSource | Module,
   importObject?: ImportObject,
@@ -579,7 +683,12 @@ export function reviveWasm(value: unknown): unknown {
     if (idOf(value) >= 0) throw new TypeError("only a shared WebAssembly.Memory can cross threads");
     return new Memory(value);
   }
-  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) return value;
+  if (
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer ||
+    value instanceof SharedArrayBuffer
+  )
+    return value;
   // Copies, never writes into the value it was given: a computed-key write on
   // an arbitrary object makes scriptc treat every class instance in the
   // program as a dynamic, key-addressable object (measured: the softmmu pass
@@ -598,6 +707,7 @@ export const YoreWebAssembly = {
   CompileError,
   LinkError,
   RuntimeError,
+  Exception,
   validate,
   compile,
   instantiate,

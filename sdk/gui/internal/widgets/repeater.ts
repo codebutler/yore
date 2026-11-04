@@ -13,7 +13,7 @@ import {
   listViewportHeight,
   type ListNavigationKey,
 } from "../list-navigation.ts";
-import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
+import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
@@ -415,8 +415,10 @@ export class Repeater extends Widget {
   }
 
   #fireChange(): void {
-    const index = this.getSelectedIndex();
-    for (const fn of this.#change) fn(index);
+    untrack(() => {
+      const index = this.getSelectedIndex();
+      for (const fn of this.#change) fn(index);
+    });
   }
 
   #fireActivate(index: number): void {
@@ -443,116 +445,136 @@ export class Repeater extends Widget {
    * runs only for the visible window; rows are disposed on exit. The eager
    * child API remains available separately for callers that own row widgets. */
   data<T>(items: readonly T[], makeRow: (item: T, index: number) => WidgetNode): this {
-    const started = performance.now();
-    this.#releaseFrames();
-    for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
-    this.#lazyItems = null;
-    this.#startVirtual([]);
-    this.#lazyItems = items;
-    this.#makeRow = makeRow as (item: unknown, index: number) => WidgetNode;
-    this.#selectedRow.set(null);
-    this.#selectedLazyIndex.set(null);
-    this.#lazyCount.set(items.length);
-    this.#resetMeasurements();
-    this.#sizeSpacer();
-    this.#renderWindow();
-    flagLog(
-      "yore.collections.itemDebug",
-      "collections-items",
-      "Repeater.data",
-      items.length,
-      "items",
-      Math.round(performance.now() - started),
-      "ms",
-      this.#frames.length,
-      "realized",
-    );
-    return this;
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      const started = performance.now();
+      this.#releaseFrames();
+      for (const row of this.#allRows) if (row.lifecycle !== "disposed") row.dispose();
+      this.#lazyItems = null;
+      this.#startVirtual([]);
+      this.#lazyItems = items;
+      this.#makeRow = makeRow as (item: unknown, index: number) => WidgetNode;
+      this.#selectedRow.set(null);
+      this.#selectedLazyIndex.set(null);
+      this.#lazyCount.set(items.length);
+      this.#resetMeasurements();
+      this.#sizeSpacer();
+      this.#renderWindow();
+      flagLog(
+        "yore.collections.itemDebug",
+        "collections-items",
+        "Repeater.data",
+        items.length,
+        "items",
+        Math.round(performance.now() - started),
+        "ms",
+        this.#frames.length,
+        "realized",
+      );
+      return this;
+    });
   }
 
   override replaceChildren(children: readonly WidgetNode[]): this {
-    if (this.#lazyItems) {
-      this.#releaseFrames();
-      this.#lazyItems = null;
-      this.#makeRow = null;
-      this.#lazyCount.set(0);
-      this.#selectedLazyIndex.set(null);
-    }
-    if (this.#virtual || children.length > 100) {
-      this.#releaseFrames();
-      const keep = new Set(children);
-      for (const row of this.#allRows) if (!keep.has(row)) row.dispose();
-      this.#startVirtual(children);
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      if (this.#lazyItems) {
+        this.#releaseFrames();
+        this.#lazyItems = null;
+        this.#makeRow = null;
+        this.#lazyCount.set(0);
+        this.#selectedLazyIndex.set(null);
+      }
+      if (this.#virtual || children.length > 100) {
+        this.#releaseFrames();
+        const keep = new Set(children);
+        for (const row of this.#allRows) if (!keep.has(row)) row.dispose();
+        this.#startVirtual(children);
+        return this;
+      }
+      const note = this.#emptyNote.children[0];
+      const rows = note ? children.filter((child) => child !== note) : children;
+      this.#replacing = true;
+      try {
+        super.replaceChildren(note ? [...rows, note] : rows);
+      } finally {
+        this.#replacing = false;
+      }
+      this.#syncRows();
       return this;
-    }
-    const note = this.#emptyNote.children[0];
-    const rows = note ? children.filter((child) => child !== note) : children;
-    this.#replacing = true;
-    try {
-      super.replaceChildren(note ? [...rows, note] : rows);
-    } finally {
-      this.#replacing = false;
-    }
-    this.#syncRows();
-    return this;
+    });
   }
 
   override append(child: WidgetNode): this {
-    if (this.#lazyItems && !this.#replacing)
-      throw new Error("use data() to update a data-backed Repeater");
-    if (this.#virtual && !this.#replacing) {
-      this.#allRows.push(child);
-      this.#ensureMeasureCapacity();
-      this.#scheduleSpacerSize();
-      if (this.#allRows.length <= this.#windowEnd + 1) this.#renderWindow();
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      if (this.#lazyItems && !this.#replacing)
+        throw new Error("use data() to update a data-backed Repeater");
+      if (this.#virtual && !this.#replacing) {
+        this.#allRows.push(child);
+        this.#ensureMeasureCapacity();
+        this.#scheduleSpacerSize();
+        if (this.#allRows.length <= this.#windowEnd + 1) this.#renderWindow();
+        return this;
+      }
+      if (this.#rows.get().length >= 100) {
+        this.#startVirtual([...this.#rows.get(), child]);
+        return this;
+      }
+      const note = this.#emptyNote.children[0];
+      if (note && child !== note) super.insert(child, this.childNodes.indexOf(note));
+      else super.append(child);
+      if (!this.#replacing) this.#syncRows();
       return this;
-    }
-    if (this.#rows.get().length >= 100) {
-      this.#startVirtual([...this.#rows.get(), child]);
-      return this;
-    }
-    const note = this.#emptyNote.children[0];
-    if (note && child !== note) super.insert(child, this.childNodes.indexOf(note));
-    else super.append(child);
-    if (!this.#replacing) this.#syncRows();
-    return this;
+    });
   }
 
   override insert(child: WidgetNode, index: number): this {
-    if (this.#lazyItems && !this.#replacing)
-      throw new Error("use data() to update a data-backed Repeater");
-    if (this.#virtual && !this.#replacing) {
-      this.#allRows.splice(index, 0, child);
-      this.#resetMeasurements();
-      this.#scheduleSpacerSize();
-      this.#renderWindow();
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      if (this.#lazyItems && !this.#replacing)
+        throw new Error("use data() to update a data-backed Repeater");
+      if (this.#virtual && !this.#replacing) {
+        this.#allRows.splice(index, 0, child);
+        this.#resetMeasurements();
+        this.#scheduleSpacerSize();
+        this.#renderWindow();
+        return this;
+      }
+      const note = this.#emptyNote.children[0];
+      const at = note ? Math.min(index, this.childNodes.indexOf(note)) : index;
+      super.insert(child, at);
+      if (!this.#replacing) this.#syncRows();
       return this;
-    }
-    const note = this.#emptyNote.children[0];
-    const at = note ? Math.min(index, this.childNodes.indexOf(note)) : index;
-    super.insert(child, at);
-    if (!this.#replacing) this.#syncRows();
-    return this;
+    });
   }
 
   override remove(child: WidgetNode): boolean {
-    if (this.#lazyItems && !this.#replacing)
-      throw new Error("use data() to update a data-backed Repeater");
-    if (this.#virtual && !this.#replacing) {
-      const index = this.#allRows.indexOf(child);
-      if (index < 0) return false;
-      this.#releaseFrames();
-      this.#allRows.splice(index, 1);
-      this.#rows.set([...this.#allRows]);
-      this.#allRows = [...this.#rows.get()];
-      this.#resetMeasurements();
-      this.#scheduleSpacerSize();
-      this.#renderWindow();
-      return true;
-    }
-    const removed = super.remove(child);
-    if (removed && !this.#replacing) this.#syncRows();
-    return removed;
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      if (this.#lazyItems && !this.#replacing)
+        throw new Error("use data() to update a data-backed Repeater");
+      if (this.#virtual && !this.#replacing) {
+        const index = this.#allRows.indexOf(child);
+        if (index < 0) return false;
+        this.#releaseFrames();
+        this.#allRows.splice(index, 1);
+        this.#rows.set([...this.#allRows]);
+        this.#allRows = [...this.#rows.get()];
+        this.#resetMeasurements();
+        this.#scheduleSpacerSize();
+        this.#renderWindow();
+        return true;
+      }
+      const removed = super.remove(child);
+      if (removed && !this.#replacing) this.#syncRows();
+      return removed;
+    });
   }
 
   /**
@@ -609,15 +631,19 @@ export class Repeater extends Widget {
    * @wren-design label=Selectable
    */
   rowsSelectable(value = true): this {
-    this.#selectable.set(value);
-    this.control({ focusStop: value });
-    this.semantics({ role: value ? "listbox" : "list", focusable: value });
-    if (value) this.paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "dashed"));
-    else {
-      this.paintState("focus", new Style());
-      for (const row of this.#rows.get()) if (row instanceof Widget) row.selected(false);
-    }
-    return this;
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      this.#selectable.set(value);
+      this.control({ focusStop: value });
+      this.semantics({ role: value ? "listbox" : "list", focusable: value });
+      if (value) this.paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "dashed"));
+      else {
+        this.paintState("focus", new Style());
+        for (const row of this.#rows.get()) if (row instanceof Widget) row.selected(false);
+      }
+      return this;
+    });
   }
 
   /** Whether the user may pick a row. */
@@ -635,15 +661,19 @@ export class Repeater extends Widget {
    * when the rows reorder, and clears when the row leaves.
    */
   selectedIndex(index: number | null): this {
-    if (this.#lazyItems) {
-      this.#selectedLazyIndex.set(
-        index !== null && index >= 0 && index < this.#rowCount() ? index : null,
-      );
+    // A change, not a read: a caller building rows inside its own effect
+    // must not come to depend on them.
+    return untrack(() => {
+      if (this.#lazyItems) {
+        this.#selectedLazyIndex.set(
+          index !== null && index >= 0 && index < this.#rowCount() ? index : null,
+        );
+        return this;
+      }
+      const row = index === null ? null : (this.#rows.get()[index] ?? null);
+      this.#selectedRow.set(row);
       return this;
-    }
-    const row = index === null ? null : (this.#rows.get()[index] ?? null);
-    this.#selectedRow.set(row);
-    return this;
+    });
   }
 
   /** Its rows, in order: every one it holds, whether or not it is drawn

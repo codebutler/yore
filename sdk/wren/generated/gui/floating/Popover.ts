@@ -4,14 +4,14 @@
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { PopoverDismissEvent } from "./PopoverDismissEvent.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Popover = defineClass("Popover", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Popover",
+  module: "gui/floating",
+  wire: "gui/floating.Popover",
   description:
     "A floating panel hung from a rectangle — a picker, a note, a small form. It closes on Escape and on a press outside it, and reports that with `onDismiss`. Open it with `openOverlay()` (or `openPopover`).",
-  docs: '```wren\nimport "gui/toolkit" for Popover, Text\nvar tip = Popover.new({\n  "anchor": {"left": 100, "top": 100, "right": 160, "bottom": 120},\n  "content": Text.new("Saved")\n})\ntip.onDismiss {|e| System.print("gone") }\n```',
+  docs: '```wren\nimport "gui/floating" for Popover\nimport "gui/toolkit" for Text\nvar tip = Popover.new({\n  "anchor": {"left": 100, "top": 100, "right": 160, "bottom": 120},\n  "content": Text.new("Saved")\n})\ntip.onDismiss {|e| System.print("gone") }\n```',
   extends: Widget,
   constructors: {
     new: ctor(

@@ -6,7 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
 import { Length } from "./Length.ts";
 import { Listbox } from "./Listbox.ts";
-import { Popover } from "./Popover.ts";
+import { Popover } from "../floating/Popover.ts";
 import { QuickOpen } from "../palette/QuickOpen.ts";
 import { Widget } from "./Widget.ts";
 
@@ -17,6 +17,51 @@ export const Toolkit = defineService("Toolkit", {
     "The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.",
   docs: 'Every widget is a class (`Button`, `Column`, `Label`…) made with `new`;\nits setters return the widget, so a tree reads as one chain, and\n`children([…])` puts other widgets inside it. Events are blocks:\n`button.onClick { |e| … }`.\n\n```wren\nimport "gui/toolkit" for Button, Text\nvar ok = Button.new("OK")\nSystem.print(ok.text) //> OK\n```',
   methods: {
+    openPopover: method(
+      {
+        options: t.record(
+          {
+            anchor: t.record(
+              { left: t.num, top: t.num, right: t.num, bottom: t.num },
+              "ScreenBounds",
+            ),
+            boundary: t.optional(
+              t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
+            ),
+            dismissOnEscape: t.optional(t.bool),
+            content: t.handle(Widget),
+            placement: t.optional(
+              t.enum([
+                "bottom-start",
+                "bottom-end",
+                "top-start",
+                "right-start",
+                "left-start",
+                "center",
+              ]),
+            ),
+            matchWidth: t.optional(t.bool),
+            band: t.optional(
+              t.enum([
+                "desktop",
+                "sticky",
+                "windowBase",
+                "alwaysOnTop",
+                "dockGuide",
+                "modal",
+                "taskbar",
+                "dialog",
+                "menu",
+              ]),
+            ),
+            trigger: t.optional(t.handle(Widget)),
+          },
+          "PopoverOptions",
+        ),
+      },
+      t.handle(Popover),
+      "Opens a popover on the desktop's floating layer.",
+    ),
     prefersReducedMotion: method(
       {},
       t.bool,
@@ -133,51 +178,6 @@ export const Toolkit = defineService("Toolkit", {
       },
       t.handle(QuickOpen),
       "Opens a quick-open palette on the desktop's floating layer.",
-    ),
-    openPopover: method(
-      {
-        options: t.record(
-          {
-            anchor: t.record(
-              { left: t.num, top: t.num, right: t.num, bottom: t.num },
-              "ScreenBounds",
-            ),
-            boundary: t.optional(
-              t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
-            ),
-            dismissOnEscape: t.optional(t.bool),
-            content: t.handle(Widget),
-            placement: t.optional(
-              t.enum([
-                "bottom-start",
-                "bottom-end",
-                "top-start",
-                "right-start",
-                "left-start",
-                "center",
-              ]),
-            ),
-            matchWidth: t.optional(t.bool),
-            band: t.optional(
-              t.enum([
-                "desktop",
-                "sticky",
-                "windowBase",
-                "alwaysOnTop",
-                "dockGuide",
-                "modal",
-                "taskbar",
-                "dialog",
-                "menu",
-              ]),
-            ),
-            trigger: t.optional(t.handle(Widget)),
-          },
-          "PopoverOptions",
-        ),
-      },
-      t.handle(Popover),
-      "Opens a popover on the desktop's floating layer.",
     ),
     calculatedLength: method(
       { left: t.value(Length), operator: t.enum(["add", "subtract"]), right: t.value(Length) },

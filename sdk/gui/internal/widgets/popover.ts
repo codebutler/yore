@@ -45,7 +45,8 @@ export interface PopoverOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Popover, Text
+ * import "gui/floating" for Popover
+ * import "gui/toolkit" for Text
  * var tip = Popover.new({
  *   "anchor": {"left": 100, "top": 100, "right": 160, "bottom": 120},
  *   "content": Text.new("Saved")

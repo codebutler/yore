@@ -33,7 +33,8 @@ export interface SurfaceOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Surface, Text
+ * import "gui/floating" for Surface
+ * import "gui/toolkit" for Text
  * var banner = Surface.new().child(Text.new("Saved"))
  * // banner.open() puts it up over every window; banner.close() takes it down.
  * ```

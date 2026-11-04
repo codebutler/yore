@@ -1,0 +1,19 @@
+sdk/wren/fluent-posts-vm.test.ts
+  s_ea0966cc4014b6::t_e1c70f8db9237c 90-94,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0db11b12bcfe2394d24b88956df5f0a462496de2",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

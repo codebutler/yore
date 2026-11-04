@@ -103,16 +103,17 @@ export function errorReports(
  *  arrived in: on a main-thread VM a post that fails at once comes before
  *  the abort and one that fails later (a post that awaits) after it; on a
  *  worker, in the order the messages came. The error sheet shows `ending`
- *  (the last report that is no post); `posts` are Output lines. When
- *  nothing stopped (`stopped` false), only the posts are reported. */
+ *  (the last report that is no post); every other runtime report — the
+ *  posts, and any earlier error that did not stop it (a block's own) — is
+ *  an Output line, in arrival order. When nothing stopped (`stopped`
+ *  false), every runtime report is an Output line. */
 export function fiberEnding(
   reports: readonly ErrorReport[],
   stopped = true,
 ): { readonly posts: readonly ErrorReport[]; readonly ending: ErrorReport | undefined } {
   const runtime = reports.filter((r) => r.kind === "runtime");
-  const posts = runtime.filter((r) => r.post);
-  const others = runtime.filter((r) => !r.post);
-  return { posts: stopped ? posts : runtime, ending: stopped ? others.at(-1) : undefined };
+  const ending = stopped ? runtime.filter((r) => !r.post).at(-1) : undefined;
+  return { posts: runtime.filter((r) => r !== ending), ending };
 }
 
 /** Counts post failures by where they were made and the member that

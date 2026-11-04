@@ -1770,8 +1770,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
     }
   }
-  /** The report that ended a fiber (the sheet's); the posts that failed on
-   *  the way are Output lines (run-bridge.ts fiberEnding). */
+  /** The report that ended a fiber (the sheet's); the other runtime
+   *  reports on the way (failed posts, an earlier error that did not stop
+   *  it) are Output lines (run-bridge.ts fiberEnding). */
   function stoppedBy(reports: readonly ErrorReport[]): ErrorReport | undefined {
     const { posts, ending } = fiberEnding(reports);
     postFailures(posts);

@@ -78,6 +78,14 @@ describe("posts that fail, and the error that stops a fiber", () => {
     // Whatever order they arrived in: a post that failed after the abort
     // (it awaited) is still a post, and the abort still what stopped it.
     expect(fiberEnding([abort, post])).toEqual({ posts: [post], ending: abort });
+    // An untagged runtime report before the one that stopped the fiber (a
+    // block's own error, reported as it failed) stays an Output line.
+    const earlier: ErrorReport = {
+      kind: "runtime",
+      message: "Num does not implement 'y'.",
+      line: 2,
+    };
+    expect(fiberEnding([earlier, post, abort])).toEqual({ posts: [earlier, post], ending: abort });
     // Code that went on: every runtime report is a post.
     expect(fiberEnding([post, post], false)).toEqual({ posts: [post, post], ending: undefined });
     expect(fiberEnding([])).toEqual({ posts: [], ending: undefined });

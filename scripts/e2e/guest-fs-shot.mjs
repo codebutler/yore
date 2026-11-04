@@ -33,8 +33,8 @@ await page.evaluate(() => {
 
 // ── Simulate the guest's ninepd dialing in, mounting /Linux for real ──────
 const mounted = await page.evaluate(async () => {
-  const { createNinePServer } = await import("/vendor/linux-wasm/runtime/ninep/server.js");
-  const { MemVfs } = await import("/vendor/linux-wasm/runtime/ninep/mem-vfs.js");
+  const { createNinePServer } = await import("/vendor/linux-wasm/runtime/ninep/server.ts");
+  const { MemVfs } = await import("/vendor/linux-wasm/runtime/ninep/mem-vfs.ts");
   const { serveGuestFs } = await import("/sdk/lib/linux/internal/guest-fs.ts");
   const vfs = await import("/sdk/system/files.ts");
 

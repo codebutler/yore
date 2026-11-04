@@ -466,7 +466,9 @@ export function createSemanticWindowMounts(
         appWindow.own(disposeDocumentPolicy);
       }
       await composition.presentation.completeWindowMount(appWindow, presentationRequest(manifest));
-      if (manifest.sheet && (manifest.sheet.lifecycle !== "mounted" || manifest.sheet.isClosed()))
+      // Retired once off its desktop (a Form whose Unload runs still owns
+      // its sheets).
+      if (manifest.sheet && !frameSystem(manifest.sheet).onDesktop())
         throw new SheetOwnerRetired(manifest.sheet);
       if (
         disposed ||

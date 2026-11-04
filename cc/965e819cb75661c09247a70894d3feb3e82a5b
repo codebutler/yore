@@ -1,0 +1,70 @@
+img/icons/yore/key-up.svg
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+  s_b5ee7d00d4934b::t_2bca1975233565 2
+img/icons/yore/key-right.svg
+  s_b5ee7d00d4934b::t_6281e14f2f3b0f 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+img/icons/yore/key-delete-left.svg
+  s_b5ee7d00d4934b::t_1d6b74f315c1b6 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+sdk/gui/internal/shortcut-glyphs.test.ts
+  s_b5ee7d00d4934b::t_8f7ebb8398554f 7
+  s_b5ee7d00d4934b::t_1112fbd194c5a5 1-6,8-18
+img/icons/yore/key-command.svg
+  s_b5ee7d00d4934b::t_2bca1975233565 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+img/icons/yore/key-shift.svg
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+  s_b5ee7d00d4934b::t_2bca1975233565 2
+img/icons/yore/key-return.svg
+  s_b5ee7d00d4934b::t_2bca1975233565 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+sdk/platform/icon-assets.ts
+  s_b5ee7d00d4934b::t_47828deee973a7 234-247
+img/icons/yore/key-escape.svg
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+  s_b5ee7d00d4934b::t_1d6b74f315c1b6 2
+img/icons/yore/key-tab.svg
+  s_b5ee7d00d4934b::t_6281e14f2f3b0f 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+sdk/gui/internal/menu-engine.ts
+  s_b5ee7d00d4934b::t_3ed568e9b81a48 38,727-729,731,872-874,879,908,913,934-942
+  s_b5ee7d00d4934b::t_d3a242b4e4676a 930-932
+sdk/gui/internal/widgets/quick-open.ts
+  s_b5ee7d00d4934b::t_b3163b90ab5d7f 21,156-158,160-171,183,191,193-194,197,199-200,203,205
+img/icons/yore/key-option.svg
+  s_b5ee7d00d4934b::t_2bca1975233565 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+img/icons/yore/key-control.svg
+  s_b5ee7d00d4934b::t_2bca1975233565 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+img/icons/yore/key-delete-right.svg
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+  s_b5ee7d00d4934b::t_1d6b74f315c1b6 2
+img/icons/manifest.json
+  s_b5ee7d00d4934b::t_47828deee973a7 2006-2018
+img/icons/yore/key-down.svg
+  s_b5ee7d00d4934b::t_6281e14f2f3b0f 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+sdk/gui/internal/shortcut-glyphs.ts
+  s_b5ee7d00d4934b::t_22c91daa97feb2 1-44
+img/icons/yore/key-left.svg
+  s_b5ee7d00d4934b::t_2bca1975233565 2
+  s_b5ee7d00d4934b::t_99a6e85c50e011 1,3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc965e819cb75661c09247a70894d3feb3e82a5b",
+  "prompts": {},
+  "sessions": {
+    "s_b5ee7d00d4934b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "09cdeb29-f0c8-4ac1-90fc-c08bacaedbad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

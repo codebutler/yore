@@ -1,0 +1,20 @@
+blog/2026-11-04-every-group-is-a-page.md
+  s_b5ee7d00d4934b::t_62c0372cf7b23d 1-119,121-141
+  s_b5ee7d00d4934b::t_5b072b605910b8 120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2dc1d5cb2aadad9392b39a5a72697ffa8a6759b2",
+  "prompts": {},
+  "sessions": {
+    "s_b5ee7d00d4934b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "09cdeb29-f0c8-4ac1-90fc-c08bacaedbad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+sdk/gui/internal/window-frame/title-chevron.ts
+  s_b5ee7d00d4934b::t_a81f4464e0d77c 22,25,31-32
+sdk/gui/internal/widgets/window.ts
+  s_b5ee7d00d4934b::t_a81f4464e0d77c 831
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_b5ee7d00d4934b::t_3384cb979db03d 369-370
+sdk/gui/internal/window-frame/application-window.ts
+  s_b5ee7d00d4934b::t_a81f4464e0d77c 240-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "121355a915c1c756bdf365ba4d870eef29f18fb4",
+  "prompts": {},
+  "sessions": {
+    "s_b5ee7d00d4934b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "09cdeb29-f0c8-4ac1-90fc-c08bacaedbad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

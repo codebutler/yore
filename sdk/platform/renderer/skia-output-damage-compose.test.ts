@@ -12,6 +12,8 @@ import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
+import type { Widget } from "../../gui/internal/widgets/widget.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { commitCanvasWorkerFrame, onCanvasWorkerFrameDue } from "../../gui/canvas-surface.ts";
@@ -1553,3 +1555,123 @@ for (const scale of [1, 1.5])
       off();
     }
   });
+
+// Output damage, cleanup of Task 11: a display list that re-records for an
+// interaction change (hover, focus) or while a node animates composes only
+// the nodes involved at age 1, and the pixels equal a full compose.
+
+/** A taskbar-shaped display-list root of buttons and, optionally, a
+ *  spinner, mounted at (40, 30) on a 400x200 desk. */
+function buttonBar(spinner = false) {
+  const buttons = [
+    new Button("One").w(80).h(24),
+    new Button("Two").w(80).h(24),
+    new Button("Three").w(80).h(24),
+  ];
+  const caption = new Text("Idle");
+  const children: Widget[] = [...buttons, caption];
+  if (spinner) {
+    const dot = new Box()
+      .w(16)
+      .h(6)
+      .background(Color.rgb(200, 30, 30));
+    widgetKernel(dot).paint({ animation: { kind: "spin", axis: "z", durationMs: 1000 } });
+    children.push(dot);
+  }
+  const root = new Box()
+    .flow("row")
+    .w(380)
+    .h(40)
+    .gap(6)
+    .p(8)
+    .items("center")
+    .background(Color.rgb(236, 236, 242))
+    .children(children);
+  return { root, buttons, caption };
+}
+
+test("a display list whose only change is hover composes just the two buttons", async () => {
+  const d = desk(400, 200);
+  const bar = buttonBar();
+  const { tree } = d.box(bar.root, 10, 30);
+  await d.settle();
+  const centre = (button: Button) => {
+    const rect = tree.rect(button.id);
+    return { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
+  };
+  d.renderer.pointer(tree, { type: "move", ...centre(bar.buttons[0]!) });
+  const first = tree.hover;
+  d.check();
+  d.renderer.pointer(tree, { type: "move", ...centre(bar.buttons[1]!) });
+  expect(tree.hover).not.toBe(first);
+  const result = d.check();
+  const rects = rectsOf(result.damage);
+  expect(rects.length).toBeGreaterThan(0);
+  // Not the bar: the third button and the caption are untouched.
+  const third = tree.rect(bar.buttons[2]!.id);
+  const caption = tree.rect(bar.caption.id);
+  for (const rect of rects) {
+    expect(rect.left < third.right && third.left < rect.right).toBe(false);
+    expect(rect.left < caption.right && caption.left < rect.right).toBe(false);
+  }
+  expect(area(rects)).toBeLessThan(380 * 40);
+});
+
+test("a display list whose only change is focus composes just the focused buttons", async () => {
+  const d = desk(400, 200);
+  const bar = buttonBar();
+  const { tree } = d.box(bar.root, 10, 30);
+  await d.settle();
+  bar.buttons[0]!.focus();
+  d.check();
+  d.renderer.key(tree, "Tab");
+  expect(tree.focus).toBe(bar.buttons[1]!.id);
+  const result = d.check();
+  const rects = rectsOf(result.damage);
+  const caption = tree.rect(bar.caption.id);
+  const third = tree.rect(bar.buttons[2]!.id);
+  for (const rect of rects) {
+    expect(rect.left < third.right && third.left < rect.right).toBe(false);
+    expect(rect.left < caption.right && caption.left < rect.right).toBe(false);
+  }
+  expect(area(rects)).toBeLessThan(380 * 40);
+});
+
+test("a display list that re-records while a node animates joins the animating regions", async () => {
+  const clock: Clock = {
+    t: 0,
+    now() {
+      return this.t;
+    },
+  };
+  const d = desk(400, 200, 1, { clock });
+  const bar = buttonBar(true);
+  const { tree, mounted } = d.box(bar.root, 10, 30);
+  await d.settle();
+  clock.t += 125;
+  d.check();
+  // A scene change (the caption's text) while the spinner turns.
+  bar.caption.text("Busy");
+  mounted.flush();
+  clock.t += 125;
+  const result = d.check();
+  const rects = rectsOf(result.damage);
+  const caption = tree.rect(bar.caption.id);
+  const spinner = tree.rect(bar.root.childNodes[4]!.id);
+  const covered = (inner: Rect) =>
+    rects.some(
+      (r) =>
+        r.left <= inner.left &&
+        r.top <= inner.top &&
+        r.right >= inner.right &&
+        r.bottom >= inner.bottom,
+    );
+  expect(covered(caption)).toBe(true);
+  expect(covered(spinner)).toBe(true);
+  expect(area(rects)).toBeLessThan(380 * 40);
+  // A hover change in the same record joins in too.
+  const one = tree.rect(bar.buttons[0]!.id);
+  d.renderer.pointer(tree, { type: "move", x: one.left + 10, y: one.top + 10 });
+  clock.t += 125;
+  d.check();
+});

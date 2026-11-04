@@ -324,6 +324,85 @@ function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean
   return regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea;
 }
 
+/** The interaction values a painter reads directly, whether or not the
+ *  scene or layout changed: a hovered node, a hovered link or scrollbar,
+ *  the focused node and its look. A window's picture inputs and a display
+ *  list's presentation inputs both carry them. */
+interface InteractionValues {
+  readonly hover: WidgetId | null;
+  readonly hoverLink: { readonly id: WidgetId } | null;
+  readonly scrollbarHover: { readonly id: WidgetId } | null;
+  readonly focus: WidgetId | null;
+  readonly focusVisible: boolean;
+  /** Only a window records it; a display list has no editing look. */
+  readonly editingFocused?: boolean;
+  readonly active: boolean;
+}
+
+/** The paint inputs a cached display list depends on
+ *  (`#presentationInputs`); a change to any re-records. */
+interface PresentationInputs extends InteractionValues {
+  readonly scene: number;
+  readonly layout: number;
+  readonly paint: number;
+  readonly fonts: number;
+  readonly images: number;
+  readonly masks: number;
+  readonly palette: ThemePalette;
+  readonly colorScheme: "light" | "dark" | undefined;
+  readonly reducedMotion: boolean | undefined;
+  readonly scale: number;
+}
+
+/** Add to `damage` where the interaction values that changed between
+ *  `previous` and `current` repaint: the old and new extents of the hovered
+ *  node, link, scrollbar and focus target (the painter reads these
+ *  directly, so their nodes repaint whether or not they relaid). `before`
+ *  gives a node's extent as the picture being replaced drew it, `after` as
+ *  the next one will. False when an extent is unbounded or the damage no
+ *  longer fits in `maxArea`, and when a paper window's scrollbars (read at
+ *  paint time) depend on activation, which changed. One implementation for
+ *  window pictures and display lists. */
+function addInteractionDamage(
+  previous: InteractionValues,
+  current: InteractionValues,
+  extents: {
+    readonly before: (id: WidgetId) => PaintExtent | undefined;
+    readonly after: (id: WidgetId) => PaintExtent | undefined;
+  },
+  damage: Rect[],
+  maxArea: number,
+  paperScrollbar: boolean,
+): boolean {
+  const add = (id: WidgetId | null | undefined): boolean => {
+    if (id == null) return true;
+    for (const extent of [extents.before(id), extents.after(id)]) {
+      if (extent === null) return false;
+      if (extent && !addBoundedDamage(damage, extent, maxArea)) return false;
+    }
+    return true;
+  };
+  let bounded = true;
+  if (previous.hover !== current.hover) bounded = add(previous.hover) && add(current.hover);
+  if (bounded && !plainEqual(previous.hoverLink, current.hoverLink))
+    bounded = add(previous.hoverLink?.id) && add(current.hoverLink?.id);
+  if (bounded && !plainEqual(previous.scrollbarHover, current.scrollbarHover))
+    bounded = add(previous.scrollbarHover?.id) && add(current.scrollbarHover?.id);
+  if (
+    bounded &&
+    (previous.focus !== current.focus ||
+      previous.focusVisible !== current.focusVisible ||
+      previous.editingFocused !== current.editingFocused ||
+      previous.active !== current.active)
+  )
+    bounded = add(previous.focus) && add(current.focus);
+  // Paper scrollbars read activation at paint time, even when their layout
+  // and scene nodes did not change. A paper window may have many scrollers;
+  // repaint it rather than scan them on each activation.
+  if (bounded && previous.active !== current.active && paperScrollbar) bounded = false;
+  return bounded;
+}
+
 /** Why a display list cannot be drawn around its animating nodes. */
 type RegionsRefused =
   | { readonly refused: "unbounded"; readonly id: WidgetId }
@@ -1375,7 +1454,7 @@ export class SkiaTree {
    *  frame through the JS painter, and a worker app's reply waited behind
    *  each such frame (#2013). */
   #displayList: SkiaPicture | null = null;
-  #displayListInputs: unknown = null;
+  #displayListInputs: PresentationInputs | null = null;
   #displayListAtlasPages = new Set<PictureOwner>();
   /** The mask entries the display list drew (`SharedMasks.collectMasks`). */
   #displayListMasks = new Set<PictureOwner>();
@@ -2891,41 +2970,15 @@ export class SkiaTree {
       sceneChange = this.#sceneDamage(previous.scene, (width * height) / (scale * scale * 2));
       if (sceneChange && sceneChange.damage !== null) {
         const maxArea = (width * height) / (scale * scale * 2);
-        const regions = sceneChange.damage;
-        const addInteraction = (id: WidgetId | null | undefined): boolean => {
-          if (id == null) return true;
-          for (const extent of [priorInteractions.get(id), sceneChange?.extents.get(id)]) {
-            if (extent === null) return false;
-            if (extent && !addBoundedDamage(regions, extent, maxArea)) return false;
-          }
-          return true;
-        };
-        let bounded = true;
-        if (previous.hover !== inputs.hover)
-          bounded = addInteraction(previous.hover) && addInteraction(inputs.hover);
-        if (bounded && !plainEqual(previous.hoverLink, inputs.hoverLink))
-          bounded = addInteraction(previous.hoverLink?.id) && addInteraction(inputs.hoverLink?.id);
-        if (bounded && !plainEqual(previous.scrollbarHover, inputs.scrollbarHover))
-          bounded =
-            addInteraction(previous.scrollbarHover?.id) &&
-            addInteraction(inputs.scrollbarHover?.id);
-        if (
-          bounded &&
-          (previous.focus !== inputs.focus ||
-            previous.focusVisible !== inputs.focusVisible ||
-            previous.editingFocused !== inputs.editingFocused ||
-            previous.active !== inputs.active)
-        )
-          bounded = addInteraction(previous.focus) && addInteraction(inputs.focus);
-        // Paper scrollbars read activation at paint time, even when their
-        // layout and scene nodes did not change. A paper window may have many
-        // scrollers; repaint it rather than scan them on each activation.
-        if (
-          bounded &&
-          previous.active !== inputs.active &&
-          this.scene.get(this.scene.rootId).state.content.windowPaper
-        )
-          bounded = false;
+        const changed = sceneChange;
+        const bounded = addInteractionDamage(
+          previous,
+          inputs,
+          { before: (id) => priorInteractions.get(id), after: (id) => changed.extents.get(id) },
+          sceneChange.damage,
+          maxArea,
+          this.scene.get(this.scene.rootId).state.content.windowPaper !== undefined,
+        );
         if (!bounded) sceneChange.damage = null;
         else unchanged = true;
       }
@@ -3337,7 +3390,7 @@ export class SkiaTree {
 
   /** The paint inputs a cached presentation depends on; a change to any
    *  re-records. The picture's own geometry is the window cache's to add. */
-  #presentationInputs(): Record<string, unknown> {
+  #presentationInputs(): PresentationInputs {
     return {
       scene: this.scene.revision,
       layout: this.#layoutRevision,
@@ -3564,8 +3617,8 @@ export class SkiaTree {
    *  extent is bounded within half the root. Also the snapshot the new
    *  list is recorded from. */
   #displayListDamage(
-    previousInputs: unknown,
-    inputs: Record<string, unknown>,
+    previousInputs: PresentationInputs | null,
+    inputs: PresentationInputs,
     animating: readonly { readonly id: WidgetId }[],
     regions: Rect[] | RegionsRefused | null,
   ): {
@@ -3583,7 +3636,7 @@ export class SkiaTree {
       };
     };
     const snapshot = this.#listSnapshot;
-    const previous = previousInputs as typeof inputs | null;
+    const previous = previousInputs;
     const root = this.scene.rootId;
     const rect = this.layout.has(root) ? this.layout.get(root).rect : null;
     if (!snapshot || !previous || !this.#displayList) return unbounded("first record");
@@ -3607,49 +3660,22 @@ export class SkiaTree {
     if (!plainEqual({ ...inputs, ...interaction }, { ...previous, ...interaction }))
       return unbounded(`changed: ${this.#traceChangedInputs(previous, inputs)}`);
     const maxArea = (rect.width * rect.height) / 2;
-    const change = this.#snapshotDamage(
-      previous.scene as number,
-      snapshot.nodes,
-      snapshot.extents,
-      maxArea,
-    );
+    const change = this.#snapshotDamage(previous.scene, snapshot.nodes, snapshot.extents, maxArea);
     if (!change) return unbounded("scene log or snapshot");
     const fresh = { nodes: change.nodes, extents: change.extents };
     const damage = change.damage;
     if (damage === null) return { damage: null, snapshot: fresh };
     // The painter reads these directly (a link's hover, a scrollbar's hover,
     // an editor's focus): their nodes repaint whether or not they relaid.
-    const add = (id: WidgetId | null | undefined): boolean => {
-      if (id == null) return true;
-      for (const extent of [snapshot.extents.get(id), change.extents.get(id)]) {
-        if (extent === null) return false;
-        if (extent && !addBoundedDamage(damage, extent, maxArea)) return false;
-      }
-      return true;
-    };
-    type Interaction = { readonly id: WidgetId } | null | undefined;
-    const link = (value: unknown) => (value as Interaction)?.id;
-    let bounded = true;
-    if (previous.hover !== inputs.hover)
-      bounded = add(previous.hover as WidgetId | null) && add(inputs.hover as WidgetId | null);
-    if (bounded && !plainEqual(previous.hoverLink, inputs.hoverLink))
-      bounded = add(link(previous.hoverLink)) && add(link(inputs.hoverLink));
-    if (bounded && !plainEqual(previous.scrollbarHover, inputs.scrollbarHover))
-      bounded = add(link(previous.scrollbarHover)) && add(link(inputs.scrollbarHover));
-    if (
-      bounded &&
-      (previous.focus !== inputs.focus ||
-        previous.focusVisible !== inputs.focusVisible ||
-        previous.active !== inputs.active)
-    )
-      bounded = add(previous.focus as WidgetId | null) && add(inputs.focus as WidgetId | null);
-    // A paper scrollbar reads activation at paint time (`paperScrollbar`).
-    if (
-      bounded &&
-      previous.active !== inputs.active &&
-      this.scene.get(root).state.content.windowPaper
-    )
-      bounded = false;
+    let bounded = addInteractionDamage(
+      previous,
+      inputs,
+      { before: (id) => snapshot.extents.get(id), after: (id) => change.extents.get(id) },
+      damage,
+      maxArea,
+      // A paper scrollbar reads activation at paint time (`paperScrollbar`).
+      this.scene.get(root).state.content.windowPaper !== undefined,
+    );
     if (bounded && Array.isArray(regions))
       for (const region of regions)
         if (!addBoundedDamage(damage, region, maxArea)) {

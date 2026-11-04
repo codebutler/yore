@@ -2236,7 +2236,15 @@ bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" \
 - The painter's direct reads join the damage like the window path's: the old
   and new hover, link hover, scrollbar hover and focus targets' extents. A
   root that animates (the Mail dot) adds its animating regions, since a
-  record paints them at a new instant.
+  record paints them at a new instant. Both paths share one helper
+  (`addInteractionDamage`).
+- **A hover-driven ancestor reveal is covered.** The layout resolves a
+  node's style from its interaction (`hovered`, `parentHovered`, ...), so a
+  node a hovered ancestor reveals (a row's hover actions, a close button)
+  comes out with a different `LaidOutNode` when the pointer enters or leaves
+  that ancestor, though neither the scene nor its box changed. The snapshot
+  diff sees the laid-out node differ and damages the revealed node at its old
+  and new extent, in addition to the hover targets above.
 - **Old ∪ new bounds stay** whenever any of these hold. Nothing names the
   change, so nothing bounds it:
   - It is the first record, or the last presentation was not this list

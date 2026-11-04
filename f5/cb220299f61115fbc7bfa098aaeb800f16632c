@@ -1,0 +1,35 @@
+sdk/platform/renderer/skia-output-damage-compose.test.ts
+  s_c8d97e7f5db6f0::t_7f06935f795ff2 1362-1438
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_c8d97e7f5db6f0::t_16eb005059ee91 55-56,176,188,201,535,690-726
+  s_c8d97e7f5db6f0::t_2f59e87b358e1c 727
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_a1e0738473b54f 2329-2444
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_055cd2d24e42f7 7026-7027,7032-7037
+  s_c8d97e7f5db6f0::t_2c1427b9e1ed53 7028-7031
+  s_c8d97e7f5db6f0::t_2fd78d7914eff1 6918-6922,6969-6973
+sdk/platform/renderer/output-damage-debug.ts
+  s_c8d97e7f5db6f0::t_2c1427b9e1ed53 25-30
+scripts/perf/skia-output-damage-baseline.mjs
+  s_c8d97e7f5db6f0::t_83d9a904cc5742 825-828
+  s_c8d97e7f5db6f0::t_1746bef3777655 67,806-824,829-846,850-852
+  s_c8d97e7f5db6f0::t_055cd2d24e42f7 847-849
+  s_c8d97e7f5db6f0::t_f6de4bc23b7b25 403
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5cb220299f61115fbc7bfa098aaeb800f16632c",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

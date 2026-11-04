@@ -355,7 +355,7 @@ class FakeSharing {
 // The terminal of a test: the arguments a terminal program starts with, the
 // lines typed into it, and everything it wrote.
 class FakeTerminal {
-  // The command-line arguments the program reads with `Terminal.args`.
+  // The command-line arguments the program reads with `Terminal.args()`.
   args as List(of String) // read-only
 
   // Everything the program wrote, with `Terminal.write` and `System.print`,

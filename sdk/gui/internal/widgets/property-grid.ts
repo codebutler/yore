@@ -898,7 +898,7 @@ export class PropertyGrid extends Widget {
       .background(transparentColor())
       .hover(new Style().background(transparentColor()))
       .active(new Style().background(transparentColor()))
-      .focusStyle(new Style().outline(accentColor(0.45), 1, -1, "dashed"))
+      .focusStyle(new Style().focusRing())
       .ariaLabel(section.label ?? "")
       .children([
         chevron,

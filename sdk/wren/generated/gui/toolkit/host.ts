@@ -1643,6 +1643,9 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
       outline: (a, _c) => {
         o.outline(revive(T_Color, a.color), opt(a.width), opt(a.offset), opt(a.pattern));
       },
+      focusRing: (a, _c) => {
+        o.focusRing(opt(a.placement));
+      },
       shadow: (a, _c) => {
         o.shadow(
           revive(T_Color, a.color),

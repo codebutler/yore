@@ -615,6 +615,11 @@ export class SkiaPainter {
   ): void {
     // Skia interprets stroke width zero as a device hairline; CSS omits it.
     if (border.width <= 0) return;
+    const box = roundedBox(rect, { radius }, "border");
+    if (border.pattern !== "solid" && !box.radii.some((value) => value > 0)) {
+      this.#dashedRect(canvas, rect, border, inherited);
+      return;
+    }
     const paint = new this.kit.Paint();
     let effect: ReturnType<CanvasKit["PathEffect"]["MakeDash"]> | null = null;
     try {
@@ -627,7 +632,6 @@ export class SkiaPainter {
                 : [border.width * 3, border.width * 2],
             );
       paint.setColor(this.#color(border.color, inherited));
-      const box = roundedBox(rect, { radius }, "border");
       paint.setAntiAlias(box.radii.some((value) => value > 0));
       paint.setStyle(this.kit.PaintStyle.Stroke);
       paint.setStrokeWidth(border.width);
@@ -644,6 +648,39 @@ export class SkiaPainter {
     } finally {
       paint.delete();
       effect?.delete();
+    }
+  }
+
+  /** A square-cornered dashed or dotted border as filled dashes, each side
+   *  from its own corners: a stroke's dash effect is trimmed to the clip,
+   *  which moves its dashes by a pixel when only part of a node repaints. */
+  #dashedRect(canvas: Canvas, rect: Rect, border: BorderState, inherited: RgbColor): void {
+    const w = border.width;
+    const on = border.pattern === "dotted" ? w : w * 3;
+    const period = on + (border.pattern === "dotted" ? w : w * 2);
+    const paint = new this.kit.Paint();
+    try {
+      paint.setColor(this.#color(border.color, inherited));
+      paint.setAntiAlias(false);
+      const run = (x: number, y: number, length: number, horizontal: boolean) => {
+        for (let at = 0; at < length; at += period) {
+          const size = Math.min(on, length - at);
+          canvas.drawRect(
+            horizontal
+              ? this.kit.XYWHRect(x + at, y, size, w)
+              : this.kit.XYWHRect(x, y + at, w, size),
+            paint,
+          );
+        }
+      };
+      const width = rect.right - rect.left,
+        height = rect.bottom - rect.top;
+      run(rect.left, rect.top, width, true);
+      run(rect.left, rect.bottom - w, width, true);
+      run(rect.left, rect.top + w, height - 2 * w, false);
+      run(rect.right - w, rect.top + w, height - 2 * w, false);
+    } finally {
+      paint.delete();
     }
   }
 
@@ -1599,27 +1636,6 @@ export class SkiaPainter {
               },
               foreground,
             );
-            if (item.focusVisible)
-              this.#border(
-                canvas,
-                {
-                  left: thumb.left - 2,
-                  top: thumb.top - 2,
-                  right: thumb.right + 2,
-                  bottom: thumb.bottom + 2,
-                  width: thumb.width + 4,
-                  height: thumb.height + 4,
-                },
-                {
-                  width: 1,
-                  pattern: "solid",
-                  color: {
-                    token: "accent",
-                    opacity: SLIDER_DEFAULTS.focusOpacity,
-                  },
-                },
-                foreground,
-              );
           }
           if ((node.kind === "checkbox" || node.kind === "radio") && item.checkRect) {
             const checked = node.state.control.checked ?? false;
@@ -1631,11 +1647,7 @@ export class SkiaPainter {
               "ease-out",
               seenControls,
             );
-            const controlStyle = checkControlPaint(
-              checked,
-              node.state.control.enabled !== false,
-              item.focusVisible,
-            );
+            const controlStyle = checkControlPaint(checked, node.state.control.enabled !== false);
             const checkRect = item.checkRect;
             const layerPaint = new this.kit.Paint();
             canvas.save();
@@ -1652,23 +1664,6 @@ export class SkiaPainter {
                 paint.setAntiAlias(radius > 0);
                 canvas.drawRRect(this.kit.RRectXY(this.#rect(checkRect), radius, radius), paint);
                 this.#border(canvas, checkRect, controlStyle.border!, foreground, radius);
-                if (controlStyle.outline && controlStyle.outline !== "none") {
-                  const out = controlStyle.outline;
-                  const distance = out.offset + out.width;
-                  this.#border(
-                    canvas,
-                    {
-                      left: checkRect.left - distance,
-                      top: checkRect.top - distance,
-                      right: checkRect.right + distance,
-                      bottom: checkRect.bottom + distance,
-                      width: checkRect.width + distance * 2,
-                      height: checkRect.height + distance * 2,
-                    },
-                    { ...out, pattern: out.pattern ?? "solid" },
-                    foreground,
-                  );
-                }
               }
               if (markScale > 0 && node.kind === "radio") {
                 paint.setColor(this.#color({ token: "accent", opacity: 1 }, foreground));

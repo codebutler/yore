@@ -129,14 +129,14 @@ class IpInput {
       .background(bgInput())
       .padY(2)
       .padX(4)
-      .focusWithin(new Style().outline(accent(0.6), 1, -1));
+      .focusWithin(new Style().focusRing());
     this.octets = [0, 1, 2, 3].map((i) =>
       new Input({ bare: true })
         .size(16)
         .foreground(fg(0.95))
         .background(transparent())
         .noBorder()
-        .outline(transparent(), 0)
+        .focusStyle(new Style().focusRing("none"))
         .w(30)
         .textAlign("center")
         .padY(1)
@@ -221,7 +221,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .grow()
     .ariaLabel("IPv6 address")
     .bindValue(computed(() => vstatus.get().gateway6 || ""))
-    .focusStyle(new Style().outline(accent(0.6), 1, -1));
+    .focusStyle(new Style().focusRing());
   const prefix6Input = new Input()
     .readOnly(true)
     .size(16)
@@ -233,7 +233,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .grow()
     .ariaLabel("IPv6 prefix")
     .bindValue(computed(() => vstatus.get().prefix6 || ""))
-    .focusStyle(new Style().outline(accent(0.6), 1, -1));
+    .focusStyle(new Style().focusRing());
 
   // ── helpers ──
 
@@ -422,11 +422,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(7)
     .resize("vertical")
     .minH(52)
-    // base.css textarea:focus (0-1-1) also paints its inset accent outline
-    // over the classic sheet's lower-specificity outline:none — restore it.
-    .focusStyle(
-      new Style().border(accent(0.65)).background(accent(0.1)).outline(accent(0.6), 1, -1),
-    );
+    .focusStyle(new Style().border(accent(0.65)).background(accent(0.1)).focusRing());
 
   const PORTS_EMPTY: VnetPort = { id: "\0empty", mac: "" };
   const portsList = each(

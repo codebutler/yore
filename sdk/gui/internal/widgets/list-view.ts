@@ -359,7 +359,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
       .relative()
       .semantics({ role: "listbox", focusable: true })
       .focusStop()
-      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "solid"))
+      .paintState("focus", new Style().focusRing())
       .onKeyEvent((event) => {
         if (event.kind !== "down" || event.composing) return;
         const key = listNavigationKey(event);

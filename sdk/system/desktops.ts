@@ -249,7 +249,7 @@ export function createDesktopPager(): Box {
         .bindCheckedState(active[i])
         .tabIndex(0)
         // Tab reaches each cell from the taskbar; show which one has it.
-        .focusStyle(new Style().outline(accent(0.9), 1, 1))
+        .focusStyle(new Style().focusRing("outside"))
         .bindBackground(
           computed(() =>
             active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),

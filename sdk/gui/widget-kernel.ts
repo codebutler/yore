@@ -180,6 +180,15 @@ import {
   type ScrollIntent,
 } from "./internal/scroll-policy.ts";
 
+/** Keys that are not keyboard use for keyboard cues: modifiers alone. */
+const CUE_SILENT_KEYS: ReadonlySet<string> = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+]);
 export type {
   ContentState,
   ControlState,
@@ -4859,8 +4868,19 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return this.node.id;
   }
 
-  publicKey = (id: WidgetId, input: KeyInput): WidgetEventResponse =>
-    this.#dispatch({
+  publicKey = (id: WidgetId, input: KeyInput): WidgetEventResponse => {
+    // Keyboard cues (the focus ring) show once the user types or navigates;
+    // a modifier alone or a command chord (Ctrl+S) is not keyboard use, as
+    // :focus-visible has it.
+    if (
+      input.kind === "down" &&
+      !CUE_SILENT_KEYS.has(input.key) &&
+      !input.ctrl &&
+      !input.meta &&
+      !input.alt
+    )
+      this.renderer.keyboardUsed?.(this.#tree);
+    return this.#dispatch({
       type: "key",
       id,
       kind: input.kind,
@@ -4879,6 +4899,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         meta: input.meta,
       },
     });
+  };
 
   rootKey = (input: KeyInput): WidgetEventResponse => {
     const target = this.node._rootKeyTarget();

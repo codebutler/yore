@@ -301,7 +301,7 @@ export async function pickPath({
     loadPickerBrowseView(),
     import("../../../gui/toolkit.ts"),
   ]);
-  const { Box, Input, accentColor, foregroundColor, inputColor, transparentColor } = tk;
+  const { Box, Input, accentColor, foregroundColor, inputColor } = tk;
 
   let selectedPaths = new Set<string>();
   let lastSelectedEntry: { path: string | null } | null = null;
@@ -344,7 +344,7 @@ export async function pickPath({
       .foreground(foregroundColor())
       .background(inputColor())
       .border(accentColor(0.45))
-      .focusStyle(new Style().outline(transparentColor(), 0).border(accentColor(0.8)));
+      .focusStyle(new Style().border(accentColor(0.8)).focusRing());
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => updatePrimary());
     savebar = new Box()

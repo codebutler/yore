@@ -120,6 +120,8 @@ export class CodeEditor extends Widget {
     // A Tab stop in its own right: its focusable content element is private
     // to the renderer, which forwards traversal focus there.
     this.focusStop();
+    // The desktop's focus ring, as on every text field (`focus-ring.ts`).
+    this.paintState("focus", new Style().focusRing());
     const chrome = (this.#chrome = new EditorChromeWidgets(
       this,
       (request) => {
@@ -242,10 +244,7 @@ export class CodeEditor extends Widget {
   commandLine(on = true): this {
     this.#commandLine = on;
     if (on) {
-      this.border(accentColor(0.4)).paintState(
-        "focus",
-        new Style().outline(accentColor(0.6), 1, -1),
-      );
+      this.border(accentColor(0.4));
       this.#commandHeight();
     }
     return this.#setState({ commandLine: on });

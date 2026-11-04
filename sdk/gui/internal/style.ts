@@ -68,7 +68,7 @@ export class Style {
     return this;
   }
 
-  /** Sets an outline outside the border (a focus ring): colour, width, how far out, pattern. */
+  /** Sets an outline round the border: colour, width, how far out (negative is inside), pattern. For focus, use `focusRing()`. */
   outline(
     color: Color,
     width = 2,
@@ -76,6 +76,25 @@ export class Style {
     pattern: "solid" | "dashed" | "dotted" = "solid",
   ): this {
     this.#value = { ...this.#value, outline: { color: paint(color), width, offset, pattern } };
+    return this;
+  }
+
+  /**
+   * Draws the desktop's focus ring: a dashed accent rectangle a pixel inside
+   * the border ("inside", the default), round the outside of a control too
+   * small to hold one ("outside"), or none, for a focus stop that shows its
+   * focus another way ("none"). Every focus stop uses it, so focus looks the
+   * same everywhere; give a focus state no `outline` of its own.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box, Style
+   * var card = Box.new().focusStyle(Style.new().focusRing())
+   * System.print(card is Box) //> true
+   * ```
+   */
+  focusRing(placement: "inside" | "outside" | "none" = "inside"): this {
+    this.#value = { ...this.#value, focusRing: placement };
     return this;
   }
 

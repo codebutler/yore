@@ -132,7 +132,7 @@ export class Input extends TextControl {
           .background(windowColor())
           .border(accentColor(0.55))
           .foreground(foregroundColor())
-          .outline(accentColor(0.6), 1, -1),
+          .focusRing(),
       );
   }
 }

@@ -110,8 +110,7 @@ function mountPanel(entry: PageEntry): FindState {
     .codeFont()
     .size(12)
     .border(accent(0.4))
-    .background(bgInput())
-    .focusWithin(new Style().outline(accent(0.6), 1, -1));
+    .background(bgInput());
   const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
   const count = new Text()
     .text("0/0")

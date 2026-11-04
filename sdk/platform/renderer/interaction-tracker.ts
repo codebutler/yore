@@ -22,6 +22,8 @@ export interface InteractionObservation {
   readonly focused: boolean;
   readonly focusVisible: boolean;
   readonly focusWithin: boolean;
+  /** Focus is inside it and came by keyboard: its `focusWithin` ring shows. */
+  readonly focusWithinVisible: boolean;
 }
 
 export const NO_INTERACTION: InteractionObservation = Object.freeze({
@@ -30,6 +32,7 @@ export const NO_INTERACTION: InteractionObservation = Object.freeze({
   focused: false,
   focusVisible: false,
   focusWithin: false,
+  focusWithinVisible: false,
 });
 
 const PRESS_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
@@ -71,7 +74,25 @@ export class InteractionTracker<K> {
     const focused = this.#focusSelf && this.#focus[0] === key;
     const focusWithin = this.#focus.includes(key);
     if (!hovered && !pressed && !focusWithin) return NO_INTERACTION;
-    return { hovered, pressed, focused, focusVisible: focused && this.#focusVisible, focusWithin };
+    return {
+      hovered,
+      pressed,
+      focused,
+      focusVisible: focused && this.#focusVisible,
+      focusWithin,
+      focusWithinVisible: focusWithin && this.#focusVisible,
+    };
+  }
+
+  /** Whether the focused widget's focus came by keyboard: a focus mark
+   *  inside it shows the ring (`focus-ring.ts`). */
+  focusVisible(): boolean {
+    return this.#focusSelf && this.#focusVisible;
+  }
+
+  /** The focused widget, if a widget has focus itself. */
+  focused(): K | undefined {
+    return this.#focusSelf ? this.#focus[0] : undefined;
   }
 
   /** The pointer is over `path` (empty: over nothing of ours). Returns the
@@ -99,7 +120,8 @@ export class InteractionTracker<K> {
     const changed = new Set<K>();
     if (!this.#focusVisible && this.#focusSelf && this.#focus.length) {
       this.#focusVisible = true;
-      changed.add(this.#focus[0]);
+      // The focused widget's ring, and every focusWithin ring around it.
+      for (const key of this.#focus) changed.add(key);
     }
     if (spaceOn !== null) for (const key of this.#pressed(spaceOn)) changed.add(key);
     return changed;
@@ -116,11 +138,16 @@ export class InteractionTracker<K> {
     const changed = difference(this.#focus, path);
     const wasFocused = this.#focusSelf ? this.#focus[0] : undefined;
     const nowFocused = self ? path[0] : undefined;
-    const ring = nowFocused !== undefined && (visible ?? (this.#keyboard || textField));
+    // A focus asked for with a ring still follows how the user last acted:
+    // after a click, a dialog's default button or a list focusing itself
+    // shows no ring until a key (Windows 2000's keyboard cues).
+    const ring = nowFocused !== undefined && (textField || (visible !== false && this.#keyboard));
     if (wasFocused !== nowFocused || ring !== this.#focusVisible) {
       if (wasFocused !== undefined) changed.add(wasFocused);
       if (nowFocused !== undefined) changed.add(nowFocused);
     }
+    // A focusWithin ring around the focus follows its visibility too.
+    if (ring !== this.#focusVisible) for (const key of path) changed.add(key);
     this.#focus = path;
     this.#focusSelf = self;
     this.#focusVisible = ring;

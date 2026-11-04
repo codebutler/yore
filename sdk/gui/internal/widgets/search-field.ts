@@ -41,7 +41,7 @@ export class SearchField extends Widget {
   constructor(opts: SearchFieldOptions = {}) {
     super("box");
     const placeholder = opts.placeholder ?? "Find";
-    this.flexRow().gap(6).padX(8).padY(4).items("center");
+    this.flexRow().gap(6).padX(8).padY(4).items("center").focusWithin(new Style().focusRing());
     this.child(new Icon("search").w(14).h(14).opacity(0.6));
     this.#input = new Input({ bare: true })
       .grow()
@@ -51,7 +51,7 @@ export class SearchField extends Widget {
       .border(transparentColor())
       .foreground(foregroundColor())
       .size(14)
-      .focusStyle(new Style().outline(transparentColor(), 0))
+      .focusStyle(new Style().focusRing("none"))
       .placeholder(placeholder)
       .ariaLabel(placeholder)
       .bindValue(this.#value)

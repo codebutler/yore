@@ -416,7 +416,7 @@ function accentPicker(current: Signal<AccentId>): Box {
       .ariaLabel(opt.label)
       .radioControl()
       .bindCheckedState(on)
-      .focusStyle(new Style().outline(swatchColor, 2, 1))
+      .focusStyle(new Style().focusRing("outside"))
       .bindSelected(on)
       .selectedStyle(new Style().background(swatchColor))
       .onClick(() => {

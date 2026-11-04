@@ -134,3 +134,10 @@ export function libraryFrame(
 export function stepsOn(lines: ProgramLines, raw: WrenDebugPause, pause: RunPause): boolean {
   return pause.reason === "step" && pause.unit === null && !libraryFrame(lines, raw.frames);
 }
+
+/** An error stopping in a form's generated base class: one passing through
+ *  it (a show whose Load failed: the Load's own error stopped already, at
+ *  its line) is not the program's to stop at, as the glue never is. */
+export function passesThrough(lines: ProgramLines, raw: WrenDebugPause, pause: RunPause): boolean {
+  return pause.reason === "error" && pause.unit === null && !libraryFrame(lines, raw.frames);
+}

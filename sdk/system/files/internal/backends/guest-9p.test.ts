@@ -6,8 +6,8 @@
 // without a running guest.
 
 import { describe, expect, test } from "bun:test";
-import { createNinePServer } from "../../../../../vendor/linux-wasm/runtime/ninep/server.js";
-import { MemVfs } from "../../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { createNinePServer } from "../../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { MemVfs } from "../../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.ts";
 import { createNinePClient, createGuest9pFs } from "./guest-9p.ts";
 
 // A fake stream connection: each write is one request frame → server.handle →

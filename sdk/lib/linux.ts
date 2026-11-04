@@ -12,7 +12,7 @@ import {
   bootNixSystem,
   makeConsoleSession,
   ENGINE_ABI,
-} from "../../vendor/linux-wasm/runtime/index.js";
+} from "../../vendor/linux-wasm/runtime/index.ts";
 import { serveCtlVsock } from "./emulator/internal/guest-ctl/vsock.ts";
 import type { CtlSeams } from "./emulator/internal/guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./linux/internal/guest-audio.ts";
@@ -34,6 +34,7 @@ import { readLocalStorage } from "../platform/storage.ts";
 import type { LinuxMode } from "./linux/internal/mode.ts";
 import { lastGuestStatusLine } from "./linux/internal/boot-progress.ts";
 import { liveWriteSizes } from "../system/files/internal/open-write.ts";
+import { ninePVfs } from "../system/files/internal/ninep-vfs.ts";
 import { getDevHook } from "../platform/dev-hooks.ts";
 import { acquireResourceLock, type ResourceLock } from "../system/locks.ts";
 import {
@@ -556,7 +557,7 @@ export function createKernelService(
           onDirty: () => scheduleDiskAutosave(),
         },
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
-        vfs: guestVfs,
+        vfs: ninePVfs(guestVfs),
         onLog: (t) => {
           if (kernelDebug || getDevHook("__linuxWlDebug")) {
             console.debug("[linux-kernel]", t);

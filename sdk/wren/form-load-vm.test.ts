@@ -2,7 +2,8 @@
 // showDialog() wait for a Wren Load block to finish — one that waits in a
 // host call itself included — before the window appears, without the
 // parked show() call waiting for itself; a Load block that fails leaves the
-// form unshown and fails the show.
+// form unshown and fails the show. Unload is awaited the same way: close()
+// waits for a Wren Unload block, and always closes.
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { createTestVM } from "./test-vm.ts";
@@ -271,6 +272,76 @@ System.print("shown")
         expect(vm.errors()).toEqual([]);
         expect(vm.output()).toBe("b load\ntimer showed b\na load ends\nshown\n");
         expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["A", "B"]);
+      } finally {
+        vm.dispose();
+      }
+    });
+
+  for (const thread of THREADS)
+    test(`close() runs an async Unload to its end before the form goes (${thread})`, async () => {
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await vm.interpret(`import "gui/form" for Form
+import "std/time" for Time
+var form = Form.new().title("Closing")
+form.onUnload {|e|
+  System.print("unload begins")
+  Time.sleep(20)
+  System.print("unload ends, closed %(form.isClosed())")
+}
+form.show()
+form.close()
+System.print("closed %(form.isClosed())")
+`);
+        expect(vm.errors()).toEqual([]);
+        expect(rc).toBe(0);
+        // Closed from close() on, while its Unload still runs.
+        expect(vm.output()).toBe("unload begins\nunload ends, closed true\nclosed true\n");
+      } finally {
+        vm.dispose();
+      }
+    });
+
+  for (const thread of THREADS)
+    test(`close() from inside its own Unload answers at once (${thread})`, async () => {
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await Promise.race([
+          vm.interpret(`import "gui/form" for Form
+var form = Form.new()
+form.onUnload {|e|
+  form.close()
+  System.print("inner close returned")
+}
+form.show()
+form.close()
+System.print("closed %(form.isClosed())")
+`),
+          new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 3000)),
+        ]);
+        expect(rc).toBe(0);
+        expect(vm.output()).toBe("inner close returned\nclosed true\n");
+      } finally {
+        vm.dispose();
+      }
+    });
+
+  for (const thread of THREADS)
+    test(`an Unload that fails still closes the form, and close() fails (${thread})`, async () => {
+      const vm = await createTestVM({ thread, stdlib: true });
+      try {
+        const rc = await vm.interpret(`import "gui/form" for Form
+var form = Form.new()
+form.onUnload {|e| Fiber.abort("cannot save") }
+form.onUnload {|e| System.print("second unload") }
+form.show()
+var closing = Fiber.new { form.close() }
+closing.try()
+System.print([closing.error, form.isClosed()])
+`);
+        expect(rc).toBe(0);
+        expect(vm.output()).toBe("second unload\n[Unload failed, true]\n");
+        expect(vm.errors().some((e) => e.type === 1 && e.message === "cannot save")).toBe(true);
       } finally {
         vm.dispose();
       }

@@ -1,7 +1,8 @@
 // A show that fails on the real run host (runtime.ts, not the headless
-// harness, whose show is a flag): a form whose toolkit Load failed has a
-// closed toolkit Form, so it is closed too and its next show is a fresh
-// copy; a show refused for another reason leaves the form as it was.
+// harness, whose show is a flag): a form whose Load failed has a closed
+// toolkit Form, so it is closed and its next show is a fresh copy; a show
+// refused for another reason (a dialog of a form already loaded) leaves the
+// form as it was.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { bindAppRuntime } from "../../system/apps.ts";
@@ -136,7 +137,7 @@ class Form2 is Form {
   Form_Load() {
     Loads = Loads + 1
     System.print("load %(Loads)")
-    if (Loads == 1) this.onLoad {|e| Fiber.abort("boom") }
+    if (Loads == 1) Fiber.abort("boom")
   }
 }
 `,
@@ -154,6 +155,7 @@ class Form2 is Form {
 class Form1 is Form {
   Form_Load() { System.print("ready") }
   probe() {
+    Forms.Form2.show()
     var asking = Fiber.new { Forms.Form2.showDialog() }
     asking.try()
     System.print(asking.error)
@@ -164,7 +166,6 @@ class Form1 is Form {
 `,
         `import "gui/form" for Form
 class Form2 is Form {
-  Form_Load() { this.show() }
   Form_Unload() { System.print("unload") }
 }
 `,
@@ -172,7 +173,7 @@ class Form2 is Form {
       "Forms.Form1.probe()",
       "done",
     );
-    expect(printed.some((line) => line.includes("already showing"))).toBe(true);
+    expect(printed.some((line) => line.includes("already loaded"))).toBe(true);
     expect(printed).not.toContain("unload");
     expect(printed).toContain("visible true");
   });

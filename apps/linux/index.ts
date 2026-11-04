@@ -28,7 +28,7 @@ import {
   groupApplications,
 } from "../../sdk/lib/linux/internal/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../sdk/lib/linux/internal/guest-fs.ts";
-import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.js";
+import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 import {
   linuxModeLabel,

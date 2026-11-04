@@ -83,6 +83,13 @@ export interface BindContext {
     readonly idle: boolean;
     readonly early?: boolean;
   }) => void;
+  /** Test harnesses: a waited host call (`wire`, `<module>.<Class>.<member>`)
+   *  starts waiting, each time it does — as `park`'s `onWait` for an
+   *  embedder's own call. `answered` reports whether that wait was answered
+   *  early; `call` names the call across its waits. A harness drives the
+   *  program from here (a headless run's queued
+   *  actions while a dialog waits). */
+  readonly onWait?: (wire: string, answered: () => boolean, call: number) => void;
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
    *  signal aborted when these bindings are disposed (the VM ends). A block
@@ -879,8 +886,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let calling: number | null = null;
 
   /** Answer a JSON host call, early if blocks come due while it waits. */
-  function parkable(body: () => Promise<string>): Promise<string> {
+  function parkable(body: () => Promise<string>, wire: string): Promise<string> {
     const ticket = ++nextTicket;
+    const onWait = ctx.onWait;
+    if (onWait) onWaits.set(ticket, (answered) => onWait(wire, answered, ticket));
     const outer = calling;
     calling = ticket;
     let result: Promise<string>;
@@ -1196,7 +1205,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         // a host-initiated one (queued after the interpret that posted, on a
         // main-thread VM as on a worker), never held on a call nobody
         // answers.
-        return oneWay ? body() : parkable(body);
+        return oneWay ? body() : parkable(body, wire);
       };
     } else if (bytesParam !== undefined || returns.type === "bytes") {
       binMethods[wire] = async (bytes) => {
@@ -1220,7 +1229,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         // a host-initiated one (queued after the interpret that posted, on a
         // main-thread VM as on a worker), never held on a call nobody
         // answers.
-        return oneWay ? body() : parkable(body);
+        return oneWay ? body() : parkable(body, wire);
       };
     }
   }

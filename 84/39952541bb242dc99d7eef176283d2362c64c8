@@ -1,0 +1,31 @@
+.claude/rules/wren.md
+  s_c8d97e7f5db6f0::t_ecaab0459837c3 956-959
+sdk/wren/bindings/emit-wren.ts
+  s_c8d97e7f5db6f0::t_ecaab0459837c3 247,253-254,256-257,262-265,268,274,282,286,288
+sdk/wren/debug.test.ts
+  s_c8d97e7f5db6f0::t_ecaab0459837c3 241,267-269
+sdk/wren/bindings/load-owners.test.ts
+  s_c8d97e7f5db6f0::t_ecaab0459837c3 4-5,44,46,55-56,58,66,69
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_c8d97e7f5db6f0::t_ecaab0459837c3 151-156
+sdk/wren/bindings/dispatch.ts
+  s_c8d97e7f5db6f0::t_ecaab0459837c3 303-305,395-396,409-421,429,431,433-436,439-440,447,450,453-458,460-464,514,517,603-615,617,670-674,681-684,686-687,690-692,699-700,702,725,824,1398,1427-1436,1438-1444,1446,1449,1451,1456-1457,1467,1470-1471,1473,1476,1483-1486,1498-1499,1553-1554,1563
+sdk/wren/awaited-runs-vm.test.ts
+  s_c8d97e7f5db6f0::t_ecaab0459837c3 1-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8439952541bb242dc99d7eef176283d2362c64c8",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -374,3 +374,40 @@ test("presented() waits for a dialog's present, which follows its Load, and for 
   unshown.dispose();
   await gone;
 });
+
+/** A promise, or "hung" when it has not settled in time (a re-entrant load
+ *  once waited for itself for ever). */
+const within = <T>(p: Promise<T>, ms = 500) =>
+  Promise.race([p, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), ms))]);
+
+test("load() or show() from inside the form's own Load answers at once instead of waiting for itself", async () => {
+  const shows = new Form().title("shows");
+  shows.onLoad(async () => {
+    await shows.show(null, undefined, undefined, undefined, env);
+  });
+  expect(await within(shows.show(null, undefined, undefined, undefined, env))).toBe(shows);
+  expect(shown.map((s) => s.window)).toEqual([shows]);
+  const loads = new Form();
+  loads.onLoad(async () => {
+    await loads.load();
+  });
+  expect(await within(loads.load())).toBe(loads);
+  expect(loads.isLoaded()).toBe(true);
+});
+
+test("a Load that fails leaves the form closed: no Unload, nothing to show again", async () => {
+  const seen: string[] = [];
+  const form = new Form()
+    .onLoad(() => {
+      throw new Error("no file");
+    })
+    .onUnload(() => void seen.push("unload"));
+  expect(form.showDialog(null, null, env)).rejects.toThrow("Load failed");
+  await settle();
+  expect([form.isLoaded(), form.isClosed(), form.isDialog()]).toEqual([false, true, false]);
+  form.close();
+  expect(seen).toEqual([]);
+  expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow(/was closed/);
+  expect(form.showDialog(null, null, env)).rejects.toThrow(/was closed/);
+  expect(shown).toHaveLength(0);
+});

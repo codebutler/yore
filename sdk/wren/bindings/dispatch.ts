@@ -27,7 +27,16 @@ import {
   type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
-import { ANSWER, BLOCK, ENDED, FAILED, eventMethodName, reachable, RESUME } from "./emit-wren.ts";
+import {
+  ANSWER,
+  BLOCK,
+  DROPPED,
+  ENDED,
+  FAILED,
+  eventMethodName,
+  reachable,
+  RESUME,
+} from "./emit-wren.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
@@ -147,7 +156,10 @@ export interface HostBindings {
    *  Each time the call starts waiting, `onWait` can drive a harness; its
    *  `answered` function reports whether that wait was answered early.
    *  `result` settles the call. */
-  park(result: Promise<string>, onWait?: (answered: () => boolean) => void): Promise<string>;
+  park(
+    result: Promise<string> | (() => Promise<string>),
+    onWait?: (answered: () => boolean) => void,
+  ): Promise<string>;
   /** Test harnesses: deliver host arguments to an instance's subscribed
    *  event blocks, as its generated hook would. */
   deliverEvent(
@@ -395,8 +407,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // Each fire of an awaited event's block waits for that run to end: the
   // block posts BLOCK -id when it finishes and FAILED when it fails (its
   // error already reported), in the order its runs were fired. A run that
-  // is never delivered (the block was released, the VM disposed) settles
-  // at once: nothing will run.
+  // that never happens (released before its turn, ended by the watchdog,
+  // the VM disposed) fails: nothing ran, so whoever waits (a Form's show)
+  // must not take it as done.
   const awaitedRuns = new Map<
     number,
     { label: string; resolve(): void; reject(error: Error): void }[]
@@ -420,7 +433,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function runsDropped(id: number): void {
     const runs = awaitedRuns.get(id) ?? [];
     awaitedRuns.delete(id);
-    for (const run of runs) run.resolve();
+    for (const run of runs) run.reject(new Error(`${run.label} did not run`));
   }
 
   // ── Callbacks into the VM ──────────────────────────────────────────────
@@ -1398,12 +1411,25 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return "null";
   };
   // Wait again on a call answered early (Callbacks_.resume_).
+  // A fired block that did not run (Callbacks_.runBlock_): its awaited run
+  // fails.
+  methods[DROPPED] = async (json) => {
+    const id = JSON.parse(json) as number;
+    const runs = awaitedRuns.get(id);
+    const run = runs?.shift();
+    if (runs && !runs.length) awaitedRuns.delete(id);
+    run?.reject(new Error(`${run.label} did not run`));
+    return "null";
+  };
   methods[RESUME] = async (json) => {
     const ticket = JSON.parse(json) as number;
     if (!parked.has(ticket)) throw new Error("wren bindings: nothing is waiting on that call.");
     return park(ticket);
   };
   methods[ENDED] = async () => {
+    // A block still running when its interpret ended was stopped (End, the
+    // watchdog) past its own error handling: an awaited run on it fails.
+    for (const id of running) if (awaitedRuns.has(id)) runEnded(id, true);
     interpretEnded();
     return "null";
   };
@@ -1426,7 +1452,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     ref: (instance) => intern(instance),
     park(result, onWait) {
       const ticket = ++nextTicket;
-      parked.set(ticket, settledLater(result));
+      // Given its body, the call runs it parked from the start, as a
+      // binding's call does (parkable): a block the body fires before it
+      // first awaits (a toolkit Load block Form.show waits for) is held on
+      // this call and answers it early, never queued behind it.
+      let made: Promise<string>;
+      if (typeof result === "function") {
+        const outer = calling;
+        calling = ticket;
+        try {
+          made = result();
+        } finally {
+          calling = outer;
+        }
+      } else made = result;
+      parked.set(ticket, settledLater(made));
       if (onWait) onWaits.set(ticket, onWait);
       return park(ticket);
     },

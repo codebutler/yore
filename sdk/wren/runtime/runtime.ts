@@ -1159,8 +1159,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // The toolkit Form presents once its load has run: wait for that
       // present, not for the show so far — or for the dialog to end (or
       // fail) without one.
-      await Promise.race([windowSystem(win).presented(), closed.then(() => undefined)]);
-    } else await win.show(null, undefined, undefined, app, environment);
+      try {
+        await Promise.race([windowSystem(win).presented(), closed.then(() => undefined)]);
+      } catch (error) {
+        // A dialog that never showed (its show failed): no window, no dialog.
+        if (f.win === win) f.win = null;
+        f.dialog = null;
+        throw error;
+      }
+    } else {
+      try {
+        await win.show(null, undefined, undefined, app, environment);
+      } catch (error) {
+        if (f.win === win) f.win = null;
+        throw error;
+      }
+    }
   }
 
   /** Put form `f` full-desktop as a made visual's layer (G5): no window,
@@ -1328,7 +1342,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Show a window the run already put on the desktop again (restored, in
    *  front); one still opening shows by itself. */
   function reshow(win: Window): void {
-    if (win.lifecycle === "mounted") win.show();
+    if (win.lifecycle !== "mounted") return;
+    // It answers once the window is up; a show that fails (the window was
+    // closed meanwhile) is no error of the program's.
+    win.show().catch((error: unknown) => dbg("reshow failed", errorText(error)));
   }
 
   /** The windows the program's code built (`Window.new()…show()`): kept by
@@ -1601,7 +1618,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       return "null";
     },
-    "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
+    // Parked like a binding's call: a block the step fires and waits for (a
+    // toolkit onLoad block, which Form.show awaits) answers it early,
+    // rather than queuing behind the interpret the step is part of.
+    "wrench.form": (arg: string) => {
+      const step = () =>
+        json((id: string, what: string, arg2: unknown) => formStep(id, what, arg2))(arg);
+      return bindings ? bindings.park(step) : step();
+    },
     // A bound row pushed a value to its control (F16 § 8.1): the designer
     // pulses that row's cord. Posted only while an IDE run asks
     // (WrenchBind_.pulsing_).

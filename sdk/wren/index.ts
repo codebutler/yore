@@ -3,7 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
-import { ANSWER, BLOCK, ENDED, FAILED } from "./bindings/emit-wren.ts";
+import { ANSWER, BLOCK, DROPPED, ENDED, FAILED } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import { VALUE_CALL, VALUE_ERROR_CALL, valueSource } from "./repl.ts";
@@ -220,7 +220,13 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     post(name, arg, frames = "") {
       // Applied NOW, not on a microtask: on a main-thread VM the fiber's next
       // waited call starts before any microtask runs, and must see the post.
-      if (name === BLOCK || name === FAILED || name === ANSWER || name === ENDED) {
+      if (
+        name === BLOCK ||
+        name === FAILED ||
+        name === ANSWER ||
+        name === ENDED ||
+        name === DROPPED
+      ) {
         if (methods[name]) apply(name, arg);
         return;
       }

@@ -86,10 +86,11 @@ go.set(true)
 
   for (const thread of THREADS)
     test(`a block a post fires runs after the turn, never lost (${thread})`, async () => {
-      // load() and close() are posts that fire Load and Unload synchronously
-      // on the page. On a main-thread VM a post is applied inside the foreign
-      // call; its blocks were once held on a parked call nobody waited on,
-      // and lost. They run after the turn, on both VMs.
+      // close() is a post that fires Unload synchronously on the page (load()
+      // is a waited call that awaits its Load). On a main-thread VM a post is
+      // applied inside the foreign call; its blocks were once held on a
+      // parked call nobody waited on, and lost. They run after the turn, on
+      // both VMs.
       const vm = await createTestVM({ thread, stdlib: true });
       try {
         const rc = await vm.interpret(`import "gui/form" for Form
@@ -105,7 +106,7 @@ System.print("after close")
         for (let i = 0; i < 50 && !vm.output().includes("unload"); i++)
           await new Promise((resolve) => setTimeout(resolve, 10));
         expect(vm.errors()).toEqual([]);
-        expect(vm.output()).toBe("after load\nafter close\nload\nunload\n");
+        expect(vm.output()).toBe("load\nafter load\nafter close\nunload\n");
       } finally {
         vm.dispose();
       }

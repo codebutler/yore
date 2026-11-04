@@ -118,7 +118,7 @@ function dictRowView(
     .cursor("pointer")
     .hover(new Style().background(accent(0.12)))
     .active(new Style().background(accent(0.12)))
-    .focusStyle(new Style().background(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
+    .focusStyle(new Style().background(accent(0.12)).focusRing())
     .onClick(() => onInsert(item.snippet))
     .child(new Text(item.sig).style("inline").codeFont().size(12).foreground(accent(1)).ellipsis());
   if (item.desc) {
@@ -286,8 +286,6 @@ function debugPanelsView(
       .grow()
       .minW(0)
       .minH(0)
-      .scrollY()
-      .thinScrollbar()
       // Keep the last stop readable, but dim it while execution continues.
       .bindOpacity(computed(() => (running() ? 0.55 : 1)))
       .child(table);
@@ -591,8 +589,6 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .flexCol()
     .grow()
     .minH(0)
-    .scrollY()
-    .thinScrollbar()
     .child(
       codeOutlineTree({
         source,

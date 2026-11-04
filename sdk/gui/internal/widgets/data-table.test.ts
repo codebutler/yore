@@ -347,17 +347,17 @@ test("DataTable without a selection moves a cursor ring and Enter activates", ()
   bareInputs.key(key("ArrowDown"));
   expect(activated).toEqual([]);
   const ringed = bare.childNodes[0]!.childNodes[1]!.childNodes[1]!;
-  expect(ringed.state.paint.outline).toMatchObject({ pattern: "dashed" });
+  expect(ringed.state.paint.focusMark).toBe(true);
   bareInputs.key(key("Enter"));
   expect(activated).toEqual(["Alpha"]);
   bareInputs.observeFocus({ id: bare.id, focused: false });
-  expect(ringed.state.paint.outline).toBeUndefined();
+  expect(ringed.state.paint.focusMark).toBe(false);
   bareMount.dispose();
 
   // With a dblclick action, Enter prefers it; arrows still report nothing.
   inputs.observeFocus({ id: table.id, focused: true });
   press("ArrowDown");
-  expect(bodyRow(0).state.paint.outline).toMatchObject({ pattern: "dashed" });
+  expect(bodyRow(0).state.paint.focusMark).toBe(true);
   expect(clicks).toEqual([]);
   mounted.dispose();
 });
@@ -378,7 +378,7 @@ test("DataTable with no row actions leaves the keys to the browser", () => {
   for (const value of ["ArrowDown", "End", "PageDown", "Enter"])
     expect(press(value).response).toEqual({ type: "ignored" });
   // A read-only table is still one Tab stop, but shows no row cursor.
-  expect(bodyRow(1).state.paint.outline).toBeUndefined();
+  expect(bodyRow(1).state.paint.focusMark).toBeUndefined();
   mounted.dispose();
 });
 

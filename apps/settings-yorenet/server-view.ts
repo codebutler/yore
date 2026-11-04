@@ -427,16 +427,14 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .flexRow()
         .gap(6)
         .child(new Button().icon("reload", "Refresh").onClick(() => void refreshFiles())),
-      new Box()
+      bindWidget(() => {
+        const nodes = fileNodes.get();
+        if (!nodes) return emptyNote("Nothing published yet.");
+        return new Tree().grow().minH(0).nodes(nodes).expanded(treeBranchIds(nodes));
+      })
+        .flexCol()
         .grow()
-        .scroll()
-        .child(
-          bindWidget(() => {
-            const nodes = fileNodes.get();
-            if (!nodes) return emptyNote("Nothing published yet.");
-            return new Tree().wFull().nodes(nodes).expanded(treeBranchIds(nodes));
-          }),
-        ),
+        .minH(0),
     );
   }
 

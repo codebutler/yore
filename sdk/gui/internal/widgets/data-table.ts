@@ -228,7 +228,7 @@ export class DataTable extends Widget {
       .localKeys(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", "Enter"])
       // The desktop's dashed accent ring (Tree's), inset so the scrolling edge
       // does not clip it, instead of the browser's own outline.
-      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .paintState("focus", new Style().focusRing())
       .onKeyEvent((event) => {
         if (event.kind !== "down") return;
         if (event.composing || this.#focusedCell !== null) return;
@@ -474,7 +474,7 @@ export class DataTable extends Widget {
     const focusedCell = this.#focusedCell;
     this.#columnCells.clear();
     this.#headerCells.clear();
-    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     this.#ringed = null;
     const headers = this.#model.headers();
     const count = this.#model.rowCount();
@@ -553,7 +553,7 @@ export class DataTable extends Widget {
     const range = this.#window(count);
     if (range.start === this.#range.start && range.end === this.#range.end) return;
     const focusedCell = this.#focusedCell;
-    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     this.#ringed = null;
     const built: string[] = [];
     withTableUpdates(table, () => this.#fillBody(range, count, built));
@@ -855,16 +855,10 @@ export class DataTable extends Widget {
     const row = index < 0 ? undefined : this.#rowWidgets[index - this.#range.start];
     const next = row && value && !this.#isSelected(value) ? row : null;
     if (next === this.#ringed) return;
-    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ focusMark: false });
     if (next)
-      widgetKernel(next).paint({
-        outline: {
-          width: 1,
-          color: colorPaint(accentColor(0.55)),
-          offset: -1,
-          pattern: "dashed",
-        },
-      });
+      // It wears the focus ring while the table's focus came by keyboard.
+      widgetKernel(next).paint({ focusMark: true });
     this.#ringed = next;
   }
 

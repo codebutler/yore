@@ -141,12 +141,7 @@ export function buildStatusView(): StatusViewHandle {
     .maxLen(64)
     .spellcheck(false)
     .autocomplete("off")
-    // base.css `input:focus` also paints an inset outline (accent .6, offset
-    // -1) that the classic sheet's `outline: none` (lower specificity) never
-    // suppressed — restore it over the Input default's `outline: none`.
-    .focusStyle(
-      new Style().border(accent(0.7)).background(accent(0.12)).outline(accent(0.6), 1, -1),
-    )
+    .focusStyle(new Style().border(accent(0.7)).background(accent(0.12)).focusRing())
     .onEnter(() => void saveHostname());
 
   const turnUrl = new Input()

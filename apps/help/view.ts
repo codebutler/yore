@@ -545,7 +545,8 @@ function helpView(
       id: "contents",
       title: "Contents",
       minWidth: 150,
-      content: new Box().grow().minH(0).scrollY().child(tree),
+      // The tree scrolls itself, so its focus ring stays at the panel's edge.
+      content: tree.grow().minH(0),
     })
     .panel({ id: "index", title: "Index", minWidth: 150, content: indexPane })
     .panel({ id: "search", title: "Search", minWidth: 150, content: searchPane })

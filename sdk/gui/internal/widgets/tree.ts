@@ -385,11 +385,10 @@ class TreeRow extends Widget {
     const value = this.#drop;
     this.paint({
       outline:
-        value === true
-          ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
-          : this.#ring
-            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1 }
-            : undefined,
+        value === true ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 } : undefined,
+      // The focus row wears the focus ring while the tree's focus came by
+      // keyboard (`focus-ring.ts`).
+      focusMark: this.#ring,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
       shadow:
@@ -536,9 +535,9 @@ export class Tree extends Widget {
       .semantics({ role: "tree", focusable: true })
       // One Tab stop for the whole tree; arrows move the selection inside it.
       .focusStop()
-      // The desktop's accent ring (Button's), inset so the scrolling
-      // edge does not clip it, instead of the browser's own outline.
-      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1))
+      // The desktop's focus ring, inside the edge so scrolling does not
+      // clip it, instead of the browser's own outline.
+      .paintState("focus", new Style().focusRing())
       .onContextPressEvent((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
@@ -681,10 +680,7 @@ export class Tree extends Widget {
     this.#multi = true;
     this.localKeys(treeKeys(true));
     // The focus row carries the ring; the tree's own would double it.
-    this.semantics({ multiselectable: true }).paintState(
-      "focus",
-      new Style().outline(transparentColor(), 1, -1),
-    );
+    this.semantics({ multiselectable: true }).paintState("focus", new Style().focusRing("none"));
     this.#render();
     return this;
   }
@@ -1040,8 +1036,9 @@ export class Tree extends Widget {
   }
 
   /** The part of a windowed tree that shows, in its own content's pixels,
-   *  when a container around it scrolls too (Help's tree grows to its rows
-   *  in a scrolling pane, so its own height is not what shows). Null when
+   *  when a container around it scrolls too (a tree placed at its full
+   *  height in a scrolling page, so its own height is not what shows; a
+   *  tree should scroll itself, but this keeps such a placement working). Null when
    *  nothing around it scrolls, or the renderer cannot measure. Watches that
    *  container's scroll and size, so the window follows it. */
   #band(): { top: number; height: number } | null {
@@ -1303,7 +1300,7 @@ export class Tree extends Widget {
       this.#renderWindow();
       if (this.lifecycle === "mounted") this.scrollTo(this.#scrollLeft, this.#scrollTop);
     }
-    // A tree that grows to its rows is scrolled by its pane instead (Help's):
+    // A tree that grows to its rows is scrolled by its pane instead:
     // its own scroll never moves, so the realized row scrolls that one in.
     const row = this.#rows.get(this.#flat[index]!.node.id);
     if (row?.lifecycle === "mounted" && this.#realized.includes(row))
@@ -1365,7 +1362,7 @@ export class Tree extends Widget {
 
   /** The part of the tree that shows: its box clipped by every scrolling
    *  container around it (a tree that grows to its rows scrolls in its
-   *  pane — Help's). Null when the renderer cannot say. */
+   *  pane). Null when the renderer cannot say. */
   #viewport(box: Rect): { top: number; bottom: number } | null {
     let top = box.top;
     let bottom = box.bottom;

@@ -127,7 +127,7 @@ function screensaverView(
     .flexCol()
     .gap(2)
     .maxH(240)
-    .scrollY()
+    .minH(0)
     .border(fg(0.15))
     .background(fg(0.03))
     .p(4)
@@ -138,7 +138,8 @@ function screensaverView(
         .onItemDoubleClick((id) => preview(id))
         .onRowNeeded(({ key, row }) => saverRow(key, row))
         .rows(ids.map((id: string) => ({ id, label: APP_LABELS[id].label })))
-        .gap(2),
+        .gap(2)
+        .minH(0),
     );
 
   const poolSection = new Box()

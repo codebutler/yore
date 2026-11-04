@@ -63,8 +63,17 @@ export const Style = defineClass("Style", {
         pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
       },
       t.void,
-      "Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.",
+      "Sets an outline round the border: colour, width, how far out (negative is inside), pattern. For focus, use `focusRing()`.",
       { fluent: true },
+    ),
+    focusRing: method(
+      { placement: t.optional(t.enum(["inside", "outside", "none"])) },
+      t.void,
+      'Draws the desktop\'s focus ring: a dashed accent rectangle a pixel inside the border ("inside", the default), round the outside of a control too small to hold one ("outside"), or none, for a focus stop that shows its focus another way ("none"). Every focus stop uses it, so focus looks the same everywhere; give a focus state no `outline` of its own.',
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Box, Style\nvar card = Box.new().focusStyle(Style.new().focusRing())\nSystem.print(card is Box) //> true\n```',
+      },
     ),
     shadow: method(
       {

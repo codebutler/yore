@@ -322,6 +322,45 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     run.resolve(played);
     if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
   }
+  /** This frame's clock, read by `advance` and kept by `paint`. */
+  #frameNow: number | null = null;
+  /** Morph runs moved to this frame's geometry by `advance`. */
+  readonly #advanced = new Set<Run>();
+  /** Move every running morph's windows to this frame's geometry and lay
+   *  them out, before the frame's roots prepare, so a morphing window
+   *  prepares once at the geometry it is drawn at. `paint` then keeps that
+   *  clock and geometry; a frame that does not call it is unchanged. */
+  advance(trees: readonly SkiaTree[]): void {
+    if (this.#disposed) return;
+    this.#frameNow = this.now();
+    this.#advanceMorphs(trees, this.#frameNow);
+  }
+  // A morph draws the live window in its own place in the stack, so the
+  // taskbar and the windows above it stay above it. Each frame lays the
+  // window out at that frame's size first, synchronously even when its
+  // layout runs in a worker: the worker would answer later, and the frame
+  // would draw a layout of another size (the one it had, or its
+  // destination's), so the content would not follow the frame.
+  #advanceMorphs(trees: readonly SkiaTree[], now: number): void {
+    for (const run of this.#runs) {
+      if (run.kind !== "morph" || run.start === null || this.#advanced.has(run)) continue;
+      this.#advanced.add(run);
+      const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start) / run.duration);
+      const t = windowMorphProgress(elapsed);
+      for (const [tree, { from, to }] of run.morph) {
+        if (tree.stopped || !trees.includes(tree)) continue;
+        tree.effectGeometry = {
+          left: from.left + (to.left - from.left) * t,
+          top: from.top + (to.top - from.top) * t,
+          width: from.width + (to.width - from.width) * t,
+          height: from.height + (to.height - from.height) * t,
+        };
+        const started = morphDebugging() ? performance.now() : 0;
+        tree.exactLayout(() => tree.flush());
+        if (morphDebugging()) morphTrace(tree, elapsed, performance.now() - started);
+      }
+    }
+  }
   paint(
     canvas: SkiaCanvas,
     trees: readonly SkiaTree[],
@@ -331,7 +370,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     paint: (tree: SkiaTree, canvas: SkiaCanvas) => void,
   ): void {
     this.#painted = true;
-    const now = this.now();
+    // `advance` read this frame's clock already; the frame keeps it.
+    const now = this.#frameNow ?? this.now();
+    this.#frameNow = null;
     for (const request of this.#closeCaptures) {
       this.#closeCaptures.delete(request);
       const saved = new Map<SkiaTree, Snapshot>();
@@ -425,29 +466,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       run.apply = undefined;
       apply?.();
     }
-    // A morph draws the live window in its own place in the stack, so the
-    // taskbar and the windows above it stay above it. Each frame lays the
-    // window out at that frame's size first, synchronously even when its
-    // layout runs in a worker: the worker would answer later, and the frame
-    // would draw a layout of another size (the one it had, or its
-    // destination's), so the content would not follow the frame.
-    for (const run of this.#runs) {
-      if (run.kind !== "morph" || run.start === null) continue;
-      const elapsed = run.duration === 0 ? 1 : Math.min(1, (now - run.start) / run.duration);
-      const t = windowMorphProgress(elapsed);
-      for (const [tree, { from, to }] of run.morph) {
-        if (tree.stopped || !trees.includes(tree)) continue;
-        tree.effectGeometry = {
-          left: from.left + (to.left - from.left) * t,
-          top: from.top + (to.top - from.top) * t,
-          width: from.width + (to.width - from.width) * t,
-          height: from.height + (to.height - from.height) * t,
-        };
-        const started = morphDebugging() ? performance.now() : 0;
-        tree.exactLayout(() => tree.flush());
-        if (morphDebugging()) morphTrace(tree, elapsed, performance.now() - started);
-      }
-    }
+    // Morphs `advance` has not moved this frame (one that started above).
+    this.#advanceMorphs(trees, now);
+    this.#advanced.clear();
     const skipped = new Set(
       Array.from(this.#runs)
         .filter((run) => run.kind !== "morph")

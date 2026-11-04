@@ -16,6 +16,8 @@ import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
+import { SkiaWindowEffects } from "./skia-window-effects.ts";
+import { holdWindowPresentation } from "../window-work.ts";
 import { themePalette } from "../theme-palette.ts";
 import { NO_DAMAGE, WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
 import type { Rect } from "./types.ts";
@@ -280,6 +282,7 @@ test("display-list re-record reports old ∪ new extent; reuse reports none", ()
     { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
   );
   expect(union.left).toBeLessThanOrEqual(Math.min(old.left, next.left));
+  expect(union.top).toBeLessThanOrEqual(Math.min(old.top, next.top));
   expect(union.right).toBeGreaterThanOrEqual(Math.max(old.right, next.right));
   expect(union.bottom).toBeGreaterThanOrEqual(Math.max(old.bottom, next.bottom));
   renderer.draw(tree);
@@ -406,7 +409,7 @@ test("an unblitted root's picture survives another root's reserve in the same fr
   }
 });
 
-test("paintCached output is pixel-identical to before the split", async () => {
+test("paintCached and prepare + blit paint what a direct paint of the same state does", async () => {
   const { tree, renderer, target } = mountWindow();
   await settle(renderer, tree);
   const reference = kit.MakeSurface(320, 240)!;
@@ -472,4 +475,215 @@ test("a compose records a root it left undrawn as blit:skipped outside damage", 
   } finally {
     setPaintTraceEnabled(false);
   }
+});
+
+/** The window's frame state, for frame projections. */
+const FRAME_STATE = {
+  visible: true,
+  minimized: false,
+  active: true,
+  closed: false,
+  collapsed: false,
+  maximized: false,
+  attention: false,
+  notResponding: false,
+  offDesktop: false,
+  taskButtonHidden: false,
+  pinned: false,
+  unsaved: false,
+};
+
+function project(
+  renderer: SkiaWidgetRenderer,
+  tree: SkiaTree,
+  state: Partial<typeof FRAME_STATE>,
+): void {
+  const projection = renderer.prepareWindowFrameProjection(tree, {
+    id: tree.scene.rootId,
+    revision: tree.frameProjectionIssuedRevision + 1,
+    expectedAcceptedRevision: tree.frameProjectionAcceptedRevision,
+    state: { ...FRAME_STATE, ...state },
+  });
+  projection.commit();
+  projection.publish();
+}
+
+test("a held raster that is not the one presented last reports its bounds", async () => {
+  const { tree, renderer } = mountWindow();
+  await settle(renderer, tree);
+  // Three consecutive input changes send the window direct; its last raster
+  // is kept as a fallback.
+  for (let i = 0; i < 3; i++) {
+    tree.invalidate();
+    renderer.draw(tree);
+  }
+  tree.invalidate();
+  tree.prepare(1);
+  expect(tree.cachedPicture).not.toBeNull();
+  const release = holdWindowPresentation(tree.scene.rootId, performance.now() + 1000);
+  try {
+    // Held: the fallback raster shows, which is not what was presented.
+    expect(rectsOf(tree.prepare(1))).toEqual([windowBounds(tree)]);
+    // Held again, the same raster: nothing changed.
+    expect(tree.prepare(1)).toEqual(NO_DAMAGE);
+  } finally {
+    release();
+  }
+});
+
+test("a changed not-responding overlay reports the window's bounds", async () => {
+  const { tree, renderer } = mountWindow();
+  await settle(renderer, tree);
+  project(renderer, tree, {});
+  await settle(renderer, tree);
+  expect(tree.prepare(1)).toEqual(NO_DAMAGE);
+  project(renderer, tree, { notResponding: true });
+  renderer.draw(tree);
+  expect(tree.presentation([0, 0]).content).toEqual({
+    kind: "rects",
+    rects: [windowBounds(tree)],
+  });
+  expect(tree.prepare(1)).toEqual(NO_DAMAGE);
+  project(renderer, tree, { notResponding: false });
+  renderer.draw(tree);
+  expect(tree.presentation([0, 0]).content).toEqual({
+    kind: "rects",
+    rects: [windowBounds(tree)],
+  });
+});
+
+test("a root no longer laid out reports where it was", async () => {
+  const { tree, renderer } = mountWindow();
+  await settle(renderer, tree);
+  const was = tree.presentation([0, 0]).bounds!;
+  const has = tree.layout.has.bind(tree.layout);
+  tree.layout.has = (id) => (id === tree.scene.rootId ? false : has(id));
+  try {
+    expect(rectsOf(tree.prepare(1))).toEqual([was]);
+    expect(tree.presentation([0, 0]).bounds!.width).toBe(0);
+  } finally {
+    tree.layout.has = has;
+  }
+});
+
+test("a root moved between prepare and blit prepares again and reports late damage", async () => {
+  const { tree, renderer, target, root } = mountWindow();
+  await settle(renderer, tree);
+  const before = windowBounds(tree);
+  const prepare = tree.prepare.bind(tree);
+  let moved = false;
+  tree.prepare = (scale, canvas) => {
+    const damage = prepare(scale, canvas);
+    // Something (window effects, the frame-end drain) moves the root after
+    // the composition prepared it and before its blit.
+    if (!moved) {
+      moved = true;
+      root.setGeometry({ left: tree.left + 37, top: tree.top });
+      tree.flush();
+    }
+    return damage;
+  };
+  try {
+    tree.takeLateDamage();
+    renderer.draw(tree);
+  } finally {
+    tree.prepare = prepare;
+  }
+  const after = windowBounds(tree);
+  expect(after.left - before.left).toBe(37);
+  const late = rectsOf(tree.takeLateDamage());
+  expect(late).toEqual([before, after]);
+  // A whole-pixel move reuses the raster: nothing changed inside it, only
+  // where it is.
+  expect(tree.presentation([0, 0]).content).toEqual(NO_DAMAGE);
+  expect(tree.presentation([0, 0]).bounds).toEqual(after);
+  // Taking it empties it.
+  expect(tree.takeLateDamage()).toEqual(NO_DAMAGE);
+  // The blit drew the moved window: the same pixels as a fresh composition.
+  const ours = pixels(target.surface);
+  renderer.draw(tree);
+  expect(maxDelta(ours, pixels(target.surface))).toBe(0);
+});
+
+test("a morph running more than three frames goes direct (records at most three times)", async () => {
+  const { tree, renderer, target, root } = mountWindow();
+  await settle(renderer, tree);
+  let now = 0;
+  const effects = new SkiaWindowEffects(
+    kit,
+    { program: () => ({ delete() {} }), buffer: () => ({ delete() {} }), draw() {} },
+    () => [tree],
+    () => {},
+    () => now,
+    () => false,
+  );
+  disposers.push(() => effects.dispose());
+  renderer.drawSurface(target, [tree], effects);
+  void effects.morphResize(tree.scene.rootId, () => root.setGeometry({ width: 280, height: 200 }));
+  setPaintTraceEnabled(true);
+  const trace = () =>
+    (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
+      .yoreSkiaPaint!;
+  let recorded = 0;
+  let direct = 0;
+  try {
+    // 230 ms of morph, a frame every 20 ms: stay inside it.
+    for (let frame = 0; frame < 10; frame++) {
+      trace().reset();
+      renderer.drawSurface(target, [tree], effects);
+      for (const paint of trace().frames().at(-1)!.paints)
+        if (paint.root === tree.scene.rootId) {
+          if (paint.outcome === "recorded") recorded++;
+          if (paint.outcome.startsWith("direct:")) direct++;
+        }
+      now += 20;
+    }
+  } finally {
+    setPaintTraceEnabled(false);
+  }
+  expect(tree.effectGeometry).not.toBeNull();
+  expect(recorded).toBeLessThanOrEqual(3);
+  expect(direct).toBeGreaterThan(0);
+});
+
+test("a root changed after every prepare keeps its miss streak and goes direct", async () => {
+  const { tree, renderer } = mountWindow();
+  await settle(renderer, tree);
+  const prepare = tree.prepare.bind(tree);
+  let blitPrepares = 0;
+  tree.prepare = (scale, canvas) => {
+    const damage = prepare(scale, canvas);
+    // A patch lands after the composition's prepare (the frame-end drain's
+    // case): the blit prepares again, with changed inputs.
+    tree.invalidate();
+    blitPrepares++;
+    return damage;
+  };
+  setPaintTraceEnabled(true);
+  const trace = () =>
+    (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
+      .yoreSkiaPaint!;
+  const outcomes: string[] = [];
+  try {
+    for (let frame = 0; frame < 6; frame++) {
+      trace().reset();
+      renderer.draw(tree);
+      outcomes.push(
+        trace()
+          .frames()
+          .at(-1)!
+          .paints.filter((paint) => paint.root === tree.scene.rootId)
+          .map((paint) => paint.outcome)
+          .at(-1)!,
+      );
+    }
+  } finally {
+    setPaintTraceEnabled(false);
+    tree.prepare = prepare;
+  }
+  expect(blitPrepares).toBe(6);
+  // Each frame's last word is the blit's prepare: a superseded prepare does
+  // not reset the streak, so the third consecutive change paints direct.
+  expect(outcomes.slice(0, 2)).toEqual(["recorded", "recorded"]);
+  expect(outcomes.slice(2).every((outcome) => outcome === "direct:misses")).toBe(true);
 });

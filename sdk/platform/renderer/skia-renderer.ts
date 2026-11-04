@@ -335,6 +335,45 @@ type RootChange = "none" | "bounds" | readonly Rect[];
 /** Counts `drawSurface` compositions. A root prepared in the current one,
  *  whose state has not moved since, blits without preparing again. */
 let composition = 0;
+/** A `drawSurface` composition is running: a second prepare of a root in
+ *  it supersedes the first (`SkiaTree.takeLateDamage`). */
+let composing = false;
+
+const NO_NODES: ReadonlySet<WidgetId> = new Set();
+
+/** Both damages: full if either is. */
+function mergeDamage(a: OutputDamage, b: OutputDamage): OutputDamage {
+  if (a.kind === "full" || b.kind === "full") return FULL_DAMAGE;
+  if (b.rects.length === 0) return a;
+  if (a.rects.length === 0) return b;
+  return rectDamage([...a.rects, ...b.rects]);
+}
+
+const EMPTY_STAMP = {
+  composition: -1,
+  scene: -1,
+  layout: -1,
+  paint: -1,
+  left: NaN,
+  top: NaN,
+  scale: NaN,
+  visible: false,
+  hover: null as WidgetId | null,
+  hoverLink: null as unknown,
+  scrollbarHover: null as unknown,
+  focus: null as WidgetId | null,
+  focusVisible: false,
+  active: false,
+  damaged: -1,
+  fonts: -1,
+  images: -1,
+  masks: -1,
+  effect: null as unknown,
+  notResponding: false,
+  deferred: false,
+  held: false,
+  laidOut: false,
+};
 
 function offsetRect(rect: Rect, left: number, top: number): Rect {
   return {
@@ -1289,7 +1328,7 @@ export class SkiaTree {
     if (this.#blitPlan.kind !== "direct") {
       this.#dropFramePicture();
       this.#blitPlan = NO_BLIT;
-      this.#preparedComposition = -1;
+      this.#stamp.composition = -1;
     }
     this.#preparedFrameDamage = null;
     this.#pictureSnapshotGeneration++;
@@ -2094,19 +2133,26 @@ export class SkiaTree {
 
   /** What `blit` draws, as the last `prepare` decided it. */
   #blitPlan: BlitPlan = NO_BLIT;
-  /** The composition (`composition`) and state the plan was prepared in. */
-  #preparedComposition = -1;
-  #preparedStamp: unknown = null;
-  /** The last prepare's content damage and presented bounds, desktop CSS
-   *  px. `undefined` bounds: never prepared. */
+  /** The composition (`composition`) and state the plan was prepared in;
+   *  mutated in place, so a prepare allocates nothing for it. */
+  readonly #stamp = { ...EMPTY_STAMP };
+  /** The picture-miss streak before this composition's first prepare: a
+   *  prepare the same composition supersedes (its state moved before the
+   *  blit) must not reset the streak that sends a window direct. */
+  #missesBeforeComposition = 0;
+  /** This composition's content damage (every prepare's, merged) and what
+   *  prepares after its first one added, desktop CSS px. `undefined`
+   *  bounds: never prepared. */
   #contentDamage: OutputDamage = FULL_DAMAGE;
+  #lateDamage: OutputDamage = NO_DAMAGE;
   #presentedBounds: Rect | null | undefined = undefined;
   /** The window raster and not-responding overlay the last cached plan
    *  presented, so a held picture that changed under it is damage. */
   #presentedPicture: Image | null = null;
   #presentedOverlay: string | null = null;
+  #presentedOpacity = 1;
   /** The animating nodes a display list was prepared around. */
-  #preparedAnimating: ReadonlySet<WidgetId> = new Set();
+  #preparedAnimating: ReadonlySet<WidgetId> = NO_NODES;
   #listExtent: {
     readonly scene: number;
     readonly layout: number;
@@ -2138,6 +2184,13 @@ export class SkiaTree {
    *  surface every composed root shares. */
   #prepare(scale: number, fullVisibility: boolean, canvas?: SkiaCanvas): OutputDamage {
     this.#dropFramePicture();
+    // A second prepare in one composition supersedes the first: effects or
+    // the frame-end drain moved the root after it. It starts from the miss
+    // streak the composition began with, so a window that changes every
+    // frame still goes direct after three.
+    const superseding = composing && this.#stamp.composition === composition;
+    if (superseding) this.#pictureMisses = this.#missesBeforeComposition;
+    else this.#missesBeforeComposition = this.#pictureMisses;
     const previous = this.#presentedBounds;
     const into = canvas ?? this.target.surface.getCanvas();
     const change =
@@ -2153,7 +2206,7 @@ export class SkiaTree {
       this.#presentedPicture = null;
       this.#presentedOverlay = null;
     }
-    this.#contentDamage =
+    const damage =
       change === "none"
         ? NO_DAMAGE
         : change === "bounds"
@@ -2161,9 +2214,46 @@ export class SkiaTree {
             ? FULL_DAMAGE
             : rectDamage(previous === undefined ? [bounds] : [previous, bounds])
           : rectDamage(change.map((rect) => offsetRect(rect, this.left, this.top)));
-    this.#preparedComposition = composition;
-    this.#preparedStamp = plainClone(this.#preparationStamp());
-    return this.#contentDamage;
+    const opacity = this.#rootOpacity();
+    if (superseding) {
+      this.#contentDamage = mergeDamage(this.#contentDamage, damage);
+      this.#lateDamage = mergeDamage(this.#lateDamage, damage);
+      // Moved, resized or faded since the composition's first prepare: the
+      // presentation it reported is stale too.
+      const moved =
+        previous === null || bounds === null
+          ? previous !== bounds
+          : previous !== undefined &&
+            (previous.left !== bounds.left ||
+              previous.top !== bounds.top ||
+              previous.right !== bounds.right ||
+              previous.bottom !== bounds.bottom);
+      if (moved || opacity !== this.#presentedOpacity)
+        this.#lateDamage = mergeDamage(
+          this.#lateDamage,
+          previous === null || bounds === null
+            ? FULL_DAMAGE
+            : rectDamage(previous === undefined ? [bounds] : [previous, bounds]),
+        );
+    } else {
+      this.#contentDamage = damage;
+      this.#lateDamage = NO_DAMAGE;
+    }
+    this.#presentedOpacity = opacity;
+    this.#recordStamp();
+    return damage;
+  }
+
+  /** What prepares after this composition's first one changed (a blit that
+   *  found the root moved, the frame-end drain), desktop CSS px, merged;
+   *  emptied by the call: their content damage, and old and new bounds
+   *  when the root moved, resized or changed opacity since the first
+   *  (its earlier presentation is stale). The composition adds it to what
+   *  it repaints. */
+  takeLateDamage(): OutputDamage {
+    const damage = this.#lateDamage;
+    this.#lateDamage = NO_DAMAGE;
+    return damage;
   }
 
   /** What a prepared plan was decided from, among the state that can move
@@ -2171,32 +2261,63 @@ export class SkiaTree {
    *  geometry and lay out, the frame-end drain flushes a worker patch and
    *  re-runs pointer presentation. A plan prepared from other state is
    *  prepared again before it is drawn. */
-  #preparationStamp(): unknown {
+  #recordStamp(): void {
     const root = this.scene.rootId;
-    return [
-      this.scene.revision,
-      this.#layoutRevision,
-      this.#paintRevision,
-      this.left,
-      this.top,
-      this.target.scale,
-      this.visible,
-      this.hover,
-      this.hoverLink,
-      this.scrollbarHover,
-      this.focus,
-      this.focusVisible,
-      this.active,
-      this.#damaged.size,
-      this.target.text.fontRevision,
-      this.images.revision,
-      this.masks.revision,
-      this.effectGeometry,
-      this.frameProjectionState?.notResponding ?? false,
-      windowWorkDeferred(root),
-      windowPresentationHeld(root),
-      this.layout.has(root),
-    ];
+    const stamp = this.#stamp;
+    stamp.composition = composition;
+    stamp.scene = this.scene.revision;
+    stamp.layout = this.#layoutRevision;
+    stamp.paint = this.#paintRevision;
+    stamp.left = this.left;
+    stamp.top = this.top;
+    stamp.scale = this.target.scale;
+    stamp.visible = this.visible;
+    stamp.hover = this.hover;
+    stamp.hoverLink = this.hoverLink === null ? null : plainClone(this.hoverLink);
+    stamp.scrollbarHover = this.scrollbarHover === null ? null : plainClone(this.scrollbarHover);
+    stamp.focus = this.focus;
+    stamp.focusVisible = this.focusVisible;
+    stamp.active = this.active;
+    stamp.damaged = this.#damaged.size;
+    stamp.fonts = this.target.text.fontRevision;
+    stamp.images = this.images.revision;
+    stamp.masks = this.masks.revision;
+    stamp.effect = this.effectGeometry === null ? null : plainClone(this.effectGeometry);
+    stamp.notResponding = this.frameProjectionState?.notResponding ?? false;
+    stamp.deferred = windowWorkDeferred(root);
+    stamp.held = windowPresentationHeld(root);
+    stamp.laidOut = this.layout.has(root);
+  }
+
+  /** The plan was prepared in this composition from the current state. */
+  #preparedCurrent(): boolean {
+    const root = this.scene.rootId;
+    const stamp = this.#stamp;
+    return (
+      stamp.composition === composition &&
+      stamp.scene === this.scene.revision &&
+      stamp.layout === this.#layoutRevision &&
+      stamp.paint === this.#paintRevision &&
+      stamp.left === this.left &&
+      stamp.top === this.top &&
+      stamp.scale === this.target.scale &&
+      stamp.visible === this.visible &&
+      stamp.hover === this.hover &&
+      stamp.focus === this.focus &&
+      stamp.focusVisible === this.focusVisible &&
+      stamp.active === this.active &&
+      stamp.damaged === this.#damaged.size &&
+      stamp.fonts === this.target.text.fontRevision &&
+      stamp.images === this.images.revision &&
+      stamp.masks === this.masks.revision &&
+      stamp.notResponding === (this.frameProjectionState?.notResponding ?? false) &&
+      stamp.laidOut === this.layout.has(root) &&
+      stamp.deferred === windowWorkDeferred(root) &&
+      stamp.held === windowPresentationHeld(root) &&
+      plainEqual(stamp.hoverLink, this.hoverLink) &&
+      plainEqual(stamp.scrollbarHover, this.scrollbarHover) &&
+      plainEqual(stamp.effect, this.effectGeometry)
+    );
   }
 
   /** Draw what `prepare` brought up to date under whatever clip and matrix
@@ -2204,11 +2325,7 @@ export class SkiaTree {
    *  that paints directly) the live paint. A root not prepared in this
    *  composition, or whose state moved since, is prepared first. */
   blit(canvas: SkiaCanvas, fullVisibility = true): void {
-    if (
-      this.#preparedComposition !== composition ||
-      !plainEqual(this.#preparationStamp(), this.#preparedStamp)
-    )
-      this.#prepare(this.target.scale, fullVisibility, canvas);
+    if (!this.#preparedCurrent()) this.#prepare(this.target.scale, fullVisibility, canvas);
     const plan = this.#blitPlan;
     switch (plan.kind) {
       case "none":
@@ -2260,17 +2377,22 @@ export class SkiaTree {
 
   /** What this root presents this frame, for the compositor's damage diff:
    *  its bounds and opacity in desktop CSS px, its stacking key, and what
-   *  changed inside it (the last `prepare`'s damage). */
+   *  changed inside it (this composition's prepares, merged). */
   presentation(stack: StackKey): RootPresentation {
     const root = this.scene.rootId;
     return {
       id: root,
       bounds: this.#presentedBounds === undefined ? this.#boundsNow() : this.#presentedBounds,
-      opacity: this.layout.has(root) ? (this.layout.get(root).paint.opacity ?? 1) : 1,
+      opacity: this.#rootOpacity(),
       stack,
       visible: this.visible,
       content: this.#presentedBounds === undefined ? FULL_DAMAGE : this.#contentDamage,
     };
+  }
+
+  #rootOpacity(): number {
+    const root = this.scene.rootId;
+    return this.layout.has(root) ? (this.layout.get(root).paint.opacity ?? 1) : 1;
   }
 
   /** Where this root presents now, desktop CSS px: a window's frame with
@@ -2291,6 +2413,27 @@ export class SkiaTree {
         height: 0,
       };
     if (this.scene.get(root).kind === "application-window") {
+      const picture = this.cachedPicture;
+      if (this.#blitPlan.kind === "cached" && picture) {
+        // The raster's own box, as `#drawCachedPicture` places it: a held
+        // raster is where it was recorded, not where the layout is now.
+        const origin = this.#pictureOrigin,
+          scale = this.#pictureScale;
+        const width = picture.width() / scale,
+          height = picture.height() / scale;
+        return offsetRect(
+          {
+            left: origin.left,
+            top: origin.top,
+            right: origin.left + width,
+            bottom: origin.top + height,
+            width,
+            height,
+          },
+          this.left,
+          this.top,
+        );
+      }
       const rect = this.layout.get(root).rect;
       const g = WINDOW_PICTURE_GUTTER;
       let box: Rect = {
@@ -2303,8 +2446,17 @@ export class SkiaTree {
       };
       if (this.#blitPlan.kind === "direct") {
         // A direct paint is not cut to the raster's box: it presents all
-        // it paints.
-        const extent = this.#paintExtent(root);
+        // it paints. Its extent is read only when the map is already
+        // current; building the O(n) map for bounds alone would put it
+        // back on every direct frame (see `#paintRoot`). Unknown: full.
+        const extents = this.#extents;
+        if (
+          !extents ||
+          extents.scene !== this.scene.revision ||
+          extents.layout !== this.#layoutRevision
+        )
+          return null;
+        const extent = extents.map.get(root);
         if (extent === null) return null;
         if (extent) box = unionRects(box, extent);
       }
@@ -2330,7 +2482,7 @@ export class SkiaTree {
    *  scene and layout revision. */
   #displayListExtent(): PaintExtent | undefined {
     const animating = this.#preparedAnimating;
-    const key = [...animating].sort((a, b) => a - b).join(",");
+    const key = animating.size ? [...animating].sort((a, b) => a - b).join(",") : "";
     const cached = this.#listExtent;
     if (
       cached &&
@@ -3108,7 +3260,9 @@ export class SkiaTree {
       otherwiseCached && this.painter.animating ? this.painter.animatingNodes() : null;
     const regions = animatingNodes ? this.#animatingRegions(animatingNodes) : null;
     const animatingDirect = regions !== null && !Array.isArray(regions);
-    this.#preparedAnimating = new Set((animatingNodes ?? []).map(({ id }) => id));
+    this.#preparedAnimating = animatingNodes?.length
+      ? new Set(animatingNodes.map(({ id }) => id))
+      : NO_NODES;
     if (!otherwiseCached || animatingDirect) {
       this.#releaseDisplayList();
       // A list recorded after direct paints is a first one again.
@@ -5946,6 +6100,21 @@ export class SkiaWidgetRenderer
     const frameStarted = performance.now();
     // A root prepared in another composition prepares again before its blit.
     composition++;
+    const wasComposing = composing;
+    composing = true;
+    try {
+      return this.#composeSurface(frameStarted, target, trees, effects);
+    } finally {
+      composing = wasComposing;
+    }
+  }
+
+  #composeSurface(
+    frameStarted: number,
+    target: Pick<SkiaTarget, "kit" | "surface" | "scale" | "palette">,
+    trees: readonly SkiaTree[],
+    effects?: SkiaWindowEffects,
+  ): boolean {
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     installPictureDebug();
@@ -6051,6 +6220,9 @@ export class SkiaWidgetRenderer
       // Every shown root prepares before anything is composed, in stack
       // order. Window effects and the frame-end drain may still move a
       // root's state; its blit then prepares it again.
+      // Running morphs move to this frame's geometry first, so their roots
+      // prepare at it rather than again at the blit.
+      effects?.advance(trees);
       for (const tree of trees) if (tree.visible) prepare(tree);
       const compose = () => {
         canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));

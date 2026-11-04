@@ -9,6 +9,9 @@ import type {
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import type { UndoHistory } from "../../undo-history.ts";
+import { createHeldKeys, type HeldKeys } from "../held-keys.ts";
+import { onWindowBlur } from "../../../platform/input.ts";
 import {
   buildApplicationWindow,
   applySheetLayout,
@@ -97,6 +100,7 @@ import { windowColor, type KeyStrokeSample, type LengthValue, type Widget } from
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { keepWindow, markWindowOpening, windowSettled } from "../window-presenter.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
@@ -287,12 +291,31 @@ export interface WindowSystem {
   isGroupDetached(): boolean;
   /** Mounted with the shared document-window chrome (a file-backed editor). */
   isDocument(): boolean;
+  /** What its close box does, from code: the close request handler the
+   *  program gave (`onCloseRequest`), or — none given — the window
+   *  closes. A host whose own policy closes a window as its user would (its
+   *  file is gone; a test host's close box) calls it. */
+  pressCloseBox(): void;
+  /** How far the frame's edge reaches past its content on each side: the
+   *  frame edge's width, or 0 for a frame that draws none (a phone frame, a
+   *  guest that decorates its own window). */
+  frameEdge(): number;
   /** The image the window uses as its icon, by URL, or null. */
   iconImage(): string | null;
   /** The window's own icon as pixels, when a program supplied one. */
   iconPixels(): CanvasPixels | null;
   /** Whether the window is on the current virtual desktop. */
   isOnCurrentWorkspace(): boolean;
+  /** Run `fn` as the window starts to leave its desktop — closed by its
+   *  program (a Form's close(), after its Unload), its lifetime ended, or
+   *  its close box — while it is still mounted, before its host takes it
+   *  away. Once. Not run for a window disposed without leaving. */
+  onLeave(fn: () => void): void;
+  /** Whether the window is on its desktop: mounted and not left (closed by
+   *  its window system). A Form whose Unload is running is closed
+   *  (`isClosed()`) and still here — a valid owner for the sheet that asks
+   *  "Save changes?" — until its window goes. */
+  onDesktop(): boolean;
   /** The key the window is cached under in its app (a file's inode, a peer). */
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -422,6 +445,14 @@ export interface WindowSystem {
   configure(identity: WindowFrameIdentity): Window;
   /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
   prepareSheet(): Window;
+  /** Settles once the window host it was shown by has put it on the desktop,
+   *  or has given up on it; at once when it was never handed to one. */
+  opened(): Promise<void>;
+  /** Settles once the window has been handed to its host and that host has
+   *  put it up (or given up on it), or once it goes without being shown: a
+   *  Form presents only after its Load, so a caller that started its show
+   *  waits here rather than on `opened()`, which reads the show so far. */
+  presented(): Promise<void>;
   /** Sets an image, by URL, as the window's icon (null: none). */
   setIconImage(imageUrl: string | null | undefined): Window;
   /** Read frame state as values; native classes/attributes remain renderer-private. */
@@ -488,6 +519,18 @@ function windowHostFor(owner: Window | null, environment: UiEnvironment | undefi
   return host;
 }
 
+const noop = (): void => {};
+
+/** The widget with this id inside `root` (itself included), or null. */
+function findIn(root: WidgetNode, id: WidgetId): WidgetNode | null {
+  if (root.id === id) return root;
+  for (const child of root.childNodes) {
+    const found = findIn(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** The content size a window built in code gets when none is given. */
 const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
 
@@ -525,6 +568,8 @@ export class Window extends WindowBody {
         frameId: () => w.frameId(),
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
+        opened: () => w.#opened,
+        presented: () => w.#whenPresented(),
         onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
@@ -533,9 +578,17 @@ export class Window extends WindowBody {
         usesIndependentStack: () => w.usesIndependentStack(),
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
+        pressCloseBox: () => {
+          const request = w.#closeRequest;
+          if (request) request();
+          else w.leave();
+        },
+        frameEdge: () => (w.#clientDecorated || w.#frameOptions.mobile ? 0 : FRAME_EDGE.width),
         iconImage: () => w.iconImage(),
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
+        onDesktop: () => w.#onDesktop(),
+        onLeave: (fn) => void w.#leaveHooks.push(fn),
         instanceKey: () => w.instanceKey(),
         selectInputLead: (selected, fallback) => w.selectInputLead(selected, fallback),
         notePointerActivation: (pointerId, activated) =>
@@ -666,6 +719,7 @@ export class Window extends WindowBody {
   #independentClose: boolean;
   #independentStack = false;
   #groupDetached = false;
+  #clientDecorated = false;
   #icon: string | null = null;
   #iconImage: string | null = null;
   #iconPixels: CanvasPixels | null = null;
@@ -730,9 +784,10 @@ export class Window extends WindowBody {
 
   // A pressable title (every app window's) opens the Command Palette, hung
   // under it, on the first press of a click — with no delay — and closes it
-  // when it is open. A double-click's second press closes it and rolls a
-  // plain window up (a document window renames in place: its handler hears
-  // the same press after this one). The chevron after it shows on hover,
+  // when it is open. A double-click's second press closes it and does
+  // nothing more to the frame: the bare titlebar's double-click maximizes,
+  // the title's never does (a document window renames in place: its handler
+  // hears the same press after this one). The chevron after it shows on hover,
   // while the palette is open, and on touch. A document's title icon is a proxy for
   // its file (#wireTitleIcon).
   #wireTitle(): void {
@@ -762,13 +817,8 @@ export class Window extends WindowBody {
       if (this.lifecycle !== "mounted") return;
       // A modal holds the window: its title does nothing, rename included.
       if (this.#titleBlocked()) return { type: "consume" };
-      if (event.clickCount > 1) {
-        this.#closePalette();
-        // A plain window's title rolls it up like the rest of its titlebar;
-        // a document window's renames (its own handler, after this one).
-        if (!this.#frameOptions.document && windowCanCollapse(this.#frameOptions))
-          this.#policy.emit({ type: "intent", intent: { type: "collapse" } });
-      } else if (!this.#closePalette())
+      if (event.clickCount > 1) this.#closePalette();
+      else if (!this.#closePalette())
         // A press on the icon inside reports the icon's box; the palette
         // still hangs under the whole title.
         this.#openPalette({ anchor: event.id === pill.id ? event.bounds : pillBounds(event) });
@@ -792,7 +842,7 @@ export class Window extends WindowBody {
         const on = shown.get();
         untrack(() => {
           arrow.shown(on);
-          if (!arrow.reserveSpace) pill.mR(on ? -arrow.slotWidth : 0);
+          pill.mR(on ? -arrow.slotWidth : 0);
         });
       }),
     );
@@ -1260,6 +1310,32 @@ export class Window extends WindowBody {
   /** The command with this id, or null. */
   command(id: string): Command | null {
     return this.#commands.get().find((c) => c.id === id) ?? null;
+  }
+
+  readonly #undoHistory = signal<UndoHistory | null>(null);
+
+  /**
+   * Gives the window an undo history (null takes it away): the History
+   * command and panel show its steps, and Undo and Redo act on it when
+   * nothing focused (a field, an editor, the window's own edit operations)
+   * takes them.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * import "gui/undo-history" for UndoHistory
+   * var win = Window.new().undoHistory(UndoHistory.new())
+   * System.print(win.getUndoHistory() != null) //> true
+   * ```
+   */
+  undoHistory(value: UndoHistory | null): this {
+    this.#undoHistory.set(value);
+    return this;
+  }
+
+  /** The window's undo history, or null (a reactive read). */
+  getUndoHistory(): UndoHistory | null {
+    return this.#undoHistory.get();
   }
 
   /**
@@ -1772,7 +1848,9 @@ export class Window extends WindowBody {
    * canvases paint in that program's drawing thread (supplied for it). It
    * is put up by the window host of `environment` (the program's, supplied
    * for it), else of the environment `owner` is shown in; with neither
-   * there is no window host, and showing it throws.
+   * there is no window host, and showing it throws. It settles once the
+   * window is on the desktop (or its host gave up on it), so the code after
+   * it finds the window's content mounted.
    *
    * @example
    * ```wren
@@ -1786,15 +1864,11 @@ export class Window extends WindowBody {
     drawing?: DrawingThread,
     program?: ProgramContext,
     environment?: UiEnvironment,
-  ): this {
-    return this.present(
-      owner,
-      { sheet: false, center: false },
-      signal,
-      drawing,
-      program,
-      environment,
-    );
+  ): Promise<this> {
+    // Presented now (a show that cannot happen throws here); answered once
+    // its host has put it up.
+    this.present(owner, { sheet: false, center: false }, signal, drawing, program, environment);
+    return this.#opened.then(() => this);
   }
 
   /** Puts the window on the desktop the first time (a subclass's dialog
@@ -1802,21 +1876,26 @@ export class Window extends WindowBody {
    *  host is `environment`'s, else the one `owner` is shown in. */
   protected present(
     owner: Window | null,
-    how: { readonly sheet: boolean; readonly center: boolean },
+    how: { readonly sheet: boolean; readonly center: boolean; readonly modal?: boolean },
     signal?: AbortSignal,
     drawing?: DrawingThread,
     program?: ProgramContext,
     environment?: UiEnvironment,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
-    if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
+    if (this.#frame.lifecycle === "mounted") {
+      if (this.#host?.show) this.#host.show(this);
+      else this.setVisibility(true).activate();
+      return this;
+    }
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
     if (signal) {
       if (signal.aborted) throw new Error("the program that showed the window has ended");
-      keepWindow(signal, this, () => this.dispose());
+      keepWindow(signal, this, () => this.leave());
     }
+    this.#host = host;
     const shown = host.present(this, {
       owner,
       ...(program ? { program } : {}),
@@ -1824,9 +1903,15 @@ export class Window extends WindowBody {
       bodySize: this.#pendingBodySize,
       position: this.#pendingPosition,
       sheet: how.sheet,
+      ...(how.modal ? { modal: true } : {}),
       center: how.center && !this.#pendingPosition,
       closeRequest: this.#closeRequest,
     });
+    if (shown instanceof Promise) this.#opened = shown.then(noop, noop);
+    // A caller waiting for this present (`presented`) waits for its host too.
+    const waiter = this.#presentWaiter;
+    this.#presentWaiter = null;
+    if (waiter) void this.#opened.then(waiter);
     // Not mounted yet: it is opening in the environment it joins, and what is
     // inside it belongs there meanwhile — until it mounts, closes, or its
     // host gives up on it.
@@ -1844,6 +1929,93 @@ export class Window extends WindowBody {
   }
 
   #closeRequest: (() => void) | null = null;
+
+  #heldKeys: HeldKeys<WidgetId, KeyStrokeSample> | null = null;
+
+  /**
+   * Releases the keys still held down when the window stops being the
+   * active one or the page loses focus: each gets its key-up, from the widget
+   * it went down in. The real release goes to another window, or nowhere,
+   * so a game would otherwise keep the key held for ever (SDL does the same
+   * when a window loses the keyboard). Off unless asked.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var game = Window.new().title("Game").releaseKeysWhenInactive()
+   * ```
+   */
+  releaseKeysWhenInactive(on = true): this {
+    this.#releasingKeys = on;
+    if (!on) {
+      this.#heldKeys?.release();
+      return this;
+    }
+    if (this.#heldKeys) return this;
+    // Listened to once, for the window's life; turning it off and on again
+    // only flips #releasingKeys.
+    const held = (this.#heldKeys = createHeldKeys<WidgetId, KeyStrokeSample>());
+    let from: WidgetId = this.id;
+    // Which widget the key came through: listened to before anything routes it.
+    this.onKeyEvent((event) => void (from = event.id), "capture");
+    this.onKeyStroke((sample) => {
+      if (this.#releasingKeys) held.note(sample, from);
+    });
+    // Not only a shown window: a program's form may hear keys while it is
+    // not on the desktop (a made wallpaper's, whose layer delivers them).
+    const release = () => {
+      if (!this.#releasingKeys || this.#frame.lifecycle === "disposed") return;
+      for (const { sample, from: id } of held.release())
+        this.#deliverKey(sample, findIn(this, id) ?? undefined);
+    };
+    this.onActiveChange((active) => {
+      if (!active) release();
+    });
+    this.own(onWindowBlur(release));
+    return this;
+  }
+
+  #releasingKeys = false;
+
+  /** The window host it was shown by. */
+  #host: WindowHost | null = null;
+  /** A wait for its first present (windowSystem's `presented`). */
+  #presentWaiter: (() => void) | null = null;
+  #presentWait: Promise<void> | null = null;
+  #whenPresented(): Promise<void> {
+    if (this.#host !== null || this.#frame.lifecycle !== "detached") return this.#opened;
+    if (!this.#presentWait) {
+      this.#presentWait = new Promise<void>((resolve) => (this.#presentWaiter = resolve));
+      // Gone without being shown: nothing to wait for.
+      this.own(() => this.#presentWaiter?.());
+    }
+    return this.#presentWait;
+  }
+  /** Settles once that host has mounted it (or given up). */
+  #opened: Promise<void> = Promise.resolve();
+
+  /** Puts the window away as its host hides one (kept, to show again). */
+  protected conceal(): void {
+    if (this.#frame.lifecycle === "mounted" && this.#host?.hide) this.#host.hide(this);
+    else this.setVisibility(false);
+  }
+
+  /** Takes the window off the desktop as its host closes one (a sheet or
+   *  modal leaving through its presentation), disposing it once it has
+   *  gone; a window not on a desktop is disposed at once. */
+  protected leave(): void {
+    // Told first, while the window is still on its desktop (windowSystem's
+    // onLeave), once.
+    const hooks = this.#leaveHooks.splice(0);
+    for (const hook of hooks) hook();
+    const host = this.#host;
+    if (this.#frame.lifecycle === "mounted" && host?.close) host.close(this);
+    else this.dispose();
+  }
+
+  /** What runs as the window starts to leave its desktop (windowSystem's
+   *  onLeave): before its host takes it away, or before it is disposed. */
+  readonly #leaveHooks: (() => void)[] = [];
 
   /**
    * Takes over the close box: pressing it calls the handler instead of
@@ -1954,8 +2126,8 @@ export class Window extends WindowBody {
   /**
    * The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.
    *
-   * A game that tracks held keys forgets them here: their releases go to
-   * whichever window is active by then.
+   * A key held down as it stops being active is released somewhere else (see
+   * `releaseKeysWhenInactive`).
    */
   onActiveChange(handler: (active: boolean) => void): this {
     return this.#onChange(this.#active, handler);
@@ -2254,14 +2426,26 @@ export class Window extends WindowBody {
     return this.#frame.lifecycle === "mounted" && this.frameState().closed;
   }
 
+  /** Mounted and not closed by its window system (windowSystem's onDesktop):
+   *  the frame's own state, whatever a subclass's isClosed() adds. */
+  #onDesktop(): boolean {
+    return this.#frame.lifecycle === "mounted" && !this.frameState().closed;
+  }
+
   /** Whether the window is minimized to the taskbar. */
   isMinimized(): boolean {
     return this.#frame.lifecycle === "mounted" && this.frameState().minimized;
   }
 
-  /** Whether the window is showing. */
+  /** Whether the window is showing: on the desktop (or opening there), not
+   *  hidden and not closed. A window never shown is not. */
   override isVisible(): boolean {
-    return this.frameState().visible;
+    if (this.#frame.lifecycle === "disposed") return false;
+    // Opening on its host's desktop (not mounted yet) counts as showing.
+    if (this.#frame.lifecycle !== "mounted") return this.#host !== null;
+    // Its frame's own state: a Form whose Unload runs is closed and still
+    // showing until its window goes.
+    return this.#onDesktop() && this.frameState().visible;
   }
 
   /** Shows the window (or, given false, hides it). */
@@ -2313,7 +2497,13 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle !== "detached")
       throw new Error("Sheet presentation must be configured before mounting");
     if (this.#frameOptions.sheet) return this;
-    this.#frameOptions = Object.freeze({ ...this.#frameOptions, sheet: true, noTitlebar: true });
+    // A sheet is part of its parent's window: no titlebar, no task button.
+    this.#frameOptions = Object.freeze({
+      ...this.#frameOptions,
+      sheet: true,
+      noTitlebar: true,
+      noTaskButton: true,
+    });
     widgetKernel(this.#frame).content({ windowFrame: this.#frameOptions });
     this.#frame.replaceChildren(
       this.#frame.childNodes.filter((node) => !(node instanceof WindowTitleBar)),
@@ -2346,6 +2536,8 @@ export class Window extends WindowBody {
     if (appearance.iconImage !== undefined) this.#iconImage = appearance.iconImage;
     if (appearance.iconPixels !== undefined) this.#iconPixels = appearance.iconPixels;
     if (appearance.taskLabel !== undefined) this.#taskLabel = appearance.taskLabel;
+    if (appearance.clientDecorated !== undefined)
+      this.#clientDecorated = appearance.clientDecorated;
     if (
       appearance.icon !== undefined ||
       appearance.iconImage !== undefined ||

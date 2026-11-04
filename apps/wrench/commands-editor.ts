@@ -39,10 +39,12 @@ import {
   commandChildren,
   commandTree,
   commandWithDescendants,
+  checkShortcut,
   type CommandNode,
   type CommandPropKey,
 } from "../../sdk/wren/runtime/command-model.ts";
 import type { CommandSpec, FormToolbarSpec } from "../../sdk/wren/runtime/form-model.ts";
+import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
 import type { WrenchStore } from "./store.ts";
 
 /** The environment a context menu opens in (the window's). */
@@ -150,33 +152,49 @@ const LIST_NAMES = {
 // ── Shortcut warnings ─────────────────────────────────────────────────────
 
 /** The chords the desktop's standard commands and the title palette answer
- *  before a form's own shortcut would (`parseShortcut`'s spelling). */
+ *  before a form's own shortcut would. */
 const SYSTEM_CHORDS: ReadonlyMap<string, string> = new Map([
-  ["Ctrl+Z", "Undo"],
-  ["Ctrl+Y", "Redo"],
-  ["Ctrl+Shift+Z", "Redo"],
-  ["Ctrl+X", "Cut"],
-  ["Ctrl+C", "Copy"],
-  ["Ctrl+V", "Paste"],
-  ["Ctrl+A", "Select All"],
-  ["Ctrl+Shift+P", "the command palette"],
+  ["mod+z", "Undo"],
+  ["mod+y", "Redo"],
+  ["mod+shift+z", "Redo"],
+  ["mod+x", "Cut"],
+  ["mod+c", "Copy"],
+  ["mod+v", "Paste"],
+  ["mod+a", "Select All"],
+  ["mod+shift+p", "the command palette"],
 ]);
 
-/** What is wrong with a shortcut a command carries, or null: a chord the
- *  window already uses (Edit commands, the palette), or one another command
- *  of the form has (the first one wins when the form runs). `shortcut` is
- *  as stored (`parseShortcut`'s spelling). */
+/** What is wrong with a shortcut a command carries, or null: one that is
+ *  no shortcut a form binds (`checkShortcut`: a shared document's edit the
+ *  loader never saw), a chord the window already uses (Edit commands, the
+ *  palette), or one another command of the form has (the first one wins
+ *  when the form runs). `shortcut` is the stored chord; the warning shows
+ *  it the way the platform's hints do. */
 export function shortcutWarning(
   shortcut: string | null,
   commands: readonly CommandSpec[],
   self: string,
 ): string | null {
   if (!shortcut) return null;
-  const system = SYSTEM_CHORDS.get(shortcut);
+  let chord: string;
+  try {
+    chord = checkShortcut(shortcut);
+  } catch (error) {
+    return (error as Error).message;
+  }
+  const canonical = (c: string | null) => {
+    try {
+      return c ? checkShortcut(c) : null;
+    } catch {
+      return null;
+    }
+  };
+  const shown = formatShortcut(chord);
+  const system = SYSTEM_CHORDS.get(chord);
   if (system)
-    return `${shortcut} is ${system}'s key in every window: it would shadow it while the form is focused.`;
-  const other = commands.find((c) => c.id !== self && c.shortcut === shortcut);
-  return other ? `${shortcut} is also ${other.text || other.name}'s shortcut.` : null;
+    return `${shown} is ${system}'s key in every window: it would shadow it while the form is focused.`;
+  const other = commands.find((c) => c.id !== self && canonical(c.shortcut) === chord);
+  return other ? `${shown} is also ${other.text || other.name}'s shortcut.` : null;
 }
 
 const WARNED = "Warning: ";
@@ -217,7 +235,7 @@ const COMMAND_SPECS = (shortcutNote: string | null): PropertySection[] => [
         label: "Shortcut",
         kind: "text",
         description:
-          "A key that runs the command while its form is focused: Ctrl+S, Ctrl+Shift+Z, Alt+X, F5. Ctrl means ⌘ on a Mac." +
+          "A key that runs the command while its form is focused: type Ctrl+S, Ctrl+Shift+Z, Alt+Up, F5 (or ⌘S, ⇧⌘Z). Ctrl means ⌘ on a Mac, and ⌃ is the Control key itself; Alt without Ctrl goes only with a key that types nothing (Up, Delete, F4). It is kept as a chord (mod+s), what Command.shortcut takes in code." +
           (shortcutNote ? `\n${WARNED}${shortcutNote}` : ""),
       },
       {
@@ -780,7 +798,7 @@ export function buildCommandsEditor(
         name: c.name,
         icon: c.icon ?? "",
         group: c.group,
-        shortcut: c.shortcut ?? "",
+        shortcut: c.shortcut ? formatShortcut(c.shortcut) : "",
         toggle: c.toggle,
         checked: c.checked,
         enabled: c.enabled,

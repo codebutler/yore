@@ -3,9 +3,10 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
-import { ANSWER, BLOCK, ENDED, FAILED } from "./bindings/emit-wren.ts";
+import { ANSWER, BLOCK, DROPPED, ENDED, FAILED } from "./bindings/emit-wren.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
+import { VALUE_CALL, VALUE_ERROR_CALL, valueSource } from "./repl.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
 import {
   CORE_MODULE,
@@ -18,7 +19,10 @@ import {
   errorMessage,
   type VMOptions,
   type VMHost,
+  type EngineDebugger,
   type WrenDebugPause,
+  type WrenHotSwapResult,
+  type WrenValueResult,
   type WrenVM,
 } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
@@ -43,6 +47,7 @@ export type {
   WrenSetLineResult,
   WrenStopReason,
   WrenValueRef,
+  WrenValueResult,
   WrenReplaceFailure,
   WrenVM,
   WrenWatchdog,
@@ -146,6 +151,8 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const onError = opts.onError ?? (() => {});
   // A hot swap's own error records go back to its caller, not to onError.
   let captured: SwapErrorRecord[] | null = null;
+  /** What the evaluateValue in flight reported (VALUE_CALL, VALUE_ERROR_CALL). */
+  let valueCapture: [string, string][] | null = null;
   // `@wren-thread vm` modules, answered in the VM's own thread: here for a
   // main-thread VM (a worker VM binds its own, vm-worker.ts).
   // Each loads on its first call (local-loader.ts).
@@ -172,14 +179,20 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
       : {}),
     write: opts.write ?? (() => {}),
-    onError(type, module, line, message) {
+    onError(type, module, line, message, post) {
       const at = attributeLine(module, line, offset);
       if (captured) captured.push({ type, module: at.module, line: at.line, message });
+      else if (post) onError(type, at.module, at.line, message, true);
       else onError(type, at.module, at.line, message);
     },
     async call(name, arg) {
+      if (name === VALUE_CALL || name === VALUE_ERROR_CALL) {
+        valueCapture?.push([name, arg]);
+        return "";
+      }
       let result: unknown;
       try {
+        applyHeld();
         result = await methods[name]?.(arg);
       } catch (error) {
         opts.onCallFailed?.(name, error, errorMessage(error));
@@ -190,6 +203,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     async callBin(name, bytes) {
       let result: unknown;
       try {
+        applyHeld();
         result = await binMethods[name]?.(bytes);
       } catch (error) {
         opts.onCallFailed?.(name, error, errorMessage(error));
@@ -204,26 +218,16 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // the posts are held and applied together, so every property a flush
     // pushed changes in one turn of the page; a failure (no reply carries
     // it) is a runtime error naming the member.
-    post(name, arg) {
+    post(name, arg, frames = "") {
       // Applied NOW, not on a microtask: on a main-thread VM the fiber's next
       // waited call starts before any microtask runs, and must see the post.
-      const apply = (member: string, json: string) => {
-        const method = methods[member];
-        const failed = (error: unknown) =>
-          host.onError(1, "", -1, `${member}: ${errorMessage(error)}`);
-        if (!method) {
-          failed(new Error("no host method answers this call."));
-          return;
-        }
-        try {
-          const result = method(json);
-          if (result instanceof Promise) result.catch(failed);
-        } catch (error) {
-          failed(error);
-        }
-        opts.onPost?.(member, json);
-      };
-      if (name === BLOCK || name === FAILED || name === ANSWER || name === ENDED) {
+      if (
+        name === BLOCK ||
+        name === FAILED ||
+        name === ANSWER ||
+        name === ENDED ||
+        name === DROPPED
+      ) {
         if (methods[name]) apply(name, arg);
         return;
       }
@@ -238,9 +242,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           held = null;
           const t0 = postDbg ? performance.now() : 0;
           const perMember = postDbg ? new Map<string, [number, number]>() : null;
-          for (const [member, json] of posts) {
+          for (const [member, json, at] of posts) {
             const p0 = perMember ? performance.now() : 0;
-            apply(member, json);
+            apply(member, json, at);
             if (perMember) {
               const at = perMember.get(member) ?? [0, 0];
               perMember.set(member, [at[0] + 1, at[1] + performance.now() - p0]);
@@ -259,12 +263,47 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         return;
       }
-      if (held) held.push([name, arg]);
-      else apply(name, arg);
+      if (held) held.push([name, arg, frames]);
+      else apply(name, arg, frames);
     },
   };
   let flushDepth = 0;
-  let held: Array<[string, string]> | null = null;
+  let held: Array<[string, string, string]> | null = null;
+  /** One post, applied: a failure (no reply carries it) is a runtime error
+   *  naming the member, with the frames the post was made in as its stack
+   *  trace, so it is blamed on the line that made it, as any runtime error
+   *  is (the program has gone on: nothing aborts). */
+  function apply(member: string, json: string, frames = ""): void {
+    const method = methods[member];
+    const failed = (error: unknown) => {
+      host.onError(1, "", -1, `${member}: ${errorMessage(error)}`, true);
+      for (const frame of frames.split("\x1e")) {
+        if (!frame) continue;
+        const [module = "", line = "", fn = ""] = frame.split("\x1f");
+        host.onError(2, module, Number(line), fn, true);
+      }
+    };
+    if (!method) {
+      failed(new Error("no host method answers this call."));
+      return;
+    }
+    try {
+      const result = method(json, true);
+      if (result instanceof Promise) result.catch(failed);
+    } catch (error) {
+      failed(error);
+    }
+  }
+  /** A waited call inside a flush sees every post the program made before
+   *  it: the ones held so far are applied first, in order (a widget made and
+   *  set up, then put in a shown container, is shown as it was set up). The
+   *  posts after it are held again until the flush ends. */
+  function applyHeld(): void {
+    if (!held?.length) return;
+    const posts = held;
+    held = [];
+    for (const [member, json, at] of posts) apply(member, json, at);
+  }
   /** `localStorage["yore.wren.postDebug"]="1"`: time each flush's posts,
    *  by member (`[wren-post]`). */
   const postDbg = readLocalStorage("yore.wren.postDebug") === "1";
@@ -334,6 +373,37 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       return run;
     };
     let swapSerial = 0;
+    /** Swaps and value evaluations, one at a time: each collects the
+     *  error records of its own interpret. */
+    let exclusive: Promise<unknown> = Promise.resolve();
+    const serially = <T>(step: () => Promise<T>): Promise<T> => {
+      const run = exclusive.then(step, step);
+      exclusive = run.catch(() => {});
+      return run;
+    };
+    const evaluate = async (expression: string): Promise<WrenValueResult> => {
+      const records: SwapErrorRecord[] = [];
+      const reports: [string, string][] = [];
+      captured = records;
+      valueCapture = reports;
+      let rc: number;
+      try {
+        rc = await track(engine.interpret(valueSource(String(expression))));
+      } finally {
+        captured = null;
+        valueCapture = null;
+      }
+      const failed = reports.find(([name]) => name === VALUE_ERROR_CALL);
+      if (failed) return { ok: false, kind: "runtime", message: failed[1] };
+      const values = reports.filter(([name]) => name === VALUE_CALL).map(([, text]) => text);
+      if (rc === 0 && values.length === 2) return { ok: true, value: values[0]!, type: values[1]! };
+      const record = records.find((r) => r.type === 0 || r.type === 1);
+      return {
+        ok: false,
+        kind: rc === 1 ? "compile" : "runtime",
+        message: record?.message ?? "The expression has no value.",
+      };
+    };
     const vm: WrenVM = {
       id: engine.id,
       ...(engine.drawing ? { drawing: engine.drawing } : {}),
@@ -382,30 +452,38 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         // interpret that is stopped never settles until resumed, so the swap
         // compiles and replaces on the stopped thread itself.
         const stopped = engine.debugger?.isPaused() ? engine.debugger : null;
-        if (!stopped) await quiet;
-        // The replacement is the running program's own code, so it compiles in
-        // that program's line range: a frame in a swapped method reports the
-        // caller's line exactly as the original did. The range grows if the
-        // edit made the program longer.
-        const padStart = swapOpts?.library ? 0 : offset;
-        if (!swapOpts?.library) nextPad = Math.max(nextPad, padStart + lineCount(text));
-        const records: SwapErrorRecord[] = [];
-        captured = records;
-        let rc: number;
-        try {
-          const padded = "\n".repeat(padStart) + renamed;
-          rc = stopped
-            ? await stopped.interpretStopped(padded)
-            : await track(engine.interpret(padded));
-        } finally {
-          captured = null;
+        // A swap between interprets waits for every earlier one, and for an
+        // evaluateValue in flight: each collects its own error records.
+        if (!stopped) return serially(() => quiet.then(() => swap(null)));
+        return swap(stopped);
+        async function swap(stopped: EngineDebugger | null): Promise<WrenHotSwapResult> {
+          // The replacement is the running program's own code, so it compiles in
+          // that program's line range: a frame in a swapped method reports the
+          // caller's line exactly as the original did. The range grows if the
+          // edit made the program longer.
+          const padStart = swapOpts?.library ? 0 : offset;
+          if (!swapOpts?.library) nextPad = Math.max(nextPad, padStart + lineCount(text));
+          const records: SwapErrorRecord[] = [];
+          captured = records;
+          let rc: number;
+          try {
+            const padded = "\n".repeat(padStart) + renamed;
+            rc = stopped
+              ? await stopped.interpretStopped(padded)
+              : await track(engine.interpret(padded));
+          } finally {
+            captured = null;
+          }
+          if (rc !== 0) return swapCompileError(records);
+          const { code, detail } = stopped
+            ? await stopped.replaceStopped(className, temp)
+            : await engine.replaceMethods(className, temp);
+          return swapResult(code, detail);
         }
-        if (rc !== 0) return swapCompileError(records);
-        const { code, detail } = stopped
-          ? await stopped.replaceStopped(className, temp)
-          : await engine.replaceMethods(className, temp);
-        return swapResult(code, detail);
       },
+      // One at a time (and never during a swap between interprets): each
+      // has the error records and value reports of its own interpret.
+      evaluateValue: (expression) => serially(() => quiet.then(() => evaluate(expression))),
       setRandomSeed: async (seed) => engine.setRandomSeed(checkRandomSeed(seed)),
       alive: () => engine.alive(),
       ...(engine.inspectGlobals ? { inspectGlobals: () => engine.inspectGlobals!() } : {}),

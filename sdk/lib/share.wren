@@ -87,6 +87,11 @@ class Share {
     Ensure.string(name, "name")
     return _session.text(name)
   }
+  // Shows the session's invite window on the program's window: who is
+  // here, Copy link, and Stop or Leave (which leaves the session).
+  showInvite() as Null { _session.showInvite() }
+  // Hides the invite window.
+  hideInvite() as Null { _session.hideInvite() }
   // Leaves the session: its values stop changing here, and the others see you go.
   leave() as Null { _session.leave() }
   toString as String { "Share(%(_session.role), %(_state.value))" }

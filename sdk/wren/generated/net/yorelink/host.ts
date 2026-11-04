@@ -20,6 +20,7 @@ export const membersSession = (o: M.Session): ClassImpl<typeof D.Session> => {
       state: { get: () => o.state },
       hostName: { get: () => o.hostName },
       canEdit: { get: () => o.canEdit },
+      inviteShowing: { get: () => o.inviteShowing },
     },
     methods: {
       members: (_a, _c) => {
@@ -38,6 +39,12 @@ export const membersSession = (o: M.Session): ClassImpl<typeof D.Session> => {
       text: (a, _c) => {
         const r = o.text(a.name);
         return wrapSharedText.wrap(r);
+      },
+      showInvite: async (_a, c) => {
+        await o.showInvite(c.window);
+      },
+      hideInvite: async (_a, _c) => {
+        await o.hideInvite();
       },
       leave: async (_a, _c) => {
         await o.leave();

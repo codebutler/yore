@@ -359,7 +359,8 @@ class Form1 is Form {
           setCode(
             withButton,
             `import "gui/form" for Form
-import "gui/toolkit" for Toolkit, Surface, Popover, Text, Window
+import "gui/toolkit" for Toolkit, Text, Window
+import "gui/floating" for Surface, Popover
 class Form1 is Form {
   Form_Click() {
     var anchor = Text.new("anchor")

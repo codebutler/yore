@@ -3,6 +3,17 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record AnchoredPlacement {
+  x as Num
+  y as Num
+  width as Num
+  height as Num
+  frameWidth as Num
+  frameHeight as Num
+  horizontal as "start" or "center" or "end"
+  vertical as "start" or "center" or "end"
+}
+
 record AxisSizing {
   mode as "fixed" or "hug" or "fill"
   size as Num or Null
@@ -116,24 +127,6 @@ record NumericRange {
   step as Num or Null
 }
 
-record OverlayOptions {
-  dismissOnEscape as Bool or Null
-  shadow as Bool or Null
-  marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or "presentation" or Null
-}
-
-record PopoverOptions {
-  anchor as ScreenBounds
-  boundary as ScreenBounds or Null
-  dismissOnEscape as Bool or Null
-  content as Widget
-  placement as "bottom-start" or "bottom-end" or "top-start" or "right-start" or "left-start" or "center" or Null
-  matchWidth as Bool or Null
-  band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
-  trigger as Widget or Null
-}
-
 record QuickOpenMode {
   prefix as String
   items as List(of QuickOpenItem)
@@ -183,12 +176,6 @@ record SplitViewOptions {
   dividerColor as Color or Null
   dividerHoverColor as Color or Null
   fixedPane as "a" or "b" or Null
-}
-
-record SurfaceOptions {
-  shadow as Bool or Null
-  marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or "presentation" or Null
 }
 
 record TabOption {
@@ -255,6 +242,9 @@ record WindowToolbarOptions {
 // The toolkit's widgets: build a window's content from the same fluent
 // classes a TypeScript app uses.
 class Toolkit {
+  // Opens a popover on the desktop's floating layer.
+  static openPopover(options as PopoverOptions) as Popover
+
   // Whether the user asked for less motion: animate nothing that only
   // decorates. (It reads the selected host's preference; GUI code never
   // selects a browser adapter.)
@@ -278,9 +268,6 @@ class Toolkit {
 
   // Opens a quick-open palette on the desktop's floating layer.
   static openQuickOpen(options as QuickOpenOptions) as QuickOpen
-
-  // Opens a popover on the desktop's floating layer.
-  static openPopover(options as PopoverOptions) as Popover
 
   // Combine two semantic lengths with addition or subtraction. Both renderers
   // resolve the expression against the same containing geometry.
@@ -386,95 +373,6 @@ class Toolkit {
   static windowColor() as Color
 }
 
-// A box with a border and a title that groups related widgets. Its `look`
-// says how: a titled group box (the default), a tinted panel, a settings
-// page's section, or plain. What it holds flows inside, below the title; a
-// child placed at x, y measures from the frame's top-left. A disabled frame
-// dims its border and title, and nothing inside it takes clicks, keys or
-// focus.
-class Frame is Widget {
-  // Makes a frame (a titled group box), with a title if one is given.
-  construct new()
-
-  // Makes a frame (a titled group box), with a title if one is given.
-  construct new(title as String)
-
-  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
-  look as "group" or "panel" or "section" or "plain"
-
-  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
-  look=(value as "group" or "panel" or "section" or "plain")
-
-  // Sets the title (a group box's legend, a panel's caption, a section's
-  // band).
-  title as String
-
-  // Sets the title (a group box's legend, a panel's caption, a section's
-  // band).
-  title=(value as String)
-
-  // Sets a section's glyph, before its title ("" for none).
-  icon as String
-
-  // Sets a section's glyph, before its title ("" for none).
-  icon=(value as String)
-
-  // The title's text widget in a group box or panel (null in a section, or
-  // with no title), for styling it.
-  titleWidget as Text or Null // read-only
-
-  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
-  look(value as "group" or "panel" or "section" or "plain") as Frame
-
-  // How the frame is drawn.
-  getLook() as "group" or "panel" or "section" or "plain"
-
-  // Sets the title (a group box's legend, a panel's caption, a section's
-  // band).
-  title(value as String) as Frame
-
-  // The title.
-  getTitle() as String
-
-  // Sets a section's glyph, before its title ("" for none).
-  icon(name as String) as Frame
-
-  // A section's glyph.
-  getIcon() as String
-
-  // Sets the colour of a group box's border.
-  frameColor(color as Color) as Frame
-
-  // Makes the frame a settings or details page's section: a thin rounded
-  // border on the window's colour and a band across the top with a glyph and
-  // the title. Its body is what you add after; it pads itself.
-  section(icon as String, title as String) as Frame
-
-  // Drops the border, tint and padding: the frame only groups.
-  borderless() as Frame
-
-  // Puts a band across the top of the frame with those widgets (a header of
-  // the program's own).
-  headerBand(children as WidgetNode or List(of WidgetNode)) as Frame
-
-  // Puts a band across the top of the frame with those widgets (a header of
-  // the program's own).
-  headerBand(children as WidgetNode or List(of WidgetNode), color as Color) as Frame
-}
-
-// One of a set of options, only one of which is on: the radios with the same
-// group name are a set.
-class Radio is CheckControl {
-  // Makes a radio, on or off.
-  construct new()
-
-  // Makes a radio, on or off.
-  construct new(checked as Bool)
-
-  // Sets the name of the set this radio belongs to.
-  group(value as String) as Radio
-}
-
 // The base of every widget: its text, children, layout, colours and input
 // events.
 class Widget is WidgetNode {
@@ -493,6 +391,14 @@ class Widget is WidgetNode {
 
   // Sets the text shown when the pointer rests on the widget.
   tooltip=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Gives the widget an id the desktop's own scripts and tests can find it
+  // by.
+  controlId as String
+
+  // Gives the widget an id the desktop's own scripts and tests can find it
+  // by.
+  controlId=(value as String)
 
   // Sets whether a pointer press moves the keyboard focus to the widget
   // (true, the default for a control). With false the press still activates
@@ -784,6 +690,9 @@ class Widget is WidgetNode {
   // by.
   controlId(value as String) as Widget
 
+  // The id `controlId` gave the widget ("" for none).
+  getControlId() as String
+
   // Marks the widget as taking the keyboard for itself (a game, a terminal):
   // window shortcuts stand down while it has focus.
   capturesInput() as Widget
@@ -965,6 +874,18 @@ class Widget is WidgetNode {
   // How tall this widget is — see `widthSizing`.
   heightSizing(value as "fill" or "hug" or AxisSizing) as Widget
 
+  // Places a positioned widget in its frame and keeps it there as the frame
+  // changes size: at `x`, `y`, `width` × `height` when the frame is
+  // `frameWidth` × `frameHeight`, keeping its distance to the frame's left or
+  // right edge (`horizontal`: "start" or "end") or its place relative to the
+  // middle ("center"), and the same down. An axis whose sizing is Fill keeps
+  // both distances: it stretches, never past its Fill min or max. The layout
+  // does the following, in the same pass that resizes the frame; nothing
+  // re-places the widget. Moving or resizing it later (`left`, `width`, …)
+  // places it again from where it is, against the frame as it is then;
+  // `right`, `bottom` or `inset` stop the anchoring.
+  anchored(placement as AnchoredPlacement) as Widget
+
   // Follows a signal with how the width is decided.
   bindWidthSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing)) as Widget
 
@@ -1085,18 +1006,20 @@ class Widget is WidgetNode {
   // Makes the height Fixed at this many pixels (keeping its min and max).
   height(value as Num) as Widget
 
-  // The left offset, in pixels (0 when it has none).
+  // The left offset, in pixels: where an anchored widget is in its frame now,
+  // else the left offset it was given (0 when it has none).
   getLeft() as Num
 
-  // The top offset, in pixels (0 when it has none).
+  // The top offset, in pixels: where an anchored widget is in its frame now,
+  // else the top offset it was given (0 when it has none).
   getTop() as Num
 
-  // The width, in pixels: a Fixed width, else as laid out on screen (0 until
-  // it is).
+  // The width, in pixels: a Fixed width, an anchored one stretched with its
+  // frame, else as laid out on screen (0 until it is).
   getWidth() as Num
 
-  // The height, in pixels: a Fixed height, else as laid out on screen (0
-  // until it is).
+  // The height, in pixels: a Fixed height, an anchored one stretched with its
+  // frame, else as laid out on screen (0 until it is).
   getHeight() as Num
 
   // Paints the widget in front of every other widget in its container.
@@ -1433,7 +1356,7 @@ class Widget is WidgetNode {
 
   // The point the widget scales and rotates about; numbers are fractions of
   // its size.
-  transformOrigin(x as "left" or "right" or "center" or Num, y as "center" or "top" or "bottom" or Num) as Widget
+  transformOrigin(x as "left" or "right" or "center" or Num, y as "top" or "bottom" or "center" or Num) as Widget
 
   // Scales the widget as it is drawn (1: its size), without changing its
   // layout.
@@ -2135,45 +2058,93 @@ class Widget is WidgetNode {
   onDrag(fn as Fn(WidgetDragEvent))
 }
 
-// A layer over the desktop, above every window — a full-screen canvas, a
-// floating panel. `open()` puts it up; position it with `fixed()` and the
-// edge offsets. A closed surface cannot open again.
-class Surface is Widget {
-  // Makes a surface that is not up yet.
+// A box with a border and a title that groups related widgets. Its `look`
+// says how: a titled group box (the default), a tinted panel, a settings
+// page's section, or plain. What it holds flows inside, below the title; a
+// child placed at x, y measures from the frame's top-left. A disabled frame
+// dims its border and title, and nothing inside it takes clicks, keys or
+// focus.
+class Frame is Widget {
+  // Makes a frame (a titled group box), with a title if one is given.
   construct new()
 
-  // Makes a surface that is not up yet.
-  construct new(options as SurfaceOptions)
+  // Makes a frame (a titled group box), with a title if one is given.
+  construct new(title as String)
 
-  // Puts the surface up on the desktop.
-  open() as Surface
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look as "group" or "panel" or "section" or "plain"
 
-  // Takes the surface down and disposes it.
-  close()
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look=(value as "group" or "panel" or "section" or "plain")
+
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
+  title as String
+
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
+  title=(value as String)
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon as String
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon=(value as String)
+
+  // The title's text widget in a group box or panel (null in a section, or
+  // with no title), for styling it.
+  titleWidget as Text or Null // read-only
+
+  // Sets how the frame is drawn: "group", "panel", "section" or "plain".
+  look(value as "group" or "panel" or "section" or "plain") as Frame
+
+  // How the frame is drawn.
+  getLook() as "group" or "panel" or "section" or "plain"
+
+  // Sets the title (a group box's legend, a panel's caption, a section's
+  // band).
+  title(value as String) as Frame
+
+  // The title.
+  getTitle() as String
+
+  // Sets a section's glyph, before its title ("" for none).
+  icon(name as String) as Frame
+
+  // A section's glyph.
+  getIcon() as String
+
+  // Sets the colour of a group box's border.
+  frameColor(color as Color) as Frame
+
+  // Makes the frame a settings or details page's section: a thin rounded
+  // border on the window's colour and a band across the top with a glyph and
+  // the title. Its body is what you add after; it pads itself.
+  section(icon as String, title as String) as Frame
+
+  // Drops the border, tint and padding: the frame only groups.
+  borderless() as Frame
+
+  // Puts a band across the top of the frame with those widgets (a header of
+  // the program's own).
+  headerBand(children as WidgetNode or List(of WidgetNode)) as Frame
+
+  // Puts a band across the top of the frame with those widgets (a header of
+  // the program's own).
+  headerBand(children as WidgetNode or List(of WidgetNode), color as Color) as Frame
 }
 
-// A full-screen layer over the whole desktop (Quick Look, a picture viewer):
-// a dimming backdrop and whatever panel it holds. A press on the backdrop
-// itself, or Escape when `dismissOnEscape` is set, reports `onDismiss`; the
-// program decides whether to close it.
-class Overlay is Surface {
-  // Makes a hidden overlay; `open()` shows it.
+// One of a set of options, only one of which is on: the radios with the same
+// group name are a set.
+class Radio is CheckControl {
+  // Makes a radio, on or off.
   construct new()
 
-  // Makes a hidden overlay; `open()` shows it.
-  construct new(options as OverlayOptions)
+  // Makes a radio, on or off.
+  construct new(checked as Bool)
 
-  // Dims the desktop behind it: the backdrop's opacity in light and in dark
-  // mode, each 0 to 1.
-  backdrop(light as Num, dark as Num) as Overlay
-
-  // Runs when the backdrop itself is pressed (a press inside the panel is not
-  // one).
-  onBackdropPress(fn as Fn(PressSample))
-
-  // Runs when the overlay is dismissed: its backdrop pressed, or Escape with
-  // `dismissOnEscape`.
-  onDismiss(fn as Fn(OverlayDismissEvent))
+  // Sets the name of the set this radio belongs to.
+  group(value as String) as Radio
 }
 
 // A container for other widgets. Its `flow` lays them out: `free` (the
@@ -2676,21 +2647,35 @@ class Style {
   // Sets a border along the bottom edge only.
   borderBottom(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color) as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color, width as Num) as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color, width as Num, offset as Num) as Style
 
-  // Sets an outline outside the border (a focus ring): colour, width, how far
-  // out, pattern.
+  // Sets an outline round the border: colour, width, how far out (negative is
+  // inside), pattern. For focus, use `focusRing()`.
   outline(color as Color, width as Num, offset as Num, pattern as "solid" or "dashed" or "dotted") as Style
+
+  // Draws the desktop's focus ring: a dashed accent rectangle a pixel inside
+  // the border ("inside", the default), round the outside of a control too
+  // small to hold one ("outside"), or none, for a focus stop that shows its
+  // focus another way ("none"). Every focus stop uses it, so focus looks the
+  // same everywhere; give a focus state no `outline` of its own.
+  focusRing() as Style
+
+  // Draws the desktop's focus ring: a dashed accent rectangle a pixel inside
+  // the border ("inside", the default), round the outside of a control too
+  // small to hold one ("outside"), or none, for a focus stop that shows its
+  // focus another way ("none"). Every focus stop uses it, so focus looks the
+  // same everywhere; give a focus state no `outline` of its own.
+  focusRing(placement as "inside" or "outside" or "none") as Style
 
   // Sets a drop shadow: its colour, offset, blur and spread in pixels.
   shadow(color as Color) as Style
@@ -2972,6 +2957,18 @@ class Window is Widget {
   // win over it.
   pageSetup=(value as PageSetup)
 
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory as UndoHistory or Null
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory=(value as UndoHistory or Null)
+
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
   // for is skipped when the palette is drawn.
@@ -3045,6 +3042,21 @@ class Window is Widget {
 
   // The command with this id, or null.
   command(id as String) as Command or Null
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory() as Window
+
+  // Gives the window an undo history (null takes it away): the History
+  // command and panel show its steps, and Undo and Redo act on it when
+  // nothing focused (a field, an editor, the window's own edit operations)
+  // takes them.
+  undoHistory(value as UndoHistory) as Window
+
+  // The window's undo history, or null (a reactive read).
+  getUndoHistory() as UndoHistory or Null
 
   // Sets the commands the title palette lists, in order: command ids, and
   // "separator" for a rule between groups. An id the window has no command
@@ -3140,8 +3152,24 @@ class Window is Widget {
   // paint in that program's drawing thread (supplied for it). It is put up by
   // the window host of `environment` (the program's, supplied for it), else
   // of the environment `owner` is shown in; with neither there is no window
-  // host, and showing it throws.
+  // host, and showing it throws. It settles once the window is on the desktop
+  // (or its host gave up on it), so the code after it finds the window's
+  // content mounted.
   show() as Window
+
+  // Releases the keys still held down when the window stops being the active
+  // one or the page loses focus: each gets its key-up, from the widget it
+  // went down in. The real release goes to another window, or nowhere, so a
+  // game would otherwise keep the key held for ever (SDL does the same when a
+  // window loses the keyboard). Off unless asked.
+  releaseKeysWhenInactive() as Window
+
+  // Releases the keys still held down when the window stops being the active
+  // one or the page loses focus: each gets its key-up, from the widget it
+  // went down in. The real release goes to another window, or nowhere, so a
+  // game would otherwise keep the key held for ever (SDL does the same when a
+  // window loses the keyboard). Off unless asked.
+  releaseKeysWhenInactive(on as Bool) as Window
 
   // Whether the window is showing on the desktop. Read in a computed or an
   // effect, it is followed: the computed runs again when the window shows or
@@ -3617,6 +3645,28 @@ class Text is Widget {
   // Load handler.
   borderColor=(value as Color or Null)
 
+  // Sets how a string text is read: "plain" shows it as written, "markdown"
+  // formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no
+  // access key. Text given as runs shows as it is either way, and the text
+  // reads back as it was set.
+  format as "plain" or "markdown"
+
+  // Sets how a string text is read: "plain" shows it as written, "markdown"
+  // formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no
+  // access key. Text given as runs shows as it is either way, and the text
+  // reads back as it was set.
+  format=(value as "plain" or "markdown")
+
+  // Whether an `&` in the text marks its access key when the text labels a
+  // control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the
+  // focus to the control. Off shows every `&` as written.
+  useMnemonic as Bool
+
+  // Whether an `&` in the text marks its access key when the text labels a
+  // control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the
+  // focus to the control. Off shows every `&` as written.
+  useMnemonic=(value as Bool)
+
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "section" or "heading1" to "heading6". The style's own
   // typography applies unless the caller has set that property; set the style
@@ -3643,6 +3693,23 @@ class Text is Widget {
 
   // The frame colour chosen with `borderColor`, or null.
   getBorderColor() as Color or Null
+
+  // Sets how a string text is read: "plain" shows it as written, "markdown"
+  // formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no
+  // access key. Text given as runs shows as it is either way, and the text
+  // reads back as it was set.
+  format(value as "plain" or "markdown") as Text
+
+  // How a string text is read: "plain" or "markdown".
+  getFormat() as "plain" or "markdown"
+
+  // Whether an `&` in the text marks its access key when the text labels a
+  // control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the
+  // focus to the control. Off shows every `&` as written.
+  useMnemonic(on as Bool) as Text
+
+  // Whether an `&` in the text marks its access key.
+  isUseMnemonic() as Bool
 
   // Sets what the text is: "body", "inline", "bold", "code", "codeBlock",
   // "caption", "section" or "heading1" to "heading6". The style's own
@@ -3742,33 +3809,6 @@ class Listbox is Widget {
 
   // An outside press dismissed the listbox (it closes next).
   onDismiss(fn as Fn(ListboxDismissEvent))
-}
-
-// A floating panel hung from a rectangle — a picker, a note, a small form. It
-// closes on Escape and on a press outside it, and reports that with
-// `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
-class Popover is Widget {
-  // A popover showing `options.content`, hung from `options.anchor`.
-  construct new(options as PopoverOptions)
-
-  // Opens the popover on the desktop's floating layer (it must not be in a
-  // tree).
-  openOverlay() as Popover
-
-  // Follow a moving anchor, constrained to a containing pane when supplied.
-  anchor(anchor as ScreenBounds) as Popover
-
-  // Follow a moving anchor, constrained to a containing pane when supplied.
-  anchor(anchor as ScreenBounds, boundary as ScreenBounds) as Popover
-
-  // Closes the popover.
-  close()
-
-  // Closes the popover.
-  close(reason as "escape" or "outside" or "close")
-
-  // The popover closed: Escape, a press outside it, or `close()`.
-  onDismiss(fn as Fn(PopoverDismissEvent))
 }
 
 // A renderer-neutral, keyboard-accessible two-pane split. The divider is the
@@ -3965,126 +4005,6 @@ class EventModifiers {
   meta as Bool
 }
 
-// One entry of a drop-down list: an option (a value and its label) or a
-// header.
-class SelectEntry {
-  // The value the option stands for.
-  value as String or Null
-
-  // The text the option shows.
-  label as String or Null
-
-  // An icon shown after the label.
-  trailingIcon as String or Null
-
-  // A header's text (a row that cannot be picked).
-  header as String or Null
-}
-
-// A double-clicked word and where the pointer was.
-class WordSample(of T as Widget) {
-  // The word: letters, apostrophes and hyphens around the point.
-  word as String
-
-  // Where the pointer was, in pixels from the left of the window.
-  x as Num
-
-  // Where the pointer was, in pixels from the top of the window.
-  y as Num
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// A press outside a widget (`Widget.onOutsidePress`): where, and what it hit.
-class OutsidePressSample(of T as Widget) {
-  // The pointer's x on the page.
-  x as Num
-
-  // The pointer's y on the page.
-  y as Num
-
-  // The ids of the widgets the press hit, nearest first (compare with a
-  // widget's `id`).
-  targets as List(of Num)
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// A drag of the widget began (it was pressed and moved).
-class DragStartSample(of T as Widget) {
-  // Where the press was, in pixels from the widget's left edge.
-  x as Num
-
-  // Where the press was, in pixels from the widget's top edge.
-  y as Num
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-
-  // Stops the drag. From Wren it is recorded, and the embedder that runs the
-  // handler honours it after the handler returns (a block cannot: use the
-  // widget's `cancelDrag()`).
-  preventDefault()
-}
-
-// A drag is over the widget.
-class DragOverSample(of T as Widget) {
-  // "enter" as the drag arrives, "over" as it moves, "leave" as it goes.
-  state as "enter" or "over" or "leave"
-
-  // Where the pointer is, in pixels from the widget's left edge.
-  x as Num
-
-  // Where the pointer is, in pixels from the widget's top edge.
-  y as Num
-
-  // The widget being dragged.
-  dragSource as Widget or Null
-
-  // What the drag carries: the dragged widget's dragData.
-  data as Any
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// Something was dropped on the widget.
-class DropSample(of T as Widget) {
-  // Where it was dropped, in pixels from the widget's left edge.
-  x as Num
-
-  // Where it was dropped, in pixels from the widget's top edge.
-  y as Num
-
-  // The widget dragged here (null for files).
-  dragSource as Widget or Null
-
-  // What the drag carried: the dragged widget's dragData when it dropped
-  // (read `dragSource.dragData` for what it holds now).
-  data as Any
-
-  // Files dropped from Filer or the desktop: their full paths (empty for a
-  // widget's drag).
-  paths as List(of String)
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// A drag of the widget ended.
-class DragEndSample(of T as Widget) {
-  // Whether it was dropped on something that allows drops of it.
-  dropped as Bool
-
-  // The widget it was dropped on (null when nothing took it).
-  target as Widget or Null
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // A click: where it happened (x, y), the widget's bounds, and the modifier
 // keys held.
 class PressSample(of T as Widget) {
@@ -4166,6 +4086,125 @@ class PressSample(of T as Widget) {
   // recorded, and the embedder that runs the handler honours it after the
   // handler returns.
   consume()
+}
+
+// One entry of a drop-down list: an option (a value and its label) or a
+// header.
+class SelectEntry {
+  // The value the option stands for.
+  value as String or Null
+
+  // The text the option shows.
+  label as String or Null
+
+  // An icon shown after the label.
+  trailingIcon as String or Null
+
+  // A header's text (a row that cannot be picked).
+  header as String or Null
+}
+
+// A double-clicked word and where the pointer was.
+class WordSample(of T as Widget) {
+  // The word: letters, apostrophes and hyphens around the point.
+  word as String
+
+  // Where the pointer was, in pixels from the left of the window.
+  x as Num
+
+  // Where the pointer was, in pixels from the top of the window.
+  y as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A press outside a widget (`Widget.onOutsidePress`): where, and what it hit.
+class OutsidePressSample(of T as Widget) {
+  // The pointer's x on the page.
+  x as Num
+
+  // The pointer's y on the page.
+  y as Num
+
+  // The ids of the widgets the press hit, nearest first (compare with a
+  // widget's `id`).
+  targets as List(of Num)
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A drag of the widget began (it was pressed and moved).
+class DragStartSample(of T as Widget) {
+  // Where the press was, in pixels from the widget's left edge.
+  x as Num
+
+  // Where the press was, in pixels from the widget's top edge.
+  y as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+
+  // Stops the drag. From Wren, whether a handler or a block calls it, it
+  // stops the drag by the widget's `cancelDrag()`.
+  preventDefault()
+}
+
+// A drag is over the widget.
+class DragOverSample(of T as Widget) {
+  // "enter" as the drag arrives, "over" as it moves, "leave" as it goes.
+  state as "enter" or "over" or "leave"
+
+  // Where the pointer is, in pixels from the widget's left edge.
+  x as Num
+
+  // Where the pointer is, in pixels from the widget's top edge.
+  y as Num
+
+  // The widget being dragged.
+  dragSource as Widget or Null
+
+  // What the drag carries: the dragged widget's dragData.
+  data as Any
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Something was dropped on the widget.
+class DropSample(of T as Widget) {
+  // Where it was dropped, in pixels from the widget's left edge.
+  x as Num
+
+  // Where it was dropped, in pixels from the widget's top edge.
+  y as Num
+
+  // The widget dragged here (null for files).
+  dragSource as Widget or Null
+
+  // What the drag carried: the dragged widget's dragData when it dropped
+  // (read `dragSource.dragData` for what it holds now).
+  data as Any
+
+  // Files dropped from Filer or the desktop: their full paths (empty for a
+  // widget's drag).
+  paths as List(of String)
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A drag of the widget ended.
+class DragEndSample(of T as Widget) {
+  // Whether it was dropped on something that allows drops of it.
+  dropped as Bool
+
+  // The widget it was dropped on (null when nothing took it).
+  target as Widget or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
 }
 
 // A right-click: where it happened (x, y), the widget's bounds, and the
@@ -4872,12 +4911,6 @@ class WidgetDragEvent(of T as Widget) {
   source as T or Null
 }
 
-// What a Overlay's Dismiss event carries.
-class OverlayDismissEvent(of T as Overlay) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // What a CheckControl's Change event carries.
 class CheckControlChangeEvent(of T as CheckControl) {
   // The user turned it on or off.
@@ -5020,15 +5053,6 @@ class MenuClickEvent(of T as Menu) {
 
 // What a Listbox's Dismiss event carries.
 class ListboxDismissEvent(of T as Listbox) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Popover's Dismiss event carries.
-class PopoverDismissEvent(of T as Popover) {
-  // The popover closed: Escape, a press outside it, or `close()`.
-  reason as "escape" or "outside" or "close"
-
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

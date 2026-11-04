@@ -104,6 +104,11 @@ export type EngineDebugger = WrenDebugger & {
   replaceStopped(target: string, source: string): Promise<{ code: number; detail: string }>;
 };
 
+/** What `WrenVM.evaluateValue` answers. */
+export type WrenValueResult =
+  | { readonly ok: true; readonly value: string; readonly type: string }
+  | { readonly ok: false; readonly kind: "compile" | "runtime"; readonly message: string };
+
 export type WrenVM = {
   id: number;
   /** 0 = success, 1 = compile error, 2 = runtime error. */
@@ -133,6 +138,14 @@ export type WrenVM = {
    * numbers however many ran before it.
    */
   setRandomSeed(seed: number): Promise<void>;
+  /**
+   * Evaluate one expression at the program's top level, between interprets
+   * (it waits for every earlier one), and answer its value's text
+   * (`toString`) and class — or why it failed. Anything it calls really
+   * runs. Not debugged; its errors are the answer, never `onError`'s.
+   * Watches and Quick Watch between events read values this way.
+   */
+  evaluateValue(expression: string): Promise<WrenValueResult>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
   /** Current top-level variables without running Wren code. */
@@ -288,19 +301,18 @@ export type VMOptions = {
    *  that names a program of its own wins. */
   program?: VMProgram;
   write?: (text: string) => void;
-  onError?: (type: number, module: string, line: number, message: string) => void;
-  /** Observes every one-way post the VM makes (`Host.post`: a setter, a
-   *  `@wren-nowait` member) after it is applied — the member's wire name
-   *  and its JSON argument. Wrench's designer pulses a binding's cord on
-   *  the push its row made. */
-  onPost?: (member: string, json: string) => void;
+  /** `post`: the record is a failed post's (its runtime error, then its
+   *  frames), not the error that stopped a fiber. */
+  onError?: (type: number, module: string, line: number, message: string, post?: boolean) => void;
   /** Observes a host call that failed: its member, what it threw (the same
    *  object) and the message the script's error carries. A test runner
    *  tells a failure it has already reported from a new one by identity. */
   onCallFailed?: (member: string, error: unknown, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
-  methods?: Record<string, (arg: string) => unknown>;
+  /** Host members by wire name. `oneWay` is true when a post
+   *  (`Host.post`) applies it: no fiber waits on it. */
+  methods?: Record<string, (arg: string, oneWay?: boolean) => unknown>;
   /** Main thread only: implementations of `@wren-thread vm` members that
    *  replace the generated ones (a test's recording double). */
   localBindings?: readonly ServiceBinding[];
@@ -343,6 +355,7 @@ export type VMHosts = {
   readonly blockCaller?: BindContext["blockCaller"];
   readonly onEventError?: BindContext["onEventError"];
   readonly onBlockSettled?: BindContext["onBlockSettled"];
+  readonly onWait?: BindContext["onWait"];
   /** Classes to dispatch beyond those the services reach, and the
    *  embedder's own instances (see BindContext). */
   readonly classes?: BindContext["classes"];
@@ -368,14 +381,17 @@ export type VMHosts = {
 export type VMHost = {
   debugPaused?(paused: boolean): void;
   write(text: string): void;
-  onError(type: number, module: string, line: number, message: string): void;
+  onError(type: number, module: string, line: number, message: string, post?: boolean): void;
   call(name: string, arg: string): Promise<string>;
   callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
   /** A one-way call (`Host.post`): applied in order with the waited calls,
-   *  never answered; a failure is reported through `onError`, by member
-   *  name. `__wren.flush` begin/end brackets a reactive flush, whose posts
-   *  the page applies as one batch. Absent: posts are dropped. */
-  post?(name: string, arg: string): void;
+   *  never answered; a failure is reported through `onError` as a runtime
+   *  error naming the member, then `frames` (where the post was made,
+   *  innermost first: `module\x1fline\x1ffunction\x1e` each, read by the
+   *  VM at the call) as its stack trace. `__wren.flush` begin/end brackets
+   *  a reactive flush, whose posts the page applies as one batch. Absent:
+   *  posts are dropped. */
+  post?(name: string, arg: string, frames?: string): void;
   /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
    *  synchronously in the VM's own thread. The first argument is the
    *  member's id; a throw aborts the calling fiber with its message. */

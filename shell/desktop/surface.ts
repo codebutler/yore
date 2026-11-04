@@ -45,7 +45,15 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     .inset(0)
     .pointerEvents("auto")
     .z(10)
-    .noSelect();
+    .noSelect()
+    // The desktop is a place the focus can be, as on a Mac: a press on it or
+    // an icon takes the keys from the window the user left (whose caret
+    // stops drawing), and the arrows, Enter and Space then reach the icons.
+    .takeFocusOnPress()
+    .onFocusChange((focused) => {
+      hasFocus = focused;
+      if (focused) options.onFocusGained?.();
+    });
   root.own(screensaverActive.on((active) => root.hidden(active)));
   const models = new Map<string, DesktopIconModel>();
   const views = new Map<
@@ -67,6 +75,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
   let failedPicturePath: string | null = null;
   let pictureVersion = 0;
   let selected = new Set<string>();
+  let hasFocus = false;
   let disposed = false;
   let installed = false;
   let stopResize = () => {};
@@ -535,6 +544,8 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
     setInset,
     selectedId,
     openSelected,
+    /** Whether the desktop holds the keyboard focus. */
+    hasFocus: () => hasFocus,
     handleKey,
     dispose,
     beginRename: (id: string, onCommit: (value: string) => void | Promise<void>) => {

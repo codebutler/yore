@@ -3,7 +3,6 @@ import { applyFlowLayout } from "../../gui/internal/flow-layout.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { makeDesignSurface, type DesignItem } from "../../gui/internal/widgets/design-surface.ts";
 import type { Widget } from "../../gui/internal/widgets/widget.ts";
-import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "../../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../../platform/renderer/scene-layout.ts";
@@ -69,7 +68,8 @@ const SIZE = { width: 60, height: 30 };
 /** The run window's shape: the bordered Box is the flow box (run-view.ts). */
 function runRects(flow: FlowProps, kids = children, boxModes = FIXED) {
   const box = applyFlow(new Box().bordered().absolute().left(10).top(10), flow);
-  widgetKernel(box).sizing(hostSizing(boxModes, BOX));
+  const sizing = hostSizing(boxModes, BOX);
+  box.widthSizing(sizing.width).heightSizing(sizing.height);
   const hosts = kids.map((c) => flowHost(new Box(), SIZE, c.modes));
   box.children(hosts);
   const root = new Box().relative().w(420).h(320).child(box);

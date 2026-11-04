@@ -7,6 +7,7 @@ import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 //
 // Tree reorganization: this file becomes shell/taskbar/tray.ts (plan § 4.1 (4)).
 
+import { taskbarButton } from "./keyboard-button.ts";
 import { publishTrayAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
 import {
   trayIcons,
@@ -192,6 +193,37 @@ export function createTrayInstance({
         return { type: "consume" };
       })
       .children([glyph, dot, eq]);
+    // Enter or Space does what a click does, at the icon's own box.
+    taskbarButton(root, () => {
+      const box = root.measure();
+      const bounds = {
+        left: box.left,
+        top: box.top,
+        right: box.right,
+        bottom: box.bottom,
+        width: box.width,
+        height: box.height,
+      };
+      const click = untrack(() => icon.handlers.get().click);
+      if (click)
+        click({
+          ...bounds,
+          bounds,
+          source: root.id,
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+          button: 0,
+          clickCount: 1,
+          ctrl: false,
+          meta: false,
+          alt: false,
+          shift: false,
+        });
+      else {
+        const menu = snapshot(icon).menu;
+        if (menu) openIconMenu(menu, box.left, box.bottom);
+      }
+    });
     root.own(
       effect(() => {
         root.ariaLabel(icon.spec.get().label || icon.id);

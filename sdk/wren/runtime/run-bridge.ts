@@ -1,7 +1,7 @@
 // The run-time host bridge's pure half — bun-tested, no DOM/VFS/VM at load.
-// runtime.ts owns the VM, the window and the queue; this owns the decisions
-// that do not need them: turning one interpret's error records into what
-// Output and the editor show, and the key and mouse events' data.
+// runtime.ts owns the VM, the window and the queue; this owns the decision
+// that does not need them: turning one interpret's error records into what
+// Output and the editor show.
 
 import {
   WREN_ERROR_COMPILE,
@@ -20,6 +20,11 @@ export interface ErrorReport {
   /** A library the error is in (its path, F12): `line` is then a line of
    *  that library's module source. Absent: the program's own text. */
   readonly module?: string;
+  /** The method that frame runs, as Wren names it ("button1_Click()",
+   *  "add(_)"): what a failing block is called. Absent with no user frame. */
+  readonly frame?: string;
+  /** A post the page could not apply, not what stopped a fiber. */
+  readonly post?: boolean;
 }
 
 /** The library an import could not load because it does not compile (the
@@ -63,6 +68,7 @@ export function errorReports(
     if (uncompiled && broken.has(uncompiled)) continue;
     let line: number | null = null;
     let module: string | undefined;
+    let frameName: string | undefined;
     // The innermost frame of code someone wrote: the program's, or a
     // library's (a library is user code too; the stdlib is not).
     for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
@@ -71,98 +77,60 @@ export function errorReports(
       if (isLibraryImport(frame.module)) {
         line = frame.line;
         module = frame.module;
+        frameName = frame.message;
         break;
       }
       if (frame.module !== USER_MODULE) continue;
       if (dispatch && frame.message === "(script)") continue;
       line = frame.line;
+      frameName = frame.message;
       break;
     }
-    out.push({ kind: "runtime", message: rec.message, line, ...(module ? { module } : {}) });
+    out.push({
+      kind: "runtime",
+      message: rec.message,
+      line,
+      ...(module ? { module } : {}),
+      ...(frameName ? { frame: frameName } : {}),
+      ...(rec.post ? { post: true } : {}),
+    });
   }
   return out;
 }
 
-// ── Events (key, mouse) ────────────────────────────────────────────────────
-
-export type MouseButtonName = "left" | "right" | "middle";
-const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
-
-export interface MouseEventData {
-  readonly type: "MouseDown" | "MouseUp" | "MouseMove";
-  readonly button: MouseButtonName | null;
-  readonly buttons: readonly MouseButtonName[];
-  readonly x: number;
-  readonly y: number;
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-  readonly serial?: number;
+/** What stopped a fiber, and what failed on the way. A failed post's report
+ *  says so (`post`, tagged where the page applies it), whatever order it
+ *  arrived in: on a main-thread VM a post that fails at once comes before
+ *  the abort and one that fails later (a post that awaits) after it; on a
+ *  worker, in the order the messages came. The error sheet shows `ending`
+ *  (the last report that is no post); every other runtime report — the
+ *  posts, and any earlier error that did not stop it (a block's own) — is
+ *  an Output line, in arrival order. When nothing stopped (`stopped`
+ *  false), every runtime report is an Output line. */
+export function fiberEnding(
+  reports: readonly ErrorReport[],
+  stopped = true,
+): { readonly posts: readonly ErrorReport[]; readonly ending: ErrorReport | undefined } {
+  const runtime = reports.filter((r) => r.kind === "runtime");
+  const ending = stopped ? runtime.filter((r) => !r.post).at(-1) : undefined;
+  return { posts: runtime.filter((r) => r !== ending), ending };
 }
 
-/** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */
-export function buttonName(button: number): MouseButtonName | null {
-  return button === 0 ? "left" : button === 1 ? "middle" : button === 2 ? "right" : null;
-}
-
-/** The DOM's `buttons` bits (1 left, 2 right, 4 middle) as names. */
-export function buttonNames(buttons: number): MouseButtonName[] {
-  return BUTTON_NAMES.filter((_, i) => (buttons & (1 << i)) !== 0);
-}
-
-export interface PointerSample {
-  readonly phase: "down" | "up" | "move";
-  readonly button: number;
-  readonly buttons: number;
-  readonly x: number;
-  readonly y: number;
-  readonly shift: boolean;
-  readonly ctrl: boolean;
-  readonly alt: boolean;
-  readonly meta: boolean;
-}
-
-/** A pointer report as a MouseSample's fields. A press or release names
- *  the button that changed; a move names none (`buttons` lists those held). */
-export function mouseData(sample: PointerSample, serial?: number): MouseEventData {
-  return {
-    type: sample.phase === "down" ? "MouseDown" : sample.phase === "up" ? "MouseUp" : "MouseMove",
-    button: sample.phase === "move" ? null : buttonName(sample.button),
-    buttons: buttonNames(sample.buttons),
-    x: sample.x,
-    y: sample.y,
-    ctrl: sample.ctrl,
-    shift: sample.shift,
-    alt: sample.alt,
-    meta: sample.meta,
-    ...(serial !== undefined ? { serial } : {}),
+/** Counts post failures by where they were made and the member that
+ *  failed (not the message, whose value may change each time), so a loop
+ *  that fails the same post prints it once: "print" the first time, then a
+ *  count at 10, 100, 1000…, else "quiet". At most `cap` places are kept
+ *  (the oldest is forgotten first). */
+export function postFailureCounter(cap = 200): (r: ErrorReport) => "print" | "quiet" | number {
+  const counts = new Map<string, number>();
+  return (r) => {
+    const member = /^([\w/.-]+):/.exec(r.message)?.[1] ?? r.message;
+    const key = `${r.module ?? ""}:${r.line ?? ""}:${member}`;
+    const n = (counts.get(key) ?? 0) + 1;
+    counts.delete(key);
+    counts.set(key, n);
+    if (counts.size > cap) counts.delete(counts.keys().next().value!);
+    if (n === 1) return "print";
+    return /^10+$/.test(String(n)) ? n : "quiet";
   };
-}
-
-/** An access key, Enter (Default) or Escape (Cancel) may activate a control
- *  only when the control itself and every container around it is visible and
- *  enabled. `reachable` is that ancestor check (a hidden or disabled Frame
- *  or Box). */
-export function canActivateControl(control: {
-  readonly visible: boolean;
-  readonly enabled: unknown;
-  readonly reachable: boolean;
-}): boolean {
-  return control.visible && control.enabled !== false && control.reachable;
-}
-
-/** An access-key chord's letter or digit (Alt+S → "s"), read from the
- *  physical key so a Mac's Option-composed character does not hide it. */
-export function accessKeyOf(sample: {
-  readonly code: string;
-  readonly alt: boolean;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly kind: "down" | "up";
-}): string | null {
-  if (sample.kind !== "down" || !sample.alt || sample.ctrl || sample.meta) return null;
-  const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(sample.code);
-  if (!m) return null;
-  return (m[1] ?? m[2]!).toLowerCase();
 }

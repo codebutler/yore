@@ -49,12 +49,13 @@ export const SearchField = defineClass("SearchField", {
     ),
     spellcheck: method({ value: t.bool }, t.void, "Turns the browser's spell checking on or off.", {
       fluent: true,
+      nowait: true,
     }),
     trailing: method(
       { widget: t.handle(Widget) },
       t.void,
       "A widget after the clear button (a count, a filter menu).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     linkValue: method(
       { cell: t.cell(t.string) },

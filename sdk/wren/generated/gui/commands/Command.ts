@@ -109,7 +109,8 @@ export const Command = defineClass("Command", {
       'Sets the keys that run the command ("mod+p", "f5"); null for none. Every chord runs it, and a hint shows the first.',
       {
         fluent: true,
-        docs: '```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").shortcut("mod+s", "f2")\nSystem.print(save.getShortcuts().count) //> 2\n```',
+        nowait: true,
+        docs: 'A chord is modifiers and one key joined by `+`, in TypeScript and Wren\nalike: `mod` (Ctrl, or ⌘ on a Mac), `ctrl` (the Control key itself, on\na Mac too), `meta`, `alt`, `shift`, then the key as `KeyboardEvent.key`\nnames it, lowercase (`s`, `f5`, `arrowup`, `delete`, `space`). It is\nnot a hint: "Ctrl+S" would be the Control key on a Mac, never ⌘; write\n"mod+s". Hints show a chord the platform\'s way (Ctrl+S, or ⌘S on a\nMac).\n\n```wren\nimport "gui/commands" for Command\nvar save = Command.new("save", "Save").shortcut("mod+s", "f2")\nSystem.print(save.getShortcuts().count) //> 2\n```',
       },
     ),
     getShortcut: method(

@@ -26,6 +26,11 @@ export function storageHost(): StorageHost {
   return current;
 }
 
+/** Whether a host has bound storage yet (reading it before then throws). */
+export function storageHostBound(): boolean {
+  return current !== null;
+}
+
 export function bindStorageHost(host: StorageHost): () => void {
   if (current) throw new Error("Desktop storage is already bound");
   current = host;

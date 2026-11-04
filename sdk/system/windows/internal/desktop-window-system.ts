@@ -517,6 +517,22 @@ export class DesktopWindowSystem {
     return null;
   }
 
+  /** Every registered window, most recently active first; windows that left
+   *  the active stack (minimized ones) follow, frontmost first. */
+  recentWindows(): readonly Window[] {
+    const recent: Window[] = [];
+    for (let index = this.#activeStack.length - 1; index >= 0; index--) {
+      const candidate = this.#activeStack[index];
+      if (this.#isRegistered(candidate) && !recent.includes(candidate)) recent.push(candidate);
+    }
+    const rest = this.windows()
+      .filter((candidate) => !recent.includes(candidate))
+      .map((win) => ({ win, z: windowSystem(win).authoredGeometry().zIndex ?? 0 }))
+      .sort((a, b) => b.z - a.z)
+      .map(({ win }) => win);
+    return [...recent, ...rest];
+  }
+
   activeGroup(): string | null {
     const active = this.activeWindow();
     return active ? windowSystem(active).group() : null;

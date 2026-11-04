@@ -12,7 +12,7 @@ export const FormLoadEvent = defineValue("FormLoadEvent", {
   typeParams: [{ name: "T", bound: "Form" }],
   fields: { arg: t.any, source: t.typeParam("T", t.optional(t.handle(classRef("Form")))) },
   fieldDocs: {
-    arg: "The form is loading: set it up here. It gets showDialog's argument.",
+    arg: "The form is loading: set it up here. It gets showDialog's argument. A handler may be async: the form shows once it has finished.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

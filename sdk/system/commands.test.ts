@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect, describe } from "bun:test";
-import { createHostCommands, installHostCommands } from "./commands.ts";
+import { createHostCommands } from "./commands.ts";
 
 const dec = (b) => new TextDecoder().decode(b);
 
@@ -171,15 +171,5 @@ describe("mount / umount", () => {
     const usage = fakeCtx(["umount"]);
     expect(await m.get("umount")(usage)).toBe(1);
     expect(usage.err()).toContain("usage");
-  });
-});
-
-describe("installHostCommands", () => {
-  test("registers every command as a kernel builtin and returns the names", () => {
-    const registered = new Map();
-    const kernel = { register: (n, fn) => registered.set(n, fn) };
-    const names = installHostCommands(kernel, noDesktop);
-    expect(names.sort()).toEqual(["mount", "open", "quit", "umount"]);
-    expect([...registered.keys()].sort()).toEqual(["mount", "open", "quit", "umount"]);
   });
 });

@@ -51,11 +51,10 @@ export interface DragStartSample {
   /** Where the press was, in pixels from the widget's top edge. */
   readonly y: number;
   /**
-   * Stops the drag. From Wren it is recorded, and the embedder that runs the
-   * handler honours it after the handler returns (a block cannot: use the
-   * widget's `cancelDrag()`).
+   * Stops the drag. From Wren, whether a handler or a block calls it, it
+   * stops the drag by the widget's `cancelDrag()`.
    *
-   * @wren-local
+   * @wren-local source.cancelDrag
    */
   preventDefault(): void;
 }

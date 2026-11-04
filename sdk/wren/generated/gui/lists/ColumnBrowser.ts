@@ -55,6 +55,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
   methods: {
     columnWidth: method({ px: t.num }, t.void, "The width of every column (200 by default).", {
       fluent: true,
+      nowait: true,
     }),
     columns: method(
       {
@@ -90,7 +91,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
       { ids: t.list(t.string) },
       t.void,
       "Marks the chosen entries (highlighted, like the open branches).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     focusedItem: method(
       { id: t.optional(t.string) },
@@ -117,6 +118,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
     ),
     revealItem: method({ id: t.string }, t.void, "Scrolls an entry's row into view.", {
       fluent: true,
+      nowait: true,
     }),
     itemWidget: method(
       { id: t.string },

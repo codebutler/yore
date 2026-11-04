@@ -3,7 +3,8 @@
 // group "Edit", the platform's standard chords). An app declares none of
 // them. Each goes to whatever has the focus: the focused widget, or the
 // nearest widget around it, that declares the operation (`editOperations`;
-// text fields and editors declare their own), else the window itself; with
+// text fields and editors declare their own), else the window itself, else
+// — Undo and Redo — the window's UndoHistory (`Window.undoHistory`); with
 // no taker it is greyed out.
 //
 // The focus is the window's last focus owner, not the live one: opening the
@@ -92,8 +93,8 @@ export function addEditCommands(win: Window): Dispose {
    *  one ⌘Z undoes, so a field without one (a DOM input) leaves them
    *  disabled rather than undoing the document around it. One walk per
    *  change, read by every command. */
-  const takersNow = (): ReadonlyMap<EditOperation, Widget> => {
-    const takers = new Map<EditOperation, Widget>();
+  const takersNow = (): ReadonlyMap<EditOperation, Widget | "history"> => {
+    const takers = new Map<EditOperation, Widget | "history">();
     // Operations no widget further out may take.
     const closed = new Set<EditOperation>();
     const visit = (widget: Widget) => {
@@ -108,6 +109,15 @@ export function addEditCommands(win: Window): Dispose {
     if (node && node.lifecycle !== "mounted") node = null;
     for (let at = node; at && at !== win; at = at.parent) if (at instanceof Widget) visit(at);
     visit(win);
+    // Nothing focused, nor the window, takes Undo or Redo: the window's
+    // UndoHistory does (a program's own model history), if it can.
+    const history = win.getUndoHistory();
+    if (history) {
+      if (!takers.has("undo") && !closed.has("undo") && history.canUndo())
+        takers.set("undo", "history");
+      if (!takers.has("redo") && !closed.has("redo") && history.canRedo())
+        takers.set("redo", "history");
+    }
     return takers;
   };
 
@@ -124,7 +134,11 @@ export function addEditCommands(win: Window): Dispose {
         .shortcut(chords[0], ...chords.slice(1))
         .onRun(() => {
           const taker = untrack(() => takers.get().get(operation));
-          if (taker) runEditOperation(taker, operation);
+          if (taker === "history") {
+            const history = untrack(() => win.getUndoHistory());
+            if (operation === "undo") history?.undo();
+            else if (operation === "redo") history?.redo();
+          } else if (taker) runEditOperation(taker, operation);
         });
       effect(() => void command.enabled(takers.get().has(operation)));
       commands.push(command);

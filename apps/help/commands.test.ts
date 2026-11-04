@@ -37,7 +37,6 @@ test("Help declares its commands, an empty title list and the old toolbar as def
     "help.forward",
     "help.home",
     "help.locator",
-    "flexible-space",
     "help.language",
   ]);
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["help.locator", "help.language"]);
@@ -60,12 +59,30 @@ test("Back and Forward start disabled; Home is always available", () => {
   view.dispose();
 });
 
-test("the language commands are radios that follow and set the reference language", () => {
+test("the language switch and commands are offered on the Reference's pages only", async () => {
+  const { win, view } = build();
+  const item = () => win.toolbarItems().find((i) => i.id === "help.language")!;
+  const ts = win.command("help.language-typescript")!;
+  await view.navigate("welcome");
+  expect([item().getContent(), ts.isEnabled()]).toEqual([null, false]);
+  await view.navigate("ref");
+  const shown = item().getContent();
+  expect([shown === null, ts.isEnabled()]).toEqual([false, true]);
+  // Another Reference page keeps the same switch.
+  await view.navigate("ref:system/files");
+  expect(item().getContent()).toBe(shown);
+  await view.navigate("welcome");
+  expect([item().getContent(), ts.isEnabled()]).toEqual([null, false]);
+  view.dispose();
+});
+
+test("the language commands are radios that follow and set the reference language", async () => {
   const { win, view } = build();
   const ts = win.command("help.language-typescript")!;
   const wren = win.command("help.language-wren")!;
   expect([ts.getIndicator(), wren.getIndicator()]).toEqual(["radio", "radio"]);
   expect([ts.isChecked(), wren.isChecked()]).toEqual([true, false]);
+  await view.navigate("ref");
   wren.run();
   expect([ts.isChecked(), wren.isChecked()]).toEqual([false, true]);
   ts.run();

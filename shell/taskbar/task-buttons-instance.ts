@@ -1,6 +1,7 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // The existing task buttons and mobile switcher, owned by one desktop.
 import { publishWindowAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
+import { taskbarButton } from "./keyboard-button.ts";
 import type {
   isPinned,
   pinToQuickLaunch,
@@ -288,6 +289,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       }),
     );
     button.onClick(() => clickButton(model));
+    taskbarButton(button, () => clickButton(model));
     button.onRightClick((e) => {
       void openButtonContextMenu(e.x, e.y, model);
       // Same sequence race as tray icons: the bar's menu opens on the bubble

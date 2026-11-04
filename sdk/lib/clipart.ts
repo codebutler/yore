@@ -113,8 +113,7 @@ export async function openClipartPicker(parent: DialogParent = null) {
     .padX(8)
     .size(14)
     .border(accent(0.35))
-    .background(bgInput())
-    .focusWithin(new Style().outline(accent(0.6), 1, -1));
+    .background(bgInput());
   const grid = new Box()
     .flow("grid")
     .gridColumns(6)

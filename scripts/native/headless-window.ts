@@ -62,6 +62,12 @@ export function createHeadlessWindow(
   let disposed = false;
   let textInputActive = false;
   let overlay: ((canvas: SkiaCanvas) => void) | null = null;
+  // The raster holds the last frame presented on it, and nothing else: false
+  // until a frame is presented on a new raster, and after the overlay painted
+  // into it (its pixels are not the desktop's, so the next frame repaints
+  // everything — wlroots' software cursor). Buffer age is 1 only while true
+  // and no overlay is installed.
+  let complete = false;
   let pointer = { x: width / 2, y: height / 2 };
   let printState: "pending" | "printed" | "cancelled" = "cancelled";
   const queue: NativeSkiaEvent[] = [];
@@ -79,6 +85,7 @@ export function createHeadlessWindow(
     if (surface && surface.width() === pixels.width && surface.height() === pixels.height)
       return surface;
     surface?.dispose();
+    complete = false;
     surface = kit.MakeSurface(pixels.width, pixels.height);
     if (!surface) throw new Error(`Headless raster ${pixels.width}×${pixels.height} failed`);
     return surface;
@@ -115,9 +122,13 @@ export function createHeadlessWindow(
       return {
         id,
         surface: target,
+        bufferAge: complete && !overlay ? 1 : 0,
+        // Every present reads the whole raster back, so the damage only says
+        // which part is new; the readback does not need it.
         present() {
           const canvas = target.getCanvas();
-          overlay?.(canvas);
+          complete = false;
+          if (overlay) overlay(canvas);
           target.flush();
           const pixels = canvas.readPixels(
             0,
@@ -133,7 +144,9 @@ export function createHeadlessWindow(
             pixels,
             time: presentedAt,
           };
+          complete = !overlay;
           for (const listener of listeners) listener(frame);
+          return true;
         },
         release() {},
       };

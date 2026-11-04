@@ -394,6 +394,10 @@ runtime implementations; their vendored source artifacts remain untouched.
 
 ## 7. PTY + line discipline (`sdk/system/kernel/internal/tty/`)
 
+> **Partly retired (§23.16):** the `Pty` pair (`pty.ts`) and its Streams are
+> gone. The `LineDiscipline` remains and is driven by ash's session
+> (`sh-session.ts`), with ash's own termios setting its modes (§23.14).
+
 ### 7.1 `Pty`
 
 A pty is two byte Streams (§9.1) cross-wired through a line discipline plus a
@@ -442,6 +446,12 @@ column layout reads terminal width from these env fallbacks.
 ---
 
 ## 8. Process model & the kernel service (`sdk/system/kernel/internal/`)
+
+> **Retired (§23.16):** the process kernel described in §8 (`kernel.ts`,
+> `process.ts`, `stream.ts`, `devfs.ts`) was removed with the JS shell that
+> used it. What remains under `sdk/system/kernel/` is the futex bridge
+> (`futex.ts`), the WASI host and runners (`internal/wasi/`) and the line
+> discipline (`internal/tty/`). ash's spawn bridge calls the runners directly.
 
 ### 8.1 Process record
 
@@ -587,6 +597,10 @@ run-to-completion buffering an eager main-thread model would force.
 ---
 
 ## 10. The shell
+
+> **Retired (§23.15):** §10–§11 describe the JS shell (`sdk/lib/sh.ts` and
+> its parser, expansion, executor and readline). It was removed; BusyBox ash
+> (§23) is the only shell. These sections stay as design history.
 
 `createShell({ tty, kernel, cwd })` runs the classic REPL: print prompt, read
 a cooked line from the tty slave, parse, expand, build the pipeline, spawn,
@@ -1462,16 +1476,8 @@ run in Bun; browser verification uses the repository-pinned `agent-browser`.
 The broader subsystem test inventory remains:
 
 - **`bun test` (pure, headless, dependency-light):**
-  - `sdk/lib/sh/internal/parser.test.ts` — AST shape for pipelines/redirection/`$()`/
-    subshells/control-flow; incomplete-input detection (§10.1).
-  - `sdk/lib/sh/internal/expand.test.ts` — the expansion pipeline (§10.2): `$VAR`/params/
-    specials, **word-splitting on `$IFS`** (quoted vs unquoted), glob-match core
-    (glob via injected pure dir-lister), quote removal.
-  - `sdk/lib/sh/internal/exec.test.ts` — pipeline wiring, redirection + fd-dup (`2>&1`),
-    `&&`/`||`/`;` on exit status, `if`/`for`/`while`, functions, `$()` capture
-    (kernel/streams stubbed).
-  - `sdk/lib/sh/internal/readline.test.ts` — history nav, completion candidate generation,
-    `^R` search, kill/yank, `PS2` continuation (pure editor core).
+  - `sdk/system/kernel/internal/wasi/sh-boot-smoke.test.ts` — sh.wasm's import
+    surface and a builtin run, headless.
   - `sdk/system/kernel/internal/tty/line-discipline.test.ts` — cooked-mode editing, control-char →
     signal mapping, echo policy.
   - `sdk/system/kernel/internal/stream.test.ts` — EOF, backpressure, async iteration, pipe
@@ -1958,9 +1964,8 @@ list of **packages**, each `{ argv0, module, applets, multicall }` with its own
   — argv0 *is* the program) it passes `ctx.argv` through unchanged
   (`packageArgv()`).
 
-This is the seam that makes "add another wasm toolbox" cheap; it's shared by the
-JS-shell backend (`apps/terminal/session.ts`) **and** the ash backend
-(`sh-session.js`) — both load `[coreutils, busybox, file, curl, vim]`.
+This is the seam that makes "add another wasm toolbox" cheap; the ash backend
+(`sh-session.ts`) loads `[coreutils, busybox, file, curl, vim]` through it.
 
 ### 23.1 `grep`/`sed`/`awk` via BusyBox wasm — #94
 
@@ -2232,6 +2237,10 @@ reach, maintenance weight) rather than a correctness wall.
 
 ### 23.7 ash as the default shell (M10) — §10.0 reversed
 
+> **Superseded for the prompt by §23.14:** ash now edits its own command line
+> (BusyBox `FEATURE_EDITING`); the readline described below was removed from
+> the ash session. The rest of this section still applies.
+
 With forkshell (§23.4), job control + signal delivery (M7), heredocs (M8),
 and desktop reach via the host-command registry (§23.6), the JS shell's
 remaining advantage was the *prompt UX*: its readline (history, ^R, Tab
@@ -2378,7 +2387,7 @@ busybox.wasm (and still asserts `sh.wasm`'s `yore.spawn*` set). The host provide
 `yore.poll_stdin` for every applet worker (`wasi-worker.js` →
 `client.pollStdin()`); the other multicall binaries simply don't import it.
 
-**The JS-shell default tab** (`sdk/lib/sh.ts` + `sdk/lib/sh/internal/exec.ts`). vi works
+**The JS-shell default tab** (retired, §23.15; `sdk/lib/sh.ts` + `sdk/lib/sh/internal/exec.ts`). vi works
 in the **default** tab too, not just the ash tab. That tab drives input through
 its own readline (§10.7), not the `LineDiscipline`, so it gets its own raw path:
 `exec`'s external-command spawn calls `ctx.tty.enterForeground(argv)`; the shell
@@ -2465,13 +2474,9 @@ map. No new bridge ops, no `sh.wasm` change.
 
 - `sdk/system/commands.ts` — `createHostCommands(desktop)`, a pure factory over
   an injected `desktop` (headless under `bun test` with a fake), entries in
-  the kernel/runner command contract; `installHostCommands(kernel, desktop)`
-  registers them as kernel JS builtins.
+  the runner command contract.
 - `js/apps/terminal/desktop.js` — the `desktop` handoff (registry
   `openApp`/`quitApp`; hoisted out of session.js, shared by both backends).
-- JS shell: `open`/`quit` are no longer intrinsics (`sdk/lib/sh/internal/intrinsics.ts`
-  dropped them + the `desktop` dep) — they resolve via exec.js's ordinary
-  kernel.spawn miss path, exactly the seam exec.js documented for them.
 - ash tab: `sh-session.js` wraps its runner — host command hit → run the JS
   entry; miss → the wasm applet path. Because they're spawn-path commands,
   they also work *inside pipelines and `$()`* in ash, which a builtin never
@@ -2805,3 +2810,101 @@ handles HTTP/FTP; use curl for verified HTTPS.
 See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update
 instructions. Regression coverage is in `busybox-applets.test.ts` and the real
 browser fixture `scripts/e2e/terminal-busybox.js`.
+
+### 23.14 ash edits its own command line (✅ shipped)
+
+§23.7 put the JS shell's readline in front of ash. Its Tab completion split
+words on whitespace and inserted names verbatim, so `cat My\ Fi<Tab>`
+completed `Fi`, `cat "My<Tab>` matched nothing, and a completed
+`My File.txt` reached ash as two words. Rather than teach a second shell's
+editor ash's quoting, the readline is gone from the ash session and ash uses
+BusyBox's own line editor (`libbb/lineedit.c`). It handles quoting and
+escaping on completion, history, `^R`, PS1/PS2 and cursor editing as on any
+BusyBox system.
+
+- **The build** (`vendor/busybox/build.sh`, sh.wasm only). `FEATURE_EDITING`
+  with `TAB_COMPLETION`, `REVERSE_SEARCH` and `EDITING_FANCY_PROMPT`.
+  `UNICODE_SUPPORT` (with wide and combining characters) makes it move, erase
+  and wrap by character rather than by byte; without it Backspace left half a
+  UTF-8 sequence. `EDITING_SAVEHISTORY` is off: a saved `$HOME/.ash_history` would appear in
+  the user's Home folder, so history lasts as long as the tab, as it did
+  before. `USERNAME_COMPLETION` and `EDITING_WINCH` are off (one user; no
+  SIGWINCH reaches a WASI process).
+- **termios** (`wasi-compat/yore_spawn.c`). The line editor uses itself only
+  when `tcgetattr` reports a cooked tty (`ICANON|ECHO`), so sh.wasm keeps a real
+  termios with standard defaults (`VINTR` ^C, `VEOF` ^D) and strong
+  `tcgetattr`/`tcsetattr`/`cfmakeraw` replace the shared cooked no-ops of
+  `wasi_sh_stubs.c`, which are now weak. `busybox.wasm` keeps the no-ops.
+  `tcsetattr` reports the new `c_lflag` to the host through the
+  `yore.tty_mode` import (futex `OP.TTY_MODE`); the session applies it with
+  `LineDiscipline.setLocalModes` (ICANON → cooked, ECHO, ISIG). A typed-ahead
+  partial line is handed to the program when canonical mode ends, as a real
+  tty does. So the tty is raw exactly while ash edits a line and cooked while
+  `read`, a here-document typed at the terminal or an applet reads it.
+- **Width.** The editor reads the width with `ioctl(TIOCGWINSZ)` before every
+  prompt. sh.wasm answers it from `yore.get_winsize` (`OP.GET_WINSIZE`), the
+  same op as vi's shim in busybox.wasm.
+- **^C at the prompt.** With ISIG off, ^C reaches the editor as a byte, it
+  returns 0, and ash calls `raise(SIGINT)`. A WASI process has no signals and
+  `sigaction` is a stub, so `raise` would take SIGINT's default action and end
+  the shell. `wasi-compat/ash-lineedit.patch` calls ash's `signal_handler`
+  instead, like the #180 bridge: untrapped, it returns to the prompt with
+  status 130; trapped, the trap runs. A ^C while ash runs something is still
+  the line discipline's SIGINT (§23.7, #180); it pushes a newline to ash only
+  when ash itself is blocked reading stdin.
+- **Completion** is BusyBox's, with two changes. Paths go through
+  `opendir`/`readdir` on the WASI host. External commands are not files in a
+  `$PATH` directory (`/bin` is the spawn bridge's namespace, not a VFS folder,
+  and making it one would turn every command into a `CMDNORMAL` that ash
+  tries to `execve`). The session therefore passes its command list to the
+  worker at start (applets, host commands, job commands, `ssh`/`ping`/
+  `ifconfig`), and `ash-lineedit.patch` makes ash's completion hook
+  (`get_builtin_name`) list them after the builtins through
+  `yore.command_names`, served in the worker without a futex round. A name
+  with spaces is completed as `My\ File.txt`. Upstream 1.36 backslash-escapes
+  inside an open quote too (`"My\ File.txt`, where the backslash is literal).
+  `lineedit-quoted-completion.patch` writes the name in the open quote's own
+  syntax and closes the quote on a finished name: `"My File.txt" `,
+  `'My File.txt' `. A directory keeps the quote open.
+- **Builtin `sleep`** sleeps in WASI `poll_oneoff`, not the signal-aware
+  `poll()`, so a ^C during it takes effect when it ends. This predates the
+  line editor. Lines typed while a command runs reach the next prompt, as on
+  a tty. They are not flushed by ^C, unlike a tty's default.
+- **Prompt.** The session sets `PS1="$ "` unless the caller's environment
+  gives one; `\w` and the other prompt escapes work.
+
+
+The same change fixed file sizes in the shell. Seeded `file:`-backed records
+(`documents/manifest.json`) and inline `body:` notes carry no `size`, and the
+VFS adapter reported 0. As a result, `ls -l` showed 0 bytes and `file` said
+"empty". `sdk/lib/sh/internal/ash/vfs-adapter.ts` now reads the size from the
+bytes once per record version.
+
+### 23.15 The JS shell is retired (✅ shipped)
+
+Once ash edited its own line (§23.14), nothing used the JS shell's parser,
+expansion, executor, intrinsics or readline (§10–§11) except the shell itself.
+The only way to reach it was the "JS shell (legacy)" entry in the Terminal's
+defaults menu. It is gone: `sdk/lib/sh.ts`, `sdk/lib/sh/internal/{parser,
+expand,exec,intrinsics,readline}.ts`, `apps/terminal/session.ts`, the `js`
+provider, `installHostCommands`, the VFS adapter's whole-file `execHook`, and
+the kernel's `bootstrap.ts` singleton (the "Kernel" service row in Internals),
+and `vendor/tree-sitter` (web-tree-sitter and the bash grammar, which only the
+JS shell's parser loaded).
+A saved `{"shell":"js"}` default falls back to ash. The e2e fixtures
+(`terminal-busybox.js`, `terminal-images.js`) run against ash only.
+
+The process kernel stayed for one more change; see §23.16.
+
+### 23.16 The process kernel is retired (✅ shipped)
+
+With the JS shell gone (§23.15), no desktop code created a process kernel
+(§8). Its only callers were four WASI test files (`host`, `worker`,
+`commands`, `terminal-device`), which used `createKernel().spawn` to run an
+applet with piped stdio and `kill(pid, "SIGINT")` for ^C. Those tests now call
+the runners directly through `sdk/system/kernel/internal/wasi/applet-run.fixture.ts`:
+a `Pipe`, and `spawn`/`run` that build the same context ash's spawn bridge
+does (argv, env, cwd, stdin/stdout/stderr, an abort signal for ^C).
+`kernel.ts`, `process.ts`, `stream.ts`, `devfs.ts`, the `Pty` (`tty/pty.ts`,
+`tty/index.ts`) and their tests are deleted. `/dev/null` is still modelled by
+the VFS adapter (§23.14's `vfs-adapter.ts`), and `/dev/tty` by the WASI host.

@@ -16,22 +16,31 @@
 // A new command's name follows its text — "Open" under "File" is `fileOpen`
 // — until the user renames it.
 //
-// Shortcuts are plain text ("Ctrl+S", "F5", "Ctrl+Shift+Z") validated and
-// normalized here, and matched against the toolkit's key stroke values.
+// Shortcuts are toolkit chords ("mod+s", "f5", "mod+shift+z"), what
+// `Command.shortcut` takes: a designer types one the way a hint shows it
+// ("Ctrl+S", "⌘S") and it is stored as its chord (command-shortcut.ts).
 
 import {
   DEFAULT_FORM_TOOLBAR,
   HANDLER_RE,
   RESERVED_COMMAND_NAMES,
   reservedNameReason,
-  commandParents,
   validateControlName,
   type CommandSpec,
   type FormDoc,
   type FormToolbarSpec,
   type PopupSpec,
 } from "./form-model.ts";
-import { parseShortcut } from "./command-shortcut.ts";
+import { formatShortcut } from "../../gui/shortcuts.ts";
+import { checkShortcut, parseShortcut } from "./command-shortcut.ts";
+import { commandChildren, commandParents } from "./command-tree.ts";
+
+/** A submenu's commands, in order (command-tree.ts). */
+export { commandChildren };
+
+/** A stored shortcut's check, and the typed-to-chord reader
+ *  (command-shortcut.ts). */
+export { checkShortcut, parseShortcut };
 
 export function newCommandId(): string {
   return "cm_" + Math.random().toString(36).slice(2, 10);
@@ -39,15 +48,6 @@ export function newCommandId(): string {
 
 export function newPopupId(): string {
   return "pp_" + Math.random().toString(36).slice(2, 10);
-}
-
-/** The commands of `parent`'s submenu (null = the top level), in order. */
-export function commandChildren(
-  commands: readonly CommandSpec[],
-  parent: string | null,
-): CommandSpec[] {
-  const up = commandParents(commands);
-  return commands.filter((c) => (up.get(c.id) ?? null) === parent);
 }
 
 /** One command and its submenu, for anything that draws the list as a tree. */
@@ -405,7 +405,16 @@ export function setCommandProp(
       change = { [key]: value === true || value === "true" };
       break;
     case "shortcut":
-      change = { shortcut: text.trim() ? parseShortcut(text) : null };
+      // The row shows the stored chord as a hint; committing that text as
+      // shown keeps the chord (off a Mac, ctrl+tab shows as Ctrl+Tab, which
+      // typed afresh would be mod+tab).
+      change = {
+        shortcut: !text.trim()
+          ? null
+          : item.shortcut && text === formatShortcut(item.shortcut)
+            ? item.shortcut
+            : parseShortcut(text),
+      };
       break;
     case "handler": {
       const handler = text.trim();

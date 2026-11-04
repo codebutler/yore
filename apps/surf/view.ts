@@ -109,7 +109,7 @@ export interface SurfView {
    *  group); in front unless `background`. */
   openTab(
     url?: string | null,
-    options?: { after?: string | null; background?: boolean },
+    options?: { after?: string | null; background?: boolean; source?: string },
   ): Promise<SurfTab>;
   hasTab(id: string): boolean;
   /** Take a tab out to move it to another window (its page stays alive). */
@@ -171,13 +171,24 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
 
   async function openTab(
     url?: string | null,
-    options: { after?: string | null; background?: boolean } = {},
+    options: { after?: string | null; background?: boolean; source?: string } = {},
   ): Promise<SurfTab> {
     const tab = makeTab(opts.mintId());
     if (options.after || options.background) layout.placeNext(tab.id, options);
     tabs.add(tab, options);
-    if (url) await tab.view.navigate(url);
+    if (url) await tab.view.navigate(url, { source: options.source });
     return tab;
+  }
+
+  /** The focused page's source in a new tab beside it. The page's engine
+   *  hands over the text it was served; when it cannot, the new tab fetches
+   *  the address itself. */
+  async function viewSource(): Promise<void> {
+    const tab = untrack(() => focused.get());
+    const address = tab?.view.viewSourceAddress();
+    if (!tab || !address) return;
+    const source = await tab.view.pageSource().catch(() => undefined);
+    await openTab(address, { after: tab.id, source });
   }
 
   function closeTab(id: string): void {
@@ -522,6 +533,14 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     .group("View")
     .shortcut("mod+shift+j")
     .onRun(() => void dock.show("console").activatePanel("console"));
+  // Chrome and Firefox's own key for it (⌥⌘U on a Mac); in a plain browser
+  // tab the page receives it.
+  const viewSourceCommand = new Command("surf.view-source", "View Source")
+    .icon("code")
+    .group("View")
+    .shortcut("mod+u")
+    .bindEnabled(computed(() => focused.get()?.view.hasPage.get() ?? false))
+    .onRun(() => void viewSource());
   for (const command of [
     backCommand,
     forwardCommand,
@@ -533,6 +552,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     nextTabCommand,
     previousTabCommand,
     consoleCommand,
+    viewSourceCommand,
   ])
     cx.window.addCommand(command);
   cx.window.titleCommands([
@@ -543,6 +563,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & {
     "surf.next-tab",
     "surf.previous-tab",
     "separator",
+    "surf.view-source",
     "surf.console",
   ]);
 

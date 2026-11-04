@@ -16,6 +16,8 @@ import {
 } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
+import { createFakes } from "./testing/fakes.ts";
+import { startProgramHost } from "./testing/program-host.ts";
 
 /** The fixtures write their handlers as `button1_Click`; test-wiring.ts
  *  wires them, as the Events panel would. */
@@ -432,7 +434,7 @@ class Form2 is Form {}`,
     }
   });
 
-  test("a failed early Unload permits a second close and guards it while waiting", async () => {
+  test("a failing Unload still closes the dialog: its error is the block's, and showDialog answers null", async () => {
     const run = await startTestRun(
       project(
         `import "gui/form" for Form
@@ -442,13 +444,10 @@ class Form1 is Form {
         `import "gui/form" for Form
 import "std/time" for Time
 class Form2 is Form {
-  __tries as Num
-  button1_Click() { close() }
   Form_Unload() {
-    __tries = (__tries == null ? 0 : __tries) + 1
-    System.print("unload %(__tries)")
-    if (__tries == 1) Fiber.abort("unload failed")
-    Time.sleep(80)
+    System.print("unload")
+    Time.sleep(20)
+    Fiber.abort("unload failed")
   }
 }`,
       ),
@@ -456,20 +455,11 @@ class Form2 is Form {
     );
     try {
       run.modalClose("Form2");
-      const waiting = run.fire("button1", "Click");
-      for (let i = 0; i < 100 && !run.shown().includes("Form2"); i++)
-        await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(run.shown()).toContain("Form2");
-      for (let i = 0; i < 100 && !run.vm.errors().length; i++)
-        await new Promise((resolve) => setTimeout(resolve, 1));
+      await run.fire("button1", "Click");
       expect(run.vm.errors().some((error) => error.message.includes("unload failed"))).toBe(true);
-      expect(run.shown()).toContain("Form2");
-      const secondClose = run.fire("Form2.button1", "Click");
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      const guardedClose = run.fire("Form2.button1", "Click");
-      await Promise.all([waiting, secondClose, guardedClose]);
       expect(run.shown()).not.toContain("Form2");
-      expect(run.vm.output()).toBe("unload 1\nunload 2\nanswer: null\n");
+      expect(run.loaded()).toEqual(["Form1"]);
+      expect(run.vm.output()).toBe("unload\nanswer: null\n");
     } finally {
       run.vm.dispose();
     }
@@ -565,7 +555,7 @@ class Form2 is Form {
         .errors()
         .map((e) => e.message)
         .join("\n"),
-    ).toContain("Form2 is already loaded: close() it before showDialog(), which loads it fresh.");
+    ).toContain("the form is already loaded: close() it first");
     run.vm.reset();
     await run.fire("Form", "Click");
     expect(run.vm.output()).toBe("early\n");
@@ -680,10 +670,13 @@ class Note is Form {
     expect(await run.fire("button1", "Click")).toBe(0);
     // One copy per path: the second /a found the first by its key.
     expect(run.copies()).toEqual([
-      { id: "f_2~1", name: "Note", key: "/a", loaded: true, shown: true },
-      { id: "f_2~2", name: "Note", key: "/b", loaded: true, shown: true },
+      { id: "f_2~1", name: "Note", loaded: true, shown: true },
+      { id: "f_2~2", name: "Note", loaded: true, shown: true },
     ]);
     expect(run.vm.output()).toBe("load /a\nload /b\n");
+    // Its key is its Wren's.
+    expect(await run.vm.interpret('System.print(Forms.find(Note, "/b").key)')).toBe(0);
+    expect(run.vm.output()).toEndWith("/b\n");
     // Each copy has its own label, and its events run on that copy.
     expect(run.controlOf("f_2~1", "text1")).toBe("/a");
     expect(run.controlOf("f_2~2", "text1")).toBe("/b");
@@ -697,13 +690,14 @@ class Note is Form {
     const run = await startTestRun(notes(NOTE));
     await run.fire("button1", "Click");
     expect(await run.vm.interpret('Forms.find(Note, "/a").close()')).toBe(0);
-    expect(run.copies()[0]).toMatchObject({ key: "/a", loaded: false, shown: false });
+    expect(run.copies()[0]).toMatchObject({ id: "f_2~1", loaded: false, shown: false });
     expect(await run.vm.interpret('Note.open("/a")')).toBe(0);
-    expect(run.copies().map((c) => [c.id, c.key, c.loaded])).toEqual([
-      ["f_2~1", "/a", false],
-      ["f_2~2", "/b", true],
-      ["f_2~3", "/a", true],
+    expect(run.copies().map((c) => [c.id, c.loaded])).toEqual([
+      ["f_2~1", false],
+      ["f_2~2", true],
+      ["f_2~3", true],
     ]);
+    expect(run.vm.output()).toBe("load /a\nload /b\nload /a\n");
   });
 });
 
@@ -739,5 +733,172 @@ class Notes {
     expect(await run.tell("addNote", { text: "eggs" })).toBe(2);
     expect(await run.tell("count")).toBe(2);
     await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
+
+  test("the verbs are what the program registered with Program.onVerb, Verbs class or not", async () => {
+    const p = project(
+      `import "gui/form" for Form
+import "system/program" for Program
+class Form1 is Form {
+  Form_Load() {
+    Program.onVerb("greet") {|req| req.answer("Hello, %(req.args["name"])") }
+    Program.onVerb("refuse") {|req| req.fail("not today") }
+  }
+}
+`,
+      `import "gui/form" for Form
+class Form2 is Form {}
+`,
+    );
+    const run = await startTestRun(p);
+    expect(await run.tell("greet", { name: "Ada" })).toBe("Hello, Ada");
+    await expect(run.tell("refuse")).rejects.toThrow("not today");
+    await expect(run.tell("count")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
+
+  test("a verb asked while a form waits on a dialog runs inside that wait: answered, or failing with its own error", async () => {
+    const run = await startTestRun(
+      project(
+        `import "gui/form" for Form
+import "system/program" for Program
+class Form1 is Form {
+  Form_Load() {
+    Program.onVerb("greet") {|req|
+      System.print("greet %(req.args["name"])")
+      req.answer("Hello, %(req.args["name"])")
+    }
+    Program.onVerb("boom") {|req| Fiber.abort("verb boom") }
+  }
+  button1_Click() { System.print("answer: %(Forms.Form2.showDialog())") }
+}
+`,
+        `import "gui/form" for Form
+class Form2 is Form {
+  button1_Click() { close("done") }
+}
+`,
+      ),
+    );
+    try {
+      // Form1's handler is parked in showDialog while the verbs are asked.
+      let asks: Promise<unknown>[] = [];
+      run.modalDo(() => {
+        asks = [
+          run.tell("greet", { name: "Ada" }),
+          run.tell("boom"),
+          run.tell("greet", { name: "Grace" }),
+        ];
+        for (const a of asks) a.catch(() => {});
+      });
+      run.modal("Form2.button1", "Click");
+      await run.fire("button1", "Click");
+      // The verbs ran inside the wait, before showDialog returned.
+      expect(run.vm.output()).toBe("greet Ada\ngreet Grace\nanswer: done\n");
+      expect(asks).toHaveLength(3);
+      expect(await asks[0]).toBe("Hello, Ada");
+      await expect(asks[1]!).rejects.toThrow("verb boom");
+      expect(await asks[2]).toBe("Hello, Grace");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+describe("the close box (R3)", () => {
+  const code = `import "gui/form" for Form
+import "system/tray" for Tray
+class Form1 is Form {
+  Form_Load() { Tray.add({"id": "main"}) }
+  Form_Unload() { System.print("unload") }
+}`;
+  const closingToTray = (on: boolean): ProjectDoc => {
+    const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, code));
+    return { ...p, project: { ...p.project, app: { ...p.project.app, closeToTray: on } } };
+  };
+  const loaded = async (run: Awaited<ReturnType<typeof startTestRun>>) => {
+    await run.vm.interpret("System.print(Forms.Form1.isLoaded())", { library: true });
+    return run.vm.output().trim().split("\n").at(-1);
+  };
+
+  test("closing to the tray, it hides the form while the program has an icon there", async () => {
+    // The tray is a stand-in of its own (testing/stand-ins.ts).
+    const run = await startTestRun(closingToTray(true), {
+      fakes: createFakes({ standIns: true }),
+    });
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).not.toContain("unload");
+      expect(await loaded(run)).toBe("true");
+      // No icon left: the close box closes it, its Unload first.
+      await run.vm.interpret('import "system/tray" for Tray\nTray.remove("main")', {
+        library: true,
+      });
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).toContain("unload");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("without close to tray, it closes whatever the tray holds", async () => {
+    const run = await startTestRun(closingToTray(false), {
+      fakes: createFakes({ standIns: true }),
+    });
+    try {
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).toContain("unload");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+describe("the debugger and the form's glue", () => {
+  test("an error that starts in the glue stops; one passing through it after a stop does not stop again", async () => {
+    const pauses: { reason: string; message?: string }[] = [];
+    const run = await startProgramHost(
+      wireByName(
+        project(
+          `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    var f = Fiber.new { Forms.Form2.showDialog() }
+    f.try()
+  }
+}`,
+          `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { this.hide() }
+}`,
+        ),
+      ),
+      {
+        thread: "worker",
+        debug: {
+          breakpoints: () => new Map(),
+          onPause: (pause, debug) => {
+            pauses.push({
+              reason: pause.reason,
+              ...(pause.message ? { message: pause.message } : {}),
+            });
+            debug.debugger.resume("continue");
+          },
+        },
+      },
+    );
+    try {
+      await run.fire("button1", "Click");
+      const errors = pauses.filter((p) => p.reason === "error");
+      // hide() refused in the glue (a dialog ends with close): it stops.
+      expect(errors.some((p) => p.message?.includes("is a dialog"))).toBe(true);
+      // The show's "Load failed" passes through the base class after that
+      // stop: no second stop.
+      expect(errors.filter((p) => p.message?.includes("Load failed"))).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
   });
 });

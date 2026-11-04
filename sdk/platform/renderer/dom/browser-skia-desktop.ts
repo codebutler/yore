@@ -1,6 +1,8 @@
-import { profileSkiaPhase } from "../skia-performance.ts";
+import { currentSkiaFrameStart, noteSkiaGpuTime, profileSkiaPhase } from "../skia-performance.ts";
+import { storageHost } from "../../storage-host.ts";
 import { browserVideoSurfaces } from "./browser-video-surface.ts";
 import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
+import type { GpuFrameTimer } from "./gpu-frame-timer.ts";
 import {
   onRemoteDesktopControlChange,
   remoteDesktopControlActive,
@@ -292,6 +294,37 @@ export async function createBrowserSkiaDesktop(
     };
     let geometry = measure();
     let presentation: ReturnType<typeof createCanvasPresentation> | null = null;
+    // `localStorage["yore.skia.gpuTimerDebug"]="1"`: time each profiled
+    // frame's GPU work (`yoreSkiaPerformance` samples' `gpuMs`;
+    // `yoreSkiaGpuTimer.dump()`). Read once, at boot.
+    let gpuTimerOn = false;
+    try {
+      gpuTimerOn = storageHost().local.get("yore.skia.gpuTimerDebug") === "1";
+    } catch {
+      // No storage bound (a headless host): no timer.
+    }
+    const exposeGpuTimer = (timer: GpuFrameTimer) => {
+      (globalThis as { yoreSkiaGpuTimer?: unknown }).yoreSkiaGpuTimer = {
+        dump: () => timer.dump(),
+      };
+    };
+    // The last frames' results arrive after the frames stop: collect once
+    // more shortly after each end, so an idle desktop still delivers them.
+    let gpuCollect: ReturnType<typeof setTimeout> | undefined;
+    const scheduleGpuCollect = (timer: GpuFrameTimer) => {
+      if (gpuCollect !== undefined) view.clearTimeout(gpuCollect);
+      const poll = (tries: number) => {
+        gpuCollect = view.setTimeout(() => {
+          gpuCollect = undefined;
+          timer.collect();
+          if (timer.waiting && tries > 1) poll(tries - 1);
+        }, 50);
+      };
+      poll(20);
+    };
+    cleanups.push(() => {
+      if (gpuCollect !== undefined) view.clearTimeout(gpuCollect);
+    });
     let contextLost = false;
     const present = () => {
       presentation?.dispose();
@@ -315,6 +348,16 @@ export async function createBrowserSkiaDesktop(
       presentation?.dispose();
       presentation = null;
     });
+    // The browser dropped the visible canvas's 2D pixels and gave it back
+    // blank: the presentation's age is 0 again (canvas-presentation.ts), and
+    // an idle desktop draws no frame by itself, so draw one.
+    const outputRestored = () => {
+      view.requestAnimationFrame(() => {
+        if (live && !contextLost) live.drawNow();
+      });
+    };
+    canvas.addEventListener("contextrestored", outputRestored);
+    cleanups.push(() => canvas.removeEventListener("contextrestored", outputRestored));
 
     // Whether a Skia editor holds focus, read from the renderer like the
     // native host's pump does: a window raised back to the front regains its
@@ -472,18 +515,56 @@ export async function createBrowserSkiaDesktop(
         acquireFrame() {
           if (contextLost || !presentation) return null;
           const frame = presentation;
+          // GPU time of the frame's GL work, from acquire to the surface
+          // flush (gpu-frame-timer.ts), while frames are being profiled.
+          const key = gpuTimerOn ? currentSkiaFrameStart() : undefined;
+          const timer =
+            key === undefined
+              ? null
+              : frame.gpuTimer(noteSkiaGpuTime, (line) => console.info(line));
+          if (timer && key !== undefined) {
+            timer.begin(key);
+            exposeGpuTimer(timer);
+          }
+          let timing = timer !== null;
           return {
             surface: frame.surface,
-            present() {
-              frame.surface.flush();
-              frame.present();
-              syncEditing();
-              profileSkiaPhase("cursor", syncCursorAtPointer);
+            // 1 once this backing presented a frame. A new presentation
+            // (first frame, resize, WebGL context restore) starts at 0.
+            bufferAge: frame.bufferAge(),
+            present(damage) {
+              // The renderer flushed the surface, with the damage's bounds,
+              // as the frame's last GL work (the desktop cube's paint is
+              // flushed by the environment): the query ends here, before
+              // the 2D copy, which it never covered.
+              if (timing) {
+                timing = false;
+                timer!.end();
+                scheduleGpuCollect(timer!);
+              }
+              frame.present(damage);
+              // Only when pixels changed: the first-paint preload and
+              // desktop capture's onChanged.
               for (const listener of paintListeners) listener();
             },
-            release() {},
+            release() {
+              // A frame released unpresented (nothing changed, or it failed)
+              // still ends its query; its result is dropped.
+              if (timing) timer!.end(false);
+              timing = false;
+            },
           };
         },
+      },
+      // Every drawn frame, presented or not: a frame whose damage is empty
+      // skips present, but the focused editor and the cursor under the
+      // pointer (a hover that changes only the cursor) still follow it.
+      // postDraw runs before present, on purpose: neither sync reads the
+      // presented pixels (only the renderer's state, final once the frame
+      // is drawn), and the 2D copy should not wait for either.
+      postDraw() {
+        syncEditing();
+        profileSkiaPhase("cursor", syncCursorAtPointer);
       },
     });
     live = host;

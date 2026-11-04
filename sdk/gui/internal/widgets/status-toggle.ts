@@ -63,8 +63,8 @@ export class StatusToggle extends Button {
       .noBorder()
       .paintBackground(transparentColor())
       .paintForeground(foregroundColor(0.5))
-      .hover(new Style().foreground(foregroundColor(0.85)))
-      .selectedStyle(new Style().foreground(accentColor()))
+      .paintState("hover", new Style().foreground(foregroundColor(0.85)))
+      .paintState("selected", new Style().foreground(accentColor()))
       .onClick(() => {
         const on = !this.isPressed();
         this.pressed(on);

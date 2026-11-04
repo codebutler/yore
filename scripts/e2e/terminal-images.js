@@ -5,7 +5,6 @@
 export async function verifyTerminalImages() {
   const { TerminalSurface } = await import("/sdk/platform/renderer/dom/terminal-surface.ts");
   const { openShSession } = await import("/sdk/lib/sh/internal/ash/sh-session.ts");
-  const { openSession } = await import("/apps/terminal/session.ts");
   const { writeBlob } = await import("/sdk/system/files.ts");
   const png = Uint8Array.from(
     atob(
@@ -25,10 +24,7 @@ export async function verifyTerminalImages() {
     checks.push(label);
   };
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (const [name, open] of [
-    ["ash", openShSession],
-    ["js", openSession],
-  ]) {
+  for (const [name, open] of [["ash", openShSession]]) {
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:0;top:0;width:640px;height:480px;z-index:20000";
     document.body.append(host);

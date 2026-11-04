@@ -22,7 +22,6 @@ import {
   type TerminalViewport,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { openSession } from "./session.ts";
 import { openShSession } from "../../sdk/lib/sh/internal/ash/sh-session.ts";
 import { providerById, tabGlyph } from "./terminal-model.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
@@ -64,7 +63,6 @@ async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
 
 const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
   ash: openShSession,
-  js: openSession,
   linux: async () => (await loadAppModule("linux")).openConsole?.(),
   remote: openRemoteTab,
 } as unknown as Record<string, (opts: OpenerOpts) => Promise<ShellSession>>;

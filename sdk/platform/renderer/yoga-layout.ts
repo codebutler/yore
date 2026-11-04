@@ -356,13 +356,23 @@ export class YogaLayoutBox {
           ? (padding[side] ?? layout.padding?.[side] ?? 0)
           : safeAreaBase + metrics.safeArea[side],
       );
-      node.setMargin(edge, layout.margin?.[side] ?? 0);
+      // A centred offset (`centerLeft`/`centerTop`) is half the containing
+      // block, which Yoga resolves as a percentage, plus a constant it has no
+      // calc for: carried as extra start margin, which moves an absolute box
+      // the same way. `bounds()` rounds the result to a whole pixel.
+      const centred =
+        side === "left" ? layout.centerLeft : side === "top" ? layout.centerTop : undefined;
+      node.setMargin(edge, (layout.margin?.[side] ?? 0) + (centred ?? 0));
       // Yoga has no scroll bars; an extra border reserves the same room.
       node.setBorder(
         edge,
         (borders[side]?.width ?? paint.border?.width ?? 0) +
           (side === "right" ? gutter.right : side === "bottom" ? gutter.bottom : 0),
       );
+      if (centred !== undefined) {
+        node.setPositionPercent(edge, 50);
+        continue;
+      }
       const value = layout[side];
       if (value?.unit === "auto") {
         node.setPositionAuto(edge);
@@ -386,7 +396,10 @@ export class YogaLayoutBox {
       if (value)
         node.setMargin(
           edge,
-          value.unit === "auto" ? "auto" : resolveLayoutLength(value, metrics, "x"),
+          value.unit === "auto"
+            ? "auto"
+            : resolveLayoutLength(value, metrics, "x") +
+                (edge === Edge.Left ? (layout.centerLeft ?? 0) : 0),
         );
     }
     node.setGridAutoFillColumns(
@@ -515,7 +528,12 @@ export class YogaLayoutBox {
 
   bounds(): Rect {
     this.#assertLive();
-    const { left, top, width, height } = this.#node.getComputedLayout();
+    const computed = this.#node.getComputedLayout();
+    const { width, height } = computed;
+    // A centred offset lands on a whole pixel, as the DOM's `round()` puts it.
+    const placed = this.#applied?.layout;
+    const left = placed?.centerLeft !== undefined ? Math.round(computed.left) : computed.left;
+    const top = placed?.centerTop !== undefined ? Math.round(computed.top) : computed.top;
     return { left, top, width, height, right: left + width, bottom: top + height };
   }
 

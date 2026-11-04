@@ -12,6 +12,7 @@ import type { LaidOutNode, LaidOutScene } from "./scene-layout.ts";
 import type { RetainedScene } from "./retained-scene.ts";
 import type { GlyphState, PaintState, Rect, WidgetId } from "./types.ts";
 import { GLYPH_DEFAULTS, glyphBadge, glyphIconLayers } from "./glyph-layout.ts";
+import { ANIMATION_FRAMES, type LoopAnimation } from "./animation-frames.ts";
 
 /** A node's painted extent: a rect, `null` when it cannot be bounded, and
  *  absent when it paints nothing (not laid out, hidden, not visible). */
@@ -24,12 +25,16 @@ export interface PaintCull {
   extent(id: WidgetId): PaintExtent | undefined;
   /** Sparse child candidates, in paint order, when a cached index exists. */
   children?(id: WidgetId): readonly WidgetId[] | null;
+  /** The rect holds every node the painter last reported animating (a
+   *  display list repainting only its animating nodes): the paint settles
+   *  control transitions as a full paint does, so one that ends on the
+   *  clock stops the painter animating. A partial paint without it leaves
+   *  the state of nodes it did not visit alone, and the flags only gain. */
+  readonly settlesAnimation?: boolean;
 }
 
 /** Antialiasing and glyph overhang at a box's edge. */
 const EDGE = 2;
-/** A check or radio control's focus outline, sized at paint time. */
-const CHECK_RING = 6;
 
 function expand(rect: Rect, by: number): Rect {
   return {
@@ -65,9 +70,8 @@ export function rectsMeet(a: Rect, b: Rect): boolean {
 }
 
 /** How far a node paints outside its box. */
-function overhang(kind: string, style: PaintState): number {
+function overhang(style: PaintState): number {
   let by = EDGE;
-  if (kind === "checkbox" || kind === "radio") by = Math.max(by, CHECK_RING);
   const outline = style.outline;
   if (outline && outline !== "none")
     by = Math.max(by, EDGE + Math.max(0, outline.offset + outline.width));
@@ -91,7 +95,7 @@ function overhang(kind: string, style: PaintState): number {
  * layer rectangles as paint, including filters and badges, before propagating
  * the extent through parents. Raster glyphs are clipped to the content box. */
 function boundedOwnExtent(kind: string, item: LaidOutNode, glyph?: GlyphState): Rect {
-  let extent = expand(item.rect, overhang(kind, item.paint));
+  let extent = expand(item.rect, overhang(item.paint));
   if (kind !== "icon" || !glyph) return extent;
   for (const layer of glyphIconLayers(glyph, item.contentRect)) {
     let margin = EDGE;
@@ -158,12 +162,18 @@ export function ownPaintExtent(
     : boundedOwnExtent(node.kind, item, node.state.content.glyph);
 }
 
-/** Every painted node's extent, in the painter's (window) coordinates. */
-export function paintExtents(
+/** Walk `from`'s subtree, returning its extent and recording each node's in
+ *  `record` when given. `still` names the nodes whose own animation is left
+ *  out (`animatedPaintExtent` bounds their motion itself). */
+function walkExtents(
   scene: RetainedScene,
   layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
-): Map<WidgetId, PaintExtent> {
-  const extents = new Map<WidgetId, PaintExtent>();
+  from: WidgetId,
+  record?: Map<WidgetId, PaintExtent>,
+  still?: WidgetId | ReadonlySet<WidgetId>,
+): PaintExtent | undefined {
+  const isStill = (id: WidgetId): boolean =>
+    still === undefined ? false : typeof still === "number" ? id === still : still.has(id);
   const visit = (id: WidgetId, unbounded: boolean): PaintExtent | undefined => {
     if (!layout.has(id)) return undefined;
     const node = scene.get(id),
@@ -171,7 +181,8 @@ export function paintExtents(
       style = item.paint;
     if (item.layout.hidden || style.visibility === "hidden") return undefined;
     // A transform or an animation moves everything under it.
-    const moved = unbounded || !identity(item.transform) || style.animation !== undefined;
+    const moved =
+      unbounded || !identity(item.transform) || (style.animation !== undefined && !isStill(id));
     let extent: PaintExtent = moved
       ? null
       : boundedOwnExtent(node.kind, item, node.state.content.glyph);
@@ -193,9 +204,131 @@ export function paintExtents(
     }
     // Inside a transform nothing is bounded (`extent` stayed null), and its
     // parent cannot bound it either unless the parent clips.
-    extents.set(id, extent);
+    record?.set(id, extent);
     return extent;
   };
-  if (scene.has(scene.rootId)) visit(scene.rootId, false);
+  return visit(from, false);
+}
+
+/** Every painted node's extent, in the painter's (window) coordinates. */
+export function paintExtents(
+  scene: RetainedScene,
+  layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
+): Map<WidgetId, PaintExtent> {
+  const extents = new Map<WidgetId, PaintExtent>();
+  if (scene.has(scene.rootId)) walkExtents(scene, layout, scene.rootId, extents);
   return extents;
+}
+
+/** Where the root paints, with everything under it, while the `animating`
+ *  nodes run their loop animations: their motion over the whole loop
+ *  (`animatedPaintExtent`) instead of an unbounded subtree. `null` when it
+ *  cannot be bounded; absent when the root paints nothing. A display list
+ *  drawn around its animating nodes presents within this. */
+export function animatedRootExtent(
+  scene: RetainedScene,
+  layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
+  animating: ReadonlySet<WidgetId>,
+): PaintExtent | undefined {
+  if (!scene.has(scene.rootId)) return undefined;
+  let extent = walkExtents(scene, layout, scene.rootId, undefined, animating);
+  for (const id of animating) {
+    if (extent === null) return null;
+    const reach = animatedPaintExtent(scene, layout, id);
+    if (reach === undefined) continue;
+    if (reach === null) return null;
+    extent = extent === undefined ? reach : unionRects(extent, reach);
+  }
+  return extent;
+}
+
+/** Below this the perspective divide of a `y` spin is too close to a pole
+ *  to bound usefully. */
+const SPIN_Y_MIN_W = 0.5;
+
+/** Where a looping animation can move `extent` (its node's subtree, still)
+ *  over its whole loop, as the painter applies it about `rect` (the node's
+ *  box): the animation-frames table's scale and shift, a spin's turn.
+ *  `null` when it cannot be bounded. */
+function animationReach(animation: LoopAnimation, rect: Rect, extent: Rect): PaintExtent {
+  const cx = (rect.left + rect.right) / 2,
+    cy = (rect.top + rect.bottom) / 2;
+  // How far the still extent reaches from the centre the motion is about.
+  const a = Math.max(cx - extent.left, extent.right - cx),
+    b = Math.max(cy - extent.top, extent.bottom - cy);
+  const around = (halfWidth: number, halfHeight: number): Rect =>
+    unionRects(
+      extent,
+      expand(
+        {
+          left: cx - halfWidth,
+          top: cy - halfHeight,
+          right: cx + halfWidth,
+          bottom: cy + halfHeight,
+          width: halfWidth * 2,
+          height: halfHeight * 2,
+        },
+        EDGE,
+      ),
+    );
+  switch (animation.kind) {
+    case "pulse":
+    case "background-pulse":
+      return extent;
+    case "attention": {
+      const scale = Math.max(1, ...ANIMATION_FRAMES.attention.scale);
+      return scale === 1 ? extent : around(a * scale, b * scale);
+    }
+    case "marquee": {
+      // Shifted left by up to half the box's width (animationSample).
+      const shift = rect.width / 2;
+      return unionRects(extent, {
+        ...extent,
+        left: extent.left - shift,
+        right: extent.right - shift,
+      });
+    }
+    case "spin": {
+      if (animation.axis === "z") {
+        const radius = Math.hypot(a, b);
+        return around(radius, radius);
+      }
+      // spinMatrix: x' = cos θ·u / w, y' = (sin θ·sin t·u + cos t·v) / w,
+      // w = 1 + (sin θ·cos t·u − sin t·v) / p, for |u| ≤ a, |v| ≤ b.
+      const tilt = (animation.tiltXDegrees * Math.PI) / 180;
+      const sinT = Math.abs(Math.sin(tilt)),
+        cosT = Math.abs(Math.cos(tilt));
+      const w = 1 - (a * cosT + b * sinT) / animation.perspective;
+      if (!(w > SPIN_Y_MIN_W)) return null;
+      return around(a / w, (a * sinT + b * cosT) / w);
+    }
+  }
+}
+
+/** Where an animating node can paint, with everything under it, over its
+ *  whole animation loop, in the painter's coordinates: its subtree's extent
+ *  with its own animation's motion added. A display list repaints only this
+ *  while the node animates. `null` when it cannot be bounded (a transform
+ *  or animation on an ancestor, or on a descendant); absent when the node
+ *  paints nothing. */
+export function animatedPaintExtent(
+  scene: RetainedScene,
+  layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
+  id: WidgetId,
+): PaintExtent | undefined {
+  if (!scene.has(id) || !layout.has(id)) return undefined;
+  for (
+    let parent = scene.get(id).parent;
+    parent !== null && parent !== undefined && scene.has(parent);
+    parent = scene.get(parent).parent
+  ) {
+    if (!layout.has(parent)) return undefined;
+    const item = layout.get(parent);
+    if (item.layout.hidden || item.paint.visibility === "hidden") return undefined;
+    if (!identity(item.transform) || item.paint.animation !== undefined) return null;
+  }
+  const still = walkExtents(scene, layout, id, undefined, id);
+  if (!still) return still;
+  const item = layout.get(id);
+  return item.paint.animation ? animationReach(item.paint.animation, item.rect, still) : still;
 }

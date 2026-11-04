@@ -596,7 +596,7 @@ export class ToolPalette<T extends string = string> extends Widget {
       .semantics({ role: "button", label: item.label, focusable: true, tabIndex: -1 })
       .child(icon)
       .hover(new Style().background(accentColor(0.1)))
-      .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"));
+      .focusStyle(new Style().focusRing());
 
     const view = this.#view;
     if (view) {

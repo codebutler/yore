@@ -35,6 +35,7 @@
 // is reported but is not shared until its commit.
 
 import {
+  formatShortcut,
   shortcutPlatform,
   standardChord,
   type ShortcutPlatform,
@@ -2220,9 +2221,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         );
         return engine(id, followed);
       }
-      // As stored (a shortcut normalized), not as typed.
+      // As stored, not as typed: a shortcut is its chord, shown as a hint.
       const stored = commandById(next, id)?.[key] ?? value;
-      const shown = stored === "" || stored === null ? "(none)" : String(stored);
+      const shown =
+        stored === "" || stored === null
+          ? "(none)"
+          : key === "shortcut"
+            ? formatShortcut(String(stored))
+            : String(stored);
       recordCommands(
         next,
         key === "name"

@@ -54,6 +54,7 @@ export function createStandIns(enabled: boolean): StandIns {
       stub(Tray, {
         add: ({ spec }) => void trayIcons.add(spec.id),
         has: ({ id }) => trayIcons.has(id),
+        count: () => trayIcons.size,
         update: () => {},
         flashActivity: () => {},
         remove: ({ id }) => void trayIcons.delete(id),

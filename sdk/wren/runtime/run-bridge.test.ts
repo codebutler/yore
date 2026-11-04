@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
-  accessKeyOf,
-  buttonName,
-  buttonNames,
-  canActivateControl,
   errorReports,
+  fiberEnding,
+  postFailureCounter,
   uncompiledLibrary,
-  mouseData,
+  type ErrorReport,
 } from "./run-bridge.ts";
 
 describe("errorReports", () => {
@@ -17,7 +15,9 @@ describe("errorReports", () => {
       { type: 2, module: "main", line: 7, message: "Button1_Click()" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ];
-    expect(errorReports(records, true)).toEqual([{ kind: "runtime", message: "boom", line: 7 }]);
+    expect(errorReports(records, true)).toEqual([
+      { kind: "runtime", message: "boom", line: 7, frame: "Button1_Click()" },
+    ]);
     // Only library frames + the dispatch line: no user line to blame.
     expect(errorReports([records[0]!, records[1]!, records[3]!], true)).toEqual([
       { kind: "runtime", message: "boom", line: null },
@@ -40,7 +40,7 @@ describe("errorReports", () => {
     ];
     // The innermost written frame is the library's.
     expect(errorReports(records, true)).toEqual([
-      { kind: "runtime", message: "boom", line: 12, module: LIB },
+      { kind: "runtime", message: "boom", line: 12, module: LIB, frame: "add(_,_)" },
     ]);
     expect(
       errorReports([{ type: 0, module: LIB, line: 3, message: "Error at '}'" }], false),
@@ -65,59 +65,48 @@ describe("errorReports", () => {
   });
 });
 
-describe("events (M1.7)", () => {
-  test("mouse buttons are named; a move names none and lists the held ones", () => {
-    const pointer = {
-      phase: "down" as const,
-      button: 2,
-      buttons: 2,
-      x: 3,
-      y: 4,
-      shift: false,
-      ctrl: true,
-      alt: false,
-      meta: false,
+describe("posts that fail, and the error that stops a fiber", () => {
+  const post: ErrorReport = {
+    kind: "runtime",
+    message: "gui/toolkit.Widget.child: widget cycle",
+    line: 3,
+    post: true,
+  };
+  const abort: ErrorReport = { kind: "runtime", message: "Null does not implement 'x'.", line: 4 };
+  test("the sheet shows the error that stopped the fiber; the failed posts before it are Output lines", () => {
+    expect(fiberEnding([post, abort])).toEqual({ posts: [post], ending: abort });
+    // Whatever order they arrived in: a post that failed after the abort
+    // (it awaited) is still a post, and the abort still what stopped it.
+    expect(fiberEnding([abort, post])).toEqual({ posts: [post], ending: abort });
+    // An untagged runtime report before the one that stopped the fiber (a
+    // block's own error, reported as it failed) stays an Output line.
+    const earlier: ErrorReport = {
+      kind: "runtime",
+      message: "Num does not implement 'y'.",
+      line: 2,
     };
-    expect(mouseData(pointer, 9)).toEqual({
-      type: "MouseDown",
-      button: "right",
-      buttons: ["right"],
-      x: 3,
-      y: 4,
-      ctrl: true,
-      shift: false,
-      alt: false,
-      meta: false,
-      serial: 9,
-    });
-    expect(mouseData({ ...pointer, phase: "move", buttons: 5 })).toMatchObject({
-      type: "MouseMove",
-      button: null,
-      buttons: ["left", "middle"],
-    });
-    expect([buttonName(0), buttonName(1), buttonName(2), buttonName(3)]).toEqual([
-      "left",
-      "middle",
-      "right",
-      null,
-    ]);
-    expect(buttonNames(7)).toEqual(["left", "right", "middle"]);
+    expect(fiberEnding([earlier, post, abort])).toEqual({ posts: [earlier, post], ending: abort });
+    // Code that went on: every runtime report is a post.
+    expect(fiberEnding([post, post], false)).toEqual({ posts: [post, post], ending: undefined });
+    expect(fiberEnding([])).toEqual({ posts: [], ending: undefined });
   });
-  test("keyboard activation needs the control and its containers", () => {
-    const on = { visible: true, enabled: true, reachable: true };
-    expect(canActivateControl(on)).toBe(true);
-    expect(canActivateControl({ ...on, visible: false })).toBe(false);
-    expect(canActivateControl({ ...on, enabled: false })).toBe(false);
-    expect(canActivateControl({ ...on, reachable: false })).toBe(false);
-    expect(canActivateControl({ ...on, enabled: null })).toBe(true);
-  });
-  test("access keys read the physical key", () => {
-    const s = { kind: "down" as const, code: "KeyS", alt: true, ctrl: false, meta: false };
-    expect(accessKeyOf(s)).toBe("s");
-    expect(accessKeyOf({ ...s, code: "Digit3" })).toBe("3");
-    expect(accessKeyOf({ ...s, alt: false })).toBeNull();
-    expect(accessKeyOf({ ...s, ctrl: true })).toBeNull();
-    expect(accessKeyOf({ ...s, kind: "up" })).toBeNull();
-    expect(accessKeyOf({ ...s, code: "Enter" })).toBeNull();
+  test("the same failed post again is counted, not printed: its count shows at 10, 100", () => {
+    const seen = postFailureCounter();
+    const said = Array.from({ length: 100 }, () => seen(post));
+    expect(said[0]).toBe("print");
+    expect(said.filter((s) => s === "print")).toHaveLength(1);
+    expect(said.filter((s) => typeof s === "number")).toEqual([10, 100]);
+    // Another place prints on its own; a changing value in the message is
+    // still the same post.
+    expect(seen({ ...post, line: 9 })).toBe("print");
+    const values = postFailureCounter();
+    expect(values({ ...post, message: "gui/toolkit.Widget.width: bad value 1" })).toBe("print");
+    expect(values({ ...post, message: "gui/toolkit.Widget.width: bad value 2" })).toBe("quiet");
+    // It forgets the oldest places beyond its cap.
+    const capped = postFailureCounter(2);
+    capped({ ...post, line: 1 });
+    capped({ ...post, line: 2 });
+    capped({ ...post, line: 3 });
+    expect(capped({ ...post, line: 1 })).toBe("print");
   });
 });

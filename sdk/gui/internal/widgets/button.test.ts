@@ -4,6 +4,7 @@ import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
 import { Style } from "../style.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 import {
   MENU_CARET_TRAILING,
   resolveWidgetStyle,
@@ -227,4 +228,35 @@ test("an authored state background replaces the face's wash", () => {
     expect(a.background).toEqual({ token: "accent", opacity: 0.3 });
     expect(a.overlay).toBeUndefined();
   }
+});
+
+test("a caller's state looks stay over the face through a look change", () => {
+  const accent = new Style().background(accentColor(0.5));
+  const button = new Button("x").look("tool").iconName("play").hover(accent);
+  // The tool face's hover border shows under the caller's background.
+  expect(button.state.paint.states?.hover?.background).toEqual({ token: "accent", opacity: 0.5 });
+  expect(button.state.paint.states?.hover?.border).toBeDefined();
+  button.look("standard");
+  // The face's states are taken back; the caller's look is not.
+  expect(button.state.paint.states?.hover).toEqual({
+    background: { token: "accent", opacity: 0.5 },
+  });
+  button.look("icon");
+  expect(button.state.paint.states?.hover?.background).toEqual({ token: "accent", opacity: 0.5 });
+  expect(button.state.paint.states?.pressed?.overlay).toBeDefined();
+});
+
+test("state overrides replace as a layer; clearing them shows the widget's own", () => {
+  const button = new Button("x").look("icon");
+  const own = button.state.paint.states;
+  const kernel = widgetKernel(button);
+  kernel.setStateOverrides({ hover: { opacity: 0.5 }, selected: { opacity: 0.25 } });
+  expect(button.state.paint.states?.hover).toEqual({ ...own?.hover, opacity: 0.5 });
+  expect(button.state.paint.states?.selected).toEqual({ opacity: 0.25 });
+  // The widget restyling itself keeps the overrides.
+  button.look("iconLabel");
+  expect(button.state.paint.states?.hover?.opacity).toBe(0.5);
+  expect(kernel.ownStates.hover?.opacity).toBeUndefined();
+  kernel.setStateOverrides({});
+  expect(button.state.paint.states).toEqual(kernel.ownStates);
 });

@@ -65,7 +65,7 @@ export const FileList = defineClass("FileList", {
       {},
       t.void,
       "Reads the folder again (files added or removed since show up). A list not on a host yet reads it when it joins one; a host with no files lists nothing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {

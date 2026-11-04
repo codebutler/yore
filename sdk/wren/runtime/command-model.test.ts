@@ -249,7 +249,7 @@ describe("tree edits", () => {
     doc = setCommandProp(doc, "m_save", "toggle", true);
     expect(commandById(doc, "m_save")).toMatchObject({
       enabled: false,
-      shortcut: "Ctrl+Shift+S",
+      shortcut: "mod+shift+s",
       handler: "saveRun",
       tag: "x",
       icon: "save",
@@ -261,7 +261,14 @@ describe("tree edits", () => {
     expect(setCommandProp(doc, "m_save", "shortcut", "")).not.toBe(doc);
     expect(() => setCommandProp(doc, "m_save", "shortcut", "S")).toThrow(/Ctrl or Alt/);
     expect(() => setCommandProp(doc, "m_save", "handler", "not a name")).toThrow(/method name/);
-    expect(commandShortcuts(doc.commands).get("Ctrl+Shift+S")?.id).toBe("m_save");
+    expect(commandShortcuts(doc.commands).get("mod+shift+s")?.id).toBe("m_save");
+    // The row shows the chord as a hint; committing that text keeps it.
+    const ctrl = setCommandProp(doc, "m_save", "shortcut", "⌃Tab");
+    expect(commandById(ctrl, "m_save")?.shortcut).toBe("ctrl+tab");
+    expect(setCommandProp(ctrl, "m_save", "shortcut", "Ctrl+Tab")).toBe(ctrl);
+    expect(
+      commandById(setCommandProp(ctrl, "m_save", "shortcut", "Ctrl+S"), "m_save")?.shortcut,
+    ).toBe("mod+s");
   });
 });
 
@@ -377,6 +384,23 @@ describe("file format", () => {
     expect(json.forms[0].popups).toEqual([
       { id: "p_1", name: "fileMenu", items: ["fileNew", "separator"] },
     ]);
+  });
+
+  test("a shortcut is stored as its chord; any other spelling is refused", () => {
+    const doc = setCommandProp(fileCommands(), "m_save", "shortcut", "Ctrl+S");
+    const text = serializeForm(doc);
+    expect(readFile(text).commands.find((c: { id: string }) => c.id === "m_save").shortcut).toBe(
+      "mod+s",
+    );
+    expect(() => parseForm(text.replace("shortcut: mod+s", "shortcut: Ctrl+S"))).toThrow(
+      /shortcut: "Ctrl\+S" is not a chord: write mod\+s\./,
+    );
+    expect(() => parseForm(text.replace("shortcut: mod+s", "shortcut: alt+s"))).toThrow(
+      /shortcut: alt\+s can't be a shortcut/,
+    );
+    // A chord in another order loads in canonical order.
+    const shuffled = parseForm(text.replace("shortcut: mod+s", "shortcut: shift+mod+s"));
+    expect(commandById(shuffled, "m_save")?.shortcut).toBe("mod+shift+s");
   });
 
   test("toolbar labels and the title list are written when set", () => {

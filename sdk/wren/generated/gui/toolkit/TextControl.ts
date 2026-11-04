@@ -49,7 +49,7 @@ export const TextControl = defineClass("TextControl", {
       { value: t.string },
       t.void,
       "Sets the text in the field (the same as value).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     getValue: method({}, t.string, "The text in the field."),
     placeholder: method(
@@ -70,16 +70,17 @@ export const TextControl = defineClass("TextControl", {
       { value: t.enum(["on", "off"]) },
       t.void,
       'Sets whether the browser may offer earlier entries: "on" or "off".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     autocapitalize: method(
       { value: t.enum(["none", "sentences", "words", "characters"]) },
       t.void,
       'Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     spellcheck: method({ value: t.bool }, t.void, "Sets whether misspelled words are underlined.", {
       fluent: true,
+      nowait: true,
     }),
     readOnly: method(
       { value: t.optional(t.bool) },
@@ -92,7 +93,7 @@ export const TextControl = defineClass("TextControl", {
       { value: t.literals(t.string, ["numeric"]) },
       t.void,
       'Sets the on-screen keyboard to use ("numeric").',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindValue: method(
       { signal: t.follows(t.string) },
@@ -121,18 +122,24 @@ export const TextControl = defineClass("TextControl", {
       { start: t.num, end: t.num },
       t.void,
       "Selects the characters from start up to end.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     editValue: method(
       { value: t.string, start: t.num, end: t.optional(t.num) },
       t.void,
       "Sets the text to value and selects from start up to end, as the user's input (onInput hears it). A field the renderer edits natively (the DOM's) does not keep it in its own undo history.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    clearValue: method({}, t.void, "Empties the field.", { fluent: true }),
-    clear: method({}, t.void, "Empties the field (the same as clearValue).", { fluent: true }),
-    autofocus: method({}, t.void, "Gives the field the focus when it is shown.", { fluent: true }),
-    selectAll: method({}, t.void, "Selects all of the text.", { fluent: true }),
+    clearValue: method({}, t.void, "Empties the field.", { fluent: true, nowait: true }),
+    clear: method({}, t.void, "Empties the field (the same as clearValue).", {
+      fluent: true,
+      nowait: true,
+    }),
+    autofocus: method({}, t.void, "Gives the field the focus when it is shown.", {
+      fluent: true,
+      nowait: true,
+    }),
+    selectAll: method({}, t.void, "Selects all of the text.", { fluent: true, nowait: true }),
     linkValue: method(
       { cell: t.cell(t.string) },
       t.void,

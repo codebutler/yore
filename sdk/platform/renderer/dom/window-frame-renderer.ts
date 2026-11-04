@@ -403,13 +403,8 @@ function setPaperAppearance(
   element.style.setProperty("--paper-thumb", paperColor(palette.thumb));
 }
 
-function frameHidesBodyEdge(
-  element: HTMLElement,
-  options: WindowFrameOptions,
-  maximized = false,
-): boolean {
+function frameHidesBodyEdge(element: HTMLElement, options: WindowFrameOptions): boolean {
   return (
-    maximized ||
     options.mobile === true ||
     element.classList.contains("wl-csd") ||
     document.documentElement.classList.contains("mobile")
@@ -421,7 +416,8 @@ const bodyEdges = new WeakMap<HTMLElement, HTMLElement>();
 /** The frame's bottom rule (FRAME_EDGE): an element laid over the end of
  *  the body's own content, so it paints above full-bleed content (Stickies'
  *  ruled paper) and the body's overflow still clips it on collapse. CSD,
- *  phone and maximized frames hide it (frameHidesBodyEdge). */
+ *  and phone frames hide it (frameHidesBodyEdge). A maximized frame keeps
+ *  it: its geometry puts the rule just past the working area. */
 function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
   body.style.position = "relative";
   body.style.overflowX = WINDOW_BODY_VIEWPORT_LAYOUT.overflowX;
@@ -482,6 +478,9 @@ export class DomWindowFrameAttachment {
   private snapSource: (() => boolean) | null = null;
   private lastTitleClick: { timeStamp: number } | null = null;
   private suppressNativeTitleClick = false;
+  /** Whether the latest press landed on the bare titlebar (not its title or
+   *  a caption button) and has not become a drag: its double-click maximizes. */
+  private bareTitlebarPress = false;
   private titleCaptureCleanup: (() => void) | null = null;
   private readonly iconFocus = new PressFocusKeeper();
   private pendingDrag: {
@@ -608,13 +607,10 @@ export class DomWindowFrameAttachment {
     };
   }
 
-  /** The body's bottom accent, hidden for CSD, phone and maximized frames. */
+  /** The body's bottom accent, hidden for CSD and phone frames. */
   private paintBodyEdge(): void {
     if (this.bodyHost)
-      paintBodyBottomEdge(
-        this.bodyHost,
-        frameHidesBodyEdge(this.element, this.options, this.chromeState?.maximized ?? false),
-      );
+      paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
   }
 
   /** What the frame's chrome parts look like under (frame-chrome-style.ts). */
@@ -639,6 +635,11 @@ export class DomWindowFrameAttachment {
               | null) ?? null)
           : null,
     };
+  }
+
+  /** The device scale a dragged frame's position is rounded to. */
+  private devicePixelRatio(): number {
+    return this.element.ownerDocument.defaultView?.devicePixelRatio || 1;
   }
 
   constructor(
@@ -821,6 +822,7 @@ export class DomWindowFrameAttachment {
             dy,
             !!this.snapSource?.(),
             this.dragClamp,
+            this.devicePixelRatio(),
           );
           setGeometry(this.element, next);
           this.eventSink({
@@ -974,10 +976,27 @@ export class DomWindowFrameAttachment {
         "contextmenu",
       ] as const)
         this.listen(titlebar, end, () => this.iconFocus.restore(doc));
-      this.listen(this.titlebar, "dblclick", (event) => {
-        const target = event.target as Element;
-        if (!target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`))
-          this.eventSink({ type: "intent", intent: { type: "collapse" } });
+      // A double-click on the bare titlebar maximizes or restores. The title
+      // pill's own double-click is the title's (the palette, a document's
+      // rename), and the caption buttons are their own. The drag path
+      // captures the pointer on the frame, so the native click and dblclick
+      // target the frame, not the titlebar: judge by where the press landed.
+      this.listen(
+        titlebar,
+        "pointerdown",
+        (event) => {
+          const target = event.target instanceof Element ? event.target : null;
+          this.bareTitlebarPress =
+            (event as PointerEvent).button === 0 &&
+            !!target &&
+            !target.closest(`[data-document-title],${WINDOW_CONTROL_HOST_SELECTOR}`);
+        },
+        true,
+      );
+      this.listen(this.element, "dblclick", () => {
+        if (!this.bareTitlebarPress) return;
+        this.bareTitlebarPress = false;
+        this.eventSink({ type: "intent", intent: { type: "maximize" } });
       });
     }
     if (this.resizeHandle && !(this.options.mobile && !this.options.utility))
@@ -998,6 +1017,8 @@ export class DomWindowFrameAttachment {
       "pointerdown",
       () => {
         this.suppressNativeTitleClick = false;
+        // The titlebar's own capture listener, below this one, sets it again.
+        this.bareTitlebarPress = false;
       },
       true,
     );
@@ -1029,6 +1050,7 @@ export class DomWindowFrameAttachment {
         const deltaY = pointer.clientY - pending.y;
         if (!windowDragStarted(deltaX, deltaY)) return;
         this.pendingDrag = null;
+        this.bareTitlebarPress = false;
         this.drag = {
           pointerId: pending.pointerId,
           x: pending.x,
@@ -1051,7 +1073,14 @@ export class DomWindowFrameAttachment {
       const shouldSnap = !!this.snapSource?.();
       const dx = pointer.clientX - this.drag.x;
       const dy = pointer.clientY - this.drag.y;
-      const next = windowDragPosition(this.drag.frame, dx, dy, shouldSnap, this.dragClamp);
+      const next = windowDragPosition(
+        this.drag.frame,
+        dx,
+        dy,
+        shouldSnap,
+        this.dragClamp,
+        this.devicePixelRatio(),
+      );
       setGeometry(this.element, next);
       this.eventSink({
         type: "drag-move",

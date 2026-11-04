@@ -151,7 +151,7 @@ export const TRAY_KINDS: readonly TrayKindSpec[] = [
     label: "Share",
     icon: "user-plus",
     description:
-      "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's titlebar menu has Share…, which shows the invite.",
+      "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's title palette has Share…, which shows the session's invite window.",
     module: "lib/share",
     className: "Share",
     rows: [
@@ -273,7 +273,7 @@ export function trayMakerSource(item: TrayItemSpec): string {
       const invite = typeof item.props.invite === "string" ? item.props.invite.trim() : "";
       // An empty Invite row asks the host for one the program was opened
       // with (a made app's invite), else hosts.
-      return `Share.open(${session ? JSON.stringify(session) : "WrenchTray_.sessionName_(this)"}, WrenchTray_.invite_(${JSON.stringify(invite)}))`;
+      return `Share.open(${session ? JSON.stringify(session) : "WrenchTray_.sessionName_(this)"}, WrenchTray_.invite_(this, ${JSON.stringify(invite)}))`;
     }
     default: {
       // A generated kind: its class's constructor takes its rows as a map.

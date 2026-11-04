@@ -23,13 +23,13 @@ export const Badge = defineClass("Badge", {
       { size: t.optional(t.num) },
       t.void,
       "Makes the badge a round light `size` pixels across, with no text and no colour until it is lit (`light`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     light: method(
       { color: t.value(Color) },
       t.void,
       "Fills the badge with a colour (a dot's light).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindLight: method(
       { signal: t.follows(t.value(Color)) },
@@ -42,6 +42,7 @@ export const Badge = defineClass("Badge", {
     ),
     ring: method({ color: t.value(Color) }, t.void, "Draws a 1px ring inside the badge's edge.", {
       fluent: true,
+      nowait: true,
     }),
     bindRing: method(
       { signal: t.follows(t.value(Color)) },
@@ -53,7 +54,7 @@ export const Badge = defineClass("Badge", {
       { blurColor: t.value(Color), ringColor: t.optional(t.value(Color)) },
       t.void,
       "Makes the badge glow: a soft halo in `blurColor` and a 2px ring.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

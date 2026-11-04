@@ -1,8 +1,8 @@
 // A UserControl as a control type (F15): what a form placing one sees of it.
 // In the designer it is its surface's image (print-view.ts surfaceImageParts:
 // its controls in design mode, no code run). At run time the runtime embeds
-// it: the build calls the run's `embed`, which makes the instance's run form —
-// its own controls, its own class instance — and hands back its surface.
+// it in Wren: the placing form's controls class makes an object of its class,
+// whose own controls class builds its surface (control-source.ts).
 //
 // What it exposes (F15.3): its placement rows, its FORWARDED properties (a
 // name for one of its controls' properties, previewed on the design image),
@@ -11,7 +11,6 @@
 // and the events it RAISES, each delivered as a `<Name><Event>Event`.
 
 import { Box, type Widget } from "../../../gui/toolkit.ts";
-import type { JsonValue } from "../../../std/json-value.ts";
 import {
   userControlIcon,
   type ExposedProp,
@@ -26,7 +25,6 @@ import {
   builtinControlType,
   effectiveDefaults,
   type AnyControlInstance,
-  type BuildContext,
   type ControlRegistry,
   type ControlType,
   type EventSpec,
@@ -39,13 +37,6 @@ export interface UserControlUnit {
   readonly id: string;
   readonly doc: FormDoc;
 }
-
-/** How a run embeds a placed UserControl: its surface, built and wired. */
-export type EmbedUserControl = (
-  unit: UserControlUnit,
-  props: Readonly<Record<string, PropValue>>,
-  context: BuildContext,
-) => AnyControlInstance;
 
 /** The rows a placed UserControl has whatever it exposes: where it is, its
  *  size and its Tab place — what the form, not the UserControl, decides. */
@@ -63,62 +54,6 @@ const PLACEMENT = new Set([
   "visible",
   "enabled",
 ]);
-
-/** What a placed UserControl's surface itself takes, the form's say over it
- *  at run time as on any control: shown or not, enabled or not, and the
- *  value kept with it (Tag). */
-export const SURFACE_PROPS: ReadonlySet<string> = new Set(["visible", "enabled", "tag"]);
-
-export { PLACED_MEMBERS } from "../prelude.ts";
-
-/** A placed member of the control `placed` places a UserControl with: its
- *  value, after setting it when `value` is given. Visible, Enabled and Tag
- *  are its surface's; Width and Height its size on the form. */
-export function placedMember(
-  placed: AnyControlInstance,
-  name: string,
-  value?: JsonValue,
-): JsonValue {
-  const widget = placed.widget;
-  if (name === "width" || name === "height") {
-    if (value !== undefined) {
-      if (typeof value !== "number" || !(value >= 1))
-        throw new Error(`${name} must be a number of pixels, 1 or more.`);
-      if (name === "width") widget.width(value);
-      else widget.height(value);
-    }
-    return name === "width" ? widget.getWidth() : widget.getHeight();
-  }
-  if (name === "tag") {
-    if (value !== undefined) widget.tag(value);
-    return widget.getTag();
-  }
-  if (value !== undefined) placed.set(name, value as PropValue);
-  return placed.get(name) as JsonValue;
-}
-
-/** A running placed UserControl: its surface, whose Visible and Enabled are
- *  the Box's it is (and follow the form's stored values); `slot` gives the
- *  container of each of its slots (F15.6). */
-export function placedSurface(
-  widget: Widget,
-  props: Readonly<Record<string, PropValue>>,
-  dispose: () => void,
-  slot?: (name: string) => Widget | null,
-): AnyControlInstance {
-  const inner = builtinControlType("Box")!.adopt(widget);
-  for (const prop of SURFACE_PROPS)
-    if (props[prop] !== undefined && props[prop] !== null) inner.set(prop, props[prop]!);
-  return surfaceInstance(
-    widget,
-    props,
-    dispose,
-    (prop, value) => {
-      if (SURFACE_PROPS.has(prop)) inner.set(prop, value);
-    },
-    slot,
-  );
-}
 
 /** The id of the UserControl's own container its slot `name` is, or null. */
 export function slotControl(doc: FormDoc, name: string): string | null {
@@ -184,27 +119,6 @@ export function surfaceInstance(
   };
 }
 
-/** A stored value as a UserControl's run class takes it (F15.3): a colour
- *  or font tagged with its class (the prelude parses it back), anything else
- *  as it is. */
-export function tagValue(kind: string, value: PropValue): JsonValue {
-  if ((kind === "color" || kind === "font") && typeof value === "string" && value !== "")
-    return { kind_: kind === "color" ? "Color" : "Font", text: value };
-  return value as JsonValue;
-}
-
-/** The stored values of a placed UserControl's code properties, tagged. */
-export function codeValues(
-  doc: FormDoc,
-  props: Readonly<Record<string, PropValue>>,
-): Record<string, JsonValue> {
-  return Object.fromEntries(
-    codeProperties(doc)
-      .rows.filter((r) => props[r.key] !== undefined)
-      .map((r) => [r.key, tagValue(r.kind, props[r.key]!)]),
-  );
-}
-
 /** The keys of a placed UserControl's props its instance takes at run time:
  *  its forwarded and code properties (not its placement). */
 export function exposedKeys(types: ControlRegistry, doc: FormDoc): Set<string> {
@@ -215,14 +129,10 @@ export function exposedKeys(types: ControlRegistry, doc: FormDoc): Set<string> {
 }
 
 /** The control type of `unit`: its class name, its surface's size, the
- *  design image; `embed` builds it at run time (null: the designer's
- *  registry, which never runs one). `types` is the registry it is in (a
+ *  design image. A run builds it in Wren (its form's controls class,
+ *  control-source.ts), never here. `types` is the registry it is in (a
  *  UserControl may place another, and its forwarded rows are its controls'). */
-export function userControlType(
-  unit: UserControlUnit,
-  types: () => ControlRegistry,
-  embed: EmbedUserControl | null,
-): ControlType {
+export function userControlType(unit: UserControlUnit, types: () => ControlRegistry): ControlType {
   // Not Box's `propDefaults`: it answers for Box's rows, and a placed
   // UserControl's defaults are its own `defaultProps`.
   const { propDefaults: _boxDefaults, ...box } = builtinControlType("Box")!;
@@ -289,10 +199,7 @@ export function userControlType(
       return out;
     },
     build(mode, props, context = {}) {
-      if (mode === "run") {
-        if (!embed) throw new Error(`${name} runs only in a program.`);
-        return embed(unit, props, context);
-      }
+      if (mode === "run") throw new Error(`${name} is built by its program's Wren.`);
       // One placed inside itself (directly or through another) would never
       // end: it draws as its type's name instead.
       if (building) return box.build("design", {}, context);

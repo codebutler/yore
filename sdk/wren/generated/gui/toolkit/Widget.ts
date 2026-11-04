@@ -57,6 +57,11 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
       bind: "bindTooltip",
     }),
+    controlId: prop(
+      t.string,
+      "Gives the widget an id the desktop's own scripts and tests can find it by.",
+      { wren: { get: "return this.getControlId()", set: "this.controlId(value)" } },
+    ),
     focusOnPress: prop(
       t.bool,
       "Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.",
@@ -240,13 +245,13 @@ export const Widget = defineClass("Widget", {
       { child: t.handle(WidgetNode) },
       t.void,
       "Puts a widget inside this one, after its other children.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     addChildren: method(
       { children: t.list(t.handle(WidgetNode)) },
       t.void,
       "Puts each widget of a list inside this one, after its other children.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     children: method(
       { children: t.list(t.handle(WidgetNode)) },
@@ -254,6 +259,7 @@ export const Widget = defineClass("Widget", {
       "Puts each widget of a list inside this one, in order.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Box, Text\nvar list = Box.new().flow("column").children([Text.new("one"), Text.new("two")])\n```',
       },
     ),
@@ -293,13 +299,14 @@ export const Widget = defineClass("Widget", {
       { value: t.string },
       t.void,
       "Gives the widget an id the desktop's own scripts and tests can find it by.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
+    getControlId: method({}, t.string, 'The id `controlId` gave the widget ("" for none).'),
     capturesInput: method(
       { value: t.optional(t.bool) },
       t.void,
       "Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     tabKey: method(
       { mode: t.enum(["traverse", "input"]) },
@@ -307,6 +314,7 @@ export const Widget = defineClass("Widget", {
       "Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.",
       {
         fluent: true,
+        nowait: true,
         docs: '`"traverse"` (the default) is the classic form-control behaviour: shared\nfocus policy moves focus to the next tab stop. `"input"` says the control\nconsumes Tab as text input — it indents, dedents, or accepts a completion\n— so shared policy does not traverse while it is focused, and the\ncontrol\'s own executor is the only one that acts on the key.\n\nFocus is still never trapped: pressing Escape and then Tab traverses out\nof an `"input"` control, and a chord (Ctrl/Alt/Meta + Tab) always\ntraverses.',
       },
     ),
@@ -314,7 +322,7 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     focusOnPress: method(
       { on: t.bool },
@@ -337,6 +345,7 @@ export const Widget = defineClass("Widget", {
       "Makes the widget a focus stop that takes the focus when pressed (a primary press on it or on anything inside it that has no focus of its own). For a leaf editing surface drawn on a canvas, which nothing native focuses: once it has the focus, the Edit commands it declares with `editOperations` and its keys reach it. A container that only answers Edit commands for what is focused inside it does not call this.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Box\n// A drawing: pressing it focuses it, so ⌘A reaches it.\nvar drawing = Box.new().takeFocusOnPress().editOperations(["select-all"])\nSystem.print(drawing.getEditOperations()[0]) //> select-all\n```',
       },
     ),
@@ -426,46 +435,51 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       'What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     ariaHidden: method(
       { value: t.optional(t.bool) },
       t.void,
       "Hides the widget from screen readers (it still shows).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     dialogNote: method({}, t.void, "Secondary explainer text under a dialog's primary message.", {
       fluent: true,
+      nowait: true,
     }),
     toolbarRegion: method({}, t.void, "Tells screen readers the widget is a toolbar.", {
       fluent: true,
+      nowait: true,
     }),
     searchRegion: method({}, t.void, "Tells screen readers the widget is a search area.", {
       fluent: true,
+      nowait: true,
     }),
     statusRegion: method(
       {},
       t.void,
       "Tells screen readers the widget is a status line whose changes they announce.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     dialogRegion: method({}, t.void, "Tells screen readers the widget is a dialog.", {
       fluent: true,
+      nowait: true,
     }),
     radioGroup: method(
       {},
       t.void,
       "Tells screen readers the widget groups radio buttons (one may be chosen).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     radioControl: method({}, t.void, "Tells screen readers the widget is a radio button.", {
       fluent: true,
+      nowait: true,
     }),
     checkedState: method(
       { on: t.bool },
       t.void,
       "Tells screen readers the widget is checked (a toggle drawn by hand).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindCheckedState: method(
       { signal: t.follows(t.bool) },
@@ -480,38 +494,43 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Lays the widget's children out left to right, centred vertically.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     inlineFlex: method(
       {},
       t.void,
       "Lays the children out left to right, centred vertically, with the widget itself flowing inline like text.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    flexCol: method({}, t.void, "Lays the widget's children out top to bottom.", { fluent: true }),
+    flexCol: method({}, t.void, "Lays the widget's children out top to bottom.", {
+      fluent: true,
+      nowait: true,
+    }),
     block: method({}, t.void, "Lays the children out top to bottom as blocks (no flex).", {
       fluent: true,
+      nowait: true,
     }),
     inlineBlock: method({}, t.void, "Like `block`, but the widget flows inline like text.", {
       fluent: true,
+      nowait: true,
     }),
     textFlow: method(
       {},
       t.void,
       "Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     floatSide: method(
       { side: t.optional(t.enum(["left", "right"])) },
       t.void,
       "In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     clearFloats: method(
       { side: t.optional(t.enum(["left", "right", "both"])) },
       t.void,
       "In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     items: method(
       { value: t.enum(["start", "center", "end", "stretch", "baseline"]) },
@@ -528,7 +547,7 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["auto", "start", "center", "end", "stretch", "baseline"]) },
       t.void,
       "Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     justify: method(
       { value: t.enum(["start", "center", "end", "between", "around"]) },
@@ -545,10 +564,11 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["start", "center", "end", "stretch", "between", "around"]) },
       t.void,
       'How wrapped rows (or grid tracks) share the cross-axis space: "start", "center", "end", "stretch", "between" or "around".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     fill: method({}, t.void, "Makes the widget fill its parent's width and height.", {
       fluent: true,
+      nowait: true,
     }),
     widthSizing: method(
       {
@@ -568,7 +588,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       'How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content\'s width) or `"fill"` (its container\'s space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     heightSizing: method(
       {
@@ -588,7 +608,31 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "How tall this widget is — see `widthSizing`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
+    ),
+    anchored: method(
+      {
+        placement: t.record(
+          {
+            x: t.num,
+            y: t.num,
+            width: t.num,
+            height: t.num,
+            frameWidth: t.num,
+            frameHeight: t.num,
+            horizontal: t.enum(["start", "center", "end"]),
+            vertical: t.enum(["start", "center", "end"]),
+          },
+          "AnchoredPlacement",
+        ),
+      },
+      t.void,
+      'Places a positioned widget in its frame and keeps it there as the frame changes size: at `x`, `y`, `width` × `height` when the frame is `frameWidth` × `frameHeight`, keeping its distance to the frame\'s left or right edge (`horizontal`: "start" or "end") or its place relative to the middle ("center"), and the same down. An axis whose sizing is Fill keeps both distances: it stretches, never past its Fill min or max. The layout does the following, in the same pass that resizes the frame; nothing re-places the widget. Moving or resizing it later (`left`, `width`, …) places it again from where it is, against the frame as it is then; `right`, `bottom` or `inset` stop the anchoring.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box, Button\nvar form = Box.new().width(300).height(200)\nvar ok = Button.new("OK").width(80).height(24)\nform.child(ok)\nok.anchored({"x": 210, "y": 166, "width": 80, "height": 24, "frameWidth": 300, "frameHeight": 200, "horizontal": "end", "vertical": "end"})\nform.width(400)\nSystem.print(ok.left) //> 310\n```',
+      },
     ),
     bindWidthSizing: method(
       {
@@ -644,79 +688,79 @@ export const Widget = defineClass("Widget", {
       { value: t.optional(t.num) },
       t.void,
       "Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     growAuto: method(
       { value: t.optional(t.num) },
       t.void,
       "Grows into free space from its content's size (flex-basis auto), and may shrink.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     shrink: method(
       { value: t.optional(t.num) },
       t.void,
       "Lets the widget shrink when its row or column is too small (0: never).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     flexNone: method(
       {},
       t.void,
       "Keeps the widget at its own size: it neither grows nor shrinks.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     overflow: method(
       { value: t.enum(["visible", "hidden", "auto", "scroll"]) },
       t.void,
       'What happens to content that does not fit, both ways: "visible", "hidden", "auto" (scrolls when needed) or "scroll".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     overflowY: method(
       { value: t.enum(["visible", "hidden", "auto", "scroll"]) },
       t.void,
       'What happens to content taller than the widget: "visible", "hidden", "auto" or "scroll".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     flex: method(
       { value: t.string },
       t.void,
       "CSS-compatible shorthand kept at the semantic API boundary for existing fluent app code. The renderer still receives closed layout values.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     relative: method(
       {},
       t.void,
       "Positions the widget where it flows, and makes it the frame its absolutely placed children use.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     fixed: method(
       {},
       t.void,
       "Places the widget against the screen, out of the flow (`left`/`top`/`right`/`bottom`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     boxBorder: method(
       {},
       t.void,
       "Counts padding and border inside the widget's width and height.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     boxContent: method(
       {},
       t.void,
       "Counts only the content in the widget's width and height (padding and border add to it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     absolute: method(
       {},
       t.void,
       "Places the widget against its nearest positioned ancestor, out of the flow (`left`/`top`/`right`/`bottom`).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     inset: method(
       { value: t.optional(t.num) },
       t.void,
       "Puts all four edges this far in from the frame a placed widget uses (0: fills it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     top: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
@@ -728,13 +772,13 @@ export const Widget = defineClass("Widget", {
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "How far a placed widget's right edge is from its frame's.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bottom: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "How far a placed widget's bottom edge is from its frame's.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     left: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
@@ -746,7 +790,7 @@ export const Widget = defineClass("Widget", {
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the width: a number of pixels, or a Length.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindWidth: method(
       { signal: t.follows(t.oneOf(t.string, t.num, t.value(Length))) },
@@ -754,19 +798,25 @@ export const Widget = defineClass("Widget", {
       "Follows a signal with the width.",
       { wren: 'Signal.bind_(this, "w", signal) {|v| this.w(v) }\nreturn this', fluent: true },
     ),
-    wFull: method({}, t.void, "Makes the widget as wide as its container.", { fluent: true }),
-    hFull: method({}, t.void, "Makes the widget as tall as its container.", { fluent: true }),
+    wFull: method({}, t.void, "Makes the widget as wide as its container.", {
+      fluent: true,
+      nowait: true,
+    }),
+    hFull: method({}, t.void, "Makes the widget as tall as its container.", {
+      fluent: true,
+      nowait: true,
+    }),
     h: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the height: a number of pixels, or a Length.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     move: method(
       { x: t.num, y: t.num, width: t.optional(t.num), height: t.optional(t.num) },
       t.void,
       "Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     width: method(
       { value: t.num },
@@ -780,59 +830,67 @@ export const Widget = defineClass("Widget", {
       "Makes the height Fixed at this many pixels (keeping its min and max).",
       { fluent: true, nowait: true },
     ),
-    getLeft: method({}, t.num, "The left offset, in pixels (0 when it has none)."),
-    getTop: method({}, t.num, "The top offset, in pixels (0 when it has none)."),
+    getLeft: method(
+      {},
+      t.num,
+      "The left offset, in pixels: where an anchored widget is in its frame now, else the left offset it was given (0 when it has none).",
+    ),
+    getTop: method(
+      {},
+      t.num,
+      "The top offset, in pixels: where an anchored widget is in its frame now, else the top offset it was given (0 when it has none).",
+    ),
     getWidth: method(
       {},
       t.num,
-      "The width, in pixels: a Fixed width, else as laid out on screen (0 until it is).",
+      "The width, in pixels: a Fixed width, an anchored one stretched with its frame, else as laid out on screen (0 until it is).",
     ),
     getHeight: method(
       {},
       t.num,
-      "The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).",
+      "The height, in pixels: a Fixed height, an anchored one stretched with its frame, else as laid out on screen (0 until it is).",
     ),
     bringToFront: method(
       {},
       t.void,
       "Paints the widget in front of every other widget in its container.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     sendToBack: method(
       {},
       t.void,
       "Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     display: method(
       { value: t.enum(["", "none", "block", "flex", "inline-flex", "grid"]) },
       t.void,
       'How the widget lays out its children: "block", "flex", "inline-flex", "grid", "none" (hidden) or "" (its default).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     minW: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the smallest width the widget may have.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     minH: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the smallest height the widget may have.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     maxW: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the largest width the widget may have.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     maxH: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the largest height the widget may have.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     gap: method({ value: t.num }, t.void, "Sets the space between the children, in pixels.", {
       fluent: true,
@@ -843,10 +901,11 @@ export const Widget = defineClass("Widget", {
       { row: t.num, column: t.num },
       t.void,
       "The space between rows and between columns of children, in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     p: method({ value: t.num }, t.void, "Sets the padding on all four sides, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     padding: method(
       { value: t.num },
@@ -879,90 +938,101 @@ export const Widget = defineClass("Widget", {
     ),
     padT: method({ value: t.num }, t.void, "The padding above the content, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     padTSafeArea: method(
       { value: t.optional(t.num) },
       t.void,
       "The padding above the content plus the screen's top safe area (a phone's notch).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     padB: method({ value: t.num }, t.void, "The padding below the content, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     padBSafeArea: method(
       { value: t.num },
       t.void,
       "The padding below the content plus the screen's bottom safe area.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     padL: method({ value: t.num }, t.void, "The padding left of the content, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     padR: method({ value: t.num }, t.void, "The padding right of the content, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     m: method({ value: t.num }, t.void, "Sets the margin on all four sides, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     margin: method(
       { value: t.num },
       t.void,
       "Sets the margin on all four sides, in pixels (the same as m).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     marginX: method({ value: t.num }, t.void, "Sets the margin on the left and right, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     marginY: method({ value: t.num }, t.void, "Sets the margin on the top and bottom, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     mT: method({ value: t.num }, t.void, "The margin above the widget, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     mR: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "The margin right of the widget (pixels, or a length).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     mL: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "The margin left of the widget (pixels, or a length).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     mB: method({ value: t.num }, t.void, "The margin below the widget, in pixels.", {
       fluent: true,
+      nowait: true,
     }),
     wrap: method({}, t.void, "Lets a row's children wrap onto more lines when they do not fit.", {
       fluent: true,
+      nowait: true,
     }),
     gridCols: method(
       { value: t.num },
       t.void,
       "Lays the children out in a grid of this many equal columns.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     gridAutoColumns: method(
       { minWidth: t.num },
       t.void,
       "Lays the children out in a grid of as many columns as fit, each at least this wide.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     gridAutoFill: method(
       { columnWidth: t.num },
       t.void,
       "Lays the children out in a grid of as many fixed-width columns as fit.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     gridTracks: method(
       { tracks: t.list(t.value(Length)) },
       t.void,
       "Lays the children out in a grid with these column widths (`fr(1)`, `px(80)`…).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     subgridColumns: method({}, t.void, "Lines the children up on the parent grid's columns.", {
       fluent: true,
+      nowait: true,
     }),
     bindGridTracks: method(
       { signal: t.follows(t.list(t.value(Length))) },
@@ -977,80 +1047,85 @@ export const Widget = defineClass("Widget", {
       { tracks: t.list(t.value(Length)) },
       t.void,
       "The grid's row heights (`px(24)`, `fr(1)`…); none puts automatic rows back.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     gridAutoRows: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "The height of rows the grid makes as it needs them.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     colSpan: method({ value: t.num }, t.void, "How many grid columns the widget spans.", {
       fluent: true,
+      nowait: true,
     }),
     scrollX: method(
       {},
       t.void,
       "Scrolls the widget's content sideways when it is wider than the widget.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     scrollY: method(
       {},
       t.void,
       "Scrolls the widget's content up and down when it is taller than the widget.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     scroll: method({}, t.void, "Scrolls the widget's content both ways when it does not fit.", {
       fluent: true,
+      nowait: true,
     }),
-    clip: method({}, t.void, "Hides whatever overflows the widget's box.", { fluent: true }),
+    clip: method({}, t.void, "Hides whatever overflows the widget's box.", {
+      fluent: true,
+      nowait: true,
+    }),
     contentVisibility: method(
       { width: t.num, height: t.num },
       t.void,
       "Skips laying out and drawing the widget while it is off screen, reserving this size for it (long lists).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     containLayout: method(
       {},
       t.void,
       "Keeps the widget's layout from affecting the rest of the page (a performance hint).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pageBreakBefore: method(
       { on: t.optional(t.bool) },
       t.void,
       "When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     resize: method(
       { value: t.enum(["both", "horizontal", "vertical", "none"]) },
       t.void,
       'Lets the user drag the widget\'s corner to resize it: "none", "horizontal", "vertical" or "both".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     aspectRatio: method(
       { value: t.num },
       t.void,
       "Keeps the widget's width divided by its height at this ratio.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     z: method(
       { value: t.num },
       t.void,
       "The widget's stacking order among its siblings (higher draws on top).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     sticky: method(
       { top: t.optional(t.num) },
       t.void,
       "Keeps the widget stuck this far from the top of its scrolling container as it scrolls.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     lineAlign: method(
       { value: t.oneOf(t.enum(["top", "middle", "bottom"]), t.num) },
       t.void,
       "Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     verticalAlignment: method(
       { value: t.enum(["top", "middle", "bottom"]) },
@@ -1082,14 +1157,14 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       'Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    noBorder: method({}, t.void, "Removes the widget's border.", { fluent: true }),
+    noBorder: method({}, t.void, "Removes the widget's border.", { fluent: true, nowait: true }),
     flexWrap: method(
       { value: t.enum(["wrap", "nowrap"]) },
       t.void,
       'Whether the children wrap onto more rows ("wrap") or stay on one ("nowrap").',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     borderTop: method(
       {
@@ -1099,7 +1174,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       'A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted").',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     borderRight: method(
       {
@@ -1109,7 +1184,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "A border along the right edge: its colour (null: none), width and pattern.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindBorderRight: method(
       { signal: t.follows(t.value(Color)) },
@@ -1128,7 +1203,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "A border along the bottom edge: its colour (null: none), width and pattern.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     borderLeft: method(
       {
@@ -1138,7 +1213,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "A border along the left edge: its colour, width and pattern.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     outline: method(
       {
@@ -1149,9 +1224,12 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "An outline outside the border (not taking space): its colour, width, offset and pattern.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    noOutline: method({}, t.void, "Removes the outline (a focus ring included).", { fluent: true }),
+    noOutline: method({}, t.void, "Removes the outline (a focus ring included).", {
+      fluent: true,
+      nowait: true,
+    }),
     shadow: method(
       {
         color: t.value(Color),
@@ -1163,7 +1241,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     shadows: method(
       {
@@ -1183,7 +1261,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Several shadows of the box at once, the first on top.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindShadows: method(
       {
@@ -1214,34 +1292,34 @@ export const Widget = defineClass("Widget", {
       { x: t.oneOf(t.num, t.value(Length)), y: t.oneOf(t.num, t.value(Length)) },
       t.void,
       "Moves the widget by this much as it is drawn (pixels or lengths), without changing its layout.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     transformOrigin: method(
       {
         x: t.oneOf(t.enum(["left", "right", "center"]), t.num),
-        y: t.oneOf(t.enum(["center", "top", "bottom"]), t.num),
+        y: t.oneOf(t.enum(["top", "bottom", "center"]), t.num),
       },
       t.void,
       "The point the widget scales and rotates about; numbers are fractions of its size.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     scale: method(
       { x: t.num, y: t.optional(t.num) },
       t.void,
       "Scales the widget as it is drawn (1: its size), without changing its layout.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     rotate: method(
       { degrees: t.num },
       t.void,
       "Rotates the widget as it is drawn, in degrees clockwise.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     rotateY: method(
       { degrees: t.num },
       t.void,
       "Turns the widget about its vertical axis, in degrees (a card flip).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     motion: method(
       {
@@ -1276,13 +1354,13 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Animates changes to these properties over `durationMs`, with an easing.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     stopKeyframes: method(
       {},
       t.void,
       "Stops a keyframe sequence and restores the widget's resting paint.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     keyframes: method(
       {
@@ -1312,37 +1390,37 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Plays typed poses once on the owning host's clock, then restores the resting paint.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     marquee: method(
       { durationMs: t.num, steps: t.num },
       t.void,
       "Scrolls the widget's content sideways in a loop, in `steps` jumps per `durationMs`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pulse: method(
       { durationMs: t.optional(t.num) },
       t.void,
       "Fades the widget in and out in a loop (a waiting light).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     attentionPulse: method(
       { durationMs: t.optional(t.num) },
       t.void,
       "Pulses the widget to draw the eye (a taskbar button asking for attention).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pulseColors: method(
       { from: t.value(Color), to: t.value(Color), durationMs: t.optional(t.num) },
       t.void,
       "The two colours the background pulses between, and how long one pulse takes.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     backgroundPulse: method(
       { on: t.bool },
       t.void,
       "Pulses the background between its `pulseColors` (on), or stops (off).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindBackgroundPulse: method(
       { signal: t.follows(t.bool) },
@@ -1357,7 +1435,7 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Paints the widget's background as a transparency checkerboard.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     linearGradient: method(
       {
@@ -1368,7 +1446,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Fills the background with a gradient at an angle (degrees; 90 runs left to right).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     repeatingLinearGradient: method(
       {
@@ -1382,7 +1460,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Fills the background with a gradient that repeats every last stop's length (stripes).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     radialGradient: method(
       {
@@ -1395,19 +1473,19 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Fills the background with a gradient out from a centre (percent across and down).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     opacity: method(
       { value: t.num },
       t.void,
       "Sets how opaque the widget is, from 0 (invisible) to 1.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     colorScheme: method(
       { mode: t.optional(t.enum(["light", "dark"])) },
       t.void,
       "Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindColorScheme: method(
       { signal: t.follows(t.enum(["light", "dark"])) },
@@ -1422,7 +1500,7 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["visible", "hidden"]) },
       t.void,
       'Hides the widget ("hidden") while keeping its space, or shows it ("visible").',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     enter: method(
       {
@@ -1439,7 +1517,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Animates the widget in from a pose (faded, scaled, moved) to how it rests, over `durationMs`.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     exit: method(
       {
@@ -1470,7 +1548,7 @@ export const Widget = defineClass("Widget", {
       { value: t.num },
       t.void,
       "Brightens (above 1) or darkens (below 1) how the widget is drawn.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindBrightness: method(
       { signal: t.follows(t.num) },
@@ -1485,7 +1563,7 @@ export const Widget = defineClass("Widget", {
       { value: t.num },
       t.void,
       "Blurs what shows through behind the widget, by this many pixels (frosted glass).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindBackground: method(
       { signal: t.follows(t.value(Color)) },
@@ -1509,13 +1587,13 @@ export const Widget = defineClass("Widget", {
       { value: t.oneOf(t.literals(t.string, ["inherit"]), t.num, t.value(Length)) },
       t.void,
       'Sets the text size: pixels, a Length, or "inherit".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     weight: method(
       { value: t.oneOf(t.enum(["normal", "bold", "medium"]), t.num) },
       t.void,
       'Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindWeight: method(
       { signal: t.follows(t.oneOf(t.enum(["normal", "bold", "medium"]), t.num)) },
@@ -1526,15 +1604,19 @@ export const Widget = defineClass("Widget", {
         fluent: true,
       },
     ),
-    uiFont: method({}, t.void, "Sets the text in the desktop's UI face.", { fluent: true }),
+    uiFont: method({}, t.void, "Sets the text in the desktop's UI face.", {
+      fluent: true,
+      nowait: true,
+    }),
     mono: method(
       {},
       t.void,
       "The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     codeFont: method({}, t.void, "`mono()` for program text; the same face and tracking.", {
       fluent: true,
+      nowait: true,
     }),
     font: method(
       { value: t.oneOf(t.string, t.value(Font)) },
@@ -1553,14 +1635,22 @@ export const Widget = defineClass("Widget", {
     ),
     classicMono: method({}, t.void, "Sets the text in the classic monospace face.", {
       fluent: true,
+      nowait: true,
     }),
-    serif: method({}, t.void, "Sets the text in the serif face.", { fluent: true }),
+    serif: method({}, t.void, "Sets the text in the serif face.", { fluent: true, nowait: true }),
     displayFont: method({}, t.void, "Sets the text in the display face (headlines).", {
       fluent: true,
+      nowait: true,
     }),
-    workbenchFont: method({}, t.void, "Sets the text in the Workbench face.", { fluent: true }),
-    technicalFont: method({}, t.void, "Sets the text in the technical face.", { fluent: true }),
-    chatFont: method({}, t.void, "Sets the text in the chat face.", { fluent: true }),
+    workbenchFont: method({}, t.void, "Sets the text in the Workbench face.", {
+      fluent: true,
+      nowait: true,
+    }),
+    technicalFont: method({}, t.void, "Sets the text in the technical face.", {
+      fluent: true,
+      nowait: true,
+    }),
+    chatFont: method({}, t.void, "Sets the text in the chat face.", { fluent: true, nowait: true }),
     textShadow: method(
       {
         color: t.value(Color),
@@ -1570,9 +1660,12 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "A shadow behind the text: its colour, offset and blur, in pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    handwritingFont: method({}, t.void, "Sets the text in the handwriting face.", { fluent: true }),
+    handwritingFont: method({}, t.void, "Sets the text in the handwriting face.", {
+      fluent: true,
+      nowait: true,
+    }),
     textAlign: method(
       { value: t.enum(["left", "center", "right", "justify"]) },
       t.void,
@@ -1588,20 +1681,20 @@ export const Widget = defineClass("Widget", {
       { value: t.enum(["left", "center", "right", "justify"]) },
       t.void,
       "Sets how the text lines up (the same as textAlign).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    uppercase: method({}, t.void, "Shows the text in capitals.", { fluent: true }),
+    uppercase: method({}, t.void, "Shows the text in capitals.", { fluent: true, nowait: true }),
     letterSpacing: method(
       { value: t.oneOf(t.literals(t.string, ["inherit"]), t.num) },
       t.void,
       'Extra space between letters, in multiples of the text size ("inherit": the parent\'s).',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     ellipsis: method(
       {},
       t.void,
       "Ends text that does not fit with an ellipsis (…) instead of wrapping it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     hover: method(
       { style: t.handle(Style) },
@@ -1609,6 +1702,7 @@ export const Widget = defineClass("Widget", {
       "Sets how the widget looks while the pointer is over it (what `style` sets; the rest stays).",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Button, Style\nvar b = Button.new("Hover me").hover(Style.new().underline().opacity(0.8))\n```',
       },
     ),
@@ -1616,25 +1710,25 @@ export const Widget = defineClass("Widget", {
       { style: t.handle(Style) },
       t.void,
       "Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     active: method(
       { style: t.handle(Style) },
       t.void,
       "Sets how the widget looks while it is pressed (the button held down on it).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selectedStyle: method(
       { style: t.handle(Style) },
       t.void,
       "Sets how the widget looks while it is selected (`selected`) or pressed in (`pressed`, a toggle).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selectedSolid: method(
       { style: t.optional(t.handle(Style)) },
       t.void,
       "Gives the widget a solid selected look: the accent filled, the text in the window's colour (then what `style` sets).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selected: method(
       { on: t.optional(t.bool) },
@@ -1672,13 +1766,13 @@ export const Widget = defineClass("Widget", {
       { style: t.handle(Style) },
       t.void,
       "Sets how the widget looks while it has the keyboard focus.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     focusWithin: method(
       { style: t.handle(Style) },
       t.void,
       "Sets how the widget looks while it or anything inside it has the keyboard focus.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     lineHeight: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
@@ -1702,41 +1796,47 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Explicitly use ordinary whitespace, overriding an inherited pre mode.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     pre: method({}, t.void, "Keeps the text's spaces and line breaks, and does not wrap it.", {
       fluent: true,
+      nowait: true,
     }),
     preLine: method(
       {},
       t.void,
       "Keeps the text's line breaks but runs of spaces collapse; it wraps.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     preWrap: method({}, t.void, "Keeps the text's spaces and line breaks, and wraps it.", {
       fluent: true,
+      nowait: true,
     }),
     wordBreak: method(
       { value: t.enum(["normal", "break-all", "break-word"]) },
       t.void,
       'How long words break at the edge: "normal", "break-all" or "break-word".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     verticalText: method(
       {},
       t.void,
       "Set text top to bottom — a sideways label on a vertical tab strip.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     tabularNums: method({}, t.void, "Draws digits at one width, so columns of numbers line up.", {
       fluent: true,
+      nowait: true,
     }),
-    strike: method({}, t.void, "Draws a line through the widget's text.", { fluent: true }),
+    strike: method({}, t.void, "Draws a line through the widget's text.", {
+      fluent: true,
+      nowait: true,
+    }),
     underline: method(
       { on: t.optional(t.bool), color: t.optional(t.value(Color)) },
       t.void,
       "Underlines the text (on), in a colour of its own if given; off removes it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindUnderline: method(
       { signal: t.follows(t.bool) },
@@ -1749,12 +1849,13 @@ export const Widget = defineClass("Widget", {
     ),
     wrapAnywhere: method({}, t.void, "Lets the text wrap inside any word when it must.", {
       fluent: true,
+      nowait: true,
     }),
     italic: method(
       { on: t.optional(t.bool) },
       t.void,
       "Slants the text (on), or sets it upright.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindItalic: method(
       { signal: t.follows(t.bool) },
@@ -1790,7 +1891,7 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "The pointer's look over the widget.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     cursorImage: method(
       {
@@ -1801,24 +1902,28 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     noPointer: method({}, t.void, "Lets presses pass through the widget to what is under it.", {
       fluent: true,
+      nowait: true,
     }),
     pointerEvents: method(
       { value: t.enum(["auto", "none"]) },
       t.void,
       'Whether the widget takes presses ("auto") or lets them through ("none").',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     ownsTouch: method(
       { value: t.optional(t.bool) },
       t.void,
       "Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    noSelect: method({}, t.void, "Stops the user selecting the widget's text.", { fluent: true }),
+    noSelect: method({}, t.void, "Stops the user selecting the widget's text.", {
+      fluent: true,
+      nowait: true,
+    }),
     reorderable: method(
       {
         options: t.optional(
@@ -1830,67 +1935,71 @@ export const Widget = defineClass("Widget", {
       },
       t.void,
       "Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     reorderItem: method(
       { id: t.string },
       t.void,
       "Makes this widget one item, with a stable id, of the reorderable strip around it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     noDrag: method(
       {},
       t.void,
       "Keeps a press on this widget (a tab's close button) from dragging the reorder item around it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     selectable: method({}, t.void, "Lets the user select and copy the widget's text.", {
       fluent: true,
+      nowait: true,
     }),
     pixelated: method({}, t.void, "Scales the widget's pictures up in sharp pixels.", {
       fluent: true,
+      nowait: true,
     }),
     imageRendering: method(
       { value: t.enum(["auto", "pixelated", "crisp-edges"]) },
       t.void,
       'How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     objectFit: method(
       { value: t.enum(["contain", "cover", "fill", "none", "scale-down"]) },
       t.void,
       'How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down".',
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     willChange: method(
       { value: t.literals(t.string, ["transform"]) },
       t.void,
       "Hints that the widget's transform will animate, so it is drawn on its own layer.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     mask: method(
       { url: t.optional(t.string) },
       t.void,
       "Shows the widget only where this image is opaque (null: no mask).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     thinScrollbar: method({}, t.void, "Gives the widget's scrollbars the thin look.", {
       fluent: true,
+      nowait: true,
     }),
     thinScrollbarScope: method(
       {},
       t.void,
       "Every scroller in this subtree, this box included, uses the thin scrollbar — for dense chrome whose content the caller does not build (a dock panel's body). `thinScrollbar()` is one scroller's own.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     hideScrollbar: method({}, t.void, "Hides the widget's scrollbars (it still scrolls).", {
       fluent: true,
+      nowait: true,
     }),
     pointerEnabled: method(
       { on: t.bool },
       t.void,
       "Whether the widget takes presses (on) or lets them through to what is under it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindPointerEnabled: method(
       { signal: t.follows(t.bool) },
@@ -1905,7 +2014,7 @@ export const Widget = defineClass("Widget", {
       { on: t.bool },
       t.void,
       "Whether the widget hears presses outside it (`onOutsidePress`): a popup that closes on them.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindOutsidePress: method(
       { signal: t.follows(t.bool) },
@@ -1977,14 +2086,14 @@ export const Widget = defineClass("Widget", {
       { value: t.optional(t.bool) },
       t.void,
       "Hides the widget, or shows it again given false (the same as hidden).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isHidden: method({}, t.bool, "Whether the widget is hidden."),
     inert: method(
       { on: t.optional(t.bool) },
       t.void,
       "Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindInert: method(
       { signal: t.follows(t.bool) },
@@ -2066,19 +2175,19 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Stops a drag of this widget, if one runs: its target hears it leave, and DragEnd says it was not dropped.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     tabIndex: method(
       { value: t.num },
       t.void,
       "Sets the widget's place in the Tab order; -1 takes it out.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     observeVisibility: method(
       { root: t.handle(self), marginPx: t.num, onShow: t.fn({}), onHide: t.fn({}) },
       t.void,
       "Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     each: method(
       {

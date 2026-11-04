@@ -186,3 +186,102 @@ test("Gecko location updates preserve the peer key separately from the friendly 
   expect(view.editAddress()).toBe("https://example.test/away");
   view.dispose();
 });
+
+test("a view-source address shows the given source; Back returns to the page without a load", async () => {
+  const { view, renderer } = tab();
+  view.pane.mount(renderer, "root", hosted());
+  view.setShown(true);
+  await view.navigate("https://example.test/");
+  await settle();
+  engine.events!.title("Example");
+  expect(view.hasPage.get()).toBe(true);
+  expect(view.viewSourceAddress()).toBe("view-source:https://example.test/");
+
+  await view.navigate("view-source:https://example.test/", { source: "<p>Hi &amp; bye</p>" });
+  expect(view.hasPage.get()).toBe(false);
+  expect(view.icon.get()).toBe("code");
+  expect(view.title.get()).toBe("Source of https://example.test/");
+  expect(view.address.get()).toBe("view-source:https://example.test/");
+  expect(view.viewSourceAddress()).toBeNull();
+  expect(view.canBack.get()).toBe(true);
+  // The engine stays on the page, parked under the source.
+  expect(engine.calls).toEqual(["park"]);
+
+  await view.goBack();
+  expect(view.hasPage.get()).toBe(true);
+  expect(view.currentUrl()).toBe("https://example.test/");
+  // The page's title comes back with it (the engine does not repeat it).
+  expect(view.title.get()).toBe("Example");
+  expect(loads()).toHaveLength(1);
+  expect(engine.calls).toEqual(["park", "unpark"]);
+
+  // Forward shows the same text again, fetching nothing.
+  await view.goForward();
+  expect(view.icon.get()).toBe("code");
+  expect(view.currentUrl()).toBe("view-source:https://example.test/");
+  view.dispose();
+});
+
+test("a typed view-source address fetches the source itself, and a refusal is a status screen", async () => {
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    if (String(input).includes("closed")) throw new TypeError("Failed to fetch");
+    return new Response("<h1>Raw</h1>");
+  }) as typeof fetch;
+  try {
+    const { view } = tab();
+    await view.navigate("view-source:open.test/page.json");
+    expect(asked).toEqual(["https://open.test/page.json"]);
+    expect(view.title.get()).toBe("Source of https://open.test/page.json");
+    expect(view.icon.get()).toBe("code");
+
+    await view.navigate("view-source:https://closed.test/");
+    expect(view.title.get()).toBe("Source unavailable");
+    expect(view.icon.get()).toBe("globe");
+    view.dispose();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("Back from a source that could not be fetched steps to the page, not a page under its address", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new TypeError("Failed to fetch");
+  }) as typeof fetch;
+  try {
+    const { view, renderer } = tab();
+    view.pane.mount(renderer, "root", hosted());
+    view.setShown(true);
+    await view.navigate("https://closed.test/");
+    await settle();
+    // The stand-in engine cannot answer, so the tab asks the desktop, which is refused.
+    await view.navigate("view-source:closed.test");
+    expect(view.title.get()).toBe("Source unavailable");
+    expect(view.currentUrl()).toBe("view-source:https://closed.test");
+    expect(view.canBack.get()).toBe(true);
+    await view.goBack();
+    expect(view.currentUrl()).toBe("https://closed.test/");
+    expect(view.address.get()).toBe("https://closed.test/");
+    expect(view.hasPage.get()).toBe(true);
+    expect(loads()).toHaveLength(1);
+    view.dispose();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a page cannot open a view-source tab", async () => {
+  const { view, renderer, opened } = tab();
+  view.pane.mount(renderer, "root", hosted());
+  view.setShown(true);
+  await view.navigate("https://example.test/");
+  await settle();
+  engine.events!.newWindow("view-source:file:///Home/Documents/secret.txt");
+  engine.events!.newWindow("https://example.test/next");
+  await settle();
+  expect(opened).toEqual(["https://example.test/next"]);
+  view.dispose();
+});

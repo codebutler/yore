@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { add, flashActivity, has, onClick, remove, setPixels, update } from "./tray.ts";
 import { trayIcons } from "./tray/internal/model.ts";
 import { makeProgram } from "./program/internal/program.ts";
+import { programTrayIconCount } from "./tray/internal/program-icons.ts";
 
 import { installAppRuntimeFixture } from "./apps/internal/app-service-test-fixture.ts";
 installAppRuntimeFixture(beforeAll, afterAll);
@@ -66,5 +67,27 @@ test("a program's icons are named under its app and go when it ends", () => {
     expect(has("main", { program })).toBe(false);
   } finally {
     life.abort();
+  }
+});
+
+test("two programs of one app each count only their own icons", () => {
+  // Every run in the Wrench IDE is the wrench app's: their icons share its
+  // record, and only a program's own may keep its forms in the tray.
+  const one = makeProgram({ title: "One", path: "", app: "probe", end() {} });
+  const two = makeProgram({ title: "Two", path: "", app: "probe", end() {} });
+  const life = new AbortController();
+  try {
+    add({ id: "own-a" }, { program: one, signal: life.signal });
+    expect(programTrayIconCount(one)).toBe(1);
+    expect(programTrayIconCount(two)).toBe(0);
+    add({ id: "own-b" }, { program: two });
+    remove("own-b", { program: two });
+    expect(programTrayIconCount(two)).toBe(0);
+    // The icon goes with the program's lifetime.
+    life.abort();
+    expect(programTrayIconCount(one)).toBe(0);
+  } finally {
+    remove("own-a", { program: one });
+    remove("own-b", { program: two });
   }
 });

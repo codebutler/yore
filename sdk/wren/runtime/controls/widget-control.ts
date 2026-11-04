@@ -19,21 +19,22 @@ import {
   TextArea,
   foregroundColor,
   type Widget,
-  markdown,
   Text,
   Select,
 } from "../../../gui/toolkit.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
 import { storage } from "../../../system/prefs/app-state.ts";
-import { literalCaption } from "../../../gui/internal/mnemonic.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Font } from "../../../std/font.ts";
 import { subscribeHostEvent } from "../../bindings/dispatch.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
+import type { WrenType } from "../../bindings/types.ts";
+import { validateArgs } from "../../../system/scripting/dictionary.ts";
 import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/designer.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { stateStyles } from "./state-styles.ts";
+import { wrenLiteral, wrenString } from "../wren-literal.ts";
 import {
   REPEATER_GHOST_ROWS,
   REPEATER_ITEMS_KEY,
@@ -212,33 +213,6 @@ const INTERACTIVE: readonly WrenchRow[] = [
   },
 ];
 
-const LABEL: readonly WrenchRow[] = [
-  {
-    spec: {
-      key: "format",
-      label: "Format",
-      kind: "enum",
-      options: [
-        { value: "plain", label: "Plain" },
-        { value: "markdown", label: "Markdown" },
-      ],
-      description:
-        "How the Text is read. Plain shows it as written; Markdown formats it (**bold**, *italic*, `code`, links) and has no access key, so UseMnemonic does not apply. Code that sets text at run time formats it itself: text1.text = StyledText.markdown(s).",
-    },
-    default: "plain",
-  },
-  {
-    spec: {
-      key: "useMnemonic",
-      label: "UseMnemonic",
-      kind: "boolean",
-      description:
-        "Whether an & in the text marks an access key that moves the focus to the next control in Tab order. Off shows every & as written.",
-    },
-    default: true,
-  },
-];
-
 /** Rows the designer keeps but does not apply: what they do is run-time
  *  behaviour. */
 const RUN_ONLY: ReadonlySet<string> = new Set(["visible", "draggable", "allowDrop", "dropFilter"]);
@@ -326,7 +300,6 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
     ...PLACEMENT,
     // Every widget can be dragged; one with other events takes the focus.
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
-    ...(design.widget === "Text" ? LABEL : []),
     ...(design.widget === REPEATER_TYPE ? REPEATER : []),
     ...(design.widget === "DataTable" ? DATA_TABLE : []),
   ];
@@ -334,16 +307,32 @@ function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
 
 // ── A widget on a form ─────────────────────────────────────────────────────
 
+/** One fluent call: a member and its arguments. */
+type FluentCall = readonly [string, ...(string | number)[]];
+
 /** How a widget sits in a fixed-size box on a form: what its own defaults
  *  would do differently in a flowing layout (a Button's dialog min-width,
- *  a caption that would wrap past its box). */
+ *  a caption that would wrap past its box). One list of fluent calls: the
+ *  designer applies it to the widgets it builds, and a running form's Wren
+ *  emits it (`sourceCalls`). */
+function placedCalls(widget: Widget): readonly FluentCall[] {
+  if (widget instanceof Button)
+    return [["minW", 0], ["minH", 0], ["overflow", "hidden"], ["nowrap"]];
+  if (widget instanceof Checkbox || widget instanceof Radio)
+    return [["overflow", "hidden"], ["nowrap"]];
+  if (widget instanceof Text) return [["overflow", "hidden"], ["preWrap"], ["lineHeight", 1.2]];
+  if (widget instanceof Select || widget instanceof Input) return [["minW", 0]];
+  if (widget instanceof TextArea)
+    return [
+      ["minH", 0],
+      ["resizable", "none"],
+    ];
+  return [];
+}
+
 function placed(widget: Widget): void {
-  if (widget instanceof Button) widget.minW(0).minH(0).overflow("hidden").nowrap();
-  else if (widget instanceof Checkbox || widget instanceof Radio)
-    widget.overflow("hidden").nowrap();
-  else if (widget instanceof Text) widget.overflow("hidden").preWrap().lineHeight(1.2);
-  else if (widget instanceof Select || widget instanceof Input) widget.minW(0);
-  else if (widget instanceof TextArea) widget.minH(0).resizable("none");
+  const methods = widget as unknown as Record<string, (...a: unknown[]) => unknown>;
+  for (const [member, ...args] of placedCalls(widget)) methods[member]!.apply(widget, args);
 }
 
 /** What would be invisible in the designer is outlined dashed so it can be
@@ -511,38 +500,15 @@ export function widgetControlType(design: DesignerControl): ControlType {
       const get = methods[`get${stem}`] ?? methods[`is${stem}`];
       return typeof set === "function" && typeof get === "function" ? { set, get } : null;
     };
-    // A Label's text as written, when UseMnemonic off shows it escaped or
-    // Format formats it, and what the widget then reports as its text.
-    let labelRaw: string | null = null;
-    let labelShown: string | null = null;
     const call = (row: DesignRow, value: PropValue) => {
       const setter = (widget as unknown as Record<string, (v: unknown) => unknown>)[row.setter];
       setter!.call(widget, live(kindOf.get(row.key) ?? "text", value));
-    };
-    // A Label keeps its text as written: with Format Markdown it shows it
-    // formatted, with UseMnemonic off every & literally, and reading Text
-    // back still gives what was stored.
-    const labelText = (text: string) => {
-      if (!(widget instanceof Text)) return;
-      labelRaw = text;
-      widget.text(
-        values.format === "markdown"
-          ? markdown(text)
-          : values.useMnemonic === false
-            ? literalCaption(text)
-            : text,
-      );
-      labelShown = widget.getText();
     };
     const put = (key: string, value: PropValue) => {
       const row = rows.get(key);
       // The designer always shows a control, and never drags or takes drops:
       // Visible, Draggable and AllowDrop are for run time.
       if (mode === "design" && RUN_ONLY.has(key)) values[key] = value;
-      else if (widget instanceof Text && (key === "useMnemonic" || key === "format")) {
-        values[key] = value;
-        labelText(labelRaw ?? widget.getText());
-      } else if (widget instanceof Text && key === "text") labelText(String(value ?? ""));
       else if (row) call(row, value);
       else {
         const member = accessor(key);
@@ -561,7 +527,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
       // widget reads now): a later look or glyph must not take it back.
       if (!row || row.derived || key in values || (mode === "design" && RUN_ONLY.has(key)))
         return false;
-      return !(widget instanceof Text && key === "text") && read(row) === value;
+      return read(row) === value;
     };
     // A stored value its setter refuses (a hand-edited file, an older save, a
     // mobile override) leaves that row at the widget's own value; the rest of
@@ -575,7 +541,6 @@ export function widgetControlType(design: DesignerControl): ControlType {
       }
     }
     if (mode === "design") designOutline(widget);
-    // The widget's own state styles, as the props left them.
     const states = stateStyles(widget, String(props.name ?? "?"));
     const handle = wrapWidget.wrap(widget);
     return {
@@ -584,8 +549,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
         mode === "design"
           ? (key, value) => {
               if (unchanged(key, value)) return;
-              // A row (Look, Icon) may restyle the face and its states.
-              states.reface(() => put(key, value));
+              put(key, value);
               designOutline(widget);
             }
           : put,
@@ -598,11 +562,6 @@ export function widgetControlType(design: DesignerControl): ControlType {
           if (member) return stored(member.get.call(widget));
         }
         if (!row || key in values) return values[key] ?? null;
-        // Code may have set a Label's text itself: the widget's is current.
-        if (widget instanceof Text && key === "text" && labelRaw !== null) {
-          const shown = widget.getText();
-          return shown === labelShown ? labelRaw : shown;
-        }
         return read(row);
       },
       on(event, fire, caller) {
@@ -682,6 +641,181 @@ export function widgetControlType(design: DesignerControl): ControlType {
     for (const s of design.slots) if (s.via.kind === "setter") slot(s.name);
     return { ...control(widget, mode, props, context), slot };
   };
+  /** Each row's value on a widget built from nothing, and how such a widget
+   *  sits on a form: a stored row already at that value is not emitted, as
+   *  put() leaves it alone. Read once, on first use. */
+  let fresh: {
+    readonly values: Map<string, PropValue>;
+    readonly calls: readonly FluentCall[];
+  } | null = null;
+  const freshWidget = () => {
+    if (fresh) return fresh;
+    const probe = build("run", {});
+    const methods = probe.widget as unknown as Record<string, () => unknown>;
+    fresh = {
+      values: new Map(
+        design.rows.map((row) => [row.key, stored(methods[row.reader]!.call(probe.widget))]),
+      ),
+      calls: placedCalls(probe.widget),
+    };
+    probe.dispose();
+    return fresh;
+  };
+  /** A setter's one parameter as its Wren binding declares it (the class's
+   *  own method, else an ancestor's), or null when it has none. */
+  const bindingParam = (member: string): [string, WrenType] | null => {
+    for (let c: ClassDesc | null = desc; c; c = c.extends) {
+      const m = c.methods[member];
+      if (!m) continue;
+      const entries = Object.entries(m.params);
+      return entries.length === 1 ? (entries[0] as [string, WrenType]) : null;
+    }
+    return null;
+  };
+  /** Whether stored value `v` of a row of `kind` passes the check the
+   *  generated Wren setter makes first (its `Ensure`): what the emitted
+   *  source passes it is the value's literal, a list of its lines, or
+   *  Color.parse's answer (null for text that is no colour). */
+  const fitsBinding = (member: string, kind: PropSpec["kind"], v: PropValue): unknown => {
+    const param = bindingParam(member);
+    if (!param) return null;
+    const [name, type] = param;
+    let wire: unknown = v;
+    if (kind === "font") return null;
+    if (kind === "color") {
+      if (v === null || live(kind, v) !== null) return null;
+      wire = null;
+    } else if (kind === "list") wire = live(kind, v);
+    try {
+      validateArgs({ args: { [name]: type } }, { [name]: wire }, `${design.widget}.${member}`);
+      return null;
+    } catch (error) {
+      return error;
+    }
+  };
+  const sourceCalls = (
+    props: Readonly<Record<string, PropValue>>,
+    names: { readonly color: string; readonly font: string },
+  ): string[] => {
+    const { values, calls } = freshWidget();
+    const out = calls.map(([member, ...args]) => `.${member}(${args.map(wrenLiteral).join(", ")})`);
+    const value = (kind: PropSpec["kind"], v: PropValue): string => {
+      if (v === null) return "null";
+      if (kind === "color") return `${names.color}.parse(${wrenString(String(v))})`;
+      if (kind === "font")
+        return `(${names.font}.parse(${wrenString(String(v))}) || ${names.font}.parse("default 14px"))`;
+      if (kind === "list") return wrenLiteral(String(v) === "" ? [] : String(v).split("\n"));
+      return wrenLiteral(v);
+    };
+    const proto = Cls.prototype as unknown as Record<string, unknown>;
+    // The stored values are tried, in order, on a widget of this control's
+    // own (a list's selectedIndex needs its options first), as put() sets
+    // them: a value its Wren setter's check or its TypeScript setter would
+    // refuse (a hand-edited file, an older save) is left out with a warning,
+    // so the rest of the control, and the form, still builds.
+    const tried: { checker: AnyControlInstance | null } = { checker: null };
+    const accepts = (key: string, member: string, kind: PropSpec["kind"], v: PropValue) => {
+      const wrong = fitsBinding(member, kind, v);
+      if (wrong !== null) {
+        warnRefused(design.widget, key, v, wrong);
+        return false;
+      }
+      const checker = (tried.checker ??= build("run", {}));
+      const setter = (checker.widget as unknown as Record<string, (v: unknown) => unknown>)[member];
+      try {
+        setter!.call(checker.widget, live(kind, v));
+        return true;
+      } catch (error) {
+        warnRefused(design.widget, key, v, error);
+        return false;
+      }
+    };
+    try {
+      for (const [key, v] of Object.entries(props)) emitRow(key, v);
+    } finally {
+      tried.checker?.dispose();
+    }
+    return out;
+    function emitRow(key: string, v: PropValue): void {
+      if (ownKeys.has(key)) return;
+      const row = rows.get(key);
+      if (row) {
+        // A derived row was set on purpose and is always applied.
+        if (!row.derived && values.get(key) === v) return;
+        const kind = kindOf.get(key) ?? "text";
+        if (!accepts(key, row.setter, kind, v)) return;
+        out.push(`.${row.setter}(${value(kind, v)})`);
+        return;
+      }
+      // A widget member that is not a Properties row (a list's
+      // selectedIndex): its fluent setter, when it has a reader too.
+      const stem = key[0]!.toUpperCase() + key.slice(1);
+      if (
+        /^[a-z][A-Za-z0-9]*$/.test(key) &&
+        typeof proto[key] === "function" &&
+        (typeof proto[`get${stem}`] === "function" || typeof proto[`is${stem}`] === "function") &&
+        accepts(key, key, "text", v)
+      )
+        out.push(`.${key}(${wrenLiteral(v)})`);
+    }
+  };
+  /** A widget a form's Wren built, as a running control: reads and sets go
+   *  to it; Wrench's own rows (its group, its sizing) are the stored ones. */
+  const observe = (
+    widget: Widget,
+    props: Readonly<Record<string, PropValue>>,
+  ): AnyControlInstance => {
+    const values: Record<string, PropValue> = {};
+    for (const r of own) {
+      const v = props[r.spec.key] ?? r.default;
+      if (v !== undefined) values[r.spec.key] = v;
+    }
+    const methods = widget as unknown as Record<string, ((...a: unknown[]) => unknown) | undefined>;
+    const handle = wrapWidget.wrap(widget);
+    return {
+      widget,
+      set(key, value) {
+        const row = rows.get(key);
+        if (row)
+          return void methods[row.setter]!.call(widget, live(kindOf.get(key) ?? "text", value));
+        // A widget member that is not a Properties row (a list's
+        // selectedIndex), as put() sets one.
+        const stem = key[0]!.toUpperCase() + key.slice(1);
+        const setter = methods[key];
+        if (
+          !ownKeys.has(key) &&
+          typeof setter === "function" &&
+          (typeof methods[`get${stem}`] === "function" ||
+            typeof methods[`is${stem}`] === "function")
+        )
+          setter.call(widget, value);
+        else values[key] = value;
+      },
+      setStates: stateStyles(widget, String(props.name ?? "?")).set,
+      previewState: () => {},
+      get(key) {
+        const row = rows.get(key);
+        if (row && !(key in values)) return stored(methods[row.reader]!.call(widget));
+        if (!row && !(key in values)) {
+          const stem = key[0]!.toUpperCase() + key.slice(1);
+          const get = methods[`get${stem}`] ?? methods[`is${stem}`];
+          if (typeof get === "function") return stored(get.call(widget));
+        }
+        return values[key] ?? null;
+      },
+      on(event, fire, caller) {
+        subscribeHostEvent(handle, event, fire, caller);
+      },
+      focus: () => {
+        widget.focus();
+      },
+      focusTarget: () => widget,
+      press: () => {
+        if (widget.isEnabled()) widget.activate();
+      },
+      dispose: () => widget.dispose(),
+    };
+  };
   const adopt = (widget: Widget, context?: BuildContext): AnyControlInstance => {
     const own: Record<string, PropValue> = {};
     for (const r of wrenchRows(design)) if (r.default !== undefined) own[r.spec.key] = r.default;
@@ -717,6 +851,8 @@ export function widgetControlType(design: DesignerControl): ControlType {
     propDefaults,
     build,
     adopt,
+    observe,
+    sourceCalls,
     sampleOf: (event) => design.events.find((e) => e.name === event)?.sample ?? null,
   };
 }

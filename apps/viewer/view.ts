@@ -179,7 +179,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   ];
   for (const command of commands) window.addCommand(command);
   // No title rows of its own: Open PDF… is the document's Open (doc.open),
-  // so it is reached through search and All Commands.
+  // so it is reached through search and the palette's File page.
   window.titleCommands([]);
 
   // The page field with its "of N", and the zoom list, are widgets, so they
@@ -236,7 +236,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const pages = new PdfPages().grow();
   const thumbsPane = new PdfThumbnails(pages).grow();
 
-  const outlineTree = new Tree().p(4);
+  const outlineTree = new Tree().p(4).grow().minH(0);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));
   effect(() => {
     outlineTree
@@ -249,7 +249,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     variant: "padded-overlay",
   });
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));
-  const outlinePane = new Box().grow().minH(0).scrollY().child(outlineTree);
+  // The tree scrolls itself, so its focus ring stays at the pane's edge.
+  const outlinePane = new Box().flexCol().grow().minH(0).relative().child(outlineTree);
   outlinePane.child(outlineEmpty);
 
   const searchField = new SearchField({ placeholder: "Find in document…" })

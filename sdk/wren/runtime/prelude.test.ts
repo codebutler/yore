@@ -65,7 +65,7 @@ describe("prelude source", () => {
       ],
     });
     expect(source).toContain('WrenchHost_.wire_(this, "button1", "Click", "button1Click"');
-    expect(preludeSource([], [], [])).toContain('Host.callJSON("wrench.wiringDone", null)');
+    expect(preludeSource([], [], [])).not.toContain("wrench.wiring");
   });
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
     // The base classes compile with the project's text (formBasesSource,
@@ -84,9 +84,14 @@ describe("prelude source", () => {
       ["listView1", "c_lst"],
     ])
       expect(src).toContain(`  ${name} { WrenchForms_.own_(this, "${id}") }`);
-    // It wraps Wrench's lifecycle around the toolkit Form it adopts.
-    expect(src).toContain("  showDialog(arg) { WrenchForm_.showDialog_(this, arg) }");
-    expect(src).toContain("  close(result) { WrenchForm_.close_(this, result) }");
+    // It IS a toolkit Form, made on its first use; Wrench's lifecycle runs
+    // around the Form's own show, showDialog and close.
+    expect(src).toContain('    super.lateNew_(WrenchForms_.frame_(this, "f_1"))');
+    // Its lifecycle through super: a handler may be named `onLoad`.
+    expect(src).toContain("    super.onLoad {|e| WrenchForms_.loading_(this) }");
+    expect(src).toContain("  showDialog(arg) { WrenchForms_.showDialog_(this, arg) }");
+    expect(src).toContain("  showDialogNow_(arg) { super.showDialog(arg) }");
+    expect(src).toContain("  close(result) { WrenchForms_.close_(this, result) }");
     // raise_ is always there: the handlers by name, else nothing.
     expect(src).toContain("  raise_(method, args) {");
     // Controls belong to their form (M2): no module-level name.
@@ -98,25 +103,32 @@ describe("prelude source", () => {
     expect(src).not.toMatch(/^class Form /m);
     expect(src).not.toMatch(/^class (KeyEvent|MouseEvent) /m);
     expect(src).not.toMatch(/^class (Event|DragEvent) /m);
-    // Each form by name: `Forms.Form1`.
-    expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.byId_("f_1") }\n');
+    // Each form by name: `Forms.Form1`, a fresh copy once the last closed.
+    expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.form_("f_1") }\n');
   });
 
   test("boot declares a run subclass per form for its default copy", () => {
     const boot = boot1().split("\n");
     expect(boot[0]).toBe("class Form1__Run_ is Form1 {");
-    expect(boot[1]).toBe("  construct new() {}");
-    expect(boot.at(-2)).toBe('WrenchForms_.add_("f_1", Form1__Run_.new())');
-    expect(boot.at(-1)).toBe("WrenchHost_.listen_()");
-    expect(bootClassSource({ name: "Form1", userConstructor: true })).toContain(
-      "construct new() { super() }",
+    // It takes a run id a copy made for it waits with, before the form's code.
+    expect(boot.slice(1, 4)).toEqual([
+      "  construct new() {",
+      '    WrenchForms_.claim_(this, "f_1")',
+      "  }",
+    ]);
+    expect(boot.at(-1)).toBe('WrenchForms_.default_("f_1", Fn.new { Form1__Run_.new() })');
+    expect(bootClassSource({ name: "Form1", userConstructor: true })).toBe(
+      "class Form1__Run_ is Form1 {\n  construct new() {\n    super()\n  }\n}",
+    );
+    expect(bootClassSource({ name: "Form1", userConstructor: false })).toContain(
+      "construct new() {}",
     );
     // The form's own text runs on its base class, every line where it was.
     const code =
       'import "gui/form" for Form\n\nclass Form1 is Form {\n  construct new(path) {}\n}\n';
     expect(runnableFormCode(code, "Form1")).toBe(code.replace("is Form {", "is Form1__Form_ {"));
     expect(runnableFormCode("class Form1 is Object {}", "Form1")).toBeNull();
-    expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
+    expect(startSource({ form: "f_2" })).toBe('WrenchForms_.form_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
   });
 

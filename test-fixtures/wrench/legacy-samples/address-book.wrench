@@ -173,13 +173,13 @@ forms:
         parent: m_file
         name: fileOpen
         text: "Import Contacts…"
-        shortcut: Ctrl+O
+        shortcut: mod+o
         handler: fileOpenRun
       - id: m_save
         parent: m_file
         name: fileSave
         text: "Export Contacts…"
-        shortcut: Ctrl+S
+        shortcut: mod+s
         handler: fileSaveRun
       - id: m_recent
         parent: m_file

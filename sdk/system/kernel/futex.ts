@@ -103,6 +103,7 @@ export const OP = {
   WRITE_TTY: 29, // controlling terminal output, independent of redirected stdout
   POLL_TTY: 30, // buffered terminal-input readiness
   SYNC: 31, // wait for the backing's pending writes to commit
+  TTY_MODE: 32, // the process set its terminal's local modes (argLen = termios c_lflag)
 };
 
 /** A process's controlling terminal; inherited independently of its stdio. */
@@ -787,6 +788,19 @@ export class SyncVfsClient {
   }
 
   /**
+   * The process set its controlling terminal's local modes (tcsetattr): ash's
+   * line editor clears ICANON/ECHO/ISIG for its prompt and restores them
+   * before a command runs (§23.14 of docs/terminal.md).
+   * @param lflag the termios c_lflag the process set
+   */
+  setTtyMode(lflag: number): void {
+    encodeRequest(this._v, OP.TTY_MODE, { argLen: lflag });
+    Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
+    this._onGo();
+    Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
+  }
+
+  /**
    * Timed stdin-readability wait (#182 item 3, `read -t N`): blocks up to
    * `ms` milliseconds for the process's stdin to become readable. Returns
    * 1 (readable / EOF) or 0 (timed out). ms=0 is an immediate probe.
@@ -1095,6 +1109,8 @@ export function createServicer(
     terminal?: TerminalIO;
     stdinIsTty?: boolean;
     winsize?: () => { cols: number; rows: number };
+    /** The process set its terminal's local modes (termios c_lflag bits). */
+    ttyMode?: (lflag: number) => void;
     spawn?: (argv: string[], cwd: string) => Promise<number>;
     spawnPipeline?: (stages: string[][], cwd: string) => Promise<number>;
     spawnRedirect?: (
@@ -1213,6 +1229,11 @@ export function createServicer(
           // leaves stdinBuf empty → not readable → taken as ESC. EOF counts as
           // readable (the follow-up read returns EOF and vi handles it).
           result = { wrote: stdinBuf.length > 0 || stdinEof ? 1 : 0 };
+          break;
+        }
+        case OP.TTY_MODE: {
+          opts.ttyMode?.(req.argLen);
+          result = { wrote: 0 };
           break;
         }
         case OP.GET_WINSIZE: {

@@ -37,7 +37,10 @@ import {
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
-import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
+import { isContainerType, liftCycles, parentMap, slotNames } from "./control-tree.ts";
+export { isContainerType, parentMap, slotNames };
+import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError, OBJECT_ID_RE } from "./names.ts";
+import { checkShortcut } from "./command-shortcut.ts";
 import {
   STATE_NAMES,
   isStateName,
@@ -66,6 +69,10 @@ import {
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
 import { newDataTableSpec, parseDataTableSpec, type DataTableSpec } from "./datatable-model.ts";
+import { commandParents } from "./command-tree.ts";
+
+/** Each command's parent id (command-tree.ts). */
+export { commandParents };
 export { newDataTableSpec, staticTableRows } from "./datatable-model.ts";
 export type { DataTableSpec, TableColumnSpec, TableStaticRowSpec } from "./datatable-model.ts";
 
@@ -272,7 +279,8 @@ export interface CommandSpec {
   readonly icon: string | null;
   /** The palette's group heading ("" = none). */
   readonly group: string;
-  /** "Ctrl+S", "F5", "Ctrl+Shift+Z" (command-model's parseShortcut); null = none. */
+  /** A toolkit chord ("mod+s", "f5", "mod+shift+z"), what `Command.shortcut`
+   *  takes (command-shortcut.ts's `checkShortcut`); null = none. */
   readonly shortcut: string | null;
   /** Whether the command is a toggle (its `checked` state is shown). */
   readonly toggle: boolean;
@@ -725,27 +733,6 @@ export interface Size {
 
 // ── Containers ────────────────────────────────────────────────────────────
 
-/** Whether controls of this type can hold others. A type only the project
- *  knows (a UserControl) may: the controls that name it as their parent
- *  were placed there by a designer that asked the project's registry. */
-export function isContainerType(type: string): boolean {
-  const shape = controlShape(type);
-  return shape.container || shape.open === true;
-}
-
-/** Each control's container id, or null for the form: a parent that is
- *  missing, not a container, itself, or part of a cycle is the form. */
-export function parentMap(controls: readonly ControlSpec[]): Map<string, string | null> {
-  const byId = new Map(controls.map((c) => [c.id, c]));
-  const parent = new Map<string, string | null>();
-  for (const c of controls) {
-    const up = c.parent === undefined ? undefined : byId.get(c.parent);
-    parent.set(c.id, up && up.id !== c.id && isContainerType(up.type) ? up.id : null);
-  }
-  liftCycles(controls, parent);
-  return parent;
-}
-
 /** The slot of its container a control sits in: `slot` when the container
  *  has it, else the container's first; null when the container (or the
  *  form) has no named slots. */
@@ -758,21 +745,6 @@ export function slotOf(
   const names = container ? slotNames(container) : [];
   if (!names.length) return null;
   return slot !== undefined && names.includes(slot) ? slot : names[0]!;
-}
-
-/** A container's slots now: its named ones, or one per value of its slot
- *  list (a TabbedPane's tabs, from its Tabs row). */
-export function slotNames(container: ControlSpec): string[] {
-  const shape = controlShape(container.type);
-  const fixed = shape.slots.map((s) => s.name);
-  if (shape.slotList) {
-    const value = container.props[shape.slotList];
-    return [
-      ...fixed,
-      ...(typeof value === "string" ? value.split("\n").filter((name) => name !== "") : []),
-    ];
-  }
-  return fixed;
 }
 
 /** A flowing container's layout — a Box whose `flow` prop is row, column or
@@ -1421,21 +1393,6 @@ export function isLocked(doc: FormDoc, control: ControlSpec): boolean {
 // ── Outline ───────────────────────────────────────────────────────────────
 
 /** A cycle (A in B, B in A) has no root: lift the first member it reaches. */
-function liftCycles(controls: readonly ControlSpec[], parent: Map<string, string | null>): void {
-  for (const control of controls) {
-    const seen = new Set<string>([control.id]);
-    let cursor = parent.get(control.id) ?? null;
-    while (cursor !== null) {
-      if (seen.has(cursor)) {
-        parent.set(control.id, null);
-        break;
-      }
-      seen.add(cursor);
-      cursor = parent.get(cursor) ?? null;
-    }
-  }
-}
-
 export interface OutlineEntry {
   readonly control: ControlSpec;
   readonly children: readonly OutlineEntry[];
@@ -1954,6 +1911,16 @@ function parseHandlers(raw: unknown, what: string): { handlers?: Record<string, 
   return Object.keys(handlers).length ? { handlers } : {};
 }
 
+/** An object's id (OBJECT_ID_RE); a file with any other is refused. */
+function objectId(raw: unknown, what: string): string {
+  const id = str(raw, what);
+  if (!OBJECT_ID_RE.test(id))
+    throw new FormParseError(
+      `${what} ${JSON.stringify(id)} is not an id: letters, digits, _ and - only.`,
+    );
+  return id;
+}
+
 function parseControl(raw: unknown, index: number): ControlSpec {
   const at = `controls[${index}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
@@ -1974,7 +1941,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
   const shape = controlNameShape(name);
   if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
   return {
-    id: str(raw.id, `${at}.id`),
+    id: objectId(raw.id, `${at}.id`),
     type,
     name,
     // A control its container lays out (a Toolbar's button) has none.
@@ -2019,7 +1986,7 @@ function parseBinds(raw: unknown, what: string): { binds?: Record<string, BindSp
 
 function parseCommand(raw: unknown, at: string): CommandSpec {
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
-  const id = str(raw.id, `${at}.id`);
+  const id = objectId(raw.id, `${at}.id`);
   const parent = typeof raw.parent === "string" ? { parent: raw.parent } : {};
   const name = str(raw.name, `${at}.name`);
   const shape = controlNameShape(name);
@@ -2030,6 +1997,15 @@ function parseCommand(raw: unknown, at: string): CommandSpec {
   const handler = text(raw.handler, `${at}.handler`);
   if (handler && !HANDLER_RE.test(handler))
     throw new FormParseError(`${at}.handler "${handler}" is not a method name.`);
+  let shortcut = text(raw.shortcut, `${at}.shortcut`) || null;
+  if (shortcut) {
+    try {
+      // Kept in canonical order, so the panel's warnings compare it.
+      shortcut = checkShortcut(shortcut);
+    } catch (error) {
+      throw new FormParseError(`${at}.shortcut: ${(error as Error).message}`);
+    }
+  }
   return {
     id,
     ...parent,
@@ -2037,7 +2013,7 @@ function parseCommand(raw: unknown, at: string): CommandSpec {
     text: text(raw.text, `${at}.text`),
     icon: text(raw.icon, `${at}.icon`) || null,
     group: text(raw.group, `${at}.group`),
-    shortcut: text(raw.shortcut, `${at}.shortcut`) || null,
+    shortcut,
     toggle: raw.toggle === true,
     checked: raw.checked === true,
     enabled: raw.enabled !== false,
@@ -2067,33 +2043,10 @@ function parsePopup(raw: unknown, at: string): PopupSpec {
   const shape = controlNameShape(name);
   if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
   return {
-    id: str(raw.id, `${at}.id`),
+    id: objectId(raw.id, `${at}.id`),
     name,
     items: stringList(raw.items, `${at}.items`),
   };
-}
-
-/** Each command's parent id, or null (the top level): a parent that is
- *  missing, the command itself, or part of a cycle is the top level — as a
- *  control's container is (parentMap). */
-export function commandParents(commands: readonly CommandSpec[]): Map<string, string | null> {
-  const byId = new Map(commands.map((c) => [c.id, c]));
-  const parent = new Map<string, string | null>();
-  for (const m of commands) {
-    const up = m.parent === undefined ? undefined : byId.get(m.parent);
-    parent.set(m.id, up && up.id !== m.id ? up.id : null);
-  }
-  for (const m of commands) {
-    const seen = new Set<string>([m.id]);
-    for (let at = parent.get(m.id) ?? null; at !== null; at = parent.get(at) ?? null) {
-      if (seen.has(at)) {
-        parent.set(m.id, null);
-        break;
-      }
-      seen.add(at);
-    }
-  }
-  return parent;
 }
 
 /** One form's fields (`form`, `controls`, `commands`, `code`, …) off one entry of

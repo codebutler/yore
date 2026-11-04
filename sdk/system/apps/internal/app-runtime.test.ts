@@ -20,6 +20,7 @@ import type {
   AppProcessScope,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
+import { noteWindowDeparture } from "../../windows/internal/window-departures.ts";
 import type { AppVfs } from "../../files/internal/vfs-instance.ts";
 import {
   createLazyWindowMountBridge,
@@ -302,6 +303,35 @@ describe("application runtime ownership", () => {
     expect(await b.runtime.loadAppModule("probe")).toBe(instanceB);
     await b.runtime.dispose();
     expect(teardownB).toBe(1);
+  });
+
+  test("a quitting app lets a window that is already leaving finish, then disposes it", async () => {
+    const scopes: AppProcessScope[] = [];
+    const owned = harness(
+      { probe: manifest(async () => ({ create: () => ({}) })) },
+      {
+        createFactoryContext: (scope, catalogContext) => {
+          scopes.push(scope);
+          return factoryContext(scope, catalogContext);
+        },
+      },
+    );
+    await owned.runtime.loadAppModule("probe");
+    const leaving = windowFixture("probe", false);
+    scopes[0].ownWindow(leaving.semantic);
+    // A dialog's sheet sliding away as the program that showed it ends.
+    const gone = deferred<void>();
+    noteWindowDeparture(leaving.semantic, gone.promise);
+    await owned.runtime.retireApp("probe");
+    expect(owned.runtime.listRunningProcesses().some((p) => p.id === "probe")).toBe(false);
+    expect(leaving.semantic.lifecycle).toBe("mounted");
+    gone.resolve();
+    await gone.promise;
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(leaving.semantic.lifecycle).toBe("disposed");
+    await owned.runtime.dispose();
+    leaving.environment.dispose();
   });
 
   test("retireApp waits for onQuit before releasing the app's windows", async () => {

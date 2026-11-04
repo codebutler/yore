@@ -2,6 +2,7 @@ import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./interna
 import { RichEditingController } from "./internal/rich-text/controller.ts";
 import { ownsPointer } from "./internal/pointer-ownership.ts";
 import { DragGestures } from "./internal/drag-gesture.ts";
+import { composeStateLayers } from "./internal/state-layers.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -33,7 +34,13 @@ import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { UiHostServices } from "./internal/host-services.ts";
 import { untrack } from "../std/signal.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
-import { keyDbg, keyDebugEnabled, tabDbg } from "../platform/tab-routing-debug.ts";
+import {
+  keyDbg,
+  keyDebugEnabled,
+  ownerDbg,
+  ownerDebugEnabled,
+  tabDbg,
+} from "../platform/tab-routing-debug.ts";
 import { withKeyDispatchOrigin } from "./internal/key-hold.ts";
 import {
   genericKeyDefault,
@@ -71,6 +78,14 @@ import {
 import type { FocusChange, FocusRequest } from "./internal/focus-scope.ts";
 import { resolveSizing, type SizingContext, type WidgetSizing } from "./sizing.ts";
 import {
+  placementAxis,
+  projectAxis,
+  resolveAnchoring,
+  type AnchoredPlacement,
+  type AnchorAxis,
+  type AxisFit,
+} from "./anchoring.ts";
+import {
   createMountedGroupRoot,
   createSemanticGroupScope,
   semanticGroupNamespace,
@@ -100,10 +115,12 @@ import {
 } from "./internal/mounted-window-state.ts";
 
 import type {
+  BorderState,
   ContentState,
   ControlState,
   InteractionState,
   LayoutState,
+  NamedPaintStates,
   PaintState,
   PrintOptions,
   Rect,
@@ -163,6 +180,15 @@ import {
   type ScrollIntent,
 } from "./internal/scroll-policy.ts";
 
+/** Keys that are not keyboard use for keyboard cues: modifiers alone. */
+const CUE_SILENT_KEYS: ReadonlySet<string> = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+]);
 export type {
   ContentState,
   ControlState,
@@ -293,6 +319,9 @@ interface ContentGeneration {
   readonly state: RenderSnapshot["state"];
   readonly fileDragSource: FileDragSource | null;
   readonly fileDropTarget: FileDropTarget | null;
+  /** The two layers `paint.states` is composed from, at the mark. */
+  readonly ownStates: NamedPaintStates | undefined;
+  readonly stateOverrides: NamedPaintStates;
   /** Subclass state captured by `_contentGenerationMark()` at the mark. */
   readonly extra: unknown;
 }
@@ -760,6 +789,13 @@ export class WidgetNode {
             return node.sizingValue;
           },
           paint: (changes) => node.paint(changes),
+          get ownStates() {
+            return node.ownPaintStates();
+          },
+          get stateOverrides() {
+            return node.paintStateOverrides();
+          },
+          setStateOverrides: (states) => node.setStateOverrides(states),
           content: (changes) => node.content(changes),
           control: (changes) => node.control(changes),
           semantics: (changes) => node.semantics(changes),
@@ -814,6 +850,10 @@ export class WidgetNode {
    *  done once at the end instead of once per insert and removal. */
   #childBatch: { queued: boolean; membership: boolean; admitted: Set<WidgetNode> } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
+  /** The widget's own state styles and the looks laid over them; `paint.states`
+   *  is their composition (internal/state-layers.ts). */
+  #ownStates: NamedPaintStates | undefined = undefined;
+  #stateOverrides: NamedPaintStates = {};
   #fileDropRevision = 0;
   #fileDragExport: FileDragSnapshot | FileDragRefusal | null = null;
   #fileDragPaths: readonly string[] = [];
@@ -826,6 +866,9 @@ export class WidgetNode {
   /** Per-axis sizing (sizing.ts): resolved against the container whenever
    *  either changes, so it survives a re-parent or a direction change. */
   #sizing: WidgetSizing | null = null;
+  /** Anchoring (anchoring.ts): lowered to offsets against the frame, again
+   *  whenever the sizing or the frame (a re-parent) changes. */
+  #anchoring: AnchoredPlacement | null = null;
   #handlers = new Map<
     WidgetEvent["type"],
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
@@ -989,8 +1032,118 @@ export class WidgetNode {
   }
 
   #resolveSizing(): void {
-    if (!this.#sizing || this.lifecycle === "disposed") return;
-    this.#update("layout", resolveSizing(this.#sizing, this.#sizingContext()));
+    if (this.lifecycle === "disposed") return;
+    if (this.#sizing) this.#update("layout", resolveSizing(this.#sizing, this.#sizingContext()));
+    this.#resolveAnchoring();
+  }
+
+  /** Place the widget by anchoring (null: stop; the offsets it has stay). */
+  protected anchoring(value: AnchoredPlacement | null): this {
+    const was = this.#anchoring;
+    this.#anchoring = value;
+    // Offsets from the middle are the anchoring's own: they would win over
+    // the `left`/`top` the caller gives next.
+    if (!value && was) this.#update("layout", { centerLeft: undefined, centerTop: undefined });
+    this.#resolveAnchoring();
+    return this;
+  }
+
+  /** The anchoring last set (null: none). */
+  protected get anchoringValue(): AnchoredPlacement | null {
+    return this.#anchoring;
+  }
+
+  #resolveAnchoring(): void {
+    const placement = this.#anchoring;
+    if (!placement || this.lifecycle === "disposed") return;
+    const layout = resolveAnchoring(
+      placement,
+      { x: this.#anchorFit("x").fill, y: this.#anchorFit("y").fill },
+      this.parent ? this.parent.#borders() : { top: 0, right: 0, bottom: 0, left: 0 },
+    );
+    this.#update("layout", layout);
+  }
+
+  /** This box's own border widths: its anchored children's offsets are
+   *  measured from inside them (the padding box, as in the layout). */
+  #borders(): { top: number; right: number; bottom: number; left: number } {
+    const paint = this.state.paint;
+    const width = (side: BorderState | undefined) => side?.width ?? paint.border?.width ?? 0;
+    return {
+      top: width(paint.borderTop),
+      right: width(paint.borderRight),
+      bottom: width(paint.borderBottom),
+      left: width(paint.borderLeft),
+    };
+  }
+
+  /** Whether an anchored axis stretches (its sizing is Fill), and its bounds. */
+  #anchorFit(axis: AnchorAxis): AxisFit {
+    const sizing = this.#sizing?.[axis === "x" ? "width" : "height"];
+    if (sizing?.mode !== "fill") return { fill: false };
+    return {
+      fill: true,
+      ...(sizing.min !== undefined ? { min: sizing.min } : {}),
+      ...(sizing.max !== undefined ? { max: sizing.max } : {}),
+    };
+  }
+
+  /** This box's outer size as its anchored children see it now: its own
+   *  anchoring's projected size, a fixed size it was given, else what the
+   *  layout last made it; null when none is known (not laid out yet). */
+  #frameSize(axis: AnchorAxis): number | null {
+    const key = axis === "x" ? "width" : "height";
+    const own = this.anchoredBox();
+    if (own) return own[key];
+    const sizing = this.#sizing?.[key];
+    if (sizing?.mode === "fixed") return sizing.size;
+    const declared = this.state.layout[key];
+    if (declared?.unit === "px") return declared.value;
+    return this.#laidOutSize(key);
+  }
+
+  /** What the layout last made this widget along `key` (null: nothing yet,
+   *  or a renderer that does not measure). */
+  #laidOutSize(key: "width" | "height"): number | null {
+    if (this.lifecycle !== "mounted" || !this._root) return null;
+    try {
+      const measured = this.measureLayout()[key];
+      return measured > 0 ? measured : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Where an anchored widget is in its frame now (null: not anchored): its
+   *  placement projected onto the frame's current size — the same rule the
+   *  layout realizes — at its own size on an axis that does not stretch. */
+  protected anchoredBox(): { x: number; y: number; width: number; height: number } | null {
+    const placement = this.#anchoring;
+    if (!placement) return null;
+    const axisNow = (axis: AnchorAxis) => {
+      const value = placementAxis(placement, axis);
+      const fit = this.#anchorFit(axis);
+      // A start edge stays put whatever the frame does.
+      const now =
+        !fit.fill && value.anchor === "start"
+          ? value.frame
+          : ((this.parent ? this.parent.#frameSize(axis) : null) ?? value.frame);
+      if (fit.fill) return projectAxis(value, fit, now);
+      const key = axis === "x" ? "width" : "height";
+      const sizing = this.#sizing?.[key];
+      const size = sizing?.mode === "fixed" ? sizing.size : (this.#laidOutSize(key) ?? value.size);
+      return projectAxis(value, fit, now, size);
+    };
+    const x = axisNow("x");
+    const y = axisNow("y");
+    return { x: x.start, y: y.start, width: x.size, height: y.size };
+  }
+
+  /** The outer size of the frame an anchored widget is in, along `axis`,
+   *  now (the placement's own when nothing better is known). */
+  protected anchorFrameNow(axis: AnchorAxis): number {
+    const stored = this.#anchoring ? placementAxis(this.#anchoring, axis).frame : 0;
+    return (this.parent ? this.parent.#frameSize(axis) : null) ?? stored;
   }
 
   #sizingContext(): SizingContext {
@@ -1006,10 +1159,48 @@ export class WidgetNode {
     };
   }
 
+  /**
+   * Patches the widget's paint. A `states` here is the widget's OWN state
+   * styles (its face's hover wash, its focus ring): what is painted is them
+   * with the state overrides (`setStateOverrides`) laid over them, so the
+   * widget restyling itself never wipes a caller's looks.
+   */
   protected paint(changes: Partial<PaintState>): this {
+    if ("states" in changes) {
+      this.#ownStates = changes.states;
+      changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
+    }
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
+    // Anchored children's offsets are measured from inside the borders.
+    if (
+      "border" in changes ||
+      "borderTop" in changes ||
+      "borderRight" in changes ||
+      "borderBottom" in changes ||
+      "borderLeft" in changes
+    )
+      for (const child of this.childNodes) child.#resolveAnchoring();
     return this;
+  }
+
+  /** The widget's own state styles, as `paint({ states })` last wrote them
+   *  (`state.paint.states` is them with the overrides over them). */
+  protected ownPaintStates(): NamedPaintStates {
+    return this.#ownStates ?? {};
+  }
+
+  /** The looks laid over the widget's own state styles. */
+  protected paintStateOverrides(): NamedPaintStates {
+    return this.#stateOverrides;
+  }
+
+  /** Replaces the looks laid over the widget's own state styles: per state,
+   *  what a look sets wins over the widget's own (internal/state-layers.ts);
+   *  a state left out shows the widget's own. */
+  protected setStateOverrides(states: NamedPaintStates): this {
+    this.#stateOverrides = states;
+    return this.#update("paint", { states: composeStateLayers(this.#ownStates, states) });
   }
 
   protected content(changes: Partial<ContentState>): this {
@@ -1827,6 +2018,8 @@ export class WidgetNode {
       state: this.snapshot().state,
       fileDragSource: this.#fileDragSource,
       fileDropTarget: this.#fileDropTarget,
+      ownStates: this.#ownStates,
+      stateOverrides: this.#stateOverrides,
       extra: this._contentGenerationMark(),
     };
     this.#generations.push(generation);
@@ -1855,6 +2048,9 @@ export class WidgetNode {
       this.fileDragSource(generation.fileDragSource);
     if (this.#fileDropTarget !== generation.fileDropTarget)
       this.fileDropTarget(generation.fileDropTarget);
+    // `paint.states` below is the composition of these, as it was at the mark.
+    this.#ownStates = generation.ownStates;
+    this.#stateOverrides = generation.stateOverrides;
     for (const area of STATE_AREAS) {
       const target = generation.state[area] as Record<string, unknown>;
       const current = this.state[area] as Record<string, unknown>;
@@ -4284,6 +4480,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     const same =
       change.previous?.root === change.current?.root && change.previous?.id === change.current?.id;
     if (same) return;
+    if (ownerDebugEnabled())
+      ownerDbg("shared", {
+        from: change.previous
+          ? `${String(change.previous.root.budgetFrame ?? "unframed")}:${change.previous.id}`
+          : null,
+        to: change.current
+          ? `${String(change.current.root.budgetFrame ?? "unframed")}:${change.current.id}`
+          : null,
+      });
     const scope = this.#inputScope;
     if (!scope) return;
     const intended = scope.focus.capture();
@@ -4557,23 +4762,39 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return false;
   }
 
-  /** A primary press takes the focus for the nearest widget around the
-   *  pressed one that declares `pressFocus: "take"` (an editing surface such
-   *  as a drawing, which the browser would not focus by itself), so the Edit
-   *  commands and its keys reach it. A control with a focus of its own between
-   *  them (a button, a check, a field, any other stop) keeps the press. */
+  /** A primary press takes the focus for the nearest focus stop around the
+   *  pressed widget: one that declares `pressFocus: "take"` (an editing
+   *  surface such as a drawing), or a container stop (a list, grid, tree or
+   *  table, whose rows never take the focus) when the renderer's
+   *  `pressFocusExecutor` is shared — a browser focuses a container stop by
+   *  itself, a renderer with no native focus (Skia) does not. A control with a focus executor of its own (a button, a
+   *  check, a field, a capability with a private peer) keeps the press. */
   #focusPressedSurface(pressed: WidgetNode): void {
     for (let node: WidgetNode | null = pressed; node && node._root === this; node = node.parent) {
       const { control } = widgetKernel(node).state;
-      if (control.pressFocus === "take") {
+      const container =
+        this.renderer.inputConfig.pressFocusExecutor === "shared" &&
+        control.pressFocus === undefined &&
+        !NATURAL_TAB_STOP_KINDS.has(node.kind) &&
+        !OWN_PRESS_FOCUS_KINDS.has(node.kind) &&
+        declaresTabStop(node);
+      if (control.pressFocus === "take" || container) {
+        if (ownerDebugEnabled())
+          ownerDbg("press-walk", { pressed: pressed.id, take: `${node.id}:${node.kind}` });
+        const owner = this.#inputScope?.focus.current();
+        if (owner?.root === this && owner.id === node.id) return;
         // Without scrolling: a surface larger than its view (an artboard)
         // must not move under the pointer between the press and its gesture.
         this.#requestPressFocus(node.id, true);
         return;
       }
-      if (control.pressFocus !== undefined || node.kind === "button" || declaresTabStop(node))
+      if (control.pressFocus !== undefined || node.kind === "button" || declaresTabStop(node)) {
+        if (ownerDebugEnabled())
+          ownerDbg("press-walk", { pressed: pressed.id, keep: `${node.id}:${node.kind}` });
         return;
+      }
     }
+    if (ownerDebugEnabled()) ownerDbg("press-walk", { pressed: pressed.id, stop: null });
   }
 
   ownsFocus = (id: WidgetId): boolean => {
@@ -4647,8 +4868,19 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return this.node.id;
   }
 
-  publicKey = (id: WidgetId, input: KeyInput): WidgetEventResponse =>
-    this.#dispatch({
+  publicKey = (id: WidgetId, input: KeyInput): WidgetEventResponse => {
+    // Keyboard cues (the focus ring) show once the user types or navigates;
+    // a modifier alone or a command chord (Ctrl+S) is not keyboard use, as
+    // :focus-visible has it.
+    if (
+      input.kind === "down" &&
+      !CUE_SILENT_KEYS.has(input.key) &&
+      !input.ctrl &&
+      !input.meta &&
+      !input.alt
+    )
+      this.renderer.keyboardUsed?.(this.#tree);
+    return this.#dispatch({
       type: "key",
       id,
       kind: input.kind,
@@ -4667,6 +4899,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         meta: input.meta,
       },
     });
+  };
 
   rootKey = (input: KeyInput): WidgetEventResponse => {
     const target = this.node._rootKeyTarget();
@@ -6265,6 +6498,16 @@ function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic
 const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
   kind === "button" || kind === "checkbox" || kind === "radio" || kind === "slider";
 
+/** Capabilities whose renderer focuses them on a press itself (an editing
+ *  session placing its caret, a terminal, a PDF page's text selection):
+ *  shared press focus leaves them alone. */
+const OWN_PRESS_FOCUS_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "code-editor",
+  "rich-text-editor",
+  "terminal-surface",
+  "pdf-page",
+]);
+
 /** Widget kinds the user reaches with Tab by nature: controls that take input
  *  or act when activated. Shared policy for every renderer — semantics can
  *  still opt one out (`focusable: false`, a negative `tabIndex`). */
@@ -6448,6 +6691,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     readonly inputConfig: RendererInputConfig = {
       keyboardDelivery: "direct",
       tabExecutor: "shared",
+      pressFocusExecutor: "shared",
       buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
       checkExecutor: {
         checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },

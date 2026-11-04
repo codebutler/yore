@@ -1,5 +1,9 @@
 import type { LinearGradientState, Rect, RepeatingLinearGradientState } from "./types.ts";
 
+/** CSS px a gradient with a hard stop is moved along its line, so the edge
+ *  never ties with a pixel centre (see `linearGeometry`). */
+export const HARD_STOP_BIAS = 1 / 64;
+
 /** Where a (repeating) linear gradient's line runs, as CSS draws it.
  *
  * `rect` is the gradient's positioning area: the box's PADDING box
@@ -31,8 +35,18 @@ export function linearGeometry(
   const first = positions[0],
     last = positions[positions.length - 1];
   if (last <= first) throw new Error("Gradient must have a positive span");
-  const startX = (rect.left + rect.right) / 2 - (dx * extent) / 2;
-  const startY = (rect.top + rect.bottom) / 2 - (dy * extent) / 2;
+  // A hard stop (two stops at one position) is an edge the shader samples
+  // at pixel centres. At a fractional scale such an edge can land exactly on
+  // a centre (1 CSS px at scale 1.5 is device 1.5), and which colour that
+  // tie gives depends on float rounding the GPU does differently for a
+  // clipped draw: a damage-clipped compose then drew whole rows of a 2 px
+  // scanline pattern in the other colour (Task 8, delta 8-14). Moving the
+  // line a sliver along itself keeps every hard edge off the centres at
+  // common scales without a visible shift. Soft gradients are untouched.
+  const hard = positions.some((position, i) => i > 0 && position === positions[i - 1]);
+  const bias = hard ? HARD_STOP_BIAS : 0;
+  const startX = (rect.left + rect.right) / 2 - (dx * extent) / 2 + dx * bias;
+  const startY = (rect.top + rect.bottom) / 2 - (dy * extent) / 2 + dy * bias;
   return {
     start: [startX + dx * first, startY + dy * first] as [number, number],
     end: [startX + dx * last, startY + dy * last] as [number, number],

@@ -22,6 +22,7 @@ export const ShareStatus = defineClass("ShareStatus", {
       "Follows `document`'s sharing: shown while it is shared, hidden when it is not, and a click opens its share sheet.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/form" for Form\nimport "gui/status" for ShareStatus\nclass Jot is Form {\n  showShare(chip) { chip.document(document) }\n}\nSystem.print(Jot is Class) //> true\n```',
       },
     ),
@@ -39,8 +40,11 @@ export const ShareStatus = defineClass("ShareStatus", {
       },
       t.void,
       "Shows the chip for a session as `info` describes it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
-    clear: method({}, t.void, "Hides the chip (nothing is shared).", { fluent: true }),
+    clear: method({}, t.void, "Hides the chip (nothing is shared).", {
+      fluent: true,
+      nowait: true,
+    }),
   },
 });

@@ -20,7 +20,6 @@ import {
   type PressSample,
   Widget,
   accentColor,
-  transparentColor,
 } from "./widget.ts";
 
 /** How one tile of an IconGrid behaves. */
@@ -776,8 +775,7 @@ export class IconGrid extends Widget {
     const own = this.#selection.size === 0;
     if (own === this.#ownRing) return;
     this.#ownRing = own;
-    const ring = own ? accentColor(0.55) : transparentColor();
-    this.focusStyle(new Style().outline(ring, 1, -1, "dashed"));
+    this.paintState("focus", new Style().focusRing(own ? "inside" : "none"));
   }
 
   #nearest(

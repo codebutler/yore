@@ -20,6 +20,7 @@ import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
 import { Input } from "./widgets/input.ts";
 import { Window } from "./widgets/window.ts";
+import { UndoHistory } from "../undo-history.ts";
 import type { Widget } from "./widgets/widget.ts";
 
 let unbind: (() => void) | null = null;
@@ -552,6 +553,37 @@ test("a focused field's history owns Undo: the window's Undo waits until the foc
     expect(enabled("undo")).toBe(true);
     win.command("edit.undo")!.run();
     expect(log).toEqual(["win undo"]);
+  } finally {
+    dispose();
+  }
+});
+
+test("Undo and Redo fall back to the window's UndoHistory, beside the window's own edit operations", () => {
+  const { win, enabled, dispose } = setup(new Button("Go"));
+  try {
+    const asked: string[] = [];
+    // The window declares its own Select All; its history serves Undo/Redo.
+    win.editOperations(["select-all"]).onEditCommand((op) => void asked.push(`own ${op}`));
+    const history = new UndoHistory()
+      .timeline({ steps: [{ id: 1, label: "Add" }], position: 1 })
+      .onUndo(() => void asked.push("undo"))
+      .onRedo(() => void asked.push("redo"));
+    expect(enabled("undo")).toBe(false);
+    win.undoHistory(history);
+    expect([enabled("undo"), enabled("redo"), enabled("select-all")]).toEqual([true, false, true]);
+    win.command("edit.undo")!.run();
+    win.command("edit.select-all")!.run();
+    expect(asked).toEqual(["undo", "own select-all"]);
+    history.timeline({ steps: [{ id: 1, label: "Add" }], position: 0 });
+    expect([enabled("undo"), enabled("redo")]).toEqual([false, true]);
+    // A window that takes Undo itself keeps it.
+    win.editOperations(["undo"]);
+    win.command("edit.undo")!.run();
+    expect(asked.at(-1)).toBe("own undo");
+    // A history whose steps cannot be used takes nothing.
+    win.editOperations([]);
+    history.timeline({ steps: [{ id: 1, label: "Add" }], position: 1, enabled: false });
+    expect(enabled("undo")).toBe(false);
   } finally {
     dispose();
   }

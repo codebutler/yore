@@ -245,14 +245,26 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     await until(() => (port.session.grid?.scrollback ?? 0) >= 1900);
     const grid = port.session.grid!;
     expect(grid.top).toBe(grid.scrollback);
-    // At bottom, every one of the clamped thumb's eight rows is inside the box.
-    expect(pixel(314, 152)).not.toEqual(pixel(314, 151));
-    expect(pixel(314, 152)).toEqual(pixel(314, 159));
+    // The history is the shared scroll bar's: a 16px gutter beside the cells
+    // (x 304–320), end buttons at 0–16 and 144–160, and at the bottom the
+    // minimum 16px thumb just above the down button (128–144).
+    expect(port.session.size.cols).toBe(Math.floor(304 / port.session.cellWidth));
+    const track = pixel(312, 80);
+    expect(pixel(312, 136)).not.toEqual(track);
+    expect(pixel(312, 120)).toEqual(track);
+    // Pressing the thumb without moving leaves the history where it is.
     const bottom = port.session.grid!.top;
-    port.pointer("down", 314, 156, 0, modifiers);
-    port.pointer("up", 314, 156, 0, modifiers);
+    renderer.pointer(tree, { type: "down", x: 312, y: 136 });
+    renderer.pointer(tree, { type: "up", x: 312, y: 136, buttons: 0 });
     await Bun.sleep(30);
     expect(port.session.grid!.top).toBe(bottom);
+    // Dragging it to the top scrolls to the oldest line.
+    renderer.pointer(tree, { type: "down", x: 312, y: 136 });
+    renderer.pointer(tree, { type: "move", x: 312, y: 0, buttons: 1 });
+    renderer.pointer(tree, { type: "up", x: 312, y: 0, buttons: 0 });
+    await until(() => port.session.grid!.top === 0);
+    expect(pixel(312, 24)).not.toEqual(track);
+    expect(pixel(312, 136)).toEqual(track);
   } finally {
     mounted.dispose();
     text.dispose();

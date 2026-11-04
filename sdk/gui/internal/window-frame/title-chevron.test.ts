@@ -22,9 +22,6 @@ test("the chevron shows on hover, while the palette is open, and always on touch
   const plain = new WindowTitleChevron();
   expect(plain.snapshot().state.layout.hidden).toBe(true);
   expect(plain.shown(true).snapshot().state.layout.hidden).toBe(false);
-  const document = new WindowTitleChevron(true);
-  expect(document.snapshot().state.paint.visibility).toBe("hidden");
-  expect(document.shown(true).snapshot().state.paint.visibility).toBe("visible");
 });
 
 function texts(snapshot: RenderSnapshot): string[] {

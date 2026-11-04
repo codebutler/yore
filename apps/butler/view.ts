@@ -94,7 +94,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .autoGrow(5)
     .bindEnabled(store.inputEnabled)
     .bindReadOnly(store.inputReadOnly)
-    .focusStyle(new Style().outline(transparent(), 0))
+    .focusStyle(new Style().focusRing("none"))
     .onKeys((event) => {
       if (event.kind !== "down") return;
       if (event.key === "Enter" && !event.modifiers.shift) {
@@ -121,6 +121,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .gap(4)
     .padX(4)
     .background(bgInput())
+    .focusWithin(new Style().focusRing())
     .child(prompt)
     .child(input);
 

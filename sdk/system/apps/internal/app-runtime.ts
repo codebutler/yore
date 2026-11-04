@@ -19,6 +19,7 @@ import type {
   CreatableFile,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
+import { windowDeparture } from "../../windows/internal/window-departures.ts";
 import { appsInCategory } from "./app-categories.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
@@ -330,7 +331,7 @@ export function createAppRuntime({
       // mount boundary disposes that lifetime on native disconnect; no native
       // connectivity query crosses into this runtime.
       for (const w of this.windows.keys()) {
-        if (w.lifecycle === "mounted" && !w.isClosed()) return true;
+        if (windowSystem(w).onDesktop()) return true;
       }
       return false;
     }
@@ -1018,6 +1019,13 @@ export function createAppRuntime({
       void receipt.catch(() => undefined).then(() => worker.terminate());
     }
     for (const win of owned.windows) {
+      // A window already leaving (a dialog's sheet sliding away as its
+      // program ends) finishes its departure, then goes.
+      const departure = windowDeparture(win);
+      if (departure) {
+        void departure.then(() => win.dispose());
+        continue;
+      }
       try {
         // dispose() owns the complete semantic mount. Window.detach() is only
         // a renderer command and Recording intentionally records it without

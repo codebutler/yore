@@ -246,22 +246,31 @@ during its view's build leaves with that view.
 ⌘/Ctrl+Shift+P, the Window command `window.command-palette`) opens it, hung
 under the title; `window.openCommandPalette({ query?, anchor? })` opens it from
 code. The chevron shows on hover or while the palette is open (always on touch). A
-document window keeps its icon; double-click renames a document and rolls up a
-plain window. The curated empty view is what the app itself offers:
-**Document** (`edit.undo`/`edit.redo` + the `doc.*` commands, document windows
-only), then **the app's title list**, then **All Commands ▸**, which holds the
-rest — the Window and Toolbar commands among it — when those leave out a
-command other than an `edit.*` one (those are always a search away; a child
-of a listed submenu is reached through it). A window with no Document section
-and no title list opens straight on All Commands' grouped rows. Pushing a
-list slides it in from the right, Back from the left. The curated view
+document window keeps its icon; double-clicking the title renames a document and
+does nothing more to a plain window, while double-clicking the bare titlebar
+toggles Maximize/Restore (DOM renderer; Skia has no titlebar double-click). One rule places every command: **each command group is
+a page**. The curated empty view is **the app's title list** (its own picks,
+flat), then one row per group that opens its page: the app's groups in the
+order they first appear, then **File ▸** (the `doc.*` commands, with the app's
+File commands after them), **Edit ▸** (every `edit.*` command, Undo/Redo/
+History first, then the app's Edit commands) and **Window ▸** (every
+`window.*` command, then the `toolbar.*` ones). A group whose every command
+the title list already shows has no page row. There are no section headers
+and no All Commands: every command is reached through its group, and the
+Edit and Window commands are never rows beside the app's, even when a title
+list names one. A window with no title list opens on its group pages. Every
+pushed list opens with a back row that is its title ("‹ EDIT", dim, the way
+back out, never a command) and a rule under it. Pushing a
+list slides it in from the right, Back from the left. The palette's height eases
+to the new list's as it goes. Every row keeps a glyph slot, so labels line up
+whether a command has an icon or not. The curated view
 chooses no row: Enter does nothing until the user types (which chooses the
 best match) or arrows, so an accidental Enter never runs Undo. Typing searches
 every command ("Parent ▸ Child"), disabled ones dimmed and inert, toggles
 checked. A submenu child the window also holds as a command of its own (so
 its key runs it — a Wren form's File ▸ Open) is still listed once, under its
-parent, and All Commands shows a submenu as one row that opens. Submenus, All
-Commands and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
+parent, and a group page shows a submenu as one row that opens. Group pages, submenus
+and a command's `Menu` submenu push a list with a back row (→/Enter open, ←/
 Backspace on an empty field go back, Escape closes). Picking closes the
 palette, gives the focus back, then runs the command. Other searches are
 `PaletteSearch`es: `window.addPaletteSearch(new PaletteSearch(prefix,
@@ -288,7 +297,7 @@ Delete Card), then `slide.share`; Scribe `scribe.save-as-droplet`; Groove
 reached by search, beside the document's Open). Surf's own titlebar menu
 became `surf.new-tab`, `surf.new-window`, `surf.close-tab`, `surf.next-tab`,
 `surf.previous-tab`, `surf.console`; Burst's View ▸ rows are the
-`view.panel.*` commands its `DockLayout` registers (search, All Commands).
+`view.panel.*` commands its `DockLayout` registers (search, its View page).
 YoreLink is `<app>.share` in every app, Text included (group Share, glyph
 `handshake`, "YoreLink…" / "Stop YoreLink"). A peer or guest window builds the
 same view, so it has the same commands and slot, minus `doc.*` and minus
@@ -323,7 +332,18 @@ Select All). A LEAF editing surface that nothing native focuses — a
 calls `takeFocusOnPress()`: it becomes a focus stop that a primary press on it
 focuses, so its operations and keys reach it; the nearest declaring widget
 wins, so the leaf's own list beats its container's. `DesignSurface` focuses
-itself on press already and needs neither. A widget with a key handler claims
+itself on press already and needs neither. **Press focus is shared policy**
+(`#focusPressedSurface` in `widget-kernel.ts`), because Skia has no browser to
+do it: a primary press inside a container focus stop (`focusStop()`/`tabIndex`
+— a list, grid, tree, table, tab strip) focuses it; DOM leaves that to the
+browser (`pressFocusExecutor: "native-peer"`). A press never leaves nothing
+focused on purpose: the desktop itself takes the focus on press
+(`takeFocusOnPress()` in `shell/desktop/surface.ts`), so the window the user
+left stops drawing its caret and the arrows reach the icons; the taskbar
+does the same, and Tab then walks its items (each a `taskbarButton`,
+`shell/taskbar/keyboard-button.ts`: a Tab stop that Enter and Space
+activate, with a dashed focus rectangle).
+`localStorage["yore.focus.ownerDebug"]="1"` traces it (`[focus-owner]`). A widget with a key handler claims
 every plain key, so a plain-key command (Viewer's `+`, Groove's Space) steps
 aside while it is focused, unless the widget names the keys it handles:
 `interactions.localKeys` (a closed `KeyboardEvent.key` list; protected
@@ -484,7 +504,10 @@ hint, never hand-write it: `cx.shortcut(action)` for a `cx.bindKeys` keymap,
 `formatShortcut(chord)` for a chord from an app's own table (Wrench's
 `WRENCH_SHORTCUTS`), and `standardShortcut("undo" | "redo" | "cut" | "copy" |
 "paste" | "select-all" | "find" | "print")` for the shared editing commands
-(`sdk/gui/shortcuts.ts`). They spell keys for the platform — "Ctrl+Shift+F8"
+(`sdk/gui/shortcuts.ts`). The palette's and menus' rows draw a Mac hint's
+⌘⌥⇧⌃ and arrow/return/tab/delete/escape symbols as pixel key-cap glyphs
+(`sdk/gui/internal/shortcut-glyphs.ts`, `img/icons/yore/key-*.svg`): the UI
+face has none, and the fallback symbol font looked wrong beside it. They spell keys for the platform — "Ctrl+Shift+F8"
 elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere);
 `shell/main.ts` sets the platform at boot.
 
@@ -516,6 +539,26 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `lineAlign()` (an inline box on its line, a table cell's content) — not
   box alignment; do not reach for it to centre text in a box.
 
+- **Focus has ONE look: `Style.focusRing()`** (`sdk/platform/renderer/focus-ring.ts`),
+  a 1px dashed accent rectangle a pixel INSIDE the control's border (the
+  border itself never changes for it). Buttons, text fields, links and code
+  editors wear it with no code (`DEFAULT_FOCUS_RING` and the recipes in
+  `widget-defaults.ts`); a container focus stop (a list, tree, grid, table)
+  says `paintState("focus", new Style().focusRing())`. `focusRing("outside")`
+  is for a control too small to hold one inside (check box, radio, slider:
+  the ring goes round it); `focusRing("none")` for a field whose surrounding
+  row shows focus instead (`focusWithin(new Style().focusRing())` on the
+  row — SearchField, Console's prompt, the IP-address group). A focus state
+  never sets `outline(…)` of its own: `sdk/gui/focus-ring-rule.test.ts`
+  fails on one. The ring follows Windows 2000's keyboard cues, in both
+  renderers: a click focuses a control (Space/Enter still act on it) but
+  draws no ring until the next non-modifier key; a text field always shows
+  it. A row that marks where the keyboard is inside a focus stop (a
+  multi-select tree's focus row, a table's cursor row) sets
+  `paint({ focusMark: true })`, never an outline, and wears the ring when
+  its focus stop does. A self-scrolling widget (Tree, ListView, DataTable…) must
+  scroll ITSELF (`grow().minH(0)` in a column), never sit inside another
+  `scrollY()` box, or its inset ring scrolls away with the rows.
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
   from focus, pointer interaction and accessibility without changing its paint
   or descendants' enabled state.** Use this for temporarily inactive content;
@@ -807,8 +850,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst, Wrench, and, at Eric's direction, Viewer
-  (Pages/Contents/Find), Filer (Places/Preview) and Beacon (Feeds, beside a
-  plain list/reader `SplitView`), and nothing else.** A sidebar,
+  (Pages/Contents/Find), Filer (Places/Preview), Beacon (Feeds, beside a
+  plain list/reader `SplitView`) and Help (Contents/Index/Search), and
+  nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
@@ -987,8 +1031,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   widget value=tabLabels Page`, a keyed slot — and Selected Tab is the page
   the designer shows). **Three looks**
   (`variant`): `strip` — the tinted bar, the default of `TabbedPane` (and of a
-  strip `Segmented`) (fixed option strips like help's Contents/Index/Search, app
-  section navigation); `panes` stays unframed. `connected` — OPT-IN
+  strip `Segmented`) (fixed option strips, app section navigation); `panes` stays unframed. `connected` — OPT-IN
   (`{ variant: "connected" }`) for property sheets and dialogs (Wrench's New
   Project, YoreNet, TCP/IP, the Executor hub), the classic tab control:
   the strip draws the frame's top rule, `panes` draws the other three sides
@@ -1012,8 +1055,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   menu or arrowing past the edge scrolls the run to it. One shared
   implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
   hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
-  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) and help's
-  Contents/Index are the reference uses — these are FIXED option strips, not
+  traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) is
+  the reference use — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
   plain records (`{ id, title, icon?, dirty?, closable?, tooltip? }`, rows
@@ -1566,6 +1609,14 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   widget's own default); a toolkit widget styling ITSELF uses the protected
   `paintBackground` / `paintForeground`, so its look never becomes the
   "default" a user's `background(null)` returns to. There is no `bg`/`color`.
+  State looks work the same way, in two layers the kernel composes into the
+  one `paint.states` both renderers read (`sdk/gui/internal/state-layers.ts`):
+  a toolkit widget styling ITSELF uses the protected `paintState(state,
+  style)` (its own layer, which a restyle — a Button's look change — may
+  rewrite), and `hover`/`active`/`selectedStyle`/`focusStyle`/… from whoever
+  uses the widget go into the override layer laid over it, so a widget's own
+  restyle never wipes them. A design tool replaces the override layer whole
+  through `widgetKernel(w).setStateOverrides(states)` (Wrench's state looks).
 - Widening the toolkit/reactive surface: only when a real caller appears
   (we deliberately trimmed unused exports once already).
 
@@ -1882,6 +1933,11 @@ appropriate semantic editor capability for its body.
 There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`, exported by
 the system-only `sdk/gui/document-history.ts`, not the toolkit or Wren) and one
 host (`sdk/system/documents/internal/document-history.ts`); an app never builds history UI of its own.
+A window that shows no document — a Wren program's form with an undoable
+model (a Wrench tray Store) — gives its history to the window as an
+`UndoHistory` (`sdk/gui/undo-history.ts`, `import "gui/undo-history"`):
+`window.undoHistory(h)`; the window system installs it for History and the
+panel, and the Edit commands fall back to it for Undo and Redo.
 
 The panel has two tiers. **Now**: the start row ("Open", or the `clear()`
 reason), then the steps — the current one selected, undone ones dimmed;

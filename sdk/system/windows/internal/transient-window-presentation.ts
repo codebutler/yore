@@ -544,6 +544,12 @@ export async function presentTransientWindow(
       releaseInput();
       throw new Error("Transient window retired during input admission");
     }
+    // A transient's arrival is this presentation's (reveal + appear below).
+    // A window built to mount minimized (a program's form, which a normal
+    // show places before it reveals) would be measured with no box here and
+    // centred on its parent's midpoint, then jump once something restored it.
+    if (frameSystem(win).frameState().minimized)
+      frameSystem(win).applyFrameState({ minimized: false });
     geometry = transientGeometry(
       win,
       parent,
@@ -564,8 +570,9 @@ export async function presentTransientWindow(
       : () => {};
     setPresentationTeardown(win, kind, teardown);
     await environment.services.fonts.ready(["ui", "mono", "display"]);
-    if (parent && (parent.lifecycle !== "mounted" || parent.isClosed()))
-      throw new SheetOwnerRetired(parent);
+    // Retired once off its desktop (a Form whose Unload runs still owns its
+    // sheets).
+    if (parent && !frameSystem(parent).onDesktop()) throw new SheetOwnerRetired(parent);
     if (win.lifecycle !== "mounted") throw new Error("Transient window retired during mount");
     frameSystem(win).reveal(!!parent);
     geometry.update();

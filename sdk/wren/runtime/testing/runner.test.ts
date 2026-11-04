@@ -1305,7 +1305,7 @@ Testie.test("Closed") {|it|
   ]);
 }, 20000);
 
-test("a code-built window hears press at its root; a form with a window open has not ended", async () => {
+test("a code-built window hears press at its root; it ends with the form whose code showed it", async () => {
   const p = blankProject();
   const doc = setCode(
     p.forms[0]!.doc,
@@ -1326,10 +1326,12 @@ class Form1 is Form {
     String.raw`import "wren-testie/testie" for Testie, Expect
 import "system/testing" for TestRun
 Testie.test("Mixed") {|it|
-  it.should("keep the program while its window is open") {
+  // What a form's code starts ends with it (its Load is the form's own
+  // block): the window closes with the form, and the program ends.
+  it.should("end the program, window and all, once its form closes") {
     var f = TestRun.start()
     f.close()
-    Expect.value(TestRun.start()).toBe(f)
+    Expect.value(Object.same(TestRun.start(), f)).toBe(false)
   }
 }
 `,
@@ -2172,15 +2174,19 @@ Testie.test("Handlers") {|it|
   ]);
 }, 20000);
 
-/** A terminal project whose Main.run() is `code`'s. */
+/** A terminal project whose Main.run() is `code`'s (Terminal imported). */
 function terminalOf(code: string): ProjectDoc {
-  return setModuleCode(terminalProject(), "m_main", code);
+  return setModuleCode(
+    terminalProject(),
+    "m_main",
+    `import "system/terminal" for Terminal\n${code}`,
+  );
 }
 
 const ECHO = `import "std/timers" for Timers
 class Main {
   static run() {
-    if (Terminal.args.count > 0) System.print("args: %(Terminal.args.join(","))")
+    if (Terminal.args().count > 0) System.print("args: %(Terminal.args().join(","))")
     while (true) {
       Terminal.write("> ")
       var line = Terminal.readLine()
@@ -2242,13 +2248,14 @@ Testie.test("Echo") {|it|
     Expect.value(term.exitCode).toBe(1)
     Expect.value(term.error).toEqual("boom!")
   }
-  it.should("refuse to run anything else while it waits for input") {
+  it.should("run its timers while it waits for input") {
     var term = TestRun.terminal()
     term.type("tick")
     Expect.value(term.waiting).toBe(true)
-    Expect.that { Fake.clock.advance(100) }.toAbortWith("advance 100 failed: the program is waiting for input in Terminal.readLine; type a line (or close the input) first")
+    // The tick runs inside the waiting readLine, as inside a Dialog.
+    Fake.clock.advance(100)
     Expect.value(term.waiting).toBe(true)
-    // The refusal is not one of the program's errors.
+    Expect.value(term.output).toEqual("> echo: tick\n> tick\n")
     term.type("boom")
     Expect.value(term.exitCode).toBe(1)
     Expect.value(term.error).toEqual("boom!")
@@ -2264,14 +2271,14 @@ Testie.test("Echo") {|it|
     ["start with its arguments, fresh each test", "pass", undefined],
     ["end at the end of input", "pass", undefined],
     ["end with exit code 1 when it fails", "pass", undefined],
-    ["refuse to run anything else while it waits for input", "pass", undefined],
+    ["run its timers while it waits for input", "pass", undefined],
     ["refuse TestRun.start", "pass", undefined],
   ]);
 }, 30000);
 
 test("a terminal program that never reads has ended at TestRun.terminal; again starts it afresh", async () => {
   const results = await runWren(
-    terminalOf(`class Main {\n  static run() { System.print("args: %(Terminal.args)") }\n}\n`),
+    terminalOf(`class Main {\n  static run() { System.print("args: %(Terminal.args())") }\n}\n`),
     String.raw`import "wren-testie/testie" for Testie, Expect
 import "system/testing" for TestRun, Fake
 Testie.test("Once") {|it|
@@ -2334,7 +2341,7 @@ test("Help ▸ Testing's terminal example passes on its greeter", async () => {
   ]);
 }, 30000);
 
-test("a terminal program: what it set off while waiting fails the delivering call, never hangs", async () => {
+test("a terminal program: what it queued before waiting fails the delivering call; what comes due while it waits runs", async () => {
   const results = await runWren(
     terminalOf(`import "system/sharing" for Sharing
 import "system/mail" for Mail
@@ -2342,7 +2349,7 @@ class Main {
   static run() {
     Sharing.onFileSharingChange {|e| System.print("sharing %(e.value)") }
     Mail.watch {|change| System.print("mail") }
-    if (Terminal.args.count > 0) Sharing.setFileSharing(false)
+    if (Terminal.args().count > 0) Sharing.setFileSharing(false)
     System.print("got %(Terminal.readLine())")
   }
 }
@@ -2363,21 +2370,56 @@ Testie.test("Held") {|it|
     Expect.value(term.output.contains("sharing false\n")).toBe(true)
     Expect.value(term.output.contains("sharing true\n")).toBe(true)
   }
-  it.should("refuse a letter while it waits") {
+  it.should("hear a letter while it waits") {
     var term = TestRun.terminal()
-    Expect.that { Fake.mail.receive({"subject": "Hi"}) }.toAbortWith("Fake.mail.receive failed: " + WAITING)
+    // Its watch block runs inside the waiting readLine.
+    Fake.mail.receive({"subject": "Hi"})
+    Expect.value(term.waiting).toBe(true)
+    Expect.value(term.output).toEqual("mail\n")
     term.type("go")
     Expect.value(term.exitCode).toBe(0)
     Expect.value(term.error).toBe(null)
-    Expect.value(term.output).toEqual("got go\nmail\n")
+    Expect.value(term.output).toEqual("mail\ngot go\n")
   }
 }
 `,
   );
   expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
     ["refuse a settle over its own queued change", "pass", undefined],
-    ["refuse a letter while it waits", "pass", undefined],
+    ["hear a letter while it waits", "pass", undefined],
   ]);
+}, 30000);
+
+test("a terminal program: a read inside a waiting read gets the next line", async () => {
+  const results = await runWren(
+    terminalOf(`import "std/timers" for Timers
+class Main {
+  static run() {
+    Timers.after(100) { System.print("timer got %(Terminal.readLine())") }
+    System.print("main got %(Terminal.readLine())")
+  }
+}
+`),
+    String.raw`import "wren-testie/testie" for Testie, Expect
+import "system/testing" for TestRun, Fake
+Testie.test("Nested") {|it|
+  it.should("answer the reads in the order they were asked") {
+    var term = TestRun.terminal()
+    // The timer's block runs inside Main.run()'s waiting read and reads too.
+    Fake.clock.advance(100)
+    Expect.value(term.waiting).toBe(true)
+    term.type("one")
+    // Main.run()'s read has its line; the block's waits for the next.
+    Expect.value(term.waiting).toBe(true)
+    Expect.value(term.output).toEqual("")
+    term.type("two")
+    Expect.value(term.exitCode).toBe(0)
+    Expect.value(term.output).toEqual("timer got two\nmain got one\n")
+  }
+}
+`,
+  );
+  expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
 }, 30000);
 
 test("a terminal program that fails before reading, is ended by the watchdog, or reads on past the end of input", async () => {
@@ -3498,7 +3540,8 @@ Testie.test("T") {|it|
       const results = await runWren(
         codeOnlyProject(),
         String.raw`import "wren-testie/testie" for Testie, Expect
-import "gui/toolkit" for Toolkit, Surface, Popover, Text, Window
+import "gui/toolkit" for Toolkit, Text, Window
+import "gui/floating" for Surface, Popover
 import "gui/values" for ColorPickerPanel
 Testie.test("Floats") {|it|
   it.should("open them") {

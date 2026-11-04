@@ -136,8 +136,16 @@ scope.onmessage = ({ data }) => {
   if (data.type === "reply") {
     const job = pending.get(data.id);
     pending.delete(data.id);
-    if ("error" in data) job?.reject(new Error(data.error));
-    else job?.resolve(data.result);
+    // A host call's answer may carry blocks fired while the program waited
+    // in it (`Callbacks_.early_`): a Canvas's Paint among them, its surface
+    // attached just before (the page posts the attach first). Like a fresh
+    // interpret, it waits for that attach, or its Painter finds no surface
+    // ("this canvas is not drawn here"): a form whose canvas mounts while
+    // its show() call is parked paints inside that call.
+    void surfaces.ready().then(() => {
+      if ("error" in data) job?.reject(new Error(data.error));
+      else job?.resolve(data.result);
+    });
     return;
   }
   const started = wallMs();
@@ -199,9 +207,9 @@ scope.onmessage = ({ data }) => {
               scope.postMessage({ type: "error", kind, module, line, message }),
             call: async (name, arg) => (await call(name, arg)) as string,
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
-            post: (name, arg) => {
+            post: (name, arg, frames) => {
               if (activeBridge) activeBridge.posts[name] = (activeBridge.posts[name] ?? 0) + 1;
-              scope.postMessage({ type: "post", name, arg });
+              scope.postMessage({ type: "post", name, arg, ...(frames ? { frames } : {}) });
             },
           },
           data.bootstrap,

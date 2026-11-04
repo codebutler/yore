@@ -4,7 +4,8 @@
 // Pressed, Selected, Focused): a few paint fields that apply while the
 // control is in that state. They are stored in the project file, per
 // control, as `states:` (form-model.ts), shown in Properties as one section
-// per state, and applied at run time as the widget's own state styles.
+// per state, and applied at run time as the looks laid over the widget's own
+// state styles (the toolkit's state overrides).
 //
 // A field's value is a scalar, like any stored prop: a colour is its Color
 // text (`accent@0.28`, or `#336699/#88aadd` in memory and a { light, dark }
@@ -202,22 +203,16 @@ export function lowerStateLook(fields: Readonly<Record<string, PropValue>>): Pai
   return out;
 }
 
-/** A widget's own named states with a control's looks over them: per state in
- *  `looks`, the widget's own refinement with the look's fields on top. A look
- *  that chooses a background replaces a wash (`overlay`) the widget had for
- *  its own fill, as `Widget.hover(...)` does; a state with no look, or with a
- *  look not yet given a field, keeps the widget's own exactly. */
-export function composeStates(base: NamedPaintStates, looks: StateLooks): NamedPaintStates {
-  const next: { -readonly [K in keyof NamedPaintStates]: NamedPaintStates[K] } = { ...base };
+/** A control's looks as the state overrides its widget keeps over its own
+ *  state styles (`setStateOverrides`): each state's look lowered, a state
+ *  with no look, or with a look not yet given a field, left out. */
+export function lowerStateLooks(looks: StateLooks): NamedPaintStates {
+  const out: { -readonly [K in keyof NamedPaintStates]: NamedPaintStates[K] } = {};
   for (const state of STATE_NAMES) {
     const fields = looks[state];
     if (!fields) continue;
     const lowered = lowerStateLook(fields);
-    if (Object.keys(lowered).length === 0) continue;
-    const own = base[state] ?? {};
-    // A state that chooses a new fill replaces a wash stored for the old one.
-    const { overlay: _wash, ...unwashed } = own;
-    next[state] = { ...(lowered.background === undefined ? own : unwashed), ...lowered };
+    if (Object.keys(lowered).length) out[state] = lowered;
   }
-  return next;
+  return out;
 }

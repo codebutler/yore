@@ -18,6 +18,7 @@ import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { fuzzyMatch } from "../../../std/fuzzy.ts";
 import { computed, signal } from "../../../std/signal.ts";
+import { shortcutContent } from "../shortcut-glyphs.ts";
 import { Style } from "../style.ts";
 import { Box } from "./box.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -152,8 +153,22 @@ function markedLabel(label: string, marks: readonly number[]): Text {
   );
 }
 
+/** The width of a row's glyph, and of the slot kept for it. */
+const ROW_GLYPH = 14;
+
 /** A small glyph at a row's edge. */
-const rowGlyph = (name: string) => new Icon(name).w(14).h(14).flexNone();
+const rowGlyph = (name: string) => new Icon(name).w(ROW_GLYPH).h(ROW_GLYPH).flexNone();
+
+/** How a quick-open row is laid out. */
+export interface QuickOpenRowOptions {
+  /** Keep the glyph's slot in a row that has none, so every label in the
+   *  list starts at one edge (the Command Palette's lists mix both). */
+  readonly glyphSlot?: boolean;
+}
+
+/** Where a row's label starts, from the row's edge, when its glyph slot is
+ *  kept: a section header over such rows lines up with their labels. */
+export const QUICK_OPEN_LABEL_INSET = 10 + ROW_GLYPH + 6;
 
 /**
  * Fills a list row with a quick-open item: its glyph, its label (the
@@ -165,6 +180,7 @@ export function fillQuickOpenRow(
   row: ListViewRow,
   item: QuickOpenItem,
   marks: readonly number[] = [],
+  options: QuickOpenRowOptions = {},
 ): void {
   row
     .gap(6)
@@ -172,23 +188,21 @@ export function fillQuickOpenRow(
     .foreground(foregroundColor(0.85))
     .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()));
   if (item.icon) row.leading(rowGlyph(item.icon));
+  else if (options.glyphSlot) row.leading(new Box().w(ROW_GLYPH).h(ROW_GLYPH).flexNone());
   row.child(markedLabel(item.label, marks));
+  // The detail and the key are in the row's own face and size, dimmed: the
+  // pixel face is only sharp at its own size.
   if (item.detail)
     row.child(
-      new Text(item.detail)
-        .style("inline")
-        .size(12)
-        .foreground(foregroundColor(0.5))
-        .flexNone()
-        .nowrap(),
+      new Text(item.detail).style("inline").foreground(foregroundColor(0.5)).flexNone().nowrap(),
     );
-  // A Mac hint's ⌘⌃⌥ come from a fallback face whose taller line would make
-  // a row with a key taller than one without: the hint keeps one line height.
+  // A fixed line height keeps a row with a key as tall as one without (the
+  // key-cap glyphs are inline 1em boxes).
   if (item.shortcut)
     row.child(
-      new Text(item.shortcut)
+      new Text()
         .style("inline")
-        .size(12)
+        .text(shortcutContent(item.shortcut))
         .lineHeight(1)
         .foreground(foregroundColor(0.55))
         .flexNone()
@@ -247,7 +261,7 @@ export function quickOpenInput(placeholder: string): Input {
     .background(transparentColor())
     .noBorder()
     .foreground(foregroundColor())
-    .focusStyle(new Style().outline(transparentColor(), 0));
+    .focusStyle(new Style().focusRing());
 }
 
 /** The palette's frame: a field over its list, a rule between them, edge to

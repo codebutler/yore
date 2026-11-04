@@ -9,6 +9,7 @@ import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
 import { PaletteSearch } from "../palette/PaletteSearch.ts";
 import { ToolbarItem } from "../toolbar-item/ToolbarItem.ts";
+import { UndoHistory } from "../undo-history/UndoHistory.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
@@ -106,6 +107,14 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
       },
     ),
+    undoHistory: prop(
+      t.optional(t.handle(UndoHistory)),
+      "Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.",
+      {
+        wren: { get: "return this.getUndoHistory()", set: "this.undoHistory(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Window\nimport "gui/undo-history" for UndoHistory\nvar win = Window.new().undoHistory(UndoHistory.new())\nSystem.print(win.getUndoHistory() != null) //> true\n```',
+      },
+    ),
     titleCommands: prop(
       t.list(t.string),
       'Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.',
@@ -172,6 +181,7 @@ export const Window = defineClass("Window", {
       "Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Text, Window\nvar win = Window.new()\nif (false) win.printContent(Text.new("Only on paper"))\n```',
       },
     ),
@@ -181,6 +191,7 @@ export const Window = defineClass("Window", {
       "Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar edit = Menu.new().add(Menu.new("Cut")).add(Menu.new("Paste"))\nvar win = Window.new()\nif (false) win.popupMenu(edit, 10, 20)\n```',
       },
     ),
@@ -190,6 +201,7 @@ export const Window = defineClass("Window", {
       "Adds a command to the window: its key chords run it (again on every repeat of a held key) while the window has the focus, and the title palette and menus can list it. A plain key yields to a text field or a control that uses the key itself, like a slider's arrows. When two commands share a chord, the first enabled one added wins. Throws when the window already has a command with the same id. Commands added while a view is built leave with that view's content generation (the window system's own commands stay).",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("save", "Save").shortcut("mod+s").onRun {|e| System.print("saved") })\nSystem.print(win.command("save").getLabel()) //> Save\n```',
       },
     ),
@@ -197,7 +209,7 @@ export const Window = defineClass("Window", {
       { id: t.string },
       t.void,
       "Takes the command with this id off the window, and its keys with it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     commands: method(
       {},
@@ -208,6 +220,21 @@ export const Window = defineClass("Window", {
       { id: t.string },
       t.optional(t.handle(Command)),
       "The command with this id, or null.",
+    ),
+    undoHistory: method(
+      { value: t.optional(t.handle(UndoHistory)) },
+      t.void,
+      "Gives the window an undo history (null takes it away): the History command and panel show its steps, and Undo and Redo act on it when nothing focused (a field, an editor, the window's own edit operations) takes them.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nimport "gui/undo-history" for UndoHistory\nvar win = Window.new().undoHistory(UndoHistory.new())\nSystem.print(win.getUndoHistory() != null) //> true\n```',
+      },
+    ),
+    getUndoHistory: method(
+      {},
+      t.optional(t.handle(UndoHistory)),
+      "The window's undo history, or null (a reactive read).",
     ),
     titleCommands: method(
       { entries: t.list(t.string) },
@@ -236,6 +263,7 @@ export const Window = defineClass("Window", {
       'Gives the window a toolbar: `defaults` is the app\'s arrangement — command ids, toolbar item ids, "separator", "space" and "flexible-space" — and `options.id` names the toolbar, so the user\'s own arrangement of it is saved for the app. An id the window has no command or item for is left out until it has one. The toolbar is drawn only while it shows a command or an item and the user has not hidden it.',
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/commands" for Command\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nwin.addCommand(Command.new("bold", "Bold").icon("format-bold"))\nwin.toolbar(["bold", "separator", "italic"], {"id": "main"})\nSystem.print(win.toolbarEntries()) //> [bold, separator]\n```',
       },
     ),
@@ -243,7 +271,7 @@ export const Window = defineClass("Window", {
       { item: t.handle(ToolbarItem) },
       t.void,
       "Offers a widget for the toolbar under the item's id, for the arrangement to name. An item with the same id is replaced. Items added while a view is built leave with that view's content generation.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     toolbarItems: method(
       {},
@@ -259,7 +287,7 @@ export const Window = defineClass("Window", {
       { entries: t.optional(t.list(t.string)) },
       t.void,
       "Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     toolbarLabels: method(
       {},
@@ -270,14 +298,14 @@ export const Window = defineClass("Window", {
       { labels: t.optional(t.enum(["icons", "icons-and-text"])) },
       t.void,
       "Sets how the toolbar's command buttons look and saves it (null: back to the app's default).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     toolbarHidden: method({}, t.bool, "Whether the user has hidden the toolbar."),
     setToolbarHidden: method(
       { hidden: t.optional(t.bool) },
       t.void,
       "Hides (true) or shows (false) the toolbar and saves it (null: back to shown).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     toolbarVisible: method(
       { visible: t.bool },
@@ -285,6 +313,7 @@ export const Window = defineClass("Window", {
       "Shows (true, the default) or hides (false) the toolbar for the app's own reasons — a full-window mode, say — without touching the user's Hide Toolbar choice. Its commands keep their keys while it is hidden.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Window\n// Playing a slideshow: the strip goes, its keys stay.\nvar win = Window.new().title("Slides").toolbarVisible(false)\n```',
       },
     ),
@@ -303,6 +332,7 @@ export const Window = defineClass("Window", {
       "Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.",
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/palette" for PaletteSearch\nimport "gui/toolkit" for Window\nvar notes = PaletteSearch.new("@", "Go to a note").items([{"id": "a", "label": "Apples"}])\nvar win = Window.new().title("Notes").addPaletteSearch(notes)\n```',
       },
     ),
@@ -319,16 +349,27 @@ export const Window = defineClass("Window", {
       'Opens the window\'s Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window\'s content ("center", the default); a query opens it with that text typed. The window must be showing.',
       {
         fluent: true,
+        nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nif (false) win.openCommandPalette({"anchor": "title"})\n```',
       },
     ),
     show: method(
       {},
       t.void,
-      "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it). It is put up by the window host of `environment` (the program's, supplied for it), else of the environment `owner` is shown in; with neither there is no window host, and showing it throws.",
+      "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it). It is put up by the window host of `environment` (the program's, supplied for it), else of the environment `owner` is shown in; with neither there is no window host, and showing it throws. It settles once the window is on the desktop (or its host gave up on it), so the code after it finds the window's content mounted.",
       {
         fluent: true,
         docs: '```wren\nimport "gui/toolkit" for Window, Text\nWindow.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()\n```',
+      },
+    ),
+    releaseKeysWhenInactive: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar game = Window.new().title("Game").releaseKeysWhenInactive()\n```',
       },
     ),
     isShowing: method(
@@ -384,7 +425,7 @@ export const Window = defineClass("Window", {
       { key: t.optional(t.string) },
       t.void,
       "Sets the key the desktop remembers the window's place and size under (null: the window's name). Windows that share a key reopen where the last one was.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     isActive: method({}, t.bool, "Whether this is the window the user is working in."),
     isClosed: method({}, t.bool, "Whether the window was closed (a window not yet shown is not)."),
@@ -393,7 +434,7 @@ export const Window = defineClass("Window", {
       { height: t.num },
       t.void,
       "Sets the frame's height in pixels, keeping its width.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     moveTo: method(
       { left: t.num, top: t.num, durationMs: t.optional(t.num) },
@@ -426,28 +467,29 @@ export const Window = defineClass("Window", {
       },
       t.void,
       "Sets how the window's frame and taskbar button look and stack: its group, whether it draws its own title bar, its icon and taskbar label. A field left out stays as it is.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setIcon: method(
       { icon: t.optional(t.string) },
       t.void,
       "Sets the window's icon: a `px-` glyph name, or null for its app's.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setTaskLabel: method(
       { label: t.optional(t.string) },
       t.void,
       "Sets what the window's taskbar button says (null: its title).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     owner: method(
       {},
       t.void,
       "Keeps this window above `owner`, hidden while it is minimized and closed with it (null: no owner). In Wren `owner()` takes no argument: the owner is the program's own window.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     detach: method({}, t.void, "Takes the window off the desktop for good, without asking.", {
       fluent: true,
+      nowait: true,
     }),
     setPaperAppearance: method(
       {
@@ -470,7 +512,7 @@ export const Window = defineClass("Window", {
       },
       t.void,
       "Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     paperColorId: method(
       {},
@@ -486,13 +528,13 @@ export const Window = defineClass("Window", {
       { pinned: t.bool },
       t.void,
       "Pins the window to the desktop (true) or lets it go (false). A pinned window leaves the taskbar and the window switcher; an unpinned one returns to them.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setVisibility: method(
       { visible: t.bool },
       t.void,
       "Shows (true) or hides (false) the window, keeping it.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setGeometry: method(
       {
@@ -509,13 +551,13 @@ export const Window = defineClass("Window", {
       },
       t.void,
       "Moves and sizes the window frame, in pixels; a field left out stays as it is.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     setBodySize: method(
       { width: t.num, height: t.num },
       t.void,
       "Sizes the window so its content area is width × height pixels.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     sizeToContent: method(
       { target: t.handle(Widget), width: t.num, height: t.num },
@@ -523,6 +565,7 @@ export const Window = defineClass("Window", {
       "Size the frame so `target` — a descendant widget of this window — measures exactly width × height.",
       {
         fluent: true,
+        nowait: true,
         docs: '`setBodySize` is the special case where the target is the whole body. Use\nthis one when a fixed-size picture lives BELOW the body root, under bands\nthe app itself composes (a play bar, a toolbar + statusbar): everything\nbetween the frame edge and the target — window chrome AND those sibling\nbands — is measured here, never assumed. Hand-added `+16`/`+44` allowances\nare what this replaces; they silently rot when either side changes.\n\nBest effort: converges in one pass for the usual "fixed bands + one\nflexible target" layout, and settles at the closest realizable frame when\na resize floor or the target\'s own minimum prevents an exact fit.',
       },
     ),
@@ -530,13 +573,13 @@ export const Window = defineClass("Window", {
       { active: t.bool },
       t.void,
       "Makes the window the active one (true), or not (false).",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     paperSkin: method(
       {},
       t.void,
       "Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
   },
   events: {
@@ -556,7 +599,7 @@ export const Window = defineClass("Window", {
       { e: t.value(WindowActiveChangeEvent) },
       "The window became the one the user is working in (true), or stopped being it (false): another window was clicked, or it was minimized or closed.",
       {
-        docs: "A game that tracks held keys forgets them here: their releases go to\nwhichever window is active by then.",
+        docs: "A key held down as it stops being active is released somewhere else (see\n`releaseKeysWhenInactive`).",
       },
     ),
     Key: event(

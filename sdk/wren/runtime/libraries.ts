@@ -36,7 +36,9 @@ import { findClass, outline } from "./code-model.ts";
 import { isLibraryImport, resolveLibraryPath } from "../module-names.ts";
 import {
   bootClassSource,
-  formObjects,
+  buildImports,
+  bootFormParts,
+  buildSourceOf,
   preludeForms,
   runClassName,
   runnableUserControlCode,
@@ -214,18 +216,31 @@ export function libraryOfControl(resolved: ResolvedLibraries, name: string): Lib
  *  "main". Null for a library with none. */
 export function libraryBaseSource(project: ProjectDoc, path: string): string | null {
   if (!project.userControls.length) return null;
+  const units = preludeForms(libraryControls(project, path));
   return [
-    'import "main" for WrenchForms_, WrenchParts_, WrenchForm_, WrenchHost_, WrenchRepeat_, Refs_',
+    'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchRepeat_, WrenchPlace_, WrenchBind_, WrenchTable_, WrenchTray_, Refs_',
+    // A tray Timer is std/timers' Timer (F16 § 4.4).
+    ...(units.some((u) => u.tray?.some((t) => t.kind === "Timer"))
+      ? ['import "std/timers" for Timer']
+      : []),
+    ...(units.some((u) => u.tray?.some((t) => t.kind === "Store"))
+      ? ['import "lib/store" for Store']
+      : []),
+    ...(units.some((u) => u.tray?.some((t) => t.kind === "Share"))
+      ? ['import "lib/share" for Share']
+      : []),
     // A UserControl's `live { … }` is a Computed (prelude.ts, F16 § 2.1).
     'import "std/signal" for Signal',
-    ...preludeForms(libraryControls(project, path)).map((u) =>
+    // Their controls classes (control-source.ts), over the widget classes.
+    ...buildImports(units),
+    ...units.map((u) => buildSourceOf(u, "part")),
+    ...units.map((u) =>
       userControlBaseSource({
         id: u.id,
         name: u.name,
         handlers: u.handlers ?? [],
-        objects: formObjects(u),
-        controls: u.controls,
-        formWires: u.formWires,
+        // Its getters, tray, bound rows and Repeaters, as a form's base gets.
+        ...bootFormParts(u),
         surface: u.surface ?? { forwarded: [], codeProps: [], raises: [] },
       }),
     ),

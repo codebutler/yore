@@ -3,7 +3,7 @@
 
 import { CELL } from "./state.ts";
 import { windowAnimationState } from "./window-state.ts";
-import { desktopWindowSystem } from "./desktop-window-binding.ts";
+import { desktopWindowSystem, hasDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
 import type { Window } from "../../../gui/toolkit.ts";
@@ -20,6 +20,16 @@ import { windowSystem as frameSystem } from "../../../gui/internal/widgets/windo
 export { TOPIC_WINDOWS_CHANGED, TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
 
 export const Z = WINDOW_Z;
+
+/** Put the desktop in front: every window goes inactive, as a press on the
+ *  empty desktop does. The desktop calls it when it takes the focus (a press
+ *  on an icon too), so the arrows it then owns are not deferred to a window
+ *  still drawn active. A modal keeps its window active. */
+export function deactivateAllWindows(): void {
+  if (!hasDesktopWindowSystem()) return;
+  const system = desktopWindowSystem();
+  if (!system.modalityState().modalOpen) system.deactivateDesktop();
+}
 
 let clusterReflow: ((group: string) => void) | null = null;
 export function registerReflowCluster(fn: (group: string) => void): void {
@@ -65,6 +75,25 @@ export function workingArea(): WorkingArea {
     if (strut.edge === "right") right -= px;
   }
   return { top, left, right, bottom, width: right - left, height: bottom - top };
+}
+/**
+ * A maximized window's frame: the working area grown by the frame's edge on
+ * every side, so the edge lies just past the area, off the screen or under
+ * the taskbar, and the content fills the area exactly. The frame keeps its
+ * edge, so a maximize slides it out of view and a restore slides it back,
+ * instead of the edge popping off at one end of the animation.
+ */
+export function maximizedRect(
+  semanticWindow: Window,
+  wa: WorkingArea = workingArea(),
+): { left: number; top: number; width: number; height: number } {
+  const edge = frameSystem(semanticWindow).frameEdge();
+  return {
+    left: wa.left - edge,
+    top: wa.top - edge,
+    width: wa.width + 2 * edge,
+    height: wa.height + 2 * edge,
+  };
 }
 export const SNAP_REGIONS = [
   "left",
@@ -148,6 +177,12 @@ export function removeFromActiveStack(semanticWindow: Window): void {
 export function activeSemanticWindow(): Window | null {
   return desktopWindowSystem().activeWindow();
 }
+/** Mounted windows, most recently active first (minimized ones after). */
+export function recentSemanticWindows(): Window[] {
+  return desktopWindowSystem()
+    .recentWindows()
+    .filter((win) => win.lifecycle === "mounted");
+}
 export function activeWindowGroup(): string | null {
   return desktopWindowSystem().activeGroup();
 }
@@ -185,8 +220,7 @@ function reapplyMaximized(): void {
   const wa = workingArea();
   for (const m of listSemanticWindows()) {
     if (frameSystem(m).frameState().minimized) continue;
-    if (frameSystem(m).frameState().maximized)
-      m.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
+    if (frameSystem(m).frameState().maximized) m.setGeometry(maximizedRect(m, wa));
     const snapped = windowAnimationState(m).snapRegion;
     if (snapped) {
       const r = snapRectFor(snapped, wa);

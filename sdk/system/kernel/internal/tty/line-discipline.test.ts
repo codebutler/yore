@@ -234,3 +234,47 @@ describe("setMode validation", () => {
     expect(() => h.ld.setMode("bogus")).toThrow();
   });
 });
+
+describe("termios local modes (setLocalModes)", () => {
+  // c_lflag bits as a WASI process sets them with tcsetattr (§23.14).
+  const ISIG = 0o1;
+  const ICANON = 0o2;
+  const ECHO = 0o10;
+
+  test("a line editor's raw prompt: no echo, no cooking, ^C is a byte", () => {
+    const h = harness();
+    h.ld.setLocalModes(0);
+    h.type("ls\t");
+    h.byte(0x03);
+    expect(h.raw()).toBe("ls\t\x03");
+    expect(h.echo()).toBe("");
+    expect(h.signals).toEqual([]);
+  });
+
+  test("restoring the cooked modes cooks and echoes again", () => {
+    const h = harness();
+    h.ld.setLocalModes(0);
+    h.ld.setLocalModes(ISIG | ICANON | ECHO);
+    h.type("hi\r");
+    expect(h.lines).toEqual(["hi\n"]);
+    expect(h.echo()).toBe("hi\r\n");
+  });
+
+  test("canonical without ECHO cooks silently (read -s)", () => {
+    const h = harness();
+    h.ld.setLocalModes(ISIG | ICANON);
+    h.type("pw\r");
+    expect(h.lines).toEqual(["pw\n"]);
+    expect(h.echo()).toBe("");
+  });
+
+  test("leaving canonical hands a typed-ahead partial line to the program", () => {
+    const h = harness();
+    h.type("ec");
+    h.ld.setLocalModes(0);
+    expect(h.raw()).toBe("ec");
+    h.ld.setLocalModes(ISIG | ICANON | ECHO);
+    h.type("\r");
+    expect(h.lines).toEqual(["\n"]);
+  });
+});

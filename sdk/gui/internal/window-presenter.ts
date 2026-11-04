@@ -25,6 +25,9 @@ export interface WindowShowRequest {
   /** Shown as a modal sheet on `owner` (a dialog), which it blocks until
    *  it closes. */
   readonly sheet?: boolean;
+  /** Shown as a modal on the whole desktop (a dialog with no owner), which
+   *  blocks every other window until it closes. */
+  readonly modal?: boolean;
   /** Centred on the desktop when no position was given (else the cascade). */
   readonly center?: boolean;
   /** What the close box does instead of closing the window
@@ -66,6 +69,11 @@ export function keepWindow(signal: AbortSignal, win: Window, close: () => void):
 /** How many windows `signal`'s lifetime keeps open. */
 export function windowsKeptOpen(signal: AbortSignal): number {
   return kept.get(signal)?.windows.size ?? 0;
+}
+
+/** The windows `signal`'s lifetime keeps open, oldest first. */
+export function windowsKeptBy(signal: AbortSignal): readonly Window[] {
+  return [...(kept.get(signal)?.windows ?? [])];
 }
 
 /** Run `fn` each time one of `signal`'s windows closes. */

@@ -238,7 +238,7 @@ describe("stepping", () => {
 var id = Callbacks_.add(Fn.new {|event|
   seen = event["a"]
 }, null)
-Callbacks_.fireQueue_(0, id, "[{\\"a\\": 7}]")
+Callbacks_.fireQueue_(0, id, "[{\\"a\\": 7}]", 0)
 System.print(seen)
 `;
     const s = await debugSession(source, [5], { stdlib: true });
@@ -264,9 +264,9 @@ System.print(seen)
       const between = frames.slice(1, -1);
       expect(between.length).toBeGreaterThan(0);
       expect(between.every((f) => f.library)).toBe(true);
-      expect(between.some((f) => f.module === "stdlib" && f.function === "fireQueue_(_,_,_)")).toBe(
-        true,
-      );
+      expect(
+        between.some((f) => f.module === "stdlib" && f.function === "fireQueue_(_,_,_,_)"),
+      ).toBe(true);
       expect(vars(inside.frames[0]!.variables)).toEqual({ event: "Map {1 entry}" });
 
       s.vm.debugger!.resume("stepOut");

@@ -157,6 +157,14 @@ export class Command {
    * Sets the keys that run the command ("mod+p", "f5"); null for none. Every
    * chord runs it, and a hint shows the first.
    *
+   * A chord is modifiers and one key joined by `+`, in TypeScript and Wren
+   * alike: `mod` (Ctrl, or ⌘ on a Mac), `ctrl` (the Control key itself, on
+   * a Mac too), `meta`, `alt`, `shift`, then the key as `KeyboardEvent.key`
+   * names it, lowercase (`s`, `f5`, `arrowup`, `delete`, `space`). It is
+   * not a hint: "Ctrl+S" would be the Control key on a Mac, never ⌘; write
+   * "mod+s". Hints show a chord the platform's way (Ctrl+S, or ⌘S on a
+   * Mac).
+   *
    * @example
    * ```wren
    * import "gui/commands" for Command

@@ -37,8 +37,10 @@ test("focus is visible after keyboard use or in a text field, not after a click"
   t.focus(["button", "panel"], { self: true, textField: false });
   expect(t.observe("button")).toMatchObject({ focused: true, focusVisible: false });
   expect(t.observe("panel")).toMatchObject({ focused: false, focusWithin: true });
-  // A key while focused makes the ring show, as :focus-visible does.
-  expect([...t.key(null)]).toEqual(["button"]);
+  // A key while focused makes the ring show, as :focus-visible does, on the
+  // focused widget and every focusWithin ring around it.
+  expect([...t.key(null)]).toEqual(["button", "panel"]);
+  expect(t.observe("panel")).toMatchObject({ focusWithin: true, focusWithinVisible: true });
   expect(t.observe("button").focusVisible).toBe(true);
   t.press("field");
   t.release();
@@ -50,6 +52,23 @@ test("focus is visible after keyboard use or in a text field, not after a click"
   // Asked for without a ring, it has none however it came.
   t.focus(["quiet"], { self: true, textField: false, visible: false });
   expect(t.observe("quiet").focusVisible).toBe(false);
+});
+
+test("a focus asked for with a ring follows the last input (keyboard cues)", () => {
+  const t = new InteractionTracker<string>();
+  t.press("row");
+  t.release();
+  // A list focusing itself after a click, or a dialog's default button.
+  t.focus(["list"], { self: true, textField: false, visible: true });
+  expect(t.observe("list").focusVisible).toBe(false);
+  t.key(null);
+  expect(t.observe("list").focusVisible).toBe(true);
+  // From the keyboard the same request shows the ring; a text field always does.
+  t.focus(["next"], { self: true, textField: false, visible: true });
+  expect(t.observe("next").focusVisible).toBe(true);
+  t.press("field");
+  t.focus(["field"], { self: true, textField: true, visible: true });
+  expect(t.observe("field").focusVisible).toBe(true);
 });
 
 test("focus on a part that is no widget is focus within, not focus", () => {

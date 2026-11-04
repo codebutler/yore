@@ -329,8 +329,10 @@ test("an opaque border side still paints over a transparent base", () => {
 });
 
 test("dashed border paint is released when native path-effect acquisition fails", () => {
+  // A rounded border strokes with a dash effect; a square one fills its dashes.
   const fixture = faultFixture({
     border: { width: 1, pattern: "dashed", color: black },
+    radius: 4,
   });
   const sample = new kit.Paint();
   const prototype = Object.getPrototypeOf(sample) as Pick<Paint, "delete">;

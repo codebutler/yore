@@ -19,12 +19,16 @@ export type WrenErrorEvent = {
   /** 1-based source line; -1 on the runtime message (it carries none). */
   line: number;
   message: string;
+  /** A failed post's record (its runtime error and its frames). */
+  post?: boolean;
 };
 
 export type TestVM = {
   id: number;
   /** Wren result code: 0 ok, 1 compile error, 2 runtime error. */
   interpret: (source: string, opts?: InterpretOptions) => Promise<number>;
+  /** WrenVM.evaluateValue. */
+  evaluateValue: WrenVM["evaluateValue"];
   /** Everything written so far, concatenated (System.print emits two writes). */
   output: () => string;
   errors: () => WrenErrorEvent[];
@@ -88,11 +92,13 @@ export async function createTestVM(
     ...(opts.checkAnnotations ? { checkAnnotations: true } : {}),
     ...(opts.randomSeed !== undefined ? { randomSeed: opts.randomSeed } : {}),
     write: (text) => chunks.push(text),
-    onError: (type, module, line, message) => errors.push({ type, module, line, message }),
+    onError: (type, module, line, message, post) =>
+      errors.push({ type, module, line, message, ...(post ? { post: true } : {}) }),
   });
   return {
     id: vm.id,
     interpret: vm.interpret,
+    evaluateValue: vm.evaluateValue,
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {

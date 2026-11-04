@@ -265,14 +265,19 @@ test("a command dropped inside its own submenu is refused", () => {
   expect(store.history.timeline().steps).toHaveLength(before);
 });
 
-test("editing Shortcut normalizes it, and says why a bad one is refused", () => {
+test("editing Shortcut keeps its chord, and says why a bad one is refused", () => {
   const { store, editor, rejected } = setup();
   const save = add(store, "Save");
   editor.select(save);
-  editor.edit("shortcut", "ctrl+shift+s");
-  expect(store.commands.get()[0]!.shortcut).toBe("Ctrl+Shift+S");
+  editor.edit("shortcut", "Ctrl+Shift+S");
+  expect(store.commands.get()[0]!.shortcut).toBe("mod+shift+s");
+  editor.edit("shortcut", "⌥⌘S");
+  expect(store.commands.get()[0]!.shortcut).toBe("mod+alt+s");
+  editor.edit("shortcut", "Alt+S");
+  expect(store.commands.get()[0]!.shortcut).toBe("mod+alt+s");
+  expect(rejected.at(-1)).toMatch(/Alt\+S can't be a shortcut/);
   editor.edit("shortcut", "s");
-  expect(store.commands.get()[0]!.shortcut).toBe("Ctrl+Shift+S");
+  expect(store.commands.get()[0]!.shortcut).toBe("mod+alt+s");
   expect(rejected.at(-1)).toMatch(/needs Ctrl or Alt/);
   editor.edit("shortcut", "");
   expect(store.commands.get()[0]!.shortcut).toBeNull();
@@ -282,14 +287,21 @@ test("a shortcut the window already uses, or another command has, is warned abou
   const { store } = setup();
   const a = add(store, "Open");
   const b = add(store, "Save");
-  store.setCommandProp(a, "shortcut", "ctrl+o");
+  store.setCommandProp(a, "shortcut", "Ctrl+O");
   const commands = () => store.commands.get();
   expect(shortcutWarning(null, commands(), b)).toBeNull();
-  expect(shortcutWarning("Ctrl+S", commands(), b)).toBeNull();
-  expect(shortcutWarning("Ctrl+Z", commands(), b)).toMatch(/Undo/);
-  expect(shortcutWarning("Ctrl+Shift+P", commands(), b)).toMatch(/command palette/);
-  expect(shortcutWarning("Ctrl+O", commands(), b)).toMatch(/also Open's shortcut/);
-  expect(shortcutWarning("Ctrl+O", commands(), a)).toBeNull();
+  expect(shortcutWarning("mod+s", commands(), b)).toBeNull();
+  expect(shortcutWarning("mod+z", commands(), b)).toBe(
+    "Ctrl+Z is Undo's key in every window: it would shadow it while the form is focused.",
+  );
+  expect(shortcutWarning("mod+shift+p", commands(), b)).toMatch(/command palette/);
+  expect(shortcutWarning("mod+o", commands(), b)).toBe("Ctrl+O is also Open's shortcut.");
+  expect(shortcutWarning("mod+o", commands(), a)).toBeNull();
+  // Two spellings of one chord compare equal.
+  expect(shortcutWarning("shift+mod+z", commands(), b)).toMatch(/Redo/);
+  // A shared document's edit no loader checked: not a chord, or a refused one.
+  expect(shortcutWarning("Ctrl+S", commands(), b)).toMatch(/write mod\+s/);
+  expect(shortcutWarning("alt+s", commands(), b)).toMatch(/can't be a shortcut/);
 });
 
 test("View Code asks for the command's handler", () => {

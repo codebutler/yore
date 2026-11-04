@@ -63,6 +63,9 @@ export const FAILED = "__wren.failed";
 export const ENDED = "__wren.ended";
 /** A key sample's immediate answer, or the boundary where its block waited. */
 export const ANSWER = "__wren.answer";
+/** A fired block that did not run (released before its turn, or ended by
+ *  the watchdog): an awaited run waiting on it fails (EventDesc.awaited). */
+export const DROPPED = "__wren.dropped";
 
 /** Most params a `t.fn` block may declare (the block runner's arity arms). */
 export const MAX_FN_PARAMS = 8;
@@ -241,40 +244,48 @@ class Callbacks_ {
   // then wait on the same call again. Anything else is the call's answer.
   static resume_(r) {
     while (r is Map && r.containsKey("__wren_resume")) {
-      for (run in r["run"]) early_(run[0], run[1])
+      for (run in r["run"]) early_(run[0], run[1], run[2])
       r = JSON_.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
     }
     return r
   }
   foreign static reportErrors_(fiber)
-  static fireQueue_(ticket, id, json) {
-    return runBlock_(id, json, false, ticket)
+  static fireQueue_(ticket, id, json, run) {
+    return runBlock_(id, json, false, ticket, run)
   }
-  static early_(id, json) {
-    return runBlock_(id, json, true, -1)
+  static early_(id, json, run) {
+    return runBlock_(id, json, true, -1, run)
   }
   // A block runs between two posts that tell the host it is running, so
   // its host calls are its own caller's (the form that handed it over). Its
   // error is reported without ending the code that fired it. Decode before
-  // the boundary: a decode error means the binding itself is broken.
-  static runBlock_(id, json, early, ticket) {
+  // the boundary: a decode error means the binding itself is broken. Every
+  // post names \`run\`, the token the host gave this fire, so each run
+  // settles with its own result however a block's runs interleave.
+  static runBlock_(id, json, early, ticket, run) {
     var fn = __fns == null ? null : __fns[id]
-    if (fn == null) return
+    if (fn == null) {
+      Host.post("${DROPPED}", "%(run)")
+      return
+    }
     var a = JSON_.parse(json)
     if (__decode[id] != null) a = __decode[id].call(a)
     var ts = Answers_.take_()
-    Host.post("${BLOCK}", "%(id)")
+    Host.post("${BLOCK}", "[%(id),%(run)]")
     Answers_.enter_(ts)
     var f = Fiber.new { run_(fn, a) }
     reportErrors_(f)
     var r = f.try()
     Answers_.leave_(ts)
     // End must still stop the whole interpret, including a waiting handler.
-    if (f.error == ${wrenString(WATCHDOG_MESSAGE)}) Fiber.abort(f.error)
+    if (f.error == ${wrenString(WATCHDOG_MESSAGE)}) {
+      Host.post("${DROPPED}", "%(run)")
+      Fiber.abort(f.error)
+    }
     if (f.error == null) {
-      Host.post("${BLOCK}", "%(-id)")
+      Host.post("${BLOCK}", "[%(-id),%(run)]")
     } else {
-      Host.post("${FAILED}", JSON_.stringify([id, early, ticket]))
+      Host.post("${FAILED}", JSON_.stringify([id, early, ticket, run]))
     }
     return r
   }
@@ -316,9 +327,11 @@ function encode(expr: string, type: WrenType): string {
     case "bytes":
       return `Refs_.byteText(${expr})`;
     case "value":
-      // A Map literal may stand for a value (an item of a scene's list): it
-      // crosses as it is, any values inside it written by their fields.
-      return `(${expr} is Value_ ? ${expr}.toMap_ : ${expr})`;
+      // A value crosses as it is: JSON_ writes its cached wire text, so one
+      // read from the host (Color.window) is never parsed to be written
+      // again. A Map literal may stand for a value (an item of a scene's
+      // list), and crosses as it is too.
+      return expr;
     case "fn":
       return `(${expr} == null ? null : Callbacks_.add(${expr}, ${fnDecoder(type.params ?? {})}))`;
     case "list":
@@ -702,16 +715,56 @@ function propLines(
 
 /** Each arity of each constructor. A missing trailing param is a local var
  *  holding its default (or null); `fallback` is the body of an entry that
- *  gives none. */
+ *  gives none.
+ *
+ *  `late`: each host constructor is also a LATE constructor,
+ *  `late<Name>_(…)` with every parameter, which makes the host object for
+ *  an object already allocated. Wren runs a superclass's constructor only
+ *  through an explicit `super(…)`, so a subclass whose own constructor does
+ *  not call it (`class Note is Form { construct new(path) { … } }`) can make
+ *  its host object on first use with it instead. Each arity's constructor
+ *  calls it, the defaults filled in. */
 function ctorLines(
   owner: string,
   ctors: Readonly<Record<string, CtorDesc | readonly CtorDesc[]>>,
   fallback: (c: CtorDesc, name: string, given: readonly string[]) => string,
+  late = false,
 ): string[] {
   const out: string[] = [];
   for (const [name, entry] of Object.entries(ctors)) {
     for (const c of ctorList(entry)) {
       const names = Object.keys(c.params);
+      if (late && c.where === "host" && c.wren === undefined) {
+        // The body under a name only this class has, so a constructor
+        // reaches its own class's late constructor and never a subclass's
+        // of the same arity; `late<Name>_` is the name callers use.
+        const member = lateConstructorName(name, owner);
+        const params = names.join(", ");
+        out.push(
+          `  // ${owner}.${name}(${params}) on an object already made`,
+          ...block(
+            `${member}(${params})`,
+            [
+              `if (hostMade_) Fiber.abort(${wrenString(`${owner} is made already: its constructor runs once.`)})`,
+              ...vmBody(c.params, fallback(c, name, names)),
+            ],
+            "  ",
+          ),
+          `  ${lateConstructorName(name)}(${params}) { ${member}(${params}) }`,
+        );
+        for (let arity = requiredCount(c.params); arity <= names.length; arity++) {
+          const args = names.map((n, i) => {
+            if (i < arity) return n;
+            const d = c.params[n]!.default;
+            return d === undefined ? "null" : literal(d as ConstDesc["value"]);
+          });
+          out.push(
+            `  // ${owner}.${name}(${names.slice(0, arity).join(", ")})`,
+            `  construct ${name}(${names.slice(0, arity).join(", ")}) { ${member}(${args.join(", ")}) }`,
+          );
+        }
+        continue;
+      }
       for (let arity = requiredCount(c.params); arity <= names.length; arity++) {
         const ps = names.slice(0, arity);
         out.push(`  // ${owner}.${name}(${ps.join(", ")})`);
@@ -731,6 +784,12 @@ function ctorLines(
     }
   }
   return out;
+}
+
+/** A host constructor's late form (ctorLines): `new` is `lateNew_`; with
+ *  its class, the body only that class has (`lateFormNew_`). */
+export function lateConstructorName(ctor: string, owner = ""): string {
+  return `late${owner}${ctor[0]!.toUpperCase()}${ctor.slice(1)}_`;
 }
 
 /** A fragment's members, indented into a class body. */
@@ -769,15 +828,30 @@ function classSource(c: ClassDesc): string {
   // it answers (a subclass cannot reach its root's `_id`: `init_` can).
   // Every root gets it: a subclass's host constructor calls it.
   if (!c.extends && c.construct && c.idGetter)
-    lines.push(`  init_(ref) {`, `    _id = ref["__ref"][1]`, `    Refs_.add(_id, this)`, `  }`);
+    lines.push(
+      `  init_(ref) {`,
+      // Bound once: a second binding would re-point the object and leak the
+      // host object it had.
+      `    if (_id != null) Fiber.abort(${wrenString(`${c.name} is made already: it is bound to its host object once.`)})`,
+      `    _id = ref["__ref"][1]`,
+      `    Refs_.add(_id, this)`,
+      `  }`,
+    );
+  // Whether the object has its host object yet (a late constructor's guard).
+  if (!c.extends && c.construct) lines.push(`  hostMade_ { _id != null }`);
   lines.push(
-    ...ctorLines(c.name, c.constructors, (x, name) => {
-      if (x.where !== "host") return 'Fiber.abort("no constructor body")';
-      const map = Object.entries(x.params)
-        .map(([n, ty]) => `${wrenString(n)}: ${encode(n, ty)}`)
-        .join(", ");
-      return `init_(Host.callJSON(${wrenString(`${c.wire}.${name}`)}, {${map}}))`;
-    }),
+    ...ctorLines(
+      c.name,
+      c.constructors,
+      (x, name) => {
+        if (x.where !== "host") return 'Fiber.abort("no constructor body")';
+        const map = Object.entries(x.params)
+          .map(([n, ty]) => `${wrenString(n)}: ${encode(n, ty)}`)
+          .join(", ");
+        return `init_(Host.callJSON(${wrenString(`${c.wire}.${name}`)}, {${map}}))`;
+      },
+      true,
+    ),
   );
   const self = [`"self": id_`];
   for (const [name, p] of Object.entries(c.props))

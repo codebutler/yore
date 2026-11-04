@@ -3,9 +3,12 @@ import {
   SkiaFrameProfiler,
   skiaFrameProfiler,
   profileSkiaFrame,
+  noteSkiaDamage,
   noteSkiaPhase,
   noteSkiaPicture,
   profileSkiaPhase,
+  currentSkiaFrameStart,
+  noteSkiaGpuTime,
 } from "./skia-performance.ts";
 
 const sample = (start: number) => ({
@@ -151,5 +154,93 @@ test("desktop capture includes host work and folds renderer samples into one fra
   } finally {
     skiaFrameProfiler.enabled = false;
     skiaFrameProfiler.reset();
+  }
+});
+
+test("a recorded frame carries the noted damage and interval, and copySample copies them", () => {
+  skiaFrameProfiler.reset();
+  skiaFrameProfiler.enabled = true;
+  try {
+    // Outside a frame the note is a no-op, like noteSkiaPhase.
+    noteSkiaDamage(9, 1, 0);
+    profileSkiaFrame(
+      1,
+      () => {
+        noteSkiaDamage(2, 0.25, 1);
+        return true;
+      },
+      "desktop",
+      3,
+      16.5,
+    );
+    profileSkiaFrame(1, () => true, "desktop");
+    const seen: unknown[] = [];
+    const stop = skiaFrameProfiler.subscribe((frame) => seen.push(frame.damage));
+    profileSkiaFrame(1, () => {
+      noteSkiaDamage(1, 1, 0);
+      return true;
+    });
+    stop();
+    const frames = skiaFrameProfiler.frames();
+    expect(frames[0]!.damage).toEqual({ rects: 2, fraction: 0.25, bufferAge: 1 });
+    expect(frames[0]!.interval).toBe(16.5);
+    expect(frames[1]!.damage).toBeUndefined();
+    expect(frames[1]!.interval).toBeUndefined();
+    expect(seen).toEqual([{ rects: 1, fraction: 1, bufferAge: 0 }]);
+    // Frames hand out copies: mutating one cannot change the retained ring.
+    (frames[0]!.damage as { rects: number }).rects = 99;
+    expect(skiaFrameProfiler.frames()[0]!.damage!.rects).toBe(2);
+    expect(skiaFrameProfiler.trace().traceEvents[0]).toMatchObject({
+      args: { interval: 16.5, damage: { rects: 2, fraction: 0.25, bufferAge: 1 } },
+    });
+  } finally {
+    skiaFrameProfiler.enabled = false;
+    skiaFrameProfiler.reset();
+  }
+});
+
+test("a GPU time that arrives frames later lands on the frame that began it", () => {
+  const enabled = skiaFrameProfiler.enabled;
+  skiaFrameProfiler.reset();
+  skiaFrameProfiler.enabled = true;
+  try {
+    expect(currentSkiaFrameStart()).toBeUndefined();
+    const starts: number[] = [];
+    for (let i = 0; i < 2; i++)
+      profileSkiaFrame(
+        1,
+        () => {
+          starts.push(currentSkiaFrameStart()!);
+          // A renderer frame nested in the desktop frame keys by the desktop's.
+          profileSkiaFrame(1, () => {
+            expect(currentSkiaFrameStart()).toBe(starts[i]);
+            return true;
+          });
+          return true;
+        },
+        "desktop",
+      );
+    expect(currentSkiaFrameStart()).toBeUndefined();
+    const frames = skiaFrameProfiler.frames();
+    expect(frames.map((f) => f.start)).toEqual(starts);
+    expect(frames[0]!.gpuMs).toBeUndefined();
+    noteSkiaGpuTime(starts[0]!, 3.5, 7);
+    noteSkiaGpuTime(starts[1]!, 1.25);
+    noteSkiaGpuTime(-1, 9); // its frame left the ring: kept in the GPU list only
+    const after = skiaFrameProfiler.frames();
+    expect(after[0]).toMatchObject({ gpuMs: 3.5, gpuSpanMs: 7 });
+    expect(after[1]!.gpuMs).toBe(1.25);
+    expect(after[1]!.gpuSpanMs).toBeUndefined();
+    expect(skiaFrameProfiler.gpuTimes()).toEqual([
+      { start: starts[0]!, gpuMs: 3.5, gpuSpanMs: 7 },
+      { start: starts[1]!, gpuMs: 1.25 },
+      { start: -1, gpuMs: 9 },
+    ]);
+    expect(skiaFrameProfiler.trace().traceEvents[0]!.args).toMatchObject({ gpuMs: 3.5 });
+    skiaFrameProfiler.reset();
+    expect(skiaFrameProfiler.gpuTimes()).toEqual([]);
+  } finally {
+    skiaFrameProfiler.reset();
+    skiaFrameProfiler.enabled = enabled;
   }
 });

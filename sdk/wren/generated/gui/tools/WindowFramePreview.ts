@@ -53,7 +53,7 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       },
       t.void,
       "The chrome to draw. A title-only change retitles in place.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindLook: method(
       {
@@ -101,7 +101,7 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       { size: t.record({ width: t.num, height: t.num }, "WindowFrameClientSize") },
       t.void,
       "The client box — the window's body size, not its outer size.",
-      { fluent: true },
+      { fluent: true, nowait: true },
     ),
     bindClientSize: method(
       { signal: t.follows(t.record({ width: t.num, height: t.num }, "WindowFrameClientSize")) },

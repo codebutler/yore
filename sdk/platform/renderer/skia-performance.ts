@@ -1,4 +1,5 @@
-// Opt-in bounded CPU frame capture. This measures submission, NOT GPU completion.
+// Opt-in bounded CPU frame capture. This measures submission, NOT GPU completion;
+// a host that can time its GPU attaches that later (`noteSkiaGpuTime`).
 import { storageHost } from "../storage-host.ts";
 
 export type SkiaFramePhase =
@@ -13,10 +14,20 @@ export type SkiaFramePhase =
   | "cursor";
 export type SkiaPictureKind = "window" | "displayList";
 type PictureRoots = Record<string, { kind: SkiaPictureKind; outcomes: Record<string, number> }>;
+export interface SkiaFrameDamage {
+  readonly rects: number;
+  /** Damaged share of the output surface, 0..1. */
+  readonly fraction: number;
+  readonly bufferAge: number;
+}
 export interface SkiaFrameSample {
   readonly scope?: "renderer" | "desktop";
   /** Scheduler clock arrival minus the host's callback timestamp; absent for drawNow. */
   readonly scheduleDelay?: number;
+  /** Scheduler callback timestamp minus the previous callback's; absent on the first frame and for drawNow. */
+  readonly interval?: number;
+  /** Output damage the frame presented; absent when the frame did not note any. */
+  readonly damage?: SkiaFrameDamage;
   readonly start: number;
   readonly duration: number;
   readonly roots: number;
@@ -24,11 +35,26 @@ export interface SkiaFrameSample {
   readonly phases: Partial<Record<SkiaFramePhase, { start: number; duration: number }>>;
   readonly pictures: Readonly<Record<string, number>>;
   readonly pictureRoots: PictureRoots;
+  /** GPU time of the frame's own work, ms, attached when the host learns it
+   * (frames later): native Metal, the union of Skia's command-buffer spans;
+   * browser, a WebGL TIME_ELAPSED query from acquire to the surface flush
+   * (`yore.skia.gpuTimerDebug`). Absent when the host could not time it. */
+  readonly gpuMs?: number;
+  /** Native only: the frame's whole GPU window (marker start to present end),
+   * ms, idle while the CPU composed included. */
+  readonly gpuSpanMs?: number;
+}
+/** A GPU time as it arrived, keyed by its frame's `start`. */
+export interface SkiaFrameGpuTime {
+  readonly start: number;
+  readonly gpuMs: number;
+  readonly gpuSpanMs?: number;
 }
 
 function copySample(sample: SkiaFrameSample): SkiaFrameSample {
   return {
     ...sample,
+    ...(sample.damage ? { damage: { ...sample.damage } } : {}),
     phases: Object.fromEntries(
       Object.entries(sample.phases).map(([key, phase]) => [key, { ...phase }]),
     ),
@@ -46,6 +72,7 @@ function copySample(sample: SkiaFrameSample): SkiaFrameSample {
 export class SkiaFrameProfiler {
   #samples: SkiaFrameSample[] = [];
   #next = 0;
+  #gpu: SkiaFrameGpuTime[] = [];
   readonly #listeners = new Set<(sample: SkiaFrameSample) => void>();
   enabled = false;
   constructor(readonly capacity = 240) {
@@ -77,6 +104,25 @@ export class SkiaFrameProfiler {
   reset(): void {
     this.#samples = [];
     this.#next = 0;
+    this.#gpu = [];
+  }
+  /** Attaches a GPU time to the recorded frame that began at `start` (if it is
+   * still in the ring) and keeps it in the GPU list, which outlives the ring. */
+  recordGpu(time: SkiaFrameGpuTime): void {
+    if (!this.enabled) return;
+    if (this.#gpu.length >= this.capacity * 4) this.#gpu.splice(0, this.capacity);
+    this.#gpu.push(time);
+    const i = this.#samples.findIndex((sample) => sample.start === time.start);
+    if (i >= 0)
+      this.#samples[i] = {
+        ...this.#samples[i]!,
+        gpuMs: time.gpuMs,
+        ...(time.gpuSpanMs !== undefined ? { gpuSpanMs: time.gpuSpanMs } : {}),
+      };
+  }
+  /** The GPU times that arrived since the last reset, oldest first. */
+  gpuTimes(): SkiaFrameGpuTime[] {
+    return this.#gpu.map((time) => ({ ...time }));
   }
   frames(): SkiaFrameSample[] {
     const ordered =
@@ -105,6 +151,10 @@ export class SkiaFrameProfiler {
             pictureRoots: sample.pictureRoots,
             scope: sample.scope ?? "renderer",
             scheduleDelay: sample.scheduleDelay,
+            interval: sample.interval,
+            damage: sample.damage,
+            gpuMs: sample.gpuMs,
+            gpuSpanMs: sample.gpuSpanMs,
           },
         },
         ...Object.entries(sample.phases).map(([name, phase]) => ({
@@ -124,10 +174,12 @@ export class SkiaFrameProfiler {
 export const skiaFrameProfiler = new SkiaFrameProfiler();
 let installed = false;
 let active: {
+  start: number;
   scope: "renderer" | "desktop";
   phases: SkiaFrameSample["phases"];
   pictures: Record<string, number>;
   pictureRoots: PictureRoots;
+  damage?: SkiaFrameDamage;
 } | null = null;
 
 export function installSkiaPerformance(): void {
@@ -149,15 +201,36 @@ export function installSkiaPerformance(): void {
     },
     reset: () => skiaFrameProfiler.reset(),
     frames: () => skiaFrameProfiler.frames(),
+    gpu: () => skiaFrameProfiler.gpuTimes(),
     trace: () => skiaFrameProfiler.trace(),
   };
+}
+
+/** The `start` of the desktop frame being drawn, the key a host's later GPU
+ * time is attached by; undefined when no frame is being profiled. */
+export function currentSkiaFrameStart(): number | undefined {
+  return active?.scope === "desktop" ? active.start : undefined;
+}
+
+/** A host's GPU time for the frame that began at `start`; see SkiaFrameSample.gpuMs. */
+export function noteSkiaGpuTime(start: number, gpuMs: number, gpuSpanMs?: number): void {
+  skiaFrameProfiler.recordGpu({
+    start,
+    gpuMs,
+    ...(gpuSpanMs !== undefined ? { gpuSpanMs } : {}),
+  });
 }
 
 export function noteSkiaPhase(phase: SkiaFramePhase, start: number, duration: number): void {
   if (active) active.phases[phase] = { start, duration };
 }
 
-/** Host phases are nested within the desktop sample; cursor is inside present. */
+/** Records the output damage of the frame in progress; a no-op outside a frame. */
+export function noteSkiaDamage(rects: number, fraction: number, bufferAge: number): void {
+  if (active) active.damage = { rects, fraction, bufferAge };
+}
+
+/** Host phases are nested within the desktop sample; cursor is inside post. */
 export function profileSkiaPhase<T>(phase: SkiaFramePhase, run: () => T): T {
   if (!active) return run();
   const start = performance.now();
@@ -180,15 +253,16 @@ export function profileSkiaFrame(
   draw: () => boolean,
   scope: "renderer" | "desktop" = "renderer",
   scheduleDelay?: number,
+  interval?: number,
 ): boolean {
   if (!skiaFrameProfiler.enabled) return draw();
   // drawSurface also runs standalone in CPU hosts. Inside a desktop frame it
   // contributes its phases to that frame instead of creating a duplicate row.
   if (scope === "renderer" && active?.scope === "desktop") return draw();
   const previous = active;
-  const frame = { scope, phases: {}, pictures: {}, pictureRoots: {} };
-  active = frame;
   const start = performance.now();
+  const frame = { start, scope, phases: {}, pictures: {}, pictureRoots: {} };
+  active = frame;
   let outcome: SkiaFrameSample["outcome"] = "error";
   try {
     const presented = draw();
@@ -196,13 +270,15 @@ export function profileSkiaFrame(
     return presented;
   } finally {
     active = previous;
+    const { start: _start, ...recorded } = frame;
     skiaFrameProfiler.record({
       start,
       duration: performance.now() - start,
       roots,
       outcome,
       scheduleDelay,
-      ...frame,
+      interval,
+      ...recorded,
     });
   }
 }

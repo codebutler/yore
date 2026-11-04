@@ -13,11 +13,15 @@
 // control follows on each axis when the container changes size (left or
 // right, top or bottom; neither keeps its place relative to the middle).
 // A Fill axis follows both edges, so there is exactly one way to stretch.
+// At run time the toolkit's anchoring does the following (Widget.anchored,
+// sdk/gui/anchoring.ts — `axisAnchors` maps Anchor onto it); `anchoredRect`
+// is the designer's model edit, the same rule applied to stored rectangles.
 
 import type { PropValue } from "./controls/types.ts";
 import { validFrTracks } from "../../gui/internal/grid-tracks.ts";
 
-import { Sizing, type AxisSizing, type WidgetSizing } from "../../gui/sizing.ts";
+import { Sizing, type AxisSizing } from "../../gui/sizing.ts";
+import type { AxisAnchor } from "../../gui/anchoring.ts";
 
 // A grid's Row Sizes rule, for the designer's edit check.
 export { parseFrTracks } from "../../gui/internal/grid-tracks.ts";
@@ -117,29 +121,24 @@ export function realizedModes(modes: ControlModes, placesChildren: boolean): Con
   };
 }
 
-/** The toolkit sizing of a control's host: Fixed at its stored size. */
+/** The toolkit sizing of a control's host, per axis: Fixed at its stored
+ *  size; a Fill axis bounded below by `min` (a placed control's stretch
+ *  stops at its type's minimum size). */
 export function hostSizing(
   modes: ControlModes,
   size: { readonly width: number; readonly height: number },
-): WidgetSizing {
-  const axis = (mode: SizingMode, n: number): AxisSizing =>
-    mode === "fill" ? Sizing.fill() : mode === "hug" ? Sizing.hug() : Sizing.fixed(n);
-  return { width: axis(modes.width, size.width), height: axis(modes.height, size.height) };
-}
-
-/** A placed (not flowed) control's host sizing: a Fill axis is already the
- *  stretched rectangle anchors keep, so only Hug is left to the layout. */
-export function placedSizing(
-  modes: ControlModes,
-  size: { readonly width: number; readonly height: number },
-): WidgetSizing {
-  return hostSizing(
-    {
-      width: modes.width === "hug" ? "hug" : "fixed",
-      height: modes.height === "hug" ? "hug" : "fixed",
-    },
-    size,
-  );
+  min?: { readonly width: number; readonly height: number },
+): { readonly width: AxisSizing; readonly height: AxisSizing } {
+  const axis = (mode: SizingMode, n: number, lo: number | undefined): AxisSizing =>
+    mode === "fill"
+      ? Sizing.fill(lo === undefined ? undefined : { min: lo })
+      : mode === "hug"
+        ? Sizing.hug()
+        : Sizing.fixed(n);
+  return {
+    width: axis(modes.width, size.width, min?.width),
+    height: axis(modes.height, size.height, min?.height),
+  };
 }
 
 /** Which of Width/Height the stored value decides: the Fixed axes. */
@@ -196,6 +195,20 @@ export function effectiveAnchors(props: Readonly<Record<string, PropValue>>): An
         ...(modes.height === "fill" ? { top: true, bottom: true } : {}),
       }
     : pins;
+}
+
+/** A placed control's anchors as the toolkit's per-axis anchors
+ *  (sdk/gui/anchoring.ts): the edge it follows on each axis, or "center"
+ *  for neither. A Fill axis follows both edges whatever this says. */
+export function axisAnchors(props: Readonly<Record<string, PropValue>>): {
+  readonly horizontal: AxisAnchor;
+  readonly vertical: AxisAnchor;
+} {
+  const pins = parseAnchor(props.anchor ?? null);
+  return {
+    horizontal: pins.left ? "start" : pins.right ? "end" : "center",
+    vertical: pins.top ? "start" : pins.bottom ? "end" : "center",
+  };
 }
 
 /** Every pin combination, for the Anchor dropdown (the common ones first). */

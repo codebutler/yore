@@ -50,6 +50,7 @@ const IDS = [
   "surf.next-tab",
   "surf.previous-tab",
   "surf.console",
+  "surf.view-source",
 ];
 
 test("Surf declares its commands, a title list and the old toolbar as the default slot", () => {
@@ -64,6 +65,7 @@ test("Surf declares its commands, a title list and the old toolbar as the defaul
     "surf.next-tab",
     "surf.previous-tab",
     "separator",
+    "surf.view-source",
     "surf.console",
   ]);
   expect(win.toolbarEntries()).toEqual([
@@ -99,6 +101,7 @@ test("labels, icons, groups and chords", () => {
     ["surf.next-tab", "Next Tab", null, "Tabs", ["ctrl+tab"]],
     ["surf.previous-tab", "Previous Tab", null, "Tabs", ["ctrl+shift+tab"]],
     ["surf.console", "Console", "terminal", "View", ["mod+shift+j"]],
+    ["surf.view-source", "View Source", "code", "View", ["mod+u"]],
   ];
   for (const [id, label, icon, group, chords] of spec) {
     const command = win.command(id)!;
@@ -117,7 +120,10 @@ test("Back and Forward are disabled without history, and Close Tab without a tab
   expect(win.command("surf.back")!.isEnabled()).toBe(false);
   expect(win.command("surf.forward")!.isEnabled()).toBe(false);
   expect(win.command("surf.close-tab")!.isEnabled()).toBe(false);
+  expect(win.command("surf.view-source")!.isEnabled()).toBe(false);
   await view.openTab();
+  // A blank tab shows a status screen, not a page: no source to show.
+  expect(win.command("surf.view-source")!.isEnabled()).toBe(false);
   expect(win.command("surf.close-tab")!.isEnabled()).toBe(true);
 });
 

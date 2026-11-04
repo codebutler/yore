@@ -127,7 +127,7 @@ export function createCanvasUiEnvironment(
       if (surface) {
         // False when observing the root retired it; its unmount clears
         // `tree`, so the next frame draws whatever is mounted then.
-        if (!renderer.drawSurface(target, tree ? [tree] : [])) invalidate();
+        if (!renderer.drawSurface(target, tree ? [tree] : []).drawn) invalidate();
         else {
           presentation?.present();
           if (tree?.visible && tree.painter.animating) invalidate();
@@ -141,9 +141,11 @@ export function createCanvasUiEnvironment(
       tree = mounted;
       return mounted;
     }
-    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): void {
-      super.apply(...args);
-      invalidate();
+    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): boolean {
+      // A batch that repeats the values a node holds draws no frame.
+      const changed = super.apply(...args);
+      if (changed) invalidate();
+      return changed;
     }
     override readInputAvailability(
       ...args: Parameters<SkiaWidgetRenderer["readInputAvailability"]>
@@ -229,7 +231,7 @@ export function createCanvasUiEnvironment(
       if (disposed || !tree || tree.stopped || !surface || !presentation)
         throw new Error("Canvas surface is unavailable");
       const scale = browser.services.geometry.read().scale;
-      if (!renderer.drawSurface({ kit, surface, scale, palette }, [tree]))
+      if (!renderer.drawSurface({ kit, surface, scale, palette }, [tree]).drawn)
         throw new Error("Canvas content changed while printing; try again");
       presentation.present();
       const rect = tree.visualRect(id);

@@ -212,7 +212,7 @@ export interface SkiaApi {
    * are acquired separately by the host and never change document storage. */
   MakeSurface(width: number, height: number): SkiaSurface | null;
   /** Records draw commands into a `SkiaPicture` a canvas replays natively.
-   *  A host without one (the native FFI, today) paints every root directly. */
+   *  A host without one paints every root directly. */
   readonly PictureRecorder?: new () => SkiaPictureRecorder;
   MakeImage(
     info: SkiaImageInfo,
@@ -327,7 +327,10 @@ export interface SkiaPictureRecorder {
 
 export interface SkiaSurface {
   dispose(): void;
-  flush(): void;
+  /** Submit the surface's drawing. `dirtyRect` ([left, top, right, bottom],
+   *  device px) is what changed since the last flush: CanvasKit's software
+   *  surface copies only it to its canvas; GPU surfaces ignore it. */
+  flush(dirtyRect?: readonly [number, number, number, number]): void;
   getCanvas(): SkiaCanvas;
   height(): number;
   width(): number;

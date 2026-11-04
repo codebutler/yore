@@ -124,7 +124,7 @@ export class ShareStatus extends Widget {
       .paint({
         typography: { ...this.state.paint.typography, italic: connecting },
       })
-      .hover(new Style().background(hover));
+      .paintState("hover", new Style().background(hover));
     return this;
   }
 

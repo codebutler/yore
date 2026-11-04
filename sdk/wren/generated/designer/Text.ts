@@ -166,6 +166,26 @@ export const TextDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "format",
+      label: "Format",
+      description:
+        'Sets how a string text is read: "plain" shows it as written, "markdown" formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no access key. Text given as runs shows as it is either way, and the text reads back as it was set.',
+      kind: "enum",
+      options: [
+        {
+          value: "plain",
+          label: "Plain",
+        },
+        {
+          value: "markdown",
+          label: "Markdown",
+        },
+      ],
+      setter: "format",
+      reader: "getFormat",
+      default: "plain",
+    },
+    {
       key: "padX",
       label: "Horizontal Padding",
       description: "Sets the padding on the left and right, in pixels.",
@@ -274,7 +294,7 @@ export const TextDesign: DesignerControl = {
       key: "text",
       label: "Text",
       description:
-        "Sets the text: a string, or runs. Text that labels a control (`labelFor`) reads an `&` before a letter or digit as its access key: `&Name:` underlines the N, and Alt+N moves the focus to the control. `&&` is an ampersand; any other text shows its `&` as written.",
+        "Sets the text: a string, or runs. Text that labels a control (`labelFor`) reads an `&` before a letter or digit as its access key: `&Name:` underlines the N, and Alt+N moves the focus to the control (unless `useMnemonic` is off). `&&` is an ampersand; any other text shows its `&` as written.",
       kind: "multiline",
       setter: "text",
       reader: "getText",
@@ -290,6 +310,16 @@ export const TextDesign: DesignerControl = {
       setter: "tooltip",
       reader: "getTooltip",
       default: "",
+    },
+    {
+      key: "useMnemonic",
+      label: "Use Mnemonic",
+      description:
+        "Whether an `&` in the text marks its access key when the text labels a control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus to the control. Off shows every `&` as written.",
+      kind: "boolean",
+      setter: "useMnemonic",
+      reader: "isUseMnemonic",
+      default: true,
     },
     {
       key: "verticalAlignment",

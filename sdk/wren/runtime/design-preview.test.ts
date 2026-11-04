@@ -11,7 +11,7 @@ import { recordingEnvironment } from "../../gui/test-environment.ts";
 import type { SessionHost } from "../../gui/internal/host-services.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { previewBoundValues } from "./design-preview.ts";
-import { addControl, blankForm, setBind, setCode, type FormDoc } from "./form-model.ts";
+import { addControl, blankForm, setBind, setCode, setProp, type FormDoc } from "./form-model.ts";
 import { blankProject, parseProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { createFakes } from "./testing/fakes.ts";
 import { wireByName } from "./test-wiring.ts";
@@ -57,6 +57,19 @@ ${line}
 describe("previewBoundValues", () => {
   test("a Label bound to a module getter reads the module's value", async () => {
     const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
+    const p = project(doc, [{ name: "Data", code: 'class Data { static greeting { "hi" } }\n' }]);
+    const out = await previewBoundValues(p, "Form1", {});
+    expect(out.error).toBeUndefined();
+    expect(out.values.get("c_label")).toEqual({ text: "hi" });
+  });
+
+  test("a grid Box with Row Sizes builds in the sandbox: its rows are the Box's own", async () => {
+    let doc = addControl(form(), "Box", {
+      rect: { x: 10, y: 100, width: 200, height: 80 },
+      id: "c_grid",
+    }).doc;
+    doc = setProp(setProp(doc, "c_grid", "flow", "grid"), "c_grid", "gridRowSizes", "1 2");
+    doc = setBind(doc, "c_label", "text", { formula: "Data.greeting" });
     const p = project(doc, [{ name: "Data", code: 'class Data { static greeting { "hi" } }\n' }]);
     const out = await previewBoundValues(p, "Form1", {});
     expect(out.error).toBeUndefined();

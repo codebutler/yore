@@ -11,6 +11,9 @@ export const WINDOW_FRAME_MOTION = {
 /** CSS `ease-in-out`, used when a window moves to an authored position. */
 export const WINDOW_MOVE_CURVE = [0.42, 0, 0.58, 1] as const;
 
+/** CSS `ease`, the curve a window rolls up and down on. */
+export const WINDOW_COLLAPSE_CURVE = [0.25, 0.1, 0.25, 1] as const;
+
 function bezierProgress(
   progress: number,
   curve: readonly [number, number, number, number],
@@ -37,4 +40,8 @@ export function windowMorphProgress(progress: number): number {
 
 export function windowMoveProgress(progress: number): number {
   return bezierProgress(progress, WINDOW_MOVE_CURVE);
+}
+
+export function windowCollapseProgress(progress: number): number {
+  return bezierProgress(progress, WINDOW_COLLAPSE_CURVE);
 }

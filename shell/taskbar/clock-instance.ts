@@ -3,7 +3,7 @@ import { now } from "../../sdk/std/time.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { Box, accentColor as accent, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
-import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { taskbarButton } from "./keyboard-button.ts";
 import type { UiScheduler } from "../../sdk/platform/ui-environment.ts";
 export interface ClockDependencies {
   toggleAppVisibility: (id: string) => unknown;
@@ -50,20 +50,17 @@ export function createClock({
     .foreground(fg(0.55))
     .bindVisible(computed(() => mobile || !narrowViewport.get()));
   if (mobile) date.size(11);
-  const clock = widgetKernel(
-    widgetKernel(
-      new Box()
-        .inlineFlex()
-        .flexNone()
-        .items("center")
-        .gap(8)
-        .padX(10)
-        .borderLeft(accent(0.35))
-        .foreground(fg(0.85))
-        .nowrap()
-        .cursor("pointer"),
-    )
-      .semantics({ role: "button", focusable: true, tabIndex: 0 })
+  const clock = taskbarButton(
+    new Box()
+      .inlineFlex()
+      .flexNone()
+      .items("center")
+      .gap(8)
+      .padX(10)
+      .borderLeft(accent(0.35))
+      .foreground(fg(0.85))
+      .nowrap()
+      .cursor("pointer")
       .ariaLabel("Clock")
       .tooltip("Clock")
       .child(time)
@@ -71,11 +68,8 @@ export function createClock({
       .onClick(() => {
         toggleAppVisibility("clock");
       }),
-  ).onKeyEvent((event) => {
-    if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
-    toggleAppVisibility("clock");
-    return { type: "consume" };
-  });
+    () => toggleAppVisibility("clock"),
+  );
   if (mobile) clock.lineHeight(1.05);
   clock.own(stopNarrowViewport);
 

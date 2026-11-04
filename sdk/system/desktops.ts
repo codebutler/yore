@@ -23,7 +23,7 @@ import { pushHandler, isTextInput } from "./keyboard.ts";
 import { desktopEffects } from "../platform/renderer/desktop-effects.ts";
 import type { Window } from "../gui/toolkit.ts";
 import { computed, effect, signal, untrack, type Signal } from "../std/signal.ts";
-import { Box, Menu, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
+import { Box, Menu, Style, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
 import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export const NUM_DESKTOPS = 4;
@@ -248,6 +248,8 @@ export function createDesktopPager(): Box {
         .radioControl()
         .bindCheckedState(active[i])
         .tabIndex(0)
+        // Tab reaches each cell from the taskbar; show which one has it.
+        .focusStyle(new Style().focusRing("outside"))
         .bindBackground(
           computed(() =>
             active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),

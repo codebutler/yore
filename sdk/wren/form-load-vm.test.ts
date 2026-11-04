@@ -295,7 +295,8 @@ System.print("closed %(form.isClosed())")
 `);
         expect(vm.errors()).toEqual([]);
         expect(rc).toBe(0);
-        expect(vm.output()).toBe("unload begins\nunload ends, closed false\nclosed true\n");
+        // Closed from close() on, while its Unload still runs.
+        expect(vm.output()).toBe("unload begins\nunload ends, closed true\nclosed true\n");
       } finally {
         vm.dispose();
       }

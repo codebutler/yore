@@ -19,18 +19,21 @@
 //
 //   the descriptors' classes   emitted by sdk/wren/bindings/emit-wren.ts
 //   class WrenchHost_          form entry posts and event wiring
-//   class WrenchForms_         every form instance by id, which are loaded,
-//                              and the designer's controls, commands and popups
+//   class WrenchForms_         each form's default copy, run ids, the
+//                              designer's controls, commands and popups, and
+//                              Wrench's lifecycle around each form's toolkit
+//                              Form (its Load / Unload blocks, the close box)
+//   class WrenchChrome_        each form's frame, size and switches
 //   class WrenchPlace_         what a form's build_ made, and this.add/remove
 //   class <Form>__Build_       each form's and UserControl's controls class
-//   class WrenchForm_          Wrench's lifecycle around each form's toolkit
-//                              Form (its Load / Unload in the VM)
 //   class Forms                one static getter per form: `Forms.Detail`
 //
-// Every form is registered with the bindings' `Refs_` under its host id, and
-// a control, command or popup is the widget, Command or Menu its Wren made,
-// so a ref the host sends back (an event's source, a Menu's items) is the
-// same object code holds.
+// Every form IS its toolkit Form (gui/form), made on its first use with the
+// generated late constructor, and a control, command or popup is the
+// widget, Command or Menu its Wren made, so a ref the host sends back (an
+// event's source, a Menu's items) is the same object code holds. A closed
+// form is done, as a toolkit Form is: `Forms.X` is then a fresh copy whose
+// Load runs again.
 //
 // A project is ONE Wren module (the VM's shim has no module loader), but
 // controls, commands and popups belong to their form (M2): each is a GETTER on the
@@ -59,12 +62,12 @@
 // `this` is the form inside its own code; there is no `Me`. The host tracks
 // form entry and the running block for timers and dialog parent windows.
 //
-// Dialogs: showDialog(arg) loads the form fresh (its Load, e.arg), shows it
-// modally and waits inside the calling handler on one parked host call
-// (wrench.dialog). While it waits the bindings answer it early with ordinary
-// event blocks through Callbacks_.resume_, as for any parked host call.
-// It returns when the dialog unloads — with what it
-// passed to close(result), or null when the user closed its window.
+// Dialogs: showDialog(arg) is the toolkit Form's: it loads the form (its
+// Load, e.arg), shows it as a sheet on the form that asked and waits inside
+// the calling handler on its parked host call. While it waits the bindings
+// answer it early with ordinary event blocks, as for any parked host call.
+// It returns when the dialog closes — with what it passed to close(result),
+// or null when the user closed its window.
 
 import type {
   FormDoc,
@@ -100,6 +103,8 @@ import { eventOf } from "../bindings/define.ts";
 import { builtinControlType } from "./controls/registry.ts";
 import { Command as CommandDesc } from "../generated/gui/commands/Command.ts";
 import { commandChildren, tidySeparators } from "./command-tree.ts";
+import { formFrameFlags } from "./form-chrome.ts";
+import type { WindowFrameFlags } from "../../gui/internal/widgets/window-frame-preview.ts";
 import {
   buildClassName,
   buildClassSource,
@@ -449,6 +454,15 @@ export interface PreludeForm {
     readonly height: number;
     readonly backColor: string | null;
   };
+  /** A form's window (form-chrome.ts): its label, frame switches, AllowDrop
+   *  and whether it remembers its position; absent: a plain resizable
+   *  window labelled by its name (test fixtures). */
+  readonly chrome?: {
+    readonly label: string;
+    readonly flags: WindowFrameFlags;
+    readonly allowDrop: boolean;
+    readonly remember: boolean;
+  };
 }
 
 /** What a UserControl's base class adds for the form that places it: a
@@ -490,6 +504,16 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
         height: f.doc.form.height,
         backColor: f.doc.form.backColor,
       },
+      ...(f.doc.form.userControl
+        ? {}
+        : {
+            chrome: {
+              label: f.doc.form.text,
+              flags: formFrameFlags(f.doc.form),
+              allowDrop: f.doc.form.allowDrop === true,
+              remember: f.doc.form.startPosition === "remember",
+            },
+          }),
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
       ...(f.doc.form.userControl
         ? {
@@ -533,8 +557,6 @@ export function formArg(id: string): ObjectRef {
 }
 
 const HOST_SOURCE = `class WrenchHost_ {
-  static form_(fid, what) { Host.callJSON("wrench.form", [fid, what]) }
-  static form_(fid, what, arg) { Host.callJSON("wrench.form", [fid, what, arg]) }
   static wire_(form, object, event, method, subscribe, arity) {
     if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null]) })
     if (arity == 1) subscribe.call(Fn.new {|a0| form.raise_(method, [a0]) })
@@ -565,13 +587,13 @@ class WrenchForms_ {
   // UserControl's object, which the form's build_() made when it loaded. A
   // copy of a form (Note.new(path)) builds controls of its own.
   static own_(form, id) {
-    ensure_(form.fid_)
+    ensure_(form)
     return form.made_["c"][id]
   }
   // A form's command or popup (R4): its Command or Menu, made by the
-  // form's commands_() each time it loads.
+  // form's commands_() when it loads.
   static command_(form, id) {
-    ensure_(form.fid_)
+    ensure_(form)
     return form.commands__[id]
   }
   // Where a form's toolbar arrangement is kept: per run (the IDE's project,
@@ -580,46 +602,43 @@ class WrenchForms_ {
   static toolbarId_(name, docId) { __place == null ? name : "%(__place):%(docId)" }
   // A UserControl's object on a loaded form (F15): its run id is its own.
   static addPart_(fid, part) {
-    if (__byId == null) __byId = {}
-    if (__loaded == null) __loaded = {}
-    __byId[fid] = part
+    if (__parts == null) __parts = {}
+    __parts[fid] = part
     part.bind_(fid)
-    __loaded[fid] = true
   }
-  // A form's run instance, by its id; it adopts the toolkit Form the host
-  // made for it (a fresh one after every unload).
-  static add_(fid, form) {
-    if (__byId == null) __byId = {}
-    if (__loaded == null) __loaded = {}
-    __byId[fid] = form
-    form.bind_(fid)
-    form.init_(Host.callJSON("wrench.formRef", fid))
-    var outer = WrenchHost_.enter_(fid)
-    form.formWire_()
-    WrenchHost_.leave_(outer)
+  static part_(fid) { __parts == null ? null : __parts[fid] }
+  static dropPart_(fid) {
+    if (__parts != null) __parts.remove(fid)
   }
-  // A copy of form docId made with its class's constructor: the host gives
-  // it an id of its own (and its own controls) the first time it is used.
-  static adopt_(form, docId) {
-    var fid = null
-    if (__claimed != null) {
-      var i = 0
-      while (i < __claimed.count) {
-        if (Object.same(__claimed[i][0], form)) {
-          fid = __claimed.removeAt(i)[1]
-          break
-        }
-        i = i + 1
-      }
-    }
-    add_(fid != null ? fid : Host.callJSON("wrench.newInstance", docId), form)
+  // Forms.X: each form's default copy, made at boot by its run class, and
+  // made again (a fresh object, its Load to run again) once the last one
+  // has closed.
+  static default_(docId, maker) {
+    if (__makers == null) __makers = {}
+    if (__defaults == null) __defaults = {}
+    __makers[docId] = maker
+    makeDefault_(docId)
   }
-  // The run id the next copy of form docId its run class makes adopts
-  // (newCopySource): one the host made for it already, a document's copy
-  // with its file.
-  static next_(docId, fid) {
+  static makeDefault_(docId) {
+    // The run class claims the default copy's run id: the form's own.
+    next_(docId, docId, null)
+    var form = __makers[docId].call()
+    __defaults[docId] = form
+    return form
+  }
+  // Fresh only once the old copy's Unload has finished: inside it (its own
+  // code, or another form's during an async Unload) Forms.X is still the
+  // closing form, not a new one that would load.
+  static form_(docId) {
+    var form = __defaults[docId]
+    return form.closed_ && !form.loaded_ ? makeDefault_(docId) : form
+  }
+  // The run id (and frame) the next copy of form docId its run class makes
+  // takes: the default copy's (docId), or a document's copy made for its
+  // file (newCopySource), whose frame is a document window's.
+  static next_(docId, fid, document) {
     if (__next == null) __next = {}
-    __next[docId] = fid
+    __next[docId] = [fid, document]
   }
   // A run class's construction takes the id waiting for it before any of
   // the form's own code runs, so a constructor that fails leaves none
@@ -627,13 +646,12 @@ class WrenchForms_ {
   // that never opened).
   static claim_(form, docId) {
     if (__next == null || !__next.containsKey(docId)) return
-    var fid = __next.remove(docId)
-    if (fid == null) return
+    var next = __next.remove(docId)
     if (__claimed == null) __claimed = []
-    __claimed.add([form, fid])
+    __claimed.add([form, next[0], next[1]])
   }
-  // A construction that failed before adopt_ took its claim: the host lets
-  // the claim (and the half-made object it holds) go. Whether there was one.
+  // A construction that failed before its first use took its claim: the
+  // claim (and the half-made object it holds) goes. Whether there was one.
   static unclaim_(fid) {
     if (__claimed == null) return false
     var i = 0
@@ -646,37 +664,221 @@ class WrenchForms_ {
     }
     return false
   }
-  static byId_(fid) { __byId[fid] }
+  // A form object's first use: its run id (claimed, else a copy's own,
+  // "<docId>~<n>") and, for a document's copy, its document.
+  static mint_(form, docId) {
+    if (__claimed != null) {
+      var i = 0
+      while (i < __claimed.count) {
+        if (Object.same(__claimed[i][0], form)) {
+          var claim = __claimed.removeAt(i)
+          return [claim[1], claim[2]]
+        }
+        i = i + 1
+      }
+    }
+    __serial = (__serial == null ? 0 : __serial) + 1
+    return ["%(docId)~%(__serial)", null]
+  }
+  // A form object's first use makes its toolkit Form (its base's boot_):
+  // its frame (the designer's, a document window's for a document's copy),
+  // then ONE post telling the host which run id the Form is (wrench.form) —
+  // before any block crosses, so the host attributes its Load, Unload and
+  // close box to it — then its size and switches (chrome_), and its
+  // lifecycle: Load and Unload (awaited events, each a block of its own)
+  // and the close box.
+  static frame_(form, docId) {
+    var chrome = WrenchChrome_.of_(docId)
+    var frame = {}
+    for (entry in chrome["frame"]) frame[entry.key] = entry.value
+    frame["name"] = "%(WrenchChrome_.run_):%(form.fid_)"
+    var document = form.documentInfo_
+    if (document != null) {
+      frame["label"] = document["label"]
+      // A document window's chrome only with a file (a peer's copy of a
+      // shared document has none).
+      if (document["file"] == true) {
+        frame["document"] = true
+        if (document["icon"] != null) frame["documentIcon"] = document["icon"]
+      }
+    }
+    return {"frame": frame}
+  }
+  static chrome_(form, docId) {
+    var chrome = WrenchChrome_.of_(docId)
+    form.setBodySize(chrome["width"], chrome["height"])
+    if (chrome["allowDrop"]) form.allowDrop(true)
+    // A key held when another window is clicked, or the page loses the
+    // keyboard, is released there: the form hears its KeyUp now, not never.
+    form.releaseKeysWhenInactive()
+    keyed_(form)
+  }
+  // Remember Position: the window system keeps where the user left this
+  // form's window (each copy by its key; a document's by its file), and
+  // puts it back there.
+  static keyed_(form) {
+    var chrome = WrenchChrome_.of_(form.docId_)
+    if (!chrome["remember"]) return
+    var key = form.key
+    if (key == null) key = form.documentKey_
+    var place = "wrench-run:%(WrenchChrome_.place_):%(form.docId_)"
+    form.setGeometryPersistenceKey(key == null ? place : "%(place)#%(key)")
+  }
+  // close() and close(result): closed from now on (Forms.X is a fresh
+  // one), its Unload handlers run, then its window goes.
+  static close_(form, result) {
+    form.closed_ = true
+    return form.closeNow_(result)
+  }
+  // Every form object in use, until it closes (Forms.find).
+  static live_(form) {
+    if (__live == null) __live = []
+    __live.add(form)
+  }
+  static gone_(form) {
+    if (__live == null) return
+    var i = __live.count - 1
+    while (i >= 0) {
+      if (Object.same(__live[i], form)) __live.removeAt(i)
+      i = i - 1
+    }
+  }
   // The loaded form of class cls whose key is key (Forms.find).
   static find_(cls, key) {
-    if (__byId == null) return null
-    for (form in __byId.values) {
-      if (form is cls && form.key == key && loaded_(form.fid_)) return form
+    if (__live == null) return null
+    for (form in __live) {
+      if (form is cls && form.key == key && form.loaded_) return form
     }
     return null
   }
-  static loaded_(fid) { __loaded != null && __loaded.containsKey(fid) }
-  static loaded_(fid, on) {
-    if (on) {
-      __loaded[fid] = true
-    } else {
-      __loaded.remove(fid)
+  // A form is loaded on its first use (its controls exist from its Load
+  // on). A closed form loads no more: its controls are the ones it had.
+  static ensure_(form) {
+    if (form.loaded_ || form.closed_) return
+    form.load()
+  }
+  // The form's toolkit Form waits for its Load and Unload (both awaited
+  // events): its Load is the system half (its commands, its controls, its
+  // UserControls and their Load, its tray, wiring and bound rows), then the
+  // method the form's handlers wire Load to; its Unload that method, then
+  // the system half. Each is a block of its own, so one that fails stops
+  // neither the other nor the close.
+  static loading_(form) {
+    form.loaded_ = true
+    // Its commands and popups, on its window before what its tray and
+    // document give it.
+    form.commands_()
+    // Its controls (control-source.ts), its UserControls among them (F15):
+    // each is an object of its class with a surface of its own, made here
+    // before anything can raise an event on it; nested ones' Load runs
+    // before their host's, and theirs before the form's.
+    form.build_()
+    WrenchParts_.preview_ = false
+    WrenchParts_.start_(form.fid_, WrenchParts_.all_(form.made_, false))
+    // The form's components (F16 § 4) and its bound rows (§ 5) exist before
+    // its Load runs.
+    form.tray_()
+    form.wire_()
+    form.bindings_()
+    if (form.shared_) WrenchTray_.title_(form, ["document.share"])
+  }
+  static unloading_(form) {
+    WrenchBind_.drop_(form)
+    WrenchTable_.drop_(form)
+    form.trayDrop_()
+    // Its UserControls go with it: their Unload, then they are let go; its
+    // Repeater rows' too (WrenchParts_.row_), before its lifetime ends.
+    WrenchParts_.rowsStop_(form.fid_)
+    WrenchParts_.stop_(form.fid_, WrenchParts_.all_(form.made_, true))
+    gone_(form)
+    // The desktop layer a made visual's form had is free again.
+    if (form.onLayer_) __layerTaken = false
+    // Last: from here Forms.X is a fresh copy.
+    form.loaded_ = false
+  }
+  // The method an object's handlers wire its Load or Unload to, with the
+  // event's value.
+  static wired_(form, event, e) {
+    var method = form.wired_(event)
+    if (method != null) form.raise_(method, [e])
+  }
+  // A design-time preview (design-preview.ts): everything a load builds --
+  // the parts, the tray, the bound rows -- but no wiring and no Load, and
+  // the form is never shown. Its bound rows are isolated: one failing
+  // formula leaves the others.
+  static preview_(form) {
+    WrenchBind_.isolate_ = true
+    WrenchRepeat_.limit_ = ${REPEATER_GHOST_ROWS}
+    form.loaded_ = true
+    form.commands_()
+    form.build_()
+    WrenchParts_.preview_ = true
+    WrenchParts_.start_(form.fid_, WrenchParts_.all_(form.made_, false))
+    form.tray_()
+    form.bindings_()
+  }
+  // show(), showDialog() and load() on a form: the toolkit Form's. A show
+  // runs as the form itself (WrenchHost_.enter_): its window is kept by
+  // its own lifetime, not by the form whose code showed it, while a dialog
+  // still sheets onto that form's window. A failed one whose toolkit Form
+  // closed (its Load failed) leaves the form closed: Forms.X is a fresh one.
+  static show_(form) {
+    if (WrenchDesktop_.on && (form.onLayer_ || __layerTaken != true)) {
+      __layerTaken = true
+      load_(form, null)
+      form.onLayer_ = true
+      form.layerHidden_ = false
+      Host.postJSON("wrench.desktop", [form.fid_, true])
+      return form
     }
+    asSelf_(form, Fn.new { form.showNow_() })
+    return form
   }
-  static closing_(fid) {
-    if (__closing == null) return false
-    var fiber = __closing[fid]
-    if (fiber == null) return false
-    if (!fiber.isDone) return true
-    __closing.remove(fid)
-    return false
+  static showDialog_(form, arg) { asSelf_(form, Fn.new { form.showDialogNow_(arg) }) }
+  static load_(form, arg) { tried_(form, Fn.new { form.loadNow_(arg) }) }
+  static asSelf_(form, fn) {
+    var was = WrenchHost_.enter_(form.fid_)
+    var fiber = Fiber.new { tried_(form, fn) }
+    var result = fiber.try()
+    WrenchHost_.leave_(was)
+    if (fiber.error != null) Fiber.abort(fiber.error)
+    return result
   }
-  static closing_(fid, on) {
-    if (__closing == null) __closing = {}
-    if (on) __closing[fid] = Fiber.current else __closing.remove(fid)
+  static tried_(form, fn) {
+    var fiber = Fiber.new { fn.call() }
+    var result = fiber.try()
+    if (fiber.error != null) {
+      // Its toolkit Form closed itself (its Load failed): done, no Unload.
+      if (form.isClosed()) {
+        form.closed_ = true
+        form.loaded_ = false
+        gone_(form)
+      }
+      Fiber.abort(fiber.error)
+    }
+    return result
   }
-  static ensure_(fid) {
-    if (fid != null && !loaded_(fid)) byId_(fid).load()
+  static hide_(form) {
+    if (form.onLayer_) {
+      form.layerHidden_ = true
+      Host.postJSON("wrench.desktop", [form.fid_, false])
+      return form
+    }
+    if (form.isDialog()) Fiber.abort("%(form) is a dialog: it ends with close(result), not hide().")
+    form.hideNow_()
+    return form
+  }
+  static visible_(form) {
+    if (form.onLayer_) return !form.layerHidden_ && !form.closed_
+    return form.isVisible()
+  }
+  // The form's close box (R3): closing to the tray, it hides while the
+  // program has an icon there (not a dialog, not a document window);
+  // otherwise it closes, its Unload first.
+  static closeBox_(form) {
+    if (form.closed_) return
+    if (!form.document_ && WrenchCloseBox_.toTray_ && !form.isDialog()) return form.hide()
+    form.close()
   }
 }
 // What a form's build_() made (control-source.ts) and how code adds to it:
@@ -743,7 +945,7 @@ class WrenchPlace_ {
     return {"mode": "fixed", "size": size}
   }
   static add_(form, control, container, slot) {
-    WrenchForms_.ensure_(form.fid_)
+    WrenchForms_.ensure_(form)
     var made = form.made_
     var frame = form.surface_
     if (container != null) {
@@ -796,7 +998,7 @@ class WrenchPlace_ {
   }
   // this.controls (name null) and this.group(name), in Tab order.
   static controls_(form, name) {
-    WrenchForms_.ensure_(form.fid_)
+    WrenchForms_.ensure_(form)
     var made = form.made_
     if (name == null) return made["list"].toList
     var group = made["groups"][name]
@@ -852,7 +1054,7 @@ class WrenchTray_ {
   // and Redo act on it. Not on a document window, whose history is its
   // document's.
   static history_(form, id) {
-    if (WrenchHost_.form_(form.fid_, "document")) return
+    if (form.document_) return
     var store = own_(form, id)
     var shown = WrenchUndoHistory_.new()
     var follow = Fn.new { shown.timeline(store.history.timeline) }
@@ -1153,7 +1355,7 @@ class WrenchParts_ {
       // Whether its Load ran (not in a design preview): its Unload runs
       // only then.
       __ran[part.fid_] = __preview != true
-      if (__preview != true) WrenchForm_.lifecycle_(part, "Load", {"arg": null})
+      if (__preview != true) WrenchForms_.wired_(part, "Load", Refs_.value("FormLoadEvent", {"arg": null}))
       WrenchHost_.leave_(was)
     }
   }
@@ -1163,7 +1365,7 @@ class WrenchParts_ {
     for (part in parts) {
       var was = WrenchHost_.enter_(fid)
       if (__ran != null && __ran.remove(part.fid_) == true) {
-        WrenchForm_.lifecycle_(part, "Unload", {})
+        WrenchForms_.wired_(part, "Unload", Refs_.value("FormUnloadEvent", {}))
       }
       WrenchBind_.drop_(part)
       WrenchTable_.drop_(part)
@@ -1171,7 +1373,7 @@ class WrenchParts_ {
       drop_(part.fid_)
       WrenchHost_.leave_(was)
     }
-    for (part in parts) WrenchForms_.loaded_(part.fid_, false)
+    for (part in parts) WrenchForms_.dropPart_(part.fid_)
   }
   // A Repeater row's own parts (a UserControl in its template): they start
   // with the row, before its own bindings (as a form's parts start before
@@ -1249,7 +1451,7 @@ class WrenchParts_ {
   static raise_(fid, event, fields) {
     if (__applying == true) return
     if (!(fields is Map)) Fiber.abort("raise(event, fields): fields must be a Map.")
-    var part = WrenchForms_.byId_(fid)
+    var part = WrenchForms_.part_(fid)
     var declared = part.raises_[event]
     if (declared == null) Fiber.abort("%(part) does not raise %(event): add it to its Raises list.")
     for (key in fields.keys) if (!declared.contains(key)) Fiber.abort("%(part)'s %(event) carries no %(key).")
@@ -1274,137 +1476,7 @@ class WrenchParts_ {
     if (error != null) Fiber.abort(error)
   }
 }
-// Wrench's lifecycle around the toolkit Form each designed form is (its run
-// class's show, showDialog, load, hide and close call these): the form's
-// Load runs here, in the VM, before the host shows the window (its event's
-// arg is what showDialog(arg) was given); its Unload before it goes. Each
-// runs the method the form's handlers: wire it to. A dialog waits on the
-// parked call (wrench.dialog).
-class WrenchForm_ {
-  static load_(form, arg) { load_(form, arg, true) }
-  // run is false for a design-time preview (design-preview.ts): everything
-  // a load builds -- the parts, the tray, the bound rows -- but no Load.
-  static load_(form, arg, run) {
-    var fid = form.fid_
-    if (WrenchForms_.loaded_(fid)) return
-    WrenchForms_.loaded_(fid, true)
-    // Its commands and popups, on its window before the host adds what its
-    // tray and document give it.
-    form.commands_()
-    // Its controls (control-source.ts), its UserControls among them (F15):
-    // each is an object of its class with a surface of its own, made here
-    // before anything can raise an event on it; nested ones' Load runs
-    // before their host's, and theirs before the form's.
-    form.build_()
-    WrenchHost_.form_(fid, "load")
-    WrenchParts_.preview_ = !run
-    WrenchParts_.start_(fid, WrenchParts_.all_(form.made_, false))
-    var outer = WrenchHost_.enter_(fid)
-    // The form's components (F16 § 4) and its bound rows (§ 5) exist before
-    // its Load runs.
-    form.tray_()
-    if (run) form.wire_()
-    form.bindings_()
-    if (run) lifecycle_(form, "Load", {"arg": arg})
-    WrenchHost_.leave_(outer)
-  }
-  // A load that stops where Load would start (see load_ above).
-  // Its bound rows are isolated: one failing formula leaves the others.
-  static preview_(form) {
-    WrenchBind_.isolate_ = true
-    WrenchRepeat_.limit_ = ${REPEATER_GHOST_ROWS}
-    load_(form, null, false)
-  }
-  // The form's Load or Unload, through its wiring, with its event value.
-  static lifecycle_(form, event, fields) {
-    var method = form.wired_(event)
-    if (method != null) form.raise_(method, [Refs_.value("Form%(event)Event", fields)])
-  }
-  static show_(form) {
-    load_(form, null)
-    var fid = form.fid_
-    var showing = Fiber.new { WrenchHost_.form_(fid, "show") }
-    showing.try()
-    if (showing.error != null) {
-      // Its window can never come up (its toolkit Load failed, and its
-      // toolkit Form closed itself): the form is done, as a toolkit Form
-      // is, and the next show is a fresh copy, built and loaded again. A
-      // show refused for any other reason leaves it as it was.
-      if (WrenchForms_.loaded_(fid) && WrenchHost_.form_(fid, "hostClosed")) close_(form, null)
-      Fiber.abort(showing.error)
-    }
-  }
-  static showDialog_(form, arg) {
-    var fid = form.fid_
-    if (WrenchForms_.loaded_(fid)) {
-      Fiber.abort("%(form) is already loaded: close() it before showDialog(), which loads it fresh.")
-    }
-    form.result_ = null
-    form.modal_ = true
-    load_(form, arg)
-    // A dialog that closed itself in Load never shows. Otherwise one parked
-    // call shows it and settles when it unloads; its events run inside.
-    if (WrenchForms_.loaded_(fid)) {
-      var asking = Fiber.new { Callbacks_.resume_(Host.callJSON("wrench.dialog", fid)) }
-      asking.try()
-      if (asking.error != null) {
-        // The dialog can never come up (see show_): done; the next is
-        // fresh. Refused for another reason (it is showing already), it
-        // stays loaded, and it is no dialog.
-        if (WrenchForms_.loaded_(fid) && WrenchHost_.form_(fid, "hostClosed")) {
-          close_(form, null)
-        }
-        form.modal_ = false
-        form.result_ = null
-        Fiber.abort(asking.error)
-      }
-    }
-    var result = form.result_
-    form.result_ = null
-    return result
-  }
-  static hide_(form) {
-    load_(form, null)
-    WrenchHost_.form_(form.fid_, "hide")
-  }
-  static close_(form, result) {
-    var fid = form.fid_
-    if (!WrenchForms_.loaded_(fid) || WrenchForms_.closing_(fid)) return
-    WrenchForms_.closing_(fid, true)
-    form.result_ = result
-    form.modal_ = false
-    var outer = WrenchHost_.enter_(fid)
-    lifecycle_(form, "Unload", {})
-    WrenchBind_.drop_(form)
-    WrenchTable_.drop_(form)
-    form.trayDrop_()
-    WrenchHost_.leave_(outer)
-    // Its UserControls go with it: their Unload, then they are let go; its
-    // Repeater rows' too (WrenchParts_.row_), before its lifetime ends.
-    WrenchParts_.rowsStop_(fid)
-    WrenchParts_.stop_(fid, WrenchParts_.all_(form.made_, true))
-    WrenchForms_.loaded_(fid, false)
-    // Its blocks end with it: the host releases them as its lifetime ends.
-    WrenchHost_.form_(fid, "unload")
-    // Its window is gone; a later load shows a fresh one.
-    form.init_(Host.callJSON("wrench.formRef", fid))
-    var fresh = WrenchHost_.enter_(fid)
-    form.formWire_()
-    WrenchHost_.leave_(fresh)
-    WrenchForms_.closing_(fid, false)
-  }
-  // The form's close box (R3): closing to the tray, it hides while the
-  // program has an icon there (not a dialog, not a document window);
-  // otherwise it closes, its Unload first. The host hears that the user
-  // closed it: a document window's draft then goes as its chrome decides.
-  static closeBox_(form) {
-    var fid = form.fid_
-    if (!WrenchForms_.loaded_(fid) || WrenchForms_.closing_(fid)) return
-    var document = WrenchHost_.form_(fid, "closeBox")
-    if (!document && !form.modal_ && WrenchCloseBox_.toTray_) return form.hide()
-    form.close()
-  }
-}`;
+`;
 
 /** What a project's settings make of its prelude. */
 export interface PreludeOptions {
@@ -1413,13 +1485,55 @@ export interface PreludeOptions {
   /** `localStorage["yore.wrench.rowsDebug"]="1"`: each Repeater update
    *  prints how many rows it built and how long they took (`[wrench-rows]`). */
   readonly rowsDebug?: boolean;
+  /** Its forms' frame names start with this (`wrench-run:<serial>`); every
+   *  frame is `<run>:<run id>`. */
+  readonly run?: string;
+  /** Where Remember Position keeps its places (the IDE's project, a made
+   *  app). */
+  readonly placeKey?: string;
+  /** A made visual (a wallpaper or a screensaver): its first form shown goes
+   *  on the desktop layer, not in a window (wrench.desktop). */
+  readonly desktop?: boolean;
+}
+
+/** Each form's window as its base class makes it (WrenchForms_.boot_). */
+function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): string {
+  const entry = (f: PreludeForm) => {
+    const chrome = f.chrome ?? {
+      label: f.name,
+      flags: {},
+      allowDrop: false,
+      remember: false,
+    };
+    return wrenLiteral({
+      frame: { label: chrome.label, ...chrome.flags },
+      width: f.frame?.width ?? 400,
+      height: f.frame?.height ?? 300,
+      allowDrop: chrome.allowDrop,
+      remember: chrome.remember,
+    });
+  };
+  return [
+    "class WrenchChrome_ {",
+    `  static run_ { ${wrenString(opts.run ?? "wrench-run:0")} }`,
+    `  static place_ { ${wrenString(opts.placeKey ?? "")} }`,
+    "  static of_(docId) {",
+    "    if (__of == null) {",
+    "      __of = {}",
+    ...forms.map((f) => `      __of[${wrenString(f.id)}] = ${entry(f)}`),
+    "    }",
+    "    return __of[docId]",
+    "  }",
+    "}",
+    `class WrenchDesktop_ { static on { ${opts.desktop === true} } }`,
+  ].join("\n");
 }
 
 /** `Forms.<Name>` — each form of the project, by its class name. */
 function formsClass(forms: readonly PreludeForm[]): string {
   return [
     "class Forms {",
-    ...forms.map((f) => `  static ${f.name} { WrenchForms_.byId_(${wrenString(f.id)}) }`),
+    ...forms.map((f) => `  static ${f.name} { WrenchForms_.form_(${wrenString(f.id)}) }`),
     "  static find(formClass, key) { WrenchForms_.find_(formClass, key) }",
     "}",
   ].join("\n");
@@ -1436,7 +1550,7 @@ export function preludeSource(
   const parts = [
     HOST_SOURCE,
     // Close to tray (Project Properties ▸ App): a close box hides its form
-    // while the program has an icon in the tray (WrenchForm_.closeBox_).
+    // while the program has an icon in the tray (WrenchForms_.closeBox_).
     ...(opts.closeToTray
       ? [
           'import "system/tray" for Tray as WrenchTrayIcons_',
@@ -1445,6 +1559,7 @@ export function preludeSource(
           "}",
         ]
       : ["class WrenchCloseBox_ {", "  static toTray_ { false }", "}"]),
+    chromeClass(forms, opts),
     "class DesignContext { static isDesignMode { false } }",
     `class WrenchRowsDebug_ { static on { ${opts.rowsDebug === true} } }`,
     // `live { … }` on a form or a UserControl, a Record's cells and a bound
@@ -1552,7 +1667,8 @@ export function formBasesSource(forms: readonly PreludeForm[]): string {
 export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchHost_",
   "WrenchForms_",
-  "WrenchForm_",
+  "WrenchChrome_",
+  "WrenchDesktop_",
   "WrenchParts_",
   "WrenchTray_",
   "WrenchBind_",
@@ -1798,24 +1914,47 @@ export function runnableFormCode(code: string, formName: string): string | null 
  *  reaches them as members of `this`, and every copy of the form has its
  *  own. `raise_` dispatches by name to the handlers that exist, passing the
  *  first `arity` arguments (null past the event's own). Edit and Continue
- *  re-swaps it (WrenVM.hotSwap) when the form's handler set changes. It also
- *  carries Wrench's lifecycle around the toolkit Form it adopts
- *  (FORM_RUN_MEMBERS). A copy made with the form's own constructor is
- *  adopted the first time anything on it is used (`id_`, `fid_`). */
+ *  re-swaps it (WrenVM.hotSwap) when the form's handler set changes. It IS
+ *  a toolkit Form, made the first time anything on it is used (`id_`,
+ *  `fid_`): Wren runs a superclass's constructor only through `super(…)`,
+ *  and a form class with a constructor of its own does not call it, so the
+ *  base makes its Form with the generated late constructor (`lateNew_`,
+ *  WrenchForms_.boot_), whose Load and Unload run the form's lifecycle
+ *  (FORM_RUN_MEMBERS). */
 export function formBaseSource(form: Omit<BootForm, "userConstructor">): string {
   const docId = wrenString(form.id);
   const lines = [
     `class ${formBaseName(form.name)} is Form {`,
     `  fid_ {`,
-    `    if (_fid == null) WrenchForms_.adopt_(this, ${docId})`,
+    `    if (_fid == null) boot_()`,
     `    return _fid`,
     `  }`,
-    // Every host member of the toolkit Form reads id_: a copy is adopted
+    // Every host member of the toolkit Form reads id_: the Form is made
     // before the first one runs.
     `  id_ {`,
-    `    if (_fid == null) WrenchForms_.adopt_(this, ${docId})`,
+    `    if (_fid == null) boot_()`,
     `    return super.id_`,
     `  }`,
+    // Its run id (and a document's copy's document) first, so the members
+    // its making calls find it made.
+    `  boot_() {`,
+    `    var made = WrenchForms_.mint_(this, ${docId})`,
+    `    _fid = made[0]`,
+    `    _document = made[1]`,
+    // The toolkit Form's own members, through super: a form's code may name
+    // a handler like one of them (`onLoad(e)`).
+    `    super.lateNew_(WrenchForms_.frame_(this, ${docId}))`,
+    `    Host.postJSON("wrench.form", [Refs_.ref(this), _fid])`,
+    `    WrenchForms_.chrome_(this, ${docId})`,
+    `    super.onLoad {|e| WrenchForms_.loading_(this) }`,
+    `    super.onLoad {|e| WrenchForms_.wired_(this, "Load", e) }`,
+    `    super.onUnload {|e| WrenchForms_.wired_(this, "Unload", e) }`,
+    `    super.onUnload {|e| WrenchForms_.unloading_(this) }`,
+    `    super.onCloseRequest {|e| WrenchForms_.closeBox_(this) }`,
+    `    formWire_()`,
+    `    WrenchForms_.live_(this)`,
+    `  }`,
+    `  docId_ { ${docId} }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
     // A tray Share's default session name, and the one owner whose first
     // Share takes the launch invite (WrenchTray_).
@@ -1826,7 +1965,6 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     ...objectGetters(form),
     ...formCommandLines(form, { id: form.id, name: form.name }),
     "  formWire_() {",
-    "    this.onCloseRequest {|e| WrenchForm_.closeBox_(this) }",
     ...Object.entries(form.formWires ?? {})
       .filter(([event]) => event !== "Load" && event !== "Unload")
       .map(
@@ -2113,9 +2251,10 @@ export function userControlBaseSource(
     `  toString { ${wrenString(u.name)} }`,
     `  trayName_ { ${wrenString(u.name)} }`,
     "  takesLaunchInvite_ { false }",
-    // WrenchForms_.ensure_ loads a form on its first use; a UserControl
-    // loads only with the form that places it.
-    `  load() { Fiber.abort(${wrenString(`A ${u.name} loads with the form it is on, and that form is not loaded.`)}) }`,
+    // WrenchForms_.ensure_ loads a form on its first use; a UserControl is
+    // made by the form that places it, as that form loads.
+    "  loaded_ { true }",
+    "  closed_ { false }",
     `  controls { WrenchPlace_.controls_(this, null) }`,
     `  group(name) { WrenchPlace_.controls_(this, name) }`,
     // Its controls (control-source.ts), on a surface of its own the form
@@ -2218,7 +2357,7 @@ export function userControlBaseSource(
       `class ${cls} {`,
       `  static fromMap_(m) { new_(m) }`,
       `  construct new_(m) { _m = m }`,
-      `  source { WrenchForms_.byId_(_m["source"]["part_"]) }`,
+      `  source { WrenchForms_.part_(_m["source"]["part_"]) }`,
       ...e.params.map((p) => `  ${p.name} { _m[${wrenString(p.name)}] }`),
       `  preventDefaultCalled_ { false }`,
       `  toString { ${wrenString(cls)} }`,
@@ -2269,7 +2408,9 @@ export function bootSource(
     // Which UserControl a control's type names: the project's, else the
     // first library's that exports one (the registry's choice).
     ...named.map((u) => `WrenchParts_.named_(${wrenString(u.name)}, ${wrenString(u.id)})`),
-    ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${runClassName(f.name)}.new())`),
+    ...forms.map(
+      (f) => `WrenchForms_.default_(${wrenString(f.id)}, Fn.new { ${runClassName(f.name)}.new() })`,
+    ),
   ].join("\n");
 }
 
@@ -2325,22 +2466,36 @@ export function startSource(
   stopBeforeLoad = false,
 ): string {
   if (startup === "main") return "Main.run()";
-  const form = `WrenchForms_.byId_(${wrenString(startup.form)})`;
+  const form = `WrenchForms_.form_(${wrenString(startup.form)})`;
   // Loaded as show() loads it, up to its bound rows: no Load, never shown.
-  return stopBeforeLoad ? `WrenchForm_.preview_(${form})` : `${form}.show()`;
+  return stopBeforeLoad ? `WrenchForms_.preview_(${form})` : `${form}.show()`;
+}
+
+/** What a document's copy's window shows (WrenchForms_.boot_): its file's
+ *  name as its label, the app's document icon, the file's path as its key
+ *  (Remember Position), and whether it lists YoreLink…. */
+export interface CopyDocument {
+  /** It shows a file (a peer's copy of a shared document does not): its
+   *  window is a document window, with the document chrome and its icon. */
+  readonly file: boolean;
+  readonly label: string;
+  readonly icon: string | null;
+  readonly key: string;
+  readonly share: boolean;
 }
 
 /** A new copy of a form, shown (a made app launched again with Launch set
  *  to "new window"): its run class makes it, as the default copy was made.
  *  `copy`: the run id the host already made for it (a document's copy, made
- *  with its file), which the copy adopts instead of asking for one. */
+ *  with its file, and its document), which the copy takes instead of one of
+ *  its own. */
 export function newCopySource(
   formName: string,
-  copy?: { readonly docId: string; readonly fid: string },
+  copy?: { readonly docId: string; readonly fid: string; readonly document?: CopyDocument },
 ): string {
   const made = `${runClassName(formName)}.new().show()`;
   return copy
-    ? `WrenchForms_.next_(${wrenString(copy.docId)}, ${wrenString(copy.fid)})\n${made}`
+    ? `WrenchForms_.next_(${wrenString(copy.docId)}, ${wrenString(copy.fid)}, ${copy.document ? wrenLiteral({ ...copy.document }) : "null"})\n${made}`
     : made;
 }
 
@@ -2427,36 +2582,53 @@ export const FORM_EVENTS: readonly (EventSpec & { readonly sample: string | null
   },
 ];
 
-/** What every form's run class adds to the toolkit Form it adopts: its
- *  designer id, Wrench's lifecycle (WrenchForm_), and the form-level members
- *  that are Wrench's until they are toolkit API — the controls and Groups
- *  (the designer's). */
+/** What every form's base class adds to the toolkit Form it is: its run id
+ *  and document, its place in Wrench's lifecycle (WrenchForms_: show,
+ *  showDialog and load run as the form, a failed one leaves it closed, a
+ *  made visual's goes on the desktop), and the form-level members that are
+ *  Wrench's until they are toolkit API — its key, the controls and Groups
+ *  (the designer's). Load, Unload, isLoaded, close and the dialog's answer
+ *  are the toolkit Form's own. */
 const FORM_RUN_MEMBERS = [
-  "bind_(fid) {",
-  "    _fid = fid",
-  "    Refs_.add(fid, this)",
-  "  }",
-  "result_ { _result }",
-  "result_=(value) { _result = value }",
-  // Shown with showDialog until it closes: its close box never hides it.
-  "modal_ { _modal == true }",
-  "modal_=(value) { _modal = value }",
   "toString { NAME }",
+  // A document's copy (the host made its run id for one file): its frame
+  // is a document window's, it never hides to the tray, and a shared one
+  // lists YoreLink… in its title palette.
+  "document_ { _document != null }",
+  "documentInfo_ { _document }",
+  'documentKey_ { _document == null ? null : _document["key"] }',
+  'shared_ { _document != null && _document["share"] == true }',
+  // Its Load ran (and its Unload has not); it was closed (close(), its
+  // close box, or a Load that failed): Forms.X is a fresh one then.
+  "loaded_ { _loaded == true }",
+  "loaded_=(value) { _loaded = value }",
+  "closed_ { _closed == true }",
+  "closed_=(value) { _closed = value }",
+  // A made visual's form on the desktop layer instead of a window.
+  "onLayer_ { _onLayer == true }",
+  "onLayer_=(value) { _onLayer = value }",
+  "layerHidden_ { _layerHidden == true }",
+  "layerHidden_=(value) { _layerHidden = value }",
   // Which copy this is, as the program names it (a note's path): Forms.find
   // finds it by its key, and Remember Position keeps its place per key.
   "key { _key }",
-  'key=(value) {\n    _key = value\n    WrenchHost_.form_(fid_, "key", value)\n  }',
-  "isLoaded() { WrenchForms_.loaded_(fid_) }",
+  "key=(value) {\n    _key = value\n    WrenchForms_.keyed_(this)\n  }",
   // Whether its window is showing; setting it shows or hides the form.
-  'visible { WrenchForms_.loaded_(fid_) && WrenchHost_.form_(fid_, "visible") }',
+  "visible { WrenchForms_.visible_(this) }",
   "visible=(value) { value ? show() : hide() }",
-  "load() { WrenchForm_.load_(this, null) }",
-  "show() { WrenchForm_.show_(this) }",
-  "showDialog() { WrenchForm_.showDialog_(this, null) }",
-  "showDialog(arg) { WrenchForm_.showDialog_(this, arg) }",
-  "hide() { WrenchForm_.hide_(this) }",
-  "close() { WrenchForm_.close_(this, null) }",
-  "close(result) { WrenchForm_.close_(this, result) }",
+  "load() { WrenchForms_.load_(this, null) }",
+  "load(arg) { WrenchForms_.load_(this, arg) }",
+  "loadNow_(arg) { super.load(arg) }",
+  "show() { WrenchForms_.show_(this) }",
+  "showNow_() { super.show() }",
+  "showDialog() { WrenchForms_.showDialog_(this, null) }",
+  "showDialog(arg) { WrenchForms_.showDialog_(this, arg) }",
+  "showDialogNow_(arg) { super.showDialog(arg) }",
+  "hide() { WrenchForms_.hide_(this) }",
+  "hideNow_() { super.hide() }",
+  "close() { WrenchForms_.close_(this, null) }",
+  "close(result) { WrenchForms_.close_(this, result) }",
+  "closeNow_(result) { super.close(result) }",
   "controls { WrenchPlace_.controls_(this, null) }",
   "group(name) { WrenchPlace_.controls_(this, name) }",
   "add(control) { WrenchPlace_.add_(this, control, null, null) }",

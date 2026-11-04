@@ -26,6 +26,7 @@ import type {
 } from "../../gui/document-layout.ts";
 import type { DockFloatHost } from "../../gui/internal/dock-float-host.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { windowSystem } from "../../gui/internal/window-system.ts";
 import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
@@ -484,7 +485,7 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
     );
     // The owner closed while this window mounted (a project closed as its
     // stored windows reopened): the close guard below would never fire.
-    if (owner.lifecycle !== "mounted" || owner.isClosed()) {
+    if (!windowSystem(owner).onDesktop()) {
       if (win.lifecycle === "mounted") destroyWindowGroup(win);
       return;
     }

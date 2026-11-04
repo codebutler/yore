@@ -571,6 +571,8 @@ function leadSlots(lead: readonly string[]): string[] | undefined {
 }
 
 function postSlot(name: string, type: WrenType): string {
+  // A block crosses as its Callbacks_ id, a number.
+  if (type.type === "fn") return encode(name, type);
   switch (localSlot(type)) {
     case "scalar":
       return name;
@@ -929,12 +931,16 @@ function classSource(c: ClassDesc): string {
     }
     const fnType: WrenType = { type: "fn", params: e.args };
     // Subscribing returns the object, so a chain reads on (`b.onClick {…}`
-    // inside `children([…])`), as the TypeScript hook returns `this`.
+    // inside `children([…])`), as the TypeScript hook returns `this`. It is
+    // a one-way post, like a fluent setter: the page applies it in order
+    // before anything the program does next, and a failure is a runtime
+    // error at the line that subscribed while the program goes on.
     const body = callBody({
       wire: `${c.wire}.${method}`,
       lead: self,
       params: { fn: fnType },
       returns: { type: "void" },
+      nowait: true,
     });
     body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
     lines.push(...block(`${method}(fn)`, [...body, "return this"], "  "));

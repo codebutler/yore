@@ -4,6 +4,10 @@
 
 import { describe, expect, test } from "bun:test";
 import { createTestVM } from "./test-vm.ts";
+import { defineClass, defineService, event, implement, method } from "./bindings/index.ts";
+import { bindHost } from "./bindings/dispatch.ts";
+import { emitWren, reachable } from "./bindings/emit-wren.ts";
+import { t } from "./bindings/types.ts";
 
 const SPARE = Array.from({ length: 15 }, () => "null").join(", ");
 
@@ -106,4 +110,96 @@ System.print(b.isEnabled())
         vm.dispose();
       }
     });
+});
+
+// ── Subscriptions are posts ─────────────────────────────────────────────
+
+const WireBell = defineClass("WireBell", {
+  description: "Rings its Ring event from a waited call.",
+  methods: { ring: method({ n: t.int }, t.void, "Fires Ring with n, synchronously.") },
+  events: {
+    Ring: event({ n: t.int }, "Rung."),
+    Broken: event({}, "An event whose hook cannot be subscribed."),
+  },
+});
+const WireBells = defineService("WireBells", {
+  description: "Makes bells.",
+  methods: { make: method({}, t.handle(WireBell), "A new bell.") },
+});
+
+async function bellVM(thread: "main" | "worker") {
+  const bells = implement(WireBells, {
+    make: () => {
+      let fire: ((args: Record<string, unknown>) => void | Promise<void>) | null = null;
+      const bell = implement(WireBell, {
+        props: {},
+        methods: { ring: ({ n }) => void fire?.({ n }) },
+        events: {
+          Ring: (f) => void (fire = f),
+          Broken: () => {
+            throw new Error("this bell has no Broken hook");
+          },
+        },
+      });
+      return bell;
+    },
+  });
+  let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
+  const binding = bindHost([bells], {
+    interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+  });
+  vm = await createTestVM({
+    thread,
+    stdlib: true,
+    library: emitWren(reachable([WireBells])),
+    methods: binding.methods,
+    binMethods: binding.binMethods,
+  });
+  return { vm, binding };
+}
+
+describe("an event subscription is a one-way post", () => {
+  for (const thread of ["main", "worker"] as const) {
+    test(`a fire right after it in the same turn reaches the block (${thread})`, async () => {
+      const { vm, binding } = await bellVM(thread);
+      try {
+        const rc = await vm.interpret(`var bell = WireBells.make()
+bell.onRing {|n| System.print("rang %(n)") }
+bell.ring(1)
+System.print("after")
+`);
+        expect(vm.errors()).toEqual([]);
+        expect(rc).toBe(0);
+        expect(vm.output()).toContain("rang 1\n");
+        expect(vm.output()).toContain("after\n");
+      } finally {
+        vm.dispose();
+        binding.dispose();
+      }
+    });
+
+    test(`a failed subscription is a runtime error at its line; the program goes on (${thread})`, async () => {
+      const { vm, binding } = await bellVM(thread);
+      try {
+        const rc = await vm.interpret(`var bell = WireBells.make()
+bell.onBroken { System.print("never") }
+System.print("after")
+`);
+        expect(rc).toBe(0);
+        expect(vm.output()).toBe("after\n");
+        const errors = vm.errors();
+        expect(errors[0]).toMatchObject({
+          type: 1,
+          message: "wirebell.onBroken: this bell has no Broken hook",
+          post: true,
+        });
+        expect(
+          errors.slice(1).some((e) => e.type === 2 && e.module === "main" && e.line === 2),
+        ).toBe(true);
+      } finally {
+        vm.dispose();
+        binding.dispose();
+      }
+    });
+  }
 });

@@ -836,9 +836,14 @@ into its subclass. One host object is one Wren object of its most specific
 generated class (`handleClass` in `bindings/marshal.ts`: a Button a
 `Widget`-typed member returns is still a Button). A method returning `this`
 is FLUENT: the Wren method returns its receiver, nothing crosses back. **A
-fluent method is a one-way post** (`Host.postJSON`), like a property setter:
-it answers nothing, so the fiber never parks on it (a waited call cost a
-Repeater row ~25 µs per setter). The page applies posts in order with the
+fluent method is a one-way post**, like a property setter and an event
+subscription (`on<Stem>(block)`): it answers nothing, so the fiber never
+parks on it (a waited call cost a Repeater row ~25 µs per setter). Its
+arguments cross as positional typed slots
+(`LocalHost_.local("__wren.postArgs", wire, receiver, …)`, classified by
+`localSlot` like a `@wren-thread vm` call; what must still be JSON is
+written in C by `RawHost_.json`), not a JSON map built in Wren
+(docs/superpowers/plans/2026-11-04-wren-wire-without-json.md). The page applies posts in order with the
 waited calls, and a waited read sees every post made before it, inside a
 reactive flush too. A host-side failure is a runtime error naming the
 member, reported with the frames the post was made in (`wren_host.c`'s
@@ -860,6 +865,10 @@ event `Stem` (`b.onClick {|e| … }`): `e` is the hook's sample value class,
 or a generated `<Class><Stem>Event` of its scalar parameters, and the hook
 is subscribed LAZILY, the first time a script gives a block (subscribing
 some hooks changes a widget: a press handler makes it the press target).
+Subscribing is a post: the page applies it before anything the program
+does next (a fire from the next waited call reaches the block), and a hook
+that refuses is a runtime error at the subscribing line while the program
+goes on.
 Unions: scalars are a `oneOf`; literals the adapter narrows (`literal()`,
 a heading's `1 | 2 | … | 6`); a named union of object types a member
 TAKES is a record of every variant's fields (a Map literal: PropertyGrid's

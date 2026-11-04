@@ -1,0 +1,35 @@
+sdk/wren/bindings/dispatch.ts
+  s_ea0966cc4014b6::t_1839ba4fffb6a2 303-305,395-396,409-420,428,430,432-435,438-439,446,449,452-457,459-463,513,516,602-614,616,669-673,680-683,685-686,689-691,698-699,701,724,823,1397,1426-1435,1437-1443,1445,1448,1450,1455-1456,1466,1469-1470,1472,1475,1482-1485,1497-1498,1552-1553
+  s_ea0966cc4014b6::t_cd625150100375 1562
+sdk/wren/debug.test.ts
+  s_ea0966cc4014b6::t_91f6840796556a 241
+  s_ea0966cc4014b6::t_29b78529ed26d7 267-269
+sdk/wren/awaited-runs-vm.test.ts
+  s_ea0966cc4014b6::t_d602d85ee12e29 1-119,124-125,127-132,135-137,139-144,146,148-149,154-155,157-161
+  s_ea0966cc4014b6::t_1d58313bbcc0df 120-123,150,153,156
+  s_ea0966cc4014b6::t_35ec493c574623 126,133-134,138,145,147,151-152
+sdk/wren/bindings/load-owners.test.ts
+  s_ea0966cc4014b6::t_d40c6a6bb4f865 4-5,44,46,55-56,58,66,69
+.claude/rules/wren.md
+  s_ea0966cc4014b6::t_7dd59b70d987ee 956-959
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_ea0966cc4014b6::t_4626b7acb9573b 151-156
+sdk/wren/bindings/emit-wren.ts
+  s_ea0966cc4014b6::t_06cc514789ffc2 247,253-254,256-257,262-265,268,274,282,286,288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46503e4bad2ed63919a05bbff3e22bab1a08c1c3",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

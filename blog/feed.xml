@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-04T13:26:54Z</updated>
+  <updated>2026-11-04T13:45:35Z</updated>
+  <entry>
+    <title>One focus ring: a scrolling border and the seven rings behind it</title>
+    <id>2026-11-04-one-focus-ring</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-one-focus-ring.md"/>
+    <published>2026-11-04T13:45:35Z</published>
+    <updated>2026-11-04T13:45:35Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="focus"/>
+    <category term="renderer"/>
+    <category term="skia"/>
+    <category term="dom"/>
+    <category term="accessibility"/>
+    <summary>Help&#39;s Contents tree scrolled its own focus border away. The cause was a misplaced scroll box, but chasing it turned up seven different focus rings across the desktop. They&#39;re now one dashed ring, drawn inside the border, defined once and drawn the same by DOM and Skia.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-one-focus-ring.md"/>
+  </entry>
   <entry>
     <title>Help&#39;s sidebar docks, and a switch that waits for its page</title>
     <id>2026-11-04-help-sidebar-docks</id>

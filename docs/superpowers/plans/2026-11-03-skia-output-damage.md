@@ -1,16 +1,12 @@
 # Skia Output Damage Implementation Plan
 
-> **Status (2026-11-03, frame-cost Task 4): the gate reads GO, but the plan stays paused.** Window drag
-> re-recording, idle animation redraw and GPU-time measurement come first; revisit this plan with GPU
-> numbers, since the saving it targets (fill and present) is GPU-side. The frame-cost work
-> (picture budget, animating roots, native SkPicture, no-op batches, dpr-2 pictures) removed the costs
-> that hid the ceiling, and the re-run spike now clears Task 2's gate on the native clause: native
-> full-set p50 compose -55% (1.01 -> 0.45 ms), and in the browser no-Mail hover p95 CPU -56% and dpr-2
-> full-set -37%, while the dpr-1 full-set browser result is -17% CPU / -25% frame total (at the bar).
-> The absolute gains are small (about 0.6 ms of native compose, 0.4 to 0.9 ms of browser CPU per frame)
-> and the native interval is display-paced, so expect less than the spike's ceiling. Numbers, method and
-> caveats: `docs/perf/2026-11-skia-output-damage.md`, section "Frame cost Task 4: final numbers and
-> output-damage decision".
+> **Status (2026-11-04): resumed at Task 3.** Tasks 1–2 are done. Frame-cost work (#2224, #2228, #2229, #2237)
+> landed in between. Measured since then (`docs/perf/2026-11-skia-output-damage.md` § "GPU time", "Drag diagnosis",
+> "Idle redraw"): natively the full-surface recomposite is the dominant cost, about 4 ms of GPU busy per 8.3 ms
+> frame against about 1 ms of compose CPU. Mail's 6×6 attention dot alone keeps the GPU 48% busy. That
+> recomposite is the target. Line numbers in Design notes and Background below are as of 2026-11-03; each
+> task's **Amendments (2026-11-04)** block carries the current ones (tree `08355af4f`), and wins where they
+> differ.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -102,7 +98,8 @@
   - `OUTPUT_DAMAGE_FULL_FRACTION = 0.5`: a union covering more than half the output becomes full.
   - `OUTPUT_DAMAGE_AA_OUTSET = 1`: device px, added after rounding outward.
 - **Device rects clamp to the surface's real size** (`surface.width()`/`height()`), not to geometry × scale. A full frame clears the whole surface, including the slack strip.
-- **Window bounds include the 16 px gutter.** Export it as `WINDOW_PICTURE_GUTTER` from where `:1928-1932` hard-codes it.
+- **Window bounds include the 16 px gutter.** Export `WINDOW_PICTURE_GUTTER` from a leaf module and replace every literal 16: renderer `:2148-2158` and `:3018`, and `skia-window-effects.ts:249-252`, `:402-405`, `:530-531`.
+- **A runtime kill switch:** `localStorage["yore.skia.outputDamage"]="0"` (browser) and `YORE_SKIA_OUTPUT_DAMAGE=0` (native) force age 0 / full frames. Every A/B uses it, so no scratch branch is needed.
 - **The visible browser canvas is only ever written with `clearRect(r)` followed by `drawImage(..., r)`**, so the result is correct whatever the backing's alpha is.
 - **CI gates before every push:** `bun run lint && bun run format:check && bun run typecheck`, plus the `bun test` files each task names. Do not run the full suite locally; the host is shared.
 - **Native Metal tasks build only on macOS arm64** (`scripts/native/build-skia-ffi.mjs`).
@@ -111,10 +108,16 @@
 
 1. **A translucent inactive window (0.92) over content that changes beneath it.** The region must recomposite both roots, so the change shows through without double blending. Test in Task 6.
 2. **A shadow or gutter overhang after a move, or after a close.** No stale trail may be left. Tests in Tasks 4 and 6 move a window 37 px, then close it.
-3. **Fractional scale (1.5) and odd offsets.** No seam or antialiasing fringe at damage edges. Test in Task 6, run at scale 1.5.
+3. **Fractional scale (1.5) and odd offsets.** Drags now land on whole device pixels, so exercise this through `#moveFrame` eased motion and dpr-1.5 placement. No seam or antialiasing fringe at damage edges. Test in Task 6, run at scale 1.5.
 4. **Age 0 must give a full frame:** first frame, resize, DPR change, WebGL context restore, `replaceFrameTarget`, or a host overlay such as the recording cursor. Tests in Tasks 7, 8 and 9.
 5. **A root removed or added in the same frame as another change** (a popover opening or closing while hover moves). Only the affected roots may be damaged, never the whole stack. Tests in Task 3 (pure) and Task 6 (pixels).
 
+
+6. **A reused display list repainting its animating extents inside a compose clip** (the Mail dot). The nested Difference/Intersect clips must intersect correctly with the region clip. Test in Task 4 and Task 6.
+7. **A root not blitted this frame keeps its picture through the budget's generation.** Another root's `reserve` must not evict it mid-frame. Test in Task 4.
+8. **A window rolling up** (shade). The cut edge moves while the content is reused. Test in Task 3 and Task 6.
+9. **The verify oracle with a pinned painter clock.** With Mail open, every frame animates. Test in Task 6.
+10. **Capture or screenshot on a frame with empty damage.** It still returns the full frame. Test in Task 7.
 ---
 
 ### Task 1: Instruments and baseline
@@ -129,7 +132,7 @@
   - `SkiaFrameSample.damage?: { readonly rects: number; readonly fraction: number; readonly bufferAge: number }`
   - `noteSkiaDamage(rects: number, fraction: number, bufferAge: number): void`. A no-op outside a frame, like `noteSkiaPhase`.
   - `SkiaFrameSample.interval?: number`, the time from one scheduler callback to the next.
-  - Native `poll()` gains `gpuLatencyMs`: commit to `GPUEndTime` of the last completed present buffer, a pacing measure. (Skia's own Metal command buffers are not reachable and Ganesh has no Metal GPU timer, so GPU *cost* is not measured; native is CPU-bound anyway — Ruling R2.)
+  - Native `poll()` gains `gpuLatencyMs`: commit to `GPUEndTime` of the last completed present buffer, a pacing measure. (Superseded 2026-11-04: GPU cost is now measured. Native has `YORE_SKIA_GPU_TIME=1` → `gpuBusyMs`/`gpuFrameMs`/`gpuIdleGapMs` (`metal.mm:185-210`, `:831-839`). The browser has `yore.skia.gpuTimerDebug` → sample `gpuMs`. Native is display-paced, and the GPU is the larger half.)
 
 - [ ] **Step 1: Write the failing test** `a recorded frame carries the noted damage and interval, and copySample copies them`.
 - [ ] **Step 2: Run** `bun test sdk/platform/renderer/skia-performance.test.ts`. Expected: FAIL.
@@ -198,6 +201,11 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - [ ] **Step 4: Run it again.** Expected: PASS.
 - [ ] **Step 5: Commit.** `feat(skia): pure output-damage core`
 
+
+**Amendments (2026-11-04):**
+- Add a `diffRoots` case for **visually changing bounds with unchanged content**. A rolling-up window reuses its picture but moves its cut each frame (`shadeHeight()` renderer `:814`, `#paintShaded` `:5531-5563`). The cut paint draws the frame bottom translated (`:5555`). Damage = old ∪ new edge band + gutter.
+- Test: `roll-up moves only the cut edge`.
+
 ### Task 4: Roots prepare off screen, then blit
 
 **Files:**
@@ -236,6 +244,31 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - [ ] **Step 4: Run** the new test file plus `skia-damage-repaint.test.ts`, `skia-composition.test.ts`, `skia-bounded-threaded.test.ts` and `skia-hover-invalidate.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit.** `refactor(skia): roots prepare off screen and blit at compose`
 
+
+**Amendments (2026-11-04):**
+- **Current lines:** `paintCached` `:2001-2577`, `#repaintDamage` `:2580`, `#preparedFrameDamage` `:1159`, `framePatchDamage` `:1762`, `#paintDisplayList` `:2727`, `#drawCachedPicture` `:3072`, `invalidateNode` `:1354`.
+- **Map every `paintCached` branch to its damage:**
+  - context change → release (`:2036-2040`);
+  - held for deferred work or presentation hold (`:2041-2046`);
+  - prepared-damage mismatch → release (`:2047-2056`);
+  - bulk-layout hold (`:2071-2116`);
+  - not laid out yet: draws nothing (`:2141`);
+  - direct paint for misses, motion, animating or mirrors (`:2366-2400`);
+  - bounded repaint, including a mid-frame atlas re-record (`:2402-2440`);
+  - full record, including a budget refusal that paints direct (`:2467-2477`).
+- **Direct-painted windows draw unclipped today** (`:2398`). `blit` must clip a direct paint to its gutter box, or its bounds must come from paint extents.
+- **Display lists with animating nodes:** a reused list calls `#drawAroundAnimating` (`:2828-2832`, `:2954-3000`).
+  - Its content damage per frame is those regions translated by `tree.left/top`, not "none".
+  - Its bounds include `animatedPaintExtent` (`paint-extent.ts:293`).
+  - Its `blit` is the live culled paint, nested under the compose clip.
+  - Direct branches (`:2742-2808`), the sampled surface (`:2861-2873`, null bounds → full) and the budget refusal (`:2876-2883`) report bounds every frame.
+  - Test: `reused list with an animating dot reports only the dot's extent`.
+- **Budget generation:** `beginFrame()` runs at `:5597-5598`, and the frame's protection comes only from `touch()`/`reserve()`.
+  - `prepare()` must touch every picture, atlas page and mask the root will draw, exactly as today's paint does: `#drawCachedPicture` `:3075`, list reuse `:2823-2827`, repaint `:2432`.
+  - Test: `an unblitted root's picture survives another root's reserve in the same frame`.
+- **`framePatchDamage`:** fold it into `prepare()`, keep the `#preparedFrameDamage` cache, and delete only the drain's recomposite body. This supersedes Task 6 Step 3's "delete `framePatchDamage`".
+- **Paint trace:** emit `notePaint`/`#tracePaint`/`noteWindowPicture` and the geometry rows from `prepare()`. Add a compose-side note `blit:skipped outside damage`. The perf scripts' tallies depend on these.
+
 ### Task 5: Effects report their output damage
 
 **Files:**
@@ -260,6 +293,13 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - [ ] **Step 4: Implement.**
 - [ ] **Step 5: Run them again.** Expected: PASS.
 - [ ] **Step 6: Commit.** `feat(skia): effects report output damage`
+
+
+**Amendments (2026-11-04):**
+- `effects.paint()` changes roots mid-compose: it starts runs, lays out morphs (`skia-window-effects.ts:410-447`), steps wobbles, and takes captures through `#capture` (`:241-269`).
+- `outputDamage()` before compose counts queued runs (`animating`, `:110`) and pending `#closeCaptures` as full.
+- Captured roots must be blittable even when they lie outside R1. `canRepaintRegion` is now at `:114`.
+- Task 10's CPU-known bounds mostly appear only inside `paint()`. Plan for a damage report taken after the effects paint (R1 ∪ effects), or keep those runs full.
 
 ### Task 6: Clipped composition
 
@@ -313,6 +353,16 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - [ ] **Step 4: Run** the new test file plus `skia-damage-repaint.test.ts`, `skia-composition.test.ts`, `skia-bounded-threaded.test.ts`, `skia-desktop-environment.test.ts`, `skia-hover-invalidate.test.ts` and `bun scripts/renderer/benchmark.ts --help`. Expected: PASS.
 - [ ] **Step 5: Commit.** `feat(skia): composite only inside the output damage`
 
+
+**Amendments (2026-11-04):**
+- **Step 3 is superseded:** do not delete `framePatchDamage`/`#preparedFrameDamage`. Task 4 folds them into `prepare()`. Delete only the drain's recomposite body and `canRepaintRegion`.
+- **Current lines:** `#drawSurface` `:5586`, compose `:5679-5694`, drain `:5701-5829`, drain gate `:5724`, drain margins `:5775` (overlap test `:5800-5807`), flush `:5831`, worker frames `:5837`, re-invalidate `:5853-5860`, `videos.presented` `:5838-5839`, `draw(tree)` `:5523`.
+- **Other `drawSurface`/`draw` consumers:** the environment (`skia-desktop-environment.ts:785`) and the scripts `bench-window-budget.ts`, `render-calc.mjs`, `sheet-scroll-benchmark.ts` and the native calc scripts.
+- **`presentedCanvases`** is filled by sampling (`:3242`), so a re-record in `prepare()` earns its worker callback; keep that.
+- **The verify oracle pins the painter clock** (`#pinnedNow`, as `#verifyAroundAnimating` does, `:3027-3029`).
+  - Separate `[skia-output-damage]` mismatches from the known pre-existing `[skia-damage]` right-edge column at dpr 1.5.
+- **The drain's R2 budget follows the display period** (8.3 ms at 120 Hz natively), not a fixed 16.7 ms.
+
 ### Task 7: Desktop environment: buffer age and full-damage triggers
 
 **Files:**
@@ -348,6 +398,15 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - [ ] **Step 4: Run it again.** Expected: PASS.
 - [ ] **Step 5: Commit.** `feat(skia): buffer age and output damage in the desktop environment`
 
+
+**Amendments (2026-11-04):**
+- **Implement the kill switch here:** `yore.skia.outputDamage="0"` / `YORE_SKIA_OUTPUT_DAMAGE=0` forces age 0 for every frame. Test: `kill switch forces full frames`.
+- **Current lines:** `performFrame` `:749`, `invalidate` `:444`, `currentTrees` `:394-427`, preferences subscription `:906`.
+- **Empty damage must not break capture.** Native screenshot and capture call `host.drawNow()` and read pixels in `present()` (`scripts/native/desktop.ts:723-756`, `:836-870`). The browser's paint listeners (`:531`) do the same.
+  - `drawNow()` always presents with `FULL_DAMAGE`, or a skipped present still runs the host's capture hook.
+  - Test: `screenshotPixels with no damage still returns the frame`.
+- `apply` already returns false for no-op batches (`:570-581`). Empty-damage frames now come mostly from animating trees whose sampled values did not change.
+
 ### Task 8: Browser: partial present (checkpoint)
 
 **Files:**
@@ -378,8 +437,22 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
   - Actions: hover over lists and buttons; drag a window; close one; minimize one (genie); switch the theme; resize the viewport; use `--force-device-scale-factor=1.5`; force the software fallback.
   - Expected: no `[skia-output-damage] mismatch` lines.
   - Take a screenshot while hovering in Filer with `yore.skia.outputDamageDebug="1"`: only the two rows should be tinted.
-- [ ] **Step 6: Checkpoint.** Re-run the Task 1 browser scorecard and record it. If the browser hover p95 interval did not improve by Task 2's 25% bar, stop and report before Task 9.
+- [ ] **Step 6: Checkpoint.** See this task's Amendments (2026-11-04).
 - [ ] **Step 7: Commit.** `feat(skia): browser presents only damaged regions`
+
+
+**Amendments (2026-11-04):**
+- **Current lines:** `present()` `canvas-presentation.ts:143-147`, the second flush `browser-skia-desktop.ts:523`, re-creation on resize `:846-848`.
+- **The GPU timer** runs from `acquireFrame` to the flush in `present()` (`:505-529`).
+  - When the second flush is removed, end the query right after drawSurface's damage-bounded flush.
+  - A skipped present ends it with `end(false)` in `release()` (`:533-536`).
+  - Report GPU ms per second and the count of untimed frames, not only per-frame p50.
+- **The timer excludes the `present()` 2D copy and Viz,** which is what partial present saves. Measure that with a CDP GPU trace (`disabled-by-default-gpu.service`, `viz`), or report it as unmeasured.
+- **Step 6's checkpoint is replaced:**
+  - Metrics: p95 CPU total and `--gpu` `gpuMs` p50/p95 plus ms/s.
+  - Loads: Mail idle and hover, at dpr 1 and 2. Interleaved runs on the same tree, with the kill switch as the control.
+  - Baseline Mail idle: CPU 2.66 / 2.81 ms, GPU 2.74 / 4.00 ms (dpr 1 / dpr 2).
+  - Gate: ≥25% on Mail-idle GPU ms/s or hover p95 CPU, or stop and report.
 
 ### Task 9: Native Metal and headless hosts
 
@@ -416,6 +489,18 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
   - Set the default to the winner and record the numbers.
 - [ ] **Step 5: Verify on the native desktop.** Run `scripts/native/desktop.ts` with the verify flag through the Task 8 actions. Expected: no mismatches, and `screenshotPixels()` equals a full compose.
 - [ ] **Step 6: Commit.** `feat(native): Metal output texture with buffer age; headless overlay damage`
+
+
+**Amendments (2026-11-04):**
+- **Current lines:** `ys_frame_acquire` `metal.mm:817`, `ys_frame_present` `:877`, layer flags `:629-630`, ffi `acquireFrame` `:1837-1890`; signatures at `abi.h:391` and `ffi.ts:332`.
+- **An unavailable `nextDrawable` at present is a skipped present, not an error.** Otherwise `presentationFailure` disposes the environment (`skia-desktop-environment.ts:854-863`). The texture keeps age 1, and the next present copies it in full.
+- **GPU timing:** keep the GPU-time marker at acquire, before Skia records (`:831-839`). Encode the full-texture blit on the present buffer from `host->queue`, so `gpuBusyMs` counts it. Extend the `ys_gpu_time_replay` tests.
+- **Memory:** the texture (≈11.8 MB at 2048×1440) sits outside every PictureBudget; say so in the doc.
+- **Step 4's measurement is replaced.** Compare (A) direct at age 0 against (B) the persistent texture at age 1 (clipped compose plus one full blit).
+  - Runs: interleaved, same FFI, `YORE_SKIA_GPU_TIME=1`, using the kill switch or `YORE_METAL_OUTPUT_TEXTURE`.
+  - Metrics: `gpuBusyMs` p50/p95 and busy ms/s, compose CPU p50/p95, interval, presented-frame count, plus `gpuIdleGapMs` as secondary.
+  - Loads: Mail idle, no-Mail clock idle, hover, device-pixel drag, and a full-damage case (genie or cube). Also measure B's floor on a tiny-damage frame.
+  - Decision: B becomes the default only if its idle saving exceeds its drag/full-damage regression in busy ms/s, beyond the run-to-run spread (busy 3.4–4.3 ms).
 
 ### Task 10: Bounded effect damage
 
@@ -488,6 +573,14 @@ A throwaway A/B to learn the most this plan can win before building it. Nothing 
 - [ ] **Step 2: Write the docs.** The rule to state: a new root kind, effect or host overlay must report its bounds or damage full, and the verify flag is how a change proves it.
 - [ ] **Step 3: Run** `bun run lint && bun run format:check && bun run typecheck` and every test named in Tasks 1–12. Expected: all pass.
 - [ ] **Step 4: Commit and open the PR** with before/after screenshots, including one with the damage tint on (`gh pr create --attach`).
+
+
+**Amendments (2026-11-04):**
+- **Step 1's metrics are replaced:**
+  - native: compose CPU, `gpuBusyMs` and busy ms/s;
+  - browser: CPU total, `gpuMs` and GPU ms/s (stating that this excludes the present copy and Viz);
+  - mean damage fraction, from the `noteSkiaDamage` rects.
+- **Loads:** the same as Task 9's, with the device and environment recorded with every number.
 
 ## Out of scope
 

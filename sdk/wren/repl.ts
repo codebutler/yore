@@ -132,3 +132,26 @@ export function buildInterpretSource(src: string, counter: number) {
   const v = `replR${counter}`;
   return `var ${v} = (${src})\nif (${v} != null) System.print(${v})\n`;
 }
+
+/** The host call a value evaluation reports through (`WrenVM.evaluateValue`):
+ *  the value's text, then its class's name; a failure's error text. */
+export const VALUE_CALL = "__wren.value";
+export const VALUE_ERROR_CALL = "__wren.valueError";
+
+/** Top-level source that evaluates `expression` and reports its value's
+ *  text and class through VALUE_CALL, or its error through
+ *  VALUE_ERROR_CALL. Inside fibers, so a failing expression aborts nothing
+ *  else and its error is the answer. */
+export function valueSource(expression: string): string {
+  return [
+    "Fiber.new {",
+    "  var fiber_ = Fiber.new {",
+    `    var value_ = (${expression})`,
+    `    Host.call("${VALUE_CALL}", value_.toString)`,
+    `    Host.call("${VALUE_CALL}", value_.type.name)`,
+    "  }",
+    "  fiber_.try()",
+    `  if (fiber_.error != null) Host.call("${VALUE_ERROR_CALL}", fiber_.error.toString)`,
+    "}.call()",
+  ].join("\n");
+}

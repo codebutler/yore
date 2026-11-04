@@ -512,6 +512,42 @@ CallerProbe.keep { System.print("second") }`),
     }
   });
 
+  test("a block is released when its caller's signal aborts, once", async () => {
+    const blocks: WrenCallback<Record<string, never>>[] = [];
+    const settled: Array<{ kind: "fire" | "release"; id: number }> = [];
+    const life = new AbortController();
+    const vm = await createTestVM({
+      thread,
+      stdlib: true,
+      library: emitWren(reachable([Probe])),
+      hosts: {
+        bindings: [
+          implement(Probe, {
+            keep: ({ fn }) => void blocks.push(fn),
+            see: () => {},
+            wait: () => {},
+          }),
+        ],
+        blockCaller: () => ({ signal: life.signal }),
+        onBlockSettled: ({ kind, id }) => void settled.push({ kind, id }),
+      },
+    });
+    try {
+      expect(await vm.interpret('CallerProbe.keep { System.print("ran") }')).toBe(0);
+      life.abort();
+      for (let i = 0; i < 100 && !settled.length; i++) await tick();
+      expect(settled.map((s) => s.kind)).toEqual(["release"]);
+      // Its caller has ended: it is never fired, and a later release is a no-op.
+      blocks[0]!({});
+      blocks[0]!.release();
+      for (let i = 0; i < 5; i++) await tick();
+      expect(settled.map((s) => s.kind)).toEqual(["release"]);
+      expect(vm.output()).not.toContain("ran");
+    } finally {
+      vm.dispose();
+    }
+  });
+
   test("a block failing inside a parked block is reported while the outer block carries on", async () => {
     const blocks: WrenCallback<Record<string, never>>[] = [];
     const ids: number[] = [];

@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Window } from "../../gui/internal/widgets/window.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -11,12 +14,18 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
-function fixture() {
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+).buffer;
+
+function fixture(titlebar = false, reducedMotion = false) {
   const surface = kit.MakeSurface(300, 200)!;
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, titlebar ? { ui: uiFont, mono: uiFont } : {});
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
-    frame: { name: "motion", noTitlebar: true, width: 80, height: 80 },
+    frame: titlebar
+      ? { name: "motion", width: 160, height: 120 }
+      : { name: "motion", noTitlebar: true, width: 80, height: 80 },
   });
   const clock = {
     time: 0,
@@ -38,7 +47,7 @@ function fixture() {
     text,
     scale: 1,
     palette: themePalette("light"),
-    reducedMotion: false,
+    reducedMotion,
     clock,
     environment: {
       typography: { family: "ui", size: 14 },
@@ -56,6 +65,9 @@ function fixture() {
   root.reveal(false);
   return {
     root,
+    renderer,
+    surface,
+    tree: () => renderer.tree(windowSystem(root).frameId()),
     frames,
     advance(time: number) {
       clock.time = time;
@@ -116,4 +128,77 @@ test("unmount cancels a pending Skia window movement", async () => {
   f.dispose();
   await completion;
   expect(f.frames.size).toBe(0);
+});
+
+test("a Skia window rolls up and down on host frames, cut at an eased edge", () => {
+  const f = fixture(true);
+  try {
+    const tree = f.tree();
+    const root = tree.scene.rootId;
+    const height = () => tree.rect(root).height;
+    const expanded = height();
+    f.root.applyFrameState({ collapsed: true });
+    // The expanded layout stays presented while the edge moves up.
+    expect(tree.shade).not.toBeNull();
+    expect(height()).toBe(expanded);
+    expect(tree.shadeHeight()).toBe(expanded);
+    f.advance(75);
+    const midway = tree.shadeHeight()!;
+    expect(midway).toBeLessThan(expanded);
+    expect(f.renderer.draw(tree)).toBeTrue();
+    // Below the edge is the desktop: the frame's colour is not there.
+    const below = Math.ceil(midway) + 6;
+    const pixels = f.surface.makeImageSnapshot().readPixels(40, below, {
+      width: 1,
+      height: 1,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+    const inside = f.surface.makeImageSnapshot().readPixels(40, Math.floor(midway) - 20, {
+      width: 1,
+      height: 1,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    })!;
+    expect([...pixels]).not.toEqual([...inside]);
+    f.advance(149.9);
+    const last = tree.shadeHeight()!;
+    f.advance(150);
+    expect(tree.shade).toBeNull();
+    const collapsed = height();
+    // The collapsed layout lands where the edge stopped: no snap.
+    expect(Math.abs(last - collapsed)).toBeLessThan(0.5);
+    expect(collapsed).toBeLessThan(midway);
+    expect(f.frames.size).toBe(0);
+
+    f.root.applyFrameState({ collapsed: false });
+    expect(tree.shadeHeight()).toBeCloseTo(collapsed, 5);
+    f.advance(225);
+    const rising = tree.shadeHeight()!;
+    expect(rising).toBeGreaterThan(collapsed);
+    expect(rising).toBeLessThan(expanded);
+    // Flipped mid-motion, it goes back from where the edge is.
+    f.root.applyFrameState({ collapsed: true });
+    expect(tree.shadeHeight()).toBeCloseTo(rising, 5);
+    f.advance(400);
+    expect(tree.shade).toBeNull();
+    expect(height()).toBe(collapsed);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("reduced motion rolls a Skia window up at once", () => {
+  const f = fixture(true, true);
+  try {
+    const tree = f.tree();
+    const expanded = tree.rect(tree.scene.rootId).height;
+    f.root.applyFrameState({ collapsed: true });
+    expect(tree.shade).toBeNull();
+    expect(tree.rect(tree.scene.rootId).height).toBeLessThan(expanded);
+  } finally {
+    f.dispose();
+  }
 });

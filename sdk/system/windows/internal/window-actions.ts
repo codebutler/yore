@@ -39,6 +39,7 @@ import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.t
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { addEditCommands } from "../../../gui/internal/edit-commands.ts";
 import { addHistoryCommand } from "./history-command.ts";
+import { bindProgramHistory } from "./program-history.ts";
 import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
@@ -582,7 +583,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function bindEditCommands(win: Window): () => void {
     const removeEditCommands = addEditCommands(win);
     const removeHistoryCommand = addHistoryCommand(win);
+    // A program's own UndoHistory (Window.undoHistory) is the window's history.
+    const unbindHistory = bindProgramHistory(win);
     return () => {
+      unbindHistory();
       removeHistoryCommand();
       removeEditCommands();
     };

@@ -50,6 +50,8 @@
 
 import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
 import type { JsonValue } from "../std/json-value.ts";
+import type { Window } from "../gui/toolkit.ts";
+import type { ShareInfo } from "./yorelink/share.ts";
 import type { Program } from "../system/program/internal/program.ts";
 import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { current as currentKeys } from "../system/identity/internal/keys.ts";
@@ -409,6 +411,8 @@ export class Session {
   readonly #memberFns: (() => void)[] = [];
   #left = false;
   #lastMembers = "";
+  /** Its invite window, once shown (./yorelink/share.ts). */
+  #invite: Promise<ShareInfo> | null = null;
 
   static {
     sessionMaker.make = (doc, link, name, signal) => new Session(doc, link, name, signal);
@@ -528,10 +532,82 @@ export class Session {
     return this.#value("t:" + name, () => makeText(this, this.#doc.getText("t:" + name)));
   }
 
+  /**
+   * Shows the session's invite window, attached to the program's window:
+   * who is here, a button that copies the invite link, and Stop (the host)
+   * or Leave (a peer), which leaves the session. It follows the session as
+   * people come and go, and goes when the session is left.
+   *
+   * @example
+   * ```ts
+   * import { host } from "../../sdk/net/yorelink.ts";
+   * const session = await host({ name: "Board" });
+   * await session.showInvite(window);
+   * ```
+   */
+  async showInvite(owner: Window | null = null): Promise<void> {
+    if (this.#left) return;
+    const sheet = await (this.#invite ??= this.#makeInvite(owner));
+    if (!this.#left) await sheet.open();
+  }
+
+  /** Hides the invite window (it comes back with showInvite). */
+  async hideInvite(): Promise<void> {
+    (await this.#invite)?.hide();
+  }
+
+  /** Whether the invite window is showing. */
+  get inviteShowing(): boolean {
+    return this.#inviteShown;
+  }
+
+  #inviteShown = false;
+
+  async #makeInvite(owner: Window | null): Promise<ShareInfo> {
+    const { makeShareInfo } = await import("./yorelink/share.ts");
+    const made = makeShareInfo({
+      app: owner?.app() ?? "yorelink",
+      role: this.#link.role === "host" ? "host" : "peer",
+      link: this.invite,
+      ...(owner ? { parentWin: owner } : {}),
+      onStop: () => void this.leave(),
+    });
+    const sheet: ShareInfo = {
+      ...made,
+      open: async () => {
+        await made.open();
+        this.#inviteShown = made.isOpen;
+      },
+      toggle: async () => {
+        await made.toggle();
+        this.#inviteShown = made.isOpen;
+      },
+      hide: () => {
+        made.hide();
+        this.#inviteShown = false;
+      },
+      get isOpen() {
+        return made.isOpen;
+      },
+    };
+    const update = () =>
+      made.update({
+        participants: this.members().map((m) => ({ name: m.name, role: m.role, isSelf: m.isSelf })),
+        state: this.state,
+        hostName: this.hostName,
+      });
+    this.#statusFns.push(update);
+    this.#memberFns.push(update);
+    update();
+    return sheet;
+  }
+
   /** Leaves the session: its values stop changing here, and the others see you go. */
   async leave(): Promise<void> {
     if (this.#left) return;
     this.#left = true;
+    void this.#invite?.then((sheet) => sheet.close());
+    this.#inviteShown = false;
     for (const off of this.#offs.splice(0)) off();
     const status = this.#status();
     for (const fn of this.#statusFns.splice(0)) fn(status);

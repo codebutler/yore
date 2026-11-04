@@ -4,12 +4,14 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { OpenEvent } from "./OpenEvent.ts";
 import { UrlEvent } from "./UrlEvent.ts";
+import { VerbRequest } from "./VerbRequest.ts";
+import { ExportRequest } from "./ExportRequest.ts";
 import { Program } from "./Program.ts";
-export { OpenEvent, UrlEvent, Program };
+export { OpenEvent, UrlEvent, VerbRequest, ExportRequest, Program };
 
-/** `import "system/program" for OpenEvent, UrlEvent, Program` */
+/** `import "system/program" for OpenEvent, UrlEvent, VerbRequest, ExportRequest, Program` */
 export const MODULE = {
   path: "system/program",
   file: "sdk/system/program.ts",
-  descriptors: [OpenEvent, UrlEvent, Program] as readonly AnyDesc[],
+  descriptors: [OpenEvent, UrlEvent, VerbRequest, ExportRequest, Program] as readonly AnyDesc[],
 } as const;

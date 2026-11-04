@@ -38,3 +38,35 @@ and notify across threads is the PASS row above).
 Import calls are 6× slower than JavaScriptCore. Guest syscall and GL rates are
 thousands per frame, well inside this; the round-trip gap is mostly the shim's
 per-call name lookup and is the first optimization (cache export handles).
+
+## Linux guest (Experiment C, in progress)
+
+Reference: nix-wasm `93a222a`, `runtime/demo/node/boot-node.mjs` booting the
+live MMU channel image (`51e67006…`: `vmlinux.wasm` 7.7 MB, initramfs 47 MB,
+`base.squashfs` 266 MB), busybox only.
+
+| Measurement | Node 26 |
+|---|---|
+| Boot to shell prompt | 4.0 s |
+| `echo` round trip | 102 ms |
+
+`scriptc coverage` over that boot path (fork `56054ee`, after a one-line
+JSDoc fix in `boot-nix-system.js:35`: `ReturnType<import(...).bootLinux>`
+should be `ReturnType<typeof import(...).bootLinux>`) reaches the compile phase
+with **19 sites in 15 groups**:
+
+- workers built from Blob URLs (`URL.createObjectURL`, `make-worker.js`) and
+  one computed `import()` (`demo/node/worker-bootstrap.mjs`): need literal
+  worker URLs;
+- a collection of untyped callbacks (`boot.js:238`, 4 sites);
+- `reading 'url' from a URL` (`web-shims.mjs:63`), `Response.blob`
+  (`nix-cache.js:121`), a field first assigned outside the constructor
+  (`virtio/wl-device.js:183`), an accessor `defineProperty`
+  (`virtio/vring.js:36`), a mixed-type spread (`virtio/device.js:41`), a `proc`
+  binding (`boot.js:150`) and one class rejected by them (`kernel-host.js:208`).
+- SC6101: 77 frequently run functions use untyped values (dynamic tier).
+
+No runtime code generation (`eval`/`new Function`). The runtime's own locks use
+a separate `SharedArrayBuffer`, which scriptc supports across workers; one site
+(`kernel-host.js:204`, an IRQ raise) notifies wasm memory from JavaScript and
+must go through Wasmtime's wait queue instead.

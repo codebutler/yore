@@ -1,0 +1,29 @@
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_1dbcb78a133843 965-971,981-1013,1015-1024,1028-1029,1034-1035,1037-1039,1041-1044,1059-1060,1091-1101
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_c8d97e7f5db6f0::t_bbff7d0ca4ca72 12-14,90-91,265-266
+sdk/platform/native/skia/abi.h
+  s_c8d97e7f5db6f0::t_bf1cd3fc565218 379-380
+sdk/platform/native/skia/ffi.test.ts
+  s_c8d97e7f5db6f0::t_998fb091642b67 887-899,927,952,998,1029-1030,1044-1114
+sdk/platform/native/skia/ffi.ts
+  s_c8d97e7f5db6f0::t_244a5728ec3ce5 277,280-283,406-408,420-422,426-428,430-433,435,437-438,440,442-444,446-454,1676-1682,1699-1701,1774,1778,1781,2132-2148
+sdk/platform/native/skia/metal.mm
+  s_c8d97e7f5db6f0::t_e4d3fff0f3c542 47-51,54-55,58,62-65,70,77-177,202,204,248-252,254,276-289,293-297,300-301,306-307,309-310,312-319,560,633-638,698-701,706,710,717,724-759,835-840,910-917,920-922,924-925
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52900fb17039a66028e9e3d52779f84d41dff982",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

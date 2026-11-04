@@ -10,6 +10,8 @@
 // the program listens for its kind (a cold launch by a double-clicked file:
 // the file comes before Form_Load subscribes) waits for the first listener.
 
+import type { JsonValue } from "../../../std/json-value.ts";
+
 /** What an embedder says about the program it runs. */
 export interface ProgramSpec {
   /** Its name: a project's, a script's, a droplet's. */
@@ -43,6 +45,21 @@ export interface ProgramTerminal {
   write(text: string): void;
 }
 
+/** Something another program or the desktop asks the program (R7): a verb
+ *  (`Apps.tell`) or an export of its document. Answered once. */
+export type AskKind = "verb" | "export";
+
+/** One ask on its way: its value, and how it is answered. */
+export interface ProgramAsk {
+  readonly kind: AskKind;
+  readonly name: string;
+  readonly value: JsonValue;
+  /** Answer it (the first answer or failure wins; later ones are ignored). */
+  answer(value: JsonValue): void;
+  /** Fail it with `message`: the asker's call fails. */
+  fail(message: string): void;
+}
+
 /** One way the desktop launched the program. */
 export type ProgramIntent =
   | { readonly kind: "open"; readonly paths: readonly string[] }
@@ -57,6 +74,13 @@ interface ProgramState {
   readonly listeners: Map<IntentKind, Set<Listener>>;
   /** Intents no listener has heard yet, oldest first. */
   readonly pending: ProgramIntent[];
+  /** Who answers each verb and export, by kind and name. */
+  readonly answerers: Map<string, (ask: ProgramAsk) => void>;
+  /** Asks handed to their answerer and not answered yet. */
+  readonly open: Set<{ reject(error: Error): void }>;
+  /** The URL the desktop launched it with (a made app opened by an
+   *  invite), or null. */
+  launchUrl: string | null;
 }
 
 let make: (spec: ProgramSpec) => Program;
@@ -74,7 +98,14 @@ export class Program {
   }
   readonly #state: ProgramState;
   private constructor(spec: ProgramSpec) {
-    this.#state = { spec, listeners: new Map(), pending: [] };
+    this.#state = {
+      spec,
+      listeners: new Map(),
+      pending: [],
+      answerers: new Map(),
+      open: new Set(),
+      launchUrl: null,
+    };
   }
 }
 
@@ -120,4 +151,102 @@ export function listenForIntents(
   if (!waiting.length) return;
   state.pending.splice(0, state.pending.length, ...state.pending.filter((i) => i.kind !== kind));
   for (const intent of waiting) listener(intent);
+}
+
+/** `handler` answers the program's asks of `kind` named `name` (a verb, an
+ *  export format) until `signal` aborts; the latest handler wins. */
+export function answerAsks(
+  program: Program,
+  kind: AskKind,
+  name: string,
+  handler: (ask: ProgramAsk) => void,
+  signal?: AbortSignal,
+): void {
+  if (signal?.aborted) return;
+  const answerers = read(program).answerers;
+  const key = `${kind}:${name}`;
+  answerers.set(key, handler);
+  signal?.addEventListener(
+    "abort",
+    () => {
+      if (answerers.get(key) === handler) answerers.delete(key);
+    },
+    { once: true },
+  );
+}
+
+/** Whether the program answers asks of `kind` named `name` now. */
+export function answersAsk(program: Program, kind: AskKind, name: string): boolean {
+  return read(program).answerers.has(`${kind}:${name}`);
+}
+
+/** One ask on its way: its answer, and the embedder's way to give up on it
+ *  (its handler finished, or failed, without answering). */
+export interface PendingAsk {
+  readonly answer: Promise<JsonValue>;
+  abandon(error: Error): void;
+}
+
+/** Ask the program: its answerer gets the ask now, and `answer` settles
+ *  with its answer — or rejects (code NOT_ANSWERED) when nothing answers
+ *  that name, or the embedder gives up on it (`abandon`, abandonAsks). */
+export function ask(program: Program, kind: AskKind, name: string, value: JsonValue): PendingAsk {
+  const state = read(program);
+  const answerer = state.answerers.get(`${kind}:${name}`);
+  if (!answerer)
+    return {
+      answer: Promise.reject(
+        Object.assign(new Error(`the program answers no ${kind} ${name}`), {
+          code: "NOT_ANSWERED",
+        }),
+      ),
+      abandon() {},
+    };
+  let abandon: (error: Error) => void = () => {};
+  const answer = new Promise<JsonValue>((resolve, reject) => {
+    let done = false;
+    const entry = {
+      reject(error: Error) {
+        if (done) return;
+        done = true;
+        state.open.delete(entry);
+        reject(error);
+      },
+    };
+    state.open.add(entry);
+    abandon = (error) => entry.reject(error);
+    answerer({
+      kind,
+      name,
+      value,
+      answer(result) {
+        if (done) return;
+        done = true;
+        state.open.delete(entry);
+        resolve(result);
+      },
+      fail(message) {
+        entry.reject(new Error(message));
+      },
+    });
+  });
+  return { answer, abandon: (error) => abandon(error) };
+}
+
+/** Give up on every ask the program has not answered (its code finished
+ *  without answering, failed, or ended): each rejects with `error`. */
+export function abandonAsks(program: Program, error: () => Error): void {
+  for (const entry of Array.from(read(program).open)) entry.reject(error());
+}
+
+/** The desktop launched the program with `url` (an invite, a link): kept
+ *  from the launch, never replaced by a later one. */
+export function noteLaunchUrl(program: Program, url: string): void {
+  const state = read(program);
+  state.launchUrl ??= url;
+}
+
+/** The URL the desktop launched the program with, or null. */
+export function launchUrlOf(program: Program): string | null {
+  return read(program).launchUrl;
 }

@@ -1901,6 +1901,11 @@ appropriate semantic editor capability for its body.
 There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`, exported by
 the system-only `sdk/gui/document-history.ts`, not the toolkit or Wren) and one
 host (`sdk/system/documents/internal/document-history.ts`); an app never builds history UI of its own.
+A window that shows no document — a Wren program's form with an undoable
+model (a Wrench tray Store) — gives its history to the window as an
+`UndoHistory` (`sdk/gui/undo-history.ts`, `import "gui/undo-history"`):
+`window.undoHistory(h)`; the window system installs it for History and the
+panel, and the Edit commands fall back to it for Undo and Redo.
 
 The panel has two tiers. **Now**: the start row ("Open", or the `clear()`
 reason), then the steps — the current one selected, undone ones dimmed;

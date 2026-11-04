@@ -25,6 +25,8 @@ export type TestVM = {
   id: number;
   /** Wren result code: 0 ok, 1 compile error, 2 runtime error. */
   interpret: (source: string, opts?: InterpretOptions) => Promise<number>;
+  /** WrenVM.evaluateValue. */
+  evaluateValue: WrenVM["evaluateValue"];
   /** Everything written so far, concatenated (System.print emits two writes). */
   output: () => string;
   errors: () => WrenErrorEvent[];
@@ -93,6 +95,7 @@ export async function createTestVM(
   return {
     id: vm.id,
     interpret: vm.interpret,
+    evaluateValue: vm.evaluateValue,
     output: () => chunks.join(""),
     errors: () => errors.slice(),
     reset: () => {

@@ -23,6 +23,7 @@ import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
 import { bindings as m_gui_toolbar_item } from "./gui/toolbar-item/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_tools } from "./gui/tools/host.ts";
+import { bindings as m_gui_undo_history } from "./gui/undo-history/host.ts";
 import { bindings as m_gui_values } from "./gui/values/host.ts";
 import { bindings as m_gui_vector } from "./gui/vector/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
@@ -86,6 +87,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_toolbar_item,
   ...m_gui_toolkit,
   ...m_gui_tools,
+  ...m_gui_undo_history,
   ...m_gui_values,
   ...m_gui_vector,
   ...m_gui_widget_kernel,

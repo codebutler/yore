@@ -72,6 +72,10 @@ export interface Tags {
   readonly callbacks: ReadonlyMap<string, CallbackLifetime>;
   readonly nowait: boolean;
   readonly local: boolean;
+  /** `@wren-local <field>.<method>`: the VM body also calls that member of
+   *  the value's field (a DragStart sample's `source.cancelDrag`), so a
+   *  block that calls it acts at once instead of being read afterwards. */
+  readonly localThen?: string;
   // Widget and designer tags (G1+): parsed and validated now so a
   // misplaced one fails today, generated from when their phase lands.
   readonly reads?: string;
@@ -135,7 +139,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-hold": { sites: ["member"], arg: "word" },
   "wren-callback": { sites: ["member"], arg: "param-word" },
   "wren-nowait": { sites: ["member"], arg: "none" },
-  "wren-local": { sites: ["member", "field"], arg: "none" },
+  "wren-local": { sites: ["member", "field"], arg: "optional-word" },
   "wren-control": { sites: ["class"], arg: "text" },
   "wren-category": { sites: ["class"], arg: "text" },
   "wren-container": { sites: ["class"], arg: "text" },
@@ -332,12 +336,21 @@ export function readTags(
         if (text === "key") t.hold = "key";
         else fail(`takes key, got "${text}".`);
         break;
+      case "wren-local":
+        if (words.length > 1 || (words[0] && !/^[a-z]\w*\.[a-z]\w*$/.test(words[0])))
+          fail(
+            `takes nothing, or the field and member the VM body also calls (source.cancelDrag).`,
+          );
+        else {
+          t.local = true;
+          if (words[0]) t.localThen = words[0];
+        }
+        break;
       case "wren-instance":
       case "wren-static":
       case "wren-value":
       case "wren-handle":
       case "wren-nowait":
-      case "wren-local":
         if (words.length) fail(`takes no argument.`);
         else
           t[name.slice(5) as "instance" | "static" | "value" | "handle" | "nowait" | "local"] =
@@ -398,6 +411,7 @@ export function readTags(
       slots,
       nowait: t.nowait ?? false,
       local: t.local ?? false,
+      ...(t.localThen !== undefined ? { localThen: t.localThen } : {}),
       ...(t.tray !== undefined ? { tray: t.tray } : {}),
     },
     errors,

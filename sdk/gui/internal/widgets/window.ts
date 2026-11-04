@@ -9,6 +9,7 @@ import type {
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse, WidgetRenderer } from "../../../platform/renderer/types.ts";
 import { computed, effect, root, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import type { UndoHistory } from "../../undo-history.ts";
 import { createHeldKeys, type HeldKeys } from "../held-keys.ts";
 import { onWindowBlur } from "../../../platform/input.ts";
 import {
@@ -290,6 +291,11 @@ export interface WindowSystem {
   isGroupDetached(): boolean;
   /** Mounted with the shared document-window chrome (a file-backed editor). */
   isDocument(): boolean;
+  /** What its close box does, from code: the close request handler the
+   *  program gave (`onCloseRequest`), or — none given — the window
+   *  closes. A host whose own policy closes a window as its user would (its
+   *  file is gone; a test host's close box) calls it. */
+  pressCloseBox(): void;
   /** How far the frame's edge reaches past its content on each side: the
    *  frame edge's width, or 0 for a frame that draws none (a phone frame, a
    *  guest that decorates its own window). */
@@ -556,6 +562,11 @@ export class Window extends WindowBody {
         usesIndependentStack: () => w.usesIndependentStack(),
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
+        pressCloseBox: () => {
+          const request = w.#closeRequest;
+          if (request) request();
+          else w.leave();
+        },
         frameEdge: () => (w.#clientDecorated || w.#frameOptions.mobile ? 0 : FRAME_EDGE.width),
         iconImage: () => w.iconImage(),
         iconPixels: () => w.iconPixels(),
@@ -1285,6 +1296,32 @@ export class Window extends WindowBody {
   /** The command with this id, or null. */
   command(id: string): Command | null {
     return this.#commands.get().find((c) => c.id === id) ?? null;
+  }
+
+  readonly #undoHistory = signal<UndoHistory | null>(null);
+
+  /**
+   * Gives the window an undo history (null takes it away): the History
+   * command and panel show its steps, and Undo and Redo act on it when
+   * nothing focused (a field, an editor, the window's own edit operations)
+   * takes them.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * import "gui/undo-history" for UndoHistory
+   * var win = Window.new().undoHistory(UndoHistory.new())
+   * System.print(win.getUndoHistory() != null) //> true
+   * ```
+   */
+  undoHistory(value: UndoHistory | null): this {
+    this.#undoHistory.set(value);
+    return this;
+  }
+
+  /** The window's undo history, or null (a reactive read). */
+  getUndoHistory(): UndoHistory | null {
+    return this.#undoHistory.get();
   }
 
   /**

@@ -473,9 +473,10 @@ function documentSharing(
 
 /** What a made document app's Export needs from its run. */
 export interface DocumentExportDeps {
-  /** The static methods of the program's `Exports` class. */
-  readonly answered: ReadonlySet<string>;
-  /** Run `Exports.<format>(value)` in the program; its answer. */
+  /** Whether the program answers exports as `format` now (its
+   *  Program.onExport handlers; a Wrench project's Exports statics). */
+  answers(format: string): boolean;
+  /** Ask the program for the export as `format`; its answer. */
   call(format: string, value: JsonValue): Promise<unknown>;
   /** A PDF of plain text (the vendored PDF engine, loaded on use). */
   pdf(text: string): Promise<unknown>;
@@ -503,15 +504,15 @@ export async function buildDocumentExport(
   };
   const own = content === "text" ? encodeDocument("text", value) : null;
   if (format === "pdf") {
-    const text = deps.answered.has("pdf")
+    const text = deps.answers("pdf")
       ? await answer("pdf")
-      : deps.answered.has("txt")
+      : deps.answers("txt")
         ? await answer("txt")
         : own;
     if (text === null) throw new Error("Nothing answers Exports.pdf(value) or Exports.txt(value).");
     return deps.pdf(text);
   }
-  if (deps.answered.has(format)) return answer(format);
+  if (deps.answers(format)) return answer(format);
   if (own !== null && (format === "txt" || format === "md")) return own;
   throw new Error(`Nothing answers Exports.${format}(value).`);
 }

@@ -16,6 +16,7 @@ import {
 } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
+import { createFakes } from "./testing/fakes.ts";
 
 /** The fixtures write their handlers as `button1_Click`; test-wiring.ts
  *  wires them, as the Events panel would. */
@@ -739,5 +740,125 @@ class Notes {
     expect(await run.tell("addNote", { text: "eggs" })).toBe(2);
     expect(await run.tell("count")).toBe(2);
     await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
+
+  test("the verbs are what the program registered with Program.onVerb, Verbs class or not", async () => {
+    const p = project(
+      `import "gui/form" for Form
+import "system/program" for Program
+class Form1 is Form {
+  Form_Load() {
+    Program.onVerb("greet") {|req| req.answer("Hello, %(req.args["name"])") }
+    Program.onVerb("refuse") {|req| req.fail("not today") }
+  }
+}
+`,
+      `import "gui/form" for Form
+class Form2 is Form {}
+`,
+    );
+    const run = await startTestRun(p);
+    expect(await run.tell("greet", { name: "Ada" })).toBe("Hello, Ada");
+    await expect(run.tell("refuse")).rejects.toThrow("not today");
+    await expect(run.tell("count")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
+
+  test("a verb asked while a form waits on a dialog runs inside that wait: answered, or failing with its own error", async () => {
+    const run = await startTestRun(
+      project(
+        `import "gui/form" for Form
+import "system/program" for Program
+class Form1 is Form {
+  Form_Load() {
+    Program.onVerb("greet") {|req|
+      System.print("greet %(req.args["name"])")
+      req.answer("Hello, %(req.args["name"])")
+    }
+    Program.onVerb("boom") {|req| Fiber.abort("verb boom") }
+  }
+  button1_Click() { System.print("answer: %(Forms.Form2.showDialog())") }
+}
+`,
+        `import "gui/form" for Form
+class Form2 is Form {
+  button1_Click() { close("done") }
+}
+`,
+      ),
+    );
+    try {
+      // Form1's handler is parked in showDialog while the verbs are asked.
+      let asks: Promise<unknown>[] = [];
+      run.modalDo(() => {
+        asks = [
+          run.tell("greet", { name: "Ada" }),
+          run.tell("boom"),
+          run.tell("greet", { name: "Grace" }),
+        ];
+        for (const a of asks) a.catch(() => {});
+      });
+      run.modal("Form2.button1", "Click");
+      await run.fire("button1", "Click");
+      // The verbs ran inside the wait, before showDialog returned.
+      expect(run.vm.output()).toBe("greet Ada\ngreet Grace\nanswer: done\n");
+      expect(asks).toHaveLength(3);
+      expect(await asks[0]).toBe("Hello, Ada");
+      await expect(asks[1]!).rejects.toThrow("verb boom");
+      expect(await asks[2]).toBe("Hello, Grace");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+describe("the close box (R3)", () => {
+  const code = `import "gui/form" for Form
+import "system/tray" for Tray
+class Form1 is Form {
+  Form_Load() { Tray.add({"id": "main"}) }
+  Form_Unload() { System.print("unload") }
+}`;
+  const closingToTray = (on: boolean): ProjectDoc => {
+    const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0]!.doc, code));
+    return { ...p, project: { ...p.project, app: { ...p.project.app, closeToTray: on } } };
+  };
+  const loaded = async (run: Awaited<ReturnType<typeof startTestRun>>) => {
+    await run.vm.interpret("System.print(Forms.Form1.isLoaded())", { library: true });
+    return run.vm.output().trim().split("\n").at(-1);
+  };
+
+  test("closing to the tray, it hides the form while the program has an icon there", async () => {
+    // The tray is a stand-in of its own (testing/stand-ins.ts).
+    const run = await startTestRun(closingToTray(true), {
+      fakes: createFakes({ standIns: true }),
+    });
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).not.toContain("unload");
+      expect(await loaded(run)).toBe("true");
+      // No icon left: the close box closes it, its Unload first.
+      await run.vm.interpret('import "system/tray" for Tray\nTray.remove("main")', {
+        library: true,
+      });
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).toContain("unload");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
+  });
+
+  test("without close to tray, it closes whatever the tray holds", async () => {
+    const run = await startTestRun(closingToTray(false), {
+      fakes: createFakes({ standIns: true }),
+    });
+    try {
+      expect(await run.close()).toBe(0);
+      expect(run.vm.output()).toContain("unload");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      run.vm.dispose();
+    }
   });
 });

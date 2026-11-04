@@ -34,6 +34,9 @@ class Tray {
   // Whether an icon with this id is in the tray.
   static has(id as String) as Bool
 
+  // How many icons the program has in the tray now.
+  static count() as Int
+
   // Changes some of the icon's fields, if it is in the tray.
   static update(id as String, patch as TrayIconPatch)
 

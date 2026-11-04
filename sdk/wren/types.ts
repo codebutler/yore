@@ -104,6 +104,11 @@ export type EngineDebugger = WrenDebugger & {
   replaceStopped(target: string, source: string): Promise<{ code: number; detail: string }>;
 };
 
+/** What `WrenVM.evaluateValue` answers. */
+export type WrenValueResult =
+  | { readonly ok: true; readonly value: string; readonly type: string }
+  | { readonly ok: false; readonly kind: "compile" | "runtime"; readonly message: string };
+
 export type WrenVM = {
   id: number;
   /** 0 = success, 1 = compile error, 2 = runtime error. */
@@ -133,6 +138,14 @@ export type WrenVM = {
    * numbers however many ran before it.
    */
   setRandomSeed(seed: number): Promise<void>;
+  /**
+   * Evaluate one expression at the program's top level, between interprets
+   * (it waits for every earlier one), and answer its value's text
+   * (`toString`) and class — or why it failed. Anything it calls really
+   * runs. Not debugged; its errors are the answer, never `onError`'s.
+   * Watches and Quick Watch between events read values this way.
+   */
+  evaluateValue(expression: string): Promise<WrenValueResult>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
   /** Current top-level variables without running Wren code. */
@@ -289,11 +302,6 @@ export type VMOptions = {
   program?: VMProgram;
   write?: (text: string) => void;
   onError?: (type: number, module: string, line: number, message: string) => void;
-  /** Observes every one-way post the VM makes (`Host.post`: a setter, a
-   *  `@wren-nowait` member) after it is applied — the member's wire name
-   *  and its JSON argument. Wrench's designer pulses a binding's cord on
-   *  the push its row made. */
-  onPost?: (member: string, json: string) => void;
   /** Observes a host call that failed: its member, what it threw (the same
    *  object) and the message the script's error carries. A test runner
    *  tells a failure it has already reported from a new one by identity. */

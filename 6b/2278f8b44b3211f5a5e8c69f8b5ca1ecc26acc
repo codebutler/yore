@@ -1,0 +1,66 @@
+sdk/gui/form.test.ts
+  s_ea0966cc4014b6::t_333c96f4807389 132-135,137,141,145-146,151,154,156-164,172,176-244,248-249,253,255-256,259,261,269,277,282-284,290,297,303,317,324,326,329,340
+sdk/wren/generated/gui/form/Form.ts
+  s_ea0966cc4014b6::t_2a00409700cbfd 15,90,106-110,125
+  s_ea0966cc4014b6::t_427b3d311c1510 126
+sdk/wren/generated/gui/toolkit/host.ts
+  s_ea0966cc4014b6::t_2a00409700cbfd 1989-1990
+sdk/wren/gen/ir.ts
+  s_ea0966cc4014b6::t_427b3d311c1510 206-208
+sdk/gui/internal/widgets/window.ts
+  s_ea0966cc4014b6::t_c1b2159599cfc7 1837-1839,1853,1856,2396-2397,2399-2400
+  s_ea0966cc4014b6::t_49e33fffe8b032 1854-1855,1857
+sdk/gui/form.ts
+  s_ea0966cc4014b6::t_7303407a421344 9-11,35,50-52,170-174,185-189,192-201,210-216,222,224-228,239,249-255,257,269-273,303-305
+  s_ea0966cc4014b6::t_3477aac3f169df 190
+  s_ea0966cc4014b6::t_fd9d707cfc04a9 191
+docs/wren/declarations/gui/toolkit.wren
+  s_ea0966cc4014b6::t_2a00409700cbfd 3141-3143
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_ea0966cc4014b6::t_2a00409700cbfd 359
+sdk/wren/generated/gui/form/host.ts
+  s_ea0966cc4014b6::t_427b3d311c1510 37
+  s_ea0966cc4014b6::t_2a00409700cbfd 20-21,26
+sdk/wren/gen/emit-ts.ts
+  s_ea0966cc4014b6::t_427b3d311c1510 302,1041-1044
+docs/wren/SIGNATURES.md
+  s_ea0966cc4014b6::t_2a00409700cbfd 1593,1598-1599,1603,1607,1614,3876
+sdk/wren/gen/program.ts
+  s_ea0966cc4014b6::t_13189fec977852 1392-1400
+  s_ea0966cc4014b6::t_427b3d311c1510 2154-2166,2199,2248
+sdk/wren/generated/gui/content/host.ts
+  s_ea0966cc4014b6::t_427b3d311c1510 628
+sdk/wren/generated/gui/content/MediaControls.ts
+  s_ea0966cc4014b6::t_427b3d311c1510 36
+docs/wren/declarations/gui/form.wren
+  s_ea0966cc4014b6::t_2a00409700cbfd 57-62,77-80,83-86,106-108,122-123,132-133
+sdk/wren/bindings/dispatch.ts
+  s_ea0966cc4014b6::t_4ef44304e1365a 39-40
+  s_ea0966cc4014b6::t_9e86c84c0de736 1352,1369,1389-1392,1429,1432-1433,1435,1441
+  s_ea0966cc4014b6::t_fd9d707cfc04a9 1442
+  s_ea0966cc4014b6::t_bbef1b125d96dd 128-131,151-155,176-178,181-182,193,364-366,368-381,384-385,388-417,556-561,620,622-625,627,636,642,745,748,769-771,777
+sdk/gui/internal/window-presenter.test.ts
+  s_ea0966cc4014b6::t_49e33fffe8b032 15-19,52-53,62-63,77
+sdk/wren/bindings/define.ts
+  s_ea0966cc4014b6::t_427b3d311c1510 206-212,334,346
+sdk/wren/generated/gui/form/FormLoadEvent.ts
+  s_ea0966cc4014b6::t_2a00409700cbfd 15
+sdk/wren/form-load-vm.test.ts
+  s_ea0966cc4014b6::t_406ca746464f59 1-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b2278f8b44b3211f5a5e8c69f8b5ca1ecc26acc",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

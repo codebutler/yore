@@ -248,7 +248,7 @@ function containerSlotsSource(): string {
     return [
       `    if (c.type.name == ${wrenString(d.widget)}) {`,
       ...made,
-      `      return [c, {${named.join(", ")}}, ${keyed}]`,
+      `      return [c, {${named.join(", ")}}, ${keyed}, ${wrenLiteral(d.slots.filter((x) => x.via.kind !== "keyed").map((x) => x.name))}]`,
       "    }",
     ].join("\n");
   });
@@ -693,18 +693,24 @@ class WrenchPlace_ {
   }
   // The box a container's slot is: made the first time for a keyed one (a
   // TabbedPane's page).
+  // The box a container's slot is: made the first time for a keyed one (a
+  // TabbedPane's page). Each container's entry is [widget, its slots' boxes,
+  // a keyed one's maker or null, its slot names in order]: no name, or one
+  // it does not have, is its first (a code-made TabbedPane has no names yet
+  // and makes the page asked for).
   static slot_(made, container, name) {
     for (entry in made["slots"]) {
       if (Object.same(entry[0], container)) {
         var boxes = entry[1]
-        if (name == null) {
-          if (boxes.count > 0) return boxes.values.toList[0]
-        } else if (boxes.containsKey(name)) {
-          return boxes[name]
-        }
-        if (entry[2] == null || name == null || name == "") return null
-        var box = entry[2].call(name)
-        boxes[name] = box
+        var names = entry[3]
+        var wanted = name
+        if (wanted == "") wanted = null
+        if (names.count > 0 && (wanted == null || !names.contains(wanted))) wanted = names[0]
+        if (wanted == null) return null
+        if (boxes.containsKey(wanted)) return boxes[wanted]
+        if (entry[2] == null) return null
+        var box = entry[2].call(wanted)
+        boxes[wanted] = box
         return box
       }
     }
@@ -1047,20 +1053,48 @@ class WrenchRepeat_ {
   // A design-time preview builds only the rows the designer itself shows
   // (its ghost rows): a row per item would cost time growing with the data.
   static limit_=(n) { __limit = n }
+  // The rows are each's over Items. The list each made them from is kept
+  // (a Signal per Repeater): a row's handler finds its item's place in it,
+  // and Selected follows it, without running the Items formula again.
   static rows_(form, id, repeater, label, source, render) {
+    var current = Signal.new([])
+    items_(form)[id] = current
     var items = Fn.new {
       var list = list_(source.call(), label)
-      return __limit == null || list.count <= __limit ? list : list.take(__limit).toList
+      if (__limit != null && list.count > __limit) list = list.take(__limit).toList
+      Signal.untrack { current.set(list) }
+      return list
     }
-    items_(form)[id] = items
-    repeater.each(items) {|item| render.call(item) }
+    if (!WrenchRowsDebug_.on) return Signal.each_(repeater, items, Fn.new {|item, index| render.call(item, index) })
+    // Timed: an update starts when its items are read and ends once its
+    // rows are the Repeater's children.
+    var start = 0
+    var built = 0
+    var building = 0
+    var timedItems = Fn.new {
+      start = System.clock
+      built = 0
+      building = 0
+      return items.call()
+    }
+    var timed = Fn.new {|item, index|
+      var c = System.clock
+      var row = render.call(item, index)
+      building = building + System.clock - c
+      built = built + 1
+      return row
+    }
+    Signal.each_(repeater, timedItems, timed) {|count|
+      var ms = Fn.new {|t| (t * 10000).round / 10 }
+      System.print("[wrench-rows] %(id): %(count) rows, %(built) built in %(ms.call(building)) ms, update %(ms.call(System.clock - start)) ms")
+    }
   }
   // Where an item's row is now (null once it has gone).
   static index_(form, id, item) {
-    var items = items_(form)[id]
-    if (items == null) return null
+    var current = items_(form)[id]
+    if (current == null) return null
     var i = 0
-    for (other in items.call()) {
+    for (other in Signal.untrack { current.value }) {
       if (Object.same(other, item)) return i
       i = i + 1
     }
@@ -1074,13 +1108,24 @@ class WrenchRepeat_ {
   // Selected (two-way): the cell picks the row holding its item; a pick
   // writes the row's item to the cell (null: no row).
   static selected_(form, id, widget, cell, label) {
+    var current = items_(form)[id]
     Signal.effect(Fn.new {
       var item = cell.value
-      widget.selectedIndex = item == null ? null : index_(form, id, item)
+      // The rows' list, tracked: a pick follows the rows as they change.
+      var list = current == null ? [] : current.value
+      var at = null
+      if (item != null) {
+        var i = 0
+        for (other in list) {
+          if (at == null && Object.same(other, item)) at = i
+          i = i + 1
+        }
+      }
+      widget.selectedIndex = at
     }, label)
     widget.onSelectionChange(Fn.new {|e|
       var i = e.selectedIndex
-      var list = items_(form)[id] == null ? [] : items_(form)[id].call()
+      var list = current == null ? [] : Signal.untrack { current.value }
       cell.set(i == null || i >= list.count ? null : list[i])
     })
   }
@@ -1280,6 +1325,9 @@ class WrenchForm_ {
 export interface PreludeOptions {
   /** Project Properties ▸ App ▸ Close to tray. */
   readonly closeToTray?: boolean;
+  /** `localStorage["yore.wrench.rowsDebug"]="1"`: each Repeater update
+   *  prints how many rows it built and how long they took (`[wrench-rows]`). */
+  readonly rowsDebug?: boolean;
 }
 
 /** `Forms.<Name>` — each form of the project, by its class name. */
@@ -1313,6 +1361,7 @@ export function preludeSource(
         ]
       : ["class WrenchCloseBox_ {", "  static toTray_ { false }", "}"]),
     "class DesignContext { static isDesignMode { false } }",
+    `class WrenchRowsDebug_ { static on { ${opts.rowsDebug === true} } }`,
     // `live { … }` on a form or a UserControl, a Record's cells and a bound
     // row's computed are std/signal values (F16 § 2.1, § 3, § 5); the
     // prelude's own WrenchBind_ names both classes, so the import is
@@ -1769,7 +1818,7 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     ...(form.repeaters ?? []).flatMap((r) => [
       ...(r.items !== null
         ? [
-            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item| ${buildClassName(form.name)}.${rowBuilderName(r.id)}(this, item) })`,
+            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(form.name)}.${rowBuilderName(r.id)}(this, item, index) })`,
           ]
         : []),
       ...(r.selected !== null
@@ -2095,7 +2144,7 @@ export function bootClassSource(
 export function bootSource(
   forms: readonly Pick<BootForm, "id" | "name" | "userConstructor">[],
   userControls: readonly Pick<BootForm, "id" | "name" | "userConstructor">[] = [],
-  named: readonly { readonly name: string; readonly id: string }[] = userControls,
+  named: readonly { readonly name: string; readonly id: string }[] = [],
 ): string {
   return [
     ...forms.map((f) => bootClassSource(f)),

@@ -149,6 +149,9 @@ const INPUT_WAIT_LIMIT_MS = 10_000;
 export interface TestRunOptions {
   /** Keep showDialog parked for tests that deliver its events in separate turns. */
   readonly holdDialogs?: boolean;
+  /** Time each Repeater update into the output, as `yore.wrench.rowsDebug`
+   *  does in Wrench (`[wrench-rows]`). */
+  readonly rowsDebug?: boolean;
   /** Input and arguments for a terminal project under the in-memory runner. */
   readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
   /** What the Dialog calls that ask return, in order: confirm (true once
@@ -1076,7 +1079,12 @@ export async function startProgramHost(
       return null;
     }
     for (const [fid, host] of formHosts) if (host === widget) return fid;
-    return byWidget.get(widget)?.formId ?? null;
+    // runtime.ts's: a control its form's Wren built names its form in its
+    // controlId ("<form>/…"), a Repeater row's before the row is in its list.
+    const id = widget.getControlId();
+    const at = id.indexOf("/");
+    const fid = at > 0 ? id.slice(0, at) : "";
+    return forms.has(fid) ? fid : (byWidget.get(widget)?.formId ?? null);
   };
 
   const json =
@@ -1249,6 +1257,7 @@ export async function startProgramHost(
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records, {
       closeToTray: p.project.app.closeToTray,
+      rowsDebug: opts.rowsDebug === true,
     }),
     methods: {
       "wrench.enter": json((fid: string) => {

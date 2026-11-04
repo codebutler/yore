@@ -1545,18 +1545,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return null;
     }
     for (const f of forms.values()) if (f.host === widget) return { f, object: "Form" };
-    // A control is in its form's Form (its Wren built it there): the form
-    // whose Form holds it, and its name there (its controlId is
-    // "<form>/<designer id>", control-source.ts).
-    for (let node = widget.parent; node; node = node.parent)
-      for (const f of forms.values())
-        if (f.host === node) {
-          const id = widget.getControlId();
-          const designed = id.slice(id.lastIndexOf("/") + 1).replace(/@.*$/, "");
-          const spec = f.doc.controls.find((c) => c.id === designed);
-          return { f, object: spec?.name ?? designed };
-        }
-    return null;
+    // A control its form's Wren built names that form first: its controlId
+    // is "<form>/<designer id>" (control-source.ts) — a Repeater row's too,
+    // wired before the row is in its list.
+    const id = widget.getControlId();
+    const at = id.indexOf("/");
+    const f = at > 0 ? forms.get(id.slice(0, at)) : undefined;
+    if (!f) return null;
+    const designed = id.slice(id.lastIndexOf("/") + 1).replace(/@.*$/, "");
+    const spec = f.doc.controls.find((c) => c.id === designed);
+    return { f, object: spec?.name ?? designed };
   }
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
@@ -2324,7 +2322,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           preludeForms(project.forms.map(onThisDevice)),
           preludeForms(project.userControls.map(onThisDevice)),
           project.records,
-          { closeToTray: project.project.app.closeToTray },
+          {
+            closeToTray: project.project.app.closeToTray,
+            rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",
+          },
         ),
         methods,
         hosts: {

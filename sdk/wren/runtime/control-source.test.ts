@@ -6,11 +6,24 @@
 // only the layout knows. The printed form image (print-view.ts) builds its
 // own widgets; its slot rule is checked here too.
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
-import { addControl, blankForm, setCode, setProp, type FormDoc } from "./form-model.ts";
+import {
+  addControl,
+  blankForm,
+  setCode,
+  setFormProp,
+  setProp,
+  type FormDoc,
+} from "./form-model.ts";
 import { surfaceImageParts } from "./print-view.ts";
-import { blankProject, parseProject, replaceForm, serializeProject } from "./project-model.ts";
+import {
+  addUserControl,
+  blankProject,
+  parseProject,
+  replaceForm,
+  serializeProject,
+} from "./project-model.ts";
 import { startTestRun } from "./test-run.ts";
 import { buildClassSource, ownControls, scopeSource } from "./control-source.ts";
 import type { Widget } from "../../gui/toolkit.ts";
@@ -202,6 +215,91 @@ describe("a file's values are values, never source", () => {
       });
       // Its id is its own text: not interpolated into the one it is spelled in.
       expect(sample.widget("%(1+1)").getControlId()).toBe("f_1/%(1+1)");
+    } finally {
+      sample.vm.dispose();
+    }
+  });
+
+  test("hostile prop keys, list items, colours and state looks run nothing; the form builds", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    let doc = blankForm();
+    doc = addControl(doc, "Button", { rect: { x: 10, y: 10 }, id: "c_k" }).doc;
+    doc = addControl(doc, "ListView", {
+      rect: { x: 10, y: 50, width: 120, height: 80 },
+      id: "c_list",
+    }).doc;
+    doc = setProp(doc, "c_list", "options", HOSTILE.join("\n"));
+    const [quote, interpolation, brace] = HOSTILE as [string, string, string];
+    // What a hand-edited file may hold, past what the editor writes.
+    doc = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_k"
+          ? {
+              ...c,
+              props: {
+                ...c.props,
+                [quote]: 1,
+                [interpolation]: brace,
+                [brace]: quote,
+                background: quote,
+                foreground: interpolation,
+              },
+              states: {
+                hover: { background: quote, foreground: interpolation, cursor: brace },
+                selected: { opacity: interpolation, border: brace },
+              },
+            }
+          : c,
+      ),
+    };
+    const sample = await run(doc);
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.vm.output()).toBe("");
+      expect(sample.widget("c_k").getControlId()).toBe("f_1/c_k");
+      expect(sample.get("c_list", "options")).toBe(HOSTILE.join("\n"));
+    } finally {
+      sample.vm.dispose();
+    }
+  });
+
+  test("a UserControl whose exposed name or raised event is not a name is refused at parse", () => {
+    const { project, id } = addUserControl(blankProject());
+    for (const [key, value] of [
+      ["exposed", [{ name: 'x { Fiber.abort("y") }', control: "c_1", prop: "text" }]],
+      ["raises", [{ name: 'Changed { Fiber.abort("y") }', params: [] }]],
+    ] as const) {
+      const doc = setFormProp(project.userControls[0]!.doc, key, value as never);
+      const text = serializeProject({ ...project, userControls: [{ id, doc }] });
+      expect(() => parseProject(text)).toThrow(/is not (a|an event) name/);
+    }
+  });
+
+  test("a hostile exposed control id stays a string: the forwarded property names it gone", async () => {
+    const { project, id } = addUserControl(blankProject());
+    const unit = setFormProp(project.userControls[0]!.doc, "exposed", [
+      { name: "caption", control: 'c_1"); Fiber.abort("x', prop: "text" },
+    ]);
+    let doc = blankForm();
+    doc = addControl(doc, "UserControl1", { rect: { x: 0, y: 0 }, id: "c_uc", name: "part" }).doc;
+    const p = replaceForm(
+      { ...project, userControls: [{ id, doc: unit }] },
+      "f_1",
+      setCode(doc, FORM1),
+    );
+    const sample = await startTestRun(p);
+    try {
+      expect(sample.vm.errors()).toEqual([]);
+      expect(sample.vm.output()).toBe("");
+      expect(await sample.vm.interpret("System.print(Forms.Form1.part.caption)")).toBe(2);
+      expect(
+        sample.vm
+          .errors()
+          .map((e) => e.message)
+          .join("\n"),
+      ).toContain("caption is not a property any more");
     } finally {
       sample.vm.dispose();
     }

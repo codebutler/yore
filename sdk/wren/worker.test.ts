@@ -71,7 +71,7 @@ test("worker.onerror terminates its handle and rejects every pending interpret",
   }
 });
 
-test("Host.post is one-way, ordered with waited calls (a waited call sees the posts before it), batched between flush markers, and reports failures", async () => {
+test("Host.post is one-way and ordered with waited calls, inside a flush too (a waited call first applies the posts held before it), and reports failures", async () => {
   for (const thread of ["main", "worker"] as const) {
     const log: string[] = [];
     const vm = await createTestVM({

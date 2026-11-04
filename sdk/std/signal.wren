@@ -291,15 +291,22 @@ class Signal(of T) {
   }
 
   // One widget's children following a list: `container.each(todos) {|t| … }`.
-  static each_(container, source, render) {
+  static each_(container, source, render) { each_(container, source, render, null) }
+  // `after` hears each update's row count once the rows are the children.
+  static each_(container, source, render, after) {
     var items = Fn.new { source is Fn ? source.call() : source.value }
-    var mapped = mapArray(items, Fn.new {|item|
-      var w = render.call(item)
+    // A render that takes two gets the item's place when its widget is made.
+    var mapped = mapArray(items, Fn.new {|item, index|
+      var w = render.arity >= 2 ? render.call(item, index) : render.call(item)
       if (w == null) Fiber.abort("each's block must return a widget: end it with return, or write it on one line.")
       onCleanup { w.dispose() }
       return w
     })
-    effect { container.replaceChildren(mapped.call()) }
+    effect {
+      var rows = mapped.call()
+      container.replaceChildren(rows)
+      if (after != null) after.call(rows.count)
+    }
     return container
   }
 

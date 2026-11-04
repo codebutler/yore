@@ -659,6 +659,21 @@ export function widgetControlType(design: DesignerControl): ControlType {
     probe.dispose();
     return fresh;
   };
+  /** A widget the stored values are tried on before they are emitted. */
+  let checker: AnyControlInstance | null = null;
+  const accepts = (row: DesignRow, v: PropValue): boolean => {
+    checker ??= build("run", {});
+    const setter = (checker.widget as unknown as Record<string, (v: unknown) => unknown>)[
+      row.setter
+    ];
+    try {
+      setter!.call(checker.widget, live(kindOf.get(row.key) ?? "text", v));
+      return true;
+    } catch (error) {
+      warnRefused(design.widget, row.key, v, error);
+      return false;
+    }
+  };
   const sourceCalls = (
     props: Readonly<Record<string, PropValue>>,
     names: { readonly color: string; readonly font: string },
@@ -680,6 +695,10 @@ export function widgetControlType(design: DesignerControl): ControlType {
       if (row) {
         // A derived row was set on purpose and is always applied.
         if (!row.derived && values.get(key) === v) continue;
+        // A stored value its setter refuses (a hand-edited file, an older
+        // save) leaves that row at the widget's own value, as put() does:
+        // the rest of the control, and so the form, still builds.
+        if (!accepts(row, v)) continue;
         out.push(`.${row.setter}(${value(kindOf.get(key) ?? "text", v)})`);
         continue;
       }

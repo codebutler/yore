@@ -32,7 +32,6 @@ import {
   realizedModes,
   type FlowProps,
 } from "./layout.ts";
-import { flowRowTracks } from "../../gui/internal/flow-layout.ts";
 import { REPEATER_TYPE, templateControls, templateExtent, templateMap } from "./repeater-model.ts";
 import { STATE_NAMES, lowerStateLook, stateField } from "./state-looks.ts";
 import type { PropValue } from "./controls/types.ts";
@@ -43,7 +42,6 @@ import { wrenLiteral, wrenString } from "./wren-literal.ts";
 export const COLOR_CLASS = "WrenchColor_";
 export const FONT_CLASS = "WrenchFont_";
 export const STYLE_CLASS = "WrenchStyle_";
-export const TOOLKIT_CLASS = "WrenchToolkit_";
 export const BOX_CLASS = widgetClass("Box");
 
 /** The name a widget class is imported under (`WrenchWButton_`). */
@@ -54,7 +52,7 @@ export function widgetClass(widget: string): string {
 const DESIGNS = new Map<string, DesignerControl>(DESIGNER_CONTROLS.map((d) => [d.widget, d]));
 
 /** The import lines emitted source needs: every widget class `types` names
- *  (Box always), Color, Font, Style and Toolkit. */
+ *  (Box always), Color, Font and Style. */
 export function controlImports(types: Iterable<string>): string[] {
   const byModule = new Map<string, Set<string>>();
   const add = (module: string, cls: string) => {
@@ -68,18 +66,11 @@ export function controlImports(types: Iterable<string>): string[] {
     if (design) add(design.module, type);
   }
   add("gui/toolkit", "Style");
-  add("gui/toolkit", "Toolkit");
   return [
     ...[...byModule].map(
       ([module, classes]) =>
         `import ${wrenString(module)} for ${[...classes]
-          .map((c) =>
-            c === "Style"
-              ? `Style as ${STYLE_CLASS}`
-              : c === "Toolkit"
-                ? `Toolkit as ${TOOLKIT_CLASS}`
-                : `${c} as ${widgetClass(c)}`,
-          )
+          .map((c) => (c === "Style" ? `Style as ${STYLE_CLASS}` : `${c} as ${widgetClass(c)}`))
           .join(", ")}`,
     ),
     `import "std/color" for Color as ${COLOR_CLASS}`,
@@ -175,13 +166,9 @@ function flowCalls(flow: FlowProps): string {
       : flow.direction === "row"
         ? ".flexRow()"
         : ".flexCol()";
-  const tracks = flowRowTracks(flow);
-  const rows = tracks.length
-    ? `.gridRows([${tracks
-        .map((t) => `${TOOLKIT_CLASS}.fr(${"value" in t ? t.value : 1})`)
-        .join(", ")}])`
-    : "";
-  return `${head}${rows}.items(${wrenString(flow.align)}).justify(${wrenString(flow.justify)}).gap(${flow.gap}).p(${flow.padding})`;
+  // A grid's Row Sizes are the Box's own row (gridRowSizes, which the
+  // control's stored values already set): nothing more to say here.
+  return `${head}.items(${wrenString(flow.align)}).justify(${wrenString(flow.justify)}).gap(${flow.gap}).p(${flow.padding})`;
 }
 
 /** A container's own flow, or null (it places its children). */
@@ -341,7 +328,7 @@ export function scopeSource(scope: ControlScope): string[] {
     // A container's slots, for this.add(c, container, slot) at run time.
     if (design.slots.length)
       lines.push(
-        `    ${scope.made}["slots"].add([${w}, {${[...slots].map(([n, b]) => `${wrenString(n)}: ${b}`).join(", ")}}, ${keyedMaker(design, w)}])`,
+        `    ${scope.made}["slots"].add([${w}, {${[...slots].map(([n, b]) => `${wrenString(n)}: ${b}`).join(", ")}}, ${keyedMaker(design, w)}, ${wrenLiteral(slotNames(spec))}])`,
       );
     if (shape.container) lines.push(`    ${scope.made}["containers"].add(${w})`);
   });
@@ -460,7 +447,12 @@ export function buildClassName(name: string): string {
 
 /** The row builder of Repeater `id`. */
 export function rowBuilderName(id: string): string {
-  return `row_${id.replace(/\W/g, "_")}_`;
+  // Injective: `_` doubles and any other non-alphanumeric is its code, so
+  // `c_1` and `c-1` are two names.
+  const spelled = id.replace(/[^A-Za-z0-9]/g, (ch) =>
+    ch === "_" ? "__" : `_x${ch.codePointAt(0)!.toString(16)}_`,
+  );
+  return `row_${spelled}_`;
 }
 
 /** What a form or UserControl builds. */
@@ -527,14 +519,13 @@ export function buildClassSource(unit: BuildUnit): string {
     const row = rowControls(unit.controls, repeater);
     const { width, height } = row.size;
     lines.push(
-      `  static ${rowBuilderName(repeater.id)}(${self}, item) {`,
+      `  static ${rowBuilderName(repeater.id)}(${self}, item, index) {`,
       "    var key = WrenchRepeat_.next_()",
       "    var made = WrenchPlace_.made_()",
-      // The row paints the form's background; its controls sit on a box
-      // its size, as on a form.
-      `    var host = ${BOX_CLASS}.new().flexCol().background(${backgroundOf(unit.backColor)}).foreground(${COLOR_CLASS}.foreground).flexNone().width(${width}).height(${height}).minW(0).minH(0).clip()`,
-      `    var root = ${BOX_CLASS}.new().relative().flexNone().width(${width}).height(${height}).clip().z(0)`,
-      "    host.child(root)",
+      // The row is one box its size, painting the form's background, that
+      // its controls sit on as on a form (a host call per setting, so the
+      // fewer the better: a long list makes a row per item).
+      `    var root = ${BOX_CLASS}.new().relative().flexNone().width(${width}).height(${height}).minW(0).minH(0).clip().z(0).background(${backgroundOf(unit.backColor)}).foreground(${COLOR_CLASS}.foreground)`,
       ...scopeSource({
         controls: row.controls,
         frame: row.size,
@@ -549,8 +540,8 @@ export function buildClassSource(unit: BuildUnit): string {
         .filter((c) => c.name)
         .map((c) => `    named[${wrenString(c.name)}] = made["c"][${wrenString(c.id)}]`),
       `    ${self}.rowWire_(${wrenString(repeater.id)}, named, item)`,
-      `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, WrenchRepeat_.index_(${self}, ${wrenString(repeater.id)}, item))`,
-      "    return host",
+      `    ${self}.rowBindings_(${wrenString(repeater.id)}, named, item, index)`,
+      "    return root",
       "  }",
     );
   }

@@ -32,9 +32,11 @@ export function installPictureDebug(): void {
       bytes: windowPictures.bytes,
       limit: windowPictures.limit,
       windows: windowPictures.size,
+      evictions: windowPictures.evictions,
       maskBytes: maskPictures.bytes,
       maskLimit: maskPictures.limit,
       masks: maskPictures.size,
+      maskEvictions: maskPictures.evictions,
     }),
     dump: () => {
       const rows = [...records].map(([frame, counts]) => ({ frame, ...counts }));

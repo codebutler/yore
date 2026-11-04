@@ -11,6 +11,11 @@
 //
 // --paint-trace turns on `yore.skia.paintTraceDebug` and adds each load's
 // `yoreSkiaPaint.dump()` (paint outcomes with reasons, frame causes).
+// --damage-verify turns on `yore.skia.damageVerify` and tallies each load's
+// `[skia-damage]` checks (cached paths compared with a full paint).
+// --pixel-check (after the loads, pointer parked) screenshots the desktop with
+// picture caching on, off (`yoreSkiaPictures.enabled(false)`: every root paints
+// direct) and on again, and reports the pixels that differ and their bounds.
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +30,34 @@ const skip = new Set((arg("--skip", "") ?? "").split(",").filter(Boolean));
 const loadMs = Number(arg("--load-ms", "5000"));
 const out = arg("--out");
 const paintTrace = process.argv.includes("--paint-trace");
+const damageVerify = process.argv.includes("--damage-verify");
+const pixelCheck = process.argv.includes("--pixel-check");
+const damage = {
+  checks: 0,
+  differs: 0,
+  // Per check kind (`window`, `displayList`): checks and differences.
+  kinds: {} as Record<string, { checks: number; differs: number }>,
+  first: [] as string[],
+};
+if (damageVerify) {
+  const info = console.info.bind(console);
+  console.info = (...args: unknown[]) => {
+    const line = typeof args[0] === "string" ? args[0] : "";
+    if (line.startsWith("[skia-damage] ")) {
+      damage.checks++;
+      const kind = line.split(" ")[1]!;
+      const tally = (damage.kinds[kind] ??= { checks: 0, differs: 0 });
+      tally.checks++;
+      if (line.includes("DIFFERS")) {
+        tally.differs++;
+        damage.differs++;
+        if (damage.first.length < 5) damage.first.push(line);
+      }
+      return;
+    }
+    info(...args);
+  };
+}
 interface PaintTraceGlobal {
   dump(): unknown;
   reset(): void;
@@ -44,6 +77,8 @@ try {
   storage.local.set("yore.welcome.disabled", "1");
   storage.local.set("yore.saver.disabled", "1");
   if (paintTrace) storage.local.set("yore.skia.paintTraceDebug", "1");
+  if (damageVerify) storage.local.set("yore.skia.damageVerify", "1");
+  if (pixelCheck) storage.local.set("yore.skia.pictureDebug", "1");
   storage.dispose();
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
   await desktop.ready;
@@ -186,6 +221,7 @@ try {
     frames.length = 0;
     gpu.length = 0;
     paintTraceGlobal()?.reset();
+    Object.assign(damage, { checks: 0, differs: 0, kinds: {}, first: [] });
     const began = performance.now();
     await drive();
     await sleep(800);
@@ -218,6 +254,7 @@ try {
         ]),
       ),
       ...(trace ? { paintTrace: trace } : {}),
+      ...(damageVerify ? { damageVerify: structuredClone(damage) } : {}),
     };
   };
 
@@ -244,6 +281,92 @@ try {
   );
   pointer("up", gx, gy, 0);
   const after = apps.appWindows("filer").at(-1)!.rect();
+  let pixels: unknown;
+  if (pixelCheck) {
+    const pictures = (globalThis as { yoreSkiaPictures?: { enabled(on: boolean): void } })
+      .yoreSkiaPictures;
+    if (!pictures) throw new Error("--pixel-check needs yoreSkiaPictures (yore.skia.pictureDebug)");
+    pointer("move", vw - 40, vh - 140);
+    await sleep(1500);
+    const shot = () => desktop!.renderer.screenshotPixels();
+    // Window frames (desktop coordinates, grown by a shadow margin): a
+    // difference outside all of them is a display-list root's (desktop,
+    // icon surface, taskbar, vignette); inside, it may be a window raster's.
+    const frames = Object.keys(windows()).flatMap((id) => apps.appWindows(id).map((w) => w.rect()));
+    const scale = environment.scale;
+    const inWindow = (x: number, y: number) =>
+      frames.some(
+        (r) =>
+          x >= r.left - 24 &&
+          x < r.left + r.width + 24 &&
+          y >= r.top - 24 &&
+          y < r.top + r.height + 24,
+      );
+    const compare = (a: { width: number; height: number; data: Uint8Array }, b: typeof a) => {
+      const tally = () => ({
+        differ: 0,
+        maximum: 0,
+        left: a.width,
+        top: a.height,
+        right: 0,
+        bottom: 0,
+      });
+      const all = tally(),
+        outside = tally();
+      for (let i = 0; i < a.data.length; i += 4) {
+        let delta = 0;
+        for (let c = 0; c < 4; c++)
+          delta = Math.max(delta, Math.abs(a.data[i + c]! - b.data[i + c]!));
+        if (!delta) continue;
+        const x = (i / 4) % a.width,
+          y = Math.floor(i / 4 / a.width);
+        for (const t of inWindow(x / scale, y / scale) ? [all] : [all, outside]) {
+          t.differ++;
+          t.maximum = Math.max(t.maximum, delta);
+          t.left = Math.min(t.left, x);
+          t.top = Math.min(t.top, y);
+          t.right = Math.max(t.right, x + 1);
+          t.bottom = Math.max(t.bottom, y + 1);
+        }
+      }
+      // Device pixels; divide by the scale for desktop coordinates.
+      const summary = ({
+        differ,
+        maximum,
+        left,
+        top,
+        right,
+        bottom,
+      }: ReturnType<typeof tally>) => ({
+        differ,
+        maximum,
+        bounds: differ ? { left, top, right, bottom } : null,
+      });
+      return { ...summary(all), outsideWindows: summary(outside) };
+    };
+    // The control: two adjacent cached frames. Whatever moves between two
+    // screenshots (an animation, the clock) differs there too.
+    const control = shot();
+    paintTraceGlobal()?.reset();
+    const cached = shot();
+    const cachedTrace = paintTrace ? paintTraceGlobal()?.dump() : undefined;
+    pictures.enabled(false);
+    paintTraceGlobal()?.reset();
+    const direct = shot();
+    const directTrace = paintTrace ? paintTraceGlobal()?.dump() : undefined;
+    pictures.enabled(true);
+    shot(); // re-records every root
+    paintTraceGlobal()?.reset();
+    const again = shot();
+    pixels = {
+      size: { width: cached.width, height: cached.height },
+      control: compare(control, cached),
+      cachedVsDirect: compare(cached, direct),
+      againVsDirect: compare(again, direct),
+      cachedVsAgain: compare(cached, again),
+      ...(cachedTrace ? { cachedTrace, directTrace } : {}),
+    };
+  }
   const summary = {
     environment,
     filer,
@@ -251,6 +374,7 @@ try {
     windows: windows(),
     loadMs,
     results,
+    ...(pixels ? { pixels } : {}),
   };
   if (out) await writeFile(out, JSON.stringify(summary, null, 1));
   console.log(JSON.stringify(summary, null, 1));

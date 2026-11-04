@@ -141,9 +141,11 @@ export function createCanvasUiEnvironment(
       tree = mounted;
       return mounted;
     }
-    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): void {
-      super.apply(...args);
-      invalidate();
+    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): boolean {
+      // A batch that repeats the values a node holds draws no frame.
+      const changed = super.apply(...args);
+      if (changed) invalidate();
+      return changed;
     }
     override readInputAvailability(
       ...args: Parameters<SkiaWidgetRenderer["readInputAvailability"]>

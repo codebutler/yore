@@ -13,7 +13,7 @@ import { Text } from "../../gui/internal/widgets/text.ts";
 import { VideoPlayer } from "../../gui/internal/widgets/video-player.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
-import { windowPictures } from "./skia-picture-budget.ts";
+import { maskPictures, windowPictures } from "./skia-picture-budget.ts";
 import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { themePalette } from "../theme-palette.ts";
 
@@ -119,6 +119,80 @@ test("display-list replay keeps sampled atlas pages recent without pinning them"
     text.dispose();
     surface.dispose();
     Object.defineProperty(iconAtlasPictures, "limit", { value: previousLimit });
+  }
+});
+
+test("display-list replay keeps the masks it drew recent in the picture budget", async () => {
+  // SkPicture playback does not call SkiaMasks.draw. A replayed list must
+  // still count as using its masks, or a budget over its limit evicts them
+  // and the next re-record restores them, invalidating every root that
+  // shares the icon (measured natively at scale 2).
+  const surface = kit.MakeSurface(100, 80)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Box().w(100).h(80);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 80,
+        containingWidth: 100,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const masks = new SkiaMasks<string>(kit, async () =>
+    new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z"/></svg>'),
+  );
+  const source = "img/icons/pixelarticons/display-list-mask-lru.svg";
+  const color = { rgb: [23, 45, 67] as [number, number, number], opacity: 1 };
+  const rect = { left: 0, top: 0, right: 24, bottom: 24, width: 24, height: 24 };
+  let walks = 0;
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (...args) => {
+    walks++;
+    paint(...args);
+    masks.draw(source, args[0], rect, color);
+  };
+  const touched: unknown[] = [];
+  const touch = maskPictures.touch.bind(maskPictures);
+  maskPictures.touch = (owner) => {
+    touched.push(owner);
+    touch(owner);
+  };
+  const draw = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    tree.flush();
+    renderer.draw(tree);
+  };
+  try {
+    await masks.set(source, source);
+    const entry = masks.cache.ready.get(source)!;
+    expect(entry.mask).not.toBeNull();
+    draw();
+    expect(walks).toBe(1);
+    touched.length = 0;
+    draw();
+    // Replayed, not walked: the mask was used only through the picture.
+    expect(walks).toBe(1);
+    expect(touched).toContain(entry);
+  } finally {
+    maskPictures.touch = touch;
+    mounted.dispose();
+    masks.dispose();
+    text.dispose();
+    surface.dispose();
   }
 });
 

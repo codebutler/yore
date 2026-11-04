@@ -1044,10 +1044,11 @@ YORE_EXPORT uint32_t ys_canvas_surface(uint32_t h, int w, int height,
                                        int alpha) noexcept {
   return boundary<uint32_t>(0, [&] {
     require(alpha == 2 || alpha == 3, "invalid alpha type");
-    auto parent = get<Canvas>(h)->owner;
+    auto parent = get<Canvas>(h);
     auto result = std::make_shared<Surface>();
-    result->host = parent->host;
-    result->surface = parent->canvas()->makeSurface(
+    // A recording canvas has no device; like CanvasKit it makes no surface.
+    result->host = parent->owner ? parent->owner->host : nullptr;
+    result->surface = parent->target()->makeSurface(
         rgba(w, height).makeAlphaType(SkAlphaType(alpha)));
     require(bool(result->surface), "compatible surface allocation failed");
     return put(result);
@@ -1144,6 +1145,7 @@ YORE_EXPORT uint32_t ys_effect_buffer(uint32_t h, const float *vertices,
                                       size_t n) noexcept {
   return boundary<uint32_t>(0, [&] {
     auto canvas = get<Canvas>(h);
+    require(bool(canvas->owner), "effect meshes cannot be recorded");
     canvas->owner->canvas();
     require(bool(canvas->owner->host), "effect meshes require a GPU surface");
     require(vertices && n >= 72 && n % 72 == 0 && n <= 24 * 6 * 100000,
@@ -1165,6 +1167,7 @@ YORE_EXPORT int ys_effect_draw(uint32_t h, uint32_t p, uint32_t b,
                                int additive) noexcept {
   return boundary<int>(-1, [&] {
     auto owner = get<Canvas>(h)->owner;
+    require(bool(owner), "effect meshes cannot be recorded");
     auto canvas = owner->canvas();
     auto spec = get<EffectProgram>(p)->specification;
     auto buffer = get<EffectBuffer>(b);
@@ -1384,5 +1387,64 @@ YORE_EXPORT uint32_t ys_gradient_conical(const float *xy, size_t xyn,
                 SkSpan(positions, pn / 4), SkTileMode(mode),
                 SkColorSpace::MakeSRGB()),
             SkGradient::Interpolation::FromFlags(0))));
+  });
+}
+
+YORE_EXPORT uint32_t ys_recorder_create() noexcept {
+  return boundary<uint32_t>(0, [] { return put(std::make_shared<Recorder>()); });
+}
+YORE_EXPORT uint32_t ys_recorder_begin(uint32_t h, const float *bounds,
+                                       size_t n) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto r = get<Recorder>(h);
+    require(!r->active, "recording already begun");
+    // The cull rect only bounds what may be drawn (the renderer passes a
+    // desktop-wide ±1e6 box); it is not a size.
+    auto cull = rect(bounds, n);
+    auto c = std::make_shared<Canvas>();
+    c->recorder = r;
+    c->generation = ++r->generation;
+    r->active = r->recorder.beginRecording(cull);
+    require(r->active, "recording failed to begin");
+    try {
+      return put(c);
+    } catch (...) {
+      r->recorder.finishRecordingAsPicture();
+      r->active = nullptr;
+      throw;
+    }
+  });
+}
+YORE_EXPORT uint32_t ys_recorder_finish(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto r = get<Recorder>(h);
+    require(r->active, "recording not begun");
+    auto p = std::make_shared<Picture>();
+    // The recording canvas is invalid from here, whatever happens next.
+    r->active = nullptr;
+    p->picture = r->recorder.finishRecordingAsPicture();
+    require(bool(p->picture), "recording produced no picture");
+    return put(p);
+  });
+}
+YORE_EXPORT double ys_picture_bytes(uint32_t h) noexcept {
+  return boundary<double>(NAN, [&] {
+    return double(get<Picture>(h)->picture->approximateBytesUsed());
+  });
+}
+YORE_EXPORT int ys_canvas_picture(uint32_t h, uint32_t picture) noexcept {
+  return boundary<int>(-1, [&] {
+    auto p = get<Picture>(picture);
+    canvas(h)->drawPicture(p->picture);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_matrix(uint32_t h, float *values, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    require(values && n >= 9 * sizeof(float), "short matrix span");
+    // Row-major [scaleX, skewX, transX, skewY, scaleY, transY, p0, p1, p2],
+    // CanvasKit's getTotalMatrix order.
+    canvas(h)->getLocalToDeviceAs3x3().get9(values);
+    return 1;
   });
 }

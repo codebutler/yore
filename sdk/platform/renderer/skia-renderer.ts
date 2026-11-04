@@ -1110,6 +1110,8 @@ export class SkiaTree {
   #displayList: SkiaPicture | null = null;
   #displayListInputs: unknown = null;
   #displayListAtlasPages = new Set<PictureOwner>();
+  /** The mask entries the display list drew (`SharedMasks.collectMasks`). */
+  #displayListMasks = new Set<PictureOwner>();
   /** The last paint sampled a live surface (a video, a canvas, a worker
    *  canvas, a drawing), whose pixels are read at paint time and are no
    *  presentation input: such a root paints directly, as a window with one
@@ -1147,7 +1149,12 @@ export class SkiaTree {
       : this.#layoutRevision;
   }
 
-  releasePicture(): void {
+  /** The last release was the picture budget's (`"evicted"`), not a first
+   *  paint or this root's own choice: the trace's `recorded` detail says so. */
+  #evicted = false;
+
+  releasePicture(reason?: "evicted"): void {
+    this.#evicted = reason === "evicted";
     this.#preparedFrameDamage = null;
     this.#pictureSnapshotGeneration++;
     windowPictures.forget(this);
@@ -1155,6 +1162,7 @@ export class SkiaTree {
     this.#displayList = null;
     this.#displayListInputs = null;
     this.#displayListAtlasPages.clear();
+    this.#displayListMasks.clear();
     this.cachedPicture?.delete();
     this.cachedPicture = null;
     this.#pictureBacking?.dispose();
@@ -2428,10 +2436,20 @@ export class SkiaTree {
           this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
         this.#schedulePictureSnapshot();
         noteWindowPicture(this.scene.rootId, "recorded");
-        if (paintTraceEnabled())
-          this.#tracePaint("window", "recorded", () =>
-            previous ? `changed: ${this.#traceChangedInputs(previous, inputs)}` : "first record",
-          );
+        if (paintTraceEnabled()) {
+          const evicted = this.#evicted;
+          this.#tracePaint("window", "recorded", () => {
+            const changed = previous ? this.#traceChangedInputs(previous, inputs) : "";
+            return evicted
+              ? changed
+                ? `evicted; changed: ${changed}`
+                : "evicted"
+              : previous
+                ? `changed: ${changed}`
+                : "first record";
+          });
+        }
+        this.#evicted = false;
         completed = true;
       } finally {
         target.restore();
@@ -2618,6 +2636,8 @@ export class SkiaTree {
     const animatingDirect = regions !== null && !Array.isArray(regions);
     if (!otherwiseCached || animatingDirect) {
       this.#releaseDisplayList();
+      // A list recorded after direct paints is a first one again.
+      this.#evicted = false;
       noteWindowPicture(this.scene.rootId, "direct", "displayList");
       // Decided before painting; the surfaces sampled are this paint's.
       type Reason = Exclude<PaintOutcome, string>["direct"];
@@ -2692,6 +2712,7 @@ export class SkiaTree {
       // SkPicture playback does not call SkiaMasks.draw. Keep its sampled
       // atlas pages recent without pinning them or increasing the budget.
       for (const page of this.#displayListAtlasPages) iconAtlasPictures.touch(page);
+      for (const mask of this.#displayListMasks) maskPictures.touch(mask);
       if (Array.isArray(regions)) {
         if (paintTraceEnabled())
           this.#tracePaint("displayList", "reused", () => `animating extents: ${regions.length}`);
@@ -2706,13 +2727,16 @@ export class SkiaTree {
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
+    const masks = new Set<PictureOwner>();
     this.#sampledSurfaces.length = 0;
     const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
       // anywhere on the desktop.
       this.masks.cache.collectAtlasPages(atlasPages, () =>
-        paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+        this.masks.cache.collectMasks(masks, () =>
+          paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+        ),
       );
       recorded = recorder.finishRecordingAsPicture();
     } finally {
@@ -2724,6 +2748,7 @@ export class SkiaTree {
       // A sampled surface's pixels are in this picture, not in its inputs: a
       // replay would show this frame of the video forever (#2017 regressed
       // the VideoPlayer gate case this way). Draw it once and keep nothing.
+      this.#evicted = false;
       noteWindowPicture(this.scene.rootId, "direct", "displayList");
       this.#tracePaint(
         "displayList",
@@ -2737,6 +2762,7 @@ export class SkiaTree {
     const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
     if (!windowPictures.reserve(this, bytes)) {
       // Too big for the whole budget: draw it once and keep nothing.
+      this.#evicted = false;
       noteWindowPicture(this.scene.rootId, "allocationFailed", "displayList");
       this.#tracePaint("displayList", { direct: "budget" }, () => `${bytes} bytes refused`);
       canvas.drawPicture!(recorded);
@@ -2745,6 +2771,7 @@ export class SkiaTree {
     }
     this.#displayList = recorded;
     this.#displayListAtlasPages = atlasPages;
+    this.#displayListMasks = masks;
     this.#displayListInputs = plainClone(inputs);
     // The record was a full paint: the painter's animating set is now this
     // instant's.
@@ -2752,10 +2779,14 @@ export class SkiaTree {
       ? this.painter.animatingNodes().map(({ id }) => id)
       : [];
     noteWindowPicture(this.scene.rootId, "recorded", "displayList");
+    const evicted = this.#evicted;
+    this.#evicted = false;
     if (paintTraceEnabled())
       this.#tracePaint("displayList", "recorded", () =>
         !previousInputs
-          ? "first record"
+          ? evicted
+            ? "evicted"
+            : "first record"
           : plainEqual(inputs, previousInputs)
             ? "changed: animating nodes"
             : `changed: ${this.#traceChangedInputs(previousInputs, inputs)}`,
@@ -2917,6 +2948,7 @@ export class SkiaTree {
 
   #releaseDisplayList(): void {
     this.#displayListAtlasPages.clear();
+    this.#displayListMasks.clear();
     if (!this.#displayList) return;
     windowPictures.forget(this);
     this.#displayList.delete();
@@ -4849,7 +4881,15 @@ export class SkiaWidgetRenderer
     }
   }
 
-  apply(tree: SkiaTree, patches: readonly RenderPatch[]): void {
+  /**
+   * Applies a batch of patches to a tree. Answers whether the batch changed
+   * anything the renderer draws or lays out. A batch that re-sends the values
+   * a node already holds is not a change: the host schedules no frame for it
+   * (an app that re-sends an unchanged value once a second is legal, and must
+   * not cost a frame each time). Any doubt answers true: a missed frame is a
+   * visual bug, an extra frame is only cost.
+   */
+  apply(tree: SkiaTree, patches: readonly RenderPatch[]): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const debug = applyDebugEnabled();
     const started = debug ? performance.now() : 0;
@@ -4990,6 +5030,23 @@ export class SkiaWidgetRenderer
       staged.push(patch);
     }
     const sliderStaging = this.prepareSliderPatchStaging(tree, staged);
+    // Check and Slider values are not applied by the scene: staging holds them
+    // back as a projection the next paint accepts. Any patch the staging kept
+    // out of the scene (or rewrote) is therefore a change the scene revision
+    // cannot see.
+    const stagedPatches = new Set<RenderPatch>(sliderStaging.patches);
+    const projected = patches.some((patch) => !stagedPatches.has(patch));
+    // An empty `changes` object is a deliberate poke (an editing session with
+    // no scene state asks for a repaint): the scene sees no change, but it is
+    // one.
+    const poked = patches.some(
+      (patch) =>
+        patch.type !== "children" &&
+        patch.type !== "release" &&
+        patch.type !== "dispose" &&
+        Object.keys(patch.changes).length === 0,
+    );
+    const interaction = [tree.focus, tree.pressed, tree.keyPressed];
     type ProgressObservation = {
       readonly path: readonly WidgetId[];
       readonly progress: number | null | undefined;
@@ -5080,12 +5137,13 @@ export class SkiaWidgetRenderer
     }
     for (const id of progressIds) if (!tree.scene.has(id)) progressIds.delete(id);
     sliderStaging.complete();
+    const sceneChanged = tree.scene.revision !== beforeRevision;
     tree.widgetMotion.prune((id) => attachedSceneNode(tree, id) !== undefined);
     this.#handOffCanvases(tree, preserved, (id) => attachedSceneNode(tree, id) !== undefined);
     this.#adoptCanvases(tree, inserted);
     tree.syncCanvasSurfaces();
-    if (!tree.scene.has(tree.scene.rootId)) return;
-    if (tree.stopped) return;
+    if (!tree.scene.has(tree.scene.rootId)) return true;
+    if (tree.stopped) return true;
     const logged = tree.scene.changesSince(beforeRevision);
     const changed = logged ? new Set(logged) : null;
     if (changed && reattached.size) {
@@ -5106,10 +5164,22 @@ export class SkiaWidgetRenderer
           `${(performance.now() - started).toFixed(1)} ms through resource sync`,
       );
     tree.reconcileScrollOffsets();
-    if (tree.stopped) return;
+    if (tree.stopped) return true;
     this.#reconcileInput(tree);
     this.#reconcileFileDrag(tree, patches);
     if (paperAppearanceChanged && !tree.stopped) tree.invalidate();
+    return (
+      sceneChanged ||
+      projected ||
+      poked ||
+      paperAppearanceChanged ||
+      tree.stopped ||
+      // A guard: reconciliation moves these only after a scene change, so
+      // `sceneChanged` already covers it.
+      tree.focus !== interaction[0] ||
+      tree.pressed !== interaction[1] ||
+      tree.keyPressed !== interaction[2]
+    );
   }
 
   /** Worker and stream canvases a `preserve` release took out of `tree` wait

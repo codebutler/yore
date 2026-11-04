@@ -394,6 +394,10 @@ runtime implementations; their vendored source artifacts remain untouched.
 
 ## 7. PTY + line discipline (`sdk/system/kernel/internal/tty/`)
 
+> **Partly retired (§23.16):** the `Pty` pair (`pty.ts`) and its Streams are
+> gone. The `LineDiscipline` remains and is driven by ash's session
+> (`sh-session.ts`), with ash's own termios setting its modes (§23.14).
+
 ### 7.1 `Pty`
 
 A pty is two byte Streams (§9.1) cross-wired through a line discipline plus a
@@ -442,6 +446,12 @@ column layout reads terminal width from these env fallbacks.
 ---
 
 ## 8. Process model & the kernel service (`sdk/system/kernel/internal/`)
+
+> **Retired (§23.16):** the process kernel described in §8 (`kernel.ts`,
+> `process.ts`, `stream.ts`, `devfs.ts`) was removed with the JS shell that
+> used it. What remains under `sdk/system/kernel/` is the futex bridge
+> (`futex.ts`), the WASI host and runners (`internal/wasi/`) and the line
+> discipline (`internal/tty/`). ash's spawn bridge calls the runners directly.
 
 ### 8.1 Process record
 
@@ -2884,7 +2894,17 @@ JS shell's parser loaded).
 A saved `{"shell":"js"}` default falls back to ash. The e2e fixtures
 (`terminal-busybox.js`, `terminal-images.js`) run against ash only.
 
-The process kernel (`sdk/system/kernel.ts` with `process`, `stream` and
-`devfs`, §8) stays for now. No desktop code creates one any more, but the WASI
-tests (`host`, `worker`, `commands`, `terminal-device`) still use it as their
-spawn harness. Retiring it means moving those tests onto the runner directly.
+The process kernel stayed for one more change; see §23.16.
+
+### 23.16 The process kernel is retired (✅ shipped)
+
+With the JS shell gone (§23.15), no desktop code created a process kernel
+(§8). Its only callers were four WASI test files (`host`, `worker`,
+`commands`, `terminal-device`), which used `createKernel().spawn` to run an
+applet with piped stdio and `kill(pid, "SIGINT")` for ^C. Those tests now call
+the runners directly through `sdk/system/kernel/internal/wasi/applet-run.fixture.ts`:
+a `Pipe`, and `spawn`/`run` that build the same context ash's spawn bridge
+does (argv, env, cwd, stdin/stdout/stderr, an abort signal for ^C).
+`kernel.ts`, `process.ts`, `stream.ts`, `devfs.ts`, the `Pty` (`tty/pty.ts`,
+`tty/index.ts`) and their tests are deleted. `/dev/null` is still modelled by
+the VFS adapter (§23.14's `vfs-adapter.ts`), and `/dev/tty` by the WASI host.

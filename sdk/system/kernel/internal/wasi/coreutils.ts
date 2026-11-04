@@ -1,6 +1,6 @@
-// sdk/system/kernel/internal/wasi/coreutils.js — load the vendored wasm multicall binaries and
-// expose them as the kernel's wasiRunner (§14 of docs/terminal.md). The kernel
-// resolves a command that isn't a shell intrinsic to here.
+// sdk/system/kernel/internal/wasi/coreutils.ts — load the vendored wasm multicall binaries and
+// expose them as a runner (§14 of docs/terminal.md): ash's spawn bridge
+// (sh-session.ts) hands it every command that is not a host command.
 //
 // Packages mounted on /bin, each `{ argv0, module, applets }`:
 //   - coreutils (uutils) — ls/cat/cp/wc/sort/… (vendor/coreutils/)  [multicall]
@@ -70,10 +70,9 @@ function packageArgv(pkg: { multicall: boolean; argv0: string }, argv: string[])
   return pkg.multicall === false ? argv : [pkg.argv0, ...argv];
 }
 
-// Shape of the kernel's process context handed to a wasiRunner. `stdin.read`
-// mirrors Stream.read()'s Promise<Uint8Array|null> contract structurally —
-// the real shapes live in process.ts / stream.ts, which this module doesn't
-// want a hard dependency on.
+// The context a spawner hands a runner: ash's spawn bridge (sh-session.ts),
+// or applet-run.fixture.ts in tests. `stdin.read` resolves to the next chunk,
+// or null at EOF.
 interface WasiCtx {
   argv: string[];
   env: Record<string, string>;
@@ -181,7 +180,7 @@ function appletMap(packages: { argv0: string; module: WebAssembly.Module; applet
 }
 
 /**
- * Build a kernel wasiRunner backed by one or more multicall packages, running
+ * Build a runner backed by one or more multicall packages, running
  * in a WORKER over the futex bridge (route B) — the production path: the real
  * ASYNC VFS, live + lazy, plus blocking interactive stdin, plus preemptible
  * `^C` (worker.terminate). One worker per spawn (terminated on exit / interrupt).
@@ -301,7 +300,7 @@ export function makeWorkerBinRunner({
 
 /**
  * Synchronous (non-worker) package runner — the host needs stdin up-front, so
- * the process's stdin Stream is drained here (works for an ended/piped stdin;
+ * the process's stdin is drained here (works for an ended/piped stdin;
  * the worker path blocks on the futex for live interactive input instead).
  * Used by the `bun test` host tests.
  * @param {{

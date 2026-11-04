@@ -62,14 +62,31 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
   const writeWhole = (path: string, bytes: Uint8Array) =>
     writeBlob(path, new Blob([bytes as BlobPart]));
 
+  // Seeded `file:`-backed records and inline `body:` notes carry no `size`,
+  // yet POSIX stat must report one (`ls -l`, and `file` says "empty" for 0).
+  // Learn it from the bytes once per record version: the WASI host stats on
+  // every seek and filestat, so an uncached read would fetch each time.
+  const resolvedSizes = new Map<string, number>();
+  async function sizeOf(path: string, r: { id?: string; modifiedAt?: number; size?: number }) {
+    if (typeof r.size === "number") return r.size;
+    const key = `${r.id ?? path}:${r.modifiedAt ?? ""}`;
+    let size = resolvedSizes.get(key);
+    if (size === undefined) {
+      size = (await vfs.readBlob(path)).size;
+      resolvedSizes.set(key, size);
+    }
+    return size;
+  }
+
   const stat = async (path: string) => {
     if (path === DEV_NULL) return { type: TYPE_FILE, size: 0 };
     if (path === DEV_DIR) return { type: TYPE_DIR, size: 0 };
     const r = await vfs.stat(path);
     if (!r) return null;
+    const isDir = r.type === "folder";
     return {
-      type: r.type === "folder" ? TYPE_DIR : TYPE_FILE,
-      size: r.size ?? 0,
+      type: isDir ? TYPE_DIR : TYPE_FILE,
+      size: isDir ? (r.size ?? 0) : await sizeOf(path, r),
       modifiedAt: r.modifiedAt,
     };
   };

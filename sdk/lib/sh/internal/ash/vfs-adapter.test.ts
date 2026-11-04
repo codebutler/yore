@@ -96,3 +96,20 @@ test("a failed backing read cannot turn a partial write into file replacement", 
   await expect(sync.write("/note", 0, new Uint8Array([1]))).rejects.toThrow("read failed");
   expect(writes).toBe(0);
 });
+
+test("stat reports the bytes of a file whose record carries no size, reading it once", async () => {
+  // Seeded `file:`-backed records and inline `body:` notes have no `size`
+  // field; POSIX stat must still report their length (`ls -l`, `file`).
+  let reads = 0;
+  const vfs = {
+    stat: async () => ({ type: "file", id: "teapot", modifiedAt: 7, file: "documents/teapot.obj" }),
+    readBlob: async () => {
+      reads++;
+      return new Blob(["v 0 0 0\n"]);
+    },
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const adapter = createVfsAdapter(vfs);
+  expect((await adapter.sync.stat("/Home/Documents/Teapot.obj"))?.size).toBe(8);
+  expect((await adapter.sync.stat("/Home/Documents/Teapot.obj"))?.size).toBe(8);
+  expect(reads).toBe(1);
+});

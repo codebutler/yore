@@ -1,0 +1,796 @@
+# Skia output damage: instruments and baseline (2026-11-03)
+
+Baseline for the output-damage work, measured on the tree before any rendering
+change (HEAD `3e34cd5bb` plus the instruments in this commit). Every number is
+CPU submission time or a frame interval; none is GPU cost unless the table says
+so. Re-run the same scripts after each task and compare.
+
+## Instruments added
+
+- `SkiaFrameSample.damage?: { rects, fraction, bufferAge }`, set by
+  `noteSkiaDamage(rects, fraction, bufferAge)` (a no-op outside a frame). Nothing
+  calls it yet: later tasks do.
+- `SkiaFrameSample.interval?`: this scheduler callback's timestamp minus the
+  previous callback's. Absent on the first frame and for `drawNow`. Measured in
+  `drawFrame` (`skia-desktop-environment.ts`) whether or not profiling is on, so
+  the first sample after `start()` has one.
+- Native `poll()` status gains `gpuLatencyMs` (`metal.mm`, `ffi.ts`): commit to
+  `GPUEndTime` of the last completed present command buffer. It includes the
+  queued Skia work and present pacing, so it is a latency, not a cost. A
+  `gpuMs` (`GPUEndTime - GPUStartTime`) was tried and removed: Skia submits its
+  own command buffers ahead of the present buffer, and Ganesh has no GPU
+  elapsed-time stats on Metal, so it always read 0. Skia's GPU cost is not
+  observable natively without Metal counter sampling or Instruments.
+- **Native comparison** uses CPU compose time and frame interval (native is
+  CPU-bound) plus `gpuLatencyMs` for pacing. The native comparison targets are
+  the "Full" and "Filer only" rows below; there is no native no-Mail run.
+- **Browser comparison:** the no-Mail tables are the informative ones for hover
+  and idle. With Mail open the desktop redraws every frame whatever the load, so
+  the full-set tables only show the cost of a full recomposite.
+
+## Method
+
+Same app set, same three loads, every run.
+
+- Set: Wrench (its New-or-Open dialog is dismissed with Open, which starts the
+  default Blank Project), Text, Calc, Clock, Glyphs, Help, Settings
+  (`settings-display`), Tasks, Mail, then Filer last (front window), opened with
+  `agentOpen` / `openApp`.
+- Loads, 5 s each: hover (a sinusoidal sweep over Filer's Places tree, 60 Hz),
+  idle (pointer parked in a corner), drag (grab Filer's titlebar, sweep it
+  around, 60 Hz). Frames recorded are the frames the desktop drew; an idle
+  desktop draws few, so "frames" is part of the result.
+- Browser: `scripts/perf/skia-output-damage-baseline.mjs` over raw CDP (agent-browser's
+  own mouse cannot drag on the Skia canvas). `?renderer=skia`, 1440x900, a fresh
+  agent-browser profile per run (window state persists across reloads, so reusing
+  a profile changes the app set), Vite dev server.
+- Native: `scripts/perf/skia-output-damage-native-baseline.ts` boots the real
+  native desktop in a real SDL window and injects the pointer through the desktop
+  remote-input seam. `gpuLatencyMs` is tapped from the desktop's own `poll()`.
+- Interval is the scheduler callback interval. The browser's is a `rAF`
+  timestamp, so it is quantized to 16.67 ms; the native one is not.
+- Compose and present are CPU time of those phases (`phases.compose`,
+  `phases.present`): `present` is the submit/`drawImage` step, so it says nothing
+  about GPU or compositor time. Total is the whole frame sample.
+
+## Environments
+
+| Run | Renderer | dpr | Cores | Surface |
+| --- | --- | --- | --- | --- |
+| Browser GPU | ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro), HeadlessChrome 156, no extra flags | 1 | 10 | 1440x900 CSS |
+| Browser SwiftShader | ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), `--use-angle=swiftshader --enable-unsafe-swiftshader` | 1 | 10 | 1440x900 CSS |
+| Native Metal | Apple M1 Pro (Metal), Skia Ganesh, SDL3 window | 2 | 10 | 1024x720 logical, 2048x1440 px |
+
+All on one MacBook Pro (M1 Pro) that was also running other agents' work, so
+treat sub-millisecond differences as noise.
+
+## Browser, full set (Mail open)
+
+Mail keeps the desktop redrawing on every frame (see Findings), so frame counts
+do not depend on the load. Intervals are ms, p50 / p95.
+
+| Run | Load | Frames | Interval | Compose | Present | Total |
+| --- | --- | ---: | --- | --- | --- | --- |
+| GPU | hover | 349 | 16.67 / 16.67 | 2.43 / 3.18 | 0.09 / 0.11 | 3.57 / 4.35 |
+| GPU | idle | 349 | 16.67 / 16.67 | 2.41 / 2.68 | 0.12 / 0.14 | 3.57 / 4.15 |
+| GPU | drag | 349 | 16.67 / 16.67 | 3.41 / 3.69 | 0.09 / 0.11 | 4.75 / 5.14 |
+| SwiftShader | hover | 148 | 33.33 / 66.67 | 2.51 / 3.37 | 0.09 / 0.25 | 3.72 / 5.08 |
+| SwiftShader | idle | 165 | 33.33 / 50.00 | 2.34 / 2.99 | 0.11 / 0.14 | 3.49 / 4.04 |
+| SwiftShader | drag | 137 | 33.33 / 66.67 | 3.48 / 4.46 | 0.09 / 0.22 | 4.83 / 5.88 |
+
+CPU cost per frame is the same on both (about 3.5 ms total); SwiftShader only
+shows as a 30 fps cap and a wider p95. The GPU is the floor to beat.
+
+## Browser, without Mail (the desktop can go idle)
+
+| Run | Load | Frames | Interval | Compose | Present | Total |
+| --- | --- | ---: | --- | --- | --- | --- |
+| GPU | hover | 72 | 33.33 / 233.32 | 2.36 / 4.19 | 0.11 / 0.37 | 3.81 / 6.40 |
+| GPU | idle | 16 | 383.32 / 616.64 | 3.31 / 8.68 | 0.24 / 0.47 | 5.99 / 11.29 |
+| GPU | drag | 286 | 16.67 / 33.33 | 2.50 / 3.62 | 0.09 / 0.16 | 3.81 / 5.25 |
+| SwiftShader | hover | 80 | 50.00 / 216.66 | 2.00 / 3.21 | 0.09 / 0.31 | 3.19 / 4.59 |
+| SwiftShader | idle | 14 | 199.99 / 816.63 | 2.93 / 4.34 | 0.14 / 0.32 | 4.28 / 6.34 |
+| SwiftShader | drag | 122 | 33.33 / 149.99 | 2.58 / 4.00 | 0.09 / 0.24 | 3.91 / 5.74 |
+
+Hover draws a frame only when the hovered row changes. Idle draws the clock and
+a few settling frames.
+
+## Native Metal
+
+Full set (the Mail window exists in this run; `--skip mail` still left
+`appWindows("mail") = 1`, so a native "no Mail" run was not achieved), then
+Filer alone.
+
+| Set | Load | Frames | Interval | Compose | Present | Total | gpuLatencyMs |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| Full | hover | 258 | 22.13 / 27.95 | 14.39 / 16.44 | 0.04 / 0.05 | 19.85 / 21.99 | 15.72 / 16.08 |
+| Full | idle | 263 | 21.61 / 26.13 | 14.23 / 15.97 | 0.03 / 0.05 | 19.68 / 21.27 | 15.68 / 16.13 |
+| Full | drag | 257 | 22.17 / 26.39 | 14.47 / 15.86 | 0.03 / 0.05 | 19.99 / 21.50 | 15.70 / 16.04 |
+| Filer only | hover | 70 | 18.50 / 254.10 | 2.52 / 5.49 | 0.02 / 0.04 | 5.73 / 9.16 | 6.74 / 14.26 |
+| Filer only | idle | 33 | 8.43 / 1003.53 | 1.96 / 9.70 | 0.02 / 0.06 | 8.11 / 13.68 | 6.11 / 13.02 |
+| Filer only | drag | 303 | 16.05 / 20.22 | 2.96 / 3.44 | 0.02 / 0.03 | 4.88 / 5.54 | 9.30 / 12.77 |
+
+## Findings
+
+- **With the full set the desktop redraws every frame whatever the load.**
+  Mail alone does it: adding the other nine apps one at a time left Filer's
+  idle at 2-6 frames per 1.5 s, and opening Mail took it to 90. Every frame is a
+  full recomposite with 13 roots (9 windows reuse their cached rasters; one
+  display-list root is `direct`). This is the cost output damage has to remove,
+  and the reason both browser tables are kept. Why Mail animates was not
+  investigated.
+- **Native compose is CPU-bound with many windows.** 14 ms of compose for the
+  full set against 3 ms for Filer alone. Native is at about 46 fps, below
+  vsync, with the CPU as the limit; the browser frame costs 2.5-3.5 ms in total.
+- **Native drag with one window already runs at 60 Hz** (16 ms interval), so the
+  headroom to win there is CPU, not pacing.
+- `gpuLatencyMs` is a pacing signal only (about 15.7 ms with the full set, 6-9 ms
+  Filer-only); use it to spot present stalls, not to cost Skia's work.
+
+## Reproduce
+
+```sh
+# Browser (start a dev server first: bun run dev -- --port 5391 --strictPort)
+bunx agent-browser --session S --args "--no-sandbox" open about:blank   # add the SwiftShader flags for that run
+bunx agent-browser --session S set viewport 1440 900
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session S get cdp-url)" \
+  --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" --label gpu-full --out run.json
+# add --skip mail for the no-Mail rows; use a fresh agent-browser session for each run
+
+# Native (build the FFI first: bun scripts/native/build-skia-ffi.mjs ...; opens a real window)
+bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> --out run.json
+```
+
+## Ceiling spike (Task 2)
+
+A throwaway A/B on a scratch branch (deleted) that measures the most the plan
+could win, with wrong pixels allowed. Behind `localStorage["yore.skia.ceilingSpike"]`
+(toggled in-page after the app set is open, so the surface already holds a full
+frame), `#drawSurface` (a) skipped `canvas.clear`, (b) skipped drawing every tree
+whose picture came out `reused` or `held` (a window raster reuse; a display-list
+`reused`), so only trees that really re-recorded, repainted damage or painted
+`direct` drew, and (c) in the browser `present()` copied only the union of the
+painted trees' bounds (plus the 16 px gutter). The decision tree still ran for
+every tree, so the spike keeps the plan's `prepare()` cost and removes only the
+blit, the clear and the full-surface copy. Native has no partial present to
+fake, so only the compose saving is measured there.
+
+Same app set and loads as the baseline, browser GPU (ANGLE Metal, M1 Pro, dpr 1,
+1440x900), a fresh profile per run, runs interleaved off/on on a shared machine.
+`CPU` is `compose + present`; `Total` is the whole frame sample. Hover load, ms,
+p50 / p95. The SwiftShader row was not repeated: the baseline showed the same
+CPU cost on both renderers.
+
+### Browser, full set (Mail open)
+
+| Run | Spike | Frames | CPU (compose+present) | Total |
+| --- | --- | ---: | --- | --- |
+| 1 | off | 349 | 2.51 / 3.20 | 3.57 / 4.30 |
+| 2 | off | 349 | 2.54 / 3.24 | 3.54 / 4.28 |
+| 1 | on | 349 | 2.18 / 3.01 | 2.98 / 3.84 |
+| 2 | on | 349 | 2.23 / 3.07 | 3.04 / 4.01 |
+
+p95 CPU 3.22 -> 3.04 ms (**-6%**), p95 total 4.29 -> 3.93 ms (-8%). Idle and drag
+move the same way (idle p95 CPU 2.78/3.04 -> 3.01/3.26, drag 3.86/3.94 ->
+3.65/3.62: within noise).
+
+### Browser, no Mail (hover frames are event-driven)
+
+| Run | Spike | Frames | CPU (compose+present) | Total |
+| --- | --- | ---: | --- | --- |
+| 1 | off | 63 | 3.50 / 5.48 | 5.22 / 8.27 |
+| 2 | off | 63 | 3.72 / 6.15 | 5.69 / 9.54 |
+| 3 | off | 60 | 2.79 / 6.81 | 4.36 / 9.55 |
+| 4 | off | 61 | 3.97 / 5.69 | 6.11 / 8.21 |
+| 1 | on | 64 | 2.47 / 3.95 | 3.30 / 5.08 |
+| 2 | on | 62 | 2.40 / 3.84 | 3.20 / 5.07 |
+| 3 | on | 61 | 2.12 / 3.79 | 2.74 / 4.95 |
+| 4 | on | 61 | 1.82 / 3.54 | 2.38 / 4.55 |
+
+p95 CPU 6.03 -> 3.78 ms (**-37%**), p95 total 8.89 -> 4.91 ms (-45%). Every on-run
+beats every off-run. Frame count and interval do not change (hover still draws
+only when the hovered row changes). The save is small in absolute terms (about
+2 ms of a 16.7 ms frame) and `present` CPU was already 0.1-0.3 ms, so the
+spike's partial copy cannot show a GPU or compositor saving: CPU submission time
+is all this measures.
+
+### What is left in the full-set frame
+
+With the spike on, the Mail-open desktop draws ONE tree per frame: the taskbar
+(a `direct` display-list root, 1440x28). Timing `paintCached` per tree: the
+~12 skipped trees cost 0.11 ms per frame in total (decision only), the one
+painted tree 2.0 ms per frame. So the full-set frame is dominated by the taskbar
+painting `direct` every frame, which output damage does not remove (it could
+only bound its rect). Why the taskbar paints `direct` (and why Mail keeps
+the desktop redrawing at all) was not investigated.
+
+### Native Metal, full set
+
+2x scale, 2048x1440. p50 / p95, hover load; idle and drag give the same
+picture. "Budget" is the shared window-picture LRU (`PictureBudget`, 64 MiB).
+
+| Run | Spike | Budget | Interval | Compose | Total | Pictures |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 | off | 64 MiB | 20.86 / 25.41 | 13.52 / 15.07 | 18.69 / 20.31 | 10 recorded, 4 direct |
+| A2 | off | 64 MiB | 22.38 / 28.57 | 14.48 / 15.88 | 20.06 / 21.60 | 10 recorded, 4 direct |
+| A+ | on | 64 MiB | 22.26 / 27.87 | 14.56 / 15.88 | 20.11 / 21.30 | 10 recorded, 4 direct |
+| B1 | off | 1 GiB | 8.50 / 10.89 | 3.06 / 3.69 | 8.05 / 8.86 | 10 reused, 4 direct |
+| B2 | off | 1 GiB | 8.45 / 11.05 | 3.18 / 3.86 | 7.62 / 8.87 | 10 reused, 4 direct |
+| C1 | on | 1 GiB | 8.58 / 11.26 | 3.14 / 3.91 | 8.21 / 8.78 | 10 reused, 4 direct |
+| C2 | on | 1 GiB | 8.55 / 11.60 | 3.14 / 3.92 | 8.11 / 8.90 | 10 reused, 4 direct |
+
+- **The spike alone does nothing natively (A+ vs A, C vs B).** With the shipped
+  64 MiB budget no window picture survives a frame: all 10 windows are
+  `recorded` every frame (`damageDebug`: `cached: false`, `misses` climbing), so
+  there is nothing "unchanged" to skip. Ten windows at 2x are well over 64 MiB, and
+  an LRU walked in the same order every frame evicts each raster just before it
+  is needed again.
+- **Raising the budget to 1 GiB (no spike) is the big native win:** p50 interval
+  21.6 -> 8.5 ms (-61%), compose 14.0 -> 3.1 ms (-78%), 46 -> 117 frames per
+  second. That is a picture-budget fix, not output damage.
+- On top of that fix the spike adds nothing (compose 3.1 -> 3.1 ms): the 4
+  `direct` display-list roots (desktop, vignette, taskbar, desktop surface; the
+  first three cover the screen) paint every frame in both configurations and are
+  the whole remaining compose cost.
+
+### Decision: **NO-GO** as the gate is written (marginal in the browser)
+
+Gate (Ruling R4): hover p95 CPU total down at least 25% in the browser (no-Mail
+AND full set), OR native full-set p50 interval or compose down at least 25%.
+
+| Check | Result | Passes |
+| --- | --- | --- |
+| Browser no-Mail hover p95 CPU | -37% | yes |
+| Browser full-set hover p95 CPU | -6% | **no** |
+| Native full-set p50 interval, spike on vs off (same budget) | +1% | **no** |
+| Native full-set p50 compose, spike on vs off (same budget) | +1% | **no** |
+
+Read strictly (both browser sets must pass), no branch is met. Read leniently
+(either browser set), the no-Mail result alone would be a Go, so the controller
+can overrule; what the numbers say about value:
+
+- The ceiling of the plan is about 2 ms of CPU on an event-driven hover frame
+  and about 0.2 ms on a Mail-open frame, on a 16.7 ms budget. The GPU or
+  compositor saving of a partial present was not measurable here.
+- The larger, separate wins this spike found are outside the plan: the native
+  picture budget (-61% interval) and the taskbar painting `direct` every frame
+  (the whole browser full-set compose floor). Both should be ticketed and are
+  likely to change the plan's value, so re-measure the ceiling after them before
+  building the damage machinery.
+- Nothing from the spike ships; the diff is not kept.
+
+The spike's `--spike` switches in the two baseline scripts (flip
+`globalThis.__ceilingSpike.on` after the app set opens, plus a compose+present
+column) lived on the scratch branch and were discarded with it.
+
+## Frame cost Task 1: the picture budget keeps the current frame's pictures
+
+`PictureBudget` (`sdk/platform/renderer/skia-picture-budget.ts`) now has frame
+generations. `drawSurface` calls `windowPictures.beginFrame()` once per frame;
+`reserve`/`touch` mark an owner used in that generation (a held picture drawn
+through `#drawCachedPicture` touches too); `reserve` evicts, oldest first, only
+owners the frame has not used. While the frame's own pictures exceed the 64 MiB
+`limit`, the total may grow to a 512 MiB `ceiling`; past that the reservation
+fails and the window paints direct, as before. `iconAtlasPictures` is
+`(8 MiB, 8 MiB)`: a plain LRU, unchanged.
+
+Native Metal, apple M1 Pro, 10 cores, 2x (2048x1440), full set, shipped defaults
+(no limit override), p50 / p95 ms. Before = the "Full" rows above (hover/idle/drag,
+spike run A1/A2 agree); after = two runs of
+`scripts/perf/skia-output-damage-native-baseline.ts` on this commit (the second
+run is the one with the new per-frame `pictures` tally).
+
+| Load | Interval before | Interval after | Compose before | Compose after |
+| --- | --- | --- | --- | --- |
+| hover | 22.13 / 27.95 | 9.22 / 19.79 and 9.01 / 19.86 | 14.39 / 16.44 | 2.87 / 12.19 and 3.00 / 12.62 |
+| idle | 21.61 / 26.13 | 8.26 / 10.97 and 8.30 / 10.76 | 14.23 / 15.97 | 2.67 / 3.14 and 2.73 / 3.26 |
+| drag | 22.17 / 26.39 | 14.39 / 20.50 and 14.45 / 20.91 | 14.47 / 15.86 | 7.46 / 12.50 and 7.49 / 12.73 |
+
+- Idle lands on the 1 GiB experiment (8.5 / 3.1 ms): per frame, 9.98 window/list
+  pictures `reused`, 4.00 `direct`, 0.01 `recorded` (was 10 `recorded` every frame).
+- Hover and drag still record a window or two per frame (hover 1.15, drag 2.36
+  recorded; the hovered or dragged window really changes), and their p95 is
+  that window's record cost.
+- Remaining idle compose (about 2.7 ms) is the 4 `direct` display-list roots.
+
+## Frame-cost diagnosis (frame-cost Task 2)
+
+Diagnosis only: nothing below changes how anything paints.
+
+### The instrument
+
+`localStorage["yore.skia.paintTraceDebug"]="1"` (then reload) turns on the
+paint-outcome trace (`sdk/platform/renderer/skia-paint-trace.ts`):
+`yoreSkiaPaint.reset()`, `.frames()` (a ring of the last 240 frames) and
+`.dump()` (`[skia-paint]`, per root and per cause). Each frame holds:
+
+- `paints`: one entry per root, where the renderer chose its outcome
+  (`paintCached` for windows, `#paintDisplayList` for other roots):
+  `reused`, `repainted` (damage repaint in the cached raster), `recorded`,
+  `held`, or `direct:<reason>` with reason `caching-off`, `mirrors`,
+  `painter-animating`, `motion`, `samples-surfaces`, `misses` or `budget`. The
+  detail names the nodes responsible (the animating node with its animation
+  kind and period and its nearest named ancestor; the sampled surfaces; the
+  moving nodes and properties), or what changed for a re-record. The root's
+  label is its kind, role, name and box.
+- `causes`: every call that asked for this frame, raised since the previous
+  one: `apply root=<id> <type>#<node>{<keys>}…`, `command:<type>`,
+  `target.invalidate` (the renderer's own requests), `mount`/`unmount`,
+  `preferences`, `geometry`, `fonts`, `windowEffects`/`desktopEffects`, and
+  `animate:<which>` (the frame that just drew asked for another because
+  `mirrors`, `desktopEffects`, `windowEffects` or `tree#<root>:painter|motion`
+  is still animating). Each carries the immediate caller and the two nearest
+  stack frames above the renderer.
+
+Both perf scripts take `--paint-trace` and add each load's dump to their
+output. With the flag off nothing reads a clock, builds a string or captures
+a stack. With it on, every cause captures an `Error().stack`, which shows on a
+pointer load (natively 3,570 `target.invalidate` causes in 5 s of hover):
+read timings from runs without the flag.
+
+### Runs
+
+| Run | Renderer | dpr | Cores | Set |
+| --- | --- | --- | --- | --- |
+| Browser | ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro), HeadlessChrome 156, 1440x900 | 1 | 10 | full (Mail open), and full minus Mail as the control |
+| Native | Apple M1 Pro (Metal), Skia Ganesh, 1024x720 logical | 2 | 10 | full |
+
+Same app set and loads as the baseline (Vite dev server, a fresh agent-browser
+profile per run). Root ids differ between hosts; the roots are identified by
+label.
+
+### (a) The four `direct` display-list roots
+
+Every frame of every load (240 of the 240 traced), both hosts:
+
+| Root (label) | Browser, full set | Native, full set | Reason and responsible node |
+| --- | --- | --- | --- |
+| desktop (`#35 box 1440x900@0,0 children=234`) | `reused` 240 | `direct:caching-off` 240, `engine has no PictureRecorder` | native engine binding |
+| vignette (`#504 box 1440x900@0,0 children=0`; native `#386`) | `reused` 240 | `direct:caching-off` 240, `engine has no PictureRecorder` | native engine binding |
+| desktop icon surface (`#555 surface 1440x872@0,0 children=11`; native `#437`) | `reused` 240 | `direct:caching-off` 240, `engine has no PictureRecorder` | native engine binding |
+| taskbar (`#505 surface 1440x28@0,872 children=7`; native `#387`) | `direct:painter-animating` 240, `animation:attention 1400ms #3411 box in #3416 box "Mail — 1 unread"` | `direct:caching-off` 240, `engine has no PictureRecorder; also painter-animating: animation:attention 1400ms #3281 box in #3286 box "Mail — 1 unread"` | browser: the attention animation; native: the engine binding first, the animation also sufficient |
+
+- **Desktop, vignette and icon surface (native only): the native engine has no
+  display lists.** `#paintDisplayList` paints direct when `kit.PictureRecorder`
+  is missing, and the native CanvasKit stand-in
+  (`sdk/platform/native/skia/ffi.ts`) binds no `PictureRecorder`,
+  `drawPicture` or `getTotalMatrix`. In the browser (CanvasKit has them) the
+  same three roots are `reused` on every frame. So on native these three
+  full-screen roots repaint their whole tree every frame whatever changes;
+  the fix is an SkPicture binding in the native host (`bindings.cc`/`ffi.ts`),
+  not anything about the roots. Native trace line, idle:
+  `35 #35 box 1024x720@0,0 children=175 {"direct:caching-off":240} 240x engine has no PictureRecorder`.
+- **Taskbar: one looping authored animation makes the whole root paint
+  direct** (the only `direct` root in the browser; natively the missing
+  PictureRecorder already forces it, so removing the animation alone would
+  leave all four native roots direct. The trace lists every reason that holds,
+  in the order the renderer tests them.) The responsible node is a 6x6 box with a paint `animation`
+  of kind `attention` (1400 ms loop), inside a tray icon. Any node with a
+  looping `animation` style (and any indeterminate Progress, syncing badge or
+  running control transition) sets `SkiaPainter.animating` for its root, and
+  `#paintDisplayList` then re-walks and repaints the entire root every frame
+  (1440x28, seven feature roots) to animate a 6x6 dot. The DOM renderer runs
+  the same loop as a Web Animation. Provenance only: the node is the tray
+  icon's attention dot (`shell/taskbar/tray-instance.ts`, `.bindVisible(attention)
+  .attentionPulse(1400)`), visible because Mail's tray icon sets `attention`
+  while the Inbox has unread mail (a fresh profile has one seeded letter).
+  Hidden, it does not animate: in the no-Mail control the taskbar is `reused`
+  on all 62 hover, 14 idle and 240 drag frames.
+
+### (b) Why the Mail-open desktop draws every frame
+
+Browser idle, full set: 348 frames in 5.8 s, interval p50/p95 16.67/16.67 ms.
+The causes over the 240 traced idle frames:
+
+```
+"animate:tree#505:painter": 240
+"apply root=1950 content#1964{text,styledText} semantics#1964{accessKey}": 4
+"apply root=1950 content#1965{text,styledText} semantics#1965{accessKey}": 4
+"apply root=505 content#521{text,styledText} semantics#523{label,description} semantics#521{accessKey} content#522{text,styledText} +1": 4
+"command:canvas-surface root=1950": 4
+"target.invalidate": 8
+```
+
+Every frame's cause is `animate:tree#505:painter`: the frame before it drew
+the taskbar (#505), whose painter was still animating, so `performFrame`
+rescheduled (`animate` in `skia-desktop-environment.ts`). Its stack is the
+scheduler's own (`profileSkiaFrame <- dom-ui-scheduler.ts:47 <- dom-ui-scheduler.ts:28`):
+nothing in the app or kernel asks; no patch is re-sent. The last idle frame:
+
+```
+causes: [{ cause: "animate:tree#505:painter" }]
+paints: 35 reused, 555 reused, 504 reused,
+        505 direct:painter-animating "animation:attention 1400ms #3411 box in #3416 box \"Mail — 1 unread\""
+```
+
+So the chain is: **Mail's unread count → its tray icon's `attention` flag →
+the tray view shows a dot with a looping `attention` paint animation → the
+taskbar's painter is `animating` → (1) the taskbar root paints `direct` every
+frame and (2) the desktop schedules a frame every display frame, forever, at
+the full display rate.** Generic mechanism: a looping authored paint
+animation on any node keeps its root painting direct and the desktop drawing
+at the display rate, however small the node and however slow the loop
+(1.4 s here). Native shows the same chain (`animate:tree#387:painter` 240/240,
+same node), though there every display-list root also paints direct for the
+PictureRecorder reason above. Control: with Mail skipped, idle draws 14 frames in 5.8 s and its
+causes are only the 1-per-second clock ticks below.
+
+Side finding (not a cost here): about once a second the taskbar clock and
+the Clock app send `apply` batches (`content#521{text,styledText}…`) whose
+values have not changed. The retained scene keeps its revision for a repeated
+value, so the taskbar's display list is still `reused`, but each batch still
+schedules and draws a frame (the no-Mail idle frames).
+
+## Frame cost Task 3a: an animating node no longer forces its display-list root direct
+
+`#paintDisplayList` (skia-renderer.ts) no longer paints a root direct just
+because its painter animates. When nothing else forces a direct paint, the
+root keeps recording and reusing its display list under the usual inputs, and
+each frame:
+
+1. draws the list clipped *out* of the animating nodes' regions (one
+   non-antialiased rect, or a path of up to four disjoint rects merged as
+   window damage is, `addBoundedDamage`);
+2. paints the root direct once, culled to the regions' bounds and clipped *in*
+   to the same shape, so every pixel is painted once and in tree order.
+
+The regions come from `animatedPaintExtent` (paint-extent.ts): the animating
+node's subtree extent (the same walk as `paintExtents`, with the node's own
+animation left out) plus its motion over the whole loop: `attention` scales
+by the animation-frames table's maximum (1.3) about the box centre; `marquee`
+shifts left by half the box; `spin` z turns about the centre; `spin` y
+(the Throbber) is bounded through its perspective divide; `pulse` and
+`background-pulse` do not move. `paint-extent.test.ts` samples 64 instants of
+each loop and checks that the bound holds the mapped corners. The root still
+paints direct, traced `direct:painter-animating` with the reason, when an
+animating node's extent cannot be bounded (a transform or animation on an
+ancestor, a nested animation, a `spin` y too close to its pole) or the
+regions cover more than half the root. The culled paint passes
+`PaintCull.settlesAnimation`, so the painter settles control transitions
+as a full paint does (the one animation that ends on the clock alone; loops
+and indeterminate Progress end through a scene change, which re-records): a
+transition that ends stops the painter animating, and the list re-records
+once (`changed: animating nodes`) so the transition's start frame it holds
+is not shown again. The desktop still draws every display frame while
+something animates. The trace now lists `painter-animating` only when the
+animation alone would force a direct paint, so the native taskbar line of
+the Task 2 diagnosis no longer carries its `also painter-animating`
+qualifier.
+
+`yore.skia.damageVerify` now checks this path too: each such frame is drawn
+both ways into scratch surfaces of the root's box (16 px gutter) with the
+painter's clock pinned to one instant, and compared (`[skia-damage]
+displayList #<id>: …`). `scripts/perf/skia-output-damage-baseline.mjs
+--damage-verify` sets the flag and tallies the checks per load.
+
+Browser, ANGLE Metal (Apple M1 Pro), HeadlessChrome 156, 1440x900, dpr 1,
+10 cores, Vite dev server, full set with Mail open, fresh profile per run.
+Before = this branch at 5dedcbd (Task 2); after = the committed code
+(e89acb339 plus test-only changes), two runs. Frame total (`duration`) and
+compose, p50 / p95 ms. The interval is 16.67 / 16.67 in every row: the
+attention dot is a real animation, so the desktop still draws every display
+frame.
+
+| Load | Total before | Total after | Compose before | Compose after |
+| --- | --- | --- | --- | --- |
+| hover | 3.56 / 4.28 | 2.83 / 4.00 and 2.61 / 3.99 | 2.38 / 3.05 | 1.52 / 2.45 and 1.45 / 2.49 |
+| idle | 3.59 / 3.87 | 2.76 / 3.34 and 2.45 / 3.92 | 2.33 / 2.52 | 1.47 / 1.72 and 1.33 / 2.24 |
+| drag | 4.88 / 5.42 | 4.36 / 6.26 and 3.82 / 4.38 | 3.45 / 3.82 | 2.81 / 4.10 and 2.52 / 2.93 |
+
+Compose saves about 0.9 ms per frame at p50 (the Task 2 estimate was about
+2 ms). All runs were on one shared machine and were not interleaved, so read
+the p95 cells as noisy. These numbers match two earlier runs of a draft that
+also pruned loop state in the culled paint (hover compose p50 1.46 and 1.36):
+in this layout the dot is always visited, so the two variants paint the same.
+
+Damage verify and paint trace, dpr 1. Two `--paint-trace --damage-verify`
+runs on the committed code; their timings are not used.
+
+- **Taskbar** (`#505 surface 1440x28`), per 240 traced frames:
+
+  | Load | `reused` (`animating extents: 1`) | `direct:motion` | `recorded` |
+  | --- | ---: | ---: | ---: |
+  | hover | 225 and 224 | 14 and 15 | 1 |
+  | idle | 239 and 240 | 0 | 1 and 0 |
+  | drag | 225 and 239 | 14 and 0 | 1 |
+
+  The `recorded` frames are a first record or `changed: scene,layout`. The
+  `direct:motion` frames come from `#539 box [brightness]`, a widget motion
+  in the taskbar and Task 3's other cause.
+- **No load** shows `direct:painter-animating`.
+- **Damage verify**: 935 and 970 display-list checks, and 69 and 68 window
+  checks. 0 differ.
+
+Damage verify at dpr 2 (real `--force-device-scale-factor=2`, viewport
+1440x900, `devicePixelRatio` 2):
+
+- **The verify result is clean.** 83 display-list checks and 273 window
+  checks over the three loads, 0 differing. The taskbar shows no
+  `direct:painter-animating`.
+- **Why the display-list checks are so few.** At dpr 2 the taskbar records
+  on most frames instead of reusing. Over hover, idle and drag in a trace-only
+  run: 180, 159 and 188 records out of 240, and 60, 81 and 52 reuses (all
+  `animating extents: 1`).
+- **The churn is not caused by this change.** A control run at 5dedcbd at
+  dpr 2 shows it on the other display lists:
+  - the vignette (`#504`) gets `first record` on 107, 107 and 142 of 240
+    frames: its list was dropped between frames;
+  - the icon surface (`#555`) gets `changed: paint` on 78, 80 and 79.
+
+  The taskbar was direct there, so it showed none of this. It now has a
+  list, so it joins the same churn: `first record` and `changed: paint`.
+  The compose cost is a wash at dpr 2 (current vs control, p50 compose):
+  hover 7.44 vs 7.24, idle 8.41 vs 8.56, drag 8.11 vs 7.47.
+- **Both causes are still open.** Something drops display lists between
+  frames at dpr 2, and the root's paint revision keeps bumping. The first
+  may be the picture budget evicting lists that the frame has not reached
+  yet. These are the next things that block dpr-2 reuse. Neither has been
+  investigated.
+
+To run at a real dpr 2, `set viewport` must carry the scale
+(`set viewport 1440 900 2`). A bare `set viewport 1440 900` resets
+`devicePixelRatio` to 1 despite the launch argument; a first dpr-2 attempt
+measured dpr 1 that way.
+
+Native is unchanged. Its display-list roots stay `direct:caching-off` until
+the host binds a PictureRecorder (Task 3b).
+
+## Frame cost Task 3b: the native host records and replays SkPictures
+
+The native binding (`sdk/platform/native/skia/{abi.h,bindings.cc,ffi.ts}`)
+now has CanvasKit's `PictureRecorder` (`beginRecording(bounds)` returns a
+full canvas wrapper the recorder owns and releases at finish or `delete()`;
+`finishRecordingAsPicture()`), a picture (`approximateBytesUsed()`,
+`delete()`), `canvas.drawPicture(picture)` and `canvas.getTotalMatrix()`
+(nine floats, row-major). A C++ `Canvas` handle is backed either by a
+surface or by an open recording; every draw entry point goes through the
+same `canvas(h)`, so paragraphs, images, SVG, clips (incl. `Difference`)
+and the text-shadow path record unchanged. A recording canvas makes no
+surface (as in CanvasKit) and refuses effect meshes by name. Pictures are
+owner resources: released once (a second `delete()` is a no-op) and by the
+owner's `dispose()`. A GPU image inside a picture holds its own reference
+to the `GrDirectContext`, and `~MetalHost` abandons the context
+(`releaseResourcesAndAbandonContext`), so a picture deleted after its
+window closed is memory-safe; in practice display lists reference only
+raster images (masks, decoded images), since mirrors and sampled surfaces
+force `direct`.
+
+Two side effects are deliberate: with `getTotalMatrix` the native painter
+now bounds glyph filter layers as the browser does (`glyphFilterBoundsSupported`),
+and with `PictureRecorder` native vector masks take the browser's recorded
+path (`SharedMasks.realize`). `ys_canvas_read` gained an alpha argument so
+`readPixels` accepts Premul: `yore.skia.damageVerify` reads its scratch
+surfaces premultiplied and could not run natively before. The packaged
+`/private/tmp/yore-package-ffi/libyore-skia.dylib` (Nov 1) predates these
+symbols and no longer loads with this `ffi.ts`; rebuild it.
+
+**A mask fix the binding exposed.** SkPicture replay does not call
+`SkiaMasks.draw`, so a replayed list left the masks it drew the oldest
+entries in `windowPictures`. At scale 2 the frame's own windows already
+exceed the 64 MiB limit (probe: 99.6 MiB, 213 owners), so every
+reservation evicted them; the next re-record found them gone, restored
+them, and each restore invalidated every root sharing the icon. Measured
+with a reserve/release probe over the full set: windows reserved 314–397
+times in one run (6–61 before this task). `#paintDisplayList` now collects
+the mask entries a recording draws (`SharedMasks.collectMasks`) and touches
+them on reuse, as it already did for atlas pages.
+
+Native Metal, Apple M1 Pro, 10 cores, 1024x720 logical at scale 2
+(2048x1440), full set with Mail open, p50 / p95 ms. Before = two runs on
+the parent commit with its library (`sdd-task1-ffi`; the first run was the
+machine's first warm-up and is noisier); after = two plain runs on this
+commit (no trace, no verify).
+
+| Load | Interval before | Interval after | Compose before | Compose after |
+| --- | --- | --- | --- | --- |
+| hover | 16.26 / 26.76 and 8.72 / 19.10 | 8.63 / 17.90 and 8.93 / 17.08 | 7.92 / 16.94 and 3.64 / 10.88 | 1.08 / 11.18 and 1.10 / 10.59 |
+| idle | 8.50 / 11.91 and 8.56 / 11.72 | 8.51 / 10.44 and 8.41 / 10.36 | 3.50 / 4.26 and 3.79 / 4.61 | 0.91 / 1.11 and 0.89 / 1.74 |
+| drag | 17.46 / 26.82 and 17.41 / 25.92 | 11.36 / 18.85 and 10.90 / 17.51 | 9.22 / 16.54 and 9.69 / 15.93 | 6.41 / 11.72 and 5.80 / 10.99 |
+
+The idle interval stays at the 120 Hz display rate: the taskbar's attention
+dot still animates (Task 3a repaints only its extent). Per frame, idle:
+13.98 pictures `reused`, 0.01 `recorded`, no `direct` (was 4 `direct`).
+
+Paint trace (`--paint-trace --damage-verify --pixel-check`), 240 traced
+frames per load:
+
+| Root | hover | idle | drag |
+| --- | --- | --- | --- |
+| desktop `#35` | `reused` 240 | `reused` 240 | `reused` 240 |
+| icon surface `#437` | `reused` 240 | `reused` 240 | `reused` 240 |
+| vignette `#386` | `reused` 227, `recorded` 13 (`first record`) | `reused` 240 | `reused` 138, `recorded` 102 (`first record`) |
+| taskbar `#387` | `reused` 200 (`animating extents: 1`), `direct:motion` 27, `recorded` 13 | `reused` 240 (`animating extents: 1`) | `reused` 118, `recorded` 102, `direct:motion` 20 |
+
+`damageVerify`: `displayList` 318 / 462 / 122 checks, 0 differing.
+`window` 73 / 9 / 152 checks, 20 / 1 / 50 differing: the window
+damage-repaint path, never runnable natively before (no Premul read), so
+there is no native control; not classified here.
+
+**Pixels.** `--pixel-check` screenshots (`screenshotPixels`) a cached frame,
+an adjacent cached frame (control), a frame with `yoreSkiaPictures.enabled(false)`
+(every root, windows included, direct) and a re-recorded frame. Outside
+the window frames (the desktop, icon surface, taskbar and vignette) cached
+and direct are identical in every run: 0 differing pixels (full set, and
+`--skip mail,clock` twice). Inside windows they differ (10–22k px), and do
+on the parent commit too (16,111 px): the direct frame is missing window
+icon masks. That is the same sweep: with ten windows over the limit, each
+mask restore's reservation evicts other masks the frame has not drawn yet,
+so a direct paint shows icons missing until their restores land. One
+cached-vs-direct taskbar difference seen right after re-enabling caching
+(icons missing in the freshly recorded list) is that transient; 1.5 s
+later the taskbar rows are identical again.
+
+**Still open: the picture-budget sweep at scale 2.** In `reserve`, once the
+frame's protected owners alone exceed `limit`, the eviction loop never
+reaches its `break` and evicts every owner the frame has not used yet:
+masks drawn only when a window re-records, and display lists drawn later in
+the frame (the vignette's `first record` under hover and drag; the same
+churn the Task 3a dpr-2 browser run saw). Timings above are better than
+before on every load regardless, so it is left for a follow-up: touch every
+tree the frame will draw at `beginFrame`, stop evicting once the protected
+set alone exceeds `limit`, or scale the limit with dpr².
+
+Reproduce: `bun scripts/perf/skia-output-damage-native-baseline.ts --library <dylib> [--paint-trace] [--damage-verify] [--pixel-check]`.
+
+## Frame cost Task 3c: a batch that changes nothing draws no frame
+
+`SkiaWidgetRenderer.apply` now answers whether the batch changed anything it
+draws or lays out: the scene revision moved, a Check or Slider patch was held
+back for the next paint's projection, window paper changed, or focus /
+pressed / key-pressed moved during reconciliation. Any doubt answers true. The
+desktop environment (and the single-canvas host) call `invalidate()` only on
+true; the environment inspects no patch. Anything else `apply` does that
+matters (image loads, mask arrival, scroll reconciliation, editors) already
+invalidates itself.
+
+Measured: browser, SwiftShader (ANGLE Vulkan), dpr 1, 10 cores, 1440x900, full
+app set minus Mail and Clock (`--skip mail,clock --paint-trace`), idle load,
+5.8 s wall.
+
+| | frames per 5 s | causes |
+|---|---|---|
+| before (every apply invalidates), 5.8 s idle | 5.2 (6 in 5.8 s) | 6x `apply root=505 content#521{text,styledText} …` (taskbar clock, value unchanged) |
+| after, same 5.8 s window | 9.5 (11 in 5.8 s) | the taskbar tray pulse (`animate:tree#505:motion`, Task 3a's extent repaint); no clock applies |
+| after, 25.8 s idle | 6.2 (32 in 25.8 s) | 28 `animate:tree#505:motion` and 3 `apply … paint#539{brightness}` (tray pulse), 1 clock apply (a changed minute) |
+
+The pulse is the same in all three; its frames land at the start of the short
+window and thin out over the long one. Clock-caused frames per 5 s: 5.2 before,
+0 after in the same window, 0.2 after in the long one (the minute changing).
+
+So the clock's re-sent values cost 0 frames now; the one clock apply in 25.8 s
+is the minute actually changing. With the Clock app left in (it shows seconds),
+`apply … content#1964{text,styledText}` still draws once a second because that
+text really changes, and its `command:canvas-surface` draws too; the unchanged
+sibling `content#1965` apply that used to draw as well is gone (12 -> the
+changed ones only). The remaining idle frames are the tray pulse, not this task.
+
+## Frame cost Task 3d: display-list pictures stay cached at device scale 2
+
+**Result: the dpr-2 churn Task 3a found is gone, and no renderer change was
+needed for it.** Two commits that landed after that measurement fixed it:
+253b14f07 (replayed lists touch the masks they drew) and 4b11d9e7f (the
+picture budget stops sweeping once the frame alone exceeds its limit; masks
+get their own `maskPictures` budget). This task measured that, attributed
+each half of the churn to one of them, extended the trace so an eviction
+reads as `evicted` instead of `first record`, and pinned both halves with a
+renderer test.
+
+All runs: browser, ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro),
+HeadlessChrome 156, 10 cores, viewport 1440x900, Vite dev server, full set
+with Mail open, a fresh agent-browser profile per run. dpr 2 is a real
+`--force-device-scale-factor=2` with `set viewport 1440 900 2`, and every
+run's environment reports `dpr: 2`. The control is 5a9ac31c5 (the end of Task
+3a) in a scratch worktree; the middle run is 253b14f07; "now" is this commit.
+
+### The cause, measured
+
+The control at dpr 2 reproduces Task 3a's churn (`--paint-trace`, 240 traced
+frames per load):
+
+| Root | hover | idle | drag |
+| --- | --- | --- | --- |
+| vignette `#504 box 1440x900` | recorded 159 (`first record` 159) | recorded 148 (`first record` 148) | recorded 162 (`first record` 162) |
+| icon surface `#555 surface 1440x872` | recorded 63 (`changed: paint` 63) | recorded 59 (`changed: paint` 59) | recorded 79 (`changed: paint` 79) |
+| taskbar `#505 surface 1440x28` | recorded 159 (`first record` 96, `changed: paint` 63) | recorded 146 (`first record` 81, `changed: paint` 65) | recorded 162 (`first record` 139, `changed: paint` 23) |
+
+`changed: paint` is the masks. The idle load's frame causes include 7,437
+`target.invalidate` calls, and every one comes from an icon mask coming back:
+
+```
+"SkiaTree.invalidateNode … <- SkiaTree.cachedBase [as invalidate] … <- SkiaMasks.restored (/sdk/platform/renderer/skia-masks.ts:785:9)": 5077,
+"SkiaTree.invalidate … <- SkiaTree.painter.SkiaPainter.rasterizeSvg [as invalidate] … <- SkiaMasks.invalidate (/sdk/platform/renderer/skia-icons.ts:25:86)": 2360
+```
+
+At scale 2 the window rasters alone exceed the 64 MiB limit. Masks were
+charged to the same `windowPictures` budget, and a window that replays its
+raster never draws, and so never touches, the masks inside it. Any
+reservation swept them. Each one restored asynchronously, and `restored`
+invalidated every root showing that icon, which bumped its `#paintRevision`.
+
+`first record` is the budget. The vignette has no children and nothing that
+could change its inputs, yet it lost its list on about two-thirds of frames.
+Before 4b11d9e7f a reservation swept every owner the current frame had not
+used yet. The vignette and the taskbar draw after the windows, so any record
+before them in the frame (a window, or the icon surface re-recording for its
+mask) evicted their lists, even when nothing could bring the total under the
+limit.
+
+The middle run, at 253b14f07 (masks touched by replayed lists, still in the
+shared budget, old sweep), splits the two:
+
+```
+hover  #504 {"recorded": 21, "reused": 219}  {"first record": 21}
+       #555 {"reused": 240}
+drag   #504 {"recorded": 175, "reused": 65}  {"first record": 175}
+       #505 {"recorded": 175, "reused": 65}  {"changed: paint": 82, "first record": 93}
+       target.invalidate: SkiaMasks.restored 2797, SkiaMasks.invalidate 2686
+```
+
+The icon surface now replays, because its list touches its masks. Masks
+inside window rasters are still swept, though, and the vignette still loses
+its list. 4b11d9e7f removes both.
+
+On b950beede (`--paint-trace`, before this commit's trace change; the
+verify run on this commit agrees), every display-list root is `reused` on
+every traced frame, apart from one real `changed: scene,layout` re-record of the taskbar:
+
+```
+hover  #504 {"reused": 240}  #555 {"reused": 240}  #505 {"reused": 239, "recorded": 1}  ("animating extents: 1": 239)
+idle   #504 {"reused": 240}  #555 {"reused": 240}  #505 {"reused": 225, "direct:motion": 14, "recorded": 1}
+drag   #504 {"reused": 240}  #555 {"reused": 240}  #505 {"reused": 240}
+```
+
+The 14 `direct:motion` frames are the tray pulse's brightness motion
+(`#539 box [brightness]`), the same as at dpr 1. No `target.invalidate` comes
+from `SkiaMasks` in any load.
+
+### Instrument: `evicted` vs `first record`
+
+The trace used to describe a list the budget had dropped as `first record`,
+because the release cleared its inputs. `PictureBudget.reserve` now calls
+`releasePicture("evicted")` and counts evictions (`windowPictures.evictions`,
+`maskPictures.evictions`, both shown in `yoreSkiaPictures.memory()`). A
+display list that records again after an eviction is traced `recorded`
+`evicted`, and a window raster `evicted` (or `evicted; changed: …`).
+
+### Test
+
+`skia-display-list-budget.test.ts` (CPU CanvasKit, gf-22, scale 2) composes
+three windows (one shows an icon), a full-surface display-list root drawn
+last that shows the same icon, and a window resized every other frame. The
+limit is set below what the frame's windows already hold. Over six frames the
+test asserts: the resized window `recorded` on its resize frames, everything
+else `reused`, and the replayed list identical to the root painted direct
+(0 differing bytes). A second test checks the `evicted` detail. RED was
+taken by reverting each fix in the working tree:
+
+| Code | still window | display-list root |
+| --- | --- | --- |
+| this commit | `reused` ×6 | `reused` ×6 |
+| old sweep (`const sweep = true`) | `reused` ×6 | `recorded (evicted)`, `reused`, ×3 |
+| old sweep + masks in `windowPictures` (= 253b14f07) | `reused`, `recorded (changed: paint)`, ×3 | `recorded (evicted)`, `recorded (changed: paint)`, ×3 |
+
+The reverted code reproduces both browser signatures.
+
+### Numbers
+
+Compose p50 / p95 ms, no trace or verify flags:
+
+| Load | dpr 2 before (5a9ac31c5) | dpr 2 now | dpr 1 before (5a9ac31c5) | dpr 1 now |
+| --- | --- | --- | --- | --- |
+| hover | 7.37 / 14.33 | 1.56 / 2.13 | 1.38 / 2.06 | 1.43 / 2.12 |
+| idle | 7.22 / 14.01 | 1.52 / 1.66 | 1.42 / 1.54 | 1.53 / 1.68 |
+| drag | 7.48 / 14.05 | 2.64 / 3.00 | 2.56 / 2.98 | 2.80 / 3.16 |
+
+dpr 2 now costs what dpr 1 does. The dpr-1 differences (+0.05 to +0.24 ms)
+come from runs that were not interleaved, on a shared machine. Frame total p50
+at dpr 2 went from 9.35, 9.33 and 9.39 to 2.78, 2.75 and 4.00.
+
+Damage verify at dpr 2 (`--paint-trace --damage-verify`, this commit) ran
+684 checks over the three loads (624 display-list, 60 window), with 0
+differing.
+
+Not in scope, and not dpr-specific: the dragged Filer window (`#3444`)
+alternates `recorded` (`changed: origin`, `changed: origin,width`) and
+`direct:misses` during the drag at both dpr 1 and dpr 2. That window really
+moves and resizes.

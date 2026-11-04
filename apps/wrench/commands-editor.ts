@@ -39,6 +39,7 @@ import {
   commandChildren,
   commandTree,
   commandWithDescendants,
+  parseShortcut,
   type CommandNode,
   type CommandPropKey,
 } from "../../sdk/wren/runtime/command-model.ts";
@@ -162,16 +163,22 @@ const SYSTEM_CHORDS: ReadonlyMap<string, string> = new Map([
   ["Ctrl+Shift+P", "the command palette"],
 ]);
 
-/** What is wrong with a shortcut a command carries, or null: a chord the
- *  window already uses (Edit commands, the palette), or one another command
- *  of the form has (the first one wins when the form runs). `shortcut` is
- *  as stored (`parseShortcut`'s spelling). */
+/** What is wrong with a shortcut a command carries, or null: one that is
+ *  no shortcut at all (a hand-edited file's Alt+S: the form binds nothing
+ *  for it), a chord the window already uses (Edit commands, the palette),
+ *  or one another command of the form has (the first one wins when the form
+ *  runs). `shortcut` is as stored (`parseShortcut`'s spelling). */
 export function shortcutWarning(
   shortcut: string | null,
   commands: readonly CommandSpec[],
   self: string,
 ): string | null {
   if (!shortcut) return null;
+  try {
+    parseShortcut(shortcut);
+  } catch (error) {
+    return (error as Error).message;
+  }
   const system = SYSTEM_CHORDS.get(shortcut);
   if (system)
     return `${shortcut} is ${system}'s key in every window: it would shadow it while the form is focused.`;
@@ -217,7 +224,7 @@ const COMMAND_SPECS = (shortcutNote: string | null): PropertySection[] => [
         label: "Shortcut",
         kind: "text",
         description:
-          "A key that runs the command while its form is focused: Ctrl+S, Ctrl+Shift+Z, Alt+X, F5. Ctrl means ⌘ on a Mac." +
+          "A key that runs the command while its form is focused: Ctrl+S, Ctrl+Shift+Z, Alt+Up, F5. Ctrl means ⌘ on a Mac; Alt without Ctrl goes only with a key that types nothing (Up, Delete, F4)." +
           (shortcutNote ? `\n${WARNED}${shortcutNote}` : ""),
       },
       {

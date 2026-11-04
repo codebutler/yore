@@ -17,7 +17,7 @@ import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
 import { hasModuleWorkerFactory } from "../../sdk/platform/make-worker.ts";
 import { layoutThreadsAvailable } from "../../sdk/platform/renderer/skia-layout-thread.ts";
-import { windowPictures } from "../../sdk/platform/renderer/skia-picture-budget.ts";
+import { maskPictures, windowPictures } from "../../sdk/platform/renderer/skia-picture-budget.ts";
 import { scrollStep, summarize } from "./performance-stats.ts";
 
 const { values } = parseArgs({
@@ -305,6 +305,7 @@ async function run(name: Name) {
         text: text.resourceCount,
         pictures: windowPictures.size,
         pictureBytes: windowPictures.bytes,
+        maskBytes: maskPictures.bytes,
       },
       rows,
     };

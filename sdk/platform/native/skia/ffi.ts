@@ -86,6 +86,12 @@ const symbols = {
   ys_error: { args: [], returns: "cstring" },
   ys_version: { args: [], returns: "u32" },
   ys_live: { args: [], returns: "u32" },
+  ys_recorder_create: { args: [], returns: "u32" },
+  ys_recorder_begin: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
+  ys_recorder_finish: { args: ["u32"], returns: "u32" },
+  ys_picture_bytes: { args: ["u32"], returns: "f64" },
+  ys_canvas_picture: { args: ["u32", "u32"], returns: "i32" },
+  ys_canvas_matrix: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_release: { args: ["u32"], returns: "i32" },
   ys_surface_raster: { args: ["i32", "i32"], returns: "u32" },
   ys_surface_gpu: { args: ["u32", "i32", "i32"], returns: "u32" },
@@ -113,7 +119,7 @@ const symbols = {
   ys_surface_height: { args: ["u32"], returns: "f64" },
   ys_surface_flush: { args: ["u32"], returns: "i32" },
   ys_canvas_read: {
-    args: ["u32", "i32", "i32", "i32", "i32", "buffer", "buffer_length"],
+    args: ["u32", "i32", "i32", "i32", "i32", "buffer", "buffer_length", "i32"],
     returns: "i32",
   },
   ys_canvas_write: {
@@ -388,6 +394,9 @@ export interface NativeSkiaStatus {
   reducedMotion: boolean;
   hidden: boolean;
   focused: boolean;
+  /** Commit to GPUEndTime of the last completed present command buffer, ms.
+   * Includes Skia's queued work and present pacing: a latency, not a cost. */
+  gpuLatencyMs?: number;
 }
 export interface NativeSkiaEvent {
   readonly values: Float64Array;
@@ -757,6 +766,15 @@ export function createNativeSkia(
     }
   }
   class Canvas extends Resource implements API.SkiaCanvas {
+    getTotalMatrix(): number[] {
+      const out = new Float32Array(9);
+      status(s.ys_canvas_matrix(this.handle, out, out));
+      return Array.from(out);
+    }
+    drawPicture(picture: API.SkiaPicture) {
+      if (!(picture instanceof Picture)) throw new Error("Foreign Skia picture");
+      status(s.ys_canvas_picture(this.handle, picture.handle));
+    }
     quickReject(value: API.InputRect): boolean {
       const r = floats(value, 4);
       const result = s.ys_canvas_quick_reject(this.handle, r, r);
@@ -902,9 +920,12 @@ export function createNativeSkia(
       );
     }
     readPixels(x: number, y: number, info: API.SkiaImageInfo) {
-      imageInfo(info);
+      // Documents read straight RGBA; a premultiplied read is the damage
+      // verifier's scratch comparison (`yore.skia.damageVerify`).
+      const alpha = info.alphaType.value;
+      imageInfo(alpha === 2 ? { ...info, alphaType: enumeration(3) } : info);
       const out = new Uint8Array(info.width * info.height * 4);
-      return status(s.ys_canvas_read(this.handle, x, y, info.width, info.height, out, out))
+      return status(s.ys_canvas_read(this.handle, x, y, info.width, info.height, out, out, alpha))
         ? out
         : null;
     }
@@ -950,6 +971,43 @@ export function createNativeSkia(
     }
     dispose() {
       this.delete();
+    }
+  }
+  /** An SkPicture. Owned by whoever finished the recording; released once
+   *  (a second `delete()` is a no-op), and by the owner's `dispose()`. */
+  class Picture extends Resource implements API.SkiaPicture {
+    approximateBytesUsed() {
+      return status(s.ys_picture_bytes(this.handle));
+    }
+  }
+  /** CanvasKit's PictureRecorder. Like CanvasKit's, it owns the canvas
+   *  `beginRecording` returns: the canvas is released at finish and at
+   *  `delete()`, so callers never delete it. */
+  class PictureRecorder extends Resource implements API.SkiaPictureRecorder {
+    #canvas: Canvas | null = null;
+    constructor() {
+      super(s.ys_recorder_create());
+    }
+    beginRecording(bounds: API.InputRect) {
+      if (this.#canvas) throw new Error("Recording already begun");
+      const r = floats(bounds, 4);
+      this.#canvas = new Canvas(s.ys_recorder_begin(this.handle, r, r));
+      return this.#canvas;
+    }
+    finishRecordingAsPicture() {
+      if (!this.#canvas) throw new Error("Recording not begun");
+      const canvas = this.#canvas;
+      this.#canvas = null;
+      try {
+        return new Picture(s.ys_recorder_finish(this.handle));
+      } finally {
+        canvas.delete();
+      }
+    }
+    override delete() {
+      this.#canvas?.delete();
+      this.#canvas = null;
+      super.delete();
     }
   }
   class TextStyle {
@@ -1242,6 +1300,7 @@ export function createNativeSkia(
   }
   const kit: API.SkiaApi = {
     Paint,
+    PictureRecorder,
     PathBuilder,
     TextStyle,
     ParagraphStyle,
@@ -1647,7 +1706,7 @@ export function createNativeSkia(
       },
       poll() {
         assertWindow();
-        const v = new Float64Array(15);
+        const v = new Float64Array(16);
         status(s.ys_host_poll(h, v, v));
         checkGeometryFailure();
         const scale = v[6] > 0 ? v[0] / v[6] : 1;
@@ -1668,6 +1727,7 @@ export function createNativeSkia(
           reducedMotion: v[12] !== 0,
           hidden: v[13] !== 0,
           focused: v[14] !== 0,
+          gpuLatencyMs: v[15],
         };
         if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;

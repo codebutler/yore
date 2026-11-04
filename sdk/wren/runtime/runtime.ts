@@ -99,38 +99,37 @@
 import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
-import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import {
   mountDesktopLayer,
   type DesktopLayer,
   type DesktopLayerKind,
-} from "../../system/wallpaper/internal/desktop-layer.ts";
+} from "../../system/wallpaper.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
-import { createHeldKeys, type HeldKeys } from "./held-keys.ts";
-import { onWindowBlur } from "../../platform/input.ts";
-import { Box, Text } from "../../gui/toolkit.ts";
-import { appWindows, getProc } from "../../system/apps.ts";
-import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
-import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
-import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
-import { activeSemanticWindow } from "../../system/windows/internal/index.ts";
+import { Box } from "../../gui/toolkit.ts";
+import { getProc } from "../../system/apps.ts";
+import { after, type Timer } from "../../std/timers.ts";
+import { programTrayIconCount } from "../../system/tray/internal/program-icons.ts";
+import { windowDeparture } from "../../system/windows/internal/window-departures.ts";
+import {
+  onKeptWindowClosed,
+  windowsKeptBy,
+  windowsKeptOpen,
+} from "../../gui/internal/window-presenter.ts";
+import { setDocumentWindowConfig } from "../../system/documents/internal/document-window-config.ts";
 import type { KeySample } from "../../platform/input.ts";
 import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import {
   closeDocumentWindow,
   createDraft,
   isDraftPath,
-  showDocumentHistory,
   markDocumentEdited,
   noteDocumentParticipants,
+  isDocumentEdited,
   restoreDrafts,
+  setDocumentHistory,
+  setDocumentRevert,
   type DocumentCfg,
 } from "../../system/documents.ts";
-import {
-  isWindowDocumentEdited,
-  setWindowHistory,
-  setWindowRevert,
-} from "../../system/windows/internal/window-policy-state.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
 import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
@@ -162,8 +161,7 @@ import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { outputLine } from "./terminal-io.ts";
-import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
-import { customDialog } from "../../system/dialog.ts";
+import { messageDialog } from "../../system/dialog.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,
@@ -264,7 +262,7 @@ import {
   type FormDoc,
   type FormSpec,
 } from "./form-model.ts";
-import { isMobile } from "../../system/environment.ts";
+import { desktopEnvironment, isMobile } from "../../system/environment.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
@@ -549,19 +547,13 @@ export async function askRuntimeError(opts: {
   readonly parent: Window | null;
   readonly signal?: AbortSignal;
 }): Promise<RuntimeErrorChoice> {
-  const choice = await customDialog({
+  const choice = await messageDialog(`${opts.message}\n\n${opts.where}`, {
     title: `${opts.title} — Run-time error`,
-    body: new Text(`${opts.message}\n\n${opts.where}`).preWrap().maxW(420),
-    okLabel: "End",
-    cancel: false,
-    extraButtons: [
-      { label: "Debug", value: "debug" },
-      { label: "Continue", value: "continue" },
-    ],
+    buttons: ["End", "Debug", "Continue"],
     parent: opts.parent,
     ...(opts.signal ? { signal: opts.signal } : {}),
-  }).result();
-  return choice === true ? "end" : choice === "debug" ? "debug" : "continue";
+  });
+  return choice === "End" ? "end" : choice === "Debug" ? "debug" : "continue";
 }
 
 /** A library read from the VFS; null when there is no such file. */
@@ -623,8 +615,8 @@ interface RunForm {
   /** The toolkit Form its Wren object has adopted: made unshown, shown by
    *  show()/showDialog(), closed by the unload (a fresh one replaces it). */
   host: Form | null;
-  /** Its window, while it is on the desktop (shown, or hidden by hide()). */
-  win: Window | null;
+  /** Its window, from show() until it closes (hidden by hide() included). */
+  win: Form | null;
   /** The full-desktop layer it shows in instead (a made visual, G5). */
   layer: DesktopLayer | null;
   /** hide() put it away: still loaded, its window kept. */
@@ -632,17 +624,12 @@ interface RunForm {
   /** Wrench itself is dropping the window (a hide or unload): its close
    *  callback is not the user's. */
   dropping: boolean;
-  /** Where its window was when it was last hidden: a later show puts it back. */
-  lastFrame: { left: number; top: number } | null;
   /** A shown dialog settles its parked call when it unloads. */
-  dialog: { readonly closed: Promise<string>; finish(): void } | null;
+  dialog: { readonly closed: Promise<string> } | null;
   /** The user pressed this form's close box, awaiting its close action. */
   closeRequested: boolean;
   /** Its close action entered the form (Unload may itself wait). */
   closeStarted: boolean;
-  /** Keys it heard go down and not yet up: released (KeyUp) when its window
-   *  stops being the active one or the page loses focus. */
-  readonly heldKeys: HeldKeys<Widget, KeyStrokeSample>;
   /** Its Commands-panel commands on its window, while it is loaded. */
   commands: FormCommands | null;
   /** The file it shows, when it is a document window (G7): a copy of the
@@ -659,7 +646,7 @@ interface RunForm {
    *  history, mirrored from the VM for the window's History panel and
    *  Undo / Redo (F16 § 10.5), and its Share's Share…. */
   readonly tray: FormTray;
-  /** The window its Store's history was given to (setWindowHistory). */
+  /** The window its Store's history was given to (setDocumentHistory). */
   historyOn: Window | null;
   /** Its tray Share's session, as the VM last posted it (F16 § 7.5): what
    *  the Share… command's sheet shows. */
@@ -695,7 +682,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let records: WrenErrorRecord[] = [];
   /** The last interpret's printed value (watches read it). */
   let captured: string[] | null = null;
-  const timers = new Set<number>();
   let resolveEnded: () => void = () => {};
   const ended = new Promise<void>((resolve) => {
     resolveEnded = resolve;
@@ -719,12 +705,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       win: null,
       hidden: false,
       dropping: false,
-      lastFrame: null,
       layer: null,
       dialog: null,
       closeRequested: false,
       closeStarted: false,
-      heldKeys: createHeldKeys<Widget, KeyStrokeSample>(),
       commands: null,
       document: null,
       inode: null,
@@ -737,9 +721,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         },
         {
           step: (trayId, op, arg) => hostAction([id, "history", trayId, op, arg]),
-          showHistory: () => {
-            if (f.win) showDocumentHistory(f.win);
-          },
           showShare: () => showTrayShare(f),
         },
       ),
@@ -757,7 +738,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const history = f.tray.history();
     if (!history || !f.win || f.document || f.historyOn === f.win) return;
     f.historyOn = f.win;
-    setWindowHistory(f.win, history);
+    setDocumentHistory(f.win, history);
   }
   /** The invite sheet of each form with a tray Share (makeShareInfo). */
   const trayShareSheets = new Map<RunForm, ReturnType<typeof makeShareInfo>>();
@@ -874,12 +855,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     isDraftPath: (path: string) => (docCfg ? isDraftPath(docCfg, path) : false),
     isWritable: (path: string) => isWritablePath(path),
     markEdited: (win: Window) => markDocumentEdited(win),
-    isEdited: (win: Window) => isWindowDocumentEdited(win),
+    isEdited: (win: Window) => isDocumentEdited(win),
     setTimeout: (fn: () => void, ms: number) => later(ms, fn),
-    clearTimeout: (handle: unknown) => {
-      timers.delete(handle as number);
-      proc.clearTimeout(handle as number);
-    },
+    clearTimeout: (handle: unknown) => (handle as Timer).cancel(),
   };
 
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -999,7 +977,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (showing) {
       if (showing.win) {
         showing.hidden = false;
-        showWindowGroup(showing.win);
+        reshow(showing.win);
       }
       return true;
     }
@@ -1138,38 +1116,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     setState("ended");
     unregister();
     releaseRun();
-    for (const id of timers) proc.clearTimeout(id);
-    timers.clear();
     runLifetime.abort();
     for (const life of formLifetimes.values()) life.abort();
     formLifetimes.clear();
-    for (const f of forms.values()) {
-      if (f.dialog) dialogDbg("end-settle", f.form.name);
-      endDialog(f);
-    }
+    // A dialog's parked call settles with its window, before the VM goes.
+    for (const f of forms.values())
+      if (f.dialog) {
+        dialogDbg("end-settle", f.form.name);
+        dropWindow(f);
+        f.dialog = null;
+      }
     for (const waiting of verbWaits.values()) waiting.reject(new Error("The app has ended."));
     startupDone();
     verbWaits.clear();
     vm?.dispose();
     vm = null;
-    for (const f of forms.values()) {
-      dropWindow(f);
-      f.view?.dispose();
-      f.view = null;
-    }
+    for (const f of forms.values()) dropWindow(f);
     // Controls code made (or removed) that no form holds.
     for (const c of loose.values()) c.instance.dispose();
     loose.clear();
     resolveEnded();
   }
 
-  function later(ms: number, fn: () => void): number {
-    const id = proc.setTimeout(() => {
-      timers.delete(id);
-      fn();
-    }, ms);
-    timers.add(id);
-    return id;
+  /** Run `fn` once, `ms` from now, unless the run has ended by then. */
+  function later(ms: number, fn: () => void): Timer {
+    return after(ms, fn, { signal: runLifetime.signal });
   }
 
   /** The project's own files' lines, swaps included (debug-lines.ts). */
@@ -1444,27 +1415,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         ...(doc && f.inode
           ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
           : {}),
-        // Mounted hidden, so a placed form never flashes at the cascade.
-        minimized: true,
       },
     })
       .setBodySize(f.doc.form.width, f.doc.form.height)
       .pageSetup(page)
-      .allowDrop(f.form.allowDrop);
+      .allowDrop(f.form.allowDrop)
+      // The close box runs the form's close action (its Unload) in the VM.
+      .onCloseRequest(() => onRunWindowClose(f));
+    if (doc && f.inode && docCfg) setDocumentWindowConfig(host, docCfg);
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    // The held-key policy listens without routing. Wired KeyDown blocks are
-    // installed on the form at boot, before its commands are added at Load.
-    let keyFrom: Widget = host;
-    widgetKernel(host).onKeyEvent((event) => {
-      keyFrom =
-        [...(f.view?.controls.values() ?? [])].find(
-          (control) => control.instance.widget.id === event.id,
-        )?.instance.widget ?? host;
-    }, "capture");
-    host.onKeyStroke((sample) => {
-      if (f.host === host && state === "running") f.heldKeys.note(sample, keyFrom);
-    });
+    // A key held when another window is clicked, or the page loses the
+    // keyboard, is released there: the form hears its KeyUp now, not never.
+    host.releaseKeysWhenInactive();
     if (doc) {
       attachDocument(host, doc.document);
       host.title(documentTitle(doc.document.path));
@@ -1476,9 +1439,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const titleOf = (f: RunForm) => f.host?.getTitle() ?? f.form.text;
 
   /** Put the form's toolkit Form on the desktop around its live controls,
-   *  where StartUpPosition (or the last hide) put it. A modal form is a
-   *  sheet on the form that asked, so that form is blocked the way a Dialog
-   *  blocks it. */
+   *  as any Form shows (`Form.show`, `Form.showDialog`): the window system
+   *  places it, brings it in and takes it away. A modal form is a sheet on
+   *  the form that asked, else a modal on the desktop. Settles once it is on
+   *  the desktop, so the code after `show()` finds its controls there. */
   async function showForm(f: RunForm, modal: boolean, ownerId: string | null): Promise<void> {
     loadForm(f);
     if (info.desktop && !f.win && (f.layer || ![...forms.values()].some((g) => g.layer))) {
@@ -1489,78 +1453,47 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (modal && !f.dialog)
         throw new Error(`${f.form.name} is already showing; hide it before showing it modally.`);
       f.hidden = false;
-      showWindowGroup(f.win);
+      reshow(f.win);
       return;
     }
     const owner = modal && ownerId ? forms.get(ownerId) : undefined;
-    const sheet = owner && owner !== f && owner.win ? owner.win : null;
-    // Remember position: where the user last left this form's window (the
-    // window system's geometry store), else centred like Center.
-    const placeKey = `wrench-run:${info.placeKey}:${docFormId(f.id)}${f.key !== null ? `#${f.key}` : ""}`;
-    const remembered = f.form.startPosition === "remember" ? loadGeom(placeKey) : null;
-    // A copy of a form already showing would open exactly on top of it: it
-    // steps down and right from the last one shown (a cascade).
-    const placed = f.lastFrame ?? remembered ?? (sheet ? null : cascadeFrom(f));
+    const sheet = owner && owner !== f ? owner.win : null;
     dbg("show", f.form.name, { modal, sheet: !!sheet });
     const view = f.view!;
     const win = hostForm(f);
     view.setFormSize(win.getWidth(), win.getHeight());
     view.attach(win);
-    await presentToolkitWindow(win, {
-      app: info.app,
-      title: win.name(),
-      contentWidth: win.getWidth(),
-      contentHeight: win.getHeight(),
-      // A modal form is a sheet on the form that asked, or a screen modal
-      // when no form did: the window system blocks what it covers.
-      ...(sheet ? { sheet } : modal ? { modal: true } : placed ? {} : { center: true }),
-      // The runtime already reuses documents by inode in openDocumentNow.
-      // Built Forms own their identity and cannot use the mount cache.
-      ...(f.document && f.inode && docCfg ? { document: docCfg } : {}),
-      onClose: () => onRunWindowClose(f),
-    });
-    if (over() || f.view !== view) {
-      view.detach();
-      destroyWindowGroup(win);
-      return;
-    }
+    // Remember position: the window system keeps where the user left this
+    // form's window (each copy by its key), and puts it back there.
+    if (f.form.startPosition === "remember")
+      win.setGeometryPersistenceKey(
+        `wrench-run:${info.placeKey}:${docFormId(f.id)}${f.key !== null ? `#${f.key}` : ""}`,
+      );
     f.win = win;
-    // A key held when another window is clicked is released there: the form
-    // hears its KeyUp now, not never.
-    win.onActiveChange((active) => {
-      if (!active) releaseHeldKeys(f);
-    });
     // A document window's Undo/Redo, History and Revert to ▸ (G7.2): the
     // document's own history, over its value.
     if (f.document && f.inode) {
-      setWindowHistory(win, f.document.history);
-      setWindowRevert(win, f.document.revert);
+      setDocumentHistory(win, f.document.history);
+      setDocumentRevert(win, f.document.revert);
     }
     // A tray Store's history (F16 § 10.5): the window's history, for the
     // History panel (its Undo / Redo are the window's edit operations, or
     // its own on a sheet, which the window system gives none).
     installStoreHistory(f);
-    f.tray.shown();
-    // What code titled it before it showed (the form's Load's this.title = …): the
-    // frame was made with the designer's text.
-    if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (!sheet && !modal && placed) {
-      // A resizable form's remembered size comes back too.
-      const size =
-        remembered && !f.lastFrame && f.form.titlebar && f.form.resizable
-          ? { width: remembered.width, height: remembered.height }
-          : {};
-      win.setGeometry({ left: placed.left, top: placed.top, ...size });
-    }
-    if (!sheet && f.form.startPosition === "remember")
-      win.onGeometryChange((frame) => saveGeom(placeKey, frame));
-    showWindowGroup(win);
+    const environment = desktopEnvironment();
+    // Its windows are the run's app's, on the taskbar and in its window list.
+    const app = { app: info.app };
     if (modal) {
-      let finish!: () => void;
-      const closed = new Promise<string>((resolve) => (finish = () => resolve("null")));
-      f.dialog = { closed, finish };
+      // The parked call settles when the Form's dialog does: when it unloads
+      // (close), or its window goes. The answer itself travels in Wren.
+      const closed = win.showDialog(null, sheet, environment, undefined, app).then(() => {
+        dialogDbg("unload → settle", f.form.name);
+        return "null";
+      });
+      f.dialog = { closed };
       dialogDbg("show", f.form.name, owner?.form.name ?? "program", sheet ? "sheet" : "screen");
-    }
+    } else win.show(null, undefined, undefined, app, environment);
+    await windowSystem(win).opened();
   }
 
   /** Put form `f` full-desktop as a made visual's layer (G5): no window,
@@ -1580,22 +1513,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.layer = mountDesktopLayer(host, {
       kind: desktop.kind,
       // Commands may acquire shortcuts in Load, after this layer mounts.
-      onKey: (sample: KeySample) => {
-        if (
-          !desktopVisualTakesKey(
-            handlesKeys(f),
-            activeSemanticWindow() !== null,
-            f.host?.commands() ?? [],
-            sample,
-          )
-        )
+      onKey: (sample: KeySample, { windowActive }) => {
+        if (!desktopVisualTakesKey(handlesKeys(f), windowActive, f.host?.commands() ?? [], sample))
           return false;
         const hold = beginKeyHold({
           scope: f,
           sample,
           commandChord: matchesLiveCommandKey(f.host?.commands() ?? [], sample),
           replay: () =>
-            windowDefault(f, { ...sample, inLocalControl: sample.inLocalControl ?? false })
+            windowDefault(
+              f,
+              { ...sample, inLocalControl: sample.inLocalControl ?? false },
+              windowActive,
+            )
               ? "command"
               : "none",
           alive: () => state === "running" && !!f.view,
@@ -1621,44 +1551,48 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return !!f.form.handlers?.KeyDown || !!f.form.handlers?.KeyUp;
   }
 
-  /** Where a copy cascades to: 24px down and right of the last shown
-   *  window of its design (the default copy included), or null. */
-  function cascadeFrom(f: RunForm): { left: number; top: number } | null {
-    const doc = docFormId(f.id);
-    const showing = [...forms.values()].filter(
-      (g) => g !== f && g.win && !g.hidden && docFormId(g.id) === doc,
-    );
-    const last = showing.at(-1)?.win;
-    if (!last) return null;
-    const frame = last.frame();
-    return { left: frame.left + 24, top: frame.top + 24 };
-  }
-
+  /** Take the form's window off the desktop the way a window closes there
+   *  (a dialog's sheet slides away), and let its controls go — with the
+   *  window, once it has gone, so they are still in it as it leaves. */
   function dropWindow(f: RunForm): void {
+    const view = f.view;
+    f.view = null;
     if (f.layer) {
-      f.view?.detach();
+      view?.detach();
       f.layer.dispose();
       f.layer = null;
     }
     const win = f.win;
-    if (!win) return;
     f.win = null;
-    if (!win.isClosed()) {
-      const frame = win.frame();
-      f.lastFrame = { left: frame.left, top: frame.top };
-      f.view?.detach();
-      f.dropping = true;
-      // A document window the user closed: its draft goes as the document
-      // chrome's prompt decided (deleted, or to the Trash), then the window.
-      if (f.document && f.userClose) void closeDocumentWindow(win);
-      else destroyWindowGroup(win);
-      f.dropping = false;
+    if (!win || win.lifecycle === "disposed") {
+      view?.dispose();
+      return;
     }
+    if (view) win.own(() => view.dispose());
+    if (win.isClosed()) {
+      // Closed and leaving, it goes by itself. Closed and kept (hidden to
+      // the tray by its close box), nothing else would take it away.
+      if (win.lifecycle === "mounted" && !windowDeparture(win)) win.dispose();
+      return;
+    }
+    f.dropping = true;
+    // A document window the user closed: its draft goes as the document
+    // chrome's prompt decided (deleted, or to the Trash), then the window.
+    if (f.document && f.userClose) void closeDocumentWindow(win);
+    else win.close();
+    f.dropping = false;
   }
 
   function closesToTray(f: RunForm): boolean {
     // Closing a document window closes the document, tray or not.
-    return project.project.app.closeToTray && !f.dialog && !f.document && proc.record.tray.size > 0;
+    // The program's own icons: in the IDE the app's tray is Wrench's, every
+    // run's icons included.
+    return (
+      project.project.app.closeToTray &&
+      !f.dialog &&
+      !f.document &&
+      programTrayIconCount(program) > 0
+    );
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
@@ -1754,12 +1688,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (f.layer) f.layer.root.hidden(false);
       if (!f.win) continue;
       f.hidden = false;
-      showWindowGroup(f.win);
+      reshow(f.win);
     }
-    // Windows built by code (Window.new / Form.new) have no designer form.
-    // They still belong to this program's app and must reappear on launch.
-    const formWindows = new Set([...forms.values()].map((f) => f.win));
-    for (const win of appWindows(info.app)) if (!formWindows.has(win)) showWindowGroup(win);
+    // Windows built by code (Window.new / Form.new) have no designer form:
+    // the run's lifetimes keep them, and they reappear on launch too.
+    for (const win of codeWindows()) reshow(win);
+  }
+
+  /** Show a window the run already put on the desktop again (restored, in
+   *  front); one still opening shows by itself. */
+  function reshow(win: Window): void {
+    if (win.lifecycle === "mounted") win.show();
+  }
+
+  /** The windows the program's code built (`Window.new()…show()`): kept by
+   *  the run's lifetime or a form's. Not the app's other windows — in the
+   *  IDE the app is Wrench, its designer and every other run included. */
+  function codeWindows(): Window[] {
+    const lifetimes = [runLifetime.signal, ...[...formLifetimes.values()].map((l) => l.signal)];
+    return [...new Set(lifetimes.flatMap((signal) => windowsKeptBy(signal)))];
+  }
+
+  /** Every window the run has on the desktop: its forms' and its code's. */
+  function runWindows(): Window[] {
+    const formWindows = [...forms.values()].flatMap((f) => (f.win ? [f.win] : []));
+    return [...formWindows, ...codeWindows()];
   }
 
   function hideForm(f: RunForm): void {
@@ -1773,7 +1726,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     if (!f.win || f.hidden) return;
     f.hidden = true;
-    hideWindowGroup(f.win);
+    f.win.hide();
   }
 
   function unloadForm(f: RunForm): void {
@@ -1799,30 +1752,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.inode = null;
       f.userClose = false;
     }
-    endDialog(f);
+    f.dialog = null;
     f.closeRequested = false;
     f.closeStarted = false;
-    // Its toolkit Form is done; the Wren object adopts a fresh one.
+    // Its toolkit Form is done (closed with its window, or never shown);
+    // the Wren object adopts a fresh one.
     if (f.host && !f.host.isClosed()) f.host.dispose();
     f.host = null;
     f.hidden = false;
-    f.view?.dispose();
-    f.view = null;
     // A form loaded again starts where the designer put it, commands included.
-    f.lastFrame = null;
     f.commands = null;
     f.tray.unload();
     f.historyOn = null;
     Object.assign(f.form, f.doc.form);
-  }
-
-  /** A dialog's one parked call returns after unload. */
-  function endDialog(f: RunForm): void {
-    const dialog = f.dialog;
-    if (!dialog) return;
-    f.dialog = null;
-    dialogDbg("unload → settle", f.form.name);
-    dialog.finish();
   }
 
   function vmBusy(): boolean {
@@ -2071,12 +2013,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // starts (a timer, a bus subscription) belongs to that form: it ends when
   // the form unloads, and everything ends when the program does.
   const runLifetime = new AbortController();
-  // The page lost the keyboard (another browser tab, another program): every
-  // form's held keys are released.
-  const stopBlur = onWindowBlur(() => {
-    for (const f of forms.values()) releaseHeldKeys(f);
-  });
-  runLifetime.signal.addEventListener("abort", stopBlur, { once: true });
   // A window code showed outside any form's event (Main.run()'s) keeps the
   // program running; when the last one closes, the next step may end it.
   onKeptWindowClosed(runLifetime.signal, () => {
@@ -2454,26 +2390,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
     errorSheetOpen = true;
-    const choice = await customDialog({
-      title: `${titleFor()} — Run-time error`,
-      body: new Text(`${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`)
-        .preWrap()
-        .maxW(420),
-      okLabel: "End",
-      cancel: false,
-      extraButtons: [
-        { label: "Continue", value: "continue" },
-        ...(debugging ? [{ label: "Show Code", value: "show" }] : []),
-      ],
-      parent: dialogParent(),
-      signal: runLifetime.signal,
-    })
-      .result()
-      .finally(() => {
-        errorSheetOpen = false;
-      });
-    if (choice === true) end();
-    else if (choice === "show") {
+    const choice = await messageDialog(
+      `${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`,
+      {
+        title: `${titleFor()} — Run-time error`,
+        buttons: ["End", "Continue", ...(debugging ? ["Show Code"] : [])],
+        parent: dialogParent(),
+        signal: runLifetime.signal,
+      },
+    ).finally(() => {
+      errorSheetOpen = false;
+    });
+    if (choice === "End") end();
+    else if (choice === "Show Code") {
       // The program keeps running: fix the line and the next event runs the
       // fix (Edit and Continue).
       if (at) cb.showCode(at.unit, at.line);
@@ -2489,29 +2418,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     });
   }
 
-  /** A window deactivation or page blur releases every key it heard go down.
-   *  The synthetic KeyUp goes through the focused path without a default. */
-  function releaseHeldKeys(f: RunForm): void {
-    const held = f.heldKeys.release();
-    if (state !== "running" || !f.host || !held.length) return;
-    dbg(
-      "release held keys",
-      f.form.name,
-      held.map((h) => h.sample.key),
-    );
-    for (const { sample, from } of held) windowSystem(f.host).deliverKey(sample, from);
-  }
-
   /** A desktop visual's commands are on its unshown host; ordinary run
    *  windows offer their commands through the toolkit key route. */
-  function windowDefault(f: RunForm, sample: KeyStrokeSample): boolean {
+  function windowDefault(f: RunForm, sample: KeyStrokeSample, windowActive: boolean): boolean {
     // A command's key (the form's handlers had it first and did not
     // prevent it). A desktop visual's commands are on its unshown host.
     const commandHost =
-      f.win ??
-      (f.layer && desktopKeyRoute(handlesKeys(f), activeSemanticWindow() !== null) === "all"
-        ? f.host
-        : null);
+      f.win ?? (f.layer && desktopKeyRoute(handlesKeys(f), windowActive) === "all" ? f.host : null);
     if (sample.kind === "down" && commandHost && windowSystem(commandHost).runCommandKeys(sample))
       return true;
     return false;
@@ -3316,7 +3229,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   return {
     state: () => state,
-    windows: () => appWindows(info.app),
+    windows: runWindows,
     end,
     evaluate,
     watch,

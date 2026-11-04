@@ -1544,6 +1544,50 @@ What a TerminalSurface's MarksChange event carries.
 - `marks` — `marks as List(of TerminalMark)`. The marked prompts changed.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Surface (class is Widget, import "gui/floating")
+
+A layer over the desktop, above every window — a full-screen canvas, a floating panel. `open()` puts it up; position it with `fixed()` and the edge offsets. A closed surface cannot open again.
+
+- `static new()` (Wren) — `new()`. Makes a surface that is not up yet.
+- `static new(_)` (Wren) — `new(options as SurfaceOptions)`. Makes a surface that is not up yet.
+- `open()` → `gui/floating.Surface.open` — `open()`. Puts the surface up on the desktop.
+- `close()` → `gui/floating.Surface.close` — `close()`. Takes the surface down and disposes it.
+
+## Overlay (class is Surface, import "gui/floating")
+
+A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dimming backdrop and whatever panel it holds. A press on the backdrop itself, or Escape when `dismissOnEscape` is set, reports `onDismiss`; the program decides whether to close it.
+
+- `static new()` (Wren) — `new()`. Makes a hidden overlay; `open()` shows it.
+- `static new(_)` (Wren) — `new(options as OverlayOptions)`. Makes a hidden overlay; `open()` shows it.
+- `backdrop(_,_)` → `gui/floating.Overlay.backdrop` — `backdrop(light as Num, dark as Num)`. Dims the desktop behind it: the backdrop's opacity in light and in dark mode, each 0 to 1.
+- `onBackdropPress(_)` → `gui/floating.Overlay.onBackdropPress` — `onBackdropPress(fn as Fn(PressSample))`. Runs when the backdrop itself is pressed (a press inside the panel is not one).
+- `onDismiss(_)` → `gui/floating.Overlay.onDismiss` — `onDismiss(fn as Fn(OverlayDismissEvent))`. Runs when the overlay is dismissed: its backdrop pressed, or Escape with `dismissOnEscape`.
+
+## Popover (class is Widget, import "gui/floating")
+
+A floating panel hung from a rectangle — a picker, a note, a small form. It closes on Escape and on a press outside it, and reports that with `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
+
+- `static new(_)` (Wren) — `new(options as PopoverOptions)`. A popover showing `options.content`, hung from `options.anchor`.
+- `openOverlay()` → `gui/floating.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
+- `anchor(_)` → `gui/floating.Popover.anchor` — `anchor(anchor as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
+- `anchor(_,_)` → `gui/floating.Popover.anchor` — `anchor(anchor as ScreenBounds, boundary as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
+- `close()` → `gui/floating.Popover.close` — `close()`. Closes the popover.
+- `close(_)` → `gui/floating.Popover.close` — `close(reason as "escape" or "outside" or "close")`. Closes the popover.
+- `onDismiss(_)` → `gui/floating.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
+
+## OverlayDismissEvent (value, import "gui/floating")
+
+What a Overlay's Dismiss event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PopoverDismissEvent (value, import "gui/floating")
+
+What a Popover's Dismiss event carries.
+
+- `reason` — `reason as "escape" or "outside" or "close"`. The popover closed: Escape, a press outside it, or `close()`.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Form (class is Window, import "gui/form")
 
 A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Its frame switches are the window's (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.
@@ -1554,11 +1598,11 @@ A window that loads once, shows (or shows as a dialog) and closes: build its con
 - `load()` → `gui/form.Form.load` — `load()`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `load(_)` → `gui/form.Form.load` — `load(arg as Any)`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `isLoaded()` → `gui/form.Form.isLoaded` — `isLoaded() as Bool`. Whether the form is loaded (its Load has run and it is not closed).
-- `showDialog()` → `gui/form.Form.showDialog` — `showDialog() as Any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
-- `showDialog(_)` → `gui/form.Form.showDialog` — `showDialog(arg as Any) as Any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
+- `showDialog()` → `gui/form.Form.showDialog` — `showDialog() as Any`. Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
+- `showDialog(_)` → `gui/form.Form.showDialog` — `showDialog(arg as Any) as Any`. Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
 - `hide()` → `gui/form.Form.hide` — `hide()`. Hides the form. It stays loaded: its controls keep their values.
-- `close()` → `gui/form.Form.close` — `close()`. Closes the form: its Unload handlers run, then its window goes. A dialog's showDialog answers `result` (null when none is given).
-- `close(_)` → `gui/form.Form.close` — `close(result as Any)`. Closes the form: its Unload handlers run, then its window goes. A dialog's showDialog answers `result` (null when none is given).
+- `close()` → `gui/form.Form.close` — `close()`. Closes the form: its Unload handlers run, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given).
+- `close(_)` → `gui/form.Form.close` — `close(result as Any)`. Closes the form: its Unload handlers run, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given).
 - `onLoad(_)` → `gui/form.Form.onLoad` — `onLoad(fn as Fn(FormLoadEvent))`. The form is loading: set it up here. It gets showDialog's argument.
 - `onUnload(_)` → `gui/form.Form.onUnload` — `onUnload(fn as Fn(FormUnloadEvent))`. The form is closing (close(), or its close box).
 
@@ -2953,12 +2997,12 @@ A widget an app offers for its window's toolbar beside its commands: a search fi
 
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
 
+- `static openPopover(_)` → `gui/toolkit.Toolkit.openPopover` — `openPopover(options as PopoverOptions) as Popover`. Opens a popover on the desktop's floating layer.
 - `static prefersReducedMotion()` → `gui/toolkit.Toolkit.prefersReducedMotion` — `prefersReducedMotion() as Bool`. Whether the user asked for less motion: animate nothing that only decorates. (It reads the selected host's preference; GUI code never selects a browser adapter.)
 - `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() as List(of Color)`. The most recently committed custom colours, newest first, as the colour pickers of this UI environment keep them. Theme colours are never recents — the Theme row already offers every one.
 - `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color as Color) as String`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
 - `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
 - `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
-- `static openPopover(_)` → `gui/toolkit.Toolkit.openPopover` — `openPopover(options as PopoverOptions) as Popover`. Opens a popover on the desktop's floating layer.
 - `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length`. Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.
 - `static environmentLength(_)` → `gui/toolkit.Toolkit.environmentLength` — `environmentLength(name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left") as Length`. Read a host safe-area inset as a semantic length.
 - `static autoLength()` → `gui/toolkit.Toolkit.autoLength` — `autoLength() as Length`. The length the layout picks ("auto").
@@ -2993,39 +3037,6 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static warningColor()` → `gui/toolkit.Toolkit.warningColor` — `warningColor() as Color`. The warning colour (amber), at an opacity.
 - `static warningColor(_)` → `gui/toolkit.Toolkit.warningColor` — `warningColor(opacity as Num) as Color`. The warning colour (amber), at an opacity.
 - `static windowColor()` → `gui/toolkit.Toolkit.windowColor` — `windowColor() as Color`. A window's background colour.
-
-## Frame (class is Widget, import "gui/toolkit")
-
-A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.
-
-- `static new()` (Wren) — `new()`. Makes a frame (a titled group box), with a title if one is given.
-- `static new(_)` (Wren) — `new(title as String)`. Makes a frame (a titled group box), with a title if one is given.
-- `look` (Wren) — `look as "group" or "panel" or "section" or "plain"`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
-- `look=(_)` (Wren) — `look=(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
-- `title` (Wren) — `title as String`. Sets the title (a group box's legend, a panel's caption, a section's band).
-- `title=(_)` (Wren) — `title=(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
-- `icon` (Wren) — `icon as String`. Sets a section's glyph, before its title ("" for none).
-- `icon=(_)` (Wren) — `icon=(value as String)`. Sets a section's glyph, before its title ("" for none).
-- `titleWidget` → `gui/toolkit.Frame.titleWidget` — `titleWidget as Text or Null (read-only)`. The title's text widget in a group box or panel (null in a section, or with no title), for styling it.
-- `look(_)` → `gui/toolkit.Frame.look` — `look(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
-- `getLook()` → `gui/toolkit.Frame.getLook` — `getLook() as "group" or "panel" or "section" or "plain"`. How the frame is drawn.
-- `title(_)` → `gui/toolkit.Frame.title` — `title(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
-- `getTitle()` → `gui/toolkit.Frame.getTitle` — `getTitle() as String`. The title.
-- `icon(_)` → `gui/toolkit.Frame.icon` — `icon(name as String)`. Sets a section's glyph, before its title ("" for none).
-- `getIcon()` → `gui/toolkit.Frame.getIcon` — `getIcon() as String`. A section's glyph.
-- `frameColor(_)` → `gui/toolkit.Frame.frameColor` — `frameColor(color as Color)`. Sets the colour of a group box's border.
-- `section(_,_)` → `gui/toolkit.Frame.section` — `section(icon as String, title as String)`. Makes the frame a settings or details page's section: a thin rounded border on the window's colour and a band across the top with a glyph and the title. Its body is what you add after; it pads itself.
-- `borderless()` → `gui/toolkit.Frame.borderless` — `borderless()`. Drops the border, tint and padding: the frame only groups.
-- `headerBand(_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Puts a band across the top of the frame with those widgets (a header of the program's own).
-- `headerBand(_,_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Puts a band across the top of the frame with those widgets (a header of the program's own).
-
-## Radio (class is CheckControl, import "gui/toolkit")
-
-One of a set of options, only one of which is on: the radios with the same group name are a set.
-
-- `static new()` (Wren) — `new()`. Makes a radio, on or off.
-- `static new(_)` (Wren) — `new(checked as Bool)`. Makes a radio, on or off.
-- `group(_)` → `gui/toolkit.Radio.group` — `group(value as String)`. Sets the name of the set this radio belongs to.
 
 ## Widget (class is WidgetNode, import "gui/toolkit")
 
@@ -3282,7 +3293,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `shadows(_)` → `gui/toolkit.Widget.shadows` — `shadows(value as List(of BoxShadow))`. Several shadows of the box at once, the first on top.
 - `bindShadows(_)` (Wren) — `bindShadows(signal as Signal(of List(of BoxShadow)) or Computed(of List(of BoxShadow)) or (Fn() as List(of BoxShadow)))`. Follows a signal with the box's shadows.
 - `translate(_,_)` → `gui/toolkit.Widget.translate` — `translate(x as Num or Length, y as Num or Length)`. Moves the widget by this much as it is drawn (pixels or lengths), without changing its layout.
-- `transformOrigin(_,_)` → `gui/toolkit.Widget.transformOrigin` — `transformOrigin(x as "left" or "right" or "center" or Num, y as "center" or "top" or "bottom" or Num)`. The point the widget scales and rotates about; numbers are fractions of its size.
+- `transformOrigin(_,_)` → `gui/toolkit.Widget.transformOrigin` — `transformOrigin(x as "left" or "right" or "center" or Num, y as "top" or "bottom" or "center" or Num)`. The point the widget scales and rotates about; numbers are fractions of its size.
 - `scale(_)` → `gui/toolkit.Widget.scale` — `scale(x as Num)`. Scales the widget as it is drawn (1: its size), without changing its layout.
 - `scale(_,_)` → `gui/toolkit.Widget.scale` — `scale(x as Num, y as Num)`. Scales the widget as it is drawn (1: its size), without changing its layout.
 - `rotate(_)` → `gui/toolkit.Widget.rotate` — `rotate(degrees as Num)`. Rotates the widget as it is drawn, in degrees clockwise.
@@ -3480,24 +3491,38 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn as Fn(WidgetResizeEvent))`. The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.
 - `onDrag(_)` → `gui/toolkit.Widget.onDrag` — `onDrag(fn as Fn(WidgetDragEvent))`. Something is being dragged over the widget, or was dropped on it.
 
-## Surface (class is Widget, import "gui/toolkit")
+## Frame (class is Widget, import "gui/toolkit")
 
-A layer over the desktop, above every window — a full-screen canvas, a floating panel. `open()` puts it up; position it with `fixed()` and the edge offsets. A closed surface cannot open again.
+A box with a border and a title that groups related widgets. Its `look` says how: a titled group box (the default), a tinted panel, a settings page's section, or plain. What it holds flows inside, below the title; a child placed at x, y measures from the frame's top-left. A disabled frame dims its border and title, and nothing inside it takes clicks, keys or focus.
 
-- `static new()` (Wren) — `new()`. Makes a surface that is not up yet.
-- `static new(_)` (Wren) — `new(options as SurfaceOptions)`. Makes a surface that is not up yet.
-- `open()` → `gui/toolkit.Surface.open` — `open()`. Puts the surface up on the desktop.
-- `close()` → `gui/toolkit.Surface.close` — `close()`. Takes the surface down and disposes it.
+- `static new()` (Wren) — `new()`. Makes a frame (a titled group box), with a title if one is given.
+- `static new(_)` (Wren) — `new(title as String)`. Makes a frame (a titled group box), with a title if one is given.
+- `look` (Wren) — `look as "group" or "panel" or "section" or "plain"`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `look=(_)` (Wren) — `look=(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `title` (Wren) — `title as String`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `title=(_)` (Wren) — `title=(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `icon` (Wren) — `icon as String`. Sets a section's glyph, before its title ("" for none).
+- `icon=(_)` (Wren) — `icon=(value as String)`. Sets a section's glyph, before its title ("" for none).
+- `titleWidget` → `gui/toolkit.Frame.titleWidget` — `titleWidget as Text or Null (read-only)`. The title's text widget in a group box or panel (null in a section, or with no title), for styling it.
+- `look(_)` → `gui/toolkit.Frame.look` — `look(value as "group" or "panel" or "section" or "plain")`. Sets how the frame is drawn: "group", "panel", "section" or "plain".
+- `getLook()` → `gui/toolkit.Frame.getLook` — `getLook() as "group" or "panel" or "section" or "plain"`. How the frame is drawn.
+- `title(_)` → `gui/toolkit.Frame.title` — `title(value as String)`. Sets the title (a group box's legend, a panel's caption, a section's band).
+- `getTitle()` → `gui/toolkit.Frame.getTitle` — `getTitle() as String`. The title.
+- `icon(_)` → `gui/toolkit.Frame.icon` — `icon(name as String)`. Sets a section's glyph, before its title ("" for none).
+- `getIcon()` → `gui/toolkit.Frame.getIcon` — `getIcon() as String`. A section's glyph.
+- `frameColor(_)` → `gui/toolkit.Frame.frameColor` — `frameColor(color as Color)`. Sets the colour of a group box's border.
+- `section(_,_)` → `gui/toolkit.Frame.section` — `section(icon as String, title as String)`. Makes the frame a settings or details page's section: a thin rounded border on the window's colour and a band across the top with a glyph and the title. Its body is what you add after; it pads itself.
+- `borderless()` → `gui/toolkit.Frame.borderless` — `borderless()`. Drops the border, tint and padding: the frame only groups.
+- `headerBand(_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode))`. Puts a band across the top of the frame with those widgets (a header of the program's own).
+- `headerBand(_,_)` → `gui/toolkit.Frame.headerBand` — `headerBand(children as WidgetNode or List(of WidgetNode), color as Color)`. Puts a band across the top of the frame with those widgets (a header of the program's own).
 
-## Overlay (class is Surface, import "gui/toolkit")
+## Radio (class is CheckControl, import "gui/toolkit")
 
-A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dimming backdrop and whatever panel it holds. A press on the backdrop itself, or Escape when `dismissOnEscape` is set, reports `onDismiss`; the program decides whether to close it.
+One of a set of options, only one of which is on: the radios with the same group name are a set.
 
-- `static new()` (Wren) — `new()`. Makes a hidden overlay; `open()` shows it.
-- `static new(_)` (Wren) — `new(options as OverlayOptions)`. Makes a hidden overlay; `open()` shows it.
-- `backdrop(_,_)` → `gui/toolkit.Overlay.backdrop` — `backdrop(light as Num, dark as Num)`. Dims the desktop behind it: the backdrop's opacity in light and in dark mode, each 0 to 1.
-- `onBackdropPress(_)` → `gui/toolkit.Overlay.onBackdropPress` — `onBackdropPress(fn as Fn(PressSample))`. Runs when the backdrop itself is pressed (a press inside the panel is not one).
-- `onDismiss(_)` → `gui/toolkit.Overlay.onDismiss` — `onDismiss(fn as Fn(OverlayDismissEvent))`. Runs when the overlay is dismissed: its backdrop pressed, or Escape with `dismissOnEscape`.
+- `static new()` (Wren) — `new()`. Makes a radio, on or off.
+- `static new(_)` (Wren) — `new(checked as Bool)`. Makes a radio, on or off.
+- `group(_)` → `gui/toolkit.Radio.group` — `group(value as String)`. Sets the name of the set this radio belongs to.
 
 ## Box (class is Widget, import "gui/toolkit")
 
@@ -3838,6 +3863,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it). It is put up by the window host of `environment` (the program's, supplied for it), else of the environment `owner` is shown in; with neither there is no window host, and showing it throws.
+- `releaseKeysWhenInactive()` → `gui/toolkit.Window.releaseKeysWhenInactive` — `releaseKeysWhenInactive()`. Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.
+- `releaseKeysWhenInactive(_)` → `gui/toolkit.Window.releaseKeysWhenInactive` — `releaseKeysWhenInactive(on as Bool)`. Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.
 - `isShowing()` → `gui/toolkit.Window.isShowing` — `isShowing() as Bool`. Whether the window is showing on the desktop. Read in a computed or an effect, it is followed: the computed runs again when the window shows or hides.
 - `isSuspended()` → `gui/toolkit.Window.isSuspended` — `isSuspended() as Bool`. Whether nobody can see the window: minimized, on another virtual desktop, hidden, or not shown yet. The toolkit's version of xdg-toplevel's `suspended` state, for work the DISPLAY does not already pace — a simulation tick, a poll, a self-paced render worker. A display-paced worker surface needs nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
 - `name()` → `gui/toolkit.Window.name` — `name() as String`. The window's name: unique among the program's windows, and what it is found by.
@@ -3977,11 +4004,19 @@ Text, in one of the toolkit's styles: a string, or runs composed like widgets �
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes text from its parts: strings and runs, in order.
 - `borderColor` (Wren) — `borderColor as Color or Null`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `borderColor=(_)` (Wren) — `borderColor=(value as Color or Null)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
+- `format` (Wren) — `format as "plain" or "markdown"`. Sets how a string text is read: "plain" shows it as written, "markdown" formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no access key. Text given as runs shows as it is either way, and the text reads back as it was set.
+- `format=(_)` (Wren) — `format=(value as "plain" or "markdown")`. Sets how a string text is read: "plain" shows it as written, "markdown" formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no access key. Text given as runs shows as it is either way, and the text reads back as it was set.
+- `useMnemonic` (Wren) — `useMnemonic as Bool`. Whether an `&` in the text marks its access key when the text labels a control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus to the control. Off shows every `&` as written.
+- `useMnemonic=(_)` (Wren) — `useMnemonic=(value as Bool)`. Whether an `&` in the text marks its access key when the text labels a control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus to the control. Off shows every `&` as written.
 - `style` (Wren) — `style as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `style=(_)` (Wren) — `style=(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `borderColor()` → `gui/toolkit.Text.borderColor` — `borderColor()`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `borderColor(_)` → `gui/toolkit.Text.borderColor` — `borderColor(value as Color)`. The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.
 - `getBorderColor()` → `gui/toolkit.Text.getBorderColor` — `getBorderColor() as Color or Null`. The frame colour chosen with `borderColor`, or null.
+- `format(_)` → `gui/toolkit.Text.format` — `format(value as "plain" or "markdown")`. Sets how a string text is read: "plain" shows it as written, "markdown" formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no access key. Text given as runs shows as it is either way, and the text reads back as it was set.
+- `getFormat()` → `gui/toolkit.Text.getFormat` — `getFormat() as "plain" or "markdown"`. How a string text is read: "plain" or "markdown".
+- `useMnemonic(_)` → `gui/toolkit.Text.useMnemonic` — `useMnemonic(on as Bool)`. Whether an `&` in the text marks its access key when the text labels a control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus to the control. Off shows every `&` as written.
+- `isUseMnemonic()` → `gui/toolkit.Text.isUseMnemonic` — `isUseMnemonic() as Bool`. Whether an `&` in the text marks its access key.
 - `style(_)` → `gui/toolkit.Text.style` — `style(value as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6")`. Sets what the text is: "body", "inline", "bold", "code", "codeBlock", "caption", "section" or "heading1" to "heading6". The style's own typography applies unless the caller has set that property; set the style before the widget is shown, since a block/inline style decides how it is placed in its line.
 - `getStyle()` → `gui/toolkit.Text.getStyle` — `getStyle() as "body" or "inline" or "bold" or "code" or "codeBlock" or "caption" or "section" or "heading1" or "heading2" or "heading3" or "heading4" or "heading5" or "heading6"`. The text's style.
 - `labelFor(_)` → `gui/toolkit.Text.labelFor` — `labelFor(control as WidgetNode)`. Makes the text name a control: its access key (`&Name:`) moves the focus to that control.
@@ -4017,18 +4052,6 @@ A floating list of rows hung from a widget — a completion or suggestion popup.
 - `onHover(_)` → `gui/toolkit.Listbox.onHover` — `onHover(fn as Fn(ListboxRowSample))`. The pointer moved onto a row.
 - `onDismissRequest(_)` → `gui/toolkit.Listbox.onDismissRequest` — `onDismissRequest(fn as Fn(ListboxDismissRequest))`. A press outside would dismiss the listbox; `preventDefault()` keeps it open.
 - `onDismiss(_)` → `gui/toolkit.Listbox.onDismiss` — `onDismiss(fn as Fn(ListboxDismissEvent))`. An outside press dismissed the listbox (it closes next).
-
-## Popover (class is Widget, import "gui/toolkit")
-
-A floating panel hung from a rectangle — a picker, a note, a small form. It closes on Escape and on a press outside it, and reports that with `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
-
-- `static new(_)` (Wren) — `new(options as PopoverOptions)`. A popover showing `options.content`, hung from `options.anchor`.
-- `openOverlay()` → `gui/toolkit.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
-- `anchor(_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
-- `anchor(_,_)` → `gui/toolkit.Popover.anchor` — `anchor(anchor as ScreenBounds, boundary as ScreenBounds)`. Follow a moving anchor, constrained to a containing pane when supplied.
-- `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
-- `close(_)` → `gui/toolkit.Popover.close` — `close(reason as "escape" or "outside" or "close")`. Closes the popover.
-- `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
 
 ## SplitView (class is Widget, import "gui/toolkit")
 
@@ -4112,6 +4135,36 @@ The modifier keys held during an event: shift, ctrl, alt and meta.
 - `ctrl` — `ctrl as Bool`. Whether Control was held.
 - `meta` — `meta as Bool`. Whether Meta (Command) was held.
 
+## PressSample (value, import "gui/toolkit")
+
+A click: where it happened (x, y), the widget's bounds, and the modifier keys held.
+
+- `id` — `id as Num`. The widget's id.
+- `type` — `type as String`. The kind of event.
+- `button` — `button as Num`. Which mouse button: 0 the main one, 1 the middle, 2 the secondary.
+- `clientX` — `clientX as Num`. Where the pointer was, in pixels from the left of the window.
+- `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
+- `clickCount` — `clickCount as Num`. How many clicks in a row this one completes (2 for a double-click).
+- `activatedWindow` — `activatedWindow as Bool`. True when this pointer press made the owning window the key target.
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown" or Null`. What pointed: "mouse", "pen" or "touch".
+- `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
+- `left` — `left as Num`. The left edge, in pixels.
+- `top` — `top as Num`. The top edge, in pixels.
+- `right` — `right as Num`. The right edge, in pixels.
+- `bottom` — `bottom as Num`. The bottom edge, in pixels.
+- `width` — `width as Num`. The width, in pixels.
+- `height` — `height as Num`. The height, in pixels.
+- `x` — `x as Num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y as Num`. Where the pointer was, in pixels from the top of the window.
+- `ctrl` — `ctrl as Bool`. Whether Control was held.
+- `meta` — `meta as Bool`. Whether Meta (Command) was held.
+- `alt` — `alt as Bool`. Whether Alt (Option) was held.
+- `shift` — `shift as Bool`. Whether Shift was held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+
 ## SelectEntry (value, import "gui/toolkit")
 
 One entry of a drop-down list: an option (a value and its label) or a header.
@@ -4177,36 +4230,6 @@ A drag of the widget ended.
 - `dropped` — `dropped as Bool`. Whether it was dropped on something that allows drops of it.
 - `target` — `target as Widget or Null`. The widget it was dropped on (null when nothing took it).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## PressSample (value, import "gui/toolkit")
-
-A click: where it happened (x, y), the widget's bounds, and the modifier keys held.
-
-- `id` — `id as Num`. The widget's id.
-- `type` — `type as String`. The kind of event.
-- `button` — `button as Num`. Which mouse button: 0 the main one, 1 the middle, 2 the secondary.
-- `clientX` — `clientX as Num`. Where the pointer was, in pixels from the left of the window.
-- `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
-- `clickCount` — `clickCount as Num`. How many clicks in a row this one completes (2 for a double-click).
-- `activatedWindow` — `activatedWindow as Bool`. True when this pointer press made the owning window the key target.
-- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown" or Null`. What pointed: "mouse", "pen" or "touch".
-- `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
-- `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
-- `left` — `left as Num`. The left edge, in pixels.
-- `top` — `top as Num`. The top edge, in pixels.
-- `right` — `right as Num`. The right edge, in pixels.
-- `bottom` — `bottom as Num`. The bottom edge, in pixels.
-- `width` — `width as Num`. The width, in pixels.
-- `height` — `height as Num`. The height, in pixels.
-- `x` — `x as Num`. Where the pointer was, in pixels from the left of the window.
-- `y` — `y as Num`. Where the pointer was, in pixels from the top of the window.
-- `ctrl` — `ctrl as Bool`. Whether Control was held.
-- `meta` — `meta as Bool`. Whether Meta (Command) was held.
-- `alt` — `alt as Bool`. Whether Alt (Option) was held.
-- `shift` — `shift as Bool`. Whether Shift was held.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
-- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## RightClickSample (value, import "gui/toolkit")
 
@@ -4535,12 +4558,6 @@ What a Widget's Drag event carries.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## OverlayDismissEvent (value, import "gui/toolkit")
-
-What a Overlay's Dismiss event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## CheckControlChangeEvent (value, import "gui/toolkit")
 
 What a CheckControl's Change event carries.
@@ -4659,13 +4676,6 @@ What a Menu's Click event carries.
 
 What a Listbox's Dismiss event carries.
 
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## PopoverDismissEvent (value, import "gui/toolkit")
-
-What a Popover's Dismiss event carries.
-
-- `reason` — `reason as "escape" or "outside" or "close"`. The popover closed: Escape, a press outside it, or `close()`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Tools (service, import "gui/tools")

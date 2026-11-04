@@ -26,7 +26,10 @@ export class WinButton extends Widget {
       .flexNone()
       .cursor("pointer")
       .noDrag()
-      .active(styleOf({ background: mixPaint(foregroundColor(), 0.1, buttonColor()) }));
+      .paintState(
+        "pressed",
+        styleOf({ background: mixPaint(foregroundColor(), 0.1, buttonColor()) }),
+      );
     this.border(foregroundColor(0.7));
     this.paintBackground(buttonColor());
     this.paintForeground(foregroundColor(0.7));

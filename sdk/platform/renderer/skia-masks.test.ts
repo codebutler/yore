@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaIcons } from "./skia-icons.ts";
-import { windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
+import { maskPictures, windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -399,7 +399,7 @@ test("an evicted source rebuilds in the sliced queue while its atlas sprite rema
     expect(masks.cache.atlas(source, 24, 24, 1)?.sprite(source, true)).not.toBeNull();
     const entry = masks.cache.ready.get(source)!;
     const builds = masks.cache.stats.vectorBuilds;
-    windowPictures.forget(entry);
+    maskPictures.forget(entry);
     entry.releasePicture();
     surface.getCanvas().clear(kit.TRANSPARENT);
     masks.draw(1, surface.getCanvas(), rect, color);
@@ -421,18 +421,50 @@ test("an evicted source rebuilds in the sliced queue while its atlas sprite rema
   }
 });
 
+test("window rasters past the limit never evict icon masks", async () => {
+  const masks = new SkiaMasks(kit, async () => svg);
+  const rasters: PictureOwner[] = [];
+  let released = 0;
+  try {
+    expect((await masks.set(1, source)).state).toBe("ready");
+    const entry = masks.cache.ready.get(source)!;
+    expect(entry.mask).toBeTruthy();
+    const chargedToMasks = maskPictures.bytes;
+    const chargedToWindows = windowPictures.bytes;
+    expect(chargedToMasks).toBeGreaterThan(0);
+    // A new frame, then window rasters that alone exceed the soft limit.
+    windowPictures.beginFrame();
+    maskPictures.beginFrame();
+    const each = Math.floor(windowPictures.limit / 4) + 1;
+    for (let i = 0; i < 6; i++) {
+      const raster: PictureOwner = { releasePicture: () => released++ };
+      rasters.push(raster);
+      expect(windowPictures.reserve(raster, each)).toBe(true);
+    }
+    expect(windowPictures.bytes).toBeGreaterThan(windowPictures.limit);
+    // The mask lives in its own budget: window pressure never touches it.
+    expect(entry.mask).toBeTruthy();
+    expect(maskPictures.bytes).toBe(chargedToMasks);
+    expect(windowPictures.bytes).toBe(chargedToWindows + each * 6);
+    expect(released).toBe(0);
+  } finally {
+    for (const raster of rasters) windowPictures.forget(raster);
+    masks.dispose();
+  }
+});
+
 test("small atlas pages charge their actual area and are pruned on eviction", async () => {
   const masks = new SkiaMasks(kit, async () => svg);
   const surface = kit.MakeSurface(24, 24)!;
   try {
     expect((await masks.set(1, source)).state).toBe("ready");
-    const windowBytes = windowPictures.bytes;
+    const maskBytes = maskPictures.bytes;
     masks.draw(1, surface.getCanvas(), rect, color);
     await Promise.all(masks.cache.atlasJobs.values());
     const atlas = masks.cache.atlas(source, 24, 24, 1)!;
     expect(atlas.sideX * atlas.sideY * 8).toBeLessThan(512 * 512 * 8);
     expect(atlas.sideX).toBe(128);
-    expect(windowPictures.bytes).toBe(windowBytes);
+    expect(maskPictures.bytes).toBe(maskBytes);
     expect(iconAtlasPictures.bytes).toBeGreaterThan(0);
     iconAtlasPictures.forget(atlas);
     atlas.releasePicture();
@@ -700,7 +732,7 @@ test("batched source and atlas jobs preserve generations and retire after dispos
     // Queue both a restore and a previously unseen atlas size, then retire the
     // last owner before their frame slice can touch any native resources.
     const entry = cache.ready.get(assets[0]!)!;
-    windowPictures.forget(entry);
+    maskPictures.forget(entry);
     entry.releasePicture();
     masks.draw(0, surface.getCanvas(), rect, color);
     const larger = { ...rect, right: 30, bottom: 30, width: 30, height: 30 };
@@ -915,7 +947,7 @@ test("clipped masks neither restore resources nor enqueue offscreen atlas varian
   try {
     await masks.set(1, source);
     const entry = masks.cache.ready.get(source)!;
-    windowPictures.forget(entry);
+    maskPictures.forget(entry);
     entry.releasePicture();
     const variants = new Set<string>();
     const outside = { ...rect, left: 30, right: 54 };

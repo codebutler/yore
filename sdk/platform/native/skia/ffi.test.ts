@@ -2,11 +2,19 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createNativeSkia } from "./ffi.ts";
-import type { SkiaApi } from "../../renderer/skia-api.ts";
+import type { SkiaApi, SkiaCanvas, SkiaPicture } from "../../renderer/skia-api.ts";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
 import { singleFaceFontAssets } from "../../font-assets.ts";
+import { SkiaText } from "../../renderer/skia-text.ts";
+import { SkiaWidgetRenderer } from "../../renderer/skia-renderer.ts";
+import { glyphFilterBoundsSupported } from "../../renderer/skia-painter.ts";
+import { setPaintTraceEnabled, type PaintTraceFrame } from "../../renderer/skia-paint-trace.ts";
+import { themePalette } from "../../theme-palette.ts";
+import { Box } from "../../../gui/internal/widgets/box.ts";
+import { Text } from "../../../gui/internal/widgets/text.ts";
+import { Color } from "../../../std/color.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const nativeTest = library ? test : test.skip;
@@ -596,3 +604,273 @@ nativeTest(
     expect(owner.resources).toBe(0);
   },
 );
+
+// SkPicture recording (frame-cost Task 3b): display-list roots cache natively.
+const pictureTest =
+  library && process.platform === "darwin" && process.arch === "arm64" ? test : test.skip;
+const gf22 = () =>
+  new Uint8Array(readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url))).buffer;
+
+pictureTest("a recorded picture replays pixel-identical to direct drawing", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const text = new SkiaText(kit, singleFaceFontAssets({ ui: gf22() }));
+  const pixels = new Uint8Array(16 * 16 * 4);
+  for (let i = 0; i < 16 * 16; i++) pixels.set([i % 256, (i * 7) % 256, 200, 255], i * 4);
+  const image = kit.MakeImage(info(kit, 16, 16), pixels, 16 * 4)!;
+  // Rects, a clip (Difference, as #drawAroundAnimating uses), an image, a
+  // paragraph and a text shadow.
+  const scene = (canvas: SkiaCanvas) => {
+    const paint = new kit.Paint();
+    try {
+      paint.setColor(kit.Color(30, 90, 200, 1));
+      canvas.drawRect(kit.XYWHRect(4, 4, 100, 50), paint);
+      canvas.save();
+      canvas.clipRect(kit.XYWHRect(20, 10, 30, 30), kit.ClipOp.Difference, false);
+      paint.setColor(kit.Color(220, 40, 40, 0.6));
+      canvas.drawRect(kit.XYWHRect(10, 0, 70, 60), paint);
+      canvas.restore();
+      canvas.drawImageRectOptions(
+        image,
+        kit.XYWHRect(0, 0, 16, 16),
+        kit.XYWHRect(110, 8, 32, 32),
+        kit.FilterMode.Linear,
+        kit.MipmapMode.None,
+        null,
+      );
+      paint.setColor(kit.BLACK);
+      text.draw(canvas, "Picture parity", { family: "ui", size: 18 }, 6, 64, 150, paint);
+      paint.setColor(kit.Color(10, 120, 10, 1));
+      text.draw(
+        canvas,
+        "Shadowed",
+        {
+          family: "ui",
+          size: 18,
+          textShadow: { offsetX: 1, offsetY: 2, blur: 2, color: { token: "accent" } },
+          resolvedTextShadow: kit.Color(0, 0, 0, 0.5),
+        },
+        6,
+        90,
+        150,
+        paint,
+      );
+    } finally {
+      paint.delete();
+    }
+  };
+  const read = (draw: (canvas: SkiaCanvas) => void) => {
+    const surface = kit.MakeSurface(160, 120)!;
+    try {
+      const canvas = surface.getCanvas();
+      canvas.clear(kit.WHITE);
+      draw(canvas);
+      const pixels = canvas.readPixels(0, 0, info(kit, 160, 120));
+      // An opaque surface reads the same premultiplied (damageVerify's
+      // scratch comparisons read Premul).
+      expect(
+        canvas.readPixels(0, 0, { ...info(kit, 160, 120), alphaType: kit.AlphaType.Premul }),
+      ).toEqual(pixels);
+      return pixels;
+    } finally {
+      surface.dispose();
+    }
+  };
+  try {
+    expect(kit.PictureRecorder).toBeDefined();
+    const recorder = new kit.PictureRecorder!();
+    let recording: SkiaCanvas;
+    let picture: SkiaPicture;
+    try {
+      recording = recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6));
+      scene(recording);
+      picture = recorder.finishRecordingAsPicture();
+    } finally {
+      recorder.delete();
+    }
+    try {
+      // Nothing is left but the picture: the recorder owned its canvas.
+      expect(owner.resourceKinds).toMatchObject({ Picture: 1 });
+      expect(owner.resourceKinds.Canvas).toBeUndefined();
+      expect(owner.resourceKinds.PictureRecorder).toBeUndefined();
+      expect(() => recording.clear(kit.BLACK)).toThrow("disposed");
+      expect(picture.approximateBytesUsed!()).toBeGreaterThan(0);
+      const direct = read(scene)!;
+      // The paragraphs really drew: dark ink in each text band.
+      const ink = (top: number, bottom: number) => {
+        let n = 0;
+        for (let y = top; y < bottom; y++)
+          for (let x = 0; x < 160; x++) if (direct[(y * 160 + x) * 4]! < 128) n++;
+        return n;
+      };
+      expect(ink(64, 88)).toBeGreaterThan(40);
+      expect(ink(90, 118)).toBeGreaterThan(40);
+      expect(read((canvas) => canvas.drawPicture!(picture))).toEqual(direct);
+      // Replayed under a translate and a Difference clip, as a display list
+      // drawn around an animating node is.
+      const around = (canvas: SkiaCanvas, body: (canvas: SkiaCanvas) => void) => {
+        canvas.translate(3, 5);
+        canvas.save();
+        canvas.clipRect(kit.XYWHRect(40, 20, 50, 30), kit.ClipOp.Difference, false);
+        body(canvas);
+        canvas.restore();
+      };
+      expect(read((canvas) => around(canvas, (c) => c.drawPicture!(picture)))).toEqual(
+        read((canvas) => around(canvas, scene)),
+      );
+    } finally {
+      picture.delete();
+    }
+  } finally {
+    image.delete();
+    text.dispose();
+    owner.dispose();
+  }
+});
+
+pictureTest("getTotalMatrix reflects translate and scale", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  const surface = kit.MakeSurface(8, 8)!;
+  try {
+    const canvas = surface.getCanvas();
+    expect(canvas.getTotalMatrix!()).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    canvas.save();
+    canvas.translate(3, 4);
+    canvas.scale(2, 2);
+    expect(canvas.getTotalMatrix!()).toEqual([2, 0, 3, 0, 2, 4, 0, 0, 1]);
+    expect(glyphFilterBoundsSupported(canvas)).toBe(true);
+    canvas.rotate(90, 0, 0);
+    expect(glyphFilterBoundsSupported(canvas)).toBe(false);
+    canvas.restore();
+    expect(canvas.getTotalMatrix!()).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    // A recording canvas reports its own matrix, from identity.
+    const recorder = new kit.PictureRecorder!();
+    const recording = recorder.beginRecording(kit.LTRBRect(0, 0, 8, 8));
+    recording.translate(5, 6);
+    expect(recording.getTotalMatrix!()).toEqual([1, 0, 5, 0, 1, 6, 0, 0, 1]);
+    recorder.finishRecordingAsPicture().delete();
+    recorder.delete();
+  } finally {
+    surface.dispose();
+    owner.dispose();
+  }
+});
+
+pictureTest("picture delete is idempotent-safe and frees", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  try {
+    const before = owner.resources;
+    const recorder = new kit.PictureRecorder!();
+    const first = recorder.beginRecording(kit.LTRBRect(0, 0, 10, 10));
+    expect(owner.resourceKinds).toMatchObject({ PictureRecorder: 1, Canvas: 1 });
+    first.clear(kit.WHITE);
+    const a = recorder.finishRecordingAsPicture();
+    // The recorder records again; its first canvas stays finished.
+    const second = recorder.beginRecording(kit.LTRBRect(0, 0, 10, 10));
+    expect(() => first.clear(kit.BLACK)).toThrow();
+    second.clear(kit.BLACK);
+    const b = recorder.finishRecordingAsPicture();
+    expect(() => recorder.finishRecordingAsPicture()).toThrow("not begun");
+    expect(owner.resourceKinds).toMatchObject({ PictureRecorder: 1, Picture: 2 });
+    expect(owner.resourceKinds.Canvas).toBeUndefined();
+    a.delete();
+    a.delete();
+    expect(() => a.approximateBytesUsed!()).toThrow("disposed");
+    // The other picture is untouched by its sibling's release.
+    expect(b.approximateBytesUsed!()).toBeGreaterThan(0);
+    expect(() => {
+      const surface = kit.MakeSurface(4, 4)!;
+      try {
+        surface.getCanvas().drawPicture!(a);
+      } finally {
+        surface.dispose();
+      }
+    }).toThrow("disposed");
+    // An unfinished recording is released with its recorder.
+    recorder.beginRecording(kit.LTRBRect(0, 0, 10, 10));
+    recorder.delete();
+    recorder.delete();
+    expect(owner.resources).toBe(before + 1);
+    // The owner's dispose releases a picture nobody deleted.
+    expect(owner.resourceKinds).toEqual({ Picture: 1 });
+  } finally {
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+pictureTest("a display-list root is reused on its second frame through the native kit", () => {
+  setPaintTraceEnabled(true);
+  const traceGlobal = () =>
+    (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[]; reset(): void } })
+      .yoreSkiaPaint!;
+  traceGlobal().reset();
+  const owner = createNativeSkia(library!);
+  const text = new SkiaText(owner.kit, singleFaceFontAssets({ ui: gf22() }));
+  // The same tree painted by the native kit, and by the native kit with its
+  // PictureRecorder hidden (the direct paint every native root used to take).
+  const paint = (kit: SkiaApi, frames: number) => {
+    const surface = kit.MakeSurface(200, 80)!;
+    const renderer = new SkiaWidgetRenderer();
+    const root = new Box()
+      .w(200)
+      .h(80)
+      .child(new Text("Native list"))
+      .child(new Box().w(8).h(8).background(Color.accent));
+    const mounted = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      palette: themePalette("light"),
+      reducedMotion: false,
+      clock: { now: () => 0 },
+      environment: {
+        typography: { family: "ui" as const, size: 14 },
+        metrics: {
+          viewportWidth: 200,
+          viewportHeight: 80,
+          containingWidth: 200,
+          containingHeight: 80,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+      },
+    });
+    const tree = renderer.tree(root.id);
+    try {
+      const shots = [];
+      for (let i = 0; i < frames; i++) {
+        tree.flush();
+        surface.getCanvas().clear(kit.WHITE);
+        renderer.draw(tree);
+        shots.push(surface.getCanvas().readPixels(0, 0, info(kit, 200, 80)));
+      }
+      return shots;
+    } finally {
+      mounted.dispose();
+      surface.dispose();
+    }
+  };
+  const outcomes = () =>
+    traceGlobal()
+      .frames()
+      .map((frame) => frame.paints.map((p) => p.outcome));
+  try {
+    const [first, second] = paint(owner.kit, 2);
+    expect(outcomes()).toEqual([["recorded"], ["reused"]]);
+    expect(second).toEqual(first);
+    traceGlobal().reset();
+    const [direct] = paint({ ...owner.kit, PictureRecorder: undefined }, 1);
+    expect(outcomes()).toEqual([["direct:caching-off"]]);
+    expect(first).toEqual(direct);
+  } finally {
+    text.dispose();
+    owner.dispose();
+    traceGlobal().reset();
+    setPaintTraceEnabled(false);
+  }
+});

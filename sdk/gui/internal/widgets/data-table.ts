@@ -228,7 +228,7 @@ export class DataTable extends Widget {
       .localKeys(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", "Enter"])
       // The desktop's dashed accent ring (Tree's), inset so the scrolling edge
       // does not clip it, instead of the browser's own outline.
-      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
+      .paintState("focus", new Style().outline(accentColor(0.55), 1, -1, "dashed"))
       .onKeyEvent((event) => {
         if (event.kind !== "down") return;
         if (event.composing || this.#focusedCell !== null) return;

@@ -32,6 +32,19 @@ export const Text = defineClass("Text", {
       "The colour of a one-pixel frame around the text (null: no frame). Stored as a designer property so a form can show its frame without running its Load handler.",
       { wren: { get: "return this.getBorderColor()", set: "this.borderColor(value)" } },
     ),
+    format: prop(
+      t.enum(["plain", "markdown"]),
+      'Sets how a string text is read: "plain" shows it as written, "markdown" formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no access key. Text given as runs shows as it is either way, and the text reads back as it was set.',
+      {
+        wren: { get: "return this.getFormat()", set: "this.format(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Text\nvar saved = Text.new("Saved **report.txt**").format("markdown")\nSystem.print(saved.text) //> Saved **report.txt**\n```',
+      },
+    ),
+    useMnemonic: prop(
+      t.bool,
+      "Whether an `&` in the text marks its access key when the text labels a control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus to the control. Off shows every `&` as written.",
+      { wren: { get: "return this.isUseMnemonic()", set: "this.useMnemonic(value)" } },
+    ),
     style: prop(
       t.enum([
         "body",
@@ -64,6 +77,28 @@ export const Text = defineClass("Text", {
       t.optional(t.value(Color)),
       "The frame colour chosen with `borderColor`, or null.",
     ),
+    format: method(
+      { value: t.enum(["plain", "markdown"]) },
+      t.void,
+      'Sets how a string text is read: "plain" shows it as written, "markdown" formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no access key. Text given as runs shows as it is either way, and the text reads back as it was set.',
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Text\nvar saved = Text.new("Saved **report.txt**").format("markdown")\nSystem.print(saved.text) //> Saved **report.txt**\n```',
+      },
+    ),
+    getFormat: method(
+      {},
+      t.enum(["plain", "markdown"]),
+      'How a string text is read: "plain" or "markdown".',
+    ),
+    useMnemonic: method(
+      { on: t.bool },
+      t.void,
+      "Whether an `&` in the text marks its access key when the text labels a control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus to the control. Off shows every `&` as written.",
+      { fluent: true, nowait: true },
+    ),
+    isUseMnemonic: method({}, t.bool, "Whether an `&` in the text marks its access key."),
     style: method(
       {
         value: t.enum([

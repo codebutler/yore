@@ -65,8 +65,8 @@ export class ColorPicker extends Button {
       .cursor("pointer")
       .tooltip("Color")
       .semantics({ role: "button", expanded: false, label: "Color" })
-      .hover(new Style().border(accentColor(0.75)))
-      .focusStyle(new Style().outline(accentColor(0.6), 1, 1));
+      .paintState("hover", new Style().border(accentColor(0.75)))
+      .paintState("focus", new Style().outline(accentColor(0.6), 1, 1));
     // Painted from the value itself, so a theme colour follows the accent and
     // mode, and an adaptive one shows the half for the current mode.
     this.own(effect(() => this.paintBackground(this.#value.get())));

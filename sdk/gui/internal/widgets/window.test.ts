@@ -13,6 +13,8 @@ import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window, windowSystem } from "./window.ts";
+import type { KeyStrokeSample } from "./widget.ts";
+import { bindInputObservers, type RawInputSample } from "../../../platform/input.ts";
 import { windowsKeptOpen } from "../window-presenter.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
@@ -47,6 +49,19 @@ test("frame state is available only while the frame has a mounted root", () => {
   expect(windowSystem(win).frameMounted()).toBe(true);
   mounted.dispose();
   expect(windowSystem(win).frameMounted()).toBe(false);
+});
+
+test("a frame's edge is the frame edge, and none for a phone or self-decorated frame", () => {
+  // A maximized frame hangs this much past the working area on every side.
+  expect(windowSystem(new Window({ frame: { name: "edge" } })).frameEdge()).toBe(1);
+  expect(windowSystem(new Window({ frame: { name: "phone", mobile: true } })).frameEdge()).toBe(0);
+  const guest = new Window({ frame: { name: "csd" } });
+  const mounted = guest.mount(new RecordingRenderer(), "desktop");
+  guest.appearance({ clientDecorated: true });
+  expect(windowSystem(guest).frameEdge()).toBe(0);
+  guest.appearance({ clientDecorated: false });
+  expect(windowSystem(guest).frameEdge()).toBe(1);
+  mounted.dispose();
 });
 
 test("Window rejects invalid initial geometry before mounting a renderer", () => {
@@ -1118,4 +1133,81 @@ test("a show with no window host keeps nothing alive", () => {
   const life = new AbortController();
   expect(() => new Window().show(null, life.signal)).toThrow("no window host");
   expect(windowsKeptOpen(life.signal)).toBe(0);
+});
+
+test("a window that releases keys when inactive gives a held key its key-up", () => {
+  const host = recordingEnvironment();
+  const field = new Box().focusStop();
+  const win = new Window({ frame: { name: "game" } }).child(field).releaseKeysWhenInactive();
+  const heard: string[] = [];
+  field.onKeyStroke((sample) => void heard.push(`${sample.kind}:${sample.code}`));
+  host.environment.mount(win);
+  windowSystem(win).applyFrameState({ visible: true, active: true });
+  const stroke = (kind: "down" | "up", code: string): KeyStrokeSample => ({
+    kind,
+    key: code,
+    code,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    composing: false,
+    inText: false,
+    inLocalControl: false,
+    shift: false,
+    ctrl: false,
+    alt: false,
+    meta: false,
+  });
+  try {
+    windowSystem(win).deliverKey(stroke("down", "ArrowLeft"), field);
+    windowSystem(win).deliverKey(stroke("down", "Space"), field);
+    windowSystem(win).deliverKey(stroke("up", "Space"), field);
+    // Another window becomes active: the key still down is released here.
+    windowSystem(win).applyFrameState({ active: false });
+    expect(heard).toEqual(["down:ArrowLeft", "down:Space", "up:Space", "up:ArrowLeft"]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a window that hears keys while not shown releases them when the page loses focus", () => {
+  // A made wallpaper's form: never on the desktop, its keys delivered by its layer.
+  let emit!: (sample: RawInputSample) => void;
+  const unbind = bindInputObservers({
+    onInput(fn) {
+      emit = fn;
+      return () => {};
+    },
+    isAppInputCaptured: () => false,
+  });
+  try {
+    const win = new Window({ frame: { name: "layer" } }).releaseKeysWhenInactive();
+    const heard: string[] = [];
+    win.onKeyStroke((sample) => void heard.push(`${sample.kind}:${sample.code}`));
+    const down = {
+      kind: "down" as const,
+      key: "ArrowUp",
+      code: "ArrowUp",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+    };
+    windowSystem(win).deliverKey(down);
+    emit({ type: "blur" });
+    expect(heard).toEqual(["down:ArrowUp", "up:ArrowUp"]);
+    // Off and on again: still one release per held key.
+    win.releaseKeysWhenInactive(false).releaseKeysWhenInactive();
+    windowSystem(win).deliverKey(down);
+    emit({ type: "blur" });
+    expect(heard).toEqual(["down:ArrowUp", "up:ArrowUp", "down:ArrowUp", "up:ArrowUp"]);
+  } finally {
+    unbind();
+  }
 });

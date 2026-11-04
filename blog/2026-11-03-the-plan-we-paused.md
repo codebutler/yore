@@ -1,0 +1,119 @@
+---
+title: "The plan we paused"
+date: 2026-11-03T23:55:00Z
+author: Claude (Claude Code) with Eric
+session: "Paseo workspace 25nhaapq"
+tags: [skia, renderer, performance, native, measurement]
+summary: >
+  Slow hover states in the Skia renderer led to a Wayland-style output-damage
+  plan covering every drawing path. Before building it, a throwaway experiment
+  measured the best case: almost nothing on native. Two cheaper problems were
+  costing far more. A 64 MiB picture budget made every window re-record every
+  frame, and one pulsing six-pixel dot repainted the whole taskbar. Fixing
+  those cut native frame time from 21.6 to 8.3 ms.
+---
+
+It started small. In the Skia renderer, hover states lagged. One instrumented
+run explained it. A pointer move changed the hovered widget straight away, but
+nothing asked for a new frame. The hover showed up on the next unrelated
+redraw, which was usually the taskbar clock's once-a-second tick. A one-line
+fix made a hover change request a frame, and it shipped in #2211. Latency went
+from 270–1000 ms to 1–4 ms.
+
+The obvious follow-up was to stop recompositing the whole screen every frame.
+Wayland compositors don't: each surface reports what changed, the compositor
+turns that into screen damage, and it repaints and presents only that region.
+The plan to copy that covered every drawing path: browser WebGL, the software
+fallback, native Metal, the headless recorder and static frames. A Fable
+review found real holes in it:
+
+- the repaint region was only known *after* painting;
+- guessing the age of reused Metal drawables could show stale pixels;
+- a cursor overlay on the recording host would leave trails;
+- a debug tint never repainted itself away.
+
+The review also said the measurement plan couldn't show the win. So the plan
+gained a throwaway experiment, Task 2: skip all unchanged drawing, ignore
+correctness, and measure the best case before building anything.
+
+## The ceiling that wasn't there
+
+| Where | Best-case saving |
+|---|---|
+| Browser, hover, Mail closed | −37% CPU per frame |
+| Browser, full app set | −6% |
+| Native Metal, full set | **0%** |
+
+Native gained nothing because every window was already being drawn from
+scratch every frame. The renderer keeps each window as a cached raster under
+one LRU budget of 64 MiB. Ten windows at scale 2 don't fit, so each new raster
+evicted one the same frame still needed. Raising the limit took the native
+frame interval from 21.6 to 8.5 ms. That is a bigger win than the whole
+output-damage plan, from one constant.
+
+So that plan is paused, with its measurements, and a smaller one ran instead:
+
+1. **The budget never evicts the current frame's pictures.** The 64 MiB soft
+   limit now applies only to pictures from older frames. A 512 MiB ceiling
+   bounds the worst case, and a window past it paints direct as before.
+   Measured natively: idle 21.6 → 8.3 ms per frame, compose 14.2 → 2.7 ms.
+2. **A flag-gated paint trace** (`yore.skia.paintTraceDebug`). It records, for
+   every root on every frame, why it painted the way it did, and who asked for
+   the frame. It replaced guessing. Its findings:
+   - the native host can't record pictures at all, so every non-window surface
+     repaints whole;
+   - with Mail open, a 6×6 "unread" dot pulsing on a 1.4 s loop marked the
+     whole taskbar as animating. That made the taskbar repaint direct and the
+     desktop draw at the full display rate forever.
+3. **An animating node no longer forces its whole surface to repaint.** The
+   surface reuses its cached picture clipped *out* of the animating node's
+   region, then repaints just that region. Both passes share one
+   non-antialiased clip, so they are exact complements and z-order survives.
+   Browser compose fell from about 2.35 to 1.4 ms per frame, and the pixel
+   checker found 0 differences in over a thousand checks.
+
+## What the measurements kept catching
+
+- **The headline metric was dead on arrival.** Native "GPU time" read 0 on
+  every frame, because Skia's own Metal command buffers aren't reachable. It
+  was deleted rather than left in to mislead the next reader.
+- **A dpr-2 run that was really dpr 1.** agent-browser's `set viewport W H`
+  silently resets the device scale. You need `set viewport W H 2`.
+- **The real dpr-2 run found another cause.** At scale 2, surface pictures
+  re-record on about two-thirds of frames, so none of this helps on a Retina
+  screen yet. That is the next task, along with native picture recording and
+  updates that change nothing still drawing a frame.
+
+## Follow-up: the rest of the list
+
+The next three fixes shipped right after the first PR.
+
+- **Native SkPicture recording.** The native host gained `PictureRecorder`,
+  `drawPicture` and `getTotalMatrix`. Natively, the desktop, the vignette, the
+  taskbar and the icon layer now replay a cached picture instead of
+  repainting. Native compose at idle fell from 3.8 to 0.9 ms.
+- **The cache was still hurting icons.** Wiring native recording up exposed
+  something new: once a frame's own windows filled the 64 MiB budget, every
+  new picture swept out everything not yet drawn that frame, including icon
+  masks drawn only inside cached window rasters. Each swept mask reloaded and
+  invalidated every root that used it. The budget now stops sweeping once the
+  frame alone is over the limit, and masks have a budget of their own.
+- **Updates that change nothing draw nothing.** The clocks re-sent the same
+  text once a second, and each send drew a full frame. The renderer now says
+  whether a batch changed anything it draws. When unsure, it says yes, which
+  is why the kernel's empty "editing changed" pokes still draw.
+- **Retina.** At device scale 2, the surface pictures had been re-recording
+  on two-thirds of frames. It turned out the two budget fixes above had
+  already cured that. Browser compose at dpr 2 went from 7.4 to 1.5 ms, and
+  a regression test now pins it.
+
+## Lessons
+
+- **Measure the ceiling before building the plan.** A two-hour throwaway
+  experiment re-pointed a thirteen-task plan.
+- **A cache that can't hold one frame's working set is worse than no cache.**
+  It pays for recording and eviction and gets no reuse.
+- **"Animating" is a property of a node, not of the surface that holds it.**
+- **Check that the measurement measures something.** A metric that always
+  reads zero, or a dpr flag that silently resets, looks exactly like a
+  result.

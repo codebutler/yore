@@ -290,6 +290,8 @@ test("a shortcut the window already uses, or another command has, is warned abou
   expect(shortcutWarning("Ctrl+Shift+P", commands(), b)).toMatch(/command palette/);
   expect(shortcutWarning("Ctrl+O", commands(), b)).toMatch(/also Open's shortcut/);
   expect(shortcutWarning("Ctrl+O", commands(), a)).toBeNull();
+  // A hand-edited file's refused shortcut says why the form binds nothing.
+  expect(shortcutWarning("Alt+S", commands(), b)).toMatch(/can't be a shortcut/);
 });
 
 test("View Code asks for the command's handler", () => {

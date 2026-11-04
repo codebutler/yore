@@ -1,4 +1,5 @@
 // The original Quick Launch policy and widget, owned by one desktop session.
+import { taskbarButton } from "./keyboard-button.ts";
 import type { FileRecord } from "../../sdk/system/files.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import type { AppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
@@ -314,8 +315,7 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
         if (model.view === root) model.view = null;
       });
       const current = () => !disposed && !retired && root.lifecycle !== "disposed";
-      root.onClick(async (event) => {
-        event.consume();
+      const launch = async () => {
         if (disposed || retired || model.leaving) return;
         onLaunch();
         try {
@@ -333,7 +333,12 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
         } catch (error) {
           if (!disposed && !retired) onError("Open pin", error);
         }
+      };
+      root.onClick((event) => {
+        event.consume();
+        void launch();
       });
+      taskbarButton(root, () => void launch());
       widgetKernel(root).onContextPressEvent((event) => {
         if (disposed || retired || model.leaving) return { type: "consume" };
         const pinPath = model.path;

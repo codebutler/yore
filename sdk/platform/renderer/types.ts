@@ -2199,6 +2199,12 @@ export type KeyValueSample = Omit<KeyInput, "preventDefault" | "stopPropagation"
 export interface RendererInputConfig {
   readonly keyboardDelivery: "broker" | "direct";
   readonly tabExecutor: "shared" | "native-peer";
+  /** Who focuses a container focus stop (a list, grid, tree or table: a
+   *  `focusStop`/`tabIndex` widget with no executor of its own) when a primary
+   *  press lands inside it. `"shared"` makes the kernel request it
+   *  (`#focusPressedSurface`); `"native-peer"` leaves it to the platform, as a
+   *  browser focuses the nearest focusable element on mousedown. */
+  readonly pressFocusExecutor: "shared" | "native-peer";
   readonly buttonExecutor: {
     readonly pointer: "shared" | "native-peer";
     readonly key: "shared" | "native-peer";

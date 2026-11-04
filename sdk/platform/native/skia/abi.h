@@ -11,6 +11,8 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkPathEffect.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkShader.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkTypeface.h"
@@ -92,8 +94,33 @@ struct Surface : Object {
     return surface->getCanvas();
   }
 };
+// CanvasKit's PictureRecorder. Its canvas is valid from begin to finish only:
+// SkPictureRecorder owns that SkCanvas and invalidates it at finish, so each
+// recording canvas handle carries the generation it was begun in.
+struct Recorder : Object {
+  SkPictureRecorder recorder;
+  SkCanvas *active = nullptr;
+  uint64_t generation = 0;
+};
+// An SkPicture drawn by drawPicture. It keeps what it references alive by
+// Skia's own refcounts (images, typefaces, shaders). A GPU image in it holds
+// its GrDirectContext, so deleting the picture after its host closed is
+// memory-safe: the host abandons its context (releaseResourcesAndAbandonContext).
+struct Picture : Object {
+  sk_sp<SkPicture> picture;
+};
+// A canvas over a surface (owner) or an open recording (recorder).
 struct Canvas : Object {
   std::shared_ptr<Surface> owner;
+  std::shared_ptr<Recorder> recorder;
+  uint64_t generation = 0;
+  SkCanvas *target() const {
+    if (owner)
+      return owner->canvas();
+    require(recorder && recorder->active && recorder->generation == generation,
+            "recording finished");
+    return recorder->active;
+  }
 };
 struct Paint : Object {
   SkPaint paint;
@@ -141,7 +168,7 @@ struct Builder : Object {
 struct Text : Object {
   std::unique_ptr<Paragraph> paragraph;
 };
-inline SkCanvas *canvas(uint32_t h) { return get<Canvas>(h)->owner->canvas(); }
+inline SkCanvas *canvas(uint32_t h) { return get<Canvas>(h)->target(); }
 inline SkImageInfo rgba(int w, int h) {
   require(w > 0 && h > 0 && w <= 16384 && h <= 16384, "invalid dimensions");
   return SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
@@ -203,8 +230,11 @@ YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
 YORE_EXPORT double ys_surface_width(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT double ys_surface_height(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_surface_flush(uint32_t h) YORE_NOEXCEPT;
+/* alpha: 3 Unpremul (documents), 2 Premul (yore.skia.damageVerify's scratch
+   comparisons). */
 YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
-                               uint8_t *pixels, size_t length) YORE_NOEXCEPT;
+                               uint8_t *pixels, size_t length,
+                               int alpha) YORE_NOEXCEPT;
 YORE_EXPORT int ys_canvas_write(uint32_t h, int x, int y, int w, int ht,
                                 const uint8_t *pixels,
                                 size_t length) YORE_NOEXCEPT;
@@ -411,3 +441,15 @@ typedef int (*YoreTextGeometry)(double kind, double token, double revision, doub
 YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_paragraph_lines(uint32_t h, double *values, size_t bytes) YORE_NOEXCEPT;
+
+/* CanvasKit's PictureRecorder/SkPicture. begin returns a canvas handle valid
+   until finish; finish returns a picture handle (release with ys_release). */
+YORE_EXPORT uint32_t ys_recorder_create(void) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_recorder_begin(uint32_t h, const float *bounds,
+                                       size_t n) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_recorder_finish(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT double ys_picture_bytes(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_picture(uint32_t h, uint32_t picture) YORE_NOEXCEPT;
+/* The canvas's total matrix, 9 floats row-major (CanvasKit's getTotalMatrix). */
+YORE_EXPORT int ys_canvas_matrix(uint32_t h, float *values,
+                                 size_t n) YORE_NOEXCEPT;

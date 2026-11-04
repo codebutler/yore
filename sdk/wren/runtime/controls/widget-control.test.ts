@@ -11,7 +11,7 @@ import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
-import { Color, type Widget } from "../../../gui/toolkit.ts";
+import { Color, Text, type Widget } from "../../../gui/toolkit.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import { widgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -169,16 +169,21 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
       text: "Saved **report.txt** & `3` warnings",
       format: "markdown",
     });
+    const shown = () => label.widget.state.content.text;
     // The widget shows it formatted (no ** or backticks); no access key.
-    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    expect(shown()).toBe("Saved report.txt & 3 warnings");
     expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
-    // Plain again: shown as written, the & marking an access key as before.
+    // Plain again: shown as written.
     label.set("format", "plain");
-    expect(label.widget.getText()).toBe("Saved **report.txt** & `3` warnings");
+    expect(shown()).toBe("Saved **report.txt** & `3` warnings");
     expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
     label.set("format", "markdown");
     label.set("useMnemonic", false);
-    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    expect(shown()).toBe("Saved report.txt & 3 warnings");
+    // Code setting the text is read the same way, and reads back as set.
+    (label.widget as Text).text("**Done**");
+    expect(shown()).toBe("Done");
+    expect(label.get("text")).toBe("**Done**");
     label.dispose();
   });
 });
@@ -632,7 +637,7 @@ describe("state looks on a control's widget", () => {
 
   test("setStates with looks equal to the ones shown paints nothing (the designer re-pushes on every tick)", () => {
     const control = BUILTIN_CONTROLS.type("Text").build("design", {});
-    const paint = spyOn(widgetKernel(control.widget), "paint");
+    const paint = spyOn(widgetKernel(control.widget), "setStateOverrides");
     control.setStates({});
     expect(paint).toHaveBeenCalledTimes(0);
     control.setStates({ hover: { foreground: "accent", underline: true } });
@@ -679,6 +684,16 @@ describe("state looks on a control's widget", () => {
     expect(hoverOf(control)?.foreground).toBeUndefined();
     control.dispose();
     face.dispose();
+  });
+
+  test("at run time, code changing the face keeps the looks too", () => {
+    const control = BUILTIN_CONTROLS.type("Button").build("run", { look: "standard" });
+    control.setStates({ hover: { background: "accent@0.4" }, pressed: { opacity: 0.5 } });
+    control.set("look", "icon");
+    expect(hoverOf(control)).toEqual({ background: accent(0.4) });
+    expect(control.widget.state.paint.states?.pressed?.opacity).toBe(0.5);
+    expect(control.widget.state.paint.states?.pressed?.overlay).toBeDefined();
+    control.dispose();
   });
 
   test("previewState paints the widget in a state, and null puts it back", () => {

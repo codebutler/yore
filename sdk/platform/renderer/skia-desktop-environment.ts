@@ -25,6 +25,8 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
 import { windowBudget } from "../window-budget.ts";
 import { storageHost } from "../storage-host.ts";
+import { noteFrameCause, paintTraceEnabled } from "./skia-paint-trace.ts";
+import type { RenderPatch } from "./types.ts";
 import {
   installSkiaPerformance,
   skiaFrameProfiler,
@@ -132,6 +134,41 @@ export interface SkiaDesktopEnvironment {
 }
 
 const REQUIRED_FONT_ROLES = ["ui", "mono", "display"] as const;
+
+/** A paint-trace cause for an `apply`: its root and up to four patches, as
+ *  `type#id{changed keys}`, so a re-sent patch shows what it re-sends. */
+function tracePatches(root: number, patches: readonly RenderPatch[]): string {
+  const shown = patches.slice(0, 4).map((patch) => {
+    const keys =
+      patch.type === "children"
+        ? `${patch.children.length} children`
+        : "changes" in patch
+          ? Object.keys(patch.changes).join(",")
+          : "";
+    return `${patch.type}#${patch.id}{${keys}}`;
+  });
+  const more = patches.length > 4 ? ` +${patches.length - 4}` : "";
+  return `apply root=${root} ${shown.join(" ")}${more}`;
+}
+
+/** Why the frame that just drew asks for another: what is still animating. */
+function animateCause(
+  trees: readonly SkiaTree[],
+  renderer: SkiaWidgetRenderer,
+  desktopEffects: SkiaDesktopEffects | undefined,
+  effects: SkiaWindowEffects | undefined,
+): string {
+  const which: string[] = [];
+  if (renderer.mirrorsAnimating) which.push("mirrors");
+  if (desktopEffects?.animating) which.push("desktopEffects");
+  if (effects?.animating) which.push("windowEffects");
+  for (const tree of trees) {
+    if (tree.stopped || !tree.visible) continue;
+    if (tree.painter.animating) which.push(`tree#${tree.scene.rootId}:painter`);
+    if (tree.motionActive) which.push(`tree#${tree.scene.rootId}:motion`);
+  }
+  return `animate:${which.join(",")}`;
+}
 
 function aggregate(primary: unknown, cleanup: unknown, message: string): never {
   if (cleanup === undefined) throw primary;
@@ -405,8 +442,9 @@ export async function createSkiaDesktopEnvironment(
       if (!disposed) drawFrame(timestamp);
     });
   };
-  const invalidate = () => {
+  const invalidate = (cause: string | (() => string) = "target.invalidate") => {
     if (disposed) return;
+    noteFrameCause(cause);
     inputRevision++;
     invalidated = true;
     schedule();
@@ -414,11 +452,12 @@ export async function createSkiaDesktopEnvironment(
   // Either font choice changes live: update both native roles and remeasure.
   const updateMonoFonts = () => {
     const ids = (role: "mono" | "code") => CORE_FONT_ASSETS[role].map((face) => face.id);
-    void options.text.value
-      .replaceFontStacks({ mono: ids("mono"), code: ids("code") })
-      .then(invalidate, (error: unknown) => {
+    void options.text.value.replaceFontStacks({ mono: ids("mono"), code: ids("code") }).then(
+      () => invalidate("fonts"),
+      (error: unknown) => {
         if (!disposed) console.error("[skia-font] monospace change failed", error);
-      });
+      },
+    );
   };
   stopMonoFont = onCoreMonoFontChange(updateMonoFonts);
   stopCodeFont = onCoreCodeFontChange(updateMonoFonts);
@@ -515,7 +554,7 @@ export async function createSkiaDesktopEnvironment(
       roots.set(tree, record);
       inputRecords.set(record.receipt, record);
       try {
-        invalidate();
+        invalidate("mount");
         return tree;
       } catch (error) {
         roots.delete(tree);
@@ -529,9 +568,16 @@ export async function createSkiaDesktopEnvironment(
       }
     }
 
-    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): void {
-      super.apply(...args);
-      invalidate();
+    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>): boolean {
+      // The renderer answers whether the batch changed anything drawn or laid
+      // out; a repeated value (a clock re-sending its text) schedules no frame.
+      const changed = super.apply(...args);
+      // No closure unless the trace is on.
+      if (changed)
+        invalidate(
+          paintTraceEnabled() ? () => tracePatches(args[0].scene.rootId, args[1]) : "apply",
+        );
+      return changed;
     }
 
     override command(...args: Parameters<SkiaWidgetRenderer["command"]>) {
@@ -544,7 +590,14 @@ export async function createSkiaDesktopEnvironment(
           (command.command.type === "read-frame" ||
             command.command.type === "read-authored-geometry" ||
             command.command.type === "configure"));
-      if (!readOnly) invalidate();
+      if (!readOnly)
+        invalidate(
+          !paintTraceEnabled()
+            ? "command"
+            : command.type === "window-frame"
+              ? `command:window-frame:${command.command.type} root=${args[0].scene.rootId}`
+              : `command:${command.type} root=${args[0].scene.rootId}`,
+        );
       return result;
     }
 
@@ -583,7 +636,7 @@ export async function createSkiaDesktopEnvironment(
       }
       if (record) record.state = "retired";
       try {
-        if (record) invalidate();
+        if (record) invalidate("unmount");
       } catch (error) {
         failures.push(error);
       }
@@ -645,7 +698,7 @@ export async function createSkiaDesktopEnvironment(
       };
     },
     assets: services.assets,
-    invalidate,
+    invalidate: () => invalidate("target.invalidate"),
   };
 
   if (options.effects) {
@@ -653,7 +706,7 @@ export async function createSkiaDesktopEnvironment(
       options.kit,
       options.effects,
       currentTrees,
-      invalidate,
+      () => invalidate("windowEffects.invalidate"),
       () => services.scheduler.now(),
       () => services.preferences.read().reducedMotion,
     );
@@ -661,7 +714,7 @@ export async function createSkiaDesktopEnvironment(
     desktopEffects = new SkiaDesktopEffects(
       options.kit,
       options.effects,
-      invalidate,
+      () => invalidate("desktopEffects.invalidate"),
       () => services.scheduler.now(),
       () => services.preferences.read().reducedMotion,
     );
@@ -729,8 +782,10 @@ export async function createSkiaDesktopEnvironment(
       // drawSurface is false when observing a root ran a callback that
       // retired or replaced one: nothing was drawn. Keep the last presented
       // frame and draw again with the roots as they are now.
-      if (!unavailable && !renderer.drawSurface(target, trees, effects)) invalidated = true;
-      else if (!unavailable) {
+      if (!unavailable && !renderer.drawSurface(target, trees, effects)) {
+        invalidated = true;
+        noteFrameCause("frame skipped: composition changed");
+      } else if (!unavailable) {
         const receipt: SkiaDesktopFrameReceipt = acquired
           ? Object.freeze({
               frame: Object.freeze({ ...geometry!, surface: acquired.surface }),
@@ -813,20 +868,31 @@ export async function createSkiaDesktopEnvironment(
       else failure = error;
     }
     if (presentationFailure !== undefined && failure === undefined) failure = presentationFailure;
-    if (!disposed && !unavailable && (invalidated || animate)) schedule();
+    if (!disposed && !unavailable && (invalidated || animate)) {
+      if (animate && paintTraceEnabled())
+        noteFrameCause(() => animateCause(trees, renderer, desktopEffects, effects));
+      schedule();
+    }
     if (failure !== undefined) throw failure;
     return presented;
   };
 
+  // Scheduler timestamp of the previous callback, for the sample's interval.
+  let lastCallbackTimestamp: number | undefined;
   drawFrame = (timestamp) => {
     installSkiaPerformance();
+    const interval =
+      timestamp !== undefined && lastCallbackTimestamp !== undefined
+        ? timestamp - lastCallbackTimestamp
+        : undefined;
+    if (timestamp !== undefined) lastCallbackTimestamp = timestamp;
     if (!skiaFrameProfiler.enabled) {
       performFrame();
       return;
     }
     const delay =
       timestamp === undefined ? undefined : Math.max(0, services.scheduler.now() - timestamp);
-    profileSkiaFrame(roots.size, performFrame, "desktop", delay);
+    profileSkiaFrame(roots.size, performFrame, "desktop", delay, interval);
   };
 
   environment = new UiEnvironment(
@@ -844,7 +910,7 @@ export async function createSkiaDesktopEnvironment(
           if (tree.stopped) continue;
           renderer.observeProgressMotion(tree, preferences.reducedMotion);
         }
-        invalidate();
+        invalidate("preferences");
       }),
     );
   } catch (error) {
@@ -907,7 +973,7 @@ export async function createSkiaDesktopEnvironment(
       }
       if (!disposed && errors.length === 0) {
         try {
-          invalidate();
+          invalidate("geometry");
         } catch (error) {
           errors.push(error);
         }
@@ -979,7 +1045,7 @@ export async function createSkiaDesktopEnvironment(
       }
       if (!disposed && errors.length === 0) {
         try {
-          invalidate();
+          invalidate("geometry");
         } catch (error) {
           errors.push(error);
         }

@@ -1219,7 +1219,7 @@ export const Widget = defineClass("Widget", {
     transformOrigin: method(
       {
         x: t.oneOf(t.enum(["left", "right", "center"]), t.num),
-        y: t.oneOf(t.enum(["center", "top", "bottom"]), t.num),
+        y: t.oneOf(t.enum(["top", "bottom", "center"]), t.num),
       },
       t.void,
       "The point the widget scales and rotates about; numbers are fractions of its size.",

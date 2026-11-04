@@ -50,7 +50,11 @@ import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper, stopWallpaperObserver } from "./wallpaper.ts";
 import { openIconMenu } from "../file-manager/icon-menu.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import { listSemanticWindows, workingArea } from "../../sdk/system/windows/internal/index.ts";
+import {
+  deactivateAllWindows,
+  listSemanticWindows,
+  workingArea,
+} from "../../sdk/system/windows/internal/index.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../taskbar/edge.ts";
 import {
@@ -72,6 +76,7 @@ import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { inputRoutingScopeFor } from "../../sdk/gui/internal/input-routing-scope.ts";
 import {
   insetDesktopIconArea,
   onDesktopIconAreaChange,
@@ -181,6 +186,7 @@ function createDesktop() {
       clampPosition: (position, area) => clampToMain(position, area),
       snapPosition: (position, area) => snapToCell(position, area),
       slotSize: { width: COL_W, height: ROW_H },
+      onFocusGained: deactivateAllWindows,
       onDesktopDrop: async (paths, point) => {
         for (let index = 0; index < paths.length; index += 1) {
           const source = paths[index];
@@ -613,9 +619,16 @@ function createDesktop() {
         "desktop-icons",
         (e) => {
           if (isTextInput(e)) return false;
-          // Presentation flag, not the focus-history handle: a desktop click
-          // strips `.active` while history may still name the last window.
-          if (listSemanticWindows().some((w) => windowSystem(w).frameState().active)) return false;
+          // The desktop's keys are its own while it holds the focus. With
+          // nothing focused (at boot) they work too, unless a window is
+          // active; anything else focused (the taskbar) keeps them.
+          if (!surface.hasFocus()) {
+            if (inputRoutingScopeFor(desktopEnvironment()).focus.current() !== null) return false;
+            // Presentation flag, not the focus-history handle: a desktop click
+            // strips `.active` while history may still name the last window.
+            if (listSemanticWindows().some((w) => windowSystem(w).frameState().active))
+              return false;
+          }
           // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
           // desktop's handler, behind the same no-active-window /
           // no-text-input guards as the rest of the desktop keys — so a `?`

@@ -2,6 +2,7 @@ import { observeTooltip, observeTooltipHint, invalidateTooltip } from "./interna
 import { RichEditingController } from "./internal/rich-text/controller.ts";
 import { ownsPointer } from "./internal/pointer-ownership.ts";
 import { DragGestures } from "./internal/drag-gesture.ts";
+import { composeStateLayers } from "./internal/state-layers.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -33,7 +34,13 @@ import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { UiHostServices } from "./internal/host-services.ts";
 import { untrack } from "../std/signal.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
-import { keyDbg, keyDebugEnabled, tabDbg } from "../platform/tab-routing-debug.ts";
+import {
+  keyDbg,
+  keyDebugEnabled,
+  ownerDbg,
+  ownerDebugEnabled,
+  tabDbg,
+} from "../platform/tab-routing-debug.ts";
 import { withKeyDispatchOrigin } from "./internal/key-hold.ts";
 import {
   genericKeyDefault,
@@ -104,6 +111,7 @@ import type {
   ControlState,
   InteractionState,
   LayoutState,
+  NamedPaintStates,
   PaintState,
   PrintOptions,
   Rect,
@@ -293,6 +301,9 @@ interface ContentGeneration {
   readonly state: RenderSnapshot["state"];
   readonly fileDragSource: FileDragSource | null;
   readonly fileDropTarget: FileDropTarget | null;
+  /** The two layers `paint.states` is composed from, at the mark. */
+  readonly ownStates: NamedPaintStates | undefined;
+  readonly stateOverrides: NamedPaintStates;
   /** Subclass state captured by `_contentGenerationMark()` at the mark. */
   readonly extra: unknown;
 }
@@ -760,6 +771,13 @@ export class WidgetNode {
             return node.sizingValue;
           },
           paint: (changes) => node.paint(changes),
+          get ownStates() {
+            return node.ownPaintStates();
+          },
+          get stateOverrides() {
+            return node.paintStateOverrides();
+          },
+          setStateOverrides: (states) => node.setStateOverrides(states),
           content: (changes) => node.content(changes),
           control: (changes) => node.control(changes),
           semantics: (changes) => node.semantics(changes),
@@ -814,6 +832,10 @@ export class WidgetNode {
    *  done once at the end instead of once per insert and removal. */
   #childBatch: { queued: boolean; membership: boolean; admitted: Set<WidgetNode> } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
+  /** The widget's own state styles and the looks laid over them; `paint.states`
+   *  is their composition (internal/state-layers.ts). */
+  #ownStates: NamedPaintStates | undefined = undefined;
+  #stateOverrides: NamedPaintStates = {};
   #fileDropRevision = 0;
   #fileDragExport: FileDragSnapshot | FileDragRefusal | null = null;
   #fileDragPaths: readonly string[] = [];
@@ -1006,10 +1028,39 @@ export class WidgetNode {
     };
   }
 
+  /**
+   * Patches the widget's paint. A `states` here is the widget's OWN state
+   * styles (its face's hover wash, its focus ring): what is painted is them
+   * with the state overrides (`setStateOverrides`) laid over them, so the
+   * widget restyling itself never wipes a caller's looks.
+   */
   protected paint(changes: Partial<PaintState>): this {
+    if ("states" in changes) {
+      this.#ownStates = changes.states;
+      changes = { ...changes, states: composeStateLayers(changes.states, this.#stateOverrides) };
+    }
     this.#update("paint", changes);
     if ("visibility" in changes) this.#queueTooltipSemantics();
     return this;
+  }
+
+  /** The widget's own state styles, as `paint({ states })` last wrote them
+   *  (`state.paint.states` is them with the overrides over them). */
+  protected ownPaintStates(): NamedPaintStates {
+    return this.#ownStates ?? {};
+  }
+
+  /** The looks laid over the widget's own state styles. */
+  protected paintStateOverrides(): NamedPaintStates {
+    return this.#stateOverrides;
+  }
+
+  /** Replaces the looks laid over the widget's own state styles: per state,
+   *  what a look sets wins over the widget's own (internal/state-layers.ts);
+   *  a state left out shows the widget's own. */
+  protected setStateOverrides(states: NamedPaintStates): this {
+    this.#stateOverrides = states;
+    return this.#update("paint", { states: composeStateLayers(this.#ownStates, states) });
   }
 
   protected content(changes: Partial<ContentState>): this {
@@ -1827,6 +1878,8 @@ export class WidgetNode {
       state: this.snapshot().state,
       fileDragSource: this.#fileDragSource,
       fileDropTarget: this.#fileDropTarget,
+      ownStates: this.#ownStates,
+      stateOverrides: this.#stateOverrides,
       extra: this._contentGenerationMark(),
     };
     this.#generations.push(generation);
@@ -1855,6 +1908,9 @@ export class WidgetNode {
       this.fileDragSource(generation.fileDragSource);
     if (this.#fileDropTarget !== generation.fileDropTarget)
       this.fileDropTarget(generation.fileDropTarget);
+    // `paint.states` below is the composition of these, as it was at the mark.
+    this.#ownStates = generation.ownStates;
+    this.#stateOverrides = generation.stateOverrides;
     for (const area of STATE_AREAS) {
       const target = generation.state[area] as Record<string, unknown>;
       const current = this.state[area] as Record<string, unknown>;
@@ -4284,6 +4340,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     const same =
       change.previous?.root === change.current?.root && change.previous?.id === change.current?.id;
     if (same) return;
+    if (ownerDebugEnabled())
+      ownerDbg("shared", {
+        from: change.previous
+          ? `${String(change.previous.root.budgetFrame ?? "unframed")}:${change.previous.id}`
+          : null,
+        to: change.current
+          ? `${String(change.current.root.budgetFrame ?? "unframed")}:${change.current.id}`
+          : null,
+      });
     const scope = this.#inputScope;
     if (!scope) return;
     const intended = scope.focus.capture();
@@ -4557,23 +4622,39 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return false;
   }
 
-  /** A primary press takes the focus for the nearest widget around the
-   *  pressed one that declares `pressFocus: "take"` (an editing surface such
-   *  as a drawing, which the browser would not focus by itself), so the Edit
-   *  commands and its keys reach it. A control with a focus of its own between
-   *  them (a button, a check, a field, any other stop) keeps the press. */
+  /** A primary press takes the focus for the nearest focus stop around the
+   *  pressed widget: one that declares `pressFocus: "take"` (an editing
+   *  surface such as a drawing), or a container stop (a list, grid, tree or
+   *  table, whose rows never take the focus) when the renderer's
+   *  `pressFocusExecutor` is shared — a browser focuses a container stop by
+   *  itself, a renderer with no native focus (Skia) does not. A control with a focus executor of its own (a button, a
+   *  check, a field, a capability with a private peer) keeps the press. */
   #focusPressedSurface(pressed: WidgetNode): void {
     for (let node: WidgetNode | null = pressed; node && node._root === this; node = node.parent) {
       const { control } = widgetKernel(node).state;
-      if (control.pressFocus === "take") {
+      const container =
+        this.renderer.inputConfig.pressFocusExecutor === "shared" &&
+        control.pressFocus === undefined &&
+        !NATURAL_TAB_STOP_KINDS.has(node.kind) &&
+        !OWN_PRESS_FOCUS_KINDS.has(node.kind) &&
+        declaresTabStop(node);
+      if (control.pressFocus === "take" || container) {
+        if (ownerDebugEnabled())
+          ownerDbg("press-walk", { pressed: pressed.id, take: `${node.id}:${node.kind}` });
+        const owner = this.#inputScope?.focus.current();
+        if (owner?.root === this && owner.id === node.id) return;
         // Without scrolling: a surface larger than its view (an artboard)
         // must not move under the pointer between the press and its gesture.
         this.#requestPressFocus(node.id, true);
         return;
       }
-      if (control.pressFocus !== undefined || node.kind === "button" || declaresTabStop(node))
+      if (control.pressFocus !== undefined || node.kind === "button" || declaresTabStop(node)) {
+        if (ownerDebugEnabled())
+          ownerDbg("press-walk", { pressed: pressed.id, keep: `${node.id}:${node.kind}` });
         return;
+      }
     }
+    if (ownerDebugEnabled()) ownerDbg("press-walk", { pressed: pressed.id, stop: null });
   }
 
   ownsFocus = (id: WidgetId): boolean => {
@@ -6265,6 +6346,16 @@ function checkRoute(input: CheckControlInput): "pointer" | "key" | "programmatic
 const isMigratedInputKind = (kind: WidgetKind | undefined): boolean =>
   kind === "button" || kind === "checkbox" || kind === "radio" || kind === "slider";
 
+/** Capabilities whose renderer focuses them on a press itself (an editing
+ *  session placing its caret, a terminal, a PDF page's text selection):
+ *  shared press focus leaves them alone. */
+const OWN_PRESS_FOCUS_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
+  "code-editor",
+  "rich-text-editor",
+  "terminal-surface",
+  "pdf-page",
+]);
+
 /** Widget kinds the user reaches with Tab by nature: controls that take input
  *  or act when activated. Shared policy for every renderer — semantics can
  *  still opt one out (`focusable: false`, a negative `tabIndex`). */
@@ -6448,6 +6539,7 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     readonly inputConfig: RendererInputConfig = {
       keyboardDelivery: "direct",
       tabExecutor: "shared",
+      pressFocusExecutor: "shared",
       buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
       checkExecutor: {
         checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },

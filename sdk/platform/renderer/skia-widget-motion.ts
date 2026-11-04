@@ -334,6 +334,10 @@ export class SkiaWidgetMotion {
   get active(): boolean {
     return this.#runs.size > 0;
   }
+  /** The nodes in motion and the properties each animates (paint trace). */
+  running(): { readonly id: WidgetId; readonly properties: readonly string[] }[] {
+    return [...this.#runs].map(([id, runs]) => ({ id, properties: [...runs.keys()] }));
+  }
   clear(): void {
     this.#runs.clear();
   }

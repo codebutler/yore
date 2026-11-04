@@ -1,6 +1,7 @@
 import { watchWindowResponsiveness } from "./not-responding.ts";
 import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
 import {
+  appWindowPlaces,
   initializeWindowSize,
   placeWindow,
   cascadePosition as sharedCascadePosition,
@@ -142,6 +143,7 @@ async function completeBrowserNormalWindow(
     viewport,
     nextPosition: () => cascadePosition(state),
     geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
+    appWindowPlaces: () => appWindowPlaces(appWindow, state.mountedWindows),
     isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
     onGeometrySettled: (listener) =>
       frameSystem(appWindow).onFrameEvent((event) => {

@@ -1,9 +1,10 @@
 import { hasWindowPresentation } from "./window-presentation-state.ts";
+import { noteWindowDeparture } from "./window-departures.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
-import { bringToFront, snapRectFor, workingArea } from "./index.ts";
+import { bringToFront, maximizedRect, snapRectFor, workingArea } from "./index.ts";
 import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
@@ -37,6 +38,7 @@ import { windowSystem as frameSystem } from "../../../gui/internal/widgets/windo
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { addEditCommands } from "../../../gui/internal/edit-commands.ts";
+import { addHistoryCommand } from "./history-command.ts";
 import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
@@ -199,7 +201,13 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const host = effects();
     if (host.hostsEnabled() && !isMobile())
       host.dissolve(closeEffect(), effectMembers(semanticMembers), opts.origin);
+    // Closed and still fading: it leaves on its own (window-departures.ts).
+    let departed!: () => void;
+    const gone = new Promise<void>((resolve) => (departed = resolve));
+    for (const member of semanticMembers) noteWindowDeparture(member, gone);
+    for (const member of semanticMembers) member.own(departed);
     leadRegistration.delay(CLOSE_MS, () => {
+      departed();
       if (!operation.current()) return;
       for (const member of semanticMembers) clearWindowAnimationState(member);
       if (!operation.current()) return;
@@ -460,9 +468,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
     frameSystem(win).applyFrameState({ maximized: true });
     setSnapRegion(win, null);
-    const wa = workingArea();
+    const rect = maximizedRect(win);
     const apply = () => {
-      win.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
+      win.setGeometry(rect);
     };
     morphGeometry(win, apply, true);
   }
@@ -548,7 +556,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       moveToDesktop: moveWindowToDesktop,
     });
     // Undo, Redo, Cut, Copy, Paste and Select All, which act on the focus.
-    const removeEditCommands = addEditCommands(win);
+    const removeEditCommands = bindEditCommands(win);
     const removeToolbarCommands = addToolbarCommands(win);
     const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) =>
       openMenuAt(windowFrameMenu(win), x, y),
@@ -562,6 +570,21 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       removeToolbarCommands();
       removeEditCommands();
       removeCommands();
+    };
+  }
+
+  /**
+   * The Edit commands — Undo, Redo, Cut, Copy, Paste, Select All, and
+   * History for a labeled history — which a sheet or modal a program shows
+   * has as well as its app windows (its form's fields and model are edited
+   * there too).
+   */
+  function bindEditCommands(win: Window): () => void {
+    const removeEditCommands = addEditCommands(win);
+    const removeHistoryCommand = addHistoryCommand(win);
+    return () => {
+      removeHistoryCommand();
+      removeEditCommands();
     };
   }
 
@@ -617,6 +640,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     snapWindow,
     bindWindowFrameActions,
     bindWindowCommands,
+    bindEditCommands,
   };
 }
 export type WindowActions = ReturnType<typeof createWindowActions>;

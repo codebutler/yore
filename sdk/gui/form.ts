@@ -58,6 +58,13 @@ export class Form extends Window {
   constructor(options?: WindowOptions) {
     super(options);
     this.onCloseRequest(() => this.close());
+    // A dialog whose window goes without close() (its program ended, its
+    // owner closed) still answers: null, as for the close box.
+    this.own(() => {
+      const answer = this.#answer;
+      this.#answer = null;
+      answer?.(null);
+    });
   }
 
   /**
@@ -186,6 +193,7 @@ export class Form extends Window {
     program?: ProgramContext,
     environment?: UiEnvironment,
   ): this {
+    if (this.#closed) throw new Error("the form was closed: make another to show it again");
     this.load();
     return this.present(
       owner,
@@ -198,16 +206,21 @@ export class Form extends Window {
   }
 
   /**
-   * Loads the form with `arg`, shows it as a dialog on the program's window
-   * and waits: the answer is what `close(result)` passed — null when the
-   * user closed it. Like `show`, it goes to the window host of
-   * `environment` (the program's, supplied for it), else of its owner's.
+   * Loads the form with `arg`, shows it as a dialog and waits: the answer is
+   * what `close(result)` passed — null when the user closed it. It is a
+   * sheet on the program's window, which it blocks; with no window to sheet
+   * onto, a modal on the whole desktop. Like `show`, it goes to the window
+   * host of `environment` (the program's, supplied for it), else of its
+   * owner's.
    */
   showDialog(
     arg: JsonValue = null,
     owner: Window | null = null,
     environment?: UiEnvironment,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
   ): Promise<JsonValue> {
+    if (this.#closed) throw new Error("the form was closed: make another to show it again");
     if (this.#loaded) throw new Error("the form is already loaded: close() it first");
     const answer = new Promise<JsonValue>((resolve) => (this.#answer = resolve));
     this.load(arg);
@@ -215,10 +228,10 @@ export class Form extends Window {
     if (this.#loaded)
       this.present(
         owner,
-        { sheet: owner !== null, center: true },
+        { sheet: owner !== null, modal: owner === null, center: true },
         undefined,
-        undefined,
-        undefined,
+        drawing,
+        program,
         environment,
       );
     return answer;
@@ -226,11 +239,13 @@ export class Form extends Window {
 
   /** Hides the form. It stays loaded: its controls keep their values. */
   hide(): this {
-    return this.setVisibility(false);
+    this.conceal();
+    return this;
   }
 
   /**
-   * Closes the form: its Unload handlers run, then its window goes. A
+   * Closes the form: its Unload handlers run, then its window goes, the way
+   * a window closes on its desktop (a dialog's sheet slides away). A
    * dialog's showDialog answers `result` (null when none is given).
    */
   close(result: JsonValue = null): this {
@@ -240,9 +255,15 @@ export class Form extends Window {
     this.#closed = true;
     const answer = this.#answer;
     this.#answer = null;
-    this.dispose();
+    this.leave();
     answer?.(result);
     return this;
+  }
+
+  /** Whether the form was closed: from `close()` on, while its window may
+   *  still be leaving the desktop. */
+  override isClosed(): boolean {
+    return this.#closed || super.isClosed();
   }
 
   /** The form is loading: set it up here. It gets showDialog's argument. */

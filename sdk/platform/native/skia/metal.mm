@@ -36,6 +36,7 @@ struct Timing {
 struct Presented {
   uint32_t frame;
   double submitted;
+  double submittedMedia; // CACurrentMediaTime() at commit, seconds
   id<MTLCommandBuffer> command;
   id<CAMetalDrawable> drawable;
 };
@@ -61,6 +62,12 @@ struct MetalHost : Host {
   double eventClockOffset = 0;
   double lastPresented = 0;
   uint32_t lastPresentedFrame = 0;
+  // Commit to GPUEndTime of the last completed presentation command buffer,
+  // ms. It includes Skia's queued work (its own command buffers run ahead of
+  // the present buffer on the same queue) AND present pacing, so it is a
+  // latency, not a cost. Ganesh/Metal has no GPU elapsed-time stats, so Skia's
+  // own GPU cost is not observable here.
+  double gpuLatencyMs = 0;
   uint64_t gpuDeviceId() override { return device.registryID; }
   GrDirectContext *gpu() override { return context.get(); }
   void flush(SkSurface *surface) override {
@@ -90,6 +97,7 @@ struct MetalHost : Host {
       require(it->command.status != MTLCommandBufferStatusError,
               "GPU command failed");
       if (it->command.status == MTLCommandBufferStatusCompleted) {
+        gpuLatencyMs = (it->command.GPUEndTime - it->submittedMedia) * 1000;
         ++completed;
         it = pending.erase(it);
       } else
@@ -377,11 +385,12 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
   });
 }
 // width,height,revision,submitted,completed,inflight,logicalWidth,logicalHeight,
-// latestPresentedTimeMs,latestPresentedFrame,SDL monotonic time ms.
+// latestPresentedTimeMs,latestPresentedFrame,SDL monotonic time ms,
+// dark,reducedMotion,hidden,focused,gpuLatencyMs.
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {
-      require(out && bytes >= 15 * sizeof(double), "short host status");
+      require(out && bytes >= 16 * sizeof(double), "short host status");
       auto host = get<MetalHost>(h);
       host->poll();
       out[0] = host->width;
@@ -403,6 +412,7 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
       const auto flags = SDL_GetWindowFlags(host->window);
       out[13] = (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0;
       out[14] = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
+      out[15] = host->gpuLatencyMs;
       return 1;
     }
   });
@@ -497,14 +507,18 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision) noexcept {
   });
 }
 YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
-                               uint8_t *pixels, size_t length) noexcept {
+                               uint8_t *pixels, size_t length,
+                               int alpha) noexcept {
   return boundary<int>(-1, [&] {
+    require(alpha == 2 || alpha == 3, "invalid alpha type");
     // GPU readback creates autoreleased Metal staging resources. A streaming
     // caller can enter this C ABI many times in one Bun event loop; without a
     // pool here those resources accumulate until the outer loop drains.
     @autoreleasepool {
       span(pixels, length, w, ht, size_t(w) * 4);
-      return canvas(h)->readPixels(rgba(w, ht), pixels, size_t(w) * 4, x, y)
+      return canvas(h)->readPixels(
+                 rgba(w, ht).makeAlphaType(SkAlphaType(alpha)), pixels,
+                 size_t(w) * 4, x, y)
                  ? 1
                  : 0;
     }
@@ -543,8 +557,8 @@ YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
       host->timings.push_back(timing);
       [command presentDrawable:frame->drawable];
       [command commit];
-      host->pending.push_back(
-          {h, SDL_GetTicksNS() / 1e6, command, frame->drawable});
+      host->pending.push_back({h, SDL_GetTicksNS() / 1e6,
+                               CACurrentMediaTime(), command, frame->drawable});
       ++host->submitted;
       frame->presented = true;
       return 1;

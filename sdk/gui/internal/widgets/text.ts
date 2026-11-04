@@ -8,10 +8,13 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import type { Color } from "../../../std/color.ts";
 import { HEADING_WEIGHT, headingSize } from "../type-scale.ts";
 import { captionContent } from "../mnemonic.ts";
-import type { Run, StyledContent } from "../../styled-text.ts";
+import { markdown, type Run, type StyledContent } from "../../styled-text.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 
 export type { TextStyle };
+
+/** How a Text reads a string it is given: as written, or as Markdown. */
+export type TextFormat = "plain" | "markdown";
 
 const HEADING = /^heading([1-6])$/;
 
@@ -85,6 +88,8 @@ export class Text extends Widget {
   #caption: StyledContent = "";
   #borderColor: Color | null = null;
   #labels = false;
+  #format: TextFormat = "plain";
+  #useMnemonic = true;
   #style: TextStyle = "body";
   /** The typography the current style wrote (what a style change may take back). */
   #styled: TypographyState = {};
@@ -127,8 +132,9 @@ export class Text extends Widget {
   /**
    * Sets the text: a string, or runs. Text that labels a control (`labelFor`)
    * reads an `&` before a letter or digit as its access key: `&Name:`
-   * underlines the N, and Alt+N moves the focus to the control. `&&` is an
-   * ampersand; any other text shows its `&` as written.
+   * underlines the N, and Alt+N moves the focus to the control (unless
+   * `useMnemonic` is off). `&&` is an ampersand; any other text shows its `&`
+   * as written.
    *
    * @wren-default NAME
    */
@@ -137,9 +143,53 @@ export class Text extends Widget {
     return this.#show();
   }
 
-  /** The text as it was set, a labelling `&` included. */
+  /** The text as it was set, a labelling `&` and Markdown's marks included. */
   override getText(): string {
     return typeof this.#caption === "string" ? this.#caption : super.getText();
+  }
+
+  /**
+   * Sets how a string text is read: "plain" shows it as written, "markdown"
+   * formats it (`**bold**`, `*italic*`, `` `code` ``, links) and gives it no
+   * access key. Text given as runs shows as it is either way, and the text
+   * reads back as it was set.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Text
+   * var saved = Text.new("Saved **report.txt**").format("markdown")
+   * System.print(saved.text) //> Saved **report.txt**
+   * ```
+   *
+   * @wren-design
+   * @wren-default plain
+   */
+  format(value: TextFormat): this {
+    this.#format = value;
+    return this.#show();
+  }
+
+  /** How a string text is read: "plain" or "markdown". */
+  getFormat(): TextFormat {
+    return this.#format;
+  }
+
+  /**
+   * Whether an `&` in the text marks its access key when the text labels a
+   * control (`labelFor`): `&Name:` underlines the N, and Alt+N moves the focus
+   * to the control. Off shows every `&` as written.
+   *
+   * @wren-design
+   * @wren-default true
+   */
+  useMnemonic(on: boolean): this {
+    this.#useMnemonic = on;
+    return this.#show();
+  }
+
+  /** Whether an `&` in the text marks its access key. */
+  isUseMnemonic(): boolean {
+    return this.#useMnemonic;
   }
 
   /**
@@ -228,8 +278,13 @@ export class Text extends Widget {
   }
 
   #show(): this {
-    if (!this.#labels) {
-      super.text(this.#caption);
+    const caption = this.#caption;
+    if (this.#format === "markdown" && typeof caption === "string") {
+      super.text(markdown(caption));
+      return this.semantics({ accessKey: undefined });
+    }
+    if (!this.#labels || !this.#useMnemonic) {
+      super.text(caption);
       return this.semantics({ accessKey: undefined });
     }
     const { content, key } = captionContent(this.#caption);

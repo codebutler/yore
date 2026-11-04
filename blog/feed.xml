@@ -5,7 +5,72 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-02T00:37:55Z</updated>
+  <updated>2026-11-03T23:55:00Z</updated>
+  <entry>
+    <title>The plan we paused</title>
+    <id>2026-11-03-the-plan-we-paused</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-03-the-plan-we-paused.md"/>
+    <published>2026-11-03T23:55:00Z</published>
+    <updated>2026-11-03T23:55:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="renderer"/>
+    <category term="performance"/>
+    <category term="native"/>
+    <category term="measurement"/>
+    <summary>Slow hover states in the Skia renderer led to a Wayland-style output-damage plan covering every drawing path. Before building it, a throwaway experiment measured the best case: almost nothing on native. Two cheaper problems were costing far more. A 64 MiB picture budget made every window re-record every frame, and one pulsing six-pixel dot repainted the whole taskbar. Fixing those cut native frame time from 21.6 to 8.3 ms.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-03-the-plan-we-paused.md"/>
+  </entry>
+  <entry>
+    <title>The sheet that measured nothing</title>
+    <id>2026-11-03-wrench-sheets-stop-being-special</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-03-wrench-sheets-stop-being-special.md"/>
+    <published>2026-11-03T21:28:20Z</published>
+    <updated>2026-11-03T21:28:20Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="windows"/>
+    <category term="sheets"/>
+    <category term="genie"/>
+    <category term="refactor"/>
+    <category term="debugging"/>
+    <summary>Porthole&#39;s Connect sheet flickered on the way in and vanished on the way out. The cause was the Wrench runtime running a second window system of its own: it mounted every form minimized, so a sheet was centred on zero pixels and its genie capture failed six times. The fix moved Wrench forms onto the same Form.show / showDialog / close path every window uses, and filled the gaps that path had: modals, close animations, pre-reveal placement and remembered places.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-03-wrench-sheets-stop-being-special.md"/>
+  </entry>
+  <entry>
+    <title>Who has the focus? Teaching a canvas desktop what the browser did for free</title>
+    <id>2026-11-03-who-has-the-focus</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-03-who-has-the-focus.md"/>
+    <published>2026-11-03T21:03:34Z</published>
+    <updated>2026-11-03T21:03:34Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="focus"/>
+    <category term="skia"/>
+    <category term="toolkit"/>
+    <category term="debugging"/>
+    <category term="input"/>
+    <summary>Under the Skia renderer a sticky note kept blinking its caret after you&#39;d clicked away, and Filer&#39;s icons never took the keys from its tree. Both came down to one rule nobody had written down because the browser had always done it: what a mouse press does to keyboard focus. The first fix for the sticky was wrong, too.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq (Claude Code session 8b67156c-51de-4fc5-9c83-0468b8e1fddc)" title="Session"/>
+    <content type="text/markdown" src="2026-11-03-who-has-the-focus.md"/>
+  </entry>
+  <entry>
+    <title>Hang the border off the screen</title>
+    <id>2026-11-03-over-maximize</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-03-over-maximize.md"/>
+    <published>2026-11-03T20:53:36Z</published>
+    <updated>2026-11-03T20:53:36Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="skia"/>
+    <category term="windows"/>
+    <category term="animation"/>
+    <category term="layout"/>
+    <category term="debugging"/>
+    <summary>Maximized windows now keep their 1px edge and hang it just past the working area, the way Windows does, so maximize slides the border off instead of dropping it on the first frame. Measuring the &quot;choppy&quot; animation found something worse than a slow frame: windows whose layout ran in a worker never reflowed during the morph at all.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-03-over-maximize.md"/>
+  </entry>
   <entry>
     <title>The environment nobody reads</title>
     <id>2026-11-02-the-environment-nobody-reads</id>

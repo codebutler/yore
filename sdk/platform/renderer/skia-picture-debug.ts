@@ -3,7 +3,7 @@ import { noteSkiaPicture, type SkiaPictureKind } from "./skia-performance.ts";
 // Installed by the desktop's first draw, even before any window opens.
 import { storageHost } from "../storage-host.ts";
 import type { WidgetId } from "./types.ts";
-import { windowPictures } from "./skia-picture-budget.ts";
+import { maskPictures, windowPictures } from "./skia-picture-budget.ts";
 
 type Outcome = "recorded" | "reused" | "damaged" | "direct" | "allocationFailed" | "held";
 let enabled: boolean | undefined;
@@ -32,6 +32,11 @@ export function installPictureDebug(): void {
       bytes: windowPictures.bytes,
       limit: windowPictures.limit,
       windows: windowPictures.size,
+      evictions: windowPictures.evictions,
+      maskBytes: maskPictures.bytes,
+      maskLimit: maskPictures.limit,
+      masks: maskPictures.size,
+      maskEvictions: maskPictures.evictions,
     }),
     dump: () => {
       const rows = [...records].map(([frame, counts]) => ({ frame, ...counts }));

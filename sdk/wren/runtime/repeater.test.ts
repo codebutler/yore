@@ -6,8 +6,14 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { addForm, parseProject, replaceForm, type ProjectDoc } from "./project-model.ts";
-import { setCode, setBind } from "./form-model.ts";
+import {
+  addForm,
+  addUserControl,
+  parseProject,
+  replaceForm,
+  type ProjectDoc,
+} from "./project-model.ts";
+import { addControl, blankForm, setCode, setBind } from "./form-model.ts";
 import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { templateExtent, templateMap } from "./repeater-model.ts";
@@ -345,7 +351,9 @@ class ${other} is Form {
     );
     const run = await startTestRun(wireByName(p));
     try {
-      expect(await run.vm.interpret(`Forms.${other}.show()\nForms.${other}.close()`)).toBe(0);
+      const shown = await run.vm.interpret(`Forms.${other}.show()\nForms.${other}.close()`);
+      expect(run.vm.errors()).toEqual([]);
+      expect(shown).toBe(0);
       expect(run.loaded()).toEqual(["TodoForm"]);
       const rows = run.rows("list");
       expect(rows.length).toBe(1);
@@ -388,6 +396,66 @@ describe("Items a formula computes afresh", () => {
       expect(rows.map((r) => run.get(r.doneBox!, "text"))).toEqual(["a!", "b!"]);
       expect(await run.fire(rows[1]!.removeButton!, "Click")).toBe(0);
       expect(run.vm.output()).toContain("index 1\n");
+    } finally {
+      run.vm.dispose();
+    }
+  });
+});
+
+describe("a UserControl's control belongs to the form the UserControl is on", () => {
+  test("a block another form's Load gave it outlives that form", async () => {
+    // The UserControl's own controls carry "<form>/<placing id>/<id>": the
+    // block Form2's Load hands the part's button is Form1's, so it still
+    // runs once Form2 has closed (a UserControl has no bound rows, so
+    // this is how its controls meet another form).
+    let p = addUserControl(todoForm(), "u_part").project;
+    const unit = p.userControls.find((u) => u.id === "u_part")!;
+    let partDoc = addControl(unit.doc, "Button", {
+      rect: { x: 0, y: 0 },
+      id: "c_b",
+      name: "button",
+    }).doc;
+    partDoc = setCode(
+      partDoc,
+      `class ${unit.doc.form.name} is UserControl {
+  wire() { button.onClick {|e| System.print("clicked") } }
+}
+`,
+    );
+    p = {
+      ...p,
+      userControls: p.userControls.map((u) => (u.id === "u_part" ? { ...u, doc: partDoc } : u)),
+    };
+    let host = addControl(blankForm(), unit.doc.form.name, {
+      rect: { x: 0, y: 0 },
+      id: "c_part",
+      name: "part",
+    }).doc;
+    host = setCode(host, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
+    p = replaceForm(p, "f_1", host);
+    p = addForm(p, "f_2").project;
+    const other = p.forms[1]!.doc.form.name;
+    p = replaceForm(
+      p,
+      "f_2",
+      setCode(
+        p.forms[1]!.doc,
+        `import "gui/form" for Form
+class ${other} is Form {
+  Form_Load(e) { Forms.Form1.part.wire() }
+}
+`,
+      ),
+    );
+    const run = await startTestRun(wireByName(p));
+    try {
+      const shown = await run.vm.interpret(`Forms.${other}.show()\nForms.${other}.close()`);
+      expect(run.vm.errors()).toEqual([]);
+      expect(shown).toBe(0);
+      expect(run.loaded()).toEqual(["Form1"]);
+      expect(await run.fire("c_part/c_b", "Click")).toBe(0);
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.vm.output()).toBe("clicked\n");
     } finally {
       run.vm.dispose();
     }

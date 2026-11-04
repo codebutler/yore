@@ -69,6 +69,7 @@ import {
 import { createAskLedger } from "../ask-ledger.ts";
 import { resolveLibraries } from "../libraries.ts";
 import { copyFormId, copyObjectId, docFormId, isDefaultCopy } from "../form-copies.ts";
+import { controlOwner } from "../control-owner.ts";
 import {
   bootSource,
   programErrorText,
@@ -1079,12 +1080,11 @@ export async function startProgramHost(
       return null;
     }
     for (const [fid, host] of formHosts) if (host === widget) return fid;
-    // runtime.ts's: a control its form's Wren built names its form in its
-    // controlId ("<form>/…"), a Repeater row's before the row is in its list.
-    const id = widget.getControlId();
-    const at = id.indexOf("/");
-    const fid = at > 0 ? id.slice(0, at) : "";
-    return forms.has(fid) ? fid : (byWidget.get(widget)?.formId ?? null);
+    // A control its form's Wren built names its form (control-owner.ts):
+    // the same rule as runtime.ts's, and nothing else, so a test of this
+    // host is a test of that one.
+    const fid = controlOwner(widget.getControlId())?.formId;
+    return fid !== undefined && forms.has(fid) ? fid : null;
   };
 
   const json =

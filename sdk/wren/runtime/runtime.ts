@@ -203,6 +203,7 @@ import { createAskLedger } from "./ask-ledger.ts";
 import { createEnteredForms } from "./current-form.ts";
 import { errorReports, uncompiledLibrary, type ErrorReport } from "./run-bridge.ts";
 import { constructDocumentCopy } from "./document-copy.ts";
+import { controlOwner } from "./control-owner.ts";
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
@@ -1545,16 +1546,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return null;
     }
     for (const f of forms.values()) if (f.host === widget) return { f, object: "Form" };
-    // A control its form's Wren built names that form first: its controlId
-    // is "<form>/<designer id>" (control-source.ts) — a Repeater row's too,
-    // wired before the row is in its list.
-    const id = widget.getControlId();
-    const at = id.indexOf("/");
-    const f = at > 0 ? forms.get(id.slice(0, at)) : undefined;
-    if (!f) return null;
-    const designed = id.slice(id.lastIndexOf("/") + 1).replace(/@.*$/, "");
-    const spec = f.doc.controls.find((c) => c.id === designed);
-    return { f, object: spec?.name ?? designed };
+    // A control its form's Wren built names that form (control-owner.ts).
+    const owner = controlOwner(widget.getControlId());
+    const f = owner ? forms.get(owner.formId) : undefined;
+    if (!owner || !f) return null;
+    const spec = f.doc.controls.find((c) => c.id === owner.designId);
+    return { f, object: spec?.name ?? owner.designId };
   }
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);

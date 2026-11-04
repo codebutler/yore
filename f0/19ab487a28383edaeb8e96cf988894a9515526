@@ -1,0 +1,19 @@
+blog/2026-11-04-help-sidebar-docks.md
+  s_5ff01afa0cb4d5::t_4f7f6e9d5d8698 1-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f019ab487a28383edaeb8e96cf988894a9515526",
+  "prompts": {},
+  "sessions": {
+    "s_5ff01afa0cb4d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6811f31d-4f92-4cf8-9965-2cf1824c1875",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // Portable audio operations. The selected native output owns PCM playback;
 // an explicitly bound graph host supplies the browser/graph-worker operations.
-import { audioHost } from "./audio-host.ts";
+import { audioHost, type PcmOutput } from "./audio-host.ts";
 import {
   renderTone,
   toneDuration,
@@ -153,17 +153,68 @@ export function audioOutputLatencySec(): number {
 export function workletLatencySec(): number {
   return graph?.workletLatency() ?? 0;
 }
-export function createPcmPlayer() {
-  return audioHost()?.createPlayer() ?? graphHost().createPlayer();
+// An engine may own its audio bridge before it has produced any sound. Keep
+// that construction inert; an actual play still requires a real graph host.
+function lazyGraphOutput(stream: boolean): PcmOutput {
+  const selected = graph;
+  let output: PcmOutput | null = null;
+  let closed = false;
+  return {
+    play(sampleRate, channels) {
+      if (closed && !stream) throw new Error("PCM output closed");
+      if (!output) {
+        const host = selected ?? graphHost();
+        output = stream ? host.createStream() : host.createPlayer();
+      }
+      closed = false;
+      output.play(sampleRate, channels);
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      output?.close();
+    },
+  };
+}
+export function createPcmPlayer(): PcmOutput {
+  return audioHost()?.createPlayer() ?? lazyGraphOutput(false);
 }
 export function createPcmStream(): PcmStream {
-  return audioHost()?.createPlayer() ?? graphHost().createStream();
+  return audioHost()?.createPlayer() ?? lazyGraphOutput(true);
 }
 export function createMixBus(): AudioMixBus {
-  return graphHost().createMixBus();
+  const selected = graph;
+  let bus: AudioMixBus | null = null;
+  const get = () => (bus ??= (selected ?? graphHost()).createMixBus());
+  return {
+    now: () => get().now(),
+    scheduleMultiChannel: (channels, sampleRate, at) =>
+      get().scheduleMultiChannel(channels, sampleRate, at),
+    destroy: () => bus?.destroy(),
+  };
 }
 export function createDacToneBus(): DacToneBus {
-  return graphHost().createDacToneBus();
+  const selected = graph;
+  let bus: DacToneBus | null = null;
+  const get = () => (bus ??= (selected ?? graphHost()).createDacToneBus());
+  const current = () => selected ?? graph;
+  return {
+    now: () => {
+      if (bus) return bus.now();
+      const host = current();
+      return host && host.state() !== null ? host.now() : null;
+    },
+    prime: () => get().prime(),
+    scheduleStereo: (left, right, rate, at, ended) =>
+      get().scheduleStereo(left, right, rate, at, ended),
+    dropFuture: () =>
+      bus?.dropFuture() ?? { dropped: 0, total: 0, keepEndSeconds: current()?.now() ?? 0 },
+    setTone: (frequency, gain) => {
+      if (gain <= 0 && !bus) return;
+      get().setTone(frequency, gain);
+    },
+    destroy: () => bus?.destroy(),
+  };
 }
 export function loadSharedWorkletModule(url: string): Promise<void> {
   return graphHost().loadSharedWorkletModule(url);

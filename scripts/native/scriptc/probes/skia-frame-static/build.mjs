@@ -201,16 +201,41 @@ log("archive", archive, statSync(archive).size);
 // 4. The Bun reference: the canonical dylib build, into scratch.
 const dylibDir = join(cache, "dylib");
 const dylib = join(dylibDir, "libyore-skia.dylib");
+// Key the reference against THIS checkout, not paths recorded by a previous
+// worktree's manifest. inputKey covers current native sources/headers (also
+// print.mm, omitted by the canonical builder's manifest input list).
+const dylibKey = createHash("sha256")
+  .update(
+    JSON.stringify([
+      inputKey,
+      sha(join(repository, "scripts/native/build-skia-ffi.mjs")),
+      sha(join(repository, "scripts/native/build-skia-dependencies.mjs")),
+      verified.sourceCommit,
+      verified.patchSha256,
+      skiaArchives,
+      sdlShared,
+      sha(join(sdlShared, "lib/libSDL3.dylib")),
+    ]),
+  )
+  .digest("hex");
+const dylibKeyFile = join(dylibDir, "probe-inputs.key");
 const dylibCurrent = () => {
-  if (!existsSync(join(dylibDir, "manifest.json")) || !existsSync(dylib)) return false;
+  if (
+    !existsSync(dylibKeyFile) ||
+    readFileSync(dylibKeyFile, "utf8") !== dylibKey ||
+    !existsSync(join(dylibDir, "manifest.json")) ||
+    !existsSync(dylib)
+  )
+    return false;
   const m = JSON.parse(readFileSync(join(dylibDir, "manifest.json"), "utf8"));
-  return Object.entries(m.inputs).every(([p, h]) => existsSync(p) && sha(p) === h);
+  return m.library.sha256 === sha(dylib);
 };
 if (!dylibCurrent()) {
   log("building libyore-skia.dylib (build-skia-ffi.mjs)");
   const started = performance.now();
   const { buildSkiaFfi } = await import(join(repository, "scripts/native/build-skia-ffi.mjs"));
   buildSkiaFfi({ cache: skiaCache, sdl: sdlShared, output: dylibDir });
+  writeFileSync(dylibKeyFile, dylibKey);
   log(`dylib built in ${((performance.now() - started) / 1000).toFixed(1)}s`);
 }
 log("dylib", dylib, statSync(dylib).size);

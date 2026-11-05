@@ -1,0 +1,40 @@
+sdk/wren/bindings/owned-callback.test.ts
+  s_54a16b1fabe656::t_45c530de819865 111-112,117-119,124-126,131-133,137-141,143-145
+  s_54a16b1fabe656::t_3faf65035b1ee6 180-190,193-200
+  s_54a16b1fabe656::t_58dcd639d8b800 9,24-27,53
+  s_54a16b1fabe656::t_441b5c9c1575f3 103-110,113-116,120-123,127-130,134-136,142,146-178
+  s_54a16b1fabe656::t_c56ea364b85df8 191-192
+sdk/wren/runtime/run-context.test.ts
+  s_54a16b1fabe656::t_7758fa24cb50fa 16,109-111,125-129,134-140,143-144,147-148,152,160-170,173,185-193,197-203,207-214,222,231-234,236-247,251-271
+  s_54a16b1fabe656::t_f9c53419619615 220-221
+  s_54a16b1fabe656::t_c1d420eb9f0395 7,97-100
+  s_54a16b1fabe656::t_76264e09f2fcc2 82-85
+  s_54a16b1fabe656::t_45c530de819865 2-5,17-23,112-124,130-133,141-142,145-146,149-151,153-159,171-172,174-184,194-196,204-206,215-219,223-230,235,248-250
+  s_54a16b1fabe656::t_d39f595c3a9a6c 272
+vendor/wren-docs/SOURCE.md
+  s_54a16b1fabe656::t_a45795327d7947 7
+vendor/wren-docs/fetch.sh
+  s_54a16b1fabe656::t_1fdfb8f2d315b0 22
+vendor/wren/SOURCE.md
+  s_54a16b1fabe656::t_6878bcbe1cf5b2 6,12-13,18,41
+vendor/wren/build.sh
+  s_54a16b1fabe656::t_260a596830ceac 28
+vendor/wren/wren_host.c
+  s_54a16b1fabe656::t_68850c0e7a2d27 920,931-935
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30a474fbe32d60285e16e47b53b4407c31ae4816",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

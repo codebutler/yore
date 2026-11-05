@@ -33,7 +33,11 @@ import { windowSystem, type Window } from "../../gui/internal/widgets/window.ts"
 import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { desktopHostServices } from "../../../shell/desktop-host-services.ts";
-import { documentProject, type ProjectDoc } from "./project-model.ts";
+import { setCode } from "./form-model.ts";
+import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
+import { WindowTitleIcon } from "../../gui/internal/window-frame/title-icon.ts";
+import type { WidgetNode } from "../../gui/widget-kernel.ts";
+import { documentProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunOutput } from "./runtime.ts";
 import { createTestSessionHub } from "./test-session.ts";
 
@@ -211,6 +215,14 @@ function project(label: string, share = false): ProjectDoc {
   };
 }
 
+/** Inspect the actual frame tree, including the title's file proxy. */
+function titleIcons(node: WidgetNode): number {
+  return (
+    (node instanceof WindowTitleIcon ? 1 : 0) +
+    node.childNodes.reduce((sum, child) => sum + titleIcons(child), 0)
+  );
+}
+
 const typed = (win: Window) => windowSystem(win).instanceKey();
 
 /** The user's close box on a document window, as the desktop runs it: the
@@ -237,6 +249,7 @@ describe("a made document app (R8)", () => {
         "Draft",
         true,
       ]);
+      expect(titleIcons(windowFrameNode(win))).toBe(1);
       expect(String(typed(win))).toBe(String((await files.stat(doc.path))!.id));
       // Its history and revert are the document's (Undo, History, Revert to ▸).
       expect(getWindowHistory(win)).not.toBeNull();
@@ -251,6 +264,42 @@ describe("a made document app (R8)", () => {
       // Undo is the document's own: the value goes back, and is saved.
       getWindowHistory(win)!.undo();
       expect(doc.value).toBe("");
+      expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
+    } finally {
+      await finish(run);
+    }
+  }, 60_000);
+
+  test("Load may initialize a draft without marking it edited or prompting on close", async () => {
+    let p = project("Initialized");
+    const f = p.forms[0]!;
+    p = replaceForm(
+      p,
+      f.id,
+      setCode(
+        f.doc,
+        f.doc.code.replace(
+          "    editor.value = document.value",
+          '    document.set("Initialized in Load", "Load")\n    editor.value = document.value',
+        ),
+      ),
+    );
+    const run = start(p);
+    try {
+      await run.pump(() => run.documents().length === 1, "the initialized draft's window");
+      const win = run.documents()[0]!;
+      const inode = String(typed(win));
+      expect(win.document!.value).toBe("Initialized in Load");
+      expect(isDocumentEdited(win)).toBe(false);
+      asked.length = 0;
+      await userClose(win);
+      await until(
+        run,
+        async () => (await files.statById(inode)) === null,
+        "the untouched draft deleted",
+      );
+      expect(asked).toEqual([]);
+      expect((await files.list(files.TRASH)).some((e) => e.id === inode)).toBe(false);
       expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
     } finally {
       await finish(run);
@@ -313,10 +362,12 @@ describe("a made document app (R8)", () => {
       await run.pump(() => run.documents().length === 1, "a document window");
       const first = run.documents()[0]!;
       const firstPath = first.document!.path;
+      const firstId = String(typed(first));
       asked.length = 0;
-      void userClose(first);
+      await userClose(first);
       await until(run, async () => (await files.stat(firstPath)) === null, "the draft gone");
       expect([first.isClosed(), asked]).toEqual([true, []]);
+      expect(await files.statById(firstId)).toBeNull();
 
       // A second draft, edited: closing asks first.
       const run2 = start(project("Closes"));
@@ -324,20 +375,23 @@ describe("a made document app (R8)", () => {
         await run2.pump(() => run2.documents().length === 1, "a new draft's window");
         const win = run2.documents()[0]!;
         const path = win.document!.path;
+        const inode = String(typed(win));
         win.document!.set("worth keeping?", "Typing");
         deleteDraft = false;
-        void userClose(win);
-        await run2.pump(() => asked.length === 1, "the draft question");
-        await settle(run2, 300);
+        await userClose(win);
+        expect(asked).toHaveLength(1);
+        expect(win.isClosed()).toBe(false);
         expect(run2.documents()).toEqual([win]);
         expect(await files.stat(path)).not.toBeNull();
         deleteDraft = true;
-        void userClose(win);
-        await run2.pump(() => asked.length === 2, "asked again");
+        await userClose(win);
+        expect(asked).toHaveLength(2);
         await until(run2, async () => (await files.stat(path)) === null, "the draft moved");
         expect(win.isClosed()).toBe(true);
         const trashed = await files.list(files.TRASH);
-        expect(trashed.some((e) => e.name.startsWith("Draft"))).toBe(true);
+        const discarded = trashed.find((e) => e.id === inode);
+        expect(discarded?.originalPath).toBe(path);
+        expect((await files.readById(inode)).body).toBe("worth keeping?");
       } finally {
         await finish(run2);
       }
@@ -409,6 +463,10 @@ describe("a shared document app (R8, G7.3)", () => {
         await hub.drain();
         await peer.pump(() => copy.document!.value === "shared text", "the host's text");
         expect(windowSystem(copy).isDocument()).toBe(false);
+        expect(titleIcons(windowFrameNode(copy))).toBe(0);
+        expect(getWindowClosePrompt(copy)).toBeNull();
+        expect(getWindowRevert(copy)).toBeNull();
+        expect(isDocumentEdited(copy)).toBe(false);
         expect(copy.command("document.share")).toBeNull();
         expect(getWindowHistory(copy)).toBeNull();
       } finally {

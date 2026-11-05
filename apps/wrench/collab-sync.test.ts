@@ -143,6 +143,15 @@ describe("Wrench collaboration — sync", () => {
     converged(host, peer);
   });
 
+  test("a click-placed button keeps Hug height on both peers and in the saved file", () => {
+    const { host, peer } = session();
+    form(host).applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
+    expect(control(form(host), "button1").props.heightSizing).toBe("hug");
+    expect(control(form(peer), "button1").props.heightSizing).toBe("hug");
+    expect(readFile(host.serialize()).forms[0].controls[0].props.heightSizing).toBe("hug");
+    converged(host, peer);
+  });
+
   test("an omitted prop and an explicit default read the same from the Y.Doc", () => {
     const { host } = session();
     const button = place(form(host), "Button");

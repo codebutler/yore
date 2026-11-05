@@ -1646,14 +1646,24 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
             : { x: change.x, y: change.y, ...types().type(change.token).defaultSize },
         });
+        // Drawing a size is an explicit size, just like dragging a resize
+        // handle. A click keeps the control's default (a Button hugs height).
+        const placedDoc = change.dragged
+          ? setProp(
+              setProp(added.doc, added.control.id, "widthSizing", "fixed"),
+              added.control.id,
+              "heightSizing",
+              "fixed",
+            )
+          : added.doc;
         // Drawn into a Row/Column: at its place among the controls there.
         // A UserControl from a pack it does not import yet brings its import
         // (F15.5).
         record(
           withImport(
             change.index === undefined
-              ? added.doc
-              : placeInStack(added.doc, [added.control.id], change.index),
+              ? placedDoc
+              : placeInStack(placedDoc, [added.control.id], change.index),
             change.token,
           ),
           `Add ${added.control.name}`,

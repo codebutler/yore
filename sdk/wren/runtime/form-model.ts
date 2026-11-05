@@ -1753,8 +1753,17 @@ function mobileRecord(
 /** A control's changed props, colours in their file form. */
 function yamlProps(c: ControlSpec): YamlRecord {
   const colors = colorKeys(c.type);
+  // Files have always treated an omitted sizing axis as Fixed. Keep that
+  // contract even when a new Toolbox control now starts with Hug or Fill.
+  const props = changedProps(c);
+  if (builtinControlType(c.type))
+    for (const key of ["widthSizing", "heightSizing"] as const) {
+      const mode = c.props[key];
+      if (mode === undefined || mode === "fixed") delete props[key];
+      else props[key] = mode;
+    }
   return Object.fromEntries(
-    Object.entries(changedProps(c)).map(([key, value]) => [
+    Object.entries(orderedProps(props)).map(([key, value]) => [
       key,
       colors.has(key) ? colorYaml(value) : value,
     ]),
@@ -1965,7 +1974,9 @@ function parseControl(raw: unknown, index: number): ControlSpec {
       : type === "DataTable"
         ? { table: newDataTableSpec() }
         : {}),
-    props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
+    props: builtin
+      ? { ...builtin.defaultProps(name), widthSizing: "fixed", heightSizing: "fixed", ...props }
+      : props,
     ...parseMobile(raw.mobile, `${at}.mobile`, colors),
     ...parseStates(raw.states, `${at}.states`),
   };

@@ -421,7 +421,7 @@ export class ColumnBrowser extends Widget {
     const old = [...column.box.childNodes];
     column.rows.clear();
     const { spec } = column;
-    const list = spec.error ? null : new ListView<string>().picking(false);
+    const list = spec.error ? null : new ListView<string>().noBorder().picking(false);
     if (spec.items.length > 100) list?.virtual({ estimateSize: 24 });
     const body = spec.error
       ? new Text()

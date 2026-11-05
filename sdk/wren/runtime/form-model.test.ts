@@ -57,6 +57,21 @@ function parseForm(text: string): FormDoc {
   return parseFormRecord(readFile(text) as Record<string, unknown>);
 }
 
+test("new buttons hug height while saved fixed buttons keep their geometry across saves", () => {
+  const doc = addControl(blankForm(), "Button", { rect: { x: 10, y: 10 } }).doc;
+  expect(doc.controls[0]!.props.heightSizing).toBe("hug");
+  const saved = serializeForm(doc);
+  expect(parseForm(saved).controls[0]!.props.heightSizing).toBe("hug");
+  const oldFile = readFile(saved);
+  delete oldFile.controls[0].props.heightSizing;
+  oldFile.controls[0].height = 52;
+  const old = parseFormRecord(oldFile);
+  expect(old.controls[0]!.props.heightSizing).toBe("fixed");
+  const again = parseForm(serializeForm(old));
+  expect(again.controls[0]!.props.heightSizing).toBe("fixed");
+  expect(again.controls[0]!.height).toBe(52);
+});
+
 function twoControls(): FormDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
   const b = addControl(a.doc, "Text", {
@@ -113,8 +128,8 @@ describe("blankForm / parse / serialize", () => {
       "tabIndex",
       "props",
     ]);
-    // A fresh control writes no props: every value is its default.
-    expect(control.props).toEqual({});
+    // Non-fixed sizing is explicit in files, even when it is the Toolbox default.
+    expect(control.props).toEqual({ heightSizing: "hug" });
   });
 
   test("props serialize in a fixed order regardless of insertion order", () => {
@@ -126,6 +141,7 @@ describe("blankForm / parse / serialize", () => {
       "enabled",
       "visible",
       "draggable",
+      "heightSizing",
     ]);
   });
 
@@ -142,8 +158,10 @@ describe("blankForm / parse / serialize", () => {
     const record = readFile(serializeForm(doc));
     expect(record.form).toEqual({ name: "Main", width: 480, height: 320 });
     for (const [i, c] of (record.controls as Record<string, unknown>[]).entries()) {
-      const wanted =
+      const wanted: Record<string, unknown> =
         i === 0 && "text" in doc.controls[0]!.props ? { text: doc.controls[0]!.props.text } : {};
+      for (const key of ["widthSizing", "heightSizing"])
+        if (doc.controls[i]!.props[key] !== "fixed") wanted[key] = doc.controls[i]!.props[key];
       expect([c.type, c.props]).toEqual([CONTROL_TYPES[i]!.type, wanted]);
     }
     expect(parseForm(serializeForm(doc))).toEqual(doc);

@@ -853,6 +853,32 @@ test("verticalAlignment places a block box's own text and its children", () => {
   }
 });
 
+test("standard buttons center captions at fixed and intrinsic heights, with explicit alignment winning", () => {
+  const fixed = new Button("&Connect").w(108).h(40);
+  const hug = new Button("Save").w(108).heightSizing("hug");
+  const top = new Button("Top").w(108).h(40).verticalAlignment("top");
+  const bottom = new Button("Bottom").w(108).h(40).verticalAlignment("bottom");
+  const root = new Box().flexCol().children([fixed, hug, top, bottom]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    for (const button of [fixed, hug]) {
+      const node = layout.get(button.id);
+      const text = node.textRect ?? node.contentRect;
+      expect(text.top + text.height / 2).toBe(node.rect.top + node.rect.height / 2);
+    }
+    expect(layout.get(hug.id).rect.height).toBeLessThan(40);
+    expect(layout.get(top.id).textRect?.top ?? layout.get(top.id).contentRect.top).toBe(
+      layout.get(top.id).contentRect.top,
+    );
+    expect(layout.get(bottom.id).textRect?.bottom).toBe(layout.get(bottom.id).contentRect.bottom);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
 test("positioned roots resolve trailing insets, percentages and stretch against the live host", () => {
   const root = new Box().layout({
     position: "fixed",

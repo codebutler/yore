@@ -550,20 +550,25 @@ describe("slots (@wren-slot)", () => {
   });
 });
 
-// Box's Flow, Columns and Bordered rows lay out a generic box's children. A
+// Box's Flow and Columns rows lay out a generic box's children. A
 // widget that builds its own insides (a StatusBar, a Select, a SplitView)
 // must not have them: Wrench stores every row's default and the designer
 // replays it, so an inherited Flow "free" turned a StatusBar into a block
 // that hid its items (Porthole's Panels button), as it had a SplitView and
 // a Toolbar before. Such widgets extend Widget, never Box.
 describe("only Box lays out a box's children", () => {
-  const BOX_ROWS = ["flow", "gridColumns", "gridRowSizes", "bordered"];
+  const BOX_ROWS = ["flow", "gridColumns", "gridRowSizes"];
 
   test("no control but Box has Box's layout rows", () => {
     const leaking = DESIGNER_CONTROLS.filter((d) => d.widget !== "Box").flatMap((d) =>
       d.rows.filter((r) => BOX_ROWS.includes(r.key)).map((r) => `${d.widget}.${r.key}`),
     );
     expect(leaking).toEqual([]);
+    expect(
+      DESIGNER_CONTROLS.filter((d) => d.rows.some((r) => r.key === "bordered")).map(
+        (d) => d.widget,
+      ),
+    ).toEqual(["Box", "ListView"]);
   });
 
   test("no generated class but Box is a Box", () => {

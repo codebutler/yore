@@ -13,6 +13,9 @@ export const ButtonDesign: DesignerControl = {
     width: 100,
     height: 30,
   },
+  sizing: {
+    height: "hug",
+  },
   min: {
     width: 20,
     height: 20,

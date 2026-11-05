@@ -40,6 +40,7 @@ export const BUTTON_DEFAULTS = {
   washStates: true,
   layout: {
     boxSizing: "border-box",
+    verticalAlignment: "middle",
     align: "center",
     justify: "center",
     minWidth: { unit: "px", value: 72 },

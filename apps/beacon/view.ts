@@ -802,6 +802,7 @@ function beaconView(
     return nameForAuthor(feed === "all" ? loading[0]! : feed);
   });
   const listRows = new ListView<string>()
+    .noBorder()
     // Rows are a program's two-line posts, so the list windows only when
     // asked: without it every post's row was built and laid out, and each
     // splitter drag re-measured all of them (~200 ms a frame under Skia).

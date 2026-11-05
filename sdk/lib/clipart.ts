@@ -46,18 +46,18 @@ interface ClipartManifest {
 
 let manifestPromise: Promise<ClipartManifest> | null = null;
 function loadManifest(): Promise<ClipartManifest> {
-  if (!manifestPromise) {
-    manifestPromise = fetch(MANIFEST_URL)
-      .then((r) => {
-        if (!r.ok) throw new Error("manifest fetch failed: " + r.status);
-        return r.json();
-      })
-      .catch((err) => {
-        manifestPromise = null;
-        throw err;
-      });
-  }
-  return manifestPromise;
+  if (manifestPromise) return manifestPromise;
+  const loading = fetch(MANIFEST_URL)
+    .then((r) => {
+      if (!r.ok) throw new Error("manifest fetch failed: " + r.status);
+      return r.json() as Promise<ClipartManifest>;
+    })
+    .catch((err) => {
+      manifestPromise = null;
+      throw err;
+    });
+  manifestPromise = loading;
+  return loading;
 }
 
 // Fetch an SVG file from the bundle and encode as a data: URL the

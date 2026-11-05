@@ -9,6 +9,7 @@ import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import {
   beginPaintTraceFrame,
+  CAUSES_PER_FRAME,
   endPaintTraceFrame,
   noteFrameCause,
   notePaint,
@@ -73,7 +74,7 @@ test("notePaint records per-frame outcomes in a bounded ring", () => {
   expect(trace().frames()[0]!.paints).toHaveLength(1);
 });
 
-test("flag off records nothing and allocates nothing", () => {
+test("flag off records nothing, reads no clock and builds no detail or cause", () => {
   setPaintTraceEnabled(true);
   trace().reset();
   setPaintTraceEnabled(false);
@@ -101,6 +102,63 @@ test("flag off records nothing and allocates nothing", () => {
   expect(built).toBe(0);
   setPaintTraceEnabled(true);
   expect(trace().frames()).toEqual([]);
+});
+
+/** A named caller, so its frame can be found in a captured stack. */
+function askForAFrameFromHere(): void {
+  noteFrameCause("from a named caller");
+}
+
+test("a frame cause carries its caller's stack frames", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  askForAFrameFromHere();
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  const [cause] = trace().frames()[0]!.causes;
+  expect(cause!.cause).toBe("from a named caller");
+  expect(cause!.during).toBeUndefined();
+  // The trace module's own frames are left out: the first frame is the
+  // caller, then the frames above it (none here are in the renderer).
+  const stack = cause!.stack!;
+  expect(stack.length).toBeGreaterThan(0);
+  expect(stack.length).toBeLessThanOrEqual(3);
+  expect(stack[0]).toContain("askForAFrameFromHere");
+  expect(stack[0]).toContain("skia-paint-trace.test.ts");
+  expect(stack.some((frame) => /skia-paint-trace\.ts/.test(frame))).toBe(false);
+});
+
+test("a frame keeps at most CAUSES_PER_FRAME causes and counts the rest", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  for (let i = 0; i < CAUSES_PER_FRAME + 7; i++) noteFrameCause(`cause ${i}`);
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  const [frame] = trace().frames();
+  expect(frame!.causes).toHaveLength(CAUSES_PER_FRAME);
+  expect(frame!.causes.at(-1)!.cause).toBe(`cause ${CAUSES_PER_FRAME - 1}`);
+  expect(frame!.droppedCauses).toBe(7);
+  // A dropped cause builds nothing: its thunk is not called.
+  let built = 0;
+  for (let i = 0; i < CAUSES_PER_FRAME; i++) noteFrameCause("fill");
+  noteFrameCause(() => {
+    built++;
+    return "late";
+  });
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  expect(built).toBe(0);
+  expect(trace().frames()[1]!.droppedCauses).toBe(1);
+  // The count starts again with the next frame.
+  noteFrameCause("next");
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  expect(
+    trace()
+      .frames()[2]!
+      .causes.map((c) => c.cause),
+  ).toEqual(["next"]);
+  expect(trace().frames()[2]!.droppedCauses).toBe(0);
 });
 
 test("a direct outcome carries its reason and responsible nodes", () => {

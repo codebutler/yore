@@ -26,7 +26,11 @@ export interface SkiaFrameSample {
   readonly scheduleDelay?: number;
   /** Scheduler callback timestamp minus the previous callback's; absent on the first frame and for drawNow. */
   readonly interval?: number;
-  /** Output damage the frame presented; absent when the frame did not note any. */
+  /** Output damage the frame presented; absent when the frame did not note any.
+   *  A `drawNow` frame presents the whole surface (a host that reads pixels
+   *  in `present`, a screenshot or a retried present, gets all of it), so it
+   *  records fraction 1 even when its compose drew nothing new: the number is
+   *  what the host was handed, not what the renderer redrew. */
   readonly damage?: SkiaFrameDamage;
   readonly start: number;
   readonly duration: number;

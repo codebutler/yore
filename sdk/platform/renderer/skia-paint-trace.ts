@@ -31,7 +31,7 @@ const FLAG = "yore.skia.paintTraceDebug";
 /** How many frames the ring keeps. */
 export const PAINT_TRACE_FRAMES = 240;
 /** Causes kept per frame; the rest are counted. */
-const CAUSES_PER_FRAME = 32;
+export const CAUSES_PER_FRAME = 32;
 
 export type PaintOutcome =
   | "reused"

@@ -212,7 +212,9 @@ interface FrameRecord {
   damage: OutputDamage;
 }
 
-/** The profiler's damage note: how many rects and what fraction of the surface. */
+/** The profiler's damage note: how many rects and what fraction of the surface
+ *  the frame presented. A `drawNow` frame presents `FULL_DAMAGE` and is noted
+ *  as fraction 1 (`SkiaFrameSample.damage`). */
 function noteDamage(damage: OutputDamage, surface: Surface, age: 0 | 1): void {
   if (damage.kind === "full") {
     noteSkiaDamage(1, 1, age);

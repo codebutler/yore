@@ -1440,7 +1440,7 @@ test("dragging a tool window's titlebar onto a guide docks it there; Escape canc
       {
         type: "window-frame",
         id,
-        event: { type: "drag-move", gesture: { frame, delta: { x: -890, y: 170 } } }, // (20, 300)
+        event: { type: "drag-move", gesture: { frame, delta: { x: -890, y: 170 }, scale: 1 } }, // (20, 300)
       },
       tree,
     );

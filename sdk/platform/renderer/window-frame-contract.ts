@@ -437,6 +437,9 @@ export interface WindowDragStart {
 export interface WindowDragMove {
   readonly frame: WindowFrameRect;
   readonly delta: { readonly x: number; readonly y: number };
+  /** The device scale the renderer placed this step at
+   *  (`windowDragPosition`): windows carried with it follow the same grid. */
+  readonly scale: number;
 }
 
 export interface WindowGestureEnd {

@@ -1,0 +1,105 @@
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_f857a10c19be13 5,7,14,17,28
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_63a828af99a18e 225-255
+scripts/native/worker-factories.ts
+  s_c50b2544a38862::t_6064128168ccfd 17-46
+sdk/gui/internal/editor-bidi-task.test.ts
+  s_c50b2544a38862::t_c909a6c3d550aa 1-2,5-9,16-17,63-67,88,95,102-103,111,113,126,153,226-240
+sdk/gui/internal/editor-bidi-task.ts
+  s_2beaca20371709::t_c5293921612f60 1-4,65-66,75,103-125,127,143-144,147
+sdk/gui/internal/editor-bidi-worker-runtime.ts
+  s_c50b2544a38862::t_d79d96f7b119ee 1-42
+sdk/gui/internal/editor-bidi-worker.ts
+  s_c50b2544a38862::t_69aeec9c7e8a6d 1-2,4
+sdk/gui/internal/editor-indentation-task.test.ts
+  s_c50b2544a38862::t_0c9b57e3ce6742 1-2,22,24-25,58
+sdk/gui/internal/editor-indentation-task.ts
+  s_2beaca20371709::t_966868032eee21 1-4,23-24,33,72-88,91,107-108,111
+sdk/gui/internal/editor-indentation-worker-runtime.ts
+  s_c50b2544a38862::t_b681f63a1932aa 1-18
+sdk/gui/internal/editor-indentation-worker.ts
+  s_c50b2544a38862::t_9ac962856b1c70 1-2,4
+sdk/gui/internal/editor-search-task.test.ts
+  s_c50b2544a38862::t_381197871a8dcd 1-2,72-96
+sdk/gui/internal/editor-search-task.ts
+  s_2beaca20371709::t_476ea859db246d 1-5,15-18,27-28,34-35,39,62-67
+sdk/gui/internal/editor-search-worker-runtime.ts
+  s_c50b2544a38862::t_47b35afde0276d 1-16
+sdk/gui/internal/editor-search-worker.ts
+  s_c50b2544a38862::t_557a584fb290a0 1-2,4
+sdk/gui/internal/editor-syntax-task.test.ts
+  s_c50b2544a38862::t_726883442abc48 1-2,26,28-32,59
+sdk/gui/internal/editor-syntax-task.ts
+  s_2beaca20371709::t_71d3ccaa4ab02a 1-4,21-22,31,65-81,84,100-101,104
+sdk/gui/internal/editor-syntax-worker-runtime.ts
+  s_c50b2544a38862::t_7a65e4e8471147 1-20
+sdk/gui/internal/editor-syntax-worker.ts
+  s_c50b2544a38862::t_853c87ded9e762 1-2,4
+sdk/gui/internal/editor-worker-contract.ts
+  s_c50b2544a38862::t_fb28d2fbd238a4 1-37
+sdk/gui/internal/editor-worker-factories.ts
+  s_c50b2544a38862::t_ee4ab4d7c00a5a 1-75
+sdk/gui/internal/editor-worker-host.fixture.ts
+  s_c50b2544a38862::t_b705693fdba93d 1-53
+sdk/gui/internal/rich-text/malformed-worker.fixture.ts
+  s_c50b2544a38862::t_1e3e966014bbc7 1-2
+sdk/gui/internal/rich-text/worker-client.test.ts
+  s_c50b2544a38862::t_0f758768d77fc0 1-4,85-86,106-108,113,117,129-135,138,140-146,383-403
+sdk/gui/internal/rich-text/worker-client.ts
+  s_2beaca20371709::t_67a6b0251ca928 2-4,31-32,44,91-97,99-150,152-170,172,174-182,184-218,220-225,227,263-264,266
+sdk/gui/internal/rich-text/worker-runtime.ts
+  s_c50b2544a38862::t_dbf3f164ac902c 1-123
+sdk/gui/internal/rich-text/worker.ts
+  s_c50b2544a38862::t_89598a398b7c53 1-2,4
+sdk/platform/drawing/painter-worker-host.ts
+  s_c50b2544a38862::t_c9c15557e38b97 90
+sdk/platform/host-worker-events.ts
+  s_2beaca20371709::t_e426c6198191d2 1-21
+sdk/platform/host-worker.ts
+  s_c50b2544a38862::t_0dc92233b68dbf 6
+sdk/platform/renderer/rich-text-embeds.ts
+  s_c50b2544a38862::t_6dcc9e23fc9f51 7
+sdk/platform/web-worker.test.ts
+  s_c50b2544a38862::t_024fb9a730b0d0 43-60
+sdk/platform/web-worker.ts
+  s_c50b2544a38862::t_08d11588e827ca 9,23-24
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_c50b2544a38862::t_06fa37353c8d2c 477-511
+sdk/system/apps/internal/worker/app-worker.ts
+  s_c50b2544a38862::t_c2357850305d99 1,430-439,443-455,470,489-493
+sdk/system/apps/internal/worker/editor-app.fixture.ts
+  s_c50b2544a38862::t_6b0e84621013ea 1-54
+sdk/system/apps/internal/worker/editor-worker-factories.ts
+  s_c50b2544a38862::t_b22d8ac3397a47 1-43
+sdk/wren/worker-client.ts
+  s_c50b2544a38862::t_d782bb449d9a74 320
+shell/browser-worker-factories.ts
+  s_c50b2544a38862::t_1c002ac6aa2257 14-43
+shell/desktop-worker-factories.ts
+  s_c50b2544a38862::t_70534ae7feb7a8 1-5,17,37-43,45,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "398f5883debe6915e10ccd05d1ad291530654fac",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

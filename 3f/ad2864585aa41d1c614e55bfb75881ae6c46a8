@@ -1,0 +1,86 @@
+sdk/gui/internal/widgets/button.ts
+  s_ec0c8074a55d01::t_4875618bac5545 9,13,583-593,596-598
+  s_ec0c8074a55d01::t_32e360246ae9fa 22,28,616-618
+  s_ec0c8074a55d01::t_b7e19ca0527542 594-595
+  s_ec0c8074a55d01::t_b0ab0719896137 599
+sdk/platform/renderer/widget-defaults.test.ts
+  s_ec0c8074a55d01::t_74b7c0dba7bd73 572,686
+  s_ec0c8074a55d01::t_32e360246ae9fa 63,108,444,554,564,605,682
+sdk/platform/renderer/widget-defaults.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 47,50,56,62-71
+sdk/gui/internal/widgets/button.test.ts
+  s_ec0c8074a55d01::t_c9b1024790202a 48-50,58-74
+  s_ec0c8074a55d01::t_b7e19ca0527542 51-57
+docs/wren/declarations/gui/toolkit.wren
+  s_ec0c8074a55d01::t_32e360246ae9fa 2377-2379,2382-2384
+docs/wren/SIGNATURES.md
+  s_ec0c8074a55d01::t_32e360246ae9fa 3597-3598
+sdk/system/dialog/internal/date-picker.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 98,109
+apps/wrench/props.test.ts
+  s_ec0c8074a55d01::t_9b65e152f45d38 483
+  s_ec0c8074a55d01::t_a6814d44065eda 485
+apps/wrench/samples/solitaire.wrench
+  s_ec0c8074a55d01::t_4dea68fb7ff518 51,64,77,90,103,116,129,142,155,168,181
+apps/chirp/view.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 886,1076
+  s_ec0c8074a55d01::t_22058ecae0f460 870-872
+sdk/gui/internal/widgets/widget-properties.test.ts
+  s_ec0c8074a55d01::t_a6814d44065eda 182
+apps/clock/clock.wap
+  s_ec0c8074a55d01::t_4dea68fb7ff518 167,193
+apps/wrench/samples/hearts.wrench
+  s_ec0c8074a55d01::t_4dea68fb7ff518 52
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_ec0c8074a55d01::t_4dea68fb7ff518 422,424,439
+  s_ec0c8074a55d01::t_f99368a13e48f7 389-405
+sdk/wren/generated/designer/StatusToggle.ts
+  s_ec0c8074a55d01::t_4875618bac5545 103,108
+apps/page/float.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 67
+  s_ec0c8074a55d01::t_4875618bac5545 60-61
+sdk/wren/gen/designer.test.ts
+  s_ec0c8074a55d01::t_72d2f81298f92f 110
+apps/wrench/samples/reversi.wrench
+  s_ec0c8074a55d01::t_a6814d44065eda 38
+blog/2026-11-05-defaults-have-callers.md
+  s_ec0c8074a55d01::t_0053a25e533ff3 6,67-84
+  s_ec0c8074a55d01::t_5a724871ad6655 62-66
+  s_ec0c8074a55d01::t_9b970fb550f56b 54-55
+sdk/platform/renderer/scene-layout.test.ts
+  s_ec0c8074a55d01::t_74b7c0dba7bd73 1788
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 149
+shell/boot-session.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 364,483
+shell/run-dialog.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 301,326
+sdk/wren/runtime/form-model.test.ts
+  s_ec0c8074a55d01::t_5a2f2f1d5327b0 288,1101-1113
+  s_ec0c8074a55d01::t_9b65e152f45d38 1129,1133
+  s_ec0c8074a55d01::t_ed345fc24e6c7b 1114
+docs/list-button-defaults-audit.md
+  s_ec0c8074a55d01::t_0053a25e533ff3 39-56,66
+  s_ec0c8074a55d01::t_5a724871ad6655 65,69
+sdk/platform/renderer/skia-host-input-cancellation.test.ts
+  s_ec0c8074a55d01::t_72d2f81298f92f 2-3,21-24,35,80
+sdk/wren/generated/designer/Button.ts
+  s_ec0c8074a55d01::t_32e360246ae9fa 172
+  s_ec0c8074a55d01::t_4875618bac5545 148,152-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fad2864585aa41d1c614e55bfb75881ae6c46a8",
+  "prompts": {},
+  "sessions": {
+    "s_ec0c8074a55d01": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab61-2f62-76b1-8fab-e507d14656b8",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

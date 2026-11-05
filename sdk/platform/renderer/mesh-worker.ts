@@ -88,8 +88,16 @@ function multiply(a: Float32Array, b: Float32Array): Float32Array {
   for (let c = 0; c < 4; c++) {
     for (let r = 0; r < 4; r++) {
       let s = 0;
-      for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
-      out[c * 4 + r] = s;
+      for (let k = 0; k < 4; k++) {
+        const aValue = a[k * 4 + r];
+        const bValue = b[c * 4 + k];
+        if (aValue === undefined || bValue === undefined)
+          throw new RangeError("Matrix multiplication index is out of range");
+        s += aValue * bValue;
+      }
+      const index = c * 4 + r;
+      if (index >= out.length) throw new RangeError("Matrix output index is out of range");
+      out[index] = s;
     }
   }
   return out;
@@ -111,7 +119,14 @@ function translation(x: number, y: number, z: number): Float32Array {
 
 /** Upper-left 3×3 of a rotation-only modelview is its own normal matrix. */
 function normalMatrix(m: Float32Array): Float32Array {
-  return new Float32Array([m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]);
+  const indexes = [0, 1, 2, 4, 5, 6, 8, 9, 10];
+  return new Float32Array(
+    indexes.map((index) => {
+      const value = m[index];
+      if (value === undefined) throw new RangeError(`Normal matrix index ${index} is out of range`);
+      return value;
+    }),
+  );
 }
 
 interface Renderer {

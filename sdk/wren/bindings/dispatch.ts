@@ -741,6 +741,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
     const [id, , run, token] = call;
+    const resumeTicket = resuming.at(-1);
     if (disposed || ended(id)) {
       if (token !== undefined) resolveAnswer(token, "default", "dropped");
       runDropped(run);
@@ -760,9 +761,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       mergeInto(heldOf(calling), call, merge);
     }
     // Answered early and not yet waiting again: it is the next wait's.
-    else if (resuming !== null) {
+    else if (resumeTicket !== undefined) {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
-      mergeInto(dueOf(resuming), call, merge);
+      mergeInto(dueOf(resumeTicket), call, merge);
     } else {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
@@ -805,9 +806,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return list;
   }
 
-  /** A call answered early whose script has not asked to wait on it again
-   *  yet (RESUME): a block fired in that gap is due on its next wait. */
-  let resuming: number | null = null;
+  /** Calls answered early whose script has not asked to wait again
+   *  (RESUME), outermost first. A nested wait must not erase its enclosing
+   *  gap: after it finishes, new blocks still belong to the outer call. */
+  const resuming: number[] = [];
+
+  function resumed(ticket: number): void {
+    const index = resuming.indexOf(ticket);
+    if (index >= 0) resuming.splice(index, 1);
+  }
 
   function interpretEnded(): void {
     if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "ended", { resuming });
@@ -815,24 +822,30 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       flagLog("yore.wren.blockDebug", "wren-block", "ended-while-waiting", {
         ticket: waiting.ticket,
       });
-    const ticket = resuming;
-    if (ticket === null) return;
-    resuming = null;
-    parked.delete(ticket);
-    onWaits.delete(ticket);
-    const calls = [...(held.get(ticket) ?? []), ...(due.get(ticket) ?? [])];
-    held.delete(ticket);
-    due.delete(ticket);
-    if (blockDbg)
-      flagLog("yore.wren.blockDebug", "wren-block", "dead-ticket", {
-        ticket,
-        requeued: calls.map(([id]) => id),
-      });
+    // An ended interpret will never RESUME any enclosing wait. Remove all
+    // of them before delivering their unrun blocks, or delivery could put
+    // a block back onto another dead ticket. Run tokens retain fire order
+    // across nested tickets and each ticket's held/due lists.
+    const calls: Call[] = [];
+    for (const ticket of resuming.splice(0)) {
+      parked.delete(ticket);
+      onWaits.delete(ticket);
+      const unrun = [...(held.get(ticket) ?? []), ...(due.get(ticket) ?? [])];
+      held.delete(ticket);
+      due.delete(ticket);
+      calls.push(...unrun);
+      if (blockDbg)
+        flagLog("yore.wren.blockDebug", "wren-block", "dead-ticket", {
+          ticket,
+          requeued: unrun.map(([id]) => id),
+        });
+    }
+    calls.sort((a, b) => a[2] - b[2]);
     for (const call of calls) deliver(call, merges.get(call));
   }
 
   function park(ticket: number): Promise<string> {
-    if (resuming === ticket) resuming = null;
+    resumed(ticket);
     const result = parked.get(ticket)!;
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
@@ -843,7 +856,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         if (waiting?.ticket === ticket) waiting = null;
         waited("waited");
         answered = true;
-        if (parked.has(ticket)) resuming = ticket;
+        if (parked.has(ticket)) resuming.push(ticket);
         const calls = held.get(ticket) ?? [];
         const run = [
           ...calls.filter((call) => includeOrdinary || runsInside(call)),
@@ -861,7 +874,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
             held: (held.get(ticket) ?? []).map(([id]) => id),
           });
         if (waiting === me) waiting = null;
-        if (resuming === ticket) resuming = null;
+        resumed(ticket);
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);

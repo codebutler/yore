@@ -253,6 +253,80 @@ test("a running genie reports full", () => {
   }
 });
 
+test("every run kind is held as a run and reads full while queued and running", async () => {
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  type Start = (
+    effects: SkiaWindowEffects,
+    id: number,
+    paint: () => void,
+  ) => Promise<unknown> | void;
+  const kinds: [string, Start][] = [
+    ["genie", (e, id) => e.genieMinimize(id, target, [id])],
+    ["flip", (e, id) => e.flip([id], target, "minimize", () => {})],
+    ["dissolve", (e, id) => e.dissolve("burn", [id])],
+    ["reveal", (e, id) => e.reveal([id])],
+    [
+      "sheet",
+      (e, id) =>
+        e.sheet(
+          id,
+          () => target,
+          "minimize",
+          () => {},
+        ),
+    ],
+    ["morph", (e, id) => e.morphResize(id, () => {})],
+    ["reverse restore", (e, id) => e.genieRestore(id, target, [id])],
+    [
+      "close capture → dissolve",
+      async (e, id, paint) => {
+        const captured = e.prepareCloseCapture!([id]);
+        paint(); // Captures off screen; nothing runs yet.
+        await captured;
+        expect(e.animating).toBe(false);
+        e.dissolve("fade", [id]);
+      },
+    ],
+    [
+      "supersede",
+      async (e, id) => {
+        const first = e.genieMinimize(id, target, [id]);
+        void e.flip([id], target, "minimize", () => {});
+        // The second run of the window ends the first, unplayed.
+        expect(await first).toBe(false);
+      },
+    ],
+  ];
+  for (const [kind, start] of kinds) {
+    const view = mountTree();
+    const clock = { now: 0 };
+    const { effects } = effectsFor(view.tree, clock);
+    const paint = () =>
+      effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+        tree.paintCached(canvas),
+      );
+    try {
+      paint(); // `hostsEnabled` needs a painted frame.
+      expect(effects.animating).toBe(false);
+      void start(effects, view.root.id, paint);
+      await Promise.resolve();
+      // Queued: `animating` is true only while a run (or wobble) is held.
+      expect({ kind, animating: effects.animating }).toEqual({ kind, animating: true });
+      expect({ kind, damage: effects.outputDamage() }).toEqual({ kind, damage: FULL_DAMAGE });
+      effects.advance([view.tree]);
+      expect({ kind, damage: effects.outputDamage() }).toEqual({ kind, damage: FULL_DAMAGE });
+      // Started inside this paint: still held, and full until an `advance`
+      // plans it.
+      paint();
+      expect({ kind, animating: effects.animating }).toEqual({ kind, animating: true });
+      expect({ kind, damage: effects.outputDamage() }).toEqual({ kind, damage: FULL_DAMAGE });
+    } finally {
+      effects.dispose();
+      view.dispose();
+    }
+  }
+});
+
 /** The window's snapshot rect: its frame with the shadow gutter. */
 function snapshotRect(tree: SkiaTree): Rect {
   const r = tree.rect(tree.scene.rootId);

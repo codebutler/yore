@@ -534,7 +534,11 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   }
 
   function copyWireLink(pubkey: string, path: string): void {
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    const nav = (
+      globalThis as typeof globalThis & {
+        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+      }
+    ).navigator;
     try {
       void nav.clipboard?.writeText(formatWireLink(pubkey, path));
     } catch {}

@@ -143,6 +143,21 @@ by the native output host. Real Chromium verification exercised gain/mute,
 tone analysis, WAV playback, player close, stream reopen and a FluidSynth
 SoundFont note. Calc still displays `5` after actual `2 + 3 =` input.
 
+## S.2: text PDF export
+
+The current ratchet is **128 preflight diagnostics**, down from 152 after
+moving the shared document service's text-PDF export behind `PdfExportHost`.
+The fast check is 184, down from 208. Browser and Bun bind the existing jsPDF
+exporter lazily; the scriptc slice refuses this unused capability explicitly.
+Its graph no longer imports the DOM rasterization helpers or their vendor
+bundle merely to describe a document export operation.
+
+The host adapter produces the same selectable, paginated PDF. A Chromium
+check generated 100 numbered lines through the host, reopened the PDF with
+the actual browser PDF engine, and read the first and last lines across three
+pages. Graph tests also keep the browser PDF and compression adapters out of
+the slice.
+
 ## Reference verification
 
 The Bun desktop before/after scenario used the same current Skia dylib,

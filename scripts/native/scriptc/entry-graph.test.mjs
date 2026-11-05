@@ -26,6 +26,9 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "sdk/platform/web-audio.ts",
     "sdk/platform/vendors/fluid-synth.ts",
     "sdk/platform/vendors/browser-runtime-bundle.ts",
+    "sdk/platform/vendors/pdf-export.ts",
+    "sdk/platform/stream-compression.ts",
+    "sdk/system/files/internal/user-fs.ts",
   ])
     expect(inputs).not.toContain(forbidden);
   // Scan source imports too: Bun replaces node:v8 with a builtin and emits

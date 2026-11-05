@@ -41,3 +41,7 @@ bindWasmHost(engineWasmHost);
 import { bindCompressionHost } from "../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../sdk/platform/stream-compression.ts";
 bindCompressionHost(streamCompressionHost);
+
+import { bindPdfExportHost } from "../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
+bindPdfExportHost(jsPdfExportHost);

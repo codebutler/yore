@@ -1,0 +1,47 @@
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_46b0980f6b2585 66-67,995
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_1eec92f94b01fc 5,7,11-12,38,67
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_4ae168e6dff525 61-62,74-97
+scripts/test-preload.js
+  s_c50b2544a38862::t_236b268a0456c5 39-43
+sdk/platform/compression.ts
+  s_c50b2544a38862::t_e3c64468673a16 1-35
+sdk/platform/desktop-tile-compression.ts
+  s_c50b2544a38862::t_954157177aa3d1 1-4,6,8,15-16,18,20
+sdk/platform/desktop-tile-decoder.worker.ts
+  s_c50b2544a38862::t_e9f2087673b82d 1-3,18-19
+sdk/platform/desktop-tile-encoder.worker.ts
+  s_c50b2544a38862::t_7a53b1f1675b0a 1-3,9-10
+sdk/platform/pixels-png.ts
+  s_c50b2544a38862::t_b43e8c82ca20c7 1-2,98-99
+sdk/platform/stream-compression.test.ts
+  s_c50b2544a38862::t_6913f8e8f03a39 1-50
+sdk/platform/stream-compression.ts
+  s_c50b2544a38862::t_0f4c5b5065ef70 1-42
+sdk/system/files/internal/chunk-codec.ts
+  s_c50b2544a38862::t_769be384d28e73 3,7,43,45,56
+sdk/system/files/internal/chunk-worker.ts
+  s_c50b2544a38862::t_c00efa564479ce 1-3,17-18
+sdk/system/files/internal/versions-policy.ts
+  s_c50b2544a38862::t_03f79f329a20d2 24
+shell/bootstrap-host.ts
+  s_c50b2544a38862::t_fe1c53ad94c696 46-49,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e552c4e8d8abcda47eedb4d937e6feb9a25c59e",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

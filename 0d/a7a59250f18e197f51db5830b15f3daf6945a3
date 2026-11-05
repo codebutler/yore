@@ -1,0 +1,28 @@
+sdk/platform/vendors/stuffit/wasm-abi.ts
+  s_d32a35bef22d9f::t_396b438354fe95 8-122,149
+sdk/platform/vendors/stuffit/worker.ts
+  s_d32a35bef22d9f::t_27769042e12b61 4-86
+  s_d32a35bef22d9f::t_db89758a115a58 87
+sdk/lib/archive/internal/backends.ts
+  s_d32a35bef22d9f::t_7fa3e8b73f04e8 17
+sdk/platform/vendors/stuffit/index.ts
+  s_d32a35bef22d9f::t_9bee10da66a56a 1,11-46,48-51,53-56,64,69,72-73,76-77,81-82,95,105,107-109,113-114,124
+sdk/platform/vendors/stuffit/wasm-abi.test.ts
+  s_d32a35bef22d9f::t_b22b8164e02d45 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0da7a59250f18e197f51db5830b15f3daf6945a3",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

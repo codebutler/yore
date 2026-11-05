@@ -602,8 +602,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let errorSheetOpen = false;
   /** Lines each applied edit's class compiled at (see applyNow). */
   const swapWindows: { unit: string; start: number; end: number }[] = [];
-  /** Whether each form's class declared `construct new()` at boot (its boot
-   *  class calls super() then; a re-swap keeps it that way). */
   const unregister = proc.registerTeardown(() => end());
   // The run is an explicit process service while its VM is alive. A form can
   // close during a waiting handler, which may still show another form. The

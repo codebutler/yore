@@ -62,10 +62,11 @@ await rejected({
 });
 await rejected(Promise.reject(new Error("promise")));
 const twice = {
-  then(resolve: (value: string) => void, reject: (error: unknown) => void) {
-    resolve("first");
+  then(resolve: (value: unknown) => void, reject: (error: unknown) => void) {
+    resolve(new Promise<string>((answer) => queueMicrotask(() => answer("first"))));
     reject(new Error("second"));
     resolve("third");
+    throw new Error("fourth");
   },
 };
 console.log(`settled ${await mapHostResult(twice, text)}`);

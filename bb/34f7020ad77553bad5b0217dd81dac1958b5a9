@@ -1,0 +1,44 @@
+sdk/wren/debug-engine.ts
+  s_689a4b3c615236::t_44c71baf83f916 61-62
+  s_689a4b3c615236::t_d58b04ee154fef 114-115,292-296
+apps/scribe/store.test.ts
+  s_689a4b3c615236::t_1919fd58ac210e 74,163,172
+apps/scribe/store.ts
+  s_689a4b3c615236::t_1919fd58ac210e 93
+sdk/wren/wire-vm.test.ts
+  s_689a4b3c615236::t_3ced84f30731ca 124-129,132
+  s_689a4b3c615236::t_c8aff2d84678f8 78-123,130-131,133-138
+apps/scribe/errors-vm.test.ts
+  s_689a4b3c615236::t_1919fd58ac210e 45
+scripts/bench-wren-events.ts
+  s_689a4b3c615236::t_14e8da2a87f1f4 7-8,83,96-97
+  s_689a4b3c615236::t_939832e611cd6d 78-80,86-87,94-95,98-99,102,115-116,124
+  s_689a4b3c615236::t_a5c1ef0e529bfa 81-82,84-85
+  s_689a4b3c615236::t_a449db24ade413 1-6,9-77,88-93,100-101,103-114,117-123,125-127
+sdk/wren/bindings/emit-wren.ts
+  s_689a4b3c615236::t_44c71baf83f916 248,271,531,633,637
+sdk/wren/host-source.ts
+  s_689a4b3c615236::t_64f48b774ebc74 16,23,26-27,32,36-40
+sdk/wren/diagnostics.ts
+  s_689a4b3c615236::t_1919fd58ac210e 79
+sdk/wren/main.ts
+  s_689a4b3c615236::t_d58b04ee154fef 85-95
+vendor/wren/wren_host.c
+  s_689a4b3c615236::t_9c01e987e6ebb7 83-85,87,94-103,112,131,418-668,919-920
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb34f7020ad77553bad5b0217dd81dac1958b5a9",
+  "prompts": {},
+  "sessions": {
+    "s_689a4b3c615236": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55bcd3c6-1d3e-49b4-8cc8-0c0cfa177cd1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

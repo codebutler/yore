@@ -1,3 +1,5 @@
+import { bindCompressionHost, hasCompressionHost } from "../../../../platform/compression.ts";
+import { streamCompressionHost } from "../../../../platform/stream-compression.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
@@ -428,10 +430,19 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
 
 let instance: AppInstance | null = null;
 let releaseAppWorkers: (() => Promise<void>) | null = null;
+let releaseAppCompression: (() => void) | null = null;
 
-async function releaseWorkersAfterFailure(error: unknown): Promise<never> {
+async function releaseAppServices(): Promise<void> {
   try {
     await releaseAppWorkers?.();
+  } finally {
+    releaseAppCompression?.();
+  }
+}
+
+async function releaseServicesAfterFailure(error: unknown): Promise<never> {
+  try {
+    await releaseAppServices();
   } catch (retirement) {
     throw new AggregateError([error, retirement], "App and nested worker teardown failed");
   }
@@ -446,12 +457,12 @@ async function handleRpc(method: string, args: readonly unknown[]): Promise<unkn
     if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
     result = await (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
   } catch (error) {
-    if (method === "onQuit") return releaseWorkersAfterFailure(error);
+    if (method === "onQuit") return releaseServicesAfterFailure(error);
     throw error;
   }
   // App teardown owns every nested service thread, including work which a
   // view failed to retire. The outer host awaits this RPC before termination.
-  if (method === "onQuit") await releaseAppWorkers?.();
+  if (method === "onQuit") await releaseAppServices();
   return result;
 }
 
@@ -467,6 +478,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   );
   const context = remoteContext(message.app, message.environment.vfsMethods);
   bindSeams(message.environment, context);
+  if (!hasCompressionHost()) releaseAppCompression = bindCompressionHost(streamCompressionHost);
   releaseAppWorkers = bindAppWorkers();
   const started = performance.now();
   const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
@@ -487,7 +499,7 @@ function handleMessage(message: MainMessage): void {
       return;
     case "init":
       void handleInit(message)
-        .catch((error: unknown) => releaseWorkersAfterFailure(error))
+        .catch((error: unknown) => releaseServicesAfterFailure(error))
         .catch((error: unknown) => {
           post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
         });

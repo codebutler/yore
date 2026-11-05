@@ -4,6 +4,7 @@
 // fakes. Then the liveness probe against a fixture that spins.
 
 import { expect, test } from "bun:test";
+import { PNG } from "pngjs";
 import type { WidgetEvent, WidgetId } from "../../../../platform/renderer/types.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -578,3 +579,36 @@ test("app quit awaits both real nested synthesis workers without binding an audi
     await handle.terminate();
   }
 }, 60_000);
+
+for (const failQuit of [false, true])
+  test(`app icon compression is real and released after quit (failure: ${failQuit})`, async () => {
+    const desktop = fakeDesktop("fixture-icons");
+    const handle = spawnAppWorker({
+      app: "fixture-icons",
+      entry: new URL("./icon-app.fixture.ts", import.meta.url).href,
+      context: desktop.context,
+      current: () => true,
+      apps: {
+        quitApp: async () => {},
+        killApp: () => {},
+        openApp: async () => {},
+        isAppWindowVisible: () => false,
+      },
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const instance = handle.module.create!(desktop.context);
+      expect(await instance.compressionBound!()).toBe(true);
+      const url = await instance.icon!();
+      if (typeof url !== "string") throw new Error("Expected encoded app icon");
+      const decoded = PNG.sync.read(Buffer.from(url.split(",")[1]!, "base64"));
+      expect([decoded.width, decoded.height]).toEqual([2, 1]);
+      expect(decoded.data).toEqual(Buffer.from([219, 67, 33, 127, 0, 255, 0, 255]));
+      if (failQuit) await instance.throwOnQuit!();
+      await instance.onQuit!();
+      expect(await instance.compressionBound!()).toBe(false);
+    } finally {
+      await handle.terminate();
+    }
+  }, 60000);

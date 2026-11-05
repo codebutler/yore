@@ -98,3 +98,23 @@ test("the Program API does not import the package installer just to offer disc()
   expect(inputs).not.toContain("sdk/system/packages/internal/install.ts");
   expect(inputs).not.toContain("sdk/system/packages.ts");
 }, 30000);
+
+test("plugin icon encoding reaches portable PNG compression without the canvas graph", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "sdk/system/files/internal/plugins/icon-encode.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  const inputs = Object.keys(result.metafile.inputs);
+  expect(inputs).toContain("sdk/platform/pixels-png.ts");
+  expect(inputs).toContain("sdk/platform/compression.ts");
+  for (const forbidden of [
+    "sdk/platform/canvas.ts",
+    "sdk/platform/web-worker.ts",
+    "sdk/platform/stream-compression.ts",
+    "sdk/platform/browser-pixel-encoding.ts",
+  ])
+    expect(inputs).not.toContain(forbidden);
+}, 30000);

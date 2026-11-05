@@ -356,6 +356,35 @@ preserved. The Speech settings view matched, and its Test speech button reported
 no browser errors. These are browser/Bun behavior checks, not proof of a scriptc
 worker implementation or a compiled desktop.
 
+## Portable plugin icon PNG encoding
+
+Classic Mac and ICO decoded icons now reuse `compressedPngBytesFromRgba` directly,
+without importing the canvas graph or adding an image host seam. The existing
+compression host is bound by browser/Bun roots and explicitly by the app-worker
+composition; app shutdown releases that binding after nested service retirement,
+including when an app's quit hook fails. Invalid dimensions or byte lengths still
+return `null`. A valid image in an unbound realm rejects with the named compression
+capability error instead of silently losing its icon.
+
+The existing decoders bound icons to 256×256 or less, and the encoder enforces
+that same limit. Browser before/after decoded RGBA hashes, including partial and
+zero alpha, match for actual classic Mac and ICO decoder output and a maximum-size
+gradient. Bun PNG decoding preserves the original straight RGBA bytes, and a real
+app worker produces the same pixels. Filer's embedded ICO glyph matches visually.
+
+The existing portable PNG encoder uses filter zero. Its compressed output is
+103 bytes versus the canvas encoder's 135 for the 32-pixel Mac fixture, and 798
+versus 246 bytes for the 16-pixel partial-alpha ICO fixture. The synthetic
+256×256 gradient grows from **27,998 to 209,032 bytes**; using compression avoids
+the 262,488-byte stored-DEFLATE output, but does not match the canvas codec's
+filter selection. This size limitation remains explicit rather than expanding
+this boundary change into a PNG algorithm rewrite.
+
+Twelve local browser runs of that 256×256 case measured synchronous preprocessing
+at at most 4.25 ms and the complete asynchronous encode at at most 25.92 ms.
+These are bounded local measurements, not a performance guarantee for other
+hosts. The PNG algorithms and the separate full desktop baseline are unchanged.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

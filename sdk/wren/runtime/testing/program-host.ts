@@ -296,7 +296,7 @@ export interface TestRun {
   formWindow(form?: string): Window;
   /** Every popupMenu code asked for: [form id, the menu, x, y]. */
   readonly popups: [string, Menu, number | null, number | null][];
-  /** Names of the forms whose windows are showing. */
+  /** Names of live shown forms, once per name in first-instance adoption order. */
   shown(): string[];
   loaded(): string[];
   /** A launch from the desktop (a file, a URL, a relaunch), as a made app's
@@ -749,8 +749,10 @@ export async function startProgramHost(
               observed?.name &&
               !/[@/]/.test(local)
             ) {
-              byName.set(`${doc.form.name}.${observed.name}`, observed);
-              if (!byName.has(observed.name)) byName.set(observed.name, observed);
+              const qualified = `${doc.form.name}.${observed.name}`;
+              if (isDefaultCopy(formId) || !byName.has(qualified)) byName.set(qualified, observed);
+              if (startupTarget?.window === root || !byName.has(observed.name))
+                byName.set(observed.name, observed);
             }
           }
           for (const child of childrenOf(node)) walk(child);
@@ -1990,9 +1992,14 @@ export async function startProgramHost(
     },
     parentOf(id) {
       const child = all.get(idOf(id));
-      const parent = child?.spec.parent;
-      const c = parent && child.formId ? all.get(copyObjectId(child.formId, parent)) : undefined;
-      return c ? { id: c.spec.id, name: c.spec.name || c.spec.id } : null;
+      // The observed tree includes UserControl placement and Repeater row
+      // scopes; a design spec's parent is local to its template only.
+      for (let parent = child?.instance.widget.parent; parent; parent = parent.parent) {
+        const c = parent instanceof Widget ? byWidget.get(parent) : undefined;
+        if (c && c.formId === child?.formId)
+          return { id: c.spec.id, name: c.spec.name || c.spec.id };
+      }
+      return null;
     },
     widget(id) {
       const c = all.get(idOf(id));
@@ -2258,8 +2265,7 @@ export async function startProgramHost(
     formWindow(form) {
       return hostForm(form !== undefined ? formOf(form) : defaultFormId());
     },
-    shown: () =>
-      p.forms.filter((f) => formHosts.get(f.id)?.isVisible() === true).map((f) => f.doc.form.name),
+    shown: () => [...new Set(shownForms().map((form) => form.name))],
     loaded: () => {
       syncBuilt();
       return p.forms

@@ -2,8 +2,15 @@ import { expect, spyOn, test } from "bun:test";
 import * as documentKinds from "../../../lib/documents/internal/kind.ts";
 import { deliverIntent, type Program } from "../../../system/program/internal/program.ts";
 import { createRasterizer } from "../../../platform/drawing/raster.ts";
-import { addControl, setCode } from "../form-model.ts";
-import { blankProject, documentProject, formAppProject, replaceForm } from "../project-model.ts";
+import { addControl, setCode, setBind } from "../form-model.ts";
+import {
+  addUserControl,
+  blankProject,
+  documentProject,
+  formAppProject,
+  replaceForm,
+} from "../project-model.ts";
+import { copyObjectId } from "../form-copies.ts";
 import { createFormDriver } from "./form-driver.ts";
 import { startProgramHost } from "./program-host.ts";
 import { runTests } from "./runner.ts";
@@ -250,6 +257,128 @@ class DocumentForm is Form {
       expect(first.isShown()).toBe(false);
       expect(second.isShown()).toBe(true);
       expect(second.documentValue()).toBe("changed second");
+    } finally {
+      await host.dispose();
+    }
+  });
+
+  test(`${thread}: shown names include generated copies once in adoption order`, async () => {
+    const first = "/Home/Documents/first.wrench-doc";
+    const second = "/Home/Documents/second.wrench-doc";
+    const host = await startProgramHost(documentAfterLauncher(), {
+      thread,
+      documentPath: first,
+      files: new Map([
+        [first, "one"],
+        [second, "two"],
+      ]),
+    });
+    try {
+      expect(host.shown()).toEqual(["DocumentForm"]);
+      await host.showForm("Form1");
+      await host.deliver({ kind: "open", paths: [second] });
+      expect(host.shownForms()).toHaveLength(3);
+      expect(host.shown()).toEqual(["DocumentForm", "Form1"]);
+      await host.close(host.startupTarget().id);
+      expect(host.shown()).toEqual(["Form1", "DocumentForm"]);
+    } finally {
+      await host.dispose();
+    }
+  });
+
+  test(`${thread}: startup aliases beat conflicting loaded launcher controls`, async () => {
+    let p = documentAfterLauncher();
+    const launcher = addControl(p.forms[0]!.doc, "TextArea", {
+      id: "c_launcher_editor",
+      name: "editor",
+      rect: { x: 0, y: 0, width: 100, height: 40 },
+    }).doc;
+    p = replaceForm(p, "f_1", launcher);
+    p = replaceForm(
+      p,
+      "f_note",
+      setCode(
+        p.forms[1]!.doc,
+        p.forms[1]!.doc.code.replace(
+          "class DocumentForm is Form {",
+          "class DocumentForm is Form {\n  construct new() { Forms.Form1.show() }",
+        ),
+      ),
+    );
+    const path = "/Home/Documents/alias.wrench-doc";
+    const host = await startProgramHost(p, {
+      thread,
+      documentPath: path,
+      files: new Map([[path, "document"]]),
+    });
+    try {
+      expect(host.get("editor", "value")).toBe("document");
+      expect(host.get("Form1.editor", "value")).toBe("");
+      expect(host.get("DocumentForm.editor", "value")).toBe("document");
+      await host.input("editor", "copy edit");
+      expect(host.document()!.value).toBe("copy edit");
+      expect(host.get("c_launcher_editor", "value")).toBe("");
+    } finally {
+      await host.dispose();
+    }
+  });
+
+  test(`${thread}: copied UserControl and Repeater parents follow their actual placement`, async () => {
+    let p = addUserControl(documentAfterLauncher(), "u_part").project;
+    const unit = p.userControls[0]!;
+    let part = addControl(unit.doc, "Box", {
+      id: "c_inner",
+      name: "inner",
+      rect: { x: 0, y: 0, width: 200, height: 100 },
+    }).doc;
+    part = addControl(part, "Text", {
+      id: "c_text",
+      name: "label",
+      parent: "c_inner",
+      rect: { x: 0, y: 0, width: 100, height: 20 },
+    }).doc;
+    part = addControl(part, "Repeater", {
+      id: "c_rep",
+      name: "rep",
+      parent: "c_inner",
+      rect: { x: 0, y: 20, width: 200, height: 80 },
+    }).doc;
+    part = addControl(part, "Box", {
+      id: "c_row",
+      name: "rowBox",
+      parent: "c_rep",
+      rect: { x: 0, y: 0, width: 200, height: 30 },
+    }).doc;
+    part = addControl(part, "Text", {
+      id: "c_leaf",
+      name: "leaf",
+      parent: "c_row",
+      rect: { x: 0, y: 0, width: 100, height: 20 },
+    }).doc;
+    part = setBind(part, "c_rep", "items", { formula: '["one"]' });
+    p = { ...p, userControls: [{ ...unit, doc: part }] };
+    let doc = addControl(p.forms[1]!.doc, "Box", {
+      id: "c_outer",
+      name: "outer",
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+    }).doc;
+    doc = addControl(doc, unit.doc.form.name, {
+      id: "c_part",
+      name: "part",
+      parent: "c_outer",
+      rect: { x: 0, y: 0, width: 200, height: 100 },
+    }).doc;
+    const host = await startProgramHost(replaceForm(p, "f_note", doc), { thread });
+    try {
+      const fid = host.startupTarget().id;
+      const id = (local: string) => copyObjectId(fid, local);
+      expect(host.parentOf(id("c_part/c_text"))?.id).toBe(id("c_part/c_inner"));
+      expect(host.parentOf(id("c_part/c_inner"))?.id).toBe(id("c_part"));
+      expect(host.parentOf(id("c_part"))?.id).toBe(id("c_outer"));
+      const rows = host.rows(id("c_part/c_rep"));
+      expect(rows).toHaveLength(1);
+      expect(host.parentOf(rows[0]!.leaf!)?.id).toBe(rows[0]!.rowBox);
+      expect(host.parentOf(rows[0]!.rowBox!)?.id).toBe(id("c_part/c_rep"));
     } finally {
       await host.dispose();
     }

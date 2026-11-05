@@ -256,3 +256,12 @@ The sandbox still supplies deliberate test capabilities: recording presentation,
 fake time, private files and network, and input drivers. Those are adapters.
 Program ownership, execution, generated construction, document startup, and the
 form's lifecycle now come from the same machinery used by an application.
+
+Review then caught three observation details around those copies. The public
+shown-name list still enumerated only default forms. A launcher created before
+the document could win a bare control alias despite the captured startup
+identity. And a UserControl's design-parent id is local to its placement; adding
+a copy suffix cannot recover its actual ancestor. Both VM modes reproduced each
+case. Shown names now come from live instances with duplicates removed, startup
+aliases take explicit priority, and parent lookup follows the observed widget
+tree through UserControl and Repeater boundaries.

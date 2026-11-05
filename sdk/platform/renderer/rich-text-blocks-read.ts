@@ -23,7 +23,9 @@ export function parseColor(css: string): ThemeColor | null {
   const value = css.trim();
   const token = /^rgb\(var\(--c-([a-z]+)\)\s*(?:\/\s*([\d.]+))?\)$/.exec(value);
   if (token) {
-    const name = token[1] === "fg" ? "foreground" : token[1];
+    const capturedName = token[1];
+    if (capturedName === undefined) return null;
+    const name = capturedName === "fg" ? "foreground" : capturedName;
     if (
       ["accent", "foreground", "background", "warning", "success", "danger", "share"].includes(name)
     )

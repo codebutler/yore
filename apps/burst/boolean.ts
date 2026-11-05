@@ -62,13 +62,16 @@ export function flatten(obj: BurstObj): Ring[] | null {
     if (obj.subpaths) {
       return obj.subpaths.map((ring: { x: number; y: number }[]) => {
         const out = ring.map((p) => P(p.x, p.y));
-        if (out.length) out.push(out[0]);
+        const first = out[0];
+        if (first) out.push(first);
         return out;
       });
     }
     if (obj.points && obj.points.length >= 3) {
       const ring = obj.points.map((p) => P(p.x, p.y));
-      ring.push(ring[0]);
+      const first = ring[0];
+      if (!first) throw new Error("Path with three points has no first point");
+      ring.push(first);
       return [ring];
     }
   }
@@ -119,6 +122,7 @@ export function booleanOp(doc: BurstDoc, objs: BurstObj[], op: string) {
   }
   if (!subpaths.length) return null;
   const src = objs[0];
+  if (!src) throw new Error("Compound path requires at least one source object");
   return {
     id: allocId(doc as Parameters<typeof allocId>[0]),
     kind: "path",

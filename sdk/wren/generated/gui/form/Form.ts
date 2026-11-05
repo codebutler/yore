@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Document } from "../document/Document.ts";
 import { FormLoadEvent } from "./FormLoadEvent.ts";
 import { FormUnloadEvent } from "./FormUnloadEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -68,6 +69,7 @@ export const Form = defineClass("Form", {
                 },
                 "WindowFrameOptions",
               ),
+              document: t.optional(t.handle(Document)),
             },
             "WindowOptions",
           ),

@@ -12,27 +12,56 @@ export function textareaProjection(document: string): { text: string; offsets: n
   return { text, offsets };
 }
 
+function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 export function textareaEdit(document: string, value: string, anchor: number, focus: number) {
   const old = textareaProjection(document);
   if (old.text === value) return null;
   let from = 0;
-  while (from < old.text.length && from < value.length && old.text[from] === value[from]) from++;
+  while (
+    from < old.text.length &&
+    from < value.length &&
+    requiredAt(old.text, from, "Original textarea") === requiredAt(value, from, "Edited textarea")
+  )
+    from++;
   // Never split a surrogate pair, even when the two emoji share a high surrogate.
-  if (from && /[\uD800-\uDBFF]/.test(old.text[from - 1])) from--;
+  if (from && /[\uD800-\uDBFF]/.test(requiredAt(old.text, from - 1, "Original textarea"))) from--;
   let end = old.text.length;
   let nextEnd = value.length;
-  while (end > from && nextEnd > from && old.text[end - 1] === value[nextEnd - 1]) {
+  while (
+    end > from &&
+    nextEnd > from &&
+    requiredAt(old.text, end - 1, "Original textarea") ===
+      requiredAt(value, nextEnd - 1, "Edited textarea")
+  ) {
     end--;
     nextEnd--;
   }
-  if (end < old.text.length && /[\uDC00-\uDFFF]/.test(old.text[end])) {
+  if (
+    end < old.text.length &&
+    /[\uDC00-\uDFFF]/.test(requiredAt(old.text, end, "Original textarea"))
+  ) {
     end++;
     nextEnd++;
   }
-  const edit = { from: old.offsets[from], to: old.offsets[end], text: value.slice(from, nextEnd) };
+  const edit = {
+    from: requiredAt(old.offsets, from, "Textarea source offset"),
+    to: requiredAt(old.offsets, end, "Textarea source offset"),
+    text: value.slice(from, nextEnd),
+  };
   const result = document.slice(0, edit.from) + edit.text + document.slice(edit.to);
   const offsets = textareaProjection(result).offsets;
-  return { edit, selection: { anchor: offsets[anchor], focus: offsets[focus] } };
+  return {
+    edit,
+    selection: {
+      anchor: requiredAt(offsets, anchor, "Textarea selection anchor"),
+      focus: requiredAt(offsets, focus, "Textarea selection focus"),
+    },
+  };
 }
 
 export interface TextareaWindow {
@@ -70,12 +99,13 @@ export function textareaWindow(
   if (
     from &&
     ((document[from] === "\n" && document[from - 1] === "\r") ||
-      /[\uDC00-\uDFFF]/.test(document[from]))
+      /[\uDC00-\uDFFF]/.test(requiredAt(document, from, "Textarea window")))
   )
     from--;
   if (
     to < document.length &&
-    ((document[to] === "\n" && document[to - 1] === "\r") || /[\uDC00-\uDFFF]/.test(document[to]))
+    ((document[to] === "\n" && document[to - 1] === "\r") ||
+      /[\uDC00-\uDFFF]/.test(requiredAt(document, to, "Textarea window")))
   )
     to++;
   return { from, to, text: document.slice(from, to) };

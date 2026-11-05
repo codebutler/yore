@@ -50,6 +50,7 @@ record WindowFrameOptions {
 
 record WindowOptions {
   frame as WindowFrameOptions
+  document as Document or Null
 }
 
 // A window that loads once, shows (or shows as a dialog) and closes: build

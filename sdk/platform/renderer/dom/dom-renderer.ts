@@ -2301,7 +2301,7 @@ function bindWindowFrameChildren(
   };
   collect(childSnapshots);
   attachment.windowFrame?.bindChildren(children, directBodies);
-  attachment.windowBody = directBodies.length === 1 ? directBodies[0] : null;
+  attachment.windowBody = directBodies.length === 1 ? (directBodies[0] ?? null) : null;
 }
 
 /** Drop a pending preserve when `tree` is realizing `id` again. Leaving the
@@ -2943,6 +2943,7 @@ function reconcileChildren(
   let before: ChildNode | null = null;
   for (let index = inline.length - 1; index >= 0; index--) {
     const child = inline[index];
+    if (!child) throw new RangeError(`Inline child index ${index} is out of range`);
     if (child.element.parentNode !== childParent || child.element.nextSibling !== before) {
       placeBefore(childParent, child.element, before);
     }
@@ -2954,6 +2955,7 @@ function reconcileChildren(
     before = null;
     for (let index = portaled.length - 1; index >= 0; index--) {
       const child = portaled[index];
+      if (!child) throw new RangeError(`Portaled child index ${index} is out of range`);
       if (child.element.parentNode !== portalRoot || child.element.nextSibling !== before) {
         placeBefore(portalRoot, child.element, before);
       }

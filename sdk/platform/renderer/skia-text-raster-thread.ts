@@ -85,7 +85,11 @@ export class SkiaTextRasterThread {
     args: readonly number[],
     signal?: AbortSignal,
   ): Promise<EditingQueryResult> {
-    return this.queries(input, [{ method, args }], signal).then((results) => results[0]);
+    return this.queries(input, [{ method, args }], signal).then((results) => {
+      const result = results[0];
+      if (result === undefined) throw new Error("Editing query returned no result");
+      return result;
+    });
   }
   queries(
     input: RasterParagraphInput,

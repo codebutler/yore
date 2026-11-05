@@ -62,6 +62,14 @@ compared). Measured 2026-11-04 on macOS arm64 at the pinned `SCRIPTC_REF`.
 
 ## Reproduce
 
+`bun run native:scriptc:types [entry]` is the fast loop: plain `tsc` with
+what scriptc type-checks against (`lib.es2025` plus the pinned toolchain's
+`packages/compiler/ambient/` declarations; no DOM, no webworker lib). On
+`desktop-session.ts` it reported 650 error locations in 3.3 s, covering all
+519 of `scriptc coverage`'s preflight, which took 177 s. It cannot see
+scriptc's lowering errors, so the coverage ratchet stays the count of record.
+
+
 `toolchain.mjs` builds Yore's fork of the compiler,
 [codebutler/scriptc](https://github.com/codebutler/scriptc), at the commit it
 pins (`SCRIPTC_REF`), separately from repository dependencies. It needs Node 24

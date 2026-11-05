@@ -1,0 +1,26 @@
+apps/burst/burst-window.ts
+  s_748db6edac0f8f::t_e0fb9d611c60ae 110-115,230,1115
+  s_748db6edac0f8f::t_9d02a80a6eac03 231-234,241,414,426,556,708,778,801,845,853,856,860,1238
+apps/burst/model.ts
+  s_748db6edac0f8f::t_90529b37c4c011 47-52,338-345,413,441,444,470-471,474-475,517-524,556,654-657,666,740-741,746,752,838-841
+apps/burst/burst-types.ts
+  s_748db6edac0f8f::t_25bb65d723673f 48-49
+apps/burst/render.ts
+  s_748db6edac0f8f::t_a0ead62300fd10 29-34,349-351,420
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3015ed93ad4fa8ec10b2029dbb68a8adc4e3e16e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

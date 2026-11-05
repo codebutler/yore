@@ -1131,7 +1131,7 @@ gpuTimeTest("a span completing after its frame was measured is counted in the ne
 function outputWindow(
   owner: ReturnType<typeof createNativeSkia>,
   mode: "0" | "1",
-  options: { gpuTime?: boolean } = {},
+  options: { gpuTime?: boolean; stage?: number } = {},
 ) {
   const saved = {
     texture: process.env.YORE_METAL_OUTPUT_TEXTURE,
@@ -1141,7 +1141,7 @@ function outputWindow(
   if (options.gpuTime) process.env.YORE_SKIA_GPU_TIME = "1";
   else delete process.env.YORE_SKIA_GPU_TIME;
   try {
-    return owner.createWindow(320, 240);
+    return owner.createWindow(320, 240, options.stage ?? 0);
   } finally {
     for (const [key, value] of [
       ["YORE_METAL_OUTPUT_TEXTURE", saved.texture],
@@ -1254,6 +1254,78 @@ gpuTimeTest("metal direct path: every frame is age 0 on a fresh surface", () => 
     owner.dispose();
   }
 });
+
+// The host's test hooks (failure stage 5, metal.mm `ys_host_test`): a dropped
+// drawable, a failed acquire and a lost device, injected on demand.
+/** An output-texture host with its test hooks on. */
+function hookedWindow(owner: ReturnType<typeof createNativeSkia>) {
+  const window = outputWindow(owner, "1", { stage: 5 });
+  const hooks = window.testHooks;
+  if (!hooks) throw new Error("stage 5 made no test hooks");
+  return { window, hooks };
+}
+/** Waits for every submitted present to complete. */
+async function settled(window: ReturnType<ReturnType<typeof createNativeSkia>["createWindow"]>) {
+  const deadline = performance.now() + 3000;
+  while (window.poll().inFlight > 0 && performance.now() < deadline) await Bun.sleep(2);
+  expect(window.poll().inFlight).toBe(0);
+}
+
+gpuTimeTest("a host without the test stage has no test hooks", () => {
+  const owner = createNativeSkia(library!);
+  try {
+    const window = outputWindow(owner, "1");
+    try {
+      expect(window.testHooks).toBeUndefined();
+    } finally {
+      window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTimeTest(
+  "a present with no drawable is skipped, keeps age 1, and the next shows it",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const kit = owner.kit;
+    try {
+      const { window, hooks } = hookedWindow(owner);
+      try {
+        hooks.dropNextDrawable();
+        const first = window.acquireFrame(window.poll().geometry);
+        expect(first.bufferAge).toBe(0);
+        first.surface.getCanvas().clear(kit.Color(200, 0, 0));
+        const submitted = window.poll().submitted;
+        expect(first.present()).toBe(false);
+        first.release();
+        const skipped = window.poll();
+        expect(skipped.skippedPresents).toBe(1);
+        expect(skipped.submitted).toBe(submitted); // no present buffer
+        // Nothing reached a drawable.
+        expect(() => hooks.drawablePixel(5, 5)).toThrow("no drawable presented");
+        // The texture holds the complete frame: the next acquire is age 1 on
+        // the same surface, and a full present shows it.
+        const second = window.acquireFrame(window.poll().geometry);
+        expect(second.bufferAge).toBe(1);
+        expect(second.surface).toBe(first.surface);
+        expect(pixelAt(kit, second.surface.getCanvas(), 5, 5)).toEqual([200, 0, 0, 255]);
+        expect(second.present()).toBe(true);
+        second.release();
+        expect(window.poll().submitted).toBe(submitted + 1);
+        expect(window.poll().skippedPresents).toBe(1);
+        await settled(window);
+        expect(hooks.drawablePixel(5, 5)).toEqual([200, 0, 0, 255]);
+        expect(hooks.drawablePixel(300, 200)).toEqual([200, 0, 0, 255]);
+      } finally {
+        window.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  },
+);
 
 // The texture's present copies it into the drawable on the present buffer,
 // so the frame's GPU time includes the copy (`gpuBusyMs`), and the marker is

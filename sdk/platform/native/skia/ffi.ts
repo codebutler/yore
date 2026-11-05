@@ -276,6 +276,10 @@ const symbols = {
   },
   ys_surface_snapshot_rect: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
   ys_host_create: { args: ["i32", "i32", "i32", "i32"], returns: "u32" },
+  ys_host_test: {
+    args: ["u32", "i32", "i32", "i32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_gpu_frames: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_gpu_time_replay: {
@@ -491,8 +495,23 @@ export interface NativeTextAccessibility {
 /** The OS resized the target while a frame was being acquired or painted.
  * The receipt must still be released; callers may retry with fresh geometry. */
 export class NativeSkiaGeometryChanged extends Error {}
+/** Test-only presentation faults and readback (metal.mm `ys_host_test`). A
+ * window has them only when made with failure stage 5; never otherwise. */
+export interface NativeMetalTestHooks {
+  /** The next present finds no drawable, as an occluded window's would. */
+  dropNextDrawable(): void;
+  /** The next acquire fails after making its output handle. */
+  failNextAcquire(): void;
+  /** Abandons the host's Skia context, as a lost GPU device does. */
+  abandonContext(): void;
+  /** RGBA of (x, y) in the last drawable a present copied into, once its
+   * present buffer has completed. Throws when nothing was presented. */
+  drawablePixel(x: number, y: number): number[];
+}
 
 export interface NativeSkiaWindow {
+  /** Test-only; see NativeMetalTestHooks. Absent on every ordinary window. */
+  readonly testHooks?: NativeMetalTestHooks;
   /** ANGLE-enabled libraries only. Borrows a worker WebGL surface's newest
    *  published frame (GPU-synchronised), or null when nothing new arrived. */
   importWorkerSurface(surface: number): API.SkiaImage | null;
@@ -1746,7 +1765,22 @@ export function createNativeSkia(
       if (!h) throw new Error("Native window disposed");
       checkGeometryFailure();
     }
+    const hook = (op: number, x = 0, y = 0, out = new Uint8Array(4)) => {
+      assertWindow();
+      status(s.ys_host_test(h, op, x, y, out, out));
+      return out;
+    };
+    const testHooks: NativeMetalTestHooks | undefined =
+      failureStage === 5
+        ? Object.freeze({
+            dropNextDrawable: () => void hook(1),
+            failNextAcquire: () => void hook(2),
+            abandonContext: () => void hook(3),
+            drawablePixel: (x: number, y: number) => Array.from(hook(4, x, y)),
+          })
+        : undefined;
     const window: NativeSkiaWindow = {
+      testHooks,
       importWorkerSurface(surface) {
         assertWindow();
         const extension = (workerImport ??= runtimeDlopen(path, {

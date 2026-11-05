@@ -284,6 +284,15 @@ struct MetalHost : Host {
   // Presents that found no drawable (or a stale one): the texture is right,
   // the screen is not, until the next present copies it.
   uint32_t skippedPresents = 0;
+  // Test hooks (ys_host_create failure stage 5, `ys_host_test`); off on every
+  // other host, so none of these is ever set in production.
+  bool testHooks = false, testFailAcquire = false;
+  uint32_t testDropDrawables = 0;
+  // Each present's drawable copied into a shared buffer on its present
+  // buffer, for `ys_host_test` op 4.
+  id<MTLBuffer> testReadback = nil;
+  id<MTLCommandBuffer> testReadbackCommand = nil;
+  NSUInteger testReadbackWidth = 0, testReadbackHeight = 0;
   std::vector<Presented> pending;
   std::deque<Event> events;
   std::unordered_map<SDL_JoystickID, SDL_Gamepad *> gamepads;
@@ -672,6 +681,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
       host->context->setResourceCacheLimit(256 * 1024 * 1024);
       require(failStage != 3, "injected Metal initialization failure");
       host->failInitialPoll = failStage == 4;
+      host->testHooks = failStage == 5;
       host->eventClockOffset =
           CACurrentMediaTime() * 1000 - SDL_GetTicksNS() / 1e6;
       host->geometry();
@@ -848,6 +858,51 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
     }
   });
 }
+// Test hooks on a host made with failure stage 5 (refused on any other).
+// op 1: the next output-texture present finds no drawable; 2: the next acquire
+// fails after making its output handle; 3: abandons the Skia context, as a
+// lost GPU device does; 4: writes the RGBA of (x, y) in the last drawable a
+// present wrote to `out` (4 bytes), waiting for its present buffer.
+YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
+                             size_t bytes) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      require(host->testHooks, "host test hooks are off");
+      switch (op) {
+      case 1:
+        ++host->testDropDrawables;
+        return 1;
+      case 2:
+        host->testFailAcquire = true;
+        return 1;
+      case 3:
+        host->context->abandonContext();
+        return 1;
+      case 4: {
+        require(out && bytes >= 4, "short test pixel");
+        require(host->testReadbackCommand, "no drawable presented");
+        [host->testReadbackCommand waitUntilCompleted];
+        require(host->testReadbackCommand.status == MTLCommandBufferStatusCompleted,
+                "GPU command failed");
+        require(x >= 0 && y >= 0 && NSUInteger(x) < host->testReadbackWidth &&
+                    NSUInteger(y) < host->testReadbackHeight,
+                "test pixel out of bounds");
+        const uint8_t *bgra = static_cast<const uint8_t *>(host->testReadback.contents) +
+                              (NSUInteger(y) * host->testReadbackWidth + NSUInteger(x)) * 4;
+        out[0] = bgra[2];
+        out[1] = bgra[1];
+        out[2] = bgra[0];
+        out[3] = bgra[3];
+        return 1;
+      }
+      default:
+        require(false, "unknown host test hook");
+        return 0;
+      }
+    }
+  });
+}
 // `info` receives two int32s: the frame's buffer age (1 when the surface
 // still holds the last frame presented on it, else 0) and the handle of the
 // surface to draw on when the output texture is on (0: draw on the returned
@@ -915,6 +970,7 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
         frame->drawable = [host->layer nextDrawable];
         require(frame->drawable, "drawable unavailable");
       }
+      require(!std::exchange(host->testFailAcquire, false), "injected acquire failure");
       // The frame's GPU-time marker: committed before Skia records anything
       // for this frame, so it runs before all of the frame's GPU work. An
       // empty buffer may be given no GPU timestamps; one empty blit pass
@@ -998,7 +1054,10 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       host->flush(frame->surface.get());
       const double flushedMedia = CACurrentMediaTime();
       if (texture) {
-        frame->drawable = [host->layer nextDrawable];
+        if (host->testDropDrawables)
+          --host->testDropDrawables; // injected: as if the layer had none free
+        else
+          frame->drawable = [host->layer nextDrawable];
         // No drawable (the layer has none free, or the window is hidden), or
         // one from before a resize this frame did not see: skip, not fail. The
         // texture holds the complete frame (age 1); the next present copies it.
@@ -1020,6 +1079,31 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
         require(blit, "presentation blit unavailable");
         [blit copyFromTexture:host->outputTexture toTexture:frame->drawable.texture];
         [blit endEncoding];
+      }
+      if (host->testHooks) {
+        // What the drawable will show, copied out after everything that
+        // writes it on this queue (Skia's buffers, the copy above).
+        id<MTLTexture> shown = frame->drawable.texture;
+        const NSUInteger w = shown.width, ht = shown.height, row = w * 4;
+        if (!host->testReadback || host->testReadback.length < row * ht)
+          host->testReadback = [host->device newBufferWithLength:row * ht
+                                                         options:MTLResourceStorageModeShared];
+        require(host->testReadback, "test readback unavailable");
+        id<MTLBlitCommandEncoder> read = [command blitCommandEncoder];
+        require(read, "test readback unavailable");
+        [read copyFromTexture:shown
+                     sourceSlice:0
+                     sourceLevel:0
+                    sourceOrigin:MTLOriginMake(0, 0, 0)
+                      sourceSize:MTLSizeMake(w, ht, 1)
+                        toBuffer:host->testReadback
+               destinationOffset:0
+          destinationBytesPerRow:row
+        destinationBytesPerImage:row * ht];
+        [read endEncoding];
+        host->testReadbackCommand = command;
+        host->testReadbackWidth = w;
+        host->testReadbackHeight = ht;
       }
       if (std::getenv("YORE_SKIA_PRESENTATION_TRACE") && host->submitted % 64 == 0) {
         size_t reported = 0, dropped = 0;

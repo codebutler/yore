@@ -1,0 +1,21 @@
+scripts/native/scriptc/skia/README.md
+  s_c50b2544a38862::t_31443ae97fdfac 61-66
+scripts/native/scriptc/skia/probe.ts
+  s_c50b2544a38862::t_b33f2c22f87967 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "00e4acbba01c70b54866d7fc34596f6a918b24f2",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+scripts/bench-wren-bulk-lists.ts
+  s_d32a35bef22d9f::t_edb5bfc6f8fea8 8-12
+scripts/bench-wren.mjs
+  s_d32a35bef22d9f::t_3bde0ffb375f72 57-60
+scripts/poc/wren-gen.poc.ts
+  s_d32a35bef22d9f::t_104c8d45d68c43 48-52
+scripts/poc/wrench-scene-bench.poc.mjs
+  s_d32a35bef22d9f::t_5a902fdf805424 17-18,21-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c285ac5348822d7bddc3894df167e02c768f310",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

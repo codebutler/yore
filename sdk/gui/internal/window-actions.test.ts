@@ -48,7 +48,7 @@ const key = (name: string, extra: Partial<KeyInput> = {}): KeyInput => ({
 
 function form() {
   const clicks: string[] = [];
-  const ok = new Button("OK").defaultButton(true).onClick(() => void clicks.push("ok"));
+  const ok = new Button("OK").dialog({ primary: true }).onClick(() => void clicks.push("ok"));
   const cancel = new Button("Cancel").cancelButton(true).onClick(() => void clicks.push("cancel"));
   const other = new Button("Other").onClick(() => void clicks.push("other"));
   const name = new Input();
@@ -68,6 +68,17 @@ test("the setters declare one action each and read back", () => {
   ok.defaultButton(false);
   expect(ok.isDefaultButton()).toBe(false);
   mounted.dispose();
+});
+
+test("primary can be cleared or opted out of; mobile sizing leaves an explicit default alone", () => {
+  const button = new Button("OK").dialog({ primary: true });
+  expect(button.isDefaultButton()).toBe(true);
+  button.dialog({ primary: false });
+  expect(button.isDefaultButton()).toBe(false);
+  button.dialog({ primary: true }).defaultButton(false);
+  expect(button.isDefaultButton()).toBe(false);
+  button.defaultButton(true).dialog({ mobile: true });
+  expect(button.isDefaultButton()).toBe(true);
 });
 
 test("Enter in a field presses the default button; Escape the cancel button", () => {
@@ -128,10 +139,11 @@ test("CodeEditor and RichTextEditor keep Enter and Shift+Enter", () => {
   }
 });
 
-test("a chord, a repeat or a disabled default button presses nothing", () => {
+test("a chord, a repeat, composition or a disabled default button presses nothing", () => {
   const { clicks, ok, inputs, mounted } = form();
   inputs.key(key("Enter", { ctrl: true }));
   inputs.key(key("Enter", { repeat: true }));
+  inputs.key(key("Enter", { composing: true }));
   ok.enabled(false);
   inputs.key(key("Enter"));
   expect(clicks).toEqual([]);

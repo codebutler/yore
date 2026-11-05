@@ -83,6 +83,29 @@ font choices.
 
 ![Telnet and Run using the same standard button face](./assets/list-button-defaults/shared-button-face.png)
 
+After the styling PR merged, Enter exposed the difference between a face and
+an action. A primary button looked ready to accept the form but did not
+register as its default action. The reproduction was deliberately small:
+a text field, an accent button, and an activation counter. One Enter left the
+counter at zero in both renderers.
+
+The follow-up connects `primary: true` to the toolkit's existing default-button
+policy. It does not add another key listener. The shared policy already keeps
+Enter in multiline editors, respects focused buttons, and rejects disabled
+actions, repeats, and IME composition. The caller audit matters here too:
+Chirp's profile accents and sending controls explicitly keep their previous
+keyboard behavior, and floating background dialogs acquire no Enter action.
+
+Run revealed a second problem: its buttons listened only for pointer presses.
+Its text field's Enter handler worked, hiding the fact that tabbing to Run and
+pressing Enter did nothing. Browse, Cancel, and Run now use semantic activation
+callbacks, while pointer interaction still preserves the field's focus. Real
+keyboard checks in both renderers opened Calculator, opened the file picker,
+and cancelled Run successfully. The follow-up suite passed 14,538 tests with
+135 skipped and no failures.
+
+![One Enter activates the primary action once](./assets/list-button-defaults/primary-enter.png)
+
 A default is part of a control's interface, but it can also become part of a
 saved file's meaning. Improving the first should not silently rewrite the
 second.

@@ -241,3 +241,28 @@ closed it. Over ten runs the mismatch went from 3 in 6 to none.
   result.
 - **A cache's version belongs to the moment it was read.** Stamping it
   afterwards reports what the cache holds now, not what was drawn.
+
+## Closing the last gaps
+
+The final three queued PRs merged while the handoff was waiting. The remaining
+work was smaller than the old follow-up list suggested: that list still named
+bugs the six cleanup batches had already fixed.
+
+One optimization really was missing. A rolling window reused its cached
+picture but damaged the whole window on every frame. The compositor now keeps
+the bottom band from the preceding frame and redraws the area between the old
+and new cuts, including the translated shadow. Painting and damage use the
+same device-aligned cut and the same clock instant. Entry, exit and changing
+content retain the conservative full-window path. Pixel comparisons cover both
+directions and a reversal at 1×, 1.5× and 2×.
+
+The last atlas test gap is closed too: a sprite snapshot forced inside a
+partial repaint must trigger a whole-window repair before that frame is
+presented. It checks both that the partial path ran and that the final pixels
+match a fresh full paint.
+
+The taskbar hover cost has an explanation, although no new speedup is claimed.
+The earlier trace counted legitimate display-list records when hover state
+changed during a fade. The attempted motion-end optimization did not change
+the measured p95. Keeping that measured tradeoff explicit is more useful than
+leaving it described as an unidentified source of redraws.

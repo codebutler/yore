@@ -3594,8 +3594,8 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `noMenuCaret()` → `gui/toolkit.Button.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 - `type(_)` → `gui/toolkit.Button.type` — `type(value as "button" or "submit" or "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
-- `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Adds primary-action tinting or mobile sizing to the standard button face. The ordinary face is already the default. `primary` changes appearance; the dialog owns Enter-key activation.
-- `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Adds primary-action tinting or mobile sizing to the standard button face. The ordinary face is already the default. `primary` changes appearance; the dialog owns Enter-key activation.
+- `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Adds a primary/default action or mobile sizing to the standard face. `primary` gives the accent face and registers the window's Enter action; focused buttons and multiline editors keep their own Enter behavior. Chain `defaultButton(false)` for the accent face alone.
+- `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Adds a primary/default action or mobile sizing to the standard face. `primary` gives the accent face and registers the window's Enter action; focused buttons and multiline editors keep their own Enter behavior. Chain `defaultButton(false)` for the accent face alone.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 

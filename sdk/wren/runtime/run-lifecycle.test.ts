@@ -14,7 +14,7 @@ import { DesktopWindowSystem } from "../../system/windows/internal/desktop-windo
 import { environmentRootHost } from "../../system/windows/internal/semantic-window-mounts.ts";
 import { addControl, setCode } from "./form-model.ts";
 import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
-import { startRun, type RunCallbacks, type RunOutput } from "./runtime.ts";
+import { startRun, type RunCallbacks, type RunOutput, type RunHandle } from "./runtime.ts";
 import { wireByName } from "./test-wiring.ts";
 import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
@@ -77,7 +77,11 @@ function project(code1: string, code2: string): ProjectDoc {
 }
 
 /** Run `p`, then `line` once Form1 is up; what the run printed by `until`. */
-async function run(p: ProjectDoc, line: string, until: string): Promise<string[]> {
+async function run(
+  p: ProjectDoc,
+  line: string | ((handle: RunHandle) => void),
+  until: string,
+): Promise<string[]> {
   const printed: string[] = [];
   const output: RunOutput[] = [];
   let state = "";
@@ -105,16 +109,64 @@ async function run(p: ProjectDoc, line: string, until: string): Promise<string[]
     if (!done()) throw new Error(`never ${what}: ${JSON.stringify({ state, printed, output })}`);
   };
   try {
-    await pump(() => printed.includes("ready"), "ready");
-    handle.evaluate(line);
+    await pump(() => printed.includes("ready") && handle.windows().length > 0, "ready");
+    if (typeof line === "string") handle.evaluate(line);
+    else line(handle);
     await pump(() => printed.includes(until), `printed ${until}`);
     return printed.filter((s) => s !== "ready" && s !== line);
   } finally {
     handle.end();
+    await handle.ended;
   }
 }
 
 describe("Forms.X while its form closes", () => {
+  test("a form shown by another form keeps its own lifetime when the caller closes", async () => {
+    const printed = await run(
+      project(
+        `import "gui/form" for Form
+import "gui/commands" for Command
+class Form1 is Form {
+  Form_Load() {
+    var command = Command.new("probe", "Probe")
+    command.onRun { probe() }
+    addCommand(command)
+    System.print("ready")
+  }
+  probe() {
+    Forms.Form2.show()
+    Forms.Form2.hide()
+    Forms.Form2.show()
+    close()
+    System.print("caller closed")
+    Forms.Form2.probe()
+  }
+}
+`,
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { System.print("detail loaded") }
+  Form_Unload() { System.print("detail unloaded") }
+  probe() {
+    System.print("detail visible %(isVisible())")
+    close()
+    System.print("done")
+  }
+}
+`,
+      ),
+      (handle) => handle.windows()[0]!.command("probe")!.run(),
+      "done",
+    );
+    expect(printed).toEqual([
+      "detail loaded",
+      "caller closed",
+      "detail visible true",
+      "detail unloaded",
+      "done",
+    ]);
+  });
+
   test("its own Unload and another form's code see the closing form; then a fresh one", async () => {
     const printed = await run(
       project(

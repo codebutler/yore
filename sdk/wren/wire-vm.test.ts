@@ -75,6 +75,67 @@ System.print(Host.stringify(deep) == JSON_.stringify(deep))
   });
 });
 
+describe("RawHost_.parse", () => {
+  test("reads what JSON_ reads", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    try {
+      const texts = [
+        "null",
+        "true",
+        "false",
+        "0",
+        "-0",
+        "240",
+        "-2.5e-7",
+        "1E20",
+        "123456789012345",
+        '"plain"',
+        '"quote \\" backslash \\\\ slash \\/ \\b\\f\\n\\r\\t"',
+        '"\\u00e9 \\u2192 \\ud83d\\ude00 lone \\ud800 end"',
+        '"héllo → ✓"',
+        "[]",
+        "{}",
+        ' [1, [2, [3, []]], {"a": {"b": null}}] ',
+        '{"__wren_resume": 3, "run": [[1, "[{\\"x\\":1}]", 7]]}',
+        '{"__ref": ["Box", "h12"]}',
+      ];
+      const rc = await vm.interpret(
+        texts
+          .map(
+            (text) =>
+              `System.print(JSON_.stringify(RawHost_.parse(${JSON.stringify(text)})) == JSON_.stringify(JSON_.parse(${JSON.stringify(text)})) ? "same" : ${JSON.stringify(text)})`,
+          )
+          .join("\n"),
+      );
+      expect(vm.errors()).toEqual([]);
+      expect(rc).toBe(0);
+      expect(vm.output()).toBe("same\n".repeat(texts.length));
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("answers RawHost_ for what it refuses; Host.parse gives JSON_'s error", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    try {
+      const bad = ['"', "[1,]", "{1: 2}", "tru", "01", "1.", "[1] x", '"\\x"', ""];
+      const rc = await vm.interpret(
+        bad
+          .map(
+            (text) =>
+              `System.print(Object.same(RawHost_.parse(${JSON.stringify(text)}), RawHost_))`,
+          )
+          .join("\n") +
+          '\nvar f = Fiber.new { Host.parse("[1,]") }\nf.try()\nvar g = Fiber.new { JSON_.parse("[1,]") }\ng.try()\nSystem.print(f.error != null && f.error == g.error)',
+      );
+      expect(rc).toBe(0);
+      expect(vm.output()).toBe("true\n".repeat(bad.length + 1));
+    } finally {
+      vm.dispose();
+    }
+  });
+});
+
 describe("a positional post", () => {
   for (const thread of ["main", "worker"] as const)
     test(`carries what the JSON map carried (${thread})`, async () => {

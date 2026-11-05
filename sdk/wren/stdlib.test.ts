@@ -7,6 +7,7 @@
 import { describe, test, expect } from "bun:test";
 import { createTestVM as createVMForTest } from "./test-vm.ts";
 import { stub } from "./bindings/define.ts";
+import { Files } from "./generated/system/files/Files.ts";
 import { Clipboard } from "./generated/system/clipboard/Clipboard.ts";
 import { Time as TimeDesc } from "./generated/std/time/Time.ts";
 import { DESKTOP_OWN_REFUSED, stdlibBindings } from "./stdlib.ts";
@@ -364,5 +365,96 @@ describe('refuseUnfaked: "desktop" (the Tests panel)', () => {
     const made = await stdlibBindings({});
     for (const wire of DESKTOP_OWN_REFUSED) expect(Object.keys(made.methods)).toContain(wire);
     made.dispose();
+  });
+});
+
+describe.each(["main", "worker"] as const)("%s member refusal", (thread) => {
+  test("an embedder can revoke a host member after boot, including positional posts", async () => {
+    let booting = true;
+    const vm = await createVMForTest({
+      thread,
+      stdlib: true,
+      hosts: {
+        bindings: [],
+        refuseMember: () => (booting ? null : "is not available after boot"),
+      },
+    });
+    try {
+      expect(
+        await vm.interpret('import "gui/pictures" for Canvas\nvar canvas = Canvas.new()'),
+      ).toBe(0);
+      booting = false;
+      expect(await vm.interpret("canvas.animate(true)")).toBe(0);
+      expect(
+        vm
+          .errors()
+          .some((e) => e.post && e.message.endsWith("Canvas.animate is not available after boot")),
+      ).toBe(true);
+      vm.reset();
+      expect(await vm.interpret("canvas.getAnimate()")).not.toBe(0);
+      expect(vm.errors()[0]?.message).toBe("Canvas.getAnimate is not available after boot");
+      vm.reset();
+      expect(
+        await vm.interpret(
+          'import "std/color" for Color\nSystem.print(Color.rgb(255, 0, 0).toString)',
+        ),
+      ).toBe(0);
+      expect(vm.output()).toBe("#ff0000\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a member allowance cannot bypass the existing sandbox policy", async () => {
+    const vm = await createVMForTest({
+      thread,
+      stdlib: true,
+      hosts: { bindings: [], refuseUnfaked: "desktop", refuseMember: () => null },
+    });
+    try {
+      expect(
+        await vm.interpret('import "system/program" for Program\nProgram.disc("sample")'),
+      ).not.toBe(0);
+      expect(vm.errors()[0]?.message).toBe("Program.disc is not available in a test run");
+      vm.reset();
+      expect(
+        await vm.interpret('import "system/clipboard" for Clipboard\nClipboard.read()'),
+      ).not.toBe(0);
+      expect(vm.errors()[0]?.message).toBe("Clipboard.read is not available in a test run");
+    } finally {
+      vm.dispose();
+    }
+  });
+});
+
+describe.each(["main", "worker"] as const)("%s binary member refusal", (thread) => {
+  test("a refused binary call never reaches the supplied implementation", async () => {
+    const calls: unknown[] = [];
+    const vm = await createVMForTest({
+      thread,
+      stdlib: true,
+      hosts: {
+        bindings: [
+          stub(Files, {
+            writeBlob: (args) => {
+              calls.push(args);
+              throw new Error("escaped");
+            },
+          }),
+        ],
+        refuseMember: () => "is refused by this embedder",
+      },
+    });
+    try {
+      expect(
+        await vm.interpret(
+          'import "system/files" for Files\nFiles.writeBlob("/Home/probe.bin", "bytes")',
+        ),
+      ).not.toBe(0);
+      expect(vm.errors()[0]?.message).toBe("Files.writeBlob is refused by this embedder");
+      expect(calls).toEqual([]);
+    } finally {
+      vm.dispose();
+    }
   });
 });

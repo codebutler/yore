@@ -1,5 +1,5 @@
 {
-  "//": "Strict check of the JavaScript left under apps/, sdk/ and shell/. Program code is TypeScript (tsconfig.json); a file stays .js only when it must run before the service worker can transpile (index.html's classic scripts and what boot.js loads: sdk/platform/renderer/{boot-look,cursor-set}.js and dom/{boot-document,boot-failure,boot-progress,boot-theme,cursor-sheet,theme-vars}.js), or is a classic worker handed to vendored glue (sdk/platform/vendors/doom-pthread.js).",
+  "//": "Strict check of the JavaScript left under apps/, sdk/ and shell/. Program code is TypeScript (tsconfig.json); a file stays .js only when it must run before the service worker can transpile (index.html's classic scripts and what boot.js loads: sdk/platform/renderer/{boot-look,cursor-set}.js and dom/{boot-document,boot-failure,boot-progress,boot-theme,cursor-sheet,theme-vars}.js).",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,

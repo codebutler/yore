@@ -38,7 +38,7 @@ All 25 TypeScript `ListView` construction sites were inspected. Four already spe
 
 The TypeScript AST inventory found 316 direct `Button` constructions, plus one aliased `CellButton` construction in `apps/internals/view-processes.ts`. The direct sites use 48 ghost, 47 tool, and 9 icon looks; the remaining 212 include 13 tint recipes, one segmented recipe, one dynamic command-button look, and 197 standard buttons. Both subclasses (`StatusToggle`, `ColorPicker`) select ghost looks. The alias supplies its own font, padding, colors and states. Authored layout and paint still override the recipe; standard hover/pressed colors do not restore borders on `noBorder()` controls or replace custom foreground colors.
 
-The first change added vertical centering. The follow-up moves the ordinary `.dialog()` face into the standard recipe: 15px text, 16px horizontal padding, foreground border at 55% opacity, and accent hover/pressed fill (12%), border (70%), and ink. The 18px line height, 3px vertical padding, 72px minimum width, square corners, and keyboard focus ring remain. Ordinary intrinsic-height buttons still measure 26px. Primary tint and mobile sizing remain explicit options; primary tint does not assign Enter-key behavior. No-argument `.dialog()` calls were removed from Run, login, and Chirp.
+The first change added vertical centering. The follow-up moves the ordinary `.dialog()` face into the standard recipe: 15px text, 16px horizontal padding, foreground border at 55% opacity, and accent hover/pressed fill (12%), border (70%), and ink. The 18px line height, 3px vertical padding, 72px minimum width, square corners, and keyboard focus ring remain. Ordinary intrinsic-height buttons still measure 26px. Primary tint and mobile sizing remained explicit options in the styling PR; the Enter-key follow-up below adds the default-action behavior. No-argument `.dialog()` calls were removed from Run, login, and Chirp.
 
 Every construction site was checked for fixed or constrained dimensions, custom padding/typography, child layouts, look transitions, and authored interaction states. Ghost, tool, icon, tint and segmented recipes keep their existing appearance. Content-sized standard actions adopt the new default width. Explicit fonts and padding continue to win.
 
@@ -67,3 +67,20 @@ All 69 saved buttons across 19 shipped projects retain their declared geometry: 
 - Visual checks: Telnet before/after in DOM and Skia, Wrench designer, list mouse/keyboard selection, and reference comparisons for Calculator, Tasks, and Porthole. Calculator retains its key grid; Tasks and Porthole retain their open-edge lists.
 
 The initial typecheck failures in `sdk/lib/linux/internal/pcm-worklet.ts` and `sdk/wren/main.ts` reproduced at the reference revision. Integrating current `main` supplied their upstream fixes; typecheck now passes, including the public toolkit API gate. The final full suite ran with local socket access so the relay lifecycle test could bind its listening socket.
+
+## Enter-key follow-up
+
+After PR #2326 merged, a real `Button.dialog({ primary: true })` in a window with a text field reported `isDefaultButton() === false`; pressing Enter activated nothing in both DOM and Skia. The helper now declares the existing toolkit default action. Explicit `primary: false` clears it, and mobile-only calls leave an independently declared default unchanged. Callers may chain `defaultButton(false)` to keep only the accent appearance.
+
+All 12 production `.dialog()` calls were audited (nine primary-role calls and three mobile-only calls):
+
+| Caller | Result |
+| --- | --- |
+| Run | Primary registers the default action; Browse, Cancel, and Run use semantic `onClick` callbacks so focused Enter/Space work. `focusOnPress(false)` preserves the input focus on pointer interaction. |
+| Login, logoff, and mobile warning | Primary buttons register the default; existing dialog key handlers still own their special handling. |
+| System modal/sheet dialogs | Primary registers the default; existing modified-Enter and dismissal handling remains. |
+| System floating dialogs | Explicitly clear the default action so an unsolicited question does not gain an Enter action. |
+| Chirp Edit Profile, Follow, direct-message Send, composer Send | Explicitly clear the default action. Profile accents remain local actions; recipient-field Enter does not send a message; composer sending retains Mod+Enter. |
+| Three mobile-only calls | No default action is changed. |
+
+Regression tests exercise primary Enter from a field and without focus, focused buttons keeping their own Enter, multiline input, disabled actions, modifier chords, repeats, IME composition, clearing/overriding primary, mobile sizing, and modal/floating declarations. Real keyboard checks in DOM and Skia verify exactly one primary activation, Run launching Calculator, Browse opening the picker, and Cancel closing Run. Telnet’s existing default Connect action also reaches hostname validation with an empty host, without opening a connection. The follow-up full suite passes all four shards: 14,538 passed, 135 skipped, zero failures.

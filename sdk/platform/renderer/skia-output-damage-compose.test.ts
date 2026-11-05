@@ -2293,3 +2293,71 @@ test("the compose's background paint is deleted when the renderer releases its e
     proto.setBlendMode = setBlendMode;
   }
 });
+
+for (const scale of [1, 1.5, 2]) {
+  test(`shade redraws only the moving edge at scale ${scale}`, async () => {
+    const callbacks = new Set<(time: number) => void>();
+    const clock: Clock = {
+      t: 0,
+      now() {
+        return this.t;
+      },
+      frame(callback) {
+        callbacks.add(callback);
+        return () => {
+          callbacks.delete(callback);
+        };
+      },
+    };
+    const d = desk(800, 600, scale, { clock });
+    const stationary = d.box(
+      new Box()
+        .w(20)
+        .h(20)
+        .background(Color.rgb(50, 60, 70)),
+      10,
+      10,
+    );
+    const w = d.window(70, 60, "Shade", undefined, { width: 240, height: 280 });
+    await d.settle();
+    const advance = (time: number) => {
+      clock.t = time;
+      const pending = [...callbacks];
+      callbacks.clear();
+      for (const callback of pending) callback(time);
+    };
+    for (const collapsed of [true, false]) {
+      const start = clock.t;
+      w.root.applyFrameState({ collapsed });
+      d.check();
+      for (const elapsed of [25, 50, 75, 100, 125]) {
+        advance(start + elapsed);
+        const result = d.check();
+        // Only the rolling tree was pinned; both clocks restore independently.
+        expect(stationary.tree.pinClock(null)).toBeNull();
+        expect(w.tree.pinClock(null)).toBeNull();
+        const rects = rectsOf(result.damage);
+        expect(area(rects)).toBeGreaterThan(0);
+        expect(area(rects)).toBeLessThan(240 * 280 * scale * scale * 0.6);
+        // The unchanged title bar must not be inside the moving band's damage.
+        expect(rects.every((r) => r.top > 60 * scale)).toBe(true);
+      }
+      advance(start + 150);
+      d.check();
+      expect(w.tree.shade).toBeNull();
+    }
+    // A reversal midway through a roll still clears the old bottom shadow.
+    w.root.applyFrameState({ collapsed: true });
+    d.check();
+    advance(clock.t + 60);
+    d.check();
+    w.root.applyFrameState({ collapsed: false });
+    advance(clock.t + 30);
+    d.check();
+    // Content and position changes during shade still contribute their damage.
+    w.swatch.background(Color.rgb(240, 30, 30));
+    d.check();
+    w.tree.left += 37;
+    d.check();
+  });
+}

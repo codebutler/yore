@@ -2,6 +2,7 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { Form } from "./form.ts";
+import { createSandboxEnvironment } from "./internal/sandbox-environment.ts";
 import type { WidgetEvent, WidgetId } from "../platform/renderer/types.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { Button } from "./internal/widgets/button.ts";
@@ -445,6 +446,46 @@ test("load() or show() from inside the form's own Load answers at once instead o
   expect(await within(loads.load())).toBe(loads);
   expect(loads.isLoaded()).toBe(true);
 });
+
+// JavaScript has no implicit async Load context. After the first await,
+// calls join the pending Load like an outside caller. Await them only once
+// the handler has returned; waiting inside it creates a cycle.
+for (const method of ["load", "show"] as const)
+  test(`TypeScript ${method} after await joins Load; finishing the handler releases it`, async () => {
+    const sandbox = createSandboxEnvironment();
+    const env = sandbox.environment;
+    const shown = sandbox.windows;
+    const called = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    let inner: Promise<Form> | undefined;
+    let answered = false;
+    const form = new Form().onLoad(async () => {
+      await Promise.resolve();
+      inner =
+        method === "load" ? form.load() : form.show(null, undefined, undefined, undefined, env);
+      void inner.then(() => {
+        answered = true;
+      });
+      called.resolve();
+      await finish.promise;
+    });
+    const outer = form.show(null, undefined, undefined, undefined, env);
+    try {
+      await called.promise;
+      // This continuation runs after an immediately resolved inner call's
+      // .then would run. No timer or sleep is needed to distinguish it.
+      expect(answered).toBe(false);
+      expect(shown).toHaveLength(0);
+    } finally {
+      finish.resolve();
+      await outer;
+    }
+    expect(await inner).toBe(form);
+    expect(answered).toBe(true);
+    expect(shown.map((s) => s.window)).toEqual([form]);
+    await form.close();
+    env.dispose();
+  });
 
 test("a Load that fails leaves the form closed: no Unload, nothing to show again", async () => {
   const seen: string[] = [];

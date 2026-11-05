@@ -37,6 +37,7 @@
 // APIs (Slide.*, etc.) are pure-Wren sugar a caller layers on top.
 
 #include <emscripten.h>
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -80,11 +81,26 @@ HOST_IMPORT(host_load_module) char* host_load_module(int id, const char* name);
 // allocator, which is this module's malloc.
 HOST_IMPORT(host_resolve_module) char* host_resolve_module(int id, const char* importer, const char* name);
 
+// The error the last host call failed with, or 0 (a malloc'd UTF-8 string).
+// JavaScript keeps it beside the VM's host; asking is synchronous, so a
+// failed call costs no second suspend.
+HOST_IMPORT(host_take_error) char* host_take_error(int id);
+
 // Nonzero while code runs nested inside a stop (see host_call_sync).
 static int g_nested;
 
 // Defined with the debugger below: a host call returned to an armed program.
 static void debug_after_host_call(int id);
+
+// A host call that failed aborts the calling fiber with the host's message,
+// as a runtime error at the call.
+static void abort_if_failed(WrenVM* vm, int id) {
+  char* error = host_take_error(id);
+  if (!error) return;
+  wrenSetSlotString(vm, 0, error);
+  free(error);
+  wrenAbortFiber(vm, 0);
+}
 
 // ── The one generic foreign method: __Host.call(name, arg) -> String ──────
 static void fn_call(WrenVM* vm) {
@@ -94,6 +110,7 @@ static void fn_call(WrenVM* vm) {
   char* result = g_nested ? host_call_sync(id, name, arg) : host_call(id, name, arg);
   wrenSetSlotString(vm, 0, result ? result : "");
   free(result);
+  abort_if_failed(vm, id);
   if (!g_nested) debug_after_host_call(id);
 }
 
@@ -112,6 +129,7 @@ static void fn_call_bin(WrenVM* vm) {
   else host_call_bin(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
   wrenSetSlotBytes(vm, 0, outBuf ? (const char*)outBuf : "", (size_t)outLen);
   free(outBuf);
+  abort_if_failed(vm, id);
   if (!g_nested) debug_after_host_call(id);
 }
 
@@ -398,6 +416,266 @@ static void fn_json(WrenVM* vm) {
   g_jsonCapacity = o.capacity;
 }
 
+// ── RawHost_.parse(text) -> value, or RawHost_ when it cannot ─────────────
+// A host call's answer and a fired block's arguments, read here into Wren
+// values (lists, maps, strings, numbers) instead of by the Wren JSON_ parser,
+// which made a String per token and a Map per object in Wren code. It reads
+// what JSON_ reads: surrogate pairs join, a lone surrogate is U+FFFD, numbers
+// go through strtod like Num.fromString. Anything it refuses (malformed text,
+// nesting past JSON_MAX_DEPTH) answers the RawHost_ class, and the binding
+// lets JSON_ parse it, so a malformed answer fails with JSON_'s own message.
+typedef struct {
+  const char* at;
+  const char* end;
+  char* buf;
+  int bufCap;
+} JsonIn;
+
+static void json_skip(JsonIn* in) {
+  while (in->at < in->end &&
+         (*in->at == ' ' || *in->at == '\t' || *in->at == '\n' || *in->at == '\r'))
+    in->at++;
+}
+
+static int json_hex4(const char* p) {
+  int v = 0;
+  for (int i = 0; i < 4; i++) {
+    char c = p[i];
+    v <<= 4;
+    if (c >= '0' && c <= '9') v |= c - '0';
+    else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10;
+    else if (c >= 'A' && c <= 'F') v |= c - 'A' + 10;
+    else return -1;
+  }
+  return v;
+}
+
+static bool json_buf(JsonIn* in, int need) {
+  // Match the writer's 1 GiB limit, before doubling a signed capacity.
+  if (need < 0 || need > (1 << 30)) return false;
+  if (need <= in->bufCap) return true;
+  int cap = in->bufCap ? in->bufCap : 64;
+  while (cap < need) cap = cap > (1 << 29) ? (1 << 30) : cap * 2;
+  char* next = (char*)realloc(in->buf, (size_t)cap);
+  if (!next) return false;
+  in->buf = next;
+  in->bufCap = cap;
+  return true;
+}
+
+// A string after its opening quote, into in->buf; its length, or -1.
+static int json_read_string(JsonIn* in) {
+  int n = 0;
+  while (in->at < in->end) {
+    unsigned char c = (unsigned char)*in->at++;
+    if (c == '"') return n;
+    if (c < 0x20) return -1;
+    if (!json_buf(in, n + 4)) return -1;
+    if (c != '\\') {
+      in->buf[n++] = (char)c;
+      continue;
+    }
+    if (in->at >= in->end) return -1;
+    char e = *in->at++;
+    switch (e) {
+      case '"': in->buf[n++] = '"'; break;
+      case '\\': in->buf[n++] = '\\'; break;
+      case '/': in->buf[n++] = '/'; break;
+      case 'b': in->buf[n++] = '\b'; break;
+      case 'f': in->buf[n++] = '\f'; break;
+      case 'n': in->buf[n++] = '\n'; break;
+      case 'r': in->buf[n++] = '\r'; break;
+      case 't': in->buf[n++] = '\t'; break;
+      case 'u': {
+        if (in->end - in->at < 4) return -1;
+        int unit = json_hex4(in->at);
+        if (unit < 0) return -1;
+        in->at += 4;
+        if (unit >= 0xD800 && unit <= 0xDBFF && in->end - in->at >= 6 && in->at[0] == '\\' &&
+            in->at[1] == 'u') {
+          int low = json_hex4(in->at + 2);
+          if (low >= 0xDC00 && low <= 0xDFFF) {
+            unit = 0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00);
+            in->at += 6;
+          }
+        }
+        if (unit >= 0xD800 && unit <= 0xDFFF) unit = 0xFFFD;
+        if (unit < 0x80) in->buf[n++] = (char)unit;
+        else if (unit < 0x800) {
+          in->buf[n++] = (char)(0xC0 | (unit >> 6));
+          in->buf[n++] = (char)(0x80 | (unit & 0x3F));
+        } else if (unit < 0x10000) {
+          in->buf[n++] = (char)(0xE0 | (unit >> 12));
+          in->buf[n++] = (char)(0x80 | ((unit >> 6) & 0x3F));
+          in->buf[n++] = (char)(0x80 | (unit & 0x3F));
+        } else {
+          in->buf[n++] = (char)(0xF0 | (unit >> 18));
+          in->buf[n++] = (char)(0x80 | ((unit >> 12) & 0x3F));
+          in->buf[n++] = (char)(0x80 | ((unit >> 6) & 0x3F));
+          in->buf[n++] = (char)(0x80 | (unit & 0x3F));
+        }
+        break;
+      }
+      default: return -1;
+    }
+  }
+  return -1;
+}
+
+// JSON's number grammar, then strtod.
+static bool json_read_number(JsonIn* in, double* out) {
+  const char* p = in->at;
+  const char* start = p;
+  if (p < in->end && *p == '-') p++;
+  if (p >= in->end) return false;
+  if (*p == '0') p++;
+  else if (*p >= '1' && *p <= '9') {
+    while (p < in->end && *p >= '0' && *p <= '9') p++;
+  } else return false;
+  if (p < in->end && *p == '.') {
+    p++;
+    if (p >= in->end || *p < '0' || *p > '9') return false;
+    while (p < in->end && *p >= '0' && *p <= '9') p++;
+  }
+  if (p < in->end && (*p == 'e' || *p == 'E')) {
+    p++;
+    if (p < in->end && (*p == '+' || *p == '-')) p++;
+    if (p >= in->end || *p < '0' || *p > '9') return false;
+    while (p < in->end && *p >= '0' && *p <= '9') p++;
+  }
+  char digits[64];
+  int length = (int)(p - start);
+  if (length >= (int)sizeof digits) return false;
+  memcpy(digits, start, (size_t)length);
+  digits[length] = '\0';
+  // Num.fromString rejects ERANGE, including underflow. Let JSON_ report
+  // its existing error instead of silently accepting infinity or zero.
+  errno = 0;
+  *out = strtod(digits, NULL);
+  if (errno == ERANGE) return false;
+  in->at = p;
+  return true;
+}
+
+static bool json_literal(JsonIn* in, const char* word) {
+  size_t n = strlen(word);
+  if ((size_t)(in->end - in->at) < n || memcmp(in->at, word, n) != 0) return false;
+  in->at += n;
+  return true;
+}
+
+static bool json_parse_value(WrenVM* vm, JsonIn* in, int slot, int depth) {
+  json_skip(in);
+  if (in->at >= in->end) return false;
+  char c = *in->at;
+  if (c == '{') {
+    if (depth >= JSON_MAX_DEPTH) return false;
+    in->at++;
+    wrenEnsureSlots(vm, slot + 3);
+    wrenSetSlotNewMap(vm, slot);
+    json_skip(in);
+    if (in->at < in->end && *in->at == '}') {
+      in->at++;
+      return true;
+    }
+    for (;;) {
+      json_skip(in);
+      if (in->at >= in->end || *in->at != '"') return false;
+      in->at++;
+      int n = json_read_string(in);
+      if (n < 0) return false;
+      wrenSetSlotBytes(vm, slot + 1, in->buf ? in->buf : "", (size_t)n);
+      json_skip(in);
+      if (in->at >= in->end || *in->at != ':') return false;
+      in->at++;
+      if (!json_parse_value(vm, in, slot + 2, depth + 1)) return false;
+      wrenSetMapValue(vm, slot, slot + 1, slot + 2);
+      json_skip(in);
+      if (in->at < in->end && *in->at == ',') {
+        in->at++;
+        continue;
+      }
+      if (in->at < in->end && *in->at == '}') {
+        in->at++;
+        return true;
+      }
+      return false;
+    }
+  }
+  if (c == '[') {
+    if (depth >= JSON_MAX_DEPTH) return false;
+    in->at++;
+    wrenEnsureSlots(vm, slot + 2);
+    wrenSetSlotNewList(vm, slot);
+    json_skip(in);
+    if (in->at < in->end && *in->at == ']') {
+      in->at++;
+      return true;
+    }
+    for (;;) {
+      if (!json_parse_value(vm, in, slot + 1, depth + 1)) return false;
+      wrenInsertInList(vm, slot, -1, slot + 1);
+      json_skip(in);
+      if (in->at < in->end && *in->at == ',') {
+        in->at++;
+        continue;
+      }
+      if (in->at < in->end && *in->at == ']') {
+        in->at++;
+        return true;
+      }
+      return false;
+    }
+  }
+  if (c == '"') {
+    in->at++;
+    int n = json_read_string(in);
+    if (n < 0) return false;
+    wrenSetSlotBytes(vm, slot, in->buf ? in->buf : "", (size_t)n);
+    return true;
+  }
+  if (c == 't') {
+    if (!json_literal(in, "true")) return false;
+    wrenSetSlotBool(vm, slot, true);
+    return true;
+  }
+  if (c == 'f') {
+    if (!json_literal(in, "false")) return false;
+    wrenSetSlotBool(vm, slot, false);
+    return true;
+  }
+  if (c == 'n') {
+    if (!json_literal(in, "null")) return false;
+    wrenSetSlotNull(vm, slot);
+    return true;
+  }
+  double number;
+  if (!json_read_number(in, &number)) return false;
+  wrenSetSlotDouble(vm, slot, number);
+  return true;
+}
+
+static void fn_parse(WrenVM* vm) {
+  bool ok = false;
+  if (wrenGetSlotType(vm, 1) == WREN_TYPE_STRING) {
+    int length = 0;
+    // A direct RawHost_.parse call may have no other reference to its
+    // temporary argument. Containers reuse slot 1 as scratch, so keep the
+    // source alive while allocations made by the parse can collect.
+    WrenHandle* input = wrenGetSlotHandle(vm, 1);
+    const char* text = wrenGetSlotBytes(vm, 1, &length);
+    JsonIn in = {text, text + length, NULL, 0};
+    ok = json_parse_value(vm, &in, 0, 0);
+    if (ok) {
+      json_skip(&in);
+      ok = in.at == in.end;
+    }
+    free(in.buf);
+    wrenReleaseHandle(vm, input);
+  }
+  if (!ok) wrenGetVariable(vm, "main", "RawHost_", 0);
+}
+
 // ── Worker-placed calls: LocalHost_.local(id, a, …) -> value ──────────────
 // A module whose generated host adapter runs in the VM's own thread (a Wren
 // program's drawing Painter, sdk/gui/drawing.ts) is answered synchronously
@@ -648,6 +926,8 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
       strcmp(signature, "encodeLists(_,_,_,_,_)") == 0) return fn_encode_lists;
   if (isStatic && strcmp(className, "RawHost_") == 0 && strcmp(signature, "json(_)") == 0)
     return fn_json;
+  if (isStatic && strcmp(className, "RawHost_") == 0 && strcmp(signature, "parse(_)") == 0)
+    return fn_parse;
   if (isStatic && strcmp(className, "LocalHost_") == 0 && isLocalSignature(signature))
     return fn_local;
   if (isStatic && strcmp(className, "Callbacks_") == 0 &&

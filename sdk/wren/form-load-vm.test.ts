@@ -9,6 +9,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { createTestVM, until } from "./test-vm.ts";
 import { createVM } from "./index.ts";
 import { Form } from "../gui/form.ts";
+import { createSandboxEnvironment } from "../gui/internal/sandbox-environment.ts";
 import type { HostBindings } from "./bindings/dispatch.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../system/environment/internal/ui-environment.ts";
@@ -316,26 +317,75 @@ System.print("shown")
 
   for (const thread of THREADS)
     test(`close() runs an async Unload to its end before the form goes (${thread})`, async () => {
-      const vm = await createTestVM({ thread, stdlib: true });
+      const sandbox = createSandboxEnvironment();
+      const entered = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      const trace: string[] = [];
+      let bindings!: HostBindings;
+      const vm = await createTestVM({
+        thread,
+        stdlib: true,
+        hosts: {
+          bindings: [],
+          caller: () => ({ environment: sandbox.environment }),
+          onBindings: (made) => void (bindings = made),
+          onWait: (wire) => void trace.push(`wait ${wire}`),
+          onBlockSettled: ({ kind, id, failed }) =>
+            void trace.push(`${kind} ${id} failed=${failed}`),
+        },
+        methods: {
+          "probe.unloading": () =>
+            bindings.park(() => {
+              trace.push("unload parked");
+              entered.resolve();
+              return gate.promise.then(() => "null");
+            }),
+        },
+      });
       try {
-        const rc = await vm.interpret(`import "gui/form" for Form
-import "std/time" for Time
+        const closing = vm.interpret(`import "gui/form" for Form
 var form = Form.new().title("Closing")
 form.onUnload {|e|
   System.print("unload begins")
-  Time.sleep(20)
+  Host.callJSON("probe.unloading", null)
   System.print("unload ends, closed %(form.isClosed())")
 }
 form.show()
 form.close()
 System.print("closed %(form.isClosed())")
 `);
-        expect(vm.errors()).toEqual([]);
-        expect(rc).toBe(0);
-        // Closed from close() on, while its Unload still runs.
-        expect(vm.output()).toBe("unload begins\nunload ends, closed true\nclosed true\n");
+        // Synchronize with the parked Unload itself. A timer cannot tell us
+        // whether the VM reached it on a loaded worker. Keep the wait/block
+        // trace in assertion failures so an ordering regression is actionable.
+        await Promise.race([
+          entered.promise,
+          closing.then(() => {
+            throw new Error(
+              `close answered before Unload parked: ${trace.join("; ")}; ${JSON.stringify(vm.errors())}`,
+            );
+          }),
+        ]);
+        const form = sandbox.windows[0]!.window as Form;
+        expect([form.isClosed(), form.isLoaded(), form.isVisible()], trace.join("\n")).toEqual([
+          true,
+          true,
+          true,
+        ]);
+        expect(form.lifecycle).toBe("mounted");
+        expect(vm.output()).toBe("unload begins\n");
+        gate.resolve();
+        const rc = await closing;
+        expect(vm.errors(), trace.join("\n")).toEqual([]);
+        expect(rc, trace.join("\n")).toBe(0);
+        expect(vm.output(), trace.join("\n")).toBe(
+          "unload begins\nunload ends, closed true\nclosed true\n",
+        );
+        expect([form.isClosed(), form.isLoaded(), form.isVisible()]).toEqual([true, false, false]);
+        expect(form.lifecycle).toBe("disposed");
       } finally {
+        gate.resolve();
         vm.dispose();
+        sandbox.environment.dispose();
       }
     });
 

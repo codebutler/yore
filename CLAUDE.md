@@ -80,7 +80,7 @@ What an app may `import`. The tree is organized by area, and **public vs private
 | `sdk/gui/` | The toolkit: widgets, views, menus | `toolkit` `view` `menu` `card-table` `shortcuts` `commands` |
 | `sdk/system/` | System services, one per machine, always on | `apps` `windows` `documents` `dialog` `files` `bus` `identity` `tray` `keyboard` `clipboard` `audio` `midi` `speech` `packages` `yorenet` `presence` `mail` `nostr` `urls` `locks` `environment` `appearance` `awareness` `wallpaper` `scripting` |
 | `sdk/net/` | Network objects a program creates and disposes | `rooms` `http` `yorelink` `chat` `socket` `ssh` |
-| `sdk/lib/` | Other objects a program creates and disposes | `history` `cards/*` `toy-shell` `emulator` `emscripten` `wasm-fs` `linux` `sh` `markdown` |
+| `sdk/lib/` | Other objects a program creates and disposes | `documents` `history` `cards/*` `toy-shell` `emulator` `emscripten` `wasm-fs` `linux` `sh` `markdown` |
 | `sdk/wren/` | Wren VM, language service, bindings generator + `generated/`, Wrench `runtime/` (private) | |
 | `sdk/platform/` | Private browser realization: renderer, vendors, mechanisms | |
 | `apps/<id>/` | The programs | |
@@ -114,6 +114,8 @@ Apps never touch the DOM (the no-DOM gate, `.claude/rules/gui-apps.md`), so isol
 
 ## Document windows
 File-backed editors (Page, Sheet, Text, Paint) share a system-level "document window" chrome and lifecycle defined in `sdk/system/documents.ts` — document commands (`doc.*`, shown in the title palette), drafts, promotion, recents, rename-follow, close prompts. Opt in via the `document:` manifest on `mountWindow`; do NOT roll your own titlebar menu, draft folder, or unsaved-changes UI. Apps MUST call `markDocumentEdited(win)` on the first user-driven mutation and follow renames via `followById`. Full contract (opt-in fields, drafts/promotion/recents, close hooks, reference apps): `.claude/rules/document-windows.md`.
+
+For documents stored as one value per file (text or JSON), `sdk/lib/documents.ts` provides `kind(program, spec, signal)` → `DocumentKind` in TypeScript. Wren imports `Documents` through `import "lib/documents" for Documents` and calls `Documents.kind(spec)`; its program and lifetime signal are supplied by the binding. Register `onOpen` to create and show a window with `WindowOptions.document`, then call `start()` to open launch files, restored drafts, or a new draft. The kind owns saving, history, rename-follow and optional sharing through the shared document chrome. A Wrench app's document form uses this service.
 
 ## Sharing / collaboration
 Real-time multiplayer for document apps (Text, Paint) is a **host/server model** layered on Yjs over Trystero, in `sdk/net/yorelink/doc.ts` (`joinSession`, editors' own Y.Doc) and `sdk/net/yorelink.ts` (`Session`: shared maps, lists and texts of plain values — what programs, and G7's document share, build on). An invite IS an internal URL (`<app>:join?s=<secret>&k=<hostpubkey>`, routed via `sdk/system/urls.ts`); trust = whoever holds the link, and peers are read-only until a verified host is present. Full spec + the share.js/retitle gotchas: `.claude/rules/yorelink.md`.

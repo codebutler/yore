@@ -1,0 +1,25 @@
+scripts/native/scriptc/toolchain.test.mjs
+  s_c50b2544a38862::t_1f7ae61a8c1414 18-24,26,40,43-54,60,68,72-73,82-99,126,129,138-149,156-171
+  s_c50b2544a38862::t_1a8d59cecb9267 172
+scripts/native/scriptc/toolchain.mjs
+  s_c50b2544a38862::t_2c349a977bc33c 11-12,112,140-141
+  s_c50b2544a38862::t_d24183c35da951 10,13,19-22,25,39,61,75-80,88,91,94,122,127,129-139,147
+scripts/native/scriptc/README.md
+  s_c50b2544a38862::t_1f7ae61a8c1414 52-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae0eedf5d2ace0bdec3779aa8ec06cf26f13eede",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

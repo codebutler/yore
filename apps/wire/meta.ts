@@ -74,8 +74,8 @@ function parseMp3(bytes: Uint8Array): Mp3Meta | null {
   let frameOffset = 0;
 
   if (bytes.byteLength >= 10 && asciiAt(bytes, 0, 3) === "ID3") {
-    const version = bytes[3];
-    const flags = bytes[5];
+    const version = byteAt(bytes, 3);
+    const flags = byteAt(bytes, 5);
     const tagSize = syncsafe(bytes, 6);
     if (tagSize > 0 && tagSize + 10 < bytes.byteLength) {
       meta = { ...meta, ...parseID3v2(bytes.subarray(10, 10 + tagSize), version) };
@@ -125,13 +125,17 @@ function parseID3v2(bytes: Uint8Array, version: number): Id3Fields {
     if (!/^[A-Z0-9]+$/.test(id)) break; // ran into padding
     let size;
     if (isV2) {
-      size = (bytes[i + 3] << 16) | (bytes[i + 4] << 8) | bytes[i + 5];
+      size = (byteAt(bytes, i + 3) << 16) | (byteAt(bytes, i + 4) << 8) | byteAt(bytes, i + 5);
       i += 6;
     } else if (version >= 4) {
       size = syncsafe(bytes, i + 4);
       i += 10;
     } else {
-      size = (bytes[i + 4] << 24) | (bytes[i + 5] << 16) | (bytes[i + 6] << 8) | bytes[i + 7];
+      size =
+        (byteAt(bytes, i + 4) << 24) |
+        (byteAt(bytes, i + 5) << 16) |
+        (byteAt(bytes, i + 6) << 8) |
+        byteAt(bytes, i + 7);
       i += 10;
     }
     if (size <= 0 || i + size > bytes.byteLength) break;
@@ -230,7 +234,7 @@ function parseID3v1(tail: Uint8Array): Id3Fields {
 function findMpegFrame(bytes: Uint8Array, from: number) {
   const max = Math.min(bytes.byteLength - 4, from + 1024 * 64); // give up after 64 KB
   for (let i = from; i < max; i++) {
-    if (bytes[i] === 0xff && (bytes[i + 1] & 0xe0) === 0xe0) {
+    if (byteAt(bytes, i) === 0xff && (byteAt(bytes, i + 1) & 0xe0) === 0xe0) {
       const f = parseMpegHeader(bytes, i);
       if (f) return f;
     }
@@ -263,9 +267,9 @@ const SAMPLES_PER_FRAME: Record<string, number> = {
 
 function parseMpegHeader(bytes: Uint8Array, off: number) {
   if (off + 4 > bytes.byteLength) return null;
-  const b1 = bytes[off + 1],
-    b2 = bytes[off + 2],
-    b3 = bytes[off + 3];
+  const b1 = byteAt(bytes, off + 1),
+    b2 = byteAt(bytes, off + 2),
+    b3 = byteAt(bytes, off + 3);
   const versionBits = (b1 >> 3) & 0x3;
   const layerBits = (b1 >> 1) & 0x3;
   if (versionBits === 1) return null; // reserved
@@ -280,7 +284,9 @@ function parseMpegHeader(bytes: Uint8Array, off: number) {
   if (!bitrate) return null;
 
   const sampleIdx = (b2 >> 2) & 0x3;
-  const sampleRate = SAMPLE_RATES[versionKey][sampleIdx];
+  const sampleRates = SAMPLE_RATES[versionKey];
+  if (!sampleRates) return null;
+  const sampleRate = sampleRates[sampleIdx];
   if (!sampleRate) return null;
 
   const channels = ((b3 >> 6) & 0x3) === 3 ? 1 : 2;
@@ -367,11 +373,11 @@ function pngDims(bytes: Uint8Array) {
 }
 
 function jpegDims(bytes: Uint8Array) {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  if (byteAt(bytes, 0) !== 0xff || byteAt(bytes, 1) !== 0xd8) return null;
   let i = 2;
   while (i < bytes.byteLength - 8) {
-    if (bytes[i] !== 0xff) return null;
-    const marker = bytes[i + 1];
+    if (byteAt(bytes, i) !== 0xff) return null;
+    const marker = byteAt(bytes, i + 1);
     if (marker === 0x00 || marker === 0xff) {
       i++;
       continue;
@@ -380,11 +386,11 @@ function jpegDims(bytes: Uint8Array) {
       i += 2;
       continue;
     } // RSTn / SOI / EOI
-    const size = (bytes[i + 2] << 8) | bytes[i + 3];
+    const size = (byteAt(bytes, i + 2) << 8) | byteAt(bytes, i + 3);
     // SOFn = 0xC0..0xCF except 0xC4, 0xC8, 0xCC
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      const height = (bytes[i + 5] << 8) | bytes[i + 6];
-      const width = (bytes[i + 7] << 8) | bytes[i + 8];
+      const height = (byteAt(bytes, i + 5) << 8) | byteAt(bytes, i + 6);
+      const width = (byteAt(bytes, i + 7) << 8) | byteAt(bytes, i + 8);
       return { width, height };
     }
     i += 2 + size;
@@ -403,21 +409,23 @@ function webpDims(bytes: Uint8Array) {
   const tag = asciiAt(bytes, 12, 4);
   if (tag === "VP8X") {
     // 24-bit canvas width-1 / height-1 at offsets 24 / 27.
-    const w = bytes[24] | (bytes[25] << 8) | (bytes[26] << 16);
-    const h = bytes[27] | (bytes[28] << 8) | (bytes[29] << 16);
+    const w = byteAt(bytes, 24) | (byteAt(bytes, 25) << 8) | (byteAt(bytes, 26) << 16);
+    const h = byteAt(bytes, 27) | (byteAt(bytes, 28) << 8) | (byteAt(bytes, 29) << 16);
     return { width: w + 1, height: h + 1 };
   }
   if (tag === "VP8 ") {
     // Lossy: dimensions after frame tag.
     if (bytes.byteLength < 30) return null;
-    const w = (bytes[26] | (bytes[27] << 8)) & 0x3fff;
-    const h = (bytes[28] | (bytes[29] << 8)) & 0x3fff;
+    const w = (byteAt(bytes, 26) | (byteAt(bytes, 27) << 8)) & 0x3fff;
+    const h = (byteAt(bytes, 28) | (byteAt(bytes, 29) << 8)) & 0x3fff;
     return { width: w, height: h };
   }
   if (tag === "VP8L") {
     if (bytes.byteLength < 25) return null;
-    const w = ((bytes[21] | (bytes[22] << 8)) & 0x3fff) + 1;
-    const h = (((bytes[22] >> 6) | (bytes[23] << 2) | (bytes[24] << 10)) & 0x3fff) + 1;
+    const w = ((byteAt(bytes, 21) | (byteAt(bytes, 22) << 8)) & 0x3fff) + 1;
+    const h =
+      (((byteAt(bytes, 22) >> 6) | (byteAt(bytes, 23) << 2) | (byteAt(bytes, 24) << 10)) & 0x3fff) +
+      1;
     return { width: w, height: h };
   }
   return null;
@@ -433,38 +441,52 @@ function bmpDims(bytes: Uint8Array) {
 function extractDoc(bytes: Uint8Array) {
   let lines = 0;
   const n = Math.min(bytes.byteLength, 256 * 1024); // cap at 256 KB
-  for (let i = 0; i < n; i++) if (bytes[i] === 0x0a) lines++;
+  for (let i = 0; i < n; i++) if (byteAt(bytes, i) === 0x0a) lines++;
   return { lineCount: lines };
 }
 
 // ── Small byte-stream helpers ──────────────────────────────────────
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const value = bytes[offset];
+  if (value === undefined) throw new RangeError(`Metadata byte offset ${offset} is out of range`);
+  return value;
+}
+
 function syncsafe(bytes: Uint8Array, off: number) {
   return (
-    ((bytes[off] & 0x7f) << 21) |
-    ((bytes[off + 1] & 0x7f) << 14) |
-    ((bytes[off + 2] & 0x7f) << 7) |
-    (bytes[off + 3] & 0x7f)
+    ((byteAt(bytes, off) & 0x7f) << 21) |
+    ((byteAt(bytes, off + 1) & 0x7f) << 14) |
+    ((byteAt(bytes, off + 2) & 0x7f) << 7) |
+    (byteAt(bytes, off + 3) & 0x7f)
   );
 }
 function readU32(bytes: Uint8Array, off: number) {
   return (
-    ((bytes[off] << 24) >>> 0) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]
+    ((byteAt(bytes, off) << 24) >>> 0) |
+    (byteAt(bytes, off + 1) << 16) |
+    (byteAt(bytes, off + 2) << 8) |
+    byteAt(bytes, off + 3)
   );
 }
 function readU32LE(bytes: Uint8Array, off: number) {
-  return bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] * 0x1000000);
+  return (
+    byteAt(bytes, off) |
+    (byteAt(bytes, off + 1) << 8) |
+    (byteAt(bytes, off + 2) << 16) |
+    (byteAt(bytes, off + 3) * 0x1000000)
+  );
 }
 function readI32LE(bytes: Uint8Array, off: number) {
   const v = readU32LE(bytes, off);
   return v >= 0x80000000 ? v - 0x100000000 : v;
 }
 function readU16LE(bytes: Uint8Array, off: number) {
-  return bytes[off] | (bytes[off + 1] << 8);
+  return byteAt(bytes, off) | (byteAt(bytes, off + 1) << 8);
 }
 function asciiAt(bytes: Uint8Array, off: number, len: number) {
   if (bytes.byteLength < off + len) return "";
   let s = "";
-  for (let i = 0; i < len; i++) s += String.fromCharCode(bytes[off + i]);
+  for (let i = 0; i < len; i++) s += String.fromCharCode(byteAt(bytes, off + i));
   return s;
 }

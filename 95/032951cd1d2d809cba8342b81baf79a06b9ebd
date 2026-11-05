@@ -1,0 +1,33 @@
+sdk/platform/native/skia/objects.test.ts
+  s_c50b2544a38862::t_9bcc5dfe90d4c1 1-14
+sdk/platform/native/skia/ffi.ts
+  s_c50b2544a38862::t_3a63fdec38d7e6 1-2,5-10,18-21,23-50,58
+scripts/native/accessibility-tree.ts
+  s_c50b2544a38862::t_4f0244f438ac20 8
+scripts/native/headless-window.ts
+  s_c50b2544a38862::t_2bf7c1faf6d524 13
+scripts/native/text-accessibility.ts
+  s_c50b2544a38862::t_95eb8ad230f8d5 5
+sdk/platform/native/skia/abi.ts
+  s_c50b2544a38862::t_c292fc3c2d04c4 1-326
+sdk/platform/native/skia/objects.ts
+  s_c50b2544a38862::t_63f74f5810a7c7 1-2044
+sdk/platform/native/webgl/worker-surfaces.ts
+  s_c50b2544a38862::t_caf3d85ddfbba6 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95032951cd1d2d809cba8342b81baf79a06b9ebd",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

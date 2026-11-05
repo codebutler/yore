@@ -38,7 +38,11 @@ import {
   withContentSizeLimits,
   type WindowResizeMetrics,
 } from "./window-resize.ts";
-import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
+import {
+  windowDragPosition,
+  windowDragSettlePosition,
+  windowDragStarted,
+} from "./window-frame-math.ts";
 import { FRAME_EDGE } from "./frame-defaults.ts";
 import {
   WINDOW_FRAME_MOTION,
@@ -10536,13 +10540,17 @@ export class SkiaWidgetRenderer
     const drag = lifetime.frameDrag;
     delete lifetime.frameDrag;
     if (!drag?.started || !this.#current(tree)) return;
-    if (snap && tree.snapSource?.()) {
+    {
+      // The hard snap's cell, or whole CSS px: never the device-pixel
+      // fraction a drag step sits at.
       const frame = tree.rect(tree.scene.rootId);
-      this.#geometry(
-        tree,
-        { left: snapToCell(frame.left, 10), top: snapToCell(frame.top, 10) },
-        false,
+      const settled = windowDragSettlePosition(
+        frame,
+        snap && !!tree.snapSource?.(),
+        tree.dragClamp,
       );
+      if (settled.left !== frame.left || settled.top !== frame.top)
+        this.#geometry(tree, settled, false);
     }
     if (!this.#current(tree)) return;
     const frame = tree.rect(tree.scene.rootId);

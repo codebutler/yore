@@ -10,6 +10,7 @@ import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.t
 import { windowAnimationState } from "./window-state.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { toDevicePixel } from "../../../platform/renderer/window-frame-math.ts";
 
 interface DockState {
   target: string | null;
@@ -378,13 +379,19 @@ export function bindClusterDrag(frame: Window): void {
         );
         for (const s of starts) if (s.frame !== frame) windowSystem(s.frame).setCarried("carried");
       }
-      if (event.type === "drag-move" && starts)
+      // A carried member follows the lead's delta on the device-pixel grid,
+      // as the lead does (`windowDragPosition`): a member at an odd CSS px
+      // offset from the lead would otherwise land between device pixels at
+      // a fractional scale and re-record its raster every frame.
+      if (event.type === "drag-move" && starts) {
+        const scale = widgetKernel(frame).environment?.services.geometry.read().scale ?? 1;
         for (const s of starts)
           if (s.frame !== frame)
             s.frame.setGeometry({
-              left: s.left + event.gesture.delta.x,
-              top: s.top + event.gesture.delta.y,
+              left: toDevicePixel(s.left + event.gesture.delta.x, scale),
+              top: toDevicePixel(s.top + event.gesture.delta.y, scale),
             });
+      }
       if (event.type === "drag-end" && starts && head) {
         const captured = starts,
           delta = {
@@ -396,7 +403,11 @@ export function bindClusterDrag(frame: Window): void {
         activeDrags.delete(frame);
         for (const s of captured) {
           if (s.frame !== frame) {
-            s.frame.setGeometry({ left: s.left + delta.x, top: s.top + delta.y });
+            // Settled in whole CSS px, as the lead settles.
+            s.frame.setGeometry({
+              left: Math.round(s.left + delta.x),
+              top: Math.round(s.top + delta.y),
+            });
             windowSystem(s.frame).setCarried("settling");
             s.frame.own(
               widgetKernel(s.frame).environment!.services.scheduler.delay(200, () =>

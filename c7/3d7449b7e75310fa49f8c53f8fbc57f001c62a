@@ -1,0 +1,25 @@
+scripts/native/scriptc/generated-bindings-check.ts
+  s_c50b2544a38862::t_88e9b03b03edc8 12-13,46,106
+docs/superpowers/plans/2026-11-03-scriptc-single-file-native-desktop.md
+  s_c50b2544a38862::t_2185d1b9f681dc 274-275
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_30c18e2e97a457 5,7,10-12,14,20-23,25,31,40-41
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_5df8abe47c3bcb 59-85,146,176,211,260-261,263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c73d7449b7e75310fa49f8c53f8fbc57f001c62a",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

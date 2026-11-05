@@ -1,0 +1,46 @@
+sdk/wren/runtime/program-session.ts
+  s_2beaca20371709::t_b9719a9037b105 275,288
+  s_2beaca20371709::t_f71df187d97447 312,314,316
+  s_2beaca20371709::t_937dc142ac3794 21,24-50,53,230-232,243-244,263-273,276-279,281-287,289-291,293-297,299-304,338,342-349,352-354
+  s_2beaca20371709::t_d86412903ec7fc 462
+  s_2beaca20371709::t_3ce1346a4f3165 305,307-311,313,315,317-319
+  s_2beaca20371709::t_6751f641025493 101,245-256,258-262
+  s_2beaca20371709::t_7f0580c2a22153 97,233-242,257,274,280,292,298,306,328,339-341,350-351,391,393
+sdk/wren/runtime/program-session.test.ts
+  s_2beaca20371709::t_b9719a9037b105 99-100,108
+  s_2beaca20371709::t_d86412903ec7fc 229-298
+  s_2beaca20371709::t_b18ca532cb7a05 9-12,91-92,98,193-228,299-381
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_f71df187d97447 1812-1815
+  s_2beaca20371709::t_3ce1346a4f3165 1816
+  s_2beaca20371709::t_b9719a9037b105 1790
+  s_2beaca20371709::t_6b0498d8281cf9 142-145,259-262,567-572,1313,1785-1789,1791-1807,1811,1935-1937,1941-1943
+sdk/wren/runtime/program-source.ts
+  s_2beaca20371709::t_3ce1346a4f3165 74-79
+  s_2beaca20371709::t_6751f641025493 207-210
+sdk/wren/runtime/runtime.ts
+  s_2beaca20371709::t_3ce1346a4f3165 149,876,1704,1713
+  s_2beaca20371709::t_f71df187d97447 898-900,902-910
+  s_2beaca20371709::t_b9719a9037b105 1635
+  s_2beaca20371709::t_f86cff642bb95f 882-886,911,916,1553,1628-1634,1636-1643,1645,1660-1666,1668
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_29df9bb770a5e1 180-203
+sdk/wren/runtime/program-source.test.ts
+  s_2beaca20371709::t_65557d55e7d2f0 6,110,127-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84070894bb0ffe0bdfbe99910ca55964542e97f3",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

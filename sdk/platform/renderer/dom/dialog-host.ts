@@ -429,7 +429,7 @@ export function attachSheet(
         if (snapshot && opaqueRatio > 0.05) break;
       }
       if (!snapshot || opaqueRatio <= 0.05 || !canGenie()) return slide();
-      const warped = await runGenie(nativeFrame, motion.neck, "restore", {
+      const warped = await runGenie(motion.neck, "restore", {
         snapshot,
         rect: motion.sheetRect,
         duration: genieDuration(),
@@ -483,7 +483,7 @@ export function attachSheet(
     if (snapshot && motion && identitiesCurrent()) {
       nativeFrame.style.visibility = "hidden";
       setWindowHostSkipped(nativeFrame, true);
-      const warped = await runGenie(nativeFrame, motion.neck, "minimize", {
+      const warped = await runGenie(motion.neck, "minimize", {
         snapshot,
         rect: motion.sheetRect,
         duration: genieDuration(),

@@ -17,7 +17,7 @@ export async function create(options: {
     globalThis.fetch = async (_url, init) => {
       Atomics.store(started, 0, 1);
       Atomics.notify(started, 0);
-      return new Promise<Response>((resolve, reject) => {
+      return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), {
           once: true,
         });

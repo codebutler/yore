@@ -316,7 +316,7 @@ export function makeWindowedHost({
     fillObstacleMask(buf: Uint8Array | number[]) {
       buf.fill(0);
     },
-    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
+    registerKeyHandler(_name: string, fn: (k: KeySample) => boolean | void): Dispose {
       // The semantic window frame owns activation-scoped key routing. Convert
       // its renderer-neutral key value into the game host's platform sample at
       // this one program/platform seam.

@@ -1,0 +1,25 @@
+scripts/native/scriptc/toolchain.test.mjs
+  s_d32a35bef22d9f::t_83c812b43dbed4 1-121
+  s_d32a35bef22d9f::t_3c964945f279f7 122-128
+scripts/native/scriptc/toolchain.mjs
+  s_d32a35bef22d9f::t_8aa66addfe3dae 1-187,189
+  s_d32a35bef22d9f::t_4f07a1185524d0 188
+scripts/native/scriptc/README.md
+  s_d32a35bef22d9f::t_c0d4fb55a8a3db 45-51,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27dd719dd49911c38615e61776c0afc0034e83ce",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

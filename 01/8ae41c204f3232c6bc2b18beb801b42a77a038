@@ -1,0 +1,33 @@
+sdk/platform/renderer/dom/terminal-theme.ts
+  s_748db6edac0f8f::t_6eba25c32b9d38 11-16,19,26-30,34,38
+  s_748db6edac0f8f::t_c2504cf2a46ada 25,31-33,35-37
+sdk/platform/renderer/box-geometry.ts
+  s_748db6edac0f8f::t_67e2fe478d670d 83,86-91
+  s_748db6edac0f8f::t_f1e18653816aaf 94-101
+sdk/platform/renderer/editor-offset-map.ts
+  s_748db6edac0f8f::t_6eba25c32b9d38 51-53,57
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_748db6edac0f8f::t_6eba25c32b9d38 22-26
+sdk/platform/renderer/canvas-drawing.ts
+  s_748db6edac0f8f::t_6eba25c32b9d38 54-58
+sdk/platform/renderer/float-wrap.ts
+  s_748db6edac0f8f::t_6eba25c32b9d38 146,152-154,157-159
+sdk/platform/renderer/dom/computed-color.ts
+  s_748db6edac0f8f::t_6eba25c32b9d38 7,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "018ae41c204f3232c6bc2b18beb801b42a77a038",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

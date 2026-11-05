@@ -5,6 +5,7 @@
 /* eslint-disable */
 // @ts-nocheck — this is the native compatibility adapter for vendored SDL1.
 
+import loadDos from "../../../vendor/dosbox/js-dos.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
@@ -303,14 +304,7 @@ export function installDosboxWorkerHost(): DosboxWorkerHost {
       return surface;
     },
     async loadDos(base) {
-      const url = base + "vendor/dosbox/js-dos.js";
-      if (typeof importScripts === "function") importScripts(url);
-      else {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load js-dos: ${response.status}`);
-        new Function("module", "process", await response.text()).call(self, undefined, undefined);
-      }
-      return self.window.Dos || self.Dos;
+      return loadDos(base);
     },
     dispatchInput(data) {
       const surface = [...surfaces][0];

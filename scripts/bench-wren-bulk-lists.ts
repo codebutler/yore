@@ -5,6 +5,11 @@ import { bindHost } from "../sdk/wren/bindings/dispatch.ts";
 import { defineService, implement, method } from "../sdk/wren/bindings/define.ts";
 import { emitWren, reachable } from "../sdk/wren/bindings/emit-wren.ts";
 import { t } from "../sdk/wren/bindings/types.ts";
+import { bindWasmHost } from "../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
+
+// A CLI realm is a Bun host: compile wasm with Bun's own WebAssembly.
+bindWasmHost(engineWasmHost);
 
 const BulkProbe = defineService("BulkProbe", {
   description: "Measures the generated string-list binding.",

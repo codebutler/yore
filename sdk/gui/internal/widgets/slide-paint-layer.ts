@@ -62,7 +62,9 @@ interface Stroke {
 function imageBytes(source: string): Uint8Array | null {
   const match = /^data:image\/[a-z0-9.+-]+;base64,([A-Za-z0-9+/=]*)$/i.exec(source);
   if (!match) return null;
-  const binary = atob(match[1]);
+  const encoded = match[1];
+  if (encoded === undefined) return null;
+  const binary = atob(encoded);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 

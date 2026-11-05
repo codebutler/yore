@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
+import { ensureScriptc } from "../../toolchain.mjs";
 
 if (process.platform !== "darwin" || process.arch !== "arm64")
   throw new Error("This probe targets macOS arm64 (Metal)");
@@ -36,9 +37,7 @@ const shouldRun = args.includes("--run");
 const probe = dirname(fileURLToPath(import.meta.url));
 const repository = resolve(probe, "../../../../..");
 const nativeCache = join(homedir(), "Library/Caches/Yore Native");
-const scriptc =
-  process.env.SCRIPTC ||
-  join(nativeCache, "scriptc-dbfc88bf8d66b1600626bd6ba54711f01ef7c338/scriptc-cli");
+const scriptc = process.env.SCRIPTC || (await ensureScriptc()).cli;
 const skiaCache = resolve(process.env.SKIA_CACHE || join(nativeCache, "pc-agent-skia-1557"));
 const sdlSource = resolve(process.env.SDL_SOURCE || join(nativeCache, "sdl3-3.4.16/SDL3-3.4.16"));
 const sdlShared = resolve(process.env.SDL_SHARED || join(nativeCache, "sdl3-3.4.16/install"));
@@ -85,7 +84,11 @@ log("skia", verified.sourceCommit, `${skiaArchives.length} archives`);
 // 2. Static SDL3, cached.
 const sdlStatic = join(cache, "sdl3-static");
 const sdlArchive = join(sdlStatic, "install/lib/libSDL3.a");
-if (!existsSync(sdlArchive)) {
+if (
+  !existsSync(sdlArchive) ||
+  !existsSync(join(sdlStatic, "install/include/SDL3/SDL.h")) ||
+  !existsSync(join(sdlStatic, "install/include/SDL3/SDL_platform_defines.h"))
+) {
   log("building static SDL3");
   const configure = run("cmake", [
     "-S",
@@ -296,6 +299,15 @@ if (shouldRun) {
     executableBytes: statSync(executable).size,
   };
   log("report\n" + JSON.stringify(report, null, 2));
+  if (
+    bunRun.status !== 0 ||
+    nativeRun.status !== 0 ||
+    !report.bunMatchesExpected ||
+    !report.nativeMatchesExpected ||
+    !report.pngByteIdentical ||
+    !report.rgbaByteIdentical
+  )
+    throw new Error("Skia frame parity failed; inspect the report above");
 }
 // The probe runner's contract: the executable's absolute path is stdout's last line.
 console.log(executable);

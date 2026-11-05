@@ -118,5 +118,5 @@ export const MAP: Record<string, number> = {
  * @returns {number|null} The Mac key code, or null if unmapped.
  */
 export function toMacKeyCode(code: string): number | null {
-  return Object.prototype.hasOwnProperty.call(MAP, code) ? MAP[code] : null;
+  return MAP[code] ?? null;
 }

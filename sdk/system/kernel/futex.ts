@@ -54,6 +54,27 @@ const I_ARG_LEN = 6; // op arg: read length / write data length / truncate size
 const I_WROTE = 7; // write result: bytes written
 const I_SIGNAL = 8; // pending-signal cell (#180): host stores a signo, guest polls
 
+function control(v: { ctrl: Int32Array }, index: number): number {
+  const value = v.ctrl[index];
+  if (value === undefined) throw new Error(`futex control slot ${index} is missing`);
+  return value;
+}
+
+function byteAt(bytes: Uint8Array, index: number): number {
+  const value = bytes[index];
+  if (value === undefined) throw new RangeError(`futex payload byte ${index} is missing`);
+  return value;
+}
+
+function readI32At(bytes: Uint8Array, offset: number): number {
+  return (
+    byteAt(bytes, offset) |
+    (byteAt(bytes, offset + 1) << 8) |
+    (byteAt(bytes, offset + 2) << 16) |
+    (byteAt(bytes, offset + 3) << 24)
+  );
+}
+
 export const TURN_WORKER = 0;
 export const TURN_SERVICER = 1;
 
@@ -237,10 +258,10 @@ export function encodeRequest(
 
 /** Read a request back out. `writeData` is only present for WRITE. */
 export function decodeRequest(v: ReturnType<typeof viewsOf>) {
-  const op = v.ctrl[I_OP];
-  const reqLen = v.ctrl[I_REQ_LEN];
-  const offset = v.ctrl[I_ARG_OFF];
-  const argLen = v.ctrl[I_ARG_LEN];
+  const op = control(v, I_OP);
+  const reqLen = control(v, I_REQ_LEN);
+  const offset = control(v, I_ARG_OFF);
+  const argLen = control(v, I_ARG_LEN);
   // .slice (copy) not .subarray: TextDecoder rejects a SharedArrayBuffer-
   // backed view in browsers.
   const path = dec.decode(v.data.slice(0, reqLen));
@@ -277,9 +298,9 @@ export function encodeResponse(
 /** Read a response back out: { status, bytes, wrote }. */
 export function decodeResponse(v: ReturnType<typeof viewsOf>) {
   return {
-    status: v.ctrl[I_STATUS],
-    bytes: v.data.slice(0, v.ctrl[I_RES_LEN]),
-    wrote: v.ctrl[I_WROTE],
+    status: control(v, I_STATUS),
+    bytes: v.data.slice(0, control(v, I_RES_LEN)),
+    wrote: control(v, I_WROTE),
   };
 }
 
@@ -314,8 +335,8 @@ export function encodeSpawn(v: ReturnType<typeof viewsOf>, argbufBytes: Uint8Arr
  * @returns {{ argv: string[], cwd: string }}
  */
 export function decodeSpawn(v: ReturnType<typeof viewsOf>): { argv: string[]; cwd: string } {
-  const reqLen = v.ctrl[I_REQ_LEN];
-  const argc = v.ctrl[I_ARG_LEN];
+  const reqLen = control(v, I_REQ_LEN);
+  const argc = control(v, I_ARG_LEN);
   const raw = v.data.slice(0, reqLen); // copy out of the SAB (SharedArrayBuffer → plain)
   // Leading field: ash's cwd (#143) — first NUL-terminated string.
   let cend = 0;
@@ -347,7 +368,7 @@ export function encodeSpawnResult(v: ReturnType<typeof viewsOf>, exitCode: numbe
 
 /** Read the SPAWN result: exit code from I_WROTE (I_STATUS must be 0). */
 export function decodeSpawnResult(v: ReturnType<typeof viewsOf>) {
-  return v.ctrl[I_WROTE]; // exit code
+  return control(v, I_WROTE); // exit code
 }
 
 // ── OP.SPAWN_PIPELINE codec (pure, no Atomics) ──────────────────────────────
@@ -390,7 +411,7 @@ export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): {
   stages: string[][];
   cwd: string;
 } {
-  const reqLen = v.ctrl[I_REQ_LEN];
+  const reqLen = control(v, I_REQ_LEN);
   const raw = v.data.slice(0, reqLen); // copy out of SAB (SharedArrayBuffer → plain)
   // Leading field: ash's cwd (#143).
   let off = 0;
@@ -399,7 +420,7 @@ export function decodeSpawnPipeline(v: ReturnType<typeof viewsOf>): {
   off += 1; // skip the cwd NUL
 
   function readI32() {
-    const val = raw[off] | (raw[off + 1] << 8) | (raw[off + 2] << 16) | (raw[off + 3] << 24);
+    const val = readI32At(raw, off);
     off += 4;
     return val;
   }
@@ -459,9 +480,9 @@ export function encodeSpawnRedirect(
  * @param {ReturnType<typeof viewsOf>} v
  */
 export function decodeSpawnRedirect(v: ReturnType<typeof viewsOf>) {
-  const bufLen = v.ctrl[I_REQ_LEN];
-  const argc = v.ctrl[I_ARG_LEN];
-  const nredirs = v.ctrl[I_ARG_OFF];
+  const bufLen = control(v, I_REQ_LEN);
+  const argc = control(v, I_ARG_LEN);
+  const nredirs = control(v, I_ARG_OFF);
   const raw = v.data.slice(0, bufLen); // copy out of SAB
   // Leading field: ash's cwd (#143).
   let cend = 0;
@@ -482,8 +503,8 @@ export function decodeSpawnRedirect(v: ReturnType<typeof viewsOf>) {
   const redirs = [];
   for (let r = 0; r < nredirs; r++) {
     if (off + 8 >= raw.length) break;
-    const fd = raw[off] | (raw[off + 1] << 8) | (raw[off + 2] << 16) | (raw[off + 3] << 24);
-    const op = raw[off + 4] | (raw[off + 5] << 8) | (raw[off + 6] << 16) | (raw[off + 7] << 24);
+    const fd = readI32At(raw, off);
+    const op = readI32At(raw, off + 4);
     off += 8;
     let end = off;
     while (end < raw.length && raw[end] !== 0) end++;
@@ -589,8 +610,8 @@ export function encodeFork(
  */
 export function decodeFork(v: ReturnType<typeof viewsOf>): { block: Uint8Array; bg: number } {
   return {
-    block: v.data.slice(0, v.ctrl[I_REQ_LEN]), // copy out of the SAB
-    bg: v.ctrl[I_ARG_OFF],
+    block: v.data.slice(0, control(v, I_REQ_LEN)), // copy out of the SAB
+    bg: control(v, I_ARG_OFF),
   };
 }
 
@@ -631,10 +652,10 @@ export function decodeForkPipeline(v: ReturnType<typeof viewsOf>): {
   blocks: Uint8Array[];
   bg: number;
 } {
-  const raw = v.data.slice(0, v.ctrl[I_REQ_LEN]); // copy out of the SAB
+  const raw = v.data.slice(0, control(v, I_REQ_LEN)); // copy out of the SAB
   let off = 0;
   const readI32 = () => {
-    const val = raw[off] | (raw[off + 1] << 8) | (raw[off + 2] << 16) | (raw[off + 3] << 24);
+    const val = readI32At(raw, off);
     off += 4;
     return val;
   };
@@ -645,7 +666,7 @@ export function decodeForkPipeline(v: ReturnType<typeof viewsOf>): {
     blocks.push(raw.slice(off, off + len));
     off += len;
   }
-  return { blocks, bg: v.ctrl[I_ARG_OFF] };
+  return { blocks, bg: control(v, I_ARG_OFF) };
 }
 
 // ── Worker side: the synchronous SyncVfs client ─────────────────────────────
@@ -892,8 +913,8 @@ export class SyncVfsClient {
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
     Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
-    if (this._v.ctrl[I_STATUS] !== 0) return { error: true };
-    const capturedBytes = this._v.ctrl[I_WROTE];
+    if (control(this._v, I_STATUS) !== 0) return { error: true };
+    const capturedBytes = control(this._v, I_WROTE);
     // Return a view into the SAB data region (caller must copy immediately
     // before the next SAB round-trip overwrites data[]).
     const dataView = this._v.data.slice(0, capturedBytes);
@@ -962,12 +983,12 @@ export class SyncVfsClient {
     Atomics.store(this._v.ctrl, I_TURN, TURN_SERVICER);
     this._onGo();
     Atomics.wait(this._v.ctrl, I_TURN, TURN_SERVICER);
-    if (this._v.ctrl[I_STATUS] !== 0) return { error: true };
-    const capturedBytes = this._v.ctrl[I_WROTE];
+    if (control(this._v, I_STATUS) !== 0) return { error: true };
+    const capturedBytes = control(this._v, I_WROTE);
     return {
       capturedBytes,
       dataView: this._v.data.slice(0, capturedBytes),
-      status: this._v.ctrl[I_ARG_LEN],
+      status: control(this._v, I_ARG_LEN),
     };
   }
 
@@ -1004,7 +1025,7 @@ export class SyncVfsClient {
   sockConnect(fd: number, host: string, port: number): number {
     encodeRequest(this._v, OP.SOCK_CONNECT, { path: host, offset: fd, argLen: port });
     this._netRound();
-    return this._v.ctrl[I_WROTE];
+    return control(this._v, I_WROTE);
   }
 
   /** send(fd, bytes) → byte count accepted, or a negative errno. Bytes over
@@ -1018,7 +1039,7 @@ export class SyncVfsClient {
       data: n === bytes.length ? bytes : bytes.subarray(0, n),
     });
     this._netRound();
-    return this._v.ctrl[I_WROTE];
+    return control(this._v, I_WROTE);
   }
 
   /** recv(fd, maxlen, nonblock) → { status, bytes }. status is the byte count
@@ -1030,9 +1051,9 @@ export class SyncVfsClient {
     // nonblock rides I_WROTE on the REQUEST (free until the response writes it).
     this._v.ctrl[I_WROTE] = nonblock ? 1 : 0;
     this._netRound();
-    const status = this._v.ctrl[I_WROTE];
+    const status = control(this._v, I_WROTE);
     if (status <= 0) return { status, bytes: new Uint8Array(0) };
-    return { status, bytes: this._v.data.slice(0, this._v.ctrl[I_RES_LEN]) };
+    return { status, bytes: this._v.data.slice(0, control(this._v, I_RES_LEN)) };
   }
 
   /** close(fd). */
@@ -1045,15 +1066,15 @@ export class SyncVfsClient {
   sockPoll(fd: number, timeoutMs: number): number {
     encodeRequest(this._v, OP.SOCK_POLL, { offset: fd, argLen: timeoutMs });
     this._netRound();
-    return this._v.ctrl[I_WROTE];
+    return control(this._v, I_WROTE);
   }
 
   /** resolve(host) → a dotted IPv4 string, or "" on failure. */
   resolve(host: string): string {
     encodeRequest(this._v, OP.RESOLVE, { path: host });
     this._netRound();
-    if (this._v.ctrl[I_WROTE] < 0) return "";
-    return dec.decode(this._v.data.slice(0, this._v.ctrl[I_RES_LEN]));
+    if (control(this._v, I_WROTE) < 0) return "";
+    return dec.decode(this._v.data.slice(0, control(this._v, I_RES_LEN)));
   }
 }
 
@@ -1248,7 +1269,7 @@ export function createServicer(
           // #180: blocking stdout for fork children. The job layer defers
           // calling service() while the job is stopped, so the child parks
           // here — suspension at the next write, and real backpressure.
-          const outBytes = v.data.slice(0, v.ctrl[I_REQ_LEN]);
+          const outBytes = v.data.slice(0, control(v, I_REQ_LEN));
           if (doStdoutWrite) await doStdoutWrite(outBytes);
           result = { wrote: outBytes.length };
           break;
@@ -1284,7 +1305,9 @@ export function createServicer(
             result = { status: ERRNO.EPERM };
             break;
           }
-          const dst = dec.decode(v.data.slice(v.ctrl[I_REQ_LEN], v.ctrl[I_REQ_LEN] + req.argLen));
+          const dst = dec.decode(
+            v.data.slice(control(v, I_REQ_LEN), control(v, I_REQ_LEN) + req.argLen),
+          );
           await vfs.move(req.path, dst);
           break;
         }
@@ -1419,9 +1442,9 @@ export function createServicer(
           // path field. Optimistic like the Wine winsock bridge: Wisp has no
           // connect-ack, so "success" means the stream opened; an unreachable
           // host surfaces as a reset on the first recv.
-          const fd = v.ctrl[I_ARG_OFF];
-          const port = v.ctrl[I_ARG_LEN];
-          const host = dec.decode(v.data.slice(0, v.ctrl[I_REQ_LEN]));
+          const fd = control(v, I_ARG_OFF);
+          const port = control(v, I_ARG_LEN);
+          const host = dec.decode(v.data.slice(0, control(v, I_REQ_LEN)));
           let rc = -NET_ERR.ENOSYS;
           if (net) {
             try {
@@ -1436,8 +1459,8 @@ export function createServicer(
           return;
         }
         case OP.SOCK_SEND: {
-          const fd = v.ctrl[I_ARG_OFF];
-          const bytes = v.data.slice(0, v.ctrl[I_ARG_LEN]);
+          const fd = control(v, I_ARG_OFF);
+          const bytes = v.data.slice(0, control(v, I_ARG_LEN));
           let rc = -NET_ERR.ENOSYS;
           if (net) {
             try {
@@ -1452,8 +1475,8 @@ export function createServicer(
           return;
         }
         case OP.SOCK_RECV: {
-          const fd = v.ctrl[I_ARG_OFF];
-          const maxlen = v.ctrl[I_ARG_LEN];
+          const fd = control(v, I_ARG_OFF);
+          const maxlen = control(v, I_ARG_LEN);
           const nonblock = v.ctrl[I_WROTE] === 1; // request-side flag
           let out: { bytes: Uint8Array; status: number } = {
             bytes: new Uint8Array(0),
@@ -1477,7 +1500,7 @@ export function createServicer(
         case OP.SOCK_CLOSE: {
           if (net) {
             try {
-              await net.close(v.ctrl[I_ARG_OFF]);
+              await net.close(control(v, I_ARG_OFF));
             } catch {
               /* teardown races are benign */
             }
@@ -1488,8 +1511,8 @@ export function createServicer(
           return;
         }
         case OP.SOCK_POLL: {
-          const fd = v.ctrl[I_ARG_OFF];
-          const timeoutMs = v.ctrl[I_ARG_LEN];
+          const fd = control(v, I_ARG_OFF);
+          const timeoutMs = control(v, I_ARG_LEN);
           let mask = 0;
           if (net) {
             try {
@@ -1504,7 +1527,7 @@ export function createServicer(
           return;
         }
         case OP.RESOLVE: {
-          const host = dec.decode(v.data.slice(0, v.ctrl[I_REQ_LEN]));
+          const host = dec.decode(v.data.slice(0, control(v, I_REQ_LEN)));
           let ip: string | null = null;
           if (net) {
             try {

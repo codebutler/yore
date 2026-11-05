@@ -51,6 +51,12 @@ import {
 import { untrack } from "../../sdk/std/signal.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 
+function setById(id: string): IconSet {
+  const set = SET_BY_ID[id];
+  if (!set) throw new Error(`Unknown icon set: ${id}`);
+  return set;
+}
+
 interface Selection {
   setId: string;
   file: string;
@@ -215,7 +221,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .bindText(
         computed(() => {
           const q = search.get();
-          const label = active.get() === ALL_SET_ID ? "all sets" : SET_BY_ID[active.get()].label;
+          const label = active.get() === ALL_SET_ID ? "all sets" : setById(active.get()).label;
           return q ? `No matches for "${q}" in ${label}.` : `Nothing in ${label}.`;
         }),
       )
@@ -259,7 +265,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const sel = activeSelection.get();
     const parts: Array<Text | Link> = [];
     if (sel) {
-      const set = SET_BY_ID[sel.setId];
+      const set = setById(sel.setId);
       const stem = sel.file.replace(/\.svg$/, "");
       const emoji = set.id === "dotto" ? d.dottoFileToEmoji[sel.file] || "" : "";
       parts.push(setLabelWidget(set), new Text().style("inline").text(stem));
@@ -279,9 +285,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
         : `${totalCount} icons`;
       const isAll = active.get() === ALL_SET_ID;
       parts.push(
-        isAll
-          ? new Text().style("inline").text("all sets")
-          : setLabelWidget(SET_BY_ID[active.get()]),
+        isAll ? new Text().style("inline").text("all sets") : setLabelWidget(setById(active.get())),
         new Text().style("inline").text(summary),
       );
     }
@@ -313,6 +317,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       else idx = list.length - 1;
     }
     const p = list[idx];
+    if (!p) throw new RangeError(`Icon selection index ${idx} is out of range`);
     selection.set({ setId: p.set.id, file: p.file });
     grid.revealIndex(idx);
   }

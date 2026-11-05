@@ -4,6 +4,12 @@ import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import { richTreePoint } from "./selection.ts";
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Lift BRs out of selected inline ancestry, keeping text nodes and remapping
  * element-boundary carets. An authored ID belongs only to the first piece. */
 export function splitRichInlineLines(
@@ -15,7 +21,7 @@ export function splitRichInlineLines(
   targetTag?: string,
 ) {
   const points = [selection.anchor, selection.focus].map((point) => ({
-    node: resolveRichTreePoint(root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));
@@ -47,7 +53,8 @@ export function splitRichInlineLines(
     let start = 0,
       part = 0;
     for (let end = 0; end <= flattened.length; end++) {
-      if (end < flattened.length && flattened[end].tagName !== "BR") continue;
+      if (end < flattened.length && requiredAt(flattened, end, "Inline node").tagName !== "BR")
+        continue;
       const attributes = { ...node.attributes };
       if (part++) delete attributes.id;
       const childNodes = flattened.slice(start, end);
@@ -64,14 +71,14 @@ export function splitRichInlineLines(
       output.push(piece);
       points.forEach((point, i) => {
         if (point.node !== node) return;
-        const offset = boundaries[point.offset];
+        const offset = requiredAt(boundaries, point.offset, "Inline boundary");
         if (offset >= start && offset <= end) mapped[i] = { node: piece, offset: offset - start };
       });
       if (end < flattened.length) {
-        if (!paragraph) output.push(flattened[end]);
+        if (!paragraph) output.push(requiredAt(flattened, end, "Inline node"));
         else
           points.forEach((point, i) => {
-            if (point.node === flattened[end])
+            if (point.node === requiredAt(flattened, end, "Inline node"))
               mapped[i] = { node: piece, offset: piece.childNodes.length };
           });
       }
@@ -130,7 +137,9 @@ export function splitRichInlineLines(
         mapped[i] = {
           node: result,
           offset:
-            node.nodeType === 3 || node.nodeType === 8 ? point.offset : boundaries[point.offset],
+            node.nodeType === 3 || node.nodeType === 8
+              ? point.offset
+              : requiredAt(boundaries, point.offset, "Inline boundary"),
         };
     });
     return result;
@@ -139,8 +148,16 @@ export function splitRichInlineLines(
   return {
     root: changed,
     selection: {
-      anchor: richTreePoint(changed, mapped[0].node, mapped[0].offset),
-      focus: richTreePoint(changed, mapped[1].node, mapped[1].offset),
+      anchor: richTreePoint(
+        changed,
+        requiredAt(mapped, 0, "Mapped selection").node,
+        requiredAt(mapped, 0, "Mapped selection").offset,
+      ),
+      focus: richTreePoint(
+        changed,
+        requiredAt(mapped, 1, "Mapped selection").node,
+        requiredAt(mapped, 1, "Mapped selection").offset,
+      ),
     },
   };
 }

@@ -129,7 +129,9 @@ export class LineDiscipline {
     // cooks the line, handling Backspace/^U/^W as it goes).
     if (!this.canonical) return this._raw(bytes);
     for (let i = 0; i < bytes.length; i++) {
-      this._byte(typeof bytes === "string" ? bytes.charCodeAt(i) : bytes[i]);
+      const value = typeof bytes === "string" ? bytes.charCodeAt(i) : bytes[i];
+      if (value === undefined) throw new RangeError(`Terminal input byte ${i} is missing`);
+      this._byte(value);
     }
   }
 

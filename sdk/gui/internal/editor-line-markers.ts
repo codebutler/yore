@@ -40,7 +40,10 @@ export class EditorLineMarkers {
       for (const line of new Set(authored)) {
         if (!Number.isFinite(line) || !lines) continue;
         const row = Math.max(0, Math.min(lines.length - 1, Math.floor(line) - 1));
-        this.#markers.push({ kind, from: starts[row], to: starts[row] + lines[row].length });
+        const start = starts[row];
+        const text = lines[row];
+        if (start === undefined || text === undefined) continue;
+        this.#markers.push({ kind, from: start, to: start + text.length });
       }
     }
     this.#source = code;

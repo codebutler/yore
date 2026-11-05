@@ -38,6 +38,11 @@ const LAYOUT_PROPERTIES = new Set<MotionProperty>([
   "marginRight",
 ]);
 
+/** Properties whose motion changes only how a node paints: not its box, not
+ *  where it or its subtree paints (a shadow's reach and a transform do). A
+ *  node moving only these paints within its still extent. */
+const PAINT_ONLY = new Set<MotionProperty>(["opacity", "brightness", "background", "foreground"]);
+
 function value(state: Style, property: MotionProperty): Value {
   if (LAYOUT_PROPERTIES.has(property)) return state.layout[property as keyof LayoutState];
   if (property === "shadow") return state.paint.shadows ?? state.paint.shadow;
@@ -333,6 +338,13 @@ export class SkiaWidgetMotion {
 
   get active(): boolean {
     return this.#runs.size > 0;
+  }
+  /** Every running property only changes how its node paints (`PAINT_ONLY`):
+   *  no node's box or painted extent moves. True when nothing runs. */
+  paintOnly(): boolean {
+    for (const runs of this.#runs.values())
+      for (const property of runs.keys()) if (!PAINT_ONLY.has(property)) return false;
+    return true;
   }
   /** The nodes in motion and the properties each animates (paint trace). */
   running(): { readonly id: WidgetId; readonly properties: readonly string[] }[] {

@@ -301,7 +301,10 @@ export async function loadPermissions(): Promise<Array<{ appId: string; value: S
   >;
   return Object.keys(map)
     .sort()
-    .map((appId) => ({ appId, value: map[appId] }));
+    .flatMap((appId) => {
+      const value = map[appId];
+      return value === "always" || value === "never" ? [{ appId, value }] : [];
+    });
 }
 
 /** Saves one app's choice; "ask" forgets the saved one. */

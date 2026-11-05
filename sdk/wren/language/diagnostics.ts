@@ -669,7 +669,7 @@ function memberRules(
     if (dotted) {
       const via = host.valueBefore(unit, k - 2);
       if (!via) continue;
-      possiblyNull(host, unit, scopes, k, via, report);
+      possiblyNull(unit, scopes, k, via, report);
       const viaName = className(via);
       if (!viaName) continue;
       const all = host.membersOf(via);
@@ -1296,7 +1296,6 @@ const LINE_CONTINUES = new Set([
  *  answered. The fix puts `if (x == null) return` before the statement, in
  *  a member body, when the statement starts its line. */
 function possiblyNull(
-  host: DiagnosticsHost,
   unit: SourceUnit,
   scopes: UnitScopes,
   k: number,

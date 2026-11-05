@@ -258,7 +258,7 @@ async function buildBody(
   // record-level xattrs. Re-renders on followById fires from
   // showProperties below, so dragging a sticky updates its open Info
   // window live.
-  const metaEntries = [];
+  const metaEntries: [string, string][] = [];
   for (const key of Object.keys(entry)) {
     if (SYSTEM_FIELDS.has(key) || covered.has(key)) continue;
     const value = entry[key];

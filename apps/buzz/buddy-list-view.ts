@@ -130,7 +130,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
   const statusSelect = new Select([
     ...["available", "away", "idle", "invisible"].map((v) => ({
       value: v,
-      label: STATUS_LABEL[v],
+      label: STATUS_LABEL[v] ?? v,
     })),
     { value: "signout", label: "Sign Out" },
   ])
@@ -212,7 +212,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
 
   const statusDot = new Badge()
     .dot(7)
-    .bindBackground(computed(() => DOT_BG[DOT_COLOR[store.selfStatus.get()] || "gray"]));
+    .bindBackground(computed(() => DOT_BG[DOT_COLOR[store.selfStatus.get()] || "gray"] ?? null));
   const statusPill = new Box()
     .relative()
     .alignSelf("start")
@@ -313,7 +313,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .bindSelected(isSel)
       .selectedStyle(new Style().background(accent(0.22)).foreground(fg(1)))
       .child(avatar(target.pubkey, 16))
-      .child(new Badge().dot(7).background(DOT_BG[dotBucket]))
+      .child(new Badge().dot(7).background(DOT_BG[dotBucket] ?? null))
       .child(textCol);
     if (greyed) row.opacity(0.65);
 

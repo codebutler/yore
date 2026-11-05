@@ -114,7 +114,11 @@ export function playSynthTone(
     if (!Number.isFinite(gain) || gain < 0 || gain > 1) throw new RangeError("Invalid effect gain");
     // Normalize before either host sees the clip: resonant filters can exceed
     // full scale, and native PCM clamps before its consumption-time master gain.
-    for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * gain));
+    for (let i = 0; i < data.length; i++) {
+      const sample = data[i];
+      if (sample === undefined) throw new RangeError(`Tone sample ${i} is missing`);
+      data[i] = Math.max(-1, Math.min(1, sample * gain));
+    }
     if (!data.length) return;
     const host = audioHost();
     if (host) host.playPcm({ sampleRate, data, at });
@@ -344,7 +348,11 @@ function createBrowserPcmPlayer(at?: number) {
       const frames = channels[0]?.length || 0;
       if (!frames) return;
       const buf = ctx.createBuffer(channels.length, frames, sampleRate);
-      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
+      for (let c = 0; c < channels.length; c++) {
+        const channel = channels[c];
+        if (!channel) throw new RangeError(`PCM channel ${c} is missing`);
+        buf.copyToChannel(channel, c);
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(masterGain ?? ctx.destination);
@@ -639,7 +647,11 @@ export function createPcmStream(): PcmStream {
       const frames = channels[0]?.length || 0;
       if (!frames) return;
       const buf = ctx.createBuffer(channels.length, frames, sampleRate);
-      for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
+      for (let c = 0; c < channels.length; c++) {
+        const channel = channels[c];
+        if (!channel) throw new RangeError(`PCM channel ${c} is missing`);
+        buf.copyToChannel(channel, c);
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(ctx.destination);

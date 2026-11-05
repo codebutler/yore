@@ -141,20 +141,20 @@ export async function loadGlyphData(): Promise<GlyphData> {
   // Resolved against this module, not the page: the native desktop has no
   // page URL, and a bare "img/icons/…" fetch failed there, leaving the
   // browser empty with nothing said.
-  const json = (path: string) =>
+  const json = <T>(path: string, fallback: T): Promise<T> =>
     fetch(new URL(`../../${path}`, import.meta.url))
-      .then((r) => r.json())
+      .then((r) => r.json() as Promise<T>)
       .catch((error: unknown) => {
         console.warn(`[glyphs] could not load ${path}:`, error);
-        return {};
+        return fallback;
       });
   const [manifest, dottoMap, nounAttribution] = await Promise.all([
-    json(ICONS_ROOT + "manifest.json"),
-    json(ICONS_ROOT + "dotto/emoji-map.json"),
-    json(ICONS_ROOT + "noun-project/attribution.json"),
+    json<GlyphData["manifest"]>(ICONS_ROOT + "manifest.json", {}),
+    json<Record<string, string>>(ICONS_ROOT + "dotto/emoji-map.json", {}),
+    json<GlyphData["nounAttribution"]>(ICONS_ROOT + "noun-project/attribution.json", {}),
   ]);
   const dottoFileToEmoji: Record<string, string> = {};
-  for (const [emoji, file] of Object.entries(dottoMap as Record<string, string>)) {
+  for (const [emoji, file] of Object.entries(dottoMap)) {
     dottoFileToEmoji[file] = emoji;
   }
   return { manifest, dottoFileToEmoji, nounAttribution };
@@ -168,6 +168,8 @@ export function joinPairs(data: GlyphData | null, activeId: string): Pair[] {
   const out: Pair[] = [];
   for (const id of ids) {
     const set = SET_BY_ID[id];
+    if (!set) continue;
+    if (!set) continue;
     for (const file of data.manifest[id] || []) out.push({ set, file });
   }
   return out;

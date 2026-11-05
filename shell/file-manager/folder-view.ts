@@ -777,8 +777,11 @@ export function createFolderView(opts: {
             const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
             sel.clear();
             for (let i = lo; i <= hi; i++) {
-              const ranged = byPath.get(orderedRows[i]);
-              if (ranged && isGridEntrySelectable(ranged)) sel.add(orderedRows[i]);
+              const path = orderedRows[i];
+              if (path === undefined)
+                throw new RangeError(`Visible row index ${i} is out of range`);
+              const ranged = byPath.get(path);
+              if (ranged && isGridEntrySelectable(ranged)) sel.add(path);
             }
           } else {
             sel.clear();
@@ -1042,9 +1045,14 @@ export function createFolderView(opts: {
     const f = focus.get();
     const chain = columnChain(f);
     const listings: ColumnListing[] = [];
-    for (let i = 0; i < chain.length; i++) listings.push(await listColumn(chain[i], i, seed));
+    for (let i = 0; i < chain.length; i++) {
+      const path = chain[i];
+      if (path === undefined) throw new RangeError(`Folder column index ${i} is out of range`);
+      listings.push(await listColumn(path, i, seed));
+    }
     // Drill: a lone focused folder previews its contents one column right.
-    const focused = f ? listings[listings.length - 1].entries.find((e) => e.path === f) : null;
+    const lastListing = listings[listings.length - 1];
+    const focused = f ? lastListing?.entries.find((e) => e.path === f) : null;
     if (f && focused?.type === "folder" && selectionSet.size <= 1) {
       listings.push(await listColumn(f, listings.length, seed));
     }
@@ -1052,7 +1060,7 @@ export function createFolderView(opts: {
       destroyed ||
       generation !== columnGeneration ||
       strip !== columnStrip ||
-      !columnStripReusable(chain[0], currentPath)
+      !columnStripReusable(chain[0] ?? null, currentPath)
     ) {
       return;
     }

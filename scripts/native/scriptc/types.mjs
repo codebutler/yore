@@ -1,9 +1,9 @@
 // Type-checks a scriptc entry with plain `tsc` against what scriptc itself
 // checks against: lib.es2025 and the pinned toolchain's own Node and global
 // declarations (`packages/compiler/ambient/`), with no DOM and no webworker
-// lib. It reports every error location scriptc's preflight reports, in
-// seconds instead of minutes (desktop-session.ts, 2026-11-05: 3.3 s and 650
-// locations, covering all 519 of scriptc coverage's, which took 177 s).
+// lib. It reports TypeScript errors in
+// seconds instead of minutes. Counts change with the desktop import graph;
+// this is a diagnostic aid, not a substitute for scriptc coverage.
 //
 //   bun scripts/native/scriptc/types.mjs [entry …]
 //
@@ -12,7 +12,7 @@
 // The extra locations are mostly knock-ons of a missing global (a value that
 // becomes `unknown` because the global that made it is gone).
 import { spawnSync } from "node:child_process";
-import { readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,18 +36,39 @@ export function ambientFiles(cacheDir) {
   ];
 }
 
-/** A tsconfig checking `entries` the way scriptc's preflight does. */
+/** The nearest project config, as selected by scriptc for its entry point. */
+export function projectConfig(entry) {
+  let directory = dirname(entry);
+  for (;;) {
+    const path = join(directory, "tsconfig.json");
+    if (existsSync(path)) return path;
+    const parent = dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+}
+
+/** A tsconfig checking `entries` against scriptc's declarations. Project
+ * strictness flags are inherited, while DOM and ambient @types are excluded.
+ * Like one scriptc invocation, the first entry selects the project config. */
 export function scriptcTsconfig(entries, ambient) {
   return {
+    extends: projectConfig(entries[0]),
+    include: [],
+    exclude: [],
     compilerOptions: {
-      lib: ["es2025"],
+      lib: ["es2025", "esnext.disposable", "esnext.array", "esnext.error"],
       types: [],
-      module: "es2022",
+      module: "esnext",
+      moduleDetection: "force",
       moduleResolution: "bundler",
-      target: "es2022",
-      strict: true,
+      target: "esnext",
+      resolveJsonModule: true,
+      strictNullChecks: true,
       noEmit: true,
       allowJs: true,
+      // scriptc filters many JavaScript-only diagnostics itself; this loop
+      // checks TypeScript, leaving JS/lowering diagnostics to coverage.
       checkJs: false,
       skipLibCheck: true,
       allowImportingTsExtensions: true,
@@ -77,18 +98,22 @@ if (import.meta.main) {
     (entry) => resolve(REPOSITORY, entry),
   );
   const { cli } = await ensureScriptc();
-  const config = join(tmpdir(), `yore-scriptc-tsconfig-${process.pid}.json`);
+  const temporary = mkdtempSync(join(tmpdir(), "yore-scriptc-types-"));
+  const config = join(temporary, "tsconfig.json");
   writeFileSync(config, JSON.stringify(scriptcTsconfig(entries, ambientFiles(dirname(cli)))));
   const started = performance.now();
   const result = spawnSync("bun", ["--bun", "tsc", "-p", config], {
     cwd: REPOSITORY,
     encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
   });
-  const output = `${result.stdout}${result.stderr}`;
+  rmSync(temporary, { recursive: true });
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  if (result.error) console.error(result.error.message);
   process.stdout.write(output);
   const { total, byMessage } = summarizeTsc(output);
   console.log(`\n${total} errors in ${((performance.now() - started) / 1000).toFixed(1)} s`);
   for (const [message, count] of byMessage.slice(0, 25))
     console.log(`${String(count).padStart(5)} ${message}`);
-  process.exit(total ? 1 : 0);
+  process.exit(result.error ? 1 : (result.status ?? 1));
 }

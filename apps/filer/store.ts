@@ -58,6 +58,11 @@ export function createNav(
   restored?: { ids: string[]; index: number },
 ): NavController {
   const history: string[] = restored?.ids.length ? [...restored.ids] : [startId];
+  const historyIdAt = (at: number): string => {
+    const id = history[at];
+    if (id === undefined) throw new RangeError(`Navigation history index ${at} is out of range`);
+    return id;
+  };
   let index = restored ? Math.max(0, Math.min(restored.index, history.length - 1)) : 0;
   let curId = startId;
   let curPath = startPath;
@@ -82,8 +87,8 @@ export function createNav(
   async function goBack() {
     if (index <= 0) return;
     index -= 1;
-    const id = history[index];
-    const p = (await pathFor(id)) as string | null;
+    const id = historyIdAt(index);
+    const p = await pathFor(id);
     if (!p) return;
     curId = id;
     curPath = p;
@@ -92,8 +97,8 @@ export function createNav(
   async function goForward() {
     if (index >= history.length - 1) return;
     index += 1;
-    const id = history[index];
-    const p = (await pathFor(id)) as string | null;
+    const id = historyIdAt(index);
+    const p = await pathFor(id);
     if (!p) return;
     curId = id;
     curPath = p;

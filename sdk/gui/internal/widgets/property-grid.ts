@@ -807,6 +807,7 @@ export class PropertyGrid extends Widget {
         );
       }
       const list = new ListView<string>()
+        .noBorder()
         .picking(false)
         .virtual({ estimateSize: ROW_HEIGHT, overscan: 1 })
         .onRowNeeded(({ index, row }) => {

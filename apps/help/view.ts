@@ -443,6 +443,7 @@ function helpView(
   const indexKey = (entry: { label: string; value: string }) =>
     `${entry.label}\u0000${entry.value}`;
   const indexList = new ListView<string>()
+    .noBorder()
     .virtual({ estimateSize: 26 })
     .bindValue(
       computed(() => {
@@ -519,6 +520,7 @@ function helpView(
     .child(new Text().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
     .child(
       new ListView<string>()
+        .noBorder()
         .bindValue(computed(() => currentSig.get()))
         .onChange((value) => select(value))
         .onRowNeeded(({ index, row }) => {

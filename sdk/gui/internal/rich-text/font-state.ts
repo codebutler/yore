@@ -60,7 +60,9 @@ export function richFontAtPoint(
   };
   inherit();
   for (const index of point.path) {
-    node = node.childNodes[index];
+    const child = node.childNodes[index];
+    if (!child) throw new Error("Rich font boundary path is invalid");
+    node = child;
     inherit();
   }
   if (node.nodeType === 8) throw new Error("Rich font boundary is inside a comment");
@@ -95,7 +97,9 @@ export function richFontFormatState(
     let node = document.root;
     let atomic = !!options.isEmbed?.(node);
     for (const index of point.path) {
-      node = node.childNodes[index];
+      const child = node.childNodes[index];
+      if (!child) throw new Error("Rich font boundary path is invalid");
+      node = child;
       atomic ||= !!options.isEmbed?.(node);
     }
     if (!atomic && target.nodeType !== 8) font = richFontAtPoint(document.root, point, options);

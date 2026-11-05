@@ -146,7 +146,8 @@ export class Wasm4Console extends Canvas {
     this.#gamepads.fill(0);
     for (const code of this.#keys) {
       const mapped = wasm4Key(code);
-      if (mapped) this.#gamepads[mapped.player] |= mapped.button;
+      if (mapped)
+        this.#gamepads[mapped.player] = (this.#gamepads[mapped.player] ?? 0) | mapped.button;
     }
     this.#sendInput();
   }

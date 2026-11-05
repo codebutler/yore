@@ -9,7 +9,7 @@ import * as net from "./net.ts";
 import { WISHLIST_RESCAN_MS } from "./protocol.ts";
 
 const subs = new Set<() => void>();
-let timer: number | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
 let started = false;
 
 export function subscribe(fn: () => void) {
@@ -53,7 +53,8 @@ export function add(query: string, kind: string) {
   list.push({ id, query, kind: kind || null, hits: 0 });
   settings.setWishlist(list);
   notify();
-  if (started) runOne(list[list.length - 1]);
+  const latest = list.at(-1);
+  if (started && latest) runOne(latest);
 }
 
 export function remove(id: string) {

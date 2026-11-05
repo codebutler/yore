@@ -157,6 +157,7 @@ export interface SlideDriver {
 function layerOf(entry: SlideEntry, layer: SlideLayer): SlideCard | SlideBackground {
   const stack = entry.stack!;
   const card = stack.cards[stack.current];
+  if (!card) throw new Error(`Slide stack has no card at index ${stack.current}`);
   return layer === "background" ? bgForCard(stack, card) : card;
 }
 

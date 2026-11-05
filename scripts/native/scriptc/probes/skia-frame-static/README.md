@@ -37,7 +37,7 @@ Measured 2026-11-04 on macOS 27.0 arm64 (Retina, scale 2), scriptc 0.4.7
   `build-skia-ffi.mjs`, a link dir that holds the manifest's relative paths,
   then `scriptc build main.ts --ffi`. Heavy artifacts are cached in
   `$TMPDIR/skia-frame-static/cache`. The last stdout line is the executable.
-  `--run` runs both and compares them.
+  `--run` runs both, compares stdout/PNG/RGBA, and fails if either run or comparison fails.
 - `expected.txt`: the Bun run's output without `time ` lines. Both runtimes
   produce it exactly.
 
@@ -67,6 +67,24 @@ The two runtimes take the same time to the first frame. That time is window
 and Metal setup inside the library. The native executable starts about 25 ms
 sooner. The wall-clock totals of the runs (Bun 809–1170 ms, native 934–989 ms)
 are within noise of each other.
+
+## Refresh after strict indexed access (2026-11-05)
+
+Rebuilt against main `0702299fa` with the same pinned compiler and cached
+Skia/SDL sources. The probe now reads the PNG dimensions with a bounds-checked
+`DataView`; fixed-size ABI spans and bounded hash-loop reads retain their
+known index invariants. The executable is 19,593,208 bytes, and `otool -L`
+still lists only system frameworks and `/usr/lib` libraries.
+
+Both runs exit zero, print every expected line, present once, release all
+handles, and produce the same 800×600 frame. Visual inspection confirms the
+dark background, red rectangle, translucent green rectangle and overlap,
+and blue circle. PNG SHA-256 on both runs is
+`ac65b3854ea7fcccb7522c3f7f7ad94d4d7c406e9894e9a8cb4f94d72d3a5870`;
+RGBA SHA-256 is
+`2409e29287fbf9535b81f7515f01c3a015e1bc4cc88fc129fbcd85d4de115a4a`.
+First-frame timing under concurrent repo checks was 388 ms Bun / 351 ms
+native; these noisy rerun timings do not replace the original quiet-run range.
 
 ## What it took (findings for the real desktop's manifest)
 

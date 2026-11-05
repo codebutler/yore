@@ -521,7 +521,9 @@ function wireMenuKeyboard(
       return false;
     }
     if (e.key === "Enter" || e.key === " ") {
-      const ret = items[active].activate();
+      const item = items[active];
+      if (!item) return false;
+      const ret = item.activate();
       // A selected leaf dismisses the whole menu stack, just like the
       // pointer path in buildRow. Escape/ArrowLeft still close only the
       // current submenu level so keyboard users can walk back up.
@@ -539,15 +541,19 @@ function wireMenuKeyboard(
         .map((it, i) => (it.accessKey === e.key.toLowerCase() ? i : -1))
         .filter((i) => i >= 0);
       if (marked.length === 1) {
-        const it = items[marked[0]!]!;
-        active = marked[0]!;
+        const index = marked[0];
+        const it = index === undefined ? undefined : items[index];
+        if (index === undefined || !it) return false;
+        active = index;
         applyHighlight(items, active);
         const ret = it.activate();
         if (ret !== false) (opts.onActivateClose ?? onClose)();
         return true;
       }
       if (marked.length > 1) {
-        active = marked.find((i) => i > active) ?? marked[0]!;
+        const next = marked.find((i) => i > active) ?? marked[0];
+        if (next === undefined) return false;
+        active = next;
         applyHighlight(items, active);
         return true;
       }
@@ -571,7 +577,7 @@ function applyHighlight(items: KbRow[], idx: number): void {
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const highlighted = i === idx;
-    item.setHighlighted(highlighted);
+    item?.setHighlighted(highlighted);
   }
   items[idx]?.row.scrollIntoView();
 }

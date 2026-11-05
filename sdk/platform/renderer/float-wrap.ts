@@ -143,15 +143,20 @@ export function wrapSegments(
   // line breaker that returns no progress.
   for (let guard = 0; guard <= length + list.length; guard++) {
     const band = list.find((candidate) => y < candidate.bottom) ?? list[list.length - 1];
+    if (!band) throw new Error("Text wrapping requires at least one vertical band");
     const lineWidth = Math.max(0, width - band.left - band.right);
     const lines = layoutAt(lineWidth, from);
     let taken = 0,
       height = 0;
     while (taken < lines.length && (taken === 0 || y + height < band.bottom)) {
-      height += lines[taken].height;
+      const line = lines[taken];
+      if (!line) throw new RangeError("Text line index is out of range");
+      height += line.height;
       taken++;
     }
-    const end = taken < lines.length ? lines[taken].start : length;
+    const nextLine = lines[taken];
+    const end = taken < lines.length ? nextLine?.start : length;
+    if (end === undefined) throw new RangeError("Text line start is missing");
     segments.push({ start: from, end, top: y, left: band.left, width: lineWidth, height });
     y += height;
     if (taken >= lines.length || end <= from) break;

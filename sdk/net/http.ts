@@ -104,7 +104,9 @@ export class HttpResponse {
 
   /** The names of the headers the reply shows, in lower case and sorted. */
   headerNames(): string[] {
-    return [...this.#native.headers.keys()].sort();
+    const names: string[] = [];
+    this.#native.headers.forEach((_value, name) => names.push(name));
+    return names.sort();
   }
 
   /**

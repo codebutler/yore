@@ -100,12 +100,12 @@ export const StatusToggleDesign: DesignerControl = {
     {
       key: "font",
       label: "Font",
-      description:
-        "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
+      description: "Sets the button's font; when omitted, its look supplies the font.",
       kind: "font",
       setter: "font",
       reader: "getFont",
       default: "default 14px",
+      derived: true,
     },
     {
       key: "foreground",

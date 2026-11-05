@@ -23,5 +23,6 @@ export function parseConflictName(
   const match = /^(.*?) \(conflicted copy from (.+) (\d{4}-\d{2}-\d{2})\)(\.[^.]+)?$/.exec(
     basename,
   );
-  return match ? { base: match[1] + (match[4] || ""), host: match[2], date: match[3] } : null;
+  const [, base, host, date, suffix] = match ?? [];
+  return base && host && date ? { base: base + (suffix || ""), host, date } : null;
 }

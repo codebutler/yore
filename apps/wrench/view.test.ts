@@ -5,6 +5,7 @@ import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { Box, type ToolPalette, Window, Button, Text } from "../../sdk/gui/toolkit.ts";
+import { DesignSurface } from "../../sdk/gui/tools.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import { paletteGroups, searchRows } from "../../sdk/gui/internal/palette-model.ts";
 import type { CodeHistory } from "./code-view.ts";
@@ -26,6 +27,24 @@ function recordingWindow(target = "test-window"): { root: Window; renderer: Reco
   // Mounted in a recording UI environment: the view's popups (right-click
   // menu) resolve their environment through the window.
   const { environment, renderer } = recordingEnvironment();
+  // Hug controls ask for their laid-out rectangle during selection updates.
+  // This fixture scripts gesture geometry, not layout; an unscripted measure
+  // reports not laid out yet, so the designer keeps the model rectangle.
+  const command = renderer.command.bind(renderer);
+  renderer.command = (tree, request) => {
+    if (request.type === "measure")
+      for (
+        let node = descendants(root).find((n) => n.id === request.id);
+        node;
+        node = node.parent ?? undefined
+      )
+        if (node instanceof DesignSurface && node.id !== request.id)
+          return {
+            type: "rect",
+            rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
+          };
+    return command(tree, request);
+  };
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = environment.mount(root);
   root.own(() => mounted.unmount());

@@ -25,12 +25,26 @@ export const membersConnection = (o: M.Connection): ClassImpl<typeof D.Connectio
     events: {
       Data: (fire) => {
         o.onData((p0) => {
-          fire({ e: { bytes: p0.bytes } });
+          fire({
+            e: {
+              bytes: ((value) => {
+                if (value === undefined) throw new Error("Missing bytes in onData event");
+                return value;
+              })(p0.bytes),
+            },
+          });
         });
       },
       Close: (fire) => {
         o.onClose((p0) => {
-          fire({ e: { error: p0.error } });
+          fire({
+            e: {
+              error: ((value) => {
+                if (value === undefined) throw new Error("Missing error in onClose event");
+                return value;
+              })(p0.error),
+            },
+          });
         });
       },
     },
@@ -48,7 +62,17 @@ export const membersListener = (o: M.Listener): ClassImpl<typeof D.Listener> => 
     events: {
       Connection: (fire) => {
         o.onConnection((p0) => {
-          fire({ e: { connection: wrapConnection.wrap(p0.connection) } });
+          fire({
+            e: {
+              connection: wrapConnection.wrap(
+                ((value) => {
+                  if (value === undefined)
+                    throw new Error("Missing connection in onConnection event");
+                  return value;
+                })(p0.connection),
+              ),
+            },
+          });
         });
       },
     },
@@ -69,7 +93,22 @@ export const membersUdpListener = (o: M.UdpListener): ClassImpl<typeof D.UdpList
     events: {
       Datagram: (fire) => {
         o.onDatagram((p0) => {
-          fire({ e: { host: p0.host, port: p0.port, bytes: p0.bytes } });
+          fire({
+            e: {
+              host: ((value) => {
+                if (value === undefined) throw new Error("Missing host in onDatagram event");
+                return value;
+              })(p0.host),
+              port: ((value) => {
+                if (value === undefined) throw new Error("Missing port in onDatagram event");
+                return value;
+              })(p0.port),
+              bytes: ((value) => {
+                if (value === undefined) throw new Error("Missing bytes in onDatagram event");
+                return value;
+              })(p0.bytes),
+            },
+          });
         });
       },
     },

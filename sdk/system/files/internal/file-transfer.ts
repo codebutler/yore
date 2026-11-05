@@ -129,6 +129,7 @@ async function snapshotFiles(
     files.push({ ...file, name });
   }
   const first = files[0];
+  if (!first) return null;
   const download = files.length === 1 && !("children" in first) ? first : await transferZip(files);
   if (files.length === 1 && "children" in first)
     return { files, download: { ...download, name: `${first.name}.zip` } };

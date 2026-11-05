@@ -77,7 +77,11 @@ export default {
     // reuse) and convert Int16 → Float32.
     const i16 = new Int16Array(m.HEAP16.buffer, ptr, len);
     const pcm = new Float32Array(len);
-    for (let i = 0; i < len; i++) pcm[i] = i16[i] / 32768;
+    for (let i = 0; i < len; i++) {
+      const sample = i16[i];
+      if (sample === undefined) throw new RangeError("DECtalk PCM buffer ended unexpectedly");
+      pcm[i] = sample / 32768;
+    }
     return { pcm, sampleRate: SAMPLE_RATE };
   },
 };

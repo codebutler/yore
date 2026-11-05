@@ -1,5 +1,6 @@
 import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { skiaColor } from "./skia-values.ts";
 // The Skia realization of the retained `RichTextEditor`. The document, its
 // selection and its history belong to the toolkit's shared rich editing owner
 // (the same one the DOM renderer projects); this port lays its presented tree
@@ -929,7 +930,7 @@ export class SkiaRichText {
         (node) => {
           const value = node.attributes[richTextColorAttribute];
           if (value === undefined) return node.attributes;
-          const [r, g, b, a] = Array.from(this.services.color(decodeRichTextColor(value)));
+          const [r, g, b, a] = skiaColor(this.services.color(decodeRichTextColor(value)));
           const color = `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
           const { [richTextColorAttribute]: _resolved, ...attributes } = node.attributes;
           const style = (attributes.style ?? "").replace(/(^|;)\s*color\s*:[^;]*/giu, "$1").trim();
@@ -1301,7 +1302,11 @@ export class SkiaRichText {
     let node = snapshot.presentation.root;
     let found: { node: RichTextTreeNode; path: readonly number[] } | null = null;
     for (let depth = 0; depth < point.path.length; depth++) {
-      node = node.childNodes[point.path[depth]];
+      const childIndex = point.path[depth];
+      if (childIndex === undefined) return null;
+      const child = node.childNodes[childIndex];
+      if (!child) return null;
+      node = child;
       if (node?.nodeType === 1 && node.tagName === "A" && node.attributes.href !== undefined)
         found = { node, path: point.path.slice(0, depth + 1) };
     }
@@ -1980,6 +1985,7 @@ export class SkiaRichText {
     if (!find(root)) return null;
     for (let index = ancestors.length - 1; index >= 0; index--) {
       const node = ancestors[index];
+      if (!node) continue;
       if (node.nodeType !== 1 || node.tagName !== "A") continue;
       const span = map.spanOf(node);
       const text = (value: RichTextTreeNode): string =>

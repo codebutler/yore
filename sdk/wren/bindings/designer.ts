@@ -105,6 +105,11 @@ export interface DesignerControl {
   readonly toolbox?: "hidden";
   readonly icon: string;
   readonly size: { readonly width: number; readonly height: number };
+  /** Default sizing on a form; omitted axes use the saved fixed size. */
+  readonly sizing?: {
+    readonly width?: "fixed" | "hug" | "fill";
+    readonly height?: "fixed" | "hug" | "fill";
+  };
   readonly min: { readonly width: number; readonly height: number };
   readonly container: "place" | "flow" | null;
   /** A flow container's direction and who lays it out; null otherwise. */

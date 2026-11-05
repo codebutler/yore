@@ -49,7 +49,18 @@ compatibility work. A successful arithmetic/FFI executable does not settle those
 `bun scripts/native/scriptc/probes/run.mjs [probe …]` builds each probe in
 `probes/<name>/` with the pinned toolchain, runs it under Bun and natively,
 and compares both with its `expected.txt` ("time " lines are reported, not
-compared). Measured 2026-11-04 on macOS arm64 at the pinned `SCRIPTC_REF`.
+compared). The command exits nonzero if any build/run fails or output differs;
+`runProbes()` still returns all results. Refreshed 2026-11-05 on macOS arm64 at
+`SCRIPTC_REF=dbfc88bf8d66b1600626bd6ba54711f01ef7c338` after integrating main
+`0702299fa`, including its strict indexed-access checks.
+
+For `wasm-from-bytes`, first build the static Wasmtime library as described in
+`probes/wasmtime/README.md`, then set `YORE_NATIVE_ROOT` to the directory holding
+`yore-native-target/release/libyore_native.a`. The Skia probe needs its documented
+Skia/SDL caches and access to the window server. Its build runs before the Bun
+reference so the reference dylib is prepared even on a fresh output directory.
+Use `node scripts/native/scriptc/probes/skia-frame-static/build.mjs <scratch> --run`
+to additionally enforce PNG and RGBA byte equality.
 
 | Probe | Result |
 |---|---|
@@ -58,17 +69,26 @@ compared). Measured 2026-11-04 on macOS arm64 at the pinned `SCRIPTC_REF`.
 | `fork-session` | PASS. `child_process.fork()` of a module path re-executes the binary; `process.send` works both ways; arguments start at `process.argv[2]`. |
 | `broadcast-channel` | PASS with `node:worker_threads`' `BroadcastChannel` across a worker. The global `BroadcastChannel` is the unimplemented one (SC2020 when constructed, per scriptc's globals docs): import the class. |
 | `skia-frame-static` | **PASS.** One Skia frame in an SDL window from a scriptc executable that links a static `libyore-skia.a`, the Skia archives and static SDL3 through a format-7 manifest: 19.6 MB, links only system frameworks, `libc++`, `libobjc` and `libSystem`. The captured PNG and the raw RGBA readback are byte-identical to the Bun run against the dylib; first frame 0.2–0.3 s on both (window and Metal setup). Two scriptc refusals on the way, both avoided without `any`: a `.buffer` read on a union of typed arrays (SC1090) and `ArrayBufferView` (SC2020). Runs outside the sandbox only (no display inside it). Details in its README. |
-| `wasm-from-bytes` | **FAILS: the vendored Emscripten glue does not run under scriptc.** It builds (the glue is untyped, so it compiles to the dynamic tier) and fails at run time, at one gap after another (each found by working around the one before in a scratch copy): SC1031, destructuring a dynamic import's namespace (`const{createRequire}=await import("node:module")`, the glue's Node branch); SC2020, calling `createRequire` from that namespace; with the Node branch off, SC1042, `&&` over mixed types (`globalThis.TextDecoder && new TextDecoder()`); then SC2002, a record-shape mismatch on the glue's own import object (`{ env: wasmImports, … }`). The same program under Bun, with the glue given an `instantiateWasm` hook and the bytes, prints the expected lines (glue load 4 ms, run 14 ms). wasm-api.ts itself is not in question (the Linux runtime runs on it). Recording `scriptc coverage`'s wasm output for Wren, Yoga and CanvasKit is moot under D5: no build-time translation. |
+| `wasm-from-bytes` | **PASS through the typed Wren loader and Wasmtime (D5).** Both runtimes print the same loop sum, sorted list, UTF-8 host reply and reversed binary reply, and complete 2,002 suspending host calls. The current probe replaces the earlier failing Emscripten-glue experiment; no glue or scriptc wasm translation is used. It reads the wasm from disk through the host seam; `.incbin` asset transport remains Phase 6. The strict indexed-access follow-up fixes bounded reads in `wasm-api.ts` and rejects an unknown host function id. |
 
 ## Reproduce
 
-`bun run native:scriptc:types [entry]` is the fast loop: plain `tsc` with
-what scriptc type-checks against (`lib.es2025` plus the pinned toolchain's
-`packages/compiler/ambient/` declarations; no DOM, no webworker lib). On
-`desktop-session.ts` it reported 650 error locations in 3.3 s, covering all
-519 of `scriptc coverage`'s preflight, which took 177 s. It cannot see
-scriptc's lowering errors, so the coverage ratchet stays the count of record.
+`bun run native:scriptc:types [entry …]` is the fast TypeScript loop. It uses
+`lib.es2025` plus scriptc's ESNext slices and pinned ambient declarations, with
+no DOM or automatic `@types`. It inherits the first entry's nearest project
+config, including `noUncheckedIndexedAccess`, `noImplicitOverride`, unused,
+return and switch checks. A test verifies those flags and that unrelated
+project roots and DOM declarations stay out. It returns the compiler's exit
+status, including launch/config failures.
 
+On the full `desktop-session.ts` graph after main `0702299fa`, it reports 700
+TypeScript diagnostics in roughly 6–10 s on the shared machine. These are the
+remaining platform-boundary migration work, not a passing desktop compile.
+The old graph's comparison covered all 519 preflight locations in a 177 s
+coverage run. Counts have changed since then: do not use that comparison as a
+current coverage claim. This fast loop skips JavaScript diagnostics and cannot
+see scriptc's lowering rules (SC1090, SC2020, etc.); the coverage ratchet remains
+the count of record.
 
 `toolchain.mjs` builds Yore's fork of the compiler,
 [codebutler/scriptc](https://github.com/codebutler/scriptc), at the commit it
@@ -77,6 +97,7 @@ or later, network access for the clone, pnpm and the codegen helper, and
 Homebrew `llvm@22` for the runtime pack. The build is cached under
 `~/Library/Caches/Yore Native/scriptc-<ref>` and reused while the pin stays the
 same; the script prints the path of the cached `scriptc-cli` wrapper.
+
 
 ```sh
 work=$(mktemp -d /tmp/yore-scriptc.XXXXXX)

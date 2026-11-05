@@ -126,14 +126,11 @@ async function importLegacySaves(): Promise<{ path: string; bytes: Uint8Array }[
 }
 
 interface UnpackedCore {
-  readonly js: string;
   readonly wasm: Uint8Array;
   readonly saveExt: string;
 }
 
-// Unpacking a core's 7z archive takes about two seconds, so the two most
-// recently used cores stay unpacked for the page's life: reopening a game, or
-// going back and forth between two systems, skips it.
+// Keep the two most recently loaded wasm binaries for the page's life.
 const unpacked = new Map<string, Promise<UnpackedCore>>();
 const KEEP_UNPACKED = 2;
 
@@ -156,42 +153,22 @@ async function coreFor(base: string, core: string, signal: AbortSignal): Promise
   return { ...ready, wasm: ready.wasm.slice() };
 }
 
-/** The core's glue, wasm and save extension, unpacked from its vendored
- *  archive by EmulatorJS's own extractor. */
+/** The core's wasm and metadata are unpacked at vendoring time. JavaScript
+ *  factories are static imports in the worker, never archive contents. */
 async function unpackCore(base: string, core: string, signal: AbortSignal): Promise<UnpackedCore> {
-  const response = await fetch(
-    new URL(`vendor/emulatorjs/data/cores/${core}-legacy-wasm.data`, base),
-    { signal },
-  );
-  if (!response.ok) throw new Error(`Retro core ${core}: ${response.status}`);
-  const archive = new Uint8Array(await response.arrayBuffer());
-  const worker = new Worker(
-    new URL("../platform/vendors/emulatorjs-extract-worker.ts", import.meta.url),
-    { type: "module" },
-  );
-  try {
-    const files = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
-      const found: Record<string, Uint8Array> = {};
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      worker.onerror = (event) => reject(new Error(event.message || "core extraction failed"));
-      worker.onmessage = ({ data }) => {
-        if (data?.t === 2) found[String(data.file)] = new Uint8Array(data.data);
-        else if (data?.t === 1) resolve(found);
-      };
-      worker.postMessage(archive, [archive.buffer]);
-    });
-    const name = (suffix: string) => Object.keys(files).find((file) => file.endsWith(suffix));
-    const js = name("_libretro.js");
-    const wasm = name("_libretro.wasm");
-    if (!js || !wasm) throw new Error(`Retro core ${core}: archive has no libretro build`);
-    const info = name("core.json");
-    const saveExt = info
-      ? String(JSON.parse(new TextDecoder().decode(files[info])).save || "srm")
-      : "srm";
-    return { js: new TextDecoder().decode(files[js]), wasm: files[wasm]!, saveExt };
-  } finally {
-    worker.terminate();
-  }
+  if (!["fceumm", "snes9x", "gambatte", "mgba", "genesis_plus_gx"].includes(core))
+    throw new Error(`Unknown Retro core: ${core}`);
+  const root = new URL(`vendor/emulatorjs/cores/${core}/`, base);
+  const [wasm, info] = await Promise.all([
+    fetch(new URL("core.wasm", root), { signal }),
+    fetch(new URL("core.json", root), { signal }),
+  ]);
+  if (!wasm.ok || !info.ok) throw new Error(`Retro core ${core}: ${wasm.status}/${info.status}`);
+  const metadata = (await info.json()) as { save?: string };
+  return {
+    wasm: new Uint8Array(await wasm.arrayBuffer()),
+    saveExt: String(metadata.save || "srm"),
+  };
 }
 
 /** Starts `launch.core` on `launch.rom` in `canvas`; resolves once the game runs. */
@@ -366,7 +343,7 @@ export async function startRetro(canvas: Canvas, launch: RetroLaunch): Promise<R
         scale,
         displayPaced: transfer.displayPaced,
         records,
-        js: core.js,
+        core: launch.core,
         wasm: core.wasm,
         saveExt: core.saveExt,
         rom: launch.rom,

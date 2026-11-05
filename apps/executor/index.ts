@@ -514,7 +514,7 @@ function createManager() {
       out.push({
         key: app.path,
         name: app.name,
-        icon: app.icon,
+        icon: app.icon ?? "px-app",
         startupApp: app.path,
         source: "My Mac",
         installed: true,

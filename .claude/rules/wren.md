@@ -23,7 +23,8 @@ Wine:
   `--repo codebutler/wren --base main`, and check the URL it prints is
   `github.com/codebutler/wren/pull/…`.
 - **No pc-local VM patches.** There is no `vendor/wren/patches/` and there must
-  not be one. `wren.mjs` / `wren.wasm` are build output: never hand-edit them.
+  not be one. `wren.wasm` is build output: never hand-edit it. There is no
+  Emscripten JavaScript glue: `sdk/wren/wasm.ts` (below) is the loader.
 - **Nothing pc-specific in the fork.** Its C API stays generic and usable by
   any embedder. pc's bridge lives in `vendor/wren/wren_host.c`, which is pc
   source: edit it, then rebuild.
@@ -593,8 +594,33 @@ EM_CACHE=/private/tmp/emcache bash vendor/wren/build.sh
 `WREN_SRC=/path/to/fork-checkout` builds a local checkout while iterating on
 a fork branch; commit only artifacts built from a merged fork commit.
 Afterwards run `bun test sdk/wren apps/scribe`, and measure the hook's cost
-with `bun scripts/bench-wren-hook.mjs <baseline wren.mjs>` when the
+with `bun scripts/bench-wren-hook.mjs <baseline wren.wasm>` when the
 interpreter changed.
+
+## The loader — typed TypeScript, no glue
+
+`vendor/wren/build.sh` links `wren.wasm` as a standalone reactor
+(`-sSTANDALONE_WASM`, `_initialize` runs its constructors) and vendors
+nothing else. `sdk/wren/wasm.ts` (`loadWren(host, callbacks)`) instantiates
+it and implements its imports in strict TypeScript, so the same code runs in
+a page, a worker, Bun and a scriptc executable on Wasmtime:
+
+- **Imports:** wren_host.c's host functions are plain wasm imports
+  (`HOST_IMPORT(name)` = `import_module("env")`, `import_name(name)`), never
+  `EM_JS` bodies; WASI `clock_time_get`; `emscripten_notify_memory_growth`,
+  after which the heap views are taken again. `sdk/wren/wasm.test.ts` pins
+  the exact import list: a rebuild that adds one fails there.
+- **Asyncify:** only `env.host_call` and `env.host_call_bin` may suspend
+  (build.sh's `ASYNCIFY_IMPORTS`). A new suspending import goes in that list
+  AND gets the loader's `REWINDING` check; a synchronous one must never
+  return a promise. `WrenWasm.interpret` is the one call that may suspend,
+  one at a time per module (main.ts's `enqueue`).
+- **Where the module comes from** is the realm's wasm host
+  (`sdk/platform/wasm.ts`, `bindWasmHost`): the page (`shell/bootstrap-wasm.ts`),
+  each Wren worker entry (`vm-worker.ts`, `compile-worker.ts`), the native
+  desktop and `bun test`'s preload bind the engine's own WebAssembly
+  (`engine-wasm.ts`, streaming in the browser); a scriptc executable binds
+  `wasm-api.ts`'s Module and Instance over Wasmtime. An unbound realm throws.
 
 ## Type annotations (fork grammar, T1)
 
@@ -836,9 +862,14 @@ into its subclass. One host object is one Wren object of its most specific
 generated class (`handleClass` in `bindings/marshal.ts`: a Button a
 `Widget`-typed member returns is still a Button). A method returning `this`
 is FLUENT: the Wren method returns its receiver, nothing crosses back. **A
-fluent method is a one-way post** (`Host.postJSON`), like a property setter:
-it answers nothing, so the fiber never parks on it (a waited call cost a
-Repeater row ~25 µs per setter). The page applies posts in order with the
+fluent method is a one-way post**, like a property setter and an event
+subscription (`on<Stem>(block)`): it answers nothing, so the fiber never
+parks on it (a waited call cost a Repeater row ~25 µs per setter). Its
+arguments cross as positional typed slots
+(`LocalHost_.local("__wren.postArgs", wire, receiver, …)`, classified by
+`localSlot` like a `@wren-thread vm` call; what must still be JSON is
+written in C by `RawHost_.json`), not a JSON map built in Wren
+(docs/superpowers/plans/2026-11-04-wren-wire-without-json.md). The page applies posts in order with the
 waited calls, and a waited read sees every post made before it, inside a
 reactive flush too. A host-side failure is a runtime error naming the
 member, reported with the frames the post was made in (`wren_host.c`'s
@@ -860,6 +891,10 @@ event `Stem` (`b.onClick {|e| … }`): `e` is the hook's sample value class,
 or a generated `<Class><Stem>Event` of its scalar parameters, and the hook
 is subscribed LAZILY, the first time a script gives a block (subscribing
 some hooks changes a widget: a press handler makes it the press target).
+Subscribing is a post: the page applies it before anything the program
+does next (a fire from the next waited call reaches the block), and a hook
+that refuses is a runtime error at the subscribing line while the program
+goes on.
 Unions: scalars are a `oneOf`; literals the adapter narrows (`literal()`,
 a heading's `1 | 2 | … | 6`); a named union of object types a member
 TAKES is a record of every variant's fields (a Map literal: PropertyGrid's

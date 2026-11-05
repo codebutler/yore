@@ -80,7 +80,7 @@ import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
-type StreamPair = { readable: ReadableStream; writable: WritableStream };
+type StreamPair = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
 
 interface NetworkInterface {
   readonly addresses: readonly string[];
@@ -214,9 +214,6 @@ let stack: NetworkStack | null = null;
 let hostScopes: HostScopeRegistry<NetworkInterface> | null = null;
 let bridge: BridgeInterface | null = null;
 let dhcpServer: DhcpServer | null = null;
-// DnsServer handle — never read after creation (dns.serve()'s only role is
-// keeping the server alive), so there's nothing to type beyond "opaque".
-let _dnsServer: unknown = null;
 // The optional Wisp terminator handle. Route selection never reads this;
 // default-gateway state comes from the FIB's ordinary /0 entry.
 let wanHandle: WanHandle | null = null;
@@ -586,7 +583,7 @@ async function enableNow(generation: number) {
   // resolver falls through to routing instead: it egresses the uplink if UDP
   // gateway egress is available, otherwise it simply fails and the guest must
   // use the gateway resolver (10.0.2.1). No hijacking, no source spoofing.
-  _dnsServer = await dns.serve({
+  await dns.serve({
     host: gw,
     request: buildDnsRequestHandler(config, cidr6Text),
   });
@@ -711,7 +708,6 @@ async function disableNow() {
   stack = null;
   bridge = null;
   dhcpServer = null;
-  _dnsServer = null;
   wanError = null;
   liveCidr6 = null;
   await release(announce);
@@ -787,7 +783,11 @@ export function dnsQueryOverStack(
           resolve(result);
         };
         const joined = (): Uint8Array => {
-          if (chunks.length === 1) return chunks[0];
+          if (chunks.length === 1) {
+            const only = chunks[0];
+            if (!only) throw new Error("DNS response chunk is missing");
+            return only;
+          }
           const out = new Uint8Array(total);
           let i = 0;
           for (const c of chunks) {
@@ -801,7 +801,11 @@ export function dnsQueryOverStack(
           total += data.length;
           if (expected < 0 && total >= 2) {
             const b = joined();
-            expected = (b[0] << 8) | b[1];
+            const high = b[0],
+              low = b[1];
+            if (high === undefined || low === undefined)
+              throw new Error("DNS response length prefix is incomplete");
+            expected = (high << 8) | low;
           }
           if (expected >= 0 && total >= expected + 2) finish(joined().subarray(2, 2 + expected));
         };
@@ -1314,7 +1318,11 @@ export async function hostConnect(
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
   if (scopeIndex === undefined && ip.includes(":")) {
     const address = parseIpv6Text(ip);
-    if (address[0] === 0xfe && (address[1] & 0xc0) === 0x80) {
+    const first = address[0],
+      second = address[1];
+    if (first === undefined || second === undefined)
+      throw new Error("IPv6 parser returned an incomplete address");
+    if (first === 0xfe && (second & 0xc0) === 0x80) {
       throw new HostScopeError(
         `vnet: IPv6 link-local destination ${ip} requires a scope`,
         "EINVAL",

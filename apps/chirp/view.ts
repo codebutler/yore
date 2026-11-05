@@ -108,6 +108,11 @@ const REACTION_EMOJIS = ["+", "❤️", "😂", "🔥", "👍", "🎉"] as const
 
 // Linkify token regex — a mention/hashtag not preceded by a word char.
 const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
+function requiredCapture(match: RegExpExecArray, index: number, label: string): string {
+  const value = match[index];
+  if (value === undefined) throw new Error(`Missing Chirp ${label} capture`);
+  return value;
+}
 
 const TRAY_ID = "chirp";
 
@@ -212,9 +217,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       let last = 0;
       let m: RegExpExecArray | null;
       while ((m = TOKEN_RE.exec(str)) !== null) {
-        const pre = m[1];
-        const sigil = m[2];
-        const word = m[3];
+        const pre = requiredCapture(m, 1, "prefix");
+        const sigil = requiredCapture(m, 2, "sigil");
+        const word = requiredCapture(m, 3, "token");
         const start = m.index + pre.length;
         if (start > last) box.child(new Text(str.slice(last, start)).style("inline"));
         if (sigil === "@") {
@@ -723,7 +728,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .flexRow()
       .items("center")
       .gap(4)
-      .child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(12).h(12).flexNone().foreground(accent(1)))
+      .child(
+        new Icon(glyphName(NOTIF_GLYPH[n.kind] ?? "bell"))
+          .w(12)
+          .h(12)
+          .flexNone()
+          .foreground(accent(1)),
+      )
       .child(
         new Text()
           .style("bold")
@@ -851,14 +862,20 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       }
       box.child(links);
     }
+    // Profile accents are local actions, not the window's Enter action.
     const actionsRow = new Box().flexRow().flexWrap("wrap").gap(6).mT(10);
     if (isMe) {
       actionsRow
-        .child(new Button("Edit Profile…").dialog({ primary: true }).onClick(() => editProfile()))
         .child(
-          new Button("Relays & Media…")
-            .dialog()
-            .onClick(() => void openChirpSettings({ parentWin: cx.window })),
+          new Button("Edit Profile…")
+            .dialog({ primary: true })
+            .defaultButton(false)
+            .onClick(() => editProfile()),
+        )
+        .child(
+          new Button("Relays & Media…").onClick(
+            () => void openChirpSettings({ parentWin: cx.window }),
+          ),
         );
     } else {
       const following = store.followSetHas(pk);
@@ -867,12 +884,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       actionsRow.child(
         new Button(following ? "Unfollow" : "Follow")
           .dialog({ primary: !following })
+          .defaultButton(false)
           .onClick(async () => {
             if (store.followSetHas(pk)) await doUnfollow(pk);
             else await doFollow(pk, name);
           }),
       );
-      actionsRow.child(new Button("Message").dialog().onClick(() => openMessages(pk)));
+      actionsRow.child(new Button("Message").onClick(() => openMessages(pk)));
       actionsRow.child(
         new Button()
           .look("tool")
@@ -984,7 +1002,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           .p(10)
           .child(
             new Button()
-              .dialog()
               .child(new Icon("message").w(14).h(14))
               .child(new Text("Reply…").style("inline"))
               .inlineFlex()
@@ -1063,7 +1080,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         .padY(6)
         .borderBottom(accent(0.2))
         .child(searchInput)
-        .child(new Button("Find").dialog().onClick(() => runSearch(searchQuery.get()))),
+        .child(new Button("Find").onClick(() => runSearch(searchQuery.get()))),
     )
     .child(
       new Box()
@@ -1314,8 +1331,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       )
       .child(
         new Box().flexRow().child(
+          // An Enter in the recipient field must not send the draft.
           new Button("Send")
             .dialog({ primary: true })
+            .defaultButton(false)
             .mL(autoLength())
             .bindEnabled(computed(() => !(!dmPeer.get() || !dmDraft.get().trim())))
             .onClick(async () => {

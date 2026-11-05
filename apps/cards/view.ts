@@ -163,6 +163,7 @@ function cardsView(cx: ViewCx): {
     .boxBorder()
     .child(
       new ListView<string>()
+        .noBorder()
         .bindRows(listItems)
         .bindValue(activeId)
         .onChange(selectCard)
@@ -355,7 +356,11 @@ function cardsView(cx: ViewCx): {
     const card = activeCard.get();
     const pk = card?.[field];
     if (!pk) return;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    const nav = (
+      globalThis as typeof globalThis & {
+        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+      }
+    ).navigator;
     try {
       await nav.clipboard?.writeText(pk);
     } catch (e) {

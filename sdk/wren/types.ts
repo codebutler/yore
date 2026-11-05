@@ -1,3 +1,4 @@
+import type { LocalValue } from "./wasm.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { WatchdogTimers } from "./watchdog.ts";
@@ -389,9 +390,12 @@ export type VMHost = {
    *  error naming the member, then `frames` (where the post was made,
    *  innermost first: `module\x1fline\x1ffunction\x1e` each, read by the
    *  VM at the call) as its stack trace. `__wren.flush` begin/end brackets
-   *  a reactive flush, whose posts the page applies as one batch. Absent:
+   *  a reactive flush, whose posts the page applies as one batch. `arg` is
+   *  a list for a generated post whose arguments are positional slots
+   *  (host-source.ts's POST_ARGS), answered by the bindings' `slotMethods`.
+   *  Absent:
    *  posts are dropped. */
-  post?(name: string, arg: string, frames?: string): void;
+  post?(name: string, arg: string | readonly LocalValue[], frames?: string): void;
   /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
    *  synchronously in the VM's own thread. The first argument is the
    *  member's id; a throw aborts the calling fiber with its message. */
@@ -409,7 +413,7 @@ export type VMHost = {
 
 /** What crosses `LocalHost_.local` either way: typed slots, no JSON.
  *  `undefined` in is a slot of any other type (a List, an instance). */
-export type LocalValue = number | string | boolean | Uint8Array | null | undefined;
+export type { LocalValue } from "./wasm.ts";
 
 export function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)) || "Host call failed";

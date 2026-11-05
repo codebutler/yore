@@ -1,6 +1,8 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
+import { engineWasmHost } from "../platform/engine-wasm.ts";
+import { bindWasmHost } from "../platform/wasm.ts";
 import { BLOCK, ENDED } from "./bindings/emit-wren.ts";
 import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
 import type { SurfaceRequest } from "../platform/drawing/thread.ts";
@@ -16,6 +18,8 @@ const scope = self as unknown as {
   postMessage(message: Response, transfer?: Transferable[]): void;
   onmessage: (event: MessageEvent<Request>) => void;
 };
+// A worker is a realm of its own; the browser and Bun spawn this one.
+bindWasmHost(engineWasmHost);
 let vm: WrenEngine | null = null;
 
 let nextCall = 0;

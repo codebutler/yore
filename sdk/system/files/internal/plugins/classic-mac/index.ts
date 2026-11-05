@@ -225,7 +225,7 @@ function safeName(name: string): string {
  * caller then writes the file through its normal classify path.
  */
 export function foldIngest(
-  name: string,
+  _name: string,
   bytes: Uint8Array<ArrayBuffer>,
 ): { nameHint: string; record: object } | null {
   const header = parseMacBinary(bytes, bytes.length);

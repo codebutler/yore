@@ -168,6 +168,7 @@ export class HistoryPanel extends Widget {
     });
     const stepList = widgetKernel(
       new ListView<string>()
+        .noBorder()
         .bindRows(steps)
         .bindValue(currentStep)
         .onChange((id) => {
@@ -236,6 +237,7 @@ export class HistoryPanel extends Widget {
     });
     const savedList = widgetKernel(
       new ListView<string>()
+        .noBorder()
         .bindRows(savedRows)
         .bindValue(currentSaved)
         .onChange((id) => {

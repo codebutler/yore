@@ -179,7 +179,10 @@ function sameRichTree(left: RichHtmlNode, right: RichHtmlNode): boolean {
     !sameRichTree(left.templateContent, right.templateContent)
   )
     return false;
-  return left.childNodes.every((child, index) => sameRichTree(child, right.childNodes[index]));
+  return left.childNodes.every((child, index) => {
+    const other = right.childNodes[index];
+    return other !== undefined && sameRichTree(child, other);
+  });
 }
 
 function receiveAdmittedDocument(
@@ -229,7 +232,12 @@ function updateAt(
   const visit = (node: RichHtmlNode, depth: number): RichHtmlNode => {
     if (depth === path.length) return update(node);
     const index = path[depth];
-    if (!Number.isInteger(index) || index < 0 || index >= node.childNodes.length)
+    if (
+      index === undefined ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= node.childNodes.length
+    )
       throw new Error("Rich structural edit path is invalid");
     return {
       ...node,
@@ -420,8 +428,19 @@ export function replaceRichEmbed(
   if (!replacement) return state;
   if (!options.offsets?.isEmbed?.(replacement))
     throw new Error("Rich replacement is not an admitted object");
-  const point = richTreePoint(state.current.root, target.node as RichHtmlNode, 0);
+  const findTarget = (node: RichHtmlNode): RichHtmlNode | null => {
+    if (Object.is(node, target.node)) return node;
+    for (const child of node.childNodes) {
+      const found = findTarget(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  const targetNode = findTarget(state.current.root);
+  if (!targetNode) throw new Error("Rich object replacement target is outside the document");
+  const point = richTreePoint(state.current.root, targetNode, 0);
   const index = point.path[point.path.length - 1];
+  if (index === undefined) throw new Error("Rich object replacement has no parent path");
   return transactRichDocument(
     state,
     {
@@ -545,12 +564,14 @@ export function replaceRichRanges(
   const ranges = richReplacementRanges(command.ranges, length);
   let next = state;
   for (let i = ranges.length - 1; i >= 0; i--) {
+    const replacement = ranges[i];
+    if (!replacement) continue;
     next = replaceRichDocument(
       next,
       {
         baseRevision: next.revision,
         label: "Replace All",
-        range: ranges[i],
+        range: replacement,
         content: { type: "text", text: command.text },
       },
       options,

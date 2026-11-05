@@ -20,7 +20,7 @@ function hex(value: number, digits: number): string {
 }
 function fnv1a(bytes: Uint8Array): number {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i++) hash = Math.imul(hash ^ bytes[i], 16777619) >>> 0;
+  for (let i = 0; i < bytes.length; i++) hash = Math.imul(hash ^ bytes[i]!, 16777619) >>> 0;
   return hash;
 }
 
@@ -46,8 +46,8 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
     if (abi.hostPoll(host, statusBytes) !== 1) fail("ys_host_poll");
   };
   poll();
-  const width = status[0];
-  const height = status[1];
+  const width = status[0]!;
+  const height = status[1]!;
   const scale = width / WIDTH;
   console.log(`surface: ${width}x${height} (logical ${status[6]}x${status[7]})`);
 
@@ -84,7 +84,7 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
   while (!presented) {
     if (++attempts > 200) throw new Error("no frame presented after 200 attempts");
     poll();
-    const frame = abi.frameAcquire(host, status[2], infoBytes);
+    const frame = abi.frameAcquire(host, status[2]!, infoBytes);
     if (!frame) {
       const error = abi.error();
       if (error.includes("backpressure") || error.includes("stale geometry")) {
@@ -143,8 +143,9 @@ export async function runFrame(abi: SkiaAbi, label: string): Promise<void> {
   if (!encoded) fail("ys_image_png");
   const png = new Uint8Array(abi.bytesSize(encoded));
   if (abi.bytesCopy(encoded, png) !== 1) fail("ys_bytes_copy");
-  const pngWidth = (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
-  const pngHeight = (png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23];
+  const pngHeader = new DataView(png.buffer);
+  const pngWidth = pngHeader.getUint32(16);
+  const pngHeight = pngHeader.getUint32(20);
   console.log(`png: ${pngWidth}x${pngHeight}`);
   console.error(`time ${label} png ${png.length} bytes fnv1a ${hex(fnv1a(png), 8)}`);
   writeFileSync(`${outDir}/${label}.png`, png);

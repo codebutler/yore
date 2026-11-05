@@ -4,6 +4,18 @@ import { ListView, AUTO_VIRTUAL_ROWS } from "./list-view.ts";
 import { computed, effect, signal } from "../../../std/signal.ts";
 import { Text } from "./text.ts";
 
+test("lists have a border by default and embedded lists can remove and restore it", () => {
+  const list = new ListView().options(["One", "Two"]);
+  expect(list.isBordered()).toBe(true);
+  list.bordered(false);
+  expect(list.state.paint.border?.width).toBe(0);
+  expect(list.childNodes).toHaveLength(2);
+  list.bordered(true);
+  expect(list.state.paint.border?.width).toBe(1);
+  list.noBorder();
+  expect(list.isBordered()).toBe(false);
+});
+
 test("a ListView draws a row per item, picks by key, and reports the pick", () => {
   const picked: (string | number)[] = [];
   const list = new ListView([

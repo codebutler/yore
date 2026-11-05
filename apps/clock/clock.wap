@@ -164,6 +164,7 @@ forms:
           Click: previousClick
         props:
           text: "‹"
+          padX: 0
           tag: previous
       - id: c_monthtitle
         type: Text
@@ -189,6 +190,7 @@ forms:
           Click: nextClick
         props:
           text: "›"
+          padX: 0
           tag: next
       - id: c_calendargrid
         type: Box

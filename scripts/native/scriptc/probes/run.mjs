@@ -18,8 +18,8 @@
 //   timeoutMs per run; 60 s by default
 //
 // Lines starting with "time " are measurements: they are reported and left
-// out of the comparison. A failing probe is a result, so this exits 0 unless
-// the runner itself fails; the summary says which probes differ.
+// out of the comparison. A failing probe is a useful result, but the command exits nonzero when
+// any probe cannot build or differs; the summary retains every result.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -52,10 +52,16 @@ export function splitOutput(text) {
 }
 
 function run(command, args, { cwd, timeoutMs }) {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: timeoutMs });
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    timeout: timeoutMs,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-  if (result.error) return { ok: false, output: `${output}${result.error.message}` };
-  return { ok: result.status === 0, output };
+  if (result.error)
+    return { ok: false, stdout: result.stdout ?? "", output: `${output}${result.error.message}` };
+  return { ok: result.status === 0, stdout: result.stdout ?? "", output };
 }
 
 function expand(value) {
@@ -97,9 +103,6 @@ export async function runProbes(names = probeNames(), options = {}) {
     const expected = readFileSync(join(dir, "expected.txt"), "utf8").trimEnd();
     const diagnostics = [];
 
-    const bun = run("bun", [config.bunEntry ?? "main.ts"], { cwd: dir, timeoutMs });
-    if (!bun.ok) diagnostics.push(`bun run failed`);
-
     let executable = join(out, name);
     let built = false;
     if (config.build) {
@@ -108,7 +111,7 @@ export async function runProbes(names = probeNames(), options = {}) {
         timeoutMs: 1_800_000,
       });
       built = result.ok;
-      if (built) executable = result.output.trimEnd().split("\n").at(-1);
+      if (built) executable = result.stdout.trimEnd().split("\n").at(-1);
       else diagnostics.push(...errorLines(result.output));
     } else {
       const args = ["build", "main.ts", "-o", executable];
@@ -127,6 +130,10 @@ export async function runProbes(names = probeNames(), options = {}) {
       }
     }
 
+    // Custom builds prepare libraries needed by the Bun reference too.
+    const bun = run("bun", [config.bunEntry ?? "main.ts"], { cwd: dir, timeoutMs });
+    if (!bun.ok) diagnostics.push("bun run failed", ...errorLines(bun.output, true));
+
     let native = { ok: false, output: "" };
     if (built) {
       native = run(executable, [], { cwd: dir, timeoutMs });
@@ -140,7 +147,12 @@ export async function runProbes(names = probeNames(), options = {}) {
       diagnostics,
       bunOutput: bunOut.compared,
       nativeOutput: nativeOut.compared,
-      equal: built && native.ok && bunOut.compared === expected && nativeOut.compared === expected,
+      equal:
+        built &&
+        bun.ok &&
+        native.ok &&
+        bunOut.compared === expected &&
+        nativeOut.compared === expected,
       times: { bun: bunOut.times, native: nativeOut.times },
     });
   }
@@ -172,4 +184,5 @@ if (import.meta.main) {
     for (const line of result.times.bun) console.log(`  bun ${line}`);
     for (const line of result.times.native) console.log(`  native ${line}`);
   }
+  process.exitCode = results.every((result) => result.equal) ? 0 : 1;
 }

@@ -153,7 +153,7 @@ class IpInput {
         })
         .onInput((v) => {
           const clean = v.replace(/\D/g, "");
-          if (clean !== v) this.octets[i].value(clean);
+          if (clean !== v) this.octets[i]?.value(clean);
           if (clean.length === 3) this.octets[i + 1]?.focus();
         }),
     );

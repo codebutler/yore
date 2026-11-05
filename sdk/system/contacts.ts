@@ -180,6 +180,7 @@ export async function upsert(card: Partial<AddressBookCard>): Promise<AddressBoo
   if (card.id && byId.has(card.id)) {
     const idx = snapshot.findIndex((c) => c.id === card.id);
     const prev = snapshot[idx];
+    if (!prev) throw new Error(`Address book index ${idx} has no card`);
     // Explicit id/title/body pin the merge to AddressBookCard's required
     // (non-optional) fields — a plain `{ ...prev, ...card }` would widen
     // their inferred type to `string | undefined` because `card` (a

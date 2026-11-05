@@ -44,6 +44,7 @@ import type {
   SkiaImage as Image,
   SkiaPaint as Paint,
 } from "./skia-api.ts";
+import { skiaAt, skiaColor, skiaRect } from "./skia-values.ts";
 import {
   FRAME_CONTROL_PATHS,
   FRAME_CONTROL_RULE,
@@ -100,18 +101,20 @@ function controlScalarValue(
  *  `turn` (0–1) of a revolution: about the box's centre, as CSS's
  *  `rotate()`, or as `perspective() rotateX(tilt) rotateY()` projected back
  *  onto the plane. */
+type Matrix3 = [number, number, number, number, number, number, number, number, number];
+
 export function spinMatrix(
   spin: Extract<NonNullable<PaintState["animation"]>, { kind: "spin" }>,
   rect: Rect,
   turn: number,
-): number[] {
+): Matrix3 {
   const cx = (rect.left + rect.right) / 2,
     cy = (rect.top + rect.bottom) / 2;
   const theta = turn * 2 * Math.PI;
   const cos = Math.cos(theta),
     sin = Math.sin(theta);
   // H maps (u, v, 1), relative to the centre, to homogeneous screen space.
-  let h: number[];
+  let h: Matrix3;
   if (spin.axis === "z") h = [cos, -sin, 0, sin, cos, 0, 0, 0, 1];
   else {
     const tilt = (spin.tiltXDegrees * Math.PI) / 180;
@@ -809,7 +812,9 @@ export class SkiaPainter {
           const border = overrides[side];
           if (!border || border.width <= 0) continue;
           paint.setColor(this.#color(border.color, inherited));
-          canvas.drawRect(this.#rect(edgeRects[side](border.width)), paint);
+          const edgeRect = edgeRects[side];
+          if (!edgeRect) throw new RangeError(`Missing border edge geometry ${side}`);
+          canvas.drawRect(this.#rect(edgeRect(border.width)), paint);
         }
       } finally {
         paint.delete();
@@ -882,6 +887,7 @@ export class SkiaPainter {
         const border = borders[side];
         if (!border || border.width <= 0) continue;
         const polygon = points[side];
+        if (!polygon) throw new RangeError(`Missing border polygon ${side}`);
         let builder: InstanceType<CanvasKit["PathBuilder"]> | null = new this.kit.PathBuilder();
         let path: ReturnType<InstanceType<CanvasKit["PathBuilder"]>["detachAndDelete"]> | null =
           null;
@@ -939,20 +945,23 @@ export class SkiaPainter {
       paint.setAntiAlias(true);
       paint.setColor(this.#color(shadow.color, inherited));
       if (filter) paint.setMaskFilter(filter);
-      const bounds = this.kit.LTRBRect(
-        rect.left + shadow.offsetX - shadow.spread,
-        rect.top + shadow.offsetY - shadow.spread,
-        rect.right + shadow.offsetX + shadow.spread,
-        rect.bottom + shadow.offsetY + shadow.spread,
+      const bounds = skiaRect(
+        this.kit.LTRBRect(
+          rect.left + shadow.offsetX - shadow.spread,
+          rect.top + shadow.offsetY - shadow.spread,
+          rect.right + shadow.offsetX + shadow.spread,
+          rect.bottom + shadow.offsetY + shadow.spread,
+        ),
       );
       if (bounds[2] > bounds[0] && bounds[3] > bounds[1]) {
+        const [left, top, right, bottom] = bounds;
         const shadowRect = {
-          left: bounds[0],
-          top: bounds[1],
-          right: bounds[2],
-          bottom: bounds[3],
-          width: bounds[2] - bounds[0],
-          height: bounds[3] - bounds[1],
+          left,
+          top,
+          right,
+          bottom,
+          width: right - left,
+          height: bottom - top,
         };
         const shadowBox = spreadRoundedBox(shape, shadowRect, shadow.spread);
         canvas.drawRRect(this.#rrect(shadowBox), paint);
@@ -972,11 +981,13 @@ export class SkiaPainter {
     inherited: RgbColor,
   ): void {
     const box = roundedBox(rect, style, "padding");
-    const hole = this.kit.LTRBRect(
-      box.rect.left + shadow.offsetX + shadow.spread,
-      box.rect.top + shadow.offsetY + shadow.spread,
-      box.rect.right + shadow.offsetX - shadow.spread,
-      box.rect.bottom + shadow.offsetY - shadow.spread,
+    const hole = skiaRect(
+      this.kit.LTRBRect(
+        box.rect.left + shadow.offsetX + shadow.spread,
+        box.rect.top + shadow.offsetY + shadow.spread,
+        box.rect.right + shadow.offsetX - shadow.spread,
+        box.rect.bottom + shadow.offsetY - shadow.spread,
+      ),
     );
     const margin =
       Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) +
@@ -1182,8 +1193,10 @@ export class SkiaPainter {
           canvas.saveLayer(layer, extent ? this.#rect(extent) : undefined);
         }
         const shadows = style.shadows ?? (style.shadow ? [style.shadow] : []);
-        for (let i = shadows.length - 1; i >= 0; i--)
-          if (!shadows[i].inset) this.#shadow(canvas, rect, shadows[i], foreground, style.radius);
+        for (let i = shadows.length - 1; i >= 0; i--) {
+          const shadow = skiaAt(shadows, i, "Box shadow");
+          if (!shadow.inset) this.#shadow(canvas, rect, shadow, foreground, style.radius);
+        }
         const paint = new this.kit.Paint();
         try {
           const inset = style.backgroundInset;
@@ -1307,8 +1320,10 @@ export class SkiaPainter {
                 foreground,
               );
           }
-          for (let i = shadows.length - 1; i >= 0; i--)
-            if (shadows[i].inset) this.#insetShadow(canvas, rect, style, shadows[i], foreground);
+          for (let i = shadows.length - 1; i >= 0; i--) {
+            const shadow = skiaAt(shadows, i, "Inset box shadow");
+            if (shadow.inset) this.#insetShadow(canvas, rect, style, shadow, foreground);
+          }
           this.#borders(canvas, rect, style, foreground);
           if (style.titledFrame) {
             const frame = style.titledFrame;
@@ -1364,12 +1379,13 @@ export class SkiaPainter {
                 }
                 if (layer.role === "overlay") {
                   const h = GLYPH_DEFAULTS.overlayHalo;
-                  for (const [dx, dy] of [
+                  const offsets: readonly (readonly [number, number])[] = [
                     [h, 0],
                     [-h, 0],
                     [0, h],
                     [0, -h],
-                  ]) {
+                  ];
+                  for (const [dx, dy] of offsets) {
                     const filter = this.kit.ImageFilter.MakeDropShadow(
                       dx,
                       dy,
@@ -1827,7 +1843,7 @@ export class SkiaPainter {
                   {
                     color: (value) => this.#color(value, foreground),
                     icon: (name, rect, color) => {
-                      const [r, g, b, a] = color as Float32Array;
+                      const [r, g, b, a] = skiaColor(color);
                       this.#icons.draw(
                         canvas,
                         name,
@@ -1874,7 +1890,7 @@ export class SkiaPainter {
                     ? {
                         color: (value) => this.#color(value, foreground),
                         icon: (name, rect, color) => {
-                          const [r, g, b, a] = color as Float32Array;
+                          const [r, g, b, a] = skiaColor(color);
                           this.#icons.draw(
                             canvas,
                             name,
@@ -2065,7 +2081,9 @@ export class SkiaPainter {
               .map((child) => scene.get(child))
               .filter((child) => child.kind === "window-body" && child.parent === node.id);
             const viewport =
-              directBodies.length === 1 ? layout.windowBodyViewport(directBodies[0].id) : null;
+              directBodies.length === 1
+                ? layout.windowBodyViewport(skiaAt(directBodies, 0, "Direct window body").id)
+                : null;
             if (viewport) {
               paint.setColor(this.#color(FRAME_EDGE.color, foreground));
               canvas.drawRect(

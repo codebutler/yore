@@ -50,6 +50,8 @@ export interface WrenCallbacks {
   /** Host calls made while the debugger has the program stopped. */
   callSync(id: number, name: string, arg: string): string;
   callBinSync(id: number, name: string, bytes: Uint8Array): Uint8Array;
+  /** Consumes the last host rejection synchronously; empty means success. */
+  takeError?(id: number): string;
   /** An `import`'s module source, or null when there is no such module. */
   loadModule(id: number, name: string): string | null;
   /** An import's canonical name, or null to keep it as written. */
@@ -481,6 +483,10 @@ function wrenModule(callbacks: WrenCallbacks): {
           return 0;
         }),
       );
+    },
+    host_take_error(id: number): number {
+      const error = callbacks.takeError?.(id) ?? "";
+      return error ? newUtf8(error) : 0;
     },
     host_call_sync(id: number, name: number, arg: number): number {
       return newUtf8(callbacks.callSync(id, utf8ToString(name), utf8ToString(arg)));

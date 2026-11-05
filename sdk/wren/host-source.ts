@@ -1,8 +1,3 @@
-// The shim only exports new/interpret/free, not wrenAbortFiber. Catch host
-// failures before returning to the suspended host call, then raise them in Wren through
-// this wrapper. Error polling is LOCAL even in a worker (no second RPC).
-// This bridge-private method name is reserved, never dispatched to the host.
-export const TAKE_ERROR = "__wren.takeError";
 // A one-way host call (`Host.post`): rides the synchronous local foreign, so
 // the fiber never parks; the page applies it in order with the waited calls
 // (one FIFO channel) and reports a failure asynchronously, by member name.
@@ -18,31 +13,31 @@ export const FLUSH = "__wren.flush";
 
 export function hostSource(stdlib = false): string {
   return `
-// RawHost_ bridges strings and bytes; Host turns rejected calls into Wren errors.
-// Host.stringify writes JSON in C (RawHost_.json); checked_ keeps its line (13).
+// RawHost_ bridges strings and bytes; a rejected call aborts the fiber in C.
+// JSON is written and read in C (RawHost_.json/parse). User source offsets are measured at bootstrap.
 class RawHost_ {
   foreign static call(name, arg)
   foreign static callBin(name, arg)
   foreign static encodeLists(wire, header, lists, names, bytes)
   foreign static json(value)
+  foreign static parse(text)
 }
 class Host {
-  static checked_(value) {
-    var error = RawHost_.call("${TAKE_ERROR}", "")
-    if (error != "") Fiber.abort(error)
-    return value
-  }
-  static call(name, arg) { checked_(RawHost_.call(name, arg)) }
-  static callBin(name, arg) { checked_(RawHost_.callBin(name, arg)) }
+  static call(name, arg) { RawHost_.call(name, arg) }
+  static callBin(name, arg) { RawHost_.callBin(name, arg) }
   static encodeLists(wire, header, lists, names, bytes) { RawHost_.encodeLists(wire, header, lists, names, bytes) }
   static post(name, arg) { LocalHost_.local("${POST}", name, arg) }
   ${
     stdlib
-      ? `static callJSON(name, arg) { Callbacks_.resume_(JSON_.parse(Host.call(name, Host.stringify(arg)))) }
+      ? `static callJSON(name, arg) { Callbacks_.resume_(Host.parse(Host.call(name, Host.stringify(arg)))) }
   static callJSON(name) { Host.callJSON(name, null) }
   static postJSON(name, arg) { Host.post(name, Host.stringify(arg)) }
-  static stringify(v) { RawHost_.json(v) || JSON_.stringify(v) || Fiber.abort("A %(v.type) can't be sent to the host.") }`
-      : ""
+  static stringify(v) { RawHost_.json(v) || JSON_.stringify(v) || Fiber.abort("A %(v.type) can't be sent to the host.") }
+  static parse(text) {
+    var v = RawHost_.parse(text)
+    return Object.same(v, RawHost_) ? JSON_.parse(text) : v
+  }`
+      : "\n\n\n\n"
   }
 }
 // LocalHost_ is the synchronous twin, answered in the VM's own thread by

@@ -71,7 +71,7 @@ describe("wrenErrorsToDiagnostics", () => {
     expect(
       wrenErrorsToDiagnostics([
         { type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "ENOENT" },
-        { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 13, message: "checked_(_)" },
+        { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 12, message: "call(_,_)" },
         { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 16, message: "call(_,_)" },
         { type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 548, message: "read(_)" },
         { type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "(script)" },
@@ -160,7 +160,7 @@ describe("createWrenErrorPrinter", () => {
     const p = createWrenErrorPrinter();
     p.push({ type: WREN_ERROR_RUNTIME, module: "", line: -1, message: "ENOENT" });
     expect(
-      p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 13, message: "checked_(_)" }),
+      p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 12, message: "call(_,_)" }),
     ).toEqual([]);
     expect(
       p.push({ type: WREN_ERROR_STACK_TRACE, module: "stdlib", line: 548, message: "read(_)" }),
@@ -169,7 +169,7 @@ describe("createWrenErrorPrinter", () => {
       p.push({ type: WREN_ERROR_STACK_TRACE, module: "main", line: 2, message: "(script)" }),
     ).toEqual([
       "main:2: ENOENT",
-      "stdlib:13: checked_(_)",
+      "stdlib:12: call(_,_)",
       "stdlib:548: read(_)",
       "main:2: (script)",
     ]);

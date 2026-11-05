@@ -30,7 +30,6 @@ import {
   type WrenEvaluation,
   type WrenValueRef,
 } from "./debug-protocol.ts";
-import { TAKE_ERROR } from "./host-source.ts";
 import type { WrenWasm } from "./wasm.ts";
 
 /** The wasm exports this engine reads (the loaded module). Frame/variable
@@ -59,6 +58,8 @@ export type DebugEngine = {
   stop(reason: number, line: number): number;
   /** A host call from code a command runs (see wren_host.c's host_call_sync). */
   callSync(name: string, arg: string): string;
+  /** The error the last sync call failed with ("" for none), taken once. */
+  takeSyncError(): string;
   callBinSync(name: string, arg: Uint8Array): Uint8Array;
 };
 
@@ -110,8 +111,8 @@ export function createDebugEngine(
     if (tracing) send({ type: "trace", text });
   };
   let version = -1;
-  // A sync host call's error, for the TAKE_ERROR call the stdlib's wrapper
-  // makes right after a failed call.
+  // A sync host call's error, taken by wren_host.c right after the call
+  // (host_take_error, main.ts's takeError).
   let syncError = "";
   module.wren_debug_enable(id, offset);
   module.wren_debug_stop_on_errors(id, stopOnErrors ? 1 : 0);
@@ -288,12 +289,12 @@ export function createDebugEngine(
       syncBreakpoints();
       return Atomics.load(words, RESUME);
     },
+    takeSyncError() {
+      const error = syncError;
+      syncError = "";
+      return error;
+    },
     callSync(name, arg) {
-      if (name === TAKE_ERROR) {
-        const error = syncError;
-        syncError = "";
-        return error;
-      }
       Atomics.store(words, SYNC, 0);
       send({ type: "syncCall", name, arg });
       const { bytes, flags } = awaitSync();

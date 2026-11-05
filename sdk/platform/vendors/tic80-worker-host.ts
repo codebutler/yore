@@ -8,6 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored TIC-80 build.
 
+import createTic80 from "../../../vendor/tic80/tic80.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
@@ -150,7 +151,7 @@ export interface Tic80WorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
   canvas(value: Tic80CanvasTransfer, onCommit?: () => void): Promise<Tic80CanvasCapability>;
-  loadModule(base: string, config: Tic80ModuleConfig): Promise<void>;
+  loadModule(config: Tic80ModuleConfig): Promise<void>;
   mountLiveFileSystem(factory: (fileSystem: Tic80FileSystem) => Tic80MountDriver): void;
   dispatchInput(data: Tic80Input): void;
   stopAudio(): void;
@@ -264,24 +265,12 @@ export function installTic80WorkerHost(): Tic80WorkerHost {
       });
       return surface;
     },
-    async loadModule(base, config) {
-      self.Module = config;
-      const url = base + "vendor/tic80/tic80.js";
-      if (typeof importScripts === "function") importScripts(url);
-      else {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load TIC-80: ${response.status}`);
-        new Function(
-          "module",
-          "process",
-          "var Module=self.Module;\n" +
-            (await response.text()) +
-            "\nself.Module=Module;self.FS=FS;",
-        ).call(self, undefined, undefined);
-      }
-      if (self.specialHTMLTargets)
-        for (const key of ["#canvas", "canvas", "#tic80-canvas", "tic80-canvas"])
-          self.specialHTMLTargets[key] = surface;
+    async loadModule(config) {
+      const module = createTic80(config);
+      self.Module = module;
+      self.FS = module.FS;
+      for (const key of ["#canvas", "canvas", "#tic80-canvas", "tic80-canvas"])
+        module.specialHTMLTargets[key] = surface;
     },
     mountLiveFileSystem(factory) {
       const vmFS = self.FS;

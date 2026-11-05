@@ -8,7 +8,7 @@
 // it. On the native desktop the render thread's canvas arrives as a native
 // WebGL surface; it becomes a canvas whose WebGL 2 context is ANGLE over that
 // surface, committed each time the engine presents. The spawning worker sends
-// the name, the glue, that port and (native) the WebGL implementation's
+// the name, that port and (native) the WebGL implementation's
 // module; messages that arrive before the glue has installed its handler are
 // replayed to it. `localStorage["yore.gecko.glTrace"]="1"` logs, on native,
 // every WebGL call the binding lacks or that raises a GL error.
@@ -16,7 +16,8 @@
 /* eslint-disable */
 // @ts-nocheck — compatibility adapter for the vendored Gecko engine.
 
-import { evaluateGeckoScript, prepareGeckoWorkerScope, transferable } from "./gecko-worker-host.ts";
+import { prepareGeckoWorkerScope, transferable } from "./gecko-worker-host.ts";
+import { startPthread } from "../../../vendor/gecko/gecko-engine.mjs";
 import { isNativeWebGLWorkerSurface } from "../renderer/worker-surface-contract.ts";
 
 const post = self.postMessage.bind(self);
@@ -38,7 +39,14 @@ self.addEventListener("message", async function boot(event) {
     for (const queued of early.splice(0))
       self.dispatchEvent(new MessageEvent("message", { data: queued.data }));
   }
-  evaluateGeckoScript(await event.data.source.text(), "gecko-pthread.js");
+  // The factory installs its handler synchronously. Replay messages right
+  // away, as the classic entrypoint did; its returned promise does not
+  // represent the pthread's later WASM initialization.
+  void startPthread().catch((error) =>
+    queueMicrotask(() => {
+      throw error;
+    }),
+  );
   const handler = self.onmessage;
   for (const queued of early.splice(0)) handler?.call(self, queued);
 });

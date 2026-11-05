@@ -142,7 +142,6 @@ export interface GeckoSaveTarget {
 
 export interface GeckoSurfaceController {
   readonly resources: () => Promise<{
-    readonly bundleUrl: string;
     readonly wasmUrl: string;
     readonly compressed: boolean;
   }>;

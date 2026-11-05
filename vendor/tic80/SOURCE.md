@@ -22,3 +22,16 @@ source repo carries an explicit open-source license:
 | wolf_80.tic | MIT | https://github.com/wojciech-graj/Wolf-80 | https://tic80.com/cart/39bed0f878c8e12546524ea175d67b56/wolf_80.tic |
 | grow_quickly.tic | MIT | https://github.com/cxong/GrowQuickly | https://tic80.com/cart/c0d516a377ccdb26ac4b787832da57cb/grow_quickly.tic |
 | nibiruman.tic | MIT | https://github.com/tasogare66/nibiruman | https://github.com/tasogare66/nibiruman/raw/dc7ecaa9eaa7c33758d431ce4a4fcada5f238147/tictron.tic |
+
+## Worker ES modules
+
+The worker hosts import the generated ES modules. After the engine's normal
+build or refresh, run:
+
+```sh
+bun scripts/vendor-engine-modules.mjs tic80
+```
+
+The build-time adapter and its loading contract are documented in
+[docs/engine-modules.md](../../docs/engine-modules.md). Keep the original
+classic artifacts as reproducible inputs; do not edit generated modules.

@@ -12,9 +12,6 @@ export const manifest = {
   help: "apps/surf/help.md",
   module: () => import("./index.ts"),
 
-  // The sole browser engine; installed on demand at first navigation.
-  packages: ["gecko"],
-
   // Scriptable surface — see docs/cross-app-scripting.md §7. Navigation
   // verbs act on the tab in front of the frontmost Surf window; `open`
   // navigates that tab (or opens a fresh window when none is up).

@@ -19,19 +19,9 @@ import type {
 export function createGeckoController(owner: () => Window | null): GeckoSurfaceController {
   return {
     async resources() {
-      const [{ ensureDisc }, { readBlob, readURL }] = await Promise.all([
-        import("../../system/packages.ts"),
-        import("../../system/files.ts"),
-      ]);
-      const mount = await ensureDisc("gecko");
-      const disc = JSON.parse(await (await readBlob(`${mount}/disc.json`)).text()) as {
-        wasm: string;
-        compressed: boolean;
-      };
       return {
-        bundleUrl: await readURL(`${mount}/gecko.js`),
-        wasmUrl: await readURL(`${mount}/${disc.wasm}`),
-        compressed: disc.compressed,
+        wasmUrl: new URL("../../../vendor/gecko/gecko.wasm.zst", import.meta.url).href,
+        compressed: true,
       };
     },
     connect: async (host, port, scopeIndex) =>

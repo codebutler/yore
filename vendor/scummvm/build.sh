@@ -67,7 +67,7 @@ git apply "$VENDOR_DIR/offthread-worker.patch" \
 export MAKEFLAGS="-j$(nproc)"
 # MODULARIZE/EXPORT_NAME + -gsource-map ride on top of configure's own
 # emscripten LDFLAGS (which already include ASYNCIFY + memory growth).
-export LDFLAGS="-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain -s MODULARIZE=1 -s EXPORT_NAME=createScummVMModule -gsource-map"
+export LDFLAGS="-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain -s MODULARIZE=1 -s EXPORT_NAME=createScummVMModule -sEXPORT_ES6=1 -sENVIRONMENT=web,worker -gsource-map"
 ./dists/emscripten/build.sh configure \
   --disable-all-engines --enable-engine=sky,queen,lure \
   --disable-seq-midi --disable-timidity --disable-alsa --disable-sndio
@@ -143,7 +143,7 @@ Built by \`vendor/scummvm/build.sh\` on $(date -u +"%Y-%m-%dT%H:%M:%SZ").
             SurfaceSDL default + pre-js no-op) · patch-worker-glue.mjs
             (worker-safe canvas/screen lookups)
 - Extra LDFLAGS: \`-lidbfs.js -sEXPORTED_RUNTIME_METHODS=FS,callMain
-                   -s MODULARIZE=1 -s EXPORT_NAME=createScummVMModule -gsource-map\`
+                   -s MODULARIZE=1 -s EXPORT_NAME=createScummVMModule -sEXPORT_ES6=1 -sENVIRONMENT=web,worker -gsource-map\`
 
 Artifacts:
 - scummvm.js    ($(wc -c <"$VENDOR_DIR/scummvm.js"   | tr -d ' ') bytes)
@@ -162,3 +162,6 @@ SCUMMVM_REF=$SCUMMVM_REF vendor/scummvm/build.sh
 EOF
 
 log "vendored to $VENDOR_DIR — done"
+
+# Emit the worker-host ES module after all engine glue codemods.
+bun "${VENDOR_DIR}/../../scripts/vendor-engine-modules.mjs" scummvm

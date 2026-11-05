@@ -44,7 +44,51 @@ resize, worker shutdown, and the no-extraction constraint. The existing desktop
 also has dynamic JavaScript/vendor loading and workers that require separate
 compatibility work. A successful arithmetic/FFI executable does not settle those.
 
+## Capability probes (plan Task 0.3)
+
+`bun scripts/native/scriptc/probes/run.mjs [probe …]` builds each probe in
+`probes/<name>/` with the pinned toolchain, runs it under Bun and natively,
+and compares both with its `expected.txt` ("time " lines are reported, not
+compared). The command exits nonzero if any build/run fails or output differs;
+`runProbes()` still returns all results. Refreshed 2026-11-05 on macOS arm64 at
+`SCRIPTC_REF=dbfc88bf8d66b1600626bd6ba54711f01ef7c338` after integrating main
+`0702299fa`, including its strict indexed-access checks.
+
+For `wasm-from-bytes`, first build the static Wasmtime library as described in
+`probes/wasmtime/README.md`, then set `YORE_NATIVE_ROOT` to the directory holding
+`yore-native-target/release/libyore_native.a`. The Skia probe needs its documented
+Skia/SDL caches and access to the window server. Its build runs before the Bun
+reference so the reference dylib is prepared even on a fresh output directory.
+Use `node scripts/native/scriptc/probes/skia-frame-static/build.mjs <scratch> --run`
+to additionally enforce PNG and RGBA byte equality.
+
+| Probe | Result |
+|---|---|
+| `worker-through-argument` | **The asked form fails; four others pass.** `new Worker(url)` with the URL a function parameter, or an object-table entry (`new Worker(TABLE.child)`), is refused at build time: SC2020 "'this Worker entry point' … has no scriptc lowering yet", hint "the worker entry must resolve to a statically compiled source file". A literal `new Worker(new URL("./x.ts", import.meta.url))`, a `const` alias of that URL, a table of factories each holding a literal (selected through a runtime id parameter, with both keys exercised), and a `switch` by id returning one all build and run. Task 2.1 takes the fallback: a per-host table of factories keyed by worker id. |
+| `worker-shared-buffer` | PASS. A 4 MiB `SharedArrayBuffer` frame with `Atomics.wait`/`notify` round-trips between threads in 0.26 ms a frame natively (Bun 0.31). A `postMessage` copy of the same frame: 0.40 ms natively, 0.73 ms under Bun. |
+| `fork-session` | PASS. `child_process.fork()` of a module path re-executes the binary; `process.send` works both ways; arguments start at `process.argv[2]`. |
+| `broadcast-channel` | PASS with `node:worker_threads`' `BroadcastChannel` across a worker. The global `BroadcastChannel` is the unimplemented one (SC2020 when constructed, per scriptc's globals docs): import the class. |
+| `skia-frame-static` | **PASS.** One Skia frame in an SDL window from a scriptc executable that links a static `libyore-skia.a`, the Skia archives and static SDL3 through a format-7 manifest: 19.6 MB, links only system frameworks, `libc++`, `libobjc` and `libSystem`. The captured PNG and the raw RGBA readback are byte-identical to the Bun run against the dylib; first frame 0.2–0.3 s on both (window and Metal setup). Two scriptc refusals on the way, both avoided without `any`: a `.buffer` read on a union of typed arrays (SC1090) and `ArrayBufferView` (SC2020). Runs outside the sandbox only (no display inside it). Details in its README. |
+| `wasm-from-bytes` | **PASS through the typed Wren loader and Wasmtime (D5).** Both runtimes print the same loop sum, sorted list, UTF-8 host reply and reversed binary reply, and complete 2,002 suspending host calls. The current probe replaces the earlier failing Emscripten-glue experiment; no glue or scriptc wasm translation is used. It reads the wasm from disk through the host seam; `.incbin` asset transport remains Phase 6. The strict indexed-access follow-up fixes bounded reads in `wasm-api.ts` and rejects an unknown host function id. |
+
 ## Reproduce
+
+`bun run native:scriptc:types [entry …]` is the fast TypeScript loop. It uses
+`lib.es2025` plus scriptc's ESNext slices and pinned ambient declarations, with
+no DOM or automatic `@types`. It inherits the first entry's nearest project
+config, including `noUncheckedIndexedAccess`, `noImplicitOverride`, unused,
+return and switch checks. A test verifies those flags and that unrelated
+project roots and DOM declarations stay out. It returns the compiler's exit
+status, including launch/config failures.
+
+On the full `desktop-session.ts` graph after main `0702299fa`, it reports 700
+TypeScript diagnostics in roughly 6–10 s on the shared machine. These are the
+remaining platform-boundary migration work, not a passing desktop compile.
+The old graph's comparison covered all 519 preflight locations in a 177 s
+coverage run. Counts have changed since then: do not use that comparison as a
+current coverage claim. This fast loop skips JavaScript diagnostics and cannot
+see scriptc's lowering rules (SC1090, SC2020, etc.); the coverage ratchet remains
+the count of record.
 
 `toolchain.mjs` builds Yore's fork of the compiler,
 [codebutler/scriptc](https://github.com/codebutler/scriptc), at the commit it
@@ -53,6 +97,7 @@ or later, network access for the clone, pnpm and the codegen helper, and
 Homebrew `llvm@22` for the runtime pack. The build is cached under
 `~/Library/Caches/Yore Native/scriptc-<ref>` and reused while the pin stays the
 same; the script prints the path of the cached `scriptc-cli` wrapper.
+
 
 ```sh
 work=$(mktemp -d /tmp/yore-scriptc.XXXXXX)

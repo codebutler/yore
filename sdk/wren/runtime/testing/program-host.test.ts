@@ -1,3 +1,4 @@
+import { heldClock } from "../../held-clock.ts";
 import { describe, expect, test } from "bun:test";
 import { addControl, setBind, setCode, setFormProp } from "../form-model.ts";
 import { addForm, addUserControl, blankProject, replaceForm } from "../project-model.ts";
@@ -357,6 +358,7 @@ import "std/timers" for Timers
 class Form1 is Form {
   Form_Load() {
     Timers.after(1000) {
+      System.print("timer entered")
       while (true) {}
     }
   }
@@ -368,8 +370,19 @@ class Form1 is Form {
 }
 `,
     );
+    // This checks End during the early timer, not how quickly Form.show boots
+    // on a loaded runner. Hold the budget until the timer's loop actually runs.
+    const clock = heldClock();
+    let reports = 0;
     const host = await startProgramHost(wireByName(replaceForm(blankProject(), "f_1", doc)), {
-      watchdog: { budgetMs: 50, onNotResponding: (control) => control.end() },
+      watchdog: {
+        budgetMs: 50,
+        timers: clock.timers,
+        onNotResponding(control) {
+          reports++;
+          control.end();
+        },
+      },
     });
     try {
       const clicking = host.click("go");
@@ -379,7 +392,19 @@ class Form1 is Form {
       const timer = host.fakes.timers.list()[0];
       expect(timer).toBeDefined();
       const ticking = host.tick(timer!.id);
+      for (
+        let i = 0;
+        i < 1000 && (!host.vm.output().includes("timer entered\n") || clock.armedMs() === null);
+        i++
+      )
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      expect(host.vm.output()).toContain("timer entered\n");
+      expect(clock.armedMs()).toBe(50);
+      expect(reports).toBe(0);
+      clock.expire();
       await Promise.all([clicking, ticking]);
+      expect(reports).toBe(1);
+      expect(clock.armedMs()).toBeNull();
       expect(host.vm.errors().filter((error) => error.message === WATCHDOG_MESSAGE)).toHaveLength(
         1,
       );

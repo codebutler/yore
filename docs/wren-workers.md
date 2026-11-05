@@ -69,7 +69,8 @@ or release a stack parked in a host promise that never settles.
 ## Host failures without rebuilding wasm
 
 The existing C exports do not include `wrenAbortFiber`. Letting a rejection
-escape `EM_ASYNC_JS` strands `handleSleep`. The leaf engine now catches a host
+escape a suspending host call strands the unwound stack (`sdk/wren/wasm.ts`
+resumes it only with an answer). The leaf engine now catches a host
 failure, records its message, and returns an empty value normally. The Wren
 `Host` wrapper consumes that error through the bridge-private
 `__wren.takeError` call, then uses `Fiber.abort`. This check stays inside the
@@ -93,7 +94,7 @@ thread instead of the page: `gui/drawing` (a Canvas's `Painter` and its
 runs. Its generated Wren calls `LocalHost_.local(wire, receiver?, a, …)`, a
 synchronous foreign in `vendor/wren/wren_host.c` (`fn_local`) that reads each
 argument slot by type (number, string, bool, null) into flat arrays and makes
-one `EM_JS` call: no ASYNCIFY suspend, no JSON, no message to the page.
+one import call: no ASYNCIFY suspend, no JSON, no message to the page.
 `sdk/wren/bindings/local.ts` decodes by the same descriptor types the emitter
 encoded with and calls the same generated adapters `dispatch.ts` does
 (`GENERATED_LOCAL_MODULES` in `sdk/wren/generated/local.ts`); a worker VM

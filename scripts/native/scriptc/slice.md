@@ -73,7 +73,7 @@ instead of fixing it. S.3 then supplies the reachable worker hosts.
 
 ## S.2: compression and filesystem type boundaries
 
-The current ratchet is **152 preflight diagnostics**, down from 190. The fast
+This step reduced the ratchet to **152 preflight diagnostics**, down from 190. The fast
 ambient-types check is 208, down from 246. These remain different measures.
 
 Shared tile compression, PNG encoding and version chunks now use a byte-level
@@ -94,6 +94,24 @@ Validation: lint, format and typecheck pass; all four test shards pass
 subarrays, empty output, malformed input, output limits, version chunks and
 worker-generated PNGs. In Chromium, version bytes and desktop tiles round-trip
 exactly, oversized inflation is refused and a generated PNG decodes as 16×16.
+
+## S.2: explicit media and runtime-bundle hosts
+
+The current pinned ratchet is **147 preflight diagnostics**, down from 152.
+Shared audio media no longer imports a browser transport by default, and the
+vendor bundle seam no longer falls back to creating a script element.
+Unbound capabilities report named unavailable errors. Browser startup binds
+the existing media transport and classic-script loader; native desktop and
+native audio graph workers retain their own real loaders. Browser bundle
+loads still cache both successful and rejected promises by URL.
+
+The entry-graph check excludes both browser implementations from the slice.
+Targeted checks cover media replacement/retirement, Skia playback, unbound
+capabilities and binding lifetimes. Browser verification loaded the real MIDI
+vendor bundle, reused successful and rejected load promises, and decoded and
+played a 0.1-second WAV through the bound media transport.
+All four repository gates pass (14,558 tests); one unrelated watchdog timeout
+passed the suite's automatic serial retry.
 
 ## Reference verification
 

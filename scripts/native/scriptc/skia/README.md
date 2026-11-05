@@ -38,9 +38,21 @@ libraries only. The reusable runner above still needs an end-to-end run after
 build and manifest.
 
 `bindings.ts` connects this ABI to the shared Skia objects. That complete object
-layer is **not compiled yet**. Its first coverage run reached lowering with 68
-failed statements, principally local classes with private fields, generic
-helpers, typed-array unions, and vendored CSS parser constructs. The subsequent
-ABI buffer narrowing was verified in the isolated native proof; the complete
-object-layer coverage has not been rerun. ANGLE worker surfaces remain explicitly
-unavailable in this static adapter. This is not the desktop/Calc acceptance gate.
+layer is **not compiled yet**. Pinned coverage now reaches 6,281 statements with
+**18 failed statements and no skipped functions**, compared with the initial
+5,546 statements, 68 failures and five skipped functions. The remaining failures
+are 17 sites in the unchanged CSS parser and `Function.name` in resource-kind
+diagnostics. Neither behavior was replaced or disabled to lower the count.
+
+Numeric helpers use their actual array types, timing retains the same callback,
+and byte inputs are checked before selecting their representation. Resource,
+surface, picture, recorder and paragraph private state lives in module classes.
+The runtime-private owner identity rejects cross-owner resources; API-exposed
+constructors still belong to their individual backend. Recorded-picture pixels,
+offset byte views, sparse arrays, encoded buffers, disposal and foreign-owner
+rejection pass bounded tests against the existing Bun ABI. The new C context
+exports have the isolated native proof above; a fresh Bun-library integration
+run and the full repository gates remain pending for this combined change.
+
+ANGLE worker surfaces remain explicitly unavailable in this static adapter.
+This is not the desktop/Calc acceptance gate.

@@ -82,11 +82,24 @@ function floats(values: Float32Array | number[], length?: number): Float32Array 
   if (!result.every(Number.isFinite)) throw new Error("Nonfinite Skia value");
   return result;
 }
-function byteView(bytes: ArrayBuffer | Uint8Array | Uint8ClampedArray | number[]): Uint8Array {
+function byteView(bytes: unknown): Uint8Array {
   if (bytes instanceof ArrayBuffer) return new Uint8Array(bytes);
-  if (ArrayBuffer.isView(bytes))
+  if (bytes instanceof Uint8Array)
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return Uint8Array.from(bytes);
+  if (bytes instanceof Uint8ClampedArray)
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (Array.isArray(bytes)) {
+    const result = new Uint8Array(bytes.length);
+    for (let index = 0; index < bytes.length; index++) {
+      const value: unknown = bytes[index];
+      // Sparse number arrays keep Uint8Array.from's zero-filled holes.
+      if (value === undefined) continue;
+      if (typeof value !== "number") throw new TypeError("Invalid Skia byte value");
+      result[index] = value;
+    }
+    return result;
+  }
+  throw new TypeError("Invalid Skia byte source");
 }
 function colors(values: API.InputFlexibleColorArray): Float32Array {
   if (values instanceof Float32Array) return floats(values);
@@ -324,6 +337,311 @@ function timed<T>(
   }
 }
 
+interface NativeOwnedCanvas extends API.SkiaCanvas {
+  delete(): void;
+}
+
+interface NativeResourceOwner {
+  readonly symbols: NativeSkiaBindings["symbols"];
+  readonly resources: Set<NativeResource>;
+  readonly diagnostic: ((operation: string, duration: number) => void) | undefined;
+  disposed(): boolean;
+  live(): void;
+  status(value: number): number;
+  allocated(value: number): number;
+}
+
+class NativeResource {
+  #owner: NativeResourceOwner;
+  #handle: number;
+  constructor(owner: NativeResourceOwner, handle: number) {
+    this.#owner = owner;
+    if (owner.disposed()) {
+      if (handle) owner.status(owner.symbols.ys_release(handle));
+      throw new Error("Native Skia owner disposed");
+    }
+    this.#handle = owner.allocated(handle);
+    owner.resources.add(this);
+  }
+  /** Read the private owner brand directly; an instance method/property
+   * cannot impersonate another owner's resource. */
+  static handleFor(
+    value: object | null | undefined,
+    owner: NativeResourceOwner,
+    foreign = "Foreign Skia resource",
+  ): number {
+    if (value == null) return 0;
+    if (!(value instanceof NativeResource) || value.#owner !== owner) throw new Error(foreign);
+    return value.handle;
+  }
+  get handle(): number {
+    this.#owner.live();
+    if (!this.#handle) throw new Error("Native Skia resource disposed");
+    return this.#handle;
+  }
+  assertLive(): void {
+    this.#owner.live();
+    if (!this.#handle) throw new Error("Native Skia resource disposed");
+  }
+  delete(): void {
+    if (!this.#handle) return;
+    const h = this.#handle;
+    this.#owner.status(this.#owner.symbols.ys_release(h));
+    this.#handle = 0;
+    this.#owner.resources.delete(this);
+  }
+}
+
+class Surface extends NativeResource implements API.SkiaSurface {
+  #context: NativeResourceOwner;
+  #makeCanvas: (handle: number) => NativeOwnedCanvas;
+  #makeImage: (handle: number) => API.SkiaImage;
+  constructor(
+    owner: NativeResourceOwner,
+    handle: number,
+    makeCanvas: (handle: number) => NativeOwnedCanvas,
+    makeImage: (handle: number) => API.SkiaImage,
+  ) {
+    super(owner, handle);
+    this.#context = owner;
+    this.#makeCanvas = makeCanvas;
+    this.#makeImage = makeImage;
+  }
+  #canvas: NativeOwnedCanvas | undefined;
+  width() {
+    return this.#context.status(this.#context.symbols.ys_surface_width(this.handle));
+  }
+  height() {
+    return this.#context.status(this.#context.symbols.ys_surface_height(this.handle));
+  }
+  getCanvas() {
+    this.assertLive();
+    return (this.#canvas ??= this.#makeCanvas(
+      this.#context.symbols.ys_surface_canvas(this.handle),
+    ));
+  }
+  flush() {
+    timed(this.#context.diagnostic, "surface.flush", () =>
+      this.#context.status(this.#context.symbols.ys_surface_flush(this.handle)),
+    );
+  }
+  makeImageSnapshot(bounds?: API.InputIRect) {
+    if (!bounds) return this.#makeImage(this.#context.symbols.ys_surface_snapshot(this.handle));
+    if (bounds.length !== 4) throw new Error("Invalid snapshot bounds");
+    const rect = Int32Array.from(bounds);
+    return this.#makeImage(this.#context.symbols.ys_surface_snapshot_rect(this.handle, rect, rect));
+  }
+  override delete() {
+    this.#canvas?.delete();
+    super.delete();
+  }
+  dispose() {
+    this.delete();
+  }
+}
+
+/** An SkPicture, released once by its caller or its owning backend. */
+class Picture extends NativeResource implements API.SkiaPicture {
+  #context: NativeResourceOwner;
+  constructor(owner: NativeResourceOwner, handle: number) {
+    super(owner, handle);
+    this.#context = owner;
+  }
+  approximateBytesUsed() {
+    return this.#context.status(this.#context.symbols.ys_picture_bytes(this.handle));
+  }
+}
+
+class NativePictureRecorder extends NativeResource implements API.SkiaPictureRecorder {
+  #context: NativeResourceOwner;
+  #canvas: NativeOwnedCanvas | null = null;
+  #makeCanvas: (handle: number) => NativeOwnedCanvas;
+  #makePicture: (handle: number) => API.SkiaPicture;
+  constructor(
+    owner: NativeResourceOwner,
+    makeCanvas: (handle: number) => NativeOwnedCanvas,
+    makePicture: (handle: number) => API.SkiaPicture,
+  ) {
+    super(owner, owner.symbols.ys_recorder_create());
+    this.#context = owner;
+    this.#makeCanvas = makeCanvas;
+    this.#makePicture = makePicture;
+  }
+  beginRecording(bounds: API.InputRect) {
+    if (this.#canvas) throw new Error("Recording already begun");
+    const r = floats(bounds, 4);
+    this.#canvas = this.#makeCanvas(this.#context.symbols.ys_recorder_begin(this.handle, r, r));
+    return this.#canvas;
+  }
+  finishRecordingAsPicture() {
+    if (!this.#canvas) throw new Error("Recording not begun");
+    const canvas = this.#canvas;
+    this.#canvas = null;
+    try {
+      return this.#makePicture(this.#context.symbols.ys_recorder_finish(this.handle));
+    } finally {
+      canvas.delete();
+    }
+  }
+  override delete() {
+    this.#canvas?.delete();
+    this.#canvas = null;
+    super.delete();
+  }
+}
+
+class Paragraph extends NativeResource implements API.SkiaParagraph {
+  #context: NativeResourceOwner;
+  constructor(owner: NativeResourceOwner, handle: number) {
+    super(owner, handle);
+    this.#context = owner;
+  }
+  #metrics = new Float64Array(7);
+  refreshMetrics() {
+    this.#context.status(
+      this.#context.symbols.ys_paragraph_metrics(this.handle, this.#metrics, this.#metrics),
+    );
+  }
+  layout(width: number) {
+    const scratch = new Float64Array(5);
+    timed(this.#context.diagnostic, "paragraph.layout", () =>
+      this.#context.status(
+        this.#context.symbols.ys_paragraph_layout(this.handle, width, scratch, scratch),
+      ),
+    );
+    this.refreshMetrics();
+  }
+  getHeight() {
+    this.assertLive();
+    return requiredNumberAt(this.#metrics, 0, "Skia paragraph metrics");
+  }
+  getAlphabeticBaseline() {
+    this.assertLive();
+    return requiredNumberAt(this.#metrics, 1, "Skia paragraph metrics");
+  }
+  getLongestLine() {
+    this.assertLive();
+    return requiredNumberAt(this.#metrics, 2, "Skia paragraph metrics");
+  }
+  getMinIntrinsicWidth() {
+    this.assertLive();
+    return requiredNumberAt(this.#metrics, 3, "Skia paragraph metrics");
+  }
+  getMaxIntrinsicWidth() {
+    this.assertLive();
+    return requiredNumberAt(this.#metrics, 4, "Skia paragraph metrics");
+  }
+  getLineMetrics(): API.SkiaLineMetrics[] {
+    const count = this.#context.status(
+      this.#context.symbols.ys_paragraph_lines(this.handle, empty, empty),
+    );
+    const values = new Float64Array(count * 12);
+    if (count)
+      this.#context.status(this.#context.symbols.ys_paragraph_lines(this.handle, values, values));
+    return Array.from({ length: count }, (_, index) => {
+      const at = index * 12;
+      return {
+        startIndex: requiredNumberAt(values, at, "Skia native output"),
+        endIndex: requiredNumberAt(values, at + 1, "Skia native output"),
+        endExcludingWhitespaces: requiredNumberAt(values, at + 2, "Skia native output"),
+        endIncludingNewline: requiredNumberAt(values, at + 3, "Skia native output"),
+        isHardBreak: requiredNumberAt(values, at + 4, "Skia native output") !== 0,
+        ascent: requiredNumberAt(values, at + 5, "Skia native output"),
+        descent: requiredNumberAt(values, at + 6, "Skia native output"),
+        height: requiredNumberAt(values, at + 7, "Skia native output"),
+        width: requiredNumberAt(values, at + 8, "Skia native output"),
+        left: requiredNumberAt(values, at + 9, "Skia native output"),
+        baseline: requiredNumberAt(values, at + 10, "Skia native output"),
+        lineNumber: requiredNumberAt(values, at + 11, "Skia native output"),
+      };
+    });
+  }
+  getNumberOfLines() {
+    this.assertLive();
+    return requiredNumberAt(this.#metrics, 5, "Skia paragraph metrics");
+  }
+  unresolvedCodepoints() {
+    const count = this.#context.status(
+      this.#context.symbols.ys_paragraph_missing(this.handle, empty, empty),
+    );
+    const result = new Uint32Array(count);
+    if (count)
+      this.#context.status(this.#context.symbols.ys_paragraph_missing(this.handle, result, result));
+    return Array.from(result);
+  }
+  getGlyphPositionAtCoordinate(x: number, y: number) {
+    const result = new Uint32Array(2);
+    this.#context.status(
+      this.#context.symbols.ys_paragraph_glyph(this.handle, x, y, result, result),
+    );
+    return {
+      pos: requiredNumberAt(result, 0, "Skia native output"),
+      affinity: enumeration(requiredNumberAt(result, 1, "Skia native output")),
+    };
+  }
+  getClosestGlyphInfoAtCoordinate(x: number, y: number): API.SkiaGlyphInfo | null {
+    const result = new Float64Array(8);
+    if (
+      !this.#context.status(
+        this.#context.symbols.ys_paragraph_glyph_info(this.handle, x, y, result, result),
+      )
+    )
+      return null;
+    return {
+      graphemeClusterTextRange: {
+        start: requiredNumberAt(result, 0, "Skia native output"),
+        end: requiredNumberAt(result, 1, "Skia native output"),
+      },
+      graphemeLayoutBounds: Array.from(result.subarray(2, 6)),
+      dir: enumeration(requiredNumberAt(result, 6, "Skia native output")),
+      isEllipsis: requiredNumberAt(result, 7, "Skia native output") !== 0,
+    };
+  }
+  #rects(placeholders: boolean, start: number, end: number, height: number, width: number) {
+    const count = this.#context.status(
+      this.#context.symbols.ys_paragraph_rects(
+        this.handle,
+        +placeholders,
+        start,
+        end,
+        height,
+        width,
+        empty,
+        empty,
+      ),
+    );
+    const out = new Float32Array(count * 5);
+    if (count)
+      this.#context.status(
+        this.#context.symbols.ys_paragraph_rects(
+          this.handle,
+          +placeholders,
+          start,
+          end,
+          height,
+          width,
+          out,
+          out,
+        ),
+      );
+    return Array.from({ length: count }, (_, i) => ({
+      rect: out.slice(i * 5, i * 5 + 4),
+      dir: enumeration(requiredNumberAt(out, i * 5 + 4, "Skia native output")),
+    }));
+  }
+  getRectsForPlaceholders() {
+    return this.#rects(true, 0, 0, 0, 0);
+  }
+  getRectsForRange(
+    start: number,
+    end: number,
+    height: API.RectHeightStyle,
+    width: API.RectWidthStyle,
+  ) {
+    return this.#rects(false, start, end, height.value, width.value);
+  }
+}
+
 /** Native Skia's shared object API. The host keeps the ABI loaded; resource
  * and window disposal are owned here and independent of library lifetime. */
 export function createNativeSkiaFromBindings(
@@ -334,7 +652,7 @@ export function createNativeSkiaFromBindings(
   const s = bindings.symbols;
   if (s.ys_version() !== 1) throw new Error("Unsupported native Skia ABI");
   let disposed = false;
-  const resources = new Set<Resource>();
+  const resources = new Set<NativeResource>();
   const windows = new Set<NativeSkiaWindow>();
   const srgb = Object.freeze({ nativeSkiaColorSpace: "sRGB" });
   function error(): Error {
@@ -368,37 +686,22 @@ export function createNativeSkiaFromBindings(
     )
       throw new Error("Invalid image dimensions");
   }
-  class Resource {
-    #handle: number;
+  const owner: NativeResourceOwner = {
+    symbols: s,
+    resources,
+    diagnostic,
+    disposed: () => disposed,
+    live,
+    status,
+    allocated,
+  };
+  class Resource extends NativeResource {
     constructor(handle: number) {
-      if (disposed) {
-        if (handle) status(s.ys_release(handle));
-        throw new Error("Native Skia owner disposed");
-      }
-      this.#handle = allocated(handle);
-      resources.add(this);
-    }
-    get handle(): number {
-      live();
-      if (!this.#handle) throw new Error("Native Skia resource disposed");
-      return this.#handle;
-    }
-    assertLive(): void {
-      live();
-      if (!this.#handle) throw new Error("Native Skia resource disposed");
-    }
-    delete(): void {
-      if (!this.#handle) return;
-      const h = this.#handle;
-      status(s.ys_release(h));
-      this.#handle = 0;
-      resources.delete(this);
+      super(owner, handle);
     }
   }
   function handle(value: object | null | undefined): number {
-    if (value == null) return 0;
-    if (!(value instanceof Resource)) throw new Error("Foreign Skia resource");
-    return value.handle;
+    return NativeResource.handleFor(value, owner);
   }
   class SvgDocument extends Resource implements API.SkiaSvgDocument {
     width: number | null = null;
@@ -583,8 +886,7 @@ export function createNativeSkiaFromBindings(
       return Array.from(out);
     }
     drawPicture(picture: API.SkiaPicture) {
-      if (!(picture instanceof Picture)) throw new Error("Foreign Skia picture");
-      status(s.ys_canvas_picture(this.handle, picture.handle));
+      status(s.ys_canvas_picture(this.handle, pictureHandle(picture)));
     }
     quickReject(value: API.InputRect): boolean {
       const r = floats(value, 4);
@@ -596,7 +898,7 @@ export function createNativeSkiaFromBindings(
       colorSpace(info.colorSpace);
       if (info.colorType.value !== 4) throw new Error("Expected RGBA surface");
       const h = s.ys_canvas_surface(this.handle, info.width, info.height, info.alphaType.value);
-      return h ? new Surface(h) : null;
+      return h ? makeSurface(h) : null;
     }
     clear(value: API.InputColor) {
       const c = floats4(value);
@@ -755,70 +1057,26 @@ export function createNativeSkiaFromBindings(
       return !!status(s.ys_canvas_write(this.handle, x, y, width, height, bytes, bytes));
     }
   }
-  class Surface extends Resource implements API.SkiaSurface {
-    #canvas: Canvas | undefined;
-    width() {
-      return status(s.ys_surface_width(this.handle));
-    }
-    height() {
-      return status(s.ys_surface_height(this.handle));
-    }
-    getCanvas() {
-      this.assertLive();
-      return (this.#canvas ??= new Canvas(s.ys_surface_canvas(this.handle)));
-    }
-    flush() {
-      timed(diagnostic, "surface.flush", () => status(s.ys_surface_flush(this.handle)));
-    }
-    makeImageSnapshot(bounds?: API.InputIRect) {
-      if (!bounds) return new Image(s.ys_surface_snapshot(this.handle));
-      if (bounds.length !== 4) throw new Error("Invalid snapshot bounds");
-      const rect = Int32Array.from(bounds);
-      return new Image(s.ys_surface_snapshot_rect(this.handle, rect, rect));
-    }
-    override delete() {
-      this.#canvas?.delete();
-      super.delete();
-    }
-    dispose() {
-      this.delete();
-    }
+  function pictureHandle(picture: API.SkiaPicture): number {
+    if (!(picture instanceof Picture)) throw new Error("Foreign Skia picture");
+    return NativeResource.handleFor(picture, owner, "Foreign Skia picture");
   }
-  /** An SkPicture. Owned by whoever finished the recording; released once
-   *  (a second `delete()` is a no-op), and by the owner's `dispose()`. */
-  class Picture extends Resource implements API.SkiaPicture {
-    approximateBytesUsed() {
-      return status(s.ys_picture_bytes(this.handle));
-    }
+  function makeCanvas(handle: number): NativeOwnedCanvas {
+    return new Canvas(handle);
   }
-  /** CanvasKit's PictureRecorder. Like CanvasKit's, it owns the canvas
-   *  `beginRecording` returns: the canvas is released at finish and at
-   *  `delete()`, so callers never delete it. */
-  class PictureRecorder extends Resource implements API.SkiaPictureRecorder {
-    #canvas: Canvas | null = null;
+  function makeImage(handle: number): API.SkiaImage {
+    return new Image(handle);
+  }
+  function makePicture(handle: number): API.SkiaPicture {
+    return new Picture(owner, handle);
+  }
+  function makeSurface(handle: number): Surface {
+    return new Surface(owner, handle, makeCanvas, makeImage);
+  }
+  /** CanvasKit's PictureRecorder owns its canvas until finish or deletion. */
+  class PictureRecorder extends NativePictureRecorder {
     constructor() {
-      super(s.ys_recorder_create());
-    }
-    beginRecording(bounds: API.InputRect) {
-      if (this.#canvas) throw new Error("Recording already begun");
-      const r = floats(bounds, 4);
-      this.#canvas = new Canvas(s.ys_recorder_begin(this.handle, r, r));
-      return this.#canvas;
-    }
-    finishRecordingAsPicture() {
-      if (!this.#canvas) throw new Error("Recording not begun");
-      const canvas = this.#canvas;
-      this.#canvas = null;
-      try {
-        return new Picture(s.ys_recorder_finish(this.handle));
-      } finally {
-        canvas.delete();
-      }
-    }
-    override delete() {
-      this.#canvas?.delete();
-      this.#canvas = null;
-      super.delete();
+      super(owner, makeCanvas, makePicture);
     }
   }
   class TextStyle {
@@ -885,7 +1143,7 @@ export function createNativeSkiaFromBindings(
       // Deterministic/test clients retain the strict asset-only default.
       super(options.systemFontFallback ? s.ys_fonts_create_system() : s.ys_fonts_create());
     }
-    registerFont(input: ArrayBuffer | Uint8Array, family: string) {
+    registerFont(input: unknown, family: string) {
       if (family.includes("\0")) throw new Error("Invalid font family");
       const bytes = byteView(input);
       status(s.ys_fonts_register(this.handle, bytes, bytes, family));
@@ -915,117 +1173,6 @@ export function createNativeSkiaFromBindings(
       this.fonts = null;
     }
   }
-  class Paragraph extends Resource implements API.SkiaParagraph {
-    #metrics = new Float64Array(7);
-    refreshMetrics() {
-      status(s.ys_paragraph_metrics(this.handle, this.#metrics, this.#metrics));
-    }
-    layout(width: number) {
-      const scratch = new Float64Array(5);
-      timed(diagnostic, "paragraph.layout", () =>
-        status(s.ys_paragraph_layout(this.handle, width, scratch, scratch)),
-      );
-      this.refreshMetrics();
-    }
-    getHeight() {
-      this.assertLive();
-      return requiredNumberAt(this.#metrics, 0, "Skia paragraph metrics");
-    }
-    getAlphabeticBaseline() {
-      this.assertLive();
-      return requiredNumberAt(this.#metrics, 1, "Skia paragraph metrics");
-    }
-    getLongestLine() {
-      this.assertLive();
-      return requiredNumberAt(this.#metrics, 2, "Skia paragraph metrics");
-    }
-    getMinIntrinsicWidth() {
-      this.assertLive();
-      return requiredNumberAt(this.#metrics, 3, "Skia paragraph metrics");
-    }
-    getMaxIntrinsicWidth() {
-      this.assertLive();
-      return requiredNumberAt(this.#metrics, 4, "Skia paragraph metrics");
-    }
-    getLineMetrics(): API.SkiaLineMetrics[] {
-      const count = status(s.ys_paragraph_lines(this.handle, empty, empty));
-      const values = new Float64Array(count * 12);
-      if (count) status(s.ys_paragraph_lines(this.handle, values, values));
-      return Array.from({ length: count }, (_, index) => {
-        const at = index * 12;
-        return {
-          startIndex: requiredNumberAt(values, at, "Skia native output"),
-          endIndex: requiredNumberAt(values, at + 1, "Skia native output"),
-          endExcludingWhitespaces: requiredNumberAt(values, at + 2, "Skia native output"),
-          endIncludingNewline: requiredNumberAt(values, at + 3, "Skia native output"),
-          isHardBreak: requiredNumberAt(values, at + 4, "Skia native output") !== 0,
-          ascent: requiredNumberAt(values, at + 5, "Skia native output"),
-          descent: requiredNumberAt(values, at + 6, "Skia native output"),
-          height: requiredNumberAt(values, at + 7, "Skia native output"),
-          width: requiredNumberAt(values, at + 8, "Skia native output"),
-          left: requiredNumberAt(values, at + 9, "Skia native output"),
-          baseline: requiredNumberAt(values, at + 10, "Skia native output"),
-          lineNumber: requiredNumberAt(values, at + 11, "Skia native output"),
-        };
-      });
-    }
-    getNumberOfLines() {
-      this.assertLive();
-      return requiredNumberAt(this.#metrics, 5, "Skia paragraph metrics");
-    }
-    unresolvedCodepoints() {
-      const count = status(s.ys_paragraph_missing(this.handle, empty, empty));
-      const result = new Uint32Array(count);
-      if (count) status(s.ys_paragraph_missing(this.handle, result, result));
-      return Array.from(result);
-    }
-    getGlyphPositionAtCoordinate(x: number, y: number) {
-      const result = new Uint32Array(2);
-      status(s.ys_paragraph_glyph(this.handle, x, y, result, result));
-      return {
-        pos: requiredNumberAt(result, 0, "Skia native output"),
-        affinity: enumeration(requiredNumberAt(result, 1, "Skia native output")),
-      };
-    }
-    getClosestGlyphInfoAtCoordinate(x: number, y: number): API.SkiaGlyphInfo | null {
-      const result = new Float64Array(8);
-      if (!status(s.ys_paragraph_glyph_info(this.handle, x, y, result, result))) return null;
-      return {
-        graphemeClusterTextRange: {
-          start: requiredNumberAt(result, 0, "Skia native output"),
-          end: requiredNumberAt(result, 1, "Skia native output"),
-        },
-        graphemeLayoutBounds: Array.from(result.subarray(2, 6)),
-        dir: enumeration(requiredNumberAt(result, 6, "Skia native output")),
-        isEllipsis: requiredNumberAt(result, 7, "Skia native output") !== 0,
-      };
-    }
-    #rects(placeholders: boolean, start: number, end: number, height: number, width: number) {
-      const count = status(
-        s.ys_paragraph_rects(this.handle, +placeholders, start, end, height, width, empty, empty),
-      );
-      const out = new Float32Array(count * 5);
-      if (count)
-        status(
-          s.ys_paragraph_rects(this.handle, +placeholders, start, end, height, width, out, out),
-        );
-      return Array.from({ length: count }, (_, i) => ({
-        rect: out.slice(i * 5, i * 5 + 4),
-        dir: enumeration(requiredNumberAt(out, i * 5 + 4, "Skia native output")),
-      }));
-    }
-    getRectsForPlaceholders() {
-      return this.#rects(true, 0, 0, 0, 0);
-    }
-    getRectsForRange(
-      start: number,
-      end: number,
-      height: API.RectHeightStyle,
-      width: API.RectWidthStyle,
-    ) {
-      return this.#rects(false, start, end, height.value, width.value);
-    }
-  }
   class Builder extends Resource implements API.SkiaParagraphBuilder {
     prepareAsync() {
       status(s.ys_builder_async_prepare(this.handle));
@@ -1040,7 +1187,7 @@ export function createNativeSkiaFromBindings(
       try {
         while (!status(s.ys_paragraph_job_ready(job.handle)))
           await new Promise<void>((resolve) => setTimeout(resolve, 1));
-        paragraph = new Paragraph(s.ys_paragraph_job_take(job.handle));
+        paragraph = new Paragraph(owner, s.ys_paragraph_job_take(job.handle));
         paragraph.refreshMetrics();
       } catch (error) {
         errors.push(error);
@@ -1067,6 +1214,7 @@ export function createNativeSkiaFromBindings(
     }
     build() {
       return new Paragraph(
+        owner,
         timed(diagnostic, "paragraph.build", () => s.ys_builder_build(this.handle)),
       );
     }
@@ -1248,7 +1396,7 @@ export function createNativeSkiaFromBindings(
     },
     MakeSurface(width, height) {
       const h = s.ys_surface_raster(width, height);
-      return h ? new Surface(h) : null;
+      return h ? makeSurface(h) : null;
     },
     MakeImage(info, input, stride) {
       imageInfo(info);
@@ -1683,7 +1831,7 @@ export function createNativeSkiaFromBindings(
           resizeLog("acquire-mismatch", { expected, actual: now });
           throw new NativeSkiaGeometryChanged("Native frame geometry changed before acquisition");
         }
-        let receipt: Resource;
+        let receipt: NativeResource;
         let surface: Surface;
         let bufferAge: 0 | 1;
         try {
@@ -1695,7 +1843,7 @@ export function createNativeSkiaFromBindings(
           const outputHandle = frameInfo[1]!;
           if (!outputHandle) {
             // The direct path draws on the frame receipt itself.
-            surface = new Surface(frameHandle);
+            surface = makeSurface(frameHandle);
             receipt = surface;
           } else {
             receipt = new Resource(frameHandle);
@@ -1705,7 +1853,7 @@ export function createNativeSkiaFromBindings(
               if (output?.handle !== outputHandle) {
                 output?.dispose();
                 output = null;
-                output = new Surface(outputHandle);
+                output = makeSurface(outputHandle);
               }
             } catch (error) {
               receipt.delete();

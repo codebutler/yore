@@ -1,0 +1,145 @@
+docs/superpowers/plans/2026-11-03-scriptc-single-file-native-desktop.md
+  s_c50b2544a38862::t_b6170b7c8bdeea 274
+  s_54a16b1fabe656::t_485517d796a8bd 276
+package.json
+  s_c50b2544a38862::t_c1e624e61ee873 29
+scripts/native/desktop-composition.ts
+  s_c50b2544a38862::t_f10b3cc3a65d33 1-31
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_0106502421b44a 1416-1419,1423-1426,1430-1433,1478-1479,1989
+  s_c50b2544a38862::t_c0b3bf571999ee 2-6,995-996
+scripts/native/scriptc/README.md
+  s_43ded7956e479c::t_b7838c47b3bd7a 93-99
+scripts/native/scriptc/coverage.mjs
+  s_c50b2544a38862::t_8f643feb890775 18-19,26,29-36,140,144,152-153
+scripts/native/scriptc/coverage.test.mjs
+  s_c50b2544a38862::t_e30cc623863139 2-8,106-112
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_443147f7a03545 1-24,28-60
+  s_c50b2544a38862::t_7feda4e93704cc 25-27
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_c0000bf24327bc 1-95
+scripts/native/scriptc/slice-session.test.ts
+  s_2beaca20371709::t_bd08865ae577ae 1-87
+scripts/native/scriptc/slice-session.ts
+  s_c50b2544a38862::t_469effe246acdc 1-83
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_5aabdd901ff800 1-73,110-121
+  s_54a16b1fabe656::t_5d94b8af501a1c 74-109
+shell/app-providers.ts
+  s_c50b2544a38862::t_bd960f05e57c1c 7-9,15
+shell/background-services.ts
+  s_c50b2544a38862::t_0e608cca804722 1-12
+shell/boot.ts
+  s_c50b2544a38862::t_de08bce44b695e 7,37,42,181
+shell/desktop-host-service-composition.ts
+  s_54a16b1fabe656::t_0a9ed24048120f 1-181
+shell/desktop-host-services.ts
+  s_c50b2544a38862::t_e78794ab45691d 1-2,5-9
+shell/desktop-runtime-composition.ts
+  s_54a16b1fabe656::t_50b77c42d48c53 1-291
+shell/desktop-runtime.ts
+  s_c50b2544a38862::t_33be706881558b 1-4,6-7,9-14,16-22
+shell/desktop/index.ts
+  s_c50b2544a38862::t_fad1b87a73d860 156-160,162,177
+shell/native-app-table.test.ts
+  s_c50b2544a38862::t_a3fbb3e4a9eca6 1-25
+shell/native-app-table.ts
+  s_c50b2544a38862::t_9df4e7676ddb82 1-88
+shell/run-desktop.ts
+  s_c50b2544a38862::t_484ec44b4b9463 11
+shell/wrap-app-provider.test.ts
+  s_c50b2544a38862::t_e5887113c75a84 1,9,50,92
+shell/wrap-app-provider.ts
+  s_c50b2544a38862::t_30c75d080188e5 19,76,85,129,133,148
+test-fixtures/test-app-table.ts
+  s_c50b2544a38862::t_4e517b736aaced 7
+scripts/native/desktop.test.ts
+  s_c50b2544a38862::t_701afcdafa4c68 621-659
+scripts/native/scriptc/probes/typed-worker-service/README.md
+  s_c50b2544a38862::t_f8859a5b1b58f2 1-16
+scripts/native/scriptc/probes/typed-worker-service/child.ts
+  s_2beaca20371709::t_17835652b65306 1-6
+scripts/native/scriptc/probes/typed-worker-service/expected.txt
+  s_c50b2544a38862::t_a5fcb4776cea9e 1-4
+scripts/native/scriptc/probes/typed-worker-service/main.ts
+  s_2beaca20371709::t_1d3f170b8ff34c 1-62
+scripts/native/worker-factories.ts
+  s_2beaca20371709::t_468dd859f11455 1-17
+scripts/test-preload.js
+  s_2beaca20371709::t_f77eb1d36694d1 39-43
+sdk/platform/drawing/drawing-target.ts
+  s_c50b2544a38862::t_326aefa0814910 1-2,9,14
+sdk/platform/drawing/painter-worker-factory.ts
+  s_2beaca20371709::t_8bd898918d0692 1-10
+sdk/platform/drawing/painter-worker-host.ts
+  s_2beaca20371709::t_401c88d59c0201 15,17,32-33,51,79-81,83,88,90-93,153
+sdk/platform/host-worker.test.ts
+  s_c50b2544a38862::t_e19da55253871e 1-114
+sdk/platform/host-worker.ts
+  s_c50b2544a38862::t_e4f3d23b37d7e6 1-82
+sdk/platform/web-worker.fixture.ts
+  s_2beaca20371709::t_36b8e7350665e1 1-9
+sdk/platform/web-worker.test.ts
+  s_2beaca20371709::t_56e65e6ab177ff 1-42
+sdk/platform/web-worker.ts
+  s_c50b2544a38862::t_c3206dda118599 1-98
+sdk/platform/worker-canvas-target.ts
+  s_2beaca20371709::t_f3f88dc35c9f14 1-16
+sdk/platform/worker-scope.ts
+  s_c50b2544a38862::t_f165a176e8893b 1-5
+sdk/wren/vm-worker-runtime.ts
+  s_2beaca20371709::t_387137d61e768a 1-271
+sdk/wren/vm-worker.ts
+  s_c50b2544a38862::t_f56182cf142a09 1-2,5-7,10
+sdk/wren/worker-client.ts
+  s_c50b2544a38862::t_32432e96d8faa1 1-2,76-78,123,174,266,320-323
+sdk/wren/worker-factory.ts
+  s_c50b2544a38862::t_1825a500cefa6f 1-4
+shell/bootstrap-workers.ts
+  s_c50b2544a38862::t_68ac375add3c5b 1-2,8,12-19
+shell/browser-worker-factories.ts
+  s_2beaca20371709::t_919af1c2ef59d7 1-14
+shell/desktop-worker-factories.ts
+  s_c50b2544a38862::t_dcf08cccfac57b 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49e29b92a7a40d5d668d346131f50988bcad7171",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_43ded7956e479c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ac0f-b1fa-7fc3-9ad1-a13a1693158a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

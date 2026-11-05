@@ -1,0 +1,23 @@
+sdk/lib/blog/posts.ts
+  s_748db6edac0f8f::t_bb3aa3f353a1e4 36-47,69-71,101,150,155-156,161,179,182
+apps/sheet/formula.ts
+  s_748db6edac0f8f::t_8d3ab659f2b703 642-659,672-673,677-680,685-686,707,711,716,738
+apps/burst/panels.ts
+  s_748db6edac0f8f::t_b9318bac071a4e 260-262,732,853-857
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62b2310ba1e04566cf2f4009c63a2903e8cea1e4",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

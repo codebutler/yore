@@ -141,13 +141,34 @@ const send = (method, params = {}, sessionId) =>
     ws.send(JSON.stringify({ id, method, params, sessionId }));
   });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/** Poll an in-page expression until it is truthy; throws with `what` after `ms`. */
+/** `promise`, or a rejection naming `what` after `ms`: a page that never
+ *  answers fails the run instead of hanging it. */
+const within = (promise, ms, what) => {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms: ${what}`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
+/** Poll an in-page expression until it is truthy; throws with `what`, and
+ *  the last error the expression raised, after `ms`. */
 const waitFor = async (what, expression, ms = 60000) => {
   const deadline = Date.now() + ms;
+  let lastError = null;
   for (;;) {
-    const value = await evaluate(expression).catch(() => false);
+    const value = await evaluate(expression, Math.max(1000, deadline - Date.now())).catch(
+      (error) => {
+        lastError = error;
+        return false;
+      },
+    );
     if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (Date.now() > deadline)
+      throw new Error(
+        `timed out waiting for ${what}${lastError ? ` (last error: ${lastError.message})` : ""}`,
+      );
     await sleep(100);
   }
 };
@@ -155,6 +176,7 @@ const waitFor = async (what, expression, ms = 60000) => {
 const animationFrames = (n) =>
   evaluate(
     `new Promise((resolve) => { let left = ${n}; const step = () => --left > 0 ? requestAnimationFrame(step) : resolve(true); requestAnimationFrame(step); })`,
+    30000,
   );
 
 const { targetInfos } = await send("Target.getTargets");
@@ -165,12 +187,14 @@ const { sessionId } = await send("Target.attachToTarget", {
   flatten: true,
 });
 const call = (method, params) => send(method, params, sessionId);
-const evaluate = async (expression) => {
-  const result = await call("Runtime.evaluate", {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  });
+/** Evaluate in the page; rejects after `ms` (a load's own in-page loop runs
+ *  inside one evaluate, so the default is well above any load). */
+const evaluate = async (expression, ms = 180000) => {
+  const result = await within(
+    call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }),
+    ms,
+    `evaluate ${expression.replace(/\s+/g, " ").slice(0, 80)}`,
+  );
   if (result.exceptionDetails)
     throw new Error(JSON.stringify(result.exceptionDetails).slice(0, 400));
   return result.result.value;
@@ -279,14 +303,17 @@ const laidOut = (id) =>
   `(async () => { const w = (await import('/sdk/system/apps.ts')).appWindows(${JSON.stringify(id)});
     return w.length > 0 && w.every((x) => x.rect().width > 0 && x.rect().height > 0); })()`;
 if (!skip.has("wrench")) {
-  await evaluate(`(async () => {
+  await evaluate(
+    `(async () => {
     const files = await import('/sdk/system/files.ts');
     const model = await import('/sdk/wren/runtime/project-model.ts');
     const path = '/Home/Documents/Wrench/Output Damage Baseline.wrench';
     if (!(await files.stat('/Home/Documents/Wrench'))) await files.mkdir('/Home/Documents/Wrench');
     await files.write(path, { type: 'wrench', creator: 'wrench', body: model.serializeProject(model.emptyProject()) });
     await (await import('/scripts/e2e/agent-open.ts')).agentOpen({ file: path, with: 'wrench' });
-  })()`);
+  })()`,
+    60000,
+  );
   await waitFor("Wrench's window", laidOut("wrench"));
 }
 const apps = [
@@ -303,6 +330,7 @@ const apps = [
 for (const app of apps) {
   await evaluate(
     `(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({ app: ${JSON.stringify(app)} }))()`,
+    60000,
   );
   await waitFor(`${app}'s window`, laidOut(app));
 }

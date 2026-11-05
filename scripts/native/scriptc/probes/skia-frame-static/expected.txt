@@ -1,0 +1,13 @@
+abi: version 1, live 0
+error probe: 0 "stale handle"
+surface: 800x600 (logical 400x300)
+frame: presented
+pixel background 20,20: 26,31,51,255
+pixel red 120,120: 230,38,26,255
+pixel overlap 320,260: 128,121,51,255
+pixel green 500,400: 26,117,63,255
+pixel blue 600,160: 51,102,255,255
+rgba fnv1a: cdd3d94f
+png: 800x600
+window: visible
+closed: live 0

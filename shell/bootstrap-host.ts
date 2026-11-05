@@ -46,6 +46,10 @@ import { bindBrowserBootPresentation } from "../sdk/platform/browser-desktop-boo
 import { bindCompressionHost } from "../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../sdk/platform/stream-compression.ts";
 
+import { bindPdfExportHost } from "../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
+
+const unbindPdfExport = bindPdfExportHost(jsPdfExportHost);
 const unbindCompression = bindCompressionHost(streamCompressionHost);
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);
@@ -70,6 +74,7 @@ const unbindDevHooks = bindDevHookHost(browserDevHooks);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
+  unbindPdfExport();
   unbindCompression();
   unbindLifecycle();
   unbindFonts();

@@ -73,7 +73,7 @@ instead of fixing it. S.3 then supplies the reachable worker hosts.
 
 ## S.2: compression and filesystem type boundaries
 
-The current ratchet is **152 preflight diagnostics**, down from 190. The fast
+After the compression/type-boundary step, the ratchet is **152 preflight diagnostics**, down from 190. The fast
 ambient-types check is 208, down from 246. These remain different measures.
 
 Shared tile compression, PNG encoding and version chunks now use a byte-level
@@ -94,6 +94,21 @@ Validation: lint, format and typecheck pass; all four test shards pass
 subarrays, empty output, malformed input, output limits, version chunks and
 worker-generated PNGs. In Chromium, version bytes and desktop tiles round-trip
 exactly, oversized inflation is refused and a generated PNG decodes as 16×16.
+
+## S.2: text PDF export
+
+The current ratchet is **128 preflight diagnostics**, down from 152 after
+moving the shared document service's text-PDF export behind `PdfExportHost`.
+The fast check is 184, down from 208. Browser and Bun bind the existing jsPDF
+exporter lazily; the scriptc slice refuses this unused capability explicitly.
+Its graph no longer imports the DOM rasterization helpers or their vendor
+bundle merely to describe a document export operation.
+
+The host adapter produces the same selectable, paginated PDF. A Chromium
+check generated 100 numbered lines through the host, reopened the PDF with
+the actual browser PDF engine, and read the first and last lines across three
+pages. Graph tests also keep the browser PDF and compression adapters out of
+the slice.
 
 ## Reference verification
 

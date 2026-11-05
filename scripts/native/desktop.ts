@@ -63,6 +63,8 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
+import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
@@ -993,6 +995,7 @@ export async function startNativeDesktop(options: {
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
+    if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),

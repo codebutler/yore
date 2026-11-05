@@ -118,3 +118,25 @@ test("plugin icon encoding reaches portable PNG compression without the canvas g
   ])
     expect(inputs).not.toContain(forbidden);
 }, 30000);
+
+test("transfer ZIP client and encoder keep transport and encoding graphs separate", async () => {
+  for (const entry of ["transfer-zip.ts", "transfer-zip-encode.ts"]) {
+    const result = await Bun.build({
+      entrypoints: [resolve(root, `sdk/system/files/internal/${entry}`)],
+      target: "bun",
+      write: false,
+      metafile: true,
+    });
+    expect(result.success).toBe(true);
+    const inputs = Object.keys(result.metafile.inputs);
+    expect(inputs).not.toContain("sdk/platform/make-worker.ts");
+    expect(inputs).not.toContain("sdk/platform/web-worker.ts");
+    if (entry === "transfer-zip.ts") {
+      expect(inputs).toContain("sdk/system/files/internal/transfer-zip-worker-factory.ts");
+      expect(inputs).not.toContain("sdk/system/files/internal/transfer-zip-encode.ts");
+    } else {
+      expect(inputs).not.toContain("sdk/system/files/internal/transfer-zip.ts");
+      expect(inputs).not.toContain("sdk/system/files/internal/transfer-zip-worker-factory.ts");
+    }
+  }
+}, 30000);

@@ -1,3 +1,4 @@
+import { transferZipWorkers } from "../../../files/internal/transfer-zip-worker-factory.ts";
 import { synthesisWorkers } from "../../../speech/internal/synthesis-worker-factory.ts";
 import { bindAppEditorWorkers } from "./editor-worker-factories.ts";
 import { magicWorkers } from "../../../files/internal/magic-worker-factory.ts";
@@ -34,6 +35,19 @@ export function bindAppWorkers(): () => Promise<void> {
     void Promise.allSettled([releaseEditors(), releaseMagic()]);
     throw error;
   }
+  let releaseTransferZip: () => Promise<void>;
+  try {
+    releaseTransferZip = transferZipWorkers.bind(() =>
+      webWorker(
+        new Worker(new URL("../../../files/internal/transfer-zip-worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      ),
+    );
+  } catch (error) {
+    void Promise.allSettled([releaseEditors(), releaseMagic(), releaseSynthesis()]);
+    throw error;
+  }
   const closeSniffer = beginMagicSnifferSession();
   async function stopMagic(): Promise<void> {
     const failures: unknown[] = [];
@@ -51,14 +65,17 @@ export function bindAppWorkers(): () => Promise<void> {
   }
   let closing: Promise<void> | null = null;
   return () =>
-    (closing ??= Promise.allSettled([releaseEditors(), stopMagic(), releaseSynthesis()]).then(
-      (results) => {
-        const failures = results.filter((result) => result.status === "rejected");
-        if (failures.length)
-          throw new AggregateError(
-            failures.map((result) => result.reason),
-            "App worker teardown failed",
-          );
-      },
-    ));
+    (closing ??= Promise.allSettled([
+      releaseEditors(),
+      stopMagic(),
+      releaseSynthesis(),
+      releaseTransferZip(),
+    ]).then((results) => {
+      const failures = results.filter((result) => result.status === "rejected");
+      if (failures.length)
+        throw new AggregateError(
+          failures.map((result) => result.reason),
+          "App worker teardown failed",
+        );
+    }));
 }

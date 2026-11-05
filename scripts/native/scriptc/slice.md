@@ -398,6 +398,29 @@ at at most 4.25 ms and the complete asynchronous encode at at most 25.92 ms.
 These are bounded local measurements, not a performance guarantee for other
 hosts. The PNG algorithms and the separate full desktop baseline are unchanged.
 
+## Typed transfer-ZIP worker host
+
+File exports now use a typed, owned worker service with literal browser, Bun and
+nested-app factories. The stored ZIP encoder moved unchanged into a pure module;
+the worker no longer imports its client, and the client no longer imports the
+encoder or generic browser worker loader. Caller inputs are cloned without a
+transfer list, while the worker transfers only its newly allocated ZIP buffer.
+
+Each export owns one worker and settles only after that exact thread retires.
+Protocol errors, host errors, posting failures and host abort all take the same
+retirement path. If both the operation and retirement fail, the rejection retains
+both failures; later replies cannot replace an already selected outcome. A reply
+channel failure is reported as a worker error rather than an unobserved promise
+rejection. Existing path, depth, duplicate-name and ZIP-size validation is unchanged.
+
+Focused tests cover ownership and failure paths, real Bun worker termination,
+nested app exports, and independent Python ZIP decoding. Browser before/after
+produced byte-identical 131,484-byte archives containing a binary subview, nested
+Unicode names and an empty directory; Python independently verified every path
+and payload. The same archive hash passes in Bun, caller buffers remain attached,
+and Archiver displays the same entries. No scriptc preflight or native execution
+claim is made for this separate change before its integration measurement.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

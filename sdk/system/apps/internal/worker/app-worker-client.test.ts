@@ -612,3 +612,38 @@ for (const failQuit of [false, true])
       await handle.terminate();
     }
   }, 60000);
+
+test("app workers create real nested ZIP exports and release the owned service on quit", async () => {
+  const desktop = fakeDesktop("fixture-zip");
+  const handle = spawnAppWorker({
+    app: "fixture-zip",
+    entry: new URL("./zip-app.fixture.ts", import.meta.url).href,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context);
+    expect(await instance.zipBound!()).toBe(true);
+    const encoded = await instance.zip!();
+    if (typeof encoded !== "string") throw new Error("Expected a ZIP archive");
+    const { encodeTransferZip } = await import("../../../files/internal/transfer-zip-encode.ts");
+    const expected = await encodeTransferZip([
+      { name: "é.bin", mime: "application/octet-stream", bytes: new Uint8Array([0, 255, 128, 3]) },
+      { name: "空", children: [] },
+    ]);
+    expect(Buffer.from(encoded, "base64")).toEqual(Buffer.from(expected.bytes));
+    expect(await instance.original!()).toEqual([0, 255, 128, 3]);
+    await instance.onQuit!();
+    expect(await instance.zipBound!()).toBe(false);
+  } finally {
+    await handle.terminate();
+  }
+}, 60000);

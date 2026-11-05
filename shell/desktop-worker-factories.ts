@@ -1,3 +1,8 @@
+import { transferZipWorkers } from "../sdk/system/files/internal/transfer-zip-worker-factory.ts";
+import type {
+  TransferZipRequest,
+  TransferZipReply,
+} from "../sdk/system/files/internal/transfer-zip-contract.ts";
 import { synthesisWorkers } from "../sdk/system/speech/internal/synthesis-worker-factory.ts";
 import type {
   SynthesisRequest,
@@ -22,6 +27,7 @@ import {
 import type { PainterWorkerResponse } from "../sdk/platform/drawing/painter-worker-protocol.ts";
 
 export interface DesktopWorkerProtocols extends EditorWorkerProtocols {
+  readonly transferZip: { readonly input: TransferZipRequest; readonly output: TransferZipReply };
   readonly synthesis: { readonly input: SynthesisRequest; readonly output: SynthesisReply };
   readonly magic: { readonly input: MagicRequest; readonly output: MagicReply };
   readonly wren: { readonly input: Request; readonly output: Response };
@@ -64,6 +70,19 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
     void Promise.allSettled([releaseWren(), releasePainter(), releaseEditors(), releaseMagic()]);
     throw error;
   }
+  let releaseTransferZip: () => Promise<void>;
+  try {
+    releaseTransferZip = transferZipWorkers.bind(factories.transferZip);
+  } catch (error) {
+    void Promise.allSettled([
+      releaseWren(),
+      releasePainter(),
+      releaseEditors(),
+      releaseMagic(),
+      releaseSynthesis(),
+    ]);
+    throw error;
+  }
   return async () => {
     const results = await Promise.allSettled([
       releaseWren(),
@@ -71,6 +90,7 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
       releaseEditors(),
       releaseMagic(),
       releaseSynthesis(),
+      releaseTransferZip(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
@@ -88,6 +108,7 @@ export function hasDesktopWorkerFactories(): boolean {
     painterWorkers.bound() &&
     hasEditorWorkerFactories() &&
     magicWorkers.bound() &&
-    synthesisWorkers.bound()
+    synthesisWorkers.bound() &&
+    transferZipWorkers.bound()
   );
 }

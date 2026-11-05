@@ -56,4 +56,13 @@ export const nativeWorkerFactories: DesktopWorkerFactories = {
         type: "module",
       }),
     ),
+  transferZip: () =>
+    webWorker(
+      new Worker(
+        new URL("../../sdk/system/files/internal/transfer-zip-worker.ts", import.meta.url),
+        {
+          type: "module",
+        },
+      ),
+    ),
 };

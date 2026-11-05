@@ -53,4 +53,10 @@ export const browserWorkerFactories: DesktopWorkerFactories = {
         new URL("../sdk/system/speech/internal/synthesis-worker.ts", import.meta.url),
       ),
     ),
+  transferZip: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/system/files/internal/transfer-zip-worker.ts", import.meta.url),
+      ),
+    ),
 };

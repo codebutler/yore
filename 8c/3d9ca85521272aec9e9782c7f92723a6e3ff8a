@@ -1,0 +1,20 @@
+apps/wine/worker/winsock.ts
+  s_748db6edac0f8f::t_0f4489248dbe9d 506-507,512,525-526,541-542,545,551-552,694-696
+  s_748db6edac0f8f::t_57077af2584815 84-89,96,129-131,233,250,266,281,286,300,446
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c3d9ca85521272aec9e9782c7f92723a6e3ff8a",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

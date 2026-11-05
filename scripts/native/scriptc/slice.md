@@ -97,7 +97,7 @@ exactly, oversized inflation is refused and a generated PNG decodes as 16×16.
 
 ## S.2: explicit media and runtime-bundle hosts
 
-The current pinned ratchet is **147 preflight diagnostics**, down from 152.
+This step reduced the pinned ratchet to **147 preflight diagnostics**, down from 152.
 Shared audio media no longer imports a browser transport by default, and the
 vendor bundle seam no longer falls back to creating a script element.
 Unbound capabilities report named unavailable errors. Browser startup binds
@@ -112,6 +112,36 @@ vendor bundle, reused successful and rejected load promises, and decoded and
 played a 0.1-second WAV through the bound media transport.
 All four repository gates pass (14,558 tests); one unrelated watchdog timeout
 passed the suite's automatic serial retry.
+
+## S.2: explicit audio graph and MIDI synth hosts
+
+The current pinned ratchet is **122 preflight diagnostics**, down from 147,
+with scriptc `dbfc88bf8d66`. Lowering has not started. The slice graph now
+excludes both the Web Audio implementation and FluidSynth; no browser types
+or import-ledger exceptions were added to make the check pass.
+
+Shared audio operations use a value-only graph contract. Browser startup and
+the native graph worker explicitly bind the existing Web Audio implementation.
+The native PCM host still takes precedence, and master volume is remembered
+before graph creation. Native graph tasks retain unity graph gain after task
+creation so the output host applies master volume exactly once. Browser, Bun
+native desktop and native graph workers bind the real MIDI synth factory.
+Unused graph and synth capabilities remain explicitly unbound in the scriptc
+slice rather than acquiring a browser fallback.
+
+Constructing a graph player, stream, Mix or DAC bus remains lazy. Closing an
+unused player never acquires a graph, and a closed player cannot restart.
+Browser streams retain their distinct close-and-reopen behavior. Mix and DAC
+queries, silent tones and reuse after destruction preserve their existing
+contracts. This also keeps frame-only classic Mac rendering independent of an
+audio binding.
+
+All four repository gates pass, including 14,567 tests with zero failures.
+Focused lifecycle, host selection, synth and native graph checks pass (25 tests).
+The graph worker test verifies unity graph output with master volume applied
+by the native output host. Real Chromium verification exercised gain/mute,
+tone analysis, WAV playback, player close, stream reopen and a FluidSynth
+SoundFont note. Calc still displays `5` after actual `2 + 3 =` input.
 
 ## Reference verification
 

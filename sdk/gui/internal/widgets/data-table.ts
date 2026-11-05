@@ -608,6 +608,7 @@ export class DataTable extends Widget {
     for (let offset = 0; offset < rows.length; offset++) {
       const index = range.start + offset;
       const value = rows[offset];
+      if (!value) continue;
       let row = oldRows.get(value.original.id);
       if (!row) {
         row = makeTableRow()

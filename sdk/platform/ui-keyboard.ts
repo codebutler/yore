@@ -357,6 +357,7 @@ export class UiKeyboard {
     try {
       for (let index = 0; index < snapshot.length; index += 1) {
         const record = snapshot[index];
+        if (!record) continue;
         if (!this.#terminal(sequence)) break;
         if (record.state !== "live") continue;
         this.#deliverRecord(record, state.sample, true);

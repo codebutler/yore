@@ -1100,7 +1100,11 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     perfPhase("overlay", () => this.#buildChrome());
   }
   #buildChrome(): void {
-    while (this.#chrome.childNodes.length) this.#chrome.childNodes[0].dispose();
+    while (this.#chrome.childNodes.length) {
+      const child = this.#chrome.childNodes[0];
+      if (!child) break;
+      child.dispose();
+    }
     if (this.#tool.kind === "interact") return;
     for (const id of this.#highlight.ids) {
       const item = this.#viewed(id);
@@ -1363,6 +1367,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     const operation = gesture.operation;
     if (operation.kind === "move" && gesture.originals.length) {
       const anchor = gesture.originals[0];
+      if (!anchor) return;
       // Items that share a container may leave it: the innermost container
       // under the pointer that is not moving becomes their parent, and the
       // proposal is in its frame. A selection across containers keeps each
@@ -1446,13 +1451,15 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
                 x: item.width > frame.width ? 0 : item.x,
                 y: item.height > frame.height ? 0 : item.y,
               }));
+        const firstMoved = moved[0];
+        if (!firstMoved) return;
         gesture.shift = { x: -shift.x, y: -shift.y };
         gesture.target = over !== from ? over : null;
         gesture.change = {
           type: "move",
           ids: gesture.originals.map((item) => item.id),
-          dx: moved[0].x - anchor.x,
-          dy: moved[0].y - anchor.y,
+          dx: firstMoved.x - anchor.x,
+          dy: firstMoved.y - anchor.y,
           ...(over !== from ? { parent: over } : {}),
           // Out of a row/column: where each lands, since its stored x/y never
           // said where it was laid out.

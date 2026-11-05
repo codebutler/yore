@@ -174,7 +174,7 @@ export function formatShortcut(chord: string, on: ShortcutPlatform = platform): 
   const key =
     (on === "mac" ? MAC_KEY_NAMES[lower] : undefined) ??
     KEY_NAMES[lower] ??
-    (lower.length === 1 ? lower.toUpperCase() : lower[0].toUpperCase() + lower.slice(1));
+    (lower.length === 1 ? lower.toUpperCase() : lower.charAt(0).toUpperCase() + lower.slice(1));
   if (on === "mac") {
     return (
       (c.ctrl ? "⌃" : "") +
@@ -219,7 +219,10 @@ export type StandardCommand =
 
 /** The chord for a standard editing command on this platform. */
 export function standardChord(command: StandardCommand, on: ShortcutPlatform = platform): string {
-  return STANDARD_CHORDS[command][on];
+  const shortcuts = STANDARD_CHORDS[command];
+  const chord = shortcuts?.[on];
+  if (!chord) throw new Error(`No shortcut defined for ${command} on ${on}`);
+  return chord;
 }
 
 /** A standard editing command's hint on this platform ("⇧⌘Z", "Ctrl+Y"). */

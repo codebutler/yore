@@ -131,7 +131,7 @@ export function addEditCommands(win: Window): Dispose {
       const command = new Command(editCommandId(operation), label)
         .icon(icon)
         .group(EDIT_COMMAND_GROUP)
-        .shortcut(chords[0], ...chords.slice(1))
+        .shortcut(chords[0] ?? null, ...chords.slice(1))
         .onRun(() => {
           const taker = untrack(() => takers.get().get(operation));
           if (taker === "history") {

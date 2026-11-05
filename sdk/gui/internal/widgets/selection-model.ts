@@ -52,7 +52,7 @@ export class SelectionModel<K> {
     const next = additive ? new Set(this.#selected.get()) : new Set<K>();
     const low = Math.min(from, end);
     const high = Math.max(from, end);
-    for (let index = low; index <= high; index++) next.add(keys[index]);
+    for (const key of keys.slice(low, high + 1)) next.add(key);
     this.#selected.set(next);
   }
 }

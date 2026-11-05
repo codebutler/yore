@@ -13,6 +13,7 @@ scope.onmessage = ({ data }) => {
       if (!Number.isInteger(line) || line < 0 || line >= lines.length || carets.length)
         throw new Error("Invalid bidi run query");
       const source = lines[line];
+      if (!source) throw new Error("Missing bidi logical line");
       const result = new EditorBidiLine(source.text, source.direction).runs();
       scope.postMessage({ id: data.id, ok: true, result });
       return;
@@ -24,6 +25,7 @@ scope.onmessage = ({ data }) => {
       let order = prepared.get(line);
       if (!order) {
         const source = lines[line];
+        if (!source) throw new Error("Missing bidi logical line");
         order = new EditorBidiLine(source.text, source.direction);
         prepared.set(line, order);
       }

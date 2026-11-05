@@ -1,0 +1,23 @@
+sdk/platform/drawing/painter-worker-host.test.ts
+  s_32dfd32bc1be19::t_4ad37151bd72c4 26-30,35-36,40
+  s_32dfd32bc1be19::t_933d88203fc1d1 31-34,37-39
+sdk/platform/drawing/painter-worker-entry.ts
+  s_32dfd32bc1be19::t_4ad37151bd72c4 22-23
+  s_32dfd32bc1be19::t_933d88203fc1d1 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d1a43030cf5331f153d43042f7c43431adfc9b1c",
+  "prompts": {},
+  "sessions": {
+    "s_32dfd32bc1be19": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a906-c56b-73b1-865c-b46e2a34e62e",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

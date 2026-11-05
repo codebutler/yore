@@ -1,7 +1,8 @@
 // Per-axis sizing — Figma auto layout's resizing modes as a closed value.
 //
 // Each axis of a widget is Fixed (a stored length), Hug (its content's size)
-// or Fill (its container's space), each with an optional min and max. The
+// or Fill (its container's space), each with an optional min and max. Fill
+// keeps a content minimum unless an explicit min (including zero) overrides it. The
 // value says WHAT the widget wants; `resolveSizing` turns it into the flex /
 // box primitives every renderer already realizes, given the container it
 // sits in — which is why a widget holding a sizing re-resolves when it is
@@ -15,13 +16,13 @@ export type SizingMode = "fixed" | "hug" | "fill";
 
 /** Limits the resolved size never crosses, in pixels. */
 export interface AxisBounds {
-  /** The smallest size, in pixels. */
+  /** The smallest size, in pixels. Overrides Fill's content minimum; zero lets a scrolling viewport shrink below its content. */
   readonly min?: number;
   /** The largest size, in pixels. */
   readonly max?: number;
 }
 
-/** How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max. */
+/** How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space, at least its content minimum), with optional min and max. */
 export type AxisSizing =
   | ({
       /** "fixed", "hug" or "fill". */
@@ -84,6 +85,7 @@ const px = (value: number): Length => ({ unit: "px", value });
 const AUTO: Length = { unit: "auto" };
 const FILL: Length = { unit: "fill" };
 const CONTENT: Length = { unit: "content" };
+const MIN_CONTENT: Length = { unit: "min-content" };
 const NONE: Length = { unit: "none" };
 
 /** The effective mode on one axis: Fill inside a Hug container Hugs. */
@@ -119,7 +121,7 @@ export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Par
         out.shrink = 1;
         out.basis = px(0);
         out[axis] = AUTO;
-        out[min] = px(value.min ?? 0);
+        out[min] = value.min !== undefined ? px(value.min) : MIN_CONTENT;
       } else {
         out.grow = 0;
         out.shrink = 0;
@@ -135,12 +137,12 @@ export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Par
       const stretches = context.align === undefined || context.align === "stretch";
       out.alignSelf = mode === "fill" ? "stretch" : mode === "hug" && stretches ? "start" : "auto";
       out[axis] = mode === "fixed" && value.mode === "fixed" ? px(value.size) : AUTO;
-      out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? px(0) : AUTO;
+      out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? MIN_CONTENT : AUTO;
       continue;
     }
-    // Fill implies a zero minimum here too (as across a flow): otherwise a
-    // grid item or block child can never shrink below its content's size.
-    out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? px(0) : AUTO;
+    // Fill keeps its content legible in every container. An explicit minimum
+    // (including zero, for a scrolling viewport) overrides that floor.
+    out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? MIN_CONTENT : AUTO;
     if (context.container === "grid" && axis === "height") {
       // A grid stretches an item across its row like a column stretches
       // across: Hug takes its content's height there too (the designer

@@ -521,6 +521,7 @@ export const length = (value: LengthValue): Length => {
   if (token === "100%") return fillLength();
   if (token === "fit-content") return contentLength();
   if (token === "max-content") return maxContentLength();
+  if (token === "min-content") return { unit: "min-content" };
   if (token === "none") return { unit: "none" };
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|em|%|vw|vh)$/.exec(token);
   if (!match) throw new Error(`unsupported retained length: ${value}`);

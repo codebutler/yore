@@ -326,6 +326,10 @@ SC0001 diagnostics**, down from 34. All three removed sites are in the file
 sniffer client; no diagnostic category increases. The remaining diagnostics
 still prevent native lowering. The separate full Bun graph baseline is unchanged.
 
+Combining the file-magic and network-status changes measures **30 SC0001
+preflight diagnostics** in a fresh pinned run. The combined full-suite gate is
+pending; the earlier individual measurements above remain their own evidence.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

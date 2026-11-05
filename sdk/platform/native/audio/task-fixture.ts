@@ -1,5 +1,5 @@
 // Deterministic graph task used by the host-lifetime regression suite.
-import { getAudioCtx, getMasterGain } from "../../audio.ts";
+import { getAudioCtx, getMasterGain } from "../../web-audio.ts";
 import { readAudioAsset } from "../../audio-assets.ts";
 import type { AudioTaskDefinition } from "../../audio-task.ts";
 export async function create(options: {

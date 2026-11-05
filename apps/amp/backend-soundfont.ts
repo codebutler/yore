@@ -12,13 +12,8 @@
 // this renderer boundary, so the app module never names a native audio type.
 
 import { loadSampleRuntime } from "../../sdk/system/audio/backends.ts";
-import {
-  ensureAudio,
-  getAudioCtx,
-  getMasterGain,
-  audioNow,
-  audioOutputLatencySec,
-} from "../../sdk/platform/audio.ts";
+import { ensureAudio, audioNow, audioOutputLatencySec } from "../../sdk/platform/audio.ts";
+import { getAudioCtx, getMasterGain } from "../../sdk/system/audio/backends.ts";
 import { playDrumHit } from "../../sdk/platform/drum-synth.ts";
 import type { AmpMidi } from "./backend.ts";
 

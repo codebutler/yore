@@ -3,14 +3,8 @@ import { readAudioAsset } from "../audio-assets.ts";
 // domain player and never receive AudioContext, AudioNode, or the vendor UMD
 // instance.
 
-import {
-  audioNow,
-  ensureAudio,
-  getAudioCtx,
-  getMasterGain,
-  loadSharedWorkletModule,
-  workletLatencySec,
-} from "../audio.ts";
+import { audioNow, ensureAudio, loadSharedWorkletModule, workletLatencySec } from "../audio.ts";
+import { getAudioCtx, getMasterGain } from "../web-audio.ts";
 import { loadRuntimeBundle } from "./runtime-bundle.ts";
 
 interface VendorSynth {

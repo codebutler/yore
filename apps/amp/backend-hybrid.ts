@@ -21,13 +21,12 @@ import { readAudioAsset } from "../../sdk/system/audio/backends.ts";
 import { loadRuntimeBundle } from "../../sdk/platform/vendors/runtime-bundle.ts";
 import {
   ensureAudio,
-  getAudioCtx,
-  getMasterGain,
   loadSharedWorkletModule,
   audioNow,
   audioSampleRate,
   workletLatencySec,
 } from "../../sdk/platform/audio.ts";
+import { getAudioCtx, getMasterGain } from "../../sdk/system/audio/backends.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { AmpMidi } from "./backend.ts";
 

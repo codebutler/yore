@@ -5,7 +5,8 @@
 // browser types while preserving the worker's scheduling semantics.
 
 import { onDesktopPointer, onGlobalKeys, type Dispose } from "./input.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "./audio.ts";
+import { ensureAudio } from "./audio.ts";
+import { getAudioCtx, getMasterGain } from "./web-audio.ts";
 
 export type AudioBridgeNodeKind = "gain" | "osc" | "src" | "pan";
 export type AudioBridgeParam = "gain" | "frequency" | "pan" | "playbackRate";

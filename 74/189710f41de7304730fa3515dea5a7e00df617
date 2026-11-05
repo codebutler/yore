@@ -1,0 +1,39 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_bf6a8a7cf01d1b 181,6757,6781,6800-6810,6838-6840
+  s_c8d97e7f5db6f0::t_9860f59ca6349a 6779-6780,6799
+  s_c8d97e7f5db6f0::t_145136adcdb7d2 6970-6974,6977,6985-6997,7003-7006,7021-7024
+sdk/platform/renderer/skia-output-damage-compose.test.ts
+  s_c8d97e7f5db6f0::t_1f8ca60766236a 1878-1885,1887-1889,1891,1893-1896,1899-1900,1903,1905-1911,1915-1921
+  s_c8d97e7f5db6f0::t_9f3bcd42430f22 1886
+  s_c8d97e7f5db6f0::t_8a6224f087dc1c 1902,1904
+  s_c8d97e7f5db6f0::t_37002cfd19063e 1897-1898,1901
+  s_c8d97e7f5db6f0::t_3397466d090a95 1922-1952
+  s_c8d97e7f5db6f0::t_5fbdef90a6f151 1890,1892
+  s_c8d97e7f5db6f0::t_45ef9c145689fe 33-38,1912-1914
+sdk/platform/renderer/skia-painter.ts
+  s_c8d97e7f5db6f0::t_d88f328d77f7ff 1247-1251
+  s_c8d97e7f5db6f0::t_31af6d8ee854f0 14
+sdk/platform/renderer/radial-gradient.ts
+  s_c8d97e7f5db6f0::t_d88f328d77f7ff 1,73-90,92-102
+  s_c8d97e7f5db6f0::t_45ef9c145689fe 91
+  s_c8d97e7f5db6f0::t_060c55032cdad9 103-104
+sdk/platform/renderer/radial-gradient.test.ts
+  s_c8d97e7f5db6f0::t_45ef9c145689fe 2-3,65-105
+  s_c8d97e7f5db6f0::t_53e5a2e843bb6d 106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74189710f41de7304730fa3515dea5a7e00df617",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

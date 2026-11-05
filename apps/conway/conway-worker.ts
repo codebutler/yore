@@ -61,6 +61,11 @@ function recomputeObstacles(obs: Uint8Array, c: Uint8Array) {
 }
 
 function step(c: Uint8Array, n2: Uint8Array, obs: Uint8Array) {
+  const cell = (cells: Uint8Array, index: number): number => {
+    const value = cells[index];
+    if (value === undefined) throw new RangeError(`Conway cell index ${index} is out of range`);
+    return value;
+  };
   for (let y = 0; y < rows; y++) {
     const yu = (y - 1 + rows) % rows;
     const yd = (y + 1) % rows;
@@ -71,14 +76,14 @@ function step(c: Uint8Array, n2: Uint8Array, obs: Uint8Array) {
       const xl = (x - 1 + cols) % cols;
       const xr = (x + 1) % cols;
       const n =
-        c[rowU + xl] +
-        c[rowU + x] +
-        c[rowU + xr] +
-        c[rowM + xl] +
-        c[rowM + xr] +
-        c[rowD + xl] +
-        c[rowD + x] +
-        c[rowD + xr];
+        cell(c, rowU + xl) +
+        cell(c, rowU + x) +
+        cell(c, rowU + xr) +
+        cell(c, rowM + xl) +
+        cell(c, rowM + xr) +
+        cell(c, rowD + xl) +
+        cell(c, rowD + x) +
+        cell(c, rowD + xr);
       const idx = rowM + x;
       if (obs[idx]) {
         n2[idx] = 1;

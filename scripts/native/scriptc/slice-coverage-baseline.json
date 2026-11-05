@@ -2,9 +2,9 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 34,
+      "total": 33,
       "byCode": {
-        "SC0001": 34
+        "SC0001": 33
       },
       "byMessage": {
         "Property '…' does not exist on type '…'.": 4,
@@ -12,7 +12,6 @@
         "Cannot find name 'Transferable'.": 4,
         "Cannot find name 'OffscreenCanvas'.": 3,
         "Cannot find name 'Worker'.": 7,
-        "Cannot find name 'RTCPeerConnection'.": 1,
         "Binding element '…' implicitly has an '…' type.": 1,
         "Parameter '…' implicitly has an '…' type.": 7,
         "Cannot find name 'BlobPart'.": 2,
@@ -26,7 +25,6 @@
         "sdk/platform/canvas.ts": 4,
         "sdk/platform/drawing": 1,
         "sdk/platform/make-worker.ts": 4,
-        "sdk/platform/network-host.ts": 1,
         "sdk/platform/renderer": 2,
         "sdk/system/apps": 2,
         "sdk/system/files": 12,

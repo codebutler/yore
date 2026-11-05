@@ -281,6 +281,22 @@ changes measures **34 SC0001 preflight diagnostics**, down from the integrated
 baseline of 50. The 34 errors still block native lowering. The separate full
 Bun desktop baseline is unchanged.
 
+## Network status without a transport constructor
+
+The shared network-status/probe contract now contains values and callbacks only.
+WebRTC constructor ownership lives separately with the peer transport and is
+bound explicitly by the browser and Bun roots. Missing bindings still throw;
+a bound host without WebRTC reports that absence explicitly. This removes the
+remaining `RTCPeerConnection` type from the slice and measures **33 SC0001
+preflight diagnostics**, down from 34. The contract also passes plain `tsc`
+with only `lib.es2025` and no ambient host types.
+
+Real browser and Bun native before/after checks create and close data-channel
+offers through their supplied constructors. Empty-STUN probes retain their
+expected timeout result; this does not claim public relay or peer connectivity.
+The status window uses the same synthetic online fixture in both revisions.
+All four repository gates pass, including 14,678 tests with zero failures.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

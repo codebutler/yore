@@ -191,7 +191,8 @@ export function create(context: AppFactoryContext) {
       // chirp:dm?pk= / chirp:dm?npub=
       const dm = /(?:[?&](?:pk|npub)=)([A-Za-z0-9]+)/.exec(u);
       if (/^chirp:dm/i.test(u) || /[?&]dm=1/.test(u)) {
-        const pk = dm ? decodeNpubOrHex(dm[1]) : null;
+        const value = dm?.[1];
+        const pk = value === undefined ? null : decodeNpubOrHex(value);
         if (pk) app.active()?.openMessages?.(pk);
         else app.active()?.openMessages?.();
         return;
@@ -199,14 +200,17 @@ export function create(context: AppFactoryContext) {
       // chirp:note?id=
       const note = /[?&](?:id|note)=([0-9a-fA-F]{64})/.exec(u);
       if (note) {
-        app.active()?.openThread?.(note[1]);
+        const id = note[1];
+        if (id) app.active()?.openThread?.(id);
         return;
       }
       // chirp:user?pk= / npub=
       const m = /[?&](?:pk|npub)=([A-Za-z0-9]+)/.exec(u);
       if (m) {
+        const value = m[1];
+        if (value === undefined) return;
         const pk =
-          decodeNpubOrHex(m[1]) || (/^[0-9a-f]{64}$/i.test(m[1]) ? m[1].toLowerCase() : null);
+          decodeNpubOrHex(value) || (/^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null);
         if (pk) app.active()?.openProfileByPk(pk);
       }
     },

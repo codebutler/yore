@@ -108,6 +108,11 @@ const REACTION_EMOJIS = ["+", "❤️", "😂", "🔥", "👍", "🎉"] as const
 
 // Linkify token regex — a mention/hashtag not preceded by a word char.
 const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
+function requiredCapture(match: RegExpExecArray, index: number, label: string): string {
+  const value = match[index];
+  if (value === undefined) throw new Error(`Missing Chirp ${label} capture`);
+  return value;
+}
 
 const TRAY_ID = "chirp";
 
@@ -212,9 +217,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       let last = 0;
       let m: RegExpExecArray | null;
       while ((m = TOKEN_RE.exec(str)) !== null) {
-        const pre = m[1];
-        const sigil = m[2];
-        const word = m[3];
+        const pre = requiredCapture(m, 1, "prefix");
+        const sigil = requiredCapture(m, 2, "sigil");
+        const word = requiredCapture(m, 3, "token");
         const start = m.index + pre.length;
         if (start > last) box.child(new Text(str.slice(last, start)).style("inline"));
         if (sigil === "@") {
@@ -723,7 +728,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .flexRow()
       .items("center")
       .gap(4)
-      .child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(12).h(12).flexNone().foreground(accent(1)))
+      .child(
+        new Icon(glyphName(NOTIF_GLYPH[n.kind] ?? "bell"))
+          .w(12)
+          .h(12)
+          .flexNone()
+          .foreground(accent(1)),
+      )
       .child(
         new Text()
           .style("bold")

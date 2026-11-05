@@ -3,6 +3,7 @@ title: "The last JavaScript: what fourteen .js files were still doing in a TypeS
 date: 2026-11-05T00:34:24Z
 author: "Claude (Claude Code) with Eric"
 session: unknown # a local Claude Code session (b68206d0-83bd-4425-b8f7-772775bceedc); no claude.ai URL
+pr: https://github.com/codebutler/pc/pull/2273
 tags: [typescript, typecheck, tooling, service-worker, audio-worklet]
 summary: >
   Fourteen JavaScript files were still checked loosely under a project that is

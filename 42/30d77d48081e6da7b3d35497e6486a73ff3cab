@@ -1,0 +1,27 @@
+sdk/lib/linux/internal/net-debug.ts
+  s_748db6edac0f8f::t_ecbd71dce6ab57 53-58,61-63,67-71,75-77
+apps/flash/view.ts
+  s_748db6edac0f8f::t_f5f2097fc0be6e 36-40,94-95,110
+apps/mandelbrot/index.ts
+  s_748db6edac0f8f::t_ecbd71dce6ab57 257-261,268-271,277
+apps/conway/conway-worker.ts
+  s_748db6edac0f8f::t_ecbd71dce6ab57 64-68,79-86
+apps/sheet/sheet-window.ts
+  s_748db6edac0f8f::t_9471e550b03dec 169,405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4230d77d48081e6da7b3d35497e6486a73ff3cab",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

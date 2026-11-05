@@ -552,7 +552,7 @@ test("a layout motion that ends mid-fade paints direct and records once at the f
       h.clock.time = time;
       const next = h.frame();
       outcomes.push(`${time} ${next.paint.outcome}`);
-      expect(difference(next.ours, next.theirs).max).toBeLessThanOrEqual(1);
+      expect({ time, ...difference(next.ours, next.theirs) }).toEqual({ time, ...SAME });
     }
     // The width settles inside the 120 ms flush; the brightness runs on.
     expect(outcomes.slice(0, 8)).toEqual(

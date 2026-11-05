@@ -244,7 +244,7 @@ try:
           };
           SkiaTree.prototype.prepare=function(...args){
             const at=performance.now(),root=this.scene.rootId,node=this.scene.get(root),
-              cache=this.masks.cache,prior=dependencies.get(root),sampled=new Set();
+              cache=this.masks.cache,prior=dependencies.get(root),sampled=new Map();
             const changedAtlasVariants=prior
               ? [...prior].filter(([key,version])=>cache.atlasVersion(key)!==version).length : null;
             // Display-list recording samples these variants; replay does not.
@@ -254,7 +254,7 @@ try:
             finally{
               const ms=performance.now()-at;
               if(node.kind!=='application-window'&&sampled.size)
-                dependencies.set(root,new Map([...sampled].map(key=>[key,cache.atlasVersion(key)])));
+                dependencies.set(root,new Map(sampled));
               if(p.paintWork.length<20000)p.paintWork.push({at,ms,root,
                 kind:node.kind,elementId:node.state.content.elementId??null,nodes:this.scene.size,
                 sampledVariants:sampled.size,changedAtlasVariants,

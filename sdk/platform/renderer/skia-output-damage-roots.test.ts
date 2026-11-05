@@ -901,9 +901,13 @@ test("a display list that re-records across an atlas snapshot damages the icons 
   }
   const atlas = cache.atlas(asset, 16, 16, 1);
   expect(atlas).not.toBeNull();
-  frame();
-  frame();
+  // Held: no draw snapshots the page inline however long this takes.
+  cache.withoutAtlasChanges(() => {
+    frame();
+    frame();
+  });
   expect(tree.blitPlanKind()).toBe("list");
+  expect(atlas!.dirty).toBe(true);
   // The page snapshots before its owners hear of it (the inline snapshot a
   // draw takes once additions are quiet; the timer notifies later).
   const variant = cache.atlasVariant(asset, 16, 16, 1);
@@ -920,4 +924,172 @@ test("a display list that re-records across an atlas snapshot damages the icons 
   frame();
   expect(maxDelta(ours, pixels(target.surface))).toBe(0);
   expect(contains(union, iconBox)).toBe(true);
+});
+
+// The same race inside one record (b6 review): the first icon is drawn from
+// its mask, the page snapshots during the second icon's draw, and that
+// snapshot bumps the first icon's version too. Read after the record, the
+// list would keep the first icon's new version though it drew the old
+// pixels, and the next re-record would draw it from the sprite unnoticed.
+test("an atlas snapshot between two icons' draws in one record damages the next re-record", async () => {
+  const assets = [
+    "img/icons/pixelarticons/display-list-mid-record-a.svg",
+    "img/icons/pixelarticons/display-list-mid-record-b.svg",
+  ];
+  const svg = new TextEncoder().encode(
+    '<svg viewBox="0 0 24 24"><path d="M2 2h4v2h2v2h2v2h2v2h-2v2h-2v2H8v2H6v2H2z"/><path d="M14 4h8v4h-8z"/></svg>',
+  );
+  const [first, second] = assets.map((asset) => new Box().w(16).h(16).flexNone().mask(asset));
+  const label = new Text("Accessories");
+  const root = new Box()
+    .flow("row")
+    .w(240)
+    .h(32)
+    .gap(8)
+    .p(4)
+    .items("center")
+    .background(Color.rgb(230, 230, 236))
+    .children([first!, second!, label]);
+  const target = targetFor(300, 80, { assets: { read: async () => svg } });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(root.id);
+  tree.visible = true;
+  const frame = (age?: number) => {
+    mounted.flush();
+    tree.flush();
+    return renderer.drawSurface(target, [tree], undefined, age ? { bufferAge: age } : {});
+  };
+  const cache = tree.masks.cache;
+  const filled = () => assets.every((asset) => cache.atlas(asset, 16, 16, 1));
+  for (let i = 0; i < 100 && !filled(); i++) {
+    frame();
+    await Bun.sleep(2);
+  }
+  expect(filled()).toBe(true);
+  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
+  // Both icons on one page, neither in its snapshot yet.
+  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  cache.withoutAtlasChanges(() => {
+    frame();
+    frame();
+  });
+  expect(tree.blitPlanKind()).toBe("list");
+  expect(page.dirty).toBe(true);
+  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const before = cache.atlasVersion(variant);
+  // Record N: the first icon draws from its mask (the page is held), then
+  // the page snapshots before the second icon's draw, which samples it.
+  let armed = true;
+  const draw = tree.masks.draw.bind(tree.masks);
+  tree.masks.draw = (id, canvas, rect, color) => {
+    draw(id, canvas, rect, color);
+    if (armed && id === first!.id) {
+      armed = false;
+      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+    }
+  };
+  const check = (text: string) => {
+    label.text(text);
+    const result = cache.withoutAtlasChanges(() => frame(1));
+    expect(result.drawn).toBe(true);
+    const ours = pixels(target.surface);
+    frame();
+    expect(maxDelta(ours, pixels(target.surface))).toBe(0);
+    return result;
+  };
+  check("Accessories!");
+  expect(armed).toBe(false);
+  // Not vacuous: the snapshot bumped the first icon's version mid-record.
+  expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
+  // Record N+1: the first icon now draws from the sprite.
+  const result = check("Accessories?");
+  expect(contains(unionOf(rectsOf(result.damage)), tree.rect(first!.id))).toBe(true);
+});
+
+// The window raster's twin: it re-records whole when a sprite it drew has
+// changed (a partial repaint would mix generations against a fresh paint).
+// The record's snapshot of the first icon's sprite came after its draw, so
+// the next prepare must still find it, though the revision was read after.
+test("an atlas snapshot between two icons' draws in one window record re-records it next", async () => {
+  const assets = [
+    "img/icons/pixelarticons/window-mid-record-a.svg",
+    "img/icons/pixelarticons/window-mid-record-b.svg",
+  ];
+  const svg = new TextEncoder().encode(
+    '<svg viewBox="0 0 24 24"><path d="M2 2h4v2h2v2h2v2h2v2h-2v2h-2v2H8v2H6v2H2z"/><path d="M14 4h8v4h-8z"/></svg>',
+  );
+  const [first, second] = assets.map((asset) => new Box().w(16).h(16).flexNone().mask(asset));
+  const label = new Text("Accessories");
+  const content = new Box()
+    .flow("row")
+    .gap(8)
+    .p(4)
+    .items("center")
+    .background(Color.rgb(230, 230, 236))
+    .children([first!, second!, label]);
+  const root = new Window({ frame: { name: "Atlas", width: 240, height: 90 } }).child(content);
+  const target = targetFor(320, 160, { assets: { read: async () => svg } });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left: 30, top: 20 });
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(windowSystem(root).frameId());
+  tree.visible = true;
+  root.reveal(false);
+  const frame = () => {
+    mounted.flush();
+    tree.flush();
+    return cache.withoutAtlasChanges(() =>
+      renderer.drawSurface(target, [tree], undefined, { bufferAge: 1 }),
+    );
+  };
+  const cache = tree.masks.cache;
+  const filled = () => assets.every((asset) => cache.atlas(asset, 16, 16, 1));
+  for (let i = 0; i < 100 && !filled(); i++) {
+    frame();
+    await Bun.sleep(2);
+  }
+  expect(filled()).toBe(true);
+  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
+  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  // Recorded and indexed (the index is taken in the task after a record).
+  for (let i = 0; i < 3; i++) {
+    frame();
+    await Bun.sleep(0);
+  }
+  expect(page.dirty).toBe(true);
+  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const before = cache.atlasVersion(variant);
+  let armed = true;
+  const draw = tree.masks.draw.bind(tree.masks);
+  tree.masks.draw = (id, canvas, rect, color) => {
+    draw(id, canvas, rect, color);
+    if (armed && id === first!.id) {
+      armed = false;
+      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+    }
+  };
+  // Whole records (no cull) the painter makes.
+  let records = 0;
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (...args) => {
+    if (!args[5]) records++;
+    return paint(...args);
+  };
+  // A whole record: the first icon from its mask, a snapshot, the second
+  // icon from the sprite.
+  tree.invalidate();
+  frame();
+  expect(armed).toBe(false);
+  expect(records).toBe(1);
+  expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
+  // Indexed in the next task, so a label change could repaint alone. (The
+  // page's quiet timer is far off: nothing here waits 200 ms.)
+  await Bun.sleep(0);
+  // The label alone changes, but the first icon's sprite is newer than its
+  // draw: the raster is recorded whole again, not repainted around it.
+  label.text("Accessories!");
+  frame();
+  expect(records).toBe(2);
 });

@@ -1464,9 +1464,10 @@ export class SkiaTree {
   #displayListAtlasPages = new Set<PictureOwner>();
   /** The mask entries the display list drew (`SharedMasks.collectMasks`). */
   #displayListMasks = new Set<PictureOwner>();
-  /** The atlas generation of each icon variant the display list drew
-   *  (`SharedMasks.collectAtlasVariants`): a re-record that finds one
-   *  changed redraws that icon from another generation, wherever it sits. */
+  /** The atlas generation of each icon variant the display list drew, as
+   *  of its draw (`SharedMasks.collectAtlasVariants`): a re-record that
+   *  finds one changed redraws that icon from another generation, wherever
+   *  it sits. */
   #displayListAtlasVersions = new Map<string, number>();
   /** The last paint sampled a live surface (a video, a canvas, a worker
    *  canvas, a drawing), whose pixels are read at paint time and are no
@@ -1600,6 +1601,14 @@ export class SkiaTree {
   /** Only atlas variants sampled by this window can invalidate its raster. */
   #pictureAtlasVersions = new Map<string, number>();
   #pictureAtlasCheckedRevision = 0;
+  /** The atlas revision a paint leaves checked: the current one, unless a
+   *  variant the paint drew has moved on since its draw (a snapshot later
+   *  in the same paint), which the next prepare must still find. */
+  #atlasCheckedAfter(drawn: ReadonlyMap<string, number>): number {
+    const cache = this.masks.cache;
+    for (const [variant, version] of drawn) if (cache.atlasVersion(variant) !== version) return -1;
+    return cache.atlasRevision;
+  }
 
   #rememberLargeChildren(changed?: ReadonlySet<WidgetId> | null): void {
     if (changed === undefined || changed === null) {
@@ -3100,7 +3109,7 @@ export class SkiaTree {
         // Only the damaged nodes changed: repaint their extents in the
         // cached raster, skipping every subtree that cannot reach them.
         const atlasBefore = maskCache.atlasRevision;
-        const drawnVariants = new Set<string>();
+        const drawnVariants = new Map<string, number>();
         maskCache.collectAtlasVariants(drawnVariants, () =>
           this.#repaintDamage(backing, damage, origin, scale, paint),
         );
@@ -3117,9 +3126,9 @@ export class SkiaTree {
           this.releasePicture();
           reuse = false;
         } else {
-          for (const variant of drawnVariants)
-            this.#pictureAtlasVersions.set(variant, maskCache.atlasVersion(variant));
-          this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
+          for (const [variant, version] of drawnVariants)
+            this.#pictureAtlasVersions.set(variant, version);
+          this.#pictureAtlasCheckedRevision = this.#atlasCheckedAfter(drawnVariants);
           if (sceneChange) {
             this.#pictureInputs = plainClone(inputs);
             this.#pictureHitRevision = this.hitRevision;
@@ -3209,7 +3218,7 @@ export class SkiaTree {
       try {
         target.scale(scale, scale);
         target.translate(-origin.left, -origin.top);
-        const drawnVariants = new Set<string>();
+        const drawnVariants = new Map<string, number>();
         // A large structural edit invalidates the picture, but its thousands
         // of offscreen children cannot affect pixels in this backing. Cull
         // the re-recording against the backing's bounds using the new layout.
@@ -3242,10 +3251,8 @@ export class SkiaTree {
         this.#pictureInputs = plainClone(inputs);
         this.#pictureHitRevision = this.hitRevision;
         this.#rememberLargeChildren();
-        this.#pictureAtlasVersions = new Map(
-          [...drawnVariants].map((variant) => [variant, maskCache.atlasVersion(variant)]),
-        );
-        this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
+        this.#pictureAtlasVersions = drawnVariants;
+        this.#pictureAtlasCheckedRevision = this.#atlasCheckedAfter(drawnVariants);
         this.#layoutDamageIds = new Set();
         if (this.layout instanceof ThreadedSceneLayout)
           this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
@@ -3651,7 +3658,7 @@ export class SkiaTree {
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
     const masks = new Set<PictureOwner>();
-    const variants = new Set<string>();
+    const variants = new Map<string, number>();
     const maskCache = this.masks.cache;
     this.#sampledSurfaces.length = 0;
     const sampled = this.#surfaceSamples;
@@ -3682,9 +3689,7 @@ export class SkiaTree {
           change.damage = null;
           break;
         }
-    const atlasVersions = new Map(
-      [...variants].map((variant) => [variant, maskCache.atlasVersion(variant)]),
-    );
+    const atlasVersions = variants;
     this.#releaseDisplayList();
     this.#samplesSurfaces = this.#surfaceSamples > sampled;
     if (this.#samplesSurfaces) {

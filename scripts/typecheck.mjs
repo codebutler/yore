@@ -59,6 +59,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.system.json"]),
   // Strict indexed reads across the terminal model and its imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
+  // Strict indexed reads across the native audio pipeline and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
 ];
 
 const light = [

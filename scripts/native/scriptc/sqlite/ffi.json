@@ -1,0 +1,118 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "ypOpen",
+      "symbol": "yp_open",
+      "params": ["string"],
+      "returns": "pointer"
+    },
+    {
+      "name": "ypClose",
+      "symbol": "yp_close",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "ypCommit",
+      "symbol": "yp_commit",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "ypRollback",
+      "symbol": "yp_rollback",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "ypClear",
+      "symbol": "yp_clear",
+      "params": ["pointer"],
+      "returns": "i32"
+    },
+    {
+      "name": "ypErrorLength",
+      "symbol": "yp_error_length",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "ypErrorCopy",
+      "symbol": "yp_error_copy",
+      "params": ["mutable-bytes"],
+      "returns": "void"
+    },
+    {
+      "name": "ypBegin",
+      "symbol": "yp_begin",
+      "params": ["pointer", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "ypPut",
+      "symbol": "yp_put",
+      "params": ["pointer", "string", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "ypDelete",
+      "symbol": "yp_delete",
+      "params": ["pointer", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "ypGet",
+      "symbol": "yp_get",
+      "params": [
+        "pointer",
+        "string",
+        {
+          "callback": {
+            "id": "row",
+            "params": [
+              "string",
+              "string",
+              {
+                "context": "row"
+              }
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        },
+        {
+          "context": "row"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "ypEntries",
+      "symbol": "yp_entries",
+      "params": [
+        "pointer",
+        {
+          "callback": {
+            "id": "row",
+            "params": [
+              "string",
+              "string",
+              {
+                "context": "row"
+              }
+            ],
+            "returns": "void",
+            "lifetime": "call"
+          }
+        },
+        {
+          "context": "row"
+        }
+      ],
+      "returns": "i32"
+    }
+  ],
+  "libraries": [],
+  "system_libraries": []
+}

@@ -97,3 +97,13 @@ The default coverage entry is now `slice-session.ts`, with its own baseline.
 See [S.1 status, graph gates, and measured S.2 blockers](slice.md). The slice
 uses the real shell and Calc WAP; native scriptc host bindings remain explicitly
 unavailable until S.3/S.4. The Bun desktop remains the full reference build.
+
+## Persistent preference host
+
+`preferences.ts` implements the real native storage contract through statically
+linked SQLite, using the Bun desktop's existing database filename and schema.
+Its shared policy has no Bun/V8 imports. The retained [differential probe](probes/preferences/README.md)
+checks existing data, transaction rollback, notifications, lifecycle and
+cross-process/cross-runtime persistence against the unchanged Bun host.
+This is an independent host unit; `slice-session.ts` still refuses the missing
+desktop host composition.

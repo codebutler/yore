@@ -268,6 +268,19 @@ and the YoreNet fabric are absent from the slice and retained in the complete
 Bun desktop. Remaining preflight errors still block native lowering; this does
 not establish a compiled or runnable scriptc desktop.
 
+## Run focus uses its UI scheduler
+
+Run dialog focus is scheduled by the input's owning UI environment and cancelled
+with the window. Native Bun previously threw `ReferenceError:
+requestAnimationFrame is not defined`, leaving the initial text unfocused and
+unselected. The fixed native scenario selects `Calc`, launches it on Enter, and
+exits cleanly. Browser before/after preserves the same selected range and launch.
+
+A final frozen-source pinned run across the editor, desktop-cleanup, and Run
+changes measures **34 SC0001 preflight diagnostics**, down from the integrated
+baseline of 50. The 34 errors still block native lowering. The separate full
+Bun desktop baseline is unchanged.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

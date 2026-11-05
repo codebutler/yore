@@ -2,9 +2,9 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 35,
+      "total": 34,
       "byCode": {
-        "SC0001": 35
+        "SC0001": 34
       },
       "byMessage": {
         "Property '…' does not exist on type '…'.": 4,
@@ -18,8 +18,7 @@
         "Cannot find name 'BlobPart'.": 2,
         "Cannot find name 'ImageData'.": 1,
         "Property '…' does not exist on type '…'. Did you mean '…'?": 2,
-        "Cannot find name 'Worker'. Did you mean '…'?": 1,
-        "Cannot find name 'requestAnimationFrame'.": 1
+        "Cannot find name 'Worker'. Did you mean '…'?": 1
       },
       "byArea": {
         "sdk/gui/internal": 1,
@@ -33,8 +32,7 @@
         "sdk/system/files": 12,
         "sdk/system/speech": 4,
         "sdk/wren/watchdog-debug.ts": 1,
-        "sdk/wren/worker-client.ts": 1,
-        "shell/run-dialog.ts": 1
+        "sdk/wren/worker-client.ts": 1
       }
     }
   }

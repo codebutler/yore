@@ -1,0 +1,30 @@
+apps/settings-yorenet/server-view.ts
+  s_748db6edac0f8f::t_4b8a2e416fcd2b 464
+apps/amp/amp-window.ts
+  s_748db6edac0f8f::t_2b1f83ed5a474d 464-470,473-474,483-486,489-496,498-500,502-503
+  s_748db6edac0f8f::t_a4d4bc21d062e8 471-472
+apps/omnia/article-document.ts
+  s_748db6edac0f8f::t_04bd8bbac08034 87-90,172-173
+  s_748db6edac0f8f::t_634bb4050fc1ab 44-57,109-111,162,199,202-205,216-217
+apps/calendar/ics.ts
+  s_748db6edac0f8f::t_4b8a2e416fcd2b 144-154,157,164-166,209-210,212-213,249,258-260,266
+apps/groove/model.ts
+  s_748db6edac0f8f::t_28c45ad2c386e9 16-27,84,99,125,129-131,135-136,150,167,189,193,250
+  s_748db6edac0f8f::t_04bd8bbac08034 134,137-140,211-218,253-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "612df7f581bd8302e0bd218ac1bcc4b506b5e6ab",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

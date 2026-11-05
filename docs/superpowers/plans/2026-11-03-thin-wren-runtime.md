@@ -677,3 +677,20 @@ Final evidence:
   are removed; their 15 focused tests also pass. R9's separate CI run hit two
   runner-test failures and is held for the test-host owner's scoped diagnostic
   and cancellation-fixture correction; this does not claim that CI passed.
+
+R12 was replayed as only its six implementation/adapter/fixture/evidence commits
+onto merged main `9f539f32b`. Current document isolation, generated Form
+construction, R19 refusal policy, and R9 startup-cancellation corrections remain.
+The native WASM bytes are unchanged from the reviewed reproducible artifact.
+Fresh browser comparison against that main preserves the nested Detail error
+sheet and `f_2` line 5. The replay also stops at that original breakpoint,
+retains the frame after failed nested evaluation, and evaluates the correct
+Form2 receiver at the subsequent error stop.
+
+The first replay gate stopped on an unchanged remote-window fixture: its initial
+hold assertion read the real clock after acquiring a 12 ms hold. An isolated
+clock advance reproduced the failure; the original inter-read delay was not
+captured. That fixture now freezes the acquisition/read instant and explicitly
+checks the unchanged deadline, restoring the clock and disposing the harness in
+`finally`. Its complete 42-test suite passes. The required four gates are rerun
+after this fixture correction rather than treating the failed run as green.

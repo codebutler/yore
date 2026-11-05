@@ -73,30 +73,11 @@ import {
   type ProgramTerminal,
 } from "../../../system/program/internal/program.ts";
 import { createAskLedger } from "../ask-ledger.ts";
-import { resolveLibraries } from "../libraries.ts";
+import { prepareProgram } from "../program-source.ts";
 import { copyObjectId, docFormId, isDefaultCopy } from "../form-copies.ts";
 import { controlOwner } from "../control-owner.ts";
-import {
-  bootSource,
-  programErrorText,
-  runnableFormCode,
-  verbMethods,
-  verbsSource,
-  formObjects,
-  preludeForms,
-  preludeSource,
-  runnableUserControlCode,
-  startSource,
-  type BootForm,
-  type ObjectRef,
-} from "../prelude.ts";
-import {
-  STARTUP_MAIN,
-  projectSource,
-  projectResource,
-  selfPlacingUserControl,
-  type ProjectDoc,
-} from "../project-model.ts";
+import { programErrorText, startSource, type ObjectRef } from "../prelude.ts";
+import { STARTUP_MAIN, projectResource, type ProjectDoc } from "../project-model.ts";
 import {
   flowOfControl,
   outlineTree,
@@ -573,22 +554,33 @@ export async function startProgramHost(
   if (opts.stepInto && opts.debug)
     throw new Error("program host: stepInto and debug are exclusive");
   if (opts.startup) formOf(opts.startup.form);
-  // runtime.ts's start refuses the same project.
-  const circular = selfPlacingUserControl(p);
-  if (circular)
+  const startFormId: string | null = opts.startup
+    ? formOf(opts.startup.form)
+    : p.project.startup === STARTUP_MAIN
+      ? null
+      : p.project.startup;
+  const preparation = await prepareProgram(p, {
+    file: opts.file,
+    readLibrary: async (path) => opts.libraries?.get(path) ?? null,
+    presentation: { rowsDebug: opts.rowsDebug === true },
+    // The host's existing driver starts the default form. Moving document
+    // apps to their generated copies is the subsequent engine extraction.
+    ...(startFormId === null
+      ? {}
+      : {
+          start: { kind: opts.stopBeforeLoad ? "preview" : "form", id: startFormId },
+        }),
+  });
+  if (!preparation.ok) {
+    const problem = preparation.problem;
     throw new Error(
-      `${circular.doc.form.name} is placed inside itself, so it could never be built.`,
+      problem.kind === "library"
+        ? `libraries: ${problem.problems.map((p) => p.message).join("; ")}`
+        : `project did not compile: ${problem.message}`,
     );
-  // Its libraries, read as runtime.ts reads them; one that cannot be used
-  // fails the start, as the run refuses it. Their UserControls (F15.5) are
-  // control types of its forms.
-  const resolved = await resolveLibraries(
-    p,
-    opts.file ?? "",
-    async (path) => opts.libraries?.get(path) ?? null,
-  );
-  if (resolved.problems.length)
-    throw new Error(`libraries: ${resolved.problems.map((x) => x.message).join("; ")}`);
+  }
+  const prepared = preparation.program;
+  const resolved = prepared.resolved;
   const signal = opts.signal;
   const stoppedError = () => new Error("the program was ended before it started");
   // Ended before anything is in place: nothing to undo.
@@ -803,12 +795,6 @@ export async function startProgramHost(
   const forms = new Map<string, { readonly id: string; readonly doc: FormDoc }>(
     p.forms.map((f) => [f.id, f]),
   );
-  const verbs = verbMethods([...p.forms.map((f) => f.doc), ...p.modules]);
-  const exportMethods = new Map(
-    [...verbMethods([...p.forms.map((f) => f.doc), ...p.modules], "Exports")].filter(
-      ([, m]) => m.takesArgs,
-    ),
-  );
   /** An ask's answer once the program has settled; one its handler left
    *  unanswered (it failed, or never answered) fails, with the errors. */
   async function answered(what: string, asked: Promise<JsonValue>): Promise<unknown> {
@@ -848,12 +834,6 @@ export async function startProgramHost(
   const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
-  /** The startup form is entered by the prelude before it starts its Load. */
-  const startFormId: string | null = opts.startup
-    ? formOf(opts.startup.form)
-    : p.project.startup === STARTUP_MAIN
-      ? null
-      : p.project.startup;
   const entered = createEnteredForms();
   const blockOwners = new Map<number, string | null>();
   const activeForm = (): string | null =>
@@ -1289,10 +1269,7 @@ export async function startProgramHost(
         : {}),
     stdlib: true,
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
-    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls), p.records, {
-      closeToTray: p.project.app.closeToTray,
-      rowsDebug: opts.rowsDebug === true,
-    }),
+    library: prepared.prelude,
     methods: {
       "wrench.enter": json((fid: string) => {
         entered.enter(fid, bindings?.runningBlocks().at(-1) ?? null);
@@ -1892,21 +1869,6 @@ export async function startProgramHost(
     };
     debugging.ready?.(programDebug);
   }
-  // Each form's class on its base class, as runtime.ts compiles it.
-  const runnable: ProjectDoc = {
-    ...p,
-    forms: p.forms.map((f) => ({
-      id: f.id,
-      doc: { ...f.doc, code: runnableFormCode(f.doc.code, f.doc.form.name) ?? f.doc.code },
-    })),
-    userControls: p.userControls.map((u) => ({
-      id: u.id,
-      doc: {
-        ...u.doc,
-        code: runnableUserControlCode(u.doc.code, u.doc.form.name) ?? u.doc.code,
-      },
-    })),
-  };
   /** A boot step, or the abort: a step parked in a host call need not come
    *  back for an aborted start to end (whatever thread the VM is on). */
   const untilEnded = <T>(step: Promise<T>): Promise<T> =>
@@ -1922,7 +1884,7 @@ export async function startProgramHost(
   // A project that fails to compile, boot or start leaves nothing behind.
   let startupName: string | null;
   try {
-    const source = projectSource(runnable);
+    const source = prepared.source;
     prefixLines = source.prefixLines;
     lines = { units: source.units, libraries: resolved.libraries };
     // The breakpoints, now that the program's lines are known (nothing of
@@ -1930,46 +1892,19 @@ export async function startProgramHost(
     if (debugging) programDebug?.setBreakpoints(debugging.breakpoints());
     const compiled = await untilEnded(vm.interpret(source.source));
     if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
-    const boot: BootForm[] = p.forms.map((f) => {
-      const cls = findClass(outline(f.doc.code), f.doc.form.name);
-      return {
-        id: f.id,
-        name: f.doc.form.name,
-        objects: formObjects(f.doc),
-        userConstructor: !!cls?.members.some(
-          (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
-        ),
-        handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
-      };
-    });
     // Its verbs and exports answer Apps.tell and Export (Program.onVerb /
     // onExport); a design preview, which stops before Load, answers none.
     if (
       !opts.stopBeforeLoad &&
-      (verbs.size || exportMethods.size) &&
+      prepared.answers &&
       (await untilEnded(
-        vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
+        vm.interpret(prepared.answers, {
           library: true,
         }),
       )) !== 0
     )
       throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
-    const partBoot = p.userControls.map((u) => ({
-      id: u.id,
-      name: u.doc.form.name,
-      userConstructor: !!findClass(outline(u.doc.code), u.doc.form.name)?.members.some(
-        (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
-      ),
-    }));
-    // The UserControl each control type names (runtime.ts's): the
-    // project's, then its libraries'.
-    const named = registryUserControls(p, libraryUnits).map((u) => ({
-      name: u.doc.form.name,
-      id: u.id,
-    }));
-    if (
-      (await untilEnded(vm.interpret(bootSource(boot, partBoot, named), { library: true }))) !== 0
-    )
+    if ((await untilEnded(vm.interpret(prepared.boot, { library: true }))) !== 0)
       throw new ProgramFailure(
         `boot failed: ${JSON.stringify(vm.errors())}`,
         shownStop(vm.errors()),
@@ -1978,16 +1913,10 @@ export async function startProgramHost(
     if (attached) mainRunning = true;
     const before = vm.errors().length;
     const startRun = engine
-      .interpret(
-        startSource(
-          startFormId === null ? "main" : { form: startFormId },
-          opts.stopBeforeLoad === true,
-        ),
-        {
-          ...debugOptions({ library: true }),
-          ...(stepInto ? { debug: true, stepInto: true } : {}),
-        },
-      )
+      .interpret(prepared.startup.source, {
+        ...debugOptions({ library: true }),
+        ...(stepInto ? { debug: true, stepInto: true } : {}),
+      })
       .finally(() => entered.interpretSettled());
     if (attached) {
       // Main.run() runs on: the start is over once it waits for input or

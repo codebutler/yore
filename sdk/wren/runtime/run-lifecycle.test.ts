@@ -18,6 +18,7 @@ import { startRun, type RunCallbacks, type RunOutput, type RunHandle } from "./r
 import { wireByName } from "./test-wiring.ts";
 import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
+import { startProgramHost } from "./testing/program-host.ts";
 
 const host = recordingWindowEnvironment(1024, 720);
 const releases: (() => void)[] = [];
@@ -119,6 +120,61 @@ async function run(
     await handle.ended;
   }
 }
+
+test("shared preparation preserves desktop diagnostics and sandbox error attribution", async () => {
+  for (const sample of [
+    { code: "// missing\nclass Other {}", line: 1, message: "code has no class Form1" },
+    { code: "// wrong base\nclass Form1 {}", line: 2, message: "class must be declared" },
+    {
+      code: 'import "gui/form" for Form\nclass Form1 is Form {\n  bad() { var = 1 }\n}\n',
+      line: 3,
+      message: "Expected expression",
+    },
+    {
+      code: 'import "gui/form" for Form\nimport "/Missing.wrench" for Missing\nclass Form1 is Form {}\n',
+      line: 2,
+      message: "Missing.wrench",
+    },
+  ]) {
+    const base = blankProject();
+    const p = replaceForm(base, "f_1", setCode(base.forms[0]!.doc, sample.code));
+    const diagnostics: { unit: string; line: number; message: string }[] = [];
+    const shown: [string, number][] = [];
+    const handle = startRun(
+      p,
+      {
+        output() {},
+        print() {},
+        state() {},
+        diagnostics: (items) => diagnostics.push(...items),
+        showCode: (unit, line) => shown.push([unit, line]),
+        code: () => "",
+        projectName: () => "Source probe",
+      },
+      {
+        app: "wrench-run",
+        mode: "ide",
+        title: "Source probe",
+        path: "",
+        placeKey: "probe",
+        readLibrary: async () => null,
+      },
+    );
+    try {
+      await handle.ended;
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]).toMatchObject({ unit: "f_1", line: sample.line });
+      expect(diagnostics[0]!.message).toContain(sample.message);
+      // Only a VM compile error opens the source editor automatically.
+      expect(shown).toEqual(sample.message === "Expected expression" ? [["f_1", 3]] : []);
+      // The test API continues to reject; it does not emit IDE callbacks.
+      await expect(startProgramHost(p)).rejects.toThrow(sample.message);
+    } finally {
+      handle.end();
+      await handle.ended;
+    }
+  }
+}, 20000);
 
 describe("Forms.X while its form closes", () => {
   test("a form shown by another form keeps its own lifetime when the caller closes", async () => {

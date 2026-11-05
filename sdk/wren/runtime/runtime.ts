@@ -139,37 +139,23 @@ import type {
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
-import {
-  libraryControlsOf,
-  registryUserControls,
-  type LibraryControls,
-} from "./controls/project-controls.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
 import { docFormId } from "./form-copies.ts";
 import {
-  bootSource,
-  documentsSource,
   documentsStartSource,
   formBaseName,
   formBaseSource,
   newCopySource,
   runnableFormCode,
-  runnableUserControlCode,
-  verbMethods,
-  verbsSource,
   programErrorText,
   wrenString,
-  formObjects,
   bootFormParts,
-  preludeForms,
-  preludeSource,
-  startSource,
-  type BootForm,
 } from "./prelude.ts";
 import { createAskLedger } from "./ask-ledger.ts";
+import { prepareProgram } from "./program-source.ts";
 import { createEnteredForms } from "./current-form.ts";
 import {
   errorReports,
@@ -192,12 +178,7 @@ import {
 } from "../../system/program/internal/program.ts";
 import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
-import {
-  locateLibraryLine,
-  resolveLibraries,
-  type LibraryReader,
-  type ResolvedLibraries,
-} from "./libraries.ts";
+import { locateLibraryLine, type LibraryReader, type ResolvedLibraries } from "./libraries.ts";
 import { readText } from "../../system/files.ts";
 import {
   breakpointLines,
@@ -214,8 +195,6 @@ import { withMobileOverrides, type FormDoc } from "./form-model.ts";
 import { isMobile } from "../../system/environment.ts";
 import {
   STARTUP_MAIN,
-  hasMainRun,
-  selfPlacingUserControl,
   projectSource,
   projectResource,
   type ProjectDoc,
@@ -573,9 +552,6 @@ function handlerTable(doc: FormDoc, code: string): Map<string, number> {
 
 export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): RunHandle {
   const proc = getProc(info.app);
-  /** The UserControls the project's libraries export (F15.5): known once
-   *  they are read, at start. */
-  let libraryUnits: LibraryControls = [];
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
@@ -628,7 +604,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const swapWindows: { unit: string; start: number; end: number }[] = [];
   /** Whether each form's class declared `construct new()` at boot (its boot
    *  class calls super() then; a re-swap keeps it that way). */
-  const userConstructors = new Map<string, boolean>();
   const unregister = proc.registerTeardown(() => end());
   // The run is an explicit process service while its VM is alive. A form can
   // close during a waiting handler, which may still show another form. The
@@ -743,12 +718,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
-  const codeUnits = [...project.forms.map((f) => f.doc), ...project.modules];
-  const verbs = verbMethods(codeUnits);
-  // A document app's Export ▸ rows (G7.2): its Exports class's statics.
-  const exportMethods = new Map(
-    [...verbMethods(codeUnits, "Exports")].filter(([, m]) => m.takesArgs),
-  );
   /** Settles once the startup object is queued (or the run could not
    *  start): verb calls queue behind it. */
   let startupDone: () => void = () => {};
@@ -1656,105 +1625,33 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   async function start(): Promise<void> {
     setState("starting");
-    const runnableCode = new Map<string, string>();
     cb.diagnostics([]);
     cb.output({ kind: "info", text: `// Run ${info.title ?? "the project"}` });
-    const boot: BootForm[] = [];
-    for (const { id, doc } of project.forms) {
-      const cls = findClass(outline(doc.code), doc.form.name);
-      if (!cls) {
-        refuse(
-          `Compile error: ${doc.form.name}'s code has no class ${doc.form.name}. It must declare \`class ${doc.form.name} is Form\`.`,
-          id,
-        );
-        return;
-      }
-      const code = runnableFormCode(doc.code, doc.form.name);
-      if (code === null) {
-        refuse(
-          `Compile error: ${doc.form.name}'s class must be declared \`class ${doc.form.name} is Form\`.`,
-          id,
-          cls.startLine,
-        );
-        return;
-      }
-      runnableCode.set(id, code);
-      const userConstructor = cls.members.some(
-        (m) => m.kind === "constructor" && m.name === "new" && m.params.length === 0,
-      );
-      userConstructors.set(id, userConstructor);
-      boot.push({
-        id,
-        name: doc.form.name,
-        userConstructor,
-        handlers: [...designs.get(id)!.handlers].map(([method, arity]) => ({ method, arity })),
-        objects: formObjects(doc),
-      });
-    }
-    // Each UserControl's class on its base class (F15): its instances are
-    // made when a form that places one loads.
-    const partBoot: BootForm[] = [];
-    const circular = selfPlacingUserControl(project);
-    if (circular) {
-      refuse(
-        `${circular.doc.form.name} is placed inside itself, so it could never be built. Remove it from its own surface.`,
-        circular.id,
-      );
-      return;
-    }
-    for (const { id, doc } of project.userControls) {
-      const name = doc.form.name;
-      const cls = findClass(outline(doc.code), name);
-      const code = cls ? runnableUserControlCode(doc.code, name) : null;
-      if (!cls || code === null) {
-        refuse(
-          `Compile error: ${name}'s class must be declared \`class ${name} is UserControl\`.`,
-          id,
-          cls?.startLine,
-        );
-        return;
-      }
-      runnableCode.set(id, code);
-      const userConstructor = cls.members.some(
-        (m) => m.kind === "constructor" && m.name === "new" && m.params.length === 0,
-      );
-      partBoot.push({ id, name, userConstructor, handlers: [], objects: formObjects(doc) });
-    }
-    const runnable: ProjectDoc = {
-      ...project,
-      forms: project.forms.map((f) => ({
-        id: f.id,
-        doc: { ...f.doc, code: runnableCode.get(f.id) ?? f.doc.code },
-      })),
-      userControls: project.userControls.map((u) => ({
-        id: u.id,
-        doc: { ...u.doc, code: runnableCode.get(u.id) ?? u.doc.code },
-      })),
-    };
-    const startup = project.project.startup;
-    if (startup === STARTUP_MAIN) {
-      if (!hasMainRun(project)) {
-        refuse(
-          "Compile error: the startup object is Main.run(), but no module declares `class Main` with `static run()`.",
-        );
-        return;
-      }
-    } else if (!designs.has(startup)) {
-      refuse("The project has no startup form. Choose one in Project Properties.");
-      return;
-    }
-    // Its libraries, and theirs: read now, since the VM loads an import
-    // synchronously. One that cannot be used stops the run at its import.
-    resolved = await resolveLibraries(project, info.file ?? "", info.readLibrary ?? readVfsText);
+    const preparation = await prepareProgram(project, {
+      file: info.file,
+      readLibrary: info.readLibrary ?? readVfsText,
+      presentation: {
+        mobile: isMobile(),
+        rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",
+        run: `wrench-run:${serial}`,
+        placeKey: info.placeKey,
+        desktop: info.desktop?.kind,
+      },
+    });
     if (over()) return;
-    libraryUnits = libraryControlsOf(resolved);
-    const bad = resolved.problems[0];
-    if (bad) {
-      const lib = bad.from ? resolved.libraries.get(bad.from) : null;
-      if (bad.from === null) refuse(`Compile error: ${bad.message}`, bad.unit, bad.line);
-      else refuse(`Compile error in the library ${lib?.title ?? bad.from}: ${bad.message}`);
+    if (!preparation.ok) {
+      const problem = preparation.problem;
+      if (problem.kind === "project") refuse(problem.message, problem.unit, problem.line);
+      else {
+        const bad = problem.problems[0]!;
+        if (bad.from === null) refuse(`Compile error: ${bad.message}`, bad.unit, bad.line);
+        else refuse(`Compile error in the library ${problem.title ?? bad.from}: ${bad.message}`);
+      }
       return;
     }
+    const prepared = preparation.program;
+    const startup = project.project.startup;
+    resolved = prepared.resolved;
     try {
       const { createVM } = await import("../index.ts");
       const created = await createVM({
@@ -1766,18 +1663,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         ...(info.file ? { mainPath: info.file } : {}),
         // Each form's controls are built as this device lays them out (a
         // phone's own values, form-model.ts withMobileOverrides).
-        library: preludeSource(
-          preludeForms(project.forms.map(onThisDevice)),
-          preludeForms(project.userControls.map(onThisDevice)),
-          project.records,
-          {
-            closeToTray: project.project.app.closeToTray,
-            rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",
-            run: `wrench-run:${serial}`,
-            placeKey: info.placeKey,
-            desktop: info.desktop?.kind,
-          },
-        ),
+        library: prepared.prelude,
         methods,
         hosts: {
           bindings: [],
@@ -1883,7 +1769,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
     // Every module and form, exactly as written, as one text — each form's
     // class on its base class (runnableFormCode; same lines).
-    const compiled = await interpret(projectSource(runnable).source, false);
+    const compiled = await interpret(prepared.source.source, false);
     if (over()) return;
     if (compiled.rc !== 0) {
       // Wren reports a cascade after the first syntax error; VB6 shows the
@@ -1902,8 +1788,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
     // The Verbs class's statics answer Apps.tell, and the Exports class's
     // the document's Export ▸ rows (G3.4, R7): Program.onVerb / onExport.
-    if (verbs.size || exportMethods.size) {
-      const declared = await interpret(verbsSource(verbs.values(), exportMethods.values()), true);
+    if (prepared.answers) {
+      const declared = await interpret(prepared.answers, true);
       if (over()) return;
       if (declared.rc !== 0) {
         cb.output({ kind: "error", text: "The run could not reach its Verbs class." });
@@ -1916,22 +1802,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Each form's toolbar arrangement is kept per project (the IDE) or made
     // app, like its window's place.
     const place = `\nWrenchForms_.place_ = ${wrenString(info.placeKey)}`;
-    // The UserControl each control type names: the project's, then its
-    // libraries' (the registry's order).
-    const named = registryUserControls(project, libraryUnits).map((u) => ({
-      name: u.doc.form.name,
-      id: u.id,
-    }));
-    // A document app's kind (R8): it opens its files in copies of the
-    // document form.
-    const documents =
-      docSpec && docForm
-        ? `\n${documentsSource(docSpec, docForm.id, project.project.app.scheme)}`
-        : "";
-    const booted = await interpret(
-      bootSource(boot, partBoot, named) + pulses + place + documents,
-      true,
-    );
+    // A document kind remains a separate boot stage: previews do not start it.
+    const documents = prepared.documents ? `\n${prepared.documents}` : "";
+    const booted = await interpret(prepared.boot + pulses + place + documents, true);
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = stoppedBy(booted.reports);
@@ -1968,7 +1841,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // A document app starts on its files (its document form is the
         // startup object): the ones it was launched with, else its drafts.
         if (docForm && startup === docForm.id) {
-          const started = await interpret(documentsStartSource(true), true);
+          const started = await interpret(prepared.startup.source, true);
           if (started.rc !== 0) {
             const runtime = stoppedBy(started.reports);
             if (runtime)
@@ -1977,10 +1850,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           return;
         }
         dtrace("startup interpret begins", startup, "stepInto", stepPending);
-        const { rc, reports, failedBlock } = await interpret(
-          startSource(startup === STARTUP_MAIN ? "main" : { form: startup }),
-          true,
-        );
+        const { rc, reports, failedBlock } = await interpret(prepared.startup.source, true);
         dtrace("startup interpret returned rc", rc);
         // A document app whose startup form is another (a launcher): the
         // files it was launched with open after it.

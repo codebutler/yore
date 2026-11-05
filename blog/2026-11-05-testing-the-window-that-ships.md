@@ -130,3 +130,26 @@ claim that the runners have been unified. They establish the private service
 boundary needed before sharing the generated startup and, later, the engine.
 A real toolkit window and a real document model are useful precisely because
 their environment can be supplied without quietly substituting their behavior.
+
+## Share the source before sharing the engine
+
+The next extraction moves source preparation into `program-source.ts`: class
+validation, library resolution, the runnable source and its line map, prelude,
+constructor boot, verb registrations, and the document declaration and startup.
+Both hosts consume that preparation. The reader, mobile layout choice and
+presentation options are inputs; it creates no VM and installs no environment.
+The control registry's pure unit selection moved out separately, keeping source
+preparation from depending on its UserControl preview implementation.
+
+The characterization tests compare output with the existing common builders,
+including every newline and generated prefix. Executed main-thread and worker
+tests then fail inside an imported library and check its original module and
+line. A real-runtime test compares missing classes, wrong bases, VM compile
+errors and failed imports with the sandbox's rejected starts. The desktop keeps
+its diagnostics and source navigation; the sandbox keeps its thrown errors.
+
+An explicit form start and an application document launch remain separate
+choices. The old sandbox driver still addresses the default form, while the
+application's generated document launch creates copies. Resolving that driver
+mapping belongs with the shared session owner. Extracting the text removes one
+source of drift without hiding the execution and lifetime work still ahead.

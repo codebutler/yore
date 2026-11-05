@@ -3,10 +3,25 @@
 // load before the page can show it.
 import { BOOT_LOOK, litSegments } from "../boot-look.js";
 
+/**
+ * One host's readout: its elements and the running indeterminate light.
+ * @typedef {{
+ *   root: HTMLElement,
+ *   bar: HTMLElement,
+ *   segments: HTMLElement[],
+ *   label: HTMLElement,
+ *   animations: Animation[],
+ *   indeterminate?: boolean,
+ * }} Readout
+ */
+
+/** @type {WeakMap<HTMLElement, Readout>} */
 const readouts = new WeakMap();
+/** @param {number} opacity */
 const accent = (opacity) => `rgb(var(--c-accent) / ${opacity})`;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** @param {Record<string, string>} style */
 function div(style, text = "") {
   const element = document.createElement("div");
   Object.assign(element.style, style);
@@ -34,6 +49,7 @@ export function bootCurtainStyle() {
   };
 }
 
+/** @param {"left" | "right"} side */
 function ticks(side) {
   const t = BOOT_LOOK.ticks;
   return div({
@@ -46,6 +62,7 @@ function ticks(side) {
   });
 }
 
+/** @param {HTMLElement} host @returns {Readout} */
 function createReadout(host) {
   const { title, bar: b, label: l } = BOOT_LOOK;
   const root = div({
@@ -93,11 +110,13 @@ function createReadout(host) {
     label,
   );
   host.append(root);
+  /** @type {Readout} */
   const readout = { root, bar, segments, label, animations: [] };
   readouts.set(host, readout);
   return readout;
 }
 
+/** @param {Readout} readout @param {boolean} on */
 function runIndeterminate(readout, on) {
   for (const animation of readout.animations) animation.cancel();
   readout.animations = [];
@@ -125,17 +144,18 @@ function runIndeterminate(readout, on) {
  * @param {{ label: string, fraction?: number }} progress */
 export function updateBootReadout(host, progress) {
   const readout = readouts.get(host) ?? createReadout(host);
-  const indeterminate = progress.fraction === undefined;
+  const fraction = progress.fraction;
+  const indeterminate = fraction === undefined;
   if (indeterminate !== readout.indeterminate) {
     readout.indeterminate = indeterminate;
     runIndeterminate(readout, indeterminate);
   }
-  const lit = indeterminate ? 0 : litSegments(progress.fraction);
+  const lit = indeterminate ? 0 : litSegments(fraction);
   if (indeterminate) readout.bar.removeAttribute("aria-valuenow");
   else
     readout.bar.setAttribute(
       "aria-valuenow",
-      String(Math.round(Math.max(0, Math.min(1, progress.fraction)) * 100)),
+      String(Math.round(Math.max(0, Math.min(1, fraction)) * 100)),
     );
   if (!indeterminate)
     readout.segments.forEach((segment, index) => {
@@ -152,6 +172,7 @@ export function clearBootReadout(host) {
   readouts.delete(host);
 }
 
+/** @param {string} label */
 export async function showEarlyBootProgress(label) {
   if (!document.body) {
     await new Promise((resolve) =>

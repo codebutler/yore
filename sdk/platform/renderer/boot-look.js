@@ -26,7 +26,8 @@ export const BOOT_LOOK = Object.freeze({
   ticks: { inset: 24, width: 12, verticalInset: "10%", accentOpacity: 0.4, periodPx: 24 },
 });
 
-/** The segments lit for `fraction` (0–1) of the bar. */
+/** The segments lit for `fraction` (0–1) of the bar.
+ * @param {number} fraction */
 export function litSegments(fraction) {
   return Math.round(Math.max(0, Math.min(1, fraction)) * BOOT_LOOK.bar.segments);
 }

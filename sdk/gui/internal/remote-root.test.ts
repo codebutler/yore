@@ -567,12 +567,19 @@ test("a worker that never acknowledges cannot hold a picture past its deadline",
   h.remote.child(tile);
   await h.settle();
   const id = windowFrameNode(h.real).id;
-  h.emit(press(h.shadowOf(tile.id).id));
-  expect(windowPresentationHeld(id)).toBe(true);
-  expect(windowPresentationHeld(id, performance.now() + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(
-    false,
-  );
-  h.dispose();
+  // Check the policy deadline, not whether this loaded test host can run the
+  // synchronous input/assertion sequence in less than the 12 ms hold budget.
+  const started = 1000;
+  const clock = jest.spyOn(performance, "now").mockReturnValue(started);
+  try {
+    h.emit(press(h.shadowOf(tile.id).id));
+    expect(windowPresentationHeld(id)).toBe(true);
+    expect(windowPresentationHeld(id, started + APP_WORKER_PRESENTATION_HOLD_MS - 0.01)).toBe(true);
+    expect(windowPresentationHeld(id, started + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(false);
+  } finally {
+    clock.mockRestore();
+    h.dispose();
+  }
 });
 
 test("disposing a shadow mid-hold releases its picture exactly once", async () => {

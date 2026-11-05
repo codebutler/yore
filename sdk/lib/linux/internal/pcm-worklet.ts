@@ -69,18 +69,19 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
     const channels = chunk.channels;
     const frames = Math.floor(chunk.data.length / channels);
     const c = channels === 1 ? 0 : ch;
-    const a = chunk.data[frame * channels + c] / 32768;
+    const a = chunk.data[frame * channels + c]! / 32768;
     // Interpolate within the chunk; hold flat at the boundary (event-sound
     // tolerance — a one-sample flat spot at a chunk seam is inaudible).
     const nf = frame + 1 < frames ? frame + 1 : frame;
-    const b = chunk.data[nf * channels + c] / 32768;
+    const b = chunk.data[nf * channels + c]! / 32768;
     return a + (b - a) * frac;
   }
 
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0];
-    const left = out[0];
-    const right = out.length > 1 ? out[1] : out[0];
+    const left = out?.[0];
+    if (!left) return true;
+    const right = out?.[1] ?? left;
     const step = GUEST_RATE / sampleRate;
     for (let i = 0; i < left.length; i++) {
       const head = this.queue[0];

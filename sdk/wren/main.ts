@@ -73,7 +73,7 @@ const callbacks: WrenCallbacks = {
   // registered with the VM before it ran anything. null: no such module.
   loadModule(id: number, name: string) {
     const h = hosts.get(id);
-    return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
+    return h && Object.hasOwn(h.modules, name) ? (h.modules[name] ?? null) : null;
   },
   // An import's canonical name (wren_host.c's resolveModuleFn): a Wrench
   // library's absolute path; null keeps the name as written.

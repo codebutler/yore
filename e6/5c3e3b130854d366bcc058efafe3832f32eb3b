@@ -1,0 +1,21 @@
+sdk/wren/bindings/dispatch.ts
+  s_54a16b1fabe656::t_1245b4ec52e278 744,764,766,809-817,825-843,848,859,877
+sdk/wren/bindings/parked-callback.test.ts
+  s_54a16b1fabe656::t_7c02bcdf639bad 1-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e65c3e3b130854d366bcc058efafe3832f32eb3b",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

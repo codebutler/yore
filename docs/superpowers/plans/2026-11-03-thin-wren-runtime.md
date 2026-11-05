@@ -567,25 +567,106 @@ binding · 4 toolkit/system gap first.
      stops at `failButton_Click()`, unit `f_2`, line 5 on both revisions.
      R12 now covers this in `run-context.test.ts` before removing the scope.
 
-## Remaining boundary audit (2026-11-05)
+## Final ownership audit — implemented, pending integration (2026-11-05)
 
-R1–R8, R10–R11, R13–R18 and R20 retain the completed work documented above
-and in the merged series. R9 is covered above; R12 is implemented and locally validated below. R19
-landed as #2343 and is described below. The test host uses real Forms after
-#2339 and shares R12's callback-context semantics; shared source preparation
-(#2346) and the remaining program-session extraction are separately owned
-follow-ups, not complete in this change.
+The integration candidate is based on main `80a8b2408` and the reviewed
+shutdown head `789055204`. R1–R20 are implemented in this candidate. R12 and
+the shared-runner follow-ups below remain pending integration into main;
+this status does not claim their PRs have merged or that integration CI passed.
+R1–R11, R13–R20, the real sandbox Form migration (#2339), and isolated
+Documents dependencies (#2344) are already on this main. R9 (#2340) and
+R19 (#2343) retain their existing behavior and evidence.
 
-The production run host now retains three messages: form adoption,
-bindingPushed and bindingFailed. Adoption gives the program host
-its form identity. The binding messages are intentional IDE instrumentation:
-pulses are emitted only when the IDE requests them, and failures identify
-an isolated bound row for the amber cord/design preview diagnostic. They
-are not widget setters, application services, or an alternate binding path.
+| Pending reviewed phase | PR | Owning source |
+| --- | --- | --- |
+| Pure source preparation and diagnostic mapping | #2346 | `program-source.ts`, `program-units.ts` |
+| R12 captured native callback ownership | #2347 | `bindings/`, VM bridge/backends, generated callbacks |
+| Program, VM, Form and caller lifetime | #2349 | `program-session.ts` |
+| Nested host-call resume gaps | #2354 | `bindings/dispatch.ts` |
+| Shared execution/startup and invocation-specific reports/asks | #2355 | `program-session.ts`, `ask-ledger.ts`, binding settlement |
+| Real generated document-copy drivers | #2360 | `testing/program-host.ts`, `form-driver.ts`, `document-host.ts` |
+| Service-originated request admission and tracking | #2363 | `ProgramSession.ask`, ProgramSpec admission adapter |
+| Automatic sandbox End and real close-box driving | #2365 | session activity, test-host idle policy and drivers |
 
+The production run host retains three messages: form adoption,
+`bindingPushed` and `bindingFailed`. Adoption gives the shared session its Form
+identity. The binding messages are intentional IDE instrumentation: pulses
+are emitted only when requested, and failures identify an isolated bound row
+for the amber cord/design-preview diagnostic. They are not widget setters,
+application services, or an alternate binding path.
 
-The remaining test-host extraction shares environment-injected program machinery;
-it must not recreate the retired enter/leave protocol or a second caller stack.
+`ProgramSession` exclusively owns the program VM, Program and adopted Form
+lifetimes, captured caller context, request ledger, execution queue, report
+collection, and bootstrap/start stages. It owns Program.end and service asks;
+adapters cannot substitute caller ownership or another interpreter. Prepared
+source retains user line/module attribution and has no environment imports.
+
+The necessary adapters remain distinct. `runtime.ts` presents desktop windows,
+formats diagnostics, admits requests behind startup, and drives IDE debugging,
+Edit and Continue, and terminal I/O. Its busy guard also covers error-sheet
+finalization, debugger evaluation and hot swaps; it delegates application
+interpretation to the session. `testing/program-host.ts` supplies an isolated UI
+environment, service fakes, recordings, modal/input drivers and fake-time
+settlement. It observes actual adopted Forms, including generated document
+copies, and invokes shared-session disposal when its explicit `endWhenClosed`
+policy applies. Closed-driver identity and recorded results remain inspectable
+without retaining a VM or subscriptions. `endWhenClosed: false` intentionally
+permits lower-level windowless execution.
+
+`testing/document-host.ts` injects isolated file, session and invite dependencies
+into the real Documents Kind. It observes already-started claimed work so driver
+settlement waits for adoption and drains newly started work; the Kind retains
+execution, errors and document lifetimes. The Tests runner's script VM and the
+restricted designer Canvas-preview VM execute different programs. Neither is a
+duplicate application runtime. No further extraction is required merely to
+reduce these adapters' line counts.
+
+Regression coverage retained in the candidate:
+
+- `run-documents.test.ts`: peer frames without file chrome; untouched draft
+  removal; initial Load remaining clean; edited Cancel and Delete-to-Trash
+  preserving identity and content.
+- `form-load-vm.test.ts`: async Unload synchronized by an actual held host call
+  on both threads. `run-lifecycle.test.ts` and `run-context.test.ts`: independent
+  Form lifetimes, closing identity, nested dialog failure parent, original
+  source trace, and IDE error-stop context.
+- `program-source.test.ts`, `program-session.test.ts`, and
+  `program-session-activity.test.ts`: source/phase parity, two-host isolation,
+  one-host abort, late acquisition, queued execution, nested reports and asks,
+  caught versus uncaught errors, and authoritative activity through startup.
+- `document-driver.test.ts`: explicit preview/named startup, a document Form
+  other than the first design, concurrent copies with identical control names,
+  stale drivers after id reuse, startup aliases, nested placement, held file
+  reads, errors/End, modal Load, quiescence and isolated draft/Trash semantics.
+- `service-export.test.ts`: real service exports with success, delayed answer,
+  missing answer, handler failure and End on both VM threads. Session admission
+  tests cover held admission, rejection, End and late gate resolution.
+- `program-end.test.ts`: cancellation, async Unload, hidden kept windows,
+  successor Forms, queued work, refused post-close delivery, independent hosts,
+  autonomous attached-terminal completion/error and observable disposal failure.
+  `runner.test.ts` retains first-read terminal startup, fresh TestRun boot,
+  deterministic startup cancellation, debugger and Edit-and-Continue coverage.
+
+The source refresh's obsolete constructor-map comment removal is already
+subsumed by session extraction. The R12 remote-root fixture's deterministic
+clock correction is included, as is current main's held-clock watchdog fixture.
+The R12 and resume-gap evidence below is retained. Generated bindings and the
+pinned native artifact must be verified on the final integration tree; prior
+phase gates remain phase evidence, not a substitute for the integration gate.
+
+Inherited limitations remain explicit. `WrenchPlace_.watchSlot_` still applies
+initial slot anchors one VM round after layout, and code-added children in a
+flowing container remain anchored rather than flowed (the historical note
+above). JavaScript has no implicit async Load context: calling a Form's own
+load/show after the handler's first await joins its pending Load; awaiting that
+call inside the handler creates a cycle. Call before awaiting or outside Load.
+`gui/internal/load-context.ts` documents the contract and `gui/form.test.ts`
+characterizes both methods deterministically. Earlier browser document typing
+produced an empty body on both reference and candidate; this extraction does
+not claim to fix it. Driver regressions still verify edited content in Trash.
+These are inherited documented boundaries, not unfinished ownership work in
+this extraction. Publication, integration validation and merge status remain
+separate from implementation completion.
 
 ## R19 — generated design-preview Paint (2026-11-05)
 
@@ -675,8 +756,9 @@ Final evidence:
   pass: **14,653 tests passed, 135 platform skips, zero failures** across all
   four shards (3,242 / 3,769 / 4,493 / 3,149). Retired enter/leave fixture stubs
   are removed; their 15 focused tests also pass. R9's separate CI run hit two
-  runner-test failures and is held for the test-host owner's scoped diagnostic
-  and cancellation-fixture correction; this does not claim that CI passed.
+  runner-test failures at that checkpoint. The later diagnostic/cancellation
+  fixture correction landed with #2340; its original named-open failure was not
+  reproduced and is not attributed to the cancellation race.
 
 R12 was replayed as only its six implementation/adapter/fixture/evidence commits
 onto merged main `9f539f32b`. Current document isolation, generated Form
@@ -709,7 +791,8 @@ nested success/rejection, outer answer first, stale-ticket rejection, ended
 interpret cleanup/order, and real callback delivery on both VM threads. The
 shared-session execution tests also pass the actual same-handler request
 sequence both before and after the preceding handler finishes, including delayed
-answers. Its run-token accounting remains separate work.
+answers. Invocation run-token accounting is integrated by #2355, separately
+from the stable native callback ownership id.
 
 Real browser comparison through repository `agent-browser`, against fresh main
 `9f539f32b`, reproduced the blocked callback on both threads. With the patch,

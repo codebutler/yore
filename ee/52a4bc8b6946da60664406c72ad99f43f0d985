@@ -1,0 +1,67 @@
+sdk/gui/sizing.test.ts
+  s_96699ed2463e32::t_5ad8fccbda5e8e 245-248,255-264,271-283,286-294,296-313
+  s_96699ed2463e32::t_1a8db79547f8a1 314-345,359-362
+  s_96699ed2463e32::t_29b4439441b813 20,73-74,77,79,129,133-134,242
+  s_96699ed2463e32::t_49817318d17513 285
+  s_96699ed2463e32::t_0cdb44a83f6027 295
+  s_96699ed2463e32::t_61e46634a35622 3,284
+  s_96699ed2463e32::t_de6a79f3258d6f 130-132,249-254,265-270
+  s_96699ed2463e32::t_7c4de68d3403bb 6,346-358
+sdk/platform/renderer/yoga-layout.ts
+  s_96699ed2463e32::t_0b3f1535193785 581,631,635,714
+  s_96699ed2463e32::t_aef4fc8f418bf9 169-171,227-232,486,493,497-499,546-551,554,572
+  s_96699ed2463e32::t_111b4f39002ea8 500
+  s_96699ed2463e32::t_de6a79f3258d6f 594-595,642-643,646-654
+  s_96699ed2463e32::t_00d148907dc757 324-328,330
+  s_96699ed2463e32::t_95f3daa051628b 168,501,511,518,540,552-553,555-570,573-580,582-593,596,608-630,632-634,636-641,644-645,655-657
+  s_96699ed2463e32::t_0c4f3470090a61 597-603,605-607
+  s_ec0c8074a55d01::t_9053d85cad49b7 502,604
+sdk/gui/sizing.ts
+  s_96699ed2463e32::t_874f5edabc9a47 88,124,140,143-145
+  s_96699ed2463e32::t_b2fc9d9e342a68 4-5,19,25
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_96699ed2463e32::t_6d22014cd9462f 2,439-440,447,472-473,489-490
+  s_96699ed2463e32::t_2b2cc4c79ff89c 474
+  s_96699ed2463e32::t_de6a79f3258d6f 475-488
+sdk/platform/renderer/scene-layout.ts
+  s_96699ed2463e32::t_9b4b4c9be4d0b3 561,564
+  s_96699ed2463e32::t_cb1bb620d588e5 549,558,1418-1420,1424,1458,2713
+  s_96699ed2463e32::t_de6a79f3258d6f 363-368,562-563,565,1421-1423
+  s_96699ed2463e32::t_6cc53b490a028c 1346
+  s_96699ed2463e32::t_5e4c22de635d22 1255
+sdk/platform/renderer/dom/paint-css.ts
+  s_96699ed2463e32::t_874f5edabc9a47 35-36
+sdk/platform/renderer/yoga-layout.test.ts
+  s_96699ed2463e32::t_d977ba4b55bd8e 588-635
+  s_96699ed2463e32::t_212cbc137fcce3 636-664
+sdk/platform/renderer/types.ts
+  s_96699ed2463e32::t_874f5edabc9a47 312
+sdk/gui/internal/widgets/widget.ts
+  s_96699ed2463e32::t_874f5edabc9a47 524
+blog/2026-11-05-fill-keeps-its-caption.md
+  s_96699ed2463e32::t_7ffcbe8b4ee53e 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee52a4bc8b6946da60664406c72ad99f43f0d985",
+  "prompts": {},
+  "sessions": {
+    "s_96699ed2463e32": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab5f-ca58-7031-8821-b65334734621",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ec0c8074a55d01": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab61-2f62-76b1-8fab-e507d14656b8",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1118,6 +1118,11 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
         [blit copyFromTexture:host->outputTexture toTexture:frame->drawable.texture];
         [blit endEncoding];
       }
+      // Set once the readback is encoded, published after the commit: a
+      // `require` that fails between them leaves the last committed
+      // readback, never a buffer a test would wait on forever.
+      NSUInteger readbackWidth = 0, readbackHeight = 0;
+      bool readback = false;
       if (host->testHooks) {
         // What the drawable will show, copied out after everything that
         // writes it on this queue (Skia's buffers, the copy above).
@@ -1139,9 +1144,9 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
           destinationBytesPerRow:row
         destinationBytesPerImage:row * ht];
         [read endEncoding];
-        host->testReadbackCommand = command;
-        host->testReadbackWidth = w;
-        host->testReadbackHeight = ht;
+        readback = true;
+        readbackWidth = w;
+        readbackHeight = ht;
       }
       if (std::getenv("YORE_SKIA_PRESENTATION_TRACE") && host->submitted % 64 == 0) {
         size_t reported = 0, dropped = 0;
@@ -1172,6 +1177,11 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       }
       const double committedMedia = CACurrentMediaTime();
       [command commit];
+      if (readback) {
+        host->testReadbackCommand = command;
+        host->testReadbackWidth = readbackWidth;
+        host->testReadbackHeight = readbackHeight;
+      }
       if (frame->marker) {
         // Dropping the oldest unmeasured frame leaves the attribution's
         // lastCommitted at an older present, so the dropped frame's spans are

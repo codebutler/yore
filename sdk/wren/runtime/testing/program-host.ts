@@ -139,7 +139,10 @@ export interface TestRunOptions {
    *  does in Wrench (`[wrench-rows]`). */
   readonly rowsDebug?: boolean;
   /** Input and arguments for a terminal project under the in-memory runner. */
-  readonly terminal?: { readonly args?: readonly string[]; readonly lines?: readonly string[] };
+  readonly terminal?: {
+    readonly args?: readonly string[];
+    readonly lines?: readonly string[];
+  };
   /** What the Dialog calls that ask return, in order: confirm (true once
    *  they run out), prompt / show / openFile / saveFile / pickColor /
    *  pickFont (null once they run out; show's default is its first button).
@@ -253,7 +256,10 @@ export interface TestRun {
   /** The serials whose Event had preventDefault() called (held keys). */
   /** The windows code built with `Window.new()` and showed, in order, each
    *  mounted on a RecordingRenderer as the desktop would mount it. */
-  readonly windows: readonly { readonly window: Window; readonly request: WindowShowRequest }[];
+  readonly windows: readonly {
+    readonly window: Window;
+    readonly request: WindowShowRequest;
+  }[];
   /** Send toolkit input into a shown window (the widget `event.id` is in),
    *  as its renderer would, then run the blocks it fired. */
   emit(event: WidgetEvent): Promise<number>;
@@ -558,13 +564,12 @@ export async function startProgramHost(
     file: opts.file,
     readLibrary: async (path) => opts.libraries?.get(path) ?? null,
     presentation: { rowsDebug: opts.rowsDebug === true },
-    // The host's existing driver starts the default form. Moving document
-    // apps to their generated copies is the subsequent engine extraction.
-    ...(startFormId === null
-      ? {}
-      : {
-          start: { kind: opts.stopBeforeLoad ? "preview" : "form", id: startFormId },
-        }),
+    // This driver still selects the startup object explicitly. Application
+    // document launch and generated-copy lookup move together next.
+    start: {
+      kind: opts.stopBeforeLoad ? "preview" : "form",
+      id: startFormId ?? STARTUP_MAIN,
+    },
   });
   if (!preparation.ok) {
     const problem = preparation.problem;
@@ -1305,7 +1310,7 @@ export async function startProgramHost(
     interpret: async (source, options) => {
       if (mainRunning) throw notNow();
       try {
-        return await engine.interpret(source, debugOptions(options));
+        return (await session.execute(source, debugOptions(options))).rc;
       } finally {
         // What it ran may have built controls (a Repeater's rows).
         syncBuilt();
@@ -1777,32 +1782,38 @@ export async function startProgramHost(
     // The breakpoints, now that the program's lines are known (nothing of
     // the project's runs before this compile).
     if (debugging) programDebug?.setBreakpoints(debugging.breakpoints());
-    const compiled = await untilEnded(vm.interpret(source.source));
-    if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
-    // Its verbs and exports answer Apps.tell and Export (Program.onVerb /
-    // onExport); a design preview, which stops before Load, answers none.
-    if (
-      !opts.stopBeforeLoad &&
-      prepared.answers &&
-      (await untilEnded(
-        vm.interpret(prepared.answers, {
-          library: true,
-        }),
-      )) !== 0
-    )
-      throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
-    if ((await untilEnded(vm.interpret(prepared.boot, { library: true }))) !== 0)
-      throw new ProgramFailure(
-        `boot failed: ${JSON.stringify(vm.errors())}`,
-        shownStop(vm.errors()),
-      );
+    const bootstrap = await untilEnded(
+      session.bootstrap(prepared, {
+        answers: !opts.stopBeforeLoad,
+        // Document startup/copy selection moves in the following driver change.
+        documents: false,
+        options: (library) => debugOptions(library ? { library: true } : undefined),
+        executed: () => syncBuilt(),
+      }),
+    );
+    if (bootstrap.result.rc !== 0) {
+      const label =
+        bootstrap.stage === "compile"
+          ? "project did not compile"
+          : bootstrap.stage === "answers"
+            ? "verbs failed"
+            : "boot failed";
+      if (bootstrap.stage === "construction")
+        throw new ProgramFailure(
+          `${label}: ${JSON.stringify(vm.errors())}`,
+          shownStop(vm.errors()),
+        );
+      throw new Error(`${label}: ${JSON.stringify(vm.errors())}`);
+    }
     // Running before its first host call can come back.
     if (attached) mainRunning = true;
     const before = vm.errors().length;
-    const startRun = engine.interpret(prepared.startup.source, {
-      ...debugOptions({ library: true }),
-      ...(stepInto ? { debug: true, stepInto: true } : {}),
-    });
+    const startRun = session
+      .start(prepared, () => ({
+        ...debugOptions({ library: true }),
+        ...(stepInto ? { debug: true, stepInto: true } : {}),
+      }))
+      .then((result) => result.primary.rc);
     if (attached) {
       // Main.run() runs on: the start is over once it waits for input or
       // ends. Its failure is its exit code, not the start's.
@@ -1921,11 +1932,15 @@ export async function startProgramHost(
         sample.value = (control.instance.widget as Widget & { getValue(): string }).getValue();
       if (event === "Change" && control.spec.type === "ListView")
         sample.id = (
-          control.instance.widget as Widget & { getValue(): string | number | null }
+          control.instance.widget as Widget & {
+            getValue(): string | number | null;
+          }
         ).getValue();
       if (event === "ItemDoubleClick" && control.spec.type === "ListView")
         sample.id = (
-          control.instance.widget as Widget & { getValue(): string | number | null }
+          control.instance.widget as Widget & {
+            getValue(): string | number | null;
+          }
         ).getValue();
       if (event === "VectorPointer") {
         sample.pointerId ??= 1;

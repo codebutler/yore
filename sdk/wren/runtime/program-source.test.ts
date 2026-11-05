@@ -3,6 +3,7 @@ import { prepareProgram, type ProgramPreparationOptions } from "./program-source
 import {
   STARTUP_MAIN,
   addModule,
+  addForm,
   addUserControl,
   blankProject,
   codeOnlyProject,
@@ -106,7 +107,7 @@ test("preparation keeps the existing builders' exact source, units, prelude and 
   expect(p.answers).toBe(
     verbsSource([{ name: "hello", takesArgs: true }], [{ name: "text", takesArgs: true }]),
   );
-  expect(p.startup).toEqual({ form: "f_1", source: startSource({ form: "f_1" }) });
+  expect(p.startup).toEqual({ form: "f_1", source: startSource({ form: "f_1" }), followup: "" });
   expect(p.documents).toBe("");
   const line = p.source.source.split("\n").findIndex((l) => l.includes("keep this comment")) + 1;
   expect(locateLine(p.source.units, line)).toMatchObject({ unit: { id: "f_1" }, line: 2 });
@@ -123,6 +124,17 @@ test("document startup, an explicit form and a preview retain distinct stages", 
   expect(app.startup.source).toBe(documentsStartSource(true));
   expect(explicit.startup.source).toBe(startSource({ form: "f_1" }));
   expect(preview.startup.source).toBe(startSource({ form: "f_1" }, true));
+  expect(app.startup.followup).toBe("");
+  expect(explicit.startup.followup).toBe("");
+  expect(preview.startup.followup).toBe("");
+  const extra = addForm(project, "f_launcher").project;
+  const launcher = { ...extra, project: { ...extra.project, startup: "f_launcher" } };
+  const launched = await prepared(launcher);
+  expect(launched.startup.source).toBe(startSource({ form: "f_launcher" }));
+  expect(launched.startup.followup).toBe(documentsStartSource(false));
+  expect(
+    (await prepared(launcher, { start: { kind: "form", id: "f_launcher" } })).startup.followup,
+  ).toBe("");
   expect(preview.boot).toBe(app.boot);
   expect(preview.source).toEqual(app.source);
 });

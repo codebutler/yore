@@ -177,3 +177,27 @@ ownership is a meaningful boundary: neither adapter creates its own VM, form
 AbortController or callback owner map anymore. Sharing stage execution and
 moving the document driver to generated copies are the next pieces, not claims
 made by this extraction.
+
+## The call is not finished until its reports are collected
+
+The next boundary is execution. The session now compiles, registers verbs,
+constructs forms, and starts the prepared target in the same order for both
+adapters. A preview still stops before Load; an attached terminal still becomes
+usable when Main first waits for input. The sandbox still selects its startup
+object explicitly until its document driver moves to generated copies.
+
+A focused test exposed why forwarding `interpret()` was not enough. The VM can
+begin its next queued call before the previous caller's Promise continuation
+collects errors. Two failures then appeared in the first call's result. The
+session queue now includes report collection. Early callbacks keep their own
+binding path so they can answer the outer call that is waiting for them.
+
+A second probe added a failed post before the outer call waited. An inner
+callback's failure consumed that post too. Raw records now retain the callback
+delivery identity before its stack unwinds, separately from the native Fn
+context that identifies the source and error parent. Both VM modes verify an
+uncaught inner failure once, a caught failure without an error report, the outer
+post and failure together, and a queued failure in its own result. End settles
+active and queued calls while the test's host promise is still held; the test
+releases that promise afterward because main-thread Asyncify cannot cancel a
+host promise already in progress.

@@ -135,25 +135,21 @@ import type {
 } from "../index.ts";
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
-import type { WrenErrorRecord } from "../diagnostics.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
 import { docFormId } from "./form-copies.ts";
 import {
-  documentsStartSource,
   formBaseName,
   formBaseSource,
   newCopySource,
   runnableFormCode,
   programErrorText,
-  wrenString,
   bootFormParts,
 } from "./prelude.ts";
-import { prepareProgram } from "./program-source.ts";
+import { prepareProgram, type PreparedProgram } from "./program-source.ts";
 import { ProgramSession, type SessionForm, type SessionVM } from "./program-session.ts";
 import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import {
-  errorReports,
   fiberEnding,
   postFailureCounter,
   uncompiledLibrary,
@@ -548,7 +544,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let busy = 0;
   /** Step Into from design, until the first stop (see interpret). */
   let stepPending = false;
-  let records: WrenErrorRecord[] = [];
   let resolveEnded: () => void = () => {};
   const ended = new Promise<void>((resolve) => {
     resolveEnded = resolve;
@@ -878,13 +873,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   // ── Interprets ──────────────────────────────────────────────────────────
   async function interpret(
-    source: string,
+    source: string | PreparedProgram,
     dispatch: boolean,
     debug = debugging,
     settles = true,
     /** The caller shows the posts' failures itself (the Immediate pane). */
     ownPosts = false,
-  ): Promise<{ rc: number; reports: ErrorReport[]; failedBlock: number | null }> {
+  ): Promise<{
+    rc: number;
+    reports: ErrorReport[];
+    failedBlock: number | null;
+  }> {
     const running = vm;
     if (!running) return { rc: -1, reports: [], failedBlock: null };
     busy++;
@@ -895,24 +894,26 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // Step Into from design: every debugged interpret starts as a step
       // until one stops, so the first user line that runs is where it
       // stops, even when the startup object runs none (a form with no load).
-      const step = debug && stepPending ? { stepInto: true } : {};
       if (debug && stepPending) dtrace("interpret armed as Step Into");
-      const rc = await running.interpret(
-        source,
-        dispatch
+      const options = () => {
+        const step = debug && stepPending ? { stepInto: true } : {};
+        return dispatch
           ? { library: true, ...(debug ? { debug: true, ...step } : {}) }
-          : { debug, ...step },
-      );
-      const reports = errorReports(records.splice(0), dispatch);
+          : { debug, ...step };
+      };
+      let result;
+      if (typeof source === "string") result = await session.execute(source, options());
+      else {
+        const started = await session.start(source, options);
+        if (started.followup?.rc === 0) postFailures(started.followup.reports);
+        result = started.primary;
+      }
+      const { rc, reports } = result;
       // An interpret that went on can still report runtime errors: posts (a
       // property setter, a fluent method) the page failed to apply, each an
       // Output line at the line that made it; the program goes on.
       if (rc === 0 && !ownPosts) postFailures(reports);
-      return {
-        rc,
-        reports,
-        failedBlock: rc === 2 ? (bindings?.runningBlocks().at(-1) ?? null) : null,
-      };
+      return result;
     } catch (error) {
       // End disposes the VM, which rejects the interpret it interrupted
       // (a runaway loop, a handler parked in a Dialog). That is the run ending,
@@ -1549,8 +1550,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             const form = owner ? forms.get(owner) : null;
             reportEventSampleError(cb.output, id, blockEvents.get(id), form?.doc.form.name, error);
           },
-          onBlockSettled: ({ kind, id, failed, idle }) => {
-            const reports = errorReports(records.splice(0), true);
+          onBlockSettled: ({ kind, id, failed, idle, reports }) => {
             // A failed block's own error is the last; the earlier ones are
             // posts it made (fiberEnding). A block that did not fail made
             // only posts.
@@ -1595,16 +1595,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const line = outputLine(text);
           if (line !== null && state !== "ended") cb.print({ kind: "stdout", text: line });
         },
-        onError: (type, module, line, message, post, context) => {
-          records.push({
-            type,
-            module,
-            line,
-            message,
-            ...(post ? { post: true } : {}),
-            ...(context ? { context } : {}),
-          });
-        },
         ...(debugging
           ? {
               debug: {
@@ -1635,9 +1625,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
     // Every module and form, exactly as written, as one text — each form's
     // class on its base class (runnableFormCode; same lines).
-    const compiled = await interpret(prepared.source.source, false);
+    busy++;
+    let bootstrap;
+    try {
+      bootstrap = await session.bootstrap(prepared, {
+        pulsing: !!cb.bindingPushed,
+        placeKey: info.placeKey,
+        options: (library) =>
+          library ? { library: true, ...(debugging ? { debug: true } : {}) } : { debug: debugging },
+        executed: (_stage, result) => {
+          if (result.rc === 0) postFailures(result.reports);
+        },
+      });
+    } finally {
+      busy--;
+    }
+    const compiled = bootstrap.result;
     if (over()) return;
-    if (compiled.rc !== 0) {
+    if (bootstrap.stage === "compile" && compiled.rc !== 0) {
       // Wren reports a cascade after the first syntax error; VB6 shows the
       // first, and so does Wrench (the live check marks the rest as you fix).
       // A library that does not compile fails its import at run time (rc 2),
@@ -1652,26 +1657,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
 
-    // The Verbs class's statics answer Apps.tell, and the Exports class's
-    // the document's Export ▸ rows (G3.4, R7): Program.onVerb / onExport.
-    if (prepared.answers) {
-      const declared = await interpret(prepared.answers, true);
-      if (over()) return;
-      if (declared.rc !== 0) {
-        cb.output({ kind: "error", text: "The run could not reach its Verbs class." });
-        end();
-        return;
-      }
+    if (bootstrap.stage === "answers" && bootstrap.result.rc !== 0) {
+      cb.output({
+        kind: "error",
+        text: "The run could not reach its Verbs class.",
+      });
+      end();
+      return;
     }
-    // The designer's binding cords pulse only for an IDE that shows them.
-    const pulses = cb.bindingPushed ? "\nWrenchBind_.pulsing_ = true" : "";
-    // Each form's toolbar arrangement is kept per project (the IDE) or made
-    // app, like its window's place.
-    const place = `\nWrenchForms_.place_ = ${wrenString(info.placeKey)}`;
-    // A document kind remains a separate boot stage: previews do not start it.
-    const documents = prepared.documents ? `\n${prepared.documents}` : "";
-    const booted = await interpret(prepared.boot + pulses + place + documents, true);
-    if (over()) return;
+    const booted = bootstrap.result;
     if (booted.rc !== 0) {
       const runtime = stoppedBy(booted.reports);
       if (runtime) {
@@ -1707,7 +1701,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // A document app starts on its files (its document form is the
         // startup object): the ones it was launched with, else its drafts.
         if (docForm && startup === docForm.id) {
-          const started = await interpret(prepared.startup.source, true);
+          const started = await interpret(prepared, true);
           if (started.rc !== 0) {
             const runtime = stoppedBy(started.reports);
             if (runtime)
@@ -1716,11 +1710,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           return;
         }
         dtrace("startup interpret begins", startup, "stepInto", stepPending);
-        const { rc, reports, failedBlock } = await interpret(prepared.startup.source, true);
+        const { rc, reports, failedBlock } = await interpret(prepared, true);
         dtrace("startup interpret returned rc", rc);
-        // A document app whose startup form is another (a launcher): the
-        // files it was launched with open after it.
-        if (docForm) await interpret(documentsStartSource(false), true);
         if (rc === 0) return;
         const runtime = stoppedBy(reports);
         if (runtime)

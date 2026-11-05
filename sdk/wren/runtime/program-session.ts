@@ -18,12 +18,39 @@ import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import { controlOwner } from "./control-owner.ts";
 import { docFormId } from "./form-copies.ts";
-import type { VMOptions, WrenVM } from "../types.ts";
+import type { InterpretOptions, VMOptions, WrenVM } from "../types.ts";
 import { createAskLedger } from "./ask-ledger.ts";
 import type { PreparedProgram } from "./program-source.ts";
+import type { WrenErrorRecord } from "../diagnostics.ts";
+import { errorReports, type ErrorReport } from "./run-bridge.ts";
+import { wrenString } from "./prelude.ts";
+
+export interface ProgramExecution {
+  readonly rc: number;
+  readonly reports: ErrorReport[];
+  readonly failedBlock: number | null;
+}
+
+type VMHosts = NonNullable<VMOptions["hosts"]>;
+type BlockSettlement = Parameters<NonNullable<VMHosts["onBlockSettled"]>>[0];
+type SessionHosts = Omit<VMHosts, "caller" | "blockCaller" | "onBlockSettled"> & {
+  readonly onBlockSettled?: (
+    settled: BlockSettlement & { readonly reports: ErrorReport[] },
+  ) => void;
+};
+
+export type BootstrapStage = "compile" | "answers" | "construction";
+export interface ProgramBootstrapOptions {
+  readonly answers?: boolean;
+  readonly documents?: boolean;
+  readonly pulsing?: boolean;
+  readonly placeKey?: string;
+  readonly options?: (library: boolean) => InterpretOptions | undefined;
+  readonly executed?: (stage: BootstrapStage, result: ProgramExecution) => void;
+}
 
 /** A borrowed VM: only the session may dispose its execution resources. */
-export type SessionVM = Omit<WrenVM, "dispose">;
+export type SessionVM = Omit<WrenVM, "dispose" | "interpret">;
 
 export interface SessionForm {
   readonly id: string;
@@ -67,9 +94,11 @@ export class ProgramSession {
   readonly #forms = new Map<string, OwnedForm>();
   readonly #options: ProgramSessionOptions;
   readonly #blockOwners = new Map<number, string | null>();
+  readonly #records: { readonly record: WrenErrorRecord; readonly block: number | null }[] = [];
   #bindings: HostBindings | null = null;
   #vm: WrenVM | null = null;
   #opening: Promise<WrenVM> | null = null;
+  #executing: Promise<unknown> = Promise.resolve();
   #disposing: Promise<void> | null = null;
   readonly asks = createAskLedger(() => this.#bindings?.lastFired() ?? null);
 
@@ -198,6 +227,96 @@ export class ProgramSession {
     return form ? this.#callerOf(form) : undefined;
   }
 
+  /** Consume reports exactly once, either when an interpret returns or when
+   *  an independently delivered callback settles. Keep the native context and
+   *  post metadata until the shared attribution code has read it. */
+  #takeReports(library: boolean, block: number | null): ErrorReport[] {
+    const records: WrenErrorRecord[] = [];
+    for (let i = 0; i < this.#records.length; ) {
+      const entry = this.#records[i]!;
+      if (entry.block === block) {
+        records.push(entry.record);
+        this.#records.splice(i, 1);
+      } else i++;
+    }
+    return errorReports(records, library);
+  }
+
+  execute(source: string, options?: InterpretOptions): Promise<ProgramExecution> {
+    // The VM serializes execution, but can start its next queued interpret
+    // before the previous caller's Promise continuation collects reports.
+    // Keep that collection inside our queue boundary. Early callbacks still
+    // run through the bindings while a call is parked; they are not queued
+    // behind the host call they must answer.
+    const run = this.#executing.then(async () => {
+      const vm = this.#vm;
+      if (!vm || this.signal.aborted) throw new Error("The program has ended.");
+      const rc = await vm.interpret(source, options);
+      return {
+        rc,
+        reports: this.#takeReports(options?.library === true, null),
+        failedBlock: rc === 2 ? (this.#bindings?.runningBlocks().at(-1) ?? null) : null,
+      };
+    });
+    this.#executing = run.catch(() => {});
+    return run;
+  }
+
+  /** Compile and register the program in the shipped order. Adapters observe
+   *  each result; they cannot replace the interpreter or advance past failure. */
+  async bootstrap(
+    prepared: PreparedProgram,
+    options: ProgramBootstrapOptions = {},
+  ): Promise<{ stage: BootstrapStage; result: ProgramExecution }> {
+    const stages: {
+      stage: BootstrapStage;
+      source: string;
+      library: boolean;
+    }[] = [{ stage: "compile", source: prepared.source.source, library: false }];
+    if (options.answers !== false && prepared.answers)
+      stages.push({
+        stage: "answers",
+        source: prepared.answers,
+        library: true,
+      });
+    const pulses = options.pulsing ? "\nWrenchBind_.pulsing_ = true" : "";
+    const place =
+      options.placeKey === undefined
+        ? ""
+        : `\nWrenchForms_.place_ = ${wrenString(options.placeKey)}`;
+    const documents =
+      options.documents !== false && prepared.documents ? `\n${prepared.documents}` : "";
+    stages.push({
+      stage: "construction",
+      source: prepared.boot + pulses + place + documents,
+      library: true,
+    });
+    let completed!: { stage: BootstrapStage; result: ProgramExecution };
+    for (const { stage, source, library } of stages) {
+      const result = await this.execute(source, {
+        ...options.options?.(library),
+        library,
+      });
+      completed = { stage, result };
+      options.executed?.(stage, result);
+      if (result.rc !== 0 || this.signal.aborted) break;
+    }
+    return completed;
+  }
+
+  /** Start the prepared application, named form or preview. A launcher opens
+   *  its requested documents after returning; a document startup does so in
+   *  its primary step. Both hosts use the same ordering and End boundary. */
+  async start(
+    prepared: PreparedProgram,
+    options: () => InterpretOptions | undefined = () => undefined,
+  ): Promise<{ primary: ProgramExecution; followup?: ProgramExecution }> {
+    const primary = await this.execute(prepared.startup.source, { ...options(), library: true });
+    if (!prepared.startup.followup || this.signal.aborted) return { primary };
+    const followup = await this.execute(prepared.startup.followup, { ...options(), library: true });
+    return { primary, followup };
+  }
+
   /** Acquire the one program VM. Services and observers are injected; the
    *  session supplies its own caller, control protocol and lifetime. */
   open(
@@ -206,7 +325,7 @@ export class ProgramSession {
       VMOptions,
       "stdlib" | "modules" | "library" | "program" | "methods" | "binMethods" | "hosts"
     > & {
-      readonly hosts?: Omit<NonNullable<VMOptions["hosts"]>, "caller" | "blockCaller">;
+      readonly hosts?: SessionHosts;
     },
   ): Promise<SessionVM> {
     if (this.signal.aborted) return Promise.reject(new Error("The program has ended."));
@@ -216,6 +335,23 @@ export class ProgramSession {
       if (this.signal.aborted) throw new Error("The program has ended.");
       const created = await createVM({
         ...options,
+        onError: (type, module, line, message, post, context) => {
+          // A block delivered early runs inside a parked outer interpret.
+          // Capture its delivery identity before FAILED unwinds that stack;
+          // the native Fn context remains the report's attribution identity.
+          this.#records.push({
+            block: this.#bindings?.runningBlocks().at(-1) ?? null,
+            record: {
+              type,
+              module,
+              line,
+              message,
+              ...(post ? { post: true } : {}),
+              ...(context ? { context } : {}),
+            },
+          });
+          options.onError?.(type, module, line, message, post, context);
+        },
         stdlib: true,
         modules: prepared.resolved.modules,
         library: prepared.prelude,
@@ -252,8 +388,9 @@ export class ProgramSession {
           }),
           blockCaller: (id, subscribed, owner) => this.#adoptBlock(id, subscribed, owner),
           onBlockSettled: (settled) => {
+            const reports = this.#takeReports(true, settled.id);
             try {
-              options.hosts?.onBlockSettled?.(settled);
+              options.hosts?.onBlockSettled?.({ ...settled, reports });
             } finally {
               if (settled.kind === "release") this.#blockOwners.delete(settled.id);
             }
@@ -322,6 +459,7 @@ export class ProgramSession {
       } finally {
         this.#bindings = null;
         this.#blockOwners.clear();
+        this.#records.length = 0;
       }
       if (failures.length) throw new AggregateError(failures, "Program teardown failed.");
     })().then(resolveDone, rejectDone);

@@ -71,7 +71,12 @@ export interface PreparedProgram {
   readonly answers: string;
   /** Separate from construction so a design preview never starts a kind. */
   readonly documents: string;
-  readonly startup: { readonly form: string | null; readonly source: string };
+  readonly startup: {
+    readonly form: string | null;
+    readonly source: string;
+    /** Open launch files after a separate launcher finishes. */
+    readonly followup: string;
+  };
 }
 
 export type ProgramPreparation =
@@ -199,6 +204,10 @@ export async function prepareProgram(
       documents:
         docSpec && docForm ? documentsSource(docSpec, docForm.id, project.project.app.scheme) : "",
       startup: {
+        followup:
+          start.kind === "application" && docForm && !documentStartup
+            ? documentsStartSource(false)
+            : "",
         form: startup === STARTUP_MAIN ? null : startup,
         source: documentStartup
           ? documentsStartSource(true)

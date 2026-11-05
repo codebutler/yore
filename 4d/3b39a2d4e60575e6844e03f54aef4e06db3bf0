@@ -1,0 +1,35 @@
+scripts/native/headless-window.ts
+  s_c50b2544a38862::t_34521a45e92a80 15
+sdk/platform/native/skia/objects.ts
+  s_c50b2544a38862::t_1524c5ecc6f946 13
+sdk/platform/renderer/color-contract.ts
+  s_c50b2544a38862::t_1bda3e5755885c 1-8
+sdk/platform/renderer/geometry-contract.ts
+  s_c50b2544a38862::t_807587721f796d 1-17
+sdk/platform/renderer/output-damage.ts
+  s_c50b2544a38862::t_25b516c6032d14 8,26
+sdk/platform/renderer/rich-css-color.ts
+  s_c50b2544a38862::t_0fa4ddedb706d0 8
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_c50b2544a38862::t_adfa7e16a4b392 1-2
+sdk/platform/renderer/skia-frame-contract.ts
+  s_c50b2544a38862::t_faa4376b589d9c 1-24
+sdk/platform/renderer/types.ts
+  s_c50b2544a38862::t_d4988880409da1 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d3b39a2d4e60575e6844e03f54aef4e06db3bf0",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

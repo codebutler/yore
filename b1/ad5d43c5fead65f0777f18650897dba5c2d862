@@ -1,0 +1,31 @@
+sdk/platform/webrtc-host.test.ts
+  s_c50b2544a38862::t_7baf92d526f940 1-52
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_aa093557313d07 1376,1386
+sdk/platform/browser-network.ts
+  s_c50b2544a38862::t_b80892af82e379 59
+sdk/platform/webrtc-host.ts
+  s_c50b2544a38862::t_06c7e3459eec44 1-20
+sdk/system/yorenet-lifetime.test.ts
+  s_c50b2544a38862::t_06592aee63c017 7,17-18,57,76-77
+sdk/system/yorenet/internal/fabric.ts
+  s_c50b2544a38862::t_0f06cdfde6f67f 35,317
+shell/bootstrap-host.ts
+  s_c50b2544a38862::t_3a853307b49037 9-10,72,103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1ad5d43c5fead65f0777f18650897dba5c2d862",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

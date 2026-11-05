@@ -1,3 +1,8 @@
+import { synthesisWorkers } from "../sdk/system/speech/internal/synthesis-worker-factory.ts";
+import type {
+  SynthesisRequest,
+  SynthesisReply,
+} from "../sdk/system/speech/internal/synthesis-contract.ts";
 import { magicWorkers } from "../sdk/system/files/internal/magic-worker-factory.ts";
 import type { MagicRequest, MagicReply } from "../sdk/system/files/internal/magic-contract.ts";
 import {
@@ -17,6 +22,7 @@ import {
 import type { PainterWorkerResponse } from "../sdk/platform/drawing/painter-worker-protocol.ts";
 
 export interface DesktopWorkerProtocols extends EditorWorkerProtocols {
+  readonly synthesis: { readonly input: SynthesisRequest; readonly output: SynthesisReply };
   readonly magic: { readonly input: MagicRequest; readonly output: MagicReply };
   readonly wren: { readonly input: Request; readonly output: Response };
   readonly painter: { readonly input: PainterWorkerInput; readonly output: PainterWorkerResponse };
@@ -51,12 +57,20 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
     void Promise.allSettled([releaseWren(), releasePainter(), releaseEditors()]);
     throw error;
   }
+  let releaseSynthesis: () => Promise<void>;
+  try {
+    releaseSynthesis = synthesisWorkers.bind(factories.synthesis);
+  } catch (error) {
+    void Promise.allSettled([releaseWren(), releasePainter(), releaseEditors(), releaseMagic()]);
+    throw error;
+  }
   return async () => {
     const results = await Promise.allSettled([
       releaseWren(),
       releasePainter(),
       releaseEditors(),
       releaseMagic(),
+      releaseSynthesis(),
     ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
@@ -73,6 +87,7 @@ export function hasDesktopWorkerFactories(): boolean {
     wrenWorkers.bound() &&
     painterWorkers.bound() &&
     hasEditorWorkerFactories() &&
-    magicWorkers.bound()
+    magicWorkers.bound() &&
+    synthesisWorkers.bound()
   );
 }

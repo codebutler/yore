@@ -47,4 +47,10 @@ export const browserWorkerFactories: DesktopWorkerFactories = {
         new URL("../sdk/system/files/internal/magic-worker.ts", import.meta.url),
       ),
     ),
+  synthesis: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/system/speech/internal/synthesis-worker.ts", import.meta.url),
+      ),
+    ),
 };

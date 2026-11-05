@@ -33,6 +33,7 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "sdk/platform/web-worker.ts",
     "sdk/system/files/internal/magic-core.ts",
     "sdk/system/files/internal/magic-worker-runtime.ts",
+    "sdk/system/speech/internal/synthesis-worker-runtime.ts",
     "scripts/native/worker-factories.ts",
     "shell/browser-worker-factories.ts",
     "sdk/wren/full-generated-bindings.ts",

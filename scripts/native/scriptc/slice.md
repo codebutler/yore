@@ -330,6 +330,32 @@ Combining the file-magic and network-status changes measures **30 SC0001
 preflight diagnostics** in a fresh pinned run. The combined full-suite gate is
 pending; the earlier individual measurements above remain their own evidence.
 
+## Typed speech-synthesis worker host
+
+Each voice's synthesis client now owns a typed worker supplied by its host.
+The browser, Bun desktop/test realm and app-worker realm bind literal factories;
+only the worker entry imports the real engine runtime. No voice engine, vendor
+module, PCM conversion or energy calculation changes in this extraction.
+
+Cancellation still resolves the interrupted render to `null` immediately.
+Changing a voice retires its old configuration, and replacement can proceed
+while that thread exits. Disposal awaits all current and retired workers and
+reports retirement failures. Worker identity and request sequence checks reject
+stale completions. PCM and energy buffers transfer from the worker to the caller.
+
+The real Bun suite renders all 28 offline voices. Focused tests cover warm reuse,
+voice isolation, cancellation, stale errors, host shutdown, registration failure,
+failed/delayed retirement, transferred-buffer detachment and repeat output. A
+real app worker renders two independent SAM configurations and awaits both nested
+threads on quit. That realm's existing missing speech-audio binding still refuses
+explicitly; a synthesis binding does not invent an audio playback host.
+
+Agent-browser before/after checks produced identical PCM and energy SHA-256
+hashes for SAM, SAM Elf, repeated SAM and eSpeak, with immediate cancellation
+preserved. The Speech settings view matched, and its Test speech button reported
+no browser errors. These are browser/Bun behavior checks, not proof of a scriptc
+worker implementation or a compiled desktop.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

@@ -50,4 +50,10 @@ export const nativeWorkerFactories: DesktopWorkerFactories = {
         type: "module",
       }),
     ),
+  synthesis: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/system/speech/internal/synthesis-worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
 };

@@ -544,3 +544,37 @@ test("app quit drains accepted file sniffing before retiring its real nested wor
     await handle.terminate();
   }
 }, 60_000);
+
+test("app quit awaits both real nested synthesis workers without binding an audio fallback", async () => {
+  const desktop = fakeDesktop("fixture-synthesis");
+  const handle = spawnAppWorker({
+    app: "fixture-synthesis",
+    entry: new URL("./synthesis-app.fixture.ts", import.meta.url).href,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context);
+    expect(await instance.synthesisBound!()).toBe(true);
+    expect(await instance.audioRefusal!()).toBe("Speech audio host is not bound");
+    expect(await instance.render!()).toEqual({
+      rates: [22050, 22050],
+      nonSilent: true,
+      energies: [1, 1],
+      distinct: true,
+    });
+    await instance.onQuit!();
+    expect(await instance.synthesisBound!()).toBe(false);
+    expect(await instance.retired!()).toBe(true);
+  } finally {
+    await handle.terminate();
+  }
+}, 60_000);

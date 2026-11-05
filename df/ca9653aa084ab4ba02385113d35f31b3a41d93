@@ -1,0 +1,60 @@
+sdk/wren/runtime/prelude.ts
+  s_54a16b1fabe656::t_d2d47c5085de66 1954-1955
+  s_54a16b1fabe656::t_1db45c90fb766e 1956-1959
+  s_c50b2544a38862::t_5e24ce98b7d7cb 820
+sdk/gui/internal/widgets/window.ts
+  s_54a16b1fabe656::t_8aec28e583cac9 327-330,609-617,1923
+  s_54a16b1fabe656::t_d46d9cc96cd316 1910-1911
+sdk/wren/runtime/run-desktop.test.ts
+  s_54a16b1fabe656::t_22e7e854fae18a 108
+  s_54a16b1fabe656::t_a2e9367ef8c14c 209
+  s_54a16b1fabe656::t_8a876ba78df0c3 97-104,179,182,185,199,210
+  s_54a16b1fabe656::t_c4e1e4d85df162 152,177
+  s_54a16b1fabe656::t_fdfff3acedcd52 17-18,20,22,24,59-75,200-204,208
+  s_54a16b1fabe656::t_f351344f6842c1 1-16,19,21,23,25-58,76-96,105-107,109-151,153-176,178,180-181,183-184,186-198,205-207,211-216
+  s_54a16b1fabe656::t_ced06c59992b93 217
+sdk/system/wallpaper/internal/desktop-layer.test.ts
+  s_54a16b1fabe656::t_115b93e2b3ccac 298-338
+  s_54a16b1fabe656::t_d46d9cc96cd316 339-390
+  s_54a16b1fabe656::t_8aec28e583cac9 253,258
+sdk/system/wallpaper/internal/desktop-layer.ts
+  s_54a16b1fabe656::t_8aec28e583cac9 107-108,137,209,213-216,220,244-246
+  s_54a16b1fabe656::t_d46d9cc96cd316 154-155,157,159-172,203-204,206,208
+blog/2026-11-05-a-windows-owner-is-not-its-caller.md
+  s_54a16b1fabe656::t_1749627b8be7b3 75-91
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_54a16b1fabe656::t_1749627b8be7b3 505,524-527,545,547-549
+  s_54a16b1fabe656::t_74512df1291932 542-544,546
+  s_54a16b1fabe656::t_6a917a57f4ba59 550-553
+  s_54a16b1fabe656::t_4c44c04313daa9 541
+docs/wren/SIGNATURES.md
+  s_c50b2544a38862::t_a33ac273f47e43 8243
+docs/wren/declarations/system/wallpaper.wren
+  s_c50b2544a38862::t_a345b465ae6395 74-76
+sdk/wren/generated/system/wallpaper/DesktopLayer.ts
+  s_c50b2544a38862::t_800b20a820db83 12,20-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfca9653aa084ab4ba02385113d35f31b3a41d93",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

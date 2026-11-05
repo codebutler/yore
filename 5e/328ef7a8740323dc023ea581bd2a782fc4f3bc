@@ -1,0 +1,213 @@
+sdk/gui/internal/window-lifetime.ts
+  s_54a16b1fabe656::t_db84b6a9fb6913 1-23
+sdk/gui/internal/window-lifetime.test.ts
+  s_54a16b1fabe656::t_265dc6759b9fac 1-40,44-54,62-65,69-80,84-85,90-98,102-103,107
+  s_54a16b1fabe656::t_6ed954916d4b77 41-43,55-61,66-68,81-83,86-89,99-101,104-106
+sdk/gui/internal/widgets/window.ts
+  s_54a16b1fabe656::t_db84b6a9fb6913 106,1909-1910,1919
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_db4e29311b75b7 1-86,127
+  s_2beaca20371709::t_0d8fcd14369505 87-126,128-132
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_908acf8e1597bc 8,304,665-672,986-987,1055-1056,2072,2251,2254,2265,2371,2385
+  s_2beaca20371709::t_ec9972760ca91b 724-750,753-759,1082-1085,1342-1354,1457-1461,1480-1486,1514-1515,2021-2024,2268-2270,2421-2422,2425-2427
+  s_2beaca20371709::t_4185c89c5f2e52 140,1067
+  s_2beaca20371709::t_2b4ae4c15944e9 684-691,694-695,697-700,708,760-762,1065
+  s_2beaca20371709::t_527b18b1997344 1,6-7,9,108,673-682,723,1073,1079-1081,2389,2457-2458
+  s_2beaca20371709::t_f8f946fd26f2a3 2175,2182-2185
+  s_2beaca20371709::t_32872028c604e2 993-995
+  s_2beaca20371709::t_9945b00c873966 1068-1069
+  s_2beaca20371709::t_1aa8f220a0ae4d 128,130,991-992,997-1012
+sdk/wren/runtime/run-lifecycle.test.ts
+  s_2beaca20371709::t_ec9972760ca91b 162-166
+  s_2beaca20371709::t_f5622c3add636b 138-139
+  s_2beaca20371709::t_ab00cfc67f4a46 17,112-114,128,130-135,158
+  s_2beaca20371709::t_db4e29311b75b7 80-84
+  s_2beaca20371709::t_78dea16ef954f9 119,124-127,129,136-137,140-157,159-161,167-169
+sdk/wren/form-load-vm.test.ts
+  s_2beaca20371709::t_ec9972760ca91b 337-342,362-366,369-382
+  s_2beaca20371709::t_f5622c3add636b 360-361,367
+  s_2beaca20371709::t_362e4256af927a 12,320-336,343-344,346,350,357-359,368,383-384,386,388
+sdk/wren/runtime/run-documents.test.ts
+  s_2beaca20371709::t_ec9972760ca91b 220-223,276-286,296-300
+  s_2beaca20371709::t_abad85e2a2f3cd 36-40,218-219,224-225,252,273-275,287-295,301-308,365,367,370,378,381-383,387-388,392-394,466-469
+sdk/gui/form.test.ts
+  s_2beaca20371709::t_abad85e2a2f3cd 5,450-457,487
+  s_2beaca20371709::t_ec9972760ca91b 464-468
+  s_2beaca20371709::t_052feeaba623d1 458-463,469-486,488-489
+sdk/wren/runtime/test-run.ts
+  s_2beaca20371709::t_2b4ae4c15944e9 6-7
+sdk/wren/runtime/prelude.test.ts
+  s_7f205f0a8b4061::t_0e97247ae42784 193
+sdk/wren/runtime/run-commands.test.ts
+  s_7f205f0a8b4061::t_73fa60d32e4cf1 585-606
+  s_54a16b1fabe656::t_14d820a5b8c0e2 12-15
+sdk/wren/runtime/testing/program-host.test.ts
+  s_2beaca20371709::t_99cbebb8c8ceb3 3,53-56,72,74-75,81-94
+sdk/wren/types.ts
+  s_7e9b8c138454b8::t_c28a4357733263 373-375
+sdk/wren/stdlib.ts
+  s_7e9b8c138454b8::t_c28a4357733263 126,138-141,163-167
+sdk/wren/runtime/testing/document-host.ts
+  s_2beaca20371709::t_67608720b85037 1-17,19-45,47-83,85-98,100-101,107-113,127-129,132,135-149,151-156,158-162,172-174,179-180,182-187,193-203,210-211,214-221,223-228,230-234
+  s_2beaca20371709::t_1fb90517f1ac46 18,46,84,99,119-120,130-131,157,166-171,181,229
+  s_2beaca20371709::t_9d69f3970d4d3c 102-106,133-134,163-165
+  s_2beaca20371709::t_f8f946fd26f2a3 114-118,121-126,175-178,188-192,204-209,212-213,222
+  s_2beaca20371709::t_9945b00c873966 150
+sdk/wren/runtime/design-preview.test.ts
+  s_2beaca20371709::t_282b2caa80dec2 717,721
+sdk/lib/documents/internal/kind.test.ts
+  s_2beaca20371709::t_bc7956a91d739a 113-114
+sdk/lib/documents.ts
+  s_2beaca20371709::t_bc7956a91d739a 148-152
+sdk/lib/documents/internal/kind.ts
+  s_2beaca20371709::t_bc7956a91d739a 114-116,155-156,160-171,646,653
+sdk/wren/runtime/testing/fakes.ts
+  s_2beaca20371709::t_9945b00c873966 45,130-131,284,577-579,599,602,605-616,626,644
+  s_2beaca20371709::t_1fb90517f1ac46 129,573,575,651-656
+  s_2beaca20371709::t_71009ac7d167e4 576,657-659,893,952
+sdk/wren/runtime/testing/document-sandbox.test.ts
+  s_2beaca20371709::t_45201c185b8e1e 15-22,26-27,29-30,32-33,35,82,118-122,131,144-150,166-170,177,179-180
+  s_2beaca20371709::t_a42b4d1f27b299 151-152
+  s_2beaca20371709::t_d19a1dd82dd338 187-227
+  s_2beaca20371709::t_93ab55e4248d64 1-11,13-14,23-25,28,34,36-81,83-84,90-117,123-130,132-143,153-165,171-176,181-185,303-304
+  s_2beaca20371709::t_a93595f6b829d2 31,178
+  s_2beaca20371709::t_afd573d5080aa5 12,85-89,186,228-302
+sdk/wren/generated/host.ts
+  s_54a16b1fabe656::t_04ef66de20257d 69,135
+apps/hud-grid/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 5
+apps/sonar/sonar-worker.ts
+  s_54a16b1fabe656::t_b571905be273e4 14
+apps/hud-grid/hud-worker.ts
+  s_54a16b1fabe656::t_b571905be273e4 12
+sdk/wren/generated/system/wallpaper/host.ts
+  s_54a16b1fabe656::t_04ef66de20257d 1-57
+apps/pipes/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 5
+apps/conway/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 9
+docs/wren/SIGNATURES.md
+  s_54a16b1fabe656::t_04ef66de20257d 8215-8244
+sdk/wren/generated/index.ts
+  s_54a16b1fabe656::t_04ef66de20257d 77,153
+sdk/wren/runtime/runtime.ts
+  s_54a16b1fabe656::t_db84b6a9fb6913 110,709,926-927
+  s_54a16b1fabe656::t_36320bb5de70de 815-818
+  s_54a16b1fabe656::t_388c2271f6039a 113-114,1778
+apps/flying-toasters/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 5
+sdk/wren/generated/system/wallpaper/DesktopLayer.ts
+  s_54a16b1fabe656::t_04ef66de20257d 1-11,13-22
+  s_c50b2544a38862::t_8796a826a40c76 12
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_54a16b1fabe656::t_c27179ea06ca88 504-505,537-539
+  s_54a16b1fabe656::t_a8678a085f0add 507-536,540-567
+  s_54a16b1fabe656::t_ecc1a019d1ab20 506
+apps/sonar/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 6
+apps/snow/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 21-22
+blog/2026-11-05-a-windows-owner-is-not-its-caller.md
+  s_54a16b1fabe656::t_a8678a085f0add 1-78
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_54a16b1fabe656::t_b571905be273e4 43
+sdk/system/wallpaper/internal/desktop-layer.test.ts
+  s_54a16b1fabe656::t_265dc6759b9fac 3,200-207,213-220,225-235,243-244
+  s_54a16b1fabe656::t_6bed1e969dafbf 2,4-30,46-65,71-89,95-100,104-115,119-134,143-157,171-187,197-199,276,297
+  s_54a16b1fabe656::t_36320bb5de70de 31-45,66-70,90-94,101-103,116-118,135-142,158-170,188-196,208-212,221-224,236-242,245-275,279,292,294-295
+  s_54a16b1fabe656::t_195b356e12fc34 277-278,280,291,293,296
+  s_54a16b1fabe656::t_2dcfa7bbe7698b 1,281-290
+sdk/platform/desktop-obstacles.ts
+  s_54a16b1fabe656::t_f2be09a7b0a519 8,20,22,24,26
+sdk/wren/runtime/run-commands.ts
+  s_54a16b1fabe656::t_388c2271f6039a 7
+  s_54a16b1fabe656::t_36320bb5de70de 5
+apps/matrix/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 5
+apps/starfield/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 4
+apps/bouncing-logo/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 4
+sdk/wren/generated/system/wallpaper/Wallpaper.ts
+  s_54a16b1fabe656::t_04ef66de20257d 1-40
+apps/conway/conway-worker.ts
+  s_54a16b1fabe656::t_b571905be273e4 11
+sdk/wren/generated/system/wallpaper/DesktopObstacleRect.ts
+  s_54a16b1fabe656::t_04ef66de20257d 1-31
+sdk/wren/runtime/prelude.ts
+  s_54a16b1fabe656::t_11001fe03519bd 778,810-811,813-814
+  s_54a16b1fabe656::t_86d8442e437786 807-808
+  s_54a16b1fabe656::t_388c2271f6039a 776-777,779,815-818,820-826,857-858,866,869-871,1492-1493,1511-1512,1527,1599-1600,2627-2628
+  s_54a16b1fabe656::t_a8847c33f131b0 805-806
+  s_54a16b1fabe656::t_db84b6a9fb6913 819
+  s_54a16b1fabe656::t_b0772e5da74ce8 1673-1674
+sdk/system/wallpaper/internal/desktop-layer.ts
+  s_54a16b1fabe656::t_f2be09a7b0a519 31
+  s_54a16b1fabe656::t_36320bb5de70de 91-94,109-110,141,150,158-163,183-192,194-197,200-213,215,217-220,236,315,317-320,323
+  s_54a16b1fabe656::t_11001fe03519bd 282,290
+  s_54a16b1fabe656::t_db84b6a9fb6913 30,137
+  s_54a16b1fabe656::t_b0772e5da74ce8 97-98,139,169-174,176,179-181
+  s_54a16b1fabe656::t_9e4c0c9867636d 135-136,138,140,155,164,168,175,177,193,198-199,214,216,221-224,316,321,324,326,328,330,332
+  s_54a16b1fabe656::t_53cb020f45d21c 60
+  s_54a16b1fabe656::t_b8b4036518a26e 114,178,226
+  s_54a16b1fabe656::t_b571905be273e4 3-7,9-13,15-17,19-20,22-24,26-29,34-37,41,44,46,48-49,51-59,61-62,77-90,95-96,99-108,111-113,115-134,142-149,151-154,156-157,165-167,182,225,227-235,238-260,262-274,277-281,283-289,291-314,322,325,327,329,331,333-343
+sdk/system/wallpaper/worker.ts
+  s_54a16b1fabe656::t_b571905be273e4 1-9
+docs/wren/declarations/system/wallpaper.wren
+  s_54a16b1fabe656::t_04ef66de20257d 1-76
+apps/crosshair/index.ts
+  s_54a16b1fabe656::t_b571905be273e4 15-16
+sdk/wren/generated/system/wallpaper/index.ts
+  s_54a16b1fabe656::t_04ef66de20257d 1-15
+sdk/system/wallpaper.ts
+  s_54a16b1fabe656::t_b571905be273e4 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e328ef7a8740323dc023ea581bd2a782fc4f3bc",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7e9b8c138454b8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ac39-6252-7f11-9eaa-c21e627b5765",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7f205f0a8b4061": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-57ba-73e0-a61d-60f9410a9e6c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

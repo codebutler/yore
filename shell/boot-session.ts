@@ -267,7 +267,6 @@ export function showLogin({
         // Re-roll button: cycle through period-correct random screen names so
         // the user can shop for one by clicking instead of typing.
         const shuffle = new Button()
-          .dialog()
           .type("button")
           .ariaLabel("Random name")
           .minW(0)
@@ -362,7 +361,7 @@ export function showLogin({
         logOn.onClick(() => finish(true));
         btnsBox.child(logOn);
         if (!required) {
-          const cancel = new Button("Cancel").dialog();
+          const cancel = new Button("Cancel");
           cancel.onClick(() => finish(false));
           btnsBox.child(cancel);
         }
@@ -481,7 +480,7 @@ export function showLogOffDialog() {
         select.onChange(syncDesc);
 
         const btnsBox = dialogButtonsBox(Box);
-        const cancel = new Button("Cancel").dialog();
+        const cancel = new Button("Cancel");
         const ok = new Button("OK").dialog({ primary: true });
         btnsBox.child(cancel).child(ok);
 

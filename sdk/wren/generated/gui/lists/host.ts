@@ -634,6 +634,10 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       selectOnPress: (a, _c) => {
         o.selectOnPress(opt(a.value));
       },
+      bordered: (a, _c) => {
+        o.bordered(a.value);
+      },
+      isBordered: (_a, _c) => o.isBordered(),
       empty: (a, _c) => {
         o.empty(a.text);
       },

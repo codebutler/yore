@@ -1769,6 +1769,8 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `rows=(_)` (Wren) — `rows=(value as List(of ListViewItem) or Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. Replaces the rows: items the default row draws.
 - `value` (Wren) — `value as String or Num or Null`. Selects the row with key `id` (null for none).
 - `value=(_)` (Wren) — `value=(value as String or Num or Null or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Selects the row with key `id` (null for none).
+- `bordered` (Wren) — `bordered as Bool`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
 - `empty` (Wren) — `empty as String`. The text shown when there are no items.
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The text shown when there are no items.
 - `options` (Wren) — `options as List(of String)`. Replaces the options (the selection is cleared).
@@ -1793,6 +1795,8 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `picking(_)` → `gui/lists.ListView.picking` — `picking(on as Bool)`. Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.
 - `selectOnPress()` → `gui/lists.ListView.selectOnPress` — `selectOnPress()`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
 - `selectOnPress(_)` → `gui/lists.ListView.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
+- `bordered(_)` → `gui/lists.ListView.bordered` — `bordered(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
+- `isBordered()` → `gui/lists.ListView.isBordered` — `isBordered() as Bool`. Whether the list draws its border.
 - `empty(_)` → `gui/lists.ListView.empty` — `empty(text as String)`. The text shown when there are no items.
 - `getEmpty()` → `gui/lists.ListView.getEmpty` — `getEmpty() as String`. The text shown when there are no items.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `empty()` that follows a signal.
@@ -3590,8 +3594,8 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `noMenuCaret()` → `gui/toolkit.Button.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 - `type(_)` → `gui/toolkit.Button.type` — `type(value as "button" or "submit" or "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
-- `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
-- `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
+- `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Adds primary-action tinting or mobile sizing to the standard button face. The ordinary face is already the default. `primary` changes appearance; the dialog owns Enter-key activation.
+- `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Adds primary-action tinting or mobile sizing to the standard button face. The ordinary face is already the default. `primary` changes appearance; the dialog owns Enter-key activation.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 

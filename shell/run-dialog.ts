@@ -298,7 +298,7 @@ export async function openRunDialog(initialValue = "") {
   // Browse… sits far-left (margin-right:auto) — opens the file picker as a
   // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
-  const browseWidget = new Button("Browse…").dialog();
+  const browseWidget = new Button("Browse…");
   browseWidget.mR("auto");
   browseWidget.onPointerPress(async (event) => {
     event.preventDefault();
@@ -323,7 +323,7 @@ export async function openRunDialog(initialValue = "") {
     input.focus();
   });
   btnsBox.child(browseWidget);
-  const cancelWidget = new Button("Cancel").dialog();
+  const cancelWidget = new Button("Cancel");
   cancelWidget.onPointerPress((event) => {
     event.preventDefault();
     close();

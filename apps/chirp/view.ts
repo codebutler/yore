@@ -867,9 +867,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       actionsRow
         .child(new Button("Edit Profile…").dialog({ primary: true }).onClick(() => editProfile()))
         .child(
-          new Button("Relays & Media…")
-            .dialog()
-            .onClick(() => void openChirpSettings({ parentWin: cx.window })),
+          new Button("Relays & Media…").onClick(
+            () => void openChirpSettings({ parentWin: cx.window }),
+          ),
         );
     } else {
       const following = store.followSetHas(pk);
@@ -883,7 +883,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             else await doFollow(pk, name);
           }),
       );
-      actionsRow.child(new Button("Message").dialog().onClick(() => openMessages(pk)));
+      actionsRow.child(new Button("Message").onClick(() => openMessages(pk)));
       actionsRow.child(
         new Button()
           .look("tool")
@@ -995,7 +995,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
           .p(10)
           .child(
             new Button()
-              .dialog()
               .child(new Icon("message").w(14).h(14))
               .child(new Text("Reply…").style("inline"))
               .inlineFlex()
@@ -1074,7 +1073,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         .padY(6)
         .borderBottom(accent(0.2))
         .child(searchInput)
-        .child(new Button("Find").dialog().onClick(() => runSearch(searchQuery.get()))),
+        .child(new Button("Find").onClick(() => runSearch(searchQuery.get()))),
     )
     .child(
       new Box()

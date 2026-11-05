@@ -249,6 +249,7 @@ forms:
         props:
           text: "&Connect"
           defaultButton: true
+          heightSizing: hug
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent

@@ -2374,12 +2374,14 @@ class Button is Widget {
   // Gives the button the tinted face of a secondary action.
   tint() as Button
 
-  // Gives the button a dialog's button face; `primary` marks the one Enter
-  // presses.
+  // Adds primary-action tinting or mobile sizing to the standard button face.
+  // The ordinary face is already the default. `primary` changes appearance;
+  // the dialog owns Enter-key activation.
   dialog() as Button
 
-  // Gives the button a dialog's button face; `primary` marks the one Enter
-  // presses.
+  // Adds primary-action tinting or mobile sizing to the standard button face.
+  // The ordinary face is already the default. `primary` changes appearance;
+  // the dialog owns Enter-key activation.
   dialog(opts as DialogButtonOptions) as Button
 }
 

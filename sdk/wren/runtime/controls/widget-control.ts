@@ -297,7 +297,15 @@ const DATA_TABLE: readonly WrenchRow[] = [
 
 function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
   return [
-    ...PLACEMENT,
+    ...PLACEMENT.map((row) => {
+      const mode =
+        row.spec.key === "widthSizing"
+          ? design.sizing?.width
+          : row.spec.key === "heightSizing"
+            ? design.sizing?.height
+            : undefined;
+      return mode === undefined ? row : { ...row, default: mode };
+    }),
     // Every widget can be dragged; one with other events takes the focus.
     ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
     ...(design.widget === REPEATER_TYPE ? REPEATER : []),

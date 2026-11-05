@@ -218,6 +218,13 @@ export async function probeDesigner(
       if (!c.control) continue;
       const where = `${c.file}: ${c.name} @wren-control`;
       const tag = pairs(c.control.spec, where, problems);
+      const sizing: { width?: "fixed" | "hug" | "fill"; height?: "fixed" | "hug" | "fill" } = {};
+      for (const axis of ["width", "height"] as const) {
+        const mode = tag.get(`${axis}Sizing`);
+        if (mode === undefined) continue;
+        if (mode === "fixed" || mode === "hug" || mode === "fill") sizing[axis] = mode;
+        else problems.push(`${where}: ${axis}Sizing=${mode} must be fixed, hug or fill.`);
+      }
       const icon = tag.get("icon") ?? `wrench-${c.name.toLowerCase()}`;
       const toolbox = tag.get("toolbox");
       if (toolbox !== undefined && toolbox !== "hidden")
@@ -283,6 +290,7 @@ export async function probeDesigner(
         ...(toolbox === "hidden" ? { toolbox: "hidden" as const } : {}),
         icon,
         size: size(tag.get("size"), { width: 100, height: 30 }),
+        ...(Object.keys(sizing).length ? { sizing } : {}),
         min: size(tag.get("min"), { width: 8, height: 8 }),
         container: c.control.container ?? (c.control.slots?.length ? "place" : null),
         flow: c.control.flow ?? null,

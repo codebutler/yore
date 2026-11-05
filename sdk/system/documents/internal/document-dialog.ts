@@ -244,6 +244,7 @@ export async function showDocumentDialog(
   const recentChoice = choiceSignal("recent");
   if (recents[0]) recentChoice.set({ kind: "file", path: recents[0].path });
   const recentList = new ListView<string>()
+    .noBorder()
     .bindRows(
       signal(
         recents.map((row) => ({

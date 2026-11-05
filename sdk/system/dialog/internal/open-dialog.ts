@@ -412,14 +412,6 @@ export function openDialog({
             : {}),
           noTaskButton: true,
           noActivate: true,
-          // The DOM renderer supplies the universal layered base for this toolkit body.
-          // The default (non-primary) `.dialog()` face is invisible to this —
-          // its values are deliberately identical to base.css's own — but the
-          // PRIMARY face (accent .18/.28) genuinely differs, and previously
-          // rendered correctly only because the deleted sdk/platform/renderer/dom/styles/yore-dialog.css's
-          // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
-          // than base.css's bare `button{}`) coincidentally won that fight.
-          // Deleting that file exposed the gap (epic #420 dialogs PR4).
           ...(parentWin
             ? { sheet: parentWin }
             : floating

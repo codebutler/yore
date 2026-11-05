@@ -54,6 +54,16 @@ export const ListViewDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "bordered",
+      label: "Bordered",
+      description:
+        "Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.",
+      kind: "boolean",
+      setter: "bordered",
+      reader: "isBordered",
+      default: true,
+    },
+    {
       key: "draggable",
       label: "Draggable",
       description:

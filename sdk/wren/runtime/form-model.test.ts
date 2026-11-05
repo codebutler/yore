@@ -57,6 +57,21 @@ function parseForm(text: string): FormDoc {
   return parseFormRecord(readFile(text) as Record<string, unknown>);
 }
 
+test("new buttons hug height while saved fixed buttons keep their geometry across saves", () => {
+  const doc = addControl(blankForm(), "Button", { rect: { x: 10, y: 10 } }).doc;
+  expect(doc.controls[0]!.props.heightSizing).toBe("hug");
+  const saved = serializeForm(doc);
+  expect(parseForm(saved).controls[0]!.props.heightSizing).toBe("hug");
+  const oldFile = readFile(saved);
+  delete oldFile.controls[0].props.heightSizing;
+  oldFile.controls[0].height = 52;
+  const old = parseFormRecord(oldFile);
+  expect(old.controls[0]!.props.heightSizing).toBe("fixed");
+  const again = parseForm(serializeForm(old));
+  expect(again.controls[0]!.props.heightSizing).toBe("fixed");
+  expect(again.controls[0]!.height).toBe(52);
+});
+
 function twoControls(): FormDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
   const b = addControl(a.doc, "Text", {
@@ -113,8 +128,8 @@ describe("blankForm / parse / serialize", () => {
       "tabIndex",
       "props",
     ]);
-    // A fresh control writes no props: every value is its default.
-    expect(control.props).toEqual({});
+    // Non-fixed sizing is explicit in files, even when it is the Toolbox default.
+    expect(control.props).toEqual({ heightSizing: "hug" });
   });
 
   test("props serialize in a fixed order regardless of insertion order", () => {
@@ -126,6 +141,7 @@ describe("blankForm / parse / serialize", () => {
       "enabled",
       "visible",
       "draggable",
+      "heightSizing",
     ]);
   });
 
@@ -142,8 +158,10 @@ describe("blankForm / parse / serialize", () => {
     const record = readFile(serializeForm(doc));
     expect(record.form).toEqual({ name: "Main", width: 480, height: 320 });
     for (const [i, c] of (record.controls as Record<string, unknown>[]).entries()) {
-      const wanted =
+      const wanted: Record<string, unknown> =
         i === 0 && "text" in doc.controls[0]!.props ? { text: doc.controls[0]!.props.text } : {};
+      for (const key of ["widthSizing", "heightSizing"])
+        if (doc.controls[i]!.props[key] !== "fixed") wanted[key] = doc.controls[i]!.props[key];
       expect([c.type, c.props]).toEqual([CONTROL_TYPES[i]!.type, wanted]);
     }
     expect(parseForm(serializeForm(doc))).toEqual(doc);
@@ -264,10 +282,10 @@ describe("blankForm / parse / serialize", () => {
       text: "go",
       enabled: true,
       visible: true,
-      font: "default 14px",
       background: null,
       extra: "keep",
     });
+    expect(doc.controls[0]?.props.font).toBeUndefined(); // The button look supplies its font.
   });
 
   test("duplicate control ids are rejected; form size floors at FORM_MIN", () => {
@@ -1080,6 +1098,20 @@ describe("derived rows are saved against their own default (Button padding)", ()
     return value;
   };
 
+  test("explicit fonts survive a save while omitted fonts follow the button look", () => {
+    for (const [props, expected] of [
+      [{}, "default 15px"],
+      [{ look: "tool" }, "default 14px"],
+      [{ font: "default 14px" }, "default 14px"],
+      [{ font: "default 18px bold" }, "default 18px bold"],
+    ] as const) {
+      const saved = reloaded(button(props));
+      const instance = BUILTIN_CONTROLS.type("Button").build("run", saved.props);
+      expect(instance.get("font")).toBe(expected);
+      instance.dispose();
+    }
+  });
+
   test("a new Button stores no padding, and writes none", () => {
     const doc = button({});
     expect(controlById(doc, "b1")!.props.padX).toBeUndefined();
@@ -1094,11 +1126,11 @@ describe("derived rows are saved against their own default (Button padding)", ()
     expect(padX(parseForm(serializeForm(doc)))).toBe(12);
   });
 
-  test("0 on a standard Button survives, and 12 there is just the default", () => {
+  test("0 on a standard Button survives, and 16 there is just the default", () => {
     const zero = button({ padX: 0 });
     expect(reloaded(zero).props.padX).toBe(0);
     expect(padX(parseForm(serializeForm(zero)))).toBe(0);
-    expect(changedProps(controlById(button({ padX: 12 }), "b1")!)).not.toHaveProperty("padX");
+    expect(changedProps(controlById(button({ padX: 16 }), "b1")!)).not.toHaveProperty("padX");
     // 0 on a tool Button with a glyph IS its default: not written.
     const tool = button({ look: "tool", iconName: "play", padX: 0 });
     expect(changedProps(controlById(tool, "b1")!)).not.toHaveProperty("padX");

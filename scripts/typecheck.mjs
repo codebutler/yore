@@ -55,6 +55,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.calc.nodom.json"]),
   // Strict indexed reads for the virtual networking host and its imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.vnet.json"]),
+  // Strict indexed reads across the system SDK and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.system.json"]),
 ];
 
 const light = [

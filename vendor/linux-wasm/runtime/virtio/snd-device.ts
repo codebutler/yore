@@ -220,7 +220,7 @@ export class SndVirtioDevice extends VirtioWasmDevice {
     dv.setUint32(8, 0, true); // chmaps
     for (let i = 0; i < bytes.length; i++) {
       const src = offset + i;
-      bytes[i] = src < cfg.length ? cfg[src] : 0;
+      bytes[i] = src < cfg.length ? (cfg[src] ?? 0) : 0;
     }
   }
 
@@ -319,6 +319,7 @@ export class SndVirtioDevice extends VirtioWasmDevice {
         const channels = req[20];
         const format = req[21];
         const rate = req[22];
+        if (channels === undefined || format === undefined || rate === undefined) return this._hdr(VIRTIO_SND_S_BAD_MSG);
         if (
           channels < CHANNELS_MIN ||
           channels > CHANNELS_MAX ||
@@ -454,6 +455,7 @@ export class SndVirtioDevice extends VirtioWasmDevice {
     let completed = 0;
     while (this._txPending.length) {
       const head = this._txPending[0];
+      if (head === undefined) break;
       if (head.dueAt > now + 0.5) {
         this._txTimer = setTimeout(() => {
           this._txTimer = null;

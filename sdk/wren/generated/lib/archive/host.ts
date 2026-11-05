@@ -22,7 +22,7 @@ export const membersArchiveReader = (o: M.ArchiveReader): ClassImpl<typeof D.Arc
       read: async (a, _c) => await o.read(a.path),
       resourceFork: async (a, _c) => {
         const r = await o.resourceFork(a.path);
-        return r == null ? null : r;
+        return ((value) => (value == null ? null : value))(r);
       },
       isEncrypted: async (_a, _c) => await o.isEncrypted(),
       unlock: async (a, _c) => {

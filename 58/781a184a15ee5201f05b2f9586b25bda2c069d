@@ -1,0 +1,46 @@
+sdk/wren/debug-stopped.test.ts
+  s_3acc9678b4bafb::t_eb8305de33733a 220-258
+  s_3acc9678b4bafb::t_5df7148d8c9c13 360-397
+sdk/wren/parse-vm.test.ts
+  s_3acc9678b4bafb::t_e65714d40a0468 1-60
+sdk/wren/host-results-vm.test.ts
+  s_3acc9678b4bafb::t_2051df47f2a22c 1-70
+sdk/wren/wasm.test.ts
+  s_3acc9678b4bafb::t_fe05f5654b8833 28
+vendor/wren/wren_host.c
+  s_e17d7f22a1a07d::t_661ecf1280d137 40,454-455,458,551-553,555,662-665,674
+vendor/wren/SOURCE.md
+  s_279d3f70648603::t_e4897d02ff86ab 6,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "58781a184a15ee5201f05b2f9586b25bda2c069d",
+  "prompts": {},
+  "sessions": {
+    "s_279d3f70648603": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfe-a9c7-7140-b197-841e517de6f5",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_3acc9678b4bafb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfb-843c-7e02-975f-e4bd1ff6519f",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e17d7f22a1a07d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfb-2952-7710-9611-e6b656e366bf",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -10,7 +10,7 @@ import { defineService, implement, method, type WrenCallback } from "../bindings
 import { emitWren, reachable } from "../bindings/emit-wren.ts";
 import { t } from "../bindings/types.ts";
 import type { ErrorReport } from "./run-bridge.ts";
-import { ask } from "../../system/program/internal/program.ts";
+import { answerAsks, askProgram } from "../../system/program/internal/program.ts";
 
 async function prepare() {
   const result = await prepareProgram(blankProject(), { readLibrary: async () => null });
@@ -27,6 +27,58 @@ function session(onWindow?: (window: Window) => void) {
     program: { title: "Session", path: "" },
   });
   return { owner, environment };
+}
+
+for (const kind of ["verb", "export"] as const) {
+  for (const outcome of ["answer", "reject", "end"] as const) {
+    test(`${kind} admission ${outcome} leaves delivery and End owned by the session`, async () => {
+      const { environment } = createSandboxEnvironment();
+      const gate = Promise.withResolvers<void>();
+      const admissions: unknown[] = [];
+      const owner = new ProgramSession({
+        environment,
+        program: { title: "Admission", path: "" },
+        beforeAsk: (requestedKind, name) => {
+          admissions.push([requestedKind, name]);
+          return gate.promise;
+        },
+      });
+      const delivered: unknown[] = [];
+      answerAsks(owner.program, kind, "probe", (request) => {
+        delivered.push(request.value);
+        request.answer("answered");
+      });
+      const asking = askProgram(owner.program, kind, "probe", "payload").then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
+      try {
+        expect(admissions).toEqual([[kind, "probe"]]);
+        expect(delivered).toEqual([]);
+        if (outcome === "answer") {
+          gate.resolve();
+          expect(await asking).toEqual({ value: "answered" });
+          expect(delivered).toEqual(["payload"]);
+        } else {
+          if (outcome === "end") await owner.dispose();
+          else gate.reject(new Error("admission refused"));
+          // End must answer while admission is still held, not after it.
+          const result = await asking;
+          expect(result).toHaveProperty("error");
+          expect((result as { error: Error }).error.message).toBe(
+            outcome === "end" ? "The app has ended." : "admission refused",
+          );
+          gate.resolve();
+          await gate.promise.catch(() => {});
+          expect(delivered).toEqual([]);
+        }
+      } finally {
+        gate.resolve();
+        await owner.dispose();
+        environment.dispose();
+      }
+    });
+  }
 }
 
 test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a fresh lifetime", async () => {
@@ -535,7 +587,7 @@ class AskProbe {
         return value;
       };
       const tell = (mode: string) => {
-        const answer = owner.asks.track(() => ask(owner.program, "verb", "probe", { mode }));
+        const answer = askProgram(owner.program, "verb", "probe", { mode });
         lastAskedRun = owner.bindings!.lastFired()!.run;
         return answer;
       };

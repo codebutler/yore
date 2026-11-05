@@ -58,7 +58,6 @@ import { findClass, outline } from "../code-model.ts";
 import {
   abandonAsks,
   answersAsk,
-  ask,
   deliverIntent,
   type ProgramIntent,
   type ProgramTerminal,
@@ -2286,17 +2285,14 @@ export async function startProgramHost(
     async tell(verb, args) {
       if (!answersAsk(program, "verb", verb))
         throw new Error(`VERB_NOT_IMPLEMENTED: the program answers no verb ${verb}`);
-      return answered(
-        `Verbs.${verb}`,
-        session.asks.track(() => ask(program, "verb", verb, (args ?? {}) as JsonValue)),
-      );
+      return answered(`Verbs.${verb}`, session.ask("verb", verb, (args ?? {}) as JsonValue));
     },
     async exportAs(format, value) {
       if (!answersAsk(program, "export", format))
         throw new Error(`the program answers no export ${format}`);
       return answered(
         `Exports.${format}`,
-        session.asks.track(() => ask(program, "export", format, (value ?? null) as JsonValue)),
+        session.ask("export", format, (value ?? null) as JsonValue),
       );
     },
     copies: () =>

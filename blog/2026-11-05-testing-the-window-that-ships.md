@@ -265,3 +265,31 @@ a copy suffix cannot recover its actual ancestor. Both VM modes reproduced each
 case. Shown names now come from live instances with duplicates removed, startup
 aliases take explicit priority, and parent lookup follows the observed widget
 tree through UserControl and Repeater boundaries.
+
+The completion audit found one request that still depended on its caller doing
+extra work. The test driver's export method registered the request in the
+session's ask ledger. A document's real Export menu called `askProgram` instead,
+and the sandbox's Program had no tracking callback. A failed export handler
+printed its error, but its request remained pending until End. A handler that
+returned without answering had the same problem.
+
+The regression now captures the document service's installed exporter and calls
+that operation directly. On both VM backends, the callback could finish and a
+later VM round trip could complete while the export promise remained pending.
+Those four assertions failed before the fix; immediate answers, held answers,
+and End during a held answer already worked.
+
+The session now installs its own Program ask callback. Desktop and test-driver
+requests use the same method. The desktop still controls admission: wait for
+startup, reject an ended run, and preserve the missing-verb error. It cannot
+replace delivery or tracking. Admission itself must be cancellable, so an ask
+waiting behind an unresolved startup gate rejects on End and cannot fire when
+that gate eventually opens. Without a gate, delivery remains synchronous; the
+nested-request tests depend on capturing the exact invocation token immediately.
+
+One boundary remains for a separate change. The test runner declares a program
+ended after its last window closes and stops its fake timers, but retains the
+VM until another boot or the test ends. A direct comparison found that a
+program-owned launch subscription could still execute during that interval.
+Retaining observations for assertions does not require retaining an executable
+program. That shutdown policy is deliberately outside the export correction.

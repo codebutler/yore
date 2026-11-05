@@ -159,7 +159,6 @@ import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
   abandonAsks,
   answersAsk,
-  ask,
   deliverIntent,
   noteLaunchUrl,
   type ProgramIntent,
@@ -676,29 +675,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  asked after the startup object; its answer. A verb it does not answer
    *  is VERB_NOT_IMPLEMENTED. */
   async function callVerb(verb: string, args: unknown): Promise<unknown> {
+    // The session applies the same admission to this public call and asks
+    // originating inside services, then tracks the delivered callback.
+    return session.ask("verb", verb, (args ?? {}) as JsonValue);
+  }
+
+  async function admitAsk(kind: "verb" | "export", name: string): Promise<void> {
     if (over()) throw new Error("The app has ended.");
     await startupQueued;
     if (state !== "running") throw new Error("The app has ended.");
-    if (!answersAsk(program, "verb", verb))
-      throw Object.assign(new Error(`the app answers no verb ${verb}`), {
+    if (kind === "verb" && !answersAsk(program, "verb", name))
+      throw Object.assign(new Error(`the app answers no verb ${name}`), {
         code: "VERB_NOT_IMPLEMENTED",
       });
-    return askProgram("verb", verb, (args ?? {}) as JsonValue);
-  }
-
-  /** A document export: what the program registered with Program.onExport
-   *  (a project's Exports statics); its answer. */
-  async function callExport(format: string, value: unknown): Promise<unknown> {
-    if (over()) throw new Error("The app has ended.");
-    await startupQueued;
-    if (state !== "running") throw new Error("The app has ended.");
-    return askProgram("export", format, (value ?? null) as JsonValue);
-  }
-
-  /** Which handler block each open ask was fired into (ask-ledger.ts), so
-   *  a block that fails rejects its own ask with its own error. */
-  function askProgram(kind: "verb" | "export", name: string, value: JsonValue) {
-    return session.asks.track(() => ask(program, kind, name, value));
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
@@ -815,6 +804,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // The program Program answers for: the project (a made app's, too).
   const session = new ProgramSession({
     environment: desktopEnvironment(),
+    beforeAsk: admitAsk,
     ending: end,
     adopted: adoptForm,
     released: teardownForm,
@@ -836,10 +826,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       title: info.title ?? project.forms[0]?.doc.form.name ?? "",
       path: info.path ?? "",
       app: info.app,
-      // Asks go through the run's ledger, so a failing handler block fails
-      // its own ask (a document's Export ▸ asks this way).
-      ask: (kind, name, value) =>
-        (kind === "verb" ? callVerb(name, value) : callExport(name, value)) as Promise<JsonValue>,
       ...(readResource ? { resource: readResource } : {}),
       // A terminal app's process streams are its Terminal (system/terminal).
       ...(info.terminal ? { terminal: programTerminal(info.terminal) } : {}),

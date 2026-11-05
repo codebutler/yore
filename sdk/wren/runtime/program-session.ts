@@ -9,9 +9,12 @@ import { windowSystem } from "../../gui/internal/window-system.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import {
   abandonAsks,
+  ask,
   makeProgram,
+  type AskKind,
   type ProgramSpec,
 } from "../../system/program/internal/program.ts";
+import type { JsonValue } from "../../std/json-value.ts";
 import type { HostBindings, SubscribedBlock } from "../bindings/dispatch.ts";
 import type { Caller } from "../bindings/define.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
@@ -65,7 +68,11 @@ interface OwnedForm extends SessionForm {
 
 export interface ProgramSessionOptions {
   readonly environment: UiEnvironment;
-  readonly program: Omit<ProgramSpec, "end">;
+  readonly program: Omit<ProgramSpec, "end" | "ask">;
+  /** Optional admission for both verbs and exports, including service asks.
+   *  An adapter may wait/reject (the desktop waits for startup); it cannot
+   *  fire or answer the request. Without a gate, delivery stays synchronous. */
+  readonly beforeAsk?: (kind: AskKind, name: string) => void | Promise<void>;
   /** Observers of session-owned transitions, never alternative owners. */
   readonly ending?: () => void;
   /** Release adapter resources after lifetimes end, while its drawing
@@ -107,6 +114,9 @@ export class ProgramSession {
     this.#options = options;
     this.program = makeProgram({
       ...options.program,
+      // Services (including a document's Export menu) ask through the same
+      // ledger as external callers. An adapter cannot omit this tracking.
+      ask: (kind, name, value) => this.ask(kind, name, value),
       // Let the host call return before ending its VM, as the desktop run
       // always has. The observer cannot replace or suppress termination.
       end: () =>
@@ -124,6 +134,32 @@ export class ProgramSession {
 
   get signal(): AbortSignal {
     return this.#life.signal;
+  }
+
+  /** Fire and track one request. External adapters retain their startup
+   *  admission checks; the session owns attribution to its exact delivery. */
+  ask(kind: AskKind, name: string, value: JsonValue): Promise<JsonValue> {
+    if (this.signal.aborted) return Promise.reject(new Error("The app has ended."));
+    const fire = () =>
+      this.signal.aborted
+        ? Promise.reject(new Error("The app has ended."))
+        : this.asks.track(() => ask(this.program, kind, name, value));
+    let admitted: void | Promise<void>;
+    try {
+      admitted = this.#options.beforeAsk?.(kind, name);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    if (!admitted) return fire();
+    let ended!: () => void;
+    const ending = new Promise<never>((_, reject) => {
+      ended = () => reject(new Error("The app has ended."));
+      this.signal.addEventListener("abort", ended, { once: true });
+      if (this.signal.aborted) ended();
+    });
+    return Promise.race([admitted, ending])
+      .then(fire)
+      .finally(() => this.signal.removeEventListener("abort", ended));
   }
 
   get bindings(): HostBindings | null {

@@ -9,13 +9,13 @@ summary: >
   A measured content floor makes the shared sizing rule work on both renderers.
 ---
 
-The button was ten pixels tall. Its caption needed three lines. The text still painted, which made the failure look like a stray label beneath an almost empty rectangle. The control had simply been allowed to become smaller than its content.
+The button was ten pixels tall. Its caption needed three lines. The DOM renderer still painted the text, leaving a stray label beneath an almost empty rectangle. Skia clipped the caption away. The control had simply been allowed to become smaller than its content.
 
 Issue #2114 collected several follow-ups. Window stacking and live YoreLink state-look merging had already been checked off. Two entries remained: Enter during dialog dismissal, and Fill controls collapsing in tight layouts. They needed different kinds of evidence.
 
 For Fill, the shared sizing resolver made the cause explicit: every Fill axis received a zero minimum. That was useful for a scrolling viewport, but it applied equally to buttons and their captions. Changing the default in the DOM alone would leave Skia behind. Yoga's intrinsic minimum setters were another trap: accepting an intrinsic keyword did not mean enforcing that minimum. A small measured-leaf probe still shrank an 80-pixel leaf to ten pixels.
 
-![Before: button captions paint below their compressed frames in rows, columns and grids.](./assets/fill-keeps-its-caption/before.png)
+![Before: Skia clips button captions inside compressed frames in rows, columns and grids.](./assets/fill-keeps-its-caption/before.png)
 
 The fix starts with the shared rule. Fill now requests a content minimum on each axis unless the caller supplies a numeric minimum. A scrolling viewport can still ask for zero. This is a sizing decision in the toolkit; neither renderer has to identify a particular app or button title.
 

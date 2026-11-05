@@ -1,0 +1,54 @@
+sdk/system/files/internal/vfs-instance.test.ts
+  s_02aab1b5d5ec4e::t_ab4dafd24140fa 6,648-692
+  s_02aab1b5d5ec4e::t_a55a402c007403 693
+jsconfig.json
+  s_02aab1b5d5ec4e::t_a55725a5352cb1 2
+sdk/system/files/internal/plugins/classic-mac/index.ts
+  s_02aab1b5d5ec4e::t_ab4dafd24140fa 229
+  s_02aab1b5d5ec4e::t_de5642593d7e90 2,16-17,55,114,127,164,234,248
+shell/file-manager/external-drop.test.ts
+  s_02aab1b5d5ec4e::t_ab4dafd24140fa 9,15,140-185
+  s_02aab1b5d5ec4e::t_5dd2e6cae7780e 186
+shell/file-manager/external-drop.ts
+  s_02aab1b5d5ec4e::t_ab4dafd24140fa 155-162
+  s_02aab1b5d5ec4e::t_64b49408b64f0b 22-23,28,44-47,53,101,131,219
+sdk/system/files/internal/type-detect.ts
+  s_02aab1b5d5ec4e::t_ab4dafd24140fa 131
+  s_02aab1b5d5ec4e::t_49f6f3c014b619 4,21,51
+apps/archiver/store.ts
+  s_02aab1b5d5ec4e::t_b2bddf783642d4 287
+apps/executor/index.ts
+  s_02aab1b5d5ec4e::t_f1a1710ce4e7a8 43
+docs/classic-mac-vfs-plugin-plan.md
+  s_02aab1b5d5ec4e::t_aceb4bddcc2ecb 100
+scripts/check-public-imports.ledger.json
+  s_02aab1b5d5ec4e::t_42fc9accfd227f 15
+sdk/system/files/internal/plugins.ts
+  s_02aab1b5d5ec4e::t_67754394a1b3d1 32-33,35-78,83,93,119,121,133,145
+sdk/system/files/internal/plugins/classic-mac/macbinary.test.ts
+  s_02aab1b5d5ec4e::t_79f8d9c2ef07af 20,99-100,108
+sdk/system/files/internal/plugins/mega-drive.ts
+  s_02aab1b5d5ec4e::t_d1e9a031a7a6c0 1-2,20
+sdk/system/files/internal/plugins/pe-icons/index.ts
+  s_02aab1b5d5ec4e::t_e42791ca4fefc2 2,8,33,61
+sdk/system/files/internal/user-fs.ts
+  s_02aab1b5d5ec4e::t_d1e34f935e8020 90
+sdk/system/files/internal/vfs-instance.ts
+  s_02aab1b5d5ec4e::t_d68f8e1d9a7300 969
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b673ff667b4bc8797ab5e798b592cf0b79be2cbb",
+  "prompts": {},
+  "sessions": {
+    "s_02aab1b5d5ec4e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abe0-6c7d-74d2-b735-79866cb7a905",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

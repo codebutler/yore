@@ -1,0 +1,36 @@
+sdk/platform/media.test.ts
+  s_c50b2544a38862::t_014445f6ef061b 5-8
+sdk/platform/vendors/runtime-bundle.ts
+  s_c50b2544a38862::t_7c3a9280b2a3fe 1-2,8,10-11,17-18
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_65f1215439adda 25,28
+sdk/platform/vendors/browser-runtime-bundle.ts
+  s_c50b2544a38862::t_7c3a9280b2a3fe 1-17
+sdk/platform/media.ts
+  s_c50b2544a38862::t_7c3a9280b2a3fe 8,10,16,57
+shell/bootstrap-host.ts
+  s_c50b2544a38862::t_65f1215439adda 29-32,76-77,106-107
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_a315c8dbadfa35 76,98-99,101-112
+  s_c50b2544a38862::t_f8f0891d77a30e 113-115
+sdk/platform/vendors/runtime-bundle.test.ts
+  s_c50b2544a38862::t_014445f6ef061b 1-26
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_0ebd9caa91517a 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2204a73ca5cd05ee4d3db1b5f27264b497e070ac",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

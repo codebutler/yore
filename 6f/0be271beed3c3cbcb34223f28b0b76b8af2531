@@ -1,0 +1,19 @@
+sdk/platform/renderer/rich-css-color.ts
+  s_748db6edac0f8f::t_f9e83284e5bb63 16-20,72,74-75,77,100,107-108,126-127,133,139,145-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f0be271beed3c3cbcb34223f28b0b76b8af2531",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+apps/amp/backend-soundfont.ts
+  s_d32a35bef22d9f::t_3c8794fa65aa73 205
+apps/executor/executor-window.ts
+  s_d32a35bef22d9f::t_84b35cd35247e4 260
+apps/executor/rootless-window.ts
+  s_d32a35bef22d9f::t_4ae81ab6cedb54 306,696,1062,1280
+apps/wire/library.ts
+  s_d32a35bef22d9f::t_c2fb6b0b4b80be 480
+apps/wire/wishlist.ts
+  s_d32a35bef22d9f::t_32b432d7cc53e2 12
+sdk/lib/emulator/internal/basilisk-host.ts
+  s_d32a35bef22d9f::t_8be290252e332b 258,261
+sdk/lib/wasm-fs.ts
+  s_d32a35bef22d9f::t_626ff92a35c11a 410,416
+sdk/net/chat/lobby.ts
+  s_d32a35bef22d9f::t_4e8793a6a10c7a 178
+sdk/net/yorelink/share.ts
+  s_d32a35bef22d9f::t_ee9494ae9c8939 189
+sdk/system/speech/internal/alerts.ts
+  s_d32a35bef22d9f::t_d96cababf750a6 73,85,106
+sdk/system/yorenet/internal/fabric.ts
+  s_d32a35bef22d9f::t_3c9646b2f0a34b 249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8400c6c65cb27138b8eb89b9f451a63f0efd2694",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

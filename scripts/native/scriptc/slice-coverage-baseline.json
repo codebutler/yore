@@ -2,9 +2,9 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 41,
+      "total": 35,
       "byCode": {
-        "SC0001": 41
+        "SC0001": 35
       },
       "byMessage": {
         "Property '…' does not exist on type '…'.": 4,
@@ -19,9 +19,6 @@
         "Cannot find name 'ImageData'.": 1,
         "Property '…' does not exist on type '…'. Did you mean '…'?": 2,
         "Cannot find name 'Worker'. Did you mean '…'?": 1,
-        "Cannot find name 'WebSocket'.": 3,
-        "Cannot find name 'location'.": 2,
-        "Cannot find name 'WebSocket'. Did you mean '…'?": 1,
         "Cannot find name 'requestAnimationFrame'.": 1
       },
       "byArea": {
@@ -35,7 +32,6 @@
         "sdk/system/apps": 2,
         "sdk/system/files": 12,
         "sdk/system/speech": 4,
-        "sdk/system/yorenet": 6,
         "sdk/wren/watchdog-debug.ts": 1,
         "sdk/wren/worker-client.ts": 1,
         "shell/run-dialog.ts": 1

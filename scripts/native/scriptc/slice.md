@@ -253,6 +253,21 @@ SC0001 preflight diagnostics**, removing all nine direct editor worker/type
 errors with no new diagnostic categories. The 41 remaining diagnostics still
 stop the slice before native lowering; no native desktop acceptance is claimed.
 
+## Selected desktop cleanup
+
+The full desktop service catalog now owns Mail transport's stop-only cleanup.
+It registers that cleanup synchronously without importing or starting Mail at
+boot. Existing start/stop services keep their startup order, post-disposal load
+suppression, and stop error reporting. The slice selects no Mail contribution,
+so generic desktop disposal no longer imports Mail or its YoreNet fabric.
+
+With the editor boundary above, a fresh pinned `dbfc88bf8d66` run measures
+**35 SC0001 preflight diagnostics**, down from the integrated baseline of 50
+and the editor-only result of 41. The graph gate confirms that Mail transport
+and the YoreNet fabric are absent from the slice and retained in the complete
+Bun desktop. Remaining preflight errors still block native lowering; this does
+not establish a compiled or runnable scriptc desktop.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

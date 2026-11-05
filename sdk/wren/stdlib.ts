@@ -321,10 +321,12 @@ export async function stdlibBindings(
           refuse: (desc: object) => (refused.has(desc) ? `is not available in ${context}` : null),
         }
       : {}),
-    ...(mode === "desktop"
+    ...(mode === "desktop" || opts.hosts?.refuseMember
       ? {
           refuseMember: (wire: string) =>
-            DESKTOP_OWN_REFUSED.has(wire) ? `is not available in ${context}` : null,
+            mode === "desktop" && DESKTOP_OWN_REFUSED.has(wire)
+              ? `is not available in ${context}`
+              : (opts.hosts?.refuseMember?.(wire) ?? null),
         }
       : {}),
     ...(faked

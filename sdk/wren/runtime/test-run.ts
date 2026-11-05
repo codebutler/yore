@@ -3,9 +3,8 @@
 // generated dispatch and the same control host (control-host.ts) — the same
 // prelude, boot, start and event sources, the same routing (the form's
 // method, then a closure), the same form lifecycle (load / show / hide /
-// unload) and dialog message loop. The windows are flags; what stands in
-// for them here is only what a window owns: which forms are loaded and
-// shown, a form's own properties, focus and stacking (nothing to model).
+// unload) and dialog message loop. Forms and code-built windows mount in
+// the same sandbox, with their actual controls, input routing and disposal.
 // What a test asserts is the Wren the user would run. Not imported by app
 // code.
 

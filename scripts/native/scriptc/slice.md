@@ -58,8 +58,8 @@ remove every browser-facing type dependency.
 
 ## S.2 follow-up
 
-Pinned scriptc `dbfc88bf8d66` reports **190 SC0001 preflight diagnostics**,
-recorded in `slice-coverage-baseline.json`. Lowering has not started.
+S.1 initially reported **190 SC0001 preflight diagnostics** with pinned
+scriptc `dbfc88bf8d66`. Lowering has not started.
 The ambient-types fast check reports 246 diagnostics in 7.1 seconds, including
 knock-on errors scriptc filters; it is a useful edit loop, not the ratchet.
 
@@ -70,6 +70,30 @@ audio node types, and compression streams. There are also 22 implicit-any
 parameter errors. S.2 should move browser implementations behind host seams
 and tighten these contracts; adding DOM declarations would hide the boundary
 instead of fixing it. S.3 then supplies the reachable worker hosts.
+
+## S.2: compression and filesystem type boundaries
+
+The current ratchet is **152 preflight diagnostics**, down from 190. The fast
+ambient-types check is 208, down from 246. These remain different measures.
+
+Shared tile compression, PNG encoding and version chunks now use a byte-level
+`CompressionHost`. Browser and Bun entry points bind the same stream-based
+implementation, including each compression worker and the Bun test realm.
+Bounded inflation checks the size while reading, before assembling output.
+The scriptc slice still has no compression binding and refuses a request with
+a named unavailable error; optional tile compression retains its null fallback.
+The native zlib adapter remains S.4 work, including its bounded-inflate support.
+
+The history policy now imports `UserRecord` directly from `file-records.ts`.
+Its former type-only import through `user-fs.ts` pulled the IndexedDB adapter
+into TypeScript's graph even though that browser code was absent at runtime.
+The record type and browser storage behavior are unchanged.
+
+Validation: lint, format and typecheck pass; all four test shards pass
+(14,556 tests, zero failures). Targeted tests cover both compression formats,
+subarrays, empty output, malformed input, output limits, version chunks and
+worker-generated PNGs. In Chromium, version bytes and desktop tiles round-trip
+exactly, oversized inflation is refused and a generated PNG decodes as 16×16.
 
 ## Reference verification
 

@@ -36,3 +36,8 @@ import { bindWasmHost } from "../sdk/platform/wasm.ts";
 import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
 
 bindWasmHost(engineWasmHost);
+
+// Compression, like wasm, is supplied by the host of each test realm.
+import { bindCompressionHost } from "../sdk/platform/compression.ts";
+import { streamCompressionHost } from "../sdk/platform/stream-compression.ts";
+bindCompressionHost(streamCompressionHost);

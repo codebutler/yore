@@ -41,8 +41,8 @@ export type DebugExports = Omit<WrenWasm, "interpret" | "wren_vm_new">;
 export type DebugMessage =
   | { type: "paused"; pause: RawDebugPause }
   | { type: "debugReply"; reply: DebugReply }
-  | { type: "syncCall"; name: string; arg: string }
-  | { type: "syncCallBin"; name: string; arg: Uint8Array }
+  | { type: "syncCall"; name: string; arg: string; context?: number }
+  | { type: "syncCallBin"; name: string; arg: Uint8Array; context?: number }
   // A trace line, only when the client asked for them (ClientDebug.trace).
   | { type: "trace"; text: string };
 
@@ -57,10 +57,10 @@ export type DebugEngine = {
   /** Reports a stop, services commands, blocks until resumed, returns the resume code. */
   stop(reason: number, line: number): number;
   /** A host call from code a command runs (see wren_host.c's host_call_sync). */
-  callSync(name: string, arg: string): string;
+  callSync(name: string, arg: string, context?: number): string;
   /** The error the last sync call failed with ("" for none), taken once. */
   takeSyncError(): string;
-  callBinSync(name: string, arg: Uint8Array): Uint8Array;
+  callBinSync(name: string, arg: Uint8Array, context?: number): Uint8Array;
 };
 
 /** Deep recursion stops long before this; the snapshot stays bounded. */
@@ -294,9 +294,9 @@ export function createDebugEngine(
       syncError = "";
       return error;
     },
-    callSync(name, arg) {
+    callSync(name, arg, context) {
       Atomics.store(words, SYNC, 0);
-      send({ type: "syncCall", name, arg });
+      send({ type: "syncCall", name, arg, context });
       const { bytes, flags } = awaitSync();
       const text = new TextDecoder().decode(bytes);
       if (flags) {
@@ -305,9 +305,9 @@ export function createDebugEngine(
       }
       return text;
     },
-    callBinSync(name, arg) {
+    callBinSync(name, arg, context) {
       Atomics.store(words, SYNC, 0);
-      send({ type: "syncCallBin", name, arg });
+      send({ type: "syncCallBin", name, arg, context });
       const { bytes, flags } = awaitSync();
       if (flags) {
         syncError = new TextDecoder().decode(bytes);

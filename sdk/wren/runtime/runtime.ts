@@ -170,7 +170,6 @@ import {
   type BootForm,
 } from "./prelude.ts";
 import { createAskLedger } from "./ask-ledger.ts";
-import { createEnteredForms } from "./current-form.ts";
 import {
   errorReports,
   fiberEnding,
@@ -606,7 +605,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-  const entered = createEnteredForms((fid, block) => currentDbg("dropped-stale", fid, block));
   // Edit and Continue: the code each form and module runs and an apply in flight.
   const live = new Map<string, string>([
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
@@ -934,16 +932,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return f && showing(f) ? f.host : null;
       },
       get signal() {
-        return (enteredForm() ?? f)?.life.signal ?? runLifetime.signal;
+        return f?.life.signal ?? runLifetime.signal;
       },
       program,
     };
-  }
-  /** The form Wren entered inside the innermost running block (a show runs
-   *  as its form), or null. */
-  function enteredForm(): RunForm | null {
-    const id = entered.current(bindings?.runningBlocks() ?? [], () => null);
-    return id === null ? null : (forms.get(id) ?? null);
   }
   function caller(): Omit<Caller, "environment"> {
     // Code outside a form handler can create a window after the form closes.
@@ -955,9 +947,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  runs on it): the form whose code handed it over. */
   const blockOwners = new Map<number, string | null>();
   function currentForm(): RunForm | null {
-    const running = bindings?.runningBlocks() ?? [];
-    const id = entered.current(running, (block) => blockOwners.get(block) ?? null);
-    currentDbg("current", id, running);
+    const block = bindings?.callingBlock() ?? null;
+    const id = block === null ? null : (blockOwners.get(block) ?? null);
+    currentDbg("current", id, block);
     return id === null ? null : (forms.get(id) ?? null);
   }
   /** What each event block subscribed to (the object's name on its form,
@@ -1004,22 +996,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return JSON.stringify(value ?? null);
     };
   const methods: Record<string, (arg: string) => unknown> = {
-    "wrench.enter": (json: string) => {
-      const id: unknown = JSON.parse(json);
-      if (typeof id !== "string") return "null";
-      const block = bindings?.runningBlocks().at(-1) ?? null;
-      entered.enter(id, block);
-      currentDbg("enter", id, block);
-      return "null";
-    },
-    "wrench.leave": (json: string) => {
-      const id: unknown = JSON.parse(json);
-      if (typeof id === "string") {
-        entered.leave(id);
-        currentDbg("leave", id);
-      }
-      return "null";
-    },
     // The ONE form seam: a form object's first use made its toolkit Form
     // (WrenchForms_.boot_), and this is its run id. Posted before any of
     // its blocks cross, so they are attributed to it.
@@ -1088,7 +1064,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       throw error;
     } finally {
       busy--;
-      entered.interpretSettled();
       if (state === "running" && busy === 0 && !bindings?.blocksBusy()) {
         if (settles) cb.settled?.();
         maybeEnd();
@@ -1170,14 +1145,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       errorAsked = false;
       return;
     }
+    // The callback may have unwound inside another form's waiting dialog.
+    // Its captured owner, not that outer caller, owns the error sheet.
+    const ownerId = r.context ? blockOwners.get(r.context) : undefined;
+    const owner = ownerId ? forms.get(ownerId) : undefined;
+    if (
+      r.context &&
+      (!blockOwners.has(r.context) || (ownerId && (!owner || owner.life.signal.aborted)))
+    )
+      return;
     const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
     errorSheetOpen = true;
     const choice = await messageDialog(
       `${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`,
       {
-        title: `${titleFor()} — Run-time error`,
+        title: `${titleFor(ownerId)} — Run-time error`,
         buttons: ["End", "Continue", ...(debugging ? ["Show Code"] : [])],
-        parent: dialogParent(),
+        parent: dialogParent(ownerId),
         signal: runLifetime.signal,
       },
     ).finally(() => {
@@ -1793,8 +1777,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           // An event block belongs to the form its object is on (the form,
           // a control, a row control); any other block to the form whose
           // code handed it over.
-          blockCaller: (id, subscribed) => {
-            const on = subscribed ? formOfInstance(subscribed.instance) : null;
+          blockCaller: (id, subscribed, owner) => {
+            const instance = subscribed?.instance ?? owner;
+            const on = instance ? formOfInstance(instance) : null;
             const f = on?.f ?? currentForm();
             if (subscribed) {
               blockEvents.set(id, { object: on?.object ?? "", event: subscribed.event });
@@ -1819,7 +1804,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               failed === null ? null : labelOf(failed, runtime),
             );
             if (failed !== null && runtime)
-              void runtimeError(runtime, ` in ${labelOf(failed, runtime)}`);
+              void runtimeError(runtime, ` in ${labelOf(runtime.context ?? failed, runtime)}`);
             else if (failed === null) postFailures(reports);
             // A queued call that finished, or an early one (run inside a
             // host call the VM was parked in) that failed: the bindings
@@ -1848,8 +1833,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const line = outputLine(text);
           if (line !== null && state !== "ended") cb.print({ kind: "stdout", text: line });
         },
-        onError: (type, module, line, message, post) => {
-          records.push({ type, module, line, message, ...(post ? { post: true } : {}) });
+        onError: (type, module, line, message, post, context) => {
+          records.push({
+            type,
+            module,
+            line,
+            message,
+            ...(post ? { post: true } : {}),
+            ...(context ? { context } : {}),
+          });
         },
         ...(debugging
           ? {

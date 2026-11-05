@@ -56,13 +56,12 @@ function onNetworkChange(fn: () => void): () => void {
   };
 }
 
-const browserPeerConnection = (): typeof RTCPeerConnection | null =>
+export const browserPeerConnection = (): typeof RTCPeerConnection | null =>
   typeof globalThis.RTCPeerConnection === "function" ? globalThis.RTCPeerConnection : null;
 
 export const browserNetwork: NetworkHost = {
   read: networkStatus,
   subscribe: onNetworkChange,
-  peerConnection: browserPeerConnection,
   probe: (stunUrls, timeoutMs, callbacks) =>
     probeIceGathering(browserPeerConnection(), "rtcpc-unavailable", stunUrls, timeoutMs, callbacks),
 };

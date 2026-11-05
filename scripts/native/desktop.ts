@@ -1373,6 +1373,7 @@ export async function startNativeDesktop(options: {
       }),
     );
     const { bindNetworkHost } = await import("../../sdk/platform/network-host.ts");
+    const { bindPeerConnectionProvider } = await import("../../sdk/platform/webrtc-host.ts");
     const { createNativeNetwork } = await import("../../sdk/platform/native/network.ts");
     const { nativeRtcLibrary } = await import("./rtc-library.ts");
     const rtc = nativeRtcLibrary(repository, options.rtcLibrary);
@@ -1382,6 +1383,7 @@ export async function startNativeDesktop(options: {
         await import("../../sdk/platform/native/rtc/peer-connection.ts")
       ).nativePeerConnectionClass(rtc.path);
     else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
+    cleanups.push(bindPeerConnectionProvider(() => peerConnection));
     cleanups.push(
       bindNetworkHost(
         createNativeNetwork(

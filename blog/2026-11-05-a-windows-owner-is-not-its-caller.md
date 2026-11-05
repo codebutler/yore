@@ -93,3 +93,34 @@ The lesson is specific: establish lifetime ownership explicitly, but audit every
 other use of the context before deleting it. Test what remains after a callback
 returns or fails. And compare the error UI as carefully as the successful render;
 a correct log line does not guarantee that the user can see the message.
+
+## Two ways to stop a callback
+
+A follow-up runner test appeared to lose the third invocation of the same
+callback on the worker VM. The page sent its reply. The worker resumed Wren,
+decoded the callback, and posted its next host call. Then the page stopped
+receiving messages.
+
+The first cause was in the observation itself. On Bun 1.4.2, awaiting
+`expect(pending).rejects.toThrow(...)` stalled delivery from a real Worker.
+A two-message worker reproduced it without Wren or repository imports. Awaiting
+the rejection first and then asserting on the resulting error let the original
+nested sequence pass five consecutive times on both VM threads. No transport
+workaround belonged in production for that failure.
+
+Waiting for the preceding callback to finish exposed a second, real defect.
+The dispatcher remembered just one host call that had answered early and was
+waiting for Wren to ask for its result again. A nested call overwrote that
+record; completing the nested call cleared it. The outer call still existed,
+but a new event arriving before its `RESUME` was queued as a fresh interpret.
+That interpret could not start until the suspended one finished.
+
+The fix preserves the enclosing resume gaps as a stack. Completing a nested
+wait removes that ticket, leaving the outer gap available for the next event.
+Ending the interpret clears all its gaps before requeueing undelivered callbacks
+in their original fire order. Six regressions failed before the change and
+passed afterward, covering rejection, outer-first completion, stale tickets,
+cleanup ordering, and real callbacks on both threads.
+
+The two failures looked alike from the test's timeout. Tracing both sides of
+the message boundary separated a test-runner stall from a lost continuation.

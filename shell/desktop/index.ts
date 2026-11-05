@@ -153,9 +153,13 @@ export function saveBuiltinPosition(id: string, pos: IconPos) {
 
 let currentDesktop: ReturnType<typeof createDesktop> | null = null;
 
-export async function initDesktop(): Promise<() => void> {
+export type DesktopBackgroundServices = ReadonlyArray<
+  readonly [string, () => Promise<{ start(): Promise<void>; stop(): unknown }>]
+>;
+
+export async function initDesktop(services: DesktopBackgroundServices): Promise<() => void> {
   if (currentDesktop) throw new Error("Desktop icons are already initialized");
-  const owner = createDesktop();
+  const owner = createDesktop(services);
   currentDesktop = owner;
   const dispose = () => {
     if (currentDesktop === owner) currentDesktop = null;
@@ -170,7 +174,7 @@ export async function initDesktop(): Promise<() => void> {
   }
 }
 
-function createDesktop() {
+function createDesktop(services: DesktopBackgroundServices) {
   let disposed = false;
   const stops: Array<() => void> = [];
   let desktop: ReturnType<typeof desktopIconSurface> | null = null;
@@ -567,14 +571,6 @@ function createDesktop() {
     // The background network services: each starts once its module loads
     // and stops with this desktop, so a finished session leaves no lobby
     // heartbeat running (it once announced into a released app runtime).
-    const services: Array<[string, () => Promise<{ start(): Promise<void>; stop(): unknown }>]> = [
-      ["net-fs", () => import("../../sdk/system/neighbors/internal/bootstrap.ts")],
-      ["net-web", () => import("../../sdk/system/web/internal/bootstrap.ts")],
-      ["shell-server", () => import("../../sdk/system/shell-server/internal/bootstrap.ts")],
-      ["remote-desktop", () => import("../../sdk/net/remote-desktop-host.ts")],
-      ["sharing-indicator", () => import("../tray/sharing.ts")],
-      ["folder-sync", () => import("../../sdk/system/sync/internal/bootstrap.ts")],
-    ];
     for (const [name, load] of services)
       load()
         .then((m) => {

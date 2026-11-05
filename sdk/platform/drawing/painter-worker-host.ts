@@ -12,9 +12,9 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import { postDrawingTarget } from "./drawing-target.ts";
-import { createModuleWorker } from "../make-worker.ts";
+import { painterWorkers } from "./painter-worker-factory.ts";
 import { readLocalStorage } from "../storage.ts";
-import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
+import type { PainterWorkerRequest } from "./painter-worker-protocol.ts";
 import type { DrawingSurfaceEvents, DrawingThread, PainterWorkerHost } from "./thread.ts";
 import type { PixelsSpec } from "./surfaces.ts";
 import { kitModule } from "./kit-module.ts";
@@ -29,7 +29,8 @@ const withKit = () => {
 const FRAME_DEBUG = "yore.wrench.frameDebug";
 
 export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
-  const worker = createModuleWorker(new URL("./painter-worker-entry.ts", import.meta.url));
+  const owned = painterWorkers.create();
+  const worker = owned.worker;
   worker.postMessage({ type: "painter-worker-init", url: new URL(String(url), SITE_ROOT).href });
   const surfaces = new Map<number, DrawingSurfaceEvents>();
   const messages = new Set<(data: JsonValue) => void>();
@@ -47,7 +48,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
     if (!dead) worker.postMessage(message);
   };
 
-  worker.onmessage = ({ data }: MessageEvent<PainterWorkerResponse>) => {
+  worker.onMessage((data) => {
     switch (data.type) {
       case "drawing-picture":
         surfaces.get(data.surface)?.picture(data.value);
@@ -75,16 +76,21 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
         console.log("[wrench-frame] painter worker", data.text);
         break;
     }
-  };
-  worker.onerror = (event) => {
-    event.preventDefault?.();
+  });
+  const stopped = (message: string) => {
+    if (dead) return;
     dead = true;
-    fail(event.message || "the painter worker stopped");
+    fail(message);
     // Nothing more will be drawn; let every canvas stop waiting on it.
     for (const events of surfaces.values()) events.idle();
     for (const read of reads.values()) read.reject(new Error("Canvas: the drawing thread stopped"));
     reads.clear();
+    void owned.dispose();
   };
+  worker.onError((error) => stopped(error.message));
+  owned.signal.addEventListener("abort", () => stopped("the painter worker stopped"), {
+    once: true,
+  });
 
   const thread: DrawingThread = {
     attach(transfer, size, appearance, events, options) {
@@ -144,7 +150,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
       for (const read of reads.values())
         read.reject(new Error("Canvas: the drawing thread stopped"));
       reads.clear();
-      worker.terminate();
+      void owned.dispose();
     },
   };
 }

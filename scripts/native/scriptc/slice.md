@@ -158,6 +158,42 @@ the actual browser PDF engine, and read the first and last lines across three
 pages. Graph tests also keep the browser PDF and compression adapters out of
 the slice.
 
+## Typed worker boundary (partial S.2/S.3)
+
+Wren VM and TypeScript painter clients now use `HostWorker<Out, In>` and
+service-owned factories. `shell/desktop-worker-factories.ts` assembles their
+closed protocol map; browser and Bun roots bind literal worker-entry closures.
+The generic platform transport imports no Wren protocol. Wren's implementation
+receives a typed `WorkerScope`; its browser/Bun entry binds that scope and wasm.
+
+Ownership cancels clients immediately, waits for real Bun thread exit, and
+prevents rebinding while teardown is pending. A failure in one termination does
+not skip waiting for the other threads. Preloaded test hosts retain ownership
+across a native desktop session. Byte transfers stay typed; renderer canvas and
+frame-port transfers remain private to the web-worker adapter.
+
+The pinned compiler builds and runs
+`probes/typed-worker-service/main.ts`, which imports the **actual** ownership
+implementation and selects both literal factories through a runtime id. The
+output matches `expected.txt`. This proves that factory/ownership shape; it does
+not compile the Wren wasm runtime or painter program loader.
+
+Against the S.1 head, the ambient-types edit loop falls from **246 to 243**
+diagnostics (one missing Worker and two implicit handler parameters removed).
+The 190-site coverage ratchet above remains the last full compiler measurement.
+The slice has no scriptc worker binding and refuses an attempted Wren/painter
+spawn explicitly. Layout, raster, and other workers still use the legacy URL
+factory paths; those migrations and scriptc worker_threads realization remain
+open. Painter program URLs still load dynamically in the browser/Bun entry.
+
+Verification includes transferred byte buffers, listener unsubscribe, natural
+exit, reentrant disposal, delayed/failing termination, Wren crash/infinite-loop
+termination, and painter module-load failures. Agent-browser exercised a real
+OffscreenCanvas attachment: the caller's canvas detached, the worker painted red,
+and its readback returned RGBA `[255, 0, 0, 255]`. Browser and native Calc input
+`2 + 3 =` still produces `5`; the native preload regression also starts Calc and
+preserves the test realm's host binding after session shutdown.
+
 ## Reference verification
 
 The Bun desktop before/after scenario used the same current Skia dylib,

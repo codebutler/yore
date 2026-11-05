@@ -1,0 +1,98 @@
+/** Browser/Bun realization. Native scriptc still needs its worker_threads
+ * adapter; importing this file is deliberately confined to host entry points. */
+import type { HostWorker } from "./host-worker.ts";
+import type { WorkerScope } from "./worker-scope.ts";
+import { bindWorkerCanvasTarget } from "./worker-canvas-target.ts";
+
+export function webWorker<Out, In>(raw: Worker): HostWorker<Out, In> {
+  const messages = new Set<(message: In) => void>();
+  const errors = new Set<(error: Error) => void>();
+  const exits = new Set<() => void>();
+  let stopped = false;
+  let terminating = false;
+  let resolveExit!: () => void;
+  const exited = new Promise<void>((resolve) => {
+    resolveExit = resolve;
+  });
+  const message = (event: MessageEvent<In>) => {
+    if (!terminating) for (const listener of messages) listener(event.data);
+  };
+  const error = (event: ErrorEvent) => {
+    if (!errors.size) return;
+    event.preventDefault();
+    for (const listener of errors) listener(new Error(event.message || "worker failed"));
+  };
+  const messageError = () => {
+    for (const listener of errors) listener(new Error("worker message could not be decoded"));
+  };
+  const finish = () => {
+    if (stopped) return;
+    stopped = true;
+    raw.removeEventListener("message", message);
+    raw.removeEventListener("error", error);
+    raw.removeEventListener("messageerror", messageError);
+    raw.removeEventListener("close", finish);
+    releaseCanvas();
+    messages.clear();
+    errors.clear();
+    resolveExit();
+    for (const listener of exits) listener();
+    exits.clear();
+  };
+  // Bun emits close after the thread has really stopped. Browser termination
+  // is synchronous, and the worker programs migrated here do not self-close.
+  const awaitsClose = "threadId" in raw;
+  raw.addEventListener("message", message);
+  raw.addEventListener("error", error);
+  raw.addEventListener("messageerror", messageError);
+  if (awaitsClose) raw.addEventListener("close", finish);
+  const worker: HostWorker<Out, In> = {
+    postMessage(value, transfer = []) {
+      if (terminating || stopped) throw new Error("worker has exited");
+      raw.postMessage(value, [...transfer]);
+    },
+    onMessage(listener) {
+      messages.add(listener);
+      return () => {
+        messages.delete(listener);
+      };
+    },
+    onError(listener) {
+      errors.add(listener);
+      return () => {
+        errors.delete(listener);
+      };
+    },
+    onExit(listener) {
+      if (stopped) listener();
+      else exits.add(listener);
+      return () => {
+        exits.delete(listener);
+      };
+    },
+    terminate() {
+      if (!terminating && !stopped) {
+        terminating = true;
+        raw.terminate();
+        if (!awaitsClose) finish();
+      }
+      return exited;
+    },
+  };
+  const releaseCanvas = bindWorkerCanvasTarget(worker, raw);
+  return worker;
+}
+
+/** Construct only inside a browser/Bun worker entry, after its modules load. */
+export function webWorkerScope<In, Out>(): WorkerScope<In, Out> {
+  return {
+    postMessage(message, transfer = []) {
+      self.postMessage(message, { transfer: [...transfer] });
+    },
+    onMessage(listener) {
+      const receive = (event: MessageEvent<In>) => listener(event.data);
+      self.addEventListener("message", receive);
+      return () => self.removeEventListener("message", receive);
+    },
+  };
+}

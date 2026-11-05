@@ -1,4 +1,5 @@
-import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
+import type { HostWorker } from "../platform/host-worker.ts";
+import { wrenWorkers } from "./worker-factory.ts";
 import { postDrawingTarget } from "../platform/drawing/drawing-target.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
 import type { PainterCommand } from "../platform/drawing/recording-surface.ts";
@@ -72,8 +73,9 @@ export async function createWorkerVM(
 ): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
-  // shim in createModuleWorker is the path that actually starts.
-  let worker: Worker | null = createModuleWorker(new URL("./vm-worker.ts", import.meta.url));
+  // shim supplied by the browser factory is the path that actually starts.
+  const owned = wrenWorkers.create();
+  let worker: HostWorker<Request, Response> | null = owned.worker;
   const bridgeDebug = readLocalStorage("yore.wren.bridgeDebug") === "1";
   let alive = true;
   let nextRequest = 0;
@@ -117,8 +119,8 @@ export async function createWorkerVM(
     paused = false;
     clock?.dispose();
     death = error;
-    exited = terminateWorker(worker);
     worker = null;
+    exited = owned.dispose();
     for (const job of pending.values()) job.reject(error);
     pending.clear();
     for (const reply of replies.splice(0)) reply.reject(error);
@@ -169,7 +171,7 @@ export async function createWorkerVM(
     }
   }
 
-  worker.onmessage = ({ data }: MessageEvent<Response>) => {
+  worker.onMessage((data) => {
     if (!worker) return;
     try {
       switch (data.type) {
@@ -261,7 +263,7 @@ export async function createWorkerVM(
     } catch (error) {
       die(new Error(errorMessage(error)));
     }
-  };
+  });
   /** A host call from code a command runs on the stopped worker, which waits
    *  on SYNC for the answer in the mailbox. */
   async function syncCall(message: {
@@ -315,11 +317,10 @@ export async function createWorkerVM(
     return run;
   }
 
-  worker.onerror = (event) => {
-    event.preventDefault();
-    die(new Error(event.message || "wren: worker failed"));
-  };
-  worker.onmessageerror = () => die(new Error("wren: worker message could not be decoded"));
+  worker.onError(die);
+  owned.signal.addEventListener("abort", () => die(new Error("wren: worker exited")), {
+    once: true,
+  });
 
   const debuggerControl: EngineDebugger | undefined =
     words && debug

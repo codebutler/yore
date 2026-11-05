@@ -49,3 +49,8 @@ bindPdfExportHost(jsPdfExportHost);
 import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
 import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
 bindProgramDiscInstaller(packageDiscInstaller);
+
+// Worker-backed services receive the Bun host explicitly in each test realm.
+import { bindDesktopWorkerFactories } from "../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./native/worker-factories.ts";
+bindDesktopWorkerFactories(nativeWorkerFactories);

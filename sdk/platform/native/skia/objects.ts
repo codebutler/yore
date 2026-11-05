@@ -10,7 +10,7 @@ import type * as API from "../../renderer/skia-api.ts";
 import type {
   SkiaDesktopGeometry,
   SkiaDesktopAcquiredFrame,
-} from "../../renderer/skia-desktop-environment.ts";
+} from "../../renderer/skia-frame-contract.ts";
 import { FULL_DAMAGE, type OutputDamage } from "../../renderer/output-damage.ts";
 import type { NativeSymbols } from "./abi.ts";
 

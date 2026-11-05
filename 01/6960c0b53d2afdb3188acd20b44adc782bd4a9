@@ -1,0 +1,27 @@
+apps/beacon/view.ts
+  s_d32a35bef22d9f::t_0620e5952a1d03 325-329,523-527
+apps/cards/view.ts
+  s_d32a35bef22d9f::t_c2a1b313ec23fe 358-362
+apps/mail/index.ts
+  s_d32a35bef22d9f::t_47ce39d25850d2 302-306
+apps/settings-sync/view.ts
+  s_d32a35bef22d9f::t_8f2ff112aac653 40-44
+apps/wire/store.ts
+  s_d32a35bef22d9f::t_63cc276ef822ea 537-541
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "016960c0b53d2afdb3188acd20b44adc782bd4a9",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

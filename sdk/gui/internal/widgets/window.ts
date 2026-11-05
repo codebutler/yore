@@ -103,6 +103,7 @@ import { flagLog } from "../../../platform/perf-debug.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
+import { windowLifetime } from "../window-lifetime.ts";
 import {
   attachDocument,
   documentAttached,
@@ -1905,6 +1906,8 @@ export class Window extends WindowBody {
     environment?: UiEnvironment,
   ): this {
     if (drawing) setWindowDrawing(this, drawing);
+    const lifetime = windowLifetime(this) ?? signal;
+    if (lifetime?.aborted) throw new Error("the program that showed the window has ended");
     if (this.#frame.lifecycle === "mounted") {
       if (this.#host?.show) this.#host.show(this);
       else this.setVisibility(true).activate();
@@ -1913,10 +1916,7 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     // The host before the lifetime: a show that cannot happen keeps nothing.
     const host = windowHostFor(owner, environment);
-    if (signal) {
-      if (signal.aborted) throw new Error("the program that showed the window has ended");
-      keepWindow(signal, this, () => this.leave());
-    }
+    if (lifetime) keepWindow(lifetime, this, () => this.leave());
     this.#host = host;
     const shown = host.present(this, {
       owner,

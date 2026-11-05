@@ -6,6 +6,7 @@ import { emitWren, reachable } from "./emit-wren.ts";
 import { t } from "./types.ts";
 import type { HostBindings } from "./dispatch.ts";
 import type { Caller } from "./define.ts";
+import type { VMOptions, WrenDebugPause } from "../types.ts";
 
 const Owner = defineClass("ContextOwner", { description: "Owns a synchronous callback." });
 const Probe = defineService("ContextProbe", {
@@ -20,7 +21,10 @@ const Probe = defineService("ContextProbe", {
   },
 });
 
-async function fixture(thread: "main" | "worker") {
+async function fixture(
+  thread: "main" | "worker",
+  options: Pick<VMOptions, "debug" | "watchdog"> = {},
+) {
   const a = new AbortController();
   const b = new AbortController();
   const root = new AbortController();
@@ -46,6 +50,7 @@ async function fixture(thread: "main" | "worker") {
     seen.push(`${mark}:${name}:${caller.signal.aborted}`);
   };
   const vm = await createVM({
+    ...options,
     thread,
     stdlib: true,
     library: emitWren(reachable([Probe])),
@@ -95,7 +100,104 @@ async function fixture(thread: "main" | "worker") {
   };
 }
 
+test("debug evaluation has its own context and restores the stopped callback, including at an error stop", async () => {
+  const pauses: WrenDebugPause[] = [];
+  const f = await fixture("worker", {
+    debug: { stopOnErrors: true, onPause: (pause) => void pauses.push(pause) },
+  });
+  try {
+    const debug = f.vm.debugger!;
+    debug.setBreakpoints([3]);
+    const active = f.vm.interpret(
+      `var a = ContextProbe.owner("a")
+var owned = Callbacks_.own_(a, Fn.new {
+  ContextProbe.see("before")
+  Fiber.abort("original failure")
+})
+owned[1].call([])`,
+      { debug: true },
+    );
+    await until(() => pauses.length === 1, "pause in owned callback");
+    expect(pauses[0]).toMatchObject({ line: 3 });
+    expect(await debug.evaluate('ContextProbe.see("evaluation")')).toMatchObject({ ok: true });
+    expect(await debug.evaluate('Fiber.abort("evaluation failure")')).toMatchObject({
+      ok: false,
+      kind: "runtime",
+      message: "evaluation failure",
+    });
+    debug.resume("continue");
+    await until(() => pauses.length === 2, "stop on the original error");
+    expect(pauses[1]).toMatchObject({ reason: "error", line: 4, message: "original failure" });
+    expect(await debug.evaluate('ContextProbe.see("error-evaluation")')).toMatchObject({
+      ok: true,
+    });
+    expect(await debug.evaluate('Fiber.abort("nested error")')).toMatchObject({ ok: false });
+    debug.resume("continue");
+    expect(await active).toBe(2);
+    expect(f.seen).toEqual([
+      "evaluation:root:false",
+      "before:a:false",
+      "error-evaluation:root:false",
+    ]);
+    expect(f.errors.filter((error) => error.type === 1)).toHaveLength(1);
+    expect(f.errors.find((error) => error.type === 1)).toMatchObject({
+      message: "original failure",
+    });
+    expect(f.errors.find((error) => error.type === 1)?.context).toBeGreaterThan(0);
+    expect(f.errors.find((error) => error.type === 2)?.line).toBe(4);
+    expect(await f.vm.interpret('ContextProbe.see("after")', { library: true })).toBe(0);
+    expect(f.seen.at(-1)).toBe("after:root:false");
+  } finally {
+    f.dispose();
+  }
+});
+
+test("watchdog End preserves the failing owner and restores the next invocation's context", async () => {
+  const flagged = deferred<void>();
+  const f = await fixture("worker", {
+    watchdog: { budgetMs: 50, onNotResponding: () => flagged.resolve() },
+  });
+  try {
+    const active = f.vm.interpret(`var a = ContextProbe.owner("a")
+var owned = Callbacks_.own_(a, Fn.new {
+  ContextProbe.see("before")
+  while (true) {}
+})
+owned[1].call([])`);
+    await flagged.promise;
+    f.vm.watchdog!.end();
+    expect(await active).toBe(2);
+    expect(f.errors.filter((error) => error.type === 1)).toHaveLength(1);
+    expect(f.errors.find((error) => error.type === 1)?.context).toBeGreaterThan(0);
+    expect(await f.vm.interpret('ContextProbe.see("after")', { library: true })).toBe(0);
+    expect(f.seen).toEqual(["before:a:false", "after:root:false"]);
+  } finally {
+    f.dispose();
+  }
+}, 15_000);
+
 for (const thread of ["main", "worker"] as const) {
+  test(`${thread}: a user class named Fn cannot impersonate a tagged closure`, async () => {
+    const f = await fixture(thread);
+    try {
+      expect(
+        await f.vm.interpret(`var probe = Fn.new {
+  class Fn {
+    construct new() {}
+  }
+  Callbacks_.tagContext_(Fn.new(), 1)
+}
+System.print(Fiber.new { probe.call() }.try())
+ContextProbe.see("after")`),
+      ).toBe(0);
+      expect(f.output.join("")).toContain("Expected a callback function");
+      expect(f.errors).toEqual([]);
+      expect(f.seen).toEqual(["after:root:false"]);
+    } finally {
+      f.dispose();
+    }
+  });
+
   test(`${thread}: an early host callback overrides a suspended owned callback and then restores it`, async () => {
     const f = await fixture(thread);
     try {

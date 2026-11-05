@@ -1084,12 +1084,20 @@ test("an atlas snapshot between two icons' draws in one window record re-records
   expect(armed).toBe(false);
   expect(records).toBe(1);
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
-  // Indexed in the next task, so a label change could repaint alone. (The
-  // page's quiet timer is far off: nothing here waits 200 ms.)
+  // Indexed in the next task, so a label change could repaint alone. The
+  // page's quiet timer must not fire here: its notice would invalidate the
+  // window on its own and the version check would go unproven.
+  let notices = 0;
+  const atlasReady = tree.masks.atlasReady.bind(tree.masks);
+  tree.masks.atlasReady = (variants) => {
+    notices++;
+    atlasReady(variants);
+  };
   await Bun.sleep(0);
   // The label alone changes, but the first icon's sprite is newer than its
   // draw: the raster is recorded whole again, not repainted around it.
   label.text("Accessories!");
   frame();
+  expect(notices).toBe(0);
   expect(records).toBe(2);
 });

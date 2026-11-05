@@ -1,0 +1,44 @@
+sdk/wren/runtime/program-session.ts
+  s_2beaca20371709::t_88364d25bdb1d7 72-75,143-162
+  s_2beaca20371709::t_0074c034a83b51 12,14,17,71,117-119,139-142
+  s_c50b2544a38862::t_fbdb57c7ed3a45 163-164
+sdk/wren/runtime/program-session.test.ts
+  s_2beaca20371709::t_ba24cb806b47b1 13,32-81
+  s_2beaca20371709::t_647e8dda0f8651 590
+  s_c50b2544a38862::t_f912ee82228ab4 82-83
+sdk/wren/runtime/testing/service-export.test.ts
+  s_2beaca20371709::t_8d425a19b6ea80 1-8,10-81,85-107,117-138
+  s_2beaca20371709::t_a93b777b5fe758 9,82-84,108-116
+sdk/wren/runtime/runtime.ts
+  s_2beaca20371709::t_0074c034a83b51 680
+  s_2beaca20371709::t_88364d25bdb1d7 678-679,683,687-690,807
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_a93b777b5fe758 2288
+  s_2beaca20371709::t_0074c034a83b51 2295
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_e5ed326b19c879 268-295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3aa743097fbb50d8405d7d1e6d8b94768071165b",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

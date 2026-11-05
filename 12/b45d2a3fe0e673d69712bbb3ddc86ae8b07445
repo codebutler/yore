@@ -1,0 +1,242 @@
+sdk/gui/internal/sheet-grid.ts
+  s_748db6edac0f8f::t_4d0215ae84f0d3 68-74,79,89,98
+sdk/gui/internal/widgets/tool-palette.ts
+  s_748db6edac0f8f::t_f9660250078f64 703
+sdk/gui/internal/widgets/toolbar-customizer.ts
+  s_748db6edac0f8f::t_b0769327e94beb 439-441
+  s_748db6edac0f8f::t_8e7cc80ad31bd6 369-372,376-379
+sdk/gui/internal/widgets/widget.ts
+  s_748db6edac0f8f::t_8e7cc80ad31bd6 1272-1274
+sdk/gui/internal/fixtures/slider.ts
+  s_748db6edac0f8f::t_93c069bdd43338 16-18,36-38
+sdk/gui/internal/rich-text/list-merge.ts
+  s_748db6edac0f8f::t_cb23b88d16b85e 11-16,30,47-51,64,106-108,116-125
+sdk/platform/renderer/rich-text-stretches.ts
+  s_748db6edac0f8f::t_8e7cc80ad31bd6 120
+sdk/gui/internal/rich-text/style-runs.ts
+  s_748db6edac0f8f::t_da380d56870af3 54
+sdk/platform/renderer/rich-text-style.ts
+  s_748db6edac0f8f::t_8f50a2fc129eea 340-342
+sdk/gui/internal/editor-search.ts
+  s_748db6edac0f8f::t_184ec0f104fa8c 131
+sdk/gui/internal/slide-text.ts
+  s_748db6edac0f8f::t_5b45fbc81c8d0f 29-33
+sdk/gui/internal/rich-text/marks.ts
+  s_748db6edac0f8f::t_da380d56870af3 178,218,272
+sdk/gui/internal/toolbar-arrangement.ts
+  s_748db6edac0f8f::t_f9660250078f64 82
+sdk/gui/internal/widgets/sheet.ts
+  s_748db6edac0f8f::t_93c069bdd43338 1308-1311,1314-1315
+  s_748db6edac0f8f::t_f9660250078f64 1013-1015
+sdk/gui/internal/rich-text/inline-lines.ts
+  s_748db6edac0f8f::t_95d0078ea752b4 7-12,24,56-57,74,81,140-142,151-160
+  s_748db6edac0f8f::t_58d573293b8c8a 78
+sdk/gui/internal/rich-text/format-command.ts
+  s_748db6edac0f8f::t_6014d8b0e73bc3 47-48,52
+  s_748db6edac0f8f::t_da380d56870af3 46
+  s_748db6edac0f8f::t_c6875bcc1988a8 5-11,49
+sdk/gui/inline-completion.ts
+  s_748db6edac0f8f::t_bc54ceff172e51 132,153-156
+sdk/gui/internal/image-diff-model.ts
+  s_748db6edac0f8f::t_9b83f618d8b125 50-55,77-80,83,121,127-130,148-149,152
+  s_748db6edac0f8f::t_b0769327e94beb 81-82,153
+sdk/gui/internal/rich-text/selection.ts
+  s_748db6edac0f8f::t_9bdc9cfa72a603 16
+  s_748db6edac0f8f::t_1570c34a71a4ec 17-21,35-37,89-90,95-97,138-139,166-167,181-182,196-200,240-242
+  s_748db6edac0f8f::t_9b7dbfcc68cda5 144-145,149,151
+  s_748db6edac0f8f::t_b0769327e94beb 46-50,255-258
+sdk/gui/internal/markdown-runs.ts
+  s_748db6edac0f8f::t_b1a480d0bd238d 27
+sdk/gui/internal/editor-occurrences.ts
+  s_748db6edac0f8f::t_c19f8d5415b289 38-40
+  s_748db6edac0f8f::t_c4c220991d9212 3-8,17,26-28,34,61-64,85,90-92,94,103-104
+  s_748db6edac0f8f::t_afb4146a690e5b 70-73,93,95,98-99
+  s_748db6edac0f8f::t_b0769327e94beb 77
+sdk/gui/internal/widgets/design-surface.ts
+  s_748db6edac0f8f::t_38fefd15555462 1103-1107,1370,1454-1455,1461-1462
+sdk/platform/renderer/rich-text-replacements.ts
+  s_748db6edac0f8f::t_3e521358199dc2 10,19-24
+sdk/gui/internal/editor-bidi-task.ts
+  s_748db6edac0f8f::t_bc54ceff172e51 36-37
+sdk/gui/internal/styled-text-state.ts
+  s_748db6edac0f8f::t_8ea6ed315bf757 128-132
+sdk/gui/motion.ts
+  s_748db6edac0f8f::t_699da6f4ec229c 38-47,52,56,60,76-77,82-83,87
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_748db6edac0f8f::t_418b6e70fb1b26 615-617
+sdk/gui/internal/text-editing.ts
+  s_748db6edac0f8f::t_690efbcf0a1f83 744-761
+  s_748db6edac0f8f::t_40b13659e4670f 490-491,572-574,622-625,648-649,741-743,762,988-989,1570,1620,1871-1874,2088-2091,2228
+sdk/gui/internal/editor-annotations.ts
+  s_748db6edac0f8f::t_b0769327e94beb 110-111
+  s_748db6edac0f8f::t_4c416123a4f35a 18-22,70-73,76,109
+sdk/gui/shortcuts.ts
+  s_748db6edac0f8f::t_8e7cc80ad31bd6 222-223
+  s_748db6edac0f8f::t_f9660250078f64 177,224-225
+sdk/platform/renderer/rich-text-selection.ts
+  s_748db6edac0f8f::t_8f513f01e03fc8 13-15,31-33
+sdk/gui/internal/slider-model.ts
+  s_748db6edac0f8f::t_21bce3d96ceed8 5,16-22,34-36
+  s_748db6edac0f8f::t_b0769327e94beb 33
+tsconfig.calc.nodom.json
+  s_748db6edac0f8f::t_7b4915d159c926 3,6-7
+  s_748db6edac0f8f::t_b40faed293dfaf 4-5
+sdk/gui/internal/editor-bidi-navigation.ts
+  s_748db6edac0f8f::t_bc54ceff172e51 80-83
+sdk/gui/internal/editing-buffer.ts
+  s_748db6edac0f8f::t_bc54ceff172e51 27,247
+sdk/gui/internal/widgets/data-table.ts
+  s_748db6edac0f8f::t_a43c16c888b52e 611
+sdk/gui/internal/editor-completion-match.ts
+  s_748db6edac0f8f::t_c0073a7f73ca65 9,11,13,18,25-26,30
+sdk/gui/internal/widgets/table-borders.ts
+  s_748db6edac0f8f::t_b0769327e94beb 116-121
+  s_748db6edac0f8f::t_c84fcfd7e50d11 46-47,59,61,65,71,78,107,113-115,124-125
+  s_748db6edac0f8f::t_91017c60b030b3 37-40,42
+sdk/gui/internal/rich-text/list-format.ts
+  s_748db6edac0f8f::t_95d19f03f3174b 15-20,114-118,169,189-190,212-219,226-235
+  s_748db6edac0f8f::t_b0769327e94beb 194-195
+  s_748db6edac0f8f::t_652e0403d0524f 211,220
+sdk/gui/internal/rich-text/list-conversion.ts
+  s_748db6edac0f8f::t_7dcd719efb45c5 11-16,30,116,118-127
+sdk/platform/renderer/rich-rendered-text.ts
+  s_748db6edac0f8f::t_91ae6fc622b4e3 17-21,42,50,60,90-93,100
+  s_748db6edac0f8f::t_b07fa5c82cdc79 117
+  s_748db6edac0f8f::t_b0769327e94beb 43-49
+sdk/gui/internal/rich-text/font-state.ts
+  s_748db6edac0f8f::t_533e465c5030e3 63-65,100-102
+sdk/gui/internal/editor-comments.ts
+  s_748db6edac0f8f::t_93c069bdd43338 123-128
+  s_748db6edac0f8f::t_b0769327e94beb 129
+sdk/gui/internal/rich-text/list-outdent.ts
+  s_748db6edac0f8f::t_8ea11ef0a303a6 92,125
+  s_748db6edac0f8f::t_5dcd1b9c5257bd 35-39,48-50,63-65,82,93-96,106,128
+sdk/gui/internal/widgets/text.ts
+  s_748db6edac0f8f::t_418b6e70fb1b26 102-105
+sdk/platform/theme-palette.ts
+  s_748db6edac0f8f::t_8f50a2fc129eea 287-295
+sdk/gui/internal/menu-engine.ts
+  s_748db6edac0f8f::t_9c4c19686693db 580
+  s_748db6edac0f8f::t_b1a480d0bd238d 524-526,544-547,554-556
+sdk/gui/internal/rich-text/selection-context.ts
+  s_748db6edac0f8f::t_533e465c5030e3 43-45
+sdk/gui/internal/edit-commands.ts
+  s_748db6edac0f8f::t_9c4c19686693db 134
+sdk/gui/internal/rich-text/document.ts
+  s_748db6edac0f8f::t_a17fd2d1aefedf 567-568,574
+  s_748db6edac0f8f::t_a7566abca00e01 182-185,443
+  s_748db6edac0f8f::t_b0769327e94beb 235-240
+  s_748db6edac0f8f::t_206387aacb829a 431-441
+sdk/platform/ui-keyboard.ts
+  s_748db6edac0f8f::t_8f50a2fc129eea 360
+sdk/gui/drag-reorder.ts
+  s_748db6edac0f8f::t_bc54ceff172e51 76
+sdk/platform/renderer/rich-document-source.ts
+  s_748db6edac0f8f::t_35cf7f78f7002d 12-17,25-31,71-75,100,108-111,114-117
+  s_748db6edac0f8f::t_b0769327e94beb 94-99,104-107
+sdk/gui/internal/widgets/document-tabs.ts
+  s_748db6edac0f8f::t_cd71b7b7eea8a2 293-297
+sdk/gui/internal/widgets/slide-paint-layer.ts
+  s_748db6edac0f8f::t_418b6e70fb1b26 65-67
+sdk/gui/internal/widgets/image-diff-view.ts
+  s_748db6edac0f8f::t_20cda6da0666ba 469
+sdk/gui/internal/widgets/assistant-mouth.ts
+  s_748db6edac0f8f::t_5b45fbc81c8d0f 20
+sdk/platform/renderer/rich-text-whitespace.ts
+  s_748db6edac0f8f::t_8f50a2fc129eea 104-105,130-133
+sdk/gui/internal/widgets/tab-strip-overflow.ts
+  s_748db6edac0f8f::t_48b9379729467a 28-33,112-118,141
+sdk/gui/internal/editor-bidi-worker.ts
+  s_748db6edac0f8f::t_4d0215ae84f0d3 16,28
+sdk/gui/internal/widgets/repeater.ts
+  s_748db6edac0f8f::t_17c45a251cf9d4 359,363
+  s_748db6edac0f8f::t_418b6e70fb1b26 360-362
+sdk/gui/internal/rich-text/list-indent.ts
+  s_748db6edac0f8f::t_02e886a916f0d8 18-19,21,41
+sdk/gui/internal/widgets/selection-model.ts
+  s_748db6edac0f8f::t_fc71e1c98285f6 55
+sdk/gui/internal/widgets/toolbar.ts
+  s_748db6edac0f8f::t_f9660250078f64 186-188,190-191,207
+sdk/gui/internal/rich-text/deletion.ts
+  s_748db6edac0f8f::t_8ea6ed315bf757 38-40
+sdk/gui/internal/rich-text/clipboard.ts
+  s_748db6edac0f8f::t_696697f1a33b62 7-12,35-36,38-39,59-63,66-67,74-75,88-91,118-122,130
+sdk/gui/internal/editor-completion-edits.ts
+  s_748db6edac0f8f::t_b1a480d0bd238d 36-37
+  s_748db6edac0f8f::t_184ec0f104fa8c 113
+sdk/platform/renderer/vector-canvas-svg.ts
+  s_748db6edac0f8f::t_b0769327e94beb 139-145
+  s_748db6edac0f8f::t_3b0570427e4226 103-106,114-117
+  s_748db6edac0f8f::t_80e30fe8a315b3 128-133,150-151,154-155,215-216,347-348
+sdk/gui/internal/editor-folds.ts
+  s_748db6edac0f8f::t_ae41b5ef6d5979 43-47,54-55,57,64
+  s_748db6edac0f8f::t_b0769327e94beb 48-53
+sdk/gui/internal/rich-text/range.ts
+  s_748db6edac0f8f::t_b0769327e94beb 204
+  s_748db6edac0f8f::t_d482acc8a54772 23-28,86-90,115-116,118-119,137-143,156-157,182-183,201,208-211
+sdk/gui/internal/type-scale.ts
+  s_748db6edac0f8f::t_8ea6ed315bf757 14-16
+sdk/gui/internal/rich-text/paragraph-normalization.ts
+  s_748db6edac0f8f::t_78665586eb30cf 8-13,29,52-53,59-60,110,133-135,140-141,149-158
+  s_748db6edac0f8f::t_b0769327e94beb 136-139
+sdk/gui/internal/widgets/markdown-view.ts
+  s_748db6edac0f8f::t_b0769327e94beb 405-407,687-692
+  s_748db6edac0f8f::t_178994efd243f7 52-57,415-417,423-426,432,470-473,483,486-494,640,647-650,693
+sdk/platform/renderer/vector-canvas-geometry.ts
+  s_748db6edac0f8f::t_b0769327e94beb 194-198
+  s_748db6edac0f8f::t_722a9c5f573e8e 61-66,97-98,101-102,136-137,222
+sdk/platform/renderer/motion-easing.ts
+  s_748db6edac0f8f::t_b0769327e94beb 7-10
+  s_748db6edac0f8f::t_e6da694182636c 15-16
+sdk/gui/internal/editor-bidi.ts
+  s_748db6edac0f8f::t_4d0215ae84f0d3 70-71,80-83
+sdk/gui/internal/rich-text/break.ts
+  s_748db6edac0f8f::t_9c4c19686693db 148-150,191-193
+sdk/gui/internal/widgets/media-controls.ts
+  s_748db6edac0f8f::t_418b6e70fb1b26 258,280
+sdk/gui/internal/rich-text/links.ts
+  s_748db6edac0f8f::t_da380d56870af3 200
+  s_748db6edac0f8f::t_b0769327e94beb 215-219
+sdk/gui/internal/editor-syntax.ts
+  s_748db6edac0f8f::t_6074648575da9b 349-350,356-357,360-363,367,372-373,381-382,385-387
+  s_748db6edac0f8f::t_937692913cf4bb 451-455,480-481,483,513-516
+  s_748db6edac0f8f::t_f4035cd32922ff 148,178-183,206,211-213,217,222,227-229,237-238,252,254-257,259,262-264,277,282-284,290,298-299,303
+sdk/gui/widget-kernel.ts
+  s_748db6edac0f8f::t_92dd4f5418dd1e 2484-2488,5175,5500-5502,5506,6232-6233,6236
+sdk/gui/internal/editor-line-markers.ts
+  s_748db6edac0f8f::t_8f513f01e03fc8 43-46
+sdk/gui/internal/editor-decorations.ts
+  s_748db6edac0f8f::t_9c4c19686693db 23-25
+  s_748db6edac0f8f::t_b0769327e94beb 97-102
+sdk/gui/internal/tab-overflow.ts
+  s_748db6edac0f8f::t_93c069bdd43338 47-51
+sdk/platform/renderer/rich-text-font-choice.ts
+  s_748db6edac0f8f::t_8e7cc80ad31bd6 80
+sdk/gui/internal/editor-line-operations.ts
+  s_748db6edac0f8f::t_2bf254f990a689 9-14,42,58,67-68
+  s_748db6edac0f8f::t_cbc4acaf46c00a 72-73,79,108-109,116,125,134,144,153,162-163,166,170-171
+  s_748db6edac0f8f::t_4e803cb09fc0f4 94-96
+  s_748db6edac0f8f::t_b0769327e94beb 82-84,154-156
+tsconfig.gui.nodom.json
+  s_748db6edac0f8f::t_df351c5f3bf37f 10
+sdk/platform/renderer/code-editor-contract.ts
+  s_748db6edac0f8f::t_4e5373a734f906 300-303
+sdk/gui/internal/rich-text/list-items.ts
+  s_748db6edac0f8f::t_533e465c5030e3 66-71,86-90,113,117-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12b45d2a3fe0e673d69712bbb3ddc86ae8b07445",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

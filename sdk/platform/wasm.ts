@@ -45,6 +45,12 @@ export interface WasmHost {
 
 let current: WasmHost | null = null;
 
+/** Whether this realm has bound a wasm host (a test realm's preload has; a
+ *  native desktop boot binds one only when it has not). */
+export function hasWasmHost(): boolean {
+  return current !== null;
+}
+
 /** The realm's wasm host; throws when the realm bound none. */
 export function wasmHost(): WasmHost {
   if (!current) throw new Error("WebAssembly instantiation is not bound in this realm");

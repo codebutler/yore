@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { bindWasmHost, wasmHost, type WasmHost, type WasmImports } from "../platform/wasm.ts";
+import {
+  bindWasmHost,
+  hasWasmHost,
+  wasmHost,
+  type WasmHost,
+  type WasmImports,
+} from "../platform/wasm.ts";
 import { loadWren, WREN_WASM_URL, type WrenCallbacks } from "./wasm.ts";
 
 // What sdk/wren/wasm.ts implements. A rebuild (vendor/wren/build.sh) that
@@ -47,6 +53,7 @@ test("wren.wasm imports exactly what the loader implements", () => {
 
 test("the wasm seam is bound once per realm", () => {
   // The test preload bound Bun's own WebAssembly.
+  expect(hasWasmHost()).toBe(true);
   const host = wasmHost();
   expect(() => bindWasmHost(host)).toThrow("already bound");
 });

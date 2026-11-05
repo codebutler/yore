@@ -141,21 +141,29 @@ function parseDate(value: string, allDay: boolean): number | null {
     ? /^(\d{4})(\d{2})(\d{2})$/.exec(value)
     : /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(value);
   if (!m) return null;
-  const year = +m[1],
-    month = +m[2],
-    day = +m[3];
+  const yearPart = m[1];
+  const monthPart = m[2];
+  const dayPart = m[3];
+  if (yearPart === undefined || monthPart === undefined || dayPart === undefined) return null;
+  const year = +yearPart,
+    month = +monthPart,
+    day = +dayPart;
+  const hourPart = allDay ? "0" : m[4];
+  const minutePart = allDay ? "0" : m[5];
+  const secondPart = allDay ? "0" : m[6];
+  if (hourPart === undefined || minutePart === undefined || secondPart === undefined) return null;
   const ms = allDay
     ? new Date(year, month - 1, day).getTime()
-    : Date.UTC(year, month - 1, day, +m[4], +m[5], +m[6]);
+    : Date.UTC(year, month - 1, day, +hourPart, +minutePart, +secondPart);
   const d = new Date(ms);
   const valid = allDay
     ? d.getFullYear() === year && d.getMonth() + 1 === month && d.getDate() === day
     : d.getUTCFullYear() === year &&
       d.getUTCMonth() + 1 === month &&
       d.getUTCDate() === day &&
-      d.getUTCHours() === +m[4] &&
-      d.getUTCMinutes() === +m[5] &&
-      d.getUTCSeconds() === +m[6];
+      d.getUTCHours() === +hourPart &&
+      d.getUTCMinutes() === +minutePart &&
+      d.getUTCSeconds() === +secondPart;
   return valid ? ms : null;
 }
 
@@ -198,9 +206,11 @@ export function parseCalendar(
       if (line === "END:VEVENT") {
         if (!current) continue;
         const uid = unescapeText(current.UID?.value || "");
-        const start = current.DTSTART && parseDate(current.DTSTART.value, current.DTSTART.allDay);
+        const startProperty = current.DTSTART;
+        const start = startProperty && parseDate(startProperty.value, startProperty.allDay);
         if (uid && start !== null && start !== undefined && uid.length <= 240) {
-          const allDay = current.DTSTART.allDay;
+          if (!startProperty) throw new Error("Calendar event start disappeared while parsing");
+          const allDay = startProperty.allDay;
           const end = current.DTEND ? parseDate(current.DTEND.value, current.DTEND.allDay) : null;
           const nextDay = new Date(start);
           nextDay.setDate(nextDay.getDate() + 1);
@@ -236,6 +246,7 @@ export function parseCalendar(
       const value = line.slice(colon + 1);
       if (current) {
         const prop = key.split(";")[0];
+        if (prop === undefined) continue;
         if (!(prop in current)) current[prop] = { value, allDay: key.includes(";VALUE=DATE") };
       } else if (key === "X-WR-CALNAME") name = unescapeText(value).slice(0, 60);
       else if (key === "X-YORE-COLOR")
@@ -244,13 +255,15 @@ export function parseCalendar(
     if (current) return null;
     for (const override of overrides) {
       const parent = events.find((e) => e.id === override.uid);
-      if (parent)
-        parent.overrides![String(override.original)] = {
+      if (parent) {
+        parent.overrides ??= {};
+        parent.overrides[String(override.original)] = {
           dtStart: override.event.dtStart,
           dtEnd: override.event.dtEnd,
           title: override.event.title,
           location: override.event.location,
         };
+      }
     }
     return { name, color, events };
   } catch {

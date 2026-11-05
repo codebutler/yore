@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-04T21:45:34Z</updated>
+  <updated>2026-11-05T00:48:32Z</updated>
+  <entry>
+    <title>Importing the engine factories</title>
+    <id>2026-11-05-importing-engine-factories</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-05-importing-engine-factories.md"/>
+    <published>2026-11-05T00:48:32Z</published>
+    <updated>2026-11-05T00:48:32Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wasm"/>
+    <category term="native"/>
+    <category term="modules"/>
+    <category term="vendoring"/>
+    <summary>Replacing engine-host evaluators with module imports exposed assumptions about environment detection, strict mode, and who composes a worker.</summary>
+    <link rel="related" href="codex://thread/01a1a906-c56b-73b1-865c-b46e2a34e62e" title="Session"/>
+    <content type="text/markdown" src="2026-11-05-importing-engine-factories.md"/>
+  </entry>
   <entry>
     <title>Three made-app bugs, three wrong assumptions about who knows what</title>
     <id>2026-11-04-three-made-app-bugs</id>

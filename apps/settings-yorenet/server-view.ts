@@ -461,6 +461,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     // Newest first — easier to scan after a flurry of activity.
     for (let i = rows.length - 1; i >= 0; i--) {
       const e = rows[i];
+      if (!e) continue;
       const tr = body.row();
       if (!e.ok) tr.foreground(danger());
       const td = (text: string) =>

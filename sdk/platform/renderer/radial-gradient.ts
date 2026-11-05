@@ -39,6 +39,11 @@ export function radialRamp(stops: readonly GradientStop[], color: (value: ThemeC
     position: positions[index]!,
     color: color(stop.color),
   }));
+  const requiredAt = <T>(values: readonly T[], index: number, label: string): T => {
+    const value = values[index];
+    if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+    return value;
+  };
   const first = resolved.findIndex((stop) => stop.position >= 0);
   if (first < 0 || resolved.at(-1)!.position === 0) {
     const last = resolved.at(-1)!.color;
@@ -51,16 +56,18 @@ export function radialRamp(stops: readonly GradientStop[], color: (value: ThemeC
     };
   }
   if (first > 0) {
-    const a = resolved[first - 1],
-      b = resolved[first];
+    const a = requiredAt(resolved, first - 1, "Radial stop before zero"),
+      b = requiredAt(resolved, first, "Radial stop at zero");
     const t = -a.position / (b.position - a.position);
     const opacity = a.color.opacity * (1 - t) + b.color.opacity * t;
-    const channel = (index: number) =>
-      opacity === 0
-        ? 0
-        : (a.color.rgb[index] * a.color.opacity * (1 - t) +
-            b.color.rgb[index] * b.color.opacity * t) /
-          opacity;
+    const channel = (index: 0 | 1 | 2) => {
+      if (opacity === 0) return 0;
+      const aChannel = a.color.rgb[index];
+      const bChannel = b.color.rgb[index];
+      if (aChannel === undefined || bChannel === undefined)
+        throw new RangeError(`RGB channel ${index} is missing`);
+      return (aChannel * a.color.opacity * (1 - t) + bChannel * b.color.opacity * t) / opacity;
+    };
     const edge: RgbColor = { rgb: [channel(0), channel(1), channel(2)], opacity };
     resolved = [{ position: 0, color: edge }, ...resolved.slice(first)];
   }

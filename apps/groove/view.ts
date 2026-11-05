@@ -73,6 +73,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
           apply(number);
         return { type: "consume" };
       }
+      return undefined;
     });
     return new Box().flexRow().items("center").gap(4).child(new Text(label).size(13)).child(input);
   }

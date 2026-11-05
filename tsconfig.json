@@ -1,5 +1,5 @@
 {
-  "//": "Strict typecheck for ALL project TypeScript (sdk/ + js/). The .js tree is checked separately by jsconfig.json (loose, checkJs). allowJs+checkJs:false lets these .ts resolve their .js imports (app-mount.js etc) as inferred types without deep-checking the js/ tree; skipLibCheck silences node_modules .d.ts.",
+  "//": "Strict typecheck for ALL project TypeScript (apps/, sdk/, shell/). The few .js files left are checked separately by jsconfig.json (strict, checkJs). allowJs+checkJs:false lets these .ts resolve their .js imports (the boot scripts) as inferred types without checking them twice; skipLibCheck silences node_modules .d.ts.",
   "compilerOptions": {
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -13,6 +13,9 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmit": true
   },
   "include": ["sdk/**/*.ts", "shell/**/*.ts", "apps/**/*.ts"],

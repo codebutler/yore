@@ -925,6 +925,7 @@ export class DataTable extends Widget {
       if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
       return { id, after: x >= bounds.left + bounds.width / 2 };
     }
+    return undefined;
   }
 
   #showColumnDrop(target: DataTableColumnDrop | undefined): void {

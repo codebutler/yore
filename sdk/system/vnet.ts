@@ -214,9 +214,6 @@ let stack: NetworkStack | null = null;
 let hostScopes: HostScopeRegistry<NetworkInterface> | null = null;
 let bridge: BridgeInterface | null = null;
 let dhcpServer: DhcpServer | null = null;
-// DnsServer handle — never read after creation (dns.serve()'s only role is
-// keeping the server alive), so there's nothing to type beyond "opaque".
-let _dnsServer: unknown = null;
 // The optional Wisp terminator handle. Route selection never reads this;
 // default-gateway state comes from the FIB's ordinary /0 entry.
 let wanHandle: WanHandle | null = null;
@@ -586,7 +583,7 @@ async function enableNow(generation: number) {
   // resolver falls through to routing instead: it egresses the uplink if UDP
   // gateway egress is available, otherwise it simply fails and the guest must
   // use the gateway resolver (10.0.2.1). No hijacking, no source spoofing.
-  _dnsServer = await dns.serve({
+  await dns.serve({
     host: gw,
     request: buildDnsRequestHandler(config, cidr6Text),
   });
@@ -711,7 +708,6 @@ async function disableNow() {
   stack = null;
   bridge = null;
   dhcpServer = null;
-  _dnsServer = null;
   wanError = null;
   liveCidr6 = null;
   await release(announce);

@@ -283,6 +283,7 @@ export class VectorCanvas extends Widget {
             this.#closeEditor("enter");
             return { type: "consume" };
           }
+          return undefined;
         })
         .onInput(() => this.#sizeEditor());
       this.#editor = state;

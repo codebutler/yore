@@ -25,7 +25,7 @@ VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$VENDOR_DIR"
 
 WREN_REPO="${WREN_REPO:-https://github.com/codebutler/wren.git}"
-WREN_REF="${WREN_REF:-ada659d74a90f7341f2efdf2759e8464e72fb923}"
+WREN_REF="${WREN_REF:-c9c0560f5fb7538b2939a53525deb7a2c88f2f2c}"
 
 log() { printf '\033[1;36m[build-wren-wasm]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[build-wren-wasm]\033[0m %s\n' "$*" >&2; exit 1; }

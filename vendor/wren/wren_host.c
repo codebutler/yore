@@ -917,8 +917,7 @@ static WrenForeignClassMethods bindForeignClass(WrenVM* vm, const char* module,
 }
 
 static void fn_tag_context(WrenVM* vm) {
-  if (wrenGetSlotType(vm, 2) != WREN_TYPE_NUM ||
-      strcmp(wrenGetSlotClassName(vm, 1), "Fn") != 0) {
+  if (wrenGetSlotType(vm, 2) != WREN_TYPE_NUM) {
     wrenSetSlotString(vm, 0, "Expected a callback function and numeric context id.");
     wrenAbortFiber(vm, 0);
     return;
@@ -929,7 +928,11 @@ static void fn_tag_context(WrenVM* vm) {
     wrenAbortFiber(vm, 0);
     return;
   }
-  wrenSetFnUserData(vm, 1, (void*)(intptr_t)(int)id);
+  if (!wrenSetFnUserData(vm, 1, (void*)(intptr_t)(int)id)) {
+    wrenSetSlotString(vm, 0, "Expected a callback function and numeric context id.");
+    wrenAbortFiber(vm, 0);
+    return;
+  }
   wrenSetSlotNull(vm, 0);
 }
 

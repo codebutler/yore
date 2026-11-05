@@ -45,3 +45,7 @@ bindCompressionHost(streamCompressionHost);
 import { bindPdfExportHost } from "../sdk/platform/pdf-export.ts";
 import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
 bindPdfExportHost(jsPdfExportHost);
+
+import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
+bindProgramDiscInstaller(packageDiscInstaller);

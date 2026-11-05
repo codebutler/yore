@@ -8,16 +8,8 @@
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
-/** The user cancelled an install (a script sees `CANCELLED: …`). */
-export class CancelError extends Error {
-  pkgId: string;
-  readonly code = "CANCELLED";
-  constructor(pkgId: string) {
-    super(`Install cancelled: ${pkgId}`);
-    this.name = "CancelError";
-    this.pkgId = pkgId;
-  }
-}
+import { CancelError } from "../cancel.ts";
+export { CancelError } from "../cancel.ts";
 
 // Coalesce the streamed chunks into a Blob every ~64 MB so the pending JS-heap
 // buffer stays bounded; the Blob parts themselves are disk-backed.

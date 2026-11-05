@@ -6,26 +6,26 @@ import type {
   RecordTransaction,
 } from "../../../sdk/platform/native/record-store-contract.ts";
 
-declare function ypOpen(path: string): bigint;
-declare function ypClose(handle: bigint): number;
-declare function ypErrorLength(): number;
-declare function ypErrorCopy(out: Uint8Array): void;
-declare function ypBegin(handle: bigint, write: number): number;
-declare function ypCommit(handle: bigint): number;
-declare function ypRollback(handle: bigint): number;
-declare function ypPut(handle: bigint, key: string, value: string): number;
-declare function ypDelete(handle: bigint, key: string): number;
-declare function ypClear(handle: bigint): number;
-declare function ypGet(
+declare function yprefOpen(path: string): bigint;
+declare function yprefClose(handle: bigint): number;
+declare function yprefErrorLength(): number;
+declare function yprefErrorCopy(out: Uint8Array): void;
+declare function yprefBegin(handle: bigint, write: number): number;
+declare function yprefCommit(handle: bigint): number;
+declare function yprefRollback(handle: bigint): number;
+declare function yprefPut(handle: bigint, key: string, value: string): number;
+declare function yprefDelete(handle: bigint, key: string): number;
+declare function yprefClear(handle: bigint): number;
+declare function yprefGet(
   handle: bigint,
   key: string,
   row: (key: string, value: string) => void,
 ): number;
-declare function ypEntries(handle: bigint, row: (key: string, value: string) => void): number;
+declare function yprefEntries(handle: bigint, row: (key: string, value: string) => void): number;
 
 function failure(): Error {
-  const bytes = new Uint8Array(ypErrorLength());
-  ypErrorCopy(bytes);
+  const bytes = new Uint8Array(yprefErrorLength());
+  yprefErrorCopy(bytes);
   return new Error(new TextDecoder().decode(bytes));
 }
 function check(code: number): void {
@@ -36,7 +36,7 @@ function check(code: number): void {
 /** Own one SQLite connection. The synchronous contract matches the Bun record
  * store: callbacks cannot escape a transaction and failed work rolls back. */
 export function createScriptcPreferenceRecords(path: string): RecordStore<string> {
-  const handle = ypOpen(path);
+  const handle = yprefOpen(path);
   if (handle === 0n) throw failure();
   let disposed = false;
   let active = false;
@@ -47,7 +47,7 @@ export function createScriptcPreferenceRecords(path: string): RecordStore<string
     ): void {
       if (disposed) throw new Error("Native storage disposed");
       if (active) throw new Error("Record transaction already active");
-      check(ypBegin(handle, mode === "readwrite" ? 1 : 0));
+      check(yprefBegin(handle, mode === "readwrite" ? 1 : 0));
       active = true;
       let admitting = true;
       function access(scope: readonly string[], write = false) {
@@ -60,7 +60,7 @@ export function createScriptcPreferenceRecords(path: string): RecordStore<string
           access(scope);
           let result: string | null = null;
           check(
-            ypGet(handle, key, (_key, value) => {
+            yprefGet(handle, key, (_key, value) => {
               result = value;
             }),
           );
@@ -68,21 +68,21 @@ export function createScriptcPreferenceRecords(path: string): RecordStore<string
         },
         put(scope, key, value) {
           access(scope, true);
-          check(ypPut(handle, key, value));
+          check(yprefPut(handle, key, value));
         },
         delete(scope, key) {
           access(scope, true);
-          check(ypDelete(handle, key));
+          check(yprefDelete(handle, key));
         },
         clear(scope) {
           access(scope, true);
-          check(ypClear(handle));
+          check(yprefClear(handle));
         },
         entries(scope) {
           access(scope);
           const result: Array<[string, string]> = [];
           check(
-            ypEntries(handle, (key, value) => {
+            yprefEntries(handle, (key, value) => {
               result.push([key, value]);
             }),
           );
@@ -95,11 +95,11 @@ export function createScriptcPreferenceRecords(path: string): RecordStore<string
           throw new TypeError("Use transactionAsync for async operations");
         admitting = false;
         active = false;
-        check(ypCommit(handle));
+        check(yprefCommit(handle));
       } catch (error) {
         admitting = false;
         active = false;
-        if (ypRollback(handle) < 0)
+        if (yprefRollback(handle) < 0)
           throw new AggregateError([error, failure()], "Record transaction and rollback failed");
         throw error;
       }
@@ -107,7 +107,7 @@ export function createScriptcPreferenceRecords(path: string): RecordStore<string
     dispose() {
       if (disposed) return;
       if (active) throw new Error("Record transactions still active");
-      check(ypClose(handle));
+      check(yprefClose(handle));
       disposed = true;
     },
   };

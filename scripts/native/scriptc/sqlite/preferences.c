@@ -16,15 +16,15 @@ static int fail(const char *message) {
 static int checked(sqlite3 *db, int code) {
   return code == SQLITE_OK ? 0 : fail(sqlite3_errmsg(db));
 }
-uint32_t yp_error_length(void) { return (uint32_t)strlen(last_error); }
-void yp_error_copy(uint8_t *out, size_t size) {
+uint32_t ypref_error_length(void) { return (uint32_t)strlen(last_error); }
+void ypref_error_copy(uint8_t *out, size_t size) {
   size_t length = strlen(last_error);
   if (size >= length) memcpy(out, last_error, length);
 }
 static int exec(sqlite3 *db, const char *sql) {
   return checked(db, sqlite3_exec(db, sql, NULL, NULL, NULL));
 }
-void *yp_open(const uint8_t *path, size_t length) {
+void *ypref_open(const uint8_t *path, size_t length) {
   if (!length || length > INT_MAX || memchr(path, 0, length)) {
     fail("Invalid preference database path");
     return NULL;
@@ -48,14 +48,14 @@ void *yp_open(const uint8_t *path, size_t length) {
   }
   return db;
 }
-int32_t yp_close(void *handle) {
+int32_t ypref_close(void *handle) {
   sqlite3 *db = handle;
   int code = sqlite3_close(db);
   return code == SQLITE_OK ? 0 : fail(sqlite3_errmsg(db));
 }
-int32_t yp_begin(void *handle, int32_t write) { return exec(handle, write ? "BEGIN IMMEDIATE" : "BEGIN"); }
-int32_t yp_commit(void *handle) { return exec(handle, "COMMIT"); }
-int32_t yp_rollback(void *handle) { return exec(handle, "ROLLBACK"); }
+int32_t ypref_begin(void *handle, int32_t write) { return exec(handle, write ? "BEGIN IMMEDIATE" : "BEGIN"); }
+int32_t ypref_commit(void *handle) { return exec(handle, "COMMIT"); }
+int32_t ypref_rollback(void *handle) { return exec(handle, "ROLLBACK"); }
 static sqlite3_stmt *prepare(sqlite3 *db, const char *sql) {
   sqlite3_stmt *statement = NULL;
   if (checked(db, sqlite3_prepare_v2(db, sql, -1, &statement, NULL)) < 0) return NULL;
@@ -73,7 +73,7 @@ static int finish(sqlite3_stmt *statement) {
   sqlite3_finalize(statement);
   return result;
 }
-int32_t yp_put(void *handle, const uint8_t *key, size_t key_size, const uint8_t *value, size_t value_size) {
+int32_t ypref_put(void *handle, const uint8_t *key, size_t key_size, const uint8_t *value, size_t value_size) {
   sqlite3_stmt *statement = prepare(handle, "INSERT INTO preferences(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
   if (!statement) return -1;
   if (bind_text(statement, 1, key, key_size) < 0 || bind_text(statement, 2, value, value_size) < 0) {
@@ -81,13 +81,13 @@ int32_t yp_put(void *handle, const uint8_t *key, size_t key_size, const uint8_t 
   }
   return finish(statement);
 }
-int32_t yp_delete(void *handle, const uint8_t *key, size_t key_size) {
+int32_t ypref_delete(void *handle, const uint8_t *key, size_t key_size) {
   sqlite3_stmt *statement = prepare(handle, "DELETE FROM preferences WHERE key=?");
   if (!statement) return -1;
   if (bind_text(statement, 1, key, key_size) < 0) { sqlite3_finalize(statement); return -1; }
   return finish(statement);
 }
-int32_t yp_clear(void *handle) { return exec(handle, "DELETE FROM preferences"); }
+int32_t ypref_clear(void *handle) { return exec(handle, "DELETE FROM preferences"); }
 typedef void (*row_callback)(const uint8_t *, size_t, const uint8_t *, size_t, void *);
 static int rows(sqlite3_stmt *statement, row_callback callback, void *context) {
   int code;
@@ -108,13 +108,13 @@ static int rows(sqlite3_stmt *statement, row_callback callback, void *context) {
   sqlite3_finalize(statement);
   return result;
 }
-int32_t yp_get(void *handle, const uint8_t *key, size_t key_size, row_callback callback, void *context) {
+int32_t ypref_get(void *handle, const uint8_t *key, size_t key_size, row_callback callback, void *context) {
   sqlite3_stmt *statement = prepare(handle, "SELECT key,value FROM preferences WHERE key=?");
   if (!statement) return -1;
   if (bind_text(statement, 1, key, key_size) < 0) { sqlite3_finalize(statement); return -1; }
   return rows(statement, callback, context);
 }
-int32_t yp_entries(void *handle, row_callback callback, void *context) {
+int32_t ypref_entries(void *handle, row_callback callback, void *context) {
   sqlite3_stmt *statement = prepare(handle, "SELECT key,value FROM preferences ORDER BY key");
   return statement ? rows(statement, callback, context) : -1;
 }

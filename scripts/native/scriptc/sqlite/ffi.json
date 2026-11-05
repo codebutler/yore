@@ -2,68 +2,68 @@
   "ffi_format": 7,
   "functions": [
     {
-      "name": "ypOpen",
-      "symbol": "yp_open",
+      "name": "yprefOpen",
+      "symbol": "ypref_open",
       "params": ["string"],
       "returns": "pointer"
     },
     {
-      "name": "ypClose",
-      "symbol": "yp_close",
+      "name": "yprefClose",
+      "symbol": "ypref_close",
       "params": ["pointer"],
       "returns": "i32"
     },
     {
-      "name": "ypCommit",
-      "symbol": "yp_commit",
+      "name": "yprefCommit",
+      "symbol": "ypref_commit",
       "params": ["pointer"],
       "returns": "i32"
     },
     {
-      "name": "ypRollback",
-      "symbol": "yp_rollback",
+      "name": "yprefRollback",
+      "symbol": "ypref_rollback",
       "params": ["pointer"],
       "returns": "i32"
     },
     {
-      "name": "ypClear",
-      "symbol": "yp_clear",
+      "name": "yprefClear",
+      "symbol": "ypref_clear",
       "params": ["pointer"],
       "returns": "i32"
     },
     {
-      "name": "ypErrorLength",
-      "symbol": "yp_error_length",
+      "name": "yprefErrorLength",
+      "symbol": "ypref_error_length",
       "params": [],
       "returns": "u32"
     },
     {
-      "name": "ypErrorCopy",
-      "symbol": "yp_error_copy",
+      "name": "yprefErrorCopy",
+      "symbol": "ypref_error_copy",
       "params": ["mutable-bytes"],
       "returns": "void"
     },
     {
-      "name": "ypBegin",
-      "symbol": "yp_begin",
+      "name": "yprefBegin",
+      "symbol": "ypref_begin",
       "params": ["pointer", "i32"],
       "returns": "i32"
     },
     {
-      "name": "ypPut",
-      "symbol": "yp_put",
+      "name": "yprefPut",
+      "symbol": "ypref_put",
       "params": ["pointer", "string", "string"],
       "returns": "i32"
     },
     {
-      "name": "ypDelete",
-      "symbol": "yp_delete",
+      "name": "yprefDelete",
+      "symbol": "ypref_delete",
       "params": ["pointer", "string"],
       "returns": "i32"
     },
     {
-      "name": "ypGet",
-      "symbol": "yp_get",
+      "name": "yprefGet",
+      "symbol": "ypref_get",
       "params": [
         "pointer",
         "string",
@@ -88,8 +88,8 @@
       "returns": "i32"
     },
     {
-      "name": "ypEntries",
-      "symbol": "yp_entries",
+      "name": "yprefEntries",
+      "symbol": "ypref_entries",
       "params": [
         "pointer",
         {

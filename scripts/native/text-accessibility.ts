@@ -2,7 +2,7 @@ import type { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-render
 import type {
   NativeSkiaWindow,
   NativeTextAccessibility,
-} from "../../sdk/platform/native/skia/ffi.ts";
+} from "../../sdk/platform/native/skia/objects.ts";
 
 type Renderer = Pick<
   SkiaWidgetRenderer,

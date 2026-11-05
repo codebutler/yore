@@ -5493,6 +5493,12 @@ function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
   }
 }
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 function requiredAttachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
   const root = attachedSceneNode(tree, rootId);
   if (!root) throw new Error("Window frame root is detached");
@@ -5500,7 +5506,9 @@ function requiredAttachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
     .map((id) => tree.scene.get(id))
     .filter((child) => child.kind === "window-body" && child.parent === rootId);
   if (bodies.length !== 1) throw new Error("Window frame requires one attached body");
-  return bodies[0];
+  const body = bodies[0];
+  if (!body) throw new Error("Window frame body disappeared during lookup");
+  return body;
 }
 
 function stageSliderSnapshot(
@@ -8172,7 +8180,7 @@ export class SkiaWidgetRenderer
           : "Native print of a widget that is not a document is not implemented",
       );
     tree.flush();
-    const result = tree.richText(documents[0]).command({
+    const result = tree.richText(requiredAt(documents, 0, "Rich document to print")).command({
       type: "export-pdf",
       page: { orientation: options.orientation, margin: options.margin },
     });
@@ -8804,7 +8812,9 @@ export class SkiaWidgetRenderer
         point.y - box.top,
         item.textWrap ?? null,
       );
-      return link === null ? null : { id, link, href: styled.links[link].href };
+      if (link === null) return null;
+      const target = styled.links[link];
+      return target ? { id, link, href: target.href } : null;
     }
     return null;
   }
@@ -10500,7 +10510,9 @@ export class SkiaWidgetRenderer
       numeric(body.state.layout.minHeight, 0) + chromeHeight,
       options.minHeight === "content" ? intrinsic.height : (options.minHeight ?? 60),
     );
-    const [aw, ah] = (options.aspectBody ?? "").split("/").map(Number);
+    const [awText, ahText] = (options.aspectBody ?? "").split("/");
+    const aw = Number(awText ?? "");
+    const ah = Number(ahText ?? "");
     return withContentSizeLimits(
       {
         minWidth,
@@ -10661,7 +10673,7 @@ export class SkiaWidgetRenderer
         targets: targetWidgets.slice(0, 6).map((t) => `${t}:${tree.scene.get(t).kind}`),
       });
     if (sample.type === "down" && (sample.button ?? 0) === 0 && targetWidgets.length)
-      tree.inputs.observePointerPress(targetWidgets[0]);
+      tree.inputs.observePointerPress(requiredAt(targetWidgets, 0, "Pointer target widget"));
     if (sample.type === "down")
       tree.inputs.pointerDown({
         press: nextPointerPress(),
@@ -11144,7 +11156,9 @@ export class SkiaWidgetRenderer
             attachedSceneNode(tree, candidate) === contextNodes[index] &&
             contextNodes[index]?.parent === (contextPath[index + 1] ?? null),
         ) &&
-        this.#eligible(tree, contextPath[0], { presentation: true });
+        this.#eligible(tree, requiredAt(contextPath, 0, "Rich context path"), {
+          presentation: true,
+        });
       if (
         contextTarget !== undefined &&
         currentContext() &&
@@ -11585,7 +11599,10 @@ export class SkiaWidgetRenderer
       const rich = this.#focusedRichText();
       if (!rich) return false;
       if (input.type === "select" || input.type === "select-ranges") {
-        const range = input.type === "select" ? input : input.ranges[input.primary];
+        const range =
+          input.type === "select"
+            ? input
+            : requiredAt(input.ranges, input.primary, "Rich selection range");
         rich.port.command({
           type: "set-selection",
           selection: { from: range.anchor, to: range.focus },

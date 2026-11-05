@@ -1,0 +1,45 @@
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_60f04a8ac95cfe 36
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_02d979663fa35e 333-358
+scripts/native/worker-factories.ts
+  s_c50b2544a38862::t_024c29c7a771eb 53-58
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_c50b2544a38862::t_964520f385d96e 547-580
+sdk/system/apps/internal/worker/synthesis-app.fixture.ts
+  s_c50b2544a38862::t_f4d7c060fbd612 1-41
+sdk/system/apps/internal/worker/worker-factories.ts
+  s_c50b2544a38862::t_63676a377a9392 1,24-36,54-63
+sdk/system/speech/internal/synthesis-contract.ts
+  s_c50b2544a38862::t_3f0732c1fe45e1 1-15
+sdk/system/speech/internal/synthesis-ownership.test.ts
+  s_c50b2544a38862::t_3e4e1f01c82a1c 1-250
+sdk/system/speech/internal/synthesis-worker-factory.ts
+  s_c50b2544a38862::t_087f251d8f87fa 1-4
+sdk/system/speech/internal/synthesis-worker-runtime.ts
+  s_c50b2544a38862::t_5893e4f10837c8 1-63
+sdk/system/speech/internal/synthesis-worker.ts
+  s_c50b2544a38862::t_1d47cf23d0eee5 1-2,4
+sdk/system/speech/internal/synthesis.ts
+  s_c50b2544a38862::t_54cfc845246449 1-10,12-15,18,30,32,50-85,89,97,105-110,113
+shell/browser-worker-factories.ts
+  s_c50b2544a38862::t_bf3d42e772c104 50-55
+shell/desktop-worker-factories.ts
+  s_c50b2544a38862::t_f43bef88b9392a 1-5,25,60-66,73,90-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04f2ccfe9e3aef2db5084382b89d9e6f0d0c9ced",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -23,8 +23,10 @@ export function terminalRuns(grid: TerminalGrid, rows?: ReadonlySet<number>) {
   for (let row = 0; row < grid.lines.length; row++) {
     if (rows && !rows.has(row)) continue;
     const line = grid.lines[row];
+    if (!line) continue;
     for (let column = 0; column < line.length; column++) {
       const c = line[column];
+      if (!c) continue;
       if (!c.width) continue;
       const selected =
         (grid.top + row) * grid.cols + column >= lo && (grid.top + row) * grid.cols + column < hi;

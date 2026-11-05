@@ -134,7 +134,12 @@ export class TerminalSession {
           previous.marks.length !== grid.marks.length ||
           grid.marks.some((mark, i) => {
             const old = previous.marks[i];
-            return old.line !== mark.line || old.exit !== mark.exit || old.running !== mark.running;
+            return (
+              !old ||
+              old.line !== mark.line ||
+              old.exit !== mark.exit ||
+              old.running !== mark.running
+            );
           })
         )
           e.onMarks(grid.marks);

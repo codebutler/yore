@@ -1,0 +1,32 @@
+sdk/platform/renderer/window-frame-math.test.ts
+  s_c8d97e7f5db6f0::t_d2fcfdb3322f89 5,80-92
+  s_c8d97e7f5db6f0::t_a7f5ad7e4a6555 93
+sdk/platform/renderer/radial-gradient.ts
+  s_c8d97e7f5db6f0::t_b4619f609df90a 85-89
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_7aed6e20088b41 43-44,10476,10712,10720,11081,11500
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_c8d97e7f5db6f0::t_4a1d8fa4a34905 1006-1069
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c8d97e7f5db6f0::t_7aed6e20088b41 42-43,873,1147-1150,1152,1174
+sdk/platform/renderer/window-frame-math.ts
+  s_c8d97e7f5db6f0::t_7aed6e20088b41 76-92
+sdk/platform/renderer/skia-window-effects.ts
+  s_c8d97e7f5db6f0::t_ec29ecdebd1bbd 532-545
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "399b9b70f3a45c4bd7808ba2ce43835a5603e2f3",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

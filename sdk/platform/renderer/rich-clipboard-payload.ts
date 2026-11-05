@@ -13,6 +13,12 @@ export type RichClipboardMode = "dom" | "skia" | "text";
  * control. Both renderers use the same cutoff for the expensive worker path. */
 export const RICH_CLIPBOARD_OFFLOAD_THRESHOLD = 1_048_576;
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 export const richClipboardShouldOffload = (textLength: number): boolean =>
   textLength > RICH_CLIPBOARD_OFFLOAD_THRESHOLD;
 
@@ -31,9 +37,11 @@ const debug = (phase: string, ms: number) => {
  * unchanged, avoiding a second ten-megabyte transfer to the host. */
 export function singleRichParagraphText(root: RichTextTreeNode): string | null {
   if (root.nodeType !== 11 || root.childNodes.length !== 1) return null;
-  const paragraph = root.childNodes[0];
+  const paragraph = requiredAt(root.childNodes, 0, "Clipboard paragraph");
+  if (!paragraph) return null;
   if (paragraph.tagName !== "P" || paragraph.childNodes.length !== 1) return null;
-  const child = paragraph.childNodes[0];
+  const child = requiredAt(paragraph.childNodes, 0, "Clipboard paragraph child");
+  if (!child) return null;
   return child.nodeType === 3 ? (child.data ?? "") : null;
 }
 
@@ -67,7 +75,7 @@ export async function mapRichClipboardTree(
   let started = performance.now();
   while (stack.length) {
     check();
-    const frame = stack[stack.length - 1];
+    const frame = requiredAt(stack, stack.length - 1, "Clipboard traversal frame");
     const child = frame.source.childNodes[frame.index++];
     if (child) {
       const target = copy(child);

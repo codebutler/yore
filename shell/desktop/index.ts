@@ -1,3 +1,6 @@
+import { startBackgroundServices } from "../background-service-lifetime.ts";
+import type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
+export type { DesktopBackgroundServices } from "../background-service-lifetime.ts";
 import { confirmEmptyTrash } from "../file-manager/file-operations.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
@@ -152,10 +155,6 @@ export function saveBuiltinPosition(id: string, pos: IconPos) {
 }
 
 let currentDesktop: ReturnType<typeof createDesktop> | null = null;
-
-export type DesktopBackgroundServices = ReadonlyArray<
-  readonly [string, () => Promise<{ start(): Promise<void>; stop(): unknown }>]
->;
 
 export async function initDesktop(services: DesktopBackgroundServices): Promise<() => void> {
   if (currentDesktop) throw new Error("Desktop icons are already initialized");
@@ -571,26 +570,10 @@ function createDesktop(services: DesktopBackgroundServices) {
     // The background network services: each starts once its module loads
     // and stops with this desktop, so a finished session leaves no lobby
     // heartbeat running (it once announced into a released app runtime).
-    for (const [name, load] of services)
-      load()
-        .then((m) => {
-          if (disposed) return;
-          stops.push(
-            () =>
-              void Promise.resolve(m.stop()).catch((e) =>
-                console.warn(`[desktop] ${name} stop failed:`, e),
-              ),
-          );
-          return m.start();
-        })
-        .catch((e) => console.warn(`[desktop] ${name} bootstrap failed:`, e));
-    // Mail's transport starts on demand (Mail, Calendar invites) and has
-    // no owner to stop it: it leaves its room with the session.
-    stops.push(
-      () =>
-        void import("../../sdk/system/mail/internal/net.ts")
-          .then((m) => m.stop())
-          .catch((e) => console.warn("[desktop] mail transport stop failed:", e)),
+    startBackgroundServices(
+      services,
+      () => !disposed,
+      (stop) => stops.push(stop),
     );
     await rerender();
     if (disposed) return;

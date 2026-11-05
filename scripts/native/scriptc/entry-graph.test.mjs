@@ -37,6 +37,11 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "sdk/wren/generated/host.ts",
     "sdk/system/nostr.ts",
     "sdk/system/packages.ts",
+    "sdk/system/mail/internal/net.ts",
+    "sdk/system/yorenet/internal/fabric.ts",
+    "sdk/system/yorenet/internal/relay-observer.ts",
+    "sdk/system/yorenet/internal/relay-probe.ts",
+    "vendor/trystero/trystero.mjs",
   ])
     expect(inputs).not.toContain(forbidden);
   // Scan source imports too: Bun replaces node:v8 with a builtin and emits
@@ -70,6 +75,8 @@ test("Bun still composes the full app, engine and background service tables", as
     "scripts/native/desktop-composition.ts",
     "sdk/wren/full-generated-bindings.ts",
     "sdk/wren/generated/host.ts",
+    "sdk/system/mail/internal/net.ts",
+    "sdk/system/yorenet/internal/fabric.ts",
   ])
     expect(inputs).toContain(included);
 }, 30000);

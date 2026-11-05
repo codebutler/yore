@@ -1,0 +1,48 @@
+sdk/gui/internal/widgets/button.ts
+  s_ec0c8074a55d01::t_e417d902d9e402 28,30-31,618-621,623
+apps/chirp/compose-view.ts
+  s_ec0c8074a55d01::t_e417d902d9e402 303-304
+shell/run-dialog.ts
+  s_ec0c8074a55d01::t_e417d902d9e402 301,303,325-326,330-331
+docs/list-button-defaults-audit.md
+  s_ec0c8074a55d01::t_ade4f0e4c6062e 41,70-85
+  s_ec0c8074a55d01::t_699d6ae19aecfb 86
+blog/2026-11-05-defaults-have-callers.md
+  s_ec0c8074a55d01::t_ade4f0e4c6062e 86-103,106-108
+  s_ec0c8074a55d01::t_699d6ae19aecfb 104-105
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_ec0c8074a55d01::t_e417d902d9e402 149
+sdk/system/dialog/internal/open-dialog.test.ts
+  s_ec0c8074a55d01::t_26648c7b3a2615 56
+  s_ec0c8074a55d01::t_a4ae8abea28b50 3,17-22,24-34,36-55,57-64,66-76,81-90
+  s_ec0c8074a55d01::t_e2b28a9d62442c 14-16,91-92
+  s_ec0c8074a55d01::t_7b54fa8ea7293d 65,77-80
+apps/chirp/view.ts
+  s_ec0c8074a55d01::t_e417d902d9e402 865,869-874,887,1334,1337
+sdk/system/dialog/internal/open-dialog.ts
+  s_ec0c8074a55d01::t_e417d902d9e402 380-384
+docs/wren/declarations/gui/toolkit.wren
+  s_ec0c8074a55d01::t_e417d902d9e402 2377-2380,2383-2386
+docs/wren/SIGNATURES.md
+  s_ec0c8074a55d01::t_e417d902d9e402 3597-3598
+sdk/gui/internal/window-actions.test.ts
+  s_ec0c8074a55d01::t_c9b403d0fb3558 51,73-81
+  s_ec0c8074a55d01::t_ade4f0e4c6062e 142,146
+  s_ec0c8074a55d01::t_0bbbd82b452fdb 82-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb8d48cdea2eb56e0ea6ea16b057bd12e511de73",
+  "prompts": {},
+  "sessions": {
+    "s_ec0c8074a55d01": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab61-2f62-76b1-8fab-e507d14656b8",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

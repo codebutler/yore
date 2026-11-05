@@ -1,0 +1,24 @@
+apps/atlas/map-canvas.ts
+  s_748db6edac0f8f::t_8917d80b6adaf8 53-58,242-251,316,319,322-323,388-389,395-396
+  s_748db6edac0f8f::t_319550f301f30d 401
+  s_748db6edac0f8f::t_b373f81fcf3dca 66,68,315,317-318,320-321,324-325
+apps/atlas/store.ts
+  s_748db6edac0f8f::t_0ec01e34713a76 77-82,142
+  s_748db6edac0f8f::t_0383f542058673 65-76,100-103,105-107,139-141,143-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "93efe6f20c2e05e44d5d758dc80393b30f899751",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

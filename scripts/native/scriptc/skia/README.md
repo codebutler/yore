@@ -19,7 +19,8 @@ It also checks raster pixels, an offset Float32Array view and string arguments.
 It does not rely on the executable's exit status alone: all expected output
 lines must match.
 
-After the Task 0.3 capability probes (#2334) are present:
+With the Task 0.3 capability probe helpers (#2334, merged upstream) also present
+in the checkout:
 
 ```sh
 bun scripts/native/scriptc/skia/generate.mjs
@@ -33,9 +34,9 @@ pinned toolchain and native caches as that probe. No dependency is downloaded.
 The isolated ABI proof has compiled and run with pinned scriptc `dbfc88bf8d66`:
 pixels, offset spans, strings, actual AppKit callback replacement/retirement,
 and zero native handles all passed. Its dynamic dependencies are macOS system
-libraries only. The reusable runner above still needs an end-to-end run after
-#2334 lands; the first proof used the same sources with an explicit scratch
-build and manifest.
+libraries only. The reusable runner above still needs an end-to-end run in a
+checkout containing those probe helpers; the first proof used the same sources
+with an explicit scratch build and manifest.
 
 `bindings.ts` connects this ABI to the shared Skia objects. That complete object
 layer is **not compiled yet**. Pinned coverage now reaches 6,281 statements with

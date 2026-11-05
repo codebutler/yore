@@ -392,13 +392,17 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       done();
       return;
     }
+    // `done` runs once either way: a played flip calls it as it finishes; one
+    // that never plays (no such window, a disposed host, superseded by
+    // another run of its window) completes here, as the DOM host's always
+    // does, so the minimize or restore it carries is never left pending.
     void this.#queue(ids, {
       kind: "flip",
       duration: 300,
       target,
       reverse: direction === "restore",
       done,
-    });
+    }).then((played) => played || done());
   };
   genieMinimize: WindowEffectsHost["genieMinimize"] = (_lead, target, ids, done) =>
     this.#queue(ids, { kind: "genie", duration: BASE_DURATION, target, reverse: false, done });
@@ -948,7 +952,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         wobble.drawn = drawn;
       }
       for (const run of Array.from(this.#runs)) {
-        if (!this.#runs.has(run)) continue;
+        // Not started: it waits for its windows' first layout, and its
+        // duration counts from there.
+        if (!this.#runs.has(run) || run.start === null) continue;
         const { elapsed, progress } = this.#timing(run, now);
         this.#stepRun(run, now);
         if (!this.#runs.has(run) || this.#disposed) {
@@ -1019,7 +1025,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     this.#minimized.clear();
     this.#preparedClose.clear();
     this.#closeCaptures.clear();
-    this.#wobbles.clear();
+    for (const wobble of Array.from(this.#wobbles)) this.#endWobble(wobble);
     if (errors.length) throw new AggregateError(errors, "Window effects teardown failed");
   }
 }

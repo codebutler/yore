@@ -38,19 +38,24 @@ let installed = false;
 let serial = 0;
 const recent: OutputDamageFrame[] = [];
 
-/** Read the flags once and, when either is on, install `yoreOutputDamage`. */
+/** Read the flags once and, when either is on, install `yoreOutputDamage`.
+ *  Storage not bound yet, or a read that throws: read it at a later frame. */
 export function installOutputDamageDebug(): void {
-  // Storage is not bound yet: read it at a later frame.
   if (installed || !storageHostBound()) return;
+  let read: { tint: boolean; verify: boolean; detail: boolean };
   try {
-    tint = storageHost().local.get("yore.skia.outputDamageDebug") === "1";
-    verify = storageHost().local.get("yore.skia.outputDamageVerify") === "1";
-    detail = verify && storageHost().local.get("yore.skia.outputDamageVerifyDetail") === "1";
+    const local = storageHost().local;
+    const wantsVerify = local.get("yore.skia.outputDamageVerify") === "1";
+    read = {
+      tint: local.get("yore.skia.outputDamageDebug") === "1",
+      verify: wantsVerify,
+      detail: wantsVerify && local.get("yore.skia.outputDamageVerifyDetail") === "1",
+    };
   } catch {
     return;
-  } finally {
-    installed = true;
   }
+  installed = true;
+  ({ tint, verify, detail } = read);
   if (tint || verify) exposeGlobal();
 }
 
@@ -90,10 +95,12 @@ export function setOutputDamageDebug(flags: {
   if (tint || verify) exposeGlobal();
 }
 
-/** Forget every recorded frame and turn the flags off (tests). The ring keeps
+/** Forget every recorded frame and turn the flags off, to be read from
+ *  storage again at the next frame (tests). The ring keeps
  *  only the last RECENT frames, so a file that left it full makes a later
  *  "frames since I started" slice come back empty. */
 export function resetOutputDamageDebug(): void {
+  installed = false;
   tint = false;
   verify = false;
   detail = false;

@@ -25,9 +25,7 @@ export function installPictureDebug(): void {
   if (!enabled) return;
   (globalThis as { yoreSkiaPictures?: unknown }).yoreSkiaPictures = {
     reset: () => records.clear(),
-    enabled: (on: boolean) => {
-      caching = on;
-    },
+    enabled: setPictureCaching,
     memory: () => ({
       bytes: windowPictures.bytes,
       limit: windowPictures.limit,
@@ -56,6 +54,11 @@ export function noteDamageDebug(id: WidgetId, event: string, detail?: unknown): 
 }
 export function pictureCachingEnabled(): boolean {
   return caching;
+}
+/** Turn window picture caching on or off: `yoreSkiaPictures.enabled`, and
+ *  tests that need every root painted live. */
+export function setPictureCaching(on: boolean): void {
+  caching = on;
 }
 export function noteWindowPicture(
   id: WidgetId,

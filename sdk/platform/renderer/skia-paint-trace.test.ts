@@ -14,9 +14,11 @@ import {
   notePaint,
   PAINT_TRACE_FRAMES,
   paintTraceEnabled,
+  resetPaintTraceFlag,
   setPaintTraceEnabled,
   type PaintTraceFrame,
 } from "./skia-paint-trace.ts";
+import { bindStorageHost } from "../storage-host.ts";
 
 interface PaintTraceGlobal {
   dump(): unknown;
@@ -197,5 +199,62 @@ test("the renderer reports a display list's record, reuse and an animation's par
     mounted.dispose();
     text.dispose();
     surface.dispose();
+  }
+});
+
+test("a storage read that throws is retried, not latched off", () => {
+  setPaintTraceEnabled(false);
+  resetPaintTraceFlag();
+  const failing = { on: true };
+  const local = {
+    get: (key: string) => {
+      if (failing.on) throw new Error("storage denied");
+      return key === "yore.skia.paintTraceDebug" ? "1" : null;
+    },
+    set: () => {},
+    delete: () => {},
+    clear: () => {},
+    entries: () => [] as [string, string][],
+  };
+  const unbind = bindStorageHost({
+    local,
+    session: { ...local, get: () => null },
+    onLocalChange: () => () => {},
+  });
+  try {
+    expect(paintTraceEnabled()).toBe(false);
+    failing.on = false;
+    expect(paintTraceEnabled()).toBe(true);
+  } finally {
+    unbind();
+    setPaintTraceEnabled(false);
+  }
+});
+
+test("with no storage bound the trace is off until storage is bound", () => {
+  resetPaintTraceFlag();
+  expect(paintTraceEnabled()).toBe(false);
+  const unbind = bindStorageHost({
+    local: {
+      get: (key: string) => (key === "yore.skia.paintTraceDebug" ? "1" : null),
+      set: () => {},
+      delete: () => {},
+      clear: () => {},
+      entries: () => [],
+    },
+    session: {
+      get: () => null,
+      set: () => {},
+      delete: () => {},
+      clear: () => {},
+      entries: () => [],
+    },
+    onLocalChange: () => () => {},
+  });
+  try {
+    expect(paintTraceEnabled()).toBe(true);
+  } finally {
+    unbind();
+    setPaintTraceEnabled(false);
   }
 });

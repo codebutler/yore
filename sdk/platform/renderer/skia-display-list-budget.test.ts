@@ -27,6 +27,7 @@ import { windowSystem } from "../../gui/internal/window-system.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { windowPictures } from "./skia-picture-budget.ts";
+import { setPictureCaching } from "./skia-picture-debug.ts";
 import { themePalette } from "../theme-palette.ts";
 import {
   paintTraceEnabled,
@@ -282,6 +283,43 @@ test("a display list the budget evicted says so when it records again", () => {
   } finally {
     windowPictures.forget(other);
     Object.defineProperty(windowPictures, "limit", { value: previousLimit });
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a window that painted directly after an eviction records as a first one again", () => {
+  const surface = kit.MakeSurface(WIDTH, HEIGHT)!;
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({ frame: { name: "Evicted", width: 200, height: 120 } }).child(
+    new Box().child(new Text("Evicted")),
+  );
+  const mounted = root.mount(renderer, targetFor(1, surface, text));
+  root.setVisibility(true);
+  root.reveal(false);
+  const tree = renderer.tree(windowSystem(root).frameId());
+  try {
+    tree.flush();
+    renderer.draw(tree);
+    // The budget takes the raster; caching goes off, so the next paint is
+    // direct; caching comes back, so the one after records.
+    tree.releasePicture("evicted");
+    setPictureCaching(false);
+    renderer.draw(tree);
+    setPictureCaching(true);
+    setPaintTraceEnabled(true);
+    trace().reset();
+    renderer.draw(tree);
+    const paint = trace()
+      .frames()
+      .at(-1)!
+      .paints.find((p) => p.root === tree.scene.rootId)!;
+    expect(paint.outcome).toBe("recorded");
+    expect(paint.detail ?? "").not.toContain("evicted");
+  } finally {
+    setPictureCaching(true);
     mounted.dispose();
     text.dispose();
     surface.dispose();

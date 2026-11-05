@@ -25,7 +25,7 @@
 // With the flag off every function returns before reading a clock, making a
 // string or calling a thunk: detail and cause may be thunks for that reason.
 
-import { storageHost } from "../storage-host.ts";
+import { storageHost, storageHostBound } from "../storage-host.ts";
 
 const FLAG = "yore.skia.paintTraceDebug";
 /** How many frames the ring keeps. */
@@ -107,18 +107,27 @@ let pending: PaintTraceCause[] = [];
 let pendingDropped = 0;
 const labels = new Map<number, string>();
 
-/** True while the trace records. Reads the flag once. */
+/** True while the trace records. Reads the flag once it can: with no
+ *  storage bound yet (a headless test, an early frame), or a read that
+ *  throws, the trace is off for now and the flag is read again later. */
 export function paintTraceEnabled(): boolean {
   if (on === undefined) {
+    if (!storageHostBound()) return false;
+    let value: boolean;
     try {
-      on = storageHost().local.get(FLAG) === "1";
+      value = storageHost().local.get(FLAG) === "1";
     } catch {
-      // No storage bound (a headless test): the trace stays off.
-      on = false;
+      return false;
     }
+    on = value;
     if (on) install();
   }
   return on;
+}
+
+/** Forget the flag, so the next `paintTraceEnabled` reads storage again (tests). */
+export function resetPaintTraceFlag(): void {
+  on = undefined;
 }
 
 /** Turn the trace on or off without the flag (tests, a console session). */

@@ -1950,3 +1950,33 @@ test("a root drawn in one damage pass records no skip for the passes it misses",
     setPaintTraceEnabled(false);
   }
 });
+
+test("the compose's background paint is deleted when the renderer releases its engine objects", async () => {
+  const proto = kit.Paint.prototype as { setBlendMode(mode: unknown): void };
+  const setBlendMode = proto.setBlendMode;
+  const sources: Array<{ isDeleted(): boolean }> = [];
+  proto.setBlendMode = function (this: { isDeleted(): boolean }, mode: unknown) {
+    if (mode === kit.BlendMode.Src) sources.push(this);
+    return setBlendMode.call(this, mode);
+  };
+  try {
+    const d = desk(320, 240);
+    const a = d.window(20, 20, "A");
+    await d.settle();
+    a.buttons[0]!.text("Uno");
+    a.mounted.flush();
+    d.age1();
+    const alive = () => sources.filter((paint) => !paint.isDeleted());
+    expect(alive().length).toBe(1);
+    d.renderer.releaseEngineObjects();
+    expect(alive()).toEqual([]);
+    // A later frame makes it again.
+    a.buttons[0]!.text("One");
+    a.mounted.flush();
+    d.age1();
+    expect(alive().length).toBe(1);
+    d.renderer.releaseEngineObjects();
+  } finally {
+    proto.setBlendMode = setBlendMode;
+  }
+});

@@ -3024,6 +3024,9 @@ export class SkiaTree {
       this.#pictureHitRevision = this.hitRevision;
       this.#pictureStale = true;
       this.#damaged.clear();
+      // A raster recorded after direct paints is a first one again, as a
+      // display list's is.
+      this.#evicted = false;
       noteWindowPicture(this.scene.rootId, "direct");
       if (paintTraceEnabled())
         this.#tracePaint(
@@ -7123,8 +7126,17 @@ export class SkiaWidgetRenderer
     return { drawn: false, damage: FULL_DAMAGE };
   }
 
-  /** The Src paint a clipped compose clears its region with, one per engine. */
-  readonly #backgrounds = new WeakMap<object, SkiaPaint>();
+  /** The Src paint a clipped compose clears its region with, one per engine;
+   *  deleted by `releaseEngineObjects`. */
+  readonly #backgrounds = new Map<object, SkiaPaint>();
+  /** Delete the engine objects the renderer keeps across frames (the
+   *  compose's background paint), when the desktop that drew with it goes.
+   *  Roots are unmounted on their own; a later frame makes them again. */
+  releaseEngineObjects(): void {
+    const paints = [...this.#backgrounds.values()];
+    this.#backgrounds.clear();
+    for (const paint of paints) paint.delete();
+  }
   #backgroundPaint(kit: CanvasKit): SkiaPaint {
     let paint = this.#backgrounds.get(kit);
     if (!paint) {

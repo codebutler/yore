@@ -1,0 +1,22 @@
+sdk/platform/native/webgl/drawing-buffer.ts
+  s_748db6edac0f8f::t_feaaa3384e77f9 9
+  s_748db6edac0f8f::t_34f465ae8d70d9 18-20
+  s_748db6edac0f8f::t_0d88ac7ab19350 10-12
+  s_748db6edac0f8f::t_879785755132b0 88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cf4afdfe9cfdac446f51c7aa3d5cad10873bb5e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

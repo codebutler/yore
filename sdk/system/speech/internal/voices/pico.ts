@@ -67,7 +67,11 @@ function init() {
       locateFile: (p) => (p.endsWith(".wasm") ? wasmUrl : p),
     })) as PicoModule;
 
-    const u32 = (p: number) => m.HEAPU32[p >>> 2];
+    const u32 = (p: number) => {
+      const value = m.HEAPU32[p >>> 2];
+      if (value === undefined) throw new RangeError("Pico pointer is outside the wasm heap");
+      return value;
+    };
     const writeCStr = (s: string) => {
       const b = new TextEncoder().encode(s);
       const p = m._malloc(b.length + 1);
@@ -126,7 +130,7 @@ export default {
   async render(text: string): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
     const clean = stripMarkup(text);
     if (!clean) return null;
-    let m, engine;
+    let m: PicoModule, engine: number;
     try {
       ({ m, engine } = await init());
     } catch (e) {
@@ -153,11 +157,15 @@ export default {
       for (;;) {
         const code = m._pico_getData(engine, outBuf, OUT_BUF, outCountP, outTypeP);
         const count = m.HEAP16[outCountP >>> 1]; // bytes written this step
+        if (count === undefined)
+          throw new RangeError("Pico output counter is outside the wasm heap");
         if (count > 0) chunks.push(m.HEAPU8.slice(outBuf, outBuf + count));
         if (code === STEP_IDLE) break;
         if (code !== STEP_BUSY) throw new Error(`Pico synthesis failed: ${code}`);
       }
       const written = m.HEAP32[writtenP >>> 2];
+      if (written === undefined)
+        throw new RangeError("Pico input counter is outside the wasm heap");
       if (written <= 0) throw new Error("Pico made no text progress");
       off += written;
     }
@@ -178,7 +186,11 @@ export default {
     }
     const i16 = new Int16Array(u8.buffer, 0, total >> 1);
     const pcm = new Float32Array(i16.length);
-    for (let i = 0; i < i16.length; i++) pcm[i] = i16[i] / 32768;
+    for (let i = 0; i < i16.length; i++) {
+      const sample = i16[i];
+      if (sample === undefined) throw new RangeError("Pico PCM buffer ended unexpectedly");
+      pcm[i] = sample / 32768;
+    }
     return pcm.length ? { pcm, sampleRate: SAMPLE_RATE } : null;
   },
 };

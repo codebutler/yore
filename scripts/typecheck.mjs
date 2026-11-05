@@ -53,6 +53,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.std.nodom.json"]),
   // Unfiltered transitive graph for the first non-browser application host.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.calc.nodom.json"]),
+  // Strict indexed reads for the virtual networking host and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.vnet.json"]),
 ];
 
 const light = [

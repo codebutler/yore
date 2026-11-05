@@ -358,6 +358,7 @@ export function pruneVersions(
     }
   }
   const newest = sorted[sorted.length - 1];
+  if (!newest) return [];
   keep.add(newest.vid);
   // Byte budget: shed the oldest kept unnamed versions until under budget —
   // unprotected ones first, then protected ones. Named versions neither

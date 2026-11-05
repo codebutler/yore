@@ -351,7 +351,6 @@ export async function refreshSubscription(id: string): Promise<void> {
   }
   if (
     !(await canCommitSubscription(
-      id,
       info.path,
       () => calendars.get(id),
       async () => (await vfsStat(info.path).catch(() => null))?.type === "folder",

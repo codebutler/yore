@@ -246,7 +246,7 @@ type TrysteroAdapter = Pick<typeof trystero, "selfId"> & {
 
 let trysteroProxy: TrysteroAdapter | null = null;
 const trackedRooms = new Map(); // room -> { roomId, joinedAt }
-let peerStatsTimer: number | null = null;
+let peerStatsTimer: ReturnType<typeof setInterval> | null = null;
 const leavingRooms = new Set<Promise<void>>();
 let disconnectPromise: Promise<void> | null = null;
 

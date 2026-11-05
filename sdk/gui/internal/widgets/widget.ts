@@ -3517,6 +3517,7 @@ export class Widget extends WidgetNode {
       }
       if (host !== active.sourceHost) return { host, item: null, id: null, after: true };
     }
+    return undefined;
   }
 
   #reorderItems(): Widget[] {

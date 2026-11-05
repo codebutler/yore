@@ -1145,7 +1145,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (k < to && COMPARISON.has(t[k]!.text)) return undefined;
     // So may any operator; a certain answer reads the whole expression.
     if (k < to) return undefined;
-    if (base) return walkType(base, parts, ctx.inferring, calls);
+    if (base) return walkType(base, parts, calls);
     const at = contextAt(ctx.unit, first.start, ctx.inferring);
     return resolveChain(at, parts, calls)?.type;
   }
@@ -1153,24 +1153,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function walkType(
     type: Type,
     names: readonly string[],
-    inferring: Set<string>,
     calls: readonly (CallSite | undefined)[] = [],
   ): Type | undefined {
     let r: Type | undefined = type;
     for (const [i, name] of names.entries()) {
       if (!r) return undefined;
-      r = step(r, name, inferring, calls[i])?.type;
+      r = step(r, name, calls[i])?.type;
     }
     return r;
   }
   /** One step of a chain from a value of class `via`: a member, or a
    *  subscript (`[]`) into a List's or Map's elements. */
-  function step(
-    via: Type,
-    name: string,
-    inferring: Set<string>,
-    site?: CallSite,
-  ): Resolution | null {
+  function step(via: Type, name: string, site?: CallSite): Resolution | null {
     const called = site !== undefined;
     if (name.startsWith("[]")) {
       // A record read by a string literal gives that field's type; any
@@ -1741,7 +1735,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let r = resolveHead(ctx, head);
     for (const [i, name] of rest.entries()) {
       if (!r?.type) return null;
-      r = step(r.type, name, ctx.inferring, calls[i + 1]);
+      r = step(r.type, name, calls[i + 1]);
     }
     return r;
   }

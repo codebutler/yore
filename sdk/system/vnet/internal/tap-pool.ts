@@ -1,4 +1,4 @@
-type FrameStream = { readable: ReadableStream; writable: WritableStream };
+type FrameStream = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
 
 // Opt-in tracing (shares cb.vnet.wanDebug) of frames the bridge delivers DOWN to
 // a leased guest. Paired with wan.ts's `wan tun tx`, it brackets lwIP's forward:

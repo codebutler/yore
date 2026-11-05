@@ -152,6 +152,7 @@ export async function startDesktop(
         .then((vnet) => {
           virtualNetwork = vnet;
           if (active) return vnet.restore();
+          return undefined;
         })
         .catch((error) => console.error("[desktop] virtual network restore failed:", error));
     }
@@ -165,6 +166,7 @@ export async function startDesktop(
       hostRemount = import("../sdk/system/files/internal/host-mount.ts")
         .then((m) => {
           if (active) return m.remountRemembered();
+          return undefined;
         })
         .catch((error) => console.error("[desktop] remembered host mounts failed:", error));
     }

@@ -40,7 +40,7 @@ function loadVoicesJson(): Promise<MacinTalkVoicesJson> {
   return voicesPromise;
 }
 
-async function fetchInto(m: MacinTalkModule, url: URL | RequestInfo, memfsPath: string) {
+async function fetchInto(m: MacinTalkModule, url: URL, memfsPath: string) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url} ${r.status}`);
   m.FS.writeFile(memfsPath, new Uint8Array(await r.arrayBuffer()));

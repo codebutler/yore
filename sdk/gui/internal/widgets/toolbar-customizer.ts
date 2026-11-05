@@ -382,6 +382,7 @@ export class ToolbarCustomizer extends Box {
         if (!this.addSelectedWell()) return;
         return { type: "consume" as const };
     }
+    return undefined;
   }
 
   #barKey(kind: "down" | "up", key: string, alt: boolean) {
@@ -408,6 +409,7 @@ export class ToolbarCustomizer extends Box {
         this.removeAt(current);
         return { type: "consume" as const };
     }
+    return undefined;
   }
 
   // ── Drops ──────────────────────────────────────────────────────────────

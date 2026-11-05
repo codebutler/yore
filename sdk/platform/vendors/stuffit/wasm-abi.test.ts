@@ -5,7 +5,7 @@
 
 import { expect, test, beforeAll } from "bun:test";
 import { readFileSync } from "node:fs";
-import { openWasmArchive } from "./wasm-abi.js";
+import { openWasmArchive } from "./wasm-abi.ts";
 
 let wasm;
 

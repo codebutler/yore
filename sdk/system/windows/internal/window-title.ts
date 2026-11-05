@@ -20,6 +20,7 @@ export function onWindowTitlePress(win: Window, handler: TitlePress): () => void
         const found = find(child);
         if (found) return found;
       }
+      return undefined;
     };
     const title = find(windowFrameNode(win));
     const owned = callbacks;

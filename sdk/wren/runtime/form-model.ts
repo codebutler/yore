@@ -905,7 +905,7 @@ export function absoluteRect(doc: FormDoc, id: string): Rect | null {
 }
 
 /** Pull every direct child of `container` back inside its (new) size. */
-function clampChildren(controls: ControlSpec[], doc: FormDoc, container: string): void {
+function clampChildren(controls: ControlSpec[], container: string): void {
   const parents = parentMap(controls);
   const bounds = controls.find((c) => c.id === container);
   if (!bounds) return;
@@ -1094,7 +1094,7 @@ export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
   const after = controlById(next, id)!;
   // Anchored children follow the container's edges (WinForms' designer).
   reanchor(controls, id, before, after);
-  clampChildren(controls, next, id);
+  clampChildren(controls, id);
   return { ...next, controls };
 }
 

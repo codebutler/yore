@@ -1,0 +1,66 @@
+sdk/wren/runtime/testing/document-driver.test.ts
+  s_2beaca20371709::t_f4b3ef84ba7583 4,6-31,42,220-227,229-253,337-362,364-372,392,394
+  s_2beaca20371709::t_ace6b61f156bf8 1-2,150-164,166-183,185-206,208-209,211-219
+  s_2beaca20371709::t_81fb887b2c3914 5,32-40,43-100,102-113,115-127,129-136,138-149
+  s_2beaca20371709::t_fafa01e8f01d16 3,254-259,261-336
+  s_2beaca20371709::t_736bdf5ec103ac 41,101,114,128,137,165,184,207,210,228,260,363,373-391,393,395-401
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_5bca39d3c7decd 44,179-180,190,294,447-454,475-480,565,567,575-577,666-667,724,743-753,959,965-974,976,978-997,1115-1118,1121,1732-1741,1787,1842-1849,1862,1959-1960,1962,1970-1977,1992-1994,2003,2009-2010,2013,2259
+  s_2beaca20371709::t_f3731206a82c19 975,977,1961
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_32f3be91575ab8 221-258
+sdk/lib/documents/internal/kind.ts
+  s_c50b2544a38862::t_a3cad3afdbb81b 83-85,349-353,366-369
+sdk/wren/runtime/testing/document-host.ts
+  s_c50b2544a38862::t_6e14b29cb4d938 43-53,144,234,240
+sdk/wren/runtime/testing/document-sandbox.test.ts
+  s_7f205f0a8b4061::t_1c77bde12ae23b 7,140-154
+sdk/wren/runtime/testing/form-driver.ts
+  s_c50b2544a38862::t_4e554fd0bd0f52 24,27-29,45,48,50-52,123-128,131,139,149,181,206-207,255-258,260-261,279-280,284-285,335-338,340-341
+sdk/wren/runtime/testing/runner.ts
+  s_c50b2544a38862::t_98af7ed3134640 1055-1056
+test-fixtures/wrench/legacy-samples/ledger.wrench
+  s_7f205f0a8b4061::t_9ea6baa80596a6 430-431
+apps/wrench/samples.test.ts
+  s_2803137378c9a6::t_b5d06445fe3dfd 1154-1159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11eea86b8cb8fd921aa4b99e1047b7ecf4b9d071",
+  "prompts": {},
+  "sessions": {
+    "s_2803137378c9a6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ad27-7a03-76f0-ac5f-2baeebaa3b86",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7f205f0a8b4061": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-57ba-73e0-a61d-60f9410a9e6c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

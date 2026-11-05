@@ -72,6 +72,23 @@ prototype hit another version of the same problem: catching an error in a helper
 fiber and rethrowing it preserved catchability but lost the original traceback.
 Reporting every caught error would not fix that contract.
 
+## Rendering was not enough
+
+Review then pushed on the public API rather than just the made-app path.
+Disposing a layer removed its children but left the original Form loaded.
+Showing that detached Form could put up an empty frame. The fix gives the
+external presentation an explicit claim on the Window; teardown disposes that
+Window too, following its existing forced-Unload behavior. Failed construction
+releases the claim and restores the children.
+
+Testing direct disposal through the real Wren host found my next mistake. The
+mount lived inside a multiline `Fn` without an explicit `return`. It painted,
+but the form stored null instead of the returned layer handle. A hide followed
+immediately by a raise looked fine because the layer had never hidden. The new
+runtime tests check visibility *between* those operations and exercise the
+actual generated handle. They also caught a forced-close path that had not
+marked Wren's default form copy closed, preventing a fresh copy on reopen.
+
 The lesson is specific: establish lifetime ownership explicitly, but audit every
 other use of the context before deleting it. Test what remains after a callback
 returns or fails. And compare the error UI as carefully as the successful render;

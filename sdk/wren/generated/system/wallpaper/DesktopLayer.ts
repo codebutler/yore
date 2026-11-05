@@ -9,7 +9,7 @@ export const DesktopLayer = defineClass("DesktopLayer", {
   wire: "system/wallpaper.DesktopLayer",
   description:
     "A program's content shown full-desktop: a wallpaper behind the windows, or a screensaver over everything.",
-  docs: '`Wallpaper.mountDesktopLayer` puts one up. With `keys` enabled a wallpaper hears keys in its\ncontent outside text fields, even while a window is active; window command\nshortcuts run only while the bare desktop has the keyboard; a key its content does not use goes on to the desktop. A\nscreensaver hears none: any input ends the screen saver. The layer goes\nwhen it is disposed, when the program ends, or — given a window — when the\nwindow closes. Content is owned by one layer; a window cannot be mounted\nagain after its layer is disposed. Make a fresh window to reopen it.\n\n```wren\nimport "gui/pictures" for Canvas\nimport "system/wallpaper" for Wallpaper\nvar canvas = Canvas.new().widthSizing("fill").heightSizing("fill")\nvar layer = Wallpaper.mountDesktopLayer(canvas, {"kind": "wallpaper"})\nSystem.print(layer.kind) //> wallpaper\nlayer.dispose()\nSystem.print(layer.isVisible()) //> false\n```',
+  docs: '`Wallpaper.mountDesktopLayer` puts one up. With `keys` enabled a wallpaper hears keys in its\ncontent outside text fields, even while a window is active; window command\nshortcuts run only while the bare desktop has the keyboard; a key its content does not use goes on to the desktop. A\nscreensaver hears none: any input ends the screen saver. The layer goes\nwhen it is disposed, when the program ends, or — given a window — when the\nwindow closes. Disposing the layer also disposes the supplied window.\nContent is owned by one layer; a window cannot be mounted\nagain after its layer is disposed. Make a fresh window to reopen it.\n\n```wren\nimport "gui/pictures" for Canvas\nimport "system/wallpaper" for Wallpaper\nvar canvas = Canvas.new().widthSizing("fill").heightSizing("fill")\nvar layer = Wallpaper.mountDesktopLayer(canvas, {"kind": "wallpaper"})\nSystem.print(layer.kind) //> wallpaper\nlayer.dispose()\nSystem.print(layer.isVisible()) //> false\n```',
   props: {
     kind: prop(t.enum(["wallpaper", "saver"]), '"wallpaper" or "saver".', { readOnly: true }),
   },
@@ -17,6 +17,10 @@ export const DesktopLayer = defineClass("DesktopLayer", {
     isVisible: method({}, t.bool, "Whether it is on the desktop and not hidden."),
     show: method({}, t.void, "Shows it again after `hide()`."),
     hide: method({}, t.void, "Hides it, keeping what it holds (`show()` brings it back)."),
-    dispose: method({}, t.void, "Takes the layer off the desktop and disposes what it holds."),
+    dispose: method(
+      {},
+      t.void,
+      "Takes the layer off the desktop and disposes what it holds, including a supplied Window. A Form follows its ordinary forced-disposal Unload; use the Form's close() to wait for Unload before removing its content.",
+    ),
   },
 });

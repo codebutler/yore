@@ -94,8 +94,6 @@ export function desktopVisualTakesKey(
   );
 }
 
-const windowLayers = new WeakMap<Window, DesktopLayer>();
-
 let makeLayer: (content: Widget, options: DesktopLayerOptions) => DesktopLayer;
 
 /**
@@ -106,7 +104,8 @@ let makeLayer: (content: Widget, options: DesktopLayerOptions) => DesktopLayer;
  * shortcuts run only while the bare desktop has the keyboard; a key its content does not use goes on to the desktop. A
  * screensaver hears none: any input ends the screen saver. The layer goes
  * when it is disposed, when the program ends, or — given a window — when the
- * window closes. Content is owned by one layer; a window cannot be mounted
+ * window closes. Disposing the layer also disposes the supplied window.
+ * Content is owned by one layer; a window cannot be mounted
  * again after its layer is disposed. Make a fresh window to reopen it.
  *
  * @example
@@ -135,7 +134,7 @@ export class DesktopLayer {
     const win = content instanceof Window ? content : null;
     const signal = (win ? windowLifetime(win) : undefined) ?? options.signal;
     if (signal?.aborted) throw new Error("The program that showed the layer has ended.");
-    if (win && (win.lifecycle !== "detached" || win.isClosed() || windowLayers.has(win)))
+    if (win && (win.lifecycle !== "detached" || win.isClosed()))
       throw new Error("The window is already shown, closed, or belongs to a desktop layer.");
     if (!win && (content.lifecycle !== "detached" || content.parent !== null))
       throw new Error("A desktop layer needs detached content with no parent.");
@@ -152,35 +151,25 @@ export class DesktopLayer {
     // A saver is black wherever it draws nothing, from its first frame (the
     // runner's backdrop fades in). Black by design, not a theme colour.
     if (kind === "saver") root.background(Color.hex("#000000"));
-    if (win) {
-      // A window shown here instead of as a window: its content fills the
-      // desktop, and it goes when the window does.
-      const body = new Box()
-        .widthSizing("fill")
-        .heightSizing("fill")
-        .flexCol()
-        .background(options.background ?? Color.transparent)
-        .foreground(Color.foreground);
-      for (const node of win.childNodes.slice()) body.child(node);
-      root.child(body);
-    } else root.child(content);
-    // Its canvases draw in the program's own thread (a window's, else the caller's).
-    setWindowDrawing(root, (win ? windowDrawing(win) : null) ?? options.drawing);
-    let mount;
+    let releasePresentation: (() => void) | undefined;
+    let body: Box | undefined;
     try {
-      mount = environment.mount(root);
-    } catch (error) {
-      // Admission failed: the caller still owns its original content.
-      // Detach it before disposing the temporary wrapper.
+      releasePresentation = win ? windowSystem(win).claimPresentation() : undefined;
       if (win) {
-        const body = root.childNodes[0]!;
-        for (const node of body.childNodes.slice()) win.child(node);
-      } else root.remove(content);
-      root.dispose();
-      throw error;
-    }
-    this.#cleanups.push(() => mount.dispose());
-    try {
+        // The window's content fills this presentation instead of its frame.
+        body = new Box()
+          .widthSizing("fill")
+          .heightSizing("fill")
+          .flexCol()
+          .background(options.background ?? Color.transparent)
+          .foreground(Color.foreground);
+        for (const node of win.childNodes.slice()) body.child(node);
+        root.child(body);
+      } else root.child(content);
+      // Its canvases draw in the window's thread, else the caller's.
+      setWindowDrawing(root, (win ? windowDrawing(win) : null) ?? options.drawing);
+      const mount = environment.mount(root);
+      this.#cleanups.push(() => mount.dispose());
       if (kind === "wallpaper")
         this.#cleanups.push(
           environment.services.keyboard.push("desktop-layer", (key) => {
@@ -211,18 +200,24 @@ export class DesktopLayer {
         }
       }
     } catch (error) {
-      if (win) {
-        const body = root.childNodes[0]!;
+      // Admission failed: restore content before retiring the partial mount.
+      if (win && body) {
         for (const node of body.childNodes.slice()) win.child(node);
-      } else root.remove(content);
+      } else if (!win && content.parent === root) root.remove(content);
       this.dispose();
+      root.dispose();
+      releasePresentation?.();
       throw error;
     }
     if (win) {
-      windowLayers.set(win, this);
+      // Forced layer teardown is the window disappearing too. Form already
+      // runs its Unload exactly once when disposed by an owner; normal close()
+      // awaits Unload before reaching our onLeave listener.
+      this.#cleanups.push(() => win.dispose());
       windowSystem(win).onLeave(() => this.dispose());
       win.own(() => this.dispose());
     }
+    root.own(() => this.dispose());
     dbg("mount", kind, win ? "window" : "widget");
   }
 
@@ -246,7 +241,9 @@ export class DesktopLayer {
     if (!this.#disposed) this.#root.hidden(true);
   }
 
-  /** Takes the layer off the desktop and disposes what it holds. */
+  /** Takes the layer off the desktop and disposes what it holds, including
+   *  a supplied Window. A Form follows its ordinary forced-disposal Unload;
+   *  use the Form's close() to wait for Unload before removing its content. */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

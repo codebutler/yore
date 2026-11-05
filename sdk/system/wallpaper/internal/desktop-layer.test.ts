@@ -250,12 +250,12 @@ test("one window cannot be mounted twice, including after disposal", () => {
   const layer = mountDesktopLayer(window, { kind: "wallpaper", environment: host.environment });
   expect(() =>
     mountDesktopLayer(window, { kind: "wallpaper", environment: host.environment }),
-  ).toThrow("belongs to a desktop layer");
+  ).toThrow("presentation");
   expect(content.lifecycle).toBe("mounted");
   layer.dispose();
   expect(() =>
     mountDesktopLayer(window, { kind: "wallpaper", environment: host.environment }),
-  ).toThrow("belongs to a desktop layer");
+  ).toThrow("closed");
   window.dispose();
 });
 
@@ -293,5 +293,98 @@ test("failed key registration restores mounted content and permits another layer
   const layer = mountDesktopLayer(win, { kind: "wallpaper", environment: host.environment });
   expect(layer.isVisible()).toBe(true);
   layer.dispose();
+  win.dispose();
+});
+
+for (const reason of ["dispose", "abort"] as const) {
+  test(`ending a Window layer by ${reason} also ends the loaded Form`, async () => {
+    const owner = new AbortController();
+    const form = new Form().child(new Box());
+    let unloads = 0;
+    form.onUnload(() => {
+      unloads++;
+    });
+    await form.load();
+    const layer = mountDesktopLayer(form, {
+      kind: "wallpaper",
+      signal: owner.signal,
+      environment: host.environment,
+    });
+    if (reason === "dispose") layer.dispose();
+    else owner.abort();
+    await Promise.resolve();
+    expect(form.isLoaded()).toBe(false);
+    expect(form.lifecycle).toBe("disposed");
+    expect(unloads).toBe(1);
+    layer.dispose();
+    expect(unloads).toBe(1);
+  });
+}
+
+test("a Window whose content belongs to a layer cannot show an empty frame", async () => {
+  const form = new Form().child(new Box());
+  await form.load();
+  const layer = mountDesktopLayer(form, { kind: "wallpaper", environment: host.environment });
+  try {
+    await expect(
+      form.show(null, undefined, undefined, undefined, host.environment),
+    ).rejects.toThrow("presentation");
+    expect(host.windows.presented).toHaveLength(0);
+    expect(layer.isVisible()).toBe(true);
+  } finally {
+    layer.dispose();
+    form.dispose();
+  }
+});
+
+test("forced layer disposal starts async Unload once and its close settles", async () => {
+  const content = new Box();
+  const form = new Form().child(content);
+  let finish!: () => void;
+  let unloads = 0;
+  form.onUnload(async () => {
+    unloads++;
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+  });
+  await form.load();
+  const layer = mountDesktopLayer(form, { kind: "wallpaper", environment: host.environment });
+  layer.dispose();
+  layer.dispose();
+  expect(unloads).toBe(1);
+  expect(layer.isVisible()).toBe(false);
+  expect(content.lifecycle).toBe("disposed");
+  const closed = form.close();
+  finish();
+  await closed;
+  expect(form.isLoaded()).toBe(false);
+  expect(form.isClosed()).toBe(true);
+});
+
+test("environment teardown disposes the layer's original Form", async () => {
+  const form = new Form().child(new Box());
+  let unloads = 0;
+  form.onUnload(() => {
+    unloads++;
+  });
+  await form.load();
+  const layer = mountDesktopLayer(form, { kind: "wallpaper", environment: host.environment });
+  host.environment.dispose();
+  expect(layer.isVisible()).toBe(false);
+  expect(form.lifecycle).toBe("disposed");
+  expect(form.isLoaded()).toBe(false);
+  expect(unloads).toBe(1);
+});
+
+test("failed external presentation leaves ordinary Window.show available", async () => {
+  const win = new Window().child(new Box());
+  const failed = recordingWindowEnvironment();
+  failed.environment.dispose();
+  expect(() =>
+    mountDesktopLayer(win, { kind: "wallpaper", environment: failed.environment }),
+  ).toThrow("disposed");
+  await win.show(null, undefined, undefined, undefined, host.environment);
+  expect(host.windows.presented.at(-1)?.window).toBe(win);
   win.dispose();
 });

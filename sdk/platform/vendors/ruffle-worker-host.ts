@@ -12,6 +12,7 @@
 /* eslint-disable */
 // @ts-nocheck — compatibility adapter for the vendored Ruffle core.
 
+import coreChunk from "../../../vendor/ruffle/core.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
@@ -19,7 +20,6 @@ import { createScheduledAudioContextClass } from "./scheduled-audio-context.ts";
 
 /** The core chunk and its wasm: the vanilla build (no wasm extensions), which
  *  every host's engine runs. */
-const CORE_CHUNK = "vendor/ruffle/core.ruffle.99037c3e46986c91597b.js";
 const CORE_WASM = "vendor/ruffle/2ff4ebe4b64161970b9a.wasm";
 
 /** What the player reports to the session. */
@@ -277,11 +277,7 @@ export async function installRuffleWorkerHost(
 
   async function loadCore() {
     // The chunk is a webpack chunk: give it the four runtime helpers it uses.
-    const source = await (await fetch(new URL(CORE_CHUNK, options.root))).text();
-    const chunks = [];
-    self.webpackChunkruffle_selfhosted = chunks;
-    new Function("module", "process", source).call(self, undefined, undefined);
-    const modules = Object.assign({}, ...chunks.map((chunk) => chunk[1]));
+    const modules = coreChunk[1];
     const cache = {};
     const require = (id) => {
       if (cache[id]) return cache[id].exports;

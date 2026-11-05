@@ -167,7 +167,14 @@ function makeEncyclopedia(): Section {
     async searchFull(q) {
       if (!(await ftsReady())) return null;
       await this.ensureIndex();
-      if (!idToEntry) idToEntry = new Map(index!.map((e) => [e.id!, e]));
+      const entries = index;
+      const docs = docIds;
+      if (!entries || !docs) return [];
+      if (!idToEntry) {
+        idToEntry = new Map(
+          entries.flatMap((entry) => (entry.id === undefined ? [] : [[entry.id, entry] as const])),
+        );
+      }
       const terms: string[] = queryTerms(q);
       if (!terms.length) return [];
       // Fetch exactly the shards the query terms live in, once each.
@@ -175,12 +182,16 @@ function makeEncyclopedia(): Section {
       const loaded = new Map<string, Record<string, [number, number][]>>();
       await Promise.all([...need.keys()].map(async (k) => loaded.set(k, await loadShard(k))));
       const postingsFor = (term: string) => {
-        const shard = loaded.get(term[0] >= "a" && term[0] <= "z" ? term[0] : "0");
+        const initial = term.charAt(0);
+        const shard = loaded.get(initial >= "a" && initial <= "z" ? initial : "0");
         const arr = shard && shard[term];
         if (!arr) return undefined;
         return new Map(arr); // [docNum, tf] pairs
       };
-      const titleOf = (docNum: number) => idToEntry!.get(docIds![docNum])?.title;
+      const titleOf = (docNum: number) => {
+        const id = docs[docNum];
+        return id === undefined ? undefined : idToEntry?.get(id)?.title;
+      };
       const ranked: number[] = rankDocs(
         terms,
         postingsFor as Parameters<typeof rankDocs>[1],
@@ -188,7 +199,9 @@ function makeEncyclopedia(): Section {
       );
       const out: Entry[] = [];
       for (const docNum of ranked) {
-        const e = idToEntry.get(docIds![docNum]);
+        const id = docs[docNum];
+        if (id === undefined) continue;
+        const e = idToEntry?.get(id);
         if (e) out.push(e);
       }
       return out;

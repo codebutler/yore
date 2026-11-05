@@ -11,39 +11,67 @@ let verifyDamage = false;
 let damageDebug = false;
 let caching = true;
 const records = new Map<WidgetId, Record<Outcome, number>>();
+let stopMaskWarning: (() => void) | null = null;
 export function installPictureDebug(): void {
   if (enabled !== undefined) return;
+  let flags: { enabled: boolean; verifyDamage: boolean; damageDebug: boolean };
   try {
-    enabled = storageHost().local.get("yore.skia.pictureDebug") === "1";
-    // Each partial repaint of a cached window raster is checked against a
-    // full one, pixel for pixel, and a difference is logged (#2026).
-    verifyDamage = storageHost().local.get("yore.skia.damageVerify") === "1";
-    damageDebug = storageHost().local.get("yore.skia.damageDebug") === "1";
+    const local = storageHost().local;
+    flags = {
+      enabled: local.get("yore.skia.pictureDebug") === "1",
+      // Each partial repaint of a cached window raster is checked against a
+      // full one, pixel for pixel, and a difference is logged (#2026).
+      verifyDamage: local.get("yore.skia.damageVerify") === "1",
+      damageDebug: local.get("yore.skia.damageDebug") === "1",
+    };
   } catch {
+    // Not bound yet, or a read that throws: read again at a later draw.
     return;
   }
+  ({ enabled, verifyDamage, damageDebug } = flags);
   if (!enabled) return;
+  const memory = () => ({
+    bytes: windowPictures.bytes,
+    limit: windowPictures.limit,
+    ceiling: windowPictures.ceiling,
+    windows: windowPictures.size,
+    evictions: windowPictures.evictions,
+    maskBytes: maskPictures.bytes,
+    maskLimit: maskPictures.limit,
+    maskCeiling: maskPictures.ceiling,
+    masks: maskPictures.size,
+    maskEvictions: maskPictures.evictions,
+  });
   (globalThis as { yoreSkiaPictures?: unknown }).yoreSkiaPictures = {
     reset: () => records.clear(),
-    enabled: (on: boolean) => {
-      caching = on;
-    },
-    memory: () => ({
-      bytes: windowPictures.bytes,
-      limit: windowPictures.limit,
-      windows: windowPictures.size,
-      evictions: windowPictures.evictions,
-      maskBytes: maskPictures.bytes,
-      maskLimit: maskPictures.limit,
-      masks: maskPictures.size,
-      maskEvictions: maskPictures.evictions,
-    }),
+    enabled: setPictureCaching,
+    memory,
     dump: () => {
       const rows = [...records].map(([frame, counts]) => ({ frame, ...counts }));
-      console.log("[skia-picture] window raster cache", rows);
+      console.log("[skia-picture] window raster cache", rows, memory());
       return rows;
     },
   };
+  // The mask budget is sized never to evict (skia-picture-budget.ts): an
+  // eviction there restores asynchronously and invalidates every window
+  // showing the icon. Say so, once.
+  let warned = false;
+  stopMaskWarning = maskPictures.onEviction(() => {
+    if (warned) return;
+    warned = true;
+    console.warn("[skia-picture] icon mask budget evicted a mask", memory());
+  });
+}
+/** Forget the flags, the counts and the debug view, and turn caching back
+ *  on, so the next draw reads storage again (tests). */
+export function resetPictureDebug(): void {
+  enabled = undefined;
+  verifyDamage = damageDebug = false;
+  caching = true;
+  records.clear();
+  stopMaskWarning?.();
+  stopMaskWarning = null;
+  delete (globalThis as { yoreSkiaPictures?: unknown }).yoreSkiaPictures;
 }
 export function damageVerifyEnabled(): boolean {
   return verifyDamage;
@@ -56,6 +84,11 @@ export function noteDamageDebug(id: WidgetId, event: string, detail?: unknown): 
 }
 export function pictureCachingEnabled(): boolean {
   return caching;
+}
+/** Turn window picture caching on or off: `yoreSkiaPictures.enabled`, and
+ *  tests that need every root painted live. */
+export function setPictureCaching(on: boolean): void {
+  caching = on;
 }
 export function noteWindowPicture(
   id: WidgetId,

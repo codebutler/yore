@@ -45,6 +45,9 @@ type CloseCapture = { trees: readonly SkiaTree[]; resolve: (release: () => void)
 type Run = {
   trees: readonly SkiaTree[];
   start: number | null;
+  /** When the run was queued: a run whose windows have no layout yet waits
+   *  at most `LAYOUT_WAIT_MS` from here. */
+  queuedAt: number;
   duration: number;
   reverse: boolean;
   kind: "dissolve" | "genie" | "flip" | "morph" | "sheet";
@@ -81,6 +84,12 @@ type Wobble = {
   /** The mesh bounds the last paint drew, desktop CSS px. Null until drawn. */
   drawn: readonly Rect[] | null;
 };
+
+/** How long a queued run waits for its windows' first layout (a layout
+ *  worker that has not answered, #1974) before it lands its end state
+ *  without playing. A window that stays listed and never lays out would
+ *  otherwise keep the effects animating, and every frame full, forever. */
+const LAYOUT_WAIT_MS = 1000;
 
 /** A mesh's or quad's pixels may land a hair past its vertices (filtering,
  *  edge coverage): CSS px added around every bound an effect reports. */
@@ -225,8 +234,60 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   ) {
     this.#mesh = new SkiaTexturedMesh(backend, kit);
   }
-  hostsEnabled = (): boolean =>
-    !this.#disposed && this.#painted && (this.backend.available?.() ?? true);
+  hostsEnabled = (): boolean => !this.#disposed && this.#painted && this.#meshes();
+  /** The frame target can draw effect meshes. A CPU surface (the browser's
+   *  software fallback, or a GPU context lost to it) cannot (#2250): every
+   *  effect then lands its end state at once, the way the default host does.
+   *  A morph draws the live windows, not a mesh, and still plays. */
+  #meshes(): boolean {
+    return this.backend.available?.() ?? true;
+  }
+  /** The surface lost its meshes: end what draws one, each at its end state
+   *  (a sheet at its last step, a minimize minimized), so no frame tries to
+   *  draw a mesh. True when anything ended. */
+  #dropMeshEffects(): boolean {
+    if (this.#meshes()) return false;
+    let ended = false;
+    const errors: unknown[] = [];
+    for (const run of Array.from(this.#runs)) {
+      if (run.kind === "morph") continue;
+      ended = true;
+      try {
+        run.onFrame?.(1);
+        const apply = run.apply;
+        run.apply = undefined;
+        apply?.();
+      } catch (e) {
+        errors.push(e);
+      }
+      try {
+        this.#finish(run, true);
+      } catch (e) {
+        errors.push(e);
+      }
+    }
+    for (const wobble of Array.from(this.#wobbles)) {
+      ended = true;
+      this.#endWobble(wobble);
+    }
+    for (const request of this.#closeCaptures) {
+      ended = true;
+      request.resolve(() => {});
+    }
+    this.#closeCaptures.clear();
+    // A GPU snapshot is no source for a later restore on this surface.
+    for (const snapshot of [...this.#minimized.values(), ...this.#preparedClose.values()])
+      try {
+        snapshot.image.delete();
+      } catch (e) {
+        errors.push(e);
+      }
+    this.#minimized.clear();
+    this.#preparedClose.clear();
+    if (ended) this.#planned = null;
+    if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
+    return ended;
+  }
   prepareCloseCapture: NonNullable<WindowEffectsHost["prepareCloseCapture"]> = (ids) => {
     if (!this.hostsEnabled()) return Promise.resolve(() => {});
     const trees = this.#members(ids);
@@ -292,9 +353,13 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   }
   #queue(
     ids: readonly WidgetId[],
-    spec: Omit<Run, "trees" | "start" | "snapshots" | "morph" | "effects" | "resolve" | "drawn">,
+    spec: Omit<
+      Run,
+      "trees" | "start" | "queuedAt" | "snapshots" | "morph" | "effects" | "resolve" | "drawn"
+    >,
   ): Promise<boolean> {
     if (this.#disposed) return Promise.resolve(false);
+    if (spec.kind !== "morph" && !this.#meshes()) return Promise.resolve(false);
     const trees = this.#members(ids);
     if (!trees.length) return Promise.resolve(false);
     for (const wobble of this.#wobbles)
@@ -306,6 +371,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         ...spec,
         trees,
         start: null,
+        queuedAt: this.now(),
         snapshots: new Map(),
         morph: new Map(),
         effects: new Map(),
@@ -334,13 +400,22 @@ export class SkiaWindowEffects implements WindowEffectsHost {
       onFrame,
     });
   flip: WindowEffectsHost["flip"] = (ids, target, direction, done) => {
+    // The flip is policy's fallback and has none of its own.
+    if (!this.#disposed && !this.#meshes()) {
+      done();
+      return;
+    }
+    // `done` runs once either way: a played flip calls it as it finishes; one
+    // that never plays (no such window, a disposed host, superseded by
+    // another run of its window) completes here, as the DOM host's always
+    // does, so the minimize or restore it carries is never left pending.
     void this.#queue(ids, {
       kind: "flip",
       duration: 300,
       target,
       reverse: direction === "restore",
       done,
-    });
+    }).then((played) => played || done());
   };
   genieMinimize: WindowEffectsHost["genieMinimize"] = (_lead, target, ids, done) =>
     this.#queue(ids, { kind: "genie", duration: BASE_DURATION, target, reverse: false, done });
@@ -381,7 +456,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     const [grabbed, ...companions] = ids.map((id) => all.find((tree) => tree.scene.rootId === id));
     const shown = (tree: SkiaTree | undefined): tree is SkiaTree =>
       !!tree && !tree.stopped && tree.visible;
-    if (!shown(grabbed) || this.#disposed || this.reducedMotion()) return null;
+    if (!shown(grabbed) || this.#disposed || this.reducedMotion() || !this.#meshes()) return null;
     const trees = [grabbed, ...companions.filter(shown)];
     for (const value of this.#wobbles)
       if (value.trees.some((tree) => trees.includes(tree))) this.#endWobble(value);
@@ -447,6 +522,27 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     } finally {
       surface.dispose();
     }
+  }
+  /** End a run at its end state at once, as `#dropMeshEffects` does: a
+   *  sheet at its last step, a morph's geometry applied, a minimize's
+   *  completion run (once, by `#finish`). It reports played, so policy does
+   *  not fall back to another effect that would wait the same way. */
+  #land(run: Run): void {
+    const errors: unknown[] = [];
+    try {
+      run.onFrame?.(1);
+      const apply = run.apply;
+      run.apply = undefined;
+      apply?.();
+    } catch (e) {
+      errors.push(e);
+    }
+    try {
+      this.#finish(run, true);
+    } catch (e) {
+      errors.push(e);
+    }
+    if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
   }
   #finish(run: Run, played: boolean): void {
     if (!this.#runs.delete(run)) return;
@@ -526,6 +622,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     this.#planned = this.#published = null;
     this.#overflow = false;
     if (this.#disposed) return;
+    this.#dropMeshEffects();
     const now = (this.#frameNow = this.now());
     this.#advanceMorphs(trees, now);
     this.#stepWobbles(trees, now);
@@ -754,7 +851,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     const overflow = () => {
       if (bounded) this.#overflow = true;
     };
-    if (this.#planned !== published) overflow();
+    if (this.#dropMeshEffects() || this.#planned !== published) overflow();
     const inside = (bounds: Rect | null) => {
       if (bounded && (!bounds || !bounded.some((rect) => contains(rect, bounds))))
         this.#overflow = true;
@@ -803,8 +900,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         continue;
       }
       // A window whose layout worker has not answered yet has nothing to
-      // capture: its effect starts with its first layout (#1974).
-      if (run.trees.some((tree) => !tree.layout.has(tree.scene.rootId))) continue;
+      // capture: its effect starts with its first layout (#1974), or, after
+      // a bounded wait, lands its end state without playing.
+      if (run.trees.some((tree) => !tree.layout.has(tree.scene.rootId))) {
+        if (now - run.queuedAt >= LAYOUT_WAIT_MS) this.#land(run);
+        continue;
+      }
       run.start = now;
       run.steppedAt = now;
       run.onFrame?.(0);
@@ -889,7 +990,9 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         wobble.drawn = drawn;
       }
       for (const run of Array.from(this.#runs)) {
-        if (!this.#runs.has(run)) continue;
+        // Not started: it waits for its windows' first layout, and its
+        // duration counts from there.
+        if (!this.#runs.has(run) || run.start === null) continue;
         const { elapsed, progress } = this.#timing(run, now);
         this.#stepRun(run, now);
         if (!this.#runs.has(run) || this.#disposed) {
@@ -960,7 +1063,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     this.#minimized.clear();
     this.#preparedClose.clear();
     this.#closeCaptures.clear();
-    this.#wobbles.clear();
+    for (const wobble of Array.from(this.#wobbles)) this.#endWobble(wobble);
     if (errors.length) throw new AggregateError(errors, "Window effects teardown failed");
   }
 }

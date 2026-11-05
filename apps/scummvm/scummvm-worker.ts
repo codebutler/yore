@@ -148,7 +148,7 @@ async function boot(msg: BootMessage): Promise<void> {
   for (const name of dataFiles)
     dataBytes.push(await fetchBytes(base + "vendor/scummvm/data/" + name));
 
-  const createScummVMModule = await host.loadModule(base);
+  const createScummVMModule = await host.loadModule();
   const config: ScummModuleConfig = {
     canvas: offscreen,
     arguments: args,
@@ -166,7 +166,11 @@ async function boot(msg: BootMessage): Promise<void> {
         }
       }
       FS.mkdir("/data");
-      dataFiles.forEach((name, i) => FS.createDataFile("/data", name, dataBytes[i], true, false));
+      dataFiles.forEach((name, i) => {
+        const bytes = dataBytes[i];
+        if (!bytes) throw new Error(`Missing data file bytes for ${name}`);
+        FS.createDataFile("/data", name, bytes, true, false);
+      });
       // User games: mount /vfs as a LIVE view of /Home/Games (#660). The host
       // services reads over the SAB, so game data is read on demand instead of
       // bulk-copied into MEMFS at boot.

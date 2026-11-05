@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": true },
+  "include": ["sdk/platform/terminal/**/*.ts"],
+  "exclude": ["sdk/platform/terminal/**/*.test.ts"]
+}

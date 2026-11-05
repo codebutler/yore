@@ -5,6 +5,7 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored SDL build.
 
+import createScummVMModule from "../../../vendor/scummvm/scummvm.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { createLegacyWorkerInputEvent } from "./legacy-worker-input-event.ts";
@@ -196,7 +197,7 @@ export interface ScummWorkerHost {
   /** `onCommit` fires once per turn in which the engine drew — the surface
    *  commit a display-paced host needs (the engine cannot be asked to post it). */
   canvas(value: ScummCanvasTransfer, onCommit?: () => void): ScummCanvasCapability;
-  loadModule(base: string): Promise<ScummModuleFactory>;
+  loadModule(): Promise<ScummModuleFactory>;
   dispatchInput(data: ScummInput): void;
   stopAudio(): void;
 }
@@ -263,19 +264,8 @@ export function installScummWorkerHost(): ScummWorkerHost {
       if (onCommit) watchCanvasCommits(surface, onCommit);
       return surface;
     },
-    async loadModule(base) {
-      const url = base + "vendor/scummvm/scummvm.js";
-      if (typeof importScripts === "function") {
-        importScripts(url);
-        return self.createScummVMModule;
-      }
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Failed to load ScummVM: ${response.status}`);
-      return new Function(
-        "module",
-        "process",
-        (await response.text()) + "\nreturn createScummVMModule;",
-      ).call(self, undefined, undefined);
+    async loadModule() {
+      return createScummVMModule;
     },
     dispatchInput(data) {
       if (!surface) return;

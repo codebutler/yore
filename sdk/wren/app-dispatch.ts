@@ -30,7 +30,6 @@
 
 import type { Window } from "../gui/toolkit.ts";
 
-const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
 
 // A {app, id} handle as vended to the Wren-side AppWindow proxy (arrives back
@@ -96,6 +95,14 @@ class DispatchError extends YoreError {
 const fail: (code: string, message: string) => never = (code, message) => {
   throw new DispatchError(code, message);
 };
+
+function isBounds(value: unknown): value is [number, number, number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every((entry) => typeof entry === "number" && Number.isFinite(entry))
+  );
+}
 
 // Format a Zod parse error into a one-line BAD_ARGS message. Duck-typed on the
 // `.issues` shape so we don't import zod here (the scripting module owns it).
@@ -190,9 +197,9 @@ export function validateWindowSet(prop: string, value: unknown) {
     fail("BAD_ARGS", `title must be a string (got ${typeof value})`);
   }
   if (prop === "bounds") {
-    const ok = Array.isArray(value) && value.length === 4 && value.every((n) => Number.isFinite(n));
-    if (!ok) fail("BAD_ARGS", `bounds must be [x, y, w, h] numbers (got ${JSON.stringify(value)})`);
-    const [, , w, h] = value as number[];
+    if (!isBounds(value))
+      fail("BAD_ARGS", `bounds must be [x, y, w, h] numbers (got ${JSON.stringify(value)})`);
+    const [, , w, h] = value;
     if (w <= 0 || h <= 0) fail("BAD_ARGS", `bounds width/height must be positive (got ${w}x${h})`);
   }
 }
@@ -491,10 +498,14 @@ export function createAppDispatcher({
         break;
       }
       case "bounds": {
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === "number")) {
+        if (!isBounds(value)) {
           fail("BAD_ARGS", "bounds must be numbers");
         }
-        const [x, y, w, h] = value.map((n) => Math.round(n));
+        const [rawX, rawY, rawW, rawH] = value;
+        const x = Math.round(rawX),
+          y = Math.round(rawY),
+          w = Math.round(rawW),
+          h = Math.round(rawH);
         const pos = wm.clampToViewport ? wm.clampToViewport(win, x, y) : { left: x, top: y };
         win.setGeometry({ left: pos.left, top: pos.top, width: w, height: h });
         break;

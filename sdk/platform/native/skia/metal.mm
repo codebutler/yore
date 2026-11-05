@@ -112,8 +112,10 @@ double unionLength(std::vector<Span> spans) {
 struct GpuAttribution {
   std::vector<SkiaSpan> spans; // arrived, not yet counted
   // CPU time the last measured frame's present was committed. A frame dropped
-  // unmeasured (an errored buffer, or GpuFrame overflow) leaves it older, so
-  // the dropped frame's spans count in the next measured frame, as late ones.
+  // unmeasured (an errored buffer, GpuFrame overflow, or a frame `measure`
+  // refuses) leaves it older, so the dropped frame's spans were created after
+  // it and count in the next measured frame as that frame's own (inside
+  // spans, in `buffers`), not as late ones.
   double lastCommitted = 0;
   // The last measured frame's last GPU end (its buffers and present). A
   // buffer's GPU span starts when the GPU takes it and includes waiting
@@ -137,20 +139,23 @@ struct GpuAttribution {
     for (auto &span : spans)
       if (span.created < committed)
         (span.created >= lastCommitted ? inside : late).emplace_back(span.start, span.end);
-    spans.erase(std::remove_if(spans.begin(), spans.end(),
-                               [&](auto &span) { return span.created < committed; }),
-                spans.end());
-    lastCommitted = committed;
     // The window opens at the marker, or at the frame's first buffer if the
     // GPU started that sooner, but not before the previous frame's GPU work
     // ended, and closes when its present ends.
     double begin = markerStart;
     for (auto &span : inside) begin = std::min(begin, span.first);
     begin = std::max(begin, lastBusyEnd);
+    // No window (no marker timestamp, or a present that ended before the
+    // previous frame's work did): not measured, and nothing is consumed, so
+    // its spans stay for the next measured frame as that frame's own.
+    if (!(begin > 0 && presentEnd >= begin)) return false;
+    spans.erase(std::remove_if(spans.begin(), spans.end(),
+                               [&](auto &span) { return span.created < committed; }),
+                spans.end());
+    lastCommitted = committed;
     double busyEnd = presentEnd;
     for (auto &span : inside) busyEnd = std::max(busyEnd, span.second);
     lastBusyEnd = busyEnd;
-    if (!(begin > 0 && presentEnd >= begin)) return false;
     const uint32_t buffers = inside.size();
     if (trace && (!buffers || late.size() || markerStart > begin))
       std::fprintf(stderr,
@@ -164,7 +169,13 @@ struct GpuAttribution {
     const double windowBusy = unionLength(inside);
     double lateBusy = 0;
     // A late span outside this window adds its own time; one overlapping the
-    // window adds only the part the window's own spans do not cover.
+    // window adds only the part the window's own spans do not cover. Late
+    // spans are NOT clipped to the window (or to lastBusyEnd): a late span ran
+    // (one queue, commit order) before its own frame's present ended, so it
+    // lies before this window, and its time was counted nowhere (its frame
+    // read it as idle). Clipping would lose it. So busyMs may exceed frameMs,
+    // only when lateSpans > 0 and by at most the late spans' union; idleGapMs
+    // uses the in-window busy alone.
     if (!late.empty()) {
       auto all = inside;
       all.insert(all.end(), late.begin(), late.end());
@@ -284,6 +295,15 @@ struct MetalHost : Host {
   // Presents that found no drawable (or a stale one): the texture is right,
   // the screen is not, until the next present copies it.
   uint32_t skippedPresents = 0;
+  // Test hooks (ys_host_create failure stage 5, `ys_host_test`); off on every
+  // other host, so none of these is ever set in production.
+  bool testHooks = false, testFailAcquire = false;
+  uint32_t testDropDrawables = 0;
+  // Each present's drawable copied into a shared buffer on its present
+  // buffer, for `ys_host_test` op 4.
+  id<MTLBuffer> testReadback = nil;
+  id<MTLCommandBuffer> testReadbackCommand = nil;
+  NSUInteger testReadbackWidth = 0, testReadbackHeight = 0;
   std::vector<Presented> pending;
   std::deque<Event> events;
   std::unordered_map<SDL_JoystickID, SDL_Gamepad *> gamepads;
@@ -311,8 +331,10 @@ struct MetalHost : Host {
   //  frameMs: the window. Includes the time the GPU sat idle while the CPU
   //    composed the frame.
   //  busyMs: the union of the GPU spans of the frame's Skia buffers and its
-  //    present buffer, plus any late span's (lateSpans). Excludes idle
-  //    between buffers; a stall inside a buffer counts as busy.
+  //    present buffer (clipped to the window), plus any late span's
+  //    (lateSpans, unclipped: see GpuAttribution::measure, so busy may exceed
+  //    the window only when lateSpans > 0). Excludes idle between buffers; a
+  //    stall inside a buffer counts as busy.
   //  idleGapMs: frameMs less the in-window busy time: the GPU waiting on the CPU.
   //  tailMs: present GPUEndTime - max(window start, CPU time after Skia's
   //    final submit). GPU work left after the CPU was done, plus launch
@@ -672,6 +694,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
       host->context->setResourceCacheLimit(256 * 1024 * 1024);
       require(failStage != 3, "injected Metal initialization failure");
       host->failInitialPoll = failStage == 4;
+      host->testHooks = failStage == 5;
       host->eventClockOffset =
           CACurrentMediaTime() * 1000 - SDL_GetTicksNS() / 1e6;
       host->geometry();
@@ -726,9 +749,6 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
     }
   });
 }
-// Drains the per-frame GPU timings measured since the last call, oldest first,
-// six doubles each: frame,frameMs,busyMs,idleGapMs,tailMs,buffers. Returns how
-// many were written; the rest stay for the next call. At most 256 are kept.
 // Drains the per-frame GPU timings measured since the last call, oldest first,
 // seven doubles each: frame,frameMs,busyMs,idleGapMs,tailMs,buffers,lateSpans.
 // Returns how many were written; the rest stay for the next call. At most 256
@@ -848,6 +868,51 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
     }
   });
 }
+// Test hooks on a host made with failure stage 5 (refused on any other).
+// op 1: the next output-texture present finds no drawable; 2: the next acquire
+// fails after making its output handle; 3: abandons the Skia context, as a
+// lost GPU device does; 4: writes the RGBA of (x, y) in the last drawable a
+// present wrote to `out` (4 bytes), waiting for its present buffer.
+YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
+                             size_t bytes) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      require(host->testHooks, "host test hooks are off");
+      switch (op) {
+      case 1:
+        ++host->testDropDrawables;
+        return 1;
+      case 2:
+        host->testFailAcquire = true;
+        return 1;
+      case 3:
+        host->context->abandonContext();
+        return 1;
+      case 4: {
+        require(out && bytes >= 4, "short test pixel");
+        require(host->testReadbackCommand, "no drawable presented");
+        [host->testReadbackCommand waitUntilCompleted];
+        require(host->testReadbackCommand.status == MTLCommandBufferStatusCompleted,
+                "GPU command failed");
+        require(x >= 0 && y >= 0 && NSUInteger(x) < host->testReadbackWidth &&
+                    NSUInteger(y) < host->testReadbackHeight,
+                "test pixel out of bounds");
+        const uint8_t *bgra = static_cast<const uint8_t *>(host->testReadback.contents) +
+                              (NSUInteger(y) * host->testReadbackWidth + NSUInteger(x)) * 4;
+        out[0] = bgra[2];
+        out[1] = bgra[1];
+        out[2] = bgra[0];
+        out[3] = bgra[3];
+        return 1;
+      }
+      default:
+        require(false, "unknown host test hook");
+        return 0;
+      }
+    }
+  });
+}
 // `info` receives two int32s: the frame's buffer age (1 when the surface
 // still holds the last frame presented on it, else 0) and the handle of the
 // surface to draw on when the output texture is on (0: draw on the returned
@@ -863,6 +928,26 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
       require(host->revision == revision, "stale geometry");
       require(!host->active, "active frame exists");
       require(host->pending.size() < 2, "presentation backpressure");
+      // A lost device (its Skia context abandoned) has no frame to give: the
+      // texture's pixels are no longer the last frame's, and nothing drawn
+      // reaches it. Unavailable, never age 1 on a dead texture.
+      if (host->context->abandoned()) {
+        host->outputComplete = false;
+        require(false, "GPU context lost");
+      }
+      // A new output handle made below and not yet returned: a failure before
+      // this acquire returns releases it, or it would hold the host past
+      // ys_host_close's live-resource check with JS never told of it.
+      uint32_t unreported = 0;
+      struct ReleaseUnreported {
+        uint32_t &handle;
+        MetalHost &host;
+        ~ReleaseUnreported() {
+          if (!handle) return;
+          handles.erase(handle);
+          if (host.output == handle) host.output = 0;
+        }
+      } releaseUnreported{unreported, *host};
       auto frame = std::make_shared<Frame>();
       frame->host = host;
       frame->frame = true;
@@ -905,6 +990,7 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
           surface->host = host;
           surface->surface = host->outputSurface;
           host->output = put(surface);
+          unreported = host->output;
           // A new handle is a new surface to its caller: nothing it drew is
           // on it yet.
           host->outputComplete = false;
@@ -915,6 +1001,7 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
         frame->drawable = [host->layer nextDrawable];
         require(frame->drawable, "drawable unavailable");
       }
+      require(!std::exchange(host->testFailAcquire, false), "injected acquire failure");
       // The frame's GPU-time marker: committed before Skia records anything
       // for this frame, so it runs before all of the frame's GPU work. An
       // empty buffer may be given no GPU timestamps; one empty blit pass
@@ -940,6 +1027,7 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
         require(bool(frame->surface), "drawable wrapping failed");
       }
       frame->handleId = put(frame);
+      unreported = 0;
       host->active = frame->handleId;
       info[0] = age;
       info[1] = host->outputMode ? int32_t(host->output) : 0;
@@ -991,6 +1079,12 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
         frame->presented = true;
         return 1;
       }
+      // The device was lost after this frame was acquired: what it drew never
+      // reached the texture, so there is nothing whole to show.
+      if (host->context->abandoned()) {
+        host->outputComplete = false;
+        require(false, "GPU context lost");
+      }
       const bool texture = host->outputMode && !frame->drawable;
       // From here until the copy is committed the texture may hold a frame
       // that was never shown: a failure leaves it at age 0.
@@ -998,7 +1092,10 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       host->flush(frame->surface.get());
       const double flushedMedia = CACurrentMediaTime();
       if (texture) {
-        frame->drawable = [host->layer nextDrawable];
+        if (host->testDropDrawables)
+          --host->testDropDrawables; // injected: as if the layer had none free
+        else
+          frame->drawable = [host->layer nextDrawable];
         // No drawable (the layer has none free, or the window is hidden), or
         // one from before a resize this frame did not see: skip, not fail. The
         // texture holds the complete frame (age 1); the next present copies it.
@@ -1020,6 +1117,36 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
         require(blit, "presentation blit unavailable");
         [blit copyFromTexture:host->outputTexture toTexture:frame->drawable.texture];
         [blit endEncoding];
+      }
+      // Set once the readback is encoded, published after the commit: a
+      // `require` that fails between them leaves the last committed
+      // readback, never a buffer a test would wait on forever.
+      NSUInteger readbackWidth = 0, readbackHeight = 0;
+      bool readback = false;
+      if (host->testHooks) {
+        // What the drawable will show, copied out after everything that
+        // writes it on this queue (Skia's buffers, the copy above).
+        id<MTLTexture> shown = frame->drawable.texture;
+        const NSUInteger w = shown.width, ht = shown.height, row = w * 4;
+        if (!host->testReadback || host->testReadback.length < row * ht)
+          host->testReadback = [host->device newBufferWithLength:row * ht
+                                                         options:MTLResourceStorageModeShared];
+        require(host->testReadback, "test readback unavailable");
+        id<MTLBlitCommandEncoder> read = [command blitCommandEncoder];
+        require(read, "test readback unavailable");
+        [read copyFromTexture:shown
+                     sourceSlice:0
+                     sourceLevel:0
+                    sourceOrigin:MTLOriginMake(0, 0, 0)
+                      sourceSize:MTLSizeMake(w, ht, 1)
+                        toBuffer:host->testReadback
+               destinationOffset:0
+          destinationBytesPerRow:row
+        destinationBytesPerImage:row * ht];
+        [read endEncoding];
+        readback = true;
+        readbackWidth = w;
+        readbackHeight = ht;
       }
       if (std::getenv("YORE_SKIA_PRESENTATION_TRACE") && host->submitted % 64 == 0) {
         size_t reported = 0, dropped = 0;
@@ -1050,10 +1177,16 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       }
       const double committedMedia = CACurrentMediaTime();
       [command commit];
+      if (readback) {
+        host->testReadbackCommand = command;
+        host->testReadbackWidth = readbackWidth;
+        host->testReadbackHeight = readbackHeight;
+      }
       if (frame->marker) {
         // Dropping the oldest unmeasured frame leaves the attribution's
         // lastCommitted at an older present, so the dropped frame's spans are
-        // counted in the next measured frame as late ones (not lost).
+        // counted in the next measured frame as its own (inside spans, not
+        // late ones), never lost.
         if (host->gpuPending.size() >= 16) host->gpuPending.pop_front();
         host->gpuPending.push_back(
             {h, frame->marker, command, flushedMedia, committedMedia, done});

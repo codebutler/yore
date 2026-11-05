@@ -9,7 +9,7 @@ new app is `.ts` — manifest, stores, helpers, everything, not just the view. T
 root `tsconfig.json` strictly checks every `.ts` under `apps/`, `shell/` and
 `sdk/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
-`.js` app code is invisible to that safety net (jsconfig checks it loosely).
+`.js` is for the boot scripts that run before the service worker, not app code.
 Glyphs is a reference native app (PR #391 established the toolkit path).
 Read this BEFORE writing a new app or porting an existing one.
 

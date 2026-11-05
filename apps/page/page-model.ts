@@ -35,9 +35,9 @@ export interface PageCountSnapshot {
 export function pageCountSnapshot(renderedText: string, offsetText: string): PageCountSnapshot {
   const { words, chars } = countDoc(renderedText);
   let first = 0;
-  while (first < offsetText.length && /\s/u.test(offsetText[first])) first++;
+  while (first < offsetText.length && /\s/u.test(offsetText.charAt(first))) first++;
   let last = offsetText.length;
-  while (last > first && /\s/u.test(offsetText[last - 1])) last--;
+  while (last > first && /\s/u.test(offsetText.charAt(last - 1))) last--;
   return { offsetText, words, chars, first, last };
 }
 

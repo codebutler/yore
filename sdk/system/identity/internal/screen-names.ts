@@ -83,7 +83,9 @@ const SUFFIX_TEMPLATES = [
 ];
 
 function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
+  const item = arr[Math.floor(Math.random() * arr.length)];
+  if (item === undefined) throw new RangeError("Cannot choose from an empty screen-name list");
+  return item;
 }
 
 export function autogenScreenName() {

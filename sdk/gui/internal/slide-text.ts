@@ -26,7 +26,11 @@ export function slideTextLines(runs: readonly SlideTextRun[]): Run[] {
   for (const stretch of runs)
     stretch.text.split("\n").forEach((piece, index) => {
       if (index) lines.push([]);
-      if (piece) lines[lines.length - 1].push({ ...stretch, text: piece });
+      if (piece) {
+        const line = lines.at(-1);
+        if (!line) throw new Error("Slide text line accumulator is empty");
+        line.push({ ...stretch, text: piece });
+      }
     });
   return lines.map((line) => new Run(...line.map(styled)));
 }

@@ -20,6 +20,12 @@ interface Order {
   points: readonly number[];
 }
 
+function requiredAt<T>(items: ArrayLike<T>, index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Structural equivalent of Range.deleteContents()/insertNode(), for retained
  * offset-range replacement and paste. This deliberately does not implement
  * keyboard block joining: typing/backspace have their own structural commands.
@@ -77,10 +83,11 @@ export function replaceRichRange(
     return copy;
   };
   const result = clone(root);
-  const position = (point: OffsetPoint): Position => ({
-    node: copies.get(point.node)!,
-    offset: point.offset,
-  });
+  const position = (point: OffsetPoint): Position => {
+    const node = copies.get(point.node);
+    if (!node) throw new Error("Rich range boundary is outside its cloned tree");
+    return { node, offset: point.offset };
+  };
   let start = position(
     collapsedPoint ?? offsetMap.pointAt(Math.min(range.from, range.to), startBias),
   );
@@ -105,10 +112,11 @@ export function replaceRichRange(
   };
   index(result, cursor);
   const rank = (point: Position): number => {
-    const location = order.get(point.node)!;
+    const location = order.get(point.node);
+    if (!location) throw new Error("Rich range boundary has no structural order");
     return point.node.nodeType === 3 || point.node.nodeType === 8
-      ? location.points[0] + point.offset
-      : location.points[point.offset];
+      ? requiredAt(location.points, 0, "Text boundary") + point.offset
+      : requiredAt(location.points, point.offset, "Element boundary");
   };
   // Range.setEnd before its start collapses at end, as the existing host does.
   if (rank(start) > rank(end)) start = end;
@@ -126,9 +134,13 @@ export function replaceRichRange(
   let collapsed = { ...start };
   if (!collapseAtStart && start.node !== end.node && !contains(start.node, end.node)) {
     let branch = start.node;
-    while (parents.get(branch) && !contains(parents.get(branch)!, end.node))
-      branch = parents.get(branch)!;
-    const parent = parents.get(branch)!;
+    while (true) {
+      const ancestor = parents.get(branch);
+      if (!ancestor || contains(ancestor, end.node)) break;
+      branch = ancestor;
+    }
+    const parent = parents.get(branch);
+    if (!parent) throw new Error("Rich range collapse branch has no parent");
     collapsed = { node: parent, offset: parent.childNodes.indexOf(branch) + 1 };
   }
   const remove = (node: MutableNode): void => {
@@ -141,7 +153,8 @@ export function replaceRichRange(
     }
     const kept: MutableNode[] = [];
     node.childNodes.forEach((child) => {
-      const span = order.get(child)!;
+      const span = order.get(child);
+      if (!span) throw new Error("Rich range child has no structural order");
       if (!(from < to && from <= span.before && span.after <= to)) {
         remove(child);
         kept.push(child);
@@ -166,7 +179,8 @@ export function replaceRichRange(
   if (replacement.length) {
     if (collapsed.node.nodeType === 3) {
       const textNode = collapsed.node;
-      const parent = parents.get(textNode)!;
+      const parent = parents.get(textNode);
+      if (!parent) throw new Error("Rich text replacement target has no parent");
       const index = parent.childNodes.indexOf(textNode);
       const tail: MutableNode = {
         ...textNode,
@@ -184,16 +198,17 @@ export function replaceRichRange(
     if (splitBlocks && inserted.some(isBlock) && !holdsBlocks(collapsed.node))
       collapsed = liftBlocks(collapsed.node, collapsed.offset - inserted.length, inserted, parents);
   }
+  const isEmbed = options.isEmbed;
   const mapped = buildOffsetMap(result, {
     ...options,
-    ...(options.isEmbed
-      ? { isEmbed: (node: OffsetNode) => options.isEmbed!(originals.get(node) ?? node) }
-      : {}),
+    ...(isEmbed ? { isEmbed: (node: OffsetNode) => isEmbed(originals.get(node) ?? node) } : {}),
   });
   const caret = mapped.offsetOf(collapsed.node, collapsed.offset);
   if (caret === null) throw new Error("Rich replacement lost its collapse boundary");
-  const first = inserted.length ? mapped.spanOf(inserted[0]) : null;
-  const last = inserted.length ? mapped.spanOf(inserted[inserted.length - 1]) : null;
+  const firstNode = inserted[0];
+  const lastNode = inserted.at(-1);
+  const first = firstNode ? mapped.spanOf(firstNode) : null;
+  const last = lastNode ? mapped.spanOf(lastNode) : null;
   return {
     root: result,
     copyOf: (source) => copies.get(source),

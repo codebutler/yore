@@ -20,6 +20,7 @@ import { fulfilEditingClipboard, type EditingClipboardPort } from "./editing-cli
 import type { EditingInput, EditingPresentation, EditingRequest } from "./editing-contract.ts";
 import type { SkiaApi, SkiaCanvas, SkiaPaint, InputColor } from "./skia-api.ts";
 import type { Rect, ThemeColor, TextRangeState, EventModifiers } from "./types.ts";
+import { skiaAt, skiaColor } from "./skia-values.ts";
 import type { ParagraphTypography } from "./skia-paragraph.ts";
 import {
   CODE_EDITOR_MARK_LOOK,
@@ -604,7 +605,9 @@ export class SkiaEditorSurface {
     while (true) {
       while (navigation.values.length < view.selections.length) {
         const index = navigation.values.length;
-        navigation.values.push(geometry(view.selections[index], index));
+        navigation.values.push(
+          geometry(skiaAt(view.selections, index, "Editing selection"), index),
+        );
       }
       if (navigation.revision === shaped.revision) break;
       navigation.revision = shaped.revision;
@@ -873,8 +876,17 @@ export class SkiaEditorSurface {
               },
             });
           }
-          while (boundaries[boundary] <= i) boundary++;
-          if (i < source.length && (this.password || !PROJECTED_CHARACTERS.test(source[i]))) {
+          while (true) {
+            const boundaryOffset = boundaries[boundary];
+            if (boundaryOffset === undefined || boundaryOffset > i) break;
+            boundary++;
+          }
+          const sourceCharacter = source[i];
+          if (
+            i < source.length &&
+            sourceCharacter !== undefined &&
+            (this.password || !PROJECTED_CHARACTERS.test(sourceCharacter))
+          ) {
             if (nextSpecial < i) {
               special.lastIndex = i;
               nextSpecial = special.exec(source)?.index ?? source.length;
@@ -891,7 +903,9 @@ export class SkiaEditorSurface {
           }
           offsets.push(text.length);
           if (i === source.length) break;
-          const c = source[i];
+          const c = sourceCharacter;
+          if (c === undefined)
+            throw new RangeError("Editor source ended before its declared length");
           let rendered = this.password ? "•" : c;
           if (!this.password && c === "\r" && source[i + 1] === "\n") rendered = "";
           else if (!this.password && c === "\r") rendered = "\n";
@@ -918,14 +932,18 @@ export class SkiaEditorSurface {
         const end = this.#toRendered(r.end);
         let start = this.#toRendered(r.start);
         const pieces: TextRangeState[] = [];
-        while (hintIndex < this.#hintRanges.length && this.#hintRanges[hintIndex].end <= start)
+        while (
+          hintIndex < this.#hintRanges.length &&
+          skiaAt(this.#hintRanges, hintIndex, "Inline hint range").end <= start
+        )
           hintIndex++;
         for (
           let i = hintIndex;
-          i < this.#hintRanges.length && this.#hintRanges[i].start < end;
+          i < this.#hintRanges.length &&
+          skiaAt(this.#hintRanges, i, "Inline hint range").start < end;
           i++
         ) {
-          const hint = this.#hintRanges[i];
+          const hint = skiaAt(this.#hintRanges, i, "Inline hint range");
           if (hint.start > start) pieces.push({ ...r, start, end: hint.start });
           start = hint.end;
         }
@@ -1658,7 +1676,7 @@ export class SkiaEditorSurface {
           high = this.#lines.length;
         while (low < high) {
           const middle = (low + high) >>> 1;
-          if (this.#lines[middle].from < offset) low = middle + 1;
+          if (skiaAt(this.#lines, middle, "Editor source line").from < offset) low = middle + 1;
           else high = middle;
         }
         return low;
@@ -1668,14 +1686,16 @@ export class SkiaEditorSurface {
         high = lowerBound(this.#toSource(viewport.to));
       while (low < high) {
         const middle = (low + high) >>> 1;
-        const position = this.#shaped!.row(this.#toRendered(this.#lines[middle].from));
+        const position = this.#shaped!.row(
+          this.#toRendered(skiaAt(this.#lines, middle, "Editor source line").from),
+        );
         if (position.top + y < box.top) low = middle + 1;
         else high = middle;
       }
       const visible = [];
       let previousTop = -Infinity;
       for (let index = Math.max(firstLine, low - 1); index < this.#lines.length; index++) {
-        const line = this.#lines[index];
+        const line = skiaAt(this.#lines, index, "Editor source line");
         const rendered = this.#toRendered(line.from);
         if (rendered >= viewport.to && rendered !== this.#toRendered(this.#source.length)) break;
         const position = this.#shaped!.row(rendered);
@@ -1688,9 +1708,8 @@ export class SkiaEditorSurface {
           visible.push({ ...line, position: { ...position, top } });
       }
       if (this.lineNumbers) {
-        paint.setColor(
-          this.kit.Color4f(color[0], color[1], color[2], color[3] * EDITOR.lineNumberOpacity),
-        );
+        const [red, green, blue, alpha] = skiaColor(color);
+        paint.setColor(this.kit.Color4f(red, green, blue, alpha * EDITOR.lineNumberOpacity));
         for (const { number, position } of visible) {
           this.text.draw(
             canvas,
@@ -1723,8 +1742,9 @@ export class SkiaEditorSurface {
               : "accent";
           paint.setColor(this.colorFor?.({ token, opacity: 1 }) ?? color);
           canvas.drawCircle(box.left + 8, top + position.height / 2, 3, paint);
+          const diagnostic = skiaAt(diagnostics, 0, "Editor diagnostic");
           this.#diagnosticTargets.push({
-            offset: diagnostics[0].from,
+            offset: diagnostic.from,
             box: {
               left: box.left,
               right: box.left + 16,
@@ -1738,9 +1758,9 @@ export class SkiaEditorSurface {
         if (execution || markers.some((marker) => marker.kind === "separator")) {
           paint.setColor(
             this.kit.Color4f(
-              selectionColor[0],
-              selectionColor[1],
-              selectionColor[2],
+              skiaColor(selectionColor)[0],
+              skiaColor(selectionColor)[1],
+              skiaColor(selectionColor)[2],
               execution ? 0.15 : 0.4,
             ),
           );
@@ -1842,7 +1862,12 @@ export class SkiaEditorSurface {
       paint.setColor(
         this.isCodeEditor
           ? (this.colorFor?.(CODE_EDITOR_MARK_LOOK.bookmark) ?? selectionColor)
-          : this.kit.Color4f(selectionColor[0], selectionColor[1], selectionColor[2], 0.14),
+          : this.kit.Color4f(
+              skiaColor(selectionColor)[0],
+              skiaColor(selectionColor)[1],
+              skiaColor(selectionColor)[2],
+              0.14,
+            ),
       );
       for (const mark of geometry.bookmarks)
         canvas.drawRect(
@@ -1888,7 +1913,8 @@ export class SkiaEditorSurface {
         );
       for (const peer of geometry.remote) {
         const c = this.colorFor?.(peer.color) ?? color;
-        paint.setColor(this.kit.Color4f(c[0], c[1], c[2], c[3] * 0.2));
+        const [red, green, blue, alpha] = skiaColor(c);
+        paint.setColor(this.kit.Color4f(red, green, blue, alpha * 0.2));
         for (const r of peer.ranges)
           canvas.drawRect(
             this.kit.LTRBRect(x + r.left, y + r.top, x + r.left + r.width, y + r.top + r.height),

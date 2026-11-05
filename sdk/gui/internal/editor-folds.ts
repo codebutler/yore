@@ -40,16 +40,28 @@ export class EditorFolds {
     }
     this.#ranges = [...ends]
       .map(([first, last]) => {
-        const from = starts[first - 1] + lines[first - 1].length;
-        const end = lines[last - 1].trimEnd();
+        const firstStart = starts[first - 1];
+        const firstLine = lines[first - 1];
+        const lastStart = starts[last - 1];
+        const lastLine = lines[last - 1];
+        if (
+          firstStart === undefined ||
+          firstLine === undefined ||
+          lastStart === undefined ||
+          lastLine === undefined
+        )
+          return null;
+        const from = firstStart + firstLine.length;
+        const end = lastLine.trimEnd();
         const closing = /[}\])]$/.test(end) && end.trim().length === 1;
-        const to = starts[last - 1] + (closing ? end.length - 1 : lines[last - 1].length);
+        const to = lastStart + (closing ? end.length - 1 : lastLine.length);
         return {
           from,
           to,
           collapsed: this.#ranges.some((r) => r.from === from && r.to === to && r.collapsed),
         };
       })
+      .filter((range): range is EditorFold => range !== null)
       .filter((r) => r.to > r.from);
   }
   map(map: (offset: number) => number): void {

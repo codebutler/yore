@@ -11,7 +11,7 @@ function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const body = fence ? fence[1].trim() : trimmed;
+  const body = fence?.[1]?.trim() ?? trimmed;
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");
   if (start < 0 || end <= start) return null;

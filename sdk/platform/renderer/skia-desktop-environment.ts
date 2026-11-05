@@ -212,7 +212,9 @@ interface FrameRecord {
   damage: OutputDamage;
 }
 
-/** The profiler's damage note: how many rects and what fraction of the surface. */
+/** The profiler's damage note: how many rects and what fraction of the surface
+ *  the frame presented. A `drawNow` frame presents `FULL_DAMAGE` and is noted
+ *  as fraction 1 (`SkiaFrameSample.damage`). */
 function noteDamage(damage: OutputDamage, surface: Surface, age: 0 | 1): void {
   if (damage.kind === "full") {
     noteSkiaDamage(1, 1, age);
@@ -333,6 +335,9 @@ export async function createSkiaDesktopEnvironment(
   let stopEffects: (() => void) | undefined;
   let stopMonoFont: Dispose | undefined;
   let stopCodeFont: Dispose | undefined;
+  /** Set once the renderer exists: an initialization that fails before
+   *  then has none to release. */
+  let releaseRendererObjects: (() => void) | undefined;
   const releaseResources = () => {
     const errors: unknown[] = [];
     stopMonoFont?.();
@@ -355,6 +360,11 @@ export async function createSkiaDesktopEnvironment(
       } catch (error) {
         errors.push(error);
       }
+    }
+    try {
+      releaseRendererObjects?.();
+    } catch (error) {
+      errors.push(error);
     }
     geometryListeners.clear();
     rootRetiringListeners.clear();
@@ -705,6 +715,7 @@ export async function createSkiaDesktopEnvironment(
         throw new AggregateError(failures, "Skia desktop root teardown failed");
     }
   })("broker", () => currentTrees().reverse());
+  releaseRendererObjects = () => renderer.releaseEngineObjects();
 
   const target: SkiaTarget = {
     editingHost: options.editingHost,

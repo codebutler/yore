@@ -15,9 +15,13 @@
 //           awaits (its controls are built in its Load, control-source.ts),
 //           show()/showDialog()/hide()/close() are the Form's, and one post
 //           (wrench.form) tells the host which run id it is, so the host
-//           gives it its drawing thread, a document's chrome, and its
-//           teardown when it goes. When no form is left loaded when the VM
-//           goes quiet, the program ends.
+//           gives it its drawing thread and its teardown when it goes.
+//           When no form is left loaded when the VM goes quiet, the program
+//           ends.
+//   docs    a document app's files are its document kind's (lib/documents,
+//           emitted at boot by documentsSource): the kind opens each in a
+//           copy of the document form made with the document, which gives
+//           the window its document chrome; the startup step is its start().
 //   events  generated form classes subscribe their Properties wiring as
 //           ordinary toolkit blocks. No handler means no subscription.
 //           Bindings deliver blocks into a parked handler's host call, so
@@ -79,7 +83,7 @@
 //           key, a toolbar button, a popup row — sends Run to the command's
 //           wired handler (a CommandRunEvent: e.command, and e.source, the
 //           same command), and blocks code gave onRun run through the
-//           bindings after it. A shared document adds YoreLink…. A tray
+//           bindings after it. A shared document's kind adds YoreLink…. A tray
 //           Store's history is the window's UndoHistory (History, Undo,
 //           Redo) and a tray Share's Share… a Command, both the form's own
 //           Wren (the prelude emits them).
@@ -120,35 +124,11 @@ import {
   windowsKeptBy,
   windowsKeptOpen,
 } from "../../gui/internal/window-presenter.ts";
-import { setDocumentWindowConfig } from "../../system/documents/internal/document-window-config.ts";
 import type { KeySample } from "../../platform/input.ts";
 import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
-import {
-  createDraft,
-  isDraftPath,
-  markDocumentEdited,
-  noteDocumentParticipants,
-  isDocumentEdited,
-  restoreDrafts,
-  setDocumentHistory,
-  setDocumentRevert,
-  type DocumentCfg,
-} from "../../system/documents.ts";
-import { followById } from "../../system/files/follow.ts";
 import * as browserVfs from "../../system/files.ts";
 import { YoreError } from "../../std/errors.ts";
-import { attachDocument } from "../../gui/internal/document.ts";
-import {
-  buildDocumentExport,
-  documentCfgFor,
-  openDocumentFile,
-  openSharedDocument,
-  type DocumentShareHooks,
-  type OpenDocument,
-} from "./document-runtime.ts";
-import { host as hostSession, join as joinSession, type Session } from "../../net/yorelink.ts";
-import { DOCUMENT_SHARE_COMMAND, desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
-import { Command } from "../../gui/commands.ts";
+import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { outputLine } from "./terminal-io.ts";
 import { messageDialog } from "../../system/dialog.ts";
@@ -176,9 +156,11 @@ import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
-import { copyFormId, docFormId } from "./form-copies.ts";
+import { docFormId } from "./form-copies.ts";
 import {
   bootSource,
+  documentsSource,
+  documentsStartSource,
   formBaseName,
   formBaseSource,
   newCopySource,
@@ -204,7 +186,6 @@ import {
   uncompiledLibrary,
   type ErrorReport,
 } from "./run-bridge.ts";
-import { constructDocumentCopy } from "./document-copy.ts";
 import { controlOwner } from "./control-owner.ts";
 import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
@@ -226,14 +207,7 @@ import {
   type LibraryReader,
   type ResolvedLibraries,
 } from "./libraries.ts";
-import {
-  isWritablePath,
-  pathFor,
-  readById,
-  readText,
-  stat as vfsStat,
-  writeById,
-} from "../../system/files.ts";
+import { readText } from "../../system/files.ts";
 import {
   breakpointLines,
   libraryFrame as libraryFrameOf,
@@ -574,7 +548,7 @@ let replSerial = 0;
  *  its own under the same run id. */
 interface RunForm {
   /** Its run id: the designer form's id for its default copy, `<docId>~<n>`
-   *  for a copy its class made, `<docId>~d<n>` for a document's copy. */
+   *  for a copy its class made (a document's copy too). */
   readonly id: string;
   /** The designer form it is a copy of, as this device lays it out. */
   readonly doc: FormDoc;
@@ -587,14 +561,6 @@ interface RunForm {
   readonly life: AbortController;
   /** The full-desktop layer it shows in instead (a made visual, G5). */
   layer: DesktopLayer | null;
-  /** The file it shows, when it is a document window (G7): a copy of the
-   *  app's document form, made for one file. */
-  document: OpenDocument | null;
-  /** That file's inode (the window's instance key). */
-  inode: string | null;
-  /** The user closed its window (the document chrome accepted the close):
-   *  its draft goes as the chrome decided once the window has gone. */
-  userClose: boolean;
 }
 
 /** A designer form: what each of its run forms starts from. */
@@ -644,296 +610,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function hasAnyTrayShare(): boolean {
     return project.forms.some((f) => (f.doc.tray ?? []).some((t) => t.kind === "Share"));
   }
-  /** The document copies the host has made run ids for, each with its file,
-   *  until the program's copy takes its id (wrench.form). */
-  const pendingDocuments = new Map<
-    string,
-    { readonly open: OpenDocument; readonly inode: string | null }
-  >();
-  let documentCopies = 0;
-  /** A copy of the document form for one file (or a peer's shared one):
-   *  its run id, made with the document before any Wren runs, so the copy
-   *  the program constructs next (newCopySource) takes it. */
-  function newDocumentCopy(open: OpenDocument, inode: string | null): string {
-    const id = copyFormId(docForm!.id, `d${++documentCopies}`);
-    pendingDocuments.set(id, { open, inode });
-    dbg("document copy", docForm!.doc.form.name, id);
-    return id;
-  }
-  /** Construct the document form's copy for run id `id` (made for `open`):
-   *  whether the program took it. A copy whose constructor failed before its
-   *  first use of `this` leaves nothing: its claim, its file
-   *  (document-copy.ts). */
-  function constructCopy(
-    id: string,
-    open: OpenDocument,
-    inode: string | null,
-    where: string,
-  ): Promise<boolean> {
-    return constructDocumentCopy(
-      {
-        interpret: (source) => interpret(source, true),
-        reportRuntime: (r) => runtimeError(r, where),
-        // Taken, the copy told the host its Form (wrench.form).
-        adopted: (copyId) => forms.has(copyId),
-        drop: (copyId) => {
-          if (pendingDocuments.delete(copyId)) dbg("dropped unadopted copy", copyId);
-        },
-        close: () => void open.close(),
-      },
-      {
-        formName: docForm!.doc.form.name,
-        docId: docForm!.id,
-        id,
-        document: {
-          label: documentTitle(open.document.path) || "Connecting…",
-          icon: docSpec?.icon ? `px-${docSpec.icon}` : null,
-          key: open.document.path,
-          share: !!(inode && docSpec?.share),
-          file: inode !== null,
-        },
-      },
-    );
-  }
-  // ── Documents (G7): a document app opens one copy of its document form
-  // per file, mounted with the file's inode and the shared document chrome
-  // (document-runtime.ts). The program reads the file as `this.document`.
+  // ── Documents (G7, R8): a document app's files are its document kind's
+  // (lib/documents.ts, emitted by documentsSource): the kind opens each in a
+  // copy of its document form, made with the document, and runs the rest.
   const docSpec = project.project.app.document;
   const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
-  /** Files the launch asked to open (a double-clicked file), until the
-   *  startup step opens them instead of the drafts; null once it has run. */
-  let launchPaths: string[] | null = [];
-  /** Invites the launch asked to open (`<scheme>:join?…`), the same way. */
-  let launchJoins: string[] = [];
-  /** True while the startup step runs: an open then runs inside it. */
-  let inStartup = false;
-  const docCfg: DocumentCfg | null = docSpec
-    ? {
-        ...documentCfgFor(docSpec, info.app, {
-          open: (path) => (inStartup ? openDocumentNow(path) : openDocumentPath(path)),
-          export: (win, format) => {
-            const doc = [...forms.values()].find((g) => g.host === win)?.document;
-            if (!doc || !docSpec) return Promise.reject(new Error("The window has no document."));
-            return buildDocumentExport(docSpec.content, doc.document.value, format, {
-              answers: (format) => answersAsk(program, "export", format),
-              call: (name, value) => callExport(name, value),
-              pdf: async (text) =>
-                (await import("../../platform/vendors/pdf-export.ts")).pdfFromText(text),
-            });
-          },
-        }),
-        // The document chrome accepted a close of the window (its close box,
-        // the draft question answered): its draft goes once the window has
-        // gone (teardownForm), as the chrome decided. A close the program
-        // makes keeps the draft.
-        beforeClose: (win) => {
-          const f = [...forms.values()].find((g) => g.host === win);
-          if (f) f.userClose = true;
-        },
-      }
-    : null;
-  const documentFiles = {
-    readById: async (id: string) => (await readById(id)) as { body?: unknown },
-    writeById: (id: string, record: Record<string, unknown>, opts: { window?: Window }) =>
-      writeById(id, record as Parameters<typeof writeById>[1], opts),
-    pathFor: (id: string) => pathFor(id),
-    follow: (id: string, on: { onPath(path: string): void; onGone(): void }) =>
-      followById(browserVfs, id, {
-        onPath: (path) => {
-          if (path) on.onPath(path);
-        },
-        onGone: on.onGone,
-      }),
-    isDraftPath: (path: string) => (docCfg ? isDraftPath(docCfg, path) : false),
-    isWritable: (path: string) => isWritablePath(path),
-    // Only once its window is on the desktop: a document form's Load runs
-    // before it shows, and what its Load sets (Notes fills an empty draft)
-    // is the document's first value, not the user's edit. Marked then, an
-    // untouched draft asked "Delete this draft?".
-    markEdited: (win: Window) => {
-      if (windowSystem(win).onDesktop()) markDocumentEdited(win);
-    },
-    isEdited: (win: Window) => isDocumentEdited(win),
-    setTimeout: (fn: () => void, ms: number) => later(ms, fn),
-    clearTimeout: (handle: unknown) => (handle as Timer).cancel(),
-  };
-
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
-  // ── Sharing (G7.3): a document in a YoreLink session. The host's window
-  // keeps its file; everyone who opens the invite gets a peer window, a copy
-  // of the document form with no file, read only until the host is there.
-  // The session shows its own invite window (Session.showInvite).
-  /** The invite's scheme: the app's own, so opening it opens the app. */
-  const shareScheme = project.project.app.scheme || undefined;
-  const windowOfDocument = (open: OpenDocument) =>
-    [...forms.values()].find((f) => f.document === open && !f.host.isClosed())?.host ?? null;
-  /** The document stops being shared once its session is left (Stop or
-   *  Leave in the invite window). */
-  function detachWhenLeft(open: OpenDocument, session: Session): void {
-    session.onStatusChange((status) => {
-      if (status.state === "left" && open.session() === session) void open.detachSession();
-    });
-  }
-  const shareHooks: DocumentShareHooks = {
-    async share(open) {
-      if (!docSpec?.share) throw new Error("This app's documents are not shared.");
-      if (open.session()) return shareHooks.showShareInfo(open);
-      const session = await hostSession({
-        name: open.document.name,
-        ...(shareScheme ? { scheme: shareScheme } : {}),
-        signal: runLifetime.signal,
-        program,
-      });
-      if (over()) return void session.leave();
-      open.attachSession(session);
-      detachWhenLeft(open, session);
-      // The file's history names everyone who took part.
-      session.onMembersChange(() => {
-        const win = windowOfDocument(open);
-        if (win && open.session() === session)
-          noteDocumentParticipants(
-            win,
-            session.members().map((m) => ({ name: m.name, pubkey: m.pubkey ?? undefined })),
-          );
-      });
-      await session.showInvite(windowOfDocument(open));
-    },
-    async stopSharing(open) {
-      // Leaving the session takes its invite window with it.
-      await open.detachSession();
-    },
-    showShareInfo(open) {
-      const session = open.session();
-      if (!session) return;
-      if (session.inviteShowing) void session.hideInvite();
-      else void session.showInvite(windowOfDocument(open));
-    },
-  };
-
-  /** Open an invite someone sent (`<scheme>:join?…`) in a peer window. */
-  async function joinDocumentNow(invite: string): Promise<boolean> {
-    if (!docSpec?.share || !docForm || state !== "running") return false;
-    let session;
-    try {
-      session = await joinSession(invite, {
-        ...(shareScheme ? { scheme: shareScheme } : {}),
-        signal: runLifetime.signal,
-        program,
-      });
-    } catch (error) {
-      cb.output({ kind: "error", text: `The invite could not be opened: ${errorText(error)}` });
-      return false;
-    }
-    const open = openSharedDocument(docSpec, session, { share: shareHooks });
-    detachWhenLeft(open, session);
-    const id = newDocumentCopy(open, null);
-    if (!(await constructCopy(id, open, null, " opening a shared document"))) return false;
-    const made = forms.get(id);
-    if (!made || made.host.isClosed()) {
-      void open.close();
-      return false;
-    }
-    // Its title is the host's document, once the host has said it.
-    const retitle = () => {
-      if (!made.host.isClosed())
-        made.host.title(documentTitle(open.document.path) || "Connecting…");
-    };
-    open.document.onShareChange(retitle);
-    retitle();
-    return true;
-  }
-
-  /** Show `path` in a document window, raising the one that shows it
-   *  already. False when it could not. */
-  async function openDocumentNow(path: string): Promise<boolean> {
-    if (!docSpec || !docForm || state !== "running") return false;
-    const entry = await vfsStat(path).catch(() => null);
-    if (!entry?.id) return false;
-    const inode = String(entry.id);
-    const showing = [...forms.values()].find(
-      (f) => f.inode === inode && f.host.isLoaded() && !f.host.isClosed(),
-    );
-    if (showing) {
-      reshow(showing.host);
-      return true;
-    }
-    let open: OpenDocument;
-    try {
-      open = await openDocumentFile(
-        documentFiles,
-        docSpec,
-        info.app,
-        inode,
-        () => windowOfDocument(open),
-        {
-          onGone: () => {
-            const f = [...forms.values()].find((g) => g.document === open);
-            if (f) closeDocumentForm(f);
-          },
-          onPath: (next) => windowOfDocument(open)?.title(documentTitle(next)),
-          share: shareHooks,
-        },
-      );
-    } catch (error) {
-      cb.output({ kind: "error", text: `${path} could not be opened: ${String(error)}` });
-      return false;
-    }
-    const id = newDocumentCopy(open, inode);
-    if (!(await constructCopy(id, open, inode, ` opening ${documentTitle(path)}`))) return false;
-    const made = forms.get(id);
-    return !!made && !made.host.isClosed();
-  }
-  /** The same from outside a step (an open request, the document menu). */
-  // Opens run one at a time, so two asks for one file find the window the
-  // first made instead of making two.
-  let documentOpens: Promise<unknown> = Promise.resolve();
-  function documentOpen(step: () => Promise<boolean>): Promise<boolean> {
-    const opened = documentOpens.then(step);
-    documentOpens = opened.catch(() => false);
-    return opened;
-  }
-  function openDocumentPath(path: string): Promise<boolean> {
-    return documentOpen(() => openDocumentNow(path));
-  }
-
-  /** The startup of a document app whose startup form is its document
-   *  form: the files it was launched with, else the drafts it left, else a
-   *  new draft. */
-  async function startDocuments(): Promise<void> {
-    if (!docCfg) return;
-    if (await openLaunched()) return;
-    inStartup = true;
-    try {
-      if ((await restoreDrafts(docCfg)) > 0) return;
-      await openDocumentNow(await createDraft(docCfg));
-    } finally {
-      inStartup = false;
-    }
-  }
-
-  /** Open the files the launch asked for, in the startup step (so the
-   *  program is not over before a window shows); whether there were any. */
-  async function openLaunched(): Promise<boolean> {
-    const launched = launchPaths ?? [];
-    const joins = launchJoins;
-    launchPaths = null;
-    launchJoins = [];
-    for (const path of launched) await openDocumentNow(path);
-    for (const invite of joins) await joinDocumentNow(invite);
-    return launched.length + joins.length > 0;
-  }
-
-  /** A document window's title: its file's name, without the extension. */
-  function documentTitle(path: string): string {
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    const dot = name.lastIndexOf(".");
-    return dot > 0 ? name.slice(0, dot) : name;
-  }
-
-  /** Close a document form as its close box would (its file is gone). */
-  function closeDocumentForm(f: RunForm): void {
-    if (!f.host.isClosed()) windowSystem(f.host).pressCloseBox();
-  }
 
   const entered = createEnteredForms((fid, block) => currentDbg("dropped-stale", fid, block));
   // Edit and Continue: the code each form and module runs and an apply in flight.
@@ -1030,8 +712,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const design = designs.get(docFormId(fid));
     if (!design) throw new Error("That form is not in the running project.");
     const host = wrapForm.unwrap(b.resolve(ref) as Parameters<typeof wrapForm.unwrap>[0]);
-    const pending = pendingDocuments.get(fid);
-    pendingDocuments.delete(fid);
     const f: RunForm = {
       id: fid,
       doc: design.doc,
@@ -1039,33 +719,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       host,
       life: new AbortController(),
       layer: null,
-      document: pending?.open ?? null,
-      inode: pending?.inode ?? null,
-      userClose: false,
     };
     forms.set(fid, f);
     dbg("adopt", design.doc.form.name, fid);
     host.pageSetup(page);
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    const doc = f.document;
-    if (doc) {
-      attachDocument(host, doc.document);
-      host.title(documentTitle(doc.document.path) || "Connecting…");
-    }
-    if (doc && f.inode) {
-      // A document window carries the document chrome (its doc.*
-      // commands), its Undo/Redo, History and Revert to ▸ (G7.2): the
-      // document's own history, over its value.
-      if (docCfg) setDocumentWindowConfig(host, { cfg: docCfg, file: f.inode });
-      setDocumentHistory(host, doc.history);
-      setDocumentRevert(host, doc.revert);
-      if (docSpec?.share) addShareCommand(f, doc);
-    }
-    // It goes once its Unload has run: as its window starts to leave (still
-    // on its desktop, so a draft the user closed goes by the document
-    // chrome's rule), or — disposed without a close (its sheet's owner
-    // went) — once the Unload that disposal runs has finished.
+    // It goes once its Unload has run: as its window starts to leave, or —
+    // disposed without a close (its sheet's owner went) — once the Unload
+    // that disposal runs has finished.
     windowSystem(host).onLeave(() => teardownForm(f));
     host.own(() => {
       void host
@@ -1075,29 +737,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     });
   }
 
-  /** YoreLink… / Stop YoreLink (G7.3) on a document host's window; its
-   *  title list names it once the form's own commands are in (the prelude's
-   *  loading_). A peer leaves a session by closing its window. */
-  function addShareCommand(f: RunForm, open: OpenDocument): void {
-    const share = new Command(DOCUMENT_SHARE_COMMAND, "YoreLink…")
-      .icon("handshake")
-      .group("Share")
-      .onRun(() => {
-        void (open.session() ? shareHooks.stopSharing(open) : shareHooks.share(open)).catch(
-          (error: unknown) => cb.output({ kind: "error", text: `YoreLink: ${errorText(error)}` }),
-        );
-      });
-    const relabel = () => share.label(open.session() ? "Stop YoreLink" : "YoreLink…");
-    open.document.onShareChange(() => {
-      if (!f.host.isClosed()) relabel();
-    });
-    relabel();
-    f.host.addCommand(share);
-  }
-
   /** Form `f`'s Form is disposed (closed, its window gone; or the run
-   *  ended): what its code started ends, its layer goes, and its file is let
-   *  go — a draft the user closed as the document chrome decided. */
+   *  ended): what its code started ends, and its layer goes. */
   function teardownForm(f: RunForm): void {
     if (f.life.signal.aborted) return;
     dbg("teardown", f.doc.form.name, f.id);
@@ -1108,30 +749,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.layer = null;
     }
     if (forms.get(f.id) === f) forms.delete(f.id);
-    const open = f.document;
-    f.document = null;
-    if (open) void closeDocument(open, f.host, f.userClose);
     queueMicrotask(maybeEnd);
-  }
-
-  /** A document window's file as its window leaves: what is pending is
-   *  written, then a draft the user closed goes as the document chrome
-   *  decides (removeDocumentDraft's rule: untouched, deleted; edited, to the
-   *  Trash after the chrome asked) — read from the window now, while it is
-   *  still mounted (its policy state goes when it is disposed). */
-  async function closeDocument(open: OpenDocument, host: Form, userClose: boolean): Promise<void> {
-    const key = userClose && host.lifecycle === "mounted" ? windowSystem(host).instanceKey() : null;
-    const edited = key !== null && isDocumentEdited(host);
-    await open.close();
-    if (key === null || !docCfg) return;
-    const path = await pathFor(String(key)).catch(() => null);
-    if (!path || !isDraftPath(docCfg, path)) return;
-    try {
-      if (edited) await browserVfs.moveToTrash(path);
-      else await browserVfs.remove(path);
-    } catch (error) {
-      cb.output({ kind: "error", text: `The draft could not be removed: ${errorText(error)}` });
-    }
   }
 
   /** Whether form `f`'s window is on its desktop — its Unload running
@@ -1368,13 +986,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
-    ...(docForm
-      ? {
-          openFile: (path: string) => {
-            void openDocumentPath(path);
-          },
-        }
-      : {}),
+    // Asks go through the run's ledger, so a failing handler block fails
+    // its own ask (a document's Export ▸ asks this way).
+    ask: (kind, name, value) =>
+      (kind === "verb" ? callVerb(name, value) : callExport(name, value)) as Promise<JsonValue>,
     ...(readResource ? { resource: readResource } : {}),
     // A terminal app's process streams are its Terminal (system/terminal).
     ...(info.terminal ? { terminal: programTerminal(info.terminal) } : {}),
@@ -2405,7 +2020,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       name: u.doc.form.name,
       id: u.id,
     }));
-    const booted = await interpret(bootSource(boot, partBoot, named) + pulses + place, true);
+    // A document app's kind (R8): it opens its files in copies of the
+    // document form.
+    const documents =
+      docSpec && docForm
+        ? `\n${documentsSource(docSpec, docForm.id, project.project.app.scheme)}`
+        : "";
+    const booted = await interpret(
+      bootSource(boot, partBoot, named) + pulses + place + documents,
+      true,
+    );
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = stoppedBy(booted.reports);
@@ -2442,7 +2066,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // A document app starts on its files (its document form is the
         // startup object): the ones it was launched with, else its drafts.
         if (docForm && startup === docForm.id) {
-          await startDocuments();
+          const started = await interpret(documentsStartSource(true), true);
+          if (started.rc !== 0) {
+            const runtime = stoppedBy(started.reports);
+            if (runtime)
+              await runtimeError(runtime, ` opening ${docForm.doc.form.name}'s documents`);
+          }
           return;
         }
         dtrace("startup interpret begins", startup, "stepInto", stepPending);
@@ -2453,7 +2082,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         dtrace("startup interpret returned rc", rc);
         // A document app whose startup form is another (a launcher): the
         // files it was launched with open after it.
-        if (docForm) await openLaunched();
+        if (docForm) await interpret(documentsStartSource(false), true);
         if (rc === 0) return;
         const runtime = stoppedBy(reports);
         if (runtime)
@@ -2497,27 +2126,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (over()) return;
       // The URL the program was launched with (before its startup step), of
       // any kind: Program.launchUrl, kept once — even when a shared
-      // document's invite below opens a peer window instead of reaching the
-      // program's onUrl. A form's tray Share joins it when it is an invite
-      // (F16 § 7.5).
+      // document's invite opens a peer window (its document kind claims it)
+      // instead of reaching the program's onUrl. A form's tray Share joins
+      // it when it is an invite (F16 § 7.5).
       if (intent.kind === "url" && !startedUp) noteLaunchUrl(program, intent.url);
-      // A document app opens files itself: each in a document window.
-      if (docForm && intent.kind === "open") {
-        // Before the startup step, it opens them (a cold launch by a file).
-        if (launchPaths) launchPaths.push(...intent.paths);
-        else for (const path of intent.paths) void openDocumentPath(path);
-        return;
-      }
-      // An invite to a shared document opens a peer window (G7.3).
-      if (docForm && docSpec?.share && intent.kind === "url" && intent.rest.startsWith("join?")) {
-        if (launchPaths) launchJoins.push(intent.url);
-        else guard(async () => void (await documentOpen(() => joinDocumentNow(intent.url))));
-        return;
-      }
       // An invite that arrives once the form has loaded is reported: the
       // tray Share was made at its Load.
       if (intent.kind === "url" && intent.rest.startsWith("join?")) {
-        if (startedUp && hasAnyTrayShare())
+        if (startedUp && hasAnyTrayShare() && !docSpec?.share)
           cb.output({
             kind: "error",
             text: "An invite arrived after the form loaded: its Share hosts; put the invite in its Invite row and run again to join.",

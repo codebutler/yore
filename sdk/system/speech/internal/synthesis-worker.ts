@@ -33,14 +33,21 @@ scope.onmessage = async ({ data }) => {
       throw new Error("Invalid speech sample rate");
     const buckets = new Float64Array(256);
     for (let i = 0; i < pcm.length; i++) {
-      if (!Number.isFinite(pcm[i])) throw new Error("Invalid speech sample");
-      buckets[Math.min(255, Math.floor((i / pcm.length) * 256))] += Math.abs(pcm[i]);
+      const sample = pcm[i];
+      if (sample === undefined || !Number.isFinite(sample))
+        throw new Error("Invalid speech sample");
+      const bucket = Math.min(255, Math.floor((i / pcm.length) * 256));
+      const previous = buckets[bucket];
+      if (previous === undefined) throw new RangeError(`Speech energy bucket ${bucket} is missing`);
+      buckets[bucket] = previous + Math.abs(sample);
     }
     const total = buckets.reduce((sum, value) => sum + value, 0);
     const energy = new Float32Array(257);
     let sum = 0;
     for (let i = 0; i < 256; i++) {
-      sum += buckets[i];
+      const bucket = buckets[i];
+      if (bucket === undefined) throw new RangeError(`Speech energy bucket ${i} is missing`);
+      sum += bucket;
       energy[i + 1] = total ? sum / total : (i + 1) / 256;
     }
     const result: SpeechSamples = { ...rendered, pcm, energy };

@@ -16,8 +16,8 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 
 /** A guest-facing TCP connection as tcpip.js yields it from a listener. */
 export interface TcpConn {
-  readable: ReadableStream;
-  writable: WritableStream;
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
   /** Endpoints supplied by tcpip.js for real lwIP connections. Synthetic
    * local-service pairs omit them. */
   readonly local?: { address: string; port: number };

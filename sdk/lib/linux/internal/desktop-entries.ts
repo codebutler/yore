@@ -101,7 +101,7 @@ export function execToCommand(exec: string): string {
 // freedesktop "Main Categories" → classic GNOME/KDE menu folder, in the order
 // a multi-category entry is claimed (Game;LogicGame;GTK → Games). Additional
 // categories (LogicGame, GTK, GNOME…) never name a folder — only these do.
-const MENU_FOLDERS = [
+const MENU_FOLDERS: readonly (readonly [string, string])[] = [
   ["Game", "Games"],
   ["Utility", "Accessories"],
   ["Graphics", "Graphics"],

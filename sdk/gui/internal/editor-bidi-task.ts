@@ -33,7 +33,8 @@ const validResult = (result: EditorBidiResult, request: EditorBidiRequest): bool
     result.length === request.carets.length &&
     Array.from(result).every((range, index) => {
       if (range === null) return true;
-      const line = request.lines[request.carets[index].line];
+      const caret = request.carets[index];
+      const line = caret ? request.lines[caret.line] : undefined;
       return (
         !!range &&
         !!line &&

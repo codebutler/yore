@@ -139,11 +139,18 @@ export interface Yore6Decoded {
 export function fromIpv6(addr: string | Uint8Array): Yore6Decoded | null {
   const bytes = typeof addr === "string" ? tryParseIp6(addr) : new Uint8Array(addr);
   if (!bytes || !isYore6Address(bytes)) return null;
-  const code = (bytes[6] << 8) | bytes[7];
+  const codeByte = bytes[6];
+  const identityByte = bytes[7];
+  if (codeByte === undefined || identityByte === undefined) return null;
+  const code = (codeByte << 8) | identityByte;
   const identity = CODE_TO_IDENTITY[code];
   if (!identity) return null;
   let hint = "";
-  for (let i = 8; i < 16; i++) hint += bytes[i]!.toString(16).padStart(2, "0");
+  for (let i = 8; i < 16; i++) {
+    const byte = bytes[i];
+    if (byte === undefined) return null;
+    hint += byte.toString(16).padStart(2, "0");
+  }
   return { identity, pubkeyHint: hint, bytes };
 }
 

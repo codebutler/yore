@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Parallel runner for `bun run typecheck`.
 //
-// The typecheck gate is five independent `tsc` projects plus a handful of
+// The typecheck gate is independent `tsc` projects plus a set of
 // source-policy gates. The program no-DOM project includes every app and Wren
 // runtime source, so their native-canvas scan needs no second `tsc` run. Running the
 // tscs serially was ~27s locally / ~33s on CI's sm runners; overlapping them
@@ -50,8 +50,17 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.json"]),
   () => run("bun", ["scripts/check-programs-nodom.mjs"]),
   () => run("bun", ["scripts/check-gui-nodom.mjs"]),
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.std.nodom.json"]),
   // Unfiltered transitive graph for the first non-browser application host.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.calc.nodom.json"]),
+  // Strict indexed reads across the system SDK, including vnet, and its imports.
+  // tsconfig.vnet.json remains available for focused local checks; the system
+  // project already includes that entire source set with the same options.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.system.json"]),
+  // Strict indexed reads across the terminal model and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
+  // Strict indexed reads across the native audio pipeline and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
 ];
 
 const light = [

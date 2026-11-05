@@ -80,8 +80,10 @@ export function cellRef(col: number, row: number): string {
 export function parseRef(ref: unknown): { col: number; row: number } | null {
   const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(String(ref || "").toUpperCase());
   if (!m) return null;
-  const col = letterCol(m[1]);
-  const row = Number(m[2]);
+  const [, columnText, rowText] = m;
+  if (!columnText || !rowText) return null;
+  const col = letterCol(columnText);
+  const row = Number(rowText);
   if (!col || !row) return null;
   return { col, row };
 }

@@ -85,8 +85,11 @@
 // `yore.network.activity` every N ms during the idle load (a stimulus: what
 // one YoreNet traffic flash costs, without waiting for real traffic).
 //
-// Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
-// without awaiting and its "Open" button is clicked.
+// Readiness, not timers: after navigating the script waits for the desktop
+// (the Skia profiler installed, the taskbar laid out, fonts loaded), and after
+// each app opens for its window to be laid out. Wrench opens on a project
+// file the script writes (the New tab's default, a blank project), so no
+// New-or-Open dialog is raised and nothing is clicked.
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? fallback : process.argv[i + 1];
@@ -138,6 +141,21 @@ const send = (method, params = {}, sessionId) =>
     ws.send(JSON.stringify({ id, method, params, sessionId }));
   });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Poll an in-page expression until it is truthy; throws with `what` after `ms`. */
+const waitFor = async (what, expression, ms = 60000) => {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await evaluate(expression).catch(() => false);
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(100);
+  }
+};
+/** `n` of the page's animation frames. */
+const animationFrames = (n) =>
+  evaluate(
+    `new Promise((resolve) => { let left = ${n}; const step = () => --left > 0 ? requestAnimationFrame(step) : resolve(true); requestAnimationFrame(step); })`,
+  );
 
 const { targetInfos } = await send("Target.getTargets");
 const page = targetInfos.find((t) => t.type === "page");
@@ -230,7 +248,15 @@ if (Object.keys(local).length)
     source: `try { for (const [k, v] of Object.entries(${JSON.stringify(local)})) localStorage.setItem(k, v); } catch {}`,
   });
 await call("Page.navigate", { url });
-await sleep(9000);
+// The desktop is up: the Skia profiler is installed (the first frame drew),
+// the taskbar is laid out and the fonts have loaded.
+await waitFor(
+  "the desktop",
+  `(async () => !!window.yoreSkiaPerformance &&
+    (await import('/sdk/platform/display.ts')).controlBounds('yore-taskbar') !== null &&
+    (!document.fonts || document.fonts.status === 'loaded'))()`,
+);
+await animationFrames(10);
 
 const environment = await evaluate(`(() => {
   const c = document.createElement('canvas');
@@ -240,26 +266,24 @@ const environment = await evaluate(`(() => {
     cores: navigator.hardwareConcurrency, viewport: [innerWidth, innerHeight], ua: navigator.userAgent };
 })()`);
 
-// Open the app set. Wrench goes first: it raises a New-or-Open dialog that
-// agentOpen awaits, so it is opened without awaiting and the dialog's "Open"
-// button (centred in the work area above the 28px taskbar, at +250,+215) is clicked until it opens.
+// Open the app set, each awaited until its window is laid out. Wrench goes
+// first, on a blank project file (what its New tab's default, Blank Project,
+// makes), so it raises no New-or-Open dialog.
 const skip = new Set(arg("--skip", "").split(",").filter(Boolean));
-const wrenchWindows = () =>
-  evaluate(`import('/sdk/system/apps.ts').then((a) => a.appWindows('wrench').length)`);
 const [vw, vh] = environment.viewport;
+const laidOut = (id) =>
+  `(async () => { const w = (await import('/sdk/system/apps.ts')).appWindows(${JSON.stringify(id)});
+    return w.length > 0 && w.every((x) => x.rect().width > 0 && x.rect().height > 0); })()`;
 if (!skip.has("wrench")) {
-  await evaluate(
-    `(async () => { const open = (await import('/scripts/e2e/agent-open.ts')).agentOpen; void open({ app: 'wrench' }); })()`,
-  );
-  for (let attempt = 0; attempt < 6 && !(await wrenchWindows()); attempt++) {
-    await sleep(2500);
-    const x = vw / 2 + 250,
-      y = (vh - 28) / 2 + 215; // the 28px taskbar is not part of the work area
-    await mouse("mouseMoved", x, y);
-    await mouse("mousePressed", x, y, { button: "left", clickCount: 1 });
-    await mouse("mouseReleased", x, y, { button: "left", clickCount: 1 });
-    await sleep(1500);
-  }
+  await evaluate(`(async () => {
+    const files = await import('/sdk/system/files.ts');
+    const model = await import('/sdk/wren/runtime/project-model.ts');
+    const path = '/Home/Documents/Wrench/Output Damage Baseline.wrench';
+    if (!(await files.stat('/Home/Documents/Wrench'))) await files.mkdir('/Home/Documents/Wrench');
+    await files.write(path, { type: 'wrench', creator: 'wrench', body: model.serializeProject(model.emptyProject()) });
+    await (await import('/scripts/e2e/agent-open.ts')).agentOpen({ file: path, with: 'wrench' });
+  })()`);
+  await waitFor("Wrench's window", laidOut("wrench"));
 }
 const apps = [
   "text",
@@ -272,14 +296,13 @@ const apps = [
   "mail",
   "filer",
 ].filter((id) => !skip.has(id));
-await evaluate(`(async () => {
-  const open = (await import('/scripts/e2e/agent-open.ts')).agentOpen;
-  for (const app of ${JSON.stringify(apps)}) {
-    await open({ app });
-    await new Promise((r) => setTimeout(r, 600));
-  }
-})()`);
-await sleep(4000);
+for (const app of apps) {
+  await evaluate(
+    `(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({ app: ${JSON.stringify(app)} }))()`,
+  );
+  await waitFor(`${app}'s window`, laidOut(app));
+}
+await animationFrames(30);
 
 const filer = await evaluate(`(async () => {
   const apps = await import('/sdk/system/apps.ts');

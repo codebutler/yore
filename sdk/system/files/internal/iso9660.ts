@@ -32,20 +32,34 @@ interface RockRidgeState {
   found: boolean;
 }
 
+function byteAt(bytes: Uint8Array, index: number): number {
+  const byte = bytes[index];
+  if (byte === undefined) throw new RangeError(`ISO image byte ${index} is missing`);
+  return byte;
+}
+
 function u32le(b: Uint8Array, o: number) {
-  return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 0x1000000;
+  if (o < 0 || o + 4 > b.length) throw new RangeError("Truncated ISO 32-bit field");
+  return (
+    (byteAt(b, o) | (byteAt(b, o + 1) << 8) | (byteAt(b, o + 2) << 16)) +
+    byteAt(b, o + 3) * 0x1000000
+  );
 }
 
 function latin1(bytes: Uint8Array) {
   let s = "";
-  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(byteAt(bytes, i));
   return s;
 }
 
 // Decode one or more byte chunks as a single UTF-8 string (Rock Ridge names).
 const UTF8 = new TextDecoder("utf-8");
 function utf8(parts: Uint8Array[]) {
-  if (parts.length === 1) return UTF8.decode(parts[0]);
+  if (parts.length === 1) {
+    const part = parts[0];
+    if (!part) throw new Error("ISO UTF-8 chunk list is inconsistent");
+    return UTF8.decode(part);
+  }
   let total = 0;
   for (const p of parts) total += p.length;
   const buf = new Uint8Array(total);
@@ -62,7 +76,7 @@ function utf8(parts: Uint8Array[]) {
 function ucs2be(bytes: Uint8Array) {
   let s = "";
   for (let i = 0; i + 1 < bytes.length; i += 2) {
-    s += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
+    s += String.fromCharCode((byteAt(bytes, i) << 8) | byteAt(bytes, i + 1));
   }
   return s;
 }
@@ -101,13 +115,18 @@ async function rockRidgeName(read: Reader, su: Uint8Array, skip: number, state: 
     let ce = null;
     let p = 0;
     while (p + 4 <= area.length) {
-      const sig = String.fromCharCode(area[p], area[p + 1]);
-      const len = area[p + 2];
+      const sig = String.fromCharCode(byteAt(area, p), byteAt(area, p + 1));
+      const len = byteAt(area, p + 2);
       if (len < 4 || p + len > area.length) break;
-      if (sig === "SP" && len >= 7 && area[p + 4] === 0xbe && area[p + 5] === 0xef) {
-        state.skip = area[p + 6];
+      if (
+        sig === "SP" &&
+        len >= 7 &&
+        byteAt(area, p + 4) === 0xbe &&
+        byteAt(area, p + 5) === 0xef
+      ) {
+        state.skip = byteAt(area, p + 6);
       } else if (sig === "NM" && len >= 5) {
-        const flags = area[p + 4];
+        const flags = byteAt(area, p + 4);
         // CURRENT(2)/PARENT(4) refer to "."/".." — no alternate name.
         if (!(flags & 6)) {
           sawNm = true;
@@ -151,22 +170,22 @@ async function readDirectory(
   const data = await read(lba * SECTOR, size);
   let off = 0;
   while (off < data.length) {
-    const len = data[off];
+    const len = byteAt(data, off);
     if (len === 0) {
       // Records never cross a sector boundary — hop to the next one.
       off = (Math.floor(off / SECTOR) + 1) * SECTOR;
       continue;
     }
-    if (off + len > data.length) break;
+    if (len < 33 || off + len > data.length) break;
     const rec = data.subarray(off, off + len);
     off += len;
-    const nameLen = rec[32];
+    const nameLen = byteAt(rec, 32);
     const nameBytes = rec.subarray(33, 33 + nameLen);
     // Skip "." (0x00) and ".." (0x01).
-    if (nameLen === 1 && (nameBytes[0] === 0 || nameBytes[0] === 1)) {
+    if (nameLen === 1 && (byteAt(nameBytes, 0) === 0 || byteAt(nameBytes, 0) === 1)) {
       // Root "." may carry the SUSP SP entry that sets the skip length
       // for every record in the volume.
-      if (opts.rockRidge && nameBytes[0] === 0) {
+      if (opts.rockRidge && byteAt(nameBytes, 0) === 0) {
         const su = rec.subarray(33 + nameLen + (nameLen % 2 === 0 ? 1 : 0));
         await rockRidgeName(read, su, 0, state);
       }
@@ -174,7 +193,7 @@ async function readDirectory(
     }
     const extentLba = u32le(rec, 2);
     const dataLen = u32le(rec, 10);
-    const isDir = (rec[25] & 2) !== 0;
+    const isDir = (byteAt(rec, 25) & 2) !== 0;
     let name = opts.joliet ? ucs2be(nameBytes) : cleanIsoName(latin1(nameBytes));
     if (opts.rockRidge) {
       const su = rec.subarray(33 + nameLen + (nameLen % 2 === 0 ? 1 : 0));
@@ -241,7 +260,7 @@ export async function parseIso(source: Blob | Uint8Array) {
   // regardless of which tree supplies the file names.
   if (svd) {
     // Labels are space-padded per spec; some writers NUL-pad instead.
-    const jLabel = ucs2be(svd.subarray(40, 72)).split("\u0000")[0].trim();
+    const jLabel = ucs2be(svd.subarray(40, 72)).split("\u0000")[0]?.trim() ?? "";
     if (jLabel) volumeLabel = jLabel;
   }
 

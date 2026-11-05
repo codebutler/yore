@@ -41,7 +41,7 @@ export class NetDevice extends VirtioWasmDevice {
     // config space: [0..5] mac, [6..7] status (u16 LE)
     for (let i = 0; i < bytes.length; i++) {
       const o = offset + i;
-      if (o < 6) bytes[i] = this.mac[o];
+      if (o < 6) bytes[i] = this.mac[o] ?? 0;
       else if (o === 6)
         bytes[i] = this._linkUp ? 1 : 0; // VIRTIO_NET_S_LINK_UP=1
       else bytes[i] = 0;

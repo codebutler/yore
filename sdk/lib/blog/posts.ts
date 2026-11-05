@@ -33,6 +33,18 @@ const DATE_ONLY_RE = /^(\d{4}-\d{2}-\d{2})$/;
 const ISO_INSTANT_RE =
   /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/;
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
+function requiredCapture(match: RegExpExecArray, index: number, label: string): string {
+  const capture = match[index];
+  if (capture === undefined) throw new Error(`Missing ${label} capture`);
+  return capture;
+}
+
 /** True for a committed post file (dated slug); skips README and assets. */
 export function isBlogPostFilename(name: string): boolean {
   return POST_FILE_RE.test(name);
@@ -54,9 +66,9 @@ export function normalizeBlogDate(raw: string): string {
     if (!Number.isFinite(ms)) return "";
     return toUtcIsoSeconds(new Date(ms));
   }
-  const day = m[1];
-  const hh = m[2];
-  const mm = m[3];
+  const day = requiredCapture(m, 1, "date");
+  const hh = requiredCapture(m, 2, "hour");
+  const mm = requiredCapture(m, 3, "minute");
   const ss = m[4] ?? "00";
   const tz = m[5] || "Z";
   if (tz === "Z") return `${day}T${hh}:${mm}:${ss}Z`;
@@ -86,7 +98,7 @@ function toUtcIsoSeconds(d: Date): string {
 export function formatBlogDate(iso: string, slug?: string): string {
   if (slug) {
     const fromSlug = /^(\d{4}-\d{2}-\d{2})/.exec(slug);
-    if (fromSlug) return fromSlug[1];
+    if (fromSlug) return requiredCapture(fromSlug, 1, "slug date");
   }
   const n = normalizeBlogDate(iso);
   return n ? n.slice(0, 10) : String(iso ?? "").slice(0, 10);
@@ -135,18 +147,18 @@ export function parseSimpleYaml(raw: string): Record<string, unknown> {
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i];
+    const line = requiredAt(lines, i, "YAML line");
     i++;
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
     const m = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
     if (!m) continue;
-    const key = m[1];
-    const rest = m[2];
+    const key = requiredCapture(m, 1, "YAML key");
+    const rest = requiredCapture(m, 2, "YAML value");
     if (rest === ">" || rest === "|") {
       const folded = rest === ">";
       const block: string[] = [];
       while (i < lines.length) {
-        const next = lines[i];
+        const next = requiredAt(lines, i, "YAML block line");
         if (next === "" || /^\s/.test(next)) {
           block.push(next.replace(/^\s*/, ""));
           i++;
@@ -164,10 +176,10 @@ export function parseSimpleYaml(raw: string): Record<string, unknown> {
       // Possibly a block list on following lines.
       const items: string[] = [];
       while (i < lines.length) {
-        const next = lines[i];
+        const next = requiredAt(lines, i, "YAML list line");
         const item = /^\s*-\s+(.*)$/.exec(next);
         if (!item) break;
-        items.push(unquote(item[1].trim()));
+        items.push(unquote(requiredCapture(item, 1, "YAML list item").trim()));
         i++;
       }
       meta[key] = items.length ? items : rest === "[]" ? [] : "";

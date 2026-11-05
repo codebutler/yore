@@ -17,7 +17,7 @@ export function mouthEnvelope(data: readonly number[] | null): readonly VectorCa
       const start = Math.floor(t * (count - 1));
       const end = Math.min(count - 1, Math.floor((t + 1 / columns) * (count - 1)));
       for (let index = start; index <= end; index++)
-        envelope = Math.max(envelope, Math.abs(data[index] - 128) / 128);
+        envelope = Math.max(envelope, Math.abs((data[index] ?? 128) - 128) / 128);
     }
     const open = 1 - Math.exp(-envelope / 0.26);
     const taper = Math.min(1, Math.min(t, 1 - t) / 0.12);

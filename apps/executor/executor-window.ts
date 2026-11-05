@@ -257,7 +257,7 @@ export function createExecutorDriver(
   let macServicer: MacVolumeServicer | null = null;
   let macTcpServicer: MacTcpServicer | null = null;
   let compositor: RootlessCompositor | null = null;
-  let scrapTimer: number | null = null;
+  let scrapTimer: ReturnType<typeof setInterval> | null = null;
   let exited = false;
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();

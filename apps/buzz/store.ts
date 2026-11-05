@@ -765,7 +765,9 @@ export function createBuzzStore(): BuzzStore {
       const scripts = await import("./scripts/index.ts");
       const action = /^\/me\s+([\s\S]+)$/.exec(text);
       if (action) {
-        const t = await scripts.applyTransforms(slug, action[1]);
+        const text = action[1];
+        if (text === undefined) return;
+        const t = await scripts.applyTransforms(slug, text);
         if (t == null) return;
         await room.send(t, { action: true });
         return;

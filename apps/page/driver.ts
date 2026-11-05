@@ -607,6 +607,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
         return { type: "prevent-default" };
       }
     }
+    return undefined;
   });
 
   surface.onPaste((sample) => {

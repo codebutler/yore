@@ -12,6 +12,12 @@ import {
 } from "./document.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Group adjacent selected paragraphs, within each existing parent, into a
  * list. Keep paragraph identity and formatting inside its new list item. */
 export function createRichList(
@@ -105,7 +111,11 @@ function changeRichList(
       const selectedItems = new Set<RichHtmlNode>();
       for (const paragraph of selected) {
         let item = paragraph;
-        while (parents.get(item) && parents.get(item) !== list) item = parents.get(item)!;
+        while (true) {
+          const parent = parents.get(item);
+          if (!parent || parent === list) break;
+          item = parent;
+        }
         if (parents.get(item) === list && item.tagName === "LI") selectedItems.add(item);
       }
 
@@ -156,7 +166,7 @@ function changeRichList(
     if (!selected.size) return state;
   }
   const points = [normalized.selection.anchor, normalized.selection.focus].map((point) => ({
-    node: resolveRichTreePoint(normalized.root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(normalized.root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));
@@ -176,12 +186,13 @@ function changeRichList(
     let i = 0;
     while (i < children.length) {
       indices.set(i, output.length);
-      if (!selected.has(node.childNodes[i])) {
-        output.push(children[i++]);
+      if (!selected.has(requiredAt(node.childNodes, i, "Rich list child"))) {
+        output.push(requiredAt(children, i++, "Normalized rich child"));
         continue;
       }
       const start = i;
-      while (i < children.length && selected.has(node.childNodes[i])) i++;
+      while (i < children.length && selected.has(requiredAt(node.childNodes, i, "Rich list child")))
+        i++;
       const list = element(
         kind,
         children.slice(start, i).map((child) => element("LI", [child])),
@@ -197,19 +208,31 @@ function changeRichList(
         ? node
         : { ...node, childNodes: output };
     points.forEach((point, i) => {
-      if (point.node === node)
-        mapped[i] = boundary.get(point.offset) ?? {
-          node: result,
-          offset:
-            node.nodeType === 3 || node.nodeType === 8 ? point.offset : indices.get(point.offset)!,
-        };
+      if (point.node === node) {
+        const mappedBoundary = boundary.get(point.offset);
+        if (mappedBoundary) mapped[i] = mappedBoundary;
+        else {
+          const mappedOffset =
+            node.nodeType === 3 || node.nodeType === 8 ? point.offset : indices.get(point.offset);
+          if (mappedOffset === undefined) throw new RangeError("Rich list boundary is missing");
+          mapped[i] = { node: result, offset: mappedOffset };
+        }
+      }
     });
     return result;
   };
   const root = visit(normalized.root);
   const treeSelection = {
-    anchor: richTreePoint(root, mapped[0].node, mapped[0].offset),
-    focus: richTreePoint(root, mapped[1].node, mapped[1].offset),
+    anchor: richTreePoint(
+      root,
+      requiredAt(mapped, 0, "Mapped selection").node,
+      requiredAt(mapped, 0, "Mapped selection").offset,
+    ),
+    focus: richTreePoint(
+      root,
+      requiredAt(mapped, 1, "Mapped selection").node,
+      requiredAt(mapped, 1, "Mapped selection").offset,
+    ),
   };
   return transactRichDocument(
     state,

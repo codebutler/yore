@@ -90,7 +90,10 @@ export function parseRoomRecord(value: unknown, kind: RecordKind): RoomRecord | 
     Array.isArray(ops) &&
     ops.length <= 32 &&
     ops.every(pub) &&
-    ops.every((op: string, i: number) => i === 0 || ops[i - 1] < op) &&
+    ops.every((op: string, i: number) => {
+      const previous = i === 0 ? undefined : ops[i - 1];
+      return i === 0 || (previous !== undefined && previous < op);
+    }) &&
     !ops.includes(value.founder)
   )
     return value as OpsRecord;

@@ -1399,9 +1399,15 @@ export function createAppRuntime({
         return false;
 
       const previousSeam = workerApp ? undefined : developmentSeamOf(previous);
+      const previousWindow = windows[0];
       let probed: AppInstance | null = null;
       let probedOwnership: ReturnType<typeof ownUnpublished> | null = null;
-      if (previousSeam && windows.length === 1 && previousSeam.owns(windows[0])) {
+      if (
+        previousSeam &&
+        windows.length === 1 &&
+        previousWindow &&
+        previousSeam.owns(previousWindow)
+      ) {
         probed = createNextInstance();
         probedOwnership = ownUnpublished(probed);
         const nextSeam = developmentSeamOf(probed);
@@ -1415,7 +1421,7 @@ export function createAppRuntime({
           try {
             await raceOperation(
               runtimeOperation,
-              Promise.resolve(previousSeam.release(windows[0])),
+              Promise.resolve(previousSeam.release(previousWindow)),
             );
             assertCurrent();
           } catch (error) {
@@ -1425,7 +1431,7 @@ export function createAppRuntime({
           rec.module = nextModule;
           rec.instance = probed;
           probedOwnership.publish();
-          await raceOperation(runtimeOperation, nextSeam.adopt(windows[0]));
+          await raceOperation(runtimeOperation, nextSeam.adopt(previousWindow));
           assertCurrent();
           if (rec.tray.size >= trayBefore) {
             notifyProcessesChanged();
@@ -1478,7 +1484,9 @@ export function createAppRuntime({
         await raceOperation(runtimeOperation, nextInstance.show?.());
         // The relaunched window would otherwise land on the next cascade slot.
         const reopened = appWindows(id);
-        if (frameRect && reopened.length === 1) reopened[0].setGeometry(frameRect);
+        const reopenedWindow = reopened[0];
+        if (frameRect && reopened.length === 1 && reopenedWindow)
+          reopenedWindow.setGeometry(frameRect);
         if (!wasVisible) nextInstance.hide?.();
       }
       return true;

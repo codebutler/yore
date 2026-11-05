@@ -15,6 +15,12 @@ const SEED_GRID_ROWS = 3;
 const SEED_RADIUS = 8;
 const CLICK_SEED_RADIUS = 5;
 
+function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 const PRESETS = [
   { name: "mitosis", F: 0.0367, k: 0.0649 },
   { name: "spots", F: 0.034, k: 0.06 },
@@ -32,7 +38,7 @@ export function createGame(host: ToyHost) {
   let imageData: CanvasPixels | null = null;
   let cancelFrame: (() => void) | null = null;
   let destroyed = false;
-  let preset = PRESETS[0];
+  let preset = requiredAt(PRESETS, 0, "Turing pattern preset");
   let cols = 0,
     rows = 0;
   let U: Float32Array<ArrayBuffer> | null = null,
@@ -160,15 +166,31 @@ export function createGame(host: ToyHost) {
           _V2[i] = 0;
           continue;
         }
-        const u = _U[i],
-          v = _V[i];
+        const u = requiredAt(_U, i, "Turing U cell"),
+          v = requiredAt(_V, i, "Turing V cell");
         const lapU =
-          0.2 * (_U[yi + x - 1] + _U[yi + x + 1] + _U[yu + x] + _U[yd + x]) +
-          0.05 * (_U[yu + x - 1] + _U[yu + x + 1] + _U[yd + x - 1] + _U[yd + x + 1]) -
+          0.2 *
+            (requiredAt(_U, yi + x - 1, "Turing U neighbor") +
+              requiredAt(_U, yi + x + 1, "Turing U neighbor") +
+              requiredAt(_U, yu + x, "Turing U neighbor") +
+              requiredAt(_U, yd + x, "Turing U neighbor")) +
+          0.05 *
+            (requiredAt(_U, yu + x - 1, "Turing U neighbor") +
+              requiredAt(_U, yu + x + 1, "Turing U neighbor") +
+              requiredAt(_U, yd + x - 1, "Turing U neighbor") +
+              requiredAt(_U, yd + x + 1, "Turing U neighbor")) -
           u;
         const lapV =
-          0.2 * (_V[yi + x - 1] + _V[yi + x + 1] + _V[yu + x] + _V[yd + x]) +
-          0.05 * (_V[yu + x - 1] + _V[yu + x + 1] + _V[yd + x - 1] + _V[yd + x + 1]) -
+          0.2 *
+            (requiredAt(_V, yi + x - 1, "Turing V neighbor") +
+              requiredAt(_V, yi + x + 1, "Turing V neighbor") +
+              requiredAt(_V, yu + x, "Turing V neighbor") +
+              requiredAt(_V, yd + x, "Turing V neighbor")) +
+          0.05 *
+            (requiredAt(_V, yu + x - 1, "Turing V neighbor") +
+              requiredAt(_V, yu + x + 1, "Turing V neighbor") +
+              requiredAt(_V, yd + x - 1, "Turing V neighbor") +
+              requiredAt(_V, yd + x + 1, "Turing V neighbor")) -
           v;
         const uvv = u * v * v;
         _U2[i] = u + (Du * lapU - uvv + F * (1 - u));
@@ -201,7 +223,7 @@ export function createGame(host: ToyHost) {
         data[off + 3] = 0;
         continue;
       }
-      let a = v[i] * GAIN;
+      let a = requiredAt(v, i, "Turing V cell") * GAIN;
       if (a > ALPHA_CAP) a = ALPHA_CAP;
       else if (a < 0) a = 0;
       data[off] = r;
@@ -223,7 +245,9 @@ export function createGame(host: ToyHost) {
   }
 
   function cyclePreset(targetIdx: number) {
-    preset = PRESETS[targetIdx];
+    const next = PRESETS[targetIdx];
+    if (!next) return;
+    preset = next;
     resetSim();
   }
 

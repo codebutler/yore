@@ -39,11 +39,18 @@ export function createAudioSpectrum() {
         let re = 0,
           im = 0;
         for (let i = 0; i < size; i++) {
-          const value = samples[samples.length - size + i];
-          re += value * real[bin * size + i];
-          im += value * imaginary[bin * size + i];
+          const sample = samples[samples.length - size + i];
+          const realWeight = real[bin * size + i];
+          const imaginaryWeight = imaginary[bin * size + i];
+          if (sample === undefined || realWeight === undefined || imaginaryWeight === undefined)
+            throw new RangeError("Audio analysis window ended unexpectedly");
+          re += sample * realWeight;
+          im += sample * imaginaryWeight;
         }
-        const magnitude = smoothing * previous[bin] + (1 - smoothing) * Math.hypot(re, im);
+        const priorMagnitude = previous[bin];
+        if (priorMagnitude === undefined)
+          throw new RangeError("Audio spectrum bin is out of range");
+        const magnitude = smoothing * priorMagnitude + (1 - smoothing) * Math.hypot(re, im);
         previous[bin] = magnitude;
         out[bin] = Math.max(
           0,

@@ -204,7 +204,14 @@ export function serveGuestTray(
           const count = bytes[5]!;
           const menuOnly = bytes[6];
           const revision = uint32(bytes, 7);
-          if (idSize > 192 || count > 64 || menuOnly > 1 || bytes.length < 11 + idSize) return;
+          if (
+            idSize > 192 ||
+            count > 64 ||
+            menuOnly === undefined ||
+            menuOnly > 1 ||
+            bytes.length < 11 + idSize
+          )
+            return;
           const opaqueId = readItemId(bytes.subarray(11, 11 + idSize));
           if (!opaqueId) return;
           const id = itemId(opaqueId);

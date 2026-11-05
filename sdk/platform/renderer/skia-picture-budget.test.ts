@@ -196,3 +196,37 @@ test("protected bytes follow touch, forget and the next frame", () => {
   expect(budget.reserve(make("e"), 95)).toBe(true);
   expect(released).toEqual(["old", "c", "d"]);
 });
+
+test("over the limit, stale entries go to keep a frame's picture under the ceiling", () => {
+  const budget = new PictureBudget(100, 300);
+  const { released, make } = owners();
+  const old = [make("o1"), make("o2"), make("o3"), make("o4")];
+  budget.beginFrame();
+  for (const owner of old) budget.reserve(owner, 45);
+  budget.beginFrame();
+  // The frame alone is over the limit: nothing is swept for it.
+  expect(budget.reserve(make("p1"), 101)).toBe(true);
+  expect(released).toEqual([]);
+  expect(budget.bytes).toBe(281);
+  // The next picture would pass the ceiling: the oldest stale entries go
+  // until it fits under it, and no more.
+  expect(budget.reserve(make("p2"), 60)).toBe(true);
+  expect(released).toEqual(["o1"]);
+  expect(budget.bytes).toBe(296);
+  expect(budget.reserve(make("p3"), 100)).toBe(true);
+  expect(released).toEqual(["o1", "o2", "o3", "o4"]);
+  expect(budget.bytes).toBe(261);
+});
+
+test("a frame whose own pictures would pass the ceiling evicts nothing for it", () => {
+  const budget = new PictureBudget(100, 300);
+  const { released, make } = owners();
+  budget.beginFrame();
+  budget.reserve(make("old"), 50);
+  budget.beginFrame();
+  expect(budget.reserve(make("p1"), 101)).toBe(true);
+  // 101 + 250 is past the ceiling whatever goes: refused, the stale entry kept.
+  expect(budget.reserve(make("p2"), 250)).toBe(false);
+  expect(released).toEqual([]);
+  expect(budget.bytes).toBe(151);
+});

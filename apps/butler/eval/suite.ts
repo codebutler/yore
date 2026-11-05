@@ -177,7 +177,13 @@ export const SCENARIOS: Scenario[] = [
     grade: (r: RunResult) => {
       const opens = r.calls.filter((c) => c.name === "open_app");
       if (opens.length !== 1) return fail(`${opens.length} open_app calls`);
-      const app = (opens[0].arguments as { app?: string } | undefined)?.app;
+      const open = opens[0];
+      if (!open) return fail("missing open_app call");
+      const args = open.arguments;
+      const app =
+        args && typeof args === "object" && "app" in args && typeof args.app === "string"
+          ? args.app
+          : undefined;
       return app === "mail" ? pass() : fail(`opened ${app}`);
     },
   },

@@ -117,19 +117,26 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     grid.clear();
     entries.forEach((entry, index) => {
       const filename = entryFilename(entry);
-      const system = systemForFilename(filename)!;
+      const system = systemForFilename(filename);
+      if (!system) throw new Error(`Unsupported retro game file: ${filename}`);
       const title =
         typeof entry.title === "string" ? entry.title : filename.replace(/\.[^.]+$/, "");
-      const label = (SYSTEMS as Record<string, SystemDef>)[system].label;
+      const definition = (SYSTEMS as Record<string, SystemDef>)[system];
+      if (!definition) throw new Error(`Unsupported retro system: ${system}`);
+      const color = COLORS[index % COLORS.length];
+      const mark = SYSTEM_MARKS[system];
+      if (!color || !mark)
+        throw new RangeError(`Retro game index ${index} has incomplete metadata`);
+      const label = definition.label;
       const cover = new Box()
         .flexCol()
         .justify("center")
         .items("center")
         .w("100%")
         .h(104)
-        .background(hex(COLORS[index % COLORS.length]))
+        .background(hex(color))
         .children([
-          new Text(SYSTEM_MARKS[system]).size(30).foreground(hex("#ffffff")),
+          new Text(mark).size(30).foreground(hex("#ffffff")),
           new Text(label).size(10).foreground(hex("#eeeeee")),
         ]);
       const tile = new Box()
@@ -201,6 +208,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       view.setStatus(`Loading ${game.name}…`);
     } else {
       const sys = (SYSTEMS as Record<string, SystemDef>)[game.system];
+      if (!sys) throw new Error(`Unknown retro system: ${game.system}`);
       const bits = [game.name, `${sys.label} (${sys.core})`];
       if (game.paused) bits.push("Paused");
       if (game.muted) bits.push("Muted");
@@ -281,7 +289,12 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     starting = controller;
     try {
       const running = await startRetro(canvas, {
-        core: (SYSTEMS as Record<string, SystemDef>)[system].core,
+        core: (
+          (SYSTEMS as Record<string, SystemDef>)[system] ??
+          (() => {
+            throw new Error(`Unknown retro system: ${system}`);
+          })()
+        ).core,
         rom: new Uint8Array(buf),
         fileName: entryFilename(entry),
         signal: controller.signal,

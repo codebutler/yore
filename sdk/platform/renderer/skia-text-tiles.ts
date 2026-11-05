@@ -11,6 +11,7 @@ import { textRasterContext } from "./skia-text-raster.ts";
 import type { MeasureRequest } from "./skia-measure-thread.ts";
 import { inverseTransformPoint } from "./paint-transform.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
+import { skiaAt } from "./skia-values.ts";
 
 const TILE = 512;
 const MAX_INPUT = 8_388_608;
@@ -52,22 +53,48 @@ export function visibleTextTiles(
   if (!canvas.getDeviceClipBounds || !canvas.getTotalMatrix) return null;
   const m = canvas.getTotalMatrix(),
     clip = canvas.getDeviceClipBounds();
-  const matrix = [m[0], m[3], m[1], m[4], m[2], m[5]] as const;
-  const corners = [
-    [clip[0], clip[1]],
-    [clip[2], clip[1]],
-    [clip[0], clip[3]],
-    [clip[2], clip[3]],
-  ].map(([cx, cy]) => inverseTransformPoint(matrix, { x: cx, y: cy }));
-  if (corners.some((c) => !c)) return [];
-  const left = Math.max(0, Math.min(...corners.map((c) => c!.x)) - x);
-  const top = Math.max(0, Math.min(...corners.map((c) => c!.y)) - y);
-  const right = Math.min(Math.max(width, metrics.width), Math.max(...corners.map((c) => c!.x)) - x);
-  const bottom = Math.min(metrics.height, Math.max(...corners.map((c) => c!.y)) - y);
+  const numberAt = (values: ArrayLike<number>, index: number, label: string): number => {
+    const value = values[index];
+    if (value === undefined) throw new RangeError(`${label} index ${index} is out of bounds`);
+    return value;
+  };
+  const matrix = [
+    numberAt(m, 0, "Skia transform"),
+    numberAt(m, 3, "Skia transform"),
+    numberAt(m, 1, "Skia transform"),
+    numberAt(m, 4, "Skia transform"),
+    numberAt(m, 2, "Skia transform"),
+    numberAt(m, 5, "Skia transform"),
+  ] as const;
+  const clipLeft = numberAt(clip, 0, "Skia clip");
+  const clipTop = numberAt(clip, 1, "Skia clip");
+  const clipRight = numberAt(clip, 2, "Skia clip");
+  const clipBottom = numberAt(clip, 3, "Skia clip");
+  const clipCorners: readonly (readonly [number, number])[] = [
+    [clipLeft, clipTop],
+    [clipRight, clipTop],
+    [clipLeft, clipBottom],
+    [clipRight, clipBottom],
+  ];
+  const corners = clipCorners.map(([cx, cy]) => inverseTransformPoint(matrix, { x: cx, y: cy }));
+  const validCorners = corners.filter(
+    (corner): corner is NonNullable<typeof corner> => corner !== null,
+  );
+  if (validCorners.length !== corners.length) return [];
+  const left = Math.max(0, Math.min(...validCorners.map((c) => c.x)) - x);
+  const top = Math.max(0, Math.min(...validCorners.map((c) => c.y)) - y);
+  const right = Math.min(
+    Math.max(width, metrics.width),
+    Math.max(...validCorners.map((c) => c.x)) - x,
+  );
+  const bottom = Math.min(metrics.height, Math.max(...validCorners.map((c) => c.y)) - y);
   if (right <= left || bottom <= top) return [];
   // Full device scale, including DPR > 2. Admission is bounded by tile count
   // and bytes per frame, not by reducing resolution on large displays.
-  const scale = Math.max(Math.hypot(m[0], m[3]), Math.hypot(m[1], m[4]));
+  const scale = Math.max(
+    Math.hypot(numberAt(m, 0, "Skia transform"), numberAt(m, 3, "Skia transform")),
+    Math.hypot(numberAt(m, 1, "Skia transform"), numberAt(m, 4, "Skia transform")),
+  );
   const size = TILE / scale;
   const tiles: TextRasterTile[] = [];
   for (let row = Math.floor(top / size); row < Math.ceil(bottom / size); row++)
@@ -498,7 +525,7 @@ export class SkiaTextTiles {
   #prune(): void {
     for (const entry of this.#entries) if (!this.#owners(entry).length) this.#evict(entry);
     for (let i = this.#queue.length - 1; i >= 0; i--) {
-      const tile = this.#queue[i];
+      const tile = skiaAt(this.#queue, i, "Pending text tile");
       if (this.#entries.has(tile.entry) && this.#wanted(tile)) continue;
       tile.pending = false;
       this.#queue.splice(i, 1);

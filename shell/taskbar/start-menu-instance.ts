@@ -175,7 +175,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         else if (event.key === "Home") active = 0;
         else if (event.key === "End") active = items.length - 1;
         else if (event.key === "ArrowRight" && items[active]?.expand) {
-          items[active].expand?.();
+          items[active]?.expand?.();
           return true;
         } else if (event.key === "ArrowLeft" && opts.onLeft) {
           opts.onLeft();

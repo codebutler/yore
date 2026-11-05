@@ -41,13 +41,25 @@ function buildClut8(): number[] {
 }
 const CLUT8 = buildClut8();
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const byte = bytes[offset];
+  if (byte === undefined) throw new RangeError(`Classic Mac icon byte ${offset} is missing`);
+  return byte;
+}
+
+function paletteColor(palette: readonly number[], index: number): number {
+  const color = palette[index];
+  if (color === undefined) throw new RangeError(`Classic Mac palette entry ${index} is missing`);
+  return color;
+}
+
 export interface DecodedIcon {
   size: number; // 16 or 32
   rgba: Uint8ClampedArray<ArrayBuffer>; // size*size*4
 }
 
 function bit(bytes: Uint8Array, i: number): number {
-  return (bytes[i >> 3] >> (7 - (i & 7))) & 1;
+  return (byteAt(bytes, i >> 3) >> (7 - (i & 7))) & 1;
 }
 
 // Compose indexed/1-bit pixels + a 1-bit mask into RGBA.
@@ -115,8 +127,8 @@ function decodeIndexed(
   if (!res || res.length < expect) return null;
   const colorAt =
     depth === 8
-      ? (i: number) => CLUT8[res[i]] ?? 0
-      : (i: number) => CLUT4[(res[i >> 1] >> (i & 1 ? 0 : 4)) & 0xf] ?? 0;
+      ? (i: number) => paletteColor(CLUT8, byteAt(res, i))
+      : (i: number) => paletteColor(CLUT4, (byteAt(res, i >> 1) >> (i & 1 ? 0 : 4)) & 0xf);
   return compose(size, colorAt, mask ? mask.mask : null);
 }
 
@@ -128,13 +140,18 @@ function decodeIndexed(
 export function appIconFamilyId(fork: Uint8Array): number | null {
   const bndl = getResource(fork, "BNDL", 128) || firstOfType(fork, "BNDL");
   if (bndl && bndl.length >= 8) {
-    const u16 = (o: number) => (bndl[o] << 8) | bndl[o + 1];
+    const u16 = (o: number) => (byteAt(bndl, o) << 8) | byteAt(bndl, o + 1);
     try {
       const typeCount = u16(6) + 1;
       let o = 8;
       const tables: Record<string, [number, number][]> = {};
       for (let t = 0; t < typeCount && o + 6 <= bndl.length; t++) {
-        const type = String.fromCharCode(bndl[o], bndl[o + 1], bndl[o + 2], bndl[o + 3]);
+        const type = String.fromCharCode(
+          byteAt(bndl, o),
+          byteAt(bndl, o + 1),
+          byteAt(bndl, o + 2),
+          byteAt(bndl, o + 3),
+        );
         const count = u16(o + 4) + 1;
         o += 6;
         const pairs: [number, number][] = [];
@@ -148,9 +165,14 @@ export function appIconFamilyId(fork: Uint8Array): number | null {
       for (const [, frefResId] of frefs) {
         const fref = getResource(fork, "FREF", asI16(frefResId));
         if (!fref || fref.length < 6) continue;
-        const fileType = String.fromCharCode(fref[0], fref[1], fref[2], fref[3]);
+        const fileType = String.fromCharCode(
+          byteAt(fref, 0),
+          byteAt(fref, 1),
+          byteAt(fref, 2),
+          byteAt(fref, 3),
+        );
         if (fileType !== "APPL") continue;
-        const localIcon = (fref[4] << 8) | fref[5];
+        const localIcon = (byteAt(fref, 4) << 8) | byteAt(fref, 5);
         const hit = icons.find(([local]) => local === localIcon);
         if (hit) return asI16(hit[1]);
       }

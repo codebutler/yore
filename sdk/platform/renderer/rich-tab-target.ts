@@ -21,8 +21,11 @@ function ancestors(root: RichTextTreeNode, point: RichTextTreePoint) {
   const chain: { node: RichTextTreeNode; path: readonly number[] }[] = [{ node: root, path: [] }];
   let node = root;
   for (let depth = 0; depth < point.path.length; depth++) {
-    node = node.childNodes[point.path[depth]];
-    if (!node) throw new RangeError("Rich tab point is outside the document");
+    const index = point.path[depth];
+    if (index === undefined) throw new RangeError("Rich tab point has an incomplete path");
+    const child = node.childNodes[index];
+    if (!child) throw new RangeError("Rich tab point is outside the document");
+    node = child;
     chain.push({ node, path: point.path.slice(0, depth + 1) });
   }
   return chain;
@@ -56,7 +59,9 @@ export function richTabTarget(
 ): RichTabTarget | null {
   const chain = ancestors(root, selection.focus);
   for (let index = chain.length - 1; index >= 0; index--) {
-    const { node } = chain[index];
+    const ancestor = chain[index];
+    if (!ancestor) continue;
+    const { node } = ancestor;
     if (node.namespace !== html) continue;
     if (node.tagName === "LI") return { kind: "list" };
     if (!cellTags.has(node.tagName ?? "")) continue;

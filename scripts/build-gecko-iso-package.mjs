@@ -45,6 +45,9 @@ const files = {
   // `wasm: { url, compressed }` option is right without a filesystem probe.
   "/disc.json": JSON.stringify({ wasm: wasmName, compressed }, null, 2) + "\n",
 };
+// Module builds serve their factory and pthread entry beside the wrapper.
+for (const name of ["gecko-engine.mjs", "gecko-pthread.mjs"])
+  if (existsSync(join(dist, name))) files[`/${name}`] = readFileSync(join(dist, name));
 // Current wrappers inline gecko-assets.json (including the decompressed size)
 // into gecko.js. Preserve a separate copy if an older build also emits one.
 const assets = join(dist, "gecko-assets.json");

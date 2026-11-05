@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { radialGeometry, radialRamp } from "./radial-gradient.ts";
+import { radialGeometry, radialRamp, withHardStopBias } from "./radial-gradient.ts";
+import { HARD_STOP_BIAS } from "./linear-gradient.ts";
 import type { RgbColor, ThemeColor } from "./types.ts";
 const black: RgbColor = { rgb: [0, 0, 0], opacity: 1 };
 const white: RgbColor = { rgb: [255, 255, 255], opacity: 1 };
@@ -60,4 +61,79 @@ test("circle and ellipse use the farthest corner from the authored center", () =
     rx: 60 * Math.SQRT2,
     ry: 30 * Math.SQRT2,
   });
+});
+
+test("radial hard-stop edges never tie with a device pixel centre at common scales", () => {
+  // A ring whose edge sits 10 CSS px from a centre on a pixel centre: at
+  // scale 1 (and 3) the edge lands on pixel centres along both axes, which
+  // a clipped draw rounds the other way (Task 8's linear stripes).
+  const rect = { left: 0.5, top: 0.5, right: 60.5, bottom: 80.5, width: 60, height: 80 };
+  const stops = [
+    { color: black, position: 0 },
+    { color: black, position: 20 },
+    { color: white, position: 20 },
+    { color: white, position: 100 },
+  ];
+  for (const shape of ["circle", "ellipse"] as const) {
+    const geometry = radialGeometry({ shape, center: [50, 50], stops }, rect);
+    const ramp = withHardStopBias(radialRamp(stops, color), geometry);
+    const hard = ramp.stops.findIndex(
+      (stop, i) => i > 0 && stop.position === ramp.stops[i - 1]!.position,
+    );
+    expect(hard).toBeGreaterThan(0);
+    const edge = ramp.stops[hard]!.position * ramp.extent;
+    for (const scale of [1, 1.25, 1.5, 1.75, 2, 3])
+      for (const [centre, radius] of [
+        [geometry.x, geometry.rx],
+        [geometry.y, geometry.ry],
+      ] as const)
+        for (const sign of [-1, 1]) {
+          const device = (centre + sign * edge * radius) * scale;
+          expect(Math.abs(device - Math.floor(device) - 0.5)).toBeGreaterThan(1e-3);
+        }
+    // The edge moves outward by the bias along the major axis, and by a
+    // positive sliver no larger than that along the minor one.
+    const plain = radialRamp(stops, color);
+    const moved = (axis: number) =>
+      (ramp.stops[hard]!.position * ramp.extent - plain.stops[hard]!.position * plain.extent) *
+      axis;
+    expect(moved(Math.max(geometry.rx, geometry.ry))).toBeCloseTo(HARD_STOP_BIAS, 9);
+    expect(moved(Math.min(geometry.rx, geometry.ry))).toBeGreaterThan(0);
+    expect(moved(Math.min(geometry.rx, geometry.ry))).toBeLessThanOrEqual(HARD_STOP_BIAS + 1e-12);
+  }
+  // A soft gradient keeps its exact ramp.
+  const soft = radialRamp([{ color: black }, { color: white }], color);
+  const geometry = radialGeometry({ shape: "circle", center: [50, 50], stops }, rect);
+  expect(withHardStopBias(soft, geometry)).toBe(soft);
+});
+
+test("a very flat ellipse's hard stop moves a sliver along both axes, never a pixel", () => {
+  // rx 400, ry 4: a bias measured along the minor axis moved the major
+  // axis's edge 100 times as far (about 1.6 CSS px).
+  const geometry = { x: 200.5, y: 100.5, rx: 400, ry: 4 };
+  const stops = [
+    { color: black, position: 0 },
+    { color: black, position: 50 },
+    { color: white, position: 50 },
+    { color: white, position: 100 },
+  ];
+  const plain = radialRamp(stops, color);
+  const ramp = withHardStopBias(plain, geometry);
+  const before = plain.stops[2]!.position * plain.extent;
+  const after = ramp.stops[2]!.position * ramp.extent;
+  for (const [centre, radius] of [
+    [geometry.x, geometry.rx],
+    [geometry.y, geometry.ry],
+  ] as const) {
+    const moved = (after - before) * radius;
+    expect(moved).toBeGreaterThan(0);
+    expect(moved).toBeLessThanOrEqual(1 / 32);
+    // The edge sat on a pixel centre (a centre at .5, a whole radius times
+    // 0.5): it is off it now, by the move.
+    for (const scale of [1, 2, 3]) {
+      const device = (centre + after * radius) * scale;
+      const tie = Math.abs(device - Math.floor(device) - 0.5);
+      expect(tie).toBeGreaterThan((moved * scale) / 2);
+    }
+  }
 });

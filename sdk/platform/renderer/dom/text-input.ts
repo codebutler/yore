@@ -198,6 +198,7 @@ function offsetToPoint(host: HTMLElement, offset: number): { node: Node; offset:
     remaining -= t.data.length;
   }
   const last = nodes[nodes.length - 1];
+  if (!last) throw new Error("Text node collection was unexpectedly empty");
   return { node: last, offset: last.data.length };
 }
 

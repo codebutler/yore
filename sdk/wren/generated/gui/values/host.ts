@@ -77,7 +77,14 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
       ...base.events,
       Input: (fire) => {
         o.onInput((p0) => {
-          fire({ e: { value: p0 } });
+          fire({
+            e: {
+              value: ((value) => {
+                if (value === undefined) throw new Error("Missing value in onInput event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
     },
@@ -109,7 +116,18 @@ export const membersColorPicker = (o: M.ColorPicker): ClassImpl<typeof D.ColorPi
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({ e: { value: p0.value, phase: p0.phase } });
+          fire({
+            e: {
+              value: ((value) => {
+                if (value === undefined) throw new Error("Missing value in onChange event");
+                return value;
+              })(p0.value),
+              phase: ((value) => {
+                if (value === undefined) throw new Error("Missing phase in onChange event");
+                return value;
+              })(p0.phase),
+            },
+          });
         });
       },
       Open: (fire) => {
@@ -159,7 +177,18 @@ export const membersColorPickerPanel = (
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({ e: { value: p0.value, phase: p0.phase } });
+          fire({
+            e: {
+              value: ((value) => {
+                if (value === undefined) throw new Error("Missing value in onChange event");
+                return value;
+              })(p0.value),
+              phase: ((value) => {
+                if (value === undefined) throw new Error("Missing phase in onChange event");
+                return value;
+              })(p0.phase),
+            },
+          });
         });
       },
     },

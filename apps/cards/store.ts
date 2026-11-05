@@ -220,5 +220,5 @@ export function navigateId(activeId: string | null, dir: 1 | -1): string | null 
     sorted.findIndex((c) => c.id === activeId),
   );
   const next = (idx + dir + sorted.length) % sorted.length;
-  return sorted[next].id;
+  return sorted[next]?.id ?? null;
 }

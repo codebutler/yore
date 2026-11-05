@@ -44,7 +44,11 @@ async function iconGlyph(
   if (!decoded) return null;
   if ("png" in decoded) {
     let bin = "";
-    for (let i = 0; i < decoded.png.length; i++) bin += String.fromCharCode(decoded.png[i]);
+    for (let i = 0; i < decoded.png.length; i++) {
+      const byte = decoded.png[i];
+      if (byte === undefined) throw new RangeError("Invalid PNG byte index");
+      bin += String.fromCharCode(byte);
+    }
     return { fileImg: "data:image/png;base64," + btoa(bin) };
   }
   const { rgbaToDataUrl } = await import("../icon-encode.ts");

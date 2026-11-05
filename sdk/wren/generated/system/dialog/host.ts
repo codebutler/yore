@@ -148,7 +148,7 @@ export const bindings: readonly ServiceBinding[] = [
         parent: c.window,
         signal: c.signal,
       });
-      return r == null ? null : [...r];
+      return ((value) => (value == null ? null : [...value]))(r);
     },
     openFolder: async (a, c) => {
       const r = await M.openFolderDialog({

@@ -81,13 +81,19 @@ const TURN_SERVICER = 1;
 
 const DEFAULT_DATA_BYTES = 256 * 1024; // per-round send/recv chunk ceiling
 
+function requiredAt<T>(values: ArrayLike<T>, index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 /** Synthetic address block handed out by gethostbyname (10.255.0.0/16). These
  *  never leave the guest — connect() maps them back to the original hostname,
  *  which the Yore host-socket seam (sdk/system/vnet/internal hostConnect) then routes: a name in
  *  Yore's local DNS records resolves on-LAN, any other name is resolved by the
  *  Wisp relay. s_addr is little-endian as the guest reads sin_addr (== the value
  *  inet_addr would return). */
-const SYN_PREFIX = [10, 255]; // first two octets
+const SYN_PREFIX = [10, 255] as const; // first two octets
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -120,8 +126,9 @@ export function dottedToAddr(cp: string): number {
   if (parts.length !== 4) return INADDR_NONE;
   let addr = 0;
   for (let i = 0; i < 4; i++) {
-    const n = Number(parts[i]);
-    if (!Number.isInteger(n) || n < 0 || n > 255 || !/^\d+$/.test(parts[i])) return INADDR_NONE;
+    const part = requiredAt(parts, i, "IPv4 address octet");
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255 || !/^\d+$/.test(part)) return INADDR_NONE;
     addr |= n << (i * 8);
   }
   return addr >>> 0;
@@ -223,7 +230,7 @@ export class SyncSockClient {
     this.ctrl[I_B] = type;
     this.ctrl[I_C] = proto;
     this._round(SOCK_OP.SOCKET, 0);
-    const fd = this.ctrl[I_STATUS];
+    const fd = requiredAt(this.ctrl, I_STATUS, "Winsock control response");
     if (fd < 0) this.lastErr = WSA.ENETDOWN;
     return fd;
   }
@@ -240,7 +247,7 @@ export class SyncSockClient {
     this.data.set(hostBytes, 0);
     this.ctrl[I_LEN] = hostBytes.length;
     this._round(SOCK_OP.CONNECT, /* deferred */ 1);
-    const st = this.ctrl[I_STATUS];
+    const st = requiredAt(this.ctrl, I_STATUS, "Winsock control response");
     if (st < 0) {
       this.lastErr = -st;
       return SOCKET_ERROR;
@@ -256,7 +263,7 @@ export class SyncSockClient {
     this.data.set(bytes.subarray(0, n), 0);
     this.ctrl[I_LEN] = n;
     this._round(SOCK_OP.SEND, 0);
-    const st = this.ctrl[I_STATUS];
+    const st = requiredAt(this.ctrl, I_STATUS, "Winsock control response");
     if (st < 0) {
       this.lastErr = WSA.ENOTCONN;
       return SOCKET_ERROR;
@@ -271,12 +278,12 @@ export class SyncSockClient {
     this.ctrl[I_B] = this.nonblocking.has(fd) ? 1 : 0;
     this.ctrl[I_LEN] = 0;
     this._round(SOCK_OP.RECV, /* deferred */ 1);
-    const st = this.ctrl[I_STATUS];
+    const st = requiredAt(this.ctrl, I_STATUS, "Winsock control response");
     if (st < 0) {
       this.lastErr = -st;
       return { status: st, bytes: new Uint8Array(0) };
     }
-    const len = this.ctrl[I_LEN];
+    const len = requiredAt(this.ctrl, I_LEN, "Winsock response length");
     return { status: st, bytes: this.data.slice(0, len) };
   }
 
@@ -290,7 +297,7 @@ export class SyncSockClient {
   poll(fd: number): number {
     this.ctrl[I_FD] = fd;
     this._round(SOCK_OP.POLL, 0);
-    return this.ctrl[I_STATUS];
+    return requiredAt(this.ctrl, I_STATUS, "Winsock control response");
   }
 
   /** Yield without a round trip (select's inter-poll idle): a bounded park on
@@ -436,7 +443,7 @@ export function createSockServicer(
     const out = new Uint8Array(Math.min(max, s.rxLen));
     let filled = 0;
     while (filled < out.length && s.rx.length) {
-      const head = s.rx[0];
+      const head = requiredAt(s.rx, 0, "Winsock receive queue");
       const avail = head.length - s.rxHead;
       const take = Math.min(avail, out.length - filled);
       out.set(head.subarray(s.rxHead, s.rxHead + take), filled);
@@ -496,13 +503,13 @@ export function createSockServicer(
   }
 
   async function serviceLocked(): Promise<void> {
-    const op = ctrl[I_OP];
-    const fd = ctrl[I_FD];
+    const op = requiredAt(ctrl, I_OP, "Winsock control request");
+    const fd = requiredAt(ctrl, I_FD, "Winsock control request");
     switch (op) {
       case SOCK_OP.SOCKET: {
         // I_B = type (SOCK_STREAM=1, SOCK_DGRAM=2). 0 / missing → STREAM
         // (older encodeRequest tests omit type).
-        let type = ctrl[I_B] | 0;
+        let type = requiredAt(ctrl, I_B, "Winsock socket type") | 0;
         if (type === 0) type = SOCK_STREAM;
         if (type !== SOCK_STREAM && type !== SOCK_DGRAM) return respondInt(-WSA.EINVAL);
         if (type === SOCK_DGRAM && !net.udpConnect) return respondInt(-WSA.EPROTOTYPE);
@@ -515,8 +522,8 @@ export function createSockServicer(
       case SOCK_OP.CONNECT: {
         const s = fds.get(fd);
         if (!s) return respondInt(-WSA.EINVAL);
-        const port = ctrl[I_A];
-        const host = dec.decode(data.slice(0, ctrl[I_LEN]));
+        const port = requiredAt(ctrl, I_A, "Winsock connection port");
+        const host = dec.decode(data.slice(0, requiredAt(ctrl, I_LEN, "Winsock request length")));
         try {
           await attachStream(fd, s, host, port);
           debug?.(`connect fd=${fd} ${host}:${port} status=0`);
@@ -531,17 +538,18 @@ export function createSockServicer(
       case SOCK_OP.SEND: {
         const s = fds.get(fd);
         if (!s || !s.stream || s.closed) return respondInt(-WSA.ENOTCONN);
-        const bytes = data.slice(0, ctrl[I_LEN]);
+        const length = requiredAt(ctrl, I_LEN, "Winsock request length");
+        const bytes = data.slice(0, length);
         s.stream.send(bytes);
         debug?.(`send fd=${fd} bytes=${bytes.length}${preview(bytes)}`);
-        respondInt(ctrl[I_LEN]);
+        respondInt(length);
         return;
       }
       case SOCK_OP.RECV: {
         const s = fds.get(fd);
         if (!s) return respondInt(-WSA.EINVAL);
-        const maxlen = Math.min(ctrl[I_A], capacity);
-        const nonblock = ctrl[I_B] === 1;
+        const maxlen = Math.min(requiredAt(ctrl, I_A, "Winsock receive length"), capacity);
+        const nonblock = requiredAt(ctrl, I_B, "Winsock receive mode") === 1;
         while (s.rxLen === 0 && !s.closed) {
           if (nonblock) return respondInt(-WSA.EWOULDBLOCK);
           await new Promise<void>((res) => {
@@ -683,5 +691,7 @@ export function _encodeRequest(
 
 export function _decodeResponse(sab: SharedArrayBuffer): { status: number; bytes: Uint8Array } {
   const { ctrl, data } = viewsOf(sab);
-  return { status: ctrl[I_STATUS], bytes: data.slice(0, ctrl[I_LEN]) };
+  const status = requiredAt(ctrl, I_STATUS, "Winsock response status");
+  const length = requiredAt(ctrl, I_LEN, "Winsock response length");
+  return { status, bytes: data.slice(0, length) };
 }

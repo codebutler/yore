@@ -1,0 +1,48 @@
+sdk/platform/renderer/yoga-layout.ts
+  s_748db6edac0f8f::t_1bba7a0f5af679 462-466,572-576
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_748db6edac0f8f::t_71e5edfa550e1d 2304,2946,2958
+sdk/platform/renderer/dom/compositor.ts
+  s_748db6edac0f8f::t_ceeadd8723ea58 1351-1355
+sdk/platform/renderer/dom/text-input.ts
+  s_748db6edac0f8f::t_71e5edfa550e1d 201
+sdk/platform/renderer/skia-vector-canvas.ts
+  s_748db6edac0f8f::t_1bba7a0f5af679 426-428
+sdk/platform/renderer/dom/rich-text-document.ts
+  s_748db6edac0f8f::t_acf0079050d767 19,86-87
+  s_748db6edac0f8f::t_ff68d619b31c79 60-62
+sdk/platform/renderer/dom/dom-styled-text.ts
+  s_748db6edac0f8f::t_71e5edfa550e1d 76
+sdk/platform/renderer/dom/rich-text.ts
+  s_748db6edac0f8f::t_1183a8db0ee5c9 849-850,1156,1192-1194,1489-1493
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_748db6edac0f8f::t_71e5edfa550e1d 916,1252-1255
+sdk/platform/renderer/scene-layout.ts
+  s_748db6edac0f8f::t_1bba7a0f5af679 504-505
+sdk/platform/renderer/dom/textarea-edit.ts
+  s_748db6edac0f8f::t_374ba4995837fc 29-30,44-47
+  s_748db6edac0f8f::t_71e5edfa550e1d 16-20,25-28,32,35-40,51-55,58-64,102,107-108
+  s_748db6edac0f8f::t_ff68d619b31c79 15
+sdk/platform/renderer/dom/pdf-raster.ts
+  s_748db6edac0f8f::t_ceeadd8723ea58 166-170
+sdk/platform/renderer/dom/dialog-host.ts
+  s_748db6edac0f8f::t_ceeadd8723ea58 93-96
+sdk/platform/renderer/skia-text-raster-thread.ts
+  s_748db6edac0f8f::t_1bba7a0f5af679 88-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b3198584a731654be1acfec65cd81b7ac132a3e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

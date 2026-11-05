@@ -180,7 +180,8 @@ export function createTerminalDriver(
     const ids = [...tabs.focusedTabs()];
     if (ids.length < 2) return;
     const index = ids.indexOf(store.activeId.get() ?? "");
-    activate(ids[(index + dir + ids.length) % ids.length]);
+    const id = ids[(index + dir + ids.length) % ids.length];
+    if (id !== undefined) activate(id);
   }
 
   function removeTab(rec: TabHeavy, closeWindow: () => void): void {
@@ -297,8 +298,9 @@ export function createTerminalDriver(
         let target: TerminalMark | undefined;
         if (key.code === "ArrowUp") {
           for (let index = marks.length - 1; index >= 0; index -= 1) {
-            if (marks[index].line < top) {
-              target = marks[index];
+            const mark = marks[index];
+            if (mark && mark.line < top) {
+              target = mark;
               break;
             }
           }
@@ -313,7 +315,11 @@ export function createTerminalDriver(
   }
 
   function clearGutter(gutter: Box): void {
-    while (gutter.childNodes.length) gutter.childNodes[0].dispose();
+    while (gutter.childNodes.length) {
+      const child = gutter.childNodes[0];
+      if (!child) throw new Error("Terminal gutter child list is inconsistent");
+      child.dispose();
+    }
   }
 
   function drawGutter(rec: TabHeavy): void {
@@ -376,7 +382,9 @@ export function createTerminalDriver(
     rec.opening = true;
     const provider = providerById(rec.tab.shell);
     try {
-      const session = await (options.session ?? OPENERS[rec.tab.shell])({
+      const opener = options.session ?? OPENERS[rec.tab.shell];
+      if (!opener) throw new Error(`No terminal session opener for ${rec.tab.shell}`);
+      const session = await opener({
         winsize: size,
         env: {
           TERM: size.imageProtocol === "kitty" ? "xterm-kitty" : "xterm-256color",

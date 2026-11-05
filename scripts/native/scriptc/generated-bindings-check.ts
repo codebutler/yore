@@ -9,6 +9,8 @@ import {
 import { sliceGeneratedBindings } from "./slice-wren-bindings.ts";
 import { bindWasmHost } from "../../../sdk/platform/wasm.ts";
 import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
+import { bindDesktopWorkerFactories } from "../../../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "../worker-factories.ts";
 import { createTestVM } from "../../../sdk/wren/test-vm.ts";
 import { stdlibBindings } from "../../../sdk/wren/stdlib.ts";
 import { ctorList, stub, type ServiceBinding } from "../../../sdk/wren/bindings/define.ts";
@@ -41,6 +43,7 @@ for (const desc of reachable(selected.map((binding) => binding.desc))) {
 }
 assert(constructorsChecked > 0);
 bindWasmHost(engineWasmHost);
+const releaseWorkers = bindDesktopWorkerFactories(nativeWorkerFactories);
 
 for (const thread of ["main", "worker"] as const) {
   const vm = await createTestVM({
@@ -100,6 +103,7 @@ await assert.rejects(
 releaseVerification();
 assert((await loading).length > 0);
 assert.equal(hasGeneratedBindingsSource(), false);
+await releaseWorkers();
 console.log(
   "selected source: main and worker calls, named refusals, explicit overrides, sandbox baseline refusal",
 );

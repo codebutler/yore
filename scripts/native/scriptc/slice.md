@@ -56,6 +56,33 @@ defaults. Shared toolkit and Wren bindings still reach several services the
 Calc scenario does not exercise; filtering the installed app set does not
 remove every browser-facing type dependency.
 
+## Integrated S.2 baseline (2026-11-05)
+
+The combined host boundaries on main `fa04a1c14` measure **50 SC0001 preflight
+diagnostics** with pinned scriptc `dbfc88bf8d66`. The checked-in slice baseline
+records this result. The ambient-types edit loop reports **99 diagnostics**;
+it remains a different measure. Lowering has not started. The Bun runtime
+import graph contains **1,605 modules**, including two app metadata modules
+and 16 vendor modules.
+
+This combines the typed worker, media/runtime bundle, audio, text PDF, Program
+installer, optional boot-service and generated-binding source boundaries. It
+retains main's async Wren dispatch; the pending synchronous dispatch/compiler
+work is not included. Browser and Bun roots still bind the real full services.
+The slice supplies no optional boot services and selects real core/toolkit/
+Program Wren adapters. Missing capabilities fail explicitly.
+
+The remaining compiler areas are filesystem 12, GUI internals 10, YoreNet 6,
+canvas 4, legacy worker factory 4, speech 4, renderer 2, app workers 2, and one
+each in audio assets, drawing, network host, Wren watchdog, Wren worker client
+and Run dialog. Worker/browser transport types, canvas/image values, networking
+and animation scheduling still need portable boundaries. S.2 remains open;
+S.3/S.4 native worker, Wasmtime, storage, rendering/input and asset realization
+are not established by this measurement.
+
+The sections below retain the individual branch measurements and verification
+history. They are not cumulative or current integrated diagnostic counts.
+
 ## S.2 follow-up
 
 The initial S.1 baseline from pinned scriptc `dbfc88bf8d66` was **190 SC0001
@@ -116,7 +143,7 @@ passed the suite's automatic serial retry.
 
 ## S.2: explicit audio graph and MIDI synth hosts
 
-The current pinned ratchet is **122 preflight diagnostics**, down from 147,
+On the audio boundary branch, the pinned ratchet was **122 preflight diagnostics**, down from 147,
 with scriptc `dbfc88bf8d66`. Lowering has not started. The slice graph now
 excludes both the Web Audio implementation and FluidSynth; no browser types
 or import-ledger exceptions were added to make the check pass.
@@ -146,7 +173,7 @@ SoundFont note. Calc still displays `5` after actual `2 + 3 =` input.
 
 ## S.2: text PDF export
 
-The current ratchet is **128 preflight diagnostics**, down from 152 after
+On the PDF boundary branch, the ratchet was **128 preflight diagnostics**, down from 152 after
 moving the shared document service's text-PDF export behind `PdfExportHost`.
 The fast check is 184, down from 208. Browser and Bun bind the existing jsPDF
 exporter lazily; the scriptc slice refuses this unused capability explicitly.
@@ -181,7 +208,7 @@ not compile the Wren wasm runtime or painter program loader.
 
 Against the S.1 head, the ambient-types edit loop falls from **246 to 243**
 diagnostics (one missing Worker and two implicit handler parameters removed).
-The 190-site coverage ratchet above remains the last full compiler measurement.
+The worker-only branch retained the initial 190-site full compiler baseline.
 The slice has no scriptc worker binding and refuses an attempted Wren/painter
 spawn explicitly. Layout, raster, and other workers still use the legacy URL
 factory paths; those migrations and scriptc worker_threads realization remain
@@ -230,10 +257,10 @@ to 1,652 modules**. The graph gate excludes the complete generated host table,
 Nostr and the package installer while retaining them in the full Bun graph.
 The fast ambient check falls from **247 to 171 diagnostics**. Actual pinned
 compiler coverage falls from **190 to 120 SC0001 preflight diagnostics**;
-`slice-coverage-baseline.json` records this result. These are measurements of
-this branch, not sums of independent host-boundary reductions.
+This was measured on the registry branch; the integrated baseline below
+supersedes it. These are measurements, not sums of independent reductions.
 
-A standalone compile of the source seam itself remains blocked by 22 existing
+On that branch, a standalone compile of the source seam was blocked by 22 existing
 browser-type diagnostics reached through `ServiceBinding`'s type graph, before
 lowering. No native compilation of this seam or of the desktop is claimed.
 

@@ -1,0 +1,19 @@
+scripts/native/scriptc/probes/wasmtime/wasm-api.ts
+  s_d32a35bef22d9f::t_c994b6763d564f 189-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "958c1b86ab04624696ed07c83d71149c210c5770",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

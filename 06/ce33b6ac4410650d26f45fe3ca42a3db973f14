@@ -1,0 +1,43 @@
+scripts/native/scriptc/probes/skia-frame-static/README.md
+  s_d32a35bef22d9f::t_d7323f026b5918 112-116
+  s_d32a35bef22d9f::t_08033bdf0f8e0c 1-111,117-121
+scripts/native/scriptc/probes/skia-frame-static/build.mjs
+  s_d32a35bef22d9f::t_6d105082cba0f4 1-240,242
+  s_d32a35bef22d9f::t_0716c6bb09bdb9 241,243-301
+scripts/native/scriptc/README.md
+  s_d32a35bef22d9f::t_95a2dcd1d51ccc 60
+scripts/native/scriptc/probes/skia-frame-static/abi.bun.ts
+  s_d32a35bef22d9f::t_3989a97658010e 1-95
+scripts/native/scriptc/probes/skia-frame-static/abi.ts
+  s_d32a35bef22d9f::t_ecf0da511688d1 1-85
+scripts/native/scriptc/probes/skia-frame-static/contract.ts
+  s_d32a35bef22d9f::t_6f6e12e27d9a2f 1-42
+scripts/native/scriptc/probes/skia-frame-static/expected.txt
+  s_d32a35bef22d9f::t_f1d3fbf2d26bf4 1-13
+scripts/native/scriptc/probes/skia-frame-static/ffi.json
+  s_d32a35bef22d9f::t_c0c3b38fc7039d 1-191
+scripts/native/scriptc/probes/skia-frame-static/frame.ts
+  s_d32a35bef22d9f::t_cd5d698617190e 1-169
+scripts/native/scriptc/probes/skia-frame-static/main.bun.ts
+  s_d32a35bef22d9f::t_bfe1542198c387 1-9
+scripts/native/scriptc/probes/skia-frame-static/main.ts
+  s_d32a35bef22d9f::t_89f3494a8684ad 1-9
+scripts/native/scriptc/probes/skia-frame-static/probe.json
+  s_d32a35bef22d9f::t_2e3d5f48a4351c 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06ce33b6ac4410650d26f45fe3ca42a3db973f14",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

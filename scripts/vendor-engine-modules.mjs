@@ -42,7 +42,7 @@ function modularized(engine, file, name) {
 
 const builders = {
   doom() {
-    // DOOM's pthread runtime still starts classic workers (doom-pthread.js in
+    // DOOM's pthread runtime still starts classic workers (doom-pthread.ts in
     // browsers; worker_threads in Bun). Keep that engine-owned bootstrap and
     // give the owning module worker an ordinary importable factory.
     write(

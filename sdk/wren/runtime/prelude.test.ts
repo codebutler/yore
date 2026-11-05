@@ -190,6 +190,7 @@ class Form1 is Form {
   button1_Click() {
     button1.text = "one"
     Forms.Form2.button1.text = "two, from Form1"
+    Forms.Form2.show()
   }
 }
 `,

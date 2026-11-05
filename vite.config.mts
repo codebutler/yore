@@ -78,6 +78,8 @@ const rawRuntimeAssets = new Map([
   ],
 ]);
 const classicWorkers = new Set([
+  "/sdk/lib/doom/internal/doom-worker.ts",
+  "/sdk/platform/vendors/doom-pthread.ts",
   "/apps/dosbox/dosbox-worker.ts",
   "/apps/scummvm/scummvm-worker.ts",
   "/apps/tic80/tic80-worker.ts",

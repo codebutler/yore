@@ -10,7 +10,7 @@
 //   postNoop    Host.postJSON to a no-op page method (encode + cross + parse)
 //   postReal    a generated fluent post (`b.enabled(true)`)
 //   rawCall     one RawHost_.call (asyncify suspend) to a no-op page method
-//   callNoop    Host.callJSON to a no-op page method (+ the error poll)
+//   callNoop    Host.callJSON to a no-op page method (including result parsing)
 //   callReal    a generated waited call (`b.isEnabled()`)
 //
 // Run: bun scripts/bench-wren-wire.ts [N] [RUNS] [main|worker|both]
@@ -27,7 +27,6 @@ const VARIANTS: Record<string, string> = {
   localNoop: 'LocalHost_.local("__wren.post", "bench.noop", "{}")',
   localDeep: "Bench_.deep(b)",
   postText: 'Host.post("bench.noop", "{\\"self\\":1,\\"value\\":true}")',
-  takeError: 'RawHost_.call("__wren.takeError", "")',
 
   postNoop: 'Host.postJSON("bench.noop", {"self": b.id_, "value": true})',
   postReal: "b.enabled(true)",

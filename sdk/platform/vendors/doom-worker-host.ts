@@ -34,7 +34,7 @@ export async function loadDoomModule<FS>(
     mainScriptUrlOrBlob:
       url.protocol === "file:"
         ? decodeURIComponent(url.pathname)
-        : new URL("sdk/platform/vendors/doom-pthread.js", base).href,
+        : new URL("sdk/platform/vendors/doom-pthread.ts", base).href,
     locateFile: () => new URL("vendor/doom/doom.wasm", base).href,
     // SDL's worker proxy initializes before main() and reads this environment.
     ENV: { TEXTSCREEN_FONT: "normal" },

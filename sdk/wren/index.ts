@@ -64,6 +64,7 @@ export { buildInterpretSource, needsMore } from "./repl.ts";
 export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPause {
   return {
     reason: raw.reason,
+    ...(raw.context !== undefined ? { context: raw.context } : {}),
     line: attributeLine(USER_MODULE, raw.line, offset).line,
     ...(raw.message !== undefined ? { message: raw.message } : {}),
     frames: raw.frames.map((frame) => {

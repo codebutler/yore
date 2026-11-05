@@ -70,7 +70,7 @@ export interface WrenCallbacks {
   localBinary(id: number, wire: string): readonly number[] | null;
   releaseLocal(id: number, ref: number): void;
   debugPoll(id: number): number;
-  debugPause(id: number, reason: number, line: number): number;
+  debugPause(id: number, reason: number, line: number, context: number): number;
   watchdogPoll(id: number): number;
 }
 
@@ -599,8 +599,8 @@ function wrenModule(callbacks: WrenCallbacks): {
     host_debug_poll(id: number): number {
       return callbacks.debugPoll(id);
     },
-    host_debug_pause(id: number, reason: number, line: number): number {
-      return callbacks.debugPause(id, reason, line);
+    host_debug_pause(id: number, reason: number, line: number, context: number): number {
+      return callbacks.debugPause(id, reason, line, context);
     },
     emscripten_notify_memory_growth(_index: number): void {
       takeViews();

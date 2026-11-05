@@ -154,6 +154,8 @@ export type RawDebugFrame = {
 };
 
 export type RawDebugPause = {
+  /** Native callback context captured before debugger evaluation or unwind. */
+  context?: number;
   reason: WrenStopReason;
   /** Compiled line in module "main". */
   line: number;

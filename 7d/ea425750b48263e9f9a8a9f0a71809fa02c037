@@ -1,0 +1,19 @@
+blog/2026-11-05-fill-keeps-its-caption.md
+  s_96699ed2463e32::t_c58842b88928cf 12,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7dea425750b48263e9f9a8a9f0a71809fa02c037",
+  "prompts": {},
+  "sessions": {
+    "s_96699ed2463e32": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab5f-ca58-7031-8821-b65334734621",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

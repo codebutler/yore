@@ -1,9 +1,5 @@
 import { staticSymbols as s } from "./symbols.ts";
-import {
-  frameCallback,
-  geometryCallback,
-  clearFrameCallback,
-} from "./callbacks.ts";
+import { frameCallback, geometryCallback, clearFrameCallback } from "./callbacks.ts";
 declare function probeTreeFrame(window: number, output: Uint8Array): number;
 declare function probeTextFrame(
   window: number,

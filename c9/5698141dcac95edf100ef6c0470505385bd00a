@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-renderer.ts
+  s_748db6edac0f8f::t_e98f37a0a2480e 11159-11161,11603-11605
+  s_748db6edac0f8f::t_b57c17ae519b6a 5496-5501
+  s_748db6edac0f8f::t_dfa8857feb03f1 5509-5511,8183,8815-8817,10513-10515,10676,11602
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c95698141dcac95edf100ef6c0470505385bd00a",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

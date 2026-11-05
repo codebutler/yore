@@ -1,0 +1,34 @@
+apps/machines/backends/vsock-mux.ts
+  s_748db6edac0f8f::t_ffd28f1d561391 365
+apps/settings-screensaver/view.ts
+  s_748db6edac0f8f::t_ffd28f1d561391 72-76,78,127,145
+shell/desktop/index.ts
+  s_748db6edac0f8f::t_d8589e6af41d66 193,222-224
+apps/calendar/views/month.ts
+  s_748db6edac0f8f::t_d8589e6af41d66 55-59,104-106,203-207
+sdk/lib/linux/internal/desktop-entries.ts
+  s_748db6edac0f8f::t_ffd28f1d561391 104
+apps/chirp/view.ts
+  s_748db6edac0f8f::t_499e7021eb1195 111-115,220-222,731-737
+apps/chirp/index.ts
+  s_748db6edac0f8f::t_674cf4bf799d31 194-195,203-204,210-211,213
+shell/desktop/contrast.ts
+  s_748db6edac0f8f::t_601b93514fbca3 67-68
+  s_748db6edac0f8f::t_5b1b52a31460d6 54-66,69,71-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22a5bdb0e4afea7efe6f0f0d70a565aa51f08041",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

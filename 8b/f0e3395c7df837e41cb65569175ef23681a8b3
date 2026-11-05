@@ -1,0 +1,23 @@
+CLAUDE.md
+  s_7f205f0a8b4061::t_017d1ba2f88e11 83,118
+  s_7f205f0a8b4061::t_6c98314568e7c5 119
+.claude/rules/document-windows.md
+  s_7f205f0a8b4061::t_017d1ba2f88e11 3-4,50-67
+  s_7f205f0a8b4061::t_9287d21ad4c54f 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bf0e3395c7df837e41cb65569175ef23681a8b3",
+  "prompts": {},
+  "sessions": {
+    "s_7f205f0a8b4061": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-57ba-73e0-a61d-60f9410a9e6c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

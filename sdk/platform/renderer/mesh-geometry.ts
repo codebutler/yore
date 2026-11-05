@@ -9,6 +9,14 @@ export interface TriangleMesh {
   readonly indices: Uint16Array;
 }
 
+type Vec3 = [number, number, number];
+
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 /** Cubic Bernstein basis and its derivative at t. */
 function bernstein(t: number): [number, number, number, number] {
   const s = 1 - t;
@@ -26,7 +34,7 @@ function evalPatch(
   patch: number,
   u: number,
   v: number,
-  out: { p: number[]; du: number[]; dv: number[] },
+  out: { p: Vec3; du: Vec3; dv: Vec3 },
 ): void {
   const bu = bernstein(u);
   const bv = bernstein(v);
@@ -37,22 +45,30 @@ function evalPatch(
   out.dv[0] = out.dv[1] = out.dv[2] = 0;
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) {
-      const cp = (patches[patch * 16 + r * 4 + c] - 1) * 3;
-      const w = bu[r] * bv[c];
-      const wu = dbu[r] * bv[c];
-      const wv = bu[r] * dbv[c];
+      const cp =
+        (requiredAt(patches, patch * 16 + r * 4 + c, "Bezier patch control point") - 1) * 3;
+      const w = requiredAt(bu, r, "Bezier basis") * requiredAt(bv, c, "Bezier basis");
+      const wu = requiredAt(dbu, r, "Bezier derivative") * requiredAt(bv, c, "Bezier basis");
+      const wv = requiredAt(bu, r, "Bezier basis") * requiredAt(dbv, c, "Bezier derivative");
       for (let k = 0; k < 3; k++) {
-        const x = controlPoints[cp + k];
-        out.p[k] += w * x;
-        out.du[k] += wu * x;
-        out.dv[k] += wv * x;
+        const x = requiredAt(controlPoints, cp + k, "Bezier control coordinate");
+        out.p[k] = requiredAt(out.p, k, "Bezier point") + w * x;
+        out.du[k] = requiredAt(out.du, k, "Bezier derivative") + wu * x;
+        out.dv[k] = requiredAt(out.dv, k, "Bezier derivative") + wv * x;
       }
     }
   }
 }
 
-function cross(a: number[], b: number[]): [number, number, number] {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return [
+    requiredAt(a, 1, "Bezier derivative") * requiredAt(b, 2, "Bezier derivative") -
+      requiredAt(a, 2, "Bezier derivative") * requiredAt(b, 1, "Bezier derivative"),
+    requiredAt(a, 2, "Bezier derivative") * requiredAt(b, 0, "Bezier derivative") -
+      requiredAt(a, 0, "Bezier derivative") * requiredAt(b, 2, "Bezier derivative"),
+    requiredAt(a, 0, "Bezier derivative") * requiredAt(b, 1, "Bezier derivative") -
+      requiredAt(a, 1, "Bezier derivative") * requiredAt(b, 0, "Bezier derivative"),
+  ];
 }
 
 /**
@@ -68,13 +84,19 @@ export function tessellatePatches(
   patches: readonly number[],
   segments: number,
 ): TriangleMesh {
+  if (patches.length % 16 !== 0)
+    throw new RangeError("Bezier patch indices must contain sixteen control points per patch");
   const PATCH_COUNT = patches.length / 16;
   const n = Math.max(1, Math.floor(segments));
   const verticesPerPatch = (n + 1) * (n + 1);
   const positions = new Float32Array(PATCH_COUNT * verticesPerPatch * 3);
   const normals = new Float32Array(PATCH_COUNT * verticesPerPatch * 3);
   const indices = new Uint16Array(PATCH_COUNT * n * n * 6);
-  const scratch = { p: [0, 0, 0], du: [0, 0, 0], dv: [0, 0, 0] };
+  const scratch: { p: Vec3; du: Vec3; dv: Vec3 } = {
+    p: [0, 0, 0],
+    du: [0, 0, 0],
+    dv: [0, 0, 0],
+  };
   const NUDGE = 1e-3;
   let vi = 0;
   let ii = 0;
@@ -87,13 +109,21 @@ export function tessellatePatches(
         evalPatch(controlPoints, patches, patch, u, v, scratch);
         positions.set(scratch.p, vi * 3);
         let nrm = cross(scratch.du, scratch.dv);
-        let len = Math.hypot(nrm[0], nrm[1], nrm[2]);
+        let len = Math.hypot(
+          requiredAt(nrm, 0, "Bezier normal"),
+          requiredAt(nrm, 1, "Bezier normal"),
+          requiredAt(nrm, 2, "Bezier normal"),
+        );
         if (len < 1e-6) {
           const uu = Math.min(1 - NUDGE, Math.max(NUDGE, u));
           const vv = Math.min(1 - NUDGE, Math.max(NUDGE, v));
           evalPatch(controlPoints, patches, patch, uu, vv, scratch);
           nrm = cross(scratch.du, scratch.dv);
-          len = Math.hypot(nrm[0], nrm[1], nrm[2]);
+          len = Math.hypot(
+            requiredAt(nrm, 0, "Bezier normal"),
+            requiredAt(nrm, 1, "Bezier normal"),
+            requiredAt(nrm, 2, "Bezier normal"),
+          );
         }
         // A fully collapsed patch has no surface normal even after nudging.
         // Give it a finite fallback; its zero-area triangles still draw nothing.
@@ -101,9 +131,9 @@ export function tessellatePatches(
           nrm = [0, 1, 0];
           len = 1;
         }
-        normals[vi * 3] = nrm[0] / len;
-        normals[vi * 3 + 1] = nrm[1] / len;
-        normals[vi * 3 + 2] = nrm[2] / len;
+        normals[vi * 3] = requiredAt(nrm, 0, "Bezier normal") / len;
+        normals[vi * 3 + 1] = requiredAt(nrm, 1, "Bezier normal") / len;
+        normals[vi * 3 + 2] = requiredAt(nrm, 2, "Bezier normal") / len;
         vi++;
       }
     }

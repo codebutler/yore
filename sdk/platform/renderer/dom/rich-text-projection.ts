@@ -14,6 +14,12 @@ import type {
 } from "../rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
+
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
 /** 100K stayed within 11 ms per end insertion. At 250K/500K the synchronous
  * cost rose to 18/33 ms; at 1M/2M, edits had 61/123–134 ms main-thread tasks. */
 export const DOM_RICH_PARAGRAPH_CAPACITY = 131_072;
@@ -116,7 +122,7 @@ export async function buildRichTextProjection(
   }[] = [{ node: root, index: 0, paragraph: first, closeOnExit: true }];
   while (measuring.length) {
     check();
-    const frame = measuring[measuring.length - 1];
+    const frame = requiredAt(measuring, measuring.length - 1, "Rich measurement frame");
     const child = frame.node.childNodes[frame.index++];
     if (!child) {
       if (frame.closeOnExit) closeParagraph(frame.paragraph);
@@ -167,7 +173,7 @@ export async function buildRichTextProjection(
   ];
   while (stack.length) {
     check();
-    const frame = stack[stack.length - 1];
+    const frame = requiredAt(stack, stack.length - 1, "Rich projection frame");
     const source = frame.source.childNodes[frame.index++];
     if (!source) {
       stack.pop();
@@ -260,7 +266,8 @@ export async function buildRichTextProjection(
           (index) =>
             index >= 0 &&
             index < boundary.childNodes.length &&
-            node.childNodes[index] !== nodes.get(boundary.childNodes[index]),
+            node.childNodes[index] !==
+              nodes.get(requiredAt(boundary.childNodes, index, "Rich source child")),
         )
       )
         throw new Error("Rich selection tree changed outside its owner");

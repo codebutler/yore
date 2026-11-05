@@ -585,3 +585,80 @@ test("re-applying an unchanged style leaves the tree clean; a changed track list
     root.dispose();
   }
 });
+
+test("content minima remeasure changed content, skip clean trees, and release probe nodes", () => {
+  const live = YogaLayoutBox.liveCount;
+  const root = new YogaLayoutBox();
+  const child = new YogaLayoutBox();
+  let caption = 80;
+  let measured = 0;
+  try {
+    root.update({ mode: "row", width: px(20), height: px(10) }, {}, metrics);
+    child.update(
+      {
+        grow: 1,
+        basis: px(0),
+        minWidth: { unit: "min-content" },
+        minHeight: { unit: "min-content" },
+      },
+      {},
+      metrics,
+    );
+    child.measure(
+      () => ({ width: caption, height: 20 }),
+      () => {
+        measured++;
+        return caption;
+      },
+    );
+    root.children([child]);
+    root.calculate();
+    expect(child.bounds()).toMatchObject({ width: 80, height: 20 });
+    expect(YogaLayoutBox.liveCount).toBe(live + 2);
+    const before = measured;
+    root.calculate();
+    expect(measured).toBe(before);
+    caption = 10;
+    child.invalidateMeasurement();
+    root.calculate();
+    expect(child.bounds()).toMatchObject({ width: 20, height: 20 });
+    child.update({ grow: 1, basis: px(0), minWidth: px(0), minHeight: px(0) }, {}, metrics);
+    root.calculate();
+    expect(child.bounds()).toMatchObject({ width: 20, height: 10 });
+    expect(YogaLayoutBox.liveCount).toBe(live + 2);
+  } finally {
+    root.dispose();
+  }
+  expect(YogaLayoutBox.liveCount).toBe(live);
+});
+
+test("a content minimum includes borders once with content-box sizing", () => {
+  const root = new YogaLayoutBox();
+  const child = new YogaLayoutBox();
+  try {
+    root.update({ mode: "row", width: px(20), height: px(10) }, {}, metrics);
+    child.update(
+      {
+        boxSizing: "content-box",
+        grow: 1,
+        basis: px(0),
+        padding: { top: 3, bottom: 3, left: 3, right: 3 },
+        minWidth: { unit: "min-content" },
+        minHeight: { unit: "min-content" },
+      },
+      {
+        border: { width: 1, pattern: "solid", color: { rgb: [0, 0, 0], opacity: 1 } },
+      },
+      metrics,
+    );
+    child.measure(
+      () => ({ width: 40, height: 20 }),
+      () => 40,
+    );
+    root.children([child]);
+    root.calculate();
+    expect(child.bounds()).toMatchObject({ width: 48, height: 28 });
+  } finally {
+    root.dispose();
+  }
+});

@@ -303,7 +303,7 @@ export function createRootlessCompositor(
   // can starve that follow-up blit (#734) — pulse briefly so pending dirty
   // is consumed without waiting on the next user gesture.
   let mountCatchupUntil = 0;
-  let mountCatchupTimer = 0;
+  let mountCatchupTimer: ReturnType<typeof setTimeout> | null = null;
   let disposeResize: Dispose | null = null;
   let disposeKeys: Dispose | null = null;
 
@@ -693,7 +693,7 @@ export function createRootlessCompositor(
     mountCatchupUntil = performance.now() + 1000;
     if (mountCatchupTimer || disposed) return;
     const pulse = (): void => {
-      mountCatchupTimer = 0;
+      mountCatchupTimer = null;
       if (disposed) return;
       const U = u32();
       for (const view of views.values()) {
@@ -1059,7 +1059,7 @@ export function createRootlessCompositor(
   // The guest screen tracks the Yore viewport so whole-screen apps keep
   // filling it as the window resizes.
 
-  let resizeTimer = 0;
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   const onDesktopResize = (): void => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
@@ -1277,7 +1277,7 @@ export function createRootlessCompositor(
     if (raf) cancelFrame(raf);
     raf = 0;
     if (mountCatchupTimer) clearTimeout(mountCatchupTimer);
-    mountCatchupTimer = 0;
+    mountCatchupTimer = null;
     mountCatchupUntil = 0;
     disposeResize?.();
     disposeResize = null;

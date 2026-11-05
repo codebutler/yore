@@ -255,10 +255,10 @@ export async function startBasiliskEngine({
     | { type: "keydown"; mkc: number }
     | { type: "keyup"; mkc: number };
   const inputQueue: InputEv[] = [];
-  let inputFlushTimer = 0;
+  let inputFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   const flushInput = () => {
-    inputFlushTimer = 0;
+    inputFlushTimer = null;
     if (!inputQueue.length || paused) return;
     if (!tryAcquireUiLock(control)) {
       inputFlushTimer = setTimeout(flushInput, 0);

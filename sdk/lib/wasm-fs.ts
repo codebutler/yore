@@ -407,13 +407,13 @@ export function createVfsMirror({
   rescan?: (() => void) | null;
 }) {
   const pending = createPendingOps();
-  let flushTimer: number | null = null;
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Inbound state. selfEcho holds VFS paths we are mutating ourselves
   // so the subscription ignores their notifications.
   let unsubInbound: FileWatch | null = null;
   const inboundPending = new Set<string>();
-  let inboundTimer: number | null = null;
+  let inboundTimer: ReturnType<typeof setTimeout> | null = null;
   const selfEcho = new Set<string>();
 
   // ── Outbound: live FS → VFS folder ────────────────────────────────

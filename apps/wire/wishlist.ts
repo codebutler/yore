@@ -9,7 +9,7 @@ import * as net from "./net.ts";
 import { WISHLIST_RESCAN_MS } from "./protocol.ts";
 
 const subs = new Set<() => void>();
-let timer: number | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
 let started = false;
 
 export function subscribe(fn: () => void) {

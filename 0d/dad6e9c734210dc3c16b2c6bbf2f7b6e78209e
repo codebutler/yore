@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-painter.ts
+  s_748db6edac0f8f::t_6355052ef4798a 815-817,890,957,959-964,1196-1199,1323-1326,1382,1387-1388,1846,1893,2084-2086
+  s_748db6edac0f8f::t_d3245e3da89500 47,104-105,110,117
+  s_748db6edac0f8f::t_dd368d5e5e17c1 948-954,984-990
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ddad6e9c734210dc3c16b2c6bbf2f7b6e78209e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

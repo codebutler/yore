@@ -1,0 +1,117 @@
+apps/bouncing-logo/index.ts
+  s_c50b2544a38862::t_8ba962cc209b2d 4
+apps/conway/conway-worker.ts
+  s_c50b2544a38862::t_192886163da489 11
+apps/conway/index.ts
+  s_c50b2544a38862::t_71263db5c302c3 9
+apps/crosshair/index.ts
+  s_c50b2544a38862::t_43304980596f8a 15-16
+apps/flying-toasters/index.ts
+  s_c50b2544a38862::t_d12c8c67c3ed05 5
+apps/help/sdk-index.json
+  s_c50b2544a38862::t_0ccc2a9cdd59da 1
+apps/hud-grid/hud-worker.ts
+  s_c50b2544a38862::t_8b6abeb139db19 12
+apps/hud-grid/index.ts
+  s_c50b2544a38862::t_586bfdd597823c 5
+apps/matrix/index.ts
+  s_c50b2544a38862::t_5468461429e2c7 5
+apps/pipes/index.ts
+  s_c50b2544a38862::t_274bb003184726 5
+apps/snow/index.ts
+  s_c50b2544a38862::t_16257e65282aed 21-22
+apps/sonar/index.ts
+  s_c50b2544a38862::t_fa4a6e65b70da5 6
+apps/sonar/sonar-worker.ts
+  s_c50b2544a38862::t_60063926848af2 14
+apps/starfield/index.ts
+  s_c50b2544a38862::t_9e810013716f94 4
+blog/2026-11-05-a-windows-owner-is-not-its-caller.md
+  s_c50b2544a38862::t_10a63331bbe7ff 1-95
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_c50b2544a38862::t_238c98eff0dfef 87-126,128-132
+blog/feed.xml
+  s_c50b2544a38862::t_c8d93702b645f2 24-38
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_c50b2544a38862::t_8879fdcb6e0373 504-581
+docs/wren/SIGNATURES.md
+  s_c50b2544a38862::t_2febacde948261 8215-8244
+docs/wren/declarations/system/wallpaper.wren
+  s_c50b2544a38862::t_970bbaa28d00a9 1-78
+sdk/gui/internal/widgets/window.ts
+  s_c50b2544a38862::t_e09012c6097d32 327-330,609-617,1910-1911,1923
+sdk/lib/documents.ts
+  s_c50b2544a38862::t_0fa31700590c57 149-153
+sdk/lib/documents/internal/kind.test.ts
+  s_c50b2544a38862::t_dafbaebdca5d6c 113-114
+sdk/lib/documents/internal/kind.ts
+  s_c50b2544a38862::t_5772d8be6f4518 114-116,155-156,160-171,646,653
+sdk/platform/desktop-obstacles.ts
+  s_c50b2544a38862::t_99c8fe8d401aec 8,20,22,24,26
+sdk/system/wallpaper.ts
+  s_c50b2544a38862::t_295bbcc8e931f1 1-19
+sdk/system/wallpaper/internal/desktop-layer.test.ts
+  s_c50b2544a38862::t_9911e3694fcabb 1-390
+sdk/system/wallpaper/internal/desktop-layer.ts
+  s_c50b2544a38862::t_851a2f237c99e9 3-7,9-13,15-17,19-20,22-24,26-31,34-37,41,44,46,48-49,51-62,77-231,233-257,259-271,274-340
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_c50b2544a38862::t_ba7a897a043e61 43
+sdk/system/wallpaper/worker.ts
+  s_c50b2544a38862::t_526f39ab2dc628 1-9
+sdk/wren/generated/host.ts
+  s_c50b2544a38862::t_9ba5dd03facc31 69,135
+sdk/wren/generated/index.ts
+  s_c50b2544a38862::t_7ac9a686cea46d 77,153
+sdk/wren/generated/system/wallpaper/DesktopLayer.ts
+  s_c50b2544a38862::t_6007c813967ad2 1-26
+sdk/wren/generated/system/wallpaper/DesktopObstacleRect.ts
+  s_c50b2544a38862::t_56b54d995e4892 1-31
+sdk/wren/generated/system/wallpaper/Wallpaper.ts
+  s_c50b2544a38862::t_e5670411bfd088 1-40
+sdk/wren/generated/system/wallpaper/host.ts
+  s_c50b2544a38862::t_e198c7b113afd0 1-57
+sdk/wren/generated/system/wallpaper/index.ts
+  s_c50b2544a38862::t_a4bff8124468b2 1-15
+sdk/wren/runtime/design-preview.test.ts
+  s_c50b2544a38862::t_eed6ad95512d20 717,721
+sdk/wren/runtime/prelude.ts
+  s_c50b2544a38862::t_1b17cf6b489a23 776-779,805-808,810-811,813-826,857-858,866,869-871,1492-1493,1511-1512,1527,1599-1600,1673-1674,1954-1959,2632-2633
+sdk/wren/runtime/run-commands.test.ts
+  s_c50b2544a38862::t_1069d20d143007 12-15
+sdk/wren/runtime/run-commands.ts
+  s_c50b2544a38862::t_b68bd90fb4886b 5,7
+sdk/wren/runtime/run-desktop.test.ts
+  s_c50b2544a38862::t_0090cdf083454e 1-217
+sdk/wren/runtime/runtime.ts
+  s_c50b2544a38862::t_b5dc8b58741fea 110,113-114,709,815-818,926-927,1778
+sdk/wren/runtime/testing/document-host.ts
+  s_c50b2544a38862::t_4b7a355936722a 1-234
+sdk/wren/runtime/testing/document-sandbox.test.ts
+  s_c50b2544a38862::t_946fa006dd2ec5 1-304
+sdk/wren/runtime/testing/fakes.ts
+  s_c50b2544a38862::t_bdc5ee8bbdaf49 45,129-131,284,573,575-579,599,602,605-616,626,644,651-659,893,952
+sdk/wren/runtime/testing/program-host.ts
+  s_c50b2544a38862::t_40bcc22bc4286e 128,130,991-995,997-1012,1068-1069,2175,2182-2185
+sdk/wren/runtime/testing/runner.test.ts
+  s_c50b2544a38862::t_fc399b63a3da28 1,18,841-843,849-851,853-887,895,901,903-930,932,934-938,941-964
+sdk/wren/stdlib.ts
+  s_c50b2544a38862::t_9a80ae7aa931ce 126,138-141,163-167
+sdk/wren/types.ts
+  s_c50b2544a38862::t_a62b9b56e4b852 373-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "88ead8014b87c14ce5c7532614a98df41322b36c",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

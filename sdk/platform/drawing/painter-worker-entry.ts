@@ -19,9 +19,10 @@ const boot = (event: MessageEvent) => {
       for (const message of pending.splice(0)) handler.call(self, message);
     })
     .catch((error: unknown) => {
-      self.postMessage({
-        type: "error",
-        message: error instanceof Error ? error.message : String(error),
+      // Preserve a direct module worker's startup-error path: its owner
+      // retires the thread, releases frame pacing, and rejects pending reads.
+      queueMicrotask(() => {
+        throw error;
       });
     });
 };

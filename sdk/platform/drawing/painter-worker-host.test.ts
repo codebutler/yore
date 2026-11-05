@@ -23,3 +23,18 @@ test("a painter program receives messages queued while its platform entrypoint l
     worker.terminate();
   }
 }, 30_000);
+
+test("a painter program import failure retires pending surface reads", async () => {
+  const worker = spawnPainterWorker(new URL("./missing-painter-program.ts", import.meta.url));
+  try {
+    const failure = new Promise<string>((resolve) => worker.onError(resolve));
+    const read = worker.thread.read(1).then(
+      () => "unexpected pixels",
+      (error: Error) => error.message,
+    );
+    expect(await failure).toContain("missing-painter-program");
+    expect(await read).toBe("Canvas: the drawing thread stopped");
+  } finally {
+    worker.terminate();
+  }
+});

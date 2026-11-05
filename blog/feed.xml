@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-05T11:19:33Z</updated>
+  <updated>2026-11-05T11:25:00Z</updated>
+  <entry>
+    <title>Defaults have callers</title>
+    <id>2026-11-05-defaults-have-callers</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-05-defaults-have-callers.md"/>
+    <published>2026-11-05T11:25:00Z</published>
+    <updated>2026-11-05T11:25:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="wrench"/>
+    <category term="layout"/>
+    <category term="regression"/>
+    <summary>A missing Telnet list border and a misplaced button caption led through the shared toolkit, generated Wrench metadata, and the compatibility contract of saved forms.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2326" title="Pull request"/>
+    <link rel="related" href="null" title="Session"/>
+    <content type="text/markdown" src="2026-11-05-defaults-have-callers.md"/>
+  </entry>
   <entry>
     <title>Fill keeps its caption</title>
     <id>2026-11-05-fill-keeps-its-caption</id>

@@ -8,7 +8,7 @@
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Paint } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
-import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper.ts";
+import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper/worker.ts";
 
 const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;

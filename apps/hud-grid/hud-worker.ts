@@ -9,7 +9,7 @@ import { Paint } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper.ts";
+import type { DesktopObstaclesMessage } from "../../sdk/system/wallpaper/worker.ts";
 import { bracketPaths, edgeTicks, insideAny, makeDrift, stepDrift, type Drift } from "./layer.ts";
 
 const CELL = 10; // the desktop's blueprint grid

@@ -3,7 +3,7 @@
 // the desktop layer; the page feeds it the desktop's obstacles (windows,
 // taskbar, icons) and its keys: Escape stops it, Space pauses the sweep.
 
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 
 export function create() {
   return desktopVisual({

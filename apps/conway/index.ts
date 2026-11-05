@@ -6,7 +6,7 @@
 // layer; the page feeds it the desktop's obstacles and its keys: Escape
 // stops it, Space pauses the generations.
 
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 
 export function create() {
   return desktopVisual({

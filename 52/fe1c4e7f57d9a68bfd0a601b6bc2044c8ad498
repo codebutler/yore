@@ -1,0 +1,21 @@
+sdk/wren/types.ts
+  s_7e9b8c138454b8::t_c28a4357733263 373-375
+sdk/wren/stdlib.ts
+  s_7e9b8c138454b8::t_c28a4357733263 126,138-141,163-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "52fe1c4e7f57d9a68bfd0a601b6bc2044c8ad498",
+  "prompts": {},
+  "sessions": {
+    "s_7e9b8c138454b8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ac39-6252-7f11-9eaa-c21e627b5765",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -409,6 +409,7 @@ export function createRootlessCompositor(
         dragging = true;
         return { type: "prevent-default" };
       }
+      return undefined;
     });
     cv.onRightClick(() => ({ type: "prevent-default" }));
     // Retained-canvas pointer capture can lose the terminal pointerup when

@@ -410,6 +410,7 @@ export function create() {
           return "consume";
         }
       }
+      return undefined;
     }, "mouse");
     const offContextMenu = pointerActions.contextMenu((p) => {
       if (isMaskedAtClient(p.x, p.y)) return;

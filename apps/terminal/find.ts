@@ -84,6 +84,7 @@ export function createTerminalFind(terminal: TerminalSurface, gutter: Box) {
         input.selectAll();
         return { type: "consume" };
       }
+      return undefined;
     });
   terminal.onSearchChange((result) => {
     if (hidden.get() || result.query !== input.getValue()) return;

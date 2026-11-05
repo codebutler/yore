@@ -235,6 +235,7 @@ export function makeWallpaperHost({
       const off = pointerActions.subscribe((event) => {
         if (event.phase !== "click" || event.button !== 0) return;
         if (fn({ x: event.x, y: event.y })) return "consume";
+        return undefined;
       });
       cleanups.push(off);
       return off;
@@ -350,6 +351,7 @@ export function makeWindowedHost({
       let live = true;
       canvas.onClick((click) => {
         if (live && fn({ x: click.x, y: click.y })) return { type: "consume" };
+        return undefined;
       });
       return () => {
         live = false;

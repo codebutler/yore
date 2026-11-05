@@ -191,6 +191,7 @@ async function mountAndOpenIso(
       parent,
     );
   }
+  return undefined;
 }
 
 // Types that open themselves (launch / indirection) rather than via a
@@ -274,6 +275,7 @@ async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogPar
     const reason = error instanceof Error ? error.message : String(error);
     showOpenError(`Can’t open “${entryName(entry)}” — ${reason}`, entry, parent);
   }
+  return undefined;
 }
 
 /** `parent` is the window the open was requested from (a Filer folder), so any

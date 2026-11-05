@@ -301,6 +301,7 @@ export class EditorChromeWidgets {
             submit();
             return { type: "consume" };
           }
+          return undefined;
         });
         this.#line = this.#popup(body, bottom, true).onDismiss((reason) => {
           this.#line = null;

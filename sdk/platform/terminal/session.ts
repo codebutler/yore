@@ -199,6 +199,7 @@ export class TerminalSession {
     if (action.type === "read-viewport") return this.viewport();
     if (action.type === "scroll-to-line") this.send({ type: "scroll", line: action.line });
     else if (action.type === "write" || action.type === "search") this.send(action);
+    return undefined;
   }
   rebind(events: TerminalSurfaceEvents, paint?: (grid: TerminalGrid) => void) {
     if (paint) {

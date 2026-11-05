@@ -432,6 +432,7 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
       verify: verifyBlob,
       ui: (installer as unknown as { installerUI: () => InstallDeps["ui"] }).installerUI(),
     });
+    return undefined;
   })();
   inflightFiles.set(pkgId, work);
   return work.finally(() => inflightFiles.delete(pkgId));

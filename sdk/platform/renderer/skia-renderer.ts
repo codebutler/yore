@@ -5221,6 +5221,7 @@ function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
     const child = tree.scene.get(id);
     if (child.kind === "window-body" && child.parent === rootId) return child;
   }
+  return undefined;
 }
 
 function requiredAttachedWindowBody(tree: SkiaTree, rootId: WidgetId) {

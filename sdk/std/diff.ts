@@ -34,12 +34,19 @@ export function diffLines(prevText: unknown, nextText: unknown, { maxLines = 200
 
   // LCS lengths, bottom-up. dp[i][j] = LCS of a[start+i..endA) vs
   // b[start+j..endB).
-  const dp = [];
+  const dp: Uint32Array[] = [];
   for (let i = 0; i <= n; i++) dp.push(new Uint32Array(m + 1));
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      dp[i][j] =
-        a[start + i] === b[start + j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      const row = dp[i];
+      const nextRow = dp[i + 1];
+      if (!row || !nextRow) throw new Error("LCS table is incomplete");
+      const diagonal = nextRow[j + 1];
+      const below = nextRow[j];
+      const right = row[j + 1];
+      if (diagonal === undefined || below === undefined || right === undefined)
+        throw new Error("LCS table row is incomplete");
+      row[j] = a[start + i] === b[start + j] ? diagonal + 1 : Math.max(below, right);
     }
   }
 
@@ -52,12 +59,20 @@ export function diffLines(prevText: unknown, nextText: unknown, { maxLines = 200
       out.push({ kind: "same", text: a[start + i] });
       i++;
       j++;
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      out.push({ kind: "del", text: a[start + i] });
-      i++;
     } else {
-      out.push({ kind: "add", text: b[start + j] });
-      j++;
+      const row = dp[i];
+      const nextRow = dp[i + 1];
+      const down = nextRow?.[j];
+      const right = row?.[j + 1];
+      if (down === undefined || right === undefined)
+        throw new Error("LCS traversal left the initialized table");
+      if (down >= right) {
+        out.push({ kind: "del", text: a[start + i] });
+        i++;
+      } else {
+        out.push({ kind: "add", text: b[start + j] });
+        j++;
+      }
     }
   }
   while (i < n) out.push({ kind: "del", text: a[start + i++] });
@@ -72,7 +87,8 @@ export function collapseContext(diff: DiffEntry[] | null, { context = 2 } = {}) 
   if (!diff) return null;
   const keep = new Set();
   for (let i = 0; i < diff.length; i++) {
-    if (diff[i].kind === "same") continue;
+    const entry = diff[i];
+    if (!entry || entry.kind === "same") continue;
     for (let k = Math.max(0, i - context); k <= Math.min(diff.length - 1, i + context); k++) {
       keep.add(k);
     }

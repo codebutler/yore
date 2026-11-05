@@ -56,6 +56,7 @@ export function queryTerms(q: string): string[] {
  */
 export function shardKey(token: string): string {
   const c = token[0];
+  if (c === undefined) return "0";
   return c >= "a" && c <= "z" ? c : "0";
 }
 
@@ -90,12 +91,15 @@ export function rankDocs(
   if (!terms.length) return [];
   const lists = terms.map((t) => ({ t, p: postingsFor(t) || new Map<number, number>() }));
   lists.sort((a, b) => a.p.size - b.p.size);
-  if (!lists[0].p.size) return [];
+  const first = lists[0];
+  if (!first || !first.p.size) return [];
 
   const scores = new Map<number, number>();
-  for (const [docId, tf] of lists[0].p) scores.set(docId, tf);
+  for (const [docId, tf] of first.p) scores.set(docId, tf);
   for (let i = 1; i < lists.length; i++) {
-    const p = lists[i].p;
+    const list = lists[i];
+    if (!list) continue;
+    const p = list.p;
     for (const docId of Array.from(scores.keys())) {
       const tf = p.get(docId);
       if (tf === undefined) scores.delete(docId);

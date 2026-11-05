@@ -50,6 +50,7 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.json"]),
   () => run("bun", ["scripts/check-programs-nodom.mjs"]),
   () => run("bun", ["scripts/check-gui-nodom.mjs"]),
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.std.nodom.json"]),
   // Unfiltered transitive graph for the first non-browser application host.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.calc.nodom.json"]),
 ];

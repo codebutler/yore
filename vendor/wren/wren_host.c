@@ -52,24 +52,24 @@
 // string the C side must free. No other import may suspend.
 #define HOST_IMPORT(name) __attribute__((import_module("env"), import_name(#name)))
 HOST_IMPORT(host_write) void host_write(int id, const char* text);
-HOST_IMPORT(host_error) void host_error(int id, int type, const char* module, int line, const char* message);
-HOST_IMPORT(host_call) char* host_call(int id, const char* name, const char* arg);
+HOST_IMPORT(host_error) void host_error(int id, int type, const char* module, int line, const char* message, int context);
+HOST_IMPORT(host_call) char* host_call(int id, const char* name, const char* arg, int context);
 // Binary twin of host_call. Wren Strings carry arbitrary bytes, so the arg
 // comes in as (ptr, len) and the result goes back through out-params: a
 // malloc'd buffer + length the C side copies into the result slot and frees.
 // The loader copies the arg bytes before it suspends: the Wren-owned buffer
 // (and the heap view, under memory growth) is only stable until then.
 HOST_IMPORT(host_call_bin) void host_call_bin(int id, const char* name, const uint8_t* arg, int argLen,
-                                             uint8_t** outBuf, int* outLen);
+                                             uint8_t** outBuf, int* outLen, int context);
 
 // While the debugger has a fiber stopped, code it runs on the stopped thread
 // (an evaluation, a hot swap) is called from JavaScript inside the line hook.
 // ASYNCIFY cannot suspend through that, so host calls then go synchronously:
 // the worker posts the call and blocks until the page answers through shared
 // memory (sdk/wren/debug-engine.ts).
-HOST_IMPORT(host_call_sync) char* host_call_sync(int id, const char* name, const char* arg);
+HOST_IMPORT(host_call_sync) char* host_call_sync(int id, const char* name, const char* arg, int context);
 HOST_IMPORT(host_call_bin_sync) void host_call_bin_sync(int id, const char* name, const uint8_t* arg,
-                                                       int argLen, uint8_t** outBuf, int* outLen);
+                                                       int argLen, uint8_t** outBuf, int* outLen, int context);
 
 // A module's source, or 0 when the embedder has no module by that name (Wren
 // then aborts the import with "Could not load module"). Synchronous: the
@@ -89,6 +89,11 @@ HOST_IMPORT(host_take_error) char* host_take_error(int id);
 // Nonzero while code runs nested inside a stop (see host_call_sync).
 static int g_nested;
 
+// A callback id tagged on a closure, captured before any host call can suspend.
+static int call_context(WrenVM* vm) {
+  return (int)(intptr_t)wrenGetCurrentFnUserData(vm);
+}
+
 // Defined with the debugger below: a host call returned to an armed program.
 static void debug_after_host_call(int id);
 
@@ -107,7 +112,7 @@ static void fn_call(WrenVM* vm) {
   int id = (int)(intptr_t)wrenGetUserData(vm);
   const char* name = wrenGetSlotType(vm, 1) == WREN_TYPE_STRING ? wrenGetSlotString(vm, 1) : "";
   const char* arg = wrenGetSlotType(vm, 2) == WREN_TYPE_STRING ? wrenGetSlotString(vm, 2) : "";
-  char* result = g_nested ? host_call_sync(id, name, arg) : host_call(id, name, arg);
+  char* result = g_nested ? host_call_sync(id, name, arg, call_context(vm)) : host_call(id, name, arg, call_context(vm));
   wrenSetSlotString(vm, 0, result ? result : "");
   free(result);
   abort_if_failed(vm, id);
@@ -125,8 +130,8 @@ static void fn_call_bin(WrenVM* vm) {
   if (wrenGetSlotType(vm, 2) == WREN_TYPE_STRING) arg = wrenGetSlotBytes(vm, 2, &argLen);
   uint8_t* outBuf = NULL;
   int outLen = 0;
-  if (g_nested) host_call_bin_sync(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
-  else host_call_bin(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
+  if (g_nested) host_call_bin_sync(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen, call_context(vm));
+  else host_call_bin(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen, call_context(vm));
   wrenSetSlotBytes(vm, 0, outBuf ? (const char*)outBuf : "", (size_t)outLen);
   free(outBuf);
   abort_if_failed(vm, id);
@@ -697,7 +702,7 @@ static int g_localLens[LOCAL_MAX_ARGS + 1];
 // or module name in *str/*len (malloc'd).
 HOST_IMPORT(host_call_local) int host_call_local(int id, int argc, const uint8_t* tags, const double* nums,
                                                  const char** strs, const int* lens, double* num,
-                                                 char** str, int* len);
+                                                 char** str, int* len, int context);
 
 // A one-way host call (`Host.post(name, arg)`, sdk/wren/host-source.ts's
 // POST) carries where it was made: the page applies it later and reports a
@@ -811,7 +816,7 @@ static int local_once(WrenVM* vm, int id, double* num, char** str, int* len) {
   *str = NULL;
   *len = 0;
   return host_call_local(id, argc, g_localTags, g_localNums, g_localStrs, g_localLens, num, str,
-                         len);
+                         len, call_context(vm));
 }
 
 static void fn_local(WrenVM* vm) {
@@ -826,7 +831,7 @@ static void fn_local(WrenVM* vm) {
     // runs inside a stop cannot suspend, so there it is an error.
     char* failed = NULL;
     if (!g_nested) {
-      failed = host_call(id, "__local.load", str ? str : "");
+      failed = host_call(id, "__local.load", str ? str : "", call_context(vm));
       if (failed && !failed[0]) {
         free(failed);
         failed = NULL;
@@ -911,6 +916,23 @@ static WrenForeignClassMethods bindForeignClass(WrenVM* vm, const char* module,
   return methods;
 }
 
+static void fn_tag_context(WrenVM* vm) {
+  if (wrenGetSlotType(vm, 2) != WREN_TYPE_NUM ||
+      strcmp(wrenGetSlotClassName(vm, 1), "Fn") != 0) {
+    wrenSetSlotString(vm, 0, "Expected a callback function and numeric context id.");
+    wrenAbortFiber(vm, 0);
+    return;
+  }
+  double id = wrenGetSlotDouble(vm, 2);
+  if (id < 1 || id > INT32_MAX || id != floor(id)) {
+    wrenSetSlotString(vm, 0, "Invalid callback context id.");
+    wrenAbortFiber(vm, 0);
+    return;
+  }
+  wrenSetFnUserData(vm, 1, (void*)(intptr_t)(int)id);
+  wrenSetSlotNull(vm, 0);
+}
+
 static void fn_report_errors(WrenVM* vm) {
   wrenSetFiberReportsErrors(vm, 1, true);
   wrenSetSlotNull(vm, 0);
@@ -932,6 +954,8 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
     return fn_local;
   if (isStatic && strcmp(className, "Callbacks_") == 0 &&
       strcmp(signature, "reportErrors_(_)") == 0) return fn_report_errors;
+  if (isStatic && strcmp(className, "Callbacks_") == 0 &&
+      strcmp(signature, "tagContext_(_,_)") == 0) return fn_tag_context;
   return NULL;
 }
 
@@ -967,6 +991,8 @@ static void writeFn(WrenVM* vm, const char* text) {
 static bool g_ending[MAX_VMS];
 static bool g_watchdog_reported[MAX_VMS];
 static bool g_drop_trace[MAX_VMS];
+static int g_error_context[MAX_VMS];
+static void contextErrorHook(WrenVM* vm, const char* message);
 
 static void errorFn(WrenVM* vm, WrenErrorType type, const char* module,
     int line, const char* message) {
@@ -980,7 +1006,8 @@ static void errorFn(WrenVM* vm, WrenErrorType type, const char* module,
   } else if (type == WREN_ERROR_STACK_TRACE && g_drop_trace[id]) {
     return;
   }
-  host_error(id, (int)type, module ? module : "", line, text);
+  host_error(id, (int)type, module ? module : "", line, text,
+             type == WREN_ERROR_COMPILE ? 0 : g_error_context[id]);
 }
 
 // ── Persistent, isolated VM table ─────────────────────────────────────────
@@ -1008,6 +1035,8 @@ int wren_vm_new(int checkAnnotations) {
       g_ending[id] = false;
       g_watchdog_reported[id] = false;
       g_drop_trace[id] = false;
+      g_error_context[id] = 0;
+      wrenSetErrorHook(vm, contextErrorHook);
       g_vms[id] = vm;
       return id;
     }
@@ -1295,6 +1324,17 @@ static void debugErrorHook(WrenVM* vm, const char* message) {
   set_line_hook(id, !debug_idle(d));
 }
 
+// Capture before unwind: errorFn may run after the caller fibers are unlinked.
+static void contextErrorHook(WrenVM* vm, const char* message) {
+  int id = (int)(intptr_t)wrenGetUserData(vm);
+  int context = call_context(vm);
+  Debug* d = &g_debug[id];
+  if (d->enabled && d->armed && d->stopOnErrors) debugErrorHook(vm, message);
+  // A debugger evaluation can itself report an error while stopped. Restore
+  // the original failure's context before its own report reaches the host.
+  g_error_context[id] = context;
+}
+
 // Called once, after the bootstrap: everything declared from here on is the
 // caller's.
 EMSCRIPTEN_KEEPALIVE
@@ -1332,7 +1372,7 @@ void wren_debug_arm(int id, int armed, int stepInto) {
   d->pauseRequested = false;
   d->poll = 0; // poll before the first hooked line, so a pause lands on it
   set_line_hook(id, d->armed && !debug_idle(d));
-  wrenSetErrorHook(g_vms[id], armed && d->stopOnErrors ? debugErrorHook : NULL);
+  // The context capture hook remains installed even without debugger stops.
   install_interrupt(id);
 }
 

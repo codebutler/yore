@@ -40,16 +40,23 @@ export type LocalValue = number | string | boolean | Uint8Array | null | undefin
 /** What the module asks of its embedder, by VM id (wren_host.c's imports). */
 export interface WrenCallbacks {
   write(id: number, text: string): void;
-  error(id: number, type: number, module: string, line: number, message: string): void;
+  error(
+    id: number,
+    type: number,
+    module: string,
+    line: number,
+    message: string,
+    context: number,
+  ): void;
   /** `__Host.call`: may take as long as it likes; the fiber waits. Must not
    *  reject (the suspended stack could never be resumed): report through the
    *  answer instead. */
-  call(id: number, name: string, arg: string): Promise<string>;
+  call(id: number, name: string, arg: string, context: number): Promise<string>;
   /** `__Host.callBin`, the binary twin of `call`. Must not reject either. */
-  callBin(id: number, name: string, bytes: Uint8Array): Promise<Uint8Array>;
+  callBin(id: number, name: string, bytes: Uint8Array, context: number): Promise<Uint8Array>;
   /** Host calls made while the debugger has the program stopped. */
-  callSync(id: number, name: string, arg: string): string;
-  callBinSync(id: number, name: string, bytes: Uint8Array): Uint8Array;
+  callSync(id: number, name: string, arg: string, context: number): string;
+  callBinSync(id: number, name: string, bytes: Uint8Array, context: number): Uint8Array;
   /** Consumes the last host rejection synchronously; empty means success. */
   takeError?(id: number): string;
   /** An `import`'s module source, or null when there is no such module. */
@@ -58,7 +65,7 @@ export interface WrenCallbacks {
   resolveModule(id: number, importer: string, name: string): string | null;
   /** `LocalHost_.local`, answered in this thread. A thrown error with a string
    *  `localMiss` names a module to load first (sdk/wren/local-loader.ts). */
-  callLocal(id: number, args: LocalValue[]): LocalValue;
+  callLocal(id: number, args: LocalValue[], context: number): LocalValue;
   /** Which of a local member's slots are raw bytes. */
   localBinary(id: number, wire: string): readonly number[] | null;
   releaseLocal(id: number, ref: number): void;
@@ -453,12 +460,19 @@ function wrenModule(callbacks: WrenCallbacks): {
     host_write(id: number, text: number): void {
       callbacks.write(id, utf8ToString(text));
     },
-    host_error(id: number, type: number, module: number, line: number, message: number): void {
-      callbacks.error(id, type, utf8ToString(module), line, utf8ToString(message));
+    host_error(
+      id: number,
+      type: number,
+      module: number,
+      line: number,
+      message: number,
+      context: number,
+    ): void {
+      callbacks.error(id, type, utf8ToString(module), line, utf8ToString(message), context);
     },
-    host_call(id: number, name: number, arg: number): number {
+    host_call(id: number, name: number, arg: number, context: number): number {
       if (state === REWINDING) return rewound();
-      const answer = callbacks.call(id, utf8ToString(name), utf8ToString(arg));
+      const answer = callbacks.call(id, utf8ToString(name), utf8ToString(arg), context);
       return suspend(answer.then((result) => newUtf8(result)));
     },
     host_call_bin(
@@ -468,6 +482,7 @@ function wrenModule(callbacks: WrenCallbacks): {
       argLen: number,
       outBuf: number,
       outLen: number,
+      context: number,
     ): void {
       if (state === REWINDING) {
         rewound();
@@ -476,7 +491,7 @@ function wrenModule(callbacks: WrenCallbacks): {
       // Copied before the stack unwinds: the Wren-owned buffer (and the view,
       // once the memory grows) is only stable until then.
       const bytes = u8.slice(arg, arg + argLen);
-      const answer = callbacks.callBin(id, utf8ToString(name), bytes);
+      const answer = callbacks.callBin(id, utf8ToString(name), bytes, context);
       suspend(
         answer.then((result) => {
           returnBytes(result, outBuf, outLen);
@@ -488,8 +503,8 @@ function wrenModule(callbacks: WrenCallbacks): {
       const error = callbacks.takeError?.(id) ?? "";
       return error ? newUtf8(error) : 0;
     },
-    host_call_sync(id: number, name: number, arg: number): number {
-      return newUtf8(callbacks.callSync(id, utf8ToString(name), utf8ToString(arg)));
+    host_call_sync(id: number, name: number, arg: number, context: number): number {
+      return newUtf8(callbacks.callSync(id, utf8ToString(name), utf8ToString(arg), context));
     },
     host_call_bin_sync(
       id: number,
@@ -498,8 +513,14 @@ function wrenModule(callbacks: WrenCallbacks): {
       argLen: number,
       outBuf: number,
       outLen: number,
+      context: number,
     ): void {
-      const bytes = callbacks.callBinSync(id, utf8ToString(name), u8.slice(arg, arg + argLen));
+      const bytes = callbacks.callBinSync(
+        id,
+        utf8ToString(name),
+        u8.slice(arg, arg + argLen),
+        context,
+      );
       returnBytes(bytes, outBuf, outLen);
     },
     host_load_module(id: number, name: number): number {
@@ -520,6 +541,7 @@ function wrenModule(callbacks: WrenCallbacks): {
       num: number,
       str: number,
       len: number,
+      context: number,
     ): number {
       const args: LocalValue[] = [];
       // Wren strings are length-counted; embedded NULs are characters.
@@ -541,7 +563,7 @@ function wrenModule(callbacks: WrenCallbacks): {
       let result: LocalValue;
       let tag: number;
       try {
-        result = callbacks.callLocal(id, args);
+        result = callbacks.callLocal(id, args, context);
         tag =
           typeof result === "number"
             ? 0

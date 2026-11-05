@@ -3,7 +3,7 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
-import { ANSWER, BLOCK, DROPPED, ENDED, FAILED } from "./bindings/emit-wren.ts";
+import { ANSWER, BLOCK, DROPPED, ENDED, FAILED, RELEASE } from "./bindings/emit-wren.ts";
 import type { JsonMethod } from "./bindings/dispatch.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
@@ -185,13 +185,13 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
       : {}),
     write: opts.write ?? (() => {}),
-    onError(type, module, line, message, post) {
+    onError(type, module, line, message, post, context) {
       const at = attributeLine(module, line, offset);
       if (captured) captured.push({ type, module: at.module, line: at.line, message });
-      else if (post) onError(type, at.module, at.line, message, true);
-      else onError(type, at.module, at.line, message);
+      else if (post) onError(type, at.module, at.line, message, true, context);
+      else onError(type, at.module, at.line, message, false, context);
     },
-    async call(name, arg) {
+    async call(name, arg, context) {
       if (name === VALUE_CALL || name === VALUE_ERROR_CALL) {
         valueCapture?.push([name, arg]);
         return "";
@@ -199,18 +199,18 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       let result: unknown;
       try {
         applyHeld();
-        result = await methods[name]?.(arg);
+        result = await inContext(context, () => methods[name]?.(arg));
       } catch (error) {
         opts.onCallFailed?.(name, error, errorMessage(error));
         throw error;
       }
       return result == null ? "" : String(result);
     },
-    async callBin(name, bytes) {
+    async callBin(name, bytes, context) {
       let result: unknown;
       try {
         applyHeld();
-        result = await binMethods[name]?.(bytes);
+        result = await inContext(context, () => binMethods[name]?.(bytes));
       } catch (error) {
         opts.onCallFailed?.(name, error, errorMessage(error));
         throw error;
@@ -224,7 +224,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // the posts are held and applied together, so every property a flush
     // pushed changes in one turn of the page; a failure (no reply carries
     // it) is a runtime error naming the member.
-    post(name, arg, frames = "") {
+    post(name, arg, frames = "", context) {
       // Applied NOW, not on a microtask: on a main-thread VM the fiber's next
       // waited call starts before any microtask runs, and must see the post.
       if (
@@ -232,9 +232,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         name === FAILED ||
         name === ANSWER ||
         name === ENDED ||
-        name === DROPPED
+        name === DROPPED ||
+        name === RELEASE
       ) {
-        if (methods[name]) apply(name, arg);
+        if (methods[name]) apply(name, arg, frames, context);
         return;
       }
       if (name === FLUSH) {
@@ -248,9 +249,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           held = null;
           const t0 = postDbg ? performance.now() : 0;
           const perMember = postDbg ? new Map<string, [number, number]>() : null;
-          for (const [member, json, at] of posts) {
+          for (const [member, json, at, context] of posts) {
             const p0 = perMember ? performance.now() : 0;
-            apply(member, json, at);
+            apply(member, json, at, context);
             if (perMember) {
               const at = perMember.get(member) ?? [0, 0];
               perMember.set(member, [at[0] + 1, at[1] + performance.now() - p0]);
@@ -269,23 +270,32 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
         return;
       }
-      if (held) held.push([name, arg, frames]);
-      else apply(name, arg, frames);
+      if (held) held.push([name, arg, frames, context]);
+      else apply(name, arg, frames, context);
     },
   };
   let flushDepth = 0;
-  let held: Array<[string, string | readonly LocalValue[], string]> | null = null;
+  let held: Array<[string, string | readonly LocalValue[], string, number | undefined]> | null =
+    null;
   /** One post, applied: a failure (no reply carries it) is a runtime error
    *  naming the member, with the frames the post was made in as its stack
    *  trace, so it is blamed on the line that made it, as any runtime error
    *  is (the program has gone on: nothing aborts). */
-  function apply(member: string, arg: string | readonly LocalValue[], frames = ""): void {
+  function inContext<T>(context: number | undefined, action: () => T): T {
+    return generated ? generated.withCallContext(context, action) : action();
+  }
+  function apply(
+    member: string,
+    arg: string | readonly LocalValue[],
+    frames = "",
+    context?: number,
+  ): void {
     const failed = (error: unknown) => {
-      host.onError(1, "", -1, `${member}: ${errorMessage(error)}`, true);
+      host.onError(1, "", -1, `${member}: ${errorMessage(error)}`, true, context);
       for (const frame of frames.split("\x1e")) {
         if (!frame) continue;
         const [module = "", line = "", fn = ""] = frame.split("\x1f");
-        host.onError(2, module, Number(line), fn, true);
+        host.onError(2, module, Number(line), fn, true, context);
       }
     };
     const method = methods[member];
@@ -295,12 +305,14 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     }
     try {
       const slots = typeof arg === "string" ? undefined : (method as JsonMethod).slots;
-      const result = slots
-        ? slots(arg as readonly LocalValue[])
-        : method(
-            typeof arg === "string" ? arg : JSON.stringify(slotArgs[member]?.(arg) ?? null),
-            true,
-          );
+      const result = inContext(context, () =>
+        slots
+          ? slots(arg as readonly LocalValue[])
+          : method(
+              typeof arg === "string" ? arg : JSON.stringify(slotArgs[member]?.(arg) ?? null),
+              true,
+            ),
+      );
       if (result instanceof Promise) result.catch(failed);
     } catch (error) {
       failed(error);
@@ -314,7 +326,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     if (!held?.length) return;
     const posts = held;
     held = [];
-    for (const [member, json, at] of posts) apply(member, json, at);
+    for (const [member, json, at, context] of posts) apply(member, json, at, context);
   }
   /** `localStorage["yore.wren.postDebug"]="1"`: time each flush's posts,
    *  by member (`[wren-post]`). */

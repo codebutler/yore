@@ -33,6 +33,8 @@ import {
   DROPPED,
   ENDED,
   FAILED,
+  OWN,
+  RELEASE,
   eventMethodName,
   reachable,
   RESUME,
@@ -77,8 +79,13 @@ export interface BindContext {
   /** The caller of a block just handed to the host, when the embedder knows
    *  its owner better than the running block's caller. An event block names
    *  what it subscribed to (`subscribed`: the instance and the event), so
-   *  the embedder can tell whose it is from the object itself. */
-  readonly blockCaller?: (id: number, subscribed?: SubscribedBlock) => Partial<Caller> | void;
+   *  the embedder can tell whose it is from the object itself. An owned
+   *  synchronous callback names that object in `owner`, with no event. */
+  readonly blockCaller?: (
+    id: number,
+    subscribed?: SubscribedBlock,
+    owner?: object,
+  ) => Partial<Caller> | void;
   /** A subscribed event's arguments could not be encoded for this block. */
   readonly onEventError?: (id: number, error: unknown) => void;
   /** A block's interpret settled. `id` is the callback fired or released;
@@ -163,6 +170,11 @@ export interface HostBindings {
   fire(id: number, args: readonly JsonValue[], awaited?: boolean): Promise<void>;
   /** Running blocks, outermost first. */
   runningBlocks(): readonly number[];
+  /** The native callback active at this host boundary; null for unowned code. */
+  callingBlock(): number | null;
+  /** Apply one captured host boundary synchronously. A returned promise keeps
+   *  the Caller it received; it does not leave ambient context installed. */
+  withCallContext<T>(context: number | undefined, action: () => T): T;
   /** The block the host fired last (the one a call that fired a block just
    *  handed its arguments to) and a serial that counts every fire, or null:
    *  an embedder ties what it asked of a block to that block's settling. */
@@ -319,6 +331,18 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   /** The caller each block was handed over by (`ctx.caller` then). */
   const owners = new Map<number, Partial<Caller>>();
+  let hostContext: number | undefined;
+  const releasedContext: Partial<Caller> = {
+    window: null,
+    signal: AbortSignal.abort(),
+  };
+  const callingBlock = (): number | null =>
+    hostContext === undefined ? (running.at(-1) ?? null) : hostContext || null;
+  const suppliedCaller = (): Partial<Caller> | undefined => {
+    if (hostContext) return owners.get(hostContext) ?? releasedContext;
+    const top = hostContext === undefined ? running.at(-1) : undefined;
+    return (top === undefined ? undefined : owners.get(top)) ?? ctx.caller?.();
+  };
   /** Blocks running now, innermost last. */
   const running: number[] = [];
   /** The run each entry of `running` is: the token its fire was given
@@ -331,10 +355,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** Each adopted block's release when its caller's signal aborts. */
   const releaseOnAbort = new Map<number, () => void>();
 
-  function adopt(id: number, subscribed?: SubscribedBlock): void {
-    const explicit = ctx.blockCaller?.(id, subscribed);
-    const top = running.at(-1);
-    const owner = explicit || (top !== undefined ? owners.get(top) : undefined) || ctx.caller?.();
+  function adopt(id: number, subscribed?: SubscribedBlock, ownerInstance?: object): void {
+    const explicit = ctx.blockCaller?.(id, subscribed, ownerInstance);
+    const owner = explicit || suppliedCaller();
     if (owner) owners.set(id, owner);
     liveState(id);
     // A block ends with its caller (a form that unloads, a program that
@@ -367,8 +390,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   const caller = (): Caller => {
-    const top = running.at(-1);
-    const supplied = (top !== undefined ? owners.get(top) : undefined) ?? ctx.caller?.();
+    const supplied = suppliedCaller();
     return {
       window: null,
       signal: lifetime.signal,
@@ -1476,6 +1498,33 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     runningRuns.length = 0;
     for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
   };
+  methods[OWN] = async (json) => {
+    const data: unknown = JSON.parse(json);
+    if (!data || typeof data !== "object" || !("id" in data) || !("owner" in data))
+      throw new Error("Invalid callback ownership request.");
+    const { id, owner } = data;
+    if (
+      typeof id !== "number" ||
+      !Number.isInteger(id) ||
+      id < 1 ||
+      id > 0x7fffffff ||
+      blockStates.has(id)
+    )
+      throw new Error("Invalid or already adopted callback id.");
+    if (typeof owner !== "string") throw new Error("Expected a live callback owner.");
+    const entry = live.get(owner) ?? owned(owner);
+    if (!entry) throw new Error("The callback owner no longer exists.");
+    adopt(id, undefined, entry.instance);
+    if (ended(id)) throw new Error("The callback owner has ended.");
+    return "null";
+  };
+  methods[RELEASE] = async (json) => {
+    const id: unknown = JSON.parse(json);
+    if (typeof id !== "number" || !Number.isInteger(id) || id < 1)
+      throw new Error("Invalid callback release id.");
+    releaseBlock(id);
+    return "null";
+  };
   methods[ANSWER] = async (json) => {
     const [verb, data] = JSON.parse(json) as [string, number | number[]];
     if (verb === "preventDefault" || verb === "consume") {
@@ -1578,6 +1627,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return fireCallback(id, args, undefined, undefined, undefined, label);
     },
     runningBlocks: () => [...running],
+    callingBlock,
+    withCallContext(context, action) {
+      const previous = hostContext;
+      hostContext = context;
+      try {
+        return action();
+      } finally {
+        hostContext = previous;
+      }
+    },
     lastFired: () => lastFired,
     blocksBusy: () => inflight > 0 || [...backlogs.values()].some((calls) => calls.length),
     parked: () => waiting !== null,

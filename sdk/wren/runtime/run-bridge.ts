@@ -25,6 +25,7 @@ export interface ErrorReport {
   readonly frame?: string;
   /** A post the page could not apply, not what stopped a fiber. */
   readonly post?: boolean;
+  readonly context?: number;
 }
 
 /** The library an import could not load because it does not compile (the
@@ -93,6 +94,7 @@ export function errorReports(
       ...(module ? { module } : {}),
       ...(frameName ? { frame: frameName } : {}),
       ...(rec.post ? { post: true } : {}),
+      ...(rec.context ? { context: rec.context } : {}),
     });
   }
   return out;

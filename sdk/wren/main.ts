@@ -78,9 +78,9 @@ const callbacks: WrenCallbacks = {
   resolveModule(id: number, importer: string, name: string) {
     return resolveModuleName(importer, name, hosts.get(id)?.mainPath);
   },
-  error(id: number, type: number, module: string, line: number, message: string) {
+  error(id: number, type: number, module: string, line: number, message: string, context: number) {
     const h = hosts.get(id);
-    if (h && !h.disposed) h.onError(type, module, line, message);
+    if (h && !h.disposed) h.onError(type, module, line, message, false, context);
   },
   // The error the last host call failed with ("" for none), taken once.
   // Code the debugger runs inside a stop calls synchronously; its error is
@@ -93,7 +93,7 @@ const callbacks: WrenCallbacks = {
     h.error = "";
     return error;
   },
-  async call(id: number, name: string, arg: string) {
+  async call(id: number, name: string, arg: string, context: number) {
     const h = hosts.get(id)!;
     // fn_local missed: load the module's bindings here, in this thread. The
     // answer is "" or why it failed (fn_local aborts with it), never Host's
@@ -110,7 +110,7 @@ const callbacks: WrenCallbacks = {
     }
     try {
       if (h.disposed) throw new Error("wren: VM disposed");
-      const result = await h.call(name, arg);
+      const result = await h.call(name, arg, context);
       if (h.disposed) throw new Error("wren: VM disposed");
       return result;
     } catch (error) {
@@ -119,14 +119,19 @@ const callbacks: WrenCallbacks = {
     }
   },
   // LocalHost_.local: synchronous, in this thread (wren_host.c's fn_local).
-  callLocal(id: number, args: LocalValue[]) {
+  callLocal(id: number, args: LocalValue[], context: number) {
     const h = hosts.get(id);
     if (!h || h.disposed) throw new Error("wren: VM disposed");
     // Host.post: a one-way call to the page, in this thread, never parked.
     // A generated post's positional slots: the frames ride last.
     if (args[0] === POST_ARGS) {
       const frames = args[args.length - 1];
-      h.post?.(String(args[1] ?? ""), args.slice(2, -1), typeof frames === "string" ? frames : "");
+      h.post?.(
+        String(args[1] ?? ""),
+        args.slice(2, -1),
+        typeof frames === "string" ? frames : "",
+        context,
+      );
       return null;
     }
     if (args[0] === POST) {
@@ -134,11 +139,12 @@ const callbacks: WrenCallbacks = {
         String(args[1] ?? ""),
         String(args[2] ?? ""),
         typeof args[3] === "string" ? args[3] : "",
+        context,
       );
       return null;
     }
     if (!h.local) throw new Error("wren: this VM answers no local calls");
-    return h.local(args);
+    return h.local(args, context);
   },
   // Which of a local member's slots are raw bytes (wren_host.c asks first).
   localBinary(id: number, wire: string) {
@@ -156,11 +162,11 @@ const callbacks: WrenCallbacks = {
     return hosts.get(id)?.debug?.stop(reason, line) ?? 1;
   },
   // Host calls from code the debugger runs while the program is stopped.
-  callSync(id: number, name: string, arg: string) {
-    return hosts.get(id)?.debug?.callSync(name, arg) ?? "";
+  callSync(id: number, name: string, arg: string, context: number) {
+    return hosts.get(id)?.debug?.callSync(name, arg, context) ?? "";
   },
-  callBinSync(id: number, name: string, bytes: Uint8Array) {
-    return hosts.get(id)?.debug?.callBinSync(name, bytes) ?? new Uint8Array(0);
+  callBinSync(id: number, name: string, bytes: Uint8Array, context: number) {
+    return hosts.get(id)?.debug?.callBinSync(name, bytes, context) ?? new Uint8Array(0);
   },
   // The interrupt hook's call, every few thousand loop iterations and calls.
   // Only VMs with a watchdog install that hook.
@@ -169,11 +175,11 @@ const callbacks: WrenCallbacks = {
     if (!h?.watchdog || !h.running) return 0;
     return Atomics.load(h.watchdog, ABORT) === h.running ? 1 : 0;
   },
-  async callBin(id: number, name: string, bytes: Uint8Array) {
+  async callBin(id: number, name: string, bytes: Uint8Array, context: number) {
     const h = hosts.get(id)!;
     try {
       if (h.disposed) throw new Error("wren: VM disposed");
-      const result = await h.callBin(name, bytes);
+      const result = await h.callBin(name, bytes, context);
       if (h.disposed) throw new Error("wren: VM disposed");
       return result;
     } catch (error) {

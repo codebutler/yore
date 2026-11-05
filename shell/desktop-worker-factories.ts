@@ -1,3 +1,5 @@
+import { magicWorkers } from "../sdk/system/files/internal/magic-worker-factory.ts";
+import type { MagicRequest, MagicReply } from "../sdk/system/files/internal/magic-contract.ts";
 import {
   bindEditorWorkerFactories,
   hasEditorWorkerFactories,
@@ -15,6 +17,7 @@ import {
 import type { PainterWorkerResponse } from "../sdk/platform/drawing/painter-worker-protocol.ts";
 
 export interface DesktopWorkerProtocols extends EditorWorkerProtocols {
+  readonly magic: { readonly input: MagicRequest; readonly output: MagicReply };
   readonly wren: { readonly input: Request; readonly output: Response };
   readonly painter: { readonly input: PainterWorkerInput; readonly output: PainterWorkerResponse };
 }
@@ -41,8 +44,20 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
     void Promise.allSettled([releaseWren(), releasePainter()]);
     throw error;
   }
+  let releaseMagic: () => Promise<void>;
+  try {
+    releaseMagic = magicWorkers.bind(factories.magic);
+  } catch (error) {
+    void Promise.allSettled([releaseWren(), releasePainter(), releaseEditors()]);
+    throw error;
+  }
   return async () => {
-    const results = await Promise.allSettled([releaseWren(), releasePainter(), releaseEditors()]);
+    const results = await Promise.allSettled([
+      releaseWren(),
+      releasePainter(),
+      releaseEditors(),
+      releaseMagic(),
+    ]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
       throw new AggregateError(
@@ -54,5 +69,10 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
 
 /** A preloaded test host owns its bindings for the whole realm. */
 export function hasDesktopWorkerFactories(): boolean {
-  return wrenWorkers.bound() && painterWorkers.bound() && hasEditorWorkerFactories();
+  return (
+    wrenWorkers.bound() &&
+    painterWorkers.bound() &&
+    hasEditorWorkerFactories() &&
+    magicWorkers.bound()
+  );
 }

@@ -41,4 +41,10 @@ export const browserWorkerFactories: DesktopWorkerFactories = {
         new URL("../sdk/gui/internal/rich-text/worker.ts", import.meta.url),
       ),
     ),
+  magic: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/system/files/internal/magic-worker.ts", import.meta.url),
+      ),
+    ),
 };

@@ -20,7 +20,7 @@ import { readBlob, readFork } from "../../files.ts";
 import { boundFileSystem } from "./files-binding.ts";
 import { pluginsClaiming, loadPlugin } from "./plugins.js";
 import { sniffMagic } from "./magic.ts";
-import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
+import { SNIFF_HEAD_BYTES } from "./magic-contract.ts";
 import type { GlyphIcon, GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 
 // kind → glyph class, same families external-drop assigns at import time

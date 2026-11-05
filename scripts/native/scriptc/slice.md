@@ -295,7 +295,36 @@ Real browser and Bun native before/after checks create and close data-channel
 offers through their supplied constructors. Empty-STUN probes retain their
 expected timeout result; this does not claim public relay or peer connectivity.
 The status window uses the same synthetic online fixture in both revisions.
-All four repository gates pass, including 14,678 tests with zero failures.
+For the network-only change, all four repository gates pass, including
+14,678 tests with zero failures.
+
+## Typed file-magic worker host
+
+File classification now uses the owned `HostWorker` transport and a closed
+request/reply contract. Browser and Bun composition roots bind literal worker
+entry factories; app workers bind the same service for nested callers such as
+Wire. The worker still executes the real vendored libmagic WASM. The portable
+client imports neither the engine nor a browser worker constructor, and an
+unbound host reports its missing capability explicitly.
+
+The client preserves 64-item batching and transfers only copied, bounded file
+heads. Caller buffers, including subviews and shared buffers, retain ownership.
+Session shutdown rejects new admission, drains accepted work, and awaits every
+owned thread, including crashed workers that were replaced before they exited.
+Replies from stale workers cannot settle replacement requests. App quit drains
+the sniffer before releasing its host binding.
+
+Focused tests cover transfer detachment, batching, reordered replies, crash
+replacement, failed/delayed retirement, registration failure, and real Bun
+nested-worker disposal. Agent-browser before/after checks returned identical
+classifications for 130 mixed requests and identical VFS detection records;
+Filer showed matching document/image icons for files with `.bin` names. These
+prove existing browser/Bun behavior, not a scriptc worker implementation.
+
+A pinned `dbfc88bf8d66` preflight on the editor/Mail/Run base measures **31
+SC0001 diagnostics**, down from 34. All three removed sites are in the file
+sniffer client; no diagnostic category increases. The remaining diagnostics
+still prevent native lowering. The separate full Bun graph baseline is unchanged.
 
 ## Selected generated Wren bindings
 

@@ -14,13 +14,11 @@
 import { runWasi } from "../../kernel/internal/wasi/host.ts";
 import { MemVfs } from "../../kernel/internal/wasi/sync-vfs.ts";
 
+import { SNIFF_HEAD_BYTES } from "./magic-contract.ts";
+export { SNIFF_HEAD_BYTES } from "./magic-contract.ts";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
-
-// Head-of-file cap for sniffing. Generous on purpose: ISO9660's magic sits at
-// byte 32769, and some formats key on structures tens of KB in. 512 KB per
-// file keeps a worst-case 64-file batch at ~32 MB of transient MemVfs.
-export const SNIFF_HEAD_BYTES = 512 * 1024;
 
 // libmagic's coarse family → the record-kind vocabulary pc already uses
 // (external-drop's import routing, Wire's library rows). Returns null for

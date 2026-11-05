@@ -44,4 +44,10 @@ export const nativeWorkerFactories: DesktopWorkerFactories = {
         type: "module",
       }),
     ),
+  magic: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/system/files/internal/magic-worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
 };

@@ -509,3 +509,38 @@ for (const failQuit of [false, true])
       await handle.terminate();
     }
   }, 60_000);
+
+test("app quit drains accepted file sniffing before retiring its real nested worker", async () => {
+  const desktop = fakeDesktop("fixture-magic");
+  const handle = spawnAppWorker({
+    app: "fixture-magic",
+    entry: new URL("./magic-app.fixture.ts", import.meta.url).href,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: async () => {},
+      killApp: () => {},
+      openApp: async () => {},
+      isAppWindowVisible: () => false,
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = handle.module.create!(desktop.context);
+    expect(await instance.magicBound!()).toBe(true);
+    await instance.queueSniffs!();
+    await instance.onQuit!();
+    expect(await instance.results!()).toEqual(
+      Array.from({ length: 70 }, () => ({
+        kind: "doc",
+        mime: "text/plain",
+        description: "ASCII text",
+      })),
+    );
+    expect(await instance.magicBound!()).toBe(false);
+    expect(await instance.originalBytes!()).toBe("A file sniffed inside an app worker.\n");
+  } finally {
+    await handle.terminate();
+  }
+}, 60_000);

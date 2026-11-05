@@ -83,6 +83,19 @@ are not established by this measurement.
 The sections below retain the individual branch measurements and verification
 history. They are not cumulative or current integrated diagnostic counts.
 
+## Combined worker and service follow-up (2026-11-05)
+
+On the editor/Mail/Run base, the combined network-status, file-magic,
+speech-synthesis and portable icon changes measure **23 SC0001 preflight
+diagnostics**, down from 34, with pinned scriptc `dbfc88bf8d66`. No diagnostic
+category increases. The checked-in ratchet records this combined measurement;
+the separate branch counts below are historical, not additive estimates.
+
+Lint, formatting and typecheck pass on the combined tree. Its full-suite gate
+is pending. Lowering has not started; native desktop bindings remain
+unimplemented. The browser/Bun proofs below establish preserved behavior,
+not a compiled desktop or scriptc worker implementation.
+
 ## S.2 follow-up
 
 The initial S.1 baseline from pinned scriptc `dbfc88bf8d66` was **190 SC0001

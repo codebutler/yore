@@ -862,10 +862,16 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       }
       box.child(links);
     }
+    // Profile accents are local actions, not the window's Enter action.
     const actionsRow = new Box().flexRow().flexWrap("wrap").gap(6).mT(10);
     if (isMe) {
       actionsRow
-        .child(new Button("Edit Profile…").dialog({ primary: true }).onClick(() => editProfile()))
+        .child(
+          new Button("Edit Profile…")
+            .dialog({ primary: true })
+            .defaultButton(false)
+            .onClick(() => editProfile()),
+        )
         .child(
           new Button("Relays & Media…").onClick(
             () => void openChirpSettings({ parentWin: cx.window }),
@@ -878,6 +884,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       actionsRow.child(
         new Button(following ? "Unfollow" : "Follow")
           .dialog({ primary: !following })
+          .defaultButton(false)
           .onClick(async () => {
             if (store.followSetHas(pk)) await doUnfollow(pk);
             else await doFollow(pk, name);
@@ -1324,8 +1331,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       )
       .child(
         new Box().flexRow().child(
+          // An Enter in the recipient field must not send the draft.
           new Button("Send")
             .dialog({ primary: true })
+            .defaultButton(false)
             .mL(autoLength())
             .bindEnabled(computed(() => !(!dmPeer.get() || !dmDraft.get().trim())))
             .onClick(async () => {

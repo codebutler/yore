@@ -49,6 +49,7 @@ forms:
           Click: newClick
         props:
           text: New Match
+          padX: 8
       - id: c_pass
         type: Button
         name: passButton

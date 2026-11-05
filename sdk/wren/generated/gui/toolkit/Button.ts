@@ -146,7 +146,7 @@ export const Button = defineClass("Button", {
         ),
       },
       t.void,
-      "Gives the button a dialog's button face; `primary` marks the one Enter presses.",
+      "Adds primary-action tinting or mobile sizing to the standard button face. The ordinary face is already the default. `primary` changes appearance; the dialog owns Enter-key activation.",
       { fluent: true, nowait: true },
     ),
   },

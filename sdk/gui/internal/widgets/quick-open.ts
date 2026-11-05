@@ -288,6 +288,7 @@ const QUICK_OPEN_LIST_MIN_HEIGHT = 32;
  *  never so short its empty note cannot show. */
 export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
   return new ListView<string>()
+    .noBorder()
     .onRowNeeded(({ index, row }) => fill(index, row))
     .size(16)
     .maxH(320)

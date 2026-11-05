@@ -320,6 +320,7 @@ export class EditorChromeWidgets {
     if (view.completion && view.focused) {
       if (!this.#completion) {
         this.#list = new ListView<number>()
+          .noBorder()
           .ariaLabel("Completions")
           .minW(260)
           .maxH(160)

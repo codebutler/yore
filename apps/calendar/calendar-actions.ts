@@ -79,6 +79,7 @@ export async function shareCalendar(id: string): Promise<void> {
   const chosen = new Set<string>();
   const selection = new Text("Select people to receive a YorePost card.").size(12);
   const list = new ListView<string>()
+    .noBorder()
     .empty("No known people yet. Paste a Mail address below.")
     .h(180);
   const picker: PickerForm = {

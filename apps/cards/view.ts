@@ -163,6 +163,7 @@ function cardsView(cx: ViewCx): {
     .boxBorder()
     .child(
       new ListView<string>()
+        .noBorder()
         .bindRows(listItems)
         .bindValue(activeId)
         .onChange(selectCard)

@@ -48,6 +48,7 @@ forms:
           Click: klondikeClick
         props:
           text: Klondike
+          padX: 8
       - id: c_freecell
         type: Button
         name: freecellButton
@@ -60,6 +61,7 @@ forms:
           Click: freecellClick
         props:
           text: FreeCell
+          padX: 8
       - id: c_spider
         type: Button
         name: spiderButton
@@ -72,6 +74,7 @@ forms:
           Click: spiderClick
         props:
           text: Spider
+          padX: 8
       - id: c_pyramid
         type: Button
         name: pyramidButton
@@ -84,6 +87,7 @@ forms:
           Click: pyramidClick
         props:
           text: Pyramid
+          padX: 8
       - id: c_difficulty
         type: Button
         name: difficultyButton
@@ -96,6 +100,7 @@ forms:
           Click: difficultyClick
         props:
           text: "1 suit"
+          padX: 8
       - id: c_draw
         type: Button
         name: drawButton
@@ -108,6 +113,7 @@ forms:
           Click: drawClick
         props:
           text: Draw 3
+          padX: 8
       - id: c_undo
         type: Button
         name: undoButton
@@ -120,6 +126,7 @@ forms:
           Click: undoClick
         props:
           text: Undo
+          padX: 8
       - id: c_hint
         type: Button
         name: hintButton
@@ -132,6 +139,7 @@ forms:
           Click: hintClick
         props:
           text: Hint
+          padX: 8
       - id: c_new
         type: Button
         name: newButton
@@ -144,6 +152,7 @@ forms:
           Click: newClick
         props:
           text: New
+          padX: 8
       - id: c_mute
         type: Button
         name: muteButton
@@ -156,6 +165,7 @@ forms:
           Click: muteClick
         props:
           text: Mute
+          padX: 8
       - id: c_stats
         type: Button
         name: statsButton
@@ -168,6 +178,7 @@ forms:
           Click: statsClick
         props:
           text: Stats
+          padX: 8
     commands: []
     code: |
       import "gui/form" for Form

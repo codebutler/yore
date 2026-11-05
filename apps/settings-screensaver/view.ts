@@ -138,6 +138,7 @@ function screensaverView(
     .p(4)
     .child(
       new ListView<string>()
+        .noBorder()
         .bindValue(selected)
         .onChange((id) => selected.set(id))
         .onItemDoubleClick((id) => preview(id))

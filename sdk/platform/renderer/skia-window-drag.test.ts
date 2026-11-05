@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
@@ -10,15 +11,19 @@ import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { remoteDesktopPointerId } from "../desktop-remote-input.ts";
 
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+);
 function fixture(sheet = false, scale = 1) {
   const surface = kit.MakeSurface(Math.round(80 * scale), Math.round(80 * scale))!;
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, { ui: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
     frame: { sheet, name: "context", noTitlebar: true, noResize: true, width: 80, height: 80 },

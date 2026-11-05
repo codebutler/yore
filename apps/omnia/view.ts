@@ -212,6 +212,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // onto ListRow is the fix, not something to preserve.
   const keyOf = (entry: Entry) => entry.id ?? entry.word ?? entry.label;
   const vlist = new ListView<string>()
+    .noBorder()
     .virtual({ estimateSize: 26 })
     .bindValue(computed(() => selectedId.get()))
     .onChange((key) => {

@@ -138,6 +138,7 @@ export class Sidebar extends Widget {
         }
       }
       const list = new ListView<number>()
+        .noBorder()
         .picking(false)
         .virtual({ estimateSize: 26, overscan: 8 })
         .onRowNeeded(({ index, row }) => {

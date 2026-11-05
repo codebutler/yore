@@ -16,13 +16,12 @@ import { parseProject } from "../sdk/wren/runtime/project-model.ts";
 import { wapPresentation } from "./wap-presentation.ts";
 import { installedWrapRows } from "./wrap-app-manifest.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
-import { SHIPPED_WRAP_PROJECTS } from "./bundled-wap-catalog.ts";
+import type { BundledWap } from "../sdk/system/apps/internal/app-volumes.ts";
 import {
   INSTALLED_APPS_ROOT,
   installedAppPath,
   installedStorePath,
 } from "../sdk/system/apps/installed-paths.ts";
-export { SHIPPED_WRAP_PROJECTS } from "./bundled-wap-catalog.ts";
 
 // Previous releases installed the non-game examples as apps. Keep this
 // migration scoped to those exact shipped paths and sources, so a user app
@@ -74,7 +73,7 @@ async function* filesUnder(folder: string): AsyncGenerator<FileEntry> {
 }
 
 /** Move older extension files inside the install store, retaining their YAML. */
-export async function migrateLegacyWrapFiles(): Promise<void> {
+export async function migrateLegacyWrapFiles(bundledWaps: readonly BundledWap[]): Promise<void> {
   const moved = new Map<string, string>();
   for await (const entry of filesUnder(INSTALLED_APPS_ROOT)) {
     const oldPath = entry.path;
@@ -83,7 +82,7 @@ export async function migrateLegacyWrapFiles(): Promise<void> {
     if (await stat(path)) continue;
     await move(oldPath, path);
     const visible = installedAppPath(path);
-    const shipped = SHIPPED_WRAP_PROJECTS.find((project) => project.path === visible);
+    const shipped = bundledWaps.find((project) => project.path === visible);
     const oldSource = shipped?.url.replace(/\.wap$/, ".wrap");
     await patch(path, {
       type: "wap",
@@ -127,11 +126,11 @@ async function recoverProject(path: string, title: string, folder: string): Prom
 }
 
 /** Retire old seeded files; bundled originals are now read directly. */
-export async function seedShippedWraps(): Promise<void> {
+export async function seedShippedWraps(bundledWaps: readonly BundledWap[]): Promise<void> {
   await mkdir(INSTALLED_APPS_ROOT);
   if (!(await stat(INSTALLED_APPS_ROOT))?.hidden)
     await patch(INSTALLED_APPS_ROOT, { hidden: true });
-  await migrateLegacyWrapFiles();
+  await migrateLegacyWrapFiles(bundledWaps);
   for (const [title, source] of RETIRED_EXAMPLES) {
     const oldPath = `${INSTALLED_APPS_ROOT}${source === "life" || source === "warp" ? "/Studio" : ""}/${title}`;
     const path = (await stat(oldPath + ".wap")) ? oldPath + ".wap" : oldPath + ".wrap";
@@ -146,7 +145,7 @@ export async function seedShippedWraps(): Promise<void> {
       await remove(path);
     }
   }
-  for (const { path, url } of SHIPPED_WRAP_PROJECTS) {
+  for (const { path, url } of bundledWaps) {
     const installed = installedStorePath(path);
     const prior = await stat(installed);
     if (!prior) continue;

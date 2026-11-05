@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { applyCoverage, normalizeMessage, summarizeCoverage } from "./coverage.mjs";
+import {
+  applyCoverage,
+  coverageBaselinePath,
+  DEFAULT_ENTRY,
+  normalizeMessage,
+  summarizeCoverage,
+} from "./coverage.mjs";
 
 const ENTRY = "scripts/native/desktop-session.ts";
 
@@ -96,4 +102,11 @@ describe("applyCoverage", () => {
     expect(result.status).toBe("recorded");
     expect(result.baseline[ENTRY].preflight).toEqual(summary);
   });
+});
+
+test("the slice and full desktop keep independent coverage baselines", () => {
+  expect(DEFAULT_ENTRY).toBe("scripts/native/scriptc/slice-session.ts");
+  expect(coverageBaselinePath(DEFAULT_ENTRY)).toEndWith("/slice-coverage-baseline.json");
+  expect(coverageBaselinePath(ENTRY)).toEndWith("/coverage-baseline.json");
+  expect(coverageBaselinePath(DEFAULT_ENTRY)).not.toBe(coverageBaselinePath(ENTRY));
 });

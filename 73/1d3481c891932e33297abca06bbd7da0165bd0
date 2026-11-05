@@ -1,0 +1,21 @@
+apps/beacon/service/rss.ts
+  s_748db6edac0f8f::t_e3ff20a32a236e 79,89,95,106,109,111-112,123-124,149,151,157,199
+  s_748db6edac0f8f::t_ee094b67e27145 135-140,171-172
+  s_748db6edac0f8f::t_d189a98965b5e7 53-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "731d3481c891932e33297abca06bbd7da0165bd0",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

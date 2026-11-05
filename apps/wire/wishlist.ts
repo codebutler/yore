@@ -53,7 +53,8 @@ export function add(query: string, kind: string) {
   list.push({ id, query, kind: kind || null, hits: 0 });
   settings.setWishlist(list);
   notify();
-  if (started) runOne(list[list.length - 1]);
+  const latest = list.at(-1);
+  if (started && latest) runOne(latest);
 }
 
 export function remove(id: string) {

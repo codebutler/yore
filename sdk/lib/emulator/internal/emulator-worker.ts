@@ -109,7 +109,9 @@ async function boot({
     preRun: [
       () => {
         module.FS.createDataFile("/", "rom", rom, true, false);
-        module.FS.createDataFile("/", "disk0", disks[0].bytes, true, true);
+        const disk = disks[0];
+        if (!disk) throw new Error("Emulator requires a boot disk");
+        module.FS.createDataFile("/", "disk0", disk.bytes, true, true);
         module.FS.createDataFile("/", "prefs", new TextEncoder().encode(prefs), true, false);
       },
     ],
@@ -172,7 +174,9 @@ async function boot({
         /** @type {number} */ start: number,
         /** @type {number} */ count: number,
       ) => {
-        module.HEAPU8.set(disks[id].bytes.subarray(start, start + count), ptr);
+        const disk = disks[id];
+        if (!disk) return -1;
+        module.HEAPU8.set(disk.bytes.subarray(start, start + count), ptr);
         noteDiskActivity();
         return count;
       },
@@ -182,7 +186,9 @@ async function boot({
         /** @type {number} */ start: number,
         /** @type {number} */ count: number,
       ) => {
-        disks[id].bytes.set(module.HEAPU8.subarray(ptr, ptr + count), start);
+        const disk = disks[id];
+        if (!disk) return -1;
+        disk.bytes.set(module.HEAPU8.subarray(ptr, ptr + count), start);
         noteDiskActivity();
         return count;
       },

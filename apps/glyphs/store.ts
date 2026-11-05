@@ -168,6 +168,8 @@ export function joinPairs(data: GlyphData | null, activeId: string): Pair[] {
   const out: Pair[] = [];
   for (const id of ids) {
     const set = SET_BY_ID[id];
+    if (!set) continue;
+    if (!set) continue;
     for (const file of data.manifest[id] || []) out.push({ set, file });
   }
   return out;

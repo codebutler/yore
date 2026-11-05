@@ -1473,8 +1473,12 @@ const PROP_ORDER = [
 
 function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
-  for (const key of PROP_ORDER) if (key in props) out[key] = props[key];
-  for (const key of Object.keys(props).sort()) if (!(key in out)) out[key] = props[key];
+  for (const key of PROP_ORDER) {
+    const value = props[key];
+    if (value !== undefined) out[key] = value;
+  }
+  for (const [key, value] of Object.entries(props).sort(([a], [b]) => a.localeCompare(b)))
+    if (!(key in out)) out[key] = value;
   return out;
 }
 

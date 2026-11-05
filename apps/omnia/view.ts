@@ -418,7 +418,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       return;
     }
     modeSig.set("section");
-    active = byKey.get(key) ?? SECTIONS[0];
+    const section = byKey.get(key) ?? SECTIONS[0];
+    if (!section) throw new Error("Omnia has no sections configured");
+    active = section;
     railValue.set(active.key);
     selectedId.set(null);
     searchMode.set("titles");
@@ -461,7 +463,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     railValue.set(active.key);
     setQuery("");
     void renderList();
-    void openEntry(pick);
+    if (pick) void openEntry(pick);
   }
 
   // Back, Forward and Home are commands. The chords are mod+[ / mod+] / mod+shift+h, not

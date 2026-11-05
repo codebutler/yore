@@ -236,7 +236,7 @@ export function normalizeNewlines(s: string): string {
 /** Decode a guest clipboard byte range as Latin-1 (1 byte = 1 codepoint). */
 export function latin1Decode(bytes: Uint8Array): string {
   let out = "";
-  for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+  for (const byte of bytes) out += String.fromCharCode(byte);
   return out;
 }
 

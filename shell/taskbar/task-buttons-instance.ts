@@ -394,6 +394,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           const from = ids.indexOf(source);
           if (from < 0) return;
           const [item] = ids.splice(from, 1);
+          if (item === undefined) return;
           const at = ids.indexOf(target);
           if (at < 0) return;
           ids.splice(at + (after ? 1 : 0), 0, item);

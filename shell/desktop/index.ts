@@ -190,6 +190,7 @@ function createDesktop() {
       onDesktopDrop: async (paths, point) => {
         for (let index = 0; index < paths.length; index += 1) {
           const source = paths[index];
+          if (source === undefined) throw new RangeError(`Desktop drop path ${index} is missing`);
           const name = source.slice(source.lastIndexOf("/") + 1);
           const moved = await dropOnFolder(source, "/Home/Desktop", dropKeys(point));
           if (moved) {
@@ -218,7 +219,9 @@ function createDesktop() {
             },
             area,
           );
-          await vfsPatch(paths[index], savedPosition(position, area)).catch((error) =>
+          const path = paths[index];
+          if (path === undefined) throw new RangeError(`External drop path ${index} is missing`);
+          await vfsPatch(path, savedPosition(position, area)).catch((error) =>
             console.warn("[desktop] external drop position patch failed:", error),
           );
         }

@@ -285,15 +285,18 @@ export function create(context: AppFactoryContext) {
 
   function updateSidebar(): void {
     const settings = published();
-    const folders = listCalendars().map((folder) => ({
-      ...folder,
-      ...(settings[folder.id]
-        ? {
-            publishedPath: settings[folder.id].path,
-            publishedShared: publicationIsShared(settings[folder.id].path),
-          }
-        : {}),
-    }));
+    const folders = listCalendars().map((folder) => {
+      const setting = settings[folder.id];
+      return {
+        ...folder,
+        ...(setting
+          ? {
+              publishedPath: setting.path,
+              publishedShared: publicationIsShared(setting.path),
+            }
+          : {}),
+      };
+    });
     const reconciled = reconcileHiddenCalendars(hiddenCalendars, folders);
     if ([...reconciled].some((id) => !hiddenCalendars.has(id))) {
       hiddenCalendars = reconciled;
@@ -643,6 +646,7 @@ export function create(context: AppFactoryContext) {
       displayed.add(contents);
       const name = parseConflictName(version.path.split("/").pop() || "");
       const when = new Date(version.event.updatedAt ?? version.event.createdAt ?? 0);
+      const firstNoteLine = version.event.notes?.split("\n")[0];
       const details = new Box()
         .flexCol()
         .gap(2)
@@ -652,9 +656,7 @@ export function create(context: AppFactoryContext) {
           new Text(version.event.title || "(untitled)").weight(700),
           new Text(new Date(version.event.dtStart).toLocaleString()).size(12),
           ...(version.event.location ? [new Text(version.event.location).size(12)] : []),
-          ...(version.event.notes?.split("\n")[0]
-            ? [new Text(version.event.notes.split("\n")[0]).size(12)]
-            : []),
+          ...(firstNoteLine ? [new Text(firstNoteLine).size(12)] : []),
           new Text(`Saved ${when.toLocaleString()} · ${name ? "Saved version" : "Original file"}`)
             .size(11)
             .preWrap(),
@@ -834,6 +836,11 @@ export async function runFileAction(id: string, ctx: { entry: unknown }): Promis
         await alertDialog("Only a calendar in Neighbors can be subscribed.");
         return;
       }
+      const sourceName = match[1];
+      if (!sourceName) {
+        await alertDialog("The calendar's Neighbors source could not be determined.");
+        return;
+      }
       const text = await readText(path).catch(() => "");
       const parsed = parseCalendar(text);
       if (!parsed) {
@@ -846,11 +853,11 @@ export async function runFileAction(id: string, ctx: { entry: unknown }): Promis
         return;
       }
       const ok = await confirmDialog(
-        `Subscribe to “${parsed.name}” from ${match[1]}? It stays read-only and updates when ${match[1]} changes it.`,
+        `Subscribe to “${parsed.name}” from ${sourceName}? It stays read-only and updates when ${sourceName} changes it.`,
         { title: "Subscribe in Calendar", okLabel: "Subscribe" },
       );
       if (!ok) return;
-      await createSubscription(path, match[1], text);
+      await createSubscription(path, sourceName, text);
       await openApp("calendar");
     },
     (message) => alertDialog(`Calendar could not subscribe: ${message}`),

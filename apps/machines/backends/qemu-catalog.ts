@@ -32,7 +32,6 @@ interface V86MediaImage {
   use_parts?: boolean;
   fixed_chunk_size?: number;
 }
-type V86MediaKind = "fda" | "hda" | "cdrom";
 interface V86SourceConfig {
   state?: unknown;
   initial_state?: unknown;
@@ -132,7 +131,8 @@ const BIOS_FILES = ["bios-256k.bin", "vgabios-stdvga.bin", "kvmvapic.bin", "linu
 // The media kind → boot argv mapping (media.img is where qemu.js's worker
 // materializes the image in MEMFS). format=raw is explicit — QEMU warns
 // and write-restricts block 0 when it has to probe a raw image.
-const MEDIA_ARGS: Record<string, string[]> = {
+type V86MediaKind = "fda" | "hda" | "cdrom";
+const MEDIA_ARGS: Record<V86MediaKind, string[]> = {
   fda: ["-drive", "file=/pack/media.img,format=raw,if=floppy", "-boot", "a"],
   hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk", "-boot", "c"],
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
@@ -145,7 +145,7 @@ const MEDIA_ARGS: Record<string, string[]> = {
 // base stays pristine). No snapshot=on: that temp qcow2 was session-only
 // and discarded guest writes.
 // A cdrom is read-only by nature.
-const LAZY_MEDIA_ARGS: Record<string, string[]> = {
+const LAZY_MEDIA_ARGS: Partial<Record<V86MediaKind, string[]>> = {
   hda: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=disk", "-boot", "c"],
   cdrom: ["-drive", "file=/pack/media.img,format=raw,if=ide,media=cdrom", "-boot", "d"],
 };
@@ -209,7 +209,8 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
     if (c.state || c.initial_state || c.filesystem || c.bzimage || c.multiboot) continue;
     const kinds = (["fda", "hda", "cdrom"] as const).filter((k) => c[k]);
     if (kinds.length !== 1) continue;
-    const kind: V86MediaKind = kinds[0];
+    const kind = kinds[0];
+    if (!kind) continue;
     const media = c[kind];
     if (!media?.url || !media.size) continue;
     // Part-streamed (lazy) vs whole-fetch. zstd-compressed parts would need
@@ -235,6 +236,8 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
     // RELATIVE_POINTER_GUESTS exceptions boot without USB entirely and use
     // the PS/2 pointer-lock path (see the set's comment).
     const relativePointer = RELATIVE_POINTER_GUESTS.has(p.id);
+    const mediaArgs = lazy ? LAZY_MEDIA_ARGS[kind] : MEDIA_ARGS[kind];
+    if (!mediaArgs) continue;
     out.push({
       id: p.id,
       name: p.name,
@@ -250,7 +253,7 @@ export function deriveQemuX86Profiles(v86Profiles: Profile[]): Profile[] {
           ? { kind, url, size: media.size, lazy: true, chunkSize: media.fixed_chunk_size }
           : { kind, url, size: media.size },
         args: [
-          ...(lazy ? LAZY_MEDIA_ARGS : MEDIA_ARGS)[kind],
+          ...mediaArgs,
           ...(opticalDrive ? TOOLS_CD_ARGS : []),
           ...(relativePointer ? [...BASE_ARGS_HEAD, ...BASE_ARGS_TAIL] : BASE_ARGS),
         ],

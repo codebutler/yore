@@ -57,6 +57,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.vnet.json"]),
   // Strict indexed reads across the system SDK and its imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.system.json"]),
+  // Strict indexed reads across the terminal model and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
 ];
 
 const light = [

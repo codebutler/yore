@@ -47,6 +47,7 @@ export async function findMatches(
     while ((offset = text.indexOf(needle, offset)) !== -1) {
       const start = starts[offset];
       const end = ends[offset + needle.length - 1];
+      if (start === undefined || end === undefined) continue;
       matches.push({ row: Math.floor(start / cols), column: start % cols, length: end - start });
       offset += needle.length;
     }

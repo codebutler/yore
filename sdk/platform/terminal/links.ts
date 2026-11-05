@@ -10,8 +10,11 @@ export function terminalLinks(
   const positions: { row: number; column: number; start: number; end: number }[] = [];
   for (let row = 0; row < lines.length; row++) {
     if (row && !wrapped(row)) text += "\n";
-    for (let column = 0; column < lines[row].length; column++) {
-      const cell = lines[row][column];
+    const line = lines[row];
+    if (!line) continue;
+    for (let column = 0; column < line.length; column++) {
+      const cell = line[column];
+      if (!cell) continue;
       if (!cell.width) continue;
       const start = text.length;
       text += cell.text;
@@ -23,22 +26,25 @@ export function terminalLinks(
   for (const match of text.matchAll(/(?:https?|ftp):\/\/[^\s<>"']+/gu)) {
     found = true;
     let uri = match[0].replace(/[.,;:!?]+$/u, "");
-    for (const [open, close] of [
+    const delimiters: readonly (readonly [string, string])[] = [
       ["(", ")"],
       ["[", "]"],
       ["{", "}"],
-    ])
+    ];
+    for (const [open, close] of delimiters)
       while (uri.endsWith(close) && uri.split(close).length > uri.split(open).length)
         uri = uri.slice(0, -1);
     const start = match.index!,
       end = start + uri.length;
     for (const p of positions) {
       if (p.end <= start || p.start >= end) continue;
-      const cell = lines[p.row][p.column];
+      const sourceLine = lines[p.row];
+      const cell = sourceLine?.[p.column];
+      if (!sourceLine || !cell) continue;
       if (cell.link) continue; // An explicit OSC 8 target wins.
       let line = edited.get(p.row);
       if (!line) {
-        line = [...lines[p.row]];
+        line = [...sourceLine];
         edited.set(p.row, line);
         lines[p.row] = line;
       }

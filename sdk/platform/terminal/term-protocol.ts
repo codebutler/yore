@@ -38,6 +38,7 @@ export function createOscScanner(
   return function scan(bytes: Uint8Array | number[]) {
     for (let k = 0; k < bytes.length; k++) {
       const b = bytes[k];
+      if (b === undefined) continue;
       if (state === 0) {
         if (b === 0x1b) state = 1;
         else if (b === 0x07) onBell?.();

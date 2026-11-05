@@ -9,7 +9,7 @@
 // subscriptions, callbacks into the VM) is per `bindHost` call; one call per
 // VM, disposed with it.
 
-import { isHostPromise, mapHostResult } from "../host-result.ts";
+import { mapHostResult } from "../host-result.ts";
 import { validateArgs } from "../../system/scripting/dictionary.ts";
 import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
@@ -1207,9 +1207,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         // inside every one of them, so those forms' own load()/show()
         // answer at once (load-context.ts).
         const loads = loadOwners();
-        const result = loads ? withLoadContext(loads, () => body(raw, a)) : body(raw, a);
-        return isHostPromise(result)
-          ? Promise.resolve(result).catch((error: unknown) => {
+        const result = mapHostResult(
+          loads ? withLoadContext(loads, () => body(raw, a)) : body(raw, a),
+          (value) => value,
+        );
+        return result instanceof Promise
+          ? result.catch((error: unknown) => {
               throw coded(error);
             })
           : result;

@@ -1,0 +1,12 @@
+sync 42
+promise later
+deferred true
+thenable adopted
+nested promise nested
+nested thenable adopted
+getter once 1
+receiver receiver
+reject getter
+reject call
+reject promise
+settled first

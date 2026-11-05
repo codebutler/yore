@@ -1,0 +1,29 @@
+sdk/platform/renderer/skia-performance.ts
+  s_c50b2544a38862::t_4f7478674c4992 250-251
+sdk/platform/native/skia/objects.ts
+  s_ac3fb4f628f60c::t_a71de547f8b20c 52-56,62,78,313-326,771,925,1069-1071,2024-2029
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aab24f6e21823d0f6f3fe95c19744ebd0d075413",
+  "prompts": {},
+  "sessions": {
+    "s_ac3fb4f628f60c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfb-e394-7793-83a3-f2c2fff8939b",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

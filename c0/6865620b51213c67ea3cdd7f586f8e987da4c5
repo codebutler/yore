@@ -1,0 +1,193 @@
+.claude/rules/document-windows.md
+  s_c50b2544a38862::t_c22c3e9f8be3a6 3-4,50-73
+CLAUDE.md
+  s_c50b2544a38862::t_1394a213b77fc5 83,118-119
+apps/help/sdk-index.json
+  s_c50b2544a38862::t_b0a75c1a9f9651 1
+apps/legacy-classic-worker-syntax.test.ts
+  s_c50b2544a38862::t_70669be65feb0d 6-7
+apps/scribe/errors-vm.test.ts
+  s_c50b2544a38862::t_4441d5d9a62604 45
+apps/scribe/store.test.ts
+  s_c50b2544a38862::t_cd52974a00f5cc 74,163,172
+apps/scribe/store.ts
+  s_c50b2544a38862::t_a5c1367412576f 93
+blog/2026-11-05-generated-preview-without-desktop-access.md
+  s_c50b2544a38862::t_155ee0bfc0494e 1-96
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_c50b2544a38862::t_37b47395c3ddfe 1-91
+blog/2026-11-05-waiting-for-the-answer.md
+  s_c50b2544a38862::t_8fcc6b4ade8dca 1-129
+blog/feed.xml
+  s_c50b2544a38862::t_8b34c080ad8004 8-52
+docs/benchmarks/2026-11-05-wren-wire-results.json
+  s_c50b2544a38862::t_51e616aaa79dc9 1-3479
+docs/engine-modules.md
+  s_c50b2544a38862::t_e7149f9552e316 42,44-46
+docs/repros/wren-control-preview.js
+  s_c50b2544a38862::t_ba6e23c9c106b5 1-24
+docs/superpowers/plans/2026-11-03-scriptc-single-file-native-desktop.md
+  s_c50b2544a38862::t_c866c3f14444b6 274
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_c50b2544a38862::t_598ed1c09a5ee8 513-532
+docs/superpowers/plans/2026-11-04-wren-wire-without-json.md
+  s_c50b2544a38862::t_102d87d9357184 3-5,15,286,307-531
+docs/wren-control-preview.md
+  s_c50b2544a38862::t_321b7c824bc79c 1-106
+jsconfig.json
+  s_c50b2544a38862::t_fb2d48aac3f95b 2
+package.json
+  s_c50b2544a38862::t_ad9e7242a2b8e7 29
+scripts/bench-wire-codecs.ts
+  s_c50b2544a38862::t_d0388dbbd78247 1-158
+scripts/bench-wren-events-cli.ts
+  s_c50b2544a38862::t_bc26e587079833 1-20
+scripts/bench-wren-events.ts
+  s_c50b2544a38862::t_ee1b0e01c915bc 1-311
+scripts/bench-wren-wire.ts
+  s_c50b2544a38862::t_95cc84173179b7 13
+scripts/benchmark-stats.ts
+  s_c50b2544a38862::t_41e382430f2c8c 1-15
+scripts/native/desktop-composition.ts
+  s_c50b2544a38862::t_ff8fc94f897e20 1-31
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_5f01febbd63346 1409-1412,1416-1419,1423-1426,1471-1472,1982
+scripts/native/scriptc/README.md
+  s_c50b2544a38862::t_5ffbf541ec32b8 93-99
+scripts/native/scriptc/coverage.mjs
+  s_c50b2544a38862::t_07a1dae0c407d1 18-19,26,29-36,140,144,152-153
+scripts/native/scriptc/coverage.test.mjs
+  s_c50b2544a38862::t_8765f32c787b60 2-8,106-112
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_358c5ebcba8cda 1-57
+scripts/native/scriptc/probes/wasmtime/README.md
+  s_c50b2544a38862::t_315189cd6114e7 35-48
+scripts/native/scriptc/probes/wasmtime/yore-native/src/wasm.rs
+  s_c50b2544a38862::t_c5e0752f8a78db 847-850
+scripts/native/scriptc/probes/wasmtime/yore-native/src/wasm_call_tests.rs
+  s_c50b2544a38862::t_f5a338c04b4001 1-155
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_07dc961a609956 1-95
+scripts/native/scriptc/slice-session.test.ts
+  s_c50b2544a38862::t_894df60411a6ef 1-87
+scripts/native/scriptc/slice-session.ts
+  s_c50b2544a38862::t_698435441d4134 1-83
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_f6b45d0b3a22ea 1-85
+scripts/prepare-wire-codec-bench.ts
+  s_c50b2544a38862::t_8bace5f7b973be 1-38
+scripts/vendor-engine-modules.mjs
+  s_c50b2544a38862::t_b9e1968a351e6b 45
+sdk/gui/form.test.ts
+  s_c50b2544a38862::t_40a4380959dce6 5,450-489
+sdk/gui/internal/widgets/window.ts
+  s_c50b2544a38862::t_ad971dece63ac0 106,1909-1910,1919
+sdk/gui/internal/window-lifetime.test.ts
+  s_c50b2544a38862::t_0ad8af76128910 1-107
+sdk/gui/internal/window-lifetime.ts
+  s_c50b2544a38862::t_78707c1e51d0c2 1-23
+sdk/platform/vendors/doom-pthread.ts
+  s_c50b2544a38862::t_c866e2c1aeac3e 4-6,9
+sdk/platform/vendors/doom-worker-host.ts
+  s_c50b2544a38862::t_54863c253494ff 37
+sdk/wren/bindings/dispatch.ts
+  s_c50b2544a38862::t_2a99c59e74faa8 123-124,1189-1197
+sdk/wren/bindings/emit-wren.ts
+  s_c50b2544a38862::t_d2ced320f8efdd 248,271,531,633,637
+sdk/wren/debug-engine.ts
+  s_c50b2544a38862::t_f74428c5969a45 61-62,114-115,292-296
+sdk/wren/debug-stopped.test.ts
+  s_c50b2544a38862::t_97d4f3b9161703 220-258,360-397
+sdk/wren/diagnostics.ts
+  s_c50b2544a38862::t_7f8e40670608d5 79
+sdk/wren/form-load-vm.test.ts
+  s_c50b2544a38862::t_6b953cc2623710 12,320-344,346,350,357-384,386,388
+sdk/wren/host-results-vm.test.ts
+  s_c50b2544a38862::t_a5bcce48ee0915 1-70
+sdk/wren/host-source.ts
+  s_c50b2544a38862::t_fbd2624b7bc937 16-17,23,26-27,32,35-40
+sdk/wren/main.ts
+  s_c50b2544a38862::t_19afc2b3eef746 63-64,85-95
+sdk/wren/parse-vm.test.ts
+  s_c50b2544a38862::t_1696db9da7d8fb 1-60
+sdk/wren/runtime/control-preview.test.ts
+  s_c50b2544a38862::t_9d9237151a684b 30-271
+sdk/wren/runtime/control-preview.ts
+  s_c50b2544a38862::t_39e32e3f738555 4,7,9,86-88,91-99,115-120,141-157,159,161-166,179-192,197,201-214,236-244
+sdk/wren/runtime/prelude.test.ts
+  s_c50b2544a38862::t_c651ae482053b2 193
+sdk/wren/runtime/run-commands.test.ts
+  s_c50b2544a38862::t_482b614ecfcd7d 582-603
+sdk/wren/runtime/run-documents.test.ts
+  s_c50b2544a38862::t_d3799d02b71f53 36-40,218-225,252,273-308,365,367,370,378,381-383,387-388,392-394,466-469
+sdk/wren/runtime/run-lifecycle.test.ts
+  s_c50b2544a38862::t_c520a5e4aec1bc 17,80-84,112-114,119,124-169
+sdk/wren/runtime/test-run.ts
+  s_c50b2544a38862::t_422c81a6e4f7b7 6-7
+sdk/wren/runtime/testing/program-host.test.ts
+  s_c50b2544a38862::t_62e73b94e1c1f2 3,53-56,72,74-75,81-94
+sdk/wren/runtime/testing/program-host.ts
+  s_c50b2544a38862::t_8ddc0ee31ea5d5 1,6-9,108,140,304,665-682,684-691,694-695,697-700,708,723-750,753-762,986-987,991-993,1007-1008,1051-1052,1061,1063,1068,1074-1080,1337-1349,1452-1456,1475-1481,1509-1510,2016-2019,2067,2242,2245,2256,2259-2261,2362,2376,2380,2412-2413,2416-2418,2448-2449
+sdk/wren/stdlib.test.ts
+  s_c50b2544a38862::t_afbebec8b07451 10,370-460
+sdk/wren/stdlib.ts
+  s_c50b2544a38862::t_3f9e5a21ecd4f0 324,327-329
+sdk/wren/types.ts
+  s_c50b2544a38862::t_cca3fdc3018282 377-379
+sdk/wren/wasm.test.ts
+  s_c50b2544a38862::t_0565bff7d19875 28
+sdk/wren/wasm.ts
+  s_c50b2544a38862::t_f6767de5fca82a 54-55,494-497
+sdk/wren/wire-vm.test.ts
+  s_c50b2544a38862::t_d06b93ac2acaa9 74-134
+shell/app-providers.ts
+  s_c50b2544a38862::t_0d60829f3b4fd5 7-9,15
+shell/background-services.ts
+  s_c50b2544a38862::t_855143fd4a77cd 1-12
+shell/boot.ts
+  s_c50b2544a38862::t_21afe811cc8655 7,37,42,181
+shell/desktop-host-service-composition.ts
+  s_c50b2544a38862::t_f5707e0878bacb 1-181
+shell/desktop-host-services.ts
+  s_c50b2544a38862::t_764e75e05a7f18 1-2,5-9
+shell/desktop-runtime-composition.ts
+  s_c50b2544a38862::t_b46f819502d144 1-291
+shell/desktop-runtime.ts
+  s_c50b2544a38862::t_518c123ce0a0f2 1-4,6-7,9-14,16-22
+shell/desktop/index.ts
+  s_c50b2544a38862::t_045464abd7d2d9 156-160,162,177
+shell/native-app-table.test.ts
+  s_c50b2544a38862::t_581afa2a444bed 1-25
+shell/native-app-table.ts
+  s_c50b2544a38862::t_888d022b4e47f7 1-88
+shell/run-desktop.ts
+  s_c50b2544a38862::t_f12f83776aa6a9 11
+shell/wrap-app-provider.test.ts
+  s_c50b2544a38862::t_1920ea6ab6a4bc 1,9,50,92
+shell/wrap-app-provider.ts
+  s_c50b2544a38862::t_d7534d422c0ef4 19,76,85,129,133,148
+test-fixtures/test-app-table.ts
+  s_c50b2544a38862::t_c57ebb897f4cd5 7
+vendor/wren/SOURCE.md
+  s_c50b2544a38862::t_733e67097831a1 6,18
+vendor/wren/wren_host.c
+  s_c50b2544a38862::t_dc12b1fa04be81 40,84-88,95-104,113,132,419-678,929-930
+vite.config.mts
+  s_c50b2544a38862::t_bf12e764f3c83e 81-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c06865620b51213c67ea3cdd7f586f8e987da4c5",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

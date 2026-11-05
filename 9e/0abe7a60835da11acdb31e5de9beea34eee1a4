@@ -1,0 +1,31 @@
+scripts/native/scriptc/probes/wasmtime/README.md
+  s_e17d7f22a1a07d::t_96b3d987cfd9ce 35-48
+scripts/native/scriptc/probes/wasmtime/yore-native/src/wasm.rs
+  s_e17d7f22a1a07d::t_24d1d867683b13 847-850
+scripts/native/scriptc/probes/wasmtime/yore-native/src/wasm_call_tests.rs
+  s_c50b2544a38862::t_caaac7c0a9d60c 1-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e0abe7a60835da11acdb31e5de9beea34eee1a4",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e17d7f22a1a07d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfb-2952-7710-9611-e6b656e366bf",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

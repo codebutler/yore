@@ -50,6 +50,12 @@ import type { MapInk, MapStep } from "./map-frame.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 // ── structural slices of data-source.js's dataset shapes (checkJs:false) ──
 interface RingFeature {
   rings: [number, number][][];
@@ -57,8 +63,9 @@ interface RingFeature {
 interface LineFeature {
   pts: [number, number][];
 }
+type RoadClass = "P" | "S" | "A" | "L" | "O" | "_";
 interface RoadFeature extends LineFeature {
-  cls?: string;
+  cls?: RoadClass;
 }
 interface CityFeature {
   lon: number;
@@ -232,9 +239,16 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     for (const o of overlays) o.src.refresh(W, H, unproject);
     const provider = (layer: string) => {
       for (let i = overlays.length - 1; i >= 0; i--) {
-        const o = overlays[i];
-        const arr = (o.src as unknown as Record<string, { length: number }>)[layer];
-        if (o.provides.includes(layer) && arr.length) return o.src;
+        const o = requiredAt(overlays, i, "Atlas overlay");
+        const arr =
+          layer === "land"
+            ? o.src.land
+            : layer === "water"
+              ? o.src.water
+              : layer === "rivers"
+                ? o.src.rivers
+                : null;
+        if (o.provides.includes(layer) && arr?.length) return o.src;
       }
       return null;
     };
@@ -298,11 +312,17 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       });
     };
     if (d.tiled) {
-      const groups: Record<string, RoadFeature[]> = { P: [], S: [], A: [], L: [], O: [], _: [] };
-      for (const r of roadsToDraw) (groups[r.cls!] || groups._).push(r);
-      const WMUL: Record<string, number> = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
-      for (const c of ["O", "L", "A", "_", "S", "P"])
-        if (groups[c].length) strokeRoads(groups[c], WMUL[c]);
+      const groups: Record<RoadClass, RoadFeature[]> = { P: [], S: [], A: [], L: [], O: [], _: [] };
+      for (const r of roadsToDraw) {
+        const roadClass = r.cls ?? "_";
+        groups[roadClass].push(r);
+      }
+      const WMUL: Record<RoadClass, number> = { O: 0.5, L: 0.65, A: 0.9, _: 1, S: 1.4, P: 2 };
+      for (const c of ["O", "L", "A", "_", "S", "P"] as const) {
+        const group = groups[c];
+        const width = WMUL[c];
+        if (group.length) strokeRoads(group, width);
+      }
     } else {
       strokeRoads(roadsToDraw, 1);
     }
@@ -365,22 +385,20 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   // ---- routing (graph build/search is pure logic in store.ts) --------------
   function computeRoute(): void {
     if (routePts.length < 2) return;
+    const startPoint = requiredAt(routePts, 0, "Atlas route start");
+    const endPoint = requiredAt(routePts, 1, "Atlas route end");
     if (!graph) graph = buildRoadGraph(data!.roads);
     state.message.set("Calculating route…");
     // defer so the message paints before the (synchronous) search
     setTimeout(() => {
       const g = graph!;
-      const a = nearestGraphNode(g, routePts[0].lon, routePts[0].lat);
-      const b = nearestGraphNode(g, routePts[1].lon, routePts[1].lat);
+      const a = nearestGraphNode(g, startPoint.lon, startPoint.lat);
+      const b = nearestGraphNode(g, endPoint.lon, endPoint.lat);
       const res = a && b ? findRoute(g, a, b) : null;
       if (res) {
         // stitch the clicked endpoints onto the snapped network path
         routePath = {
-          coords: [
-            [routePts[0].lon, routePts[0].lat],
-            ...res.coords,
-            [routePts[1].lon, routePts[1].lat],
-          ],
+          coords: [[startPoint.lon, startPoint.lat], ...res.coords, [endPoint.lon, endPoint.lat]],
         };
         state.message.set(`Route: ${Math.round(res.miles).toLocaleString()} mi via highways`);
       } else {

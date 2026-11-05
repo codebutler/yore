@@ -28,7 +28,6 @@ import {
   type ProgramLines,
 } from "../debug-lines.ts";
 import { ProgramFailure } from "./program-failure.ts";
-import { createEnteredForms } from "../current-form.ts";
 import {
   createFakes,
   notSettled,
@@ -848,16 +847,17 @@ export async function startProgramHost(
   const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
-  /** The startup form is entered by the prelude before it starts its Load. */
+  /** The form selected for startup, before any Load handlers run. */
   const startFormId: string | null = opts.startup
     ? formOf(opts.startup.form)
     : p.project.startup === STARTUP_MAIN
       ? null
       : p.project.startup;
-  const entered = createEnteredForms();
   const blockOwners = new Map<number, string | null>();
-  const activeForm = (): string | null =>
-    entered.current(bindings?.runningBlocks() ?? [], (id) => blockOwners.get(id) ?? null);
+  const activeForm = (): string | null => {
+    const block = bindings?.callingBlock() ?? null;
+    return block === null ? null : (blockOwners.get(block) ?? null);
+  };
   const formLives = new Map<string, AbortController>();
   const formLife = (fid: string): AbortSignal => {
     let life = formLives.get(fid);
@@ -1294,14 +1294,6 @@ export async function startProgramHost(
       rowsDebug: opts.rowsDebug === true,
     }),
     methods: {
-      "wrench.enter": json((fid: string) => {
-        entered.enter(fid, bindings?.runningBlocks().at(-1) ?? null);
-        return null;
-      }),
-      "wrench.leave": json((fid: string) => {
-        entered.leave(fid);
-        return null;
-      }),
       // A bound row's formula failed (F16 § 8.1): the run turns it into the
       // amber cord; here it is told to `onBindingFailed` (a preview names the
       // binding in its error). Unanswered, it surfaced as the VM's first error
@@ -1316,10 +1308,6 @@ export async function startProgramHost(
         const instance = bindings!.resolve(ref) as Parameters<typeof wrapForm.unwrap>[0];
         adoptForm(fid, wrapForm.unwrap(instance));
         return "null";
-      },
-      // A made visual's layer (runtime.ts's showOnDesktop): never here.
-      "wrench.desktop": () => {
-        throw new Error("a test run has no desktop layer");
       },
     },
     hosts: {
@@ -1365,8 +1353,9 @@ export async function startProgramHost(
       },
       // runtime.ts's: an event block is its object's form's; any other the
       // form whose code handed it over.
-      blockCaller: (id, subscribed) => {
-        const fid = (subscribed && formOfInstance(subscribed.instance)) ?? activeForm();
+      blockCaller: (id, subscribed, owner) => {
+        const instance = subscribed?.instance ?? owner;
+        const fid = (instance && formOfInstance(instance)) ?? activeForm();
         blockOwners.set(id, fid);
         if (fid === null) return;
         const host = formHosts.get(fid);
@@ -1411,7 +1400,6 @@ export async function startProgramHost(
       try {
         return await engine.interpret(source, debugOptions(options));
       } finally {
-        entered.interpretSettled();
         // What it ran may have built controls (a Repeater's rows).
         syncBuilt();
       }
@@ -1977,18 +1965,16 @@ export async function startProgramHost(
     // Running before its first host call can come back.
     if (attached) mainRunning = true;
     const before = vm.errors().length;
-    const startRun = engine
-      .interpret(
-        startSource(
-          startFormId === null ? "main" : { form: startFormId },
-          opts.stopBeforeLoad === true,
-        ),
-        {
-          ...debugOptions({ library: true }),
-          ...(stepInto ? { debug: true, stepInto: true } : {}),
-        },
-      )
-      .finally(() => entered.interpretSettled());
+    const startRun = engine.interpret(
+      startSource(
+        startFormId === null ? "main" : { form: startFormId },
+        opts.stopBeforeLoad === true,
+      ),
+      {
+        ...debugOptions({ library: true }),
+        ...(stepInto ? { debug: true, stepInto: true } : {}),
+      },
+    );
     if (attached) {
       // Main.run() runs on: the start is over once it waits for input or
       // ends. Its failure is its exit code, not the start's.

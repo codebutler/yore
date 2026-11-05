@@ -3303,17 +3303,42 @@ export class SkiaTree {
     this.cachedPicture = null;
     this.#damaged.clear();
     const target = backing.getCanvas();
+    // `yore.skia.damageVerify`: the raster before the repaint, so a
+    // difference can say whether its pixels were repainted at all.
+    const before = damageVerifyEnabled()
+      ? target.readPixels(0, 0, {
+          width: backing.width(),
+          height: backing.height(),
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })
+      : null;
     try {
-      for (const rect of damage) {
+      for (const damaged of damage) {
+        // Out to whole raster pixels. At a fractional scale an edge can land
+        // on a pixel's centre (window x 481 at 1.5: raster 745.5), and the
+        // GPU decides that tie one way for the clear and another for the
+        // draws: the pixel is drawn over without being cleared, and a
+        // shadow there darkens with every repaint (dpr 1.5, Text's right
+        // edge). A pixel-aligned clip has no tie; the paint below covers it.
+        const left = Math.floor((damaged.left - origin.left) * scale);
+        const top = Math.floor((damaged.top - origin.top) * scale);
+        const right = Math.ceil((damaged.right - origin.left) * scale);
+        const bottom = Math.ceil((damaged.bottom - origin.top) * scale);
+        const rect: Rect = {
+          left: left / scale + origin.left,
+          top: top / scale + origin.top,
+          right: right / scale + origin.left,
+          bottom: bottom / scale + origin.top,
+          width: (right - left) / scale,
+          height: (bottom - top) / scale,
+        };
         target.save();
         try {
+          target.clipRect(kit.LTRBRect(left, top, right, bottom), kit.ClipOp.Intersect, false);
           target.scale(scale, scale);
           target.translate(-origin.left, -origin.top);
-          target.clipRect(
-            kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom),
-            kit.ClipOp.Intersect,
-            false,
-          );
           target.clear(kit.TRANSPARENT);
           paint(
             target,
@@ -3333,7 +3358,7 @@ export class SkiaTree {
       if (!this.cachedPicture) this.releasePicture();
     }
     if (this.cachedPicture && damageVerifyEnabled())
-      this.#verifyDamage(backing, damage, origin, scale, paint);
+      this.#verifyDamage(backing, damage, origin, scale, paint, before);
   }
 
   /** `yore.skia.damageVerify`: paint the whole window into a scratch surface
@@ -3344,6 +3369,7 @@ export class SkiaTree {
     origin: { readonly left: number; readonly top: number },
     scale: number,
     paint: (canvas: SkiaCanvas, cull?: PaintCull, cacheRootOpacity?: boolean) => void,
+    before: Uint8Array | Float32Array | null = null,
   ): void {
     const { kit } = this.target;
     const scratch = backing.getCanvas().makeSurface({
@@ -3378,6 +3404,7 @@ export class SkiaTree {
         top = pixels.height,
         right = 0,
         bottom = 0;
+      let first = -1;
       if (ours && theirs && ours.length === theirs.length) {
         for (let i = 0; i < ours.length; i += 4) {
           let delta = 0;
@@ -3385,6 +3412,7 @@ export class SkiaTree {
             delta = Math.max(delta, Math.abs(ours[i + channel]! - theirs[i + channel]!));
           maximum = Math.max(maximum, delta);
           if (delta <= 1) continue;
+          if (first < 0) first = i;
           const x = (i / 4) % pixels.width,
             y = Math.floor(i / 4 / pixels.width);
           left = Math.min(left, x);
@@ -3398,6 +3426,41 @@ export class SkiaTree {
           `after repainting ${damage.length} rect(s), ${Math.round(damage.reduce((sum, rect) => sum + rect.width * rect.height, 0))} px² (max delta ${maximum}` +
           `${maximum > 1 && Number.isFinite(maximum) ? `, difference bbox ${left},${top}–${right},${bottom}` : ""})`,
       );
+      if (first >= 0 && ours && theirs) {
+        // Where the repaint's clip fell, in raster pixels, and the first
+        // differing pixel before the repaint, after it, and as a full paint
+        // draws it: `before` equal to `repainted` means the clip left it
+        // out; `repainted` darker than `before` and climbing over repaints
+        // means it was drawn over without being cleared (a clip-edge tie).
+        const device = (rect: Rect) => ({
+          window: [rect.left, rect.top, rect.right, rect.bottom],
+          raster: [
+            (rect.left - origin.left) * scale,
+            (rect.top - origin.top) * scale,
+            (rect.right - origin.left) * scale,
+            (rect.bottom - origin.top) * scale,
+          ],
+        });
+        const at = (data: ArrayLike<number> | null) =>
+          data ? Array.from({ length: 4 }, (_, c) => data[first + c]!) : null;
+        const detail = {
+          root: this.scene.rootId,
+          scale,
+          origin,
+          rects: damage.map(device),
+          pixel: [(first / 4) % pixels.width, Math.floor(first / 4 / pixels.width)],
+          before: at(before),
+          repainted: at(ours),
+          full: at(theirs),
+        };
+        // Its own prefix: the `[skia-damage]` lines are one per check.
+        console.info("[skia-damage-detail]", detail);
+        // The last few, for a harness (`--dump yoreSkiaDamageDetail`).
+        const ring = ((globalThis as { yoreSkiaDamageDetail?: unknown[] }).yoreSkiaDamageDetail ??=
+          []);
+        ring.push(detail);
+        if (ring.length > 20) ring.splice(0, ring.length - 20);
+      }
     } finally {
       scratch.dispose();
     }

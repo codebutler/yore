@@ -1,0 +1,21 @@
+blog/2026-11-05-a-windows-owner-is-not-its-caller.md
+  s_54a16b1fabe656::t_67c6428a5e07d8 96-126
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_54a16b1fabe656::t_496d4d401147f9 607-631
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71cd99a4ce80e83a4052112b3012a2d61e8336b0",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

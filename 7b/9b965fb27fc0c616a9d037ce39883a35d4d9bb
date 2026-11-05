@@ -1,0 +1,33 @@
+sdk/platform/native/audio/analysis.ts
+  s_748db6edac0f8f::t_3856e8b39b64ae 16-17,33-37,41,43,46,61-63,66-67,72-74
+  s_748db6edac0f8f::t_c2d47434f5a960 45,64-65
+tsconfig.audio.json
+  s_748db6edac0f8f::t_04c4cbb000549a 1-6
+sdk/platform/native/audio/output.ts
+  s_748db6edac0f8f::t_3856e8b39b64ae 105-107,109,115
+  s_748db6edac0f8f::t_c2d47434f5a960 110-111
+sdk/platform/native/audio/decoder.ts
+  s_748db6edac0f8f::t_3856e8b39b64ae 109,155-156,158-163
+scripts/typecheck.mjs
+  s_748db6edac0f8f::t_5aac82b7d9f561 62-63
+sdk/platform/native/audio/speech.ts
+  s_748db6edac0f8f::t_c2d47434f5a960 86-87
+sdk/platform/native/audio/graph-worker.ts
+  s_748db6edac0f8f::t_3856e8b39b64ae 58-59,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b9b965fb27fc0c616a9d037ce39883a35d4d9bb",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_4dca1ea85277da::t_eddcff3ae3bc83 263-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a1266cc23b207e38a0573aa4dce42eb9583c20c",
+  "prompts": {},
+  "sessions": {
+    "s_4dca1ea85277da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab62-0076-7643-aa75-bd31d5fbb48a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

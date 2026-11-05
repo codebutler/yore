@@ -1,0 +1,56 @@
+scripts/native/scriptc/probes/run.mjs
+  s_d32a35bef22d9f::t_efb210b0cdf66e 1-166
+  s_d32a35bef22d9f::t_c8f478edc19a0a 167-175
+scripts/native/scriptc/README.md
+  s_d32a35bef22d9f::t_3720efd0700cfc 47-62
+scripts/native/scriptc/probes/broadcast-channel/child.ts
+  s_d32a35bef22d9f::t_9a9f4d0caa94ed 1-8
+scripts/native/scriptc/probes/broadcast-channel/expected.txt
+  s_d32a35bef22d9f::t_c13d34bc7a2928 1
+scripts/native/scriptc/probes/broadcast-channel/main.ts
+  s_d32a35bef22d9f::t_ec0ba51fd2f237 1-15
+scripts/native/scriptc/probes/fork-session/expected.txt
+  s_d32a35bef22d9f::t_da35c000bf9135 1-2
+scripts/native/scriptc/probes/fork-session/main.ts
+  s_d32a35bef22d9f::t_f408e4dc7f65ac 1-16
+scripts/native/scriptc/probes/fork-session/session.ts
+  s_d32a35bef22d9f::t_0e472c62104fa1 1-6
+scripts/native/scriptc/probes/wasm-from-bytes/bun.ts
+  s_d32a35bef22d9f::t_48f7ab74bd91d9 1-13
+scripts/native/scriptc/probes/wasm-from-bytes/expected.txt
+  s_d32a35bef22d9f::t_2e2f3f1c2289b2 1-4
+scripts/native/scriptc/probes/wasm-from-bytes/main.ts
+  s_d32a35bef22d9f::t_fdee95a1c7c0eb 1-14
+scripts/native/scriptc/probes/wasm-from-bytes/probe.json
+  s_d32a35bef22d9f::t_2cbf56b74dbab7 1-5
+scripts/native/scriptc/probes/wasm-from-bytes/wren-run.ts
+  s_d32a35bef22d9f::t_fcbbfb4a76161c 1-86
+scripts/native/scriptc/probes/worker-shared-buffer/child.ts
+  s_d32a35bef22d9f::t_cbd7556f910f55 1-21
+scripts/native/scriptc/probes/worker-shared-buffer/expected.txt
+  s_d32a35bef22d9f::t_05cd8ee229f0cc 1-2
+scripts/native/scriptc/probes/worker-shared-buffer/main.ts
+  s_d32a35bef22d9f::t_d3fd61b6ccfc33 1-50
+scripts/native/scriptc/probes/worker-through-argument/child.ts
+  s_d32a35bef22d9f::t_4e32b9a28cf3a5 1-5
+scripts/native/scriptc/probes/worker-through-argument/expected.txt
+  s_d32a35bef22d9f::t_ec67ce9eae7ea2 1-4
+scripts/native/scriptc/probes/worker-through-argument/main.ts
+  s_d32a35bef22d9f::t_5ea4aeb877cc03 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3bd8c12eb8b93157cd843c89c756c94344090f9a",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

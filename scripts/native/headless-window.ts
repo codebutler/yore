@@ -137,7 +137,7 @@ export function createHeadlessWindow(
           );
           presentedFrame = id;
           presentedAt = performance.now();
-          if (!pixels) throw new Error("Headless frame readback failed");
+          if (!(pixels instanceof Uint8Array)) throw new Error("Headless frame readback failed");
           const frame = {
             width: requested.surfacePixels.width,
             height: requested.surfacePixels.height,

@@ -426,7 +426,7 @@ export function decodeNativeDesktopPng(
       if (!(pixels instanceof Uint8Array)) throw new Error("Remote PNG has no pixels");
       return { width, height, data: new Uint8ClampedArray(pixels) };
     } finally {
-      surface.delete();
+      surface.dispose();
     }
   } finally {
     image.delete();
@@ -453,7 +453,7 @@ function encodeNativeDesktopPng(
       image.delete();
     }
   } finally {
-    surface.delete();
+    surface.dispose();
   }
 }
 
@@ -745,7 +745,8 @@ export async function createNativeRenderer(options: {
                     alphaType: native.kit.AlphaType.Unpremul,
                     colorSpace: native.kit.ColorSpace.SRGB,
                   });
-                  if (!data) throw new Error("Native desktop frame readback failed");
+                  if (!(data instanceof Uint8Array))
+                    throw new Error("Native desktop frame readback failed");
                   options.trace?.({
                     kind: "remote-capture-readback",
                     time: performance.now(),

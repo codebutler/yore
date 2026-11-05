@@ -1,0 +1,19 @@
+blog/2026-11-05-the-last-javascript.md
+  s_d32a35bef22d9f::t_2811b25bafbf3e 1-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b84a42cdd8fe4eee42aa061d9b478e51ae6732fc",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

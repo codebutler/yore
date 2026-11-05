@@ -56,6 +56,7 @@ test("the shared slice session discovers only Calc and releases hosts after its 
     expect(Object.keys(APPS)).toEqual(["calc"]);
     expect(APPS.calc?.label).toBe("Calc");
     expect(session.owner.backgroundServices).toEqual([]);
+    expect(session.owner.bootServices).toEqual([]);
     const services = hostServicesOf(host.environment).sessions!;
     expect(() => services.engine("doom")).toThrow("unavailable: engine doom on scriptc");
     expect(() => services.webContent()).toThrow("unavailable: web content on scriptc");

@@ -20,6 +20,7 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "shell/app-table.ts",
     "shell/bundled-wap-catalog.ts",
     "shell/engines.ts",
+    "shell/boot-services-full.ts",
     "scripts/native/desktop.ts",
     "sdk/system/kernel/futex.ts",
     "sdk/platform/media/browser.ts",
@@ -58,6 +59,7 @@ test("Bun still composes the full app, engine and background service tables", as
     "shell/bundled-wap-catalog.ts",
     "shell/engines.ts",
     "shell/background-services.ts",
+    "shell/boot-services-full.ts",
     "scripts/native/desktop-composition.ts",
   ])
     expect(inputs).toContain(included);

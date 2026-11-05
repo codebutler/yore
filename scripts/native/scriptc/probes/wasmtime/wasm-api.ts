@@ -161,6 +161,12 @@ function readValue(slot: number, code: number): WasmValue {
 interface HostEntry {
   // Function: what both kinds of HostFunction are, so `apply` takes either.
   fn: Function;
+  /** The call with its arguments read from scratch, made once per import at
+   *  link time with the arity's typed view: a typed call, where `apply` on a
+   *  `Function` runs in scriptc's dynamic tier (an argument array walked by an
+   *  iterator, its keys formatted with snprintf: 23% of a suspending Wren host
+   *  call's time). NO_INVOKE past MAX_TYPED_ARITY, which keeps `apply`. */
+  invoke: () => unknown;
   params: number[];
   results: number[];
   name: string;
@@ -206,10 +212,15 @@ function hostHandler(hostId: number): number {
 function hostCall(hostId: number): number {
   const host = hostFunctions[hostId];
   try {
-    const params = host.params;
-    const args: WasmValue[] = [];
-    for (let i = 0; i < params.length; i++) args.push(readValue(i, params[i]));
-    const result: unknown = host.fn.apply(undefined, args);
+    let result: unknown;
+    const invoke = host.invoke;
+    if (invoke !== NO_INVOKE) result = invoke();
+    else {
+      const params = host.params;
+      const args: WasmValue[] = [];
+      for (let i = 0; i < params.length; i++) args.push(readValue(i, params[i]));
+      result = host.fn.apply(undefined, args);
+    }
     const results = host.results;
     if (results.length === 1) writeValue(0, results[0], result);
     else if (results.length > 1) {
@@ -223,12 +234,78 @@ function hostCall(hostId: number): number {
   }
 }
 
+// The typed views of a host function, one per arity. A dynamic value becomes
+// a typed function in scriptc only by assignment from `any` to a fixed-arity
+// type, so each view is made once here, never on the call path.
+type V = WasmValue;
+const MAX_TYPED_ARITY = 9;
+/** Past MAX_TYPED_ARITY: hostCall keeps `apply`. */
+const NO_INVOKE = (): unknown => undefined;
+function typedInvoke(fn: unknown, params: number[]): () => unknown {
+  // oxlint-disable-next-line typescript/no-explicit-any -- the one route scriptc compiles from a dynamic function to a typed one
+  const dynamic: any = fn;
+  const p = params;
+  const a = (i: number): V => readValue(i, p[i]);
+  switch (p.length) {
+    case 0: {
+      const f: () => unknown = dynamic;
+      return () => f();
+    }
+    case 1: {
+      const f: (a0: V) => unknown = dynamic;
+      return () => f(a(0));
+    }
+    case 2: {
+      const f: (a0: V, a1: V) => unknown = dynamic;
+      return () => f(a(0), a(1));
+    }
+    case 3: {
+      const f: (a0: V, a1: V, a2: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2));
+    }
+    case 4: {
+      const f: (a0: V, a1: V, a2: V, a3: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3));
+    }
+    case 5: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4));
+    }
+    case 6: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5));
+    }
+    case 7: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V, a6: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5), a(6));
+    }
+    case 8: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V, a6: V, a7: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5), a(6), a(7));
+    }
+    case MAX_TYPED_ARITY: {
+      const f: (a0: V, a1: V, a2: V, a3: V, a4: V, a5: V, a6: V, a7: V, a8: V) => unknown = dynamic;
+      return () => f(a(0), a(1), a(2), a(3), a(4), a(5), a(6), a(7), a(8));
+    }
+    default:
+      return NO_INVOKE;
+  }
+}
+
 function hostFunction(fn: HostFunction, params: number[], results: number[], name: string): number {
   if (!handlerInstalled) {
     yw.setHostHandler(hostHandler);
     handlerInstalled = true;
   }
-  hostFunctions.push({ fn, params, results, name, calls: 0, ms: 0 });
+  hostFunctions.push({
+    fn,
+    invoke: typedInvoke(fn, params),
+    params,
+    results,
+    name,
+    calls: 0,
+    ms: 0,
+  });
   for (let i = 0; i < params.length; i++) scratch.setBigInt64(i * 8, BigInt(params[i]), true);
   for (let i = 0; i < results.length; i++)
     scratch.setBigInt64((params.length + i) * 8, BigInt(results[i]), true);

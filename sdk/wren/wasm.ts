@@ -349,6 +349,8 @@ function wrenModule(callbacks: WrenCallbacks): {
   let state = NORMAL;
   /** The data block of the stack unwound now (0 when none). */
   let data = 0;
+  /** The block every suspension unwinds into (0 until the first). */
+  let block = 0;
   /** What the suspended import returns once it is rewound. */
   let sleepValue = 0;
   /** The arguments of the interpret whose stack is unwound. */
@@ -363,8 +365,11 @@ function wrenModule(callbacks: WrenCallbacks): {
   function suspend(answer: Promise<number>): number {
     if (!interpreting) throw new Error("wren.wasm: a host call suspended outside interpret");
     state = UNWINDING;
-    // The block: [stack start, stack end, unused] then the stack itself.
-    const block = malloc(12 + ASYNCIFY_STACK);
+    // The block: [stack start, stack end, unused] then the stack itself. One
+    // per module, made on the first suspension and kept: at most one stack is
+    // ever unwound (interpret refuses a second), and a malloc and free per
+    // host call were two more export round trips each time.
+    if (!block) block = malloc(12 + ASYNCIFY_STACK);
     if (!block) throw new Error("wren.wasm: no memory to suspend a host call");
     u32[block >> 2] = block + 12;
     u32[(block + 4) >> 2] = block + 12 + ASYNCIFY_STACK;
@@ -379,7 +384,6 @@ function wrenModule(callbacks: WrenCallbacks): {
   function rewound(): number {
     state = NORMAL;
     asyncifyStopRewind();
-    free(data);
     data = 0;
     return sleepValue;
   }

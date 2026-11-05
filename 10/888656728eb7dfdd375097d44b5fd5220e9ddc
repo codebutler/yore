@@ -1,0 +1,31 @@
+sdk/net/http.ts
+  s_32dfd32bc1be19::t_a0521cbb268173 107-109
+sdk/system/kernel/internal/wasi/coreutils.ts
+  s_d32a35bef22d9f::t_0a42fae6aeedae 42
+sdk/system/speech/internal/voices/macintalk-render.ts
+  s_d32a35bef22d9f::t_b9bcc28481226c 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10888656728eb7dfdd375097d44b5fd5220e9ddc",
+  "prompts": {},
+  "sessions": {
+    "s_32dfd32bc1be19": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a906-c56b-73b1-865c-b46e2a34e62e",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

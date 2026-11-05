@@ -40,6 +40,7 @@ function obstacleWindows(): Window[] {
   });
 }
 
+/** The visible windows, taskbar and desktop icons a visual can avoid, in desktop pixels. */
 export function getObstacleRects(kinds = DEFAULT_DESKTOP_OBSTACLES): DesktopObstacleRect[] {
   const result: DesktopObstacleRect[] = [];
   if (kinds.includes("window"))

@@ -2,7 +2,7 @@
 // on the blueprint grid, in its painter worker (pipes-worker.ts) on the
 // desktop layer.
 
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 
 export function create() {
   return desktopVisual({

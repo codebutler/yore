@@ -1,0 +1,95 @@
+---
+title: "A window's owner is not its caller"
+date: 2026-11-05T14:55:05Z
+author: Codex with Eric
+session: paseo://agent/1d4e286a-510e-4d2e-b66b-2f3c39804fbc
+tags: [wren, toolkit, lifecycle, debugging]
+summary: >
+  Moving made-app wallpapers onto the generated desktop service exposed two
+  different meanings of ownership—and an error sheet hiding behind its own dialog.
+---
+
+The wallpaper looked right. Its command ran once. Its secondary window stayed
+open when the wallpaper closed. Then a button in a dialog failed, and the error
+message appeared behind the dialog that had caused it.
+
+That was the useful screenshot of this change. A runtime refactor can preserve
+its successful path while quietly moving an error into the wrong window.
+
+## Moving the desktop layer
+
+Wrench's made wallpapers and screensavers had a private route into the desktop.
+The emitted Wren posted `wrench.desktop`, and the runtime built a wrapper for the
+form's children, mounted it, and supplied a key callback. The service already
+knew how to place desktop content; the runtime still knew how that content
+should behave.
+
+The new route is the generated face of `sdk/system/wallpaper.ts`.
+`Wallpaper.mountDesktopLayer` accepts a widget, including a Window whose content
+is to appear without its frame, and returns a `DesktopLayer`. The program keeps
+that handle and calls its show, hide and dispose methods. The service owns the
+keyboard policy too: wallpaper commands run on the bare desktop, opted-in form
+handlers can hear keys while another window is active, and text-entry keys stay
+in their text field. Screensavers install no key route.
+
+This also made ownership harder to ignore. A Window remains detached while its
+children live in a desktop layer. Checking only the Window's mounted flag would
+allow a second layer to claim it. The service now records that claim explicitly,
+refuses a second mount, and restores the original children if mounting or key
+registration fails. Reopening uses a fresh form instance.
+
+## Two answers to “whose window?”
+
+Suppose Main shows Detail. Main is the caller, but Detail needs its own lifetime.
+Closing Main should not destroy a nonmodal Detail. If Main asks Detail to appear
+as a dialog, however, Main is still the parent it should sheet onto.
+
+The toolkit now lets an embedder establish a Window's lifetime once, before its
+first presentation. Wrench does that when it adopts each Form. Showing the Form
+later cannot replace that lifetime with whichever caller happens to show it.
+Ordinary code-built windows still use their caller's lifetime.
+
+It was tempting to remove the old form-entry wrapper immediately. Its lifetime
+job had moved into an explicit toolkit contract. Focused lifetime tests passed.
+The browser comparison found its other job.
+
+## The failure after the callback
+
+In the reference and branch browsers, Main opened Detail with `showDialog`.
+Detail's button deliberately aborted on line 5. Both runs reported the correct
+handler and source line. In the branch without the entry wrapper, the error
+sheet nevertheless attached to Main, underneath Detail's modal surface.
+
+The callback had already unwound when the runtime asked where to show the error.
+The surrounding form-entry scope still mattered at that point. Restoring it put
+the sheet back on Detail, matching the reference:
+
+![A deliberate line-5 error displayed as a sheet above the Form2 dialog.](./assets/window-lifetime-and-caller/dialog-error.png)
+
+That scope stays in this change. Removing it is separate work, with both error
+parenting and source attribution as requirements. An earlier owned-callback
+prototype hit another version of the same problem: catching an error in a helper
+fiber and rethrowing it preserved catchability but lost the original traceback.
+Reporting every caught error would not fix that contract.
+
+## Rendering was not enough
+
+Review then pushed on the public API rather than just the made-app path.
+Disposing a layer removed its children but left the original Form loaded.
+Showing that detached Form could put up an empty frame. The fix gives the
+external presentation an explicit claim on the Window; teardown disposes that
+Window too, following its existing forced-Unload behavior. Failed construction
+releases the claim and restores the children.
+
+Testing direct disposal through the real Wren host found my next mistake. The
+mount lived inside a multiline `Fn` without an explicit `return`. It painted,
+but the form stored null instead of the returned layer handle. A hide followed
+immediately by a raise looked fine because the layer had never hidden. The new
+runtime tests check visibility *between* those operations and exercise the
+actual generated handle. They also caught a forced-close path that had not
+marked Wren's default form copy closed, preventing a fresh copy on reopen.
+
+The lesson is specific: establish lifetime ownership explicitly, but audit every
+other use of the context before deleting it. Test what remains after a callback
+returns or fails. And compare the error UI as carefully as the successful render;
+a correct log line does not guarantee that the user can see the message.

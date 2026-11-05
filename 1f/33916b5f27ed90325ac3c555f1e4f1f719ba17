@@ -1,0 +1,33 @@
+blog/2026-11-05-a-windows-owner-is-not-its-caller.md
+  s_54a16b1fabe656::t_6eeb6bede911da 96-120
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_54a16b1fabe656::t_5888cda4d572da 637,658-672
+  s_54a16b1fabe656::t_7d4bedf8d88195 291-293
+  s_54a16b1fabe656::t_6eeb6bede911da 557-558,568,573-580,587-588,609-636,638-657
+  s_54a16b1fabe656::t_e126b8a536d839 673-675
+  s_d65cc4c7c013d9::t_2f87b6ba07e68e 676-679
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f33916b5f27ed90325ac3c555f1e4f1f719ba17",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d65cc4c7c013d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1acbb-d427-77b3-b089-3fcd71d47509",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

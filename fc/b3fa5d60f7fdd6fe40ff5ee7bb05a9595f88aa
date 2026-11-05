@@ -1,0 +1,93 @@
+docs/superpowers/plans/2026-11-03-scriptc-single-file-native-desktop.md
+  s_c50b2544a38862::t_b6170b7c8bdeea 274
+package.json
+  s_c50b2544a38862::t_c1e624e61ee873 29
+scripts/native/desktop-composition.ts
+  s_c50b2544a38862::t_f10b3cc3a65d33 1-31
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_0106502421b44a 1409-1412,1416-1419,1423-1426,1471-1472,1982
+scripts/native/scriptc/README.md
+  s_43ded7956e479c::t_b7838c47b3bd7a 93-99
+scripts/native/scriptc/coverage.mjs
+  s_c50b2544a38862::t_8f643feb890775 18-19,26,29-36,140,144,152-153
+scripts/native/scriptc/coverage.test.mjs
+  s_c50b2544a38862::t_e30cc623863139 2-8,106-112
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_443147f7a03545 1-57
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_c0000bf24327bc 1-95
+scripts/native/scriptc/slice-session.test.ts
+  s_2beaca20371709::t_bd08865ae577ae 1-87
+scripts/native/scriptc/slice-session.ts
+  s_c50b2544a38862::t_469effe246acdc 1-83
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_5aabdd901ff800 1-85
+shell/app-providers.ts
+  s_c50b2544a38862::t_bd960f05e57c1c 7-9,15
+shell/background-services.ts
+  s_c50b2544a38862::t_0e608cca804722 1-12
+shell/boot.ts
+  s_c50b2544a38862::t_de08bce44b695e 7,37,42,181
+shell/desktop-host-service-composition.ts
+  s_54a16b1fabe656::t_0a9ed24048120f 1-181
+shell/desktop-host-services.ts
+  s_c50b2544a38862::t_e78794ab45691d 1-2,5-9
+shell/desktop-runtime-composition.ts
+  s_54a16b1fabe656::t_50b77c42d48c53 1-291
+shell/desktop-runtime.ts
+  s_c50b2544a38862::t_33be706881558b 1-4,6-7,9-14,16-22
+shell/desktop/index.ts
+  s_c50b2544a38862::t_fad1b87a73d860 156-160,162,177
+shell/native-app-table.test.ts
+  s_c50b2544a38862::t_a3fbb3e4a9eca6 1-25
+shell/native-app-table.ts
+  s_c50b2544a38862::t_9df4e7676ddb82 1-88
+shell/run-desktop.ts
+  s_c50b2544a38862::t_484ec44b4b9463 11
+shell/wrap-app-provider.test.ts
+  s_c50b2544a38862::t_e5887113c75a84 1,9,50,92
+shell/wrap-app-provider.ts
+  s_c50b2544a38862::t_30c75d080188e5 19,76,85,129,133,148
+test-fixtures/test-app-table.ts
+  s_c50b2544a38862::t_4e517b736aaced 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fcb3fa5d60f7fdd6fe40ff5ee7bb05a9595f88aa",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_43ded7956e479c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ac0f-b1fa-7fc3-9ad1-a13a1693158a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

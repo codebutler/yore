@@ -6,7 +6,7 @@ import { bindWorkerCanvasTarget } from "./worker-canvas-target.ts";
 
 export function webWorker<Out, In>(raw: Worker): HostWorker<Out, In> {
   const messages = new Set<(message: In) => void>();
-  const errors = new Set<(error: Error) => void>();
+  const errors = new Set<(error: unknown) => void>();
   const exits = new Set<() => void>();
   let stopped = false;
   let terminating = false;
@@ -20,7 +20,8 @@ export function webWorker<Out, In>(raw: Worker): HostWorker<Out, In> {
   const error = (event: ErrorEvent) => {
     if (!errors.size) return;
     event.preventDefault();
-    for (const listener of errors) listener(new Error(event.message || "worker failed"));
+    for (const listener of errors)
+      listener(event.error ?? new Error(event.message || "worker failed"));
   };
   const messageError = () => {
     for (const listener of errors) listener(new Error("worker message could not be decoded"));

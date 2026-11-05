@@ -87,7 +87,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
     reads.clear();
     void owned.dispose();
   };
-  worker.onError((error) => stopped(error.message));
+  worker.onError((error) => stopped(error instanceof Error ? error.message : String(error)));
   owned.signal.addEventListener("abort", () => stopped("the painter worker stopped"), {
     once: true,
   });

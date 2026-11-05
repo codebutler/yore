@@ -474,3 +474,38 @@ test("mailbox drain ownership ends on close, worker death, and HMR retirement", 
     else Reflect.deleteProperty(globalThis, "crossOriginIsolated");
   }
 }, 60_000);
+
+for (const failQuit of [false, true])
+  test(`an app worker retires all five nested editor transports (quit failure: ${failQuit})`, async () => {
+    const desktop = fakeDesktop("fixture-editors");
+    const handle = spawnAppWorker({
+      app: "fixture-editors",
+      entry: new URL("./editor-app.fixture.ts", import.meta.url).href,
+      context: desktop.context,
+      current: () => true,
+      apps: {
+        quitApp: async () => {},
+        killApp: () => {},
+        openApp: async () => {},
+        isAppWindowVisible: () => false,
+      },
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const instance = handle.module.create!(desktop.context);
+      expect(await instance.editorHostsBound!()).toBe(true);
+      expect(await instance.edit!()).toMatchObject({
+        movement: [{ anchor: 1, focus: 1 }],
+        edits: 1,
+        matches: 2,
+        ranges: 2,
+        text: "hello\n",
+      });
+      if (failQuit) await instance.throwOnQuit!();
+      await instance.onQuit!();
+      expect(await instance.editorHostsBound!()).toBe(false);
+    } finally {
+      await handle.terminate();
+    }
+  }, 60_000);

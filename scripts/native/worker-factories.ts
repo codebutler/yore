@@ -14,4 +14,34 @@ export const nativeWorkerFactories: DesktopWorkerFactories = {
         type: "module",
       }),
     ),
+  editorBidi: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/gui/internal/editor-bidi-worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
+  editorIndentation: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/gui/internal/editor-indentation-worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
+  editorSyntax: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/gui/internal/editor-syntax-worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
+  editorSearch: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/gui/internal/editor-search-worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
+  richEditing: () =>
+    webWorker(
+      new Worker(new URL("../../sdk/gui/internal/rich-text/worker.ts", import.meta.url), {
+        type: "module",
+      }),
+    ),
 };

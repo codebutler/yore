@@ -3,7 +3,7 @@
 export interface HostWorker<Out, In> {
   postMessage(message: Out, transfer?: readonly ArrayBuffer[]): void;
   onMessage(listener: (message: In) => void): () => void;
-  onError(listener: (error: Error) => void): () => void;
+  onError(listener: (error: unknown) => void): () => void;
   onExit(listener: () => void): () => void;
   /** Resolves only after the thread has exited. Idempotent. */
   terminate(): Promise<void>;

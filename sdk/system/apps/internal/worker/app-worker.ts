@@ -1,3 +1,4 @@
+import { bindAppEditorWorkers } from "./editor-worker-factories.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -426,12 +427,32 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
 // ── Messages ──────────────────────────────────────────────────────────
 
 let instance: AppInstance | null = null;
+let releaseEditorWorkers: (() => Promise<void>) | null = null;
+
+async function releaseEditorsAfterFailure(error: unknown): Promise<never> {
+  try {
+    await releaseEditorWorkers?.();
+  } catch (retirement) {
+    throw new AggregateError([error, retirement], "App and nested editor teardown failed");
+  }
+  throw error;
+}
 
 async function handleRpc(method: string, args: readonly unknown[]): Promise<unknown> {
   if (!instance) throw new Error("app worker has no instance yet");
-  const target = (instance as unknown as Record<string, unknown>)[method];
-  if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
-  return (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
+  let result: unknown;
+  try {
+    const target = (instance as unknown as Record<string, unknown>)[method];
+    if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
+    result = await (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
+  } catch (error) {
+    if (method === "onQuit") return releaseEditorsAfterFailure(error);
+    throw error;
+  }
+  // App teardown owns every nested editor thread, including work which a
+  // view failed to retire. The outer host awaits this RPC before termination.
+  if (method === "onQuit") await releaseEditorWorkers?.();
+  return result;
 }
 
 async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Promise<void> {
@@ -446,6 +467,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   );
   const context = remoteContext(message.app, message.environment.vfsMethods);
   bindSeams(message.environment, context);
+  releaseEditorWorkers = bindAppEditorWorkers();
   const started = performance.now();
   const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
   dbg("imported", message.entry, `${(performance.now() - started).toFixed(1)}ms`);
@@ -464,9 +486,11 @@ function handleMessage(message: MainMessage): void {
       post({ kind: "pong", to: message.seq });
       return;
     case "init":
-      void handleInit(message).catch((error: unknown) => {
-        post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
-      });
+      void handleInit(message)
+        .catch((error: unknown) => releaseEditorsAfterFailure(error))
+        .catch((error: unknown) => {
+          post({ kind: "reply", to: message.seq, error: String((error as Error)?.stack ?? error) });
+        });
       return;
     case "frame-mailbox":
       framePatchMailbox = attachFramePatchMailbox(message.buffer);

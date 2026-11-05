@@ -40,3 +40,21 @@ test("Bun worker adapter transfers typed buffers, unsubscribes and awaits real t
   });
   expect(lateExits).toBe(1);
 });
+
+test("worker errors retain the host error value and message-only errors remain useful", async () => {
+  const raw = new Worker(new URL("./web-worker.fixture.ts", import.meta.url), { type: "module" });
+  const worker = webWorker<Message, Message>(raw);
+  const received: unknown[] = [];
+  worker.onError((error) => received.push(error));
+  try {
+    const failure = { failed: "exact identity" };
+    raw.dispatchEvent(
+      new ErrorEvent("error", { error: failure, message: "wrapped", cancelable: true }),
+    );
+    raw.dispatchEvent(new ErrorEvent("error", { message: "message only", cancelable: true }));
+    expect(received[0]).toBe(failure);
+    expect(received[1]).toEqual(new Error("message only"));
+  } finally {
+    await worker.terminate();
+  }
+});

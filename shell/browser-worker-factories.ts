@@ -11,4 +11,34 @@ export const browserWorkerFactories: DesktopWorkerFactories = {
         new URL("../sdk/platform/drawing/painter-worker-entry.ts", import.meta.url),
       ),
     ),
+  editorBidi: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/gui/internal/editor-bidi-worker.ts", import.meta.url),
+      ),
+    ),
+  editorIndentation: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/gui/internal/editor-indentation-worker.ts", import.meta.url),
+      ),
+    ),
+  editorSyntax: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/gui/internal/editor-syntax-worker.ts", import.meta.url),
+      ),
+    ),
+  editorSearch: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/gui/internal/editor-search-worker.ts", import.meta.url),
+      ),
+    ),
+  richEditing: () =>
+    webWorker(
+      createBrowserModuleWorker(
+        new URL("../sdk/gui/internal/rich-text/worker.ts", import.meta.url),
+      ),
+    ),
 };

@@ -222,6 +222,37 @@ and its readback returned RGBA `[255, 0, 0, 255]`. Browser and native Calc input
 `2 + 3 =` still produces `5`; the native preload regression also starts Calc and
 preserves the test realm's host binding after session shutdown.
 
+## Editor worker boundary
+
+Bidi, indentation, syntax, search, and rich-text clients use protocol-specific
+`OwnedHostWorker` services. Their shared import graph contains no raw `Worker`
+or browser factory. The browser and Bun desktop catalogs bind five literal
+entry closures; app-worker realms bind the same services to real nested workers.
+App quit and failed initialization release those nested bindings. Worker
+implementations receive `WorkerScope` through small browser/Bun entry modules.
+The scriptc slice still has no editor worker adapter and refuses a spawn by
+capability name; this extraction does not claim native editor execution.
+
+Each client's existing scheduling remains distinct: bidi waits for a retiring
+worker before replacement; indentation and syntax keep only active and latest
+requests; search terminates superseded regex work; rich editing retains one
+stateful document owner and never silently respawns. Host shutdown rejects
+outstanding consumers. Rich policy replies remain shared memory, never transfer
+lists, and shutdown wakes every pending policy waiter before termination.
+Transport errors preserve the host's original value, including non-Error values;
+Wren and painter normalize only where their own protocols require an Error or
+message. Bun disposal now waits for the thread's actual close event.
+
+Focused tests cover cancellation, stale generations, failed/delayed retirement,
+malformed replies, host shutdown, and a real app worker running all five nested
+services. Agent-browser produced identical before/after result objects for all
+five services; Scribe's visible syntax-colored script printed `5` and
+`editor worker` in both revisions. These checks preserve the browser/Bun paths;
+pinned `dbfc88bf8d66` coverage reduces the integrated slice from **50 to 41
+SC0001 preflight diagnostics**, removing all nine direct editor worker/type
+errors with no new diagnostic categories. The 41 remaining diagnostics still
+stop the slice before native lowering; no native desktop acceptance is claimed.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

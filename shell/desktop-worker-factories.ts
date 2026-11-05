@@ -1,3 +1,8 @@
+import {
+  bindEditorWorkerFactories,
+  hasEditorWorkerFactories,
+  type EditorWorkerProtocols,
+} from "../sdk/gui/internal/editor-worker-factories.ts";
 /** Closed desktop worker catalog. Service modules own protocols; only this
  * composition layer combines them. Host factories keep worker URLs literal. */
 import type { WorkerFactory } from "../sdk/platform/host-worker.ts";
@@ -9,7 +14,7 @@ import {
 } from "../sdk/platform/drawing/painter-worker-factory.ts";
 import type { PainterWorkerResponse } from "../sdk/platform/drawing/painter-worker-protocol.ts";
 
-export interface DesktopWorkerProtocols {
+export interface DesktopWorkerProtocols extends EditorWorkerProtocols {
   readonly wren: { readonly input: Request; readonly output: Response };
   readonly painter: { readonly input: PainterWorkerInput; readonly output: PainterWorkerResponse };
 }
@@ -29,8 +34,15 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
     void releaseWren();
     throw error;
   }
+  let releaseEditors: () => Promise<void>;
+  try {
+    releaseEditors = bindEditorWorkerFactories(factories);
+  } catch (error) {
+    void Promise.allSettled([releaseWren(), releasePainter()]);
+    throw error;
+  }
   return async () => {
-    const results = await Promise.allSettled([releaseWren(), releasePainter()]);
+    const results = await Promise.allSettled([releaseWren(), releasePainter(), releaseEditors()]);
     const failures = results.filter((result) => result.status === "rejected");
     if (failures.length)
       throw new AggregateError(
@@ -42,5 +54,5 @@ export function bindDesktopWorkerFactories(factories: DesktopWorkerFactories): (
 
 /** A preloaded test host owns its bindings for the whole realm. */
 export function hasDesktopWorkerFactories(): boolean {
-  return wrenWorkers.bound() && painterWorkers.bound();
+  return wrenWorkers.bound() && painterWorkers.bound() && hasEditorWorkerFactories();
 }

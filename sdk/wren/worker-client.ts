@@ -317,7 +317,7 @@ export async function createWorkerVM(
     return run;
   }
 
-  worker.onError(die);
+  worker.onError((error) => die(error instanceof Error ? error : new Error(errorMessage(error))));
   owned.signal.addEventListener("abort", () => die(new Error("wren: worker exited")), {
     once: true,
   });

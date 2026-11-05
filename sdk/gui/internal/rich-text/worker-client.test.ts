@@ -1,3 +1,7 @@
+import { controlledEditorWorker } from "../editor-worker-host.fixture.ts";
+import type { RichWorkerRequest, RichWorkerReply } from "./worker-contract.ts";
+import { workerService } from "../../../platform/host-worker.ts";
+import { webWorker } from "../../../platform/web-worker.ts";
 import { expect, test } from "bun:test";
 import { RichEditingWorker } from "./worker-client.ts";
 
@@ -78,17 +82,8 @@ test("dispose awaits the exact termination promise, rejects pending work and is 
   const terminated = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  const worker = {
-    onmessage: null,
-    onerror: null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate: () => terminated,
-  };
-  const client = new RichEditingWorker(
-    () => false,
-    () => worker as unknown as Worker,
-  );
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(() => terminated);
+  const client = new RichEditingWorker(() => false, host.spawn);
   const opened = client.open("pending").catch((error) => error);
   const disposal = client.dispose();
   expect(client.dispose()).toBe(disposal);
@@ -108,22 +103,18 @@ test("termination failure retains identity and a crashed owner never silently re
   const failure = { cause: "worker crashed" },
     retirement = { cause: "termination failed" };
   let spawned = 0;
-  const worker = {
-    onmessage: null,
-    onerror: null as ((event: ErrorEvent) => void) | null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate: () => Promise.reject(retirement),
-  };
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(() =>
+    Promise.reject(retirement),
+  );
   const client = new RichEditingWorker(
     () => false,
     () => {
       spawned++;
-      return worker as unknown as Worker;
+      return host.spawn();
     },
   );
   const opened = client.open("pending").catch((error) => error);
-  worker.onerror!({ error: failure } as ErrorEvent);
+  host.fail(failure);
   expect(await opened).toBe(failure);
   expect(
     await client
@@ -135,25 +126,24 @@ test("termination failure retains identity and a crashed owner never silently re
 });
 
 test("a malformed success reply rejects and retires the worker instead of publishing success", async () => {
-  let stopped = false;
-  const worker = {
-    onmessage: null as ((event: MessageEvent) => void) | null,
-    onerror: null,
-    onmessageerror: null,
-    postMessage() {},
-    terminate() {
-      stopped = true;
-    },
-  };
+  const service = workerService<RichWorkerRequest, RichWorkerReply>("malformed rich fixture");
+  const release = service.bind(() =>
+    webWorker(
+      new Worker(new URL("./malformed-worker.fixture.ts", import.meta.url), { type: "module" }),
+    ),
+  );
+  const owned = service.create();
   const client = new RichEditingWorker(
     () => false,
-    () => worker as unknown as Worker,
+    () => owned,
   );
-  const opened = client.open("x").catch((error) => error);
-  worker.onmessage!({ data: { type: "result", id: 1, ok: true, snapshot: {} } } as MessageEvent);
-  expect(await opened).toBeInstanceOf(Error);
-  expect(stopped).toBe(true);
-  await client.dispose();
+  try {
+    await expect(client.open("x")).rejects.toBeInstanceOf(Error);
+    await client.dispose();
+    expect(owned.signal.aborted).toBe(true);
+  } finally {
+    await release();
+  }
 });
 
 test("queued typing uses the preceding caret while delayed replacement retains its revision", async () => {
@@ -389,4 +379,25 @@ test("worker confirms shared link edits and exact-caret link lookup", async () =
   } finally {
     await client.dispose();
   }
+});
+
+test("realm shutdown wakes every shared policy waiter before the thread is retired", async () => {
+  let wokeBeforeTermination = false;
+  const host = controlledEditorWorker<RichWorkerRequest, RichWorkerReply>(async () => {
+    wokeBeforeTermination = host.sent.every(
+      (request) => Atomics.load(new Int32Array(request.policyReply), 0) === 3,
+    );
+  });
+  const client = new RichEditingWorker(() => true, host.spawn);
+  const first = client.open("pending").catch((error: unknown) => error);
+  const second = client
+    .input({ type: "insert-text", text: "queued" })
+    .catch((error: unknown) => error);
+  expect(host.sent.length).toBe(2);
+  await host.release();
+  expect(await first).toMatchObject({ message: "editor fixture worker disposed" });
+  expect(await second).toBe(await first);
+  expect(wokeBeforeTermination).toBe(true);
+  expect(host.listeners()).toBe(0);
+  await client.dispose();
 });

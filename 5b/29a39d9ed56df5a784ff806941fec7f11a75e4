@@ -1,0 +1,19 @@
+sdk/platform/vendors/stuffit/index.ts
+  s_d32a35bef22d9f::t_a228a61f3bf1ee 108-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b29a39d9ed56df5a784ff806941fec7f11a75e4",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

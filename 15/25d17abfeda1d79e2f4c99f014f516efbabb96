@@ -1,0 +1,23 @@
+sdk/system/vnet.ts
+  s_d32a35bef22d9f::t_2fa41cfea8c8a9 83
+sdk/system/vnet/internal/services.ts
+  s_d32a35bef22d9f::t_29746c5eba56fe 19-20
+sdk/system/vnet/internal/tap-pool.ts
+  s_d32a35bef22d9f::t_b137325b525ff2 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1525d17abfeda1d79e2f4c99f014f516efbabb96",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

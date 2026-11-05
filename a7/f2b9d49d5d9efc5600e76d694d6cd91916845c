@@ -1,0 +1,21 @@
+sdk/lib/frame-clock.ts
+  s_d32a35bef22d9f::t_69deca04df5995 6-16,23-25
+sdk/system/apps/internal/worker/app-worker-client.ts
+  s_d32a35bef22d9f::t_2272b20111beec 315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a7f2b9d49d5d9efc5600e76d694d6cd91916845c",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

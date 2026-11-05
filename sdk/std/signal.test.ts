@@ -1,10 +1,8 @@
 // Unit coverage for the reactive seam's CONTRACT — the semantics the toolkit's
-// DOM bindings and `each()` retention rely on, pinned so an engine swap (or a
-// re-vendored Solid bundle) that changes them fails here instead of visually.
-// Note these tests import the VENDORED browser bundle through signal.ts's
-// relative path — which also guards the "node export condition resolves to
-// Solid's no-op SSR stub" trap: if that stub ever gets vendored, every
-// propagation assertion below goes dead and fails.
+// DOM bindings and `each()` retention rely on, pinned so an engine change
+// that alters them fails here instead of visually. The engine
+// (internal/reactive.ts) is a port of Solid's reactive core; these tests are
+// the orderings that port promises to keep.
 
 import { test, expect } from "bun:test";
 import { signal, computed, effect, root, onCleanup, untrack, mapArray, batch } from "./signal.ts";
@@ -248,4 +246,113 @@ test("labels: computed and effect take an optional name and behave the same", ()
   }, "watch");
   n.set(4);
   expect(seen).toEqual([2, 8]);
+});
+
+// effect() registers its disposer on the owner as a cleanup where it is
+// created, so it runs in that place in the newest-first order.
+test("onCleanup: an owner's cleanups run newest first, effects in creation order", () => {
+  const order: string[] = [];
+  const dispose = root((d) => {
+    onCleanup(() => order.push("root-first"));
+    effect(() => {
+      onCleanup(() => order.push("child"));
+    });
+    onCleanup(() => order.push("root-second"));
+    return d;
+  });
+  dispose();
+  expect(order).toEqual(["root-second", "child", "root-first"]);
+});
+
+test("computed: a diamond recomputes once per change and never shows a mixed state", () => {
+  const a = signal(1);
+  const left = computed(() => a.get() + 1);
+  const right = computed(() => a.get() * 10);
+  const seen: string[] = [];
+  effect(() => {
+    seen.push(`${left.get()}/${right.get()}`);
+  });
+  a.set(2);
+  expect(seen).toEqual(["2/10", "3/20"]);
+});
+
+test("effect: a set made during a flush runs in the same flush", () => {
+  const source = signal(1);
+  const relay = signal(0);
+  const seen: number[] = [];
+  effect(() => {
+    relay.set(source.get() * 2);
+  });
+  effect(() => {
+    seen.push(relay.get());
+  });
+  source.set(5);
+  expect(seen).toEqual([2, 10]);
+});
+
+test("effect: a nested effect is disposed and recreated when its parent re-runs", () => {
+  const outer = signal(0);
+  const inner = signal("a");
+  const log: string[] = [];
+  const dispose = effect(() => {
+    const n = outer.get();
+    effect(() => {
+      log.push(`${n}:${inner.get()}`);
+    });
+  });
+  inner.set("b");
+  outer.set(1);
+  inner.set("c");
+  dispose();
+  inner.set("d");
+  expect(log).toEqual(["0:a", "0:b", "1:b", "1:c"]);
+});
+
+test("root: a root that takes no dispose parameter is unowned and never disposed", () => {
+  const s = signal(1);
+  const seen: number[] = [];
+  const outer = root((d) => {
+    root(() => {
+      effect(() => {
+        seen.push(s.get());
+      });
+    });
+    return d;
+  });
+  outer();
+  s.set(2);
+  expect(seen).toEqual([1, 2]);
+});
+
+test("mapArray: a map that takes an index gets a live index signal", () => {
+  const a = { id: "a" };
+  const b = { id: "b" };
+  const list = signal([a, b]);
+  let maps = 0;
+  const labels = root(() => {
+    const mapped = mapArray(
+      () => list.get(),
+      (item, index) => {
+        maps++;
+        return () => `${item.id}${index()}`;
+      },
+    );
+    return computed(() =>
+      mapped()
+        .map((label) => label())
+        .join(","),
+    );
+  });
+  expect(labels.get()).toBe("a0,b1");
+  list.set([b, a]);
+  expect(labels.get()).toBe("b0,a1");
+  expect(maps).toBe(2);
+});
+
+test("errors: a thrown non-Error reaches the caller as an Error", () => {
+  const s = signal(0);
+  effect(() => {
+    if (s.get() === 1) throw "boom";
+  });
+  expect(() => s.set(1)).toThrow("boom");
 });

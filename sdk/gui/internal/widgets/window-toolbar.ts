@@ -10,6 +10,7 @@
 // content is the app's own widget, moved and never disposed here.
 
 import { effect, root, untrack, type Dispose } from "../../../std/signal.ts";
+import { detachedRoot } from "../../../std/internal/reactive.ts";
 import { Command } from "../../commands.ts";
 import type { ToolbarEntry, ToolbarItem, ToolbarLabels } from "../../toolbar-item.ts";
 import { Box } from "./box.ts";
@@ -122,7 +123,9 @@ export class WindowToolbar extends Box {
         let button = this.#buttons.get(part);
         if (!button) {
           // The button's own effects belong to it, not to this render.
-          button = root(() => part.toolButton(labels === "icons-and-text" ? "iconLabel" : "tool"));
+          button = detachedRoot(() =>
+            part.toolButton(labels === "icons-and-text" ? "iconLabel" : "tool"),
+          );
           this.#buttons.set(part, button);
         }
         children.push(button);

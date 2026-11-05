@@ -4,7 +4,11 @@ These probes retain Yore's UI implementation. They do not switch the desktop
 runtime or use Vercel Native SDK. The target is a native executable that needs
 no extraction or adjacent non-system libraries.
 
-## Results: macOS arm64, scriptc 0.4.7
+## Results: macOS arm64
+
+The compiler is Yore's fork, [codebutler/scriptc](https://github.com/codebutler/scriptc),
+at `56054ee` or later. scriptc 0.4.7 from npm hits an internal compiler error on
+module-scope array patterns over a function pair (codebutler/scriptc#1 fixes it).
 
 - **Static FFI works.** `drag.ts` imports the unchanged toolkit drag math and
   calls a C function linked from an archive. The executable prints
@@ -14,16 +18,15 @@ no extraction or adjacent non-system libraries.
   otherwise empty directory with an empty environment except `PATH` and `HOME`,
   under a sandbox denying all writes and networking. This establishes no
   extraction for this probe, not for the desktop.
-- **Our reactive implementation does not compile unchanged.** `signals.ts`
-  passes under Bun, including update and disposal checks. scriptc reports
-  SC1090 for `createRoot`, `solidGetOwner`, `createSignal`, and `createMemo`,
-  plus two dependent SC2004 errors. A separate minimal `.mjs` + `.d.mts`
-  reproduction also fails SC1090; without the adjacent declaration it compiles.
-  This is narrower than evidence that Solid's runtime is unsupported. A scratch
-  copy pointing directly at the same Solid source without its declaration,
-  removing `createSignal<T>`'s type argument and annotating the disposer,
-  gets further but fails SC2003 converting the inferred getter into `() => number`.
-  None of those exploratory rewrites were applied to the framework.
+- **The reactive seam compiles.** `sdk/std/signal.ts` runs on
+  `sdk/std/internal/reactive.ts`, a TypeScript port of Solid's reactive core
+  that replaced the vendored Solid bundle. scriptc types a JavaScript import
+  from the JavaScript itself, ignoring a declaration twin, and inferred the
+  bundle's `[getter, setter]` pair as an array of one function type, so the
+  bundle could not compile. `signals.ts` now builds to an executable linking
+  only `libSystem` whose output matches Bun's. A fuzz program over the whole
+  API (400 seeds, 70,102 reactive events) also prints the same trace digests
+  natively and under Bun.
 - **Widget construction is blocked at type checking.** `widgets.ts` uses the
   real Box and Button classes and passes under Bun. scriptc reports 14 SC0001
   errors: eight missing `Worker` declarations, five implicitly typed worker
@@ -33,7 +36,8 @@ no extraction or adjacent non-system libraries.
   library in a separate scratch probe caused conflicts with scriptc's builtins;
   a dedicated host declaration boundary is needed instead.
 
-The next gate is compiling the reactive seam and constructing the real widgets.
+The next gate is constructing the real widgets: the toolkit reaches `Worker`
+and `OffscreenCanvas` directly, which belongs behind a host-bound seam.
 Only after that succeeds should we port the Bun FFI adapter to scriptc's static
 FFI, link Skia and SDL statically, embed assets, and exercise rendering, input,
 resize, worker shutdown, and the no-extraction constraint. The existing desktop
@@ -67,9 +71,9 @@ cp "$work/build/drag" "$work/isolated/drag"
 
 bun scripts/native/scriptc/signals.ts
 bun scripts/native/scriptc/widgets.ts
-# The following compilation gates currently fail; retain their diagnostics.
-"$SCRIPTC" build scripts/native/scriptc/signals.ts --print=diagnostics \
-  -o "$work/signals" > "$work/signals.json"
+"$SCRIPTC" build scripts/native/scriptc/signals.ts -o "$work/signals"
+"$work/signals"
+# This gate still fails; retain its diagnostics.
 "$SCRIPTC" build scripts/native/scriptc/widgets.ts --print=diagnostics \
   -o "$work/widgets" > "$work/widgets.json"
 ```
@@ -78,7 +82,7 @@ bun scripts/native/scriptc/widgets.ts
 run that verification from a normal terminal. Do not treat an unsuccessful
 sandbox launch as a successful no-extraction test.
 
-scriptc 0.4.7's CLI describes `--node-islands=off` as **report-only**. It is not
+scriptc's CLI describes `--node-islands=off` as **report-only**. It is not
 sufficient evidence of an engine-free build. Inspect the resulting executable
 and run with writes denied; reject any requirement for a libnode sidecar or
 runtime extraction.

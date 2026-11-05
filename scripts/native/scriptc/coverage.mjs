@@ -15,19 +15,25 @@
 // - Reaching a later phase records that phase's baseline and passes.
 // - Falling back to an earlier phase exits 1.
 //
-// The entry defaults to scripts/native/desktop-session.ts until Task 1.1 of
-// docs/superpowers/plans/2026-11-03-scriptc-single-file-native-desktop.md
-// adds scripts/native/scriptc/desktop-session.ts.
+// The default is the desktop/Calc slice. The full Bun graph remains available
+// explicitly, with its original independent baseline.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const DEFAULT_ENTRY = "scripts/native/desktop-session.ts";
+export const DEFAULT_ENTRY = "scripts/native/scriptc/slice-session.ts";
 export const PHASES = ["preflight", "compile", "complete"];
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const BASELINE_PATH = fileURLToPath(new URL("./coverage-baseline.json", import.meta.url));
+export function coverageBaselinePath(entry) {
+  return fileURLToPath(
+    new URL(
+      entry === DEFAULT_ENTRY ? "./slice-coverage-baseline.json" : "./coverage-baseline.json",
+      import.meta.url,
+    ),
+  );
+}
 
 /**
  * @typedef {{ file?: string, code: string, message: string }} ScriptcDiagnostic
@@ -131,12 +137,11 @@ export function runCoverage(cli, entry) {
 async function main(argv) {
   const write = argv.includes("--write-baseline");
   const entry = argv.find((arg) => !arg.startsWith("--")) ?? DEFAULT_ENTRY;
+  const baselinePath = coverageBaselinePath(entry);
   const { ensureScriptc } = await import("./toolchain.mjs");
   const { cli, ref } = await ensureScriptc();
   const summary = summarizeCoverage(runCoverage(cli, entry));
-  const baseline = existsSync(BASELINE_PATH)
-    ? JSON.parse(await readFile(BASELINE_PATH, "utf8"))
-    : {};
+  const baseline = existsSync(baselinePath) ? JSON.parse(await readFile(baselinePath, "utf8")) : {};
   const result = applyCoverage(baseline, entry, summary, { write });
   console.log(
     `scriptc ${ref.slice(0, 12)} coverage of ${entry}: ${summary.phase}, ${summary.total}`,
@@ -144,8 +149,8 @@ async function main(argv) {
   for (const [code, count] of Object.entries(summary.byCode).sort((a, b) => b[1] - a[1]))
     console.log(`  ${code} ${count}`);
   if (result.status === "recorded") {
-    await writeFile(BASELINE_PATH, `${JSON.stringify(result.baseline, null, 2)}\n`);
-    console.log(`recorded the ${summary.phase} baseline in ${relative(REPO_ROOT, BASELINE_PATH)}`);
+    await writeFile(baselinePath, `${JSON.stringify(result.baseline, null, 2)}\n`);
+    console.log(`recorded the ${summary.phase} baseline in ${relative(REPO_ROOT, baselinePath)}`);
   } else if (result.status === "regressed") {
     console.error(`coverage fell back to ${summary.phase} from a later phase`);
     process.exitCode = 1;

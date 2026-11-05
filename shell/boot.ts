@@ -4,7 +4,7 @@ import { installCursorTracker } from "../sdk/system/appearance/internal/cursor.t
 import { installMetaTracker } from "./meta-tracker.ts";
 import { init as initWindows } from "../sdk/system/windows/internal/index.ts";
 import { createDesktopShell } from "./taskbar/index.ts";
-import { initDesktop } from "./desktop/index.ts";
+import { initDesktop, type DesktopBackgroundServices } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
 import { initWindowShortcuts } from "./window-shortcuts.ts";
 import { initWindowSwitcher } from "./window-switcher.ts";
@@ -34,11 +34,12 @@ import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
-import type { DesktopHostPlatform } from "./desktop-runtime.ts";
+import type { DesktopHostPlatform } from "./desktop-runtime-composition.ts";
 
 /** One actual desktop feature sequence. Host bootstrap supplies the initialized
  * renderer, storage, and application/window owners; it never assembles features. */
 export interface DesktopBootOptions {
+  readonly backgroundServices?: DesktopBackgroundServices;
   environment: UiEnvironment;
   runtime: AppRuntime;
   windows: DesktopWindowSystem;
@@ -177,7 +178,7 @@ export async function startDesktop(
     // from the system.
 
     own(initWindows());
-    own(await initDesktop());
+    own(await initDesktop(options.backgroundServices ?? []));
     // Desktop icons may change the desktop's box (the DOM hosts re-pin).
     options.platform.desktop.desktopLaidOut();
     own(initDesktopContextMenu());

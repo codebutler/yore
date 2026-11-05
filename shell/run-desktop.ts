@@ -8,7 +8,7 @@ import { runBootSession, revealDesktop, reportBootProgress } from "./boot-sessio
 import { startDesktop, type DesktopBootOptions } from "./boot.ts";
 import { armUiSounds } from "./ui-sounds/index.ts";
 import { dispatchUrl } from "../sdk/system/urls.ts";
-import type { DesktopHostPlatform } from "./desktop-runtime.ts";
+import type { DesktopHostPlatform } from "./desktop-runtime-composition.ts";
 
 export interface DesktopSessionOwner extends DesktopBootOptions {
   readonly platform: DesktopHostPlatform;

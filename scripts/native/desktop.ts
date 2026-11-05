@@ -1406,15 +1406,24 @@ export async function startNativeDesktop(options: {
       unbindDisplay();
     });
     const [
-      { createDesktopRuntime, PLAIN_DESKTOP_PRESENTATION },
+      { createDesktopSession },
+      { PLAIN_DESKTOP_PRESENTATION },
+      { desktopHostServices },
+      { DESKTOP_BACKGROUND_SERVICES },
       { endSession },
       { faultFromError, errorFromRejection },
     ] = await Promise.all([
-      import("../../shell/desktop-runtime.ts"),
+      import("./desktop-composition.ts"),
+      import("../../shell/desktop-runtime-composition.ts"),
+      import("../../shell/desktop-host-services.ts"),
+      import("../../shell/background-services.ts"),
       import("../../sdk/platform/session.ts"),
       import("../../sdk/platform/lifecycle.ts"),
     ]);
-    const owner = await createDesktopRuntime({
+    const desktopSession = await createDesktopSession({
+      backgroundServices: DESKTOP_BACKGROUND_SERVICES,
+      services: desktopHostServices(),
+      bundledWaps: SHIPPED_WRAP_PROJECTS,
       environment: renderer.host.environment,
       vfs,
       platform: {
@@ -1459,12 +1468,8 @@ export async function startNativeDesktop(options: {
         };
       },
     });
-    cleanups.push(() => owner.dispose());
-    const { bindBootPresentation } = await import("../../sdk/platform/boot-presentation.ts");
-    const { createRetainedBootPresentation } = await import("../../shell/boot-curtain.ts");
-    const bootPresentation = createRetainedBootPresentation(renderer.host.environment);
-    cleanups.push(() => bootPresentation.dispose());
-    cleanups.push(bindBootPresentation(bootPresentation));
+    const { owner } = desktopSession;
+    cleanups.push(() => desktopSession.dispose());
     let transition: Promise<void> | null = null;
     const { bindSessionHost, createSessionHost } = await import("../../sdk/platform/session.ts");
     const onSessionEnd = options.onSessionEnd;
@@ -1964,7 +1969,6 @@ export async function startNativeDesktop(options: {
         lastTick = now;
       }
     };
-    const { runDesktop } = await import("../../shell/run-desktop.ts");
     lifetime.startPump(pump);
     const signal = () => {
       void dispose().catch(console.error);
@@ -1975,7 +1979,7 @@ export async function startNativeDesktop(options: {
       process.off("SIGINT", signal);
       process.off("SIGTERM", signal);
     });
-    const ready = runDesktop(owner, {
+    const ready = desktopSession.boot({
       user: options.bootUser,
       loggedOut: options.loggedOut,
       signal: bootAbort.signal,

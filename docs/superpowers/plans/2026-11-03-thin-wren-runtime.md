@@ -502,7 +502,7 @@ binding · 4 toolkit/system gap first.
      - `run-documents.test.ts` ends each run with its documents saved and
        closes the native file system before removing its folder.
    - Guide follow-up: #2335 updates `.claude/rules/document-windows.md` and
-     CLAUDE.md's `sdk/lib` row to name `lib/documents` (queued for merge).
+     CLAUDE.md's `sdk/lib` row to name `lib/documents` (merged 2026-11-05).
 
 10. R9 — implemented (2026-11-05), validation and review below.
 
@@ -521,6 +521,10 @@ binding · 4 toolkit/system gap first.
    - Window ownership is established once at adoption by
      `establishWindowLifetime`. It is independent of the calling window used
      as a dialog parent. Ordinary windows keep their caller-signal behavior.
+     Window's internal presentation claim refuses an empty frame via show()
+     while a layer owns its content. Disposing a layer or its environment
+     disposes the original Window too, using Form's existing forced-Unload
+     semantics; ordinary close() still awaits Unload before the layer goes.
      Duplicate layer mounts are refused, even after disposal; a new form
      instance can reopen. Failed mount/key registration restores the original
      children and removes the partial layer. An aborted owner fails before
@@ -534,9 +538,19 @@ binding · 4 toolkit/system gap first.
      placement, Ctrl+S exactly once on the bare desktop, content-only keys
      with an activated window, text input exclusion, Main close with Detail
      still usable, layer reopen, form sheets and Unload prompts.
-   - Final local gates: lint, format:check, typecheck, generated-binding
-     `--check`, and all four test shards pass: 14,568 passed, 135 skipped,
-     zero failed. The full suite needs local socket access for its relay test.
+   - Review regressions: six ownership tests cover the admission / teardown
+     corrections; three were demonstrated failing before the fix. Three new
+     `run-desktop.test.ts` cases run the real host and generated bindings:
+     wallpaper/saver handle
+     retention, hide (observed false before show/raise), disposal/Unload,
+     mounted Detail survival, and a fresh layer after forced disposal. They caught
+     a missing explicit return in the multiline mounting block, then a
+     default-copy flag that only changed on Wren close(); toolkit Unload
+     now marks the copy closed before its handlers run.
+   - Final four gates and generated-binding `--check` pass after review:
+     14,577 tests passed, 135 platform skips, zero failures. An earlier run
+     hit a transient ANGLE fixture cleanup failure; its isolated rerun and
+     the complete final suite pass. The relay test needs local socket access.
    - R12 is **not complete**. Keep `enter/leave`, `asSelf_`, and synchronous
      UserControl raises. An owned-callback prototype using Fiber.try preserved
      results and catchability but rethrowing lost the original error trace.

@@ -817,7 +817,7 @@ class WrenchForms_ {
       if (form.layer_ == null) {
         var chrome = WrenchChrome_.of_(form.docId_)
         form.layer_ = tried_(form, Fn.new {
-          WrenchWallpaper_.mountDesktopLayer(form, {
+          return WrenchWallpaper_.mountDesktopLayer(form, {
             "kind": WrenchDesktop_.kind,
             "keys": chrome["layerKeys"],
             "background": chrome["layerBackground"] == null ? WrenchLayerColor_.transparent : WrenchLayerColor_.parse(chrome["layerBackground"])
@@ -1951,7 +1951,12 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     `    WrenchForms_.chrome_(this, ${docId})`,
     `    super.onLoad {|e| WrenchForms_.loading_(this) }`,
     `    super.onLoad {|e| WrenchForms_.wired_(this, "Load", e) }`,
-    `    super.onUnload {|e| WrenchForms_.wired_(this, "Unload", e) }`,
+    // Toolkit disposal can also close this Form. Keep its default copy
+    // through Unload; unloading_ makes the next access create a fresh one.
+    `    super.onUnload {|e|`,
+    `      closed_ = true`,
+    `      WrenchForms_.wired_(this, "Unload", e)`,
+    `    }`,
     `    super.onUnload {|e| WrenchForms_.unloading_(this) }`,
     `    super.onCloseRequest {|e| WrenchForms_.closeBox_(this) }`,
     `    formWire_()`,

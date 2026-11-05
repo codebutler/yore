@@ -71,6 +71,8 @@ class DesktopLayer {
   // Hides it, keeping what it holds (`show()` brings it back).
   hide()
 
-  // Takes the layer off the desktop and disposes what it holds.
+  // Takes the layer off the desktop and disposes what it holds, including a
+  // supplied Window. A Form follows its ordinary forced-disposal Unload; use
+  // the Form's close() to wait for Unload before removing its content.
   dispose()
 }

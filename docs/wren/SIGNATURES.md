@@ -8240,7 +8240,7 @@ A program's content shown full-desktop: a wallpaper behind the windows, or a scr
 - `isVisible()` → `system/wallpaper.DesktopLayer.isVisible` — `isVisible() as Bool`. Whether it is on the desktop and not hidden.
 - `show()` → `system/wallpaper.DesktopLayer.show` — `show()`. Shows it again after `hide()`.
 - `hide()` → `system/wallpaper.DesktopLayer.hide` — `hide()`. Hides it, keeping what it holds (`show()` brings it back).
-- `dispose()` → `system/wallpaper.DesktopLayer.dispose` — `dispose()`. Takes the layer off the desktop and disposes what it holds.
+- `dispose()` → `system/wallpaper.DesktopLayer.dispose` — `dispose()`. Takes the layer off the desktop and disposes what it holds, including a supplied Window. A Form follows its ordinary forced-disposal Unload; use the Form's close() to wait for Unload before removing its content.
 
 ## YoreNet (service, import "system/yorenet")
 

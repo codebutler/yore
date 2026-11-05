@@ -1,0 +1,21 @@
+sdk/platform/renderer/skia-editor-paragraphs.ts
+  s_748db6edac0f8f::t_803dd414d935a7 527
+  s_748db6edac0f8f::t_2b076b629acbee 12,186,404,408,427,489,493,499,512,515,605,621,624,629,635,649,728,735-738,748,752,770,773,787,790
+  s_748db6edac0f8f::t_8c78ffb0455dda 175-179,181-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5ae92e602fd549f52de89501461c9751893e1a86",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

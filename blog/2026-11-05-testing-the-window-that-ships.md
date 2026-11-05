@@ -293,3 +293,23 @@ VM until another boot or the test ends. A direct comparison found that a
 program-owned launch subscription could still execute during that interval.
 Retaining observations for assertions does not require retaining an executable
 program. That shutdown policy is deliberately outside the export correction.
+
+The separate shutdown change made that distinction explicit. The session now
+exposes its own activity: VM acquisition, queued and active interprets, the gaps
+between bootstrap or startup stages, and callback delivery. A window disappearing
+while a host call is parked cannot prove that the program is idle; that call may
+still show its next window. The sandbox checks again after execution finishes,
+then uses the same session disposal that explicit End already used.
+
+Closing a code-built window exposed another shortcut. The driver hid it and set
+a private closed flag, skipping its close request and a Form's Unload entirely.
+It now presses the real close box. Cancellation leaves the window open, async
+Unload keeps it mounted until the handler returns, and a successor window keeps
+the program alive. A hidden window also remains a kept window, matching desktop
+behavior rather than treating visibility as lifetime.
+
+The tests retain their output, fake files and dialog records after End. Closed
+drivers still report that they are closed, and the next TestRun start creates a
+new program. None of those observations needs a live VM or subscription. The
+lower-level host's explicit `endWhenClosed: false` mode remains available for
+tests that intentionally run without windows.

@@ -3,7 +3,7 @@
 // while that Unload runs — `Forms.X` is still the closing form, never a
 // fresh copy that would load; once its Unload has run, it is a fresh one.
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { bindAppRuntime } from "../../system/apps.ts";
 import { createAppRuntime } from "../../system/apps/internal/app-runtime.ts";
 import type { AppFactoryContext } from "../../system/apps/internal/app-registry-types.ts";
@@ -13,12 +13,22 @@ import { bindDesktopWindowSystem } from "../../system/windows/internal/desktop-w
 import { DesktopWindowSystem } from "../../system/windows/internal/desktop-window-system.ts";
 import { environmentRootHost } from "../../system/windows/internal/semantic-window-mounts.ts";
 import { addControl, setCode } from "./form-model.ts";
-import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
+import {
+  addForm,
+  blankProject,
+  codeOnlyProject,
+  replaceForm,
+  setModuleCode,
+  type ProjectDoc,
+} from "./project-model.ts";
 import { startRun, type RunCallbacks, type RunOutput, type RunHandle } from "./runtime.ts";
 import { wireByName } from "./test-wiring.ts";
 import { recordingWindowEnvironment } from "../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { startProgramHost } from "./testing/program-host.ts";
+import { ProgramSession } from "./program-session.ts";
+import { deliverIntent } from "../../system/program/internal/program.ts";
+import { until as awaitUntil } from "../test-vm.ts";
 
 const host = recordingWindowEnvironment(1024, 720);
 const releases: (() => void)[] = [];
@@ -66,6 +76,77 @@ beforeAll(() => {
 });
 afterAll(() => {
   for (const release of releases.reverse()) release();
+});
+
+test("last-window close ends desktop and sandbox program-owned subscriptions alike", async () => {
+  const p = setModuleCode(
+    codeOnlyProject(),
+    "m_main",
+    `import "gui/form" for Form
+import "system/program" for Program
+class Main {
+  static run() {
+    Program.onLaunch { System.print("late launch") }
+    Form.new().title("Only window").show()
+    System.print("ready")
+  }
+}`,
+  );
+  const sessions: ProgramSession[] = [];
+  const open = ProgramSession.prototype.open;
+  const watching = spyOn(ProgramSession.prototype, "open").mockImplementation(function (
+    this: ProgramSession,
+    ...args: Parameters<typeof open>
+  ) {
+    sessions.push(this);
+    return open.apply(this, args);
+  });
+  const printed: string[] = [];
+  const output: RunOutput[] = [];
+  const desktop = startRun(
+    p,
+    {
+      output: (e) => void output.push(e),
+      print: (e) => void printed.push(e.text),
+      state() {},
+      diagnostics() {},
+      showCode() {},
+      code: () => "",
+      projectName: () => "End probe",
+    },
+    { app: "wrench-run", mode: "app", title: "End probe", path: "", placeKey: "end-probe" },
+  );
+  let sandbox: Awaited<ReturnType<typeof startProgramHost>> | undefined;
+  try {
+    await awaitUntil(() => {
+      host.scheduler.flush();
+      return printed.includes("ready") && desktop.windows().length === 1;
+    }, "desktop startup");
+    const desktopOwner = sessions[0]!;
+    await desktop.windows()[0]!.close();
+    await awaitUntil(() => {
+      host.scheduler.flush();
+      return desktop.state() === "ended";
+    }, "desktop automatic End");
+    await desktop.ended;
+    expect(desktopOwner.signal.aborted).toBe(true);
+    deliverIntent(desktopOwner.program, { kind: "launch" });
+    expect(printed).toEqual(["ready"]);
+    expect(output.filter((e) => e.kind === "error")).toEqual([]);
+    sandbox = await startProgramHost(p, { thread: "main", endWhenClosed: true });
+    const sandboxOwner = sessions[1]!;
+    expect(await sandbox.closeWindow(0)).toBe(0);
+    expect(sandbox.hasEnded()).toBe(true);
+    expect(sandboxOwner.signal.aborted).toBe(true);
+    deliverIntent(sandboxOwner.program, { kind: "launch" });
+    expect(await sandbox.settled()).toBe(0);
+    expect(sandbox.vm.output()).toBe("ready\n");
+  } finally {
+    watching.mockRestore();
+    desktop.end();
+    await desktop.ended;
+    await sandbox?.dispose();
+  }
 });
 
 function project(code1: string, code2: string): ProjectDoc {

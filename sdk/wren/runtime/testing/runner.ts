@@ -931,7 +931,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
    *  the startup, or shows that form on the program already running. One
    *  form is one driver (createFormDriver), so one TestForm handle. A
    *  program ends when a step leaves no form loaded and no window open: its timers
-   *  stop at once (`endWhenClosed`), its host goes at the next boot. */
+   *  stop with its session (`endWhenClosed`); its observations remain until
+   *  the next boot. */
   function testScope(fakes: Fakes, budgetMs: number, output: TestOutput, label: string): TestScope {
     // The program's lifetime is the test's: ending the scope ends a program
     // still booting too (its start rejects), so nothing it put in place —

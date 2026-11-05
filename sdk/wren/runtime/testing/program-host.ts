@@ -101,7 +101,11 @@ import { constructorsOf, type ClassConstructorsImpl } from "../../bindings/defin
 import { designTypeOf } from "../controls/widget-control.ts";
 import { bindProgramHistory } from "../../../system/windows/internal/program-history.ts";
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
-import type { WindowShowRequest } from "../../../gui/internal/window-presenter.ts";
+import {
+  onKeptWindowClosed,
+  windowsKeptOpen,
+  type WindowShowRequest,
+} from "../../../gui/internal/window-presenter.ts";
 import { endSandbox, runSandbox } from "./sandbox.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
@@ -405,9 +409,9 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  with exit code 1 rather than failing the start. Ignored for a form
    *  startup. */
   readonly attachTerminal?: boolean;
-  /** End the program, as runtime.ts does, once a step leaves it with no
-   *  form loaded and no window open (`hasEnded`): its timers stop then, so a
-   *  closed program does nothing further. Off by default: a test of a
+  /** End the session, as runtime.ts does, once idle with no loaded form
+   *  or kept window. Its VM and subscriptions end; observations remain.
+   *  Off by default: a test of a
    *  program that never shows a window still runs its timers. */
   readonly endWhenClosed?: boolean;
   /** The program's lifetime: aborting it ends the host — one still booting
@@ -502,13 +506,12 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   /** Whether the window code showed at `index` (in `windows`) is still
    *  open: shown and not closed with `closeWindow`. */
   windowOpen(index: number): boolean;
-  /** Close the window code showed at `index` (in `windows`): it is hidden
-   *  and stays closed (the program's own close request does not run); then
-   *  settle what is queued. */
+  /** Press the close box of the window code showed at `index`, including
+   *  its close request, cancellation and Form Unload; then settle what ran. */
   closeWindow(index: number): Promise<number>;
   /** Whether the program has ended (runtime.ts's rule): no form left
-   *  loaded and no window code showed still open. A hidden form that is
-   *  still loaded keeps it running. */
+   *  loaded, no window kept open and no execution pending. A hidden window
+   *  still keeps it running until it closes. */
   hasEnded(): boolean;
   /** `paint` (by name or id) at the canvas's own size, with that size:
    *  the frame's commands and the painter's width and height. */
@@ -656,8 +659,6 @@ export async function startProgramHost(
     window: Window;
     request: WindowShowRequest;
     renderer: RecordingRenderer;
-    /** Closed by the user (`closeWindow`): it stays closed. */
-    closed: boolean;
   }[] = [];
   const formRenderers = new Map<string, RecordingRenderer>();
   const trees = new Map<string, RecordingRenderer["mounts"][number]>();
@@ -673,7 +674,7 @@ export async function startProgramHost(
       formRenderers.set(fid, shown.renderer);
       trees.set(fid, shown.renderer.mounts.at(-1)!);
       queueMicrotask(() => dialogDrivers.get(shown.window)?.());
-    } else windows.push({ ...shown, closed: false });
+    } else windows.push(shown);
   }).environment;
   /** Observe the controls where the real Form built them. Never reparent
    *  them into a stand-in: their Window, input routing and disposal are
@@ -849,6 +850,8 @@ export async function startProgramHost(
   const attached = !!opts.attachTerminal && startFormId === null;
   /** Main.run() is still running (an attached terminal program only). */
   let mainRunning = false;
+  /** Startup is not an idle opportunity until its full sequence returns. */
+  let booted = false;
   let exitCode: number | null = null;
   let exitError: string | null = null;
   let markMainEnded: () => void = () => {};
@@ -1045,6 +1048,7 @@ export async function startProgramHost(
     if (formHosts.get(fid) !== host) return;
     formHosts.delete(fid);
     dropBuilt(fid);
+    queueMicrotask(checkEnd);
   }
 
   /** Form `formId`'s toolkit Form; one its program has not used yet has
@@ -1114,6 +1118,8 @@ export async function startProgramHost(
     },
   });
   const program = session.program;
+  const unwatchWindows = onKeptWindowClosed(session.signal, () => queueMicrotask(checkEnd));
+  session.signal.addEventListener("abort", unwatchWindows, { once: true });
   const programEnded = new Promise<void>((resolve) => {
     if (session.signal.aborted) resolve();
     else session.signal.addEventListener("abort", () => resolve(), { once: true });
@@ -1283,6 +1289,7 @@ export async function startProgramHost(
           if (failed !== null) blockFailed = true;
           for (const wake of blockSettlers) wake();
           blockSettlers.clear();
+          if (idle) queueMicrotask(checkEnd);
         },
       },
     })
@@ -1306,6 +1313,7 @@ export async function startProgramHost(
       } finally {
         // What it ran may have built controls (a Repeater's rows).
         syncBuilt();
+        await maybeEnd();
       }
     },
     evaluateValue: (expression) => engine.evaluateValue(expression),
@@ -1341,21 +1349,28 @@ export async function startProgramHost(
   /** A window code showed that its user can still see. */
   const windowOpen = (index: number): boolean => {
     const shown = windows[index];
-    return !!shown && !shown.closed && shown.window.isVisible();
+    return !!shown && shown.window.isVisible();
   };
   /** No form left loaded and no window code showed still open. */
   const hasEnded = (): boolean => {
     syncBuilt();
     return (
-      !mainRunning &&
-      ![...formHosts.values()].some((f) => f.isLoaded()) &&
-      !windows.some((_, i) => windowOpen(i))
+      session.signal.aborted ||
+      (!mainRunning &&
+        !session.busy &&
+        ![...formHosts.values()].some((f) => f.isLoaded() && !f.isClosed()) &&
+        windowsKeptOpen(session.signal) === 0)
     );
   };
-  /** Started: from here a step that unloads the last form and closes the
-   *  last window ends
-   *  the program (`endWhenClosed`). */
-  let booted = false;
+  function maybeEnd(): Promise<void> | undefined {
+    if (opts.endWhenClosed && booted && hasEnded()) return session.dispose();
+    return undefined;
+  }
+  /** A release can happen before its execute finishes. Its completion and
+   *  the driver's settle check again after session activity is cleared. */
+  function checkEnd(): void {
+    void maybeEnd()?.catch(() => {});
+  }
   /** The session ends the VM and forms; its observers release the sandbox
    *  and recording resources. All disposal paths share that one ending. */
   const teardown = () => session.dispose();
@@ -1746,9 +1761,7 @@ export async function startProgramHost(
     }
     if (blockFailed) rc = 2;
     blockFailed = false;
-    // What just settled unloaded the last form and closed the last window: the program has
-    // ended, and nothing it armed fires again (detach is idempotent).
-    if (opts.endWhenClosed && booted && hasEnded()) fakes.timers.detach(timerHost);
+    await maybeEnd();
     return rc;
   }
 
@@ -1851,6 +1864,7 @@ export async function startProgramHost(
     indexed = false;
     booted = true;
     if (signal?.aborted) throw stoppedError();
+    await maybeEnd();
   } catch (e) {
     await teardown();
     throw signal?.aborted ? stoppedError() : e;
@@ -2026,12 +2040,10 @@ export async function startProgramHost(
     async closeWindow(index) {
       const shown = windows[index];
       if (!shown) throw new Error(`no window ${index}`);
-      if (fakes.documents.owns(shown.window)) {
-        await fakes.documents.close(shown.window);
-        return settled();
-      }
-      shown.closed = true;
-      shown.window.setVisibility(false);
+      // Document authorization is conditional inside close(); every window
+      // otherwise receives its real close request, including cancellation
+      // and a code-built Form's asynchronous Unload.
+      await fakes.documents.close(shown.window);
       return settled();
     },
     hasEnded,

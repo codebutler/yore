@@ -207,10 +207,18 @@ export const BLIT_SKIPPED = "blit:skipped outside damage";
 
 /** A compose left a prepared root undrawn: nothing of it is in the frame's
  *  output damage. Recorded beside the root's prepare outcome. */
-export function noteBlitSkipped(rootId: number, kind: "window" | "displayList"): void {
+export function noteBlitSkipped(
+  rootId: number,
+  kind: "window" | "displayList",
+  outcome: typeof BLIT_SKIPPED | typeof BLIT_OCCLUDED = BLIT_SKIPPED,
+): void {
   if (!paintTraceEnabled()) return;
-  open?.paints.push({ root: rootId, kind, outcome: BLIT_SKIPPED });
+  open?.paints.push({ root: rootId, kind, outcome });
 }
+
+/** The outcome a compose records for a root it did not draw because what of
+ *  it lies in the output damage is all under opaque roots above it. */
+export const BLIT_OCCLUDED = "blit:skipped occluded";
 
 /** Why a frame was asked for: called where the desktop's `invalidate()` or
  *  `schedule()` is reached. */

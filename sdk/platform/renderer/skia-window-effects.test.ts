@@ -6,7 +6,14 @@ import { Box } from "../../gui/toolkit.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { SkiaWindowEffects } from "./skia-window-effects.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
-import { FULL_DAMAGE, NO_DAMAGE } from "./output-damage.ts";
+import {
+  FULL_DAMAGE,
+  NO_DAMAGE,
+  WINDOW_PICTURE_GUTTER,
+  type OutputDamage,
+} from "./output-damage.ts";
+import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
+import type { Rect } from "./types.ts";
 import { SkiaText } from "./skia-text.ts";
 import { themePalette } from "../theme-palette.ts";
 
@@ -246,7 +253,35 @@ test("a running genie reports full", () => {
   }
 });
 
-test("the frame after a run finishes reports full exactly once", async () => {
+/** The window's snapshot rect: its frame with the shadow gutter. */
+function snapshotRect(tree: SkiaTree): Rect {
+  const r = tree.rect(tree.scene.rootId);
+  const g = WINDOW_PICTURE_GUTTER;
+  return {
+    left: r.left - g,
+    top: r.top - g,
+    right: r.right + g,
+    bottom: r.bottom + g,
+    width: r.width + g * 2,
+    height: r.height + g * 2,
+  };
+}
+
+/** True when one rect of `damage` holds all of `inner`. */
+function holds(damage: OutputDamage, inner: Rect): boolean {
+  return (
+    damage.kind === "rects" &&
+    damage.rects.some(
+      (r) =>
+        r.left <= inner.left &&
+        r.top <= inner.top &&
+        r.right >= inner.right &&
+        r.bottom >= inner.bottom,
+    )
+  );
+}
+
+test("the frame after a run finishes repaints its last draw and window exactly once", async () => {
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
@@ -262,8 +297,10 @@ test("the frame after a run finishes reports full exactly once", async () => {
     paint(); // The last animated frame: the run finishes inside it.
     expect(await revealed).toBe(true);
     expect(effects.animating).toBe(false);
-    expect(effects.outputDamage()).toBe(FULL_DAMAGE); // The live window replaces the snapshot.
-    expect(effects.outputDamage()).toBe(FULL_DAMAGE); // Reading it twice does not consume it.
+    // The live window replaces the snapshot, where the snapshot was.
+    expect(holds(effects.outputDamage(), snapshotRect(view.tree))).toBe(true);
+    // Reading it twice does not consume it.
+    expect(holds(effects.outputDamage(), snapshotRect(view.tree))).toBe(true);
     paint();
     expect(effects.outputDamage()).toBe(NO_DAMAGE);
     paint();
@@ -298,7 +335,12 @@ test("idle effects with a genie-minimized window report no damage", async () => 
     clock.now = 5000;
     paint();
     expect(await minimized).toBe(true);
-    expect(effects.outputDamage()).toBe(FULL_DAMAGE); // The frame after the run.
+    // The frame after the run: its last mesh and the window's place.
+    const after = effects.outputDamage();
+    expect(holds(after, snapshotRect(view.tree))).toBe(true);
+    expect(holds(after, { left: 0, top: 90, right: 10, bottom: 100, width: 10, height: 10 })).toBe(
+      true,
+    );
     paint();
     // Idle: the retained snapshot is drawn nowhere, so it damages nothing.
     counts.meshes = 0;
@@ -340,7 +382,7 @@ test("a pending close capture is full; the held close snapshot damages nothing",
   }
 });
 
-test("a wobble cancelled between frames reports full once", () => {
+test("a wobble cancelled between frames repaints its mesh once", () => {
   const view = mountTree();
   const clock = { now: 0 };
   const { effects } = effectsFor(view.tree, clock);
@@ -355,7 +397,8 @@ test("a wobble cancelled between frames reports full once", () => {
     paint(); // Draws the warped mesh.
     gesture.cancel();
     expect(effects.animating).toBe(false);
-    expect(effects.outputDamage()).toBe(FULL_DAMAGE); // The mesh is still on screen.
+    // The mesh is still on screen, and the window's live place.
+    expect(holds(effects.outputDamage(), snapshotRect(view.tree))).toBe(true);
     paint();
     expect(effects.outputDamage()).toBe(NO_DAMAGE);
   } finally {
@@ -402,6 +445,170 @@ test("cube reports full while running and once after", async () => {
     expect(desktop.outputDamage()).toBe(NO_DAMAGE);
   } finally {
     desktop.dispose();
+    view.dispose();
+  }
+});
+
+/** A mesh backend that records each draw's vertex bounds (desktop CSS px). */
+function recordingBackend() {
+  const vertices = new WeakMap<EffectMeshResource, Float32Array>();
+  const draws: Rect[] = [];
+  const backend: SkiaEffectMeshBackend = {
+    program: () => ({ delete() {} }),
+    buffer: (_canvas, data) => {
+      const resource = { delete() {} };
+      vertices.set(resource, data.slice());
+      return resource;
+    },
+    draw(_canvas, _program, buffer) {
+      const data = vertices.get(buffer)!;
+      let left = Infinity,
+        top = Infinity,
+        right = -Infinity,
+        bottom = -Infinity;
+      for (let i = 0; i < data.length; i += 6) {
+        left = Math.min(left, data[i]!);
+        right = Math.max(right, data[i]!);
+        top = Math.min(top, data[i + 1]!);
+        bottom = Math.max(bottom, data[i + 1]!);
+      }
+      draws.push({ left, top, right, bottom, width: right - left, height: bottom - top });
+    },
+  };
+  return { backend, draws };
+}
+
+test("genie frame damage covers this and the previous mesh", async () => {
+  const view = mountTree(400, 300);
+  view.tree.effectGeometry = { left: 100, top: 60, width: 120, height: 100 };
+  view.tree.flush();
+  const clock = { now: 0 };
+  const { backend, draws } = recordingBackend();
+  const effects = new SkiaWindowEffects(
+    kit,
+    backend,
+    () => [view.tree],
+    () => {},
+    () => clock.now,
+    () => false,
+  );
+  const frame = () => {
+    effects.advance([view.tree]);
+    const damage = effects.outputDamage();
+    draws.length = 0;
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+    return { damage, mesh: draws.slice() };
+  };
+  const target = { left: 300, top: 280, width: 60, height: 20 };
+  try {
+    frame();
+    void effects.genieMinimize(view.root.id, target, [view.root.id]);
+    // The first frame captures the window: full.
+    let last = frame();
+    expect(last.damage).toBe(FULL_DAMAGE);
+    expect(last.mesh.length).toBe(1);
+    const capture = snapshotRect(view.tree);
+    let bounded = 0;
+    for (let t = 40; t < 480; t += 40) {
+      clock.now = t;
+      const next = frame();
+      expect(next.mesh.length).toBe(1);
+      if (next.damage.kind === "full") continue; // Its last frame settles inside paint.
+      bounded++;
+      expect(holds(next.damage, next.mesh[0]!)).toBe(true); // This frame's mesh.
+      expect(holds(next.damage, last.mesh[0]!)).toBe(true); // The last frame's.
+      expect(holds(next.damage, capture)).toBe(true);
+      expect(
+        holds(next.damage, {
+          ...target,
+          right: target.left + target.width,
+          bottom: target.top + target.height,
+        }),
+      ).toBe(true);
+      // Bounded, not the whole output.
+      const covered = next.damage.rects.reduce(
+        (box, r) => ({
+          left: Math.min(box.left, r.left),
+          top: Math.min(box.top, r.top),
+          right: Math.max(box.right, r.right),
+          bottom: Math.max(box.bottom, r.bottom),
+        }),
+        { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
+      );
+      expect(covered.left).toBeGreaterThan(60);
+      expect(covered.top).toBeGreaterThan(30);
+      expect(covered.right).toBeLessThan(370);
+      last = next;
+    }
+    expect(bounded).toBeGreaterThan(5);
+    expect(effects.takeOverflow()).toBe(false);
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("wobble damage covers displaced vertices", () => {
+  const view = mountTree(400, 300);
+  view.tree.effectGeometry = { left: 100, top: 80, width: 100, height: 100 };
+  view.tree.flush();
+  const clock = { now: 0 };
+  const { backend, draws } = recordingBackend();
+  const effects = new SkiaWindowEffects(
+    kit,
+    backend,
+    () => [view.tree],
+    () => {},
+    () => clock.now,
+    () => false,
+  );
+  const frame = () => {
+    effects.advance([view.tree]);
+    const damage = effects.outputDamage();
+    draws.length = 0;
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 400, 300, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+    return { damage, mesh: draws.slice() };
+  };
+  try {
+    frame();
+    const live = snapshotRect(view.tree);
+    const gesture = effects.wobble([view.root.id], { x: 110, y: 85 })!;
+    let last = frame();
+    // A new wobble replaces the live window: its place is repainted.
+    expect(holds(last.damage, live)).toBe(true);
+    expect(holds(last.damage, last.mesh[0]!)).toBe(true);
+    let displaced = false;
+    for (let step = 1; step <= 12; step++) {
+      // Drag: the window moves, its springs lag behind.
+      clock.now = step * 16;
+      view.tree.effectGeometry = {
+        left: 100 + step * 9,
+        top: 80 + step * 4,
+        width: 100,
+        height: 100,
+      };
+      view.tree.flush();
+      const next = frame();
+      expect(next.damage.kind).toBe("rects");
+      expect(next.mesh.length).toBe(1);
+      expect(holds(next.damage, next.mesh[0]!)).toBe(true);
+      expect(holds(next.damage, last.mesh[0]!)).toBe(true);
+      // The mesh is not the rigid window: the vertices moved off it.
+      const rigid = snapshotRect(view.tree);
+      const mesh = next.mesh[0]!;
+      if (Math.abs(mesh.left - rigid.left) > 2 || Math.abs(mesh.bottom - rigid.bottom) > 2)
+        displaced = true;
+      last = next;
+    }
+    expect(displaced).toBe(true);
+    gesture.release();
+    expect(effects.takeOverflow()).toBe(false);
+  } finally {
+    effects.dispose();
     view.dispose();
   }
 });

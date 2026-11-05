@@ -177,6 +177,7 @@ import { maskPictures, windowPictures, type PictureOwner } from "./skia-picture-
 import {
   beginPaintTraceFrame,
   endPaintTraceFrame,
+  BLIT_OCCLUDED,
   noteBlitSkipped,
   notePaint,
   paintTraceEnabled,
@@ -219,8 +220,11 @@ import {
   WINDOW_PICTURE_GUTTER,
   bounds as damageBounds,
   clipRegion,
+  subtractOpaque,
+  toDeviceInner,
   diffRoots,
   isEmpty as damageIsEmpty,
+  occludeContent,
   regionFor,
   toDevice,
   unionDamage,
@@ -232,6 +236,7 @@ import {
   installOutputDamageDebug,
   noteOutputDamageFrame,
   outputDamageDebug,
+  opaqueRegionsDisabled,
 } from "./output-damage-debug.ts";
 import { unpaintedLayoutMetadataOnly } from "./skia-damage-change.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
@@ -317,6 +322,85 @@ function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean
     return addBoundedDamage(regions, best, maxArea);
   }
   return regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea;
+}
+
+/** The interaction values a painter reads directly, whether or not the
+ *  scene or layout changed: a hovered node, a hovered link or scrollbar,
+ *  the focused node and its look. A window's picture inputs and a display
+ *  list's presentation inputs both carry them. */
+interface InteractionValues {
+  readonly hover: WidgetId | null;
+  readonly hoverLink: { readonly id: WidgetId } | null;
+  readonly scrollbarHover: { readonly id: WidgetId } | null;
+  readonly focus: WidgetId | null;
+  readonly focusVisible: boolean;
+  /** Only a window records it; a display list has no editing look. */
+  readonly editingFocused?: boolean;
+  readonly active: boolean;
+}
+
+/** The paint inputs a cached display list depends on
+ *  (`#presentationInputs`); a change to any re-records. */
+interface PresentationInputs extends InteractionValues {
+  readonly scene: number;
+  readonly layout: number;
+  readonly paint: number;
+  readonly fonts: number;
+  readonly images: number;
+  readonly masks: number;
+  readonly palette: ThemePalette;
+  readonly colorScheme: "light" | "dark" | undefined;
+  readonly reducedMotion: boolean | undefined;
+  readonly scale: number;
+}
+
+/** Add to `damage` where the interaction values that changed between
+ *  `previous` and `current` repaint: the old and new extents of the hovered
+ *  node, link, scrollbar and focus target (the painter reads these
+ *  directly, so their nodes repaint whether or not they relaid). `before`
+ *  gives a node's extent as the picture being replaced drew it, `after` as
+ *  the next one will. False when an extent is unbounded or the damage no
+ *  longer fits in `maxArea`, and when a paper window's scrollbars (read at
+ *  paint time) depend on activation, which changed. One implementation for
+ *  window pictures and display lists. */
+function addInteractionDamage(
+  previous: InteractionValues,
+  current: InteractionValues,
+  extents: {
+    readonly before: (id: WidgetId) => PaintExtent | undefined;
+    readonly after: (id: WidgetId) => PaintExtent | undefined;
+  },
+  damage: Rect[],
+  maxArea: number,
+  paperScrollbar: boolean,
+): boolean {
+  const add = (id: WidgetId | null | undefined): boolean => {
+    if (id == null) return true;
+    for (const extent of [extents.before(id), extents.after(id)]) {
+      if (extent === null) return false;
+      if (extent && !addBoundedDamage(damage, extent, maxArea)) return false;
+    }
+    return true;
+  };
+  let bounded = true;
+  if (previous.hover !== current.hover) bounded = add(previous.hover) && add(current.hover);
+  if (bounded && !plainEqual(previous.hoverLink, current.hoverLink))
+    bounded = add(previous.hoverLink?.id) && add(current.hoverLink?.id);
+  if (bounded && !plainEqual(previous.scrollbarHover, current.scrollbarHover))
+    bounded = add(previous.scrollbarHover?.id) && add(current.scrollbarHover?.id);
+  if (
+    bounded &&
+    (previous.focus !== current.focus ||
+      previous.focusVisible !== current.focusVisible ||
+      previous.editingFocused !== current.editingFocused ||
+      previous.active !== current.active)
+  )
+    bounded = add(previous.focus) && add(current.focus);
+  // Paper scrollbars read activation at paint time, even when their layout
+  // and scene nodes did not change. A paper window may have many scrollers;
+  // repaint it rather than scan them on each activation.
+  if (bounded && previous.active !== current.active && paperScrollbar) bounded = false;
+  return bounded;
 }
 
 /** Why a display list cannot be drawn around its animating nodes. */
@@ -1370,7 +1454,7 @@ export class SkiaTree {
    *  frame through the JS painter, and a worker app's reply waited behind
    *  each such frame (#2013). */
   #displayList: SkiaPicture | null = null;
-  #displayListInputs: unknown = null;
+  #displayListInputs: PresentationInputs | null = null;
   #displayListAtlasPages = new Set<PictureOwner>();
   /** The mask entries the display list drew (`SharedMasks.collectMasks`). */
   #displayListMasks = new Set<PictureOwner>();
@@ -1389,6 +1473,15 @@ export class SkiaTree {
    *  Once the set changes the list re-records, so a node that stopped
    *  animating is not left at a stale frame. */
   #displayListAnimating: readonly WidgetId[] = [];
+  /** What the kept display list was recorded from (its laid-out nodes and
+   *  painted extents) and where its last prepare presented it: a re-record
+   *  damages only the nodes that changed since (`#displayListDamage`). */
+  #listSnapshot: {
+    readonly nodes: ReadonlyMap<WidgetId, LaidOutNode>;
+    readonly extents: ReadonlyMap<WidgetId, PaintExtent>;
+    left: number;
+    top: number;
+  } | null = null;
   /** The painter's clock while `yore.skia.damageVerify` compares two paints
    *  of one frame, so both sample the same animation instant. */
   #pinnedNow: number | null = null;
@@ -1437,6 +1530,7 @@ export class SkiaTree {
     this.#displayListInputs = null;
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#listSnapshot = null;
     this.cachedPicture?.delete();
     this.cachedPicture = null;
     this.#pictureBacking?.dispose();
@@ -1909,9 +2003,33 @@ export class SkiaTree {
     nodes: Map<WidgetId, LaidOutNode>;
     extents: Map<WidgetId, PaintExtent>;
   } | null {
+    const change = this.#snapshotDamage(
+      previousScene,
+      this.#pictureNodes,
+      this.#pictureExtents,
+      maxArea,
+    );
+    if (change?.damage) this.#pictureIndex = new PaintExtentIndex(this.scene, change.extents);
+    return change;
+  }
+
+  /** What changed since `previousScene` against a snapshot of the laid-out
+   *  nodes and painted extents a presented image was drawn from: every node
+   *  the scene log names or whose laid-out node differs, at its old and new
+   *  extent. `null` without a log or a snapshot, or past 128 changes; a
+   *  `null` damage when an extent is unbounded or the union passes
+   *  `maxArea`. The window's synchronous layout and display lists share it. */
+  #snapshotDamage(
+    previousScene: number,
+    before: ReadonlyMap<WidgetId, LaidOutNode> | null,
+    oldExtents: ReadonlyMap<WidgetId, PaintExtent> | null,
+    maxArea: number,
+  ): {
+    damage: Rect[] | null;
+    nodes: Map<WidgetId, LaidOutNode>;
+    extents: Map<WidgetId, PaintExtent>;
+  } | null {
     const changed = this.scene.changesSince(previousScene);
-    const before = this.#pictureNodes;
-    const oldExtents = this.#pictureExtents;
     if (!changed || !before || !oldExtents || changed.size > 128) {
       noteDamageDebug(
         this.scene.rootId,
@@ -1944,7 +2062,6 @@ export class SkiaTree {
           });
         return { damage: null, nodes, extents };
       }
-    this.#pictureIndex = new PaintExtentIndex(this.scene, extents);
     return { damage, nodes, extents };
   }
 
@@ -2150,6 +2267,13 @@ export class SkiaTree {
   #contentDamage: OutputDamage = FULL_DAMAGE;
   #lateDamage: OutputDamage = NO_DAMAGE;
   #presentedBounds: Rect | null | undefined = undefined;
+  /** Where the last prepare proved every presented pixel opaque, desktop
+   *  CSS px on the device grid (`#opaqueNow`); null when it could not. */
+  #presentedOpaque: Rect | null = null;
+  /** The last window prepare kept a held raster (deferred work, a held
+   *  presentation, a pending bulk layout): it may show an older state than
+   *  the scene's, so nothing about its opacity is proven. */
+  #rasterHeld = false;
   /** The window raster and not-responding overlay the last cached plan
    *  presented, so a held picture that changed under it is damage. */
   #presentedPicture: Image | null = null;
@@ -2203,6 +2327,7 @@ export class SkiaTree {
         : this.#prepareDisplayList(fullVisibility, into);
     const bounds = this.#boundsNow();
     this.#presentedBounds = bounds;
+    this.#presentedOpaque = this.#opaqueNow(bounds);
     if (this.#blitPlan.kind === "cached") {
       this.#presentedPicture = this.cachedPicture;
       this.#presentedOverlay = this.#notRespondingTitle();
@@ -2411,7 +2536,75 @@ export class SkiaTree {
       stack,
       visible: this.visible,
       content: this.#presentedBounds === undefined ? FULL_DAMAGE : this.#contentDamage,
+      // Only what this composition's prepare proved: a root moved since is
+      // drawn where it went, so its old proof says nothing.
+      opaque: this.#preparedCurrent() ? this.#presentedOpaque : null,
     };
+  }
+
+  /** The window's opaque region (wlroots' `set_opaque_region`): its frame
+   *  rect, snapped inward to whole device pixels, when every pixel it
+   *  presents there is provably opaque. The same conservative test as the
+   *  DOM compositor's `hostOpaque`: a window root, settled (no roll, morph,
+   *  frame motion or held raster), at composite opacity 1, whose own
+   *  background is an opaque solid filling a square border box (no inset,
+   *  radius, transform, mask, filter or backdrop), with no mirror or video
+   *  and every canvas it holds declared `opaque`. Everything else inside it
+   *  paints over that background, so it stays opaque. When in doubt, null:
+   *  a false claim leaves stale pixels of the roots below showing through. */
+  #opaqueNow(bounds: Rect | null): Rect | null {
+    const root = this.scene.rootId;
+    if (bounds === null || this.#rasterHeld || !this.layout.has(root)) return null;
+    if (this.scene.get(root).kind !== "application-window") return null;
+    const plan = this.#blitPlan.kind;
+    if (plan !== "cached" && plan !== "direct") return null;
+    if (this.shade || this.effectGeometry || this.frameMotion) return null;
+    if (this.windowMirrors.size || this.videoIds.size) return null;
+    for (const ids of [
+      this.canvasSurfaces.keys(),
+      this.workerCanvases.keys(),
+      this.drawingCanvases.keys(),
+    ])
+      for (const id of ids)
+        if (!this.scene.has(id) || this.scene.get(id).state.content.canvasSurface?.opaque !== true)
+          return null;
+    const { rect, paint, layout } = this.layout.get(root);
+    if (layout.hidden || paint.visibility === "hidden") return null;
+    if ((paint.opacity ?? 1) !== 1) return null;
+    const background = paint.background;
+    if (!background || ("token" in background && background.token === "inherit")) return null;
+    const inset = paint.backgroundInset;
+    if (inset && (inset.left || inset.top || inset.right || inset.bottom)) return null;
+    const radius = paint.radius;
+    if (
+      radius !== undefined &&
+      (typeof radius === "number"
+        ? radius !== 0
+        : radius.topLeft || radius.topRight || radius.bottomRight || radius.bottomLeft)
+    )
+      return null;
+    if (
+      paint.transform ||
+      paint.motion ||
+      paint.animation ||
+      paint.maskImage ||
+      paint.backdropBlur ||
+      paint.brightness !== undefined ||
+      paint.saturation !== undefined
+    )
+      return null;
+    if (this.painter.themeColor(background)[3]! < 1) return null;
+    const scale = this.target.scale;
+    const device = toDeviceInner(offsetRect(rect, this.left, this.top), scale, {
+      width: Infinity,
+      height: Infinity,
+    });
+    if (device === null) return null;
+    const left = device.left / scale,
+      top = device.top / scale,
+      right = device.right / scale,
+      bottom = device.bottom / scale;
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
   }
 
   #rootOpacity(): number {
@@ -2548,6 +2741,7 @@ export class SkiaTree {
     // list instead (no bounds).
     const gutter = WINDOW_PICTURE_GUTTER;
     this.#traceGeometry = null;
+    this.#rasterHeld = false;
     const context = this.target.pictureContext ?? this.target.surface;
     if (this.#pictureContext !== null && this.#pictureContext !== context) {
       this.releasePicture();
@@ -2560,6 +2754,7 @@ export class SkiaTree {
     ) {
       noteWindowPicture(this.scene.rootId, "held");
       this.#tracePaint("window", "held", "deferred or presentation held");
+      this.#rasterHeld = true;
       return this.#presentCached("none");
     }
     const previousScene = (this.#pictureInputs as { scene?: number } | null)?.scene;
@@ -2606,6 +2801,7 @@ export class SkiaTree {
           hold.frames++;
           noteWindowPicture(this.scene.rootId, "held");
           this.#tracePaint("window", "held", "bulk layout pending");
+          this.#rasterHeld = true;
           return this.#presentCached("none");
         }
         noteDamageDebug(this.scene.rootId, "bulk picture hold expired", {
@@ -2774,41 +2970,15 @@ export class SkiaTree {
       sceneChange = this.#sceneDamage(previous.scene, (width * height) / (scale * scale * 2));
       if (sceneChange && sceneChange.damage !== null) {
         const maxArea = (width * height) / (scale * scale * 2);
-        const regions = sceneChange.damage;
-        const addInteraction = (id: WidgetId | null | undefined): boolean => {
-          if (id == null) return true;
-          for (const extent of [priorInteractions.get(id), sceneChange?.extents.get(id)]) {
-            if (extent === null) return false;
-            if (extent && !addBoundedDamage(regions, extent, maxArea)) return false;
-          }
-          return true;
-        };
-        let bounded = true;
-        if (previous.hover !== inputs.hover)
-          bounded = addInteraction(previous.hover) && addInteraction(inputs.hover);
-        if (bounded && !plainEqual(previous.hoverLink, inputs.hoverLink))
-          bounded = addInteraction(previous.hoverLink?.id) && addInteraction(inputs.hoverLink?.id);
-        if (bounded && !plainEqual(previous.scrollbarHover, inputs.scrollbarHover))
-          bounded =
-            addInteraction(previous.scrollbarHover?.id) &&
-            addInteraction(inputs.scrollbarHover?.id);
-        if (
-          bounded &&
-          (previous.focus !== inputs.focus ||
-            previous.focusVisible !== inputs.focusVisible ||
-            previous.editingFocused !== inputs.editingFocused ||
-            previous.active !== inputs.active)
-        )
-          bounded = addInteraction(previous.focus) && addInteraction(inputs.focus);
-        // Paper scrollbars read activation at paint time, even when their
-        // layout and scene nodes did not change. A paper window may have many
-        // scrollers; repaint it rather than scan them on each activation.
-        if (
-          bounded &&
-          previous.active !== inputs.active &&
-          this.scene.get(this.scene.rootId).state.content.windowPaper
-        )
-          bounded = false;
+        const changed = sceneChange;
+        const bounded = addInteractionDamage(
+          previous,
+          inputs,
+          { before: (id) => priorInteractions.get(id), after: (id) => changed.extents.get(id) },
+          sceneChange.damage,
+          maxArea,
+          this.scene.get(this.scene.rootId).state.content.windowPaper !== undefined,
+        );
         if (!bounded) sceneChange.damage = null;
         else unchanged = true;
       }
@@ -3220,7 +3390,7 @@ export class SkiaTree {
 
   /** The paint inputs a cached presentation depends on; a change to any
    *  re-records. The picture's own geometry is the window cache's to add. */
-  #presentationInputs(): Record<string, unknown> {
+  #presentationInputs(): PresentationInputs {
     return {
       scene: this.scene.revision,
       layout: this.#layoutRevision,
@@ -3343,6 +3513,10 @@ export class SkiaTree {
     ) {
       noteWindowPicture(this.scene.rootId, "reused", "displayList");
       windowPictures.touch(this);
+      if (this.#listSnapshot) {
+        this.#listSnapshot.left = this.left;
+        this.#listSnapshot.top = this.top;
+      }
       // SkPicture playback does not call SkiaMasks.draw. Keep its sampled
       // atlas pages recent without pinning them or increasing the budget.
       for (const page of this.#displayListAtlasPages) iconAtlasPictures.touch(page);
@@ -3359,6 +3533,9 @@ export class SkiaTree {
       this.#blitPlan = { kind: "list" };
       return presented ? "none" : "bounds";
     }
+    // Diffed before the record, from the state its inputs describe: a
+    // paint that changes the scene describes a later revision.
+    const change = this.#displayListDamage(previousInputs, inputs, nowAnimating, regions);
     const recorder = new kit.PictureRecorder!();
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
@@ -3406,6 +3583,7 @@ export class SkiaTree {
     this.#displayListAtlasPages = atlasPages;
     this.#displayListMasks = masks;
     this.#displayListInputs = plainClone(inputs);
+    this.#listSnapshot = { ...change.snapshot, left: this.left, top: this.top };
     // The record was a full paint: the painter's animating set is now this
     // instant's.
     this.#displayListAnimating = this.painter.animating
@@ -3425,7 +3603,90 @@ export class SkiaTree {
             : `changed: ${this.#traceChangedInputs(previousInputs, inputs)}`,
       );
     this.#blitPlan = { kind: "list" };
-    return "bounds";
+    return change.damage ?? "bounds";
+  }
+
+  /** What a display list about to re-record changed on screen, in its own
+   *  coordinates: the old and new extents of the nodes that changed since
+   *  the list it replaces was recorded (`#snapshotDamage`), the old and new
+   *  interaction targets the painter reads directly, and the animating
+   *  nodes' regions (painted at a new instant). `null` damage, for old ∪
+   *  new bounds, unless the list presented last frame was drawn from the
+   *  snapshot at the same offset, only the scene, layout and interaction
+   *  inputs changed, the animating set is the one recorded, and every
+   *  extent is bounded within half the root. Also the snapshot the new
+   *  list is recorded from. */
+  #displayListDamage(
+    previousInputs: PresentationInputs | null,
+    inputs: PresentationInputs,
+    animating: readonly { readonly id: WidgetId }[],
+    regions: Rect[] | RegionsRefused | null,
+  ): {
+    damage: Rect[] | null;
+    snapshot: {
+      nodes: ReadonlyMap<WidgetId, LaidOutNode>;
+      extents: ReadonlyMap<WidgetId, PaintExtent>;
+    };
+  } {
+    const unbounded = (reason: string) => {
+      noteDamageDebug(this.scene.rootId, "display list bounds", reason);
+      return {
+        damage: null,
+        snapshot: { nodes: this.#laidOutNodes(), extents: this.#extentMap() },
+      };
+    };
+    const snapshot = this.#listSnapshot;
+    const previous = previousInputs;
+    const root = this.scene.rootId;
+    const rect = this.layout.has(root) ? this.layout.get(root).rect : null;
+    if (!snapshot || !previous || !this.#displayList) return unbounded("first record");
+    if (this.#blitPlan.kind !== "list" && this.#blitPlan.kind !== "around")
+      return unbounded("not presented as a list");
+    if (snapshot.left !== this.left || snapshot.top !== this.top) return unbounded("moved");
+    if (!sameAnimatingNodes(animating, this.#displayListAnimating))
+      return unbounded("animating set changed");
+    if (animating.length && !Array.isArray(regions)) return unbounded("animating unbounded");
+    if (!rect || rect.width <= 0 || rect.height <= 0) return unbounded("root area");
+    const interaction = {
+      scene: 0,
+      layout: 0,
+      hover: null,
+      hoverLink: null,
+      scrollbarHover: null,
+      focus: null,
+      focusVisible: false,
+      active: false,
+    };
+    if (!plainEqual({ ...inputs, ...interaction }, { ...previous, ...interaction }))
+      return unbounded(`changed: ${this.#traceChangedInputs(previous, inputs)}`);
+    const maxArea = (rect.width * rect.height) / 2;
+    const change = this.#snapshotDamage(previous.scene, snapshot.nodes, snapshot.extents, maxArea);
+    if (!change) return unbounded("scene log or snapshot");
+    const fresh = { nodes: change.nodes, extents: change.extents };
+    const damage = change.damage;
+    if (damage === null) return { damage: null, snapshot: fresh };
+    // The painter reads these directly (a link's hover, a scrollbar's hover,
+    // an editor's focus): their nodes repaint whether or not they relaid.
+    let bounded = addInteractionDamage(
+      previous,
+      inputs,
+      { before: (id) => snapshot.extents.get(id), after: (id) => change.extents.get(id) },
+      damage,
+      maxArea,
+      // A paper scrollbar reads activation at paint time (`paperScrollbar`).
+      this.scene.get(root).state.content.windowPaper !== undefined,
+    );
+    if (bounded && Array.isArray(regions))
+      for (const region of regions)
+        if (!addBoundedDamage(damage, region, maxArea)) {
+          bounded = false;
+          break;
+        }
+    if (!bounded) {
+      noteDamageDebug(root, "display list bounds", "interaction or animating extent");
+      return { damage: null, snapshot: fresh };
+    }
+    return { damage, snapshot: fresh };
   }
   /** Where the animating nodes paint, as at most a few disjoint rects in the
    *  tree's coordinates (merged as window damage is: `addBoundedDamage`), or
@@ -3596,6 +3857,7 @@ export class SkiaTree {
   #releaseDisplayList(): void {
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#listSnapshot = null;
     if (!this.#displayList) return;
     windowPictures.forget(this);
     this.#displayList.delete();
@@ -6257,9 +6519,6 @@ export class SkiaWidgetRenderer
     const record = this.#surfaces.get(surface);
     const backgroundKey = `${palette.background.rgb.join(",")}/${palette.background.opacity}`;
     const age = frame?.bufferAge ?? 0;
-    // Read once, after observation and the frame-start patches (their
-    // callbacks can queue a run) and before `advance` moves anything.
-    const effectsDamage = effects?.outputDamage() ?? NO_DAMAGE;
     // A frame that is not this surface's next one composes in full.
     const fullBecause =
       age !== 1
@@ -6327,12 +6586,27 @@ export class SkiaWidgetRenderer
       // roots prepare at it. Window effects and the frame-end drain may
       // still move a root's state; its blit then prepares it again.
       effects?.advance(trees);
+      // Read once, after observation and the frame-start patches (their
+      // callbacks can queue a run) and after `advance`, which moved the
+      // effects to this frame and planned what they draw: bounds the CPU
+      // knows (a genie's or wobble's mesh, this frame's and the last's), or
+      // full. Non-empty means effects are active this frame.
+      const effectsDamage = effects?.outputDamage() ?? NO_DAMAGE;
       for (const tree of trees) if (tree.visible) prepare(tree);
       // `trees` is in stack order; the diff only reads relative order.
       const stacked = () => trees.map((tree, i) => tree.presentation([0, i]));
       const shading = new Set<number>();
       for (const tree of trees) if (tree.visible && tree.shade) shading.add(tree.scene.rootId);
       const presentations = stacked();
+      // Opaque regions (wlroots' per-node visible region) hold on a clipped
+      // frame while the window effects are idle: a running effect draws
+      // snapshots in place of live roots, where no root's region is proven.
+      const occludes =
+        fullBecause === null &&
+        !state.nested &&
+        damageIsEmpty(effectsDamage) &&
+        !(effects?.animating ?? false) &&
+        !opaqueRegionsDisabled();
       const lastTint: OutputDamage = record?.tint.length
         ? { kind: "rects", rects: record.tint }
         : NO_DAMAGE;
@@ -6340,7 +6614,14 @@ export class SkiaWidgetRenderer
       // the tint, which is the debug view's own and is not tinted again.
       let changes: OutputDamage = FULL_DAMAGE;
       if (fullBecause === null && !state.nested) {
-        let css = mergeDamage(diffRoots(record!.presentations, presentations), effectsDamage);
+        // A change wholly under an opaque root above it shows nowhere.
+        let css = mergeDamage(
+          diffRoots(
+            record!.presentations,
+            occludes ? occludeContent(presentations) : presentations,
+          ),
+          effectsDamage,
+        );
         // A rolling window reuses its picture while its cut edge moves:
         // repaint all of it every frame of the roll, and once after.
         for (const presentation of presentations)
@@ -6353,7 +6634,7 @@ export class SkiaWidgetRenderer
       }
       // Composed under cheap clips (`clipRegion`): its bounding box, or
       // each rect under its own.
-      const region1 = clipRegion(
+      let region1 = clipRegion(
         regionFor(
           unionDamage(changes, lastTint, size),
           fullBecause === null && !state.nested ? 1 : 0,
@@ -6363,15 +6644,73 @@ export class SkiaWidgetRenderer
       const background = this.#backgroundPaint(kit);
       background.setColor(kit.Color(...palette.background.rgb, palette.background.opacity));
       const blitted = new Set<SkiaTree>();
+      /** The shown roots wholly under opaque roots above them on screen, as
+       *  the last compose found them: not drawn, so not presented, and their
+       *  workers' frame callbacks wait (occlusion parks them). */
+      let occluded: ReadonlySet<SkiaTree> = new Set();
+      /** For each shown root, the device rects of the opaque regions above
+       *  it (`toDeviceInner`, so whole pixels painted opaque); `all` is every
+       *  one, for the background. Only roots prepared in this composition
+       *  have a region: one moved since is drawn where it went. */
+      const occlusion = () => {
+        const above = new Map<SkiaTree, readonly Rect[]>();
+        const covered = new Set<SkiaTree>();
+        const all: Rect[] = [];
+        for (let i = trees.length - 1; i >= 0; i--) {
+          const tree = trees[i]!;
+          if (!tree.visible || !current(tree)) continue;
+          const presentation = tree.isPrepared() ? tree.presentation([0, 0]) : null;
+          if (all.length > 0) {
+            above.set(tree, all.slice());
+            const device = presentation?.bounds && toDevice(presentation.bounds, scale, size);
+            if (device && damageIsEmpty(subtractOpaque({ kind: "rects", rects: [device] }, all)))
+              covered.add(tree);
+          }
+          const own = presentation?.opaque && toDeviceInner(presentation.opaque, scale, size);
+          if (own) all.push(own);
+        }
+        return { above, covered, all };
+      };
+      /** Draw `draw` under each of `region`'s cheap clips, or unclipped when
+       *  `region` is just `whole` (nothing was subtracted from it). */
+      const underEach = (region: OutputDamage, whole: Rect, draw: () => void) => {
+        if (region.kind !== "rects") return draw();
+        const only = region.rects.length === 1 ? region.rects[0]! : null;
+        if (
+          only &&
+          only.left === whole.left &&
+          only.top === whole.top &&
+          only.right === whole.right &&
+          only.bottom === whole.bottom
+        )
+          return draw();
+        const clips = clipRegion(region);
+        if (clips.kind !== "rects") return draw();
+        for (const r of clips.rects) {
+          canvas.save();
+          try {
+            canvas.clipRect(
+              kit.LTRBRect(r.left, r.top, r.right, r.bottom),
+              kit.ClipOp.Intersect,
+              false,
+            );
+            draw();
+          } finally {
+            canvas.restore();
+          }
+        }
+      };
       /** Compose every shown root inside `region`, device px (all of the
        *  surface for full damage), in one pass under one clip. A root wholly
        *  outside it is not drawn; it is on screen unchanged, so it still
        *  counts as presented.
        *
-       *  `effects.paint` runs in every compose. A clipped compose only
-       *  happens while the effects are idle (their `outputDamage` was none
-       *  when the frame began, or R2 would be full): an idle `paint` draws
-       *  each shown root and nothing else, so running it again is safe. */
+       *  `effects.paint` runs in every compose. A clipped compose runs it
+       *  once, while the effects are idle or `advance` planned their
+       *  damage bounded: such a paint draws inside that damage and moves
+       *  no state (it reports `takeOverflow` when it did not), and a later
+       *  compose of the frame (R2, the verify oracle) is whole and paints
+       *  the same instant again. */
       const compose = (region: OutputDamage) => {
         blitted.clear();
         if (damageIsEmpty(region)) return;
@@ -6387,6 +6726,11 @@ export class SkiaWidgetRenderer
             const bounds = tree.isPrepared() ? tree.presentation([0, 0]).bounds : null;
             placed.set(tree, bounds === null ? true : toDevice(bounds, scale, size));
           }
+        // A clipped compose draws each root only where the opaque roots above
+        // it leave it showing; never the oracle's (or any full) compose,
+        // which is the reference a wrong opaque claim must differ from.
+        const occluding = occludes && region.kind === "rects" && !verifying ? occlusion() : null;
+        occluded = occluding?.covered ?? new Set();
         let pass: Rect | null = null;
         const meets = (tree: SkiaTree) => {
           if (pass === null) return true;
@@ -6403,13 +6747,47 @@ export class SkiaWidgetRenderer
         };
         const draw = (tree: SkiaTree, into: SkiaCanvas) => {
           // A capture's own canvas (window effects) gets every root.
+          const kind =
+            tree.scene.get(tree.scene.rootId).kind === "application-window"
+              ? "window"
+              : "displayList";
           if (into === canvas && !meets(tree)) {
-            if (current(tree)) presented.add(tree);
-            noteBlitSkipped(
-              tree.scene.rootId,
-              tree.scene.get(tree.scene.rootId).kind === "application-window"
-                ? "window"
-                : "displayList",
+            // On screen unchanged, unless opaque roots cover all of it.
+            if (current(tree) && !occluded.has(tree)) presented.add(tree);
+            noteBlitSkipped(tree.scene.rootId, kind);
+            return;
+          }
+          const cover = into === canvas ? occluding?.above.get(tree) : undefined;
+          const device = placed.get(tree);
+          if (cover?.length && pass && device && device !== true) {
+            const inPass: Rect = {
+              left: Math.max(pass.left, device.left),
+              top: Math.max(pass.top, device.top),
+              right: Math.min(pass.right, device.right),
+              bottom: Math.min(pass.bottom, device.bottom),
+              width: 0,
+              height: 0,
+            };
+            const whole = {
+              ...inPass,
+              width: inPass.right - inPass.left,
+              height: inPass.bottom - inPass.top,
+            };
+            const showing = subtractOpaque({ kind: "rects", rects: [whole] }, cover);
+            if (damageIsEmpty(showing)) {
+              if (current(tree) && !occluded.has(tree)) presented.add(tree);
+              noteBlitSkipped(tree.scene.rootId, kind, BLIT_OCCLUDED);
+              return;
+            }
+            blitted.add(tree);
+            // A root that paints live walks its whole tree for every clip it
+            // is drawn under. The opaque roots above overdraw whatever of it
+            // lies under them, so such a root takes one pass under the
+            // bounding box of what shows rather than one per sub-clip.
+            const box =
+              tree.isPrepared() && tree.blitPlanKind() === "direct" ? damageBounds(showing) : null;
+            underEach(box ? { kind: "rects", rects: [box] } : showing, whole, () =>
+              paint(tree, into),
             );
             return;
           }
@@ -6430,7 +6808,11 @@ export class SkiaWidgetRenderer
                 kit.ClipOp.Intersect,
                 false,
               );
-              canvas.drawPaint(background);
+              // Under an opaque root the background is painted over whole.
+              if (occluding?.all.length) {
+                const bare = subtractOpaque({ kind: "rects", rects: [rect] }, occluding.all);
+                if (!damageIsEmpty(bare)) underEach(bare, rect, () => canvas.drawPaint(background));
+              } else canvas.drawPaint(background);
             }
             if (effects)
               effects.paint(canvas, trees, scale, size.width / scale, size.height / scale, draw);
@@ -6453,10 +6835,21 @@ export class SkiaWidgetRenderer
       this.#surfaces.delete(surface);
       const composeStarted = performance.now();
       compose(region1);
+      // A bounded effect frame that drew outside its plan, or started or
+      // ended something while drawing: compose the frame whole.
+      if (effects?.takeOverflow() && region1.kind !== "full") {
+        if (debug.tint || debug.verify)
+          console.warn("[skia-output-damage] window effects drew outside their damage");
+        region1 = changes = FULL_DAMAGE;
+        compose(region1);
+      }
       // Not drawn, but on screen as it was: counted as presented, so its
       // worker callbacks are paid and nothing asks for another frame.
-      if (damageIsEmpty(region1))
-        for (const tree of trees) if (tree.visible && current(tree)) presented.add(tree);
+      if (damageIsEmpty(region1)) {
+        occluded = occludes ? occlusion().covered : new Set();
+        for (const tree of trees)
+          if (tree.visible && current(tree) && !occluded.has(tree)) presented.add(tree);
+      }
       const firstComposeMs = performance.now() - composeStarted;
       noteSkiaPhase("observe", frameStarted, composeStarted - frameStarted);
       noteSkiaPhase("compose", composeStarted, firstComposeMs);
@@ -6557,6 +6950,11 @@ export class SkiaWidgetRenderer
       changes = unionDamage(changes, region2, size);
       let verified: "match" | "mismatch" | undefined;
       if (debug.verify && damage.kind === "rects") {
+        // The oracle's whole compose draws every root, occluded ones too; on a
+        // match the surface holds the same pixels as the frame's own compose,
+        // so the frame presents what that compose did.
+        const framePresented = new Set(presented);
+        const frameOccluded = occluded;
         verified = this.#verifyFrame(target, canvas, trees, damage, (only, clip) => {
           // The frame's own compose path, whole: the same blit plans,
           // pictures and live paints a full frame of this state draws.
@@ -6603,6 +7001,11 @@ export class SkiaWidgetRenderer
           ? "mismatch"
           : "match";
         if (verified === "mismatch") damage = changes = FULL_DAMAGE;
+        else {
+          presented.clear();
+          for (const tree of framePresented) presented.add(tree);
+          occluded = frameOccluded;
+        }
       }
       // The debug tint: this frame's own changes (a full frame: its edges),
       // repainted by the next frame.
@@ -6655,8 +7058,33 @@ export class SkiaWidgetRenderer
               }
             : {}),
           ...(verified ? { verified } : {}),
+          occlusion: occludes
+            ? {
+                opaque: trees
+                  .filter((tree) => tree.visible && tree.presentation([0, 0]).opaque)
+                  .map((tree) => tree.scene.rootId),
+                occluded: [...occluded].map((tree) => tree.scene.rootId),
+              }
+            : fullBecause !== null || state.nested
+              ? "full frame"
+              : !damageIsEmpty(effectsDamage) || effects?.animating
+                ? "window effects"
+                : "switched off",
         });
-      this.#deliverWorkerFrames(presented, trees);
+      // An occluded root's canvases its prepare sampled are in its raster,
+      // not on screen: their callbacks wait until it is presented again.
+      for (const tree of trees) {
+        const parked = this.#occludedCanvases.get(tree);
+        if (presented.has(tree)) {
+          if (parked) for (const id of parked) tree.presentedCanvases.add(id);
+          this.#occludedCanvases.delete(tree);
+        } else if (occluded.has(tree) && tree.presentedCanvases.size) {
+          const ids = parked ?? new Set<WidgetId>();
+          for (const id of tree.presentedCanvases) ids.add(id);
+          this.#occludedCanvases.set(tree, ids);
+        }
+      }
+      this.#deliverWorkerFrames(presented, trees, occluded);
       for (const tree of presented)
         for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();
       return { drawn: true, damage };
@@ -6869,17 +7297,27 @@ export class SkiaWidgetRenderer
 
   /** Mirror sources painted during the current frame (null outside a frame). */
   #presented: Set<SkiaTree> | null = null;
+  /** Canvases an occluded root's prepare sampled into its raster while no
+   *  frame presented it: presented, for their frame callbacks, with the
+   *  first frame that presents the root again. */
+  readonly #occludedCanvases = new WeakMap<SkiaTree, Set<WidgetId>>();
 
   /** Frame callbacks for worker canvases this frame actually sampled.
    *  One per display frame however many commits landed in it; hidden or
    *  clipped canvases keep callbacks owed until shown again. Delivered
    *  after the frame, so a handler cannot reenter the composition. */
-  #deliverWorkerFrames(presented: ReadonlySet<SkiaTree>, composed: readonly SkiaTree[]): void {
+  #deliverWorkerFrames(
+    presented: ReadonlySet<SkiaTree>,
+    composed: readonly SkiaTree[],
+    occluded: ReadonlySet<SkiaTree>,
+  ): void {
     // A shown tree this frame did not draw (its pixels came from a window
     // effect's snapshot) still owes its worker a callback: ask for another
-    // frame rather than parking a worker that is on screen.
+    // frame rather than parking a worker that is on screen. One under opaque
+    // windows is not on screen: occlusion parks it, and the frame that
+    // uncovers it (damage over where it shows again) presents it.
     for (const tree of composed)
-      if (tree.visible && !presented.has(tree) && !tree.stopped)
+      if (tree.visible && !presented.has(tree) && !occluded.has(tree) && !tree.stopped)
         for (const worker of [...tree.workerCanvases.values(), ...tree.drawingCanvases.values()])
           if (worker.due) {
             tree.invalidate();

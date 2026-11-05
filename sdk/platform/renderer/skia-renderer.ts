@@ -40,7 +40,8 @@ import {
 } from "./window-resize.ts";
 import {
   windowDragPosition,
-  windowDragSettlePosition,
+  windowDragEndPosition,
+  type WindowDragEnd,
   windowDragStarted,
 } from "./window-frame-math.ts";
 import { FRAME_EDGE } from "./frame-defaults.ts";
@@ -1463,6 +1464,11 @@ export class SkiaTree {
   #displayListAtlasPages = new Set<PictureOwner>();
   /** The mask entries the display list drew (`SharedMasks.collectMasks`). */
   #displayListMasks = new Set<PictureOwner>();
+  /** The atlas generation of each icon variant the display list drew, as
+   *  of its draw (`SharedMasks.collectAtlasVariants`): a re-record that
+   *  finds one changed redraws that icon from another generation, wherever
+   *  it sits. */
+  #displayListAtlasVersions = new Map<string, number>();
   /** The last paint sampled a live surface (a video, a canvas, a worker
    *  canvas, a drawing), whose pixels are read at paint time and are no
    *  presentation input: such a root paints directly, as a window with one
@@ -1512,6 +1518,13 @@ export class SkiaTree {
    *  extents; only the moving nodes paint differently, and a list drawn
    *  around them (`#drawAroundAnimating`) repaints exactly those. */
   #listLayoutRevision = 0;
+  /** A widget motion of a layout property ran since the widget motion
+   *  last stopped. A display list then paints direct until every motion
+   *  ends, even once only paint-only ones are left: kept, it would
+   *  re-record for the layout the ended motion left, and again when the
+   *  rest end (the taskbar's hover sweep: a button's width settling while
+   *  its fade runs on). */
+  #listMotionDirect = false;
 
   /** Any shown layout change that can alter a retained point hit. */
   get hitRevision(): number {
@@ -1542,6 +1555,7 @@ export class SkiaTree {
     this.#displayListInputs = null;
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#displayListAtlasVersions = new Map();
     this.#listSnapshot = null;
     this.cachedPicture?.delete();
     this.cachedPicture = null;
@@ -1587,6 +1601,14 @@ export class SkiaTree {
   /** Only atlas variants sampled by this window can invalidate its raster. */
   #pictureAtlasVersions = new Map<string, number>();
   #pictureAtlasCheckedRevision = 0;
+  /** The atlas revision a paint leaves checked: the current one, unless a
+   *  variant the paint drew has moved on since its draw (a snapshot later
+   *  in the same paint), which the next prepare must still find. */
+  #atlasCheckedAfter(drawn: ReadonlyMap<string, number>): number {
+    const cache = this.masks.cache;
+    for (const [variant, version] of drawn) if (cache.atlasVersion(variant) !== version) return -1;
+    return cache.atlasRevision;
+  }
 
   #rememberLargeChildren(changed?: ReadonlySet<WidgetId> | null): void {
     if (changed === undefined || changed === null) {
@@ -2213,6 +2235,8 @@ export class SkiaTree {
       .map(({ id, properties }) => `#${id} ${this.#traceNode(id)} [${properties.join(",")}]`);
     if (this.layout instanceof ThreadedSceneLayout && this.layout.motionActive)
       nodes.push("layout worker motion");
+    if (this.#listMotionDirect && this.widgetMotion.paintOnly())
+      nodes.push("a layout motion ran since motion began");
     return nodes.join(", ");
   }
 
@@ -3085,7 +3109,7 @@ export class SkiaTree {
         // Only the damaged nodes changed: repaint their extents in the
         // cached raster, skipping every subtree that cannot reach them.
         const atlasBefore = maskCache.atlasRevision;
-        const drawnVariants = new Set<string>();
+        const drawnVariants = new Map<string, number>();
         maskCache.collectAtlasVariants(drawnVariants, () =>
           this.#repaintDamage(backing, damage, origin, scale, paint),
         );
@@ -3102,9 +3126,9 @@ export class SkiaTree {
           this.releasePicture();
           reuse = false;
         } else {
-          for (const variant of drawnVariants)
-            this.#pictureAtlasVersions.set(variant, maskCache.atlasVersion(variant));
-          this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
+          for (const [variant, version] of drawnVariants)
+            this.#pictureAtlasVersions.set(variant, version);
+          this.#pictureAtlasCheckedRevision = this.#atlasCheckedAfter(drawnVariants);
           if (sceneChange) {
             this.#pictureInputs = plainClone(inputs);
             this.#pictureHitRevision = this.hitRevision;
@@ -3194,7 +3218,7 @@ export class SkiaTree {
       try {
         target.scale(scale, scale);
         target.translate(-origin.left, -origin.top);
-        const drawnVariants = new Set<string>();
+        const drawnVariants = new Map<string, number>();
         // A large structural edit invalidates the picture, but its thousands
         // of offscreen children cannot affect pixels in this backing. Cull
         // the re-recording against the backing's bounds using the new layout.
@@ -3227,10 +3251,8 @@ export class SkiaTree {
         this.#pictureInputs = plainClone(inputs);
         this.#pictureHitRevision = this.hitRevision;
         this.#rememberLargeChildren();
-        this.#pictureAtlasVersions = new Map(
-          [...drawnVariants].map((variant) => [variant, maskCache.atlasVersion(variant)]),
-        );
-        this.#pictureAtlasCheckedRevision = maskCache.atlasRevision;
+        this.#pictureAtlasVersions = drawnVariants;
+        this.#pictureAtlasCheckedRevision = this.#atlasCheckedAfter(drawnVariants);
         this.#layoutDamageIds = new Set();
         if (this.layout instanceof ThreadedSceneLayout)
           this.#pictureFullLayoutRevision = this.layout.fullDamageRevision;
@@ -3509,12 +3531,16 @@ export class SkiaTree {
     const cachingOff = !pictureCachingEnabled() || !kit.PictureRecorder || !into.drawPicture;
     // A widget motion of paint-only properties (a tray icon's brightness
     // flash) moves no box and no extent (`#listLayoutRevision`): its nodes
-    // are drawn around like animating ones. Any other motion, or the layout
-    // worker's, paints the root direct.
+    // are drawn around like animating ones. Any other motion, one that ran
+    // since the motion last stopped (`#listMotionDirect`), or a threaded
+    // layout's (which `motionOnly` does not reason about) paints the root
+    // direct.
+    if (!this.widgetMotion.active) this.#listMotionDirect = false;
     const motionKept =
       this.widgetMotion.active &&
       this.widgetMotion.paintOnly() &&
-      !(this.layout instanceof ThreadedSceneLayout && this.layout.motionActive);
+      !this.#listMotionDirect &&
+      !(this.layout instanceof ThreadedSceneLayout);
     const motionDirect = this.motionActive && !motionKept;
     const otherwiseCached =
       !cachingOff && this.windowMirrors.size === 0 && !motionDirect && !this.#samplesSurfaces;
@@ -3546,11 +3572,14 @@ export class SkiaTree {
         reasons && (this.painter.animating || motionKept)
           ? (regions ?? this.#animatingRegions(this.#listAnimatingNodes()))
           : regions;
+      // Regions refused for a widget motion alone are the motion's reason.
+      const refusedRegions = refused && !Array.isArray(refused) ? refused : null;
+      const motionRefused = refusedRegions !== null && !this.painter.animating;
       if (reasons) {
         if (cachingOff) reasons.push("caching-off");
         if (this.windowMirrors.size > 0) reasons.push("mirrors");
-        if (refused && !Array.isArray(refused)) reasons.push("painter-animating");
-        if (motionDirect) reasons.push("motion");
+        if (refusedRegions && !motionRefused) reasons.push("painter-animating");
+        if (motionDirect || motionRefused) reasons.push("motion");
         if (this.#samplesSurfaces) reasons.push("samples-surfaces");
       }
       const animating = reasons?.length ? this.#traceAnimating() : "";
@@ -3564,11 +3593,13 @@ export class SkiaTree {
             case "mirrors":
               return `${this.windowMirrors.size} mirror(s)`;
             case "painter-animating":
-              return refused && !Array.isArray(refused)
-                ? `${animating}; ${this.#explainRegionsRefused(refused)}`
+              return refusedRegions
+                ? `${animating}; ${this.#explainRegionsRefused(refusedRegions)}`
                 : animating;
             case "motion":
-              return motion;
+              return refusedRegions && !motionDirect
+                ? `${motion}; ${this.#explainRegionsRefused(refusedRegions)}`
+                : motion;
             case "samples-surfaces":
               return this.#sampledSurfaces.length
                 ? `sampled ${this.#sampledSurfaces.join(", ")} last paint`
@@ -3627,20 +3658,38 @@ export class SkiaTree {
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
     const masks = new Set<PictureOwner>();
+    const variants = new Map<string, number>();
+    const maskCache = this.masks.cache;
     this.#sampledSurfaces.length = 0;
     const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
       // anywhere on the desktop.
-      this.masks.cache.collectAtlasPages(atlasPages, () =>
-        this.masks.cache.collectMasks(masks, () =>
-          paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+      maskCache.collectAtlasPages(atlasPages, () =>
+        maskCache.collectMasks(masks, () =>
+          maskCache.collectAtlasVariants(variants, () =>
+            paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+          ),
         ),
       );
       recorded = recorder.finishRecordingAsPicture();
     } finally {
       recorder.delete();
     }
+    // An icon the replaced list drew from one atlas generation (or from its
+    // mask, before its sprite was snapshotted) is drawn from another now,
+    // though no node changed: the atlas snapshots inline once its additions
+    // are quiet and tells its owners (the `masks` input) only on a timer.
+    // The changed nodes' damage does not cover it, so this record damages
+    // the bounds. (The Start menu's icon column, re-recorded for a hover.)
+    if (change.damage)
+      for (const [variant, version] of this.#displayListAtlasVersions)
+        if (maskCache.atlasVersion(variant) !== version) {
+          noteDamageDebug(this.scene.rootId, "display list bounds", "atlas generation");
+          change.damage = null;
+          break;
+        }
+    const atlasVersions = variants;
     this.#releaseDisplayList();
     this.#samplesSurfaces = this.#surfaceSamples > sampled;
     if (this.#samplesSurfaces) {
@@ -3669,6 +3718,7 @@ export class SkiaTree {
     this.#displayList = recorded;
     this.#displayListAtlasPages = atlasPages;
     this.#displayListMasks = masks;
+    this.#displayListAtlasVersions = atlasVersions;
     this.#displayListInputs = plainClone(inputs);
     this.#listSnapshot = { ...change.snapshot, left: this.left, top: this.top };
     // The record was a full paint: the painter's animating set is now this
@@ -3954,6 +4004,7 @@ export class SkiaTree {
   #releaseDisplayList(): void {
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#displayListAtlasVersions = new Map();
     this.#listSnapshot = null;
     if (!this.#displayList) return;
     windowPictures.forget(this);
@@ -4777,11 +4828,14 @@ export class SkiaTree {
     const timed = mode !== "off" && this.layout instanceof SceneLayout ? performance.now() : 0;
     const budget = windowBudget();
     const charge = budget.begin(this.scene.rootId, "layout");
+    const layoutMotion = () => this.widgetMotion.active && !this.widgetMotion.paintOnly();
+    if (layoutMotion()) this.#listMotionDirect = true;
     try {
       this.#flush(expandedOnly, motionWasActive);
     } finally {
       budget.end(charge);
     }
+    if (layoutMotion()) this.#listMotionDirect = true;
     this.#layoutRevision++;
     if (!motionOnly || this.layout instanceof ThreadedSceneLayout)
       this.#listLayoutRevision = this.#layoutRevision;
@@ -7332,8 +7386,29 @@ export class SkiaWidgetRenderer
       { rect, roots },
       `max delta ${maximum}; damage ${damage.kind === "full" ? "full" : JSON.stringify(damage.rects)}`,
     );
-    if (damage.kind === "rects" && outputDamageDebug().detail)
+    if (damage.kind === "rects" && outputDamageDebug().detail) {
+      // The presented and the full frame over the difference itself, which
+      // may lie outside the clip (damage the frame never reported:
+      // `globalThis.yoreOutputDamageCrops`, the last 4).
+      const crop = (data: ArrayLike<number>) => {
+        const out = new Uint8ClampedArray(rect.width * rect.height * 4);
+        for (let y = top; y < bottom; y++)
+          for (let x = left; x < right; x++)
+            for (let c = 0; c < 4; c++)
+              out[((y - top) * rect.width + (x - left)) * 4 + c] = data[(y * width + x) * 4 + c]!;
+        return out;
+      };
+      const store = ((globalThis as { yoreOutputDamageCrops?: unknown[] }).yoreOutputDamageCrops ??=
+        []);
+      store.push({
+        step: "mismatch",
+        rect: [left, top, right, bottom],
+        full: crop(theirs),
+        clipped: crop(ours),
+      });
+      if (store.length > 4) store.shift();
       this.#diagnoseMismatch(target, canvas, trees, damage.rects, composeFull, info);
+    }
     return true;
   }
 
@@ -10415,7 +10490,7 @@ export class SkiaWidgetRenderer
       attempt(() => tree.terminals.get(terminal.id)?.cancelPointer());
     }
     attempt(() => this.#finishFrameResize(tree, lifetime));
-    attempt(() => this.#finishFrameDrag(tree, lifetime, false));
+    attempt(() => this.#finishFrameDrag(tree, lifetime, "cancel"));
     if (fileDrag && this.#fileDrag === fileDrag) attempt(() => this.#finishFileDrag(fileDrag));
 
     if (button && tree.buttonPointerOperations.get(pointerId) === button)
@@ -10653,7 +10728,7 @@ export class SkiaWidgetRenderer
       });
   }
 
-  #finishFrameDrag(tree: SkiaTree, lifetime: SkiaPointerLifetime, snap: boolean): void {
+  #finishFrameDrag(tree: SkiaTree, lifetime: SkiaPointerLifetime, end: WindowDragEnd): void {
     const drag = lifetime.frameDrag;
     delete lifetime.frameDrag;
     if (!drag?.started || !this.#current(tree)) return;
@@ -10661,11 +10736,7 @@ export class SkiaWidgetRenderer
       // The hard snap's cell, or whole CSS px: never the device-pixel
       // fraction a drag step sits at.
       const frame = tree.rect(tree.scene.rootId);
-      const settled = windowDragSettlePosition(
-        frame,
-        snap && !!tree.snapSource?.(),
-        tree.dragClamp,
-      );
+      const settled = windowDragEndPosition(frame, end, !!tree.snapSource?.(), tree.dragClamp);
       if (settled.left !== frame.left || settled.top !== frame.top)
         this.#geometry(tree, settled, false);
     }
@@ -11026,7 +11097,7 @@ export class SkiaWidgetRenderer
           (sample.type === "move" && sample.pointerType === "mouse" && sample.buttons === 0);
         if (ending) {
           const started = drag.started;
-          this.#finishFrameDrag(tree, lifetime, sample.type !== "cancel");
+          this.#finishFrameDrag(tree, lifetime, sample.type === "cancel" ? "cancel" : "release");
           if (started) {
             if (tree.pointerLifetimes.get(id) === lifetime) this.#abortPointerStream(tree, id);
             return delivered({ type: "consume" });
@@ -11447,7 +11518,7 @@ export class SkiaWidgetRenderer
       failures.push(error);
     }
     try {
-      if (lifetime) this.#finishFrameDrag(tree, lifetime, false);
+      if (lifetime) this.#finishFrameDrag(tree, lifetime, "cancel");
     } catch (error) {
       failures.push(error);
     }

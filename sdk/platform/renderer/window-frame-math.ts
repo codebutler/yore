@@ -73,6 +73,23 @@ export function windowDragSettlePosition(
   return placeOnGrid(frame.left, frame.top, clamp, 1);
 }
 
+/** How a frame drag ended: released (a pointer up, a remote up, a mouse
+ *  move with no button held, a lost capture), or cancelled. */
+export type WindowDragEnd = "release" | "cancel";
+
+/** Where a dragged frame settles when its drag ends, for every renderer and
+ *  every input route: the hard snap's cell only when the drag was released
+ *  with snapping on (`snapOn`, the window's snap source), otherwise whole
+ *  CSS px inside the clamp (`windowDragSettlePosition`). */
+export function windowDragEndPosition(
+  frame: WindowFrameRect,
+  end: WindowDragEnd,
+  snapOn: boolean,
+  clamp: WindowFramePositionClamp | null,
+): { left: number; top: number } {
+  return windowDragSettlePosition(frame, end === "release" && snapOn, clamp);
+}
+
 /** A position clamped and placed on a grid of `1 / scale` CSS px: the
  *  nearest grid line, or, where that would leave the clamp's answer, the
  *  last one inside it (toward the clamp's interior). */

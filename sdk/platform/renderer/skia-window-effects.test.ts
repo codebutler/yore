@@ -255,28 +255,27 @@ test("a running genie reports full", () => {
 
 test("every run kind is held as a run and reads full while queued and running", async () => {
   const target = { left: 0, top: 90, width: 10, height: 10 };
-  type Start = (
-    effects: SkiaWindowEffects,
-    id: number,
-    paint: () => void,
-  ) => Promise<unknown> | void;
+  // A row returns a promise only for its own assertions, awaited before the
+  // row ends; the effects' own promises settle when a run ends, which these
+  // rows never reach.
+  type Start = (effects: SkiaWindowEffects, id: number, paint: () => void) => Promise<void> | void;
   const kinds: [string, Start][] = [
-    ["genie", (e, id) => e.genieMinimize(id, target, [id])],
-    ["flip", (e, id) => e.flip([id], target, "minimize", () => {})],
-    ["dissolve", (e, id) => e.dissolve("burn", [id])],
-    ["reveal", (e, id) => e.reveal([id])],
+    ["genie", (e, id) => void e.genieMinimize(id, target, [id])],
+    ["flip", (e, id) => void e.flip([id], target, "minimize", () => {})],
+    ["dissolve", (e, id) => void e.dissolve("burn", [id])],
+    ["reveal", (e, id) => void e.reveal([id])],
     [
       "sheet",
       (e, id) =>
-        e.sheet(
+        void e.sheet(
           id,
           () => target,
           "minimize",
           () => {},
         ),
     ],
-    ["morph", (e, id) => e.morphResize(id, () => {})],
-    ["reverse restore", (e, id) => e.genieRestore(id, target, [id])],
+    ["morph", (e, id) => void e.morphResize(id, () => {})],
+    ["reverse restore", (e, id) => void e.genieRestore(id, target, [id])],
     [
       "close capture → dissolve",
       async (e, id, paint) => {
@@ -284,7 +283,7 @@ test("every run kind is held as a run and reads full while queued and running", 
         paint(); // Captures off screen; nothing runs yet.
         await captured;
         expect(e.animating).toBe(false);
-        e.dissolve("fade", [id]);
+        void e.dissolve("fade", [id]);
       },
     ],
     [
@@ -308,7 +307,7 @@ test("every run kind is held as a run and reads full while queued and running", 
     try {
       paint(); // `hostsEnabled` needs a painted frame.
       expect(effects.animating).toBe(false);
-      void start(effects, view.root.id, paint);
+      const checks = start(effects, view.root.id, paint);
       await Promise.resolve();
       // Queued: `animating` is true only while a run (or wobble) is held.
       expect({ kind, animating: effects.animating }).toEqual({ kind, animating: true });
@@ -320,12 +319,29 @@ test("every run kind is held as a run and reads full while queued and running", 
       paint();
       expect({ kind, animating: effects.animating }).toEqual({ kind, animating: true });
       expect({ kind, damage: effects.outputDamage() }).toEqual({ kind, damage: FULL_DAMAGE });
+      // The row's own assertions, before it ends.
+      if (checks) await settlesWithin(checks, 1000, kind);
     } finally {
       effects.dispose();
       view.dispose();
     }
   }
 });
+
+/** `promise`, or a rejection naming `what` after `ms`. */
+async function settlesWithin<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what}: not settled after ${ms} ms`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** The window's snapshot rect: its frame with the shadow gutter. */
 function snapshotRect(tree: SkiaTree): Rect {
@@ -980,6 +996,70 @@ test("a genie whose window never gets a first layout completes once, after a bou
     clock.now = 2016;
     frame();
     expect(minimized).toBe(1);
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a restore that lands without a first layout releases the minimized snapshot", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects } = effectsFor(view.tree, clock);
+  // Every snapshot the effects take, live until deleted.
+  const canvas = view.surface.getCanvas();
+  const live = new Set<object>();
+  const makeSurface = canvas.makeSurface.bind(canvas);
+  canvas.makeSurface = (info) => {
+    const surface = makeSurface(info);
+    if (!surface) return surface;
+    const snapshot = surface.makeImageSnapshot.bind(surface);
+    surface.makeImageSnapshot = (...args) => {
+      const image = snapshot(...args);
+      live.add(image);
+      const remove = image.delete.bind(image);
+      image.delete = () => {
+        live.delete(image);
+        remove();
+      };
+      return image;
+    };
+    return surface;
+  };
+  const frame = () => {
+    effects.advance([view.tree]);
+    effects.paint(canvas, [view.tree], 1, 100, 100, (tree, target) => tree.paintCached(target));
+  };
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    frame();
+    const minimized = effects.genieMinimize(view.root.id, target, [view.root.id], () => {
+      view.tree.visible = false;
+    });
+    frame();
+    clock.now = 5000;
+    frame();
+    expect(await minimized).toBe(true);
+    frame();
+    // The minimized window's snapshot is held for its restore.
+    expect(live.size).toBe(1);
+    view.tree.visible = true;
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    const restored = effects.genieRestore(view.root.id, target, [view.root.id]);
+    clock.now = 5500;
+    frame();
+    expect(effects.animating).toBe(true);
+    clock.now = 6000;
+    frame();
+    expect(await restored).toBe(true);
+    expect(effects.animating).toBe(false);
+    // Landed without playing: the snapshot it would have flown is released,
+    // not left for a later restore to fly a stale picture.
+    expect(live.size).toBe(0);
   } finally {
     restore();
     effects.dispose();

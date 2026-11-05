@@ -260,7 +260,7 @@ test("a remote drag settles where a pointer drag does: on the snap cell when it 
   );
   const pointer = source.slice(source.indexOf("  private finishPointerDrag("));
   expect(source).not.toContain("windowDragSettlePosition(current, false");
-  expect(source.match(/windowDragSettlePosition\(/g)).toHaveLength(1);
-  expect(remote).toContain('this.settleDrag(sample.type === "up")');
-  expect(pointer).toContain("this.settleDrag(options.snap)");
+  expect(source.match(/windowDragEndPosition\(/g)).toHaveLength(1);
+  expect(remote).toContain('this.settleDrag(sample.type === "up" ? "release" : "cancel")');
+  expect(pointer).toContain('this.settleDrag(options.snap ? "release" : "cancel")');
 });

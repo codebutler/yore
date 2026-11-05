@@ -1,0 +1,35 @@
+sdk/platform/renderer/window-frame-math.ts
+  s_c8d97e7f5db6f0::t_304fd07316bc56 44-47,58-84,86-95
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_c8d97e7f5db6f0::t_216a40e3b8fcc5 18-19,31,122-136
+  s_c8d97e7f5db6f0::t_190f7f9b6fe184 137-141
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_e95ed3cfab50ba 41-45,10543-10545,10547-10550,10552-10553
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c8d97e7f5db6f0::t_a37dcb9aa5bdad 40-44,869-873,1169-1170,1172-1178
+sdk/system/windows/internal/cluster-drag.test.ts
+  s_c8d97e7f5db6f0::t_d793dabba5bbd4 111
+  s_c8d97e7f5db6f0::t_ece7bcef7630da 1-83,89-90,92-107,112-125
+  s_c8d97e7f5db6f0::t_202ac02eea9754 84-88,91
+  s_c8d97e7f5db6f0::t_664240ebf535f0 108-110
+sdk/platform/renderer/window-frame-math.test.ts
+  s_c8d97e7f5db6f0::t_7c05c8e8fccec4 2-6,38-77
+sdk/system/windows/internal/cluster.ts
+  s_c8d97e7f5db6f0::t_5f557f022233ee 13,382-387,391-392,394,406-410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b04b2cf6169a8cd01ed3ac350e5dd010462e80f",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

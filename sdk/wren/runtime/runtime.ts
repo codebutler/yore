@@ -107,16 +107,11 @@
 // event; Program answers for the project.
 
 import type { JsonValue } from "../../std/json-value.ts";
+import { establishWindowLifetime } from "../../gui/internal/window-lifetime.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
-import {
-  mountDesktopLayer,
-  type DesktopLayer,
-  type DesktopLayerKind,
-} from "../../system/wallpaper.ts";
-import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
-import { Box, foregroundColor, transparentColor } from "../../gui/toolkit.ts";
-import { colorOf } from "./controls/appearance.ts";
+import type { DesktopLayerKind } from "../../system/wallpaper.ts";
+import type { Widget, Window } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { after, type Timer } from "../../std/timers.ts";
 import {
@@ -124,11 +119,8 @@ import {
   windowsKeptBy,
   windowsKeptOpen,
 } from "../../gui/internal/window-presenter.ts";
-import type { KeySample } from "../../platform/input.ts";
-import { matchesLiveCommandKey } from "../../gui/internal/key-hold-policy.ts";
 import * as browserVfs from "../../system/files.ts";
 import { YoreError } from "../../std/errors.ts";
-import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { outputLine } from "./terminal-io.ts";
 import { messageDialog } from "../../system/dialog.ts";
@@ -187,7 +179,6 @@ import {
   type ErrorReport,
 } from "./run-bridge.ts";
 import { controlOwner } from "./control-owner.ts";
-import { beginKeyHold, withKeyHold } from "../../gui/internal/key-hold.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
   abandonAsks,
@@ -559,8 +550,6 @@ interface RunForm {
   /** What its code starts (timers, subscriptions, its blocks) ends with it;
    *  it also keeps the window it shows. */
   readonly life: AbortController;
-  /** The full-desktop layer it shows in instead (a made visual, G5). */
-  layer: DesktopLayer | null;
 }
 
 /** A designer form: what each of its run forms starts from. */
@@ -672,8 +661,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     runLifetime.abort();
     for (const f of forms.values()) {
       f.life.abort();
-      f.layer?.dispose();
-      f.layer = null;
       if (f.host.lifecycle !== "mounted") f.host.dispose();
     }
     abandonAsks(program, () => new Error("The app has ended."));
@@ -718,8 +705,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       handlers: design.handlers,
       host,
       life: new AbortController(),
-      layer: null,
     };
+    establishWindowLifetime(host, f.life.signal);
     forms.set(fid, f);
     dbg("adopt", design.doc.form.name, fid);
     host.pageSetup(page);
@@ -744,10 +731,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     dbg("teardown", f.doc.form.name, f.id);
     // What its code started ends with its Unload (Timers, Bus, its blocks).
     f.life.abort();
-    if (f.layer) {
-      f.layer.dispose();
-      f.layer = null;
-    }
     if (forms.get(f.id) === f) forms.delete(f.id);
     queueMicrotask(maybeEnd);
   }
@@ -757,66 +740,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  changes?" its Unload asks). */
   function showing(f: RunForm): boolean {
     return windowSystem(f.host).onDesktop();
-  }
-
-  /** Put form `f` full-desktop as a made visual's layer (G5), or hide it
-   *  there (wrench.desktop): no window, the desktop's size, its controls
-   *  anchored as in a resized window. */
-  function showOnDesktop(f: RunForm, shown: boolean): void {
-    const desktop = info.desktop;
-    if (!desktop) throw new Error("This program is not a desktop visual.");
-    if (f.layer) {
-      f.layer.root.hidden(!shown);
-      return;
-    }
-    if (!shown) return;
-    // The content its Wren built in its Form goes on the layer instead.
-    const content = [...f.host.childNodes];
-    // Desktop visuals let their background show where they draw nothing.
-    const host = new Box()
-      .widthSizing("fill")
-      .heightSizing("fill")
-      .flexCol()
-      .background(colorOf(f.doc.form.backColor) ?? transparentColor())
-      .foreground(foregroundColor());
-    // Its canvases and picture boxes draw in the program's own thread.
-    setWindowDrawing(host, vm?.drawing ?? null);
-    for (const node of content) host.child(node);
-    f.layer = mountDesktopLayer(host, {
-      kind: desktop.kind,
-      // Commands may acquire shortcuts in Load, after this layer mounts.
-      onKey: (sample: KeySample, { windowActive }) => {
-        if (!desktopVisualTakesKey(handlesKeys(f), windowActive, f.host.commands(), sample))
-          return false;
-        const hold = beginKeyHold({
-          scope: f,
-          sample,
-          commandChord: matchesLiveCommandKey(f.host.commands(), sample),
-          replay: () =>
-            windowDefault(
-              f,
-              { ...sample, inLocalControl: sample.inLocalControl ?? false },
-              windowActive,
-            )
-              ? "command"
-              : "none",
-          alive: () => state === "running" && f.host.isLoaded(),
-        });
-        const response = withKeyHold(hold, () =>
-          windowSystem(f.host).deliverKey({
-            ...sample,
-            inLocalControl: sample.inLocalControl ?? false,
-          }),
-        );
-        return hold.commit().held || response.type === "consume";
-      },
-    });
-    dbg("show on desktop", f.doc.form.name, desktop.kind);
-  }
-
-  /** Whether the form's code handles its own KeyDown or KeyUp. */
-  function handlesKeys(f: RunForm): boolean {
-    return !!f.doc.form.handlers?.KeyDown || !!f.doc.form.handlers?.KeyUp;
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
@@ -889,7 +812,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  its forms' (a made visual's layer included) and its code's. */
   function raise(): void {
     if (over()) return;
-    for (const f of forms.values()) if (f.layer) f.layer.root.hidden(false);
+    if (info.desktop)
+      guard(async () => {
+        await interpret("WrenchForms_.raiseLayers_()", true, false);
+      });
     for (const win of runWindows()) reshow(win);
   }
 
@@ -997,11 +923,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Who is calling: the form whose code runs now. The bindings keep this
    *  for each block handed over and answer the block's own host calls with
    *  it, so its window is read when they run, and the block ends with the
-   *  form. A form's own show() and showDialog() run as that form (the
-   *  prelude enters it, WrenchForms_.asSelf_): the lifetime is then the
-   *  shown form's, which keeps its window — a form shown by another's code
-   *  stays when that one closes — while the window a dialog sheets onto
-   *  stays the asker's. */
+   *  form. Its window has an independent lifetime established at adoption,
+   *  so showing another form never gives that window the asker's lifetime. */
   function callerOf(f: RunForm | null): Omit<Caller, "environment"> {
     return {
       get window() {
@@ -1103,13 +1026,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.form": (arg: string) => {
       const [ref, fid] = JSON.parse(arg) as [unknown, string];
       adoptForm(fid, ref);
-      return "null";
-    },
-    // A made visual's form shown (or hidden) on the desktop layer (G5).
-    "wrench.desktop": (arg: string) => {
-      const [fid, shown] = JSON.parse(arg) as [string, boolean];
-      const f = forms.get(fid);
-      if (f) showOnDesktop(f, shown);
       return "null";
     },
     // A bound row pushed a value to its control (F16 § 8.1): the designer
@@ -1282,20 +1198,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       cb.output({ kind: "error", text: `The run stopped: ${String(error)}` });
       end();
     });
-  }
-
-  /** A desktop visual's commands are on its unshown host; ordinary run
-   *  windows offer their commands through the toolkit key route. */
-  function windowDefault(f: RunForm, sample: KeyStrokeSample, windowActive: boolean): boolean {
-    // A command's key (the form's handlers had it first and did not
-    // prevent it). A desktop visual's commands are on its unshown host.
-    const commandHost =
-      showing(f) || (f.layer && desktopKeyRoute(handlesKeys(f), windowActive) === "all")
-        ? f.host
-        : null;
-    if (sample.kind === "down" && commandHost && windowSystem(commandHost).runCommandKeys(sample))
-      return true;
-    return false;
   }
 
   // ── Immediate + Watches ────────────────────────────────────────────────
@@ -1873,7 +1775,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",
             run: `wrench-run:${serial}`,
             placeKey: info.placeKey,
-            desktop: !!info.desktop,
+            desktop: info.desktop?.kind,
           },
         ),
         methods,

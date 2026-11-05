@@ -2,7 +2,7 @@
 // several concurrent strands at varied depths; the rain and its glyphs live
 // in its painter worker (matrix-worker.ts). Escape stops it; Space pauses it.
 
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 
 export function create() {
   return desktopVisual({

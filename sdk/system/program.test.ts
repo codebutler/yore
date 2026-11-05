@@ -1,20 +1,58 @@
 import { expect, test } from "bun:test";
 import { app, launchUrl, onExport, onVerb, openFile } from "./program.ts";
-import { abandonAsks, ask, makeProgram, noteLaunchUrl } from "./program/internal/program.ts";
+import {
+  abandonAsks,
+  ask,
+  claimIntents,
+  deliverIntent,
+  listenForIntents,
+  makeProgram,
+  noteLaunchUrl,
+} from "./program/internal/program.ts";
 
-test("openFile routes to the caller's document host and refuses unsupported programs", () => {
+test("openFile goes to the program's document kind (an open-intent claimer) and refuses programs with none", () => {
   const opened: string[] = [];
-  const program = makeProgram({
-    title: "Documents",
-    path: "",
-    end() {},
-    openFile: (path) => opened.push(path),
+  const program = makeProgram({ title: "Documents", path: "", end() {} });
+  claimIntents(program, (intent) => {
+    if (intent.kind !== "open") return false;
+    opened.push(...intent.paths);
+    return true;
   });
   openFile(program, "/Home/Documents/A.note");
   expect(opened).toEqual(["/Home/Documents/A.note"]);
   expect(() => openFile(program, "relative.note")).toThrow("absolute");
   const script = makeProgram({ title: "Script", path: "", end() {} });
   expect(() => openFile(script, "/Home/Documents/A.note")).toThrow("no document form");
+});
+
+test("a claimer takes the intents it answers before listeners hear them; the rest wait for a listener", () => {
+  const program = makeProgram({ title: "Notes", path: "", end() {} });
+  // A cold launch: a file and two URLs arrive before anything listens.
+  deliverIntent(program, { kind: "open", paths: ["/a.note"] });
+  deliverIntent(program, { kind: "url", url: "notes:join?s=1", scheme: "notes", rest: "join?s=1" });
+  deliverIntent(program, { kind: "url", url: "notes:new", scheme: "notes", rest: "new" });
+  const claimed: string[] = [];
+  const life = new AbortController();
+  claimIntents(
+    program,
+    (i) => {
+      if (i.kind === "open") return (claimed.push(...i.paths), true);
+      if (i.kind === "url" && i.rest.startsWith("join?")) return (claimed.push(i.url), true);
+      return false;
+    },
+    life.signal,
+  );
+  expect(claimed).toEqual(["/a.note", "notes:join?s=1"]);
+  const urls: string[] = [];
+  listenForIntents(program, "url", (i) => void (i.kind === "url" && urls.push(i.url)));
+  expect(urls).toEqual(["notes:new"]);
+  deliverIntent(program, { kind: "url", url: "notes:join?s=2", scheme: "notes", rest: "join?s=2" });
+  expect(claimed).toEqual(["/a.note", "notes:join?s=1", "notes:join?s=2"]);
+  expect(urls).toEqual(["notes:new"]);
+  // Once the claimer is gone, the listeners hear everything.
+  life.abort();
+  deliverIntent(program, { kind: "url", url: "notes:join?s=3", scheme: "notes", rest: "join?s=3" });
+  expect(urls).toEqual(["notes:new", "notes:join?s=3"]);
 });
 
 test("app identifies an installed app without claiming ownership for an IDE run", () => {

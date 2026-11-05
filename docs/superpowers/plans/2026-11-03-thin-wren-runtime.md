@@ -388,6 +388,77 @@ binding · 4 toolkit/system gap first.
        before); the document claim (`next_`/`claim_`/`unclaim_`) and the
        desktop layer stay seams for steps 9 and 10.
 9. R8.
+
+   Design (2026-11-04). What the runtime carried for a document app — a
+   DocumentCfg built from the project, opening a file (read, decode,
+   debounced save, history, revert, rename-follow), YoreLink host/peer
+   binding, the dedup-by-inode raise, the launch policy (launched files,
+   else drafts, else a new draft), the window's document chrome (cfg +
+   inode, history, revert, YoreLink…), the dirty mark, the draft's
+   disposition on a user close, Export ▸ over `Program.onExport` — is not
+   Wrench's: any program that shows one value per file needs exactly it.
+   It moves into a public service a program declares and the system runs.
+   - **Where: `sdk/lib/documents.ts`, not `sdk/system/documents.ts`.** The
+     tier ladder forbids `sdk/system → sdk/lib, sdk/net`, and the per-file
+     object needs `lib/history` (its Undo) and `net/yorelink` (sharing);
+     nothing is ledgered for it. `sdk/lib` is also the right tier by its
+     definition — an object a program creates and disposes (a document kind
+     lives as long as the program that declared it). It is built ON
+     `sdk/system/documents.ts`, which stays the desktop's chrome (drafts,
+     recents, the document dialog, close prompt, rename) and which
+     TypeScript editors keep using directly with their own content models.
+     `system/documents.ts` is not a Wren service: its `DocumentCfg` is a
+     record of synchronous callbacks, which is the point of the value
+     document — the system answers those hooks without asking a worker.
+   - **The API, the same in both languages** (`import "lib/documents" for
+     Documents, DocumentKind, DocumentOpen`):
+     - `Documents.kind(spec)` → `DocumentKind`: the program's kind of
+       document. `spec` is a closed record — `type`, `label` (its folders:
+       `/Home/Library/<label>/Drafts`, `/Home/Documents/<label>`), `icon`,
+       `content` (`"text"` | `"json"`), `exports`, `share`, `scheme`. It
+       lives as long as the caller (its signal). It claims the program's
+       open intents and, when shared, its `<scheme>:join?…` URLs.
+     - `kind.onOpen {|e| … }` (awaited): the system needs a window for
+       `e.document` (a `gui/document` `Document`: a file, or a peer's copy).
+       The handler makes one with `{"document": e.document}` in its options
+       and shows it. A handler that fails, or shows nothing, closes the
+       document.
+     - `kind.open(path)`: show a file — raise the window showing it, else
+       open it and ask `onOpen`. `kind.join(invite)`: a peer's copy.
+       `kind.start()` / `start({"drafts": false})`: the launch — the files
+       it was launched with, else (drafts) the drafts it left, else a new
+       draft.
+     - The window side is generic toolkit: `WindowOptions.document`. A
+       window made with a document shows it from construction —
+       `window.document`, its frame's document icon and label (a peer's copy
+       has no file and no document chrome) — and the document's host hears
+       that it is attached, so the system mounts it with the document chrome
+       and installs history, revert and YoreLink… before it presents.
+     - `Program.openFile(path)` delivers an open intent; the kind claims it.
+       Program intents gain claimers (a listener that takes the intents it
+       answers, the rest stay pending for `Program.onOpen`/`onUrl`), and
+       `ProgramSpec.ask` lets an embedder track an ask (Export ▸ through
+       the runtime's ask ledger, so a failing `onExport` block fails its
+       own export).
+   - **What the runtime keeps:** emitting the kind for the project's
+     `app.document` block (the spec as a literal, `onOpen` making the
+     document form's copy), calling `start()` as the startup step, and the
+     Wrench policy that reads a form's document (no hide-to-tray, no form
+     Store history, Remember Position by the file's path, YoreLink… in the
+     title list) — emitted Wren reading the `Document` handle. The claim
+     shrinks to the VM: `next_(docId, document)` is taken by the next copy
+     its run class constructs (no host-minted run id, no `~d<n>`, no
+     `unclaim_`: the claim is the object's own field).
+   - **Deleted:** runtime.ts's document region (`docCfg`, `documentFiles`,
+     `shareHooks`, `openDocumentNow`/`Path`, `joinDocumentNow`,
+     `startDocuments`/`openLaunched`, `newDocumentCopy`/`constructCopy`,
+     `pendingDocuments`, `addShareCommand`, `closeDocument`, `adoptForm`'s
+     document block, RunForm's `document`/`inode`/`userClose`, the
+     `deliver` interception, `ProgramSpec.openFile`), `document-copy.ts`,
+     `document-runtime.ts` (moved), `WrenchForms_.unclaim_`, `CopyDocument`.
+   - `wrench.*` handlers: documents add none (they rode `wrench.form` and
+     generated source), so the count stays 6.
+
 10. R9.
 
 The headless test host (`testing/program-host.ts`) is NOT to be unified with

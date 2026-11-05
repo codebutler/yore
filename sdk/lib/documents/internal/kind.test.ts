@@ -1,0 +1,335 @@
+// A program's document kind over injected deps: what it asks of the
+// program (a window per document, through onOpen), what it gives the window
+// (the document chrome, history, revert, YoreLink…), the launch, and what a
+// closed window leaves behind.
+
+import { describe, expect, test } from "bun:test";
+import { Window, windowSystem } from "../../../gui/internal/widgets/window.ts";
+import type { WindowDocument } from "../../../gui/internal/document.ts";
+import type { DocumentCfg } from "../../../system/documents/model.ts";
+import {
+  deliverIntent,
+  makeProgram,
+  type Program,
+} from "../../../system/program/internal/program.ts";
+import { offerIntent } from "../../../system/program/internal/program.ts";
+import {
+  DOCUMENT_SHARE_COMMAND,
+  documentTitle,
+  makeDocumentKind,
+  type DocumentKind,
+  type DocumentKindSpec,
+  type KindDeps,
+} from "./kind.ts";
+import { createTestSessionHub } from "../../../wren/runtime/test-session.ts";
+
+const SPEC: DocumentKindSpec = { type: "jot", label: "Jots", icon: "note", content: "text" };
+
+interface Fake {
+  readonly deps: KindDeps;
+  /** Files by path: their inode and body. */
+  readonly files: Map<string, { id: string; body: string }>;
+  readonly installed: { win: Window; cfg: DocumentCfg; inode: string }[];
+  readonly removed: { path: string; edited: boolean }[];
+  readonly reported: string[];
+  readonly reshown: Window[];
+  readonly closeBoxes: Window[];
+  /** Run a window's leave (its close starts). */
+  leave(win: Window): void;
+  /** The follow of the file with inode `id`. */
+  follower(id: string): { onPath(p: string): void; onGone(): void } | undefined;
+  edited: Set<Window>;
+  onDesktop: Set<Window>;
+  drafts: number;
+}
+
+function fake(files: Record<string, string> = {}): Fake {
+  const map = new Map<string, { id: string; body: string }>();
+  let next = 0;
+  for (const [path, body] of Object.entries(files)) map.set(path, { id: String(++next), body });
+  const pathOf = (id: string) => [...map].find(([, f]) => f.id === id)?.[0] ?? null;
+  const leaves = new Map<Window, (() => void)[]>();
+  const followers = new Map<string, { onPath(p: string): void; onGone(): void }>();
+  const keys = new Map<Window, string>();
+  const f: Fake = {
+    files: map,
+    installed: [],
+    removed: [],
+    reported: [],
+    reshown: [],
+    closeBoxes: [],
+    edited: new Set(),
+    onDesktop: new Set(),
+    drafts: 0,
+    leave: (win) => {
+      for (const fn of leaves.get(win) ?? []) fn();
+    },
+    follower: (id) => followers.get(id),
+    deps: {
+      readById: async (id) => ({ body: map.get(pathOf(id) ?? "")?.body ?? "" }),
+      writeById: async (id, rec) => {
+        const p = pathOf(id);
+        if (p) map.get(p)!.body = String(rec.body);
+      },
+      pathFor: async (id) => pathOf(id),
+      follow: (id, on) => {
+        followers.set(id, on);
+        return () => followers.delete(id);
+      },
+      isWritable: () => true,
+      markEdited: (win) => void f.edited.add(win),
+      isEdited: (win) => f.edited.has(win),
+      setTimeout: (fn) => (queueMicrotask(fn), null),
+      clearTimeout: () => {},
+      inodeOf: async (p) => map.get(p)?.id ?? null,
+      createDraft: async (cfg) => {
+        const path = `/Home/Library/${cfg.appLabel}/Drafts/Draft ${++f.drafts}`;
+        map.set(path, { id: String(++next), body: "" });
+        return path;
+      },
+      restoreDrafts: async (cfg) => {
+        const drafts = [...map.keys()].filter((p) => p.includes("/Drafts/"));
+        for (const p of drafts) await cfg.open(p);
+        return drafts.length;
+      },
+      isDraftPath: (_cfg, p) => p.includes("/Drafts/"),
+      removeDraft: async (path, edited) => void f.removed.push({ path, edited }),
+      install: (win, doc) => {
+        keys.set(win, doc.inode);
+        f.installed.push({ win, cfg: doc.cfg, inode: doc.inode });
+      },
+      instanceKey: (win) => keys.get(win) ?? null,
+      onDesktop: (win) => f.onDesktop.has(win),
+      onLeave: (win, fn) => void (leaves.get(win) ?? leaves.set(win, []).get(win)!).push(fn),
+      pressCloseBox: (win) => void f.closeBoxes.push(win),
+      reshow: (win) => void f.reshown.push(win),
+      host: async () => {
+        throw new Error("no sessions here");
+      },
+      join: async () => {
+        throw new Error("no sessions here");
+      },
+      noteParticipants: () => {},
+      answersExport: (format) => format === "html",
+      askExport: async (format, value) => `<${format}>${String(value)}`,
+      pdf: async (text) => `PDF(${text})`,
+      report: (message) => void f.reported.push(message),
+    },
+  };
+  return f;
+}
+
+function program(): Program {
+  return makeProgram({ title: "Jotter", path: "", app: "jotter", end() {} });
+}
+
+/** A kind whose onOpen makes a window with the document (as a program
+ *  would) and keeps it. */
+function kindWith(
+  f: Fake,
+  spec: DocumentKindSpec = SPEC,
+  prog: Program = program(),
+  life = new AbortController(),
+): { kind: DocumentKind; windows: { win: Window; doc: WindowDocument }[]; prog: Program } {
+  const kind = makeDocumentKind(prog, spec, life.signal, f.deps);
+  const windows: { win: Window; doc: WindowDocument }[] = [];
+  kind.onOpen((e) => {
+    const win = new Window({ frame: { name: `jot-${windows.length}` }, document: e.document });
+    windows.push({ win, doc: e.document });
+  });
+  return { kind, windows, prog };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("opening a file", () => {
+  test("asks the program for a window made with the document, and gives it the document chrome", async () => {
+    const f = fake({ "/Home/Documents/Jots/Shopping.jot": "milk" });
+    const { kind, windows } = kindWith(f);
+    expect(await kind.open("/Home/Documents/Jots/Shopping.jot")).toBe(true);
+    expect(windows).toHaveLength(1);
+    const { win, doc } = windows[0]!;
+    expect(win.document).toBe(doc);
+    expect([doc.value, doc.name, win.getTitle()]).toEqual(["milk", "Shopping.jot", "Shopping"]);
+    expect([win.label(), windowSystem(win).isDocument()]).toEqual(["Shopping", true]);
+    expect(f.installed).toHaveLength(1);
+    expect(f.installed[0]).toMatchObject({ win, inode: "1" });
+    expect(f.installed[0]!.cfg).toMatchObject({
+      type: "jot",
+      appLabel: "Jots",
+      fileIcon: "px-note",
+    });
+    // Opened again: the window that shows it comes forward, nothing new.
+    expect(await kind.open("/Home/Documents/Jots/Shopping.jot")).toBe(true);
+    expect(windows).toHaveLength(1);
+    expect(f.reshown).toEqual([win]);
+  });
+
+  test("two asks at once for one file make one window", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    expect(await Promise.all([kind.open("/a.jot"), kind.open("/a.jot")])).toEqual([true, true]);
+    expect(windows).toHaveLength(1);
+  });
+
+  test("an edit marks the window only once it is on its desktop", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    await kind.open("/a.jot");
+    const { win, doc } = windows[0]!;
+    doc.set("filled in by Load", "Load");
+    expect(f.edited.has(win)).toBe(false);
+    f.onDesktop.add(win);
+    doc.set("typed", "Typing");
+    expect(f.edited.has(win)).toBe(true);
+    await tick();
+    expect(f.files.get("/a.jot")!.body).toBe("typed");
+  });
+
+  test("a handler that fails, or makes no window, leaves nothing open", async () => {
+    const f = fake({ "/a.jot": "x", "/b.jot": "y" });
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    kind.onOpen(() => {
+      throw new Error("the form could not load");
+    });
+    expect(await kind.open("/a.jot")).toBe(false);
+    expect(f.follower("1")).toBeUndefined();
+    kind.onOpen(() => {});
+    expect(await kind.open("/b.jot")).toBe(false);
+    expect(f.follower("2")).toBeUndefined();
+    expect(await kind.open("/missing.jot")).toBe(false);
+  });
+
+  test("the file follows a rename (retitled) and a deleted file closes its window", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    await kind.open("/a.jot");
+    const { win, doc } = windows[0]!;
+    f.follower("1")!.onPath("/Home/Documents/Jots/Renamed.jot");
+    expect([doc.path, win.getTitle()]).toEqual(["/Home/Documents/Jots/Renamed.jot", "Renamed"]);
+    f.follower("1")!.onGone();
+    expect(f.closeBoxes).toEqual([win]);
+  });
+});
+
+describe("closing a window", () => {
+  test("a draft the user closed goes (an edited one to the Trash); a close the program makes keeps it", async () => {
+    const f = fake();
+    const { kind, windows } = kindWith(f);
+    await kind.start();
+    expect(windows).toHaveLength(1);
+    const { win } = windows[0]!;
+    const cfg = f.installed[0]!.cfg;
+    // The user closed it: the chrome accepted the close (beforeClose).
+    await cfg.beforeClose!(win);
+    f.edited.add(win);
+    // Mounted while it leaves: the window's state is read then.
+    Object.defineProperty(win, "lifecycle", { value: "mounted" });
+    f.leave(win);
+    await tick();
+    expect(f.removed).toEqual([{ path: "/Home/Library/Jots/Drafts/Draft 1", edited: true }]);
+    expect(f.follower(f.installed[0]!.inode)).toBeUndefined();
+
+    // Closed by the program: the draft stays.
+    await kind.start();
+    const second = windows[1]!.win;
+    Object.defineProperty(second, "lifecycle", { value: "mounted" });
+    f.leave(second);
+    await tick();
+    expect(f.removed).toHaveLength(1);
+  });
+});
+
+describe("the launch", () => {
+  test("files the program was asked to open before start open at start, instead of its drafts", async () => {
+    const f = fake({ "/a.jot": "x", "/Home/Library/Jots/Drafts/Draft": "" });
+    const prog = program();
+    // A cold launch by a double-clicked file: it arrives before the kind.
+    deliverIntent(prog, { kind: "open", paths: ["/a.jot"] });
+    const { kind, windows } = kindWith(f, SPEC, prog);
+    expect(windows).toHaveLength(0);
+    await kind.start();
+    expect(windows.map((w) => w.doc.path)).toEqual(["/a.jot"]);
+    // After start, an ask opens at once (Program.openFile is one).
+    expect(offerIntent(prog, { kind: "open", paths: ["/Home/Library/Jots/Drafts/Draft"] })).toBe(
+      true,
+    );
+    await tick();
+    await tick();
+    expect(windows).toHaveLength(2);
+  });
+
+  test("no file: its drafts, else a new draft; drafts false opens neither", async () => {
+    const f = fake({ "/Home/Library/Jots/Drafts/Draft": "kept" });
+    const { kind, windows } = kindWith(f);
+    await kind.start();
+    expect(windows.map((w) => w.doc.value)).toEqual(["kept"]);
+    const g = fake();
+    const fresh = kindWith(g);
+    await fresh.kind.start();
+    expect(fresh.windows.map((w) => w.doc.path)).toEqual(["/Home/Library/Jots/Drafts/Draft 1"]);
+    const h = fake();
+    const none = kindWith(h);
+    await none.kind.start({ drafts: false });
+    expect(none.windows).toHaveLength(0);
+  });
+
+  test("a kind that ended takes no more intents", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const life = new AbortController();
+    const prog = program();
+    kindWith(f, SPEC, prog, life);
+    life.abort();
+    expect(offerIntent(prog, { kind: "open", paths: ["/a.jot"] })).toBe(false);
+  });
+});
+
+describe("Export ▸", () => {
+  test("the program's onExport answer, or a text document's own text", async () => {
+    const f = fake({ "/a.jot": "hello" });
+    const { kind, windows } = kindWith(f, { ...SPEC, exports: ["html", "txt", "pdf"] });
+    await kind.open("/a.jot");
+    const cfg = f.installed[0]!.cfg;
+    const win = windows[0]!.win;
+    expect(cfg.exporter?.formats).toEqual(["html", "txt", "pdf"]);
+    expect(await cfg.exporter!.build(win, "html")).toBe("<html>hello");
+    expect(await cfg.exporter!.build(win, "txt")).toBe("hello");
+    expect(await cfg.exporter!.build(win, "pdf")).toBe("PDF(hello)");
+  });
+});
+
+describe("YoreLink", () => {
+  test("a file's window lists YoreLink…; a peer's copy has no file, no chrome, and follows the host", async () => {
+    const hub = createTestSessionHub();
+    const ada = { pubkey: "a".repeat(64), screenName: "Ada" };
+    const bob = { pubkey: "b".repeat(64), screenName: "Bob" };
+    const share: DocumentKindSpec = { ...SPEC, share: true, scheme: "jot" };
+    const hostFake = fake({ "/Home/Documents/Jots/Plan.jot": "draft one" });
+    (hostFake.deps as { host: KindDeps["host"] }).host = async (o) => hub.sessions(ada).host(o);
+    const host = kindWith(hostFake, share);
+    await host.kind.open("/Home/Documents/Jots/Plan.jot");
+    const hostWin = host.windows[0]!.win;
+    const command = hostWin.command(DOCUMENT_SHARE_COMMAND);
+    expect(command?.getLabel()).toBe("YoreLink…");
+    command!.run();
+    await tick();
+    await tick();
+    const doc = host.windows[0]!.doc;
+    expect(doc.sharing).toBe(true);
+    expect(command!.getLabel()).toBe("Stop YoreLink");
+
+    const peerFake = fake();
+    const invite = hub.hostedBy(ada.pubkey)[0]!;
+    (peerFake.deps as { join: KindDeps["join"] }).join = async (i) => hub.sessions(bob).join(i);
+    const peer = kindWith(peerFake, share);
+    expect(await peer.kind.join(invite)).toBe(true);
+    const peerWin = peer.windows[0]!.win;
+    expect(peerFake.installed).toHaveLength(0);
+    expect(windowSystem(peerWin).isDocument()).toBe(false);
+    expect(peerWin.command(DOCUMENT_SHARE_COMMAND)).toBeNull();
+    await hub.drain();
+    await tick();
+    expect(peer.windows[0]!.doc.value).toBe("draft one");
+    expect(documentTitle(peer.windows[0]!.doc.path)).toBe("Plan");
+  });
+});

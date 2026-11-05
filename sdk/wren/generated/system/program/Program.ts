@@ -37,7 +37,7 @@ export const Program = defineValue("Program", {
     openFile: method(
       { path: t.string },
       t.void,
-      "Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.",
+      "Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document kind (`Documents.kind`, a Wrench app's document form) support this.",
     ),
     resource: method(
       { name: t.string },

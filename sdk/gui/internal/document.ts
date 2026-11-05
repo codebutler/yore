@@ -39,6 +39,17 @@ export interface DocumentHost {
   stopSharing(): Promise<void>;
   /** Show who is here and the invite. */
   showShareInfo(): void;
+  /** What a window made to show it puts in its frame: its label, whether
+   *  it is a document window (a file: the document chrome; a peer's copy of
+   *  a shared document is not) and its document icon. */
+  windowFrame(): {
+    readonly label: string;
+    readonly document: boolean;
+    readonly documentIcon: string | null;
+  };
+  /** A window was made to show it (`WindowOptions.document`), before it is
+   *  shown: the embedder gives it what a document window has. */
+  attached(window: Window): void;
 }
 
 /** Where a document's YoreLink sharing is. */
@@ -76,6 +87,7 @@ let make: (host: DocumentHost, value: JsonValue) => WindowDocument;
 let replace: (doc: WindowDocument, value: JsonValue, local: boolean) => void;
 let moved: (doc: WindowDocument, path: string) => void;
 let shareChanged: (doc: WindowDocument) => void;
+let hostOf: (doc: WindowDocument) => DocumentHost;
 
 /** The embedder's side: make a document, push a value from elsewhere (it
  *  fires onChange with local false), report a new path. */
@@ -92,10 +104,24 @@ export function documentShareChanged(doc: WindowDocument): void {
   shareChanged(doc);
 }
 
-// Which window shows which document (the embedder attaches them).
+// Which window shows which document (a window made with it attaches it).
 const windows = new WeakMap<Window, WindowDocument>();
 export function attachDocument(window: Window, doc: WindowDocument): void {
   windows.set(window, doc);
+}
+/** The frame options a window made to show `doc` takes from it. */
+export function documentFrame(doc: WindowDocument): {
+  readonly label: string;
+  readonly document?: true;
+  readonly documentIcon?: string;
+} {
+  const { label, document, documentIcon } = hostOf(doc).windowFrame();
+  if (!document) return { label };
+  return documentIcon ? { label, document: true, documentIcon } : { label, document: true };
+}
+/** A window was made to show `doc`: its host hears it. */
+export function documentAttached(doc: WindowDocument, window: Window): void {
+  hostOf(doc).attached(window);
 }
 export function documentOf(window: Window): WindowDocument | null {
   return windows.get(window) ?? null;
@@ -143,6 +169,7 @@ export class WindowDocument {
     moved = (doc, path) => {
       for (const fn of doc.#moves) fn({ path });
     };
+    hostOf = (doc) => doc.#host;
     shareChanged = (doc) => {
       const state = doc.#host.shareState();
       for (const fn of doc.#shares) fn(state);

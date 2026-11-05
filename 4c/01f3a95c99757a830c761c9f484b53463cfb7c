@@ -1,0 +1,61 @@
+scripts/native/scriptc/skia/README.md
+  s_c50b2544a38862::t_2c4d64317ee092 1-46
+scripts/native/scriptc/skia/bindings.ts
+  s_c50b2544a38862::t_0633bb93bdb41e 1-27
+scripts/native/scriptc/skia/callbacks.cc
+  s_c50b2544a38862::t_1775b4b73daedf 1-19
+scripts/native/scriptc/skia/callbacks.ffi.json
+  s_c50b2544a38862::t_e9aba53baadafe 1-108
+scripts/native/scriptc/skia/callbacks.ts
+  s_c50b2544a38862::t_c374887a581616 1-71
+scripts/native/scriptc/skia/generate.mjs
+  s_c50b2544a38862::t_00768a717b57e8 1-123
+scripts/native/scriptc/skia/probe.mm
+  s_c50b2544a38862::t_517f216a790e51 1-16
+scripts/native/scriptc/skia/probe.ts
+  s_c50b2544a38862::t_fe94e8e51a7e27 1-143
+scripts/native/scriptc/skia/prove.mjs
+  s_c50b2544a38862::t_b95907f8241c89 1-107
+scripts/native/scriptc/skia/strings.cc
+  s_c50b2544a38862::t_084eedef4086de 1-47
+scripts/native/scriptc/skia/symbols.ffi.json
+  s_c50b2544a38862::t_063a39f17ff99f 1-1026
+scripts/native/scriptc/skia/symbols.ts
+  s_c50b2544a38862::t_a8f378497d5417 1-933
+sdk/platform/native/skia/abi.h
+  s_c50b2544a38862::t_770505d53df7d8 346,460-468
+sdk/platform/native/skia/abi.ts
+  s_c50b2544a38862::t_b836db7cdbc147 314-321,323
+sdk/platform/native/skia/ffi.ts
+  s_c50b2544a38862::t_d2660016dff13e 35-66,68-69
+sdk/platform/native/skia/metal.mm
+  s_c50b2544a38862::t_48c4de54d32106 1453-1454,1458,1464,1493-1500,1520-1521,1525-1526,1539-1546
+sdk/platform/native/skia/objects.ts
+  s_c50b2544a38862::t_034cbcc6b96a06 20,30-31,33,35-37,45,48-49,1791,1798,1809,1834,1847,1856,1868
+sdk/wren/generated/gui/toolkit/Rect.ts
+  s_2beaca20371709::t_a52edf9e1c3f13 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c01f3a95c99757a830c761c9f484b53463cfb7c",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

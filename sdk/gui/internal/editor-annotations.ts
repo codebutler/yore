@@ -15,6 +15,11 @@ export interface EditorDiagnostic {
   readonly severity: "error" | "warning" | "info";
 }
 type Field = (typeof fields)[number];
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
 export interface PreeditProjection {
   start: number;
   end: number;
@@ -62,12 +67,13 @@ export class EditorAnnotations {
       }
       this.#diagnostics = (code?.diagnostics ?? []).map((item) => {
         const row = Math.max(0, Math.min(lines.length - 1, Math.floor(item.line) - 1));
-        const length =
-          lines[row].length - (row < lines.length - 1 && lines[row].endsWith("\r") ? 1 : 0);
-        const from = starts[row] + Math.max(0, Math.min(length, (item.col ?? 1) - 1));
+        const line = requiredAt(lines, row, "Diagnostic line");
+        const start = requiredAt(starts, row, "Diagnostic line start");
+        const length = line.length - (row < lines.length - 1 && line.endsWith("\r") ? 1 : 0);
+        const from = start + Math.max(0, Math.min(length, (item.col ?? 1) - 1));
         const to = Math.max(
           from,
-          starts[row] + Math.max(0, Math.min(length, (item.endCol ?? length + 1) - 1)),
+          start + Math.max(0, Math.min(length, (item.endCol ?? length + 1) - 1)),
         );
         return { from, to, message: item.message, severity: item.severity };
       });
@@ -100,7 +106,9 @@ export class EditorAnnotations {
         const row = Math.max(0, Math.min(lines.length - 1, Math.floor(help.line) - 1));
         const start = lines.slice(0, row).reduce((sum, line) => sum + line.length + 1, 0);
         this.#signature = {
-          offset: start + Math.max(0, Math.min(lines[row].length, help.col - 1)),
+          offset:
+            start +
+            Math.max(0, Math.min(requiredAt(lines, row, "Signature line").length, help.col - 1)),
           ...signatureText(help),
         };
       } else this.#signature = null;

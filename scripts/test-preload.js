@@ -29,3 +29,10 @@ class InertFinalizationRegistry {
 }
 
 globalThis.FinalizationRegistry = InertFinalizationRegistry;
+
+// Every `bun test` realm is a Bun host: wasm compiles with Bun's own
+// WebAssembly (sdk/platform/wasm.ts is the seam each realm binds).
+import { bindWasmHost } from "../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
+
+bindWasmHost(engineWasmHost);

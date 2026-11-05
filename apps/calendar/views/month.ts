@@ -52,8 +52,11 @@ export interface MonthViewOpts {
 export function buildMonthView(opts: MonthViewOpts): Widget {
   const { focusDate, events: rawEvents, onCreate, onEdit } = opts;
   const days = monthGridDays(focusDate);
-  const windowStart = days[0].getTime();
-  const windowEnd = addDays(days[days.length - 1], 1).getTime();
+  const firstDay = days[0];
+  const lastDay = days[days.length - 1];
+  if (!firstDay || !lastDay) throw new Error("Month grid requires at least one day");
+  const windowStart = firstDay.getTime();
+  const windowEnd = addDays(lastDay, 1).getTime();
   const events = expandEvents(rawEvents, {
     start: windowStart,
     end: windowEnd,
@@ -98,7 +101,9 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
     const chipsList = new Box().flexCol().gap(2).minH(0).clip();
     for (const ev of shown) chipsList.child(makeChip(ev, onEdit));
     if (items.length > MAX_CHIPS) {
-      chipsList.child(makeMoreChip(items.length - MAX_CHIPS, items[MAX_CHIPS], onEdit));
+      const firstHidden = items[MAX_CHIPS];
+      if (!firstHidden) throw new RangeError("Month overflow event is missing");
+      chipsList.child(makeMoreChip(items.length - MAX_CHIPS, firstHidden, onEdit));
     }
 
     const cell = new Box()
@@ -195,8 +200,11 @@ function dayKey(d: Date): string {
 function bucketEventsByDay(events: CalEvent[], days: Date[]): Map<string, CalEvent[]> {
   const out = new Map<string, CalEvent[]>();
   for (const day of days) out.set(dayKey(day), []);
-  const minMs = days[0].getTime();
-  const maxMs = days[days.length - 1].getTime() + 24 * 60 * 60 * 1000;
+  const firstDay = days[0];
+  const lastDay = days[days.length - 1];
+  if (!firstDay || !lastDay) throw new Error("Month event buckets require at least one day");
+  const minMs = firstDay.getTime();
+  const maxMs = lastDay.getTime() + 24 * 60 * 60 * 1000;
   for (const ev of events) {
     if (ev.dtEnd <= minMs) continue;
     if (ev.dtStart >= maxMs) continue;

@@ -49,7 +49,7 @@ import {
   makeDocument,
   type WindowDocument,
 } from "../../../gui/internal/document.ts";
-import { decodeDocument, encodeDocument } from "../document-runtime.ts";
+import { decodeDocument, encodeDocument } from "../../../lib/documents/internal/value-document.ts";
 import type { PrintOptions } from "../../../gui/toolkit.ts";
 import { Form } from "../../../gui/form.ts";
 import { type AnyControlInstance, type PropValue } from "../controls/registry.ts";
@@ -69,6 +69,7 @@ import {
   ask,
   deliverIntent,
   makeProgram,
+  claimIntents,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../../system/program/internal/program.ts";
@@ -1049,8 +1050,8 @@ export async function startProgramHost(
   const formConstructor = constructorsOf(FormDesc, {
     new: (a) => wrapForm.wrap(new TestForm(a.options as ConstructorParameters<typeof Form>[0])),
   });
-  // A document app's window shows one file (runtime.ts opens it through
-  // document-runtime.ts): here the file is in `files`, saved at once.
+  // A document app's window shows one file (its document kind opens it,
+  // lib/documents.ts): here the file is in `files`, saved at once.
   const docSpec = p.project.app.document;
   let testDocument: WindowDocument | null = null;
   let docEdited = false;
@@ -1071,7 +1072,7 @@ export async function startProgramHost(
           docEdited = true;
         },
         save: async () => {},
-        // Not shared here: document-runtime.test.ts shares over a hub.
+        // Not shared here: value-document.test.ts shares over a hub.
         shareState: () => ({
           sharing: false,
           role: "",
@@ -1083,6 +1084,8 @@ export async function startProgramHost(
         share: async () => {},
         stopSharing: async () => {},
         showShareInfo: () => {},
+        windowFrame: () => ({ label: path, document: true, documentIcon: null }),
+        attached: () => {},
       },
       decodeDocument(spec.content, files.get(path) ?? ""),
     );
@@ -1171,13 +1174,6 @@ export async function startProgramHost(
     path: "",
     app: programApp,
     end() {},
-    ...(docSpec
-      ? {
-          openFile: (path: string) => {
-            calls.push(["program", "openFile", [path]]);
-          },
-        }
-      : {}),
     ...(opts.resources || p.resources?.length
       ? {
           async resource(name: string) {
@@ -1196,6 +1192,14 @@ export async function startProgramHost(
       ? { terminal: attached ? attachedTerminal() : seededTerminal() }
       : {}),
   });
+  // A document app's kind takes the files it is asked to open
+  // (Program.openFile): recorded here.
+  if (docSpec)
+    claimIntents(program, (intent) => {
+      if (intent.kind !== "open") return false;
+      calls.push(["program", "openFile", [...intent.paths]]);
+      return true;
+    });
   /** The fakes' terminal: a read waits for the line the test types. */
   function attachedTerminal(): ProgramTerminal {
     return {

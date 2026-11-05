@@ -1,5 +1,5 @@
-// The shim only exports new/interpret/free, not wrenAbortFiber. Catch JS
-// failures before returning to EM_ASYNC_JS, then raise them in Wren through
+// The shim only exports new/interpret/free, not wrenAbortFiber. Catch host
+// failures before returning to the suspended host call, then raise them in Wren through
 // this wrapper. Error polling is LOCAL even in a worker (no second RPC).
 // This bridge-private method name is reserved, never dispatched to the host.
 export const TAKE_ERROR = "__wren.takeError";

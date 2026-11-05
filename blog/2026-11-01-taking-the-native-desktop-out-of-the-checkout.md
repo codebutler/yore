@@ -141,3 +141,66 @@ seam and widgets still need compiler integration, and Skia, SDL, embedded assets
 and the full application's dynamic loading remain unverified. A no-extraction
 claim should come from an executable tested with writes denied, not from the
 name of a compiler option.
+
+## Forking the compiler, then owning the engine
+
+The `.d.mts` reproduction turned out to be a side road. Packaging the Solid
+bundle as a proper npm package got past it, and straight into an internal
+compiler error: `TDZ global "transPending" must have record, function, or
+checked-value storage`. Four lines reproduce it, a module-scope
+`const [read, write] = createCell(false)` read from an exported function. The
+binding starts as a lexical function global in its temporal dead zone, then
+a pattern-position scan widens it to "function or undefined", a type TDZ
+storage cannot hold. The read side already mapped such types through a
+`tdzStorage` helper; the write side did not. That one line went into a new
+fork, codebutler/scriptc, with a corpus program that failed before and now
+matches Node byte for byte. With it, Solid's own build compiled natively.
+
+Our signal layer still did not. The next failure was a design choice rather
+than a bug: scriptc deliberately hides a declaration file sitting beside a
+JavaScript module and types the import from the JavaScript itself. Six lines
+showed what that means for a function returning `[() => x, (n) => { x = n }]`:
+TypeScript infers `((n: any) => void)[]`, an array of one function type, and
+the getter can no longer be stored where a `() => number` is expected. Solid's
+TypeScript source was the obvious escape, until it turned out to depend on a
+build step that rewrites `"_SOLID_DEV_"` checks, on the hydration layer and on
+`navigator`.
+
+So the engine became ours: `sdk/std/internal/reactive.ts`, a port of the parts
+of Solid's reactive core that `signal.ts` uses. Porting Solid's algorithm
+rather than writing a new one mattered more than any line in it. The toolkit's
+behaviour hangs on Solid's exact orderings: synchronous effect flushes,
+memos that never show a mixed state, cleanups in a precise order. The check was
+a differential fuzz: one seeded program of signals, memos, nested effects,
+batches, roots and keyed lists, run against both engines, traces compared.
+It matched on 3,000 seeds. To prove the harness was not trivially passing, we
+reversed the cleanup order in a copy, and 2,993 seeds differed.
+
+The fuzz earned its keep a second time. scriptc cannot read a function's
+`length`, and Solid uses it to decide whether a root is owned: a root function
+that declares no `dispose` parameter is unowned. Making every root owned looked
+harmless, since neither kind is disposed by its parent. The fuzz disagreed on
+728 of 3,000 seeds once zero-argument roots appeared inside effects. An owned
+root links to its parent for Solid's staleness walk, so a stale parent re-runs
+before the children. Never linking failed on 989 seeds the other way. Both
+behaviours are real, so the choice became an explicit `detachedRoot`, used by
+the three widgets that had relied on the quirk, and the fuzz went back to zero
+over 5,000 seeds.
+
+The same fuzz program, compiled with scriptc, printed the same digests as Bun
+over 70,102 reactive events, from an executable linking only `libSystem`. The
+desktop in a browser rendered Help, Filer and Wrench's designer identically to
+`main`, apart from the clock and six pixels one shade apart. The next wall is
+ours as well: the toolkit reaches `Worker` and `OffscreenCanvas` directly, where
+a host-bound seam belongs.
+
+### Lessons
+
+- When a compiler refuses a dependency, check whether the refusal is a bug or a
+  design. The first was one line in a fork; the second would have been a fork
+  that fights its upstream forever.
+- Port an algorithm, do not reinvent it, when callers depend on its orderings.
+  Then prove the port with a differential test against the original, and prove
+  the test by breaking the port on purpose.
+- A quirk you depend on deserves a name. `fn.length` deciding ownership was
+  invisible until a compiler could not read it.

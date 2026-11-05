@@ -52,7 +52,8 @@ const SKIP_LEAD_SEC = 0.25;
 export function firstNoteSec(midi: MidiFile) {
   let first = Infinity;
   for (const t of midi.tracks) {
-    if (t.notes.length && t.notes[0].time < first) first = t.notes[0].time;
+    const note = t.notes[0];
+    if (note && note.time < first) first = note.time;
   }
   return first === Infinity ? 0 : Math.max(0, first - SKIP_LEAD_SEC);
 }

@@ -30,12 +30,14 @@ import { skiaFrameProfiler } from "./skia-performance.ts";
 import { FULL_DAMAGE, isEmpty, type OutputDamage } from "./output-damage.ts";
 import {
   bindOutputDamageSwitch,
+  resetOutputDamageDebug,
   setOutputDamageDebug,
   type OutputDamageFrame,
 } from "./output-damage-debug.ts";
 import type { SurfaceFrame } from "./skia-renderer.ts";
 import { bindStorageHost, type KeyValueStorage } from "../storage-host.ts";
 import { desktopEffects } from "./desktop-effects.ts";
+import { configureCoreMonoSize } from "../font-assets.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -2101,6 +2103,9 @@ function rectsOf(damage: OutputDamage) {
 
 /** The verify oracle's verdicts for frames drawn while it is on. */
 function withVerify<T>(run: () => T): { result: T; frames: readonly OutputDamageFrame[] } {
+  // The recent-frames ring is module-level and capped; start from empty so a
+  // full ring left by an earlier test or file cannot hide this run's frames.
+  resetOutputDamageDebug();
   setOutputDamageDebug({ verify: true });
   const before = (
     globalThis as { yoreOutputDamage?: { frames(): OutputDamageFrame[] } }
@@ -2210,6 +2215,37 @@ test("a font revision change is full", async () => {
     current.scheduler.advance(16);
     expect(current.ages()).toEqual([0, 0]);
   } finally {
+    current.dispose();
+  }
+});
+
+test("a monospace font change alone makes the next frame full", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  // The stack swap normally bumps the shaper's font revision, which is full
+  // on its own ("a font revision change is full"). Keep the revision where
+  // it is, so only the desktop's own request makes the frame full.
+  const replace = current.text.replaceFontStacks.bind(current.text);
+  let replaced = 0;
+  current.text.replaceFontStacks = async () => {
+    replaced++;
+  };
+  const revision = current.text.fontRevision;
+  try {
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    configureCoreMonoSize(17);
+    // The listener swaps the stacks, then asks for the frame.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(replaced).toBe(1);
+    expect(current.text.fontRevision).toBe(revision);
+    current.scheduler.advance(16);
+    expect(current.ages()).toEqual([0, 1, 0]);
+    expect(current.presents.at(-1)).toBe(FULL_DAMAGE);
+  } finally {
+    configureCoreMonoSize(null);
+    current.text.replaceFontStacks = replace;
     current.dispose();
   }
 });
@@ -2386,6 +2422,28 @@ test("screenshotPixels with no damage still returns the frame", async () => {
     expect(current.presents.at(-1)).toBe(FULL_DAMAGE);
     expect(captured!).toEqual([30, 30, 200, 255]);
   } finally {
+    current.dispose();
+  }
+});
+
+test("the profiler notes a drawNow frame as what it presented: all of it", async () => {
+  const current = await agedHostFixture({ bufferAge: 1 });
+  try {
+    current.scheduler.advance(16);
+    current.swatch.background(rgbColor(30, 30, 200));
+    current.scheduler.advance(16);
+    skiaFrameProfiler.reset();
+    skiaFrameProfiler.enabled = true;
+    // Nothing changed: the compose draws nothing new, but the frame hands
+    // the host the whole surface, and the profiler records that.
+    current.host.drawNow();
+    const [sample] = skiaFrameProfiler.frames();
+    expect(current.ages().at(-1)).toBe(1);
+    expect(current.presents.at(-1)).toBe(FULL_DAMAGE);
+    expect(sample!.damage).toEqual({ rects: 1, fraction: 1, bufferAge: 1 });
+  } finally {
+    skiaFrameProfiler.enabled = false;
+    skiaFrameProfiler.reset();
     current.dispose();
   }
 });

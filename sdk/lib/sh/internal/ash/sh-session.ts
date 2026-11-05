@@ -222,9 +222,11 @@ export async function openShSession(
   });
   let rawTerminalUsers = 0;
   const runner = (rawCtx: ShCtx) => {
+    const command = rawCtx.argv[0];
+    if (command === undefined) return Promise.resolve(0);
     // Terminal identity and current dimensions are process environment, shared
     // by all commands and all ash spawn paths (including pipes/redirection).
-    const dimensions: Record<string, string> = FULLSCREEN.has(rawCtx.argv[0])
+    const dimensions: Record<string, string> = FULLSCREEN.has(command)
       ? {}
       : {
           COLUMNS: String(winCols),
@@ -238,9 +240,9 @@ export async function openShSession(
     // Job-control commands (#180) are session-scoped (they act on THIS tab's
     // job table), so they resolve before the desktop registry and the wasm
     // applet map. Declared below (executed lazily, after init).
-    const jobCmd = jobCommands.get(ctx.argv[0]);
+    const jobCmd = jobCommands.get(command);
     if (jobCmd) return Promise.resolve(jobCmd(ctx));
-    const host = hostCommands.get(ctx.argv[0]);
+    const host = hostCommands.get(command);
     if (host) return Promise.resolve(host(ctx));
     // Interactive SSH client (Go x/crypto/ssh wasm) — not a WASI applet; needs
     // the terminal stdin + vnet hostConnect. Same resolve-first seam as host
@@ -249,7 +251,7 @@ export async function openShSession(
     // resolve-first seam as host commands; honors ctx.signal (pipelines) for
     // early stop, and a finite default count keeps the plain-spawn path
     // (which carries no signal) bounded.
-    if (ctx.argv[0] === "ping") {
+    if (command === "ping") {
       return runPing({
         argv: ctx.argv,
         stdout: ctx.stdout,
@@ -259,10 +261,10 @@ export async function openShSession(
     }
     // `ifconfig` — read-only interface report (sdk/lib/sh/internal/commands/ifconfig-command.ts). Same
     // resolve-first seam; one-shot, so no signal plumbing needed.
-    if (ctx.argv[0] === "ifconfig") {
+    if (command === "ifconfig") {
       return runIfconfig({ argv: ctx.argv, stdout: ctx.stdout, stderr: ctx.stderr });
     }
-    if (ctx.argv[0] === "ssh") {
+    if (command === "ssh") {
       return withForeground(async (stdin) =>
         runSsh({
           argv: ctx.argv,
@@ -274,7 +276,7 @@ export async function openShSession(
         }),
       );
     }
-    if (ctx.terminal && FULLSCREEN.has(ctx.argv[0])) {
+    if (ctx.terminal && FULLSCREEN.has(command)) {
       rawTerminalUsers++;
       ld.setMode("raw");
       fullscreenForeground = true;
@@ -597,7 +599,7 @@ export async function openShSession(
     });
 
     jobCommands.set("fg", async (ctx: ShCtx) => {
-      const job = findJob(ctx.argv[1]);
+      const job = findJob(ctx.argv[1] ?? "");
       if (!job || job.state === "done") {
         E(ctx)(`fg: ${ctx.argv[1] ?? "current"}: no such job\n`);
         return 1;
@@ -608,7 +610,7 @@ export async function openShSession(
     });
 
     jobCommands.set("bg", (ctx: ShCtx) => {
-      const job = findJob(ctx.argv[1]);
+      const job = findJob(ctx.argv[1] ?? "");
       if (!job || job.state !== "stopped") {
         E(ctx)(`bg: ${ctx.argv[1] ?? "current"}: no stopped job\n`);
         return 1;
@@ -697,6 +699,8 @@ export async function openShSession(
     // `cwd` is ash's live working directory (#143) — carried by the yore_spawn
     // bridge so `cd` propagates to spawned externals (relative paths, bare `ls`).
     async function spawnApplet(argv: string[], cwd: string) {
+      const command = argv[0];
+      if (command === undefined) return 0;
       const pwd = cwd || DEFAULT_CWD;
       if (cwd) lastCwd = cwd;
       // Full-screen TUIs (vi) need the tty in RAW mode — byte-for-byte keystrokes
@@ -707,7 +711,7 @@ export async function openShSession(
       // BusyBox's get_terminal_width_height prefers OVER a successful ioctl
       // (wh_helper's documented env-override) and which would pin vi to the
       // launch-time size, breaking resize-mid-edit reflow.
-      const fullscreen = interactive && FULLSCREEN.has(argv[0]);
+      const fullscreen = interactive && FULLSCREEN.has(command);
       const env: Record<string, string> = fullscreen
         ? { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd, TERM: "xterm" }
         : { HOME: "/Home", USER: "user", PATH: "/bin", PWD: pwd };
@@ -749,21 +753,29 @@ export async function openShSession(
     // until a downstream exit aborts it (fine for `yes | head`; pathological for
     // an infinite producer piped into a slow-but-never-exiting consumer).
     async function spawnPipeline(stages: string[][], cwd: string) {
+      if (!stages.length) return 0;
       const pwd = cwd || DEFAULT_CWD;
       if (cwd) lastCwd = cwd;
       return withStdin(async (q) => {
         // pipes[i] carries stage i's stdout → stage i+1's stdin.
         const pipes = stages.slice(0, -1).map(() => makeSinkQueue());
+        const pipeAt = (index: number) => {
+          const pipe = pipes[index];
+          if (!pipe) throw new Error(`Missing pipeline queue ${index}`);
+          return pipe;
+        };
         const aborters = stages.map(() => new AbortController());
 
         const runs = stages.map((argv: string[], i: number) => {
           const isLast = i === stages.length - 1;
-          const stdinPipe = withReadAll(i === 0 ? () => q.read() : () => pipes[i - 1].read());
+          const aborter = aborters[i];
+          if (!aborter) throw new Error(`Missing abort controller for pipeline stage ${i}`);
+          const stdinPipe = withReadAll(i === 0 ? () => q.read() : () => pipeAt(i - 1).read());
           const stdout = isLast
             ? { write: (b: Uint8Array) => emit(b) }
             : {
                 write: (b: Uint8Array) =>
-                  pipes[i].push(b instanceof Uint8Array ? b : new Uint8Array(b)),
+                  pipeAt(i).push(b instanceof Uint8Array ? b : new Uint8Array(b)),
               };
           const stderr = { write: (b: Uint8Array) => emitData(b) };
 
@@ -777,24 +789,24 @@ export async function openShSession(
             tty: isLast ? tty : false, // mid-pipeline stdout is a pipe (#182)
             stdinIsTty: i === 0 && interactive,
             winsize: () => ({ cols: winCols, rows: winRows }),
-            signal: aborters[i].signal,
+            signal: aborter.signal,
           };
           return runner(ctx)
             .catch((err) => {
-              emitData(enc.encode(`${argv[0]}: ${errMsg(err)}\n`));
+              emitData(enc.encode(`${argv[0] ?? "pipeline"}: ${errMsg(err)}\n`));
               return 1;
             })
             .then((code) => {
               // This stage is done: its reader sees EOF, its writers see a
               // closed pipe (abort = worker.terminate, the same path as ^C).
-              if (!isLast) pipes[i].eof();
-              for (let j = 0; j < i; j++) aborters[j].abort();
+              if (!isLast) pipeAt(i).eof();
+              for (let j = 0; j < i; j++) aborters[j]?.abort();
               return code;
             });
         });
 
         const codes = await Promise.all(runs);
-        return codes[codes.length - 1];
+        return codes[codes.length - 1] ?? 0;
       });
     }
 
@@ -1075,23 +1087,29 @@ export async function openShSession(
         q: ReadableQueue | null,
         /** @type {Job | null} */ job: Job | null,
       ) => {
+        if (!blocks.length) return 0;
         const pipes = blocks.slice(0, -1).map(() => makeSinkQueue());
+        const pipeAt = (index: number) => {
+          const pipe = pipes[index];
+          if (!pipe) throw new Error(`Missing fork pipeline queue ${index}`);
+          return pipe;
+        };
         const kills = blocks.map(() => null as (() => void) | null);
         const runs = blocks.map((block: Uint8Array<ArrayBufferLike>, i: number) => {
           const isLast = i === blocks.length - 1;
-          const stageStdin = i === 0 ? (q ? () => q.read() : eofRead) : () => pipes[i - 1].read();
+          const stageStdin = i === 0 ? (q ? () => q.read() : eofRead) : () => pipeAt(i - 1).read();
           const stageReadable =
             i === 0
               ? q
                 ? (/** @type {number} */ ms: number) => q.waitReadable(ms)
                 : undefined
-              : (/** @type {number} */ ms: number) => pipes[i - 1].waitReadable(ms);
+              : (/** @type {number} */ ms: number) => pipeAt(i - 1).waitReadable(ms);
           const stageEmit = isLast
             ? bg
               ? emitData
               : emit
             : (/** @type {Uint8Array} */ b: Uint8Array) =>
-                pipes[i].push(b instanceof Uint8Array ? b : new Uint8Array(b));
+                pipeAt(i).push(b instanceof Uint8Array ? b : new Uint8Array(b));
           return runForkChild(block, {
             emit: stageEmit,
             stdinRead: stageStdin,
@@ -1102,13 +1120,13 @@ export async function openShSession(
               kills[i] = kill;
             },
           }).then((code) => {
-            if (!isLast) pipes[i].eof();
+            if (!isLast) pipeAt(i).eof();
             for (let j = 0; j < i; j++) kills[j]?.();
             return code;
           });
         });
         const codes = await Promise.all(runs);
-        return codes[codes.length - 1];
+        return codes[codes.length - 1] ?? 0;
       };
       if (bg) {
         const job = createJob("pipeline &");

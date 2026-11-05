@@ -23,17 +23,19 @@ function isShared(bitmap: Uint8Array): boolean {
 }
 
 function loadByte(bitmap: Uint8Array, i: number): number {
-  return isShared(bitmap) ? Atomics.load(bitmap, i) : bitmap[i];
+  const byte = bitmap[i];
+  if (byte === undefined) throw new RangeError(`Dirty bitmap index ${i} is out of bounds`);
+  return isShared(bitmap) ? Atomics.load(bitmap, i) : byte;
 }
 
 function orByte(bitmap: Uint8Array, i: number, mask: number): void {
   if (isShared(bitmap)) Atomics.or(bitmap, i, mask);
-  else bitmap[i] |= mask;
+  else bitmap[i] = loadByte(bitmap, i) | mask;
 }
 
 function andByte(bitmap: Uint8Array, i: number, mask: number): void {
   if (isShared(bitmap)) Atomics.and(bitmap, i, mask);
-  else bitmap[i] &= mask;
+  else bitmap[i] = loadByte(bitmap, i) & mask;
 }
 
 /**

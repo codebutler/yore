@@ -22,6 +22,12 @@ export interface OutputDamageFrame {
   readonly fullBecause?: string;
   /** The oracle's answer: undefined when it did not run. */
   readonly verified?: "match" | "mismatch";
+  /** Opaque regions (Task 12): the root ids of the shown roots that had
+   *  one and of those wholly covered (not drawn, not presented); or why they
+   *  were off this frame. */
+  readonly occlusion?:
+    | { readonly opaque: readonly number[]; readonly occluded: readonly number[] }
+    | string;
 }
 
 const RECENT = 120;
@@ -32,19 +38,24 @@ let installed = false;
 let serial = 0;
 const recent: OutputDamageFrame[] = [];
 
-/** Read the flags once and, when either is on, install `yoreOutputDamage`. */
+/** Read the flags once and, when either is on, install `yoreOutputDamage`.
+ *  Storage not bound yet, or a read that throws: read it at a later frame. */
 export function installOutputDamageDebug(): void {
-  // Storage is not bound yet: read it at a later frame.
   if (installed || !storageHostBound()) return;
+  let read: { tint: boolean; verify: boolean; detail: boolean };
   try {
-    tint = storageHost().local.get("yore.skia.outputDamageDebug") === "1";
-    verify = storageHost().local.get("yore.skia.outputDamageVerify") === "1";
-    detail = verify && storageHost().local.get("yore.skia.outputDamageVerifyDetail") === "1";
+    const local = storageHost().local;
+    const wantsVerify = local.get("yore.skia.outputDamageVerify") === "1";
+    read = {
+      tint: local.get("yore.skia.outputDamageDebug") === "1",
+      verify: wantsVerify,
+      detail: wantsVerify && local.get("yore.skia.outputDamageVerifyDetail") === "1",
+    };
   } catch {
     return;
-  } finally {
-    installed = true;
   }
+  installed = true;
+  ({ tint, verify, detail } = read);
   if (tint || verify) exposeGlobal();
 }
 
@@ -84,6 +95,19 @@ export function setOutputDamageDebug(flags: {
   if (tint || verify) exposeGlobal();
 }
 
+/** Forget every recorded frame and turn the flags off, to be read from
+ *  storage again at the next frame (tests). The ring keeps
+ *  only the last RECENT frames, so a file that left it full makes a later
+ *  "frames since I started" slice come back empty. */
+export function resetOutputDamageDebug(): void {
+  installed = false;
+  tint = false;
+  verify = false;
+  detail = false;
+  serial = 0;
+  recent.length = 0;
+}
+
 /** Record a frame for `yoreOutputDamage`; nothing is kept while both flags are off. */
 export function noteOutputDamageFrame(frame: Omit<OutputDamageFrame, "frame">): void {
   if (!tint && !verify) return;
@@ -112,6 +136,34 @@ export function outputDamageDisabled(): boolean {
   if (!storageHostBound()) return false;
   try {
     return storageHost().local.get("yore.skia.outputDamage") === "0";
+  } catch {
+    return false;
+  }
+}
+
+// Opaque regions' own switch, for an A/B of their increment alone:
+// `localStorage["yore.skia.opaqueRegions"]="0"` (native:
+// `YORE_SKIA_OPAQUE_REGIONS=0`, bound by the host) composes every root
+// whatever covers it, as before opaque regions. The output-damage kill
+// switch turns them off too (a full frame never subtracts them). Read on
+// every frame.
+let boundOpaqueSwitch: (() => boolean) | null = null;
+
+/** Bind a host's own opaque-regions switch: `disabled()` true draws every
+ *  root, covered or not. Returns the unbind. */
+export function bindOpaqueRegionsSwitch(disabled: () => boolean): () => void {
+  boundOpaqueSwitch = disabled;
+  return () => {
+    if (boundOpaqueSwitch === disabled) boundOpaqueSwitch = null;
+  };
+}
+
+/** Whether opaque regions are off: the bound host switch, or the storage key. */
+export function opaqueRegionsDisabled(): boolean {
+  if (boundOpaqueSwitch?.()) return true;
+  if (!storageHostBound()) return false;
+  try {
+    return storageHost().local.get("yore.skia.opaqueRegions") === "0";
   } catch {
     return false;
   }

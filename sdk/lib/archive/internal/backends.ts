@@ -14,7 +14,7 @@ import {
   openStuffit,
   isStuffit,
   macTimeToMillis,
-} from "../../../platform/vendors/stuffit/index.js";
+} from "../../../platform/vendors/stuffit/index.ts";
 
 /** Classic Mac metadata a StuffIt entry carries. */
 export interface MacInfo {

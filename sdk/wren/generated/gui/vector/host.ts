@@ -60,15 +60,47 @@ export const membersVectorCanvas = (o: M.VectorCanvas): ClassImpl<typeof D.Vecto
         o.onVectorPointer((p0) => {
           fire({
             e: {
-              phase: p0.phase,
-              x: p0.x,
-              y: p0.y,
-              pointerId: p0.pointerId,
-              pointerType: p0.pointerType,
-              button: p0.button,
-              buttons: p0.buttons,
-              pressure: p0.pressure,
-              modifiers: p0.modifiers,
+              phase: ((value) => {
+                if (value === undefined) throw new Error("Missing phase in onVectorPointer event");
+                return value;
+              })(p0.phase),
+              x: ((value) => {
+                if (value === undefined) throw new Error("Missing x in onVectorPointer event");
+                return value;
+              })(p0.x),
+              y: ((value) => {
+                if (value === undefined) throw new Error("Missing y in onVectorPointer event");
+                return value;
+              })(p0.y),
+              pointerId: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing pointerId in onVectorPointer event");
+                return value;
+              })(p0.pointerId),
+              pointerType: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing pointerType in onVectorPointer event");
+                return value;
+              })(p0.pointerType),
+              button: ((value) => {
+                if (value === undefined) throw new Error("Missing button in onVectorPointer event");
+                return value;
+              })(p0.button),
+              buttons: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing buttons in onVectorPointer event");
+                return value;
+              })(p0.buttons),
+              pressure: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing pressure in onVectorPointer event");
+                return value;
+              })(p0.pressure),
+              modifiers: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing modifiers in onVectorPointer event");
+                return value;
+              })(p0.modifiers),
               hit: nul(p0.hit),
             },
           });
@@ -77,13 +109,48 @@ export const membersVectorCanvas = (o: M.VectorCanvas): ClassImpl<typeof D.Vecto
       VectorDoubleClick: (fire) => {
         o.onVectorDoubleClick((p0) => {
           fire({
-            e: { x: p0.x, y: p0.y, button: p0.button, modifiers: p0.modifiers, hit: nul(p0.hit) },
+            e: {
+              x: ((value) => {
+                if (value === undefined) throw new Error("Missing x in onVectorDoubleClick event");
+                return value;
+              })(p0.x),
+              y: ((value) => {
+                if (value === undefined) throw new Error("Missing y in onVectorDoubleClick event");
+                return value;
+              })(p0.y),
+              button: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing button in onVectorDoubleClick event");
+                return value;
+              })(p0.button),
+              modifiers: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing modifiers in onVectorDoubleClick event");
+                return value;
+              })(p0.modifiers),
+              hit: nul(p0.hit),
+            },
           });
         });
       },
       TextEdit: (fire) => {
         o.onTextEdit((p0) => {
-          fire({ e: { key: p0.key, text: p0.text, reason: p0.reason } });
+          fire({
+            e: {
+              key: ((value) => {
+                if (value === undefined) throw new Error("Missing key in onTextEdit event");
+                return value;
+              })(p0.key),
+              text: ((value) => {
+                if (value === undefined) throw new Error("Missing text in onTextEdit event");
+                return value;
+              })(p0.text),
+              reason: ((value) => {
+                if (value === undefined) throw new Error("Missing reason in onTextEdit event");
+                return value;
+              })(p0.reason),
+            },
+          });
         });
       },
     },

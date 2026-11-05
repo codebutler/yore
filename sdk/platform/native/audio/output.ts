@@ -102,12 +102,17 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
           throw new RangeError("Invalid PCM frame count");
         if (!frames) return;
         const data = new Float32Array(frames * channels.length);
-        for (let c = 0; c < channels.length; c++)
+        for (let c = 0; c < channels.length; c++) {
+          const channel = channels[c];
+          if (!channel) throw new RangeError("PCM channel is missing");
           for (let f = 0; f < frames; f++) {
-            const sample = channels[c][f];
+            const sample = channel[f];
+            if (sample === undefined)
+              throw new RangeError("PCM channel is shorter than its declared frame count");
             if (!Number.isFinite(sample)) throw new RangeError("PCM contains a non-finite sample");
             data[f * channels.length + c] = Math.max(-1, Math.min(1, sample));
           }
+        }
         ensure();
         if (!owner.handle) {
           const handle = driver.open(rate, channels.length);

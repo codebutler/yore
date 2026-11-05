@@ -8,13 +8,13 @@
 // The device model paces buffer completions against a real-time playback
 // clock and hands PCM here as it arrives (s16le interleaved, 48kHz, 1-2
 // channels — the one config the device advertises); the worklet
-// (pcm-worklet.js) queues, resamples to the context rate, and renders.
+// (pcm-worklet.ts) queues, resamples to the context rate, and renders.
 // Everything is lazy: the audio graph + worklet module load on the first PCM
 // chunk (the guest may never make a sound), and chunks that arrive while the
 // worklet is still initializing are buffered and flushed in order.
 import { createPcmWorkletSink } from "../../../platform/audio-worklet-sink.ts";
 
-const WORKLET_URL = new URL("./pcm-worklet.js", import.meta.url).href;
+const WORKLET_URL = new URL("./pcm-worklet.ts", import.meta.url).href;
 
 /**
  * @returns {{

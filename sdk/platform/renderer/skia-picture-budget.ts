@@ -10,9 +10,12 @@
  * pictures exceed `limit`, the total may grow up to `ceiling`; past that the
  * reservation fails and the caller paints directly. Once the frame's own
  * bytes plus the new picture exceed `limit`, evicting cannot bring the total
- * under it, so nothing is evicted at all: sweeping every owner this frame has
- * not reached yet would only make it re-record them later in the same frame
- * (and every frame after). A budget whose `ceiling`
+ * under it, so nothing is evicted for the limit: sweeping every owner this
+ * frame has not reached yet would only make it re-record them later in the
+ * same frame (and every frame after). Only when the total would then pass
+ * `ceiling` are the oldest unused owners evicted, as few as bring it under
+ * the ceiling; when the frame's own bytes alone leave no room, nothing is
+ * evicted and the reservation fails. A budget whose `ceiling`
  * does not exceed its `limit` has no such headroom and is a plain LRU. */
 export interface PictureOwner {
   /** Drop the picture. `"evicted"` when the budget takes it to make room, so
@@ -49,6 +52,12 @@ export class PictureBudget {
   get evictions(): number {
     return this.#evictions;
   }
+  readonly #evictionListeners = new Set<() => void>();
+  /** Hear each eviction (a debug view); returns the unsubscribe. */
+  onEviction(listener: () => void): () => void {
+    this.#evictionListeners.add(listener);
+    return () => void this.#evictionListeners.delete(listener);
+  }
   /** Start a new frame generation: every owner becomes evictable again until
    *  the frame reserves or touches it. */
   beginFrame(): void {
@@ -60,13 +69,20 @@ export class PictureBudget {
     const protectFrame = this.#protectsFrame;
     if (bytes > (protectFrame ? this.ceiling : this.limit)) return false;
     // The frame alone is over the limit: no eviction can fit this picture
-    // under it, so only the ceiling decides.
-    const sweep = !protectFrame || this.#protectedBytes + bytes <= this.limit;
-    for (const candidate of sweep ? this.#entries.keys() : []) {
-      if (this.#bytes + bytes <= this.limit) break;
+    // under it, so only the ceiling decides, and unused owners go only as
+    // far as it needs (none when the frame's own bytes leave no room).
+    const target =
+      !protectFrame || this.#protectedBytes + bytes <= this.limit
+        ? this.limit
+        : this.#protectedBytes + bytes <= this.ceiling
+          ? this.ceiling
+          : null;
+    for (const candidate of target === null ? [] : this.#entries.keys()) {
+      if (this.#bytes + bytes <= target!) break;
       if (protectFrame && this.#used.get(candidate) === this.#generation) continue;
       this.forget(candidate);
       this.#evictions++;
+      for (const listener of this.#evictionListeners) listener();
       candidate.releasePicture("evicted");
     }
     if (this.#bytes + bytes > this.limit && (!protectFrame || this.#bytes + bytes > this.ceiling))

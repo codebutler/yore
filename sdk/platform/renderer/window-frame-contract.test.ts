@@ -199,7 +199,7 @@ test("frame events and commands are closed, value-only protocols", () => {
       type: "drag-start",
       gesture: { pointer: { x: 30, y: 40 }, frame },
     },
-    { type: "drag-move", gesture: { frame, delta: { x: 20, y: 10 } } },
+    { type: "drag-move", gesture: { frame, delta: { x: 20, y: 10 }, scale: 1 } },
     { type: "drag-end", gesture: { frame } },
     { type: "resize-start", gesture: { frame } },
     { type: "resize-move", gesture: { frame } },

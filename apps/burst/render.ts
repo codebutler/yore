@@ -26,6 +26,12 @@ import type {
 } from "../../sdk/platform/renderer/vector-canvas-contract.ts";
 import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 /** A document colour as the scene paints it. Burst stores `Color` text
  *  (`accent`, `#336699`, `#336699/#88aadd`), so a theme colour stays live and
  *  follows the accent and mode; anything else (`none`) paints nothing. */
@@ -340,8 +346,9 @@ export function drawPathEdit(
   const nodes: VectorCanvasNode[] = [];
   const as = 7 / zoom;
   const hr = 4 / zoom;
-  for (let i = 0; i < (path.points ?? []).length; i++) {
-    const p = path.points![i];
+  const points = path.points ?? [];
+  for (let i = 0; i < points.length; i++) {
+    const p = requiredAt(points, i, "Burst path point");
     for (const [which, handle] of [
       [1, p.h1],
       [2, p.h2],
@@ -410,7 +417,7 @@ export function drawSelection(
   }
   const list = Array.isArray(objs) ? objs : objs ? [objs] : [];
   if (list.length === 1) {
-    const obj = list[0];
+    const obj = requiredAt(list, 0, "Selected Burst object");
     const box = bbox(obj);
     const children: VectorCanvasNode[] = [outline(box, zoom, true)];
     if (!obj.rotation) {

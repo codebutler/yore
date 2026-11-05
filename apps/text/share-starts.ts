@@ -30,7 +30,7 @@ export class ShareStarts<Entry> {
     const results = await Promise.allSettled(jobs.map((job) => job.promise));
     const errors: unknown[] = [];
     results.forEach((result, index) => {
-      if (result.status === "rejected" && result.reason !== jobs[index].controller.signal.reason)
+      if (result.status === "rejected" && result.reason !== jobs[index]?.controller.signal.reason)
         errors.push(result.reason);
     });
     if (errors.length === 1) throw errors[0];

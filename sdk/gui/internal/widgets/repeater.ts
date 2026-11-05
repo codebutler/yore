@@ -356,8 +356,11 @@ export class Repeater extends Widget {
     if (delta === 0) return;
     if (size === this.#rowEstimate) this.#measured.delete(index);
     else this.#measured.set(index, size);
-    for (let at = index + 1; at < this.#heightDeltas.length; at += at & -at)
-      this.#heightDeltas[at] += delta;
+    for (let at = index + 1; at < this.#heightDeltas.length; at += at & -at) {
+      const current = this.#heightDeltas[at];
+      if (current === undefined) throw new RangeError("Repeater height index is out of range");
+      this.#heightDeltas[at] = current + delta;
+    }
   }
 
   #indexAt(offset: number): number {

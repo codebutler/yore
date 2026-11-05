@@ -62,6 +62,24 @@ export interface RouteResult {
   miles: number;
 }
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
+function coordinate(point: readonly [number, number], index: 0 | 1): number {
+  const value = point[index];
+  if (value === undefined) throw new RangeError(`Road coordinate ${index} is missing`);
+  return value;
+}
+
+function priorityDistance(entry: readonly [number, string]): number {
+  const distance = entry[0];
+  if (distance === undefined) throw new RangeError("Priority queue entry has no distance");
+  return distance;
+}
+
 /** Merge road vertices that round to the same ~1km cell into shared nodes so
  *  separate road features that meet at a junction connect in the graph. */
 export function buildRoadGraph(roads: ReadonlyArray<RoadFeature>): RoadGraph {
@@ -79,11 +97,14 @@ export function buildRoadGraph(roads: ReadonlyArray<RoadFeature>): RoadGraph {
   for (const r of roads) {
     const pts = r.pts;
     for (let i = 1; i < pts.length; i++) {
-      const ak = nodeOf(pts[i - 1][0], pts[i - 1][1]);
-      const bk = nodeOf(pts[i][0], pts[i][1]);
+      const previous = requiredAt(pts, i - 1, "Previous road point");
+      const current = requiredAt(pts, i, "Current road point");
+      const ak = nodeOf(coordinate(previous, 0), coordinate(previous, 1));
+      const bk = nodeOf(coordinate(current, 0), coordinate(current, 1));
       if (ak === bk) continue;
-      const a = nodes.get(ak)!;
-      const b = nodes.get(bk)!;
+      const a = nodes.get(ak);
+      const b = nodes.get(bk);
+      if (!a || !b) throw new Error("Road graph node disappeared during construction");
       const w = haversine(a.lon, a.lat, b.lon, b.lat);
       a.edges.push({ to: bk, w });
       b.edges.push({ to: ak, w });
@@ -115,8 +136,12 @@ export function findRoute(graph: RoadGraph, startKey: string, goalKey: string): 
   const visited = new Set<string>();
   while (pq.length) {
     let mi = 0;
-    for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[mi][0]) mi = i;
-    const [d, k] = pq.splice(mi, 1)[0]!;
+    for (let i = 1; i < pq.length; i++) {
+      const candidate = requiredAt(pq, i, "Priority queue candidate");
+      const minimum = requiredAt(pq, mi, "Priority queue minimum");
+      if (priorityDistance(candidate) < priorityDistance(minimum)) mi = i;
+    }
+    const [d, k] = requiredAt(pq.splice(mi, 1), 0, "Priority queue result");
     if (visited.has(k)) continue;
     visited.add(k);
     if (k === goalKey) break;

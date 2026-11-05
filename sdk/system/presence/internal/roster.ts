@@ -449,7 +449,7 @@ function handlePeerJoin(peerId: string): void {
       () => {
         pendingRebroadcast = null;
       },
-      REBROADCAST_DELAYS_MS[REBROADCAST_DELAYS_MS.length - 1] + 100,
+      (REBROADCAST_DELAYS_MS.at(-1) ?? 0) + 100,
     ),
   );
 }

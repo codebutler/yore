@@ -10,7 +10,9 @@ export function resolveRichTreePoint(
   for (const index of point.path) {
     if (!Number.isInteger(index) || index < 0 || index >= node.childNodes.length)
       throw new Error("Rich selection path is invalid");
-    node = node.childNodes[index];
+    const child = node.childNodes[index];
+    if (!child) throw new Error("Rich selection path is invalid");
+    node = child;
   }
   const length =
     node.nodeType === 3 || node.nodeType === 8 ? (node.data ?? "").length : node.childNodes.length;
@@ -26,7 +28,9 @@ export function richTreePath(
 ): readonly number[] | null {
   if (root === target) return [];
   for (let index = 0; index < root.childNodes.length; index++) {
-    const inner = richTreePath(root.childNodes[index], target);
+    const child = root.childNodes[index];
+    if (!child) continue;
+    const inner = richTreePath(child, target);
     if (inner) return [index, ...inner];
   }
   return null;

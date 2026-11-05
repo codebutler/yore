@@ -160,7 +160,9 @@ export class Vring {
     let si = 0;
     for (const s of chain.in) {
       for (let b = 0; b < s.len && si < bytes.length; b++) {
-        v.setUint8(s.addr + b, bytes[si++]);
+        const value = bytes[si++];
+        if (value === undefined) throw new RangeError("Descriptor data is shorter than its declared length");
+        v.setUint8(s.addr + b, value);
       }
       if (si >= bytes.length) break;
     }

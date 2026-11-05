@@ -612,7 +612,9 @@ export class ColorPickerPanel extends Widget {
   #select(index: number): void {
     if (index < 0 || index >= this.#entries.length) return;
     this.#focused.set(index);
-    this.#pick(this.#entries[index], "preview");
+    const entry = this.#entries[index];
+    if (!entry) return;
+    this.#pick(entry, "preview");
   }
 
   /** A swatch chosen. A fixed hex edits the active half while split, which

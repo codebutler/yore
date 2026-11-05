@@ -1,3 +1,4 @@
+import type { LocalValue } from "./wasm.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { WatchdogTimers } from "./watchdog.ts";
@@ -412,7 +413,7 @@ export type VMHost = {
 
 /** What crosses `LocalHost_.local` either way: typed slots, no JSON.
  *  `undefined` in is a slot of any other type (a List, an instance). */
-export type LocalValue = number | string | boolean | Uint8Array | null | undefined;
+export type { LocalValue } from "./wasm.ts";
 
 export function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)) || "Host call failed";

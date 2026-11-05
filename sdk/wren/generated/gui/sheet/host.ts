@@ -70,45 +70,108 @@ export const membersSheet = (o: M.Sheet): ClassImpl<typeof D.Sheet> => {
       ...base.events,
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
-          fire({ e: { active: p0.active, selection: nul(p0.selection) } });
+          fire({
+            e: {
+              active: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing active in onSelectionChange event");
+                return value;
+              })(p0.active),
+              selection: nul(p0.selection),
+            },
+          });
         });
       },
       CellCommit: (fire) => {
         o.onCellCommit((p0) => {
-          fire({ e: { position: p0.position, text: p0.text } });
+          fire({
+            e: {
+              position: ((value) => {
+                if (value === undefined) throw new Error("Missing position in onCellCommit event");
+                return value;
+              })(p0.position),
+              text: ((value) => {
+                if (value === undefined) throw new Error("Missing text in onCellCommit event");
+                return value;
+              })(p0.text),
+            },
+          });
         });
       },
       CellResize: (fire) => {
         o.onCellResize((p0) => {
-          fire({ e: { axis: p0.axis, index: p0.index, size: p0.size } });
+          fire({
+            e: {
+              axis: ((value) => {
+                if (value === undefined) throw new Error("Missing axis in onCellResize event");
+                return value;
+              })(p0.axis),
+              index: ((value) => {
+                if (value === undefined) throw new Error("Missing index in onCellResize event");
+                return value;
+              })(p0.index),
+              size: ((value) => {
+                if (value === undefined) throw new Error("Missing size in onCellResize event");
+                return value;
+              })(p0.size),
+            },
+          });
         });
       },
       ImageAction: (fire) => {
         o.onImageAction((p0) => {
           fire({
             e: {
-              type: (p0 as unknown as Readonly<Record<string, never>>).type,
-              imageId: nul((p0 as unknown as Readonly<Record<string, never>>).imageId),
-              anchor: nul((p0 as unknown as Readonly<Record<string, never>>).anchor),
-              w: nul((p0 as unknown as Readonly<Record<string, never>>).w),
-              h: nul((p0 as unknown as Readonly<Record<string, never>>).h),
+              type: ((value) => {
+                if (value === undefined) throw new Error("Missing type in onImageAction event");
+                return value;
+              })("type" in p0 ? p0.type : undefined),
+              imageId: nul("imageId" in p0 ? p0.imageId : undefined),
+              anchor: nul("anchor" in p0 ? p0.anchor : undefined),
+              w: nul("w" in p0 ? p0.w : undefined),
+              h: nul("h" in p0 ? p0.h : undefined),
             },
           });
         });
       },
       Clear: (fire) => {
         o.onClear((p0) => {
-          fire({ e: { selection: p0.selection } });
+          fire({
+            e: {
+              selection: ((value) => {
+                if (value === undefined) throw new Error("Missing selection in onClear event");
+                return value;
+              })(p0.selection),
+            },
+          });
         });
       },
       Fill: (fire) => {
         o.onFill((p0) => {
-          fire({ e: { origin: p0.origin, selection: p0.selection } });
+          fire({
+            e: {
+              origin: ((value) => {
+                if (value === undefined) throw new Error("Missing origin in onFill event");
+                return value;
+              })(p0.origin),
+              selection: ((value) => {
+                if (value === undefined) throw new Error("Missing selection in onFill event");
+                return value;
+              })(p0.selection),
+            },
+          });
         });
       },
       History: (fire) => {
         o.onHistory((p0) => {
-          fire({ e: { action: p0.action } });
+          fire({
+            e: {
+              action: ((value) => {
+                if (value === undefined) throw new Error("Missing action in onHistory event");
+                return value;
+              })(p0.action),
+            },
+          });
         });
       },
     },

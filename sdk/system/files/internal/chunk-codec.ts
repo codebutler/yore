@@ -22,7 +22,7 @@ export interface EncodedChunk {
 function hex(buf: ArrayBuffer): string {
   const b = new Uint8Array(buf);
   let s = "";
-  for (let i = 0; i < b.length; i++) s += b[i].toString(16).padStart(2, "0");
+  for (let i = 0; i < b.length; i++) s += (b[i] ?? 0).toString(16).padStart(2, "0");
   return s;
 }
 

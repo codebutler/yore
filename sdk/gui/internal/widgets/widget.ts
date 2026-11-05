@@ -1269,7 +1269,9 @@ export class Widget extends WidgetNode {
     if (!Number.isFinite(grow) || !Number.isFinite(shrink)) {
       throw new Error(`unsupported retained flex shorthand: ${value}`);
     }
-    return this.layout({ grow, shrink, basis: length(match[3]) });
+    const basis = match[3];
+    if (basis === undefined) throw new Error(`unsupported retained flex shorthand: ${value}`);
+    return this.layout({ grow, shrink, basis: length(basis) });
   }
 
   /** Positions the widget where it flows, and makes it the frame its absolutely placed children use. */
@@ -3515,6 +3517,7 @@ export class Widget extends WidgetNode {
       }
       if (host !== active.sourceHost) return { host, item: null, id: null, after: true };
     }
+    return undefined;
   }
 
   #reorderItems(): Widget[] {

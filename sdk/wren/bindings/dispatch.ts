@@ -1633,6 +1633,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         runs.push(fireCallback(id, wire, merge, token, e.borrowed, label));
       }
       if (e.awaited) return Promise.all(runs).then(noop);
+      return undefined;
     },
     dispose() {
       if (disposed) return;

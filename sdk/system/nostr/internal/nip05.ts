@@ -28,7 +28,10 @@ export function parseNip05(fullname: string): Nip05Address | null {
     .trim()
     .match(NIP05_RE);
   if (!m) return null;
-  return { name: m[1] || "_", domain: m[2] };
+  const name = m[1],
+    domain = m[2];
+  if (!domain) return null;
+  return { name: name || "_", domain };
 }
 
 /** Whether a NIP-05 address checked out. */

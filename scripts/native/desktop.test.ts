@@ -487,6 +487,75 @@ test("native preference notification snapshots survive subscriber reentry and di
 });
 
 gpuTest(
+  "a lost GPU device leaves frames unavailable, logs once and spins no retry",
+  async () => {
+    const { createNativeRenderer } = await import("./desktop.ts");
+    const { NativeSkiaDeviceLost } = await import("../../sdk/platform/native/skia/ffi.ts");
+    const { fileURLToPath } = await import("node:url");
+    const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
+    const { Box } = await import("../../sdk/gui/internal/widgets/box.ts");
+    const host = await createNativeRenderer({
+      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      preferences: {
+        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      links: { open() {} },
+      repository: fileURLToPath(new URL("../../", import.meta.url)),
+    });
+    const logged: string[] = [];
+    const error = console.error;
+    console.error = (...args: unknown[]) => void logged.push(String(args[0]));
+    const acquire = host.window.acquireFrame.bind(host.window);
+    try {
+      const root = new Box().w(120).h(80);
+      const mount = host.host.environment.mount(root);
+      host.scheduler.advance(16);
+      await Bun.sleep(30);
+      const submitted = host.window.poll().submitted;
+      expect(submitted).toBeGreaterThan(0);
+      // The device goes while a frame is out: its present fails.
+      let acquires = 0;
+      let lostAtAcquire = false;
+      host.window.acquireFrame = (geometry) => {
+        acquires++;
+        if (lostAtAcquire) throw new NativeSkiaDeviceLost("GPU context lost");
+        const frame = acquire(geometry);
+        return {
+          ...frame,
+          present() {
+            throw new NativeSkiaDeviceLost("GPU context lost");
+          },
+        };
+      };
+      root.w(110);
+      expect(() => host.scheduler.advance(16)).not.toThrow();
+      expect(acquires).toBe(1);
+      // Every later acquire fails too: the frame is unavailable, not an error.
+      lostAtAcquire = true;
+      root.w(100);
+      expect(() => host.scheduler.advance(16)).not.toThrow();
+      expect(() => host.host.drawNow()).not.toThrow();
+      expect(acquires).toBe(3);
+      // Said once, for both.
+      expect(logged.filter((line) => line.startsWith("[native-gpu]"))).toHaveLength(1);
+      // Nothing retries on its own: no frame is scheduled, and the pump's
+      // retry (an unshown frame, a geometry race) has nothing to retry.
+      expect(host.scheduler.pending).toBe(0);
+      for (let i = 0; i < 10; i++) host.retryFrame();
+      expect(acquires).toBe(3);
+      expect(host.window.poll().submitted).toBe(submitted);
+      mount.dispose();
+    } finally {
+      host.window.acquireFrame = acquire;
+      console.error = error;
+      await host.dispose();
+    }
+  },
+  30_000,
+);
+
+gpuTest(
   "native resize races drop stale receipts and retry without retiring the desktop",
   async () => {
     const { createNativeRenderer } = await import("./desktop.ts");

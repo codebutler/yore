@@ -57,13 +57,19 @@
 // root whose position changed, the outcome of every traced frame with its
 // position, device-pixel phase and changed inputs, and a tally.
 //
-// --local key=value[,key=value…] sets localStorage keys before the page loads.
+// --local key=value[,key=value…] (repeatable) sets localStorage keys before the page loads.
 // --dump name adds the page global `name` (JSON) to each load, reset at the
 // load's start when it has a reset(). --raf-tally wraps requestAnimationFrame
 // before the page loads and reports, per load, its callers by stack with the
 // gaps between their requests (`rafTally`): what drives the page's frames.
 //
-// --loads hover,idle,drag picks which loads run (default all three);
+// --loads hover,idle,drag picks which loads run (default all three; the
+// opaque-region loads are occlude and covered (Task 12, below); the
+// window-effect loads are cube (the desktop cube), minimize (genie), maximize (morph), sheet, wobble
+// (a drag with wobbly windows on) and close (fade); the non-window-root loads
+// are taskbar (a hover sweep along the taskbar and tray), start (the Start
+// menu opened, hovered, closed), popover (a context menu opened, hovered,
+// closed) and theme (dark/light and the accent switched));
 // --load-ms sets each load's length (--idle-ms the idle load's alone). With --paint-trace every traced frame
 // of the load is collected (the in-page ring keeps only the last 240), and
 // the load reports `frameCauses`: per frame, the kinds of cause that asked
@@ -79,12 +85,20 @@
 // `yore.network.activity` every N ms during the idle load (a stimulus: what
 // one YoreNet traffic flash costs, without waiting for real traffic).
 //
-// Wrench opens a New-or-Open dialog that agentOpen awaits, so it is opened
-// without awaiting and its "Open" button is clicked.
+// Readiness, not timers: after navigating the script waits for the desktop
+// (the Skia profiler installed, the taskbar laid out, fonts loaded), and after
+// each app opens for its window to be laid out. Wrench opens on a project
+// file the script writes (the New tab's default, a blank project), so no
+// New-or-Open dialog is raised and nothing is clicked.
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? fallback : process.argv[i + 1];
 };
+/** Every value of a repeatable option (`--local a=1 --local b=2`). */
+const args = (name) =>
+  process.argv.flatMap((value, i) =>
+    value === name && i + 1 < process.argv.length ? [process.argv[i + 1]] : [],
+  );
 const cdp = arg("--cdp"),
   url = arg("--url"),
   label = arg("--label", "run"),
@@ -127,6 +141,21 @@ const send = (method, params = {}, sessionId) =>
     ws.send(JSON.stringify({ id, method, params, sessionId }));
   });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Poll an in-page expression until it is truthy; throws with `what` after `ms`. */
+const waitFor = async (what, expression, ms = 60000) => {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = await evaluate(expression).catch(() => false);
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(100);
+  }
+};
+/** `n` of the page's animation frames. */
+const animationFrames = (n) =>
+  evaluate(
+    `new Promise((resolve) => { let left = ${n}; const step = () => --left > 0 ? requestAnimationFrame(step) : resolve(true); requestAnimationFrame(step); })`,
+  );
 
 const { targetInfos } = await send("Target.getTargets");
 const page = targetInfos.find((t) => t.type === "page");
@@ -158,10 +187,11 @@ if (damageVerify)
   await call("Page.addScriptToEvaluateOnNewDocument", {
     source: `try { localStorage.setItem("yore.skia.damageVerify", "1"); localStorage.setItem("yore.skia.outputDamageVerify", "1"); } catch {}
       window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
-      window.__outputDamageVerify = { mismatches: 0, first: [] };
+      window.__outputDamageVerify = { mismatches: 0, overflows: 0, first: [] };
       const warn = console.warn.bind(console);
       console.warn = (...args) => {
         const line = typeof args[0] === "string" ? args[0] : "";
+        if (line.startsWith("[skia-output-damage] window effects")) window.__outputDamageVerify.overflows++;
         if (line.startsWith("[skia-output-damage] mismatch")) {
           const v = window.__outputDamageVerify;
           v.mismatches++;
@@ -207,7 +237,8 @@ if (rafTally)
     })();`,
   });
 const local = Object.fromEntries(
-  arg("--local", "")
+  args("--local")
+    .join(",")
     .split(",")
     .filter(Boolean)
     .map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
@@ -217,7 +248,15 @@ if (Object.keys(local).length)
     source: `try { for (const [k, v] of Object.entries(${JSON.stringify(local)})) localStorage.setItem(k, v); } catch {}`,
   });
 await call("Page.navigate", { url });
-await sleep(9000);
+// The desktop is up: the Skia profiler is installed (the first frame drew),
+// the taskbar is laid out and the fonts have loaded.
+await waitFor(
+  "the desktop",
+  `(async () => !!window.yoreSkiaPerformance &&
+    (await import('/sdk/platform/display.ts')).controlBounds('yore-taskbar') !== null &&
+    (!document.fonts || document.fonts.status === 'loaded'))()`,
+);
+await animationFrames(10);
 
 const environment = await evaluate(`(() => {
   const c = document.createElement('canvas');
@@ -227,26 +266,24 @@ const environment = await evaluate(`(() => {
     cores: navigator.hardwareConcurrency, viewport: [innerWidth, innerHeight], ua: navigator.userAgent };
 })()`);
 
-// Open the app set. Wrench goes first: it raises a New-or-Open dialog that
-// agentOpen awaits, so it is opened without awaiting and the dialog's "Open"
-// button (centred in the work area above the 28px taskbar, at +250,+215) is clicked until it opens.
+// Open the app set, each awaited until its window is laid out. Wrench goes
+// first, on a blank project file (what its New tab's default, Blank Project,
+// makes), so it raises no New-or-Open dialog.
 const skip = new Set(arg("--skip", "").split(",").filter(Boolean));
-const wrenchWindows = () =>
-  evaluate(`import('/sdk/system/apps.ts').then((a) => a.appWindows('wrench').length)`);
 const [vw, vh] = environment.viewport;
+const laidOut = (id) =>
+  `(async () => { const w = (await import('/sdk/system/apps.ts')).appWindows(${JSON.stringify(id)});
+    return w.length > 0 && w.every((x) => x.rect().width > 0 && x.rect().height > 0); })()`;
 if (!skip.has("wrench")) {
-  await evaluate(
-    `(async () => { const open = (await import('/scripts/e2e/agent-open.ts')).agentOpen; void open({ app: 'wrench' }); })()`,
-  );
-  for (let attempt = 0; attempt < 6 && !(await wrenchWindows()); attempt++) {
-    await sleep(2500);
-    const x = vw / 2 + 250,
-      y = (vh - 28) / 2 + 215; // the 28px taskbar is not part of the work area
-    await mouse("mouseMoved", x, y);
-    await mouse("mousePressed", x, y, { button: "left", clickCount: 1 });
-    await mouse("mouseReleased", x, y, { button: "left", clickCount: 1 });
-    await sleep(1500);
-  }
+  await evaluate(`(async () => {
+    const files = await import('/sdk/system/files.ts');
+    const model = await import('/sdk/wren/runtime/project-model.ts');
+    const path = '/Home/Documents/Wrench/Output Damage Baseline.wrench';
+    if (!(await files.stat('/Home/Documents/Wrench'))) await files.mkdir('/Home/Documents/Wrench');
+    await files.write(path, { type: 'wrench', creator: 'wrench', body: model.serializeProject(model.emptyProject()) });
+    await (await import('/scripts/e2e/agent-open.ts')).agentOpen({ file: path, with: 'wrench' });
+  })()`);
+  await waitFor("Wrench's window", laidOut("wrench"));
 }
 const apps = [
   "text",
@@ -259,14 +296,13 @@ const apps = [
   "mail",
   "filer",
 ].filter((id) => !skip.has(id));
-await evaluate(`(async () => {
-  const open = (await import('/scripts/e2e/agent-open.ts')).agentOpen;
-  for (const app of ${JSON.stringify(apps)}) {
-    await open({ app });
-    await new Promise((r) => setTimeout(r, 600));
-  }
-})()`);
-await sleep(4000);
+for (const app of apps) {
+  await evaluate(
+    `(async () => (await import('/scripts/e2e/agent-open.ts')).agentOpen({ app: ${JSON.stringify(app)} }))()`,
+  );
+  await waitFor(`${app}'s window`, laidOut(app));
+}
+await animationFrames(30);
 
 const filer = await evaluate(`(async () => {
   const apps = await import('/sdk/system/apps.ts');
@@ -300,14 +336,27 @@ const networkState = () =>
   evaluate(
     `import('/sdk/system/yorenet.ts').then((y) => y.networkState.get()).catch((e) => 'unknown: ' + e)`,
   );
+// How the window effects' damage went while they ran (Task 10): each
+// `outputDamage()` read while a run or wobble was active, bounded or full.
+await evaluate(`(async () => {
+  const { SkiaWindowEffects } = await import('/sdk/platform/renderer/skia-window-effects.ts');
+  const read = SkiaWindowEffects.prototype.outputDamage;
+  window.__effectsDamage = { bounded: 0, full: 0 };
+  SkiaWindowEffects.prototype.outputDamage = function () {
+    const damage = read.call(this);
+    if (this.animating) window.__effectsDamage[damage.kind === 'full' ? 'full' : 'bounded']++;
+    return damage;
+  };
+})()`);
 const record = async (name, drive) => {
   const stateBefore = await networkState();
+  await evaluate(`window.__effectsDamage = { bounded: 0, full: 0 }`);
   await evaluate(
     `(() => { window.__damageFrames.length = 0; window.__flashes.length = 0; window.__rafTally?.reset();
       ${dumpGlobal ? `window[${JSON.stringify(dumpGlobal)}]?.reset?.();` : ""} window.__paintFrames.length = 0; window.yoreSkiaPaint?.reset(); window.__outputFrames.length = 0;
       window.__outputStart = window.yoreOutputDamage?.frames().at(-1)?.frame ?? -1;
       if (window.__damageVerify) window.__damageVerify = { checks: 0, differs: 0, kinds: {}, first: [] };
-      if (window.__outputDamageVerify) window.__outputDamageVerify = { mismatches: 0, first: [] };
+      if (window.__outputDamageVerify) window.__outputDamageVerify = { mismatches: 0, overflows: 0, first: [] };
       window.yoreSkiaPerformance.start(); })()`,
   );
   const began = Date.now();
@@ -373,9 +422,12 @@ const record = async (name, drive) => {
       }
       const v = t.partialFraction.sort((a, b) => a - b);
       t.partialFraction = v.length ? { p50: v[Math.floor(v.length / 2)], mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
-      return { ...t, oracle: window.__outputDamageVerify ?? null };
+      // Each frame's damage rects (device px) stay in the raw output only.
+      const list = window.__outputFrames.map((f) => ({ frame: f.frame, damage: f.damage, verified: f.verified, occlusion: f.occlusion }));
+      return { ...t, oracle: window.__outputDamageVerify ?? null, list };
     })())`),
   );
+  const effectsDamage = JSON.parse(await evaluate(`JSON.stringify(window.__effectsDamage)`));
   const dumped = dumpGlobal
     ? JSON.parse(await evaluate(`JSON.stringify(window[${JSON.stringify(dumpGlobal)}] ?? null)`))
     : undefined;
@@ -416,6 +468,7 @@ const record = async (name, drive) => {
     wallMs: Date.now() - began,
     frames,
     trayFlashes,
+    effectsDamage,
     ...(dumped !== undefined ? { dumped } : {}),
     ...(rafCallers ? { rafTally: rafCallers } : {}),
     ...(trace ? { paintTrace: JSON.parse(trace) } : {}),
@@ -435,6 +488,7 @@ const summarize = ({
   wallMs,
   frames,
   trayFlashes,
+  effectsDamage,
   rafTally: rafCallers,
   paintTrace: traced,
   damageVerify: verified,
@@ -463,6 +517,7 @@ const summarize = ({
     wallMs,
     frames: frames.length,
     presented: frames.filter((f) => f.outcome === "presented").length,
+    effectsDamage,
     ...(rafCallers ? { rafTally: rafCallers } : {}),
     trayFlashes: {
       stateBefore: trayFlashes.stateBefore,
@@ -525,7 +580,7 @@ const summarize = ({
         }
       : {}),
     ...(verified ? { damageVerify: verified } : {}),
-    ...(outputDamage ? { outputDamage } : {}),
+    ...(outputDamage ? { outputDamage: { ...outputDamage, list: undefined } } : {}),
     ...(timed
       ? (() => {
           // Only this load's frames (a result keyed by an earlier frame may land after start()).
@@ -611,6 +666,224 @@ if (loads.has("drag")) {
     ),
   );
   await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
+}
+// Window effects (Task 10): each load loops for --load-ms in the page.
+const inPage = (body) =>
+  evaluate(`(async () => {
+    const apps = await import('/sdk/system/apps.ts');
+    const windows = await import('/sdk/system/windows.ts');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const began = performance.now();
+    const filer = () => apps.appWindows('filer').at(-1);
+    ${body}
+  })()`);
+if (loads.has("minimize"))
+  results.push(
+    await record("genie minimize filer", () =>
+      inPage(`while (performance.now() - began < ${loadMs}) {
+        windows.minimizeWindow(filer()); await wait(900);
+        windows.restoreWindow(filer()); await wait(900);
+      }`),
+    ),
+  );
+// Cube (Task 13): the desktop cube between two virtual desktops and back;
+// every frame of the transition is full damage (a desktop effect).
+if (loads.has("cube"))
+  results.push(
+    await record("desktop cube", () =>
+      inPage(`const desktops = await import('/sdk/system/desktops.ts');
+      while (performance.now() - began < ${loadMs}) {
+        desktops.nextDesktop(); await wait(1200);
+        desktops.prevDesktop(); await wait(1200);
+      }`),
+    ),
+  );
+if (loads.has("maximize"))
+  results.push(
+    await record("maximize and restore filer", () =>
+      inPage(`while (performance.now() - began < ${loadMs}) {
+        windows.toggleMaximize(filer()); await wait(900);
+        windows.toggleMaximize(filer()); await wait(900);
+      }`),
+    ),
+  );
+if (loads.has("sheet"))
+  results.push(
+    await record("sheet on filer", () =>
+      inPage(`const { alertDialog } = await import('/sdk/system/dialog.ts');
+      while (performance.now() - began < ${loadMs}) {
+        const control = new AbortController();
+        void alertDialog('A sheet', { parent: filer(), signal: control.signal });
+        await wait(1200);
+        control.abort();
+        await wait(1200);
+      }`),
+    ),
+  );
+// Wobble: drag the Filer titlebar with wobbly windows on, letting go and
+// grabbing again so the settle frames are in the load too.
+if (loads.has("wobble")) {
+  await evaluate(`localStorage.setItem("yore.fx.wobbly", "1")`);
+  results.push(
+    await record("wobble drag", async () => {
+      const start = Date.now();
+      while (Date.now() - start < loadMs) {
+        await mouse("mouseMoved", gx, gy);
+        await mouse("mousePressed", gx, gy, { button: "left", clickCount: 1, buttons: 1 });
+        const began = Date.now();
+        while (Date.now() - began < 900) {
+          const t = (Date.now() - began) / 1000;
+          void mouse(
+            "mouseMoved",
+            Math.round(gx + 200 * Math.sin(t * 5)),
+            Math.round(gy + 90 * (0.5 + 0.5 * Math.sin(t * 3))),
+            {
+              button: "left",
+              buttons: 1,
+            },
+          );
+          await sleep(16);
+        }
+        await mouse("mouseReleased", gx, gy, { button: "left", clickCount: 1 });
+        await sleep(900);
+      }
+    }),
+  );
+  await evaluate(`localStorage.removeItem("yore.fx.wobbly")`);
+}
+if (loads.has("close"))
+  results.push(
+    await record("close calc, then tasks", () =>
+      inPage(`for (const id of ['calc', 'tasks']) {
+        const win = apps.appWindows(id).at(-1);
+        if (win) windows.closeWindow(win);
+        await wait(1500);
+      }`),
+    ),
+  );
+// Non-window roots (Task 11): the taskbar strip and its tray, the Start
+// menu, a context menu (a popover root), and a theme switch.
+if (loads.has("taskbar"))
+  results.push(
+    await record("hover taskbar and tray", () =>
+      sweep((t) => [vw / 2 + (vw / 2 - 8) * Math.sin(t * 0.9), vh - 14]),
+    ),
+  );
+if (loads.has("start"))
+  results.push(
+    await record("start menu open, hover, close", async () => {
+      const start = Date.now();
+      const click = async (x, y) => {
+        await mouse("mouseMoved", x, y);
+        await mouse("mousePressed", x, y, { button: "left", clickCount: 1, buttons: 1 });
+        await mouse("mouseReleased", x, y, { button: "left", clickCount: 1 });
+      };
+      while (Date.now() - start < loadMs) {
+        await click(24, vh - 14);
+        await sleep(400);
+        const began = Date.now();
+        while (Date.now() - began < 900) {
+          const t = (Date.now() - began) / 900;
+          void mouse("mouseMoved", 90, Math.round(vh - 50 - 220 * t));
+          await sleep(16);
+        }
+        await click(24, vh - 14);
+        await sleep(500);
+      }
+    }),
+  );
+if (loads.has("popover"))
+  results.push(
+    await record("context menu open, hover, close", async () => {
+      const start = Date.now();
+      const [x, y] = [Math.round(vw / 2), Math.round(vh / 3)];
+      while (Date.now() - start < loadMs) {
+        await evaluate(`(async () => {
+          const { openContextMenu } = await import('/sdk/gui/menu.ts');
+          const { Menu } = await import('/sdk/gui/toolkit.ts');
+          const { desktopEnvironment } = await import('/sdk/system/environment/internal/ui-environment.ts');
+          const menu = new Menu().replaceItems(['One', 'Two', 'Three', 'Four', 'Five'].map((l) => new Menu(l)));
+          openContextMenu(${x}, ${y}, menu, desktopEnvironment());
+        })()`);
+        const began = Date.now();
+        while (Date.now() - began < 800) {
+          const t = (Date.now() - began) / 800;
+          void mouse("mouseMoved", x + 30, Math.round(y + 8 + 100 * t));
+          await sleep(16);
+        }
+        await evaluate(`(async () => {
+          const { closeAllMenus } = await import('/sdk/gui/menu.ts');
+          const { desktopEnvironment } = await import('/sdk/system/environment/internal/ui-environment.ts');
+          closeAllMenus(desktopEnvironment());
+        })()`);
+        await sleep(500);
+      }
+    }),
+  );
+if (loads.has("theme"))
+  results.push(
+    await record("theme dark/light and accent", async () => {
+      const start = Date.now();
+      let dark = false;
+      while (Date.now() - start < loadMs) {
+        dark = !dark;
+        await call("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }],
+        });
+        await evaluate(
+          `import('/sdk/system/appearance.ts').then((a) => a.setAccent(${JSON.stringify(dark ? "green" : "purple")}))`,
+        );
+        await sleep(1200);
+      }
+      await call("Emulation.setEmulatedMedia", { features: [] });
+    }),
+  );
+// Opaque regions (Task 12). `occlude`: the active Filer and Mail traded
+// (inactive windows are 0.92, never opaque), Filer maximized over the Clock
+// face (a worker canvas, occluded) and restored, then the top window closed.
+// Reports per phase the output-damage frames whose damage meets the Clock
+// window (`clockFrames`): ~0 while covered (its worker parked), and again
+// some once uncovered (it resumed). `covered`: Filer maximized over the rest
+// while Mail's dot pulses behind it; the load is the idle part only.
+if (loads.has("occlude"))
+  results.push(
+    await record("occlude: focus, maximize over the clock, close the top", async () => {
+      const phases = await inPage(`
+        const mail = apps.appWindows('mail').at(-1);
+        const clock = apps.appWindows('clock').at(-1);
+        const f = filer();
+        const frame = () => window.yoreOutputDamage?.frames().at(-1)?.frame ?? -1;
+        const meets = (from, to) => {
+          if (!clock || !window.yoreOutputDamage) return null;
+          const r = clock.rect(), s = devicePixelRatio;
+          const [l, t, rr, b] = [r.left * s, r.top * s, (r.left + r.width) * s, (r.top + r.height) * s];
+          // The load's poll keeps every frame (the ring holds 120).
+          const seen = new Set(window.__outputFrames.map((x) => x.frame));
+          for (const x of window.yoreOutputDamage.frames()) if (!seen.has(x.frame)) window.__outputFrames.push(x);
+          return window.__outputFrames.filter((x) => x.frame > from && x.frame <= to)
+            .filter((x) => x.damage === 'full' || x.damage.some((d) => d.left < rr && l < d.right && d.top < b && t < d.bottom)).length;
+        };
+        for (let i = 0; i < 3; i++) { mail?.activate(); await wait(700); f.activate(); await wait(700); }
+        clock?.activate(); await wait(600); f.activate(); await wait(600);
+        windows.toggleMaximize(f); await wait(1500);
+        const covered = frame(); await wait(2500); const coveredEnd = frame();
+        windows.toggleMaximize(f); await wait(1500);
+        const uncovered = frame(); await wait(2500); const uncoveredEnd = frame();
+        const calc = apps.appWindows('calc').at(-1);
+        calc?.activate(); await wait(600);
+        if (calc) windows.closeWindow(calc);
+        await wait(1500);
+        return { coveredClockFrames: meets(covered, coveredEnd), uncoveredClockFrames: meets(uncovered, uncoveredEnd) };
+      `);
+      console.error("occlude phases", JSON.stringify(phases));
+    }),
+  );
+if (loads.has("covered")) {
+  await inPage(
+    `filer().activate(); await wait(600); windows.toggleMaximize(filer()); await wait(2000);`,
+  );
+  results.push(await record("filer maximized over the rest", () => sleep(loadMs)));
+  await inPage(`windows.toggleMaximize(filer()); await wait(1500);`);
 }
 let presentCheck = null;
 if (presentVerify) {

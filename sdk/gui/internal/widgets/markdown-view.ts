@@ -49,6 +49,12 @@ import { makeTableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Some of a document's look: the fields given replace the default's. */
 export type DocumentLookOverrides = Partial<DocumentLook>;
 
@@ -396,7 +402,9 @@ export class MarkdownView extends Widget {
   #rebuildOffsets(): void {
     this.#offsets = [0];
     this.#document.blocks.forEach((block, index) => {
-      this.#offsets.push(this.#offsets[index]! + this.#estimate(block));
+      this.#offsets.push(
+        requiredAt(this.#offsets, index, "Markdown offset") + this.#estimate(block),
+      );
     });
     this.#corrections = Array(this.#document.blocks.length + 1).fill(0);
     this.#measured.clear();
@@ -404,20 +412,24 @@ export class MarkdownView extends Widget {
   }
 
   #offsetAt(index: number): number {
-    let offset = this.#offsets[index]!;
-    for (let i = index; i > 0; i -= i & -i) offset += this.#corrections[i]!;
+    let offset = requiredAt(this.#offsets, index, "Markdown offset");
+    for (let i = index; i > 0; i -= i & -i)
+      offset += requiredAt(this.#corrections, i, "Markdown offset correction");
     return offset;
   }
 
   #recordHeight(index: number, height: number): void {
     if (!this.#isWindowed() || height <= 0) return;
-    const previous = this.#measured.get(index) ?? this.#offsets[index + 1]! - this.#offsets[index]!;
+    const previous =
+      this.#measured.get(index) ??
+      requiredAt(this.#offsets, index + 1, "Markdown offset") -
+        requiredAt(this.#offsets, index, "Markdown offset");
     const delta = height - previous;
     if (Math.abs(delta) < 0.5) return;
     const aboveViewport = index < this.#indexAt(this.#scrollTop);
     this.#measured.set(index, height);
     for (let i = index + 1; i < this.#corrections.length; i += i & -i)
-      this.#corrections[i] += delta;
+      this.#corrections[i] = requiredAt(this.#corrections, i, "Markdown offset correction") + delta;
     if (aboveViewport) this.#anchorDelta += delta;
     if (this.#measureScheduled) return;
     this.#measureScheduled = true;
@@ -455,8 +467,10 @@ export class MarkdownView extends Widget {
       this.#indexAt(this.#scrollTop + (this.#viewportHeight || 600) + 600) + 1,
     );
     if (this.#range.start === start && this.#range.end === end && this.childNodes.length) {
-      (this.childNodes[0] as Box).h(this.#offsetAt(start));
-      (this.childNodes.at(-1) as Box).h(this.#offsetAt(count) - this.#offsetAt(end));
+      const before = this.childNodes[0];
+      const after = this.childNodes.at(-1);
+      if (before instanceof Box) before.h(this.#offsetAt(start));
+      if (after instanceof Box) after.h(this.#offsetAt(count) - this.#offsetAt(end));
       return;
     }
     this.#range = { start, end };
@@ -466,16 +480,18 @@ export class MarkdownView extends Widget {
       this.#document.blocks.slice(start, end),
       "body",
       false,
-      start ? this.#spaceAbove(this.#document.blocks[start]!) : 0,
+      start ? this.#spaceAbove(requiredAt(this.#document.blocks, start, "Markdown block")) : 0,
     );
     if (end < count && blocks.length) {
-      const last = blocks.at(-1)!;
-      last.mB(
-        Math.max(
-          widgetKernel(last).state.layout.margin?.bottom ?? 0,
-          this.#spaceAbove(this.#document.blocks[end]!),
-        ),
-      );
+      const last = blocks.at(-1);
+      const nextBlock = this.#document.blocks[end];
+      if (last && nextBlock)
+        last.mB(
+          Math.max(
+            widgetKernel(last).state.layout.margin?.bottom ?? 0,
+            this.#spaceAbove(nextBlock),
+          ),
+        );
     }
     blocks.forEach((widget, local) => {
       const index = start + local;
@@ -621,14 +637,17 @@ export class MarkdownView extends Widget {
       case "heading": {
         const index = block.level - 1;
         const heading = this.#text(new Text().style(`heading${block.level}`), block.text)
-          .size(look.headingSizes[index])
+          .size(requiredAt(look.headingSizes, index, "Markdown heading size"))
           .weight("bold");
         if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
         if (look.headingFont) typeface(heading, look.headingFont);
         if (look.headingColor) heading.foreground(look.headingColor);
         if (block.level === 6) heading.opacity(0.8);
         if (block.level === 1 && look.titleRule) heading.borderBottom(foregroundColor(0.2)).padB(6);
-        return { widget: heading, below: look.headingGap[block.level <= 3 ? 0 : 1] };
+        return {
+          widget: heading,
+          below: requiredAt(look.headingGap, block.level <= 3 ? 0 : 1, "Markdown heading gap"),
+        };
       }
       case "list": {
         // A nested list sits 4px under its item's text and adds nothing below.
@@ -665,6 +684,13 @@ export class MarkdownView extends Widget {
           // A panel: its padding holds its content, so the last block adds
           // no space, and a list's outer item margins sit inside it.
           const [top, right, bottom, left] = look.calloutPad;
+          if (
+            top === undefined ||
+            right === undefined ||
+            bottom === undefined ||
+            left === undefined
+          )
+            throw new Error("Markdown callout padding must have four sides");
           const listEdge = (index: number) =>
             block.blocks.at(index)?.kind === "list" ? look.itemSpacing : 0;
           box

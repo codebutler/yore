@@ -90,7 +90,8 @@ function markDirty(start: number, count: number): void {
   const first = Math.floor(start / DISK_BLOCK_SIZE);
   const last = Math.floor((end - 1) / DISK_BLOCK_SIZE);
   for (let b = first; b <= last; b++) {
-    dirtyBits[b >> 3] |= 1 << (b & 7);
+    const byteIndex = b >> 3;
+    dirtyBits[byteIndex] = (dirtyBits[byteIndex] ?? 0) | (1 << (b & 7));
   }
 }
 

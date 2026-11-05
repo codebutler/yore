@@ -747,6 +747,7 @@ export function createWineWorkerDriver(
         mouse("up", { clientX: e.x, clientY: e.y, button: 0, detail: e.detail });
         return "prevent-default";
       }
+      return undefined;
     });
 
     cv.onPointer((e) => {
@@ -829,6 +830,7 @@ export function createWineWorkerDriver(
         post({ type: "input", hwnd: 0, kind: p.phase, ...local(p), button: p.button });
         return { type: "prevent-default" };
       }
+      return undefined;
     });
     canvas.onRightClick(() => ({ type: "prevent-default" }));
     dropdown = {

@@ -153,7 +153,9 @@ function scoreChannel(e: ChannelAggregate) {
   // note's sustain ends. Vocals sit near 0%; chords/pads sit above 40%.
   let overlap = 0;
   for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i].time < sorted[i - 1].time + sorted[i - 1].duration - 0.02) overlap++;
+    const current = sorted[i];
+    const previous = sorted[i - 1];
+    if (current && previous && current.time < previous.time + previous.duration - 0.02) overlap++;
   }
   const overlapRatio = overlap / Math.max(1, sorted.length - 1);
   const monophonic = overlapRatio < 0.12;

@@ -1,0 +1,18 @@
+(module
+  (import "env" "host" (func $host (param i32) (result i32)))
+  (import "env" "tick" (func $tick (param i32) (result i32)))
+  (memory (export "memory") 1)
+  (func (export "run") (param i32) (result i32) (i32.add (call $host (local.get 0)) (i32.const 1)))
+  (func (export "inc") (param i32) (result i32) (i32.add (local.get 0) (i32.const 100)))
+  (func (export "load8") (param i32) (result i32) (i32.load8_u (local.get 0)))
+  (func (export "store8") (param i32) (result i32) (i32.store8 (local.get 0) (i32.const 42)) (i32.const 0))
+  (func (export "grow") (param i32) (result i32) (memory.grow (local.get 0)))
+  (func (export "simd") (param i32) (result i32)
+    (i32x4.extract_lane 0 (i32x4.add (i32x4.splat (local.get 0)) (i32x4.splat (i32.mul (local.get 0) (i32.const 3))))))
+  (func (export "loop_import") (param $n i32) (result i32) (local $i i32) (local $acc i32)
+    (block $done (loop $next
+      (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+      (local.set $acc (call $tick (local.get $acc)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $next)))
+    (local.get $acc)))

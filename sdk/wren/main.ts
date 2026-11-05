@@ -1,13 +1,9 @@
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
 import { checkRandomSeed } from "./random-seed.ts";
 import { resolveModuleName } from "./module-names.ts";
-import createWrenModule from "../../vendor/wren/wren.mjs";
-import {
-  createDebugEngine,
-  type DebugEngine,
-  type DebugExports,
-  type DebugMessage,
-} from "./debug-engine.ts";
+import { wasmHost } from "../platform/wasm.ts";
+import { loadWren, type WrenCallbacks, type WrenWasm } from "./wasm.ts";
+import { createDebugEngine, type DebugEngine, type DebugMessage } from "./debug-engine.ts";
 import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
 import { LOCAL_LOAD } from "./local-loader.ts";
@@ -21,28 +17,11 @@ import {
   type WrenDebugVariable,
 } from "./types.ts";
 
-// The slice of the Emscripten factory output this module uses. The vendored
-// glue ships untyped; `ccall` genuinely returns whatever the C signature
-// says (number here, or a Promise under ASYNCIFY), hence unknown + casts at
-// each call site.
-type WrenModule = DebugExports & {
-  ccall: (
-    name: string,
-    returnType: string | null,
-    argTypes: string[],
-    args: unknown[],
-    opts?: { async?: boolean },
-  ) => unknown;
-  _wren_watchdog_enable: (id: number) => void;
-  _malloc: (bytes: number) => number;
-  _free: (ptr: number) => void;
-  lengthBytesUTF8: (str: string) => number;
-  stringToUTF8: (str: string, ptr: number, maxBytes: number) => void;
-};
-
-let modulePromise: Promise<WrenModule> | null = null;
-function loadModule(): Promise<WrenModule> {
-  if (!modulePromise) modulePromise = createWrenModule() as Promise<WrenModule>;
+// One Wren module per realm (its heap holds every VM this realm makes),
+// loaded through the realm's wasm host on first use.
+let modulePromise: Promise<WrenWasm> | null = null;
+function loadModule(): Promise<WrenWasm> {
+  if (!modulePromise) modulePromise = loadWren(wasmHost(), callbacks);
   return modulePromise;
 }
 
@@ -82,10 +61,10 @@ export type EngineDebug = {
  *  VMs only. The page sets ABORT; the VM's interrupt hook polls it. */
 export type EngineWatchdog = { control: SharedArrayBuffer };
 
-// Rejections MUST NOT escape EM_ASYNC_JS: handleSleep never resumes them.
-// Return to Wren normally, then Host's wrapper consumes the local error and
-// aborts the fiber. The C shim binds by signature, so RawHost_ needs no rebuild.
-(globalThis as { __wrenHosts?: unknown }).__wrenHosts = {
+// Rejections MUST NOT escape `call`/`callBin`: a suspended stack is never
+// resumed by one. Return to Wren normally, then Host's wrapper consumes the
+// local error and aborts the fiber.
+const callbacks: WrenCallbacks = {
   write(id: number, text: string) {
     const h = hosts.get(id);
     if (h && !h.disposed) h.write(text);
@@ -94,7 +73,7 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   // registered with the VM before it ran anything. null: no such module.
   loadModule(id: number, name: string) {
     const h = hosts.get(id);
-    return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
+    return h && Object.hasOwn(h.modules, name) ? (h.modules[name] ?? null) : null;
   },
   // An import's canonical name (wren_host.c's resolveModuleFn): a Wrench
   // library's absolute path; null keeps the name as written.
@@ -200,7 +179,7 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   },
 };
 
-// One suspended stack per Emscripten module. In the main backend this queue
+// One suspended stack per Wren module. In the main backend this queue
 // spans all VMs; a worker has one module and one VM, so only that VM waits.
 let tail = Promise.resolve();
 function enqueue<T>(job: () => T | Promise<T>): Promise<T> {
@@ -209,14 +188,12 @@ function enqueue<T>(job: () => T | Promise<T>): Promise<T> {
   return p;
 }
 
-async function interpret(Module: WrenModule, id: number, source: string) {
+async function interpret(Module: WrenWasm, id: number, source: string) {
   const ptr = allocUtf8(Module, String(source ?? ""));
   try {
-    return (await Module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr], {
-      async: true,
-    })) as number;
+    return await Module.interpret(id, ptr);
   } finally {
-    Module._free(ptr);
+    Module.free(ptr);
   }
 }
 
@@ -235,14 +212,8 @@ export async function createMainVM(
   if (randomSeed !== undefined) checkRandomSeed(randomSeed);
   const Module = await loadModule();
   const id = await enqueue(() => {
-    const id = Module.ccall(
-      "wren_vm_new",
-      "number",
-      ["number"],
-      [checkAnnotations ? 1 : 0],
-    ) as number;
-    if (id >= 0 && randomSeed !== undefined)
-      Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, randomSeed >>> 0]);
+    const id = Module.wren_vm_new(checkAnnotations ? 1 : 0);
+    if (id >= 0 && randomSeed !== undefined) Module.wren_vm_set_random_seed(id, randomSeed >>> 0);
     return id;
   });
   if (id < 0) throw new Error("wren: VM table full");
@@ -265,15 +236,15 @@ export async function createMainVM(
       enqueue(() => {
         if (h.disposed) throw new Error("wren: VM disposed");
         const globals: WrenDebugVariable[] = [];
-        const count = Module._wren_debug_variable_count(id, -1);
+        const count = Module.wren_debug_variable_count(id, -1);
         for (let i = 0; i < count; i++) {
-          let ptr = Module._wren_debug_variable(id, -1, i);
+          let ptr = Module.wren_debug_variable(id, -1, i);
           if (!ptr) continue;
           const fields: string[] = [];
           for (let field = 0; field < 4; field++) {
-            const value = Module.UTF8ToString(ptr);
+            const value = Module.utf8ToString(ptr);
             fields.push(value);
-            ptr += Module.lengthBytesUTF8(value) + 1;
+            ptr += Module.utf8Length(value) + 1;
           }
           globals.push({
             name: fields[0]!,
@@ -327,7 +298,7 @@ export async function createMainVM(
       // Queued like an interpret: never under a suspended ASYNCIFY stack.
       return enqueue(() => {
         if (h.disposed) throw new Error("wren: VM disposed");
-        Module.ccall("wren_vm_set_random_seed", null, ["number", "number"], [id, seed >>> 0]);
+        Module.wren_vm_set_random_seed(id, seed >>> 0);
       });
     },
     replaceMethods(target, source) {
@@ -340,17 +311,12 @@ export async function createMainVM(
           const targetPtr = allocUtf8(Module, target);
           const sourcePtr = allocUtf8(Module, source);
           try {
-            const code = Module.ccall(
-              "wren_vm_replace_methods",
-              "number",
-              ["number", "number", "number"],
-              [id, targetPtr, sourcePtr],
-            ) as number;
-            const detail = Module.ccall("wren_vm_replace_detail", "string", [], []) as string;
+            const code = Module.wren_vm_replace_methods(id, targetPtr, sourcePtr);
+            const detail = Module.utf8ToString(Module.wren_vm_replace_detail());
             return { code, detail };
           } finally {
-            Module._free(targetPtr);
-            Module._free(sourcePtr);
+            Module.free(targetPtr);
+            Module.free(sourcePtr);
           }
         })
           .then(resolve, reject)
@@ -365,7 +331,7 @@ export async function createMainVM(
       // Never free a VM under a suspended ASYNCIFY stack. Main-thread VMs
       // cannot interrupt compute or cancel an already-started host promise.
       void enqueue(() => {
-        Module.ccall("wren_vm_free", null, ["number"], [id]);
+        Module.wren_vm_free(id);
         hosts.delete(id);
       });
     },
@@ -384,10 +350,10 @@ export async function createMainVM(
         debug.stopOnErrors,
         debug.trace,
       );
-    else Module._wren_debug_enable(id, 0);
+    else Module.wren_debug_enable(id, 0);
     if (watchdog) {
       h.watchdog = new Int32Array(watchdog.control);
-      Module._wren_watchdog_enable(id);
+      Module.wren_watchdog_enable(id);
     }
     return vm;
   } catch (error) {
@@ -396,9 +362,9 @@ export async function createMainVM(
   }
 }
 
-function allocUtf8(Module: WrenModule, str: string) {
-  const bytes = Module.lengthBytesUTF8(str) + 1;
-  const ptr = Module._malloc(bytes);
-  Module.stringToUTF8(str, ptr, bytes);
+function allocUtf8(Module: WrenWasm, str: string) {
+  const bytes = Module.utf8Length(str) + 1;
+  const ptr = Module.malloc(bytes);
+  Module.writeUtf8(str, ptr, bytes);
   return ptr;
 }

@@ -64,6 +64,8 @@ import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
+import { bindWasmHost, hasWasmHost } from "../../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
 import {
   clearNativeGamepads,
@@ -72,6 +74,12 @@ import {
 } from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { createNativeWebDocumentHost } from "../../sdk/platform/native/web-document-host.ts";
+import { createPresentRetryBackoff } from "./native-desktop-present-retry.ts";
+
+/** How often the native desktop pumps its window, ms. */
+const NATIVE_PUMP_INTERVAL_MS = 4;
+/** The longest a frame with no drawable waits before it is presented again, ms. */
+const PRESENT_RETRY_MAX_MS = 250;
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -142,7 +150,7 @@ export function createNativeDesktopLifetime(
           // closed reports the failure, including any teardown failures.
           void dispose().catch(() => {});
         }
-      }, 4);
+      }, NATIVE_PUMP_INTERVAL_MS);
     },
   };
 }
@@ -426,7 +434,7 @@ export function decodeNativeDesktopPng(
       if (!(pixels instanceof Uint8Array)) throw new Error("Remote PNG has no pixels");
       return { width, height, data: new Uint8ClampedArray(pixels) };
     } finally {
-      surface.delete();
+      surface.dispose();
     }
   } finally {
     image.delete();
@@ -453,7 +461,7 @@ function encodeNativeDesktopPng(
       image.delete();
     }
   } finally {
-    surface.delete();
+    surface.dispose();
   }
 }
 
@@ -495,8 +503,26 @@ export async function createNativeRenderer(options: {
   let retryGeometryFrame = false;
   // The host had no drawable for a present: its surface holds the frame but
   // the screen does not show it. An idle desktop draws no next frame, so
-  // retryFrame presents it again (drawNow) until one is shown.
+  // retryFrame presents it again (drawNow) until one is shown, backing off
+  // while presents keep finding none (an occluded window that is not hidden).
+  // The wait doubles to PRESENT_RETRY_MAX_MS, so a window un-occluded while
+  // backed off can wait up to 250 ms before its retry shows the frame.
   let unshownFrame = false;
+  const presentRetry = createPresentRetryBackoff({
+    initialMs: NATIVE_PUMP_INTERVAL_MS,
+    maxMs: PRESENT_RETRY_MAX_MS,
+  });
+  // The GPU device was lost (the Skia context is abandoned): no frame can be
+  // drawn again until the desktop is relaunched. Frames are unavailable, the
+  // environment's own path for a missing drawable, so it does not dispose
+  // itself; this says why the screen stopped changing, once.
+  let deviceLost = false;
+  const noteDeviceLost = (error: unknown) => {
+    unshownFrame = false;
+    if (deviceLost) return;
+    deviceLost = true;
+    console.error("[native-gpu] the GPU device was lost; frames stay unavailable", error);
+  };
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let capturePixelsRequested = false;
@@ -648,10 +674,12 @@ export async function createNativeRenderer(options: {
     (await import("../../sdk/gui/shortcuts.ts")).setShortcutPlatform("mac");
     const { createAudioMedia } = await import("../../sdk/platform/media.ts");
     // The output-damage kill switch: YORE_SKIA_OUTPUT_DAMAGE=0 draws every
-    // frame in full (read per frame, like the browser's storage key).
-    const { bindOutputDamageSwitch } =
+    // frame in full (read per frame, like the browser's storage key);
+    // YORE_SKIA_OPAQUE_REGIONS=0 composes roots under opaque windows too.
+    const { bindOutputDamageSwitch, bindOpaqueRegionsSwitch } =
       await import("../../sdk/platform/renderer/output-damage-debug.ts");
     cleanups.push(bindOutputDamageSwitch(() => process.env.YORE_SKIA_OUTPUT_DAMAGE === "0"));
+    cleanups.push(bindOpaqueRegionsSwitch(() => process.env.YORE_SKIA_OPAQUE_REGIONS === "0"));
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       pictureContext: native.kit,
@@ -717,6 +745,10 @@ export async function createNativeRenderer(options: {
           try {
             frame = window.acquireFrame(geometry);
           } catch (error) {
+            if (error instanceof binding.NativeSkiaDeviceLost) {
+              noteDeviceLost(error);
+              return null;
+            }
             if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
             retryGeometryFrame = true;
             return null;
@@ -745,7 +777,8 @@ export async function createNativeRenderer(options: {
                     alphaType: native.kit.AlphaType.Unpremul,
                     colorSpace: native.kit.ColorSpace.SRGB,
                   });
-                  if (!data) throw new Error("Native desktop frame readback failed");
+                  if (!(data instanceof Uint8Array))
+                    throw new Error("Native desktop frame readback failed");
                   options.trace?.({
                     kind: "remote-capture-readback",
                     time: performance.now(),
@@ -768,7 +801,15 @@ export async function createNativeRenderer(options: {
               try {
                 shown = frame.present(damage) !== false;
                 unshownFrame = !shown;
+                if (shown) presentRetry.shown();
+                else presentRetry.skipped(performance.now());
               } catch (error) {
+                if (error instanceof binding.NativeSkiaDeviceLost) {
+                  noteDeviceLost(error);
+                  capturedPng = null;
+                  capturedPixels = null;
+                  return;
+                }
                 if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
                 retryGeometryFrame = true;
                 capturedPng = null;
@@ -826,10 +867,11 @@ export async function createNativeRenderer(options: {
       // (a drawable may briefly retain its previous dimensions). Also show a
       // frame whose present found no drawable, once the window is visible: an
       // idle desktop draws no next frame (and a hidden window has none to give).
+      // Those retries back off (presentRetry); a geometry retry does not.
       retryFrame() {
         const status = window.poll();
-        if ((retryGeometryFrame || (unshownFrame && !status.hidden)) && status.inFlight < 2)
-          host.drawNow();
+        const unshown = unshownFrame && !status.hidden && presentRetry.due(performance.now());
+        if ((retryGeometryFrame || unshown) && status.inFlight < 2) host.drawNow();
       },
       window,
       /** The headless window's controls, or null on a real window. */
@@ -945,6 +987,9 @@ export async function startNativeDesktop(options: {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
+    // A test realm bound it already (its preload), and keeps that binding.
+    if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),

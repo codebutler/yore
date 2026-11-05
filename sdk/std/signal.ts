@@ -1,15 +1,15 @@
-// signal.ts — the reactive seam (std: pure, imports nothing but vendor/solid).
+// signal.ts — the reactive seam (std: pure, imports nothing outside std).
 //
 // Widgets and apps bind ONLY to this interface. The friendly surface
 // (signal/computed/effect) is shaped after the TC39 Signals proposal — a
 // `get()`/`set()` value plus an auto-tracking, synchronously-flushed effect —
-// so app code reads the same as it always has. Underneath it's SolidJS's
-// renderer-agnostic reactive core (vendor/solid): fine-grained signals, the
+// so app code reads the same as it always has. Underneath is a TypeScript port
+// of SolidJS's reactive core (internal/reactive.ts): fine-grained signals, the
 // ownership tree (roots + onCleanup → automatic disposal), and mapArray (the
 // keyed list reconciler that keeps a retained per-item scope across updates).
-// Because nothing imports the backend directly, the engine lives in one file.
+// Because nothing imports the engine directly, it lives behind this one file.
 //
-// `effect` maps to Solid's createRenderEffect (synchronous first run + updates
+// `effect` maps to a render effect (synchronous first run + updates
 // flushed in the render phase before paint — the synchronous-flush semantics the
 // toolkit's DOM bindings rely on), wrapped in a createRoot so it still returns a
 // standalone disposer. The owner-tree primitives below (root/onCleanup) are what
@@ -18,16 +18,16 @@
 // toolkit and View layer consume today; widen it when a real caller appears.
 
 import {
-  batch as solidBatch,
-  createSignal,
+  batch as engineBatch,
   createMemo,
   createRenderEffect,
   createRoot,
-  onCleanup as solidOnCleanup,
-  getOwner as solidGetOwner,
-  untrack as solidUntrack,
-  mapArray as solidMapArray,
-} from "../../vendor/solid/solid.mjs";
+  createSignal,
+  hasOwner,
+  mapArray as engineMapArray,
+  onCleanup as engineOnCleanup,
+  untrack as engineUntrack,
+} from "./internal/reactive.ts";
 
 export type Dispose = () => void;
 
@@ -62,22 +62,16 @@ export interface Signal<T> extends ReadSignal<T> {
  * ```
  */
 export function signal<T>(initial: T): Signal<T> {
-  const [get, set] = createSignal<T>(initial);
-  return {
-    get,
-    // Updater form (() => value) always replaces the value literally — robust
-    // even when T is itself a function type (Solid's setter would otherwise
-    // treat a bare function argument as an updater callback).
-    set: (value: T) => {
-      set(() => value);
-    },
-  };
+  const pair = createSignal<T>(initial);
+  // The engine's write takes the value itself, never an updater, so a T that
+  // is a function type is stored literally.
+  return { get: pair.read, set: pair.write };
 }
 
 /**
  * Derive a read-only value; re-computes lazily when its deps change. An
  * optional `label` names it (Wren's engine reports it in a CycleError when
- * a formula reaches itself; Solid keeps it as the memo's debug name).
+ * a formula reaches itself; the engine itself does not keep it).
  *
  * @example
  * ```ts
@@ -89,8 +83,8 @@ export function signal<T>(initial: T): Signal<T> {
  * ```
  */
 export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
-  const memo = createMemo(fn, undefined, label ? { name: label } : undefined);
-  return { get: memo };
+  void label;
+  return { get: createMemo(fn) };
 }
 
 /** Run a side effect now (synchronously) and again whenever the signals it
@@ -113,14 +107,15 @@ export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
  * ```
  */
 export function effect(fn: () => void, label?: string): Dispose {
+  void label;
   let dispose!: Dispose;
   createRoot((d) => {
     dispose = d;
-    createRenderEffect(fn, undefined, label ? { name: label } : undefined);
+    createRenderEffect(fn);
   });
   // createRoot restores the caller's owner on return; attach there so an
   // enclosing scope's disposal cascades into this (detached) effect root.
-  if (solidGetOwner()) solidOnCleanup(dispose);
+  if (hasOwner()) engineOnCleanup(dispose);
   return dispose;
 }
 
@@ -141,7 +136,7 @@ export function effect(fn: () => void, label?: string): Dispose {
  * ```
  */
 export function batch(fn: () => void): void {
-  solidBatch(fn);
+  engineBatch(fn);
 }
 
 // ── ownership-tree primitives (used by the View layer + retained lists) ──
@@ -167,12 +162,12 @@ export function root<T>(fn: (dispose: Dispose) => T): T {
 
 /** Register a cleanup on the current owner scope (runs when it disposes). */
 export function onCleanup(fn: Dispose): void {
-  solidOnCleanup(fn);
+  engineOnCleanup(fn);
 }
 
 /** Read signals inside `fn` WITHOUT subscribing the surrounding effect to them. */
 export function untrack<T>(fn: () => T): T {
-  return solidUntrack(fn);
+  return engineUntrack(fn);
 }
 
 /** Keyed list reconciler — the retained-scope map behind `each`. Items kept by
@@ -182,5 +177,5 @@ export function mapArray<T, U>(
   list: () => readonly T[],
   map: (item: T, index: () => number) => U,
 ): () => U[] {
-  return solidMapArray(list, map);
+  return engineMapArray(list, map);
 }

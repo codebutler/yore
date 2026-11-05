@@ -106,11 +106,17 @@ function cutPoint(
   let fp = 0;
   let i = min;
   for (; i < normal; i++) {
-    fp = ((fp << 1) + GEAR[src[start + i]]) >>> 0;
+    const byte = src[start + i];
+    const gear = byte === undefined ? undefined : GEAR[byte];
+    if (gear === undefined) throw new RangeError("FastCDC source ended unexpectedly");
+    fp = ((fp << 1) + gear) >>> 0;
     if ((fp & maskS) === 0) return i + 1;
   }
   for (; i < n; i++) {
-    fp = ((fp << 1) + GEAR[src[start + i]]) >>> 0;
+    const byte = src[start + i];
+    const gear = byte === undefined ? undefined : GEAR[byte];
+    if (gear === undefined) throw new RangeError("FastCDC source ended unexpectedly");
+    fp = ((fp << 1) + gear) >>> 0;
     if ((fp & maskL) === 0) return i + 1;
   }
   return n;

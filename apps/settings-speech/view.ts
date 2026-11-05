@@ -241,7 +241,14 @@ function speechView(
       speakerButton(() => {
         const a = alerts.get();
         const parts: string[] = [];
-        if (a.phraseOn) parts.push(a.phrase === "random" ? ALERT_PHRASES[0] : a.phrase);
+        if (a.phraseOn) {
+          if (a.phrase === "random") {
+            const phrase = ALERT_PHRASES[0];
+            if (phrase) parts.push(phrase);
+          } else {
+            parts.push(a.phrase);
+          }
+        }
         if (a.textOn || parts.length === 0) parts.push("This is a talking alert.");
         testSpeak(parts.join(" "));
       }),

@@ -54,6 +54,10 @@ export async function benchmarkWren() {
 }
 
 if (import.meta.main) {
+  // A CLI realm is a Bun host (a page has bound its own).
+  const { bindWasmHost } = await import("../sdk/platform/wasm.ts");
+  const { engineWasmHost } = await import("../sdk/platform/engine-wasm.ts");
+  bindWasmHost(engineWasmHost);
   console.log(JSON.stringify(await benchmarkWren(), null, 2));
   // The optional stdlib imports long-lived desktop services. The standalone
   // CLI has finished its work; those service timers must not keep it alive.

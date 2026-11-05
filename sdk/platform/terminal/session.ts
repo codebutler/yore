@@ -134,7 +134,12 @@ export class TerminalSession {
           previous.marks.length !== grid.marks.length ||
           grid.marks.some((mark, i) => {
             const old = previous.marks[i];
-            return old.line !== mark.line || old.exit !== mark.exit || old.running !== mark.running;
+            return (
+              !old ||
+              old.line !== mark.line ||
+              old.exit !== mark.exit ||
+              old.running !== mark.running
+            );
           })
         )
           e.onMarks(grid.marks);
@@ -199,6 +204,7 @@ export class TerminalSession {
     if (action.type === "read-viewport") return this.viewport();
     if (action.type === "scroll-to-line") this.send({ type: "scroll", line: action.line });
     else if (action.type === "write" || action.type === "search") this.send(action);
+    return undefined;
   }
   rebind(events: TerminalSurfaceEvents, paint?: (grid: TerminalGrid) => void) {
     if (paint) {

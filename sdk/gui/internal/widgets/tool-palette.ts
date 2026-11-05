@@ -35,12 +35,12 @@ import { widgetStateIn } from "../host-services.ts";
 import {
   computed,
   effect,
-  root,
   signal,
   untrack,
   type ReadSignal,
   type Signal,
 } from "../../../std/signal.ts";
+import { detachedRoot } from "../../../std/internal/reactive.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
@@ -700,7 +700,7 @@ export class ToolPalette<T extends string = string> extends Widget {
       if (next === null) return;
       if (next !== index) {
         this.#roveTo(next);
-        this.#cells[next].widget.focus();
+        this.#cells[next]?.widget.focus();
       }
       return { type: "consume" };
     });
@@ -723,7 +723,7 @@ export class ToolPalette<T extends string = string> extends Widget {
     this.#lockable = true;
     // Its own root: `bindLocked` calls this from inside its effect, whose next
     // run would otherwise dispose the bindings made here.
-    root(() => {
+    detachedRoot(() => {
       for (const cell of this.#cells)
         if ((cell.item.kind ?? "tool") === "tool" && cell.run.selection === null)
           this.#lockFace(cell.widget, cell.item.id);

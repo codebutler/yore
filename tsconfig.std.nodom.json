@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.gui.nodom.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["sdk/std/**/*.ts"],
+  "exclude": ["sdk/std/**/*.test.ts"]
+}

@@ -34,13 +34,17 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
       for (let n = 0; n < (widgetKernel(cell).state.layout.columnSpan ?? 1); n++) cells.push(cell);
     return cells;
   });
-  const own = (cell: WidgetNode | undefined, row: number, side: Side) =>
-    cell
-      ? strongest(edge(tablePaints.get(cell), side), edge(tablePaints.get(rows[row]), side))
+  const own = (cell: WidgetNode | undefined, row: number, side: Side) => {
+    const rowNode = rows[row];
+    return cell && rowNode
+      ? strongest(edge(tablePaints.get(cell), side), edge(tablePaints.get(rowNode), side))
       : undefined;
+  };
   const outer: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   const insets = { ...outer };
   rows.forEach((row, r) => {
+    const rowCells = matrix[r];
+    if (!rowCells) throw new RangeError(`Table row ${r} has no cell matrix`);
     let column = 0;
     const painted: {
       cell: WidgetNode;
@@ -52,26 +56,26 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
       const borders: Partial<Record<Side, BorderState | undefined>> = {};
       borders.left = strongest(
         own(cell, r, "left"),
-        column ? own(matrix[r][column - 1], r, "right") : undefined,
+        column ? own(rowCells[column - 1], r, "right") : undefined,
       );
-      borders.right = strongest(own(cell, r, "right"), own(matrix[r][column + span], r, "left"));
+      borders.right = strongest(own(cell, r, "right"), own(rowCells[column + span], r, "left"));
       borders.top = strongest(
         own(cell, r, "top"),
         ...Array.from({ length: span }, (_, n) =>
-          r ? own(matrix[r - 1][column + n], r - 1, "bottom") : undefined,
+          r ? own(matrix[r - 1]?.[column + n], r - 1, "bottom") : undefined,
         ),
       );
       borders.bottom = strongest(
         own(cell, r, "bottom"),
         ...Array.from({ length: span }, (_, n) =>
-          r + 1 < rows.length ? own(matrix[r + 1][column + n], r + 1, "top") : undefined,
+          r + 1 < rows.length ? own(matrix[r + 1]?.[column + n], r + 1, "top") : undefined,
         ),
       );
       const source = tableLayouts.get(cell) ?? {};
       const padding = source.padding ?? outer;
       const strokes = { ...borders };
       // Paint vertical seams from the later cell, above both adjacent backgrounds.
-      if (column + span < matrix[r].length) strokes.right = undefined;
+      if (column + span < rowCells.length) strokes.right = undefined;
       if (r) strokes.top = undefined;
       const align = widgetKernel(cell).state.paint.typography?.align;
       painted.push({ cell, borders, strokes });
@@ -100,18 +104,25 @@ export function projectTableBorders(table: WidgetNode, rows: readonly WidgetNode
       if (r === rows.length - 1)
         insets.bottom = Math.max(insets.bottom, (borders.bottom?.width ?? 0) / 2);
       if (!column) insets.left = Math.max(insets.left, (borders.left?.width ?? 0) / 2);
-      if (column + span === matrix[r].length)
+      if (column + span === rowCells.length)
         insets.right = Math.max(insets.right, (borders.right?.width ?? 0) / 2);
       column += span;
     }
     const rowStrokes: Partial<Record<Side, EdgeStrokeState | undefined>> = {};
     for (const side of ["top", "bottom"] as const) {
-      const stroke = painted[0]?.strokes[side];
-      if (stroke && painted.every(({ strokes }) => plainEqual(stroke, strokes[side]))) {
+      const first = painted[0];
+      const last = painted.at(-1);
+      const stroke = first?.strokes[side];
+      if (
+        stroke &&
+        first &&
+        last &&
+        painted.every(({ strokes }) => plainEqual(stroke, strokes[side]))
+      ) {
         rowStrokes[side] = {
           ...stroke,
-          startOutset: (painted[0].borders.left?.width ?? 0) / 2,
-          endOutset: (painted.at(-1)!.borders.right?.width ?? 0) / 2,
+          startOutset: (first.borders.left?.width ?? 0) / 2,
+          endOutset: (last.borders.right?.width ?? 0) / 2,
         };
         for (const item of painted) item.strokes[side] = undefined;
       }

@@ -10,7 +10,9 @@ export function createScopeIndexLookup(
     if (!GUEST_SCOPE_NAMES.has(name)) return 0;
     const matches = getScopes().filter((scope) => scope.name === name);
     if (matches.length !== 1) return 0;
-    const index = matches[0].index;
+    const match = matches[0];
+    if (!match) return 0;
+    const index = match.index;
     return Number.isInteger(index) && index > 0 && index <= 0xffffffff ? index : 0;
   };
 }

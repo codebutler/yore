@@ -158,7 +158,9 @@ export function createAmpStore(): AmpStore {
     },
     cycleRepeat() {
       const order: RepeatMode[] = ["off", "all", "one"];
-      const next = order[(order.indexOf(repeatMode.get()) + 1) % order.length];
+      const currentIndex = order.indexOf(repeatMode.get());
+      const next = order[(currentIndex + 1) % order.length];
+      if (!next) throw new Error("Repeat mode order is empty");
       repeatMode.set(next);
       storage.set("yore-repeat", next);
     },

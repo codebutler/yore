@@ -312,7 +312,7 @@ export function spawnAppWorker(options: AppWorkerOptions): AppWorkerHandle {
     if (
       !options.frameMailbox ||
       typeof SharedArrayBuffer === "undefined" ||
-      !globalThis.crossOriginIsolated ||
+      !(globalThis as typeof globalThis & { crossOriginIsolated?: boolean }).crossOriginIsolated ||
       readLocalStorage("yore.apps.frameMailbox") === "0"
     )
       return false;

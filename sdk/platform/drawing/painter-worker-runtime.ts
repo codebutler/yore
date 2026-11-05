@@ -8,21 +8,9 @@
 // whether or not a handler threw, so the canvas's pacing never waits on a
 // frame that will not come.
 
-import type { JsonValue } from "../../std/json-value.ts";
 import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
 import { createSurfaceHost } from "./surface-host.ts";
-import type { DrawingSurfaceSize } from "./thread.ts";
-
-export interface PainterWorkerHandlers {
-  update(surface: number, elapsed: number, now: number): void;
-  paint(surface: number, frame: number, size: DrawingSurfaceSize): void;
-  message(data: JsonValue): void;
-}
-
-export interface PainterWorkerPort {
-  /** Send the page a message. */
-  post(data: JsonValue): void;
-}
+import type { PainterWorkerHandlers, PainterWorkerPort } from "./painter-worker-service.ts";
 
 export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWorkerPort {
   const scope = self as unknown as {

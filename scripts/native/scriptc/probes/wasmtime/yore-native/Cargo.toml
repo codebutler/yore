@@ -1,0 +1,26 @@
+[package]
+name = "yore-native"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+wasmtime = { version = "=50.0.1", default-features = false, features = [
+  "cranelift",
+  "runtime",
+  "threads",
+  "wat",
+  "std",
+  "parallel-compilation",
+  "cache",
+  "gc",
+  "gc-drc",
+] }
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+codegen-units = 4

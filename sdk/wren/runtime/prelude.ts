@@ -633,53 +633,41 @@ class WrenchForms_ {
     var form = __defaults[docId]
     return form.closed_ && !form.loaded_ ? makeDefault_(docId) : form
   }
-  // The run id (and frame) the next copy of form docId its run class makes
-  // takes: the default copy's (docId), or a document's copy made for its
-  // file (newCopySource), whose frame is a document window's.
+  // The run id and document the next copy of form docId its run class
+  // makes takes: the default copy's run id (docId), or a document's copy's
+  // document (the app's document kind asked for a window for it,
+  // documentsSource), whose window is made with it.
   static next_(docId, fid, document) {
     if (__next == null) __next = {}
     __next[docId] = [fid, document]
   }
-  // A run class's construction takes the id waiting for it before any of
-  // the form's own code runs, so a constructor that fails leaves none
-  // waiting for the next copy (which would mount as a window for a file
-  // that never opened).
+  // A run class's construction takes what is waiting for it before any of
+  // the form's own code runs, and keeps it on the object, so a constructor
+  // that fails leaves nothing waiting for the next copy.
   static claim_(form, docId) {
     if (__next == null || !__next.containsKey(docId)) return
-    var next = __next.remove(docId)
-    if (__claimed == null) __claimed = []
-    __claimed.add([form, next[0], next[1]])
-  }
-  // A construction that failed before its first use took its claim: the
-  // claim (and the half-made object it holds) goes. Whether there was one.
-  static unclaim_(fid) {
-    if (__claimed == null) return false
-    var i = 0
-    while (i < __claimed.count) {
-      if (__claimed[i][1] == fid) {
-        __claimed.removeAt(i)
-        return true
-      }
-      i = i + 1
-    }
-    return false
+    form.claimed_ = __next.remove(docId)
   }
   // A form object's first use: its run id (claimed, else a copy's own,
   // "<docId>~<n>") and, for a document's copy, its document.
   static mint_(form, docId) {
-    if (__claimed != null) {
-      var i = 0
-      while (i < __claimed.count) {
-        if (Object.same(__claimed[i][0], form)) {
-          var claim = __claimed.removeAt(i)
-          return [claim[1], claim[2]]
-        }
-        i = i + 1
-      }
-    }
+    var claim = form.claimed_
+    if (claim != null && claim[0] != null) return claim
     __serial = (__serial == null ? 0 : __serial) + 1
-    return ["%(docId)~%(__serial)", null]
+    return ["%(docId)~%(__serial)", claim == null ? null : claim[1]]
   }
+  // A document app's kind (lib/documents): it asks for a window for each
+  // document it opens — a copy of the document form, made with it, shown.
+  static documents_(kind, docId, share) {
+    __documents = kind
+    __shares = share
+    kind.onOpen {|e|
+      next_(docId, null, e.document)
+      __makers[docId].call().show()
+    }
+  }
+  static documents_ { __documents }
+  static shares_ { __shares == true }
   // A form object's first use makes its toolkit Form (its base's boot_):
   // its frame (the designer's, a document window's for a document's copy),
   // then ONE post telling the host which run id the Form is (wrench.form) —
@@ -692,17 +680,10 @@ class WrenchForms_ {
     var frame = {}
     for (entry in chrome["frame"]) frame[entry.key] = entry.value
     frame["name"] = "%(WrenchChrome_.run_):%(form.fid_)"
-    var document = form.documentInfo_
-    if (document != null) {
-      frame["label"] = document["label"]
-      // A document window's chrome only with a file (a peer's copy of a
-      // shared document has none).
-      if (document["file"] == true) {
-        frame["document"] = true
-        if (document["icon"] != null) frame["documentIcon"] = document["icon"]
-      }
-    }
-    return {"frame": frame}
+    // A document's copy is made with its document: the window takes its
+    // label and its document chrome from it.
+    var document = form.document_
+    return document == null ? {"frame": frame} : {"frame": frame, "document": document}
   }
   static chrome_(form, docId) {
     var chrome = WrenchChrome_.of_(docId)
@@ -720,7 +701,7 @@ class WrenchForms_ {
     var chrome = WrenchChrome_.of_(form.docId_)
     if (!chrome["remember"]) return
     var key = form.key
-    if (key == null) key = form.documentKey_
+    if (key == null && form.document_ != null) key = form.document_.path
     var place = "wrench-run:%(WrenchChrome_.place_):%(form.docId_)"
     form.setGeometryPersistenceKey(key == null ? place : "%(place)#%(key)")
   }
@@ -877,7 +858,7 @@ class WrenchForms_ {
   // otherwise it closes, its Unload first.
   static closeBox_(form) {
     if (form.closed_) return
-    if (!form.document_ && WrenchCloseBox_.toTray_ && !form.isDialog()) return form.hide()
+    if (form.document_ == null && WrenchCloseBox_.toTray_ && !form.isDialog()) return form.hide()
     form.close()
   }
 }
@@ -1054,7 +1035,7 @@ class WrenchTray_ {
   // and Redo act on it. Not on a document window, whose history is its
   // document's.
   static history_(form, id) {
-    if (form.document_) return
+    if (form.document_ != null) return
     var store = own_(form, id)
     var shown = WrenchUndoHistory_.new()
     var follow = Fn.new { shown.timeline(store.history.timeline) }
@@ -2374,8 +2355,8 @@ export function userControlBaseSource(
 export function bootClassSource(
   form: Pick<BootForm, "name" | "userConstructor"> & { readonly id?: string },
 ): string {
-  // A form's run class first takes the run id a copy made for it waits with
-  // (newCopySource, WrenchForms_.claim_).
+  // A form's run class first takes the run id or document waiting for it
+  // (WrenchForms_.next_ / claim_).
   const body = [
     ...(form.id === undefined ? [] : [`WrenchForms_.claim_(this, ${wrenString(form.id)})`]),
     ...(form.userConstructor ? ["super()"] : []),
@@ -2471,32 +2452,47 @@ export function startSource(
   return stopBeforeLoad ? `WrenchForms_.preview_(${form})` : `${form}.show()`;
 }
 
-/** What a document's copy's window shows (WrenchForms_.boot_): its file's
- *  name as its label, the app's document icon, the file's path as its key
- *  (Remember Position), and whether it lists YoreLink…. */
-export interface CopyDocument {
-  /** It shows a file (a peer's copy of a shared document does not): its
-   *  window is a document window, with the document chrome and its icon. */
-  readonly file: boolean;
-  readonly label: string;
-  readonly icon: string | null;
-  readonly key: string;
-  readonly share: boolean;
+/** A new copy of a form, shown (a made app launched again with Launch set
+ *  to "new window"): its run class makes it, as the default copy was made. */
+export function newCopySource(formName: string): string {
+  return `${runClassName(formName)}.new().show()`;
 }
 
-/** A new copy of a form, shown (a made app launched again with Launch set
- *  to "new window"): its run class makes it, as the default copy was made.
- *  `copy`: the run id the host already made for it (a document's copy, made
- *  with its file, and its document), which the copy takes instead of one of
- *  its own. */
-export function newCopySource(
-  formName: string,
-  copy?: { readonly docId: string; readonly fid: string; readonly document?: CopyDocument },
+/** A document app's kind (R8, lib/documents.ts): declared once the forms
+ *  are made, its windows copies of the document form `docId`. */
+export function documentsSource(
+  spec: {
+    readonly type: string;
+    readonly label: string;
+    readonly icon: string;
+    readonly content: string;
+    readonly exports: readonly string[];
+    readonly share: boolean;
+  },
+  docId: string,
+  scheme: string,
 ): string {
-  const made = `${runClassName(formName)}.new().show()`;
-  return copy
-    ? `WrenchForms_.next_(${wrenString(copy.docId)}, ${wrenString(copy.fid)}, ${copy.document ? wrenLiteral({ ...copy.document }) : "null"})\n${made}`
-    : made;
+  const kind = {
+    type: spec.type,
+    label: spec.label,
+    ...(spec.icon ? { icon: spec.icon } : {}),
+    content: spec.content,
+    exports: [...spec.exports],
+    share: spec.share,
+    ...(scheme ? { scheme } : {}),
+  };
+  return [
+    'import "lib/documents" for Documents',
+    `WrenchForms_.documents_(Documents.kind(${wrenLiteral(kind)}), ${wrenString(docId)}, ${spec.share ? "true" : "false"})`,
+  ].join("\n");
+}
+
+/** The launch of a document app (R8): its kind opens the files it was
+ *  launched with, else (`drafts`) its drafts, else a new draft. */
+export function documentsStartSource(drafts: boolean): string {
+  return drafts
+    ? "WrenchForms_.documents_.start()"
+    : 'WrenchForms_.documents_.start({"drafts": false})';
 }
 
 /** A form's own events and the value each passes its handler (its
@@ -2591,13 +2587,14 @@ export const FORM_EVENTS: readonly (EventSpec & { readonly sample: string | null
  *  are the toolkit Form's own. */
 const FORM_RUN_MEMBERS = [
   "toString { NAME }",
-  // A document's copy (the host made its run id for one file): its frame
-  // is a document window's, it never hides to the tray, and a shared one
-  // lists YoreLink… in its title palette.
-  "document_ { _document != null }",
-  "documentInfo_ { _document }",
-  'documentKey_ { _document == null ? null : _document["key"] }',
-  'shared_ { _document != null && _document["share"] == true }',
+  // A document's copy (its document kind asked for a window for it): its
+  // window is made with the document, it never hides to the tray, and a
+  // file's copy in a kind that shares lists YoreLink… in its title palette
+  // (a peer's copy of a shared document leaves by closing).
+  "document_ { _document }",
+  "claimed_ { _claim }",
+  "claimed_=(value) { _claim = value }",
+  'shared_ { _document != null && WrenchForms_.shares_ && _document.shareState.role != "peer" }',
   // Its Load ran (and its Unload has not); it was closed (close(), its
   // close box, or a Load that failed): Forms.X is a fresh one then.
   "loaded_ { _loaded == true }",

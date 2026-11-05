@@ -243,7 +243,7 @@ export class VsockVirtioDevice extends VirtioWasmDevice {
     new DataView(cfg.buffer).setBigUint64(0, this.guestCid, true);
     for (let i = 0; i < bytes.length; i++) {
       const src = offset + i;
-      bytes[i] = src < cfg.length ? cfg[src] : 0;
+      bytes[i] = src < cfg.length ? (cfg[src] ?? 0) : 0;
     }
   }
 
@@ -502,6 +502,7 @@ export class VsockVirtioDevice extends VirtioWasmDevice {
       const credit = conn.creditAvailable();
       if (credit <= 0) break; // guest window full — wait for a credit update
       const head = conn._pendingTx[0];
+      if (head === undefined) break;
       const n = Math.min(head.length, credit);
       const slice = head.subarray(0, n);
       const ok = this._pushRx(conn.hostPort, conn.guestPort, VIRTIO_VSOCK_OP_RW, slice, 0, conn);

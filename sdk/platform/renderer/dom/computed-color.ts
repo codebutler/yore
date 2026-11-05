@@ -4,6 +4,7 @@
 import type { ThemeColor, RgbColor } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 import { prefersDarkMode } from "../../preferences.ts";
+import { skiaColor } from "../skia-values.ts";
 
 /** The `#rrggbb` a colour paints right now inside `within` (its accent, its
  *  colour scheme) — for pixels, which cannot hold a token. Alpha is dropped. */
@@ -43,7 +44,7 @@ export function computedRgba(within: Element, value: ThemeColor): RgbColor {
     if (!sample) throw new Error("Canvas colour resolution is unavailable");
     sample.fillStyle = getComputedStyle(probe).color;
     sample.fillRect(0, 0, 1, 1);
-    const [r, g, b, alpha] = sample.getImageData(0, 0, 1, 1).data;
+    const [r, g, b, alpha] = skiaColor(sample.getImageData(0, 0, 1, 1).data);
     return { rgb: [r, g, b], opacity: alpha / 255 };
   } finally {
     probe.remove();

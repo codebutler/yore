@@ -274,8 +274,10 @@ export function mountSequencer(host: Box): SequencerHandle {
     // its own shape so overlapping notes still read darker.
     const noteH = Math.max(2, ROW_HEIGHT - ROW_GAP * 2);
     for (let i = 0; i < tracks.length; i++) {
+      const track = tracks[i];
+      if (!track) continue;
       const notes: VectorCanvasPoint[][] = [];
-      for (const note of tracks[i].notes) {
+      for (const note of track.notes) {
         const x = note.time * PX_PER_SEC;
         const w = Math.max(1, note.duration * PX_PER_SEC);
         if (x + w < left || x > left + cssW) continue;

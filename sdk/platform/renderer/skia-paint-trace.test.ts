@@ -9,14 +9,17 @@ import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import {
   beginPaintTraceFrame,
+  CAUSES_PER_FRAME,
   endPaintTraceFrame,
   noteFrameCause,
   notePaint,
   PAINT_TRACE_FRAMES,
   paintTraceEnabled,
+  resetPaintTraceFlag,
   setPaintTraceEnabled,
   type PaintTraceFrame,
 } from "./skia-paint-trace.ts";
+import { bindStorageHost } from "../storage-host.ts";
 
 interface PaintTraceGlobal {
   dump(): unknown;
@@ -71,7 +74,7 @@ test("notePaint records per-frame outcomes in a bounded ring", () => {
   expect(trace().frames()[0]!.paints).toHaveLength(1);
 });
 
-test("flag off records nothing and allocates nothing", () => {
+test("flag off records nothing, reads no clock and builds no detail or cause", () => {
   setPaintTraceEnabled(true);
   trace().reset();
   setPaintTraceEnabled(false);
@@ -99,6 +102,63 @@ test("flag off records nothing and allocates nothing", () => {
   expect(built).toBe(0);
   setPaintTraceEnabled(true);
   expect(trace().frames()).toEqual([]);
+});
+
+/** A named caller, so its frame can be found in a captured stack. */
+function askForAFrameFromHere(): void {
+  noteFrameCause("from a named caller");
+}
+
+test("a frame cause carries its caller's stack frames", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  askForAFrameFromHere();
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  const [cause] = trace().frames()[0]!.causes;
+  expect(cause!.cause).toBe("from a named caller");
+  expect(cause!.during).toBeUndefined();
+  // The trace module's own frames are left out: the first frame is the
+  // caller, then the frames above it (none here are in the renderer).
+  const stack = cause!.stack!;
+  expect(stack.length).toBeGreaterThan(0);
+  expect(stack.length).toBeLessThanOrEqual(3);
+  expect(stack[0]).toContain("askForAFrameFromHere");
+  expect(stack[0]).toContain("skia-paint-trace.test.ts");
+  expect(stack.some((frame) => /skia-paint-trace\.ts/.test(frame))).toBe(false);
+});
+
+test("a frame keeps at most CAUSES_PER_FRAME causes and counts the rest", () => {
+  setPaintTraceEnabled(true);
+  trace().reset();
+  for (let i = 0; i < CAUSES_PER_FRAME + 7; i++) noteFrameCause(`cause ${i}`);
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  const [frame] = trace().frames();
+  expect(frame!.causes).toHaveLength(CAUSES_PER_FRAME);
+  expect(frame!.causes.at(-1)!.cause).toBe(`cause ${CAUSES_PER_FRAME - 1}`);
+  expect(frame!.droppedCauses).toBe(7);
+  // A dropped cause builds nothing: its thunk is not called.
+  let built = 0;
+  for (let i = 0; i < CAUSES_PER_FRAME; i++) noteFrameCause("fill");
+  noteFrameCause(() => {
+    built++;
+    return "late";
+  });
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  expect(built).toBe(0);
+  expect(trace().frames()[1]!.droppedCauses).toBe(1);
+  // The count starts again with the next frame.
+  noteFrameCause("next");
+  beginPaintTraceFrame();
+  endPaintTraceFrame();
+  expect(
+    trace()
+      .frames()[2]!
+      .causes.map((c) => c.cause),
+  ).toEqual(["next"]);
+  expect(trace().frames()[2]!.droppedCauses).toBe(0);
 });
 
 test("a direct outcome carries its reason and responsible nodes", () => {
@@ -197,5 +257,87 @@ test("the renderer reports a display list's record, reuse and an animation's par
     mounted.dispose();
     text.dispose();
     surface.dispose();
+  }
+});
+
+test("a storage read that throws is retried once a frame, not latched off", () => {
+  setPaintTraceEnabled(false);
+  resetPaintTraceFlag();
+  const failing = { on: true };
+  let reads = 0;
+  const local = {
+    get: (key: string) => {
+      reads++;
+      if (failing.on) throw new Error("storage denied");
+      return key === "yore.skia.paintTraceDebug" ? "1" : null;
+    },
+    set: () => {},
+    delete: () => {},
+    clear: () => {},
+    entries: () => [] as [string, string][],
+  };
+  const unbind = bindStorageHost({
+    local,
+    session: { ...local, get: () => null },
+    onLocalChange: () => () => {},
+  });
+  try {
+    expect(paintTraceEnabled()).toBe(false);
+    expect(reads).toBe(1);
+    // The hot path asks many times a frame: it does not read again.
+    for (let i = 0; i < 100; i++) expect(paintTraceEnabled()).toBe(false);
+    noteFrameCause("apply");
+    expect(reads).toBe(1);
+    // The next frame reads again; it still throws.
+    beginPaintTraceFrame();
+    endPaintTraceFrame();
+    expect(reads).toBe(2);
+    expect(paintTraceEnabled()).toBe(false);
+    expect(reads).toBe(2);
+    // Storage recovers: the next frame finds the flag.
+    failing.on = false;
+    expect(paintTraceEnabled()).toBe(false);
+    beginPaintTraceFrame();
+    endPaintTraceFrame();
+    expect(reads).toBe(3);
+    expect(paintTraceEnabled()).toBe(true);
+    // A reset reads at once, throttle or not.
+    failing.on = true;
+    resetPaintTraceFlag();
+    expect(paintTraceEnabled()).toBe(false);
+    failing.on = false;
+    resetPaintTraceFlag();
+    expect(paintTraceEnabled()).toBe(true);
+  } finally {
+    unbind();
+    setPaintTraceEnabled(false);
+  }
+});
+
+test("with no storage bound the trace is off until storage is bound", () => {
+  resetPaintTraceFlag();
+  expect(paintTraceEnabled()).toBe(false);
+  const unbind = bindStorageHost({
+    local: {
+      get: (key: string) => (key === "yore.skia.paintTraceDebug" ? "1" : null),
+      set: () => {},
+      delete: () => {},
+      clear: () => {},
+      entries: () => [],
+    },
+    session: {
+      get: () => null,
+      set: () => {},
+      delete: () => {},
+      clear: () => {},
+      entries: () => [],
+    },
+    onLocalChange: () => () => {},
+  });
+  try {
+    expect(paintTraceEnabled()).toBe(true);
+  } finally {
+    unbind();
+    setPaintTraceEnabled(false);
   }
 });

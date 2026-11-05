@@ -9,7 +9,7 @@ new app is `.ts` — manifest, stores, helpers, everything, not just the view. T
 root `tsconfig.json` strictly checks every `.ts` under `apps/`, `shell/` and
 `sdk/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
-`.js` app code is invisible to that safety net (jsconfig checks it loosely).
+`.js` is for the boot scripts that run before the service worker, not app code.
 Glyphs is a reference native app (PR #391 established the toolkit path).
 Read this BEFORE writing a new app or porting an existing one.
 
@@ -22,7 +22,7 @@ here. A view runs ONCE; signals surgically update the retained tree, so hover,
 focus, caret, and scroll survive an update.
 
 ```
-vendor/solid            ← reactive engine (nothing imports this directly)
+sdk/std/internal/reactive.ts ← reactive engine: a TypeScript port of Solid's core (nothing imports it directly)
 sdk/std/signal.ts       ← the seam: signal/computed/effect + owner tree
 sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
 sdk/platform/renderer/ ← private DOM/native realization

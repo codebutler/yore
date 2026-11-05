@@ -25,6 +25,7 @@ const IMPORTS = [
   "env.host_load_module",
   "env.host_local_release",
   "env.host_resolve_module",
+  "env.host_take_error",
   "env.host_watchdog_poll",
   "env.host_write",
   "wasi_snapshot_preview1.clock_time_get",

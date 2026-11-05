@@ -1,6 +1,8 @@
 # The Wren wire without JSON
 
-Status: investigation + prototype (draft PR). Not merged.
+Status: outbound-wire changes merged in #2254. The inbound-wire follow-up is
+recorded in section 7. Sections 1–5 retain the original investigation and
+its historical measurements; their line references describe that revision.
 
 Since the thin runtime's step 8 (`2026-11-03-thin-wren-runtime.md`), a
 designed Wrench control is built by emitted Wren calling generated
@@ -10,7 +12,7 @@ This note maps the wire, measures where a row's time goes, evaluates the
 alternatives (including WASI and a TypeScript Wren VM), and records what the
 prototype on this branch changed.
 
-## 1. The wire today
+## 1. The wire before #2254
 
 ### Waited call (`b.isEnabled()`)
 
@@ -281,7 +283,7 @@ worker waited call 34–37 → 27–29 (the round trip remains). The 1600-row
 profile after: `wrenCollectGarbage` 11 % → 5 %, `wrenStringFormat` gone from
 the top, `printf_core` from 7 % to the `%.14g` of non-integers only.
 
-## 6. What remains
+## 6. What remained after #2254
 
 - **Worker waits are now the worker's cost.** A row's 3 remaining waited
   calls are its constructors (`Box.new`, `Checkbox.new`, `Button.new`); each
@@ -302,3 +304,228 @@ the top, `printf_core` from 7 % to the `%.14g` of non-integers only.
   Wren build itself (`runUnhooked` ~38 % self of the 1600-row profile after
   the marshal change) and the page's widget work; the generated
   `members<Class>(o)` closures per object (above).
+
+
+## 7. Inbound events and waited results (2026-11-05)
+
+Baseline: `0702299fa` on main, including #2254 and #2288's typed WebAssembly
+loader. This follow-up keeps JSON as the representation between host and VM,
+but stops executing the Wren-written JSON parser on the binding wire.
+
+### Implementation and compatibility
+
+- `RawHost_.parse(text)` walks UTF-8 JSON in C and creates Wren strings,
+  lists, maps, numbers, booleans and null through the slot API. `Host.parse`
+  tries it first and delegates refusals to `JSON_.parse`. The fallback uses
+  the `RawHost_` class as a sentinel, so valid `null` and `false` results
+  remain unambiguous. The public JSON library still has its original parser.
+- Generated waited results, early-resume answers, callback payloads,
+  structured VM-local results, and non-byte binary-call results now use
+  `Host.parse`. Handle revival, validation, callback ownership, FIFO order
+  and parking stay in their existing layers. Ordinary events still arrive
+  as Wren source; this change removes their JSON parse cost, not compilation.
+- After a text or binary host call, the C bridge invokes a synchronous
+  `host_take_error` import. A saved rejection aborts the calling fiber before
+  execution resumes. This removes `Host.checked_` and its second foreign
+  call/Asyncify suspension. The check does not send a second worker RPC.
+  Debugger commands consume the debug engine's separate pending error.
+- `sdk/wren/wasm.ts` implements the new import for the standalone wasm built
+  by current main. No Emscripten JavaScript glue is restored. The fork stays
+  pinned to `1bd967aedcd1c7d219ccd43f7f36dd08415abcd2`.
+- Inputs rejected by the fast path retain the Wren parser's behavior. This
+  includes malformed JSON, containers nested beyond 64 levels, and number
+  literals outside `Num.fromString`'s range. `strtod` must clear and check
+  `errno`: underflow and overflowing exponents previously became zero or
+  infinity silently. A direct `RawHost_.parse` call roots its input with a
+  temporary Wren handle while scratch slots are reused; otherwise collection
+  could free the source text midway through a large array.
+- Parser buffer growth is checked and capped at 1 GiB before signed
+  multiplication. Temporary memory and the input handle are released on
+  success and fallback. Embedded NULs use length-counted Wren strings.
+- User error attribution keeps the caller's line. The internal Scribe trace
+  frame changes from `stdlib:13: checked_(_)` to `stdlib:12: call(_,_)`;
+  examples and assertions now describe that frame explicitly.
+
+### Measurement method
+
+The earlier handoff's event numbers are withdrawn: ordinary `fire()` returns
+void, so awaiting it timed enqueueing, and the subsequent burst absorbed
+unfinished work. The original `ring` also did not exercise an awaited early
+answer. Those observations cannot serve as before/after evidence.
+
+The replacement harness is identical on reference and candidate, imported in
+a browser or run under Bun. It validates payload results and callback counts
+and checksums. Host-fired events include an acknowledgement and a final
+interpret barrier; their numbers therefore include the benchmark's completion
+protocol. Parser-only loops distinguish parsing cost from host transport.
+The recorded samples, environment, and aggregate tables below describe this
+harness, not the old toolkit-row timings.
+
+Raw evidence (all samples, ranges, payload sizes, environment and exact wasm /
+source hashes): [benchmark data](../../benchmarks/2026-11-05-wren-wire-results.json).
+
+### Inbound measurements
+
+macOS 27.0 arm64, Apple M1 Pro (10 cores), Bun 1.4.2/JavaScriptCore and
+Chrome 156/V8 (cross-origin isolated; real worker for the worker VM).
+Order was baseline, candidate, candidate, baseline. Each run has two warmups
+and three measured samples of 1,000 operations; each revision's table entry
+is the median of six samples. The shared machine remained heavily loaded
+(load average roughly 27–38). Reversing order reduces systematic drift but
+does not remove it; the raw ranges must accompany these medians. These are
+synthetic binding costs, not claims of equivalent whole-application speedup.
+
+All entries are **before → after, microseconds per operation**.
+
+**V8**
+
+| Case | Main VM | Worker VM |
+|---|---:|---:|
+| Bool result | 2.6 → 2.0 | 28.2 → 30.1 |
+| Unicode string result | 10.3 → 2.5 | 42.7 → 34.0 |
+| Six-field value result | 63.5 → 4.8 | 110.5 → 37.4 |
+| Existing handle result | 18.8 → 3.3 | 47.2 → 36.9 |
+| Deferred event inside a waited call | 89.4 → 23.6 | 140.1 → 90.5 |
+| Awaited early-answer event | 207.1 → 25.8 | 327.6 → 119.8 |
+| Host event + acknowledgement/drain | 145.0 → 77.3 | 274.1 → 185.1 |
+| Burst of host events + final drain | 83.2 → 19.1 | 99.2 → 41.7 |
+| Parse record in Wren loop | 62.6 → 1.3 | 63.8 → 1.6 |
+| Parse 50-string list in Wren loop | 366.5 → 6.1 | 381.6 → 6.5 |
+
+**JavaScriptCore**
+
+| Case | Main VM | Worker VM |
+|---|---:|---:|
+| Bool result | 4.1 → 7.2 | 65.1 → 68.4 |
+| Unicode string result | 39.8 → 3.7 | 143.8 → 41.7 |
+| Six-field value result | 368.3 → 7.3 | 704.4 → 64.2 |
+| Existing handle result | 54.2 → 4.8 | 408.4 → 64.0 |
+| Deferred event inside a waited call | 263.8 → 48.2 | 456.1 → 180.2 |
+| Awaited early-answer event | 991.2 → 90.6 | 1984.1 → 359.5 |
+| Host event + acknowledgement/drain | 593.1 → 379.9 | 1624.5 → 728.5 |
+| Burst of host events + final drain | 330.8 → 72.2 | 341.6 → 49.2 |
+| Parse record in Wren loop | 266.5 → 2.2 | 271.2 → 2.1 |
+| Parse 50-string list in Wren loop | 1882.2 → 8.0 | 2004.8 → 6.9 |
+
+The structured-value and parser-only gains recur in both engines and VM
+placements. Boolean results are too small/noisy to establish a general
+improvement: JSC's main median worsened and both worker medians were roughly
+flat. Host-event numbers include acknowledgement overhead and source
+compilation; they are not raw dispatch latency. Removing the error-check
+suspend was measured together with C parsing, not as a separate ablation.
+
+The chosen next step is C parsing of the existing representation. It improves
+structured replies and events without introducing a second on-wire format or
+changing the early-answer protocol. Typed result slots remain a possible
+future optimization; no typed-result prototype was benchmarked here.
+
+### Browser behavior and remaining limits
+
+Todo, Address Book's Card dialog (including saving and reloading), and Star
+Rating smoke sections pass on reference and candidate. Porthole's connect
+sheet opens with its address input and Cancel/Connect buttons on both. All
+eight screenshots were read. The Star Rating and Porthole run areas are
+pixel-identical. Address Book differs at the blinking caret (16 pixels),
+and Todo at a lower border over a differently placed designer (35 pixels).
+The complete desktops are not pixel-identical. The first reference Address
+Book run timed out opening Card; retrying the unchanged reference passed.
+
+The direct wasm-loader Bun smoke passes. A native scriptc smoke could not be
+compiled: 28 SC0001 errors in the existing wasm-api.ts path also reproduce on
+the baseline. No native executable result is claimed.
+
+### Generic binary-format control
+
+This replaces the earlier handoff's blanket claim that JSON wins in V8.
+`msgpackr@1.12.1` was installed in a temporary directory with scripts disabled
+and bundled for the browser. **The identical pure-JavaScript bundle** ran in
+Bun and Chromium; no native extraction extension participated. The repository
+gets only reproducible developer benchmark scripts, no runtime dependency.
+
+Decode compares `TextDecoder` + `JSON.parse` with unpacking bytes. Encode
+compares `JSON.stringify` + `TextEncoder` with packing. Every shape has eight
+payload variants. Seven measured samples of 20,000 operations rotate the codec
+and direction order after warmup. Encoders and decoders are separate; record
+messages include their schema and must decode using a fresh decoder. Roundtrip
+values are checked, output bytes copied before reuse, and raw samples retained.
+This does not measure a C MessagePack decoder, wasm memory copying, worker
+transport, or Wren value construction.
+
+Cells are **encode / decode medians in microseconds**. `Records` means
+independent MessagePack records including their definitions.
+
+**V8**
+
+| Shape | JSON | MessagePack maps | Records |
+|---|---:|---:|---:|
+| small | 0.639 / 0.343 | 0.122 / 0.106 | 0.275 / 0.315 |
+| record | 0.853 / 0.686 | 0.418 / 0.365 | 0.651 / 1.036 |
+| color | 0.742 / 0.653 | 0.337 / 0.294 | 0.579 / 0.651 |
+| sample | 1.000 / 0.719 | 0.483 / 0.414 | 0.741 / 0.753 |
+| strings50 | 3.855 / 3.257 | 2.732 / 5.536 | 2.855 / 5.584 |
+| refs200 | 13.697 / 21.632 | 17.996 / 19.782 | 17.101 / 10.706 |
+
+**JavaScriptCore**
+
+| Shape | JSON | MessagePack maps | Records |
+|---|---:|---:|---:|
+| small | 0.079 / 0.112 | 0.271 / 0.121 | 0.184 / 0.421 |
+| record | 0.938 / 1.319 | 0.639 / 0.805 | 2.066 / 2.220 |
+| color | 0.373 / 0.292 | 0.362 / 0.420 | 0.635 / 5.062 |
+| sample | 0.724 / 0.562 | 2.201 / 0.958 | 2.144 / 3.935 |
+| strings50 | 5.650 / 12.136 | 10.762 / 29.176 | 9.448 / 34.979 |
+| refs200 | 26.911 / 94.595 | 80.833 / 169.237 | 49.728 / 93.981 |
+
+MessagePack maps clearly win several small shapes in V8. The 50-string list
+wins on encode but loses on decode; the 200-handle list and independent-record
+mode have different tradeoffs. JSC favors JSON for most shapes, with the
+placement record an exception. The old universal claim is unsupported.
+
+**Decision:** do not vendor a generic binary codec in this follow-up. The
+selective page-side wins merit future end-to-end measurement, but do not yet
+establish a cross-engine wire improvement sufficient to add another decoder
+and representation. C parsing already removes the expensive Wren-written
+parser while preserving JSON interoperability and existing errors.
+
+To reproduce the codec control, run
+`bun scripts/prepare-wire-codec-bench.ts`; it prints the temporary standalone
+module path. Import that same module in Bun and through agent-browser (as a
+self-contained data URL), then call `run({ n: 20000, samples: 7 })`.
+To reproduce inbound results, use
+`bun --preload ./scripts/test-preload.js scripts/bench-wren-events-cli.ts 1000 3 both Host.parse`
+on this branch and `JSON_.parse` on main with the same benchmark scripts.
+In the browser, import `scripts/bench-wren-events.ts` and call `runWrenEvents`
+with matching options. Repeat baseline/candidate/candidate/baseline.
+
+### Integrated Todo rows
+
+Three runs per revision and case, using the program host with actual Repeater
+rows. Values below are **before → after medians in milliseconds**. These use
+current main as their baseline and are not directly comparable to section 5's
+older builds or fastest-of-three figures.
+
+| Engine | 200 main | 800 main | 200 worker | 800 worker |
+|---|---:|---:|---:|---:|
+| V8 | 138.9 → 102.6 | 517.4 → 415.0 | 225.6 → 224.4 | 863.5 → 725.9 |
+| JavaScriptCore | 339.5 → 305.5 | 996.4 → 1050.3 | 435.1 → 691.8 | 3098.0 → 2629.0 |
+
+V8's Wren-only floor was comparable: median 267–293 ms before and 263–291 ms
+after across cases. Its 800-row measurements support an integrated improvement.
+JSC's floors were inflated and variable (individual samples span roughly
+458–3,497 ms, against the earlier approximately 250 ms floor), so the JSC row
+results are inconclusive. Neither engine's 200-worker result establishes a
+row-speed improvement. Exact row samples and floors are in the raw evidence.
+
+### Validation
+
+Focused coverage includes numeric overflow/underflow and subnormal rejection,
+negative zero, escaped Unicode and NULs, deep fallback, transient-input GC,
+text/binary rejection recovery, callback ordering/ownership, and debugger
+rejection/recovery both while stopped and while pausing on a host failure.
+The broader targeted suite includes sdk/wren, Scribe, Wrench and Help's Wren
+examples; the full repository test suite was not requested.
+
+Final local checks: lint, format:check and typecheck pass. The targeted CI
+wrapper (`bun scripts/test.mjs sdk/wren/ apps/scribe/ apps/wrench/
+apps/help/wren-examples.test.ts`) passes **4,654 tests across 182 files, zero
+failures**. No timeout retries were needed.

@@ -5,7 +5,6 @@ import { wasmHost } from "../platform/wasm.ts";
 import { loadWren, type WrenCallbacks, type WrenWasm } from "./wasm.ts";
 import { createDebugEngine, type DebugEngine, type DebugMessage } from "./debug-engine.ts";
 import { ABORT } from "./debug-protocol.ts";
-import { TAKE_ERROR } from "./host-source.ts";
 import { LOCAL_LOAD } from "./local-loader.ts";
 import { POST, POST_ARGS } from "./host-source.ts";
 import {
@@ -61,9 +60,8 @@ export type EngineDebug = {
  *  VMs only. The page sets ABORT; the VM's interrupt hook polls it. */
 export type EngineWatchdog = { control: SharedArrayBuffer };
 
-// Rejections MUST NOT escape `call`/`callBin`: a suspended stack is never
-// resumed by one. Return to Wren normally, then Host's wrapper consumes the
-// local error and aborts the fiber.
+// Rejections must return to the suspended stack normally. The C bridge then
+// consumes the saved error synchronously and aborts the fiber.
 const callbacks: WrenCallbacks = {
   write(id: number, text: string) {
     const h = hosts.get(id);
@@ -84,13 +82,19 @@ const callbacks: WrenCallbacks = {
     const h = hosts.get(id);
     if (h && !h.disposed) h.onError(type, module, line, message);
   },
+  // The error the last host call failed with ("" for none), taken once.
+  // Code the debugger runs inside a stop calls synchronously; its error is
+  // the debug engine's.
+  takeError(id: number) {
+    const h = hosts.get(id);
+    if (!h) return "";
+    const nested = h.debug?.takeSyncError() ?? "";
+    const error = h.error || nested;
+    h.error = "";
+    return error;
+  },
   call(id: number, name: string, arg: string) {
     const h = hosts.get(id)!;
-    if (name === TAKE_ERROR) {
-      const error = h.error;
-      h.error = "";
-      return error;
-    }
     // Local bindings still load asynchronously; their errors belong to
     // fn_local, not Host's pending error.
     if (name === LOCAL_LOAD) return loadLocal(h, arg);

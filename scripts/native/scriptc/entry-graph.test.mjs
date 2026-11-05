@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dir, "../../..");
+
+test("the slice reaches the real shell and Wren without full app/engine tables or Bun hosts", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "scripts/native/scriptc/slice-session.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.logs).toEqual([]);
+  expect(result.success).toBe(true);
+  const inputs = Object.keys(result.metafile.inputs);
+  expect(inputs).toContain("shell/desktop-runtime-composition.ts");
+  expect(inputs).toContain("shell/run-desktop.ts");
+  expect(inputs).toContain("sdk/wren/runtime/runtime.ts");
+  for (const forbidden of [
+    "shell/app-table.ts",
+    "shell/bundled-wap-catalog.ts",
+    "shell/engines.ts",
+    "scripts/native/desktop.ts",
+    "sdk/system/kernel/futex.ts",
+  ])
+    expect(inputs).not.toContain(forbidden);
+  // Scan source imports too: Bun replaces node:v8 with a builtin and emits
+  // synthetic bun:wrap edges for vendor CJS. A metafile edge alone cannot
+  // distinguish either from the actual source this entry asks scriptc to read.
+  const scanner = new Bun.Transpiler({ loader: "ts" });
+  const forbiddenImports = [];
+  for (const path of inputs) {
+    if (!/\.[cm]?[jt]sx?$/.test(path)) continue;
+    for (const edge of scanner.scanImports(await Bun.file(resolve(root, path)).text()))
+      if (/^(bun:|node:v8$)/.test(edge.path)) forbiddenImports.push({ path, import: edge.path });
+  }
+  expect(forbiddenImports).toEqual([]);
+}, 30000);
+
+test("Bun still composes the full app, engine and background service tables", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "scripts/native/desktop.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  const inputs = Object.keys(result.metafile.inputs);
+  for (const included of [
+    "shell/app-table.ts",
+    "shell/bundled-wap-catalog.ts",
+    "shell/engines.ts",
+    "shell/background-services.ts",
+    "scripts/native/desktop-composition.ts",
+  ])
+    expect(inputs).toContain(included);
+}, 30000);

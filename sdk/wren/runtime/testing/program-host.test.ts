@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addControl, setBind, setCode, setFormProp } from "../form-model.ts";
-import { blankProject, replaceForm } from "../project-model.ts";
+import { addForm, blankProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
@@ -50,6 +50,10 @@ describe("startProgramHost", () => {
       watchdog: { budgetMs: 2000, onNotResponding: (c) => c.end() },
     });
     expect(host.shown()).toEqual(["Form1"]);
+    const original = host.formWindow();
+    expect(original.lifecycle).toBe("mounted");
+    expect(widgetKernel(original).environment).toBe(host.environment);
+    expect(host.formBox("Form1")).toBe(original);
     expect(host.startupForm()).toBe("Form1");
     const formId = host.formId("Form1");
     expect(host.controlId("go", formId)).toBe("c_b");
@@ -65,10 +69,27 @@ describe("startProgramHost", () => {
     expect(await host.close()).toBe(0);
     expect(host.shown()).toEqual([]);
     expect(host.loaded()).toEqual([]);
+    expect(original.lifecycle).toBe("disposed");
     expect(await host.showForm("Form1")).toBe(0);
+    expect(host.formWindow()).not.toBe(original);
+    expect(host.formWindow().lifecycle).toBe("mounted");
     expect(host.shown()).toEqual(["Form1"]);
     expect(await host.settled()).toBe(0);
     await host.dispose();
+  });
+
+  test("ending the sandbox disposes a loaded form that was never shown", async () => {
+    const host = await startProgramHost(addForm(blankProject(), "f_2").project);
+    try {
+      expect(await host.vm.interpret("Forms.Form2.load()")).toBe(0);
+      const unshown = host.formWindow("Form2");
+      expect(unshown.lifecycle).toBe("detached");
+      expect(unshown.isVisible()).toBe(false);
+      await host.dispose();
+      expect(unshown.lifecycle).toBe("disposed");
+    } finally {
+      await host.dispose();
+    }
   });
 
   test("stopBeforeLoad boots through the bound rows and stops: no Load, never shown", async () => {

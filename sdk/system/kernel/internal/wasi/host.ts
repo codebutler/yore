@@ -420,6 +420,7 @@ class SyncVfsDir extends Fd {
     const idx = Number(cookie - 2n);
     if (idx >= entries.length) return { ret: 0, dirent: null };
     const ent = entries[idx];
+    if (!ent) return { ret: 0, dirent: null };
     const ino = inoFor(joinVfs(this.path, ent.name));
     return {
       ret: 0,
@@ -617,6 +618,7 @@ export function runWasi({
   // libc discovers preopens until BADF. Inherited ordinary descriptors are
   // valid fds but are not preopens; the shim's default NOTSUP breaks startup.
   const prestatGet = w.wasiImport.fd_prestat_get;
+  if (!prestatGet) throw new Error("WASI shim does not provide fd_prestat_get");
   w.wasiImport.fd_prestat_get = (...args) => {
     const ret = prestatGet(...args);
     return ret === wasi.ERRNO_NOTSUP ? wasi.ERRNO_BADF : ret;
@@ -665,6 +667,7 @@ export function runWasi({
   if (env.YORE_DEBUG_COMMANDS === "1") {
     for (const name of ["path_open", "fd_read", "fd_write", "fd_prestat_get", "fd_renumber"]) {
       const original = w.wasiImport[name];
+      if (!original) throw new Error(`WASI shim does not provide ${name}`);
       w.wasiImport[name] = (...args) => {
         const result = original(...args);
         console.log("[wasi-syscall]", argv, name, args, result);

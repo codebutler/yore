@@ -73,7 +73,7 @@ function formatIds(documentCfg: DocumentCfg, win: DocWin): string[] {
   const ex = documentCfg?.exporter;
   if (!ex) return [];
   const ids = typeof ex.formats === "function" ? ex.formats(win) : ex.formats;
-  return (ids || []).filter((id) => FORMAT_META[id]);
+  return (ids || []).filter((id) => Object.hasOwn(FORMAT_META, id));
 }
 
 // Build the title-menu entry for this window: a single "Export to X…"
@@ -84,12 +84,15 @@ export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu
   if (ids.length === 0) return null;
   if (ids.length === 1) {
     const id = ids[0];
-    return new Menu(`Export to ${FORMAT_META[id].label}…`).onClick(() =>
-      runExport(win, documentCfg, id),
-    );
+    const format = id === undefined ? undefined : FORMAT_META[id];
+    if (!id || !format) return null;
+    return new Menu(`Export to ${format.label}…`).onClick(() => runExport(win, documentCfg, id));
   }
   return new Menu("Export").replaceItems(
-    ids.map((id) => new Menu(FORMAT_META[id].label).onClick(() => runExport(win, documentCfg, id))),
+    ids.flatMap((id) => {
+      const format = FORMAT_META[id];
+      return format ? [new Menu(format.label).onClick(() => runExport(win, documentCfg, id))] : [];
+    }),
   );
 }
 

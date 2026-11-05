@@ -7,7 +7,7 @@ import { createDebugEngine, type DebugEngine, type DebugMessage } from "./debug-
 import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
 import { LOCAL_LOAD } from "./local-loader.ts";
-import { POST } from "./host-source.ts";
+import { POST, POST_ARGS } from "./host-source.ts";
 import {
   errorMessage,
   type InterpretOptions,
@@ -73,7 +73,7 @@ const callbacks: WrenCallbacks = {
   // registered with the VM before it ran anything. null: no such module.
   loadModule(id: number, name: string) {
     const h = hosts.get(id);
-    return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
+    return h && Object.hasOwn(h.modules, name) ? (h.modules[name] ?? null) : null;
   },
   // An import's canonical name (wren_host.c's resolveModuleFn): a Wrench
   // library's absolute path; null keeps the name as written.
@@ -119,6 +119,12 @@ const callbacks: WrenCallbacks = {
     const h = hosts.get(id);
     if (!h || h.disposed) throw new Error("wren: VM disposed");
     // Host.post: a one-way call to the page, in this thread, never parked.
+    // A generated post's positional slots: the frames ride last.
+    if (args[0] === POST_ARGS) {
+      const frames = args[args.length - 1];
+      h.post?.(String(args[1] ?? ""), args.slice(2, -1), typeof frames === "string" ? frames : "");
+      return null;
+    }
     if (args[0] === POST) {
       h.post?.(
         String(args[1] ?? ""),

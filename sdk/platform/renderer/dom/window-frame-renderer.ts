@@ -39,7 +39,8 @@ import {
 } from "../window-presence.ts";
 import {
   windowDragPosition,
-  windowDragSettlePosition,
+  windowDragEndPosition,
+  type WindowDragEnd,
   windowDragStarted,
 } from "../window-frame-math.ts";
 import { WINDOW_FRAME_MOTION, WINDOW_MORPH_CURVE, WINDOW_MOVE_CURVE } from "../window-motion.ts";
@@ -869,7 +870,7 @@ export class DomWindowFrameAttachment {
       this.remoteGesture = null;
       if (gesture.kind === "drag" && gesture.started) {
         // As a pointer drag settles: a release snaps, a cancel does not.
-        this.settleDrag(sample.type === "up");
+        this.settleDrag(sample.type === "up" ? "release" : "cancel");
         const frame = layoutFrameOf(this.element);
         this.eventSink({ type: "drag-end", gesture: { frame } });
         this.eventSink({ type: "geometry-settled", frame });
@@ -1143,16 +1144,12 @@ export class DomWindowFrameAttachment {
     });
   }
 
-  /** Where every drag of this frame ends, pointer or remote: the hard
-   *  snap's cell when `release` and snapping is on, otherwise whole CSS px —
-   *  never the device-pixel fraction a drag step sits at. */
-  private settleDrag(release: boolean): void {
+  /** Where every drag of this frame ends, pointer or remote
+   *  (`windowDragEndPosition`): never the device-pixel fraction a drag step
+   *  sits at. */
+  private settleDrag(end: WindowDragEnd): void {
     const current = layoutFrameOf(this.element);
-    const settled = windowDragSettlePosition(
-      current,
-      release && !!this.snapSource?.(),
-      this.dragClamp,
-    );
+    const settled = windowDragEndPosition(current, end, !!this.snapSource?.(), this.dragClamp);
     if (settled.left !== current.left || settled.top !== current.top)
       setGeometry(this.element, settled);
   }
@@ -1174,7 +1171,7 @@ export class DomWindowFrameAttachment {
       : null;
     this.pendingDrag = null;
     if (dragging) {
-      this.settleDrag(options.snap);
+      this.settleDrag(options.snap ? "release" : "cancel");
       this.drag = null;
       this.element.classList.remove("dragging");
       if (options.snap) this.element.classList.add("settling");

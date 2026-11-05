@@ -7,6 +7,11 @@ export const TAKE_ERROR = "__wren.takeError";
 // the fiber never parks; the page applies it in order with the waited calls
 // (one FIFO channel) and reports a failure asynchronously, by member name.
 export const POST = "__wren.post";
+// A generated post whose arguments cross as positional typed slots, not a
+// JSON map (emit-wren's `postArgs`): `LocalHost_.local(POST_ARGS, wire,
+// receiver?, a, b, …)`; wren_host.c appends the caller's frames as the last
+// slot, and the page decodes by the member's parameter types.
+export const POST_ARGS = "__wren.postArgs";
 // Where a reactive flush begins and ends (std/signal's hostFlush_): the
 // posts between them land on the page as one batch.
 export const FLUSH = "__wren.flush";
@@ -14,12 +19,12 @@ export const FLUSH = "__wren.flush";
 export function hostSource(stdlib = false): string {
   return `
 // RawHost_ bridges strings and bytes; Host turns rejected calls into Wren errors.
-// Host.callJSON adds the stdlib's JSON envelope without changing the wire.
-// Kept at the old host.wren length so other stdlib stack lines stay stable.
+// Host.stringify writes JSON in C (RawHost_.json); checked_ keeps its line (13).
 class RawHost_ {
   foreign static call(name, arg)
   foreign static callBin(name, arg)
   foreign static encodeLists(wire, header, lists, names, bytes)
+  foreign static json(value)
 }
 class Host {
   static checked_(value) {
@@ -33,9 +38,10 @@ class Host {
   static post(name, arg) { LocalHost_.local("${POST}", name, arg) }
   ${
     stdlib
-      ? `static callJSON(name, arg) { Callbacks_.resume_(JSON_.parse(Host.call(name, JSON_.stringify(arg)))) }
+      ? `static callJSON(name, arg) { Callbacks_.resume_(JSON_.parse(Host.call(name, Host.stringify(arg)))) }
   static callJSON(name) { Host.callJSON(name, null) }
-  static postJSON(name, arg) { Host.post(name, JSON_.stringify(arg)) }`
+  static postJSON(name, arg) { Host.post(name, Host.stringify(arg)) }
+  static stringify(v) { RawHost_.json(v) || JSON_.stringify(v) || Fiber.abort("A %(v.type) can't be sent to the host.") }`
       : ""
   }
 }

@@ -20,7 +20,9 @@ export function installPictureDebug(): void {
     flags = {
       enabled: local.get("yore.skia.pictureDebug") === "1",
       // Each partial repaint of a cached window raster is checked against a
-      // full one, pixel for pixel, and a difference is logged (#2026).
+      // full one, pixel for pixel, and a difference is logged (#2026). For
+      // the `[skia-damage-detail]` line it also reads the whole backing
+      // back before each repaint, so it slows every partial repaint.
       verifyDamage: local.get("yore.skia.damageVerify") === "1",
       damageDebug: local.get("yore.skia.damageDebug") === "1",
     };

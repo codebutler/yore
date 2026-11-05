@@ -1,0 +1,32 @@
+blog/2026-11-03-the-plan-we-paused.md
+  s_99812c0379930d::t_cef5f0eda07aa9 244-268
+docs/skia-output-damage.md
+  s_99812c0379930d::t_cef5f0eda07aa9 172-220
+sdk/platform/renderer/skia-output-damage-compose.test.ts
+  s_99812c0379930d::t_0ecaaf693b7311 2302-2304,2307-2309
+  s_99812c0379930d::t_1e1c532ec7c108 2296-2301,2305-2306,2310-2363
+sdk/platform/renderer/skia-renderer.ts
+  s_99812c0379930d::t_3f465bbca126e8 514,1108-1128,6540-6541,6545-6546,6789-6791,6817-6825,6827,6831-6832,7253-7260
+  s_99812c0379930d::t_0ecaaf693b7311 6828-6830
+  s_99812c0379930d::t_4031f79fae68ec 6826
+  s_99812c0379930d::t_ed630959efe596 6756-6761,7261,7315
+sdk/platform/renderer/skia-output-damage-roots.test.ts
+  s_99812c0379930d::t_0ecaaf693b7311 1123
+  s_99812c0379930d::t_4031f79fae68ec 1104-1122,1124-1185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08268d6ee664e3b9d74af23b524b511a52043d2a",
+  "prompts": {},
+  "sessions": {
+    "s_99812c0379930d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abd7-77fe-7b72-ad9c-4d235ebfd51d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

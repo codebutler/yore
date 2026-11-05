@@ -1,0 +1,23 @@
+sdk/platform/renderer/dom/rich-text-input.ts
+  s_748db6edac0f8f::t_2e5637f4e09761 21-26
+  s_748db6edac0f8f::t_20760f341a3d06 481,486,560-562
+sdk/platform/renderer/dom/rich-text-projection.ts
+  s_748db6edac0f8f::t_5f97ceeb5e3e97 17-22,125,176
+  s_748db6edac0f8f::t_39d1d1f7c1ecb9 269-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8b80e6bf63d97f09f87bc41469eb1260153c95e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

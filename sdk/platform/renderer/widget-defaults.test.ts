@@ -60,7 +60,7 @@ describe("shared widget defaults", () => {
   test("plain buttons provide sizing and typography without CSS", () => {
     const result = resolveWidgetStyle({}, { recipe: "button" });
     expect(result.layout.minWidth).toEqual({ unit: "px", value: 72 });
-    expect(result.layout.padding).toEqual({ top: 3, right: 12, bottom: 3, left: 12 });
+    expect(result.layout.padding).toEqual({ top: 3, right: 16, bottom: 3, left: 16 });
     expect(result.paint.typography?.lineHeight).toEqual({ unit: "px", value: 18 });
   });
   test("cleared overrides reveal defaults while zero remains an override", () => {
@@ -105,7 +105,7 @@ describe("shared widget defaults", () => {
   test("authored base values outrank recipe states; authored states outrank base", () => {
     expect(
       resolveWidgetStyle({}, { recipe: "button" }, { hovered: true }).paint.background,
-    ).toEqual(accent(0.1));
+    ).toEqual(accent(0.12));
     const base: PaintState = { recipe: "button", background: accent(0.07) };
     expect(resolveWidgetStyle({}, base, { hovered: true }).paint.background).toEqual(accent(0.07));
     const authored = {
@@ -441,7 +441,7 @@ describe("shared widget defaults", () => {
     const paint: PaintState = { recipe: "button", typography: { size: 26 } };
     resolveWidgetStyle({}, paint, { pressed: true });
     expect(paint).toEqual({ recipe: "button", typography: { size: 26 } });
-    expect(BUTTON_DEFAULTS.paint.typography.size).toBe(14);
+    expect(BUTTON_DEFAULTS.paint.typography.size).toBe(15);
   });
 });
 
@@ -551,7 +551,7 @@ test("a bare text field takes the base sheet's frame, a bare box does not", () =
 describe("overlay washes", () => {
   test("an untinted button's hover is unchanged", () => {
     const r = resolveWidgetStyle({}, { recipe: "button" }, { kind: "button", hovered: true });
-    expect(r.paint.background).toEqual(accent(0.1));
+    expect(r.paint.background).toEqual(accent(0.12));
     expect(r.paint.overlay).toBeUndefined();
   });
   test("a tinted button keeps its tint and gains the hover wash", () => {
@@ -561,7 +561,7 @@ describe("overlay washes", () => {
       { kind: "button", hovered: true },
     );
     expect(r.paint.background).toEqual(accent(0.07));
-    expect(r.paint.overlay).toEqual(accent(0.1));
+    expect(r.paint.overlay).toEqual(accent(0.12));
   });
   test("pressed replaces the hover wash", () => {
     const r = resolveWidgetStyle(
@@ -569,7 +569,7 @@ describe("overlay washes", () => {
       { recipe: "button", background: accent(0.07) },
       { kind: "button", hovered: true, pressed: true },
     );
-    expect(r.paint.overlay).toEqual(accent(0.18));
+    expect(r.paint.overlay).toEqual(accent(0.12));
   });
   test("a tinted button at rest has no overlay", () => {
     const r = resolveWidgetStyle(
@@ -602,7 +602,7 @@ describe("overlay washes", () => {
       },
       { kind: "button", hovered: true },
     );
-    expect(r.paint.overlay).toEqual(accent(0.1));
+    expect(r.paint.overlay).toEqual(accent(0.12));
   });
   test("tool and tint buttons wash too", () => {
     for (const recipe of ["tool-button", "tint-button"] as const) {
@@ -679,11 +679,11 @@ describe("preview state", () => {
   test("hover forces the hover wash", () => {
     const r = previewed({ ...tinted, previewState: "hover" });
     expect(r.paint.background).toEqual(accent(0.07));
-    expect(r.paint.overlay).toEqual(accent(0.1));
+    expect(r.paint.overlay).toEqual(accent(0.12));
   });
   test("pressed forces the pressed wash", () => {
     const r = previewed({ ...tinted, previewState: "pressed" });
-    expect(r.paint.overlay).toEqual(accent(0.18));
+    expect(r.paint.overlay).toEqual(accent(0.12));
   });
   test("no preview state leaves the rest look", () => {
     expect(previewed(tinted).paint.overlay).toBeUndefined();

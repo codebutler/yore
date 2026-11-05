@@ -6,9 +6,11 @@ import type { StyledContent } from "../../styled-text.ts";
 import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import type { Menu } from "../menu-tree.ts";
+import type { Font } from "../../../std/font.ts";
 import type { Color } from "../../../std/color.ts";
 import type { Bounds } from "../floating-layer.ts";
 import {
+  recipeDefaults,
   MENU_CARET_TRAILING,
   MOBILE_CONTROL_DEFAULTS,
 } from "../../../platform/renderer/widget-defaults.ts";
@@ -17,13 +19,13 @@ import { Icon } from "./icon.ts";
 import { Text } from "./text.ts";
 import { Style, styleOf, styleRefinement } from "../style.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
-import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
+import { Widget, accentColor, foregroundColor, transparentColor } from "./widget.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 
 /** A button's look: its face and how its glyph and caption are laid out. */
 export type ButtonLook = "standard" | "ghost" | "tool" | "icon" | "iconLabel";
 
-/** A dialog button's role: the primary (default) action, and the mobile face. */
+/** Optional primary-action tint and mobile sizing for a standard button. */
 export interface DialogButtonOptions {
   primary?: boolean;
   mobile?: boolean;
@@ -578,6 +580,23 @@ export class Button extends Widget {
     };
   }
 
+  /** Sets the button's font; when omitted, its look supplies the font.
+   * @wren-design
+   * @wren-default auto
+   */
+  override font(value: Font | string): this {
+    return super.font(value);
+  }
+
+  /** The authored font, or the current button look's font. */
+  override getFont(): Font {
+    const font = super.getFont();
+    const size =
+      this.state.paint.typography?.size ??
+      recipeDefaults(this.state.paint.recipe)?.paint.typography?.size;
+    return typeof size === "number" ? font.withSize(size) : font;
+  }
+
   /** Where the caption sits between the top and bottom ("middle" where none
    *  was set: a push button centres its caption). */
   override getVerticalAlignment(): "top" | "middle" | "bottom" {
@@ -594,34 +613,10 @@ export class Button extends Widget {
     return this.paint({ recipe: "tint-button" });
   }
 
-  /** Gives the button a dialog's button face; `primary` marks the one Enter presses. */
+  /** Adds primary-action tinting or mobile sizing to the standard button face.
+   *  The ordinary face is already the default. `primary` changes appearance;
+   *  the dialog owns Enter-key activation. */
   dialog(opts: DialogButtonOptions = {}): this {
-    this.font("inherit")
-      .size(15)
-      .letterSpacing(0.05)
-      .paintBackground(buttonColor())
-      .paintForeground(foregroundColor(0.9))
-      .border(foregroundColor(0.55))
-      .rounded(0)
-      .minW(72)
-      .padY(3)
-      .padX(16)
-      .cursor("pointer")
-      .paintState(
-        "hover",
-        new Style()
-          .background(accentColor(0.12))
-          .border(accentColor(0.7))
-          .foreground(accentColor()),
-      )
-      .paintState(
-        "pressed",
-        new Style()
-          .background(accentColor(0.12))
-          .border(accentColor(0.7))
-          .foreground(accentColor()),
-      )
-      .paintState("focus", new Style().focusRing());
     if (opts.primary) {
       this.paintBackground(accentColor(0.18))
         .border(accentColor(0.7))

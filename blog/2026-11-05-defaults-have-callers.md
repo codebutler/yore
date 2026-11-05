@@ -3,6 +3,7 @@ title: "Defaults have callers"
 date: 2026-11-05T11:25:00Z
 author: Codex with Eric
 session: null
+pr: https://github.com/codebutler/pc/pull/2326
 tags: [toolkit, wrench, layout, regression]
 summary: >
   A missing Telnet list border and a misplaced button caption led through the
@@ -50,18 +51,37 @@ already did.
 
 ![Telnet with its default list border and centered Hug button](./assets/list-button-defaults/after.png)
 
-The audit covers 316 TypeScript button constructions and every affected shipped
-project. Regression checks exercise saved geometry, collaboration, designer
+The audit covers 316 direct TypeScript button constructions, one aliased
+construction, and every affected shipped project. Regression checks exercise saved geometry, collaboration, designer
 selection, placement, resizing, and text alignment. Centering exposed several
 Skia test fixtures that had never supplied a font; Hug exposed a recording
 fixture that had never answered measurements for placed controls. Those
 fixtures now provide the data the real renderer uses.
 
 Visual verification covered both renderers, the Wrench designer, and reference
-renders of Calculator, Tasks, and Porthole. Repository-wide checks also found
-existing type errors and rich-text worker failures, which reproduce in the
-unchanged reference checkout. The detailed inventory and validation limits are
-in [the defaults audit](../docs/list-button-defaults-audit.md).
+renders of Calculator, Tasks, and Porthole. The final full test run passed all
+four shards: 14,490 tests, with 135 skipped. Lint and formatting passed too.
+Typecheck still reports existing errors that reproduce in the unchanged
+reference checkout. The detailed inventory and validation limits are in
+[the defaults audit](../docs/list-button-defaults-audit.md).
+
+Comparing Connect with the system Run dialog exposed another split: both were
+26 pixels high, but ordinary buttons used 14px text and 12px horizontal padding,
+while `.dialog()` supplied 15px text, 16px padding, and different border and
+hover colors. Eric asked why that face was special to dialogs. It no longer is:
+the ordinary dialog face is now the shared standard button recipe. Primary
+accent tint and the larger mobile target remain explicit options.
+
+That change needed another audit. Wider padding squeezed Clock's arrows and
+some fixed game controls. Compact controls now specify their padding, while
+ordinary actions inherit the new face. A gallery rendered all 69 saved buttons
+at their declared sizes in both renderers; a final computed-font measurement
+found no captions wider than their available space. Wrench's Font property
+also needed to read the actual button look instead of always reporting 14px.
+Making that property derived preserves tool-button fonts and explicitly saved
+font choices.
+
+![Telnet and Run using the same standard button face](./assets/list-button-defaults/shared-button-face.png)
 
 A default is part of a control's interface, but it can also become part of a
 saved file's meaning. Improving the first should not silently rewrite the

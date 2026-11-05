@@ -95,6 +95,7 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
           new Button("‹")
             .w(30)
             .minW(0)
+            .padX(0)
             .ariaLabel("Previous month")
             .onClick(() => {
               if (month.getUTCFullYear() === 1 && month.getUTCMonth() === 0) return;
@@ -105,6 +106,7 @@ export async function dateTimeDialog(options: DateTimeDialogOptions): Promise<st
           new Button("›")
             .w(30)
             .minW(0)
+            .padX(0)
             .ariaLabel("Next month")
             .onClick(() => {
               month.setUTCMonth(month.getUTCMonth() + 1);

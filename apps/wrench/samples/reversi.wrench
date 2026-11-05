@@ -35,6 +35,7 @@ forms:
           Click: newClick
         props:
           text: New Game
+          padX: 8
       - id: c_score
         type: Text
         name: scoreText

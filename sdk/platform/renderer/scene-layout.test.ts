@@ -1785,7 +1785,7 @@ test("a preview state reaches the resolved paint through scene layout", () => {
     expect(layout.get(tinted.id).paint.overlay).toBeUndefined();
     scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: "hover" } }]);
     layout.flush(scene, environment);
-    expect(layout.get(tinted.id).paint.overlay).toEqual({ token: "accent", opacity: 0.1 });
+    expect(layout.get(tinted.id).paint.overlay).toEqual({ token: "accent", opacity: 0.12 });
     scene.apply([{ type: "paint", id: tinted.id, changes: { previewState: undefined } }]);
     layout.flush(scene, environment);
     expect(layout.get(tinted.id).paint.overlay).toBeUndefined();

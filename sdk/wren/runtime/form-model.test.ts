@@ -282,10 +282,10 @@ describe("blankForm / parse / serialize", () => {
       text: "go",
       enabled: true,
       visible: true,
-      font: "default 14px",
       background: null,
       extra: "keep",
     });
+    expect(doc.controls[0]?.props.font).toBeUndefined(); // The button look supplies its font.
   });
 
   test("duplicate control ids are rejected; form size floors at FORM_MIN", () => {
@@ -1098,6 +1098,20 @@ describe("derived rows are saved against their own default (Button padding)", ()
     return value;
   };
 
+  test("explicit fonts survive a save while omitted fonts follow the button look", () => {
+    for (const [props, expected] of [
+      [{}, "default 15px"],
+      [{ look: "tool" }, "default 14px"],
+      [{ font: "default 14px" }, "default 14px"],
+      [{ font: "default 18px bold" }, "default 18px bold"],
+    ] as const) {
+      const saved = reloaded(button(props));
+      const instance = BUILTIN_CONTROLS.type("Button").build("run", saved.props);
+      expect(instance.get("font")).toBe(expected);
+      instance.dispose();
+    }
+  });
+
   test("a new Button stores no padding, and writes none", () => {
     const doc = button({});
     expect(controlById(doc, "b1")!.props.padX).toBeUndefined();
@@ -1112,11 +1126,11 @@ describe("derived rows are saved against their own default (Button padding)", ()
     expect(padX(parseForm(serializeForm(doc)))).toBe(12);
   });
 
-  test("0 on a standard Button survives, and 12 there is just the default", () => {
+  test("0 on a standard Button survives, and 16 there is just the default", () => {
     const zero = button({ padX: 0 });
     expect(reloaded(zero).props.padX).toBe(0);
     expect(padX(parseForm(serializeForm(zero)))).toBe(0);
-    expect(changedProps(controlById(button({ padX: 12 }), "b1")!)).not.toHaveProperty("padX");
+    expect(changedProps(controlById(button({ padX: 16 }), "b1")!)).not.toHaveProperty("padX");
     // 0 on a tool Button with a glyph IS its default: not written.
     const tool = button({ look: "tool", iconName: "play", padX: 0 });
     expect(changedProps(controlById(tool, "b1")!)).not.toHaveProperty("padX");

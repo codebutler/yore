@@ -480,9 +480,9 @@ describe("a derived row's default follows the control's other rows", () => {
     expect(valuesFor(BUILTIN_CONTROLS, zero, ["t1"]).values.padX).toBe(
       defaultsFor(BUILTIN_CONTROLS, zero, ["t1"]).padX,
     );
-    // A standard Button's default is the face's 12 / 3, and 0 is bold there.
+    // A standard Button's default is the face's 16 / 3, and 0 is bold there.
     const standard = setProp(doc(), "c_a", "padX", 0);
-    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padX: 12, padY: 3 });
+    expect(defaultsFor(BUILTIN_CONTROLS, standard, ["c_a"])).toMatchObject({ padX: 16, padY: 3 });
     expect(valuesFor(BUILTIN_CONTROLS, standard, ["c_a"]).values.padX).toBe(0);
   });
 

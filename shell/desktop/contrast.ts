@@ -51,11 +51,26 @@ export function lightInkForPicture(
         continue;
       }
       const index = (Math.floor(sourceY) * image.width + Math.floor(sourceX)) * 4;
-      const alpha = image.data[index + 3] / 255;
+      const alphaByte = image.data[index + 3];
+      const red = image.data[index];
+      const green = image.data[index + 1];
+      const blue = image.data[index + 2];
+      const [backgroundRed, backgroundGreen, backgroundBlue] = background;
+      if (
+        alphaByte === undefined ||
+        red === undefined ||
+        green === undefined ||
+        blue === undefined ||
+        backgroundRed === undefined ||
+        backgroundGreen === undefined ||
+        backgroundBlue === undefined
+      )
+        throw new RangeError(`Desktop wallpaper pixel ${index} is incomplete`);
+      const alpha = alphaByte / 255;
       brightness += luminance([
-        image.data[index] * alpha + background[0] * (1 - alpha),
-        image.data[index + 1] * alpha + background[1] * (1 - alpha),
-        image.data[index + 2] * alpha + background[2] * (1 - alpha),
+        red * alpha + backgroundRed * (1 - alpha),
+        green * alpha + backgroundGreen * (1 - alpha),
+        blue * alpha + backgroundBlue * (1 - alpha),
       ]);
     }
   const backgroundLuminance = brightness / 9;

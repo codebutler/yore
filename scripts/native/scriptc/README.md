@@ -49,10 +49,13 @@ compatibility work. A successful arithmetic/FFI executable does not settle those
 `toolchain.mjs` builds Yore's fork of the compiler,
 [codebutler/scriptc](https://github.com/codebutler/scriptc), at the commit it
 pins (`SCRIPTC_REF`), separately from repository dependencies. It needs Node 24
-or later, network access for the clone, pnpm and the codegen helper, and
-Homebrew `llvm@22` for the runtime pack. The build is cached under
-`~/Library/Caches/Yore Native/scriptc-<ref>` and reused while the pin stays the
-same; the script prints the path of the cached `scriptc-cli` wrapper.
+or later, network access for the clone and pnpm, and Homebrew `llvm@22`,
+`cmake` and `ninja`. Both the runtime pack and LLVM codegen helper build from
+the pinned checkout; a matching npm package version does not guarantee the
+helper contains that commit's fixes. The build is cached under
+`~/Library/Caches/Yore Native/scriptc-<ref>` and reused while both the pin and
+preparation recipe match. Existing same-ref caches with an npm helper are
+rebuilt once. The script prints the cached `scriptc-cli` wrapper's path.
 
 ```sh
 work=$(mktemp -d /tmp/yore-scriptc.XXXXXX)

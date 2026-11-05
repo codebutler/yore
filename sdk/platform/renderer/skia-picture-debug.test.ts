@@ -1,12 +1,19 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { bindTestStorage } from "../storage-test-fixture.ts";
 import { maskPictures, windowPictures } from "./skia-picture-budget.ts";
-import { installPictureDebug, resetPictureDebug } from "./skia-picture-debug.ts";
+import {
+  installPictureDebug,
+  noteWindowPicture,
+  pictureCachingEnabled,
+  resetPictureDebug,
+  setPictureCaching,
+} from "./skia-picture-debug.ts";
 
 afterEach(() => resetPictureDebug());
 
 interface PictureDebugGlobal {
   memory(): Record<string, number>;
+  dump(): unknown[];
 }
 const pictures = () => (globalThis as { yoreSkiaPictures?: PictureDebugGlobal }).yoreSkiaPictures!;
 
@@ -40,6 +47,26 @@ test("the debug view shows each budget's ceiling and warns once when a mask is e
   } finally {
     for (const owner of owners) maskPictures.forget(owner);
     warn.mockRestore();
+    unbind();
+  }
+});
+
+test("a reset forgets the counts and turns caching back on", () => {
+  resetPictureDebug();
+  const unbind = bindTestStorage(new Map([["yore.skia.pictureDebug", "1"]]));
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    installPictureDebug();
+    noteWindowPicture(7, "recorded");
+    noteWindowPicture(7, "reused");
+    expect(pictures().dump()).toHaveLength(1);
+    setPictureCaching(false);
+    resetPictureDebug();
+    expect(pictureCachingEnabled()).toBe(true);
+    installPictureDebug();
+    expect(pictures().dump()).toEqual([]);
+  } finally {
+    log.mockRestore();
     unbind();
   }
 });

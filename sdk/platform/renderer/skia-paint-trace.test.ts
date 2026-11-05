@@ -260,12 +260,14 @@ test("the renderer reports a display list's record, reuse and an animation's par
   }
 });
 
-test("a storage read that throws is retried, not latched off", () => {
+test("a storage read that throws is retried once a frame, not latched off", () => {
   setPaintTraceEnabled(false);
   resetPaintTraceFlag();
   const failing = { on: true };
+  let reads = 0;
   const local = {
     get: (key: string) => {
+      reads++;
       if (failing.on) throw new Error("storage denied");
       return key === "yore.skia.paintTraceDebug" ? "1" : null;
     },
@@ -281,7 +283,30 @@ test("a storage read that throws is retried, not latched off", () => {
   });
   try {
     expect(paintTraceEnabled()).toBe(false);
+    expect(reads).toBe(1);
+    // The hot path asks many times a frame: it does not read again.
+    for (let i = 0; i < 100; i++) expect(paintTraceEnabled()).toBe(false);
+    noteFrameCause("apply");
+    expect(reads).toBe(1);
+    // The next frame reads again; it still throws.
+    beginPaintTraceFrame();
+    endPaintTraceFrame();
+    expect(reads).toBe(2);
+    expect(paintTraceEnabled()).toBe(false);
+    expect(reads).toBe(2);
+    // Storage recovers: the next frame finds the flag.
     failing.on = false;
+    expect(paintTraceEnabled()).toBe(false);
+    beginPaintTraceFrame();
+    endPaintTraceFrame();
+    expect(reads).toBe(3);
+    expect(paintTraceEnabled()).toBe(true);
+    // A reset reads at once, throttle or not.
+    failing.on = true;
+    resetPaintTraceFlag();
+    expect(paintTraceEnabled()).toBe(false);
+    failing.on = false;
+    resetPaintTraceFlag();
     expect(paintTraceEnabled()).toBe(true);
   } finally {
     unbind();

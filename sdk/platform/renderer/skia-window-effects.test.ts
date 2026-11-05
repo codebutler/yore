@@ -836,7 +836,7 @@ function withoutFirstLayout(tree: SkiaTree, laidOut: { on: boolean }): () => voi
   return () => delete (layout as { has?: unknown }).has;
 }
 
-test("a run waiting for its window's first layout keeps waiting, then plays", async () => {
+test("a run waiting for its window's first layout keeps waiting, within its bound, then plays", async () => {
   const view = mountTree();
   const clock = { now: 1000 };
   const { effects } = effectsFor(view.tree, clock);
@@ -863,8 +863,9 @@ test("a run waiting for its window's first layout keeps waiting, then plays", as
       () => void minimized++,
     );
     void genie.then((played) => void (settled = played));
-    // Frames go by, long past the run's duration, with no layout yet.
-    for (const now of [2000, 5000, 9000]) {
+    // Frames go by, past the run's duration but inside the wait's bound,
+    // with no layout yet.
+    for (const now of [1300, 1600, 1950]) {
       clock.now = now;
       frame();
     }
@@ -874,13 +875,110 @@ test("a run waiting for its window's first layout keeps waiting, then plays", as
     expect(effects.animating).toBe(true);
     // The layout lands: the run starts there and plays its whole length.
     laidOut.on = true;
-    clock.now = 10_000;
+    clock.now = 1990;
     frame();
     expect(effects.animating).toBe(true);
     expect(minimized).toBe(0);
     clock.now = 20_000;
     frame();
     expect(await genie).toBe(true);
+    expect(minimized).toBe(1);
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a sheet whose window never gets a first layout lands its end state after a bounded wait", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects, counts } = effectsFor(view.tree, clock);
+  const paint = () =>
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  const frame = () => {
+    effects.advance([view.tree]);
+    paint();
+  };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    paint();
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    const steps: number[] = [];
+    const sheet = effects.sheet(
+      view.root.id,
+      () => ({ left: 0, top: 0, width: 10, height: 10 }),
+      "minimize",
+      (progress) => void steps.push(progress),
+    );
+    clock.now = 1500;
+    frame();
+    expect(effects.animating).toBe(true);
+    expect(effects.outputDamage()).toBe(FULL_DAMAGE);
+    // A second past its queueing, with still no layout, the wait ends: the
+    // run lands its end state at once, never drawing a mesh.
+    clock.now = 2000;
+    frame();
+    expect(await sheet).toBe(true);
+    expect(steps).toEqual([1]);
+    expect(effects.animating).toBe(false);
+    expect(counts.meshes).toBe(0);
+    // The waiting frames left the window out unbounded, so the frame after
+    // repaints whole; then the effects are idle.
+    clock.now = 2016;
+    effects.advance([view.tree]);
+    expect(effects.outputDamage()).toBe(FULL_DAMAGE);
+    paint();
+    clock.now = 2032;
+    effects.advance([view.tree]);
+    expect(effects.outputDamage()).toBe(NO_DAMAGE);
+    paint();
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("a genie whose window never gets a first layout completes once, after a bounded wait", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects } = effectsFor(view.tree, clock);
+  const frame = () => {
+    effects.advance([view.tree]);
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    frame();
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    let minimized = 0;
+    const genie = effects.genieMinimize(
+      view.root.id,
+      { left: 0, top: 90, width: 10, height: 10 },
+      [view.root.id],
+      () => void minimized++,
+    );
+    clock.now = 1999;
+    frame();
+    expect(effects.animating).toBe(true);
+    clock.now = 2000;
+    frame();
+    // Its completion runs once, and the run reports played, so policy does
+    // not queue a flip to wait again.
+    expect(await genie).toBe(true);
+    expect(minimized).toBe(1);
+    expect(effects.animating).toBe(false);
+    clock.now = 2016;
+    frame();
     expect(minimized).toBe(1);
   } finally {
     restore();

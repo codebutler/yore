@@ -62,11 +62,13 @@ export function installPictureDebug(): void {
     console.warn("[skia-picture] icon mask budget evicted a mask", memory());
   });
 }
-/** Forget the flags and the debug view, so the next draw reads storage
- *  again (tests). */
+/** Forget the flags, the counts and the debug view, and turn caching back
+ *  on, so the next draw reads storage again (tests). */
 export function resetPictureDebug(): void {
   enabled = undefined;
   verifyDamage = damageDebug = false;
+  caching = true;
+  records.clear();
   stopMaskWarning?.();
   stopMaskWarning = null;
   delete (globalThis as { yoreSkiaPictures?: unknown }).yoreSkiaPictures;

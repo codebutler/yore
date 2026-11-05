@@ -45,6 +45,9 @@ type CloseCapture = { trees: readonly SkiaTree[]; resolve: (release: () => void)
 type Run = {
   trees: readonly SkiaTree[];
   start: number | null;
+  /** When the run was queued: a run whose windows have no layout yet waits
+   *  at most `LAYOUT_WAIT_MS` from here. */
+  queuedAt: number;
   duration: number;
   reverse: boolean;
   kind: "dissolve" | "genie" | "flip" | "morph" | "sheet";
@@ -81,6 +84,12 @@ type Wobble = {
   /** The mesh bounds the last paint drew, desktop CSS px. Null until drawn. */
   drawn: readonly Rect[] | null;
 };
+
+/** How long a queued run waits for its windows' first layout (a layout
+ *  worker that has not answered, #1974) before it lands its end state
+ *  without playing. A window that stays listed and never lays out would
+ *  otherwise keep the effects animating, and every frame full, forever. */
+const LAYOUT_WAIT_MS = 1000;
 
 /** A mesh's or quad's pixels may land a hair past its vertices (filtering,
  *  edge coverage): CSS px added around every bound an effect reports. */
@@ -344,7 +353,10 @@ export class SkiaWindowEffects implements WindowEffectsHost {
   }
   #queue(
     ids: readonly WidgetId[],
-    spec: Omit<Run, "trees" | "start" | "snapshots" | "morph" | "effects" | "resolve" | "drawn">,
+    spec: Omit<
+      Run,
+      "trees" | "start" | "queuedAt" | "snapshots" | "morph" | "effects" | "resolve" | "drawn"
+    >,
   ): Promise<boolean> {
     if (this.#disposed) return Promise.resolve(false);
     if (spec.kind !== "morph" && !this.#meshes()) return Promise.resolve(false);
@@ -359,6 +371,7 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         ...spec,
         trees,
         start: null,
+        queuedAt: this.now(),
         snapshots: new Map(),
         morph: new Map(),
         effects: new Map(),
@@ -509,6 +522,27 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     } finally {
       surface.dispose();
     }
+  }
+  /** End a run at its end state at once, as `#dropMeshEffects` does: a
+   *  sheet at its last step, a morph's geometry applied, a minimize's
+   *  completion run (once, by `#finish`). It reports played, so policy does
+   *  not fall back to another effect that would wait the same way. */
+  #land(run: Run): void {
+    const errors: unknown[] = [];
+    try {
+      run.onFrame?.(1);
+      const apply = run.apply;
+      run.apply = undefined;
+      apply?.();
+    } catch (e) {
+      errors.push(e);
+    }
+    try {
+      this.#finish(run, true);
+    } catch (e) {
+      errors.push(e);
+    }
+    if (errors.length) throw new AggregateError(errors, "Window effect settlement failed");
   }
   #finish(run: Run, played: boolean): void {
     if (!this.#runs.delete(run)) return;
@@ -866,8 +900,12 @@ export class SkiaWindowEffects implements WindowEffectsHost {
         continue;
       }
       // A window whose layout worker has not answered yet has nothing to
-      // capture: its effect starts with its first layout (#1974).
-      if (run.trees.some((tree) => !tree.layout.has(tree.scene.rootId))) continue;
+      // capture: its effect starts with its first layout (#1974), or, after
+      // a bounded wait, lands its end state without playing.
+      if (run.trees.some((tree) => !tree.layout.has(tree.scene.rootId))) {
+        if (now - run.queuedAt >= LAYOUT_WAIT_MS) this.#land(run);
+        continue;
+      }
       run.start = now;
       run.steppedAt = now;
       run.onFrame?.(0);

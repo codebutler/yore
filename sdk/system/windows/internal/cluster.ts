@@ -386,9 +386,11 @@ export function bindClusterDrag(frame: Window): void {
       // A carried member follows the lead's delta on the device-pixel grid,
       // as the lead does (`windowDragPosition`): a member at an odd CSS px
       // offset from the lead would otherwise land between device pixels at
-      // a fractional scale and re-record its raster every frame.
+      // a fractional scale and re-record its raster every frame. The grid is
+      // the one the lead's renderer placed the step on, carried by the
+      // event, so the two can never disagree.
       if (event.type === "drag-move" && starts) {
-        const scale = widgetKernel(frame).environment?.services.geometry.read().scale ?? 1;
+        const { scale } = event.gesture;
         for (const s of starts)
           if (s.frame !== frame)
             s.frame.setGeometry({

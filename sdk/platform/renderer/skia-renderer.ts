@@ -11038,13 +11038,14 @@ export class SkiaWidgetRenderer
             });
           }
           if (drag.started && current()) {
+            const scale = tree.target.scale;
             const next = windowDragPosition(
               drag.frame,
               dx,
               dy,
               !!tree.snapSource?.(),
               tree.dragClamp,
-              tree.target.scale,
+              scale,
             );
             if (current()) this.#geometry(tree, next, false);
             if (current())
@@ -11059,6 +11060,7 @@ export class SkiaWidgetRenderer
                       x: next.left - drag.frame.left,
                       y: next.top - drag.frame.top,
                     },
+                    scale,
                   },
                 },
               });

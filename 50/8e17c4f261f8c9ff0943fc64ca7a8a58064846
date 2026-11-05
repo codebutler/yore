@@ -1,0 +1,39 @@
+apps/archiver/extract.ts
+  s_d32a35bef22d9f::t_9fe2ca84cbbe9c 164,167,285
+apps/calendar/recurrence.ts
+  s_d32a35bef22d9f::t_b9990224cea735 128,205
+sdk/lib/toy-shell.ts
+  s_d32a35bef22d9f::t_d65a369f122982 319
+sdk/platform/native/audio/task-fixture.ts
+  s_d32a35bef22d9f::t_b9f34fedfcdadc 20
+sdk/platform/renderer/dom/dialog-host.ts
+  s_d32a35bef22d9f::t_64d1453c554714 432,486
+sdk/platform/renderer/dom/dom-window-effects.ts
+  s_d32a35bef22d9f::t_bda918a53d10ee 270,305,536-539
+sdk/system/files/internal/plugins/classic-mac/index.ts
+  s_d32a35bef22d9f::t_892f0ee4b7d7e2 228
+sdk/system/vnet.ts
+  s_d32a35bef22d9f::t_709273ca33e130 586
+sdk/wren/language/diagnostics.ts
+  s_d32a35bef22d9f::t_202c6e3a2e745e 672
+sdk/wren/language/service.ts
+  s_d32a35bef22d9f::t_27ce1c53e6836c 1148,1161,1167,1738
+sdk/wren/runtime/form-model.ts
+  s_d32a35bef22d9f::t_38a92ef9fc6300 908,1097
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "508e17c4f261f8c9ff0943fc64ca7a8a58064846",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+wren: hello from wren
+wren: sum 300000
+wren: [1, 2, 3]
+result: 0

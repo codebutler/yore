@@ -44,6 +44,22 @@ resize, worker shutdown, and the no-extraction constraint. The existing desktop
 also has dynamic JavaScript/vendor loading and workers that require separate
 compatibility work. A successful arithmetic/FFI executable does not settle those.
 
+## Capability probes (plan Task 0.3)
+
+`bun scripts/native/scriptc/probes/run.mjs [probe …]` builds each probe in
+`probes/<name>/` with the pinned toolchain, runs it under Bun and natively,
+and compares both with its `expected.txt` ("time " lines are reported, not
+compared). Measured 2026-11-04 on macOS arm64 at the pinned `SCRIPTC_REF`.
+
+| Probe | Result |
+|---|---|
+| `worker-through-argument` | **The asked form fails; four others pass.** `new Worker(url)` with the URL a function parameter, or an object-table entry (`new Worker(TABLE.child)`), is refused at build time: SC2020 "'this Worker entry point' … has no scriptc lowering yet", hint "the worker entry must resolve to a statically compiled source file". A literal `new Worker(new URL("./x.ts", import.meta.url))`, a `const` alias of that URL, a table of factories each holding a literal, and a `switch` by id returning one all build and run. Task 2.1 takes the fallback: a per-host table of factories keyed by worker id. |
+| `worker-shared-buffer` | PASS. A 4 MiB `SharedArrayBuffer` frame with `Atomics.wait`/`notify` round-trips between threads in 0.26 ms a frame natively (Bun 0.31). A `postMessage` copy of the same frame: 0.40 ms natively, 0.73 ms under Bun. |
+| `fork-session` | PASS. `child_process.fork()` of a module path re-executes the binary; `process.send` works both ways; arguments start at `process.argv[2]`. |
+| `broadcast-channel` | PASS with `node:worker_threads`' `BroadcastChannel` across a worker. The global `BroadcastChannel` is the unimplemented one (SC2020 when constructed, per scriptc's globals docs): import the class. |
+| `skia-frame-static` | See its README. |
+| `wasm-from-bytes` | **FAILS: the vendored Emscripten glue does not run under scriptc.** It builds (the glue is untyped, so it compiles to the dynamic tier) and fails at run time, at one gap after another (each found by working around the one before in a scratch copy): SC1031, destructuring a dynamic import's namespace (`const{createRequire}=await import("node:module")`, the glue's Node branch); SC2020, calling `createRequire` from that namespace; with the Node branch off, SC1042, `&&` over mixed types (`globalThis.TextDecoder && new TextDecoder()`); then SC2002, a record-shape mismatch on the glue's own import object (`{ env: wasmImports, … }`). The same program under Bun, with the glue given an `instantiateWasm` hook and the bytes, prints the expected lines (glue load 4 ms, run 14 ms). wasm-api.ts itself is not in question (the Linux runtime runs on it). Recording `scriptc coverage`'s wasm output for Wren, Yoga and CanvasKit is moot under D5: no build-time translation. |
+
 ## Reproduce
 
 `toolchain.mjs` builds Yore's fork of the compiler,

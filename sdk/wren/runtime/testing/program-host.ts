@@ -125,9 +125,9 @@ import { makePainter } from "../../../gui/internal/painters.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { HostBindings } from "../../bindings/dispatch.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
-import { wrapForm } from "../../generated/gui/form/host.ts";
+import { wrapForm, bindings as formBindings } from "../../generated/gui/form/host.ts";
 import { Form as FormDesc } from "../../generated/gui/form/Form.ts";
-import { constructorsOf } from "../../bindings/define.ts";
+import { constructorsOf, type ClassConstructorsImpl } from "../../bindings/define.ts";
 import { designTypeOf } from "../controls/widget-control.ts";
 import { bindProgramHistory } from "../../../system/windows/internal/program-history.ts";
 import type { Menu } from "../../../gui/internal/menu-tree.ts";
@@ -988,24 +988,28 @@ export async function startProgramHost(
   const formPrints: [string, PrintOptions][] = [];
   /** Each waiting showDialog() call's form (the harness's onWait). */
   const dialogOfCall = new Map<number, Form>();
-  /** Observe print and popup requests; construction, presentation, loading,
-   *  hiding, closing and visibility are the shipped Form's unchanged. */
-  class RecordingForm extends Form {
-    override popupMenu(menu: Menu, x?: number, y?: number): this {
-      popups.push([fidOf.get(this) ?? "", menu, x ?? null, y ?? null]);
-      return this;
-    }
-    override print(options: PrintOptions = {}): this {
-      formPrints.push([
-        fidOf.get(this) ?? "",
-        { title: this.getTitle(), ...this.getPageSetup(), ...options },
-      ]);
-      return this;
-    }
-  }
+  // Use generated constructor conversion, including nested Document handles.
+  // Only print/popup presentation is recorded; no lifecycle method changes.
+  const constructForm = (
+    formBindings.find((b) => b.desc === FormDesc)!.impl as ClassConstructorsImpl
+  ).constructors.new!;
   const formConstructor = constructorsOf(FormDesc, {
-    new: (a) =>
-      wrapForm.wrap(new RecordingForm(a.options as ConstructorParameters<typeof Form>[0])),
+    new: (a, caller) => {
+      const instance = constructForm(a, caller) as Parameters<typeof wrapForm.unwrap>[0];
+      const host = wrapForm.unwrap(instance);
+      host.popupMenu = (menu: Menu, x?: number, y?: number) => {
+        popups.push([fidOf.get(host) ?? "", menu, x ?? null, y ?? null]);
+        return host;
+      };
+      host.print = (options: PrintOptions = {}) => {
+        formPrints.push([
+          fidOf.get(host) ?? "",
+          { title: host.getTitle(), ...host.getPageSetup(), ...options },
+        ]);
+        return host;
+      };
+      return instance;
+    },
   });
   // A document app's window shows one file (its document kind opens it,
   // lib/documents.ts): here the file is in `files`, saved at once.
@@ -1061,7 +1065,8 @@ export async function startProgramHost(
     indexed = false;
     fidOf.set(host, fid);
     establishWindowLifetime(host, formLife(fid));
-    if (docSpec && docId === docSpec.form) attachDocument(host, documentFor());
+    if (docSpec && docId === docSpec.form && host.document === null)
+      attachDocument(host, documentFor());
     // What the desktop's window system gives every window: its program's
     // UndoHistory is its history (History, Undo, Redo).
     host.own(bindProgramHistory(host));
@@ -2167,13 +2172,17 @@ export async function startProgramHost(
     async close(form) {
       const id = form !== undefined ? formOf(form) : p.forms[0]!.id;
       // Its close box: the form's own close request handler, as a block.
-      windowSystem(hostForm(id)).pressCloseBox();
+      await fakes.documents.close(hostForm(id));
       return settled();
     },
     windowOpen: (index) => windowOpen(index),
     async closeWindow(index) {
       const shown = windows[index];
       if (!shown) throw new Error(`no window ${index}`);
+      if (fakes.documents.owns(shown.window)) {
+        await fakes.documents.close(shown.window);
+        return settled();
+      }
       shown.closed = true;
       shown.window.setVisibility(false);
       return settled();

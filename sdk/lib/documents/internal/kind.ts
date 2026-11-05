@@ -111,6 +111,9 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
     options: { scheme?: string; signal: AbortSignal; program: Program },
   ): Promise<Session>;
   noteParticipants(win: Window, people: SessionParticipant[]): void;
+  /** Invite presentation belongs to the host, as the session's transport does. */
+  showInvite(session: Session, win: Window | null): Promise<void>;
+  toggleInvite(session: Session, win: Window | null): void;
   /** Whether the program answers exports as `format` now, and asking it. */
   answersExport(format: string): boolean;
   askExport(format: string, value: JsonValue): Promise<JsonValue>;
@@ -149,7 +152,21 @@ export function makeDocumentKind(
   signal: AbortSignal,
   deps: KindDeps,
 ): DocumentKind {
+  const problem = specProblem(spec);
+  if (problem) throw new YoreError(problem, "BAD_SPEC");
   return make(program, spec, signal, deps);
+}
+
+function specProblem(spec: DocumentKindSpec): string | null {
+  if (!spec.type || /[/\s.]/.test(spec.type))
+    return "A document kind needs a file type: letters and digits, no dots or slashes.";
+  if (!spec.label || spec.label.includes("/"))
+    return "A document kind needs a name for its folders, with no slashes.";
+  if (spec.content && spec.content !== "text" && spec.content !== "json")
+    return `A document's content is "text" or "json", not "${spec.content}".`;
+  if (spec.share && !spec.scheme)
+    return "A shared document kind needs a URL scheme: its invites open with it.";
+  return null;
 }
 
 /** What asking the program for a window came to. */
@@ -626,15 +643,14 @@ export class DocumentKind {
               session.members().map((m) => ({ name: m.name, pubkey: m.pubkey ?? undefined })),
             );
         });
-        await session.showInvite(this.#windowOf(open));
+        await this.#deps.showInvite(session, this.#windowOf(open));
       },
       // Leaving the session takes its invite window with it.
       stopSharing: (open) => open.detachSession(),
       showShareInfo: (open) => {
         const session = open.session();
         if (!session) return;
-        if (session.inviteShowing) void session.hideInvite();
-        else void session.showInvite(this.#windowOf(open));
+        this.#deps.toggleInvite(session, this.#windowOf(open));
       },
     };
     return hooks;

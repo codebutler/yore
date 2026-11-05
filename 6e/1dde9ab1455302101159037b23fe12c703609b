@@ -1,0 +1,29 @@
+sdk/platform/native/skia/ffi.test.ts
+  s_c8d97e7f5db6f0::t_67e0483d16fae6 1460-1464,1478-1480
+  s_c8d97e7f5db6f0::t_fd3e19982f7018 1424-1429,1434,1442-1446,1449
+sdk/platform/native/skia/metal.mm
+  s_c8d97e7f5db6f0::t_cd398e5866f142 1121-1125,1147-1149,1180-1184
+docs/perf/2026-11-skia-output-damage.md
+  s_c8d97e7f5db6f0::t_3517cd12a77192 1022-1027
+scripts/native/desktop.ts
+  s_c8d97e7f5db6f0::t_3517cd12a77192 506-507
+scripts/native/desktop.test.ts
+  s_c8d97e7f5db6f0::t_359cfb3fcd7a5c 490-557
+  s_c8d97e7f5db6f0::t_d9d93c0020bcc2 489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e1dde9ab1455302101159037b23fe12c703609b",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

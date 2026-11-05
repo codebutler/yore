@@ -209,3 +209,12 @@ with settlement observations and raw reports. Successful early callbacks also
 report completion, ensuring a failed post is not lost merely because the
 callback returned normally. The ask ledger uses the same token so a nested
 failure cannot reject an outer request to the same handler.
+
+The nested ask probe also separated two unrelated stalls. Bun's pending
+rejection matcher stopped receiving Worker messages; awaiting the rejection
+before asserting it fixed that harness problem without changing the transport.
+Then the completion observer exposed a real gap: finishing a nested host call
+forgot the enclosing call still waiting to resume. The transport fix retains
+those enclosing waits. Both request timings remain covered: asking before the
+previous handler returns and asking from its completion notification, followed
+by an answer deliberately deferred to a later request.

@@ -1275,6 +1275,26 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
     } finally {
       window.dispose();
     }
+    // A frame that draws nothing records no Skia work, so its GPU time is
+    // the present's copy alone: measurable with the output texture (the copy
+    // is a GPU pass of its own), and nothing without (the drawable presents
+    // as it is). The copy counts if and only if the first is far above the
+    // second.
+    const emptyBusy = async (mode: "0" | "1") => {
+      const probe = outputWindow(owner, mode, { gpuTime: true });
+      try {
+        await timedFrame(probe, (canvas) => canvas.clear(owner.kit.WHITE)); // warm up
+        const samples: number[] = [];
+        for (let i = 0; i < 5; i++) samples.push((await timedFrame(probe, () => {})).timing.busyMs);
+        return samples.sort((a, b) => a - b)[2]!; // the median
+      } finally {
+        probe.dispose();
+      }
+    };
+    const withCopy = await emptyBusy("1");
+    const without = await emptyBusy("0");
+    expect(withCopy).toBeGreaterThan(0.005);
+    expect(withCopy).toBeGreaterThan(without * 5);
   } finally {
     owner.dispose();
   }

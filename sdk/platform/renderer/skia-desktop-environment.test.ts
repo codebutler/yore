@@ -30,6 +30,7 @@ import { skiaFrameProfiler } from "./skia-performance.ts";
 import { FULL_DAMAGE, isEmpty, type OutputDamage } from "./output-damage.ts";
 import {
   bindOutputDamageSwitch,
+  resetOutputDamageDebug,
   setOutputDamageDebug,
   type OutputDamageFrame,
 } from "./output-damage-debug.ts";
@@ -2101,6 +2102,9 @@ function rectsOf(damage: OutputDamage) {
 
 /** The verify oracle's verdicts for frames drawn while it is on. */
 function withVerify<T>(run: () => T): { result: T; frames: readonly OutputDamageFrame[] } {
+  // The recent-frames ring is module-level and capped; start from empty so a
+  // full ring left by an earlier test or file cannot hide this run's frames.
+  resetOutputDamageDebug();
   setOutputDamageDebug({ verify: true });
   const before = (
     globalThis as { yoreOutputDamage?: { frames(): OutputDamageFrame[] } }

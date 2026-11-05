@@ -1,0 +1,20 @@
+apps/groove/midi-file.ts
+  s_748db6edac0f8f::t_d9eab436666a23 263-266
+  s_748db6edac0f8f::t_5f6180a8844952 36-41,64-67,219-221,225-229,238,262,282,291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a1a718964029d9e3ca4ecb93aeb5cd2f229f71f",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

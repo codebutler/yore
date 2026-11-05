@@ -1,0 +1,142 @@
+sdk/gui/internal/widgets/list-view.test.ts
+  s_ec0c8074a55d01::t_6193d3cb64514e 7-18
+sdk/platform/renderer/scene-layout.test.ts
+  s_ec0c8074a55d01::t_6193d3cb64514e 856-881
+apps/wrench/collab-sync.test.ts
+  s_ec0c8074a55d01::t_203b5dd0ccb199 146-151
+  s_4dca1ea85277da::t_1b50a8bb6f7ca0 152-154
+apps/wrench/view.test.ts
+  s_ec0c8074a55d01::t_e6082a81dee578 8
+  s_ec0c8074a55d01::t_b9a0e525200d65 30-34,47
+  s_ec0c8074a55d01::t_eb5e1020829334 36-40,42-43,45
+  s_ec0c8074a55d01::t_94ba94181c21bb 35,41,46
+  s_ec0c8074a55d01::t_03179393d2a068 44
+sdk/wren/runtime/form-model.ts
+  s_ec0c8074a55d01::t_1f22c255201ec1 1756-1758,1766,1977-1979
+  s_ec0c8074a55d01::t_0abff274ce7dee 1759-1764
+blog/2026-11-05-defaults-have-callers.md
+  s_ec0c8074a55d01::t_5b6446e7119ae6 1-68
+apps/porthole/porthole.wap
+  s_ec0c8074a55d01::t_1f22c255201ec1 65
+sdk/wren/runtime/form-model.test.ts
+  s_ec0c8074a55d01::t_a2ae11e284e0b9 61,131-132,144,161,163-164
+  s_ec0c8074a55d01::t_6193d3cb64514e 60,62-74
+apps/wrench/debug-view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 129
+apps/omnia/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 215
+sdk/platform/renderer/skia-button-input.test.ts
+  s_ec0c8074a55d01::t_5c5babcb399b4f 3,11,18-20,28
+apps/wrench/store.test.ts
+  s_ec0c8074a55d01::t_c8c075ea8c472d 135-141
+apps/calendar/calendar-actions.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 82
+sdk/wren/gen/designer.ts
+  s_ec0c8074a55d01::t_b8e841bbaa932c 221-227,293
+sdk/gui/internal/widgets/property-grid.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 810
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_ec0c8074a55d01::t_b9a0e525200d65 3,14,20-22,25
+sdk/gui/internal/widgets/button.ts
+  s_ec0c8074a55d01::t_b8e841bbaa932c 110
+sdk/wren/runtime/controls/widget-control.ts
+  s_ec0c8074a55d01::t_b8e841bbaa932c 300-308
+sdk/gui/internal/widgets/history-panel.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 171,240
+sdk/platform/renderer/widget-defaults.ts
+  s_ec0c8074a55d01::t_b8e841bbaa932c 43
+sdk/gui/internal/widgets/console.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 495
+sdk/system/windows/internal/desktop-input-router-skia.test.ts
+  s_ec0c8074a55d01::t_2c82e0404c34fa 3,10,43-46
+apps/help/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 446,523
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_ec0c8074a55d01::t_a2ae11e284e0b9 553,560
+  s_ec0c8074a55d01::t_3f6b20323e1f91 567-571
+sdk/gui/internal/widgets/list-view.ts
+  s_ec0c8074a55d01::t_b8e841bbaa932c 356
+  s_ec0c8074a55d01::t_1f22c255201ec1 314,549-561
+  s_4dca1ea85277da::t_4dea32865c533d 562
+apps/settings-screensaver/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 141
+apps/settings-packages/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 212
+docs/list-button-defaults-audit.md
+  s_ec0c8074a55d01::t_c1f5d021d2fad8 1-51
+sdk/gui/internal/widgets/editor-chrome-widgets.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 323
+apps/installer/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 228
+sdk/gui/internal/widgets/sidebar.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 141
+apps/wrench/store.ts
+  s_ec0c8074a55d01::t_c8c075ea8c472d 1649-1655,1657-1658,1665-1666
+  s_ec0c8074a55d01::t_8dca54fe90f114 1656
+apps/wrench/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 4485
+sdk/gui/internal/widgets/quick-open.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 291
+sdk/wren/bindings/designer.ts
+  s_ec0c8074a55d01::t_b8e841bbaa932c 108-112
+sdk/system/documents/internal/document-dialog.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 247
+apps/wrench/bindings-view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 54
+apps/telnet/telnet.wap
+  s_ec0c8074a55d01::t_1f22c255201ec1 252
+apps/beacon/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 805
+apps/cards/view.ts
+  s_ec0c8074a55d01::t_3f6b20323e1f91 166
+apps/tasks/tasks.wap
+  s_ec0c8074a55d01::t_1f22c255201ec1 107
+apps/wrench/control-defaults.test.ts
+  s_ec0c8074a55d01::t_536ddc6861b19b 1-44
+docs/wren/SIGNATURES.md
+  s_6f3c89ec03652b::t_968f6e56f7c171 1772-1773,1798-1799
+docs/wren/declarations/gui/lists.wren
+  s_6f3c89ec03652b::t_ef4d693c4e8855 545-552,637-643
+sdk/gui/internal/widgets/column-browser.ts
+  s_ec0c8074a55d01::t_9f51e9e6cbc25f 424
+sdk/wren/generated/designer/ListView.ts
+  s_6f3c89ec03652b::t_413ce3589ca189 56-65
+sdk/wren/generated/gui/lists/ListView.ts
+  s_6f3c89ec03652b::t_3560f98d280ad4 70-74,186-192
+sdk/wren/generated/gui/lists/host.ts
+  s_6f3c89ec03652b::t_7edbdee60323ca 637-640
+sdk/wren/generated/designer/Button.ts
+  s_ec0c8074a55d01::t_660a70f32877c2 16-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43589f558bbc9cf5e1d071f535d1c0a8278393ec",
+  "prompts": {},
+  "sessions": {
+    "s_4dca1ea85277da": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab62-0076-7643-aa75-bd31d5fbb48a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6f3c89ec03652b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab63-6c66-7380-a405-1ac6e5d6742a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ec0c8074a55d01": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab61-2f62-76b1-8fab-e507d14656b8",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

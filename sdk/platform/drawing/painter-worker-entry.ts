@@ -1,0 +1,28 @@
+// Worker composition root: rendering dependencies belong here, outside the
+// program's semantic GUI graph. Queue requests until its module has loaded.
+import { bindPainterWorkerRuntime } from "./painter-worker-service.ts";
+import { servePainterWorker } from "./painter-worker-runtime.ts";
+
+bindPainterWorkerRuntime(servePainterWorker);
+const pending: MessageEvent[] = [];
+let started = false;
+const boot = (event: MessageEvent) => {
+  if (event.data?.type !== "painter-worker-init" || started) {
+    pending.push(event);
+    return;
+  }
+  started = true;
+  void import(/* @vite-ignore */ String(event.data.url))
+    .then(() => {
+      const handler = self.onmessage;
+      if (!handler || handler === boot) throw new Error("Painter worker installed no handler");
+      for (const message of pending.splice(0)) handler.call(self, message);
+    })
+    .catch((error: unknown) => {
+      self.postMessage({
+        type: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
+};
+self.onmessage = boot;

@@ -47,3 +47,6 @@ cp "$SOURCE/modules/canvaskit/npm_build/types/index.d.ts" "$STAGE/canvaskit.d.ct
 cp "$SOURCE/LICENSE" "$STAGE/LICENSE"
 bun "$HERE/write-source-manifest.mjs" "$STAGE"
 cp "$STAGE"/{canvaskit.cjs,canvaskit.wasm,canvaskit.d.cts,LICENSE,manifest.json} "$HERE/"
+
+# Browser and native worker hosts import this generated factory statically.
+bun "$HERE/../../scripts/vendor-engine-modules.mjs" canvaskit

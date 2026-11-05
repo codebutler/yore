@@ -1,3 +1,4 @@
+import initializeCanvasKit from "../../../../vendor/canvaskit/canvaskit.mjs";
 import type {
   CanvasKit,
   GrDirectContext,
@@ -23,37 +24,20 @@ export function canvasPresentationInfo(canvas: HTMLCanvasElement) {
   return diagnostics.get(canvas)?.() ?? null;
 }
 
-type CanvasKitInitializer = (options: { locateFile(name: string): string }) => Promise<CanvasKit>;
-
-/** One explicit browser-composition loader. The vendor's classic bundle
- * publishes its initializer on Window; only this owner observes that global
- * and every renderer receives the resulting CanvasKit instance explicitly. */
+/** One explicit browser-composition loader. The module exports its factory;
+ *  every renderer receives the resulting CanvasKit instance explicitly. */
 export function createBrowserCanvasKitLoader(document: Document): CanvasKitLoader {
-  const source = document.defaultView as (Window & { CanvasKitInit?: CanvasKitInitializer }) | null;
-  if (!source) throw new Error("CanvasKit loader requires a browser Window");
+  if (!document.defaultView) throw new Error("CanvasKit loader requires a browser Window");
   let pending: Promise<CanvasKit> | null = null;
   return () => {
-    if (pending) return pending;
-    pending = (async () => {
-      if (!source.CanvasKitInit) {
-        await new Promise<void>((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src = new URL("../../../../vendor/canvaskit/canvaskit.cjs", import.meta.url).href;
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error("CanvasKit script failed to load"));
-          document.head.append(script);
-        });
-      }
-      const initialize = source.CanvasKitInit;
-      if (!initialize) throw new Error("CanvasKit initializer was not published");
-      return initialize({
-        locateFile: (name) => new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url).href,
-      });
-    })().catch((error) => {
+    pending ??= initializeCanvasKit({
+      locateFile: (name: string) =>
+        new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url).href,
+    }).catch((error: unknown) => {
       pending = null;
       throw error;
     });
-    return pending;
+    return pending!;
   };
 }
 

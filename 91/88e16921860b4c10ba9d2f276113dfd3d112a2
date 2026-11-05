@@ -1,0 +1,19 @@
+sdk/wren/form-load-vm.test.ts
+  s_54a16b1fabe656::t_ca1080a32925fd 14-15,26,30-36,38,41,43,47,229,232,294,297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9188e16921860b4c10ba9d2f276113dfd3d112a2",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

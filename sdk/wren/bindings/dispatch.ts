@@ -119,7 +119,8 @@ export interface BindContext {
   /** Fail closed for single host members: for a member's wire name
    *  (`<module>.<Class>.<member>`) this answers with a reason, and the member
    *  throws `<Class>.<member> <reason>` instead of running, in a binding that
-   *  is otherwise bound. Null/absent: it runs. */
+   *  is otherwise bound. Checked on each call, so an embedder can revoke a
+   *  member after bootstrap. Null/absent: it runs. */
   readonly refuseMember?: (wire: string) => string | null;
   /** The program these bindings serve, when the per-call caller does not
    *  name one. Default: a nameless program whose end() disposes the
@@ -1177,14 +1178,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   ): void {
     if (methods[wire] || binMethods[wire])
       throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
-    const refused = refusing ?? memberRefusal(wire);
-    const body = refused
-      ? () => {
-          throw new Error(
-            `${refused.cls}.${wire.slice(wire.lastIndexOf(".") + 1)} ${refused.reason}`,
-          );
-        }
-      : allowed;
+    const bindingRefusal = refusing;
+    const body = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
+      const refused = bindingRefusal ?? memberRefusal(wire);
+      if (refused)
+        throw new Error(
+          `${refused.cls}.${wire.slice(wire.lastIndexOf(".") + 1)} ${refused.reason}`,
+        );
+      return allowed(raw, a);
+    };
     const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {
         if (callerDbg)

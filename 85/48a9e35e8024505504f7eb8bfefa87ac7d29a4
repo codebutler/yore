@@ -1,0 +1,133 @@
+shell/file-manager/version-history.ts
+  s_748db6edac0f8f::t_dcd148f78bb56c 89,96
+sdk/system/vnet/internal/config.ts
+  s_748db6edac0f8f::t_e2c80f776e0eb9 33-34,45,77-81
+sdk/system/vnet/internal/wan/dns.ts
+  s_748db6edac0f8f::t_c1da6e2b34d7a3 47
+sdk/system/speech/internal/voices/macintalk-render.ts
+  s_748db6edac0f8f::t_d5cc77644616c1 70,87,110-114
+sdk/system/speech/internal/voices/index.ts
+  s_748db6edac0f8f::t_205427e7a05aa8 125-127
+sdk/system/vnet/internal/addr-learn.ts
+  s_748db6edac0f8f::t_9f6e56ee73cb51 59-70,72-73,77,100,102,109,116,118-120,125-127
+sdk/system/vnet/internal/yore6-addr.ts
+  s_748db6edac0f8f::t_c1da6e2b34d7a3 142-145,149-153
+sdk/system/files/internal/plugins/pe-icons/pe-resources.ts
+  s_748db6edac0f8f::t_e4158639b5f982 34-39,41,44,76,107-112,155-158,178,193
+  s_748db6edac0f8f::t_abf096bdfd63ba 45-50
+  s_748db6edac0f8f::t_3d57a04a2fdfc5 233-236,239-241,244,248-250,255
+sdk/system/documents/internal/doc-export.ts
+  s_748db6edac0f8f::t_ceaa1c2f503e73 89
+  s_748db6edac0f8f::t_205427e7a05aa8 76,87-88,92-95
+sdk/system/speech/internal/playback.ts
+  s_748db6edac0f8f::t_205427e7a05aa8 116-119
+sdk/system/files/internal/plugins/pe-icons/index.ts
+  s_748db6edac0f8f::t_86ffd7ee5dde66 47-51
+sdk/system/desktops.ts
+  s_748db6edac0f8f::t_205427e7a05aa8 170,238-239,251,257
+sdk/system/files/internal/file-transfer.ts
+  s_748db6edac0f8f::t_2f6e237b8646e6 132
+sdk/system/files/internal/magic-core.ts
+  s_748db6edac0f8f::t_2f6e237b8646e6 97-98,101
+  s_748db6edac0f8f::t_ceaa1c2f503e73 99-100
+sdk/system/vnet/internal/vm-names.ts
+  s_748db6edac0f8f::t_c1da6e2b34d7a3 88-90
+sdk/system/speech/internal/voices/dectalk.ts
+  s_748db6edac0f8f::t_d5cc77644616c1 80-84
+sdk/system/apps/internal/app-runtime.ts
+  s_748db6edac0f8f::t_ceaa1c2f503e73 1405-1410,1488-1489
+  s_748db6edac0f8f::t_d5cc77644616c1 1402,1424,1434,1487
+sdk/system/files/internal/plugins/classic-mac/mac-icons.ts
+  s_748db6edac0f8f::t_8214c00edb63f5 44-55,62,130-131,143,149-154,168-173,175
+sdk/system/vnet/internal/tap-pool.ts
+  s_748db6edac0f8f::t_e2c80f776e0eb9 16-20,22-25,28,31-32
+  s_748db6edac0f8f::t_d316e868815d8f 29
+sdk/system/files/internal/iso9660.ts
+  s_748db6edac0f8f::t_94257bd34f346d 58-62
+  s_748db6edac0f8f::t_ba8cc321c285de 35-40,42-43,51,79,118-119,127,129,173,179,182,185,188,196,263
+  s_748db6edac0f8f::t_4d23b6c9424e25 44-46,121-126
+sdk/system/vnet/internal/wan/debug.ts
+  s_748db6edac0f8f::t_b556f6c95f13d9 45-49
+  s_748db6edac0f8f::t_c1da6e2b34d7a3 22-27,37-38,41,43,53-54
+sdk/system/files/internal/plugins/classic-mac/macbinary.ts
+  s_748db6edac0f8f::t_c69611b4b1e0b7 34-39,45,58-63,92-93,112,114,117,125,131
+  s_748db6edac0f8f::t_26bc5655727198 75-79
+sdk/system/windows/internal/window-actions.ts
+  s_748db6edac0f8f::t_dcd148f78bb56c 207-209
+sdk/system/kernel/internal/wasi/host.ts
+  s_748db6edac0f8f::t_86ffd7ee5dde66 423,621,670
+sdk/system/files/internal/open-write.ts
+  s_748db6edac0f8f::t_2f6e237b8646e6 82-83
+scripts/typecheck.mjs
+  s_748db6edac0f8f::t_58cf3f82a0ca6f 56-57
+sdk/system/files/internal/versions-policy.ts
+  s_748db6edac0f8f::t_86ffd7ee5dde66 361
+sdk/system/windows/internal/cluster.ts
+  s_748db6edac0f8f::t_dcd148f78bb56c 140-142,147,150,328
+sdk/system/files/internal/chunk-codec.ts
+  s_748db6edac0f8f::t_2f6e237b8646e6 25
+sdk/system/urls.ts
+  s_748db6edac0f8f::t_205427e7a05aa8 48-50
+sdk/system/files/internal/fastcdc.ts
+  s_748db6edac0f8f::t_2f6e237b8646e6 109-112,116-119
+sdk/system/files/internal/plugins/classic-mac/resource-fork.ts
+  s_748db6edac0f8f::t_26bc5655727198 42-48
+  s_748db6edac0f8f::t_c69611b4b1e0b7 25-30,32,39,51
+sdk/system/vnet/internal/ninep-tcp.ts
+  s_748db6edac0f8f::t_a2cf7a091fe9e2 68-69
+  s_748db6edac0f8f::t_e2c80f776e0eb9 35-40
+sdk/system/speech/internal/voices/pico.ts
+  s_748db6edac0f8f::t_d5cc77644616c1 70-74,133,189-193
+  s_748db6edac0f8f::t_ceaa1c2f503e73 160-161,167-168
+sdk/system/neighbors/hostnames.ts
+  s_748db6edac0f8f::t_96dc329b3b37c8 72-74
+sdk/system/scripting/internal/permissions.ts
+  s_748db6edac0f8f::t_205427e7a05aa8 304-307
+sdk/system/vnet/internal/wan/codecs.ts
+  s_748db6edac0f8f::t_a2a5a2e6873dfd 25,745-746,763-766,768-771
+  s_748db6edac0f8f::t_6b78f66278848d 471,474-475,482-484,491,497-499,543,546,551
+  s_748db6edac0f8f::t_3a094e3c6e30b6 19-24,26-30
+  s_748db6edac0f8f::t_b14603fd758846 373,376,392-398,406-407,410,417
+sdk/system/vnet/internal/wan/slirp.ts
+  s_748db6edac0f8f::t_4779c9ae63ee3e 46-51,177-178,181-182,185-188,207-208,210,212,219,226
+sdk/system/files/internal/user-fs.ts
+  s_748db6edac0f8f::t_205427e7a05aa8 611-617
+  s_748db6edac0f8f::t_ceaa1c2f503e73 620
+sdk/system/files/internal/vfs-instance.ts
+  s_748db6edac0f8f::t_381d29b0ee7591 467-468
+  s_748db6edac0f8f::t_ceaa1c2f503e73 461-464
+  s_748db6edac0f8f::t_314ca6f2165163 469
+  s_748db6edac0f8f::t_61ea980cbc4425 375,429,437,465-466,470-471,532,634,733,756,763,873,1090,1108,1132,1139,1173,1228,1391,1396-1397
+sdk/system/vnet/internal/wan/wan.ts
+  s_748db6edac0f8f::t_10242f81a16d64 43-48,54,57,61,69-71,73-75
+  s_748db6edac0f8f::t_b556f6c95f13d9 62-63,168-169
+  s_748db6edac0f8f::t_9f04086e1fe1ed 167
+sdk/system/windows/internal/desktop-window-system.ts
+  s_748db6edac0f8f::t_5e3341b7f0b1e0 470,514,528,547
+sdk/system/files/internal/transfer-zip.ts
+  s_748db6edac0f8f::t_86ffd7ee5dde66 52-57
+sdk/system/documents/internal/doc-export-record.ts
+  s_748db6edac0f8f::t_205427e7a05aa8 18-21
+sdk/system/files/internal/plugins/icon-encode.ts
+  s_748db6edac0f8f::t_86ffd7ee5dde66 26-30
+tsconfig.vnet.json
+  s_748db6edac0f8f::t_4e7ffa6dbf48d8 1-8
+vendor/linux-wasm/runtime/ninep/server.ts
+  s_748db6edac0f8f::t_860bb46c144c4e 190-193,488-490
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8548a9e35e8024505504f7eb8bfefa87ac7d29a4",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

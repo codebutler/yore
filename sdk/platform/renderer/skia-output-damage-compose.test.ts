@@ -30,7 +30,12 @@ import {
   resetOutputDamageDebug,
   setOutputDamageDebug,
 } from "./output-damage-debug.ts";
-import { BLIT_OCCLUDED, setPaintTraceEnabled, type PaintTraceFrame } from "./skia-paint-trace.ts";
+import {
+  BLIT_OCCLUDED,
+  BLIT_SKIPPED,
+  setPaintTraceEnabled,
+  type PaintTraceFrame,
+} from "./skia-paint-trace.ts";
 import type { SkiaImage } from "./skia-api.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type { Rect } from "./types.ts";
@@ -1869,4 +1874,79 @@ test("a display list that re-records while a node animates joins the animating r
   d.renderer.pointer(tree, { type: "move", x: one.left + 10, y: one.top + 10 });
   clock.t += 125;
   d.check();
+});
+
+test("the verify oracle leaves each root's presented canvases as the frame's own compose did", async () => {
+  // The oracle's whole compose samples every root's canvases, ones the
+  // clipped frame left on screen unchanged too; on a match the frame
+  // presents what its own compose sampled, so worker callbacks and video
+  // presentation do not change with the oracle on.
+  const run = async (verify: boolean) => {
+    resetOutputDamageDebug();
+    setOutputDamageDebug({ verify });
+    const frames: SkiaImage[] = [];
+    const d = desk(640, 420, 1, { workerSurfaces: workerHost(frames) });
+    const canvas = new Canvas().w(40).h(30);
+    const a = d.window(20, 20, "A", new Box().w(120).h(80).p(8).child(canvas));
+    const b = d.window(360, 40, "B");
+    project(d.renderer, a.tree, frameState(false));
+    project(d.renderer, b.tree, frameState(true));
+    await d.settle();
+    transferCanvasToWorker(canvas, 40, 30, { context: "webgl" });
+    a.mounted.flush();
+    await d.settle();
+    await Promise.resolve();
+    frames.push(grey(40, 30, 120));
+    commitCanvasWorkerFrame(canvas);
+    d.full();
+    // A full frame samples it.
+    expect([...a.tree.presentedCanvases]).toEqual([canvas.id]);
+    d.age1();
+    // A change in B alone: A is on screen unchanged, its canvas not sampled.
+    b.buttons[0]!.text("Uno");
+    b.mounted.flush();
+    const result = d.age1();
+    expect(rectsOf(result.damage).length).toBeGreaterThan(0);
+    const frame = (
+      globalThis as { yoreOutputDamage?: { frames(): { verified?: string }[] } }
+    ).yoreOutputDamage
+      ?.frames()
+      .at(-1);
+    return { canvases: [...a.tree.presentedCanvases], verified: frame?.verified };
+  };
+  const off = await run(false);
+  const on = await run(true);
+  expect(on.verified).toBe("match");
+  expect(off.canvases).toEqual([]);
+  expect(on.canvases).toEqual(off.canvases);
+});
+
+test("a root drawn in one damage pass records no skip for the passes it misses", async () => {
+  const d = desk(640, 420);
+  const a = d.window(20, 20, "A");
+  const b = d.window(400, 40, "B");
+  const c = d.window(400, 240, "C");
+  await d.settle();
+  d.age1();
+  // Two changes far apart: one pass over A, one over B; C meets neither.
+  a.buttons[0]!.text("Uno");
+  b.buttons[0]!.text("Uno");
+  a.mounted.flush();
+  b.mounted.flush();
+  setPaintTraceEnabled(true);
+  try {
+    const result = d.age1();
+    expect(rectsOf(result.damage).length).toBeGreaterThanOrEqual(2);
+    const paints = (globalThis as { yoreSkiaPaint?: { frames(): PaintTraceFrame[] } })
+      .yoreSkiaPaint!.frames()
+      .at(-1)!.paints;
+    const outcomes = (tree: SkiaTree) =>
+      paints.filter((paint) => paint.root === tree.scene.rootId).map((paint) => paint.outcome);
+    expect(outcomes(a.tree)).not.toContain(BLIT_SKIPPED);
+    expect(outcomes(b.tree)).not.toContain(BLIT_SKIPPED);
+    // Once, however many passes it missed.
+    expect(outcomes(c.tree).filter((outcome) => outcome === BLIT_SKIPPED)).toHaveLength(1);
+  } finally {
+    setPaintTraceEnabled(false);
+  }
 });

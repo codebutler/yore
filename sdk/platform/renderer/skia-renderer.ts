@@ -178,6 +178,7 @@ import {
   beginPaintTraceFrame,
   endPaintTraceFrame,
   BLIT_OCCLUDED,
+  BLIT_SKIPPED,
   noteBlitSkipped,
   notePaint,
   paintTraceEnabled,
@@ -6753,7 +6754,7 @@ export class SkiaWidgetRenderer
           if (into === canvas && !meets(tree)) {
             // On screen unchanged, unless opaque roots cover all of it.
             if (current(tree) && !occluded.has(tree)) presented.add(tree);
-            noteBlitSkipped(tree.scene.rootId, kind);
+            if (undrawn && !undrawn.has(tree)) undrawn.set(tree, { kind, outcome: BLIT_SKIPPED });
             return;
           }
           const cover = into === canvas ? occluding?.above.get(tree) : undefined;
@@ -6775,7 +6776,9 @@ export class SkiaWidgetRenderer
             const showing = subtractOpaque({ kind: "rects", rects: [whole] }, cover);
             if (damageIsEmpty(showing)) {
               if (current(tree) && !occluded.has(tree)) presented.add(tree);
-              noteBlitSkipped(tree.scene.rootId, kind, BLIT_OCCLUDED);
+              // What of it the damage meets is all covered: occluded, even
+              // where another pass missed it.
+              undrawn?.set(tree, { kind, outcome: BLIT_OCCLUDED });
               return;
             }
             blitted.add(tree);
@@ -6793,6 +6796,18 @@ export class SkiaWidgetRenderer
           if (into === canvas) blitted.add(tree);
           paint(tree, into);
         };
+        /** Roots a pass did not draw, and why: recorded in the paint trace
+         *  once the passes are done, for the roots no pass drew. Kept only
+         *  while the trace records. */
+        const undrawn = paintTraceEnabled()
+          ? new Map<
+              SkiaTree,
+              {
+                kind: "window" | "displayList";
+                outcome: typeof BLIT_SKIPPED | typeof BLIT_OCCLUDED;
+              }
+            >()
+          : null;
         for (const rect of passes) {
           pass = rect;
           canvas.save();
@@ -6820,6 +6835,9 @@ export class SkiaWidgetRenderer
             canvas.restore();
           }
         }
+        if (undrawn)
+          for (const [tree, { kind, outcome }] of undrawn)
+            if (!blitted.has(tree)) noteBlitSkipped(tree.scene.rootId, kind, outcome);
       };
       /** What prepares after each root's first one in this composition
        *  changed (a blit that found its root moved, the frame-end drain). */
@@ -6949,11 +6967,14 @@ export class SkiaWidgetRenderer
       changes = unionDamage(changes, region2, size);
       let verified: "match" | "mismatch" | undefined;
       if (debug.verify && damage.kind === "rects") {
-        // The oracle's whole compose draws every root, occluded ones too; on a
-        // match the surface holds the same pixels as the frame's own compose,
-        // so the frame presents what that compose did.
+        // The oracle's whole compose draws every root, occluded ones too, and
+        // samples the canvases of each one it paints live; on a match the
+        // surface holds the same pixels as the frame's own compose, so the
+        // frame presents what that compose did: the same roots, occluded
+        // roots and sampled canvases (worker callbacks, video presentation).
         const framePresented = new Set(presented);
         const frameOccluded = occluded;
+        const frameCanvases = new Map(trees.map((tree) => [tree, [...tree.presentedCanvases]]));
         verified = this.#verifyFrame(target, canvas, trees, damage, (only, clip) => {
           // The frame's own compose path, whole: the same blit plans,
           // pictures and live paints a full frame of this state draws.
@@ -6961,37 +6982,30 @@ export class SkiaWidgetRenderer
           try {
             if (only === undefined) compose(FULL_DAMAGE);
             else {
-              // The per-root diagnosis: the first `only` roots, under `clip`
-              // (null: none), over the background.
-              canvas.save();
-              try {
-                if (!clip)
-                  canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
-                else {
-                  if (clip.length === 1) {
-                    const r = clip[0]!;
+              // The per-root diagnosis: the first `only` roots over the
+              // background, whole (`clip` null) or under each of `clip`'s
+              // rects in its own pass, as the frame's compose draws them.
+              const draw = () => {
+                for (const tree of only) if (tree.visible) paint(tree, canvas);
+              };
+              if (!clip) {
+                canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+                draw();
+              } else
+                for (const r of clip) {
+                  canvas.save();
+                  try {
                     canvas.clipRect(
                       kit.LTRBRect(r.left, r.top, r.right, r.bottom),
                       kit.ClipOp.Intersect,
                       false,
                     );
-                  } else {
-                    const builder = new kit.PathBuilder();
-                    for (const r of clip)
-                      builder.addRect(kit.LTRBRect(r.left, r.top, r.right, r.bottom));
-                    const path = builder.detachAndDelete();
-                    try {
-                      canvas.clipPath(path, kit.ClipOp.Intersect, false);
-                    } finally {
-                      path.delete();
-                    }
+                    canvas.drawPaint(background);
+                    draw();
+                  } finally {
+                    canvas.restore();
                   }
-                  canvas.drawPaint(background);
                 }
-                for (const tree of only) if (tree.visible) paint(tree, canvas);
-              } finally {
-                canvas.restore();
-              }
             }
           } finally {
             verifying = false;
@@ -7004,6 +7018,10 @@ export class SkiaWidgetRenderer
           presented.clear();
           for (const tree of framePresented) presented.add(tree);
           occluded = frameOccluded;
+          for (const [tree, ids] of frameCanvases) {
+            tree.presentedCanvases.clear();
+            for (const id of ids) tree.presentedCanvases.add(id);
+          }
         }
       }
       // The debug tint: this frame's own changes (a full frame: its edges),

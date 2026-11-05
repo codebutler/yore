@@ -11,7 +11,7 @@ import { SLIDER_DEFAULTS, sliderGeometry } from "./slider-defaults.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { motionEase } from "./motion-easing.ts";
 import { backgroundTiles, linearGeometry } from "./linear-gradient.ts";
-import { radialGeometry, radialRamp } from "./radial-gradient.ts";
+import { radialGeometry, radialRamp, withHardStopBias } from "./radial-gradient.ts";
 import { BLUEPRINT_FILTERS } from "./blueprint-filters.ts";
 import {
   GLYPH_DEFAULTS,
@@ -1244,8 +1244,11 @@ export class SkiaPainter {
             fillRect.height > 0
           ) {
             const geometry = radialGeometry(style.radialGradient, paddingBoxRect(fillRect, style));
-            const ramp = radialRamp(style.radialGradient.stops, (value) =>
-              resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
+            const ramp = withHardStopBias(
+              radialRamp(style.radialGradient.stops, (value) =>
+                resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
+              ),
+              geometry,
             );
             const shader = this.kit.Shader.MakeRadialGradient(
               [0, 0],

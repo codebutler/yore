@@ -1,3 +1,4 @@
+import { HARD_STOP_BIAS } from "./linear-gradient.ts";
 import type { GradientStop, RadialGradientState, Rect, RgbColor, ThemeColor } from "./types.ts";
 
 /** CSS radial gradients default to farthest-corner sizing. */
@@ -67,5 +68,37 @@ export function radialRamp(stops: readonly GradientStop[], color: (value: ThemeC
   return {
     extent: extent / 100,
     stops: resolved.map((stop) => ({ ...stop, position: stop.position / extent })),
+  };
+}
+
+type RadialRamp = ReturnType<typeof radialRamp>;
+
+/** A ramp with a hard stop (two stops at one position), moved outward by
+ *  `HARD_STOP_BIAS` CSS px along the ellipse's minor axis; a soft ramp is
+ *  returned as it is.
+ *
+ *  The radial twin of `linearGeometry`'s bias: a hard edge whose radius puts
+ *  it exactly on a device pixel centre (a centre on a pixel centre at scale 1
+ *  or 3, an integer radius) gives either colour there depending on float
+ *  rounding the GPU does differently for a clipped draw, so a damage-clipped
+ *  compose could draw that ring's pixels in the other colour (Task 8). Every
+ *  stop moves by the same sliver, so the gradient keeps its shape and the
+ *  centre keeps the first stop's colour. */
+export function withHardStopBias(
+  ramp: RadialRamp,
+  geometry: { readonly rx: number; readonly ry: number },
+): RadialRamp {
+  const hard = ramp.stops.some((stop, i) => i > 0 && stop.position === ramp.stops[i - 1]!.position);
+  const minor = Math.min(geometry.rx, geometry.ry);
+  if (!hard || !(minor > 0)) return ramp;
+  // In unit-ellipse terms, where `extent` is the last stop's radius.
+  const shift = HARD_STOP_BIAS / minor;
+  const extent = ramp.extent + shift;
+  return {
+    extent,
+    stops: ramp.stops.map((stop) => ({
+      ...stop,
+      position: (stop.position * ramp.extent + shift) / extent,
+    })),
   };
 }

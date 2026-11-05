@@ -1,0 +1,19 @@
+sdk/gui/internal/widgets/icon-grid.ts
+  s_6f3c89ec03652b::t_25e03031b28133 240-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b0647556bf476224395f44ae5d094541f22a3ae",
+  "prompts": {},
+  "sessions": {
+    "s_6f3c89ec03652b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab63-6c66-7380-a405-1ac6e5d6742a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

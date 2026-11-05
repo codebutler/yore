@@ -118,6 +118,27 @@ export function tick(): Promise<void> {
 }
 
 /**
+ * Wait, a macrotask at a time, until `ready()` holds: the VM's own signal
+ * (parked, a line printed, a block settled), never a guess at how long it
+ * takes. A worker VM on a loaded CI runner can need far more than the
+ * hundred ticks the old loops gave it, and a loop that gave up silently
+ * then failed an unrelated assertion. The deadline only turns a real hang
+ * into a failure that names what never happened, well before the test's
+ * own timeout.
+ */
+export async function until(
+  ready: () => boolean | Promise<boolean>,
+  what: string,
+  ms = 4_000,
+): Promise<void> {
+  const deadline = performance.now() + ms;
+  while (!(await ready())) {
+    if (performance.now() >= deadline) throw new Error(`until: ${what} (not after ${ms} ms)`);
+    await tick();
+  }
+}
+
+/**
  * A promise plus its resolver, for stubbing a host method that must park
  * the Wren fiber until the test says otherwise.
  */

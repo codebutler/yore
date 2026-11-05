@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createTestVM, deferred, tick } from "../test-vm.ts";
+import { createTestVM, deferred, tick, until } from "../test-vm.ts";
 import type { HostBindings } from "./dispatch.ts";
 import { defineService, implement, method, type WrenCallback } from "./index.ts";
 import { emitWren, reachable } from "./emit-wren.ts";
@@ -58,13 +58,16 @@ CallerProbe.keep { CallerProbe.wait() }`);
     expect(errors).toEqual([]);
     expect(rc).toBe(0);
     blocks[2]!({});
-    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+    await until(() => bindings!.parked(), "the VM parks in its host call");
     expect(bindings!.parked()).toBe(true);
     blocks[0]!({});
     blocks[1]!({});
     await flagged.promise;
     vm.watchdog!.end();
-    for (let i = 0; i < 100 && !output.join("").includes("due after End"); i++) await tick();
+    await until(
+      () => output.join("").includes("due after End"),
+      "the program prints due after End",
+    );
     expect(errors.filter((message) => message === WATCHDOG_MESSAGE)).toEqual([WATCHDOG_MESSAGE]);
     expect(output.join("")).toContain("due after End");
   } finally {
@@ -109,10 +112,10 @@ CallerClock.tick {
 }`),
     ).toBe(0);
     tickBlock!({});
-    for (let i = 0; i < 200 && settled.length < 2; i++) await tick();
+    await until(() => settled.length >= 2, "2 blocks settle");
     expect(settled).toHaveLength(2);
     tickBlock!({});
-    for (let i = 0; i < 200 && settled.length < 4; i++) await tick();
+    await until(() => settled.length >= 4, "4 blocks settle");
     expect(settled).toHaveLength(4);
     expect(vm.output()).toBe("tick\npaint\ntick\npaint\n");
   } finally {
@@ -159,14 +162,14 @@ IsolationProbe.keep {
       ),
     ).toBe(0);
     blocks[1]!({});
-    for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+    await until(() => bindings!.parked(), "the VM parks in its host call");
     blocks[0]!({});
     const pause = await stopped.promise;
     expect(pause).toMatchObject({ reason: "error", line: 1 });
     expect(vm.output()).toBe("");
     vm.debugger!.resume("continue");
     waiting.resolve("real answer");
-    for (let i = 0; i < 100 && !vm.output().includes("try: null"); i++) await tick();
+    await until(() => vm.output().includes("try: null\n"), "the program prints try: null");
     expect(vm.output()).toBe("real answer\ntry: null\n");
   } finally {
     vm.debugger?.resume("continue");
@@ -214,10 +217,10 @@ IsolationProbe.keep {
 }`),
       ).toBe(0);
       blocks[1]!({});
-      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      await until(() => bindings!.parked(), "the VM parks in its host call");
       expect(bindings!.parked()).toBe(true);
       blocks[0]!({});
-      for (let i = 0; i < 100 && !settled.some((value) => value.early); i++) await tick();
+      await until(() => settled.some((value) => value.early), "the early block settles");
       expect(settled.find((value) => value.early)).toEqual({
         kind: "fire",
         id: 1,
@@ -230,7 +233,7 @@ IsolationProbe.keep {
       );
       expect(vm.errors().some((error) => error.type === 2 && error.line === 1)).toBe(true);
       waiting.resolve("real answer");
-      for (let i = 0; i < 100 && !vm.output().includes("outer done"); i++) await tick();
+      await until(() => vm.output().includes("outer done\n"), "the program prints outer done");
       expect(vm.output()).toBe("reply: real answer\ntry: null\nouter done\n");
     } finally {
       waiting.resolve("real answer");
@@ -267,11 +270,14 @@ IsolationProbe.keep { System.print("three") }
 IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
       ).toBe(0);
       blocks[3]!({});
-      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      await until(() => bindings!.parked(), "the VM parks in its host call");
       blocks[0]!({});
       blocks[1]!({});
       blocks[2]!({});
-      for (let i = 0; i < 100 && !vm.output().includes("three"); i++) await tick();
+      await until(
+        () => vm.output().includes("three\n") && failed.length > 0,
+        "the batch runs past its failed middle block",
+      );
       expect(vm.output()).toBe("one\nthree\n");
       expect(
         vm
@@ -281,7 +287,7 @@ IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
       ).toEqual(["middle"]);
       expect(failed).toEqual([2]);
       waiting.resolve("answer");
-      for (let i = 0; i < 100 && !vm.output().includes("answer"); i++) await tick();
+      await until(() => vm.output().includes("answer\n"), "the program prints answer");
       expect(vm.output()).toBe("one\nthree\nanswer\n");
     } finally {
       waiting.resolve("answer");
@@ -321,25 +327,22 @@ IsolationProbe.keep { System.print("after yield") }
 IsolationProbe.keep { System.print(IsolationProbe.wait()) }`),
       ).toBe(0);
       blocks[3]!({});
-      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      await until(() => bindings!.parked(), "the VM parks in its host call");
       blocks[0]!({});
       blocks[1]!({});
       blocks[2]!({});
       // System.print sends text and newline separately; the early block's
       // leave notification follows both. Seeing its text is not completion.
-      for (
-        let i = 0;
-        i < 100 &&
-        (!vm.output().includes("after yield\n") || bindings!.runningBlocks().includes(3));
-        i++
-      )
-        await tick();
+      await until(
+        () => vm.output().includes("after yield\n") && !bindings!.runningBlocks().includes(3),
+        "the block after the yield runs and leaves",
+      );
       expect(vm.output()).toBe("caught\nafter yield\n");
       expect(vm.errors()).toEqual([]);
       expect(failed).toEqual([]);
       expect(bindings!.runningBlocks()).toEqual([4]);
       waiting.resolve("answer");
-      for (let i = 0; i < 100 && !vm.output().includes("answer\n"); i++) await tick();
+      await until(() => vm.output().includes("answer\n"), "the program prints answer");
       expect(vm.output()).toBe("caught\nafter yield\nanswer\n");
     } finally {
       waiting.resolve("answer");
@@ -372,13 +375,13 @@ CallerProbe.keep { System.print("later ran") }
 CallerProbe.keep { CallerProbe.wait() }`),
       ).toBe(0);
       blocks[2]!({});
-      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      await until(() => bindings!.parked(), "the VM parks in its host call");
       expect(bindings!.parked()).toBe(true);
       blocks[0]!({});
-      for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
+      await until(() => vm.errors().length > 0, "the block's error is reported");
       expect(vm.errors().some((error) => error.message.includes("early failed"))).toBe(true);
       blocks[1]!({});
-      for (let i = 0; i < 100 && !vm.output().includes("later ran"); i++) await tick();
+      await until(() => vm.output().includes("later ran"), "the program prints later ran");
       expect(vm.output()).toContain("later ran");
     } finally {
       waiting.resolve();
@@ -412,12 +415,12 @@ CallerProbe.keep { System.print("due two") }
 CallerProbe.keep { CallerProbe.wait() }`),
       ).toBe(0);
       blocks[3]!({});
-      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      await until(() => bindings!.parked(), "the VM parks in its host call");
       expect(bindings!.parked()).toBe(true);
       blocks[0]!({});
       blocks[1]!({});
       blocks[2]!({});
-      for (let i = 0; i < 100 && !vm.output().includes("due two"); i++) await tick();
+      await until(() => vm.output().includes("due two\n"), "the program prints due two");
       expect(vm.output()).toBe("due one\ndue two\n");
     } finally {
       waiting.resolve();
@@ -450,12 +453,12 @@ CallerProbe.keep { System.print("after suspend") }
 CallerProbe.keep { CallerProbe.wait() }`),
       ).toBe(0);
       blocks[2]!({});
-      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      await until(() => bindings!.parked(), "the VM parks in its host call");
       expect(bindings!.parked()).toBe(true);
       blocks[0]!({});
-      for (let i = 0; i < 100 && bindings!.parked(); i++) await tick();
+      await until(() => !bindings!.parked(), "the parked call is answered");
       blocks[1]!({});
-      for (let i = 0; i < 100 && !vm.output().includes("after suspend"); i++) await tick();
+      await until(() => vm.output().includes("after suspend"), "the program prints after suspend");
       expect(vm.output()).toContain("after suspend");
     } finally {
       waiting.resolve();
@@ -498,14 +501,14 @@ CallerProbe.keep { System.print("second") }`),
       blocks[0]!({});
       blocks[1]!({});
       expect(bindings!.blocksBusy()).toBe(true);
-      for (let i = 0; i < 100 && settled.length < 2; i++) await tick();
+      await until(() => settled.length >= 2, "2 blocks settle");
       expect(settled).toEqual([
         { kind: "fire", id: ids[0]!, failed: ids[0], idle: false },
         { kind: "fire", id: ids[1]!, failed: null, idle: true },
       ]);
       expect(bindings!.blocksBusy()).toBe(false);
       blocks[1]!.release();
-      for (let i = 0; i < 100 && settled.length < 3; i++) await tick();
+      await until(() => settled.length >= 3, "3 blocks settle");
       expect(settled[2]).toEqual({ kind: "release", id: ids[1], failed: null, idle: true });
     } finally {
       vm.dispose();
@@ -535,7 +538,7 @@ CallerProbe.keep { System.print("second") }`),
     try {
       expect(await vm.interpret('CallerProbe.keep { System.print("ran") }')).toBe(0);
       life.abort();
-      for (let i = 0; i < 100 && !settled.length; i++) await tick();
+      await until(() => settled.length > 0, "a block settles");
       expect(settled.map((s) => s.kind)).toEqual(["release"]);
       // Its caller has ended: it is never fired, and a later release is a no-op.
       blocks[0]!({});
@@ -586,10 +589,10 @@ CallerProbe.keep { System.print("second") }`),
 CallerProbe.keep { Fiber.abort("inner") }`),
       ).toBe(0);
       blocks[0]!({});
-      for (let i = 0; i < 100 && !bindings!.parked(); i++) await tick();
+      await until(() => bindings!.parked(), "the VM parks in its host call");
       expect(bindings!.parked()).toBe(true);
       blocks[1]!({});
-      for (let i = 0; i < 100 && !settled.length; i++) await tick();
+      await until(() => settled.length > 0, "a block settles");
       expect(settled[0]).toEqual({
         kind: "fire",
         id: ids[1],
@@ -598,9 +601,12 @@ CallerProbe.keep { Fiber.abort("inner") }`),
         early: true,
       });
       waiting.resolve();
-      for (let i = 0; i < 100 && !vm.output().includes("outer finished"); i++) await tick();
+      await until(
+        () => vm.output().includes("outer finished"),
+        "the program prints outer finished",
+      );
       expect(vm.output()).toContain("outer finished");
-      for (let i = 0; i < 100 && settled.length < 2; i++) await tick();
+      await until(() => settled.length >= 2, "2 blocks settle");
       expect(settled[1]).toEqual({ kind: "fire", id: ids[0], failed: null, idle: true });
     } finally {
       waiting.resolve();
@@ -641,13 +647,13 @@ CallerProbe.keep {
       current = signals[2]!.signal;
       kept[0]!({});
       kept[1]!({});
-      for (let i = 0; i < 100 && seen.length < 2; i++) await tick();
+      await until(() => seen.length >= 2, "the host sees 2 calls");
       expect(vm.errors()).toEqual([]);
       expect(seen.map(([name]) => name)).toEqual(["A", "B"]);
       expect(seen[0]![1]).toBe(signals[0]!.signal);
       expect(seen[1]![1]).toBe(signals[1]!.signal);
       kept[2]!({});
-      for (let i = 0; i < 100 && seen.length < 3; i++) await tick();
+      await until(() => seen.length >= 3, "the host sees 3 calls");
       expect(seen[2]![0]).toBe("nested");
       expect(seen[2]![1]).toBe(signals[0]!.signal);
       expect(await vm.interpret("null")).toBe(0);
@@ -680,7 +686,7 @@ CallerProbe.keep {
     try {
       expect(await vm.interpret('CallerProbe.keep { Fiber.abort("boom") }')).toBe(0);
       block!({});
-      for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
+      await until(() => vm.errors().length > 0, "the block's error is reported");
       expect(vm.errors().some((error) => error.message.includes("boom"))).toBe(true);
       current = direct.signal;
       expect(await vm.interpret('CallerProbe.see("after")')).toBe(0);
@@ -793,7 +799,7 @@ CallerProbe.keep {
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("inner") }')).toBe(0);
       current = changed.signal;
       kept[0]!({});
-      for (let i = 0; i < 100 && seen.length < 2; i++) await tick();
+      await until(() => seen.length >= 2, "the host sees 2 calls");
       expect(vm.errors()).toEqual([]);
       expect(seen.map(([name]) => name)).toEqual(["inner", "outer"]);
       expect(seen[0]![1]).toBe(inner.signal);
@@ -831,7 +837,7 @@ CallerProbe.keep {
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("override") }')).toBe(0);
       current = changed.signal;
       block!({});
-      for (let i = 0; i < 100 && !seen.length; i++) await tick();
+      await until(() => seen.length > 0, "the host sees a call");
       expect(vm.errors()).toEqual([]);
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBe(adopted.signal);
@@ -870,7 +876,7 @@ CallerProbe.keep {
       expect(await vm.interpret('CallerProbe.keep { CallerProbe.see("Form2") }')).toBe(0);
       window = shownWindow;
       block!({});
-      for (let i = 0; i < 100 && !seen.length; i++) await tick();
+      await until(() => seen.length > 0, "the host sees a call");
       expect(vm.errors()).toEqual([]);
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBe(shownWindow);
@@ -912,12 +918,12 @@ CallerProbe.keep {
         await vm.interpret('CallerProbe.keep {\n  CallerProbe.wait()\n  CallerProbe.see("B")\n}'),
       ).toBe(0);
       kept[0]!({});
-      for (let i = 0; i < 100 && !vm.errors().length; i++) await tick();
+      await until(() => vm.errors().length > 0, "the block's error is reported");
       expect(vm.errors().some((error) => error.message.includes("boom"))).toBe(true);
       kept[1]!({});
       await entered.promise;
       gate.resolve();
-      for (let i = 0; i < 100 && !seen.length; i++) await tick();
+      await until(() => seen.length > 0, "the host sees a call");
       expect(seen).toHaveLength(1);
       expect(seen[0]).toBe(b.signal);
     } finally {
@@ -964,7 +970,7 @@ CallerProbe.keep {
       // The first interpret's result may arrive while B is parked.
       for (let i = 0; i < 5; i++) await tick();
       gate.resolve();
-      for (let i = 0; i < 100 && seen.length < 2; i++) await tick();
+      await until(() => seen.length >= 2, "the host sees 2 calls");
       expect(vm.errors()).toEqual([]);
       expect(seen.map(([name]) => name)).toEqual(["A", "B"]);
       expect(seen[0]![1]).toBe(a.signal);
@@ -1015,7 +1021,7 @@ test("a recorded result while a worker block is parked preserves its caller", as
     const surface = vm.drawing!.record();
     await vm.drawing!.recorded(surface, 0);
     wait.resolve();
-    for (let i = 0; i < 100 && !seen.length; i++) await tick();
+    await until(() => seen.length > 0, "the host sees a call");
     expect(vm.errors()).toEqual([]);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toBe(adopted.signal);

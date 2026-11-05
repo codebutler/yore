@@ -44,27 +44,56 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
         o.onTextInput((p0) => {
           fire({
             e: {
-              type: (p0 as unknown as Readonly<Record<string, never>>).type,
-              text: nul((p0 as unknown as Readonly<Record<string, never>>).text),
-              start: nul((p0 as unknown as Readonly<Record<string, never>>).start),
-              length: nul((p0 as unknown as Readonly<Record<string, never>>).length),
+              type: ((value) => {
+                if (value === undefined) throw new Error("Missing type in onTextInput event");
+                return value;
+              })("type" in p0 ? p0.type : undefined),
+              text: nul("text" in p0 ? p0.text : undefined),
+              start: nul("start" in p0 ? p0.start : undefined),
+              length: nul("length" in p0 ? p0.length : undefined),
             },
           });
         });
       },
       Paint: (fire, c) => {
         o.onPaint((p0) => {
-          fire({ e: { painter: p0.painter } });
+          fire({
+            e: {
+              painter: ((value) => {
+                if (value === undefined) throw new Error("Missing painter in onPaint event");
+                return value;
+              })(p0.painter),
+            },
+          });
         }, c.drawing ?? undefined);
       },
       Update: (fire) => {
         o.onUpdate((p0) => {
-          fire({ e: { elapsed: p0.elapsed, now: p0.now } });
+          fire({
+            e: {
+              elapsed: ((value) => {
+                if (value === undefined) throw new Error("Missing elapsed in onUpdate event");
+                return value;
+              })(p0.elapsed),
+              now: ((value) => {
+                if (value === undefined) throw new Error("Missing now in onUpdate event");
+                return value;
+              })(p0.now),
+            },
+          });
         });
       },
       PointerLockChange: (fire) => {
         o.onPointerLockChange((p0) => {
-          fire({ e: { locked: p0 } });
+          fire({
+            e: {
+              locked: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing locked in onPointerLockChange event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
     },

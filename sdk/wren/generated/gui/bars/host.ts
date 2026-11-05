@@ -18,7 +18,14 @@ export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.Statu
       ...base.events,
       Toggle: (fire) => {
         o.onToggle((p0) => {
-          fire({ e: { on: p0 } });
+          fire({
+            e: {
+              on: ((value) => {
+                if (value === undefined) throw new Error("Missing on in onToggle event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
     },
@@ -66,7 +73,14 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({ e: { value: p0 } });
+          fire({
+            e: {
+              value: ((value) => {
+                if (value === undefined) throw new Error("Missing value in onChange event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
     },

@@ -441,7 +441,7 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
     // ── SSI / Feedbag ──
     if (family === FG_SSI && subtype === 0x0002) {
       const maxByClass = new Uint8Array(25 * 2);
-      for (const [id, max] of [
+      const classLimits: [number, number][] = [
         [0, 61],
         [1, 61],
         [2, 100],
@@ -458,8 +458,8 @@ export async function handleOscarConnection(socket: TcpConn): Promise<void> {
         [19, 1],
         [20, 200],
         [24, 4],
-      ])
-        maxByClass.set(u16be(max), id * 2);
+      ];
+      for (const [id, max] of classLimits) maxByClass.set(u16be(max), id * 2);
       sendSnac(
         FG_SSI,
         0x0003,

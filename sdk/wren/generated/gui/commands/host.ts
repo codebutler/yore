@@ -77,7 +77,7 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
       },
       getSubmenu: (_a, _c) => {
         const r = o.getSubmenu();
-        return r == null ? null : wrapMenu.wrap(r);
+        return ((value) => (value == null ? null : wrapMenu.wrap(value)))(r);
       },
       getChildren: (_a, _c) => {
         const r = o.getChildren();
@@ -100,7 +100,16 @@ export const membersCommand = (o: M.Command): ClassImpl<typeof D.Command> => {
     events: {
       Run: (fire) => {
         o.onRun((p0) => {
-          fire({ e: { command: wrapCommand.wrap(p0.command) } });
+          fire({
+            e: {
+              command: wrapCommand.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing command in onRun event");
+                  return value;
+                })(p0.command),
+              ),
+            },
+          });
         });
       },
     },

@@ -35,17 +35,48 @@ export const membersUndoHistory = (o: M.UndoHistory): ClassImpl<typeof D.UndoHis
     events: {
       Undo: (fire) => {
         o.onUndo((p0) => {
-          fire({ e: { history: wrapUndoHistory.wrap(p0.history) } });
+          fire({
+            e: {
+              history: wrapUndoHistory.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing history in onUndo event");
+                  return value;
+                })(p0.history),
+              ),
+            },
+          });
         });
       },
       Redo: (fire) => {
         o.onRedo((p0) => {
-          fire({ e: { history: wrapUndoHistory.wrap(p0.history) } });
+          fire({
+            e: {
+              history: wrapUndoHistory.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing history in onRedo event");
+                  return value;
+                })(p0.history),
+              ),
+            },
+          });
         });
       },
       JumpTo: (fire) => {
         o.onJumpTo((p0) => {
-          fire({ e: { history: wrapUndoHistory.wrap(p0.history), position: p0.position } });
+          fire({
+            e: {
+              history: wrapUndoHistory.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing history in onJumpTo event");
+                  return value;
+                })(p0.history),
+              ),
+              position: ((value) => {
+                if (value === undefined) throw new Error("Missing position in onJumpTo event");
+                return value;
+              })(p0.position),
+            },
+          });
         });
       },
     },

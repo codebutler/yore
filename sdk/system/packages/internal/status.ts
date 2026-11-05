@@ -71,5 +71,9 @@ export async function loadPackageRows(): Promise<Row[]> {
     (listPackages() as Pkg[]).map((p) => (p.channel ? resolvePackageEntry(p.pkgId, { stat }) : p)),
   )) as Pkg[];
   const statuses = await Promise.all(pkgs.map(pkgStatus));
-  return pkgs.map((pkg, i) => ({ pkg, ...statuses[i] }));
+  return pkgs.map((pkg, i) => {
+    const status = statuses[i];
+    if (!status) throw new Error(`Package status missing for ${pkg.pkgId}`);
+    return { pkg, ...status };
+  });
 }

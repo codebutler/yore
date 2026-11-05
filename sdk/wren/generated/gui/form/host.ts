@@ -34,7 +34,16 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
     events: {
       ...base.events,
       Load: (fire) => {
-        o.onLoad((p0) => fire({ e: { arg: p0 } }));
+        o.onLoad((p0) =>
+          fire({
+            e: {
+              arg: ((value) => {
+                if (value === undefined) throw new Error("Missing arg in onLoad event");
+                return value;
+              })(p0),
+            },
+          }),
+        );
       },
       Unload: (fire) => {
         o.onUnload(() => fire({ e: {} }));

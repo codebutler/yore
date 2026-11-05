@@ -354,6 +354,21 @@ const dlopen: (path: string, descriptors: typeof symbols) => { symbols: NativeSy
 function openLibrary(path: string) {
   return dlopen(path, symbols);
 }
+function requiredNumberAt(values: ArrayLike<number>, index: number, label: string): number {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+type Float4 = [number, number, number, number];
+function floats4(values: ArrayLike<number>): Float4 {
+  const result = floats(values, 4);
+  return [
+    requiredNumberAt(result, 0, "Skia color"),
+    requiredNumberAt(result, 1, "Skia color"),
+    requiredNumberAt(result, 2, "Skia color"),
+    requiredNumberAt(result, 3, "Skia color"),
+  ];
+}
 const libraries = new Map<string, ReturnType<typeof openLibrary>>();
 
 const identity = Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
@@ -705,8 +720,8 @@ export function createNativeSkia(
     }
     setColor(value: API.InputColor, space?: API.SkiaColorSpace) {
       colorSpace(space);
-      const c = floats(value, 4);
-      status(s.ys_paint_color(this.handle, c[0], c[1], c[2], c[3]));
+      const c = floats4(value);
+      status(s.ys_paint_color(this.handle, ...c));
     }
     setAlphaf(value: number) {
       status(s.ys_paint_alpha(this.handle, value));
@@ -886,8 +901,8 @@ export function createNativeSkia(
       return h ? new Surface(h) : null;
     }
     clear(value: API.InputColor) {
-      const c = floats(value, 4);
-      status(s.ys_canvas_clear(this.handle, c[0], c[1], c[2], c[3]));
+      const c = floats4(value);
+      status(s.ys_canvas_clear(this.handle, ...c));
     }
     save() {
       return status(s.ys_canvas_save(this.handle));
@@ -1216,23 +1231,23 @@ export function createNativeSkia(
     }
     getHeight() {
       this.assertLive();
-      return this.#metrics[0];
+      return requiredNumberAt(this.#metrics, 0, "Skia paragraph metrics");
     }
     getAlphabeticBaseline() {
       this.assertLive();
-      return this.#metrics[1];
+      return requiredNumberAt(this.#metrics, 1, "Skia paragraph metrics");
     }
     getLongestLine() {
       this.assertLive();
-      return this.#metrics[2];
+      return requiredNumberAt(this.#metrics, 2, "Skia paragraph metrics");
     }
     getMinIntrinsicWidth() {
       this.assertLive();
-      return this.#metrics[3];
+      return requiredNumberAt(this.#metrics, 3, "Skia paragraph metrics");
     }
     getMaxIntrinsicWidth() {
       this.assertLive();
-      return this.#metrics[4];
+      return requiredNumberAt(this.#metrics, 4, "Skia paragraph metrics");
     }
     getLineMetrics(): API.SkiaLineMetrics[] {
       const count = status(s.ys_paragraph_lines(this.handle, empty, empty));
@@ -1241,24 +1256,24 @@ export function createNativeSkia(
       return Array.from({ length: count }, (_, index) => {
         const at = index * 12;
         return {
-          startIndex: values[at],
-          endIndex: values[at + 1],
-          endExcludingWhitespaces: values[at + 2],
-          endIncludingNewline: values[at + 3],
-          isHardBreak: values[at + 4] !== 0,
-          ascent: values[at + 5],
-          descent: values[at + 6],
-          height: values[at + 7],
-          width: values[at + 8],
-          left: values[at + 9],
-          baseline: values[at + 10],
-          lineNumber: values[at + 11],
+          startIndex: requiredNumberAt(values, at, "Skia native output"),
+          endIndex: requiredNumberAt(values, at + 1, "Skia native output"),
+          endExcludingWhitespaces: requiredNumberAt(values, at + 2, "Skia native output"),
+          endIncludingNewline: requiredNumberAt(values, at + 3, "Skia native output"),
+          isHardBreak: requiredNumberAt(values, at + 4, "Skia native output") !== 0,
+          ascent: requiredNumberAt(values, at + 5, "Skia native output"),
+          descent: requiredNumberAt(values, at + 6, "Skia native output"),
+          height: requiredNumberAt(values, at + 7, "Skia native output"),
+          width: requiredNumberAt(values, at + 8, "Skia native output"),
+          left: requiredNumberAt(values, at + 9, "Skia native output"),
+          baseline: requiredNumberAt(values, at + 10, "Skia native output"),
+          lineNumber: requiredNumberAt(values, at + 11, "Skia native output"),
         };
       });
     }
     getNumberOfLines() {
       this.assertLive();
-      return this.#metrics[5];
+      return requiredNumberAt(this.#metrics, 5, "Skia paragraph metrics");
     }
     unresolvedCodepoints() {
       const count = status(s.ys_paragraph_missing(this.handle, empty, empty));
@@ -1269,16 +1284,22 @@ export function createNativeSkia(
     getGlyphPositionAtCoordinate(x: number, y: number) {
       const result = new Uint32Array(2);
       status(s.ys_paragraph_glyph(this.handle, x, y, result, result));
-      return { pos: result[0], affinity: enumeration(result[1]) };
+      return {
+        pos: requiredNumberAt(result, 0, "Skia native output"),
+        affinity: enumeration(requiredNumberAt(result, 1, "Skia native output")),
+      };
     }
     getClosestGlyphInfoAtCoordinate(x: number, y: number): API.SkiaGlyphInfo | null {
       const result = new Float64Array(8);
       if (!status(s.ys_paragraph_glyph_info(this.handle, x, y, result, result))) return null;
       return {
-        graphemeClusterTextRange: { start: result[0], end: result[1] },
+        graphemeClusterTextRange: {
+          start: requiredNumberAt(result, 0, "Skia native output"),
+          end: requiredNumberAt(result, 1, "Skia native output"),
+        },
         graphemeLayoutBounds: Array.from(result.subarray(2, 6)),
-        dir: enumeration(result[6]),
-        isEllipsis: result[7] !== 0,
+        dir: enumeration(requiredNumberAt(result, 6, "Skia native output")),
+        isEllipsis: requiredNumberAt(result, 7, "Skia native output") !== 0,
       };
     }
     #rects(placeholders: boolean, start: number, end: number, height: number, width: number) {
@@ -1292,7 +1313,7 @@ export function createNativeSkia(
         );
       return Array.from({ length: count }, (_, i) => ({
         rect: out.slice(i * 5, i * 5 + 4),
-        dir: enumeration(out[i * 5 + 4]),
+        dir: enumeration(requiredNumberAt(out, i * 5 + 4, "Skia native output")),
       }));
     }
     getRectsForPlaceholders() {
@@ -1505,7 +1526,14 @@ export function createNativeSkia(
         if (name.includes("\0")) return null;
         const rgba = new Uint8Array(4);
         if (status(s.ys_color_named(name, rgba, rgba)) !== 1) return null;
-        return { rgb: [rgba[0], rgba[1], rgba[2]], opacity: rgba[3] / 255 };
+        return {
+          rgb: [
+            requiredNumberAt(rgba, 0, "Skia native output"),
+            requiredNumberAt(rgba, 1, "Skia native output"),
+            requiredNumberAt(rgba, 2, "Skia native output"),
+          ],
+          opacity: requiredNumberAt(rgba, 3, "Skia native output") / 255,
+        };
       });
       return kit.Color4f(color.rgb[0] / 255, color.rgb[1] / 255, color.rgb[2] / 255, color.opacity);
     },
@@ -1535,15 +1563,21 @@ export function createNativeSkia(
       const document = new SvgDocument(h);
       const size = new Float32Array(2);
       status(s.ys_svg_size(h, size, size));
-      document.width = size[0] >= 0 ? size[0] : null;
-      document.height = size[1] >= 0 ? size[1] : null;
+      const width = requiredNumberAt(size, 0, "Skia SVG size");
+      const height = requiredNumberAt(size, 1, "Skia SVG size");
+      document.width = width >= 0 ? width : null;
+      document.height = height >= 0 ? height : null;
       return document;
     },
     fontMetrics(fonts, family, size, weight, slant) {
       if (family.includes("\0")) throw new Error("Invalid font family");
       const out = new Float32Array(3);
       status(s.ys_font_metrics(handle(fonts), family, size, weight, slant.value, out, out));
-      return { ascent: out[0], descent: out[1], xHeight: out[2] };
+      return {
+        ascent: requiredNumberAt(out, 0, "Skia native output"),
+        descent: requiredNumberAt(out, 1, "Skia native output"),
+        xHeight: requiredNumberAt(out, 2, "Skia native output"),
+      };
     },
     MakeImageFromEncoded(input) {
       const bytes = byteView(input);
@@ -1625,7 +1659,19 @@ export function createNativeSkia(
           p = positions ? floats(positions) : emptyFloats,
           m = floats(local ?? identity, 9);
         return new Resource(
-          s.ys_gradient_radial(point[0], point[1], radius, c, c, p, p, mode.value, m, m, flags),
+          s.ys_gradient_radial(
+            requiredNumberAt(point, 0, "Skia native output"),
+            requiredNumberAt(point, 1, "Skia native output"),
+            radius,
+            c,
+            c,
+            p,
+            p,
+            mode.value,
+            m,
+            m,
+            flags,
+          ),
         );
       },
       MakeSweepGradient(
@@ -1866,32 +1912,43 @@ export function createNativeSkia(
           if (n < 32) break;
         }
         checkGeometryFailure();
-        const scale = v[6] > 0 ? v[0] / v[6] : 1;
+        const scale =
+          requiredNumberAt(v, 6, "Skia native output") > 0
+            ? requiredNumberAt(v, 0, "Skia native output") /
+              requiredNumberAt(v, 6, "Skia native output")
+            : 1;
         const previousRevision = latest?.revision;
         latest = {
           geometry: {
-            surfacePixels: { width: v[0], height: v[1] },
-            geometry: { width: v[6], height: v[7], scale },
+            surfacePixels: {
+              width: requiredNumberAt(v, 0, "Skia native output"),
+              height: requiredNumberAt(v, 1, "Skia native output"),
+            },
+            geometry: {
+              width: requiredNumberAt(v, 6, "Skia native output"),
+              height: requiredNumberAt(v, 7, "Skia native output"),
+              scale,
+            },
           },
-          revision: v[2],
-          submitted: v[3],
-          completed: v[4],
-          inFlight: v[5],
-          presentedAt: v[8],
-          presentedFrame: v[9],
-          nativeNow: v[10],
-          dark: v[11] !== 0,
-          reducedMotion: v[12] !== 0,
-          hidden: v[13] !== 0,
-          focused: v[14] !== 0,
-          gpuLatencyMs: v[15],
-          gpuFrameMs: v[16],
-          gpuBusyMs: v[17],
-          gpuIdleGapMs: v[18],
-          gpuTimedFrames: v[22],
+          revision: requiredNumberAt(v, 2, "Skia native output"),
+          submitted: requiredNumberAt(v, 3, "Skia native output"),
+          completed: requiredNumberAt(v, 4, "Skia native output"),
+          inFlight: requiredNumberAt(v, 5, "Skia native output"),
+          presentedAt: requiredNumberAt(v, 8, "Skia native output"),
+          presentedFrame: requiredNumberAt(v, 9, "Skia native output"),
+          nativeNow: requiredNumberAt(v, 10, "Skia native output"),
+          dark: requiredNumberAt(v, 11, "Skia native output") !== 0,
+          reducedMotion: requiredNumberAt(v, 12, "Skia native output") !== 0,
+          hidden: requiredNumberAt(v, 13, "Skia native output") !== 0,
+          focused: requiredNumberAt(v, 14, "Skia native output") !== 0,
+          gpuLatencyMs: requiredNumberAt(v, 15, "Skia native output"),
+          gpuFrameMs: requiredNumberAt(v, 16, "Skia native output"),
+          gpuBusyMs: requiredNumberAt(v, 17, "Skia native output"),
+          gpuIdleGapMs: requiredNumberAt(v, 18, "Skia native output"),
+          gpuTimedFrames: requiredNumberAt(v, 22, "Skia native output"),
           gpuFrames,
-          outputTexture: v[23] !== 0,
-          skippedPresents: v[24],
+          outputTexture: requiredNumberAt(v, 23, "Skia native output") !== 0,
+          skippedPresents: requiredNumberAt(v, 24, "Skia native output"),
         };
         if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;
@@ -1905,11 +1962,16 @@ export function createNativeSkia(
           let result = status(s.ys_host_event(h, values, values, text, text));
           if (!result) break;
           if (result === 2) {
-            text = new Uint8Array(values[12]);
+            text = new Uint8Array(requiredNumberAt(values, 12, "Skia native output"));
             result = status(s.ys_host_event(h, values, values, text, text));
           }
           if (result !== 1) throw new Error("Native event changed during transfer");
-          events.push({ values, text: decoder.decode(text.subarray(0, values[12])) });
+          events.push({
+            values,
+            text: decoder.decode(
+              text.subarray(0, requiredNumberAt(values, 12, "Skia native output")),
+            ),
+          });
         }
         return events;
       },
@@ -2018,7 +2080,11 @@ export function createNativeSkia(
         assertWindow();
         const result = new Float64Array(3);
         status(s.ys_host_window_info(h, result, result));
-        return { id: result[0], left: result[1], top: result[2] };
+        return {
+          id: requiredNumberAt(result, 0, "Skia native output"),
+          left: requiredNumberAt(result, 1, "Skia native output"),
+          top: requiredNumberAt(result, 2, "Skia native output"),
+        };
       },
       textInput(rect, active = rect !== null) {
         assertWindow();

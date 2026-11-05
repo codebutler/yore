@@ -15,8 +15,10 @@ export function recordFor(meta: ExportFormatMeta, content: unknown, name: string
     if (content instanceof Uint8Array) bytes = content;
     else if (typeof content === "string") {
       const encoded = /^data:[^;,]+;base64,(.*)$/s.exec(content);
-      if (!encoded) throw new Error("Image export must contain PNG bytes or a base64 data URL");
-      bytes = Uint8Array.from(atob(encoded[1]), (char) => char.charCodeAt(0));
+      const payload = encoded?.[1];
+      if (payload === undefined)
+        throw new Error("Image export must contain PNG bytes or a base64 data URL");
+      bytes = Uint8Array.from(atob(payload), (char) => char.charCodeAt(0));
     } else if (content instanceof Blob) {
       return {
         type: "image",

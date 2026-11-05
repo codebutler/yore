@@ -137,14 +137,17 @@ export function collectDockSubtree(node: Window): Window[] {
   if (!group) return [node];
   const all = members(group),
     out = [node];
-  for (let i = 0; i < out.length; i++)
+  for (let i = 0; i < out.length; i++) {
+    const parent = out[i];
+    if (!parent) continue;
     for (const frame of all)
       if (
         !out.includes(frame) &&
         !windowSystem(frame).isGroupDetached() &&
-        dock(frame).target === title(out[i])
+        dock(frame).target === title(parent)
       )
         out.push(frame);
+  }
   return out;
 }
 export function findDockTarget(
@@ -322,6 +325,7 @@ function fitColumnHeight(child: Window, all: Window[]): void {
     current = next;
   }
   const last = column[column.length - 1];
+  if (!last) return;
   child.setGeometry({
     height: Math.max(0, Math.round(last.frame().top + size(last).h - childFrame.top)),
   });

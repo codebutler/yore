@@ -122,7 +122,9 @@ export const VOICE_ENGINES = [
 export const DEFAULT_ENGINE = "espeak";
 
 export function engineEntry(id: string) {
-  return VOICE_ENGINES.find((e) => e.id === id) || VOICE_ENGINES[0];
+  const entry = VOICE_ENGINES.find((e) => e.id === id) ?? VOICE_ENGINES[0];
+  if (!entry) throw new Error("Speech voice registry is empty");
+  return entry;
 }
 
 // Engines grouped by family, in registry order, for pickers that draw group

@@ -51,3 +51,16 @@ Dos(canvas, { wdosboxUrl: "vendor/dosbox/wdosbox.js" })
 No CDN/runtime remote fetches: the app loads `js-dos.js` from this directory and
 js-dos pulls `wdosbox.js` + `wdosbox.wasm` from here too. Single-threaded build —
 no SharedArrayBuffer / cross-origin-isolation dependency.
+
+## Worker ES modules
+
+The worker hosts import the generated ES modules. After the engine's normal
+build or refresh, run:
+
+```sh
+bun scripts/vendor-engine-modules.mjs dosbox
+```
+
+The build-time adapter and its loading contract are documented in
+[docs/engine-modules.md](../../docs/engine-modules.md). Keep the original
+classic artifacts as reproducible inputs; do not edit generated modules.

@@ -146,7 +146,8 @@ export function createMacVolumeServicer(
   function removeMount(prefix: string): void {
     const i = mounts.findIndex((m) => m.prefix === prefix);
     if (i >= 0) {
-      mounts[i].unsub();
+      const mount = mounts[i];
+      if (mount) mount.unsub();
       mounts.splice(i, 1);
     }
   }

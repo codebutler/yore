@@ -30,7 +30,6 @@
 
 import type { Window } from "../gui/toolkit.ts";
 
-const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
 
 // A {app, id} handle as vended to the Wren-side AppWindow proxy (arrives back

@@ -76,13 +76,17 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   function goBack() {
     if (!canGoBack()) return;
     cursor -= 1;
-    currentPath = history[cursor];
+    const previous = history[cursor];
+    if (previous === undefined) return;
+    currentPath = previous;
     showCurrent();
   }
   function goForward() {
     if (!canGoForward()) return;
     cursor += 1;
-    currentPath = history[cursor];
+    const next = history[cursor];
+    if (next === undefined) return;
+    currentPath = next;
     showCurrent();
   }
   function goUp() {

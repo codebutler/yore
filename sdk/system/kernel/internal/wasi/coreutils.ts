@@ -39,7 +39,7 @@ const VIU_APPLETS = new URL("../../../../../vendor/viu/applets.json", import.met
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
-async function loadBytes(url: URL | RequestInfo) {
+async function loadBytes(url: URL) {
   return new Uint8Array(await (await fetch(url)).arrayBuffer());
 }
 

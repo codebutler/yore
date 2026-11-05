@@ -235,6 +235,7 @@ export function makeWallpaperHost({
       const off = pointerActions.subscribe((event) => {
         if (event.phase !== "click" || event.button !== 0) return;
         if (fn({ x: event.x, y: event.y })) return "consume";
+        return undefined;
       });
       cleanups.push(off);
       return off;
@@ -316,7 +317,7 @@ export function makeWindowedHost({
     fillObstacleMask(buf: Uint8Array | number[]) {
       buf.fill(0);
     },
-    registerKeyHandler(name: string, fn: (k: KeySample) => boolean | void): Dispose {
+    registerKeyHandler(_name: string, fn: (k: KeySample) => boolean | void): Dispose {
       // The semantic window frame owns activation-scoped key routing. Convert
       // its renderer-neutral key value into the game host's platform sample at
       // this one program/platform seam.
@@ -350,6 +351,7 @@ export function makeWindowedHost({
       let live = true;
       canvas.onClick((click) => {
         if (live && fn({ x: click.x, y: click.y })) return { type: "consume" };
+        return undefined;
       });
       return () => {
         live = false;

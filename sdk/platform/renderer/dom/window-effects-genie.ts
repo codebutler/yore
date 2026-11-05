@@ -185,7 +185,6 @@ interface RunGenieOpts {
 // end `opts.onFinish()` fires while the overlay still shows the final frame, so
 // the caller can reveal the live window before the overlay is torn down.
 export async function runGenie(
-  win: HTMLElement,
   targetRect: RectLike | (() => RectLike),
   direction = "minimize",
   opts: RunGenieOpts = {},

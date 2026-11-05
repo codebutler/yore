@@ -25,6 +25,8 @@
     "canvaskit.cjs": "01f0c5a127b2594679f07f668fab842765097c83c04d1428c8c1aa90f0148499",
     "canvaskit.wasm": "7fdb8eab06d2c82815a12de1d6467ac3066d8eb2790a6e96df439e2295abc612",
     "canvaskit.d.cts": "c8345dbec2542b91c765dc36fe2635364506bd05120a17552d125b7c3d5cff86",
-    "LICENSE": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd"
+    "LICENSE": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd",
+    "canvaskit.mjs": "b8cdecb6dfdc9ab427e59b84d4e31cdb0d4eeb1a4fbf4210ff626cdaaff1bd25",
+    "canvaskit.d.mts": "41e265e5366912325f497e97065d810cca2fe33a2b12b2b329f62ffc738bedb9"
   }
 }

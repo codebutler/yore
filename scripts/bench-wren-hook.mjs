@@ -1,7 +1,7 @@
 // What the W2 line hook and the W3 watchdog cost a Wren program, measured in
 // wasm (the engine pc actually ships). Compares, in one process:
 //
-//   baseline  — a build of the VM from before the change (pass its glue path)
+//   baseline  — a build of the VM from before the change (pass its wren.wasm)
 //   hook off  — the vendored VM, no hook installed (every normal interpret)
 //   watchdog  — the vendored VM with the watchdog's interrupt hook installed
 //   armed     — the vendored VM armed for debugging with no breakpoints: an
@@ -16,13 +16,18 @@
 //   git show <old-rev>:vendor/wren/wren_host.c > /tmp/old/wren_host.c
 //   WREN_SRC=<checkout of the old VM> bash /tmp/old/build.sh
 //
-// Run: bun scripts/bench-wren-hook.mjs /tmp/old/wren.mjs   (or node)
+// The baseline must be a glue-free build (build.sh from the typed loader on):
+// sdk/wren/wasm.ts loads both.
+//
+// Run: bun scripts/bench-wren-hook.mjs /tmp/old/wren.wasm
 // Interleaves variants, reports each one's fastest of N runs.
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
+import { loadWren, WREN_WASM_URL } from "../sdk/wren/wasm.ts";
 
 const baselinePath = process.argv[2];
-if (!baselinePath) throw new Error("usage: bench-wren-hook.mjs <baseline wren.mjs> [runs]");
+if (!baselinePath) throw new Error("usage: bench-wren-hook.mjs <baseline wren.wasm> [runs]");
 const RUNS = Number(process.argv[3] ?? 7);
 
 const PROGRAMS = {
@@ -60,48 +65,57 @@ var count = 0
 for (s in joined.split(",")) if (s == "99") count = count + 1`,
 };
 
-globalThis.__wrenHosts = {
+const unused = () => {
+  throw new Error("not used by the benchmark");
+};
+const callbacks = {
   write() {},
   error(_id, _type, _module, _line, message) {
     throw new Error(message);
   },
   call: async () => "",
   callBin: async () => new Uint8Array(0),
+  callSync: unused,
+  callBinSync: unused,
+  loadModule: () => null,
+  resolveModule: () => null,
+  callLocal: unused,
+  localBinary: () => null,
+  releaseLocal() {},
   debugPoll: () => 0,
   watchdogPoll: () => 0,
   debugPause: () => 1,
 };
 
-async function load(path) {
-  const factory = (await import(pathToFileURL(resolve(path)).href)).default;
-  return factory();
+function load(url) {
+  return loadWren(engineWasmHost, callbacks, url);
 }
 
-function time(module, source, arm, watchdog = false, breakpoint = false) {
-  const id = module.ccall("wren_vm_new", "number", [], []);
-  const bytes = module.lengthBytesUTF8(source) + 1;
-  const ptr = module._malloc(bytes);
-  module.stringToUTF8(source, ptr, bytes);
+async function time(module, source, arm, watchdog = false, breakpoint = false) {
+  const id = module.wren_vm_new(0);
+  const bytes = module.utf8Length(source) + 1;
+  const ptr = module.malloc(bytes);
+  module.writeUtf8(source, ptr, bytes);
   try {
-    if (watchdog) module._wren_watchdog_enable(id);
+    if (watchdog) module.wren_watchdog_enable(id);
     if (arm) {
-      module._wren_debug_enable(id, 0);
-      if (breakpoint) module._wren_debug_add_breakpoint(id, 100000);
-      module._wren_debug_arm(id, 1);
+      module.wren_debug_enable(id, 0);
+      if (breakpoint) module.wren_debug_add_breakpoint(id, 100000);
+      module.wren_debug_arm(id, 1, 0);
     }
     const started = performance.now();
-    const rc = module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr]);
+    const rc = await module.interpret(id, ptr);
     const elapsed = performance.now() - started;
     if (rc !== 0) throw new Error(`interpret failed: ${rc}`);
     return elapsed;
   } finally {
-    module._free(ptr);
-    module.ccall("wren_vm_free", null, ["number"], [id]);
+    module.free(ptr);
+    module.wren_vm_free(id);
   }
 }
 
-const baseline = await load(baselinePath);
-const vendored = await load(new URL("../vendor/wren/wren.mjs", import.meta.url).pathname);
+const baseline = await load(pathToFileURL(resolve(baselinePath)));
+const vendored = await load(WREN_WASM_URL);
 const variants = {
   baseline: (src) => time(baseline, src, false),
   "hook off": (src) => time(vendored, src, false),
@@ -117,7 +131,7 @@ for (const [name, source] of Object.entries(PROGRAMS)) {
   const best = Object.fromEntries(Object.keys(variants).map((v) => [v, Infinity]));
   for (let run = 0; run < RUNS; run++) {
     for (const [variant, fn] of Object.entries(variants)) {
-      best[variant] = Math.min(best[variant], fn(source));
+      best[variant] = Math.min(best[variant], await fn(source));
     }
   }
   const pct = (v) => `${((best[v] / best.baseline - 1) * 100).toFixed(1).padStart(6)}%`;

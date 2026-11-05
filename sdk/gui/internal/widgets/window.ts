@@ -103,7 +103,13 @@ import { flagLog } from "../../../platform/perf-debug.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
-import { documentOf, type WindowDocument } from "../document.ts";
+import {
+  attachDocument,
+  documentAttached,
+  documentFrame,
+  documentOf,
+  type WindowDocument,
+} from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -235,6 +241,12 @@ let codeWindows = 0;
 
 export interface WindowOptions {
   readonly frame: WindowFrameOptions;
+  /** The document it shows (a document app's window for one file, from
+   *  DocumentKind.onOpen): `window.document` from the start, its frame's
+   *  label and document icon (a peer's copy of a shared document has no file
+   *  and no document chrome), and the desktop mounts it with the document
+   *  chrome. */
+  readonly document?: WindowDocument | null;
 }
 
 export interface WindowFrameTransition {
@@ -745,7 +757,11 @@ export class Window extends WindowBody {
     if (!options) this.paintBackground(windowColor());
     options ??= { frame: { name: `window-${++codeWindows}` } };
     validateWindowFrameInitialGeometry(options.frame);
-    const frame = Object.freeze({ ...options.frame });
+    const document = options.document ?? null;
+    const frame = Object.freeze({
+      ...options.frame,
+      ...(document ? documentFrame(document) : {}),
+    });
     validateWindowFrameInitialGeometry(frame);
     this.#frameOptions = frame;
     this.#name = frame.name;
@@ -780,6 +796,12 @@ export class Window extends WindowBody {
     this.#wireTitle();
     // Its toolbar items' content goes with it, placed on the toolbar or not.
     this.own(() => disposeToolbarItems(untrack(() => this.#toolbarItems.get())));
+    // The document it shows, from the start; its host then gives the window
+    // what a document window has before it is shown.
+    if (document) {
+      attachDocument(this, document);
+      documentAttached(document, this);
+    }
   }
 
   // A pressable title (every app window's) opens the Command Palette, hung

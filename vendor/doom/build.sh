@@ -179,3 +179,6 @@ EOF
 
 log "vendored to $VENDOR_DIR"
 log "done — reload the dev server and open DOOM"
+
+# Generate the importable factory after the normal build/fetch.
+bun "${VENDOR_DIR}/../../scripts/vendor-engine-modules.mjs" doom

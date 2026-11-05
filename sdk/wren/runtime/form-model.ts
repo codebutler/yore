@@ -905,7 +905,7 @@ export function absoluteRect(doc: FormDoc, id: string): Rect | null {
 }
 
 /** Pull every direct child of `container` back inside its (new) size. */
-function clampChildren(controls: ControlSpec[], doc: FormDoc, container: string): void {
+function clampChildren(controls: ControlSpec[], container: string): void {
   const parents = parentMap(controls);
   const bounds = controls.find((c) => c.id === container);
   if (!bounds) return;
@@ -1094,7 +1094,7 @@ export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
   const after = controlById(next, id)!;
   // Anchored children follow the container's edges (WinForms' designer).
   reanchor(controls, id, before, after);
-  clampChildren(controls, next, id);
+  clampChildren(controls, id);
   return { ...next, controls };
 }
 
@@ -1473,8 +1473,12 @@ const PROP_ORDER = [
 
 function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
-  for (const key of PROP_ORDER) if (key in props) out[key] = props[key];
-  for (const key of Object.keys(props).sort()) if (!(key in out)) out[key] = props[key];
+  for (const key of PROP_ORDER) {
+    const value = props[key];
+    if (value !== undefined) out[key] = value;
+  }
+  for (const [key, value] of Object.entries(props).sort(([a], [b]) => a.localeCompare(b)))
+    if (!(key in out)) out[key] = value;
   return out;
 }
 

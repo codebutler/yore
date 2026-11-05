@@ -28,6 +28,7 @@ import { bindings as m_gui_values } from "./gui/values/host.ts";
 import { bindings as m_gui_vector } from "./gui/vector/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
 import { bindings as m_lib_archive } from "./lib/archive/host.ts";
+import { bindings as m_lib_documents } from "./lib/documents/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
 import { bindings as m_net_chat } from "./net/chat/host.ts";
 import { bindings as m_net_http } from "./net/http/host.ts";
@@ -92,6 +93,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_vector,
   ...m_gui_widget_kernel,
   ...m_lib_archive,
+  ...m_lib_documents,
   ...m_lib_markdown,
   ...m_net_chat,
   ...m_net_http,

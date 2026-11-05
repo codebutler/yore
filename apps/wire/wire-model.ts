@@ -67,7 +67,9 @@ export interface WireLink {
 export function parseWireLink(url: string): WireLink | null {
   const m = /^wire:\/\/([0-9a-fA-F]+)\/(.+)$/.exec(url || "");
   if (!m) return null;
-  return { pubkey: m[1], path: decodeURIComponent(m[2]) };
+  const [, pubkey, encodedPath] = m;
+  if (!pubkey || !encodedPath) return null;
+  return { pubkey, path: decodeURIComponent(encodedPath) };
 }
 
 /** The "N result(s)" / "N contact(s)" style count label. */

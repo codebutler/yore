@@ -501,7 +501,8 @@ export class SceneLayout implements LaidOutScene {
         const bodies = node.children.filter(
           (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === id,
         );
-        if (bodies.length === 1) this.#frameBodies.add(bodies[0]);
+        const body = bodies.length === 1 ? bodies[0] : undefined;
+        if (body !== undefined) this.#frameBodies.add(body);
       }
       // A settled pass keeps only what is still laid out.
       const settled = this.#settled;

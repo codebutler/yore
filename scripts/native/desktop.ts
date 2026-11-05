@@ -64,6 +64,8 @@ import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
+import { bindWasmHost, hasWasmHost } from "../../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
 import {
   clearNativeGamepads,
@@ -432,7 +434,7 @@ export function decodeNativeDesktopPng(
       if (!(pixels instanceof Uint8Array)) throw new Error("Remote PNG has no pixels");
       return { width, height, data: new Uint8ClampedArray(pixels) };
     } finally {
-      surface.delete();
+      surface.dispose();
     }
   } finally {
     image.delete();
@@ -459,7 +461,7 @@ function encodeNativeDesktopPng(
       image.delete();
     }
   } finally {
-    surface.delete();
+    surface.dispose();
   }
 }
 
@@ -775,7 +777,8 @@ export async function createNativeRenderer(options: {
                     alphaType: native.kit.AlphaType.Unpremul,
                     colorSpace: native.kit.ColorSpace.SRGB,
                   });
-                  if (!data) throw new Error("Native desktop frame readback failed");
+                  if (!(data instanceof Uint8Array))
+                    throw new Error("Native desktop frame readback failed");
                   options.trace?.({
                     kind: "remote-capture-readback",
                     time: performance.now(),
@@ -984,6 +987,9 @@ export async function startNativeDesktop(options: {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
+    // A test realm bound it already (its preload), and keeps that binding.
+    if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),

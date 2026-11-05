@@ -913,7 +913,7 @@ export class DomWindowFrameAttachment {
     for (const dispose of this.partListeners.splice(0)) dispose();
     this.paintResponsiveness(false);
     const oldBody = this.bodyHost;
-    const nextBody = directBodies.length === 1 ? directBodies[0] : null;
+    const nextBody = directBodies.length === 1 ? (directBodies[0] ?? null) : null;
     if (oldBody !== nextBody) {
       this.collapseGeneration++;
       this.collapseDispose?.();
@@ -1245,8 +1245,10 @@ export class DomWindowFrameAttachment {
       }
       let aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null = null;
       if (this.options.aspectBody && !this.options.resizeY) {
-        const [width, height] = this.options.aspectBody.split("/").map(Number);
-        if (width > 0 && height > 0)
+        const parts = this.options.aspectBody.split("/");
+        const width = Number(parts[0]);
+        const height = Number(parts[1]);
+        if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0)
           aspect = {
             ratio: height / width,
             chromeWidth: this.resize.frame.width - (this.bodyHost?.offsetWidth ?? 0),

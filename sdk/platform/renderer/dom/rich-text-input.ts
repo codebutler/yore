@@ -18,6 +18,12 @@ import type {
   RichTextPasteVerdict,
 } from "../rich-text-contract.ts";
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 /** Browser text/IME transport. The textarea holds only the in-flight OS input,
  * never the rich document. Its worker owner supplies history and formatting. */
 export class RichTextInputReceiver {
@@ -472,12 +478,12 @@ export class RichTextInputReceiver {
     );
     // A transformed zero-width caret spans one of the screen rectangle's
     // diagonals. Choose the diagonal vertical in the receiver's local plane.
-    const diagonals = [
+    const diagonals: [{ x: number; y: number }, { x: number; y: number }][] = [
       [toLocal({ x: bounds.left, y: bounds.top }), toLocal({ x: bounds.right, y: bounds.bottom })],
       [toLocal({ x: bounds.right, y: bounds.top }), toLocal({ x: bounds.left, y: bounds.bottom })],
     ];
     diagonals.sort((a, b) => Math.abs(a[0].x - a[1].x) - Math.abs(b[0].x - b[1].x));
-    const [top, bottom] = diagonals[0].sort((a, b) => a.y - b.y);
+    const [top, bottom] = requiredAt(diagonals, 0, "Rich caret diagonal").sort((a, b) => a.y - b.y);
     const viewportStyle = getComputedStyle(this.viewport);
     const clipX = viewportStyle.overflowX !== "visible";
     const clipY = viewportStyle.overflowY !== "visible";
@@ -551,9 +557,9 @@ export class RichTextInputReceiver {
           ? style.color
           : "transparent",
     });
-    if (this.#canvasCaret) {
-      const visibleTop = Math.max(bounds.top, viewportBounds!.top);
-      const visibleBottom = Math.min(bounds.bottom, viewportBounds!.bottom);
+    if (this.#canvasCaret && viewportBounds) {
+      const visibleTop = Math.max(bounds.top, viewportBounds.top);
+      const visibleBottom = Math.min(bounds.bottom, viewportBounds.bottom);
       Object.assign(this.#canvasCaret.style, {
         left: `${screenX}px`,
         top: `${visibleTop}px`,

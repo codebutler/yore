@@ -5,6 +5,7 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored v86 build.
 
+import createV86 from "../../../vendor/v86/libv86.mjs";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
 import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
@@ -198,7 +199,6 @@ export interface V86EmulatorConfig extends V86ConfigRecord {
   readonly initial_state?: V86ConfigRecord;
 }
 export interface V86WorkerHost {
-  loadV86(url: string): Promise<void> | void;
   createCanvas(width: number, height: number): V86CanvasCapability;
   createScreenContainer(canvas: V86CanvasCapability): V86ContainerCapability;
   canvasSize(canvas: V86CanvasCapability): { readonly width: number; readonly height: number };
@@ -207,6 +207,10 @@ export interface V86WorkerHost {
 }
 
 export function installV86WorkerHost(): V86WorkerHost {
+  // Select the browser asset loader after the host can supply XHR. v86
+  // chooses this once, when its factory runs, rather than at module import.
+  const V86 = createV86({ XMLHttpRequest: self.XMLHttpRequest ?? FetchXmlHttpRequest });
+  if (typeof XMLHttpRequest === "undefined") self.XMLHttpRequest = FetchXmlHttpRequest;
   if (typeof OffscreenCanvas === "undefined") self.OffscreenCanvas = SoftwareCanvas;
   let canvas = null;
   let rafId = 1;
@@ -269,22 +273,6 @@ export function installV86WorkerHost(): V86WorkerHost {
   };
 
   return {
-    async loadV86(url) {
-      if (typeof importScripts === "function") importScripts(url);
-      else {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load v86: ${response.status}`);
-        const source = await response.text();
-        // These explicit parameters keep the browser asset loader selected.
-        // The source is a pinned, local vendored file, never guest content.
-        new Function("process", "module", "XMLHttpRequest", source).call(
-          self,
-          undefined,
-          undefined,
-          FetchXmlHttpRequest,
-        );
-      }
-    },
     createCanvas(width, height) {
       canvas = new OffscreenCanvas(width, height);
       return canvas;
@@ -318,7 +306,7 @@ export function installV86WorkerHost(): V86WorkerHost {
       });
     },
     createEmulator(config) {
-      return new self.V86(config);
+      return new V86(config);
     },
   };
 }

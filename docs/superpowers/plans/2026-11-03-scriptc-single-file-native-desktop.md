@@ -90,7 +90,7 @@
   - Shared memory: wine-assembly, greenfield, doom, qemu.
   - Exception handling: executor, busybox/sh, vim.
 - Translation finds a module by the SHA-256 of the bytes handed to `WebAssembly.instantiate`. The executable reads `.wasm` files at run time from their build-time paths (`limitations/webassembly-modules.mdx`), so the bytes must come from the pack.
-- `instantiateStreaming` is unsupported. Wren's glue (`vendor/wren/wren.mjs`) reaches it unless `Module.instantiateWasm` is supplied; that hook exists.
+- `instantiateStreaming` is unsupported. Wren has no glue any more: `sdk/wren/wasm.ts` instantiates `wren.wasm` through the realm's wasm host (`sdk/platform/wasm.ts`), which a scriptc build binds to Wasmtime.
 
 **Native libraries.**
 - SDL3 and ANGLE build as dylibs only.
@@ -154,6 +154,7 @@
 | Phase | Deliverable | Gate to proceed |
 |---|---|---|
 | 0 | Pinned toolchain; coverage ratchet; capability probes | probe results recorded; they fix Task 2.1's interface and Phase 3's FFI shape |
+| S | **Vertical slice:** the desktop shell and Calc from a scriptc executable (goal #2266) | the slice gate below: the desktop and Calc drawn natively, input reaching Calc, a screenshot matching the Bun build |
 | 1 | A scriptc entry whose graph type-checks for the v1 set | coverage over the scriptc entry reaches lowering |
 | 2 | Worker seam on `node:worker_threads` | the scriptc worker probe passes; v1 workers pass under Bun and the browser |
 | 3 | Host services off Bun: FFI, serialization, SQLite, assets, sockets, process model | no `bun:` import, `Bun.` global or `node:v8` in the scriptc graph |
@@ -163,6 +164,8 @@
 | 7 | The single file | `acceptance.sh` passes |
 | 8 | Engines beyond v1, one task each, per D2 | per-engine parity smoke |
 | 9 | Parity, performance, CI, packaging switch | Phase 9 acceptance |
+
+The slice runs right after Phase 0: it takes Phases 1–6 for the smallest graph that shows the desktop, so lowering blockers and FFI costs surface early. Phases 1–6 then widen the slice to the v1 set, with the slice's scenario as their regression check.
 
 Phases 0–2 are specified task by task below. Phases 3–9 are specified to their interfaces and acceptance. Each gets its own task-level plan when its gate opens, because the data each needs (lowering blockers, per-engine rebuild results, the probes' answers) does not exist before then.
 
@@ -263,6 +266,26 @@ Phases 0–2 are specified task by task below. Phases 3–9 are specified to the
 - [ ] **Step 4: Commit** `test(native): scriptc capability probes`.
 
 ---
+
+## Slice — the desktop and Calc (after Phase 0; goal #2266)
+
+The slice applies Phases 1–6 to one small graph: the desktop shell, the toolkit, Skia through static FFI, SDL input, and Calc (a Wrench `.wap`, so the Wren VM through Wasmtime per D5). Every seam the slice does not use is bound to an unbound implementation that throws "unavailable: <seam> on scriptc".
+
+- **S.1, the slice entry.** Create `scripts/native/scriptc/slice-session.ts` with an app table holding Calc only (the `NATIVE_APP_TABLE` shape of Task 1.1, with one row). Point the coverage ratchet (Task 0.2) at it with its own baseline file. Task 1.1 later grows this entry to the v1 set instead of writing a second one.
+- **S.2, the slice's type boundary.** Task 1.2 for the slice graph only: remove the browser-global sites it reaches, annotate its implicit `any`. Gate: the slice entry's coverage leaves `preflight`.
+- **S.3, the slice's workers.** Task 2.1/2.2 for the workers the slice starts (the Wren VM worker and any layout or picture worker the desktop starts at boot). Other workers stay on their old route until Phase 2 proper.
+- **S.4, the slice's host services.** From Phase 3, only what the slice needs:
+  - the Skia/SDL FFI as a scriptc manifest, starting from Task 0.3's `skia-frame-static`;
+  - profile storage (`bun:sqlite` today; scriptc has no SQLite, so a static SQLite through FFI);
+  - assets the slice reads (fonts, cursors, icons, Calc's `.wap`, the Wren wasm) from the pack;
+  - `wasm-api.ts` from `scripts/native/scriptc/probes/wasmtime/` for the Wren VM, with the Wasmtime shim linked statically.
+- **S.5, the slice's lowering blockers.** Phase 6 for the slice graph. Fix each in the codebutler/scriptc fork with a repro, or in pc where the code is at fault, the same way as codebutler/scriptc#2–#4.
+- **Slice gate.**
+  - `scriptc build` of the slice entry succeeds.
+  - The executable draws the desktop and Calc. Clicks and keys reach Calc (`2+3=` shows `5`).
+  - A native screenshot of that scenario compares cleanly with the Bun build's.
+  - The desktop exits cleanly when its window closes.
+  - Record frame time and memory against the Bun build. They are not gated yet.
 
 ## Phase 1 — A scriptc entry that type-checks
 

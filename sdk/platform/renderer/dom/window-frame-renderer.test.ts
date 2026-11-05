@@ -248,3 +248,19 @@ test("the frame keeps the focus across a title-icon press without cancelling its
   expect(source).toContain("this.iconFocus.restore(doc)");
   expect(source).toContain("if (dragBlockedBelow(event.composedPath(), this.element)) return;");
 });
+
+test("a remote drag settles where a pointer drag does: on the snap cell when it is released", async () => {
+  // The frame attachment needs a DOM, so this pins the shape: both drag
+  // ends settle through one method, the remote one snapping on a release
+  // and not on a cancel, as the pointer one does (pointerup / pointercancel).
+  const source = await Bun.file(new URL("./window-frame-renderer.ts", import.meta.url)).text();
+  const remote = source.slice(
+    source.indexOf("  remotePointer("),
+    source.indexOf("\n  }\n", source.indexOf("  remotePointer(")),
+  );
+  const pointer = source.slice(source.indexOf("  private finishPointerDrag("));
+  expect(source).not.toContain("windowDragSettlePosition(current, false");
+  expect(source.match(/windowDragSettlePosition\(/g)).toHaveLength(1);
+  expect(remote).toContain('this.settleDrag(sample.type === "up")');
+  expect(pointer).toContain("this.settleDrag(options.snap)");
+});

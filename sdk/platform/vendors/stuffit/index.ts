@@ -1,4 +1,4 @@
-// StuffIt (.sit) decoder — thin async client over ./worker.js, which hosts
+// StuffIt (.sit) decoder — thin async client over ./worker.ts, which hosts
 // the vendored wasm decoder (vendor/stuffit/). Decodes classic `SIT!`
 // (StuffIt 1.x–4.x) and StuffIt 5.0 archives, preserving each entry's data
 // fork, resource fork, and Finder type/creator/flags. The Archiver engine
@@ -8,14 +8,52 @@
 // bytes out, so it stays reusable (and the worker owns all the heavy work per
 // .claude/rules/workers.md). Lazy: the worker + wasm spawn on first open.
 
-let worker = null;
-let seq = 0;
-const pending = new Map(); // reqId → { resolve, reject }
+import type { SitEntryMeta } from "./wasm-abi.ts";
 
-function ensureWorker() {
-  if (worker) return;
-  worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-  worker.onmessage = (e) => {
+export type { SitEntryMeta } from "./wasm-abi.ts";
+
+/** One operation the worker performs. */
+type StuffitCall =
+  | { op: "open"; buf: ArrayBuffer }
+  | { op: "fork"; handleId: number; index: number; fork: 0 | 1 }
+  | { op: "close"; handleId: number };
+
+/** A request to the worker. */
+export type StuffitRequest = StuffitCall & { reqId: number };
+
+/** What `open` answers. */
+export interface StuffitOpened {
+  handleId: number;
+  entries: SitEntryMeta[];
+}
+
+/** The worker's answer to one request. */
+export interface StuffitResponse {
+  reqId: number;
+  result?: StuffitOpened | ArrayBuffer | null;
+  error?: string;
+}
+
+type StuffitResult = StuffitResponse["result"];
+
+/** An open StuffIt archive. */
+export interface SitHandle {
+  entries: SitEntryMeta[];
+  fork(index: number, fork: 0 | 1): Promise<Uint8Array<ArrayBuffer>>;
+  close(): void;
+}
+
+let worker: Worker | null = null;
+let seq = 0;
+const pending = new Map<
+  number,
+  { resolve: (result: StuffitResult) => void; reject: (error: Error) => void }
+>();
+
+function ensureWorker(): Worker {
+  if (worker) return worker;
+  const spawned = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  spawned.onmessage = (e: MessageEvent<StuffitResponse>) => {
     const { reqId, result, error } = e.data;
     const p = pending.get(reqId);
     if (!p) return;
@@ -23,22 +61,25 @@ function ensureWorker() {
     if (error) p.reject(new Error(error));
     else p.resolve(result);
   };
-  worker.onerror = () => {
+  spawned.onerror = () => {
     // A crash kills every in-flight request; the next call respawns a fresh
     // worker (macintalk-style death handling).
     for (const p of pending.values()) p.reject(new Error("StuffIt worker crashed"));
     pending.clear();
-    worker.terminate();
+    spawned.terminate();
     worker = null;
   };
+  worker = spawned;
+  return spawned;
 }
 
-function call(msg, transfer) {
-  ensureWorker();
+function call(msg: StuffitCall, transfer?: Transferable[]): Promise<StuffitResult> {
+  const w = ensureWorker();
   const reqId = ++seq;
   return new Promise((resolve, reject) => {
     pending.set(reqId, { resolve, reject });
-    worker.postMessage({ reqId, ...msg }, transfer || []);
+    const request: StuffitRequest = { reqId, ...msg };
+    w.postMessage(request, transfer || []);
   });
 }
 
@@ -46,28 +87,12 @@ function call(msg, transfer) {
 const MAC_EPOCH_OFFSET = 2082844800;
 
 /**
- * @typedef {{
- *   name: string, isFolder: boolean,
- *   macType: string, macCreator: string, finderFlags: number,
- *   dataLen: number, rsrcLen: number, mtimeMac: number,
- * }} SitEntryMeta
- *
- * @typedef {{
- *   entries: SitEntryMeta[],
- *   fork(index: number, fork: 0|1): Promise<Uint8Array<ArrayBuffer>>,
- *   close(): void,
- * }} SitHandle
- */
-
-/**
  * Sniff whether a blob's leading bytes are a StuffIt archive we can open —
  * classic `SIT!` or StuffIt 5's `StuffIt ` banner. Cheap: reads only the
  * first 8 bytes. (`.sitx` — StuffIt X — is a different container the decoder
  * does not support, and its banner isn't `StuffIt (c)1997`, so it won't match.)
- * @param {Blob} blob
- * @returns {Promise<boolean>}
  */
-export async function isStuffit(blob) {
+export async function isStuffit(blob: Blob): Promise<boolean> {
   const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
   const ascii = String.fromCharCode(...head);
   return ascii.startsWith("SIT!") || ascii.startsWith("StuffIt ");
@@ -76,17 +101,18 @@ export async function isStuffit(blob) {
 /**
  * Open a StuffIt archive. Rejects if the bytes aren't a supported StuffIt
  * container (or use a compression method the decoder doesn't implement).
- * @param {Blob} blob
- * @returns {Promise<SitHandle>}
  */
-export async function openStuffit(blob) {
+export async function openStuffit(blob: Blob): Promise<SitHandle> {
   const buf = await blob.arrayBuffer();
-  const { handleId, entries } = await call({ op: "open", buf }, [buf]);
+  const opened = await call({ op: "open", buf }, [buf]);
+  if (!opened || opened instanceof ArrayBuffer)
+    throw new Error("StuffIt worker answered open oddly");
+  const { handleId, entries } = opened;
   return {
     entries,
-    /** @param {number} index @param {0|1} fork @returns {Promise<Uint8Array<ArrayBuffer>>} */
     async fork(index, fork) {
-      const ab = /** @type {ArrayBuffer} */ (await call({ op: "fork", handleId, index, fork }));
+      const ab = await call({ op: "fork", handleId, index, fork });
+      if (!(ab instanceof ArrayBuffer)) throw new Error("StuffIt worker answered fork oddly");
       return new Uint8Array(ab);
     },
     close() {
@@ -96,7 +122,7 @@ export async function openStuffit(blob) {
 }
 
 /** Convert a classic Mac epoch timestamp (seconds since 1904) to epoch ms. */
-export function macTimeToMillis(macSeconds) {
+export function macTimeToMillis(macSeconds: number): number {
   if (!macSeconds) return 0;
   return (macSeconds - MAC_EPOCH_OFFSET) * 1000;
 }

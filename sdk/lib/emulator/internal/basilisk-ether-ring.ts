@@ -60,7 +60,10 @@ export function createEtherRingReader(sab: SharedArrayBuffer): {
       const tail = Atomics.load(meta, TAIL);
       if (head === tail) return 0;
       const off = slotOffset(tail);
-      const len = bytes[off] | (bytes[off + 1] << 8);
+      const low = bytes[off];
+      const high = bytes[off + 1];
+      if (low === undefined || high === undefined) return 0;
+      const len = low | (high << 8);
       const n = Math.min(len, dest.byteLength, ETHER_MAX_FRAME);
       if (n > 0) dest.set(bytes.subarray(off + 2, off + 2 + n), 0);
       Atomics.store(meta, TAIL, nextSlot(tail));

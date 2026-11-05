@@ -58,6 +58,21 @@ test("a changed artifact or wrong requested source cannot be packaged", () => {
   expect(() => verifyProvenance(dist, commit)).toThrow("integrity");
 });
 
+test("module candidates verify both engine and pthread artifacts and inspect external glue", () => {
+  const { dist, provenance } = candidate();
+  const record = (name, source) => {
+    writeFileSync(join(dist, name), source);
+    provenance.files[name] = { bytes: Buffer.byteLength(source), sha256: sha256(source) };
+    writeFileSync(join(dist, "gecko-provenance.json"), JSON.stringify(provenance));
+  };
+  record("gecko-engine.mjs", "export default function createGecko() {}");
+  expect(() => verifyProvenance(dist, commit)).toThrow("pthread entrypoint");
+  record("gecko-pthread.mjs", "import createGecko from './gecko-engine.mjs'; createGecko();");
+  expect(verifyProvenance(dist, commit)).toEqual(provenance);
+  record("gecko-engine.mjs", "missing function: _anotherNewStub");
+  expect(() => verifyProvenance(dist, commit)).toThrow("_anotherNewStub");
+});
+
 test("verified candidate rejects every new glue import stub", () => {
   const { dist } = candidate(
     false,

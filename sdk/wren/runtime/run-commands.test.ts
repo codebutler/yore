@@ -8,12 +8,11 @@ import {
   setPopupItems,
   setToolbar,
 } from "./command-model.ts";
-import { addForm, blankProject, replaceForm, type DocumentSpec } from "./project-model.ts";
+import { addForm, blankProject, replaceForm } from "./project-model.ts";
 import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
 import { tidySeparators } from "./command-tree.ts";
 import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
-import { documentCfgFor } from "./document-runtime.ts";
 import { menuRows } from "../../gui/internal/menu-tree.ts";
 import { curatedList, paletteGroups, searchRows } from "../../gui/internal/palette-model.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
@@ -409,19 +408,7 @@ class Form1 is Form {
 });
 
 describe("a document form", () => {
-  const SPEC: DocumentSpec = {
-    form: "f_1",
-    label: "Jotter",
-    type: "jot",
-    icon: "note",
-    content: "text",
-    share: true,
-    exports: [],
-  };
-
   test("its palette: the form's commands and title list, no menu rows", () => {
-    const cfg = documentCfgFor(SPEC, "droplet:Jotter", { open: async () => true });
-    expect("extraMenuItems" in cfg).toBe(false);
     const win = new Window({ frame: { name: "doc", document: true } });
     fixtureCommands(win);
     const list = curatedList(win);

@@ -24,14 +24,18 @@ export function nativeInputModifiers(value: number) {
 export function decodeNativePointer(value: NativePointerValue): DesktopPointerSample {
   if (value.phase === 5 || value.phase === 6)
     throw new Error("Native pointer enter/leave adaptation is not admitted by this slice");
+  const type = (["move", "down", "up", "cancel"] as const)[value.phase - 1];
+  const pointerType = (["mouse", "touch", "pen", "unknown"] as const)[value.pointerType - 1];
+  if (!type || !pointerType)
+    throw new RangeError("Native pointer sample has an invalid phase or pointer type");
   return Object.freeze({
-    type: (["move", "down", "up", "cancel"] as const)[value.phase - 1],
+    type,
     x: value.x,
     y: value.y,
     pointerId: nativePointerId(value.pointerId),
     ...(value.button === 0xffff ? {} : { button: value.button }),
     buttons: value.buttons,
-    pointerType: (["mouse", "touch", "pen", "unknown"] as const)[value.pointerType - 1],
+    pointerType,
     primary: value.primary,
     pressure: value.pressure,
     movementX: value.deltaX,

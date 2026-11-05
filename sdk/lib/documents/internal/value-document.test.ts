@@ -1,27 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { Window } from "../../gui/internal/widgets/window.ts";
-import { attachDocument, documentOf } from "../../gui/internal/document.ts";
+import { Window } from "../../../gui/internal/widgets/window.ts";
+import { attachDocument, documentOf } from "../../../gui/internal/document.ts";
 import {
   buildDocumentExport,
   decodeDocument,
-  documentCfgFor,
   encodeDocument,
   openDocumentFile,
   openSharedDocument,
   type DocumentFileDeps,
-} from "./document-runtime.ts";
-import { createTestSessionHub } from "./test-session.ts";
-import type { DocumentSpec } from "./project-model.ts";
+} from "./value-document.ts";
+import { createTestSessionHub } from "../../../wren/runtime/test-session.ts";
+import type { ValueDocumentSpec } from "./value-document.ts";
 
-const SPEC: DocumentSpec = {
-  form: "f_jot",
-  label: "Jotter",
-  type: "jot",
-  icon: "note",
-  content: "text",
-  share: false,
-  exports: [],
-};
+const SPEC: ValueDocumentSpec = { type: "jot", content: "text" };
 
 test("content: text as it is; JSON parsed, an empty file an empty map, a broken one an error", () => {
   expect(decodeDocument("text", "hi")).toBe("hi");
@@ -29,21 +20,6 @@ test("content: text as it is; JSON parsed, an empty file an empty map, a broken 
   expect(decodeDocument("json", '{"a":[1,2]}')).toEqual({ a: [1, 2] });
   expect(() => decodeDocument("json", "{oops")).toThrow();
   expect(encodeDocument("json", { a: 1 })).toBe('{"a":1}');
-});
-
-test("the cfg: the app's folders, type and icon; opening goes to the app", async () => {
-  const opened: string[] = [];
-  const cfg = documentCfgFor(SPEC, "droplet:Jotter", {
-    open: async (p) => (opened.push(p), true),
-  });
-  expect(cfg).toMatchObject({
-    type: "jot",
-    appLabel: "Jotter",
-    fileIcon: "px-note",
-    draftBody: { type: "jot", creator: "droplet:Jotter", body: "" },
-  });
-  await cfg.open("/Home/Documents/Jotter/a.jot");
-  expect(opened).toEqual(["/Home/Documents/Jotter/a.jot"]);
 });
 
 function fakeFiles(initial: string) {
@@ -303,58 +279,6 @@ describe("export", () => {
     expect(buildDocumentExport("json", {}, "pdf", deps({}))).rejects.toThrow("Exports.txt");
     expect(buildDocumentExport("json", {}, "csv", deps({ csv: 3 }))).rejects.toThrow(
       "must answer a String",
-    );
-  });
-  test("exportNeedsMethod is the same rule", async () => {
-    const { exportNeedsMethod } = await import("./project-model.ts");
-    const none = new Set<string>();
-    expect(exportNeedsMethod("text", "md", none)).toBe(false);
-    expect(exportNeedsMethod("text", "pdf", none)).toBe(false);
-    expect(exportNeedsMethod("text", "html", none)).toBe(true);
-    expect(exportNeedsMethod("json", "pdf", none)).toBe(true);
-    expect(exportNeedsMethod("json", "pdf", new Set(["txt"]))).toBe(false);
-    expect(exportNeedsMethod("json", "csv", new Set(["csv"]))).toBe(false);
-  });
-});
-
-describe("the app's document block (project-model)", () => {
-  test("round-trips, only what is not a default written", async () => {
-    const { appSpecRecord, parseAppSpec } = await import("./project-model.ts");
-    const spec = parseAppSpec({
-      document: {
-        form: "f_jot",
-        label: "Jotter",
-        type: "jot",
-        icon: "note",
-        exports: ["md", "md"],
-      },
-    });
-    expect(spec.document).toEqual({ ...SPEC, exports: ["md"] });
-    expect(appSpecRecord(spec)).toEqual({
-      document: { form: "f_jot", label: "Jotter", type: "jot", icon: "note", exports: ["md"] },
-    });
-    expect(parseAppSpec(null).document).toBeNull();
-  });
-  test("refuses what cannot be one", async () => {
-    const { parseAppSpec } = await import("./project-model.ts");
-    const bad = (document: unknown) => {
-      try {
-        parseAppSpec({ document });
-      } catch (e) {
-        return (e as Error).message;
-      }
-      return "";
-    };
-    expect(bad({ form: "f_jot", label: "a/b", type: "jot" })).toContain("with no slashes");
-    expect(bad({ form: "f_jot", label: "J", type: "Not a type" })).toContain("is not a file type");
-    expect(bad({ form: "f_jot", label: "J", type: "jot", content: "xml" })).toContain(
-      "content must be text or json",
-    );
-    expect(bad({ form: "f_jot", label: "J", type: "jot", exports: ["png"] })).toContain(
-      "is not an export format",
-    );
-    expect(bad({ form: "f_jot", label: "J", type: "jot", share: true })).toContain(
-      "needs a URL scheme",
     );
   });
 });

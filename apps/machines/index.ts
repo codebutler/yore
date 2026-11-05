@@ -465,6 +465,10 @@ export function createMachines(context: AppFactoryContext) {
       // OS supports it; Automatic (or an unsupported pick) uses the default.
       const picked = galleryView?.engine.get() ?? "";
       const backendId = picked && entry.engines.includes(picked) ? picked : entry.engines[0];
+      if (!backendId) {
+        await alertDialog("No available emulator backend can run this machine profile.");
+        return;
+      }
       const rec = await createVm({
         name: entry.profile.name,
         backendId,

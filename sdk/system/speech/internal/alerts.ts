@@ -70,7 +70,7 @@ export function setAlertPrefs(patch: AlertPrefsPatch): AlertPrefs {
 // Same shape createVoice() (./index.ts) returns — the alert announcer holds
 // one lazily-created voice instance, same as any app-level caller.
 let voice: ReturnType<typeof createVoice> | null = null;
-let delayTimer = 0;
+let delayTimer: ReturnType<typeof setTimeout> | null = null;
 let announceToken = 0;
 
 function pickPhrase(prefs: { phrase: string }) {
@@ -82,7 +82,7 @@ export function stopAnnouncement() {
   announceToken++;
   if (delayTimer) {
     clearTimeout(delayTimer);
-    delayTimer = 0;
+    delayTimer = null;
   }
   voice?.stop();
 }
@@ -103,7 +103,7 @@ export function announceAlert(message: string, until: Promise<unknown>, signal?:
   stopAnnouncement();
   const token = announceToken;
   const speakNow = () => {
-    delayTimer = 0;
+    delayTimer = null;
     if (token !== announceToken) return;
     if (!voice) voice = createVoice();
     voice.voice = preferredVoice();

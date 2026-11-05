@@ -1463,6 +1463,10 @@ export class SkiaTree {
   #displayListAtlasPages = new Set<PictureOwner>();
   /** The mask entries the display list drew (`SharedMasks.collectMasks`). */
   #displayListMasks = new Set<PictureOwner>();
+  /** The atlas generation of each icon variant the display list drew
+   *  (`SharedMasks.collectAtlasVariants`): a re-record that finds one
+   *  changed redraws that icon from another generation, wherever it sits. */
+  #displayListAtlasVersions = new Map<string, number>();
   /** The last paint sampled a live surface (a video, a canvas, a worker
    *  canvas, a drawing), whose pixels are read at paint time and are no
    *  presentation input: such a root paints directly, as a window with one
@@ -1542,6 +1546,7 @@ export class SkiaTree {
     this.#displayListInputs = null;
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#displayListAtlasVersions = new Map();
     this.#listSnapshot = null;
     this.cachedPicture?.delete();
     this.cachedPicture = null;
@@ -3627,20 +3632,40 @@ export class SkiaTree {
     let recorded: SkiaPicture | null = null;
     const atlasPages = new Set<PictureOwner>();
     const masks = new Set<PictureOwner>();
+    const variants = new Set<string>();
+    const maskCache = this.masks.cache;
     this.#sampledSurfaces.length = 0;
     const sampled = this.#surfaceSamples;
     try {
       // The cull rect only bounds what may be drawn; a root may paint
       // anywhere on the desktop.
-      this.masks.cache.collectAtlasPages(atlasPages, () =>
-        this.masks.cache.collectMasks(masks, () =>
-          paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+      maskCache.collectAtlasPages(atlasPages, () =>
+        maskCache.collectMasks(masks, () =>
+          maskCache.collectAtlasVariants(variants, () =>
+            paint(recorder.beginRecording(kit.LTRBRect(-1e6, -1e6, 1e6, 1e6))),
+          ),
         ),
       );
       recorded = recorder.finishRecordingAsPicture();
     } finally {
       recorder.delete();
     }
+    // An icon the replaced list drew from one atlas generation (or from its
+    // mask, before its sprite was snapshotted) is drawn from another now,
+    // though no node changed: the atlas snapshots inline once its additions
+    // are quiet and tells its owners (the `masks` input) only on a timer.
+    // The changed nodes' damage does not cover it, so this record damages
+    // the bounds. (The Start menu's icon column, re-recorded for a hover.)
+    if (change.damage)
+      for (const [variant, version] of this.#displayListAtlasVersions)
+        if (maskCache.atlasVersion(variant) !== version) {
+          noteDamageDebug(this.scene.rootId, "display list bounds", "atlas generation");
+          change.damage = null;
+          break;
+        }
+    const atlasVersions = new Map(
+      [...variants].map((variant) => [variant, maskCache.atlasVersion(variant)]),
+    );
     this.#releaseDisplayList();
     this.#samplesSurfaces = this.#surfaceSamples > sampled;
     if (this.#samplesSurfaces) {
@@ -3669,6 +3694,7 @@ export class SkiaTree {
     this.#displayList = recorded;
     this.#displayListAtlasPages = atlasPages;
     this.#displayListMasks = masks;
+    this.#displayListAtlasVersions = atlasVersions;
     this.#displayListInputs = plainClone(inputs);
     this.#listSnapshot = { ...change.snapshot, left: this.left, top: this.top };
     // The record was a full paint: the painter's animating set is now this
@@ -3954,6 +3980,7 @@ export class SkiaTree {
   #releaseDisplayList(): void {
     this.#displayListAtlasPages.clear();
     this.#displayListMasks.clear();
+    this.#displayListAtlasVersions = new Map();
     this.#listSnapshot = null;
     if (!this.#displayList) return;
     windowPictures.forget(this);
@@ -7323,8 +7350,29 @@ export class SkiaWidgetRenderer
       { rect, roots },
       `max delta ${maximum}; damage ${damage.kind === "full" ? "full" : JSON.stringify(damage.rects)}`,
     );
-    if (damage.kind === "rects" && outputDamageDebug().detail)
+    if (damage.kind === "rects" && outputDamageDebug().detail) {
+      // The presented and the full frame over the difference itself, which
+      // may lie outside the clip (damage the frame never reported:
+      // `globalThis.yoreOutputDamageCrops`, the last 4).
+      const crop = (data: ArrayLike<number>) => {
+        const out = new Uint8ClampedArray(rect.width * rect.height * 4);
+        for (let y = top; y < bottom; y++)
+          for (let x = left; x < right; x++)
+            for (let c = 0; c < 4; c++)
+              out[((y - top) * rect.width + (x - left)) * 4 + c] = data[(y * width + x) * 4 + c]!;
+        return out;
+      };
+      const store = ((globalThis as { yoreOutputDamageCrops?: unknown[] }).yoreOutputDamageCrops ??=
+        []);
+      store.push({
+        step: "mismatch",
+        rect: [left, top, right, bottom],
+        full: crop(theirs),
+        clipped: crop(ours),
+      });
+      if (store.length > 4) store.shift();
       this.#diagnoseMismatch(target, canvas, trees, damage.rects, composeFull, info);
+    }
     return true;
   }
 

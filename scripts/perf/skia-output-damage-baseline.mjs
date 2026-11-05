@@ -195,7 +195,11 @@ if (damageVerify)
         if (line.startsWith("[skia-output-damage] mismatch")) {
           const v = window.__outputDamageVerify;
           v.mismatches++;
-          if (v.first.length < 5) v.first.push(args.map((a) => typeof a === "string" ? a : JSON.stringify(a)).join(" "));
+          if (v.first.length < 5) {
+            v.first.push(args.map((a) => typeof a === "string" ? a : JSON.stringify(a)).join(" "));
+            // The frames before it, as the renderer recorded them.
+            (v.recent ??= []).push(window.yoreOutputDamage?.frames().slice(-6) ?? null);
+          }
         }
         warn(...args);
       };

@@ -860,3 +860,64 @@ for (const scale of [1, 2])
       expect(maxDelta(ours, pixels(surface))).toBe(0);
     }
   });
+
+// The Start menu's icon column (b6): a display list re-recorded for a hover
+// sampled icons the atlas had snapshotted since the list it replaced was
+// recorded (the atlas tells its owners only on a 200 ms timer), so every
+// icon changed while the damage named only the hovered row.
+test("a display list that re-records across an atlas snapshot damages the icons it drew", async () => {
+  const asset = "img/icons/pixelarticons/display-list-atlas-generation.svg";
+  const svg = new TextEncoder().encode(
+    '<svg viewBox="0 0 24 24"><path d="M2 2h4v2h2v2h2v2h2v2h-2v2h-2v2H8v2H6v2H2z"/><path d="M14 4h8v4h-8z"/></svg>',
+  );
+  const icon = new Box().w(16).h(16).flexNone().mask(asset);
+  const label = new Text("Accessories");
+  const root = new Box()
+    .flow("row")
+    .w(240)
+    .h(32)
+    .gap(8)
+    .p(4)
+    .items("center")
+    .background(Color.rgb(230, 230, 236))
+    .children([icon, label]);
+  const target = targetFor(300, 80, { assets: { read: async () => svg } });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(root.id);
+  tree.visible = true;
+  const frame = (age?: number) => {
+    mounted.flush();
+    tree.flush();
+    return renderer.drawSurface(target, [tree], undefined, age ? { bufferAge: age } : {});
+  };
+  const cache = tree.masks.cache;
+  // The mask arrives and the list re-records with it, drawn from the mask
+  // itself; that draw asks for an atlas sprite, filled by a job.
+  for (let i = 0; i < 100 && !cache.atlas(asset, 16, 16, 1); i++) {
+    frame();
+    await Bun.sleep(2);
+  }
+  const atlas = cache.atlas(asset, 16, 16, 1);
+  expect(atlas).not.toBeNull();
+  frame();
+  frame();
+  expect(tree.blitPlanKind()).toBe("list");
+  // The page snapshots before its owners hear of it (the inline snapshot a
+  // draw takes once additions are quiet; the timer notifies later).
+  const variant = cache.atlasVariant(asset, 16, 16, 1);
+  const before = cache.atlasVersion(variant);
+  expect(atlas!.sprite(asset, true)).not.toBeNull();
+  // Not vacuous: the list presented now drew the icon from its mask.
+  expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
+  const iconBox = tree.rect(icon.id);
+  label.text("Accessories!");
+  const result = frame(1);
+  expect(result.drawn).toBe(true);
+  const union = unionOf(rectsOf(result.damage));
+  const ours = pixels(target.surface);
+  frame();
+  expect(maxDelta(ours, pixels(target.surface))).toBe(0);
+  expect(contains(union, iconBox)).toBe(true);
+});

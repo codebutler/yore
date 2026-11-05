@@ -1,0 +1,25 @@
+sdk/wren/runtime/testing/document-driver.test.ts
+  s_2beaca20371709::t_404b2cd30c8ad0 303-304
+  s_2beaca20371709::t_a1004468b28d40 5-13,265-302,305-385
+  s_2beaca20371709::t_3416e28712be78 386
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_e631114b02693f 299,752-755,1995-2002,2268
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_9bee3e526daaff 259-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0343b5146852228b39905fc31137739d925fbee",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

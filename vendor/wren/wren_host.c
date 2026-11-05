@@ -37,6 +37,7 @@
 // APIs (Slide.*, etc.) are pure-Wren sugar a caller layers on top.
 
 #include <emscripten.h>
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -450,9 +451,11 @@ static int json_hex4(const char* p) {
 }
 
 static bool json_buf(JsonIn* in, int need) {
+  // Match the writer's 1 GiB limit, before doubling a signed capacity.
+  if (need < 0 || need > (1 << 30)) return false;
   if (need <= in->bufCap) return true;
   int cap = in->bufCap ? in->bufCap : 64;
-  while (cap < need) cap *= 2;
+  while (cap < need) cap = cap > (1 << 29) ? (1 << 30) : cap * 2;
   char* next = (char*)realloc(in->buf, (size_t)cap);
   if (!next) return false;
   in->buf = next;
@@ -545,7 +548,11 @@ static bool json_read_number(JsonIn* in, double* out) {
   if (length >= (int)sizeof digits) return false;
   memcpy(digits, start, (size_t)length);
   digits[length] = '\0';
+  // Num.fromString rejects ERANGE, including underflow. Let JSON_ report
+  // its existing error instead of silently accepting infinity or zero.
+  errno = 0;
   *out = strtod(digits, NULL);
+  if (errno == ERANGE) return false;
   in->at = p;
   return true;
 }
@@ -652,8 +659,10 @@ static void fn_parse(WrenVM* vm) {
   bool ok = false;
   if (wrenGetSlotType(vm, 1) == WREN_TYPE_STRING) {
     int length = 0;
-    // The text is also the caller's argument (Host.parse's own local), so
-    // it outlives the parse's slots and the collections the parse causes.
+    // A direct RawHost_.parse call may have no other reference to its
+    // temporary argument. Containers reuse slot 1 as scratch, so keep the
+    // source alive while allocations made by the parse can collect.
+    WrenHandle* input = wrenGetSlotHandle(vm, 1);
     const char* text = wrenGetSlotBytes(vm, 1, &length);
     JsonIn in = {text, text + length, NULL, 0};
     ok = json_parse_value(vm, &in, 0, 0);
@@ -662,6 +671,7 @@ static void fn_parse(WrenVM* vm) {
       ok = in.at == in.end;
     }
     free(in.buf);
+    wrenReleaseHandle(vm, input);
   }
   if (!ok) wrenGetVariable(vm, "main", "RawHost_", 0);
 }

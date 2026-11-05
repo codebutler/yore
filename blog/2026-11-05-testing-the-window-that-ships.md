@@ -218,3 +218,41 @@ forgot the enclosing call still waiting to resume. The transport fix retains
 those enclosing waits. Both request timings remain covered: asking before the
 previous handler returns and asking from its completion notification, followed
 by an answer deliberately deferred to a later request.
+
+## Let the document service make the window
+
+The last synthetic startup path made a document in the test host and attached
+it to the default form. It saved immediately and consumed open intents by
+recording a call. That could test editor code, but it could not tell us whether
+an application opened the right copies or whether a draft close kept its inode
+in Trash.
+
+The sandbox now starts the same generated document kind as the application.
+Its existing isolated service adapter supplies files, sessions, and dialog
+answers. The driver captures the adopted Form object, not just its reusable
+run id. Closing and reopening a default form therefore gives a new driver;
+a retained old driver refuses to operate on that replacement. Tests put the
+document form after an unrelated launcher and open two documents with identical
+control names so an accidental first-form lookup cannot pass.
+
+Moving startup exposed a quieter readiness problem. A claimed file-open intent
+returns synchronously while its document service may still be reading the file,
+before any Wren callback is queued. Waiting for the VM to become idle returned
+too early. The kind now optionally reports already-started claimed work to an
+observer. It still owns execution, errors, and lifetime. The fake tracks those
+promises and the driver drains them, including work started while draining.
+End stops that wait even when the underlying read has not returned. A held-read
+regression fails in both VM modes if the observation is removed; failure,
+concurrent opens, a modal Load, and chained opens exercise the other exits.
+
+The ordinary samples caught assumptions the synthetic document had hidden.
+Control aliases had to name the startup copy's actual ids, and a copied control's
+parent had to resolve in the same copy before checking hidden containers.
+Ledger's test expected a disk write immediately after editing. Advancing the
+fake clock through the real service's 600 ms save debounce preserves the shipped
+contract rather than making autosave synchronous again.
+
+The sandbox still supplies deliberate test capabilities: recording presentation,
+fake time, private files and network, and input drivers. Those are adapters.
+Program ownership, execution, generated construction, document startup, and the
+form's lifecycle now come from the same machinery used by an application.

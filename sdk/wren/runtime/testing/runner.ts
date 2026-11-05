@@ -1052,8 +1052,8 @@ export function runTests(opts: RunTestsOptions): TestRunHandle {
         // A Main.run() startup has no startup form: the first form it
         // showed, else the first window code built (spec deviation 11a).
         if (opts.project.project.startup !== STARTUP_MAIN)
-          return createFormDriver(host, host.startupForm(), raster);
-        const form = host.shown()[0];
+          return createFormDriver(host, host.startupTarget(), raster);
+        const form = host.shownForms()[0];
         if (form !== undefined) return createFormDriver(host, form, raster);
         const index = host.windows.findIndex((_, i) => host.windowOpen(i));
         if (index < 0) throw new Error("TestRun.start(): the program showed no window.");

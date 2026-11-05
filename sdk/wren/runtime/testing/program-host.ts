@@ -41,12 +41,7 @@ import type { TestChatHub } from "../test-chat.ts";
 import type { TestSessionHub } from "../test-session.ts";
 import type { TestShelf } from "../test-shelf.ts";
 import type { TestSharing } from "../test-sharing.ts";
-import {
-  attachDocument,
-  makeDocument,
-  type WindowDocument,
-} from "../../../gui/internal/document.ts";
-import { decodeDocument, encodeDocument } from "../../../lib/documents/internal/value-document.ts";
+import type { WindowDocument } from "../../../gui/internal/document.ts";
 import type { PrintOptions } from "../../../gui/toolkit.ts";
 import { Form } from "../../../gui/form.ts";
 import { type AnyControlInstance, type PropValue } from "../controls/registry.ts";
@@ -65,7 +60,6 @@ import {
   answersAsk,
   ask,
   deliverIntent,
-  claimIntents,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../../system/program/internal/program.ts";
@@ -182,8 +176,8 @@ export interface TestRunOptions {
   /** What `Apps.tell(app, verb, args)` answers (an add-in telling Wrench
    *  what to do); throw to fail the call. Absent: every tell fails. */
   readonly apps?: (app: string, verb: string, args: unknown) => unknown;
-  /** A document app (G7): the file its document form's window shows, in
-   *  `files` (default: a draft, `/Home/Library/<label>/Drafts/Draft.<type>`). */
+  /** Launch a document app with this file from `files`. Without a path,
+   *  its generated kind restores or creates a draft, as on the desktop. */
   readonly documentPath?: string;
 }
 
@@ -193,7 +187,7 @@ export interface TestRun {
   readonly vm: TestVM;
   /** The document the document form's window shows (a document app), once
    *  the form is made; its saves land in `files`. */
-  document(): WindowDocument | null;
+  document(form?: string): WindowDocument | null;
   /** Every Dialog's message ("? message" for a prompt), in order. */
   readonly messages: readonly string[];
   /** What Clipboard.write put on the clipboard (Clipboard.read reads it). */
@@ -297,7 +291,7 @@ export interface TestRun {
   /** Pick a row (by its text) in the last popup code asked for; then the
    *  handlers and blocks it ran. */
   menu(text: string): Promise<number>;
-  /** The toolkit Form `form` (the first form when none is named) runs in:
+  /** The toolkit Form `form` (the startup instance when none is named) runs in:
    *  its window, with the form's commands, toolbar and title list. */
   formWindow(form?: string): Window;
   /** Every popupMenu code asked for: [form id, the menu, x, y]. */
@@ -450,6 +444,14 @@ export interface ProgramVM {
   readonly watchdog?: WrenWatchdog;
 }
 
+/** One adopted Form instance. Its run id may be reused after it closes;
+ *  the window identity distinguishes that replacement from this instance. */
+export interface ProgramFormTarget {
+  readonly id: string;
+  readonly name: string;
+  readonly window: Form;
+}
+
 /** A running program, driven as its user would. */
 export interface ProgramHost extends Omit<TestRun, "vm"> {
   readonly vm: ProgramVM;
@@ -470,6 +472,12 @@ export interface ProgramHost extends Omit<TestRun, "vm"> {
   parked(): boolean;
   /** The form `name`'s id; throws when the project has none. */
   formId(name: string): string;
+  /** Resolve a live form by name or exact run id. */
+  formTarget(name: string): ProgramFormTarget;
+  /** Whether this exact adopted instance still belongs to the session. */
+  currentFormTarget(target: ProgramFormTarget): boolean;
+  shownForms(): readonly ProgramFormTarget[];
+  startupTarget(): ProgramFormTarget;
   /** The id of the control named `name` on run form `formId`; null when it
    *  has none. */
   controlId(name: string, formId: string): string | null;
@@ -554,9 +562,9 @@ export async function startProgramHost(
   // Refused before anything is in place (the UI environment below included).
   if (opts.stepInto && opts.debug)
     throw new Error("program host: stepInto and debug are exclusive");
-  if (opts.startup) formOf(opts.startup.form);
+  if (opts.startup) designFormOf(opts.startup.form);
   const startFormId: string | null = opts.startup
-    ? formOf(opts.startup.form)
+    ? designFormOf(opts.startup.form)
     : p.project.startup === STARTUP_MAIN
       ? null
       : p.project.startup;
@@ -564,12 +572,9 @@ export async function startProgramHost(
     file: opts.file,
     readLibrary: async (path) => opts.libraries?.get(path) ?? null,
     presentation: { rowsDebug: opts.rowsDebug === true },
-    // This driver still selects the startup object explicitly. Application
-    // document launch and generated-copy lookup move together next.
-    start: {
-      kind: opts.stopBeforeLoad ? "preview" : "form",
-      id: startFormId ?? STARTUP_MAIN,
-    },
+    start: opts.startup
+      ? { kind: opts.stopBeforeLoad ? "preview" : "form", id: startFormId! }
+      : { kind: "application" },
   });
   if (!preparation.ok) {
     const problem = preparation.problem;
@@ -658,6 +663,8 @@ export async function startProgramHost(
   const trees = new Map<string, RecordingRenderer["mounts"][number]>();
   /** The actual Forms constructed by the program, keyed by their run ids. */
   const formHosts = new Map<string, Form>();
+  const formTargets = new WeakMap<Form, ProgramFormTarget>();
+  let startupTarget: ProgramFormTarget | null = null;
   const fidOf = new WeakMap<Window, string>();
   const dialogDrivers = new WeakMap<Window, () => void>();
   const sandbox = runSandbox(fakes.files, (shown) => {
@@ -714,6 +721,7 @@ export async function startProgramHost(
     indexed = true;
     try {
       const seen = new Set<string>();
+      byName.clear();
       for (const [formId, root] of formHosts) {
         if (!root.childNodes.length) continue;
         const doc = forms.get(formId)!.doc;
@@ -732,14 +740,17 @@ export async function startProgramHost(
               keep({ spec: { ...spec, id }, instance, formId, owner: ownerAt(formId, doc, local) });
               if (local.includes("@")) rowControls.add(id);
               if (local.includes("/")) partControls.add(id);
-              // Names belong to their form (M2): `Form2.button1` names that
-              // form's; a bare name, the first form's that has one. A copy's
-              // are reached through `copies()`; a row's and a UserControl's
-              // controls have no form-wide name.
-              if (isDefaultCopy(formId) && spec.name && !/[@/]/.test(local)) {
-                byName.set(`${doc.form.name}.${spec.name}`, spec);
-                if (!byName.has(spec.name)) byName.set(spec.name, spec);
-              }
+            }
+            // Rebuild aliases even for controls observed before startup chose
+            // its document copy. Every alias names that copy's actual id.
+            const observed = all.get(id)?.spec;
+            if (
+              (isDefaultCopy(formId) || startupTarget?.window === root) &&
+              observed?.name &&
+              !/[@/]/.test(local)
+            ) {
+              byName.set(`${doc.form.name}.${observed.name}`, observed);
+              if (!byName.has(observed.name)) byName.set(observed.name, observed);
             }
           }
           for (const child of childrenOf(node)) walk(child);
@@ -828,7 +839,6 @@ export async function startProgramHost(
   const popups: [string, Menu, number | null, number | null][] = [];
   const messages = fakes.dialogs.shown();
   const clipboard = fakes.clipboard;
-  const files = fakes.files.map;
   const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
@@ -946,10 +956,43 @@ export async function startProgramHost(
   };
   fakes.timers.attach(timerHost);
 
-  function formOf(name: string): string {
+  function designFormOf(name: string): string {
     const f = p.forms.find((x) => x.doc.form.name === name);
     if (!f) throw new Error(`no form ${name}`);
     return f.id;
+  }
+
+  function formOf(name: string): string {
+    if (forms.has(name)) return name;
+    const id = designFormOf(name);
+    if (formHosts.has(id)) return id;
+    if (
+      startupTarget &&
+      docFormId(startupTarget.id) === id &&
+      formHosts.get(startupTarget.id) === startupTarget.window
+    )
+      return startupTarget.id;
+    return (
+      [...formHosts].find(([fid, host]) => docFormId(fid) === id && host.isVisible())?.[0] ?? id
+    );
+  }
+  function formTarget(name: string): ProgramFormTarget {
+    const id = formOf(name);
+    const host = hostForm(id);
+    let target = formTargets.get(host);
+    if (!target) {
+      target = { id, name: forms.get(id)!.doc.form.name, window: host };
+      formTargets.set(host, target);
+    }
+    return target;
+  }
+  function shownForms(): ProgramFormTarget[] {
+    return [...formHosts].filter(([, host]) => host.isVisible()).map(([id]) => formTarget(id));
+  }
+  function defaultFormId(): string {
+    if (startupTarget) return startupTarget.id;
+    if (startFormId) return formOf(forms.get(startFormId)!.doc.form.name);
+    throw new Error("the program has no startup form");
   }
 
   // Record what print() would send to the printer: its window title and
@@ -980,47 +1023,6 @@ export async function startProgramHost(
       return instance;
     },
   });
-  // A document app's window shows one file (its document kind opens it,
-  // lib/documents.ts): here the file is in `files`, saved at once.
-  const docSpec = p.project.app.document;
-  let testDocument: WindowDocument | null = null;
-  let docEdited = false;
-  function documentFor(): WindowDocument {
-    if (testDocument) return testDocument;
-    const spec = docSpec!;
-    const path = opts.documentPath ?? `/Home/Library/${spec.label}/Drafts/Draft.${spec.type}`;
-    testDocument = makeDocument(
-      {
-        path: () => path,
-        isDraft: () => path.includes("/Drafts/"),
-        edited: () => docEdited,
-        changed: (value) => {
-          docEdited = true;
-          files.set(path, encodeDocument(spec.content, value));
-        },
-        markEdited: () => {
-          docEdited = true;
-        },
-        save: async () => {},
-        // Not shared here: value-document.test.ts shares over a hub.
-        shareState: () => ({
-          sharing: false,
-          role: "",
-          state: "",
-          editable: true,
-          hostName: "",
-          memberCount: 0,
-        }),
-        share: async () => {},
-        stopSharing: async () => {},
-        showShareInfo: () => {},
-        windowFrame: () => ({ label: path, document: true, documentIcon: null }),
-        attached: () => {},
-      },
-      decodeDocument(spec.content, files.get(path) ?? ""),
-    );
-    return testDocument;
-  }
   /** Adopt the actual Form (wrench.form). Its sandbox mounts it when it
    *  shows; its lifetime ends after Unload, as in the production runtime. */
   function adoptForm({ id: fid, host }: SessionForm): void {
@@ -1033,8 +1035,6 @@ export async function startProgramHost(
     formHosts.set(fid, host);
     indexed = false;
     fidOf.set(host, fid);
-    if (docSpec && docId === docSpec.form && host.document === null)
-      attachDocument(host, documentFor());
     // What the desktop's window system gives every window: its program's
     // UndoHistory is its history (History, Undo, Redo).
     host.own(bindProgramHistory(host));
@@ -1112,16 +1112,13 @@ export async function startProgramHost(
     },
   });
   const program = session.program;
+  const programEnded = new Promise<void>((resolve) => {
+    if (session.signal.aborted) resolve();
+    else session.signal.addEventListener("abort", () => resolve(), { once: true });
+  });
   signal?.addEventListener("abort", onAbort, { once: true });
   if (signal?.aborted) onAbort();
-  // A document app's kind takes the files it is asked to open
-  // (Program.openFile): recorded here.
-  if (docSpec)
-    claimIntents(program, (intent) => {
-      if (intent.kind !== "open") return false;
-      calls.push(["program", "openFile", [...intent.paths]]);
-      return true;
-    });
+  if (opts.documentPath) deliverIntent(program, { kind: "open", paths: [opts.documentPath] });
   /** The fakes' terminal: a read waits for the line the test types. */
   function attachedTerminal(): ProgramTerminal {
     return {
@@ -1732,6 +1729,16 @@ export async function startProgramHost(
         blockFailed = false;
         counted();
       }
+      // A claimed document open can still be reading before it asks Wren
+      // for a window. Observe that service work without taking ownership of
+      // it; callbacks and modal drivers continue through their normal paths.
+      const documents = fakes.documents.pending();
+      if (documents.length) {
+        await Promise.race([Promise.all(documents), programEnded]);
+        if (session.signal.aborted) break;
+        if (++rounds >= SETTLE_ROUNDS) throw notSettled();
+        continue;
+      }
       if (!(await fakes.drainNetwork())) break;
       counted();
     }
@@ -1767,7 +1774,6 @@ export async function startProgramHost(
         ])
       : step;
   // A project that fails to compile, boot or start leaves nothing behind.
-  let startupName: string | null;
   try {
     const source = prepared.source;
     prefixLines = source.prefixLines;
@@ -1778,8 +1784,7 @@ export async function startProgramHost(
     const bootstrap = await untilEnded(
       session.bootstrap(prepared, {
         answers: !opts.stopBeforeLoad,
-        // Document startup/copy selection moves in the following driver change.
-        documents: false,
+        documents: !opts.startup,
         options: (library) => debugOptions(library ? { library: true } : undefined),
         executed: () => syncBuilt(),
       }),
@@ -1834,13 +1839,14 @@ export async function startProgramHost(
           shownStop(vm.errors()),
         );
     }
-    // The form it started with, before anything else is shown or closed
-    // (none: a program with no forms).
-    const startId =
-      startFormId ??
-      p.forms.find((f) => formHosts.get(f.id)?.isVisible() === true)?.id ??
-      p.forms[0]?.id;
-    startupName = startId === undefined ? null : forms.get(startId)!.doc.form.name;
+    // Adoption order is stable. A generated document copy is selected by
+    // its design form, while Main uses the first actual window it showed.
+    const shown = shownForms();
+    startupTarget =
+      shown.find((target) => docFormId(target.id) === startFormId) ??
+      shown[0] ??
+      (startFormId && formHosts.has(startFormId) ? formTarget(startFormId) : null);
+    indexed = false;
     booted = true;
     if (signal?.aborted) throw stoppedError();
   } catch (e) {
@@ -1853,7 +1859,7 @@ export async function startProgramHost(
     form !== undefined
       ? formOf(form)
       : object === "Form"
-        ? p.forms[0]!.id
+        ? defaultFormId()
         : all.get(idOf(object))!.formId!;
   const senderOf = (object: string) => (object === "Form" ? null : idOf(object));
   const hasWiring = (formId: string, controlId: string, event: string): boolean =>
@@ -1950,7 +1956,10 @@ export async function startProgramHost(
     if (c) focused = c.spec.name || c.spec.id;
   };
   return {
-    document: () => testDocument,
+    document: (form) =>
+      form === undefined
+        ? (startupTarget?.window.document ?? null)
+        : hostForm(formOf(form)).document,
     vm,
     debug: programDebug,
     shownStop,
@@ -1958,6 +1967,14 @@ export async function startProgramHost(
     focusedControl: () => focused,
     parked: () => bindings?.parked() ?? false,
     formId: formOf,
+    formTarget,
+    currentFormTarget: (target) =>
+      formHosts.get(target.id) === target.window && !target.window.isClosed(),
+    shownForms,
+    startupTarget() {
+      if (!startupTarget) throw new Error("the program showed no form");
+      return startupTarget;
+    },
     controlId(name, formId) {
       const exact = all.get(name);
       if (exact && !rowControls.has(exact.spec.id) && exact.formId === formId) return exact.spec.id;
@@ -1972,8 +1989,9 @@ export async function startProgramHost(
       return null;
     },
     parentOf(id) {
-      const parent = all.get(idOf(id))?.spec.parent;
-      const c = parent ? all.get(parent) : undefined;
+      const child = all.get(idOf(id));
+      const parent = child?.spec.parent;
+      const c = parent && child.formId ? all.get(copyObjectId(child.formId, parent)) : undefined;
       return c ? { id: c.spec.id, name: c.spec.name || c.spec.id } : null;
     },
     widget(id) {
@@ -1982,17 +2000,17 @@ export async function startProgramHost(
       return c.instance.widget;
     },
     async showForm(name) {
-      const rc = await vm.interpret(startSource({ form: formOf(name) }), { library: true });
+      const rc = await vm.interpret(startSource({ form: designFormOf(name) }), { library: true });
       const queued = await settled();
       return rc || queued;
     },
     settled,
     startupForm() {
-      if (startupName === null) throw new Error("the program has no forms");
-      return startupName;
+      if (!startupTarget) throw new Error("the program has no startup form");
+      return startupTarget.name;
     },
     async close(form) {
-      const id = form !== undefined ? formOf(form) : p.forms[0]!.id;
+      const id = form !== undefined ? formOf(form) : defaultFormId();
       // Its close box: the form's own close request handler, as a block.
       await fakes.documents.close(hostForm(id));
       return settled();
@@ -2238,7 +2256,7 @@ export async function startProgramHost(
       return settled();
     },
     formWindow(form) {
-      return hostForm(form !== undefined ? formOf(form) : p.forms[0]!.id);
+      return hostForm(form !== undefined ? formOf(form) : defaultFormId());
     },
     shown: () =>
       p.forms.filter((f) => formHosts.get(f.id)?.isVisible() === true).map((f) => f.doc.form.name),

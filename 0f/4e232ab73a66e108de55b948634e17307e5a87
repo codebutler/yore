@@ -1,0 +1,28 @@
+sdk/platform/renderer/skia-window-effects.ts
+  s_c8d97e7f5db6f0::t_9bc2efd5c2caa7 228-281,350,390-394,442,587,816
+sdk/platform/renderer/skia-desktop-effects.ts
+  s_c8d97e7f5db6f0::t_9bc2efd5c2caa7 46,73-79
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_c8d97e7f5db6f0::t_3efc6c52e53407 615-654,663-695,702-751
+  s_c8d97e7f5db6f0::t_1c57e73c1871dd 655-662,696-701
+sdk/system/windows/internal/window-policy-skia.test.ts
+  s_c8d97e7f5db6f0::t_e43c60ce592916 244-245,248
+  s_c8d97e7f5db6f0::t_b45a98ad9cf4cb 22-23,26,37,55,80,240-243,246-247,249-268
+  s_c8d97e7f5db6f0::t_bb008f523f33d1 269-272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f4e232ab73a66e108de55b948634e17307e5a87",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

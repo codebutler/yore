@@ -36,3 +36,9 @@ import { bindWasmHost } from "../sdk/platform/wasm.ts";
 import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
 
 bindWasmHost(engineWasmHost);
+
+
+
+import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
+bindProgramDiscInstaller(packageDiscInstaller);

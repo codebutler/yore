@@ -63,6 +63,11 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import {
+  bindProgramDiscInstaller,
+  hasProgramDiscInstaller,
+} from "../../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
 import { bindWasmHost, hasWasmHost } from "../../sdk/platform/wasm.ts";
 import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
@@ -990,6 +995,7 @@ export async function startNativeDesktop(options: {
     // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
+    if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),

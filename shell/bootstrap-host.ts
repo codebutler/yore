@@ -43,6 +43,12 @@ export {
 } from "../sdk/platform/browser-desktop-bootstrap.ts";
 import { bindBrowserBootPresentation } from "../sdk/platform/browser-desktop-bootstrap.ts";
 
+
+
+import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
+
+const unbindProgramDiscInstaller = bindProgramDiscInstaller(packageDiscInstaller);
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);
 const unbindNetwork = bindNetworkHost(browserNetwork);
@@ -66,6 +72,7 @@ const unbindDevHooks = bindDevHookHost(browserDevHooks);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
+  unbindProgramDiscInstaller();
   unbindLifecycle();
   unbindFonts();
   unbindNetwork();

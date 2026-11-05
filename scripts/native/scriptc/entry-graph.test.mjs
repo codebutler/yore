@@ -55,3 +55,18 @@ test("Bun still composes the full app, engine and background service tables", as
   ])
     expect(inputs).toContain(included);
 }, 30000);
+
+test("the Program API does not import the package installer just to offer disc()", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "sdk/system/program.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  const inputs = Object.keys(result.metafile.inputs);
+  expect(inputs).toContain("sdk/system/program/internal/disc-installer.ts");
+  expect(inputs).toContain("sdk/system/packages/cancel.ts");
+  expect(inputs).not.toContain("sdk/system/packages/internal/install.ts");
+  expect(inputs).not.toContain("sdk/system/packages.ts");
+}, 30000);

@@ -1,0 +1,113 @@
+apps/help/sdk-index.json
+  s_2beaca20371709::t_2fc6dabd25dbb3 1
+blog/feed.xml
+  s_2beaca20371709::t_d73e3eb6b44ab8 24-38
+docs/superpowers/plans/2026-11-03-scriptc-single-file-native-desktop.md
+  s_2beaca20371709::t_6dee1f85edf9af 11,261,263-266,270-275,349-352,370-374,383-384,486,585
+package.json
+  s_2beaca20371709::t_6476c414c0e80a 11,30
+scripts/native/desktop.ts
+  s_2beaca20371709::t_ce2407ffc238d7 66-67,995
+scripts/native/scriptc/README.md
+  s_2beaca20371709::t_bdebc1f4a4f062 47-73,76-92,101
+scripts/native/scriptc/probes/broadcast-channel/child.ts
+  s_2beaca20371709::t_e08ae8f2b8673b 1-8
+scripts/native/scriptc/probes/broadcast-channel/expected.txt
+  s_2beaca20371709::t_9957a1495013e9 1
+scripts/native/scriptc/probes/broadcast-channel/main.ts
+  s_2beaca20371709::t_cee947e1abf81c 1-15
+scripts/native/scriptc/probes/fork-session/expected.txt
+  s_2beaca20371709::t_12f9fd49b67128 1-2
+scripts/native/scriptc/probes/fork-session/main.ts
+  s_2beaca20371709::t_fec835a38532ca 1-16
+scripts/native/scriptc/probes/fork-session/session.ts
+  s_2beaca20371709::t_d06069b1acfae3 1-6
+scripts/native/scriptc/probes/run.mjs
+  s_2beaca20371709::t_bf37dd35e88e6d 1-188
+scripts/native/scriptc/probes/skia-frame-static/README.md
+  s_2beaca20371709::t_e1fdab30ce3d81 1-139
+scripts/native/scriptc/probes/skia-frame-static/abi.bun.ts
+  s_2beaca20371709::t_f5bcfe84cf9c63 1-95
+scripts/native/scriptc/probes/skia-frame-static/abi.ts
+  s_2beaca20371709::t_930da8906bfea0 1-85
+scripts/native/scriptc/probes/skia-frame-static/build.mjs
+  s_2beaca20371709::t_7dc3d10fb9877b 1-338
+scripts/native/scriptc/probes/skia-frame-static/contract.ts
+  s_2beaca20371709::t_97bfe297d0e679 1-42
+scripts/native/scriptc/probes/skia-frame-static/expected.txt
+  s_2beaca20371709::t_53ad68946f068f 1-13
+scripts/native/scriptc/probes/skia-frame-static/ffi.json
+  s_2beaca20371709::t_918727d0b3ef53 1-191
+scripts/native/scriptc/probes/skia-frame-static/frame.ts
+  s_2beaca20371709::t_08d44bcef1b501 1-170
+scripts/native/scriptc/probes/skia-frame-static/main.bun.ts
+  s_2beaca20371709::t_ecc3d56c73bc46 1-9
+scripts/native/scriptc/probes/skia-frame-static/main.ts
+  s_2beaca20371709::t_99d56f4fb0eda9 1-9
+scripts/native/scriptc/probes/skia-frame-static/probe.json
+  s_2beaca20371709::t_9cfd6cb53f5cdf 1-5
+scripts/native/scriptc/probes/wasmtime/wasm-api.ts
+  s_2beaca20371709::t_1a0a0fe5518984 196,205,219,226,230,233,253,314,316,338-339,342,344,642,739-740,758,760
+scripts/native/scriptc/probes/worker-shared-buffer/child.ts
+  s_2beaca20371709::t_2df5c29bf4c135 1-21
+scripts/native/scriptc/probes/worker-shared-buffer/expected.txt
+  s_2beaca20371709::t_ebeb4141eb6ac3 1-2
+scripts/native/scriptc/probes/worker-shared-buffer/main.ts
+  s_2beaca20371709::t_c8d8fdabfcd3e4 1-50
+scripts/native/scriptc/probes/worker-through-argument/child.ts
+  s_2beaca20371709::t_7022929f13bf9e 1-5
+scripts/native/scriptc/probes/worker-through-argument/expected.txt
+  s_2beaca20371709::t_51ee1f38ab5a06 1-5
+scripts/native/scriptc/probes/worker-through-argument/main.ts
+  s_2beaca20371709::t_611bf640fa88a1 1-52
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_2beaca20371709::t_072c89abfb873a 5,7,11-12,38,67
+scripts/native/scriptc/slice.md
+  s_2beaca20371709::t_c2373bc1164dc8 61-62,74-97
+scripts/native/scriptc/types.mjs
+  s_2beaca20371709::t_95d951a8464a46 1-119
+scripts/native/scriptc/types.test.mjs
+  s_2beaca20371709::t_858b5a2260a8bc 1-60
+scripts/test-preload.js
+  s_2beaca20371709::t_77b000b1c54c69 39-43
+sdk/platform/compression.ts
+  s_2beaca20371709::t_137b282976c570 1-35
+sdk/platform/desktop-tile-compression.ts
+  s_2beaca20371709::t_3d923233b9db92 1-4,6,8,15-16,18,20
+sdk/platform/desktop-tile-decoder.worker.ts
+  s_2beaca20371709::t_84b9f8b36c5bf9 1-3,18-19
+sdk/platform/desktop-tile-encoder.worker.ts
+  s_2beaca20371709::t_8f99650390075f 1-3,9-10
+sdk/platform/pixels-png.ts
+  s_2beaca20371709::t_cc357828cb8422 1-2,98-99
+sdk/platform/stream-compression.test.ts
+  s_2beaca20371709::t_6d5412e7a127dd 1-50
+sdk/platform/stream-compression.ts
+  s_2beaca20371709::t_b313c4f57ed5c4 1-42
+sdk/system/files/internal/chunk-codec.ts
+  s_2beaca20371709::t_570a66514e808c 3,7,43,45,56
+sdk/system/files/internal/chunk-worker.ts
+  s_2beaca20371709::t_00b04c9076ed95 1-3,17-18
+sdk/system/files/internal/versions-policy.ts
+  s_2beaca20371709::t_6c7a24a3074fb8 24
+sdk/wren/runtime/testing/program-host.test.ts
+  s_2beaca20371709::t_29ef144ff227cf 1,361,373-376,378-385,395-404,406-407
+shell/bootstrap-host.ts
+  s_2beaca20371709::t_91dee7b482b3aa 46-49,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "856bce6d0b1e3605b0164d9657f78b06a27f423c",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

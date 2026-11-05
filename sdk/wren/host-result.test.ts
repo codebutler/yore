@@ -50,7 +50,7 @@ test("then getter and call errors are catchable, and mapping a rejection stays r
       text,
     ),
   ).toThrow("getter");
-  expect(
+  await expect(
     mapHostResult(
       {
         then() {

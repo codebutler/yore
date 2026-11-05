@@ -844,3 +844,7 @@ pub extern "C" fn yw_instantiate(module_id: i32) -> i32 {
     st.instances.push(instance);
     (st.instances.len() - 1) as i32
 }
+
+#[cfg(test)]
+#[path = "wasm_call_tests.rs"]
+mod call_tests;

@@ -27,9 +27,14 @@ const coordinates = new Map(alphabet.map((codepoint, index) => [codepoint, index
 export function kittyPlaceholder(text: string, foreground: number) {
   const points = [...text].map((c) => c.codePointAt(0)!);
   if (points[0] !== 0x10eeee || points.length < 3) return null;
-  const row = coordinates.get(points[1]),
-    column = coordinates.get(points[2]);
+  const rowCodepoint = points[1];
+  const columnCodepoint = points[2];
+  if (rowCodepoint === undefined || columnCodepoint === undefined) return null;
+  const row = coordinates.get(rowCodepoint),
+    column = coordinates.get(columnCodepoint);
   if (row === undefined || column === undefined) return null;
-  const high = points.length > 3 ? (coordinates.get(points[3]) ?? 0) : 0;
+  const highCodepoint = points[3];
+  const high =
+    points.length > 3 && highCodepoint !== undefined ? (coordinates.get(highCodepoint) ?? 0) : 0;
   return { row, column, image: ((high << 24) | foreground) >>> 0 };
 }

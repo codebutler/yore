@@ -1,0 +1,45 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { bindTestStorage } from "../storage-test-fixture.ts";
+import { maskPictures, windowPictures } from "./skia-picture-budget.ts";
+import { installPictureDebug, resetPictureDebug } from "./skia-picture-debug.ts";
+
+afterEach(() => resetPictureDebug());
+
+interface PictureDebugGlobal {
+  memory(): Record<string, number>;
+}
+const pictures = () => (globalThis as { yoreSkiaPictures?: PictureDebugGlobal }).yoreSkiaPictures!;
+
+test("the debug view shows each budget's ceiling and warns once when a mask is evicted", () => {
+  resetPictureDebug();
+  const unbind = bindTestStorage(new Map([["yore.skia.pictureDebug", "1"]]));
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const owners: Array<{ releasePicture(): void }> = [];
+  try {
+    installPictureDebug();
+    const memory = pictures().memory();
+    expect(memory.ceiling).toBe(windowPictures.ceiling);
+    expect(memory.maskCeiling).toBe(maskPictures.ceiling);
+    // Two frames each filling the mask budget's limit: the second evicts
+    // the first frame's masks.
+    const fill = () => {
+      maskPictures.beginFrame();
+      for (let i = 0; i < 2; i++) {
+        const owner = { releasePicture: () => {} };
+        owners.push(owner);
+        expect(maskPictures.reserve(owner, maskPictures.limit / 2)).toBe(true);
+      }
+    };
+    const evictions = maskPictures.evictions;
+    fill();
+    fill();
+    fill();
+    expect(maskPictures.evictions).toBeGreaterThanOrEqual(evictions + 2);
+    const masks = warn.mock.calls.filter((call) => String(call[0]).includes("mask budget"));
+    expect(masks).toHaveLength(1);
+  } finally {
+    for (const owner of owners) maskPictures.forget(owner);
+    warn.mockRestore();
+    unbind();
+  }
+});

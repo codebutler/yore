@@ -85,7 +85,25 @@ const VALTYPE: Record<string, string> = {
   i64_store32: "i64",
 };
 
-const VT: Record<string, number> = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c };
+const VT = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c } as const;
+
+function required<T>(table: Record<number, T>, key: number, label: string): T {
+  const value = table[key];
+  if (value === undefined) throw new Error(`softmmu: missing ${label} for opcode 0x${key.toString(16)}`);
+  return value;
+}
+
+function requiredName<T>(table: Record<string, T>, key: string, label: string): T {
+  const value = table[key];
+  if (value === undefined) throw new Error(`softmmu: missing ${label} for ${key}`);
+  return value;
+}
+
+function byteAt(bytes: Uint8Array, index: number): number {
+  const value = bytes[index];
+  if (value === undefined) throw new Error(`softmmu: truncated wasm at byte ${index}`);
+  return value;
+}
 
 // #128 PAGE-CROSSING scalar accesses: a multi-byte load/store whose
 // `(ea & 0xfff) + width > 0x1000` spans TWO virtual pages, which map to two
@@ -318,7 +336,7 @@ function readName(b: Uint8Array, i: number): [string, number] {
   let len = 0;
   [len, i] = readU(b, i);
   let str = "";
-  for (let k = 0; k < len; k++) str += String.fromCharCode(b[i + k]);
+  for (let k = 0; k < len; k++) str += String.fromCharCode(byteAt(b, i + k));
   return [str, i + len];
 }
 
@@ -341,23 +359,23 @@ function parseImportsDetailed(body: Uint8Array): {
       name = "";
     [mod, i] = readName(body, i);
     [name, i] = readName(body, i);
-    const ek = body[i++];
+    const ek = byteAt(body, i++);
     if (ek === 0x00) {
       let t = 0;
       [t, i] = readU(body, i);
       funcs.push({ module: mod, name, typeIdx: t });
     } else if (ek === 0x01) {
       i++; // elemtype
-      const fl = body[i++];
+      const fl = byteAt(body, i++);
       [, i] = readU(body, i);
       if (fl & 1) [, i] = readU(body, i);
     } else if (ek === 0x02) {
-      const fl = body[i++];
+      const fl = byteAt(body, i++);
       [, i] = readU(body, i);
       if (fl & 1) [, i] = readU(body, i);
     } else if (ek === 0x03) {
-      const vt = body[i++];
-      const mut = body[i++];
+      const vt = byteAt(body, i++);
+      const mut = byteAt(body, i++);
       globals.push({ module: mod, name, valtype: vt, mutable: mut });
     } else if (ek === 0x04) {
       // tag (exception) import: attribute byte + type index. Every guest C++
@@ -391,11 +409,11 @@ function parseTypeEntries(typeBody: Uint8Array | null): { params: number[]; resu
     let np = 0;
     [np, i] = readU(typeBody, i);
     const params: number[] = [];
-    for (let p = 0; p < np; p++) params.push(typeBody[i++]);
+    for (let p = 0; p < np; p++) params.push(byteAt(typeBody, i++));
     let nr = 0;
     [nr, i] = readU(typeBody, i);
     const results: number[] = [];
-    for (let r = 0; r < nr; r++) results.push(typeBody[i++]);
+    for (let r = 0; r < nr; r++) results.push(byteAt(typeBody, i++));
     out.push({ params, results });
   }
   return out;
@@ -461,7 +479,9 @@ function resolveCheckedImports(
     );
   }
   const types = parseTypeEntries(typeSec ? typeSec.body : null);
-  const sig = types[funcs[syscallFuncIdx].typeIdx];
+  const syscallFunc = funcs[syscallFuncIdx];
+  if (!syscallFunc) throw new Error("softmmu: syscall import index is missing");
+  const sig = types[syscallFunc.typeIdx];
   const wantParams = [VT.i32, VT.i32, VT.i32, VT.i32, VT.i32];
   const isExpectedSig =
     sig &&
@@ -555,13 +575,25 @@ const ATOMIC_OPS = (() => {
   //   [i32.full, i64.full, i32.8, i32.16, i64.8, i64.16, i64.32]
   const W = ["i32", "i64", "i32", "i32", "i64", "i64", "i64"];
   // stores 0x17..0x1d: one value operand, no result
-  for (let k = 0; k < 7; k++) t[0x17 + k] = { opsAbove: [W[k]], result: false };
+  for (let k = 0; k < 7; k++) {
+    const width = W[k];
+    if (!width) throw new Error("softmmu: missing atomic width");
+    t[0x17 + k] = { opsAbove: [width], result: false };
+  }
   // rmw add/sub/and/or/xor/xchg — six groups of 7 (0x1e..0x47): one value, result
   for (let g = 0; g < 6; g++) {
-    for (let k = 0; k < 7; k++) t[0x1e + g * 7 + k] = { opsAbove: [W[k]], result: true };
+    for (let k = 0; k < 7; k++) {
+      const width = W[k];
+      if (!width) throw new Error("softmmu: missing atomic width");
+      t[0x1e + g * 7 + k] = { opsAbove: [width], result: true };
+    }
   }
   // cmpxchg 0x48..0x4e: two operands (expected, replacement) same width, result
-  for (let k = 0; k < 7; k++) t[0x48 + k] = { opsAbove: [W[k], W[k]], result: true };
+  for (let k = 0; k < 7; k++) {
+    const width = W[k];
+    if (!width) throw new Error("softmmu: missing atomic width");
+    t[0x48 + k] = { opsAbove: [width, width], result: true };
+  }
   return t;
 })();
 
@@ -577,7 +609,7 @@ function readU(b: Uint8Array, i: number): [number, number] {
     sh = 0,
     x = 0;
   do {
-    x = b[i++];
+    x = byteAt(b, i++);
     r += (x & 0x7f) * 2 ** sh;
     sh += 7;
   } while (x & 0x80);
@@ -593,7 +625,7 @@ function readS(b: Uint8Array, i: number): [number, number] {
     sh = 0,
     x = 0;
   do {
-    x = b[i++];
+    x = byteAt(b, i++);
     r |= (x & 0x7f) << sh;
     sh += 7;
   } while (x & 0x80);
@@ -882,7 +914,7 @@ function splitSections(bytes: Uint8Array): { id: number; body: Uint8Array }[] {
   const out: { id: number; body: Uint8Array }[] = [];
   let i = 8;
   while (i < bytes.length) {
-    const id = bytes[i++];
+    const id = byteAt(bytes, i++);
     let size = 0;
     [size, i] = readU(bytes, i);
     out.push({ id, body: bytes.subarray(i, i + size) });
@@ -1029,13 +1061,14 @@ function skipInstr(b: Uint8Array, i: number): number {
     case 0xfd:
       throw new Error("SIMD (0xfd) not handled by softmmu pass");
     default:
-      if (op >= 0x28 && op <= 0x3e) {
+      if (op !== undefined && op >= 0x28 && op <= 0x3e) {
         // a memory op — memarg (align, offset)
         [, i] = readU(b, i);
         [, i] = readU(b, i);
         return i;
       }
-      if (op >= 0x45 && op <= 0xc4) return i; // numeric/compare/convert/sign-ext
+      if (op !== undefined && op >= 0x45 && op <= 0xc4) return i; // numeric/compare/convert/sign-ext
+      if (op === undefined) throw new Error(`softmmu: truncated opcode at ${i - 1}`);
       throw new Error(`softmmu: unknown opcode 0x${op.toString(16)} at ${i - 1}`);
   }
 }
@@ -1437,7 +1470,7 @@ export function rewriteFuncBody(
       .s(0x1000 - W)
       .byte(0x4d); // <= (0x1000-W)  (i32.le_u)
     out.byte(0x71); // AND into the combined predicate
-    out.byte(0x04).byte(LOAD_RESVT[op]); // if (result <loadvt>)
+    out.byte(0x04).byte(required(LOAD_RESVT, op, "load result type")); // if (result <loadvt>)
     out.byte(0x20).u(PTE); // fast arm: phys from pte/ea
     out.byte(0x41).s(-4096).byte(0x71);
     out.byte(0x20).u(EA);
@@ -1446,7 +1479,7 @@ export function rewriteFuncBody(
     out.byte(op).byte(0x00).u(0); // raw load, align 0 off 0
     out.byte(0x05); // else
     out.byte(0x20).u(EA).byte(0x41).s(W).byte(0x10).u(splitFns!.loadBytes); // -> i64
-    out.bytes(LOAD_POST[op]); // post-process to loadvt
+    out.bytes(required(LOAD_POST, op, "load post-processing")); // post-process to loadvt
     out.byte(0x0b); // end if
   };
   const emitCheckedSplitStore = (op: number, W: number, vl: number) => {
@@ -1469,14 +1502,14 @@ export function rewriteFuncBody(
     out.byte(0x05); // else
     out.byte(0x20).u(EA); // ea
     out.byte(0x20).u(vl); // val (typed)
-    out.bytes(STORE_TOI64[op]); // -> i64
+    out.bytes(required(STORE_TOI64, op, "store conversion")); // -> i64
     out.byte(0x41).s(W).byte(0x10).u(splitFns!.storeBytes); // store_bytes(ea,val,W)
     out.byte(0x0b); // end if
   };
 
   i = localsEnd;
   while (i < code.length) {
-    const op = code[i];
+    const op = byteAt(code, i);
     const m = MEM_OPS[op];
     if (m) {
       let offset = 0;
@@ -1487,14 +1520,14 @@ export function rewriteFuncBody(
         // stack: va  ->  ea = va + offset (in $EA), then phys, then raw load
         if (offset !== 0) out.byte(0x41).s(offset).byte(0x6a);
         out.byte(0x21).u(EA); // local.set ea
-        const W = ACCESS_W[op];
+        const W = required(ACCESS_W, op, "access width");
         if (splitFns && W >= 2 && helper) {
           // #128 helper mode: a width>=2 access ALWAYS takes the byte-wise slow
           // path (correct for any straddle; no inline fast path so the already-
           // over-limit function stays compact). load_bytes(ea,W) -> i64, then
           // post-process into the op's result type.
           out.byte(0x20).u(EA).byte(0x41).s(W).byte(0x10).u(splitFns.loadBytes);
-          out.bytes(LOAD_POST[op]);
+          out.bytes(required(LOAD_POST, op, "load post-processing"));
         } else if (splitFns && W >= 2 && checked) {
           // #202 §6.2: CHECKED + page-crossing, non-helper — ONE combined
           // predicate (present+permission AND page-fits) instead of the A1
@@ -1512,12 +1545,12 @@ export function rewriteFuncBody(
             .byte(0x41)
             .s(0x1000 - W)
             .byte(0x4d); // <= (0x1000-W) (i32.le_u)
-          out.byte(0x04).byte(LOAD_RESVT[op]); // if (result <loadvt>)
+          out.byte(0x04).byte(required(LOAD_RESVT, op, "load result type")); // if (result <loadvt>)
           emitTranslate(0); // -> phys (kind=0 load)
           out.byte(op).byte(0x00).u(0); // raw load, align 0 off 0
           out.byte(0x05); // else
           out.byte(0x20).u(EA).byte(0x41).s(W).byte(0x10).u(splitFns.loadBytes); // -> i64
-          out.bytes(LOAD_POST[op]); // post-process to loadvt
+          out.bytes(required(LOAD_POST, op, "load post-processing")); // post-process to loadvt
           out.byte(0x0b); // end if
         } else {
           emitTranslate(0); // -> phys (kind=0 load)
@@ -1525,18 +1558,19 @@ export function rewriteFuncBody(
         }
       } else {
         // stack: va, value  ->  save value, ea, phys, value, raw store
-        const vl = VAL[VALTYPE[m.n]];
+        const valueType = requiredName(VALTYPE, m.n, "store value type");
+        const vl = requiredName(VAL, valueType, "store local type");
         out.byte(0x21).u(vl); // local.set val
         if (offset !== 0) out.byte(0x41).s(offset).byte(0x6a);
         out.byte(0x21).u(EA); // local.set ea
-        const W = ACCESS_W[op];
+        const W = required(ACCESS_W, op, "access width");
         if (splitFns && W >= 2 && helper) {
           // #128 helper mode: width>=2 store ALWAYS byte-wise (see the load
           // branch). store_bytes(ea, val_as_i64, W) writes the low W bytes,
           // translating each byte's page (write-kind) separately.
           out.byte(0x20).u(EA); // ea
           out.byte(0x20).u(vl); // val (typed)
-          out.bytes(STORE_TOI64[op]); // -> i64
+          out.bytes(required(STORE_TOI64, op, "store conversion")); // -> i64
           out.byte(0x41).s(W).byte(0x10).u(splitFns.storeBytes); // store_bytes(ea,val,W)
         } else if (splitFns && W >= 2 && checked) {
           // #202 §6.2: CHECKED + page-crossing, non-helper — see
@@ -1557,7 +1591,7 @@ export function rewriteFuncBody(
           out.byte(0x05); // else
           out.byte(0x20).u(EA); // ea
           out.byte(0x20).u(vl); // val (typed)
-          out.bytes(STORE_TOI64[op]); // -> i64
+          out.bytes(required(STORE_TOI64, op, "store conversion")); // -> i64
           out.byte(0x41).s(W).byte(0x10).u(splitFns.storeBytes); // store_bytes(ea,val,W)
           out.byte(0x0b); // end if
         } else {
@@ -1656,16 +1690,16 @@ function countImports(importBody: Uint8Array, kind: number): number {
     i += len;
     [len, i] = readU(importBody, i);
     i += len;
-    const ek = importBody[i++];
+    const ek = byteAt(importBody, i++);
     if (ek === kind) count++;
     if (ek === 0x00) [, i] = readU(importBody, i);
     else if (ek === 0x01) {
       i++;
-      const fl = importBody[i++];
+      const fl = byteAt(importBody, i++);
       [, i] = readU(importBody, i);
       if (fl & 1) [, i] = readU(importBody, i);
     } else if (ek === 0x02) {
-      const fl = importBody[i++];
+      const fl = byteAt(importBody, i++);
       [, i] = readU(importBody, i);
       if (fl & 1) [, i] = readU(importBody, i);
     } else if (ek === 0x03) i += 2;
@@ -2481,7 +2515,9 @@ export function instrument(
       [size, ci] = readU(cb, ci);
       const body = cb.subarray(ci, ci + size);
       ci += size;
-      const numParams = paramCounts[defTypes[f]] ?? 0;
+      const defType = defTypes[f];
+      if (defType === undefined) throw new Error(`softmmu: missing defined function type ${f}`);
+      const numParams = paramCounts[defType] ?? 0;
 
       // Padded backpatch: this function's rewritten byte length is unknown
       // until it has been fully emitted (and, on overflow, re-emitted via the

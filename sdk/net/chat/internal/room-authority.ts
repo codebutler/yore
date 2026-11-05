@@ -82,7 +82,7 @@ export function compareFounder(a: FounderRecord, b: FounderRecord): number {
 }
 
 export function selectFounderCandidate(candidates: FounderRecord[]): FounderRecord | null {
-  return candidates.length ? [...candidates].sort(compareFounder)[0] : null;
+  return [...candidates].sort(compareFounder)[0] ?? null;
 }
 
 function reject(state: AuthorityState, reason: AuthorityReason): AuthorityResult {

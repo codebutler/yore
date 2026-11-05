@@ -211,7 +211,14 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
       ...base.events,
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({ e: { document: p0 } });
+          fire({
+            e: {
+              document: ((value) => {
+                if (value === undefined) throw new Error("Missing document in onChange event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       UserEdit: (fire) => {
@@ -221,54 +228,159 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
       },
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
-          fire({ e: { line: p0.line, col: p0.col } });
+          fire({
+            e: {
+              line: ((value) => {
+                if (value === undefined) throw new Error("Missing line in onSelectionChange event");
+                return value;
+              })(p0.line),
+              col: ((value) => {
+                if (value === undefined) throw new Error("Missing col in onSelectionChange event");
+                return value;
+              })(p0.col),
+            },
+          });
         });
       },
       ToggleBreakpoint: (fire) => {
         o.onToggleBreakpoint((p0) => {
-          fire({ e: { line: p0 } });
+          fire({
+            e: {
+              line: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing line in onToggleBreakpoint event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       BreakpointsMoved: (fire) => {
         o.onBreakpointsMoved((p0) => {
-          fire({ e: { lines: [...p0] } });
+          fire({
+            e: {
+              lines: [
+                ...((value) => {
+                  if (value === undefined)
+                    throw new Error("Missing lines in onBreakpointsMoved event");
+                  return value;
+                })(p0),
+              ],
+            },
+          });
         });
       },
       HoverExpression: (fire) => {
         o.onHoverExpression((p0) => {
           fire({
-            e: p0 == null ? null : { expression: p0.expression, line: p0.line, col: p0.col },
+            e:
+              p0 == null
+                ? null
+                : {
+                    expression: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing expression in onHoverExpression event");
+                      return value;
+                    })(p0.expression),
+                    line: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing line in onHoverExpression event");
+                      return value;
+                    })(p0.line),
+                    col: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing col in onHoverExpression event");
+                      return value;
+                    })(p0.col),
+                  },
           });
         });
       },
       Submit: (fire) => {
         o.onSubmit((p0) => {
-          fire({ e: { document: p0 } });
+          fire({
+            e: {
+              document: ((value) => {
+                if (value === undefined) throw new Error("Missing document in onSubmit event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       HistoryStep: (fire) => {
         o.onHistoryStep((p0) => {
-          fire({ e: { direction: p0 } });
+          fire({
+            e: {
+              direction: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing direction in onHistoryStep event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       CompletionChange: (fire) => {
         o.onCompletionChange((p0) => {
-          fire({ e: { open: p0 } });
+          fire({
+            e: {
+              open: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing open in onCompletionChange event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       CodeActionClick: (fire) => {
         o.onCodeActionClick((p0, p1) => {
-          fire({ e: { line: p0, bounds: p1 } });
+          fire({
+            e: {
+              line: ((value) => {
+                if (value === undefined) throw new Error("Missing line in onCodeActionClick event");
+                return value;
+              })(p0),
+              bounds: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing bounds in onCodeActionClick event");
+                return value;
+              })(p1),
+            },
+          });
         });
       },
       TestMarkClick: (fire) => {
         o.onTestMarkClick((p0, p1) => {
-          fire({ e: { line: p0, bounds: p1 } });
+          fire({
+            e: {
+              line: ((value) => {
+                if (value === undefined) throw new Error("Missing line in onTestMarkClick event");
+                return value;
+              })(p0),
+              bounds: ((value) => {
+                if (value === undefined) throw new Error("Missing bounds in onTestMarkClick event");
+                return value;
+              })(p1),
+            },
+          });
         });
       },
       DataTipLink: (fire) => {
         o.onDataTipLink((p0) => {
-          fire({ e: { line: p0.line, col: p0.col } });
+          fire({
+            e: {
+              line: ((value) => {
+                if (value === undefined) throw new Error("Missing line in onDataTipLink event");
+                return value;
+              })(p0.line),
+              col: ((value) => {
+                if (value === undefined) throw new Error("Missing col in onDataTipLink event");
+                return value;
+              })(p0.col),
+            },
+          });
         });
       },
     },
@@ -305,7 +417,7 @@ export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
       },
       promptEditor: (_a, _c) => {
         const r = o.promptEditor();
-        return r == null ? null : wrapCodeEditor.wrap(r);
+        return ((value) => (value == null ? null : wrapCodeEditor.wrap(value)))(r);
       },
       focusPrompt: (_a, _c) => {
         o.focusPrompt();
@@ -321,22 +433,63 @@ export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
       ...base.events,
       Submit: (fire) => {
         o.onSubmit((p0) => {
-          fire({ e: { line: p0.line } });
+          fire({
+            e: {
+              line: ((value) => {
+                if (value === undefined) throw new Error("Missing line in onSubmit event");
+                return value;
+              })(p0.line),
+            },
+          });
         });
       },
       LinkActivate: (fire) => {
         o.onLinkActivate((p0) => {
-          fire({ e: { kind: p0.kind, text: p0.text, link: nul(p0.link) } });
+          fire({
+            e: {
+              kind: ((value) => {
+                if (value === undefined) throw new Error("Missing kind in onLinkActivate event");
+                return value;
+              })(p0.kind),
+              text: ((value) => {
+                if (value === undefined) throw new Error("Missing text in onLinkActivate event");
+                return value;
+              })(p0.text),
+              link: nul(p0.link),
+            },
+          });
         });
       },
       HistoryChange: (fire) => {
         o.onHistoryChange((p0) => {
-          fire({ e: { history: [...p0] } });
+          fire({
+            e: {
+              history: [
+                ...((value) => {
+                  if (value === undefined)
+                    throw new Error("Missing history in onHistoryChange event");
+                  return value;
+                })(p0),
+              ],
+            },
+          });
         });
       },
       PromptChange: (fire) => {
         o.onPromptChange((p0, p1) => {
-          fire({ e: { text: p0, replaced: p1 } });
+          fire({
+            e: {
+              text: ((value) => {
+                if (value === undefined) throw new Error("Missing text in onPromptChange event");
+                return value;
+              })(p0),
+              replaced: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing replaced in onPromptChange event");
+                return value;
+              })(p1),
+            },
+          });
         });
       },
     },
@@ -495,17 +648,59 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
       ...base.events,
       Input: (fire) => {
         o.onInput((p0) => {
-          fire({ e: { inputType: p0.inputType, data: nul(p0.data), composing: p0.composing } });
+          fire({
+            e: {
+              inputType: ((value) => {
+                if (value === undefined) throw new Error("Missing inputType in onInput event");
+                return value;
+              })(p0.inputType),
+              data: nul(p0.data),
+              composing: ((value) => {
+                if (value === undefined) throw new Error("Missing composing in onInput event");
+                return value;
+              })(p0.composing),
+            },
+          });
         });
       },
       Error: (fire) => {
         o.onError((p0) => {
-          fire({ e: { error: wrapRichTextFailure.wrap(p0) } });
+          fire({
+            e: {
+              error: wrapRichTextFailure.wrap(
+                ((value) => {
+                  if (value === undefined) throw new Error("Missing error in onError event");
+                  return value;
+                })(p0),
+              ),
+            },
+          });
         });
       },
       SelectionChange: (fire) => {
         o.onSelectionChange((p0) => {
-          fire({ e: p0 == null ? null : { direction: p0.direction, from: p0.from, to: p0.to } });
+          fire({
+            e:
+              p0 == null
+                ? null
+                : {
+                    direction: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing direction in onSelectionChange event");
+                      return value;
+                    })(p0.direction),
+                    from: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing from in onSelectionChange event");
+                      return value;
+                    })(p0.from),
+                    to: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing to in onSelectionChange event");
+                      return value;
+                    })(p0.to),
+                  },
+          });
         });
       },
       ContextMenu: (fire) => {
@@ -513,18 +708,50 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
           fire({
             e: {
               selection: nul(p0.selection),
-              selectedText: p0.selectedText,
+              selectedText: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing selectedText in onContextMenu event");
+                return value;
+              })(p0.selectedText),
               link: nul(p0.link),
               embed: nul(p0.embed),
-              editable: p0.editable,
-              x: p0.x,
-              y: p0.y,
-              left: p0.left,
-              top: p0.top,
-              right: p0.right,
-              bottom: p0.bottom,
-              bounds: p0.bounds,
-              modifiers: p0.modifiers,
+              editable: ((value) => {
+                if (value === undefined) throw new Error("Missing editable in onContextMenu event");
+                return value;
+              })(p0.editable),
+              x: ((value) => {
+                if (value === undefined) throw new Error("Missing x in onContextMenu event");
+                return value;
+              })(p0.x),
+              y: ((value) => {
+                if (value === undefined) throw new Error("Missing y in onContextMenu event");
+                return value;
+              })(p0.y),
+              left: ((value) => {
+                if (value === undefined) throw new Error("Missing left in onContextMenu event");
+                return value;
+              })(p0.left),
+              top: ((value) => {
+                if (value === undefined) throw new Error("Missing top in onContextMenu event");
+                return value;
+              })(p0.top),
+              right: ((value) => {
+                if (value === undefined) throw new Error("Missing right in onContextMenu event");
+                return value;
+              })(p0.right),
+              bottom: ((value) => {
+                if (value === undefined) throw new Error("Missing bottom in onContextMenu event");
+                return value;
+              })(p0.bottom),
+              bounds: ((value) => {
+                if (value === undefined) throw new Error("Missing bounds in onContextMenu event");
+                return value;
+              })(p0.bounds),
+              modifiers: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing modifiers in onContextMenu event");
+                return value;
+              })(p0.modifiers),
             },
           });
         });
@@ -535,31 +762,96 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
             e:
               p0 == null
                 ? null
-                : { double: p0.double, id: p0.id, kind: p0.kind, from: p0.from, rect: p0.rect },
+                : {
+                    double: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing double in onEmbedClick event");
+                      return value;
+                    })(p0.double),
+                    id: ((value) => {
+                      if (value === undefined) throw new Error("Missing id in onEmbedClick event");
+                      return value;
+                    })(p0.id),
+                    kind: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing kind in onEmbedClick event");
+                      return value;
+                    })(p0.kind),
+                    from: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing from in onEmbedClick event");
+                      return value;
+                    })(p0.from),
+                    rect: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing rect in onEmbedClick event");
+                      return value;
+                    })(p0.rect),
+                  },
           });
         });
       },
       EmbedGeometry: (fire) => {
         o.onEmbedGeometry((p0) => {
-          fire({ e: p0 == null ? null : { id: p0.id, rect: p0.rect } });
+          fire({
+            e:
+              p0 == null
+                ? null
+                : {
+                    id: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing id in onEmbedGeometry event");
+                      return value;
+                    })(p0.id),
+                    rect: ((value) => {
+                      if (value === undefined)
+                        throw new Error("Missing rect in onEmbedGeometry event");
+                      return value;
+                    })(p0.rect),
+                  },
+          });
         });
       },
       Keys: (fire) => {
         o.onKeys((p0) => {
           fire({
             e: {
-              type: p0.type,
-              id: p0.id,
-              kind: p0.kind,
-              key: p0.key,
-              code: p0.code,
+              type: ((value) => {
+                if (value === undefined) throw new Error("Missing type in onKeys event");
+                return value;
+              })(p0.type),
+              id: ((value) => {
+                if (value === undefined) throw new Error("Missing id in onKeys event");
+                return value;
+              })(p0.id),
+              kind: ((value) => {
+                if (value === undefined) throw new Error("Missing kind in onKeys event");
+                return value;
+              })(p0.kind),
+              key: ((value) => {
+                if (value === undefined) throw new Error("Missing key in onKeys event");
+                return value;
+              })(p0.key),
+              code: ((value) => {
+                if (value === undefined) throw new Error("Missing code in onKeys event");
+                return value;
+              })(p0.code),
               keyCode: nul(p0.keyCode),
               location: nul(p0.location),
               inText: nul(p0.inText),
               inLocalControl: nul(p0.inLocalControl),
-              repeat: p0.repeat,
-              composing: p0.composing,
-              modifiers: p0.modifiers,
+              repeat: ((value) => {
+                if (value === undefined) throw new Error("Missing repeat in onKeys event");
+                return value;
+              })(p0.repeat),
+              composing: ((value) => {
+                if (value === undefined) throw new Error("Missing composing in onKeys event");
+                return value;
+              })(p0.composing),
+              modifiers: ((value) => {
+                if (value === undefined) throw new Error("Missing modifiers in onKeys event");
+                return value;
+              })(p0.modifiers),
             },
           });
         });
@@ -595,7 +887,22 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
       ...base.events,
       Form: (fire) => {
         o.onForm((p0, p1, p2) => {
-          fire({ e: { method: p0, fields: p1, action: p2 } });
+          fire({
+            e: {
+              method: ((value) => {
+                if (value === undefined) throw new Error("Missing method in onForm event");
+                return value;
+              })(p0),
+              fields: ((value) => {
+                if (value === undefined) throw new Error("Missing fields in onForm event");
+                return value;
+              })(p1),
+              action: ((value) => {
+                if (value === undefined) throw new Error("Missing action in onForm event");
+                return value;
+              })(p2),
+            },
+          });
         });
       },
       Load: (fire) => {
@@ -605,7 +912,14 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
       },
       Message: (fire) => {
         o.onMessage((p0) => {
-          fire({ e: { message: p0 } });
+          fire({
+            e: {
+              message: ((value) => {
+                if (value === undefined) throw new Error("Missing message in onMessage event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
     },
@@ -685,12 +999,31 @@ export const membersMediaPlayer = (o: M.MediaPlayer): ClassImpl<typeof D.MediaPl
       },
       Time: (fire) => {
         o.onTime((p0, p1) => {
-          fire({ e: { currentTime: p0, duration: p1 } });
+          fire({
+            e: {
+              currentTime: ((value) => {
+                if (value === undefined) throw new Error("Missing currentTime in onTime event");
+                return value;
+              })(p0),
+              duration: ((value) => {
+                if (value === undefined) throw new Error("Missing duration in onTime event");
+                return value;
+              })(p1),
+            },
+          });
         });
       },
       PlayingChange: (fire) => {
         o.onPlayingChange((p0) => {
-          fire({ e: { playing: p0 } });
+          fire({
+            e: {
+              playing: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing playing in onPlayingChange event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
     },
@@ -760,7 +1093,7 @@ export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => 
       pageCount: (_a, _c) => o.pageCount(),
       pageSizes: (_a, _c) => {
         const r = o.pageSizes();
-        return r == null ? null : [...r];
+        return ((value) => (value == null ? null : [...value]))(r);
       },
       pagePreview: (a, _c) => {
         const r = o.pagePreview(a.page, a.width);
@@ -777,32 +1110,95 @@ export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => 
       ...base.events,
       Load: (fire) => {
         o.onLoad((p0) => {
-          fire({ e: { pages: p0.pages, outline: p0.outline.map((x) => x) } });
+          fire({
+            e: {
+              pages: ((value) => {
+                if (value === undefined) throw new Error("Missing pages in onLoad event");
+                return value;
+              })(p0.pages),
+              outline: ((value) => {
+                if (value === undefined) throw new Error("Missing outline in onLoad event");
+                return value;
+              })(p0.outline).map((x) => x),
+            },
+          });
         });
       },
       LoadError: (fire) => {
         o.onLoadError((p0) => {
-          fire({ e: { reason: p0.reason, message: p0.message } });
+          fire({
+            e: {
+              reason: ((value) => {
+                if (value === undefined) throw new Error("Missing reason in onLoadError event");
+                return value;
+              })(p0.reason),
+              message: ((value) => {
+                if (value === undefined) throw new Error("Missing message in onLoadError event");
+                return value;
+              })(p0.message),
+            },
+          });
         });
       },
       PasswordRequest: (fire) => {
         o.onPasswordRequest((p0) => {
-          fire({ e: { retry: p0.retry } });
+          fire({
+            e: {
+              retry: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing retry in onPasswordRequest event");
+                return value;
+              })(p0.retry),
+            },
+          });
         });
       },
       PageChange: (fire) => {
         o.onPageChange((p0) => {
-          fire({ e: { page: p0 } });
+          fire({
+            e: {
+              page: ((value) => {
+                if (value === undefined) throw new Error("Missing page in onPageChange event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       ZoomChange: (fire) => {
         o.onZoomChange((p0, p1) => {
-          fire({ e: { zoom: p0, fit: nul(p1) } });
+          fire({
+            e: {
+              zoom: ((value) => {
+                if (value === undefined) throw new Error("Missing zoom in onZoomChange event");
+                return value;
+              })(p0),
+              fit: nul(p1),
+            },
+          });
         });
       },
       FindResults: (fire) => {
         o.onFindResults((p0) => {
-          fire({ e: { query: p0.query, matches: [...p0.matches], current: p0.current } });
+          fire({
+            e: {
+              query: ((value) => {
+                if (value === undefined) throw new Error("Missing query in onFindResults event");
+                return value;
+              })(p0.query),
+              matches: [
+                ...((value) => {
+                  if (value === undefined)
+                    throw new Error("Missing matches in onFindResults event");
+                  return value;
+                })(p0.matches),
+              ],
+              current: ((value) => {
+                if (value === undefined) throw new Error("Missing current in onFindResults event");
+                return value;
+              })(p0.current),
+            },
+          });
         });
       },
     },
@@ -948,12 +1344,30 @@ export const membersSlide = (o: M.Slide): ClassImpl<typeof D.Slide> => {
       ...base.events,
       PlayLink: (fire) => {
         o.onPlayLink((p0) => {
-          fire({ e: { id: p0.id, layer: p0.layer } });
+          fire({
+            e: {
+              id: ((value) => {
+                if (value === undefined) throw new Error("Missing id in onPlayLink event");
+                return value;
+              })(p0.id),
+              layer: ((value) => {
+                if (value === undefined) throw new Error("Missing layer in onPlayLink event");
+                return value;
+              })(p0.layer),
+            },
+          });
         });
       },
       PlayNavigation: (fire) => {
         o.onPlayNavigation((p0) => {
-          fire({ e: { card: p0.card } });
+          fire({
+            e: {
+              card: ((value) => {
+                if (value === undefined) throw new Error("Missing card in onPlayNavigation event");
+                return value;
+              })(p0.card),
+            },
+          });
         });
       },
       PlayStop: (fire) => {

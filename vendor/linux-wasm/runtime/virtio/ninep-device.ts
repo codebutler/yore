@@ -97,7 +97,7 @@ export class NinePVirtioDevice extends VirtioWasmDevice {
     cfg.set(this._tagBytes, 2);
     for (let i = 0; i < bytes.length; i++) {
       const src = offset + i;
-      bytes[i] = src < cfg.length ? cfg[src] : 0;
+      bytes[i] = src < cfg.length ? (cfg[src] ?? 0) : 0;
     }
   }
 

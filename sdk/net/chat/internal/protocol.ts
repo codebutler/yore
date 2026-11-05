@@ -404,8 +404,12 @@ export async function decryptWithKey(envelope: InvitePayload, key: CryptoKey): P
 // Generate a v4-ish UUID without pulling in a dep. Good enough for msgIds.
 export function newMsgId(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
+  const version = b[6],
+    variant = b[8];
+  if (version === undefined || variant === undefined)
+    throw new RangeError("UUID buffer is incomplete");
+  b[6] = (version & 0x0f) | 0x40;
+  b[8] = (variant & 0x3f) | 0x80;
   const h = bytesToHex(b);
   return `${h.substr(0, 8)}-${h.substr(8, 4)}-${h.substr(12, 4)}-${h.substr(16, 4)}-${h.substr(20, 12)}`;
 }

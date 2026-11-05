@@ -9,6 +9,7 @@ import {
 import { AsyncRetirement } from "../async-retirement.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { TextRangeState } from "./types.ts";
+import { skiaAt } from "./skia-values.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
 type AsyncShapeFactory = (
@@ -171,10 +172,18 @@ export class SkiaEditorParagraphs {
         // The separator belongs to the document offset map, but not either
         // block's shaped text. Each layout supplies its own terminal caret.
         const end = split && (to < value.length || value[to - 1] === "\n") ? to - 1 : to;
-        while (rangeIndex < ranges.length && ranges[rangeIndex].end <= from) rangeIndex++;
+        while (
+          rangeIndex < ranges.length &&
+          skiaAt(ranges, rangeIndex, "Editor format range").end <= from
+        )
+          rangeIndex++;
         const local: TextRangeState[] = [];
-        for (let i = rangeIndex; i < ranges.length && ranges[i].start < end; i++) {
-          const range = ranges[i];
+        for (
+          let i = rangeIndex;
+          i < ranges.length && skiaAt(ranges, i, "Editor format range").start < end;
+          i++
+        ) {
+          const range = skiaAt(ranges, i, "Editor format range");
           local.push({
             ...range,
             start: Math.max(from, range.start) - from,
@@ -392,11 +401,11 @@ export class SkiaEditorParagraphs {
       high = this.#blocks.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#blocks[middle].top <= top) low = middle + 1;
+      if (skiaAt(this.#blocks, middle, "Editor paragraph block").top <= top) low = middle + 1;
       else high = middle;
     }
     const first = Math.max(0, low - 1);
-    const anchor = this.#blocks[first];
+    const anchor = skiaAt(this.#blocks, first, "Editor viewport anchor");
     const localY = top - anchor.top,
       height = bottom - top;
     for (const offset of shapeOffsets) {
@@ -415,7 +424,7 @@ export class SkiaEditorParagraphs {
       if (generation !== this.#generation || generation.signal.aborted) return null;
     }
     for (let i = first; i < this.#blocks.length; i++) {
-      const block = this.#blocks[i];
+      const block = skiaAt(this.#blocks, i, "Editor paragraph block");
       if (block.top >= anchor.top + localY + height) break;
       if (!(await this.#shapeAsync(block))) return null;
       if (generation !== this.#generation || generation.signal.aborted) return null;
@@ -477,17 +486,17 @@ export class SkiaEditorParagraphs {
       high = this.#blocks.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#blocks[middle].top <= top) low = middle + 1;
+      if (skiaAt(this.#blocks, middle, "Editor paragraph block").top <= top) low = middle + 1;
       else high = middle;
     }
     const first = Math.max(0, low - 1);
-    const anchor = this.#blocks[first];
+    const anchor = skiaAt(this.#blocks, first, "Editor viewport anchor");
     const localY = top - anchor.top,
       height = bottom - top;
     this.#retainCarets(offsets);
     for (const offset of offsets) this.caret(offset);
     for (let i = first; i < this.#blocks.length; i++) {
-      const block = this.#blocks[i];
+      const block = skiaAt(this.#blocks, i, "Editor paragraph block");
       if (block.top >= anchor.top + localY + height) break;
       this.#shape(block);
     }
@@ -500,10 +509,10 @@ export class SkiaEditorParagraphs {
       high = this.#blocks.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#blocks[middle].from <= offset) low = middle + 1;
+      if (skiaAt(this.#blocks, middle, "Editor paragraph block").from <= offset) low = middle + 1;
       else high = middle;
     }
-    return this.#blocks[Math.max(0, low - 1)];
+    return skiaAt(this.#blocks, Math.max(0, low - 1), "Editor paragraph block");
   }
 
   /** Exact vertical row under a fixed strut; never invents glyph x/hit data. */
@@ -515,7 +524,7 @@ export class SkiaEditorParagraphs {
       high = block.lines.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (block.lines[middle] <= local) low = middle + 1;
+      if (skiaAt(block.lines, middle, "Editor paragraph line") <= local) low = middle + 1;
       else high = middle;
     }
     return { top: block.top + Math.max(0, low - 1) * this.#strut, height: this.#strut };
@@ -593,7 +602,7 @@ export class SkiaEditorParagraphs {
   get nextUnmeasuredOffset(): number | null {
     while (
       this.#rowCursor < this.#blocks.length &&
-      this.#rowMetrics.has(this.#blocks[this.#rowCursor].key)
+      this.#rowMetrics.has(skiaAt(this.#blocks, this.#rowCursor, "Editor paragraph block").key)
     )
       this.#rowCursor++;
     return this.#blocks[this.#rowCursor]?.from ?? null;
@@ -609,21 +618,21 @@ export class SkiaEditorParagraphs {
       high = this.#blocks.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#blocks[middle].top <= top) low = middle + 1;
+      if (skiaAt(this.#blocks, middle, "Editor paragraph block").top <= top) low = middle + 1;
       else high = middle;
     }
-    const anchor = this.#blocks[Math.max(0, low - 1)];
+    const anchor = skiaAt(this.#blocks, Math.max(0, low - 1), "Editor viewport anchor");
     const localY = top - anchor.top;
     const skipMeasured = () => {
       while (
         this.#rowCursor < this.#blocks.length &&
-        this.#rowMetrics.has(this.#blocks[this.#rowCursor].key)
+        this.#rowMetrics.has(skiaAt(this.#blocks, this.#rowCursor, "Editor paragraph block").key)
       )
         this.#rowCursor++;
     };
     skipMeasured();
     if (this.#rowCursor < this.#blocks.length) {
-      const block = this.#blocks[this.#rowCursor];
+      const block = skiaAt(this.#blocks, this.#rowCursor, "Editor paragraph block");
       this.#measure(block);
       skipMeasured();
     }
@@ -637,7 +646,7 @@ export class SkiaEditorParagraphs {
     if (this.#completeRows) return this.#completeRows;
     while (
       this.#rowCursor < this.#blocks.length &&
-      this.#rowMetrics.has(this.#blocks[this.#rowCursor].key)
+      this.#rowMetrics.has(skiaAt(this.#blocks, this.#rowCursor, "Editor paragraph block").key)
     )
       this.#rowCursor++;
     if (this.#rowCursor < this.#blocks.length || !this.#blocks.length) return null;
@@ -716,14 +725,17 @@ export class SkiaEditorParagraphs {
         high = this.#blocks.length;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        if (this.#blocks[middle].top <= y) low = middle + 1;
+        if (skiaAt(this.#blocks, middle, "Editor paragraph block").top <= y) low = middle + 1;
         else high = middle;
       }
       return low;
     };
     const first = Math.max(0, after(top) - 1);
     const last = after(bottom);
-    return { from: this.#blocks[first].from, to: this.#blocks[last]?.from ?? this.#length };
+    return {
+      from: skiaAt(this.#blocks, first, "Viewport paragraph block").from,
+      to: this.#blocks[last]?.from ?? this.#length,
+    };
   }
 
   ranges(start: number, end: number): ReturnType<Shape["ranges"]> {
@@ -733,11 +745,11 @@ export class SkiaEditorParagraphs {
       high = this.#blocks.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#blocks[middle].from <= start) low = middle + 1;
+      if (skiaAt(this.#blocks, middle, "Editor paragraph block").from <= start) low = middle + 1;
       else high = middle;
     }
     for (let index = Math.max(0, low - 1); index < this.#blocks.length; index++) {
-      const block = this.#blocks[index];
+      const block = skiaAt(this.#blocks, index, "Editor paragraph block");
       if (block.from >= end) break;
       if (block.to < start) continue;
       const from = Math.max(start, block.from) - block.from;
@@ -755,10 +767,10 @@ export class SkiaEditorParagraphs {
       high = this.#blocks.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#blocks[middle].top <= y) low = middle + 1;
+      if (skiaAt(this.#blocks, middle, "Editor paragraph block").top <= y) low = middle + 1;
       else high = middle;
     }
-    const block = this.#blocks[Math.max(0, low - 1)];
+    const block = skiaAt(this.#blocks, Math.max(0, low - 1), "Editor hit paragraph block");
     // Shaping a repeated block can also measure matching blocks above it.
     // Keep the hit's local position when that moves this block's global top.
     const localY = y - block.top;
@@ -772,10 +784,10 @@ export class SkiaEditorParagraphs {
       high = this.#blocks.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#blocks[middle].top <= y) low = middle + 1;
+      if (skiaAt(this.#blocks, middle, "Editor paragraph block").top <= y) low = middle + 1;
       else high = middle;
     }
-    const block = this.#blocks[Math.max(0, low - 1)];
+    const block = skiaAt(this.#blocks, Math.max(0, low - 1), "Editor hit paragraph block");
     const range = this.#shape(block).hitRange(x, y - block.top);
     return range ? { start: block.from + range.start, end: block.from + range.end } : null;
   }

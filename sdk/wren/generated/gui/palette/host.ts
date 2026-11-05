@@ -36,7 +36,14 @@ export const membersPaletteSearch = (o: M.PaletteSearch): ClassImpl<typeof D.Pal
       },
       Pick: (fire) => {
         o.onPick((p0) => {
-          fire({ e: { id: p0.id } });
+          fire({
+            e: {
+              id: ((value) => {
+                if (value === undefined) throw new Error("Missing id in onPick event");
+                return value;
+              })(p0.id),
+            },
+          });
         });
       },
     },
@@ -56,7 +63,14 @@ export const membersQuickOpen = (o: M.QuickOpen): ClassImpl<typeof D.QuickOpen> 
       ...base.events,
       Pick: (fire) => {
         o.onPick((p0) => {
-          fire({ e: { id: p0.id } });
+          fire({
+            e: {
+              id: ((value) => {
+                if (value === undefined) throw new Error("Missing id in onPick event");
+                return value;
+              })(p0.id),
+            },
+          });
         });
       },
     },

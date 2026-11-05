@@ -787,7 +787,11 @@ export function dnsQueryOverStack(
           resolve(result);
         };
         const joined = (): Uint8Array => {
-          if (chunks.length === 1) return chunks[0];
+          if (chunks.length === 1) {
+            const only = chunks[0];
+            if (!only) throw new Error("DNS response chunk is missing");
+            return only;
+          }
           const out = new Uint8Array(total);
           let i = 0;
           for (const c of chunks) {
@@ -801,7 +805,11 @@ export function dnsQueryOverStack(
           total += data.length;
           if (expected < 0 && total >= 2) {
             const b = joined();
-            expected = (b[0] << 8) | b[1];
+            const high = b[0],
+              low = b[1];
+            if (high === undefined || low === undefined)
+              throw new Error("DNS response length prefix is incomplete");
+            expected = (high << 8) | low;
           }
           if (expected >= 0 && total >= expected + 2) finish(joined().subarray(2, 2 + expected));
         };
@@ -1314,7 +1322,11 @@ export async function hostConnect(
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
   if (scopeIndex === undefined && ip.includes(":")) {
     const address = parseIpv6Text(ip);
-    if (address[0] === 0xfe && (address[1] & 0xc0) === 0x80) {
+    const first = address[0],
+      second = address[1];
+    if (first === undefined || second === undefined)
+      throw new Error("IPv6 parser returned an incomplete address");
+    if (first === 0xfe && (second & 0xc0) === 0x80) {
       throw new HostScopeError(
         `vnet: IPv6 link-local destination ${ip} requires a scope`,
         "EINVAL",

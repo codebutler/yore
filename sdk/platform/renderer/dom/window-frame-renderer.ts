@@ -37,7 +37,11 @@ import {
   presenceTarget,
   type Presence,
 } from "../window-presence.ts";
-import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
+import {
+  windowDragPosition,
+  windowDragSettlePosition,
+  windowDragStarted,
+} from "../window-frame-math.ts";
 import { WINDOW_FRAME_MOTION, WINDOW_MORPH_CURVE, WINDOW_MOVE_CURVE } from "../window-motion.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
@@ -862,6 +866,11 @@ export class DomWindowFrameAttachment {
       }
       this.remoteGesture = null;
       if (gesture.kind === "drag" && gesture.started) {
+        // Whole CSS px, as a local drag settles without snap.
+        const current = layoutFrameOf(this.element);
+        const settled = windowDragSettlePosition(current, false, this.dragClamp);
+        if (settled.left !== current.left || settled.top !== current.top)
+          setGeometry(this.element, settled);
         const frame = layoutFrameOf(this.element);
         this.eventSink({ type: "drag-end", gesture: { frame } });
         this.eventSink({ type: "geometry-settled", frame });
@@ -1157,12 +1166,16 @@ export class DomWindowFrameAttachment {
       : null;
     this.pendingDrag = null;
     if (dragging) {
+      // The hard snap's cell, or whole CSS px: never the device-pixel
+      // fraction a drag step sits at.
       const current = layoutFrameOf(this.element);
-      if (options.snap && this.snapSource?.())
-        setGeometry(this.element, {
-          left: snapToCell(current.left, 10),
-          top: snapToCell(current.top, 10),
-        });
+      const settled = windowDragSettlePosition(
+        current,
+        options.snap && !!this.snapSource?.(),
+        this.dragClamp,
+      );
+      if (settled.left !== current.left || settled.top !== current.top)
+        setGeometry(this.element, settled);
       this.drag = null;
       this.element.classList.remove("dragging");
       if (options.snap) this.element.classList.add("settling");

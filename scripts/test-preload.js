@@ -36,3 +36,8 @@ import { bindWasmHost } from "../sdk/platform/wasm.ts";
 import { engineWasmHost } from "../sdk/platform/engine-wasm.ts";
 
 bindWasmHost(engineWasmHost);
+
+// Worker-backed services receive the Bun host explicitly in each test realm.
+import { bindDesktopWorkerFactories } from "../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./native/worker-factories.ts";
+bindDesktopWorkerFactories(nativeWorkerFactories);

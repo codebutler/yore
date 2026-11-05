@@ -1,4 +1,9 @@
 #!/usr/bin/env bun
+import {
+  bindDesktopWorkerFactories,
+  hasDesktopWorkerFactories,
+} from "../../shell/desktop-worker-factories.ts";
+import { nativeWorkerFactories } from "./worker-factories.ts";
 import { networkInterfaces } from "node:os";
 import {
   validateServiceStores,
@@ -987,6 +992,8 @@ export async function startNativeDesktop(options: {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    if (!hasDesktopWorkerFactories())
+      cleanups.push(bindDesktopWorkerFactories(nativeWorkerFactories));
     // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));

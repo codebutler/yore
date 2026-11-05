@@ -22,6 +22,9 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "shell/engines.ts",
     "scripts/native/desktop.ts",
     "sdk/system/kernel/futex.ts",
+    "sdk/platform/web-worker.ts",
+    "scripts/native/worker-factories.ts",
+    "shell/browser-worker-factories.ts",
   ])
     expect(inputs).not.toContain(forbidden);
   // Scan source imports too: Bun replaces node:v8 with a builtin and emits

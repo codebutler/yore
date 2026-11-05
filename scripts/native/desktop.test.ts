@@ -618,3 +618,42 @@ gpuTest(
   },
   30_000,
 );
+
+test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
+  "a native session preserves the test realm's prebound typed worker hosts",
+  async () => {
+    const { startNativeDesktop } = await import("./desktop.ts");
+    const { hasDesktopWorkerFactories } = await import("../../shell/desktop-worker-factories.ts");
+    const { wrenWorkers } = await import("../../sdk/wren/worker-factory.ts");
+    const profile = await mkdtemp(join(tmpdir(), "yore-prebound-workers-"));
+    const storage = createNativeStorage(profile);
+    storage.local.set("yore.welcome.disabled", "1");
+    storage.local.set("yore.saver.disabled", "1");
+    storage.dispose();
+    expect(hasDesktopWorkerFactories()).toBe(true);
+    try {
+      const desktop = await startNativeDesktop({
+        library: process.env.YORE_SKIA_FFI_LIBRARY!,
+        profile,
+        bootUser: "Worker Test",
+        headless: {},
+        width: 800,
+        height: 600,
+      });
+      try {
+        await desktop.ready;
+        await desktop.owner.runtime.openApp("calc");
+        const { appWindows } = await import("../../sdk/system/apps.ts");
+        for (let i = 0; i < 100 && appWindows("calc").length === 0; i++) await Bun.sleep(50);
+        expect(appWindows("calc").length).toBe(1);
+      } finally {
+        await desktop.dispose();
+      }
+      expect(hasDesktopWorkerFactories()).toBe(true);
+      await wrenWorkers.create().dispose();
+    } finally {
+      await rm(profile, { recursive: true, force: true });
+    }
+  },
+  30_000,
+);

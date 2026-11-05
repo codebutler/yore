@@ -1,0 +1,21 @@
+sdk/platform/renderer/mesh-geometry.ts
+  s_748db6edac0f8f::t_bd71739b4c739a 55-57
+  s_748db6edac0f8f::t_1f8b787b034286 48-49,65-70
+  s_748db6edac0f8f::t_89948c88d4bae6 12-19,37,50-52,54,63-64,71,87-88,95-99,112-116,122-126,134-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c06dc7f24dcc34a195ac1ff018081caa01d313c5",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -32,6 +32,20 @@ must have those `Atomics.wait`/`notify` calls rewritten at vendor-build time
 into calls of a helper wasm module on the same shared memory (wasm-side wait
 and notify across threads is the PASS row above).
 
+## Native call regression tests
+
+Run the Rust ABI tests without a scriptc toolchain:
+
+```sh
+cargo test --locked --manifest-path scripts/native/scriptc/probes/wasmtime/yore-native/Cargo.toml
+```
+
+These exercise the numeric `call_unchecked` path against real Wasmtime
+functions: mixed numeric bit patterns compared with the checked path (including
+NaNs, negative zero and 64-bit integers), empty and large signatures, multiple
+results, nested host calls that trap and recover, and the checked fallback for
+function references. The Rust tests are separate from `bun run test`.
+
 ## Call rates
 
 | Path | scriptc + Wasmtime | Bun (JavaScriptCore) |

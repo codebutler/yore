@@ -1,0 +1,24 @@
+sdk/platform/native/skia/ffi.ts
+  s_748db6edac0f8f::t_b46f54ffec2e3c 1259-1270,1301-1302,1316,1933-1948,1950-1951,1965
+  s_748db6edac0f8f::t_70de7d33db9dbd 1287-1290,1296-1299,1529-1536,1576-1580,1662-1674,1915-1919,1923-1931,1969-1974,2083-2087
+  s_748db6edac0f8f::t_aa24646cd4f10c 357,359-361
+  s_748db6edac0f8f::t_bc70401f07fc57 358
+  s_748db6edac0f8f::t_ac296a493e0ca9 1234,1238,1242,1246,1250,1276,1566-1569
+  s_748db6edac0f8f::t_833a0753c84d67 362-371,723-724,904-905
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edeeb1b35944ab1bf2092c641cf0acfd11b95b56",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

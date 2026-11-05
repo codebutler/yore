@@ -1505,6 +1505,13 @@ export class SkiaTree {
   #bulkPictureHold: { since: number; frames: number; replies: number } | null = null;
   #paintRevision = 0;
   #layoutRevision = 0;
+  /** The layout revision a display list compares (`#presentationInputs`):
+   *  the last layout that changed anything but a paint-only widget motion's
+   *  sampled values. A flush whose inputs differ only by the motion clock,
+   *  with every running property paint-only, lays out the same boxes and
+   *  extents; only the moving nodes paint differently, and a list drawn
+   *  around them (`#drawAroundAnimating`) repaints exactly those. */
+  #listLayoutRevision = 0;
 
   /** Any shown layout change that can alter a retained point hit. */
   get hitRevision(): number {
@@ -3401,7 +3408,7 @@ export class SkiaTree {
   #presentationInputs(): PresentationInputs {
     return {
       scene: this.scene.revision,
-      layout: this.#layoutRevision,
+      layout: this.#listLayoutRevision,
       paint: this.#paintRevision,
       fonts: this.target.text.fontRevision,
       images: this.images.revision,
@@ -3437,13 +3444,22 @@ export class SkiaTree {
     // A canvas that cannot replay a list under its matrix (rotated) paints
     // it live at `blit`; this decides only what the host can do.
     const cachingOff = !pictureCachingEnabled() || !kit.PictureRecorder || !into.drawPicture;
+    // A widget motion of paint-only properties (a tray icon's brightness
+    // flash) moves no box and no extent (`#listLayoutRevision`): its nodes
+    // are drawn around like animating ones. Any other motion, or the layout
+    // worker's, paints the root direct.
+    const motionKept =
+      this.widgetMotion.active &&
+      this.widgetMotion.paintOnly() &&
+      !(this.layout instanceof ThreadedSceneLayout && this.layout.motionActive);
+    const motionDirect = this.motionActive && !motionKept;
     const otherwiseCached =
-      !cachingOff && this.windowMirrors.size === 0 && !this.motionActive && !this.#samplesSurfaces;
+      !cachingOff && this.windowMirrors.size === 0 && !motionDirect && !this.#samplesSurfaces;
     // An animating painter (a tray icon's pulse, a spinner) keeps the list
     // when what animates can be bounded; decided only when nothing else
     // forces a direct paint.
     const animatingNodes =
-      otherwiseCached && this.painter.animating ? this.painter.animatingNodes() : null;
+      otherwiseCached && (this.painter.animating || motionKept) ? this.#listAnimatingNodes() : null;
     const regions = animatingNodes ? this.#animatingRegions(animatingNodes) : null;
     const animatingDirect = regions !== null && !Array.isArray(regions);
     this.#preparedAnimating = animatingNodes?.length
@@ -3464,14 +3480,14 @@ export class SkiaTree {
       // Whether the animation alone would force it, when another reason
       // already does (so it was not decided above).
       const refused =
-        reasons && this.painter.animating
-          ? (regions ?? this.#animatingRegions(this.painter.animatingNodes()))
+        reasons && (this.painter.animating || motionKept)
+          ? (regions ?? this.#animatingRegions(this.#listAnimatingNodes()))
           : regions;
       if (reasons) {
         if (cachingOff) reasons.push("caching-off");
         if (this.windowMirrors.size > 0) reasons.push("mirrors");
         if (refused && !Array.isArray(refused)) reasons.push("painter-animating");
-        if (this.motionActive) reasons.push("motion");
+        if (motionDirect) reasons.push("motion");
         if (this.#samplesSurfaces) reasons.push("samples-surfaces");
       }
       const animating = reasons?.length ? this.#traceAnimating() : "";
@@ -3594,9 +3610,7 @@ export class SkiaTree {
     this.#listSnapshot = { ...change.snapshot, left: this.left, top: this.top };
     // The record was a full paint: the painter's animating set is now this
     // instant's.
-    this.#displayListAnimating = this.painter.animating
-      ? this.painter.animatingNodes().map(({ id }) => id)
-      : [];
+    this.#displayListAnimating = this.#listAnimatingNodes().map(({ id }) => id);
     noteWindowPicture(this.scene.rootId, "recorded", "displayList");
     const evicted = this.#evicted;
     this.#evicted = false;
@@ -3735,6 +3749,18 @@ export class SkiaTree {
       const bottom = Math.ceil((this.top + region.bottom) * scale) / scale - this.top;
       return { left, top, right, bottom, width: right - left, height: bottom - top };
     });
+  }
+
+  /** The nodes a display list is drawn around: the painter's animating
+   *  nodes, and those a paint-only widget motion moves. */
+  #listAnimatingNodes(): { readonly id: WidgetId }[] {
+    const nodes: { readonly id: WidgetId }[] = this.painter.animating
+      ? [...this.painter.animatingNodes()]
+      : [];
+    if (this.widgetMotion.active && this.widgetMotion.paintOnly())
+      for (const { id } of this.widgetMotion.running())
+        if (!nodes.some((node) => node.id === id)) nodes.push({ id });
+    return nodes;
   }
 
   #explainRegionsRefused(refused: RegionsRefused): string {
@@ -4551,6 +4577,7 @@ export class SkiaTree {
     }
     // The layout revision and changed-node delta describe this repaint.
     this.#layoutRevision++;
+    this.#listLayoutRevision = this.#layoutRevision;
     this.target.invalidate?.();
   }
 
@@ -4652,6 +4679,18 @@ export class SkiaTree {
       noteSkippedFlush();
       return;
     }
+    // Only the motion clock moved, and every running property is
+    // paint-only: the same boxes and extents, the moving nodes painted at a
+    // new instant (`#listLayoutRevision`). A threaded layout answers later
+    // and is not reasoned about.
+    const motionOnly =
+      this.#flushedInputs !== null &&
+      !(this.layout instanceof ThreadedSceneLayout) &&
+      this.widgetMotion.paintOnly() &&
+      plainEqual(
+        { ...(this.#flushedInputs as Record<string, unknown>), widgetMotionTime: null },
+        { ...inputs, widgetMotionTime: null },
+      );
     for (const id of this.#textMeasureScopes.keys())
       if (!this.scene.has(id)) this.#textMeasureScopes.delete(id);
     if (
@@ -4681,6 +4720,8 @@ export class SkiaTree {
       budget.end(charge);
     }
     this.#layoutRevision++;
+    if (!motionOnly || this.layout instanceof ThreadedSceneLayout)
+      this.#listLayoutRevision = this.#layoutRevision;
     this.#flushedInputs = plainClone(inputs);
     if (started) noteFlush(performance.now() - started, this.layout.size);
     // Shows this layout until the worker's first one lands; the next flush

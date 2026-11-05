@@ -2145,6 +2145,50 @@ test("a display list that re-records while a node animates joins the animating r
   expect(joinedCovers(spinner)).toBe(true);
 });
 
+test("a display list's paint-only widget motion composes just the moving node", async () => {
+  const clock: Clock = {
+    t: 0,
+    now() {
+      return this.t;
+    },
+  };
+  const d = desk(400, 200, 1, { clock });
+  const bar = buttonBar();
+  const icon = new Box()
+    .w(16)
+    .h(16)
+    .background(Color.rgb(40, 90, 160))
+    .brightness(1);
+  bar.root.child(icon);
+  const { tree, mounted } = d.box(bar.root, 10, 30);
+  await d.settle();
+  // A tray flash: the icon's brightness rises over 220 ms.
+  icon.motion(["brightness"], 220, "linear").brightness(1.6);
+  mounted.flush();
+  d.check();
+  expect(tree.widgetMotion.active).toBe(true);
+  const box = tree.rect(icon.id);
+  for (const t of [40, 80, 120, 160, 200]) {
+    clock.t = t;
+    const rects = rectsOf(d.check().damage);
+    expect(tree.blitPlanKind()).toBe("around");
+    expect(rects.length).toBeGreaterThan(0);
+    // The icon (rounded out and outset for antialiasing), not the bar.
+    for (const rect of rects) {
+      expect(rect.left).toBeGreaterThanOrEqual(box.left - 4);
+      expect(rect.right).toBeLessThanOrEqual(box.right + 4);
+      expect(rect.top).toBeGreaterThanOrEqual(box.top - 4);
+      expect(rect.bottom).toBeLessThanOrEqual(box.bottom + 4);
+    }
+  }
+  clock.t = 260;
+  d.check();
+  clock.t = 300;
+  d.check();
+  expect(tree.widgetMotion.active).toBe(false);
+  expect(damageIsQuiet(d.check().damage)).toBe(true);
+});
+
 test("the verify oracle leaves each root's presented canvases as the frame's own compose did", async () => {
   // The oracle's whole compose samples every root's canvases, ones the
   // clipped frame left on screen unchanged too; on a match the frame

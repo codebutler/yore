@@ -1,0 +1,31 @@
+scripts/test-idle-watchdog.test.mjs
+  s_c50b2544a38862::t_e153ba825e23c5 2-5,40-97
+  s_c50b2544a38862::t_edf743cfc63b0c 98-100
+  s_e6aec7de557c06::t_59f24d3038b61c 101-110
+scripts/test.mjs
+  s_c50b2544a38862::t_456b21c86b0c56 18,25-26,50,108-113,121,123-124,126-127,172-175,184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b8a05e87bf8717ab64a7a08464da40226f8e9b96",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_e6aec7de557c06": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ad7d-47e1-7b33-b98f-38cd1533d2f1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

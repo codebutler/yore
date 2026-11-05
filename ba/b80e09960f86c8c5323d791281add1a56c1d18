@@ -5,6 +5,7 @@ sdk/wren/runtime/testing/program-host.test.ts
   s_2beaca20371709::t_a1b012e2cf3559 203
 sdk/wren/runtime/testing/program-host.ts
   s_2beaca20371709::t_d4db827610641f 857-860,1351-1353
+  s_54a16b1fabe656::t_2c686eb41f757c 850,1963-1969
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -16,6 +17,14 @@ sdk/wren/runtime/testing/program-host.ts
       "agent_id": {
         "tool": "codex",
         "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
         "model": "gpt-6-astra"
       },
       "human_author": "Eric Butler <eric@codebutler.com>"

@@ -25,8 +25,10 @@ import type { KeyInput } from "../../../platform/keyboard.ts";
 /** A button's look: its face and how its glyph and caption are laid out. */
 export type ButtonLook = "standard" | "ghost" | "tool" | "icon" | "iconLabel";
 
-/** Optional primary-action tint and mobile sizing for a standard button. */
+/** Optional primary/default action and mobile sizing for a standard button. */
 export interface DialogButtonOptions {
+  /** Gives the accent face and makes Enter activate this window action.
+   *  Chain `defaultButton(false)` to use only its appearance. */
   primary?: boolean;
   mobile?: boolean;
 }
@@ -613,10 +615,12 @@ export class Button extends Widget {
     return this.paint({ recipe: "tint-button" });
   }
 
-  /** Adds primary-action tinting or mobile sizing to the standard button face.
-   *  The ordinary face is already the default. `primary` changes appearance;
-   *  the dialog owns Enter-key activation. */
+  /** Adds a primary/default action or mobile sizing to the standard face.
+   *  `primary` gives the accent face and registers the window's Enter action;
+   *  focused buttons and multiline editors keep their own Enter behavior.
+   *  Chain `defaultButton(false)` for the accent face alone. */
   dialog(opts: DialogButtonOptions = {}): this {
+    if (opts.primary !== undefined) this.defaultButton(opts.primary);
     if (opts.primary) {
       this.paintBackground(accentColor(0.18))
         .border(accentColor(0.7))

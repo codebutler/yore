@@ -377,10 +377,11 @@ export function openDialog({
         // decision buttons at the end.
         const leadingCount = (extraButtons || []).filter((extra) => extra.leading).length;
         if (leadingCount) btnsBox.insert(new Box().grow(), leadingCount);
-        const okBtn = new Button(okLabel || "OK").dialog({
-          primary: true,
-          mobile,
-        });
+        // Floating questions must not acquire an Enter action for the desktop
+        // the user is still working in. Modal dialogs keep their default.
+        const okBtn = new Button(okLabel || "OK")
+          .dialog({ primary: true, mobile })
+          .defaultButton(!floating);
         okBtn.onClick(() => resolveWith(okValue));
         btnsBox.child(okBtn);
         okBtnRef = okBtn;

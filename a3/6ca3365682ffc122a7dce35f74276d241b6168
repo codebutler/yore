@@ -1,0 +1,248 @@
+sdk/platform/vendors/classicube-worker-host.ts
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 15,221
+sdk/platform/vendors/v86-worker-host.ts
+  s_32dfd32bc1be19::t_4a8449fd938cf7 8,210-212
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 213,309
+sdk/platform/vendors/doom-worker-host.ts
+  s_32dfd32bc1be19::t_bc40cb6c5cbbe3 1,4,31
+sdk/platform/drawing/canvaskit-loader.test.ts
+  s_32dfd32bc1be19::t_ed6f0f0e44f721 1-16
+sdk/platform/drawing/painter-worker-host.ts
+  s_32dfd32bc1be19::t_01ddce9d916634 32-33
+sdk/platform/drawing/canvaskit-failure.worker.fixture.ts
+  s_32dfd32bc1be19::t_ed6f0f0e44f721 1-11,13-14
+  s_32dfd32bc1be19::t_b498bd379d72fd 12
+sdk/platform/drawing/painter-worker-service.ts
+  s_32dfd32bc1be19::t_01ddce9d916634 1-25
+docs/engine-modules.md
+  s_32dfd32bc1be19::t_f5e3841fecda4f 1-33,36-50
+  s_32dfd32bc1be19::t_e106751f03b5b4 34-35
+sdk/platform/vendors/gecko-pthread.ts
+  s_32dfd32bc1be19::t_66e908700411ea 45-49
+  s_32dfd32bc1be19::t_e106751f03b5b4 42-44
+  s_32dfd32bc1be19::t_691ba3ce640b3c 11,19-20
+sdk/platform/vendors/ruffle-worker-host.ts
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 15,280
+apps/scummvm/scummvm-worker.ts
+  s_32dfd32bc1be19::t_7e7f23a73d9c0b 151
+sdk/platform/drawing/painter-worker-runtime.ts
+  s_32dfd32bc1be19::t_09fd8ed10d1381 13
+sdk/platform/drawing/painter-worker-host.test.ts
+  s_32dfd32bc1be19::t_8ab55bbc113626 1-5,9-12,20-21,25
+  s_32dfd32bc1be19::t_020546cd36d0cd 7
+  s_32dfd32bc1be19::t_4bb4e674eeb649 6,8,13-19,22-24
+scripts/build-gecko-iso-package.mjs
+  s_32dfd32bc1be19::t_5242ba0c023f91 48-50
+sdk/platform/drawing/painter-worker-entry.ts
+  s_32dfd32bc1be19::t_09fd8ed10d1381 15-26
+  s_32dfd32bc1be19::t_01ddce9d916634 1-14,27-28
+sdk/gui/painter-worker-program.fixture.ts
+  s_32dfd32bc1be19::t_020546cd36d0cd 1-3
+scripts/vendor-engine-modules.mjs
+  s_32dfd32bc1be19::t_dee4989c58ee74 109,111-125
+  s_32dfd32bc1be19::t_de3b6653e14fac 8,82-83,87,131-133,186-187,191-200
+  s_32dfd32bc1be19::t_4bb50be8b85dda 14-21,28-29,31-36,48-63,72,74-81,92-98,105-108,110,126,134-135,138,140,144-145,155-159,166-169,174-176,181-183
+  s_32dfd32bc1be19::t_8682c484d293f0 30
+  s_32dfd32bc1be19::t_7f0de1a29acc02 1-7,9-13,22-27,37-43,73,88-91,99-104,127-130,141-143,146-154,160-165,170-173,177-180,184-185,203-205
+  s_32dfd32bc1be19::t_bc40cb6c5cbbe3 44-47
+  s_32dfd32bc1be19::t_09fd8ed10d1381 67-71
+  s_32dfd32bc1be19::t_b20f98a7fa5bb6 64-66
+  s_32dfd32bc1be19::t_e26e4ddf21fb47 84-86,188-190,201-202
+  s_32dfd32bc1be19::t_4a8449fd938cf7 136-137,139
+sdk/platform/vendors/scummvm-worker-host.ts
+  s_32dfd32bc1be19::t_7e7f23a73d9c0b 200
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 8,267-268
+scripts/gecko-release.mjs
+  s_32dfd32bc1be19::t_5242ba0c023f91 34-36,38,54
+  s_32dfd32bc1be19::t_66e908700411ea 25-26
+sdk/platform/vendors/tic80-worker-host.ts
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 11,269-273
+  s_32dfd32bc1be19::t_7e7f23a73d9c0b 154,268
+sdk/platform/renderer/dom/canvas-presentation.ts
+  s_32dfd32bc1be19::t_09fd8ed10d1381 34-35
+  s_32dfd32bc1be19::t_74eda3a5874724 1,27-28,30,33,36,40
+sdk/platform/vendors/dosbox-worker-host.ts
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 8
+  s_32dfd32bc1be19::t_dee4989c58ee74 307
+scripts/gecko-release.test.mjs
+  s_32dfd32bc1be19::t_5242ba0c023f91 61-75
+sdk/platform/vendors/doom-pthread.js
+  s_32dfd32bc1be19::t_bc40cb6c5cbbe3 4-5
+sdk/platform/vendors/engine-modules.test.ts
+  s_32dfd32bc1be19::t_8ab55bbc113626 1,3-4,8-9,12,23
+  s_32dfd32bc1be19::t_4bb4e674eeb649 13-17,19-20,22
+  s_32dfd32bc1be19::t_0609f3d7646b46 2,5-7,10-11,21
+  s_32dfd32bc1be19::t_3d64ff10caf4d5 18
+blog/2026-11-05-importing-engine-factories.md
+  s_32dfd32bc1be19::t_37caf07c95521f 1-85
+sdk/platform/vendors/retro-worker-host.ts
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 19-23,56-57,263-264
+sdk/platform/drawing/canvaskit-surface.ts
+  s_32dfd32bc1be19::t_7bdaf59f2ca433 101-102
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 19,77
+  s_32dfd32bc1be19::t_f531dc298be81a 89,96-100
+sdk/lib/retro.ts
+  s_32dfd32bc1be19::t_4bb50be8b85dda 167-171
+  s_32dfd32bc1be19::t_6c0d88acdd1ee7 133,156-157,159-166,346
+apps/tic80/tic80-worker.ts
+  s_32dfd32bc1be19::t_7e7f23a73d9c0b 135
+sdk/gui/drawing-worker.ts
+  s_32dfd32bc1be19::t_01ddce9d916634 49
+sdk/platform/vendors/engine-modules.worker.fixture.ts
+  s_32dfd32bc1be19::t_be6af969ac590f 4-6,8
+  s_32dfd32bc1be19::t_66e908700411ea 72-77
+  s_32dfd32bc1be19::t_0609f3d7646b46 3,7,9-11,32,49,62,84
+  s_32dfd32bc1be19::t_a4b47c0b8e27b2 12-17,50
+  s_32dfd32bc1be19::t_4bb4e674eeb649 22-27,55-59
+  s_32dfd32bc1be19::t_3d64ff10caf4d5 63-71,78,83,90
+  s_32dfd32bc1be19::t_09611f5a38c104 21,28
+  s_32dfd32bc1be19::t_8ab55bbc113626 1-2,18-20,29-31,33-45,47-48,51-54,60-61,85-86,88-89,91-96
+  s_32dfd32bc1be19::t_4a8449fd938cf7 46,79-82,87
+  s_32dfd32bc1be19::t_e83ed17be613ee 97-102
+sdk/lib/gecko/controller.ts
+  s_32dfd32bc1be19::t_8e79e9567c4b24 23-24
+sdk/lib/gecko/internal/gecko-worker.ts
+  s_32dfd32bc1be19::t_d7785a2cef73a6 6,265
+sdk/lib/gecko/internal/protocol.ts
+  s_32dfd32bc1be19::t_01cc9945f44326 11
+sdk/lib/gecko/session.ts
+  s_32dfd32bc1be19::t_bfe53f4446a7af 232,236-238
+sdk/platform/vendors/gecko-worker-host.ts
+  s_32dfd32bc1be19::t_2ec329a496c868 3-4,149-151,153,219-220
+vendor/canvaskit/SOURCE.md
+  s_32dfd32bc1be19::t_fbdb8b2c052519 47-59
+vendor/canvaskit/build-source.sh
+  s_32dfd32bc1be19::t_7deaadc9ef8915 50-52
+vendor/canvaskit/canvaskit.d.mts
+  s_32dfd32bc1be19::t_74a6f970830aac 1-3
+vendor/canvaskit/canvaskit.mjs
+  s_32dfd32bc1be19::t_15b4f93a0a4847 1-270
+vendor/canvaskit/manifest.json
+  s_32dfd32bc1be19::t_20f9220454bfaf 28-30
+vendor/classicube/ClassiCube.mjs
+  s_32dfd32bc1be19::t_a126db5b44c8b0 1-28
+vendor/classicube/SOURCE.md
+  s_32dfd32bc1be19::t_f2898f53abcd7b 63-75
+vendor/classicube/build.sh
+  s_d32a35bef22d9f::t_8bce0ee3a7c517 56-57,73-75
+vendor/classicube/module-pre.js
+  s_d32a35bef22d9f::t_061e98e7bbfa89 1-2
+vendor/doom/SOURCE.md
+  s_32dfd32bc1be19::t_a86bfe89501ed7 86-98
+vendor/doom/build.sh
+  s_32dfd32bc1be19::t_5b01eafac6eee6 182-184
+vendor/doom/doom.mjs
+  s_32dfd32bc1be19::t_90bf87bec0c6e3 1-11583
+vendor/dosbox/SOURCE.md
+  s_32dfd32bc1be19::t_8ec3ee31fcdbdd 54-66
+vendor/dosbox/js-dos.mjs
+  s_32dfd32bc1be19::t_6f57fd447a46b4 1-21
+vendor/dosbox/wdosbox.mjs
+  s_32dfd32bc1be19::t_6e15332888dc2d 1-25
+vendor/emulatorjs/SOURCE.md
+  s_32dfd32bc1be19::t_94a176aa3c8fb3 51-63
+vendor/emulatorjs/cores/fceumm/build.json
+  s_32dfd32bc1be19::t_a08e2a36dbab4c 1-4
+vendor/emulatorjs/cores/fceumm/core.json
+  s_32dfd32bc1be19::t_e1608970f34aa6 1
+vendor/emulatorjs/cores/fceumm/core.mjs
+  s_32dfd32bc1be19::t_5a5a3f7badc613 1-30
+vendor/emulatorjs/cores/fceumm/license.txt
+  s_32dfd32bc1be19::t_97e8ee770c71b6 1-341
+vendor/emulatorjs/cores/gambatte/build.json
+  s_32dfd32bc1be19::t_09c714d39bbd3f 1-4
+vendor/emulatorjs/cores/gambatte/core.json
+  s_32dfd32bc1be19::t_bf720d5d353950 1
+vendor/emulatorjs/cores/gambatte/core.mjs
+  s_32dfd32bc1be19::t_6ebdda6c4434ed 1-30
+vendor/emulatorjs/cores/gambatte/license.txt
+  s_32dfd32bc1be19::t_e8ee7e41168800 1-339
+vendor/emulatorjs/cores/genesis_plus_gx/build.json
+  s_32dfd32bc1be19::t_94c80b842724fa 1-4
+vendor/emulatorjs/cores/genesis_plus_gx/core.json
+  s_32dfd32bc1be19::t_c71219ddde39c5 1
+vendor/emulatorjs/cores/genesis_plus_gx/core.mjs
+  s_32dfd32bc1be19::t_69398b1b619e34 1-30
+vendor/emulatorjs/cores/genesis_plus_gx/license.txt
+  s_32dfd32bc1be19::t_668615bf996545 1-881
+vendor/emulatorjs/cores/mgba/build.json
+  s_32dfd32bc1be19::t_449b8493876dda 1-4
+vendor/emulatorjs/cores/mgba/core.json
+  s_32dfd32bc1be19::t_c702225c55ba0a 1
+vendor/emulatorjs/cores/mgba/core.mjs
+  s_32dfd32bc1be19::t_767d13e8433c15 1-30
+vendor/emulatorjs/cores/mgba/license.txt
+  s_32dfd32bc1be19::t_95fb05aeb98057 1-373
+vendor/emulatorjs/cores/snes9x/build.json
+  s_32dfd32bc1be19::t_36c7871cc859ea 1-4
+vendor/emulatorjs/cores/snes9x/core.json
+  s_32dfd32bc1be19::t_c34fcdf9e1fa6d 1
+vendor/emulatorjs/cores/snes9x/core.mjs
+  s_32dfd32bc1be19::t_661a6de64595af 1-30
+vendor/emulatorjs/cores/snes9x/license.txt
+  s_32dfd32bc1be19::t_5272990f1b9a90 1-200
+vendor/gecko/LICENSE
+  s_32dfd32bc1be19::t_57d3bd77ebd9f1 1-373
+vendor/gecko/LICENSE.wisp-js
+  s_32dfd32bc1be19::t_3dddb0838ccdbc 1-661
+vendor/gecko/LICENSE.zstddec
+  s_32dfd32bc1be19::t_19042b5e82b00a 1-54
+vendor/gecko/SOURCE.md
+  s_32dfd32bc1be19::t_29b08194ff4232 1-32
+vendor/gecko/gecko-engine.mjs
+  s_32dfd32bc1be19::t_5ee6dd59265bda 1-17672
+vendor/gecko/gecko-pthread.mjs
+  s_32dfd32bc1be19::t_b0f11ceaee70e2 1-2
+vendor/gecko/gecko.mjs
+  s_32dfd32bc1be19::t_9365d751a64d66 1-43
+vendor/gecko/manifest.json
+  s_32dfd32bc1be19::t_7f6932bc69416b 1-15
+vendor/ruffle/SOURCE.md
+  s_32dfd32bc1be19::t_4f4b78cc1aabaf 52-64
+vendor/ruffle/core.mjs
+  s_32dfd32bc1be19::t_32d3c2e4a3debb 1-2
+vendor/scummvm/SOURCE.md
+  s_32dfd32bc1be19::t_bdbccaac0b9824 39-51
+vendor/scummvm/build.sh
+  s_32dfd32bc1be19::t_a5376a335784df 70,146,165-167
+vendor/scummvm/scummvm.mjs
+  s_32dfd32bc1be19::t_7214b753a3f223 1-10475
+vendor/tic80/SOURCE.md
+  s_32dfd32bc1be19::t_92b69584782bc8 25-37
+vendor/tic80/build.sh
+  s_32dfd32bc1be19::t_2121fca2b25042 97-99
+vendor/tic80/tic80.mjs
+  s_32dfd32bc1be19::t_80e9a44684ae70 1-7
+vendor/v86/SOURCE.md
+  s_32dfd32bc1be19::t_2966a936c05693 89-101
+vendor/v86/build.sh
+  s_32dfd32bc1be19::t_ff7fab34606ec1 72-74
+vendor/v86/libv86.mjs
+  s_32dfd32bc1be19::t_53d22f9efaca50 1-794
+vendor/gecko/build.mjs
+  s_32dfd32bc1be19::t_f0656e705b6a82 1-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a36ca3365682ffc122a7dce35f74276d241b6168",
+  "prompts": {},
+  "sessions": {
+    "s_32dfd32bc1be19": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a906-c56b-73b1-865c-b46e2a34e62e",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

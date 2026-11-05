@@ -694,3 +694,28 @@ captured. That fixture now freezes the acquisition/read instant and explicitly
 checks the unchanged deadline, restoring the clock and disposing the harness in
 `finally`. Its complete 42-test suite passes. The required four gates are rerun
 after this fixture correction rather than treating the failed run as green.
+
+### Nested host-call resume gaps (2026-11-05 follow-up)
+
+The shared-runner audit exposed a generic dispatcher bug independent of R12:
+completing a nested early-answered host call erased the enclosing call's resume
+gap. A callback fired between that completion and the outer `RESUME` was queued
+behind the still-suspended interpret. The dispatcher now retains enclosing gaps
+and removes only the resumed ticket. Interpret end clears all dead gaps before
+requeueing their undelivered callbacks in original fire order.
+
+Six regressions in `bindings/parked-callback.test.ts` fail before and pass after:
+nested success/rejection, outer answer first, stale-ticket rejection, ended
+interpret cleanup/order, and real callback delivery on both VM threads. The
+shared-session execution tests also pass the actual same-handler request
+sequence both before and after the preceding handler finishes, including delayed
+answers. Its run-token accounting remains separate work.
+
+Real browser comparison through repository `agent-browser`, against fresh main
+`9f539f32b`, reproduced the blocked callback on both threads. With the patch,
+both deliver it before the enclosing wait ends; the nested error is still
+reported once. The separate original worker-only timeout was reproduced with a
+standalone Worker on Bun 1.4.2 (`744846f84`): pending `.rejects.toThrow` stalls
+message delivery. Awaiting the rejection before synchronous assertions makes the
+original unsynchronized sequence pass five consecutive times on both threads.
+No production transport workaround was added for that test-runner issue.

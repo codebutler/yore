@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addControl, setBind, setCode, setFormProp } from "../form-model.ts";
-import { addForm, blankProject, replaceForm } from "../project-model.ts";
+import { addForm, addUserControl, blankProject, replaceForm } from "../project-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
@@ -77,6 +77,129 @@ describe("startProgramHost", () => {
     expect(await host.settled()).toBe(0);
     await host.dispose();
   });
+
+  for (const thread of ["main", "worker"] as const) {
+    test(`${thread}: nested Load callbacks retain their own form lifetime`, async () => {
+      let p = addForm(blankProject(), "f_2").project;
+      p = replaceForm(
+        p,
+        "f_1",
+        setCode(
+          p.forms[0]!.doc,
+          `import "gui/form" for Form
+class Form1 is Form {
+  Form_Load() { Forms.Form2.show() }
+}
+`,
+        ),
+      );
+      p = replaceForm(
+        p,
+        "f_2",
+        setCode(
+          p.forms[1]!.doc,
+          `import "gui/form" for Form
+import "std/timers" for Timers
+class Form2 is Form {
+  Form_Load() {
+    Timers.every(100) { System.print("detail tick") }
+  }
+}
+`,
+        ),
+      );
+      const host = await startProgramHost(wireByName(p), { thread });
+      try {
+        const timer = host.fakes.timers.list()[0]!;
+        expect(timer).toBeDefined();
+        expect(timer.formId).toBe("f_2");
+        expect(host.formWindow("Form2").lifecycle).toBe("mounted");
+        expect(await host.close("Form1")).toBe(0);
+        expect(host.formWindow("Form2").lifecycle).toBe("mounted");
+        expect(host.fakes.timers.list()).toHaveLength(1);
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("detail tick\n");
+        expect(await host.close("Form2")).toBe(0);
+        // The fake keeps its manually driven timer entry; the owned callback
+        // must have been released when its form closed.
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("detail tick\n");
+      } finally {
+        await host.dispose();
+      }
+    });
+  }
+
+  for (const thread of ["main", "worker"] as const) {
+    test(`${thread}: a custom event raised from another form keeps its subscriber's owner`, async () => {
+      let p = addUserControl(addForm(blankProject(), "f_2").project, "u_part").project;
+      const unit = p.userControls[0]!;
+      p = {
+        ...p,
+        userControls: [
+          {
+            ...unit,
+            doc: setCode(
+              setFormProp(unit.doc, "raises", [{ name: "Changed", params: [] }]),
+              `class ${unit.doc.form.name} is UserControl {
+  fire() { raise("Changed") }
+}
+`,
+            ),
+          },
+        ],
+      };
+      let main = addControl(p.forms[0]!.doc, unit.doc.form.name, {
+        id: "c_part",
+        name: "part",
+        rect: { x: 0, y: 0 },
+      }).doc;
+      main = {
+        ...main,
+        controls: main.controls.map((c) => ({ ...c, handlers: { Changed: "partChanged" } })),
+      };
+      p = replaceForm(
+        p,
+        "f_1",
+        setCode(
+          main,
+          `import "gui/form" for Form
+import "std/timers" for Timers
+class Form1 is Form {
+  partChanged(e) { Timers.every(100) { System.print("main tick") } }
+}
+`,
+        ),
+      );
+      p = replaceForm(
+        p,
+        "f_2",
+        setCode(
+          p.forms[1]!.doc,
+          `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { Forms.Form1.part.fire() }
+}
+`,
+        ),
+      );
+      const host = await startProgramHost(wireByName(p), { thread });
+      try {
+        expect(await host.showForm("Form2")).toBe(0);
+        const timer = host.fakes.timers.list()[0]!;
+        expect(timer).toBeDefined();
+        expect(timer.formId).toBe("f_1");
+        expect(await host.close("Form2")).toBe(0);
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("main tick\n");
+        expect(await host.close("Form1")).toBe(0);
+        expect(await host.tick(timer.id)).toBe(0);
+        expect(host.vm.output()).toBe("main tick\n");
+      } finally {
+        await host.dispose();
+      }
+    });
+  }
 
   test("ending the sandbox disposes a loaded form that was never shown", async () => {
     const host = await startProgramHost(addForm(blankProject(), "f_2").project);

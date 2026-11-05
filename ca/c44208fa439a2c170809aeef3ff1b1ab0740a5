@@ -1,0 +1,167 @@
+.claude/rules/gui-apps.md
+  s_d32a35bef22d9f::t_52c3e6eaa74501 25
+.claude/rules/workers.md
+  s_d32a35bef22d9f::t_f110d73d950a2e 157-168
+blog/2026-11-01-taking-the-native-desktop-out-of-the-checkout.md
+  s_d32a35bef22d9f::t_b1c0c4929459c2 144-206
+blog/2026-11-03-the-plan-we-paused.md
+  s_d32a35bef22d9f::t_2020681c3d91c4 193-210
+blog/2026-11-04-typing-linux-until-scriptc-beat-node.md
+  s_d32a35bef22d9f::t_5080f22e4e541a 1-219
+blog/assets/typing-linux-until-scriptc-beat-node/boot-times.svg
+  s_d32a35bef22d9f::t_906a747162b7c2 1-33
+blog/feed.xml
+  s_d32a35bef22d9f::t_8d2629dee78fd0 26-42
+docs/perf/2026-11-skia-output-damage.md
+  s_d32a35bef22d9f::t_26c86abc9307cc 2092-2684
+docs/skia-output-damage.md
+  s_d32a35bef22d9f::t_542d67cd523150 1-202
+docs/superpowers/plans/2026-11-03-scriptc-single-file-native-desktop.md
+  s_d32a35bef22d9f::t_68aef9d804ddc1 1-551
+docs/superpowers/plans/2026-11-03-skia-output-damage.md
+  s_d32a35bef22d9f::t_12812db3471fcc 3-9
+scripts/native/desktop.ts
+  s_d32a35bef22d9f::t_63cf047bcca256 651-653,656
+scripts/native/scriptc/README.md
+  s_d32a35bef22d9f::t_9802598aec62d3 7-11,21-29,39-40,74-76,85
+scripts/native/scriptc/probes/wasmtime/.gitignore
+  s_d32a35bef22d9f::t_9a7f7a86ce2320 1-2
+scripts/native/scriptc/probes/wasmtime/README.md
+  s_d32a35bef22d9f::t_1a779cb2cd30e1 1-257
+scripts/native/scriptc/probes/wasmtime/api-test.mjs
+  s_d32a35bef22d9f::t_506274a51d61c0 1-83
+scripts/native/scriptc/probes/wasmtime/api-test.wat
+  s_d32a35bef22d9f::t_2a482cd875ff25 1-25
+scripts/native/scriptc/probes/wasmtime/borrowed-atomics.ts
+  s_d32a35bef22d9f::t_6d897a28ce04d2 1-38
+scripts/native/scriptc/probes/wasmtime/bun-reference.ts
+  s_d32a35bef22d9f::t_0ec70a5be2f836 1-17
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/README.md
+  s_d32a35bef22d9f::t_7c28ecc1f34af6 1-104
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/p0.ts
+  s_d32a35bef22d9f::t_51a93e3ffa86b2 1-4
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/p1.ts
+  s_d32a35bef22d9f::t_33ec91453dc353 1-7
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/p2.ts
+  s_d32a35bef22d9f::t_7e74db9d152993 1-19
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/poison.mjs
+  s_d32a35bef22d9f::t_27add571cc720d 1-4
+scripts/native/scriptc/probes/wasmtime/dispatch-repro/sink2.ts
+  s_d32a35bef22d9f::t_a432477e740263 1-21
+scripts/native/scriptc/probes/wasmtime/ffi-api.json
+  s_d32a35bef22d9f::t_db1dd0737b3a46 1-196
+scripts/native/scriptc/probes/wasmtime/ffi.json
+  s_d32a35bef22d9f::t_ecb505511dfed6 1-71
+scripts/native/scriptc/probes/wasmtime/linux/prepare.sh
+  s_d32a35bef22d9f::t_e9cf11f2dcfdc6 1-40
+scripts/native/scriptc/probes/wasmtime/linux/runtime.patch
+  s_d32a35bef22d9f::t_d7c32e79b4c29b 1-3877
+scripts/native/scriptc/probes/wasmtime/linux/typed/apply-env.py
+  s_d32a35bef22d9f::t_1d6462acb97ad9 1-16
+scripts/native/scriptc/probes/wasmtime/linux/typed/apply-shims.py
+  s_d32a35bef22d9f::t_2de176c8325dc2 1-207
+scripts/native/scriptc/probes/wasmtime/linux/typed/build.sh
+  s_d32a35bef22d9f::t_bd7aeb54b7233d 1-16
+scripts/native/scriptc/probes/wasmtime/package.json
+  s_d32a35bef22d9f::t_1aae6954613149 2-3
+scripts/native/scriptc/probes/wasmtime/runtime-wasm.ts
+  s_d32a35bef22d9f::t_d08f0b53b1c328 1-92
+scripts/native/scriptc/probes/wasmtime/runtime-wasm.wat
+  s_d32a35bef22d9f::t_21dffd48c26e3b 1-18
+scripts/native/scriptc/probes/wasmtime/scriptc-gaps/README.md
+  s_d32a35bef22d9f::t_13642eb48d441c 1-54
+scripts/native/scriptc/probes/wasmtime/scriptc-gaps/int-mod.ts
+  s_d32a35bef22d9f::t_d1e3041b40371a 1-31
+scripts/native/scriptc/probes/wasmtime/scriptc-gaps/number-adapter.ts
+  s_d32a35bef22d9f::t_eb1f4a068e38d2 1-5
+scripts/native/scriptc/probes/wasmtime/scriptc-gaps/record-view.ts
+  s_d32a35bef22d9f::t_52889b62718d53 1-26
+scripts/native/scriptc/probes/wasmtime/threads.ts
+  s_d32a35bef22d9f::t_7d0994bcb5bfa5 1-67
+scripts/native/scriptc/probes/wasmtime/threads.wat
+  s_d32a35bef22d9f::t_ad55a2be92dbf0 1-15
+scripts/native/scriptc/probes/wasmtime/wasm-api.mjs
+  s_d32a35bef22d9f::t_b198a2a1d83cbd 1-481
+scripts/native/scriptc/probes/wasmtime/wasm-api.ts
+  s_d32a35bef22d9f::t_49f6a727a3b08f 1-740
+scripts/native/scriptc/probes/wasmtime/wasm-ffi.ts
+  s_d32a35bef22d9f::t_fef00d9aa833a9 1-121
+scripts/native/scriptc/probes/wasmtime/wat2wasm.c
+  s_d32a35bef22d9f::t_98300854f20b13 1-10
+scripts/native/scriptc/probes/wasmtime/yore-native/Cargo.lock
+  s_d32a35bef22d9f::t_53e7c51da8ea5f 1-1360
+scripts/native/scriptc/probes/wasmtime/yore-native/Cargo.toml
+  s_d32a35bef22d9f::t_e594c88a071aae 1-26
+scripts/native/scriptc/probes/wasmtime/yore-native/examples/validate.rs
+  s_d32a35bef22d9f::t_aa812b18d98b22 1-18
+scripts/native/scriptc/probes/wasmtime/yore-native/src/lib.rs
+  s_d32a35bef22d9f::t_67152bca16f8d4 1-214
+scripts/native/scriptc/probes/wasmtime/yore-native/src/wasm.rs
+  s_d32a35bef22d9f::t_d53d332cbda377 1-794
+scripts/perf/skia-output-damage-baseline.mjs
+  s_d32a35bef22d9f::t_33db7f344aa1ed 60,66-72,94-98,172,176,222-223,316-327,330,336,402-404,407,448,468,497,560,647-864
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_d32a35bef22d9f::t_ba82ad4c366cfa 35,52-57,73-77,94,98-99,176,188,201,240,398-412,424-425,456,535,542,597-655,690-727
+sdk/gui/internal/widgets/tool-palette.ts
+  s_d32a35bef22d9f::t_fe7d4b40ec6fcd 43,726
+sdk/gui/internal/widgets/tree.ts
+  s_d32a35bef22d9f::t_2f79d81a287cb2 12-13,941
+sdk/gui/internal/widgets/window-toolbar.ts
+  s_d32a35bef22d9f::t_ab42d1f509b161 13,126-128
+sdk/platform/native/skia/abi.h
+  s_d32a35bef22d9f::t_289b0d5c121a96 379-383
+sdk/platform/native/skia/ffi.test.ts
+  s_d32a35bef22d9f::t_8e3e8d4612f454 1278-1297
+sdk/platform/native/skia/ffi.ts
+  s_d32a35bef22d9f::t_aae8379591cd4f 1885-1888
+sdk/platform/native/skia/metal.mm
+  s_d32a35bef22d9f::t_e489ad76c7b354 252,270
+sdk/platform/renderer/output-damage-debug.ts
+  s_d32a35bef22d9f::t_835024683829c0 25-30,93-103,136-163
+sdk/platform/renderer/output-damage.test.ts
+  s_d32a35bef22d9f::t_fa1e09616232c2 11,13,15,40,363-491
+sdk/platform/renderer/output-damage.ts
+  s_d32a35bef22d9f::t_f51835acd5f2e2 65-74,192-216,256-269,289-321,323-324,339-377
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_d32a35bef22d9f::t_1afe22898fd15d 33,2105-2107
+sdk/platform/renderer/skia-output-damage-compose.test.ts
+  s_d32a35bef22d9f::t_9287324346e799 15-16,18,28-33,35,47,164-170,185,898-899,1039-1872
+sdk/platform/renderer/skia-output-damage-roots.test.ts
+  s_d32a35bef22d9f::t_55c30625f9f26d 699-862
+sdk/platform/renderer/skia-paint-trace.ts
+  s_d32a35bef22d9f::t_b551e99e9f1b69 210-214,216,219-222
+sdk/platform/renderer/skia-renderer.ts
+  s_d32a35bef22d9f::t_dbe40ec1daff40 180,223-224,227,239,327-405,1457,1476-1484,1533,2005-2030,2270-2276,2330,2539-2541,2545-2609,2744,2757,2804,2973-2981,3393,3516-3519,3536-3538,3586,3606-3689,3860,6588-6593,6600-6608,6616-6623,6636,6646-6701,6707-6712,6728-6732,6749-6752,6754-6789,6810-6814,6837-6844,6847-6851,6952-6956,7003-7007,7060-7071,7073-7086,7299-7302,7308-7312,7315-7317,7319
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_d32a35bef22d9f::t_76f15ff5e38505 9-16,256-284,300-303,338-343,385,400-401,451-614
+sdk/platform/renderer/skia-window-effects.ts
+  s_d32a35bef22d9f::t_af1d4415408776 10,64-72,81-173,198-217,235,245,247-259,262-288,295,313,324,390-397,399,405,414,418-419,421,432,453,465-473,513-516,518-524,526-533,535-710,720-721,747-761,765,769,800,809,836,858-864,866-867,873-874,880-883,889-890,893-898,900,904-917,922-926
+sdk/std/internal/reactive.ts
+  s_d32a35bef22d9f::t_249c1c19ebbd09 1-503
+sdk/std/signal.test.ts
+  s_d32a35bef22d9f::t_d3aa16701119a5 2-5,250-358
+sdk/std/signal.ts
+  s_d32a35bef22d9f::t_68210c4ee5c89b 1,6-7,10,12,21,25-30,65-68,74,86-87,110,114,118,139,165,170,180
+vendor/linux-wasm/SOURCE.md
+  s_d32a35bef22d9f::t_5e15d34f716a97 140
+vendor/linux-wasm/runtime/kernel-host.ts
+  s_d32a35bef22d9f::t_5d2b5b2e542e75 173-175
+vendor/linux-wasm/runtime/kernel-worker.ts
+  s_d32a35bef22d9f::t_a7ccbbcd5eb1b6 726
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cac44208fa439a2c170809aeef3ff1b1ab0740a5",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

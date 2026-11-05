@@ -1,0 +1,152 @@
+blog/2026-11-05-fill-keeps-its-caption.md
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-32
+sdk/gui/sizing.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 4-5,19,25,88,124,140,143-145
+sdk/wren/bindings/dispatch.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 47,53-56,58-64,153-155,277,1154-1170,1176,1207-1221,1245-1259,1272-1286,1417,1420-1428,1433-1438,1445-1469,1575,1671-1678,1681
+sdk/gui/internal/widgets/icon-grid.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 240-242
+sdk/wren/bindings/emit-wren.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 49,546-604,639-642,770-771,934-937,943
+.claude/rules/wren.md
+  s_ec0c8074a55d01::t_986c54ae7bee45 865-872,894-897
+scripts/native/scriptc/coverage.mjs
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-164
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 258-261,263-266,270,277-278,286,310,322-323,331-345,1006-1063,1067
+  s_ec0c8074a55d01::t_ec7185d08a66df 1064-1066,1068-1069
+sdk/platform/renderer/types.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 312
+sdk/wren/host-source.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 10-14,22,27,41,43-44
+sdk/platform/renderer/dom/paint-css.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 35-36
+scripts/native/scriptc/coverage-baseline.json
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-224
+scripts/native/scriptc/coverage.test.mjs
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-99
+apps/scribe/block-debug-vm.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 3,188
+scripts/bench-wren-wire.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-81
+sdk/platform/renderer/skia-masks.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 243,337-342,352-353,1026-1027
+sdk/wren/worker-protocol.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 5,93
+scripts/typecheck.mjs
+  s_ec0c8074a55d01::t_986c54ae7bee45 108,112-114,116
+sdk/platform/renderer/radial-gradient.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 92-96
+scripts/renderer/capture-window-wheel.py
+  s_ec0c8074a55d01::t_986c54ae7bee45 247,257
+sdk/platform/renderer/output-damage-debug.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 7-9
+sdk/platform/renderer/scene-layout.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 363-368,549,558,561-565,1255,1346,1418-1424,1458,2713
+scripts/perf/skia-output-damage-baseline.mjs
+  s_ec0c8074a55d01::t_986c54ae7bee45 144-156,159,161-166,168-171,179,190-197,222-226,306-307,314-316,333
+sdk/wren/wasm.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 255,261,519-520
+blog/2026-11-03-the-plan-we-paused.md
+  s_ec0c8074a55d01::t_986c54ae7bee45 211-228,242-243
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 15,128-149
+  s_ec0c8074a55d01::t_502deb8eb7b199 150-152
+docs/superpowers/plans/2026-11-04-wren-wire-without-json.md
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-304
+scripts/native/scriptc/toolchain.test.mjs
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-128
+sdk/wren/types.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 393-396,398
+sdk/platform/renderer/yoga-layout.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 168-171,227-232,324-328,330,486,493,497-502,511,518,540,546-570,572-657,714
+sdk/lib/linux/internal/pcm-worklet.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 72,76,82-84
+sdk/platform/renderer/window-frame-math.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 5,80-92
+  s_ec0c8074a55d01::t_1f00052902cecc 93
+blog/feed.xml
+  s_ec0c8074a55d01::t_986c54ae7bee45 122-136
+  s_ec0c8074a55d01::t_5d3d6ee9e5cac5 121
+sdk/platform/renderer/yoga-layout.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 588-664
+blog/assets/2026-11-04-the-wire-was-the-garbage/rows.svg
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-26
+sdk/platform/renderer/skia-window-effects.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 532-545
+blog/2026-11-04-the-wire-was-the-garbage.md
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-155
+blog/2026-11-05-defaults-have-callers.md
+  s_ec0c8074a55d01::t_70ced795603b0d 63-65
+sdk/gui/sizing.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 3,6,20,73-74,77,79,129-134,242,245-362
+sdk/wren/bindings/marshal.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 156-159,162-164,179-180,185-223
+  s_ec0c8074a55d01::t_5a16d3fd562e25 224
+scripts/native/scriptc/README.md
+  s_ec0c8074a55d01::t_986c54ae7bee45 49-55,59-60
+sdk/wren/wire-vm.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-384
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 2,439-440,447,472-490
+docs/list-button-defaults-audit.md
+  s_ec0c8074a55d01::t_70ced795603b0d 65,69
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 263-265
+scripts/bench-wren-rows.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-47
+scripts/native/scriptc/toolchain.mjs
+  s_ec0c8074a55d01::t_986c54ae7bee45 1-189
+sdk/platform/renderer/skia-display-list-animating.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 511-597
+sdk/platform/renderer/skia-masks.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 353,362,364,369,718,723,730,952
+sdk/platform/renderer/skia-output-damage-roots.test.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 863-1103
+sdk/platform/renderer/window-frame-math.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 76-92
+sdk/platform/renderer/skia-renderer.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 43-44,1467-1471,1521-1527,1558,1604-1611,2238-2239,3112,3129-3131,3221,3254-3255,3534-3538,3542-3543,3575-3577,3581-3582,3596-3597,3600-3602,3661-3662,3668-3672,3679-3692,3721,4007,4831-4832,4838,7389-7409,7411,10493,10731,10739,11100,11521
+sdk/platform/renderer/skia-picture-debug.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 23-25
+package.json
+  s_ec0c8074a55d01::t_986c54ae7bee45 10,29
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 42-43,873,1147-1150,1152,1174
+sdk/wren/index.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 7,23,146-149,277,282,291,297-303
+sdk/wren/runtime/control-preview.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 89,129,132-135,150-151,166-167
+sdk/gui/internal/widgets/widget.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 524
+sdk/wren/main.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 10,76,122-127
+scripts/renderer/scroll-raster-probe.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 348,408
+scripts/perf/skia-output-damage-native-baseline.ts
+  s_ec0c8074a55d01::t_986c54ae7bee45 231-247,250-264,286,379,394
+apps/help/sdk-index.json
+  s_ec0c8074a55d01::t_434df3fde89617 1
+apps/wrench/view.test.ts
+  s_ec0c8074a55d01::t_300c9bd66d0f30 8
+vendor/wren/SOURCE.md
+  s_ec0c8074a55d01::t_3b745e87ded089 6,18
+vendor/wren/wren_host.c
+  s_ec0c8074a55d01::t_e6a94b15b7b34a 32-33,235-400,409-413,431-433,445-446,455-477,519-526,649-650
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c96b523c613acc2b812406458a6657dae98a6729",
+  "prompts": {},
+  "sessions": {
+    "s_ec0c8074a55d01": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ab61-2f62-76b1-8fab-e507d14656b8",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

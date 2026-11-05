@@ -867,6 +867,20 @@ export async function startProgramHost(
     markMainEnded();
     // No next read will wake them: the ending already has.
     parkWaiters.length = 0;
+    if (opts.endWhenClosed && booted)
+      queueMicrotask(() => {
+        if (session.signal.aborted) return;
+        // Main may finish without an input() driver waiting for it. Use
+        // the same drain so queued callbacks and exit status settle before
+        // the idle check, rather than retaining its terminal session.
+        void finishMain().catch((failure: unknown) => {
+          if (exitCode === 0) {
+            exitCode = 1;
+            exitError = failure instanceof Error ? failure.message : String(failure);
+          }
+          checkEnd();
+        });
+      });
   };
   /** The program's waiting Terminal.readLine's answer, while it waits. */
   let readWaiting: ((line: string | null) => void) | null = null;

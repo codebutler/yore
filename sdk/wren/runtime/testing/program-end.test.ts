@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   addForm,
   blankProject,
@@ -9,6 +9,13 @@ import {
 import { setCode } from "../form-model.ts";
 import { wireByName } from "../test-wiring.ts";
 import { startProgramHost } from "./program-host.ts";
+import { ProgramSession } from "../program-session.ts";
+import {
+  deliverIntent,
+  programSpec,
+  type Program,
+} from "../../../system/program/internal/program.ts";
+import { until } from "../../test-vm.ts";
 
 function codeProgram(body: string) {
   return setModuleCode(
@@ -51,6 +58,72 @@ class Form1 is Form {
 }
 
 for (const thread of ["main", "worker"] as const) {
+  for (const fails of [false, true]) {
+    test(`${thread}: autonomous terminal ${fails ? "failure" : "completion"} ends its session after the first read`, async () => {
+      const release = Promise.withResolvers<string>();
+      let program!: Program;
+      let queued = false;
+      const open = ProgramSession.prototype.open;
+      const watching = spyOn(ProgramSession.prototype, "open").mockImplementation(function (
+        this: ProgramSession,
+        ...args: Parameters<typeof open>
+      ) {
+        program = this.program;
+        const terminal = programSpec(this.program).terminal!;
+        const read = terminal.readLine.bind(terminal);
+        terminal.readLine = () => {
+          // Arm the host's first-read notification, then let external I/O
+          // complete that read without calling the driver's input()/finishMain.
+          const pending = read();
+          return Promise.race([pending, release.promise]);
+        };
+        return open.apply(this, args);
+      });
+      const host = await startProgramHost(
+        setModuleCode(
+          codeOnlyProject(),
+          "m_main",
+          `import "system/terminal" for Terminal
+import "system/program" for Program
+class Main {
+  static run() {
+    Program.onLaunch { System.print("callback finished") }
+    Terminal.readLine()
+    ${fails ? 'Fiber.abort("autonomous failure")' : 'System.print("queue callback")'}
+  }
+}`,
+        ),
+        {
+          thread,
+          attachTerminal: true,
+          endWhenClosed: true,
+          write: (text) => {
+            if (!queued && text.includes("queue callback")) {
+              queued = true;
+              deliverIntent(program, { kind: "launch" });
+            }
+          },
+        },
+      ).finally(() => watching.mockRestore());
+      const disposed = new Promise<void>((resolve) => host.environment.own(resolve));
+      try {
+        expect(host.fakes.terminal.waiting()).toBe(true);
+        expect(host.environment.disposed).toBe(false);
+        release.resolve("external input");
+        await until(() => host.fakes.terminal.ended(), "autonomous terminal completion");
+        // Wait for the actual lifetime boundary, including queued callbacks,
+        // without a driver call running finishMain/settled on its behalf.
+        await disposed;
+        expect(host.environment.disposed).toBe(true);
+        expect(host.fakes.terminal.exitCode()).toBe(fails ? 1 : 0);
+        expect(host.fakes.terminal.error()).toBe(fails ? "autonomous failure" : null);
+        if (!fails) expect(host.vm.output()).toContain("callback finished");
+      } finally {
+        release.resolve("external input");
+        await host.dispose();
+      }
+    });
+  }
   for (const endWhenClosed of [true, false]) {
     test(`${thread}: last close ${endWhenClosed ? "ends" : "explicitly retains"} program service delivery`, async () => {
       const host = await startProgramHost(codeProgram('System.print("ready")'), {
@@ -259,3 +332,27 @@ Forms.Form2.show()`);
     }
   });
 }
+
+test("an automatic End cleanup failure remains observable through explicit disposal", async () => {
+  const host = await startProgramHost(codeProgram(""), { endWhenClosed: true });
+  const detach = host.fakes.timers.detach.bind(host.fakes.timers);
+  const failure = spyOn(host.fakes.timers, "detach").mockImplementation((owner) => {
+    detach(owner);
+    throw new Error("automatic cleanup failed");
+  });
+  try {
+    await host.windows[0]!.window.close();
+    await until(() => host.environment.disposed, "automatic cleanup");
+    const error = await host.dispose().then(
+      () => null,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(AggregateError);
+    expect((error as AggregateError).errors.map((e: Error) => e.message)).toContain(
+      "automatic cleanup failed",
+    );
+  } finally {
+    failure.mockRestore();
+    await host.dispose().catch(() => {});
+  }
+});

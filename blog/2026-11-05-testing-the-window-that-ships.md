@@ -313,3 +313,12 @@ drivers still report that they are closed, and the next TestRun start creates a
 new program. None of those observations needs a live VM or subscription. The
 lower-level host's explicit `endWhenClosed: false` mode remains available for
 tests that intentionally run without windows.
+
+Review caught one completion path that did not pass through a driver step:
+an attached terminal could finish after its first read was completed by external
+I/O. Main's exit status changed, but nothing ran the usual final drain. Both VM
+backends reproduced the retained session on success and failure. Terminal
+completion now schedules that same memoized drain, including callbacks queued
+as Main returns, before the ordinary idle check ends the session. The test
+waits for the environment's disposal notification; calling a driver to make the
+assertion pass would have hidden the missing completion path again.

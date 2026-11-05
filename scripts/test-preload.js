@@ -54,3 +54,7 @@ bindProgramDiscInstaller(packageDiscInstaller);
 import { bindDesktopWorkerFactories } from "../shell/desktop-worker-factories.ts";
 import { nativeWorkerFactories } from "./native/worker-factories.ts";
 bindDesktopWorkerFactories(nativeWorkerFactories);
+
+import { bindGeneratedBindingsSource } from "../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../sdk/wren/full-generated-bindings.ts";
+bindGeneratedBindingsSource(fullGeneratedBindings);

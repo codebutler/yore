@@ -58,6 +58,9 @@ if (import.meta.main) {
   const { bindWasmHost } = await import("../sdk/platform/wasm.ts");
   const { engineWasmHost } = await import("../sdk/platform/engine-wasm.ts");
   bindWasmHost(engineWasmHost);
+  const { bindGeneratedBindingsSource } = await import("../sdk/wren/generated-bindings-source.ts");
+  const { fullGeneratedBindings } = await import("../sdk/wren/full-generated-bindings.ts");
+  bindGeneratedBindingsSource(fullGeneratedBindings);
   console.log(JSON.stringify(await benchmarkWren(), null, 2));
   // The optional stdlib imports long-lived desktop services. The standalone
   // CLI has finished its work; those service timers must not keep it alive.

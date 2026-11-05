@@ -4,6 +4,11 @@ import {
   hasDesktopWorkerFactories,
 } from "../../shell/desktop-worker-factories.ts";
 import { nativeWorkerFactories } from "./worker-factories.ts";
+import {
+  bindGeneratedBindingsSource,
+  hasGeneratedBindingsSource,
+} from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
 import { networkInterfaces } from "node:os";
 import {
   validateServiceStores,
@@ -1008,6 +1013,8 @@ export async function startNativeDesktop(options: {
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
     if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
+    if (!hasGeneratedBindingsSource())
+      cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
     if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),

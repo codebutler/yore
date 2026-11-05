@@ -1,5 +1,7 @@
 import { bindMidiSynthFactory } from "../sdk/platform/midi-synth.ts";
 import { fluidSynthFactory } from "../sdk/platform/vendors/fluid-synth.ts";
+import { bindGeneratedBindingsSource } from "../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../sdk/wren/full-generated-bindings.ts";
 import { bindLifecycleHost } from "../sdk/platform/lifecycle.ts";
 import { browserLifecycle, browserFontsReady } from "../sdk/platform/browser-lifecycle.ts";
 import { bindFontsReady } from "../sdk/platform/fonts.ts";
@@ -59,6 +61,7 @@ import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
 import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
 import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
 
+const unbindGeneratedBindings = bindGeneratedBindingsSource(fullGeneratedBindings);
 const unbindProgramDiscInstaller = bindProgramDiscInstaller(packageDiscInstaller);
 const unbindPdfExport = bindPdfExportHost(jsPdfExportHost);
 const unbindCompression = bindCompressionHost(streamCompressionHost);
@@ -89,6 +92,7 @@ const unbindDevHooks = bindDevHookHost(browserDevHooks);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
+  unbindGeneratedBindings();
   unbindProgramDiscInstaller();
   unbindPdfExport();
   unbindCompression();

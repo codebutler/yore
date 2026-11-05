@@ -1,4 +1,4 @@
-# Desktop/Calc slice: S.1
+# Desktop/Calc slice: S.1 and S.2 boundaries
 
 The slice now has a separate entry, `slice-session.ts`, for the real desktop
 shell and Calc's installed Wrench app. It is **not yet a compiled or runnable
@@ -58,8 +58,9 @@ remove every browser-facing type dependency.
 
 ## S.2 follow-up
 
-S.1 initially reported **190 SC0001 preflight diagnostics** with pinned
-scriptc `dbfc88bf8d66`. Lowering has not started.
+The initial S.1 baseline from pinned scriptc `dbfc88bf8d66` was **190 SC0001
+preflight diagnostics**. Lowering had not started. The current baseline is
+described below.
 The ambient-types fast check reports 246 diagnostics in 7.1 seconds, including
 knock-on errors scriptc filters; it is a useful edit loop, not the ratchet.
 
@@ -193,6 +194,56 @@ OffscreenCanvas attachment: the caller's canvas detached, the worker painted red
 and its readback returned RGBA `[255, 0, 0, 255]`. Browser and native Calc input
 `2 + 3 =` still produces `5`; the native preload regression also starts Calc and
 preserves the test realm's host binding after session shutdown.
+
+## Selected generated Wren bindings
+
+Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,
+test preload and standalone Wren tool roots supply the complete generated
+host table lazily. The slice root supplies real toolkit, clock/timer and
+Program adapters from `slice-wren-adapters.ts`. An embedding realm retains
+ownership of a source it already bound. The VM worker receives its caller's
+bound host methods; it does not load the stdlib or a second source itself.
+The separate real VM-local loader still supplies drawing and pure value
+modules. A reduced source must supply caller-side host constructors for every
+class/value reachable from its bindings. A catalog assertion enforces this:
+returning a handle makes its instance methods available but does not supply
+its constructor. VM-local descriptors are checked by their own loader/tests.
+
+The complete descriptor/module catalog stays importable. Missing host
+capabilities register explicit refusals, including constructors, properties,
+value operations and handle methods/events; they have no pretend service
+implementation. Normal per-VM overrides can supply a missing capability.
+For `refuseUnfaked`, a reduced source refuses to verify a generated override
+when it lacks that descriptor's real implementation baseline. This prevents
+a partial fake from quietly carrying real methods past sandbox policy. The
+complete-source sandbox rules, including Documents factory isolation, remain
+unchanged.
+
+Sources own no timers or workers. Releasing a source prevents new acquisition;
+already-created VMs keep their own methods and disposal. Root cleanup never
+releases a source owned by the test preload. Complete sources do not perform
+the reduced source's descriptor-availability scan.
+
+On the verified Wren sync-dispatch branch plus main `3a99919ff` and the Program
+disc-installer boundary, this cut reduces the Bun import graph from **1,852
+to 1,652 modules**. The graph gate excludes the complete generated host table,
+Nostr and the package installer while retaining them in the full Bun graph.
+The fast ambient check falls from **247 to 171 diagnostics**. Actual pinned
+compiler coverage falls from **190 to 120 SC0001 preflight diagnostics**;
+`slice-coverage-baseline.json` records this result. These are measurements of
+this branch, not sums of independent host-boundary reductions.
+
+A standalone compile of the source seam itself remains blocked by 22 existing
+browser-type diagnostics reached through `ServiceBinding`'s type graph, before
+lowering. No native compilation of this seam or of the desktop is claimed.
+
+A fresh-realm test runs real stdlib calls and explicit replacements on both
+main-thread and worker VMs, checks named unavailability and missing-baseline
+refusal, and checks source release/rebind without revoking existing VMs.
+Native Bun Calc with the selected source accepts actual `2 + 3 =` pointer
+input and displays `5`; the PDF worker reads both pages. Browser Calc with
+the complete source also displays `5`. Both full-desktop screenshots were
+inspected against the preceding verified images; their clocks differ.
 
 ## Reference verification
 

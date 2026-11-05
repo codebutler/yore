@@ -6,6 +6,11 @@ import { composeDesktopHostServices } from "../../../shell/desktop-host-service-
 import { NATIVE_APP_TABLE, NATIVE_BUNDLED_WAPS } from "../../../shell/native-app-table.ts";
 import type { NativeFileCatalog } from "../../../sdk/system/apps/internal/native-file-volume.ts";
 import type { BundledWap } from "../../../sdk/system/apps/internal/app-volumes.ts";
+import {
+  bindGeneratedBindingsSource,
+  hasGeneratedBindingsSource,
+} from "../../../sdk/wren/generated-bindings-source.ts";
+import { sliceGeneratedBindings } from "./slice-wren-bindings.ts";
 
 export function unavailable(seam: string): never {
   throw new Error(`unavailable: ${seam} on scriptc`);
@@ -32,8 +37,13 @@ export const SCRIPTC_HOSTS: SliceHostBindings = {
 };
 
 export async function createSliceSession(bindings: SliceHostBindings = SCRIPTC_HOSTS) {
+  let releaseGeneratedBindings = () => {};
   try {
     const hosts = await bindings.bind(NATIVE_APP_TABLE, NATIVE_BUNDLED_WAPS);
+    // An embedding/test realm may own its source already. Otherwise the
+    // slice owns exactly the real adapters selected by this root.
+    if (!hasGeneratedBindingsSource())
+      releaseGeneratedBindings = bindGeneratedBindingsSource(sliceGeneratedBindings);
     const session = await createDesktopSession({
       ...hosts,
       bundledWaps: NATIVE_BUNDLED_WAPS,
@@ -61,6 +71,7 @@ export async function createSliceSession(bindings: SliceHostBindings = SCRIPTC_H
           } catch (error) {
             failures.push(error);
           }
+          releaseGeneratedBindings();
           if (failures.length === 1) throw failures[0];
           if (failures.length) throw new AggregateError(failures, "Scriptc slice shutdown failed");
         })()),
@@ -70,6 +81,8 @@ export async function createSliceSession(bindings: SliceHostBindings = SCRIPTC_H
       await bindings.dispose();
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], "Scriptc slice initialization failed");
+    } finally {
+      releaseGeneratedBindings();
     }
     throw error;
   }

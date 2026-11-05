@@ -116,6 +116,12 @@ export interface BindContext {
    *  binding LEAVES OUT (a partial stub) throws `<Class>.<member> <reason>`
    *  instead of answering nothing (which the VM reports as bad JSON). */
   readonly refuseOmitted?: (desc: ServiceBinding["desc"]) => string | null;
+  /** Descriptors offered by the language but not implemented by this host.
+   * Register named refusals without inventing service implementations. */
+  readonly unavailable?: readonly {
+    readonly desc: ServiceBinding["desc"];
+    readonly reason: string;
+  }[];
   /** Fail closed for single host members: for a member's wire name
    *  (`<module>.<Class>.<member>`) this answers with a reason, and the member
    *  throws `<Class>.<member> <reason>` instead of running, in a binding that
@@ -1312,6 +1318,49 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
   }
 
+  function bindUnavailable(desc: ServiceBinding["desc"], reason: string): void {
+    const refused = (name: string, params: Params, returns: WrenType): void => {
+      register(`${desc.wire}.${name}`, params, returns, () => {
+        throw new Error(`${desc.name}.${name} ${reason}`);
+      });
+    };
+    if (desc.kind === "class") {
+      for (const [name, entries] of Object.entries(desc.constructors)) {
+        const constructor = ctorList(entries).find((entry) => entry.where === "host");
+        if (constructor) refused(name, constructor.params, { type: "handle", cls: desc });
+      }
+      // Handle members are registered by bindClass below, with this same
+      // refusal captured before any receiver is looked up.
+      return;
+    }
+    const members = desc.kind === "service" ? desc.methods : desc.statics;
+    for (const [name, member] of Object.entries(members))
+      if (member.where === "host") refused(name, member.params, member.returns);
+    if (desc.kind === "service") {
+      for (const [name, prop] of Object.entries(desc.props)) {
+        if (prop.where !== "host") continue;
+        refused(name, {}, prop.type);
+        if (!prop.readOnly) refused(`${name}=`, { value: prop.type }, { type: "void" });
+      }
+      return;
+    }
+    const self: WrenType = {
+      type: "value",
+      cls: { name: desc.name, kind: "value" },
+      fields: desc.allFields,
+    };
+    for (const [name, entries] of Object.entries(desc.constructors)) {
+      const constructor = ctorList(entries).find((entry) => entry.where === "host");
+      if (constructor) refused(name, constructor.params, self);
+    }
+    for (const [name, member] of Object.entries(desc.methods))
+      if (member.where === "host") refused(name, { self, ...member.params }, member.returns);
+    for (const [name, prop] of Object.entries(desc.staticProps))
+      if (prop.where === "host") refused(name, {}, prop.type);
+    for (const [name, prop] of Object.entries(desc.props))
+      if (prop.where === "host") refused(name, { self }, prop.type);
+  }
+
   function bindOne(b: ServiceBinding): void {
     if (b.desc.kind === "class") {
       // A class's host constructors: the new instance is the script's handle.
@@ -1568,8 +1617,22 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return "null";
   };
   for (const b of services) bindService(b);
-  for (const d of reachable([...services.map((b) => b.desc as AnyDesc), ...(ctx.classes ?? [])]))
-    if (d.kind === "class") bindClass(d);
+  const unavailable = ctx.unavailable ?? [];
+  for (const { desc, reason } of unavailable) bindUnavailable(desc, reason);
+  for (const d of reachable([
+    ...services.map((b) => b.desc as AnyDesc),
+    ...(ctx.classes ?? []),
+    ...unavailable.map(({ desc }) => desc),
+  ])) {
+    if (d.kind !== "class") continue;
+    const reason = unavailable.find(({ desc }) => desc === d)?.reason;
+    refusing = reason === undefined ? null : { cls: d.name, reason };
+    try {
+      bindClass(d);
+    } finally {
+      refusing = null;
+    }
+  }
 
   return {
     methods,

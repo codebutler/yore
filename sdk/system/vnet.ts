@@ -80,7 +80,7 @@ import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
-type StreamPair = { readable: ReadableStream; writable: WritableStream };
+type StreamPair = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
 
 interface NetworkInterface {
   readonly addresses: readonly string[];

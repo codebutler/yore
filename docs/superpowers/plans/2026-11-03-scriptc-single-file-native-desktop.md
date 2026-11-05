@@ -90,7 +90,7 @@
   - Shared memory: wine-assembly, greenfield, doom, qemu.
   - Exception handling: executor, busybox/sh, vim.
 - Translation finds a module by the SHA-256 of the bytes handed to `WebAssembly.instantiate`. The executable reads `.wasm` files at run time from their build-time paths (`limitations/webassembly-modules.mdx`), so the bytes must come from the pack.
-- `instantiateStreaming` is unsupported. Wren's glue (`vendor/wren/wren.mjs`) reaches it unless `Module.instantiateWasm` is supplied; that hook exists.
+- `instantiateStreaming` is unsupported. Wren has no glue any more: `sdk/wren/wasm.ts` instantiates `wren.wasm` through the realm's wasm host (`sdk/platform/wasm.ts`), which a scriptc build binds to Wasmtime.
 
 **Native libraries.**
 - SDL3 and ANGLE build as dylibs only.

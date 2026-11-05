@@ -32,7 +32,7 @@
 // it copies Wren string lists into one binary call buffer. Output
 // and errors are forwarded the same way. The VM's integer id is stashed in
 // its userData and passed on every callback so JS routes to the right VM's
-// host (globalThis.__wrenHosts in js/wren/index.js). The nice-looking host
+// host (the callbacks sdk/wren/main.ts hands sdk/wren/wasm.ts). The nice-looking host
 // APIs (Slide.*, etc.) are pure-Wren sugar a caller layers on top.
 
 #include <emscripten.h>
@@ -43,74 +43,41 @@
 #include <string.h>
 #include "wren.h"
 
-// ── JS bridges (their bodies are JavaScript, compiled in by Emscripten) ───
-// write/error are fire-and-forget. call is async (EM_ASYNC_JS) so a host
-// method may block the Wren fiber on a promise (a dialog, a sleep); it
-// returns a freshly malloc'd UTF-8 string the C side must free.
-EM_JS(void, host_write, (int id, const char* text), {
-  globalThis.__wrenHosts.write(id, UTF8ToString(text));
-});
-EM_JS(void, host_error, (int id, int type, const char* module, int line, const char* message), {
-  globalThis.__wrenHosts.error(id, type, UTF8ToString(module), line, UTF8ToString(message));
-});
-EM_ASYNC_JS(char*, host_call, (int id, const char* name, const char* arg), {
-  const result = await globalThis.__wrenHosts.call(id, UTF8ToString(name), UTF8ToString(arg));
-  return stringToNewUTF8(result == null ? "" : String(result));
-});
+// ── Host imports (plain wasm imports; sdk/wren/wasm.ts implements them) ───
+// write/error are fire-and-forget. call and call_bin may suspend: build.sh
+// lists them in ASYNCIFY_IMPORTS, so a host method may block the Wren fiber
+// on a promise (a dialog, a sleep). call returns a freshly malloc'd UTF-8
+// string the C side must free. No other import may suspend.
+#define HOST_IMPORT(name) __attribute__((import_module("env"), import_name(#name)))
+HOST_IMPORT(host_write) void host_write(int id, const char* text);
+HOST_IMPORT(host_error) void host_error(int id, int type, const char* module, int line, const char* message);
+HOST_IMPORT(host_call) char* host_call(int id, const char* name, const char* arg);
 // Binary twin of host_call. Wren Strings carry arbitrary bytes, so the arg
 // comes in as (ptr, len) and the result goes back through out-params: a
 // malloc'd buffer + length the C side copies into the result slot and frees.
-// JS receives/returns Uint8Array — no UTF-8 transcode, no base64.
-EM_ASYNC_JS(void, host_call_bin, (int id, const char* name, const uint8_t* arg, int argLen,
-                                  uint8_t** outBuf, int* outLen), {
-  // Copy the arg bytes BEFORE the await — the Wren-owned buffer (and the
-  // heap view, under ALLOW_MEMORY_GROWTH) is only stable until the fiber
-  // suspends.
-  const argBytes = HEAPU8.slice(arg, arg + argLen);
-  const result = await globalThis.__wrenHosts.callBin(id, UTF8ToString(name), argBytes);
-  const bytes = result == null ? new Uint8Array(0) : result;
-  const buf = _malloc(bytes.length || 1);
-  HEAPU8.set(bytes, buf);
-  HEAPU32[outBuf >> 2] = buf;
-  HEAP32[outLen >> 2] = bytes.length;
-});
+// The loader copies the arg bytes before it suspends: the Wren-owned buffer
+// (and the heap view, under memory growth) is only stable until then.
+HOST_IMPORT(host_call_bin) void host_call_bin(int id, const char* name, const uint8_t* arg, int argLen,
+                                             uint8_t** outBuf, int* outLen);
 
 // While the debugger has a fiber stopped, code it runs on the stopped thread
 // (an evaluation, a hot swap) is called from JavaScript inside the line hook.
 // ASYNCIFY cannot suspend through that, so host calls then go synchronously:
 // the worker posts the call and blocks until the page answers through shared
-// memory (js/wren/debug-engine.ts).
-EM_JS(char*, host_call_sync, (int id, const char* name, const char* arg), {
-  const result = globalThis.__wrenHosts.callSync(id, UTF8ToString(name), UTF8ToString(arg));
-  return stringToNewUTF8(result == null ? "" : String(result));
-});
-EM_JS(void, host_call_bin_sync, (int id, const char* name, const uint8_t* arg, int argLen,
-                                 uint8_t** outBuf, int* outLen), {
-  const bytes = globalThis.__wrenHosts.callBinSync(id, UTF8ToString(name), HEAPU8.slice(arg, arg + argLen));
-  const buf = _malloc(bytes.length || 1);
-  HEAPU8.set(bytes, buf);
-  HEAPU32[outBuf >> 2] = buf;
-  HEAP32[outLen >> 2] = bytes.length;
-});
+// memory (sdk/wren/debug-engine.ts).
+HOST_IMPORT(host_call_sync) char* host_call_sync(int id, const char* name, const char* arg);
+HOST_IMPORT(host_call_bin_sync) void host_call_bin_sync(int id, const char* name, const uint8_t* arg,
+                                                       int argLen, uint8_t** outBuf, int* outLen);
 
 // A module's source, or 0 when the embedder has no module by that name (Wren
 // then aborts the import with "Could not load module"). Synchronous: the
 // sources are registered with the VM before it runs anything.
-EM_JS(char*, host_load_module, (int id, const char* name), {
-  const source = globalThis.__wrenHosts.loadModule(id, UTF8ToString(name));
-  return source == null ? 0 : stringToNewUTF8(String(source));
-});
+HOST_IMPORT(host_load_module) char* host_load_module(int id, const char* name);
 
 // An import's canonical module name (a `.wrench` library's absolute path), or
 // 0 to keep the name as written. Wren frees the returned string with its
 // allocator, which is this module's malloc.
-EM_JS(char*, host_resolve_module, (int id, const char* importer, const char* name), {
-  const hosts = globalThis.__wrenHosts;
-  const resolved = hosts.resolveModule
-    ? hosts.resolveModule(id, UTF8ToString(importer), UTF8ToString(name))
-    : null;
-  return resolved == null ? 0 : stringToNewUTF8(String(resolved));
-});
+HOST_IMPORT(host_resolve_module) char* host_resolve_module(int id, const char* importer, const char* name);
 
 // Nonzero while code runs nested inside a stop (see host_call_sync).
 static int g_nested;
@@ -268,7 +235,7 @@ static void fn_encode_lists(WrenVM* vm) {
 // A module whose generated host adapter runs in the VM's own thread (a Wren
 // program's drawing Painter, sdk/gui/drawing.ts) is answered synchronously
 // here: no asyncify suspend, no JSON, no name string. Each argument slot is
-// read by type into flat arrays JS decodes in one EM_JS call; the first is
+// read by type into flat arrays the host decodes in one import call; the first is
 // the member's numeric id (the generator assigns the table both sides use).
 // A failure comes back as an error string and aborts the calling fiber.
 #define LOCAL_MAX_ARGS 16  // Wren's own limit on a method's parameters
@@ -282,50 +249,9 @@ static int g_localLens[LOCAL_MAX_ARGS];
 // Returns the result's tag (0 number, 1 string, 2 bool, 3 null, 5 error,
 // 6 a module to load first); a number or bool lands in *num, a string, error
 // or module name in *str/*len (malloc'd).
-EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double* nums,
-                             const char** strs, const int* lens, double* num, char** str,
-                             int* len), {
-  const args = new Array(argc);
-  const text = (i) => UTF8ToString(HEAPU32[(strs >> 2) + i], HEAP32[(lens >> 2) + i]);
-  // The member (slot 0, its wire name) says which String slots are raw
-  // bytes (an image): those arrive as a copy of the bytes, not as text.
-  const binary = argc > 0 && HEAPU8[tags] === 1
-    ? globalThis.__wrenHosts.localBinary(id, text(0)) : null;
-  for (let i = 0; i < argc; i++) {
-    const tag = HEAPU8[tags + i];
-    if (tag === 0) args[i] = HEAPF64[(nums >> 3) + i];
-    else if (tag === 1 && binary && binary.includes(i)) {
-      const ptr = HEAPU32[(strs >> 2) + i];
-      args[i] = HEAPU8.slice(ptr, ptr + HEAP32[(lens >> 2) + i]);
-    } else if (tag === 1) args[i] = text(i);
-    else if (tag === 2) args[i] = HEAPF64[(nums >> 3) + i] !== 0;
-    else if (tag === 3) args[i] = null;
-    else args[i] = undefined;
-  }
-  let result;
-  let tag;
-  try {
-    result = globalThis.__wrenHosts.callLocal(id, args);
-    tag = typeof result === "number" ? 0 : typeof result === "string" ? 1
-      : typeof result === "boolean" ? 2 : 3;
-  } catch (error) {
-    // A module whose bindings load on first use (sdk/wren/local-loader.ts):
-    // fn_local loads it and calls again.
-    const miss = error && typeof error.localMiss === "string" ? error.localMiss : null;
-    result = miss ?? (error instanceof Error ? error.message : String(error));
-    tag = miss ? 6 : 5;
-  }
-  if (tag === 0) HEAPF64[num >> 3] = result;
-  else if (tag === 2) HEAPF64[num >> 3] = result ? 1 : 0;
-  else if (tag === 1 || tag === 5 || tag === 6) {
-    const bytes = lengthBytesUTF8(result);
-    const buf = _malloc(bytes + 1);
-    stringToUTF8(result, buf, bytes + 1);
-    HEAPU32[str >> 2] = buf;
-    HEAP32[len >> 2] = bytes;
-  }
-  return tag;
-});
+HOST_IMPORT(host_call_local) int host_call_local(int id, int argc, const uint8_t* tags, const double* nums,
+                                                 const char** strs, const int* lens, double* num,
+                                                 char** str, int* len);
 
 // A one-way host call (`Host.post(name, arg)`, sdk/wren/host-source.ts's
 // POST) carries where it was made: the page applies it later and reports a
@@ -486,9 +412,7 @@ typedef struct {
   double id;
 } LocalRef;
 
-EM_JS(void, host_local_release, (int vm, double id), {
-  globalThis.__wrenHosts.releaseLocal(vm, id);
-});
+HOST_IMPORT(host_local_release) void host_local_release(int vm, double id);
 
 static void localRefAllocate(WrenVM* vm) {
   LocalRef* ref = (LocalRef*)wrenSetSlotNewForeign(vm, 0, 0, sizeof(LocalRef));
@@ -549,7 +473,7 @@ static WrenLoadModuleResult loadModuleFn(WrenVM* vm, const char* name) {
 // The host canonicalizes an import (a relative `.wrench` path against the
 // importing file); returning `name` itself keeps it unchanged. The VM frees a
 // returned string through its reallocateFn, which this shim leaves as the
-// default (realloc/free), so stringToNewUTF8's malloc matches it.
+// default (realloc/free), so the loader's malloc matches it.
 static const char* resolveModuleFn(WrenVM* vm, const char* importer, const char* name) {
   char* resolved = host_resolve_module((int)(intptr_t)wrenGetUserData(vm), importer, name);
   return resolved != NULL ? resolved : name;
@@ -659,7 +583,7 @@ void wren_vm_free(int id) {
   debug_reset(id);
 }
 
-// ── Watchdog (js/wren/watchdog.ts) ───────────────────────────────────────
+// ── Watchdog (sdk/wren/watchdog.ts) ───────────────────────────────────────
 // The page decides when a program has run too long and asks to end it; the VM
 // only has to notice. The fork's interrupt hook runs every WATCHDOG_INTERVAL
 // loop iterations and calls, in the plain loop and the debugger's hooked one,
@@ -669,9 +593,7 @@ void wren_vm_free(int id) {
 // while it is up every check aborts: a fiber that caught the abort
 // (Fiber.try) is aborted at its own next loop iteration or call, and so on
 // out to the root fiber, however the script nests them.
-EM_JS(int, host_watchdog_poll, (int id), {
-  return globalThis.__wrenHosts.watchdogPoll(id);
-});
+HOST_IMPORT(host_watchdog_poll) int host_watchdog_poll(int id);
 
 #define WATCHDOG_INTERVAL 4096
 static bool g_watchdog_on[MAX_VMS];
@@ -719,21 +641,17 @@ void wren_watchdog_enable(int id) {
   install_interrupt(id);
 }
 
-// ── Debugging (js/wren/debug-engine.ts) ───────────────────────────────────
+// ── Debugging (sdk/wren/debug-engine.ts) ───────────────────────────────────
 // The fork's line hook drives breakpoints and stepping. Only the caller's own
 // source can stop: lines of module "main" past `offset`, the bootstrap's line
-// count (see js/wren/source-lines.ts). Library and core lines run through.
+// count (see sdk/wren/source-lines.ts). Library and core lines run through.
 //
 // A stop calls host_debug_pause, which blocks this thread until the debugger
 // resumes it and returns how. While it blocks, JS reads the stack through the
 // wren_debug_frame_* / wren_debug_variable* exports below. Pause requests and
 // breakpoint edits arrive through host_debug_poll, every POLL_LINES lines.
-EM_JS(int, host_debug_poll, (int id), {
-  return globalThis.__wrenHosts.debugPoll(id);
-});
-EM_JS(int, host_debug_pause, (int id, int reason, int line), {
-  return globalThis.__wrenHosts.debugPause(id, reason, line);
-});
+HOST_IMPORT(host_debug_poll) int host_debug_poll(int id);
+HOST_IMPORT(host_debug_pause) int host_debug_pause(int id, int reason, int line);
 
 #define POLL_LINES 1024
 enum { STOP_BREAKPOINT = 1, STOP_STEP = 2, STOP_PAUSE = 3, STOP_ERROR = 4 };
@@ -1155,7 +1073,7 @@ const char* wren_debug_variable(int id, int frame, int index) {
 
 // ── While stopped: evaluate, move, swap, expand ──────────────────────────
 // Everything below runs on the stopped thread, from JS inside
-// host_debug_pause (js/wren/debug-engine.ts services the debugger's
+// host_debug_pause (sdk/wren/debug-engine.ts services the debugger's
 // commands there). Code it runs is nested: host calls go synchronously
 // (host_call_sync), and a budget ends code that never returns, because the
 // page's watchdog does not run while the program is stopped.

@@ -1,0 +1,5 @@
+{
+  "bunEntry": "bun.ts",
+  "ffi": "../wasmtime/ffi-api.json",
+  "libraryRoot": "$YORE_NATIVE_ROOT"
+}

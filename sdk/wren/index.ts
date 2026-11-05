@@ -4,6 +4,7 @@
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
 import { ANSWER, BLOCK, DROPPED, ENDED, FAILED } from "./bindings/emit-wren.ts";
+import type { JsonMethod } from "./bindings/dispatch.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
 import { VALUE_CALL, VALUE_ERROR_CALL, valueSource } from "./repl.ts";
@@ -19,6 +20,7 @@ import {
   errorMessage,
   type VMOptions,
   type VMHost,
+  type LocalValue,
   type EngineDebugger,
   type WrenDebugPause,
   type WrenHotSwapResult,
@@ -141,6 +143,10 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     ...(opts.hostAccess === "embedder-only" ? {} : generated?.methods),
     ...opts.methods,
   };
+  // A positional post (host-source.ts's POST_ARGS) goes to its member's slot
+  // form (a bound member's `slots`); a member an embedder answers with a
+  // plain JSON method gets the map its JSON twin would have carried.
+  const slotArgs = generated?.slotArgs ?? {};
   const binMethods: NonNullable<VMOptions["binMethods"]> = {
     ...(opts.hostAccess === "embedder-only" ? {} : generated?.binMethods),
     ...opts.binMethods,
@@ -268,13 +274,12 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     },
   };
   let flushDepth = 0;
-  let held: Array<[string, string, string]> | null = null;
+  let held: Array<[string, string | readonly LocalValue[], string]> | null = null;
   /** One post, applied: a failure (no reply carries it) is a runtime error
    *  naming the member, with the frames the post was made in as its stack
    *  trace, so it is blamed on the line that made it, as any runtime error
    *  is (the program has gone on: nothing aborts). */
-  function apply(member: string, json: string, frames = ""): void {
-    const method = methods[member];
+  function apply(member: string, arg: string | readonly LocalValue[], frames = ""): void {
     const failed = (error: unknown) => {
       host.onError(1, "", -1, `${member}: ${errorMessage(error)}`, true);
       for (const frame of frames.split("\x1e")) {
@@ -283,12 +288,19 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         host.onError(2, module, Number(line), fn, true);
       }
     };
+    const method = methods[member];
     if (!method) {
       failed(new Error("no host method answers this call."));
       return;
     }
     try {
-      const result = method(json, true);
+      const slots = typeof arg === "string" ? undefined : (method as JsonMethod).slots;
+      const result = slots
+        ? slots(arg as readonly LocalValue[])
+        : method(
+            typeof arg === "string" ? arg : JSON.stringify(slotArgs[member]?.(arg) ?? null),
+            true,
+          );
       if (result instanceof Promise) result.catch(failed);
     } catch (error) {
       failed(error);

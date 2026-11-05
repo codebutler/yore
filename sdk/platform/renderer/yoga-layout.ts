@@ -459,7 +459,11 @@ export class YogaLayoutBox {
         if (parent === child) throw new Error("Cyclic layout tree");
       }
     }
-    while (this.#children.length) this.#remove(this.#children[0]);
+    while (this.#children.length) {
+      const child = this.#children[0];
+      if (!child) throw new Error("Yoga child list is inconsistent");
+      this.#remove(child);
+    }
     for (const child of children) {
       if (child.#parent) child.#parent.#remove(child);
       this.#node.insertChild(child.#node, this.#children.length);
@@ -565,7 +569,11 @@ export class YogaLayoutBox {
   dispose(): void {
     if (this.#disposed) return;
     if (this.#parent) this.#parent.#remove(this);
-    while (this.#children.length) this.#children[0].dispose();
+    while (this.#children.length) {
+      const child = this.#children[0];
+      if (!child) throw new Error("Yoga child list is inconsistent");
+      child.dispose();
+    }
     this.#node.dispose();
     this.#measureCallback = null;
     this.#config.dispose();

@@ -1,0 +1,24 @@
+sdk/platform/renderer/editor-viewport-lines.ts
+  s_748db6edac0f8f::t_6e5066fdfbd44b 9-11,19-20,31,50,70-73,77,80
+sdk/platform/renderer/dom/code-editor.ts
+  s_748db6edac0f8f::t_d1bc956a7ff29a 1420-1421,1425-1427,1429-1430,1433,1484,1530-1534,1758,1760,2033-2035,2037
+  s_748db6edac0f8f::t_f558d38b4dbbb9 1538,1541-1542,1554
+  s_748db6edac0f8f::t_c73d917c49969f 88-93,1128,1131-1132,1309-1311
+  s_748db6edac0f8f::t_9883dba8f74d04 1431,1759,2036
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e4bd315315c994219c97460d5d1d8e0e6df12fef",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

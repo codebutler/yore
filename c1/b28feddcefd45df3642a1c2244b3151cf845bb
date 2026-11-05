@@ -1,0 +1,22 @@
+apps/executor/rootless-window.ts
+  s_748db6edac0f8f::t_ebe13de4086cf0 320-325
+  s_748db6edac0f8f::t_59935c4b343d3e 211-213,242,278,280,580,662,677-682,850-851,853,941-942,944,949-952,990,994-998,1053,1059,1065-1066,1080-1081,1097,1104,1109-1110,1113,1118-1119,1137,1163,1165,1170-1173,1185,1244,1265
+  s_748db6edac0f8f::t_be14496b79e689 36-41,363,575
+  s_748db6edac0f8f::t_eee802bc6af03a 1098-1099,1114-1115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c1b28feddcefd45df3642a1c2244b3151cf845bb",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

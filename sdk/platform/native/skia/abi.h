@@ -381,7 +381,15 @@ YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
 //   2  force the persistent output texture on (YORE_METAL_OUTPUT_TEXTURE=1)
 //   4  force it off, drawing straight into the drawable (YORE_METAL_OUTPUT_TEXTURE=0)
 // With neither 2 nor 4 the host's build-time default decides (kOutputTextureDefault).
+// failStage, for tests (0 in production): 1-3 fail creation at SDL, window and
+// Metal initialization; 4 fails the first poll; 5 creates the host with its
+// test hooks (ys_host_test) on.
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
+/* Test-only, stage-5 hosts: op 1 drops the next present's drawable, 2 fails the
+   next acquire after its output handle, 3 abandons the Skia context, 4 reads
+   the RGBA of (x, y) in the last presented drawable into out (metal.mm). */
+YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
+                             size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out,
                              size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,

@@ -90,7 +90,10 @@ function snapshotOpaqueRatio(canvas: HTMLCanvasElement | null | undefined): numb
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   let opaque = 0;
   const step = 16;
-  for (let i = 3; i < data.length; i += step) if (data[i] > 8) opaque++;
+  for (let i = 3; i < data.length; i += step) {
+    const alpha = data[i];
+    if (alpha !== undefined && alpha > 8) opaque++;
+  }
   return opaque / (data.length / step);
 }
 
@@ -429,7 +432,7 @@ export function attachSheet(
         if (snapshot && opaqueRatio > 0.05) break;
       }
       if (!snapshot || opaqueRatio <= 0.05 || !canGenie()) return slide();
-      const warped = await runGenie(nativeFrame, motion.neck, "restore", {
+      const warped = await runGenie(motion.neck, "restore", {
         snapshot,
         rect: motion.sheetRect,
         duration: genieDuration(),
@@ -483,7 +486,7 @@ export function attachSheet(
     if (snapshot && motion && identitiesCurrent()) {
       nativeFrame.style.visibility = "hidden";
       setWindowHostSkipped(nativeFrame, true);
-      const warped = await runGenie(nativeFrame, motion.neck, "minimize", {
+      const warped = await runGenie(motion.neck, "minimize", {
         snapshot,
         rect: motion.sheetRect,
         duration: genieDuration(),

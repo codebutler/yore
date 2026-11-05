@@ -39,8 +39,6 @@
 // `verbs:` and produces a single Wren source string defining the per-app
 // classes — that source is appended to the stdlib bootstrap.
 
-const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "record", "any", "void"]);
-
 // A normalized arg/return type spec (`type` may be absent on malformed
 // manifest input — typeMatches falls through to its default: reject).
 // Manifests use the primitive words; the Wren binding descriptors
@@ -326,7 +324,8 @@ export function scriptClassFor<T extends DictionaryApp>(apps: Record<string, T>,
 export function assertNoClassCollisions(apps: AppsMap) {
   const claimed = new Map<string, string>(); // className -> appId
   for (const appId of Object.keys(apps)) {
-    if (!apps[appId].verbs) continue;
+    const app = apps[appId];
+    if (!app?.verbs) continue;
     const className = scriptClassFor(apps, appId);
     if (!className) continue;
     if (claimed.has(className)) {

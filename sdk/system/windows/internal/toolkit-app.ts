@@ -141,6 +141,7 @@ export function toolkitApp<T>(
     };
     if (pending.length) return Promise.all(pending).then(report);
     report();
+    return undefined;
   }
 
   const development: ToolkitAppDevelopment = {
@@ -167,6 +168,7 @@ export function toolkitApp<T>(
         throw error;
       }
       cleanup();
+      return undefined;
     },
     async adopt(appWindow) {
       adopt(appWindow);

@@ -1,5 +1,4 @@
 export async function canCommitSubscription(
-  id: string,
   path: string,
   current: () => { path: string; subscription?: unknown } | undefined,
   exists: () => Promise<boolean>,

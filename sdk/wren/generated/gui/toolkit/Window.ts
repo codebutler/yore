@@ -80,6 +80,7 @@ export const Window = defineClass("Window", {
                 },
                 "WindowFrameOptions",
               ),
+              document: t.optional(t.handle(Document)),
             },
             "WindowOptions",
           ),

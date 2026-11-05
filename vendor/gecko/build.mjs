@@ -1,0 +1,91 @@
+// Reproduce the importable Gecko wrapper and its matching prebuilt engine.
+// Generic module support lives in codebutler/firefox-wasm, not local patches.
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync, mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const wrapperRef = "a92d38272f8fa15700c388c94f2420bf66e835ef";
+const release = "surf-gecko-candidate-dd9faf4";
+const archiveHash = "bfb5e0407dd7f83dc4bc40180399c15694a4858e545f10b17f8df63b80888b24";
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const scratch = mkdtempSync(join(tmpdir(), "yore-gecko-module-"));
+const checkout = process.argv[2] ?? join(scratch, "source");
+const archive = process.argv[3] ?? join(scratch, "engine.tar.gz");
+if (!process.argv[2]) {
+  execFileSync("git", ["clone", "--filter=blob:none", "--sparse", "https://github.com/codebutler/firefox-wasm", checkout]);
+  execFileSync("git", ["fetch", "origin", wrapperRef], { cwd: checkout });
+  execFileSync("git", ["checkout", wrapperRef], { cwd: checkout });
+  execFileSync("git", ["sparse-checkout", "set", "gecko.js", "demo"], { cwd: checkout });
+}
+if (!process.argv[3]) {
+  const response = await fetch(`https://github.com/codebutler/firefox-wasm/releases/download/${release}/gecko.js-v0.0.9.tar.gz`);
+  if (!response.ok) throw new Error(`Gecko release: ${response.status}`);
+  writeFileSync(archive, new Uint8Array(await response.arrayBuffer()));
+}
+if (hash(readFileSync(archive)) !== archiveHash) throw new Error("Gecko archive digest mismatch");
+execFileSync("tar", ["-xzf", archive, "-C", scratch]);
+const dist = join(scratch, "gecko.js/dist");
+const source = readFileSync(join(dist, "gecko.js"), "utf8");
+const sourceMap = JSON.parse(readFileSync(join(dist, "gecko.js.map"), "utf8"));
+// The published unminified bundle records its asset/source input verbatim.
+// Recover that pinned build input, then run the fork's maintained converter.
+function literal(name) {
+  const start = source.indexOf(`const ${name} = `);
+  if (start < 0) throw new Error(`Missing Gecko release asset ${name}`);
+  const rest = source.slice(start + `const ${name} = `.length);
+  if (rest[0] !== '"') throw new Error(`Invalid Gecko release asset ${name}`);
+  for (let end = 1; end < rest.length; end++) {
+    if (rest[end] === "\\") end++;
+    else if (rest[end] === '"') return JSON.parse(rest.slice(0, end + 1));
+  }
+  throw new Error(`Unterminated Gecko release asset ${name}`);
+}
+const pkg = join(checkout, "gecko.js");
+mkdirSync(join(pkg, "wasm"), { recursive: true });
+mkdirSync(join(pkg, "dist"), { recursive: true });
+writeFileSync(join(pkg, "wasm/gecko.js"), literal("geckosource_namespaceObject"));
+const data = Buffer.from(literal("gecko_datainline_namespaceObject").split(",")[1], "base64");
+const assetIndex = sourceMap.sources.findIndex((name) => name.endsWith("gecko-assets.json"));
+if (assetIndex < 0) throw new Error("Missing Gecko engine sizes");
+const sizesSource = sourceMap.sourcesContent[assetIndex];
+// rspack's JSON module uses mangled property names in its source map. Read
+// the size used by the published decoder and restore its source-level name.
+const sizes = JSON.parse(sizesSource.slice(sizesSource.indexOf("{")));
+const sizeKey = source.match(/decoder\.decode\(zst, gecko_assets_namespaceObject\.(\w+)\)/)?.[1];
+if (!sizeKey || !Number.isSafeInteger(sizes[sizeKey])) throw new Error("Missing Gecko wasm size");
+writeFileSync(join(pkg, "wasm/gecko-assets.json"), JSON.stringify({ wasmSize: sizes[sizeKey] }));
+execFileSync("bun", [join(pkg, "module-glue.mjs")]);
+// Bun migrates the pinned pnpm workspace lock, including exact transitive
+// versions. Install at the workspace root rather than resolving its ranges
+// again from the nested library package.
+execFileSync("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], { cwd: checkout, stdio: "inherit" });
+
+const build = await Bun.build({
+  entrypoints: [join(pkg, "js/index.ts")], target: "browser", format: "esm",
+  minify: { whitespace: true, identifiers: false, syntax: false },
+  plugins: [{ name: "external-engine-data", setup(build) {
+    build.onResolve({ filter: /gecko\.data\.zst\?inline$/ }, () => ({ path: "data", namespace: "engine-data" }));
+    build.onLoad({ filter: /.*/, namespace: "engine-data" }, () => ({
+      contents: 'export default new URL("./gecko.data.zst", import.meta.url).href;', loader: "js",
+    }));
+  }}],
+});
+if (!build.success) throw new AggregateError(build.logs, "Gecko wrapper build failed");
+writeFileSync(join(here, "gecko.mjs"), await build.outputs[0].text());
+copyFileSync(join(pkg, "wasm/gecko-engine.mjs"), join(here, "gecko-engine.mjs"));
+copyFileSync(join(pkg, "dist/gecko-pthread.mjs"), join(here, "gecko-pthread.mjs"));
+copyFileSync(join(dist, "gecko.wasm.zst"), join(here, "gecko.wasm.zst"));
+writeFileSync(join(here, "gecko.data.zst"), data);
+copyFileSync(join(checkout, "LICENSE"), join(here, "LICENSE"));
+copyFileSync(join(pkg, "node_modules/@mercuryworkshop/wisp-js/LICENSE"), join(here, "LICENSE.wisp-js"));
+copyFileSync(join(pkg, "node_modules/zstddec/LICENSE"), join(here, "LICENSE.zstddec"));
+const names = ["gecko.mjs", "gecko-engine.mjs", "gecko-pthread.mjs", "gecko.wasm.zst", "gecko.data.zst",
+  "LICENSE", "LICENSE.wisp-js", "LICENSE.zstddec"];
+writeFileSync(join(here, "manifest.json"), JSON.stringify({ wrapperRef, release, archiveHash,
+  sha256: Object.fromEntries(names.map((name) => [name, hash(readFileSync(join(here, name)))])),
+}, null, 2) + "\n");
+console.log(`Generated Gecko modules and matching binaries in ${here}`);

@@ -4482,6 +4482,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
   scratchLanguage(watchInput, WATCH_UNIT);
   const watchList = new ListView<number>()
+    .noBorder()
 
     .picking(false)
     .onRowNeeded(({ key, row: host }) => {

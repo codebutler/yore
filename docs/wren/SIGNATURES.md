@@ -1769,6 +1769,8 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `rows=(_)` (Wren) — `rows=(value as List(of ListViewItem) or Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. Replaces the rows: items the default row draws.
 - `value` (Wren) — `value as String or Num or Null`. Selects the row with key `id` (null for none).
 - `value=(_)` (Wren) — `value=(value as String or Num or Null or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))`. Selects the row with key `id` (null for none).
+- `bordered` (Wren) — `bordered as Bool`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
 - `empty` (Wren) — `empty as String`. The text shown when there are no items.
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The text shown when there are no items.
 - `options` (Wren) — `options as List(of String)`. Replaces the options (the selection is cleared).
@@ -1793,6 +1795,8 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 - `picking(_)` → `gui/lists.ListView.picking` — `picking(on as Bool)`. Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.
 - `selectOnPress()` → `gui/lists.ListView.selectOnPress` — `selectOnPress()`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
 - `selectOnPress(_)` → `gui/lists.ListView.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.
+- `bordered(_)` → `gui/lists.ListView.bordered` — `bordered(value as Bool)`. Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.
+- `isBordered()` → `gui/lists.ListView.isBordered` — `isBordered() as Bool`. Whether the list draws its border.
 - `empty(_)` → `gui/lists.ListView.empty` — `empty(text as String)`. The text shown when there are no items.
 - `getEmpty()` → `gui/lists.ListView.getEmpty` — `getEmpty() as String`. The text shown when there are no items.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `empty()` that follows a signal.
@@ -3590,8 +3594,8 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `noMenuCaret()` → `gui/toolkit.Button.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 - `type(_)` → `gui/toolkit.Button.type` — `type(value as "button" or "submit" or "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
-- `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
-- `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
+- `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Adds a primary/default action or mobile sizing to the standard face. `primary` gives the accent face and registers the window's Enter action; focused buttons and multiline editors keep their own Enter behavior. Chain `defaultButton(false)` for the accent face alone.
+- `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Adds a primary/default action or mobile sizing to the standard face. `primary` gives the accent face and registers the window's Enter action; focused buttons and multiline editors keep their own Enter behavior. Chain `defaultButton(false)` for the accent face alone.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -5927,6 +5931,31 @@ Classic Mac Finder information a StuffIt file carries.
 - `finderFlags` — `finderFlags as Num`. The Finder flags.
 - `rsrcLen` — `rsrcLen as Num`. The resource fork's size in bytes (0: none).
 
+## Documents (service, import "lib/documents")
+
+A program's documents: files of one type, each shown in a window of the program's own, with the desktop's document chrome.
+
+- `static kind(_)` → `lib/documents.Documents.kind` — `kind(spec as DocumentKindSpec) as DocumentKind`. Declares the program's kind of document: its files' type, its folders, its icon, how a file holds its value.
+
+## DocumentKind (class, import "lib/documents")
+
+A kind of document a program shows: one window per file, with drafts, Save…, rename, recents, Undo and History, Revert to ▸, the close prompt, Export ▸ and (when it shares) YoreLink… — the desktop's own document chrome. The program makes each window when `onOpen` asks, with the document in its options; the kind does the rest.
+
+- `type` → `lib/documents.DocumentKind.type` — `type as String (read-only)`. The type its files are written with.
+- `label` → `lib/documents.DocumentKind.label` — `label as String (read-only)`. Its folders' name.
+- `open(_)` → `lib/documents.DocumentKind.open` — `open(path as String) as Bool`. Shows the file at `path`: raises the window that shows it already, else opens it and asks `onOpen` for a window. False when it could not open the file or no window showed it; fails with the `onOpen` handler's error when that failed.
+- `join(_)` → `lib/documents.DocumentKind.join` — `join(invite as String) as Bool`. Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed.
+- `start()` → `lib/documents.DocumentKind.start` — `start()`. The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft. From then on the kind takes its files and invites the desktop asks the program to open (`Program.openFile` included), and opens them at once; before, they wait. Needs an `onOpen` handler.
+- `start(_)` → `lib/documents.DocumentKind.start` — `start(options as DocumentStartOptions)`. The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft. From then on the kind takes its files and invites the desktop asks the program to open (`Program.openFile` included), and opens them at once; before, they wait. Needs an `onOpen` handler.
+- `onOpen(_)` → `lib/documents.DocumentKind.onOpen` — `onOpen(fn as Fn(DocumentOpen))`. The kind wants a window for `e.document`: a file to show, or a peer's copy of a shared document. Make a window with the document in its options (`{"document": e.document}`) and show it. The handler may be async; a handler that fails, or shows no window, closes the document. The latest handler is the one asked. A document shows in one window: a second window made with it, or one made once it has closed, is refused.
+
+## DocumentOpen (value, import "lib/documents")
+
+The kind wants a window for a document (`DocumentKind.onOpen`).
+
+- `document` — `document as Document`. The document to show: make a window with `{"document": e.document}` and show it.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Markdown (service, import "lib/markdown")
 
 Markdown to HTML for exported documents, served pages and HTML readers.
@@ -7517,7 +7546,7 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static path()` → `system/program.Program.path` — `path() as String`. The folder the program lives in ("" when it has none).
 - `static app()` → `system/program.Program.app` — `app() as String or Null`. The app id when this program is running as an installed app, or null for a project running inside Wrench or a standalone script.
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
-- `static openFile(_)` → `system/program.Program.openFile` — `openFile(path as String)`. Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a document form support this.
+- `static openFile(_)` → `system/program.Program.openFile` — `openFile(path as String)`. Opens a file in this program's document window, raising its existing window when it is already open. The request runs after the current handler returns. Only programs with a started document kind for the file's type (`Documents.kind`, a Wrench app's document form) support this.
 - `static resource(_)` → `system/program.Program.resource` — `resource(name as String) as Bytes`. A resource embedded in the project, or a file beside it, by name: its bytes as a String of bytes.
 - `static checkResourceName(_)` → `system/program.Program.checkResourceName` — `checkResourceName(name as String) as String`. A resource name as Program.resource takes it, or an error saying why not: a relative path of plain names that stays inside the project's folder.
 - `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler as Fn(OpenEvent))`. Calls handler with each set of files the desktop asks the program to open.

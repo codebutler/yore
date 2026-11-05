@@ -58,6 +58,12 @@ export function vectorScenePoint(
 
 type Point = { x: number; y: number };
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** A point in a transformed node's own coordinates. */
 function untransform(transform: VectorCanvasTransform | undefined, point: Point): Point | null {
   if (!transform) return point;
@@ -88,11 +94,12 @@ export function vectorPathPolygons(node: Extract<VectorCanvasNode, { kind: "path
     };
   const points = node.points ?? [];
   if (!points.length) return { rings: [], closed: false };
-  const out: Point[] = [{ x: points[0].x, y: points[0].y }];
+  const first = requiredAt(points, 0, "Path point");
+  const out: Point[] = [{ x: first.x, y: first.y }];
   const segments = node.closed ? points.length : points.length - 1;
   for (let index = 0; index < segments; index++) {
-    const start = points[index];
-    const end = points[(index + 1) % points.length];
+    const start = requiredAt(points, index, "Path point");
+    const end = requiredAt(points, (index + 1) % points.length, "Path point");
     const c1 = start.handleOut ?? [start.x, start.y];
     const c2 = end.handleIn ?? [end.x, end.y];
     for (let step = 1; step <= 16; step++) {
@@ -126,8 +133,8 @@ function insideRings(
   let crossings = 0;
   for (const ring of rings) {
     for (let index = 0; index < ring.length; index++) {
-      const a = ring[index];
-      const b = ring[(index + 1) % ring.length];
+      const a = requiredAt(ring, index, "Path ring point");
+      const b = requiredAt(ring, (index + 1) % ring.length, "Path ring point");
       if (a.y <= point.y !== b.y <= point.y) {
         const x = a.x + ((point.y - a.y) * (b.x - a.x)) / (b.y - a.y);
         if (x > point.x) {
@@ -184,7 +191,11 @@ function covers(node: VectorCanvasNode, point: Point): boolean {
       ring.some(
         (a, index) =>
           (closed || index < ring.length - 1) &&
-          segmentDistance(point, a, ring[(index + 1) % ring.length]) <= half,
+          segmentDistance(
+            point,
+            a,
+            requiredAt(ring, (index + 1) % ring.length, "Path ring point"),
+          ) <= half,
       ),
     );
   }
@@ -208,7 +219,7 @@ export function vectorHitAt(
     inherited: VectorCanvasHit | null,
   ): { hit: VectorCanvasHit | null } | null => {
     for (let index = list.length - 1; index >= 0; index--) {
-      const node = list[index];
+      const node = requiredAt(list, index, "Vector node");
       const local = untransform(node.transform, point);
       if (!local) continue;
       const hit = node.hit ?? inherited;

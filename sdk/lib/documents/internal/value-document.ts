@@ -1,22 +1,18 @@
-// A made app's documents (G7.1) — headless; the file system and the window
-// chrome are injected, so this is bun-tested and runtime.ts only wires it.
+// One open document as a value (G7, R8): the content of one file — text,
+// or a JSON Map/List — that a program reads and replaces as a whole. Headless;
+// the file system and the window chrome are injected, so this is bun-tested
+// and the document kind (kind.ts) only wires it.
 //
-// A made app with a document form (the project's `app.document` block,
-// project-model.ts's DocumentSpec) opens
-// one window per file: a copy of that form, keyed by the file's path,
-// mounted with the file's inode as its instance key and the DocumentCfg built
-// here, so drafts, recents, Save…/rename, rename-follow, the dirty mark and
-// the close prompt are the desktop's shared document chrome
-// (sdk/system/documents.ts). The program never answers the chrome's hooks —
-// they are synchronous, and its VM runs in a worker. It sees the file as a
-// Document (sdk/gui/internal/document.ts): the content as one value it reads
-// and replaces. This module owns that value: it decodes the file into it,
-// writes it back (debounced, through `writeById(…, { window })` so the
-// saves join the window's file session) and follows the file when it moves.
+// Why a value: the document chrome's hooks (DocumentCfg, the window's
+// history and revert) are synchronous, and a program's VM runs in a worker
+// that cannot answer them in time. So this module holds the content: it
+// decodes the file into it, writes it back (debounced, through
+// `writeById(…, { window })` so the saves join the window's file session),
+// keeps its Undo history, restores a version, follows the file when it
+// moves and shares it in a YoreLink session.
 
-import type { JsonValue } from "../../std/json-value.ts";
-import type { DocumentCfg } from "../../system/documents.ts";
-import type { Window } from "../../gui/internal/widgets/window.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
+import type { Window } from "../../../gui/internal/widgets/window.ts";
 import {
   documentMoved,
   documentShareChanged,
@@ -24,11 +20,32 @@ import {
   replaceDocumentValue,
   type DocumentShare,
   type WindowDocument,
-} from "../../gui/internal/document.ts";
-import { createHistory } from "../../lib/history.ts";
-import type { Session } from "../../net/yorelink.ts";
-import { diffSnapshots, snapshotUnits } from "../../net/yorelink/internal/model-diff.ts";
-import type { DocumentContent, DocumentSpec } from "./project-model.ts";
+} from "../../../gui/internal/document.ts";
+import { createHistory } from "../../history.ts";
+import type { Session } from "../../../net/yorelink.ts";
+import { diffSnapshots, snapshotUnits } from "../../../net/yorelink/internal/model-diff.ts";
+
+/** How a document's file holds its content: text, or JSON. */
+export type DocumentContent = "text" | "json";
+
+/** What a value document needs to know of its kind. */
+export interface ValueDocumentSpec {
+  /** The file type its records are written with. */
+  readonly type: string;
+  readonly content: DocumentContent;
+}
+
+/** What a window made to show a document needs of it, and hears. */
+export interface DocumentWindowHooks {
+  /** Its window's label and document icon (null: no document chrome). */
+  frame(): {
+    readonly label: string;
+    readonly document: boolean;
+    readonly documentIcon: string | null;
+  };
+  /** A window was made to show it. */
+  attached(win: Window): void;
+}
 
 /** A file's body as the document's value. A JSON file that does not parse
  *  is an error (opening it must not become an empty document that saves
@@ -43,40 +60,6 @@ export function decodeDocument(content: DocumentContent, body: string): JsonValu
 export function encodeDocument(content: DocumentContent, value: JsonValue): string {
   if (content === "text") return typeof value === "string" ? value : String(value);
   return JSON.stringify(value);
-}
-
-/** What the document windows need from the made app, to build its cfg. */
-export interface DocumentCfgHooks {
-  /** Open a file: the app shows it in a document window (a copy of the
-   *  document form). False when it could not. */
-  open(path: string): Promise<boolean>;
-  /** The payload of exporting the window's document as `format`
-   *  (buildDocumentExport). */
-  export?(win: Window, format: string): Promise<unknown>;
-}
-
-/** The DocumentCfg the shared chrome uses for this app's windows. */
-export function documentCfgFor(
-  spec: DocumentSpec,
-  creator: string,
-  hooks: DocumentCfgHooks,
-): DocumentCfg {
-  const icon = spec.icon ? `px-${spec.icon}` : undefined;
-  return {
-    type: spec.type,
-    appLabel: spec.label,
-    ...(icon ? { fileIcon: icon } : {}),
-    draftBody: { type: spec.type, creator, body: "" },
-    open: (path) => hooks.open(path),
-    ...(spec.exports.length && hooks.export
-      ? {
-          exporter: {
-            formats: [...spec.exports],
-            build: hooks.export,
-          },
-        }
-      : {}),
-  };
 }
 
 /** The file system and window chrome one document uses (injected). */
@@ -156,7 +139,7 @@ export interface OpenDocument {
  */
 export async function openDocumentFile(
   deps: DocumentFileDeps,
-  spec: DocumentSpec,
+  spec: ValueDocumentSpec,
   creator: string,
   id: string,
   windowOf: () => Window | null,
@@ -165,6 +148,7 @@ export async function openDocumentFile(
     onPath?(path: string): void;
     step?(label: string): void;
     share?: DocumentShareHooks;
+    window?: DocumentWindowHooks;
   } = {
     onGone: () => {},
   },
@@ -230,6 +214,9 @@ export async function openDocumentFile(
       share: () => events.share?.share(open) ?? noSharing(),
       stopSharing: () => events.share?.stopSharing(open) ?? Promise.resolve(),
       showShareInfo: () => events.share?.showShareInfo(open),
+      windowFrame: () =>
+        events.window?.frame() ?? { label: path, document: false, documentIcon: null },
+      attached: (win) => events.window?.attached(win),
     },
     value,
   );
@@ -308,9 +295,9 @@ function noSharing(): Promise<void> {
  * session's.
  */
 export function openSharedDocument(
-  spec: DocumentSpec,
+  spec: ValueDocumentSpec,
   session: Session,
-  events: { share?: DocumentShareHooks } = {},
+  events: { share?: DocumentShareHooks; window?: DocumentWindowHooks } = {},
 ): OpenDocument {
   const sharing = documentSharing(spec.content, "peer", {
     onRemote: (next) => replaceDocumentValue(doc, next),
@@ -331,6 +318,9 @@ export function openSharedDocument(
       share: () => Promise.resolve(),
       stopSharing: () => events.share?.stopSharing(open) ?? sharing.detach(),
       showShareInfo: () => events.share?.showShareInfo(open),
+      windowFrame: () =>
+        events.window?.frame() ?? { label: name, document: false, documentIcon: null },
+      attached: (win) => events.window?.attached(win),
     },
     empty,
   );
@@ -471,7 +461,7 @@ function documentSharing(
   };
 }
 
-/** What a made document app's Export needs from its run. */
+/** What a document's Export needs from its program. */
 export interface DocumentExportDeps {
   /** Whether the program answers exports as `format` now (its
    *  Program.onExport handlers; a Wrench project's Exports statics). */
@@ -487,8 +477,7 @@ export interface DocumentExportDeps {
  * Export ▸ command's rows): the program's `Exports.<format>(value)`,
  * which answers text. A text document is its own plain text and Markdown;
  * a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s, else a text
- * document's own (`exportNeedsMethod` in project-model.ts is the same rule,
- * for Wrench's problem list).
+ * document's own (Wrench's problem list applies the same rule).
  */
 export async function buildDocumentExport(
   content: DocumentContent,

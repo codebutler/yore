@@ -309,6 +309,7 @@ export type Length =
   | { readonly unit: "auto" }
   | { readonly unit: "fill" }
   | { readonly unit: "content" }
+  | { readonly unit: "min-content" }
   | { readonly unit: "max-content" };
 
 export interface Insets {

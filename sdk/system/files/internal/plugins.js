@@ -28,6 +28,9 @@
 // This module is a pure leaf (no DOM, no IDB, no vfs import), so it loads
 // cleanly under `bun test`. Plugin modules load only through the dynamic
 // `module()` thunks.
+//
+// Still JavaScript: typing its plugin modules exposes records their callers
+// write that FileRecord does not describe (pc#2269). Convert it with that fix.
 
 /**
  * @typedef {{
@@ -40,8 +43,16 @@
  * }} Inspection
  *
  * @typedef {{
+ *   type?: string,
+ *   path?: string | null,
+ *   name?: string,
+ *   origName?: string,
+ *   macType?: string,
+ * }} ClaimEntry
+ *
+ * @typedef {{
  *   id: string,
- *   claims: (entry: any) => boolean,
+ *   claims: (entry: ClaimEntry) => boolean,
  *   foldClaims?: (name: string) => boolean,
  *   module: () => Promise<any>,
  * }} VfsPluginManifest
@@ -50,6 +61,7 @@
 // Case-insensitive extension test against the entry's imported filename
 // (origName survives VFS writes; name is the fallback for read-only
 // mounts). Shared by plugin manifests so each claims() stays a one-liner.
+/** @param {ClaimEntry | null | undefined} entry @param {string[]} exts */
 export function entryHasExt(entry, exts) {
   const name = String(entry?.origName || entry?.name || "").toLowerCase();
   return exts.some((e) => name.endsWith("." + e));
@@ -100,7 +112,8 @@ export function loadPlugin(p) {
   return hit;
 }
 
-/** Manifests whose claims() passes for this entry, in table order. */
+/** Manifests whose claims() passes for this entry, in table order.
+ * @param {ClaimEntry} entry */
 export function pluginsClaiming(entry) {
   return PLUGINS.filter((p) => {
     try {
@@ -111,7 +124,8 @@ export function pluginsClaiming(entry) {
   });
 }
 
-/** Manifests whose foldClaims() passes for this incoming filename. */
+/** Manifests whose foldClaims() passes for this incoming filename.
+ * @param {string} name */
 export function pluginsFoldClaiming(name) {
   return PLUGINS.filter((p) => {
     try {

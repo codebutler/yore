@@ -77,7 +77,10 @@ export function prepareBidiNavigation(
         const moved = result[index];
         if (moved === undefined) throw new Error("Missing bidi navigation result");
         if (moved === null) return { ...plan.selection };
-        const focus = starts[carets[index].line] + moved.focus;
+        const caret = carets[index];
+        const start = caret ? starts[caret.line] : undefined;
+        if (start === undefined) throw new Error("Missing bidi navigation line start");
+        const focus = start + moved.focus;
         return { ...moved, anchor: extend ? plan.selection.anchor : focus, focus };
       });
     },

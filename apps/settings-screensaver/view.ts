@@ -69,8 +69,13 @@ function screensaverView(
   const timeoutValue = signal("null");
   const anyEnabled = computed(() => Object.values(enabledMap.get()).some(Boolean));
 
+  const labelFor = (id: string): string => {
+    const app = APP_LABELS[id];
+    if (!app) throw new Error(`Unknown screensaver app: ${id}`);
+    return app.label;
+  };
   const ids = eligibleSaverIds().sort((a: string, b: string) =>
-    APP_LABELS[a].label.localeCompare(APP_LABELS[b].label),
+    labelFor(a).localeCompare(labelFor(b)),
   );
 
   function refresh(): void {
@@ -119,7 +124,7 @@ function screensaverView(
             .flexNone()
             .child(new Icon((glyphForApp(id) || "px-image").replace(/^px-/, "")).w(16).h(16)),
         )
-        .child(new Text().grow().text(APP_LABELS[id].label))
+        .child(new Text().grow().text(labelFor(id)))
     );
   }
 
@@ -133,11 +138,12 @@ function screensaverView(
     .p(4)
     .child(
       new ListView<string>()
+        .noBorder()
         .bindValue(selected)
         .onChange((id) => selected.set(id))
         .onItemDoubleClick((id) => preview(id))
         .onRowNeeded(({ key, row }) => saverRow(key, row))
-        .rows(ids.map((id: string) => ({ id, label: APP_LABELS[id].label })))
+        .rows(ids.map((id: string) => ({ id, label: labelFor(id) })))
         .gap(2)
         .minH(0),
     );

@@ -100,7 +100,13 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
         .size(15)
         .lineHeight(1.4)
         .foreground(fg(0.8))
-        .bindText(computed(() => TIPS[tipIndex.get() % TIPS.length])),
+        .bindText(
+          computed(() => {
+            const tip = TIPS[tipIndex.get() % TIPS.length];
+            if (!tip) throw new Error("Tips catalog is empty");
+            return tip;
+          }),
+        ),
     );
 
   const footer = new Box()

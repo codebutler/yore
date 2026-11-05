@@ -38,12 +38,26 @@ export const membersRoom = (o: M.Room): ClassImpl<typeof D.Room> => {
     events: {
       Join: (fire) => {
         o.onJoin((p0) => {
-          fire({ e: { peer: p0 } });
+          fire({
+            e: {
+              peer: ((value) => {
+                if (value === undefined) throw new Error("Missing peer in onJoin event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       Leave: (fire) => {
         o.onLeave((p0) => {
-          fire({ e: { peer: p0 } });
+          fire({
+            e: {
+              peer: ((value) => {
+                if (value === undefined) throw new Error("Missing peer in onLeave event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
     },
@@ -86,7 +100,18 @@ export const membersRoomChannel = (o: M.RoomChannel): ClassImpl<typeof D.RoomCha
     events: {
       Message: (fire) => {
         o.onMessage((p0) => {
-          fire({ e: { from: p0.from, data: p0.data } });
+          fire({
+            e: {
+              from: ((value) => {
+                if (value === undefined) throw new Error("Missing from in onMessage event");
+                return value;
+              })(p0.from),
+              data: ((value) => {
+                if (value === undefined) throw new Error("Missing data in onMessage event");
+                return value;
+              })(p0.data),
+            },
+          });
         });
       },
     },
@@ -107,7 +132,22 @@ export const membersByteChannel = (o: M.ByteChannel): ClassImpl<typeof D.ByteCha
     events: {
       Message: (fire) => {
         o.onMessage((p0) => {
-          fire({ e: { from: p0.from, bytes: p0.bytes, meta: p0.meta } });
+          fire({
+            e: {
+              from: ((value) => {
+                if (value === undefined) throw new Error("Missing from in onMessage event");
+                return value;
+              })(p0.from),
+              bytes: ((value) => {
+                if (value === undefined) throw new Error("Missing bytes in onMessage event");
+                return value;
+              })(p0.bytes),
+              meta: ((value) => {
+                if (value === undefined) throw new Error("Missing meta in onMessage event");
+                return value;
+              })(p0.meta),
+            },
+          });
         });
       },
     },

@@ -360,7 +360,12 @@ export class SceneLayout implements LaidOutScene {
    */
   readonly #measures = new Map<
     WidgetId,
-    { inputs: unknown; callback: MeasureCallback; intrinsicMinimum?: number }
+    {
+      inputs: unknown;
+      callback: MeasureCallback;
+      intrinsicMinimum?: number;
+      intrinsicWidth?: () => number;
+    }
   >();
   #windowBodyViewportRects = new Map<WidgetId, Rect>();
   /** Each `flow` container's lowest float bottom, from the last pass: its
@@ -501,7 +506,8 @@ export class SceneLayout implements LaidOutScene {
         const bodies = node.children.filter(
           (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === id,
         );
-        if (bodies.length === 1) this.#frameBodies.add(bodies[0]);
+        const body = bodies.length === 1 ? bodies[0] : undefined;
+        if (body !== undefined) this.#frameBodies.add(body);
       }
       // A settled pass keeps only what is still laid out.
       const settled = this.#settled;
@@ -540,6 +546,7 @@ export class SceneLayout implements LaidOutScene {
       inputs: unknown,
       callback: MeasureCallback,
       intrinsicMinimum?: number,
+      intrinsicWidth?: () => number,
     ) => {
       const current = this.#measures.get(id);
       const changed = !current || !plainEqual(current.inputs, inputs);
@@ -548,9 +555,14 @@ export class SceneLayout implements LaidOutScene {
       this.#measures.set(id, {
         inputs: changed ? plainClone(inputs) : current.inputs,
         callback,
+        intrinsicWidth,
         intrinsicMinimum: intrinsicMinimum ?? (changed ? undefined : current.intrinsicMinimum),
       });
-      if (!current) box.measure((...args) => this.#measures.get(id)!.callback(...args));
+      if (!current || !!current.intrinsicWidth !== !!intrinsicWidth)
+        box.measure(
+          (...args) => this.#measures.get(id)!.callback(...args),
+          intrinsicWidth ? () => this.#measures.get(id)!.intrinsicWidth!() : undefined,
+        );
       if (changed) box.invalidateMeasurement();
     };
     let previous = this.#rawOutput;
@@ -1240,7 +1252,7 @@ export class SceneLayout implements LaidOutScene {
                   (paint.borderRight?.width ?? paint.border?.width ?? 0);
             let minimum = intrinsicMinimum + lead + edges;
             for (const limit of [resolved.layout.width, resolved.layout.maxWidth]) {
-              if (limit === undefined || limit.unit === "auto") continue;
+              if (limit === undefined || limit.unit === "auto" || limit.unit === "none") continue;
               const value = resolveLayoutLength(limit, { ...metrics, fontSize }, "x");
               if (typeof value === "number") minimum = Math.min(minimum, Math.max(0, value));
             }
@@ -1331,7 +1343,7 @@ export class SceneLayout implements LaidOutScene {
           // both never flips between two fingerprints within one flush.
           if (image && !node.children.length && text === null) {
             const minimum = (value: LayoutState["minWidth"], axis: "x" | "y") => {
-              if (!value || value.unit === "auto") return 0;
+              if (!value || value.unit === "auto" || value.unit === "min-content") return 0;
               const result = resolveLayoutLength(value, { ...metrics, fontSize }, axis);
               return typeof result === "number" ? result : 0;
             };
@@ -1403,6 +1415,13 @@ export class SceneLayout implements LaidOutScene {
                 };
               },
               intrinsicMinimum,
+              intrinsicWidth: () => {
+                if (!environment.intrinsicText)
+                  throw new Error("Content minimum text measurement requires intrinsicText");
+                return (
+                  environment.intrinsicText(text, paint.typography!, styled, id).minWidth + lead
+                );
+              },
             };
           } else if (
             (node.kind === "text-field" || node.kind === "text-area") &&
@@ -1436,6 +1455,7 @@ export class SceneLayout implements LaidOutScene {
               measureSpec.inputs,
               measureSpec.callback,
               measureSpec.intrinsicMinimum,
+              measureSpec.intrinsicWidth,
             );
           if (placedDeps) {
             const before = this.#placedStyles.get(id)?.item;
@@ -2690,6 +2710,7 @@ interface MeasureSpec {
   readonly inputs: unknown;
   readonly callback: MeasureCallback;
   readonly intrinsicMinimum?: number;
+  readonly intrinsicWidth?: () => number;
 }
 
 /** Everything a node's placement reads besides what a flush shares. */

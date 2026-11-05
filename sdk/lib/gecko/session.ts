@@ -229,14 +229,13 @@ export async function startGecko(
     launch.overlay(message);
   };
 
-  progress("Installing engine…");
+  progress("Preparing engine…");
   const disc = await controller.resources();
   signal.throwIfAborted();
   progress("Loading engine…");
-  const [js, wasm] = await Promise.all([
-    fetch(disc.bundleUrl).then((response) => response.blob()),
-    fetch(disc.wasmUrl).then((response) => response.blob()),
-  ]);
+  const response = await fetch(disc.wasmUrl);
+  if (!response.ok) throw new Error(`Gecko wasm: ${response.status}`);
+  const wasm = await response.blob();
   signal.throwIfAborted();
 
   const box = canvas.measureLayout();
@@ -792,7 +791,6 @@ export async function startGecko(
       width,
       height,
       displayPaced: transfer.displayPaced,
-      js,
       wasm,
       compressed: disc.compressed,
       env: engineEnv(),

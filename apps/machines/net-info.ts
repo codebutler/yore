@@ -59,8 +59,10 @@ export function pickGuestIp6(entries: AddrLearnEntry[] | null): {
   const ip4 = entries.find((e) => e.ip4.length)?.ip4[0] ?? null;
   let linkLocal: { ip6: string; mac: string } | null = null;
   for (const e of entries) {
-    if (e.ip6.length) return { ip6: e.ip6[0], ip4, mac: e.mac };
-    if (!linkLocal && e.ip6LinkLocal.length) linkLocal = { ip6: e.ip6LinkLocal[0], mac: e.mac };
+    const ip6 = e.ip6[0];
+    if (ip6) return { ip6, ip4, mac: e.mac };
+    const localIp6 = e.ip6LinkLocal[0];
+    if (!linkLocal && localIp6) linkLocal = { ip6: localIp6, mac: e.mac };
   }
   if (linkLocal) return { ...linkLocal, ip4 };
   return { ip6: null, ip4, mac: entries[0]?.mac ?? null };

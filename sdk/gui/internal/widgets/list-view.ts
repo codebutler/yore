@@ -311,7 +311,7 @@ const LIST_VIEW_KEYS: readonly string[] = [
  * list.onRowNeeded {|e| e.row.rule().child(Text.new(people[e.key])) }
  * ```
  *
- * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty event=Change
+ * @wren-control icon=list-box size=120x90 min=30x24 rows=options,sorted,empty,bordered event=Change
  * @wren-category Lists
  */
 export class ListView<K extends ListKey = ListKey> extends Widget {
@@ -353,6 +353,7 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
     this.#items.set(items);
     this.own(() => this.#cancelReveal?.());
     this.p(0)
+      .border(foregroundColor(0.35))
       .size(16)
       .flexCol()
       .scrollY()
@@ -543,6 +544,20 @@ export class ListView<K extends ListKey = ListKey> extends Widget {
   selectOnPress(value = true): this {
     this.#selectOnPress = value;
     return this;
+  }
+
+  /** Shows the list's border (the default). Turn it off inside an already
+   * framed pane or when using the list to lay out a transcript.
+   *
+   * @wren-design
+   */
+  bordered(value: boolean): this {
+    return value ? this.border(foregroundColor(0.35)) : this.noBorder();
+  }
+
+  /** Whether the list draws its border. */
+  isBordered(): boolean {
+    return (this.state.paint.border?.width ?? 0) > 0;
   }
 
   /**

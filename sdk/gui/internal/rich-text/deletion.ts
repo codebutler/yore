@@ -35,7 +35,9 @@ export function deleteRichDocument(
     let node = root;
     let cell: RichHtmlNode | undefined;
     for (const index of boundary.path) {
-      node = node.childNodes[index];
+      const child = node.childNodes[index];
+      if (!child) throw new Error("Rich deletion boundary path is invalid");
+      node = child;
       if (node.tagName === "TD" || node.tagName === "TH") cell = node;
     }
     if (cell) {

@@ -150,7 +150,7 @@ export class ConsoleVirtioDevice extends VirtioWasmDevice {
     // max_nr_ports @4 / emerg_wr @8 stay 0.
     for (let i = 0; i < bytes.length; i++) {
       const src = offset + i;
-      bytes[i] = src < CONFIG_BYTES ? cfg[src] : 0;
+      bytes[i] = src < CONFIG_BYTES ? (cfg[src] ?? 0) : 0;
     }
   }
 

@@ -117,6 +117,7 @@ export function createNetBridge(backend: NetBackend): NetBridge {
     let filled = 0;
     while (filled < out.length && s.rx.length) {
       const head = s.rx[0];
+      if (!head) throw new Error("Socket receive queue length is inconsistent");
       const avail = head.length - s.rxHead;
       const take = Math.min(avail, out.length - filled);
       out.set(head.subarray(s.rxHead, s.rxHead + take), filled);

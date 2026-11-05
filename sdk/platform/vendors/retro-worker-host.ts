@@ -16,6 +16,11 @@
 /* eslint-disable */
 // @ts-nocheck — compatibility adapter for the vendored libretro cores.
 
+import fceumm from "../../../vendor/emulatorjs/cores/fceumm/core.mjs";
+import snes9x from "../../../vendor/emulatorjs/cores/snes9x/core.mjs";
+import gambatte from "../../../vendor/emulatorjs/cores/gambatte/core.mjs";
+import mgba from "../../../vendor/emulatorjs/cores/mgba/core.mjs";
+import genesis from "../../../vendor/emulatorjs/cores/genesis_plus_gx/core.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { createSnapshotIndexedDB, type SnapshotRecord } from "./snapshot-indexeddb.ts";
@@ -48,8 +53,8 @@ export interface RetroHostOptions {
 }
 
 export interface RetroGame {
-  /** The core's Emscripten glue and wasm (from its `-wasm.data` archive). */
-  readonly js: string;
+  /** The statically vendored libretro factory to start. */
+  readonly core: string;
   readonly wasm: Uint8Array;
   /** The ROM, written at the FS root under `fileName`. */
   readonly rom: Uint8Array;
@@ -255,11 +260,8 @@ export async function installRetroWorkerHost(options: RetroHostOptions): Promise
       return surface;
     },
     async start(game) {
-      const factory = new Function("module", "process", `${game.js}\nreturn EJS_Runtime;`).call(
-        self,
-        undefined,
-        undefined,
-      );
+      const factory = { fceumm, snes9x, gambatte, mgba, genesis_plus_gx: genesis }[game.core];
+      if (!factory) throw new Error(`Unknown Retro core: ${game.core}`);
       const wasmUrl = URL.createObjectURL(new Blob([game.wasm], { type: "application/wasm" }));
       try {
         module = await factory({

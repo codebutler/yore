@@ -85,8 +85,9 @@ export function resolveVmLabel(
     : entries;
   let linkLocal: string | null = null;
   for (const e of wanted) {
-    if (e.ip6.length) return e.ip6[0];
-    if (!linkLocal && e.ip6LinkLocal.length) linkLocal = e.ip6LinkLocal[0];
+    const global = e.ip6[0];
+    if (global) return global;
+    if (!linkLocal) linkLocal = e.ip6LinkLocal[0] ?? null;
   }
   return linkLocal;
 }

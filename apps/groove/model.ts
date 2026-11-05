@@ -13,6 +13,18 @@ import {
 } from "./midi-file.ts";
 
 export function createEditor(initial: Song, onChange: () => void) {
+  const requiredAt = <T>(values: readonly T[], index: number, label: string): T => {
+    const value = values[index];
+    if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+    return value;
+  };
+  const trackAt = (tracks: Song["tracks"], index: number) =>
+    requiredAt(tracks, index, "MIDI track");
+  const setEventData = (event: { data: number[] }, index: number, value: number) => {
+    if (index < 0 || index >= event.data.length)
+      throw new RangeError(`MIDI event data index ${index} is out of range`);
+    event.data[index] = value;
+  };
   const song = signal(initial);
   const parts = computed(() => lanes(song.get()));
   const laneKey = signal("");
@@ -69,7 +81,7 @@ export function createEditor(initial: Song, onChange: () => void) {
     selection.set([]);
     const part = active.get();
     if (part?.notes.length) {
-      const note = part.notes[0];
+      const note = requiredAt(part.notes, 0, "Lane note");
       topPitch.set(Math.min(127, Math.max(35, note.pitch + 18)));
       page.set(Math.floor(note.tick / song.get().ppq / span.get()) * span.get());
     }
@@ -84,7 +96,7 @@ export function createEditor(initial: Song, onChange: () => void) {
     const id = nextId(song.get());
     const at = quantize(tick);
     mutate("Add note", (next) =>
-      next.tracks[part.track].push(
+      trackAt(next.tracks, part.track).push(
         {
           id,
           tick: at,
@@ -110,19 +122,23 @@ export function createEditor(initial: Song, onChange: () => void) {
     if (!part || !updates.length) return;
     const byId = new Map(part.notes.map((note) => [note.id, note]));
     mutate(label, (next) => {
-      const events = new Map(next.tracks[part.track].map((event) => [event.id, event]));
+      const events = new Map(trackAt(next.tracks, part.track).map((event) => [event.id, event]));
       for (const patch of updates) {
         const note = byId.get(patch.id);
         if (!note) continue;
-        const on = events.get(note.id)!;
-        const off = events.get(note.offId)!;
+        const on = events.get(note.id);
+        const off = events.get(note.offId);
+        if (!on || !off) throw new Error(`MIDI note ${note.id} has a missing paired event`);
         on.tick = Math.max(0, Math.round(patch.tick ?? note.tick));
         off.tick = on.tick + Math.max(1, Math.round(patch.duration ?? note.duration));
-        on.data[0] = off.data[0] = Math.max(
-          0,
-          Math.min(127, Math.round(patch.pitch ?? note.pitch)),
+        const pitch = Math.max(0, Math.min(127, Math.round(patch.pitch ?? note.pitch)));
+        setEventData(on, 0, pitch);
+        setEventData(off, 0, pitch);
+        setEventData(
+          on,
+          1,
+          Math.max(1, Math.min(127, Math.round(patch.velocity ?? note.velocity))),
         );
-        on.data[1] = Math.max(1, Math.min(127, Math.round(patch.velocity ?? note.velocity)));
       }
     });
   }
@@ -131,7 +147,7 @@ export function createEditor(initial: Song, onChange: () => void) {
     if (!part || !selected.get().length) return;
     const ids = new Set(selected.get().flatMap((n) => [n.id, n.offId]));
     mutate("Delete notes", (next) => {
-      next.tracks[part.track] = next.tracks[part.track].filter((e) => !ids.has(e.id));
+      next.tracks[part.track] = trackAt(next.tracks, part.track).filter((e) => !ids.has(e.id));
     });
     selection.set([]);
   }
@@ -148,7 +164,7 @@ export function createEditor(initial: Song, onChange: () => void) {
       for (const note of clipboard.notes) {
         const tick = quantize(cursor.get()) + note.tick - first;
         ids.push(id);
-        next.tracks[part.track].push(
+        trackAt(next.tracks, part.track).push(
           { id: id++, tick, status: 0x90 | part.channel, data: [note.pitch, note.velocity] },
           {
             id: id++,
@@ -170,11 +186,11 @@ export function createEditor(initial: Song, onChange: () => void) {
       for (const track of next.tracks)
         for (const e of track)
           if (e.status === (0xc0 | part.channel)) {
-            e.data[0] = program;
+            setEventData(e, 0, program);
             found = true;
           }
       if (!found)
-        next.tracks[part.track].unshift({
+        trackAt(next.tracks, part.track).unshift({
           id: nextId(next),
           tick: 0,
           status: 0xc0 | part.channel,
@@ -192,7 +208,14 @@ export function createEditor(initial: Song, onChange: () => void) {
         .find((e) => e.tick === at && e.status === 0xff && e.meta === 0x51);
       const data = [(micros >> 16) & 255, (micros >> 8) & 255, micros & 255];
       if (event) event.data = data;
-      else next.tracks[0].push({ id: nextId(next), tick: at, status: 0xff, meta: 0x51, data });
+      else
+        trackAt(next.tracks, 0).push({
+          id: nextId(next),
+          tick: at,
+          status: 0xff,
+          meta: 0x51,
+          data,
+        });
     });
   }
   function addTrack(drums = false) {
@@ -224,10 +247,16 @@ export function createEditor(initial: Song, onChange: () => void) {
     if (!part || !name.trim()) return;
     mutate("Rename track", (next) => {
       const data = Array.from(new TextEncoder().encode(name.trim()));
-      const event = next.tracks[part.track].find((e) => e.status === 0xff && e.meta === 3);
+      const event = trackAt(next.tracks, part.track).find((e) => e.status === 0xff && e.meta === 3);
       if (event) event.data = data;
       else
-        next.tracks[part.track].unshift({ id: nextId(next), tick: 0, status: 0xff, meta: 3, data });
+        trackAt(next.tracks, part.track).unshift({
+          id: nextId(next),
+          tick: 0,
+          status: 0xff,
+          meta: 3,
+          data,
+        });
     });
   }
   const first = active.get();

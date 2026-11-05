@@ -119,10 +119,6 @@ function withDefault(choices: number[], def: number): number[] {
   return [...choices, def].sort((a, b) => a - b);
 }
 
-// Vendored asset URLs resolved against THIS module (so they're correct whatever
-// the document base / pr-preview subpath), passed to the worker which fetches
-// them. The worker imports libv86 via importScripts(libv86Url).
-const libv86Url = new URL("../../../vendor/v86/libv86.js", import.meta.url).href;
 // The worker is a Blob worker with no usable base URL; it loads its platform
 // adapter from this absolute URL (see v86-worker.ts `loadHost`).
 const v86WorkerHostUrl = new URL(
@@ -526,7 +522,6 @@ export const v86Backend: Backend = {
       {
         type: "init",
         hostUrl: v86WorkerHostUrl,
-        libv86Url,
         wasmPath,
         biosUrl,
         vgaBiosUrl,

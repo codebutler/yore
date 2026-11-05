@@ -49,8 +49,12 @@ export async function encodeTransferZip(
     let crc = 0xffffffff;
     for (let start = 0; start < file.bytes.length; start += 65536) {
       const end = Math.min(file.bytes.length, start + 65536);
-      for (let index = start; index < end; index++)
-        crc = crcTable[(crc ^ file.bytes[index]) & 255] ^ (crc >>> 8);
+      for (let index = start; index < end; index++) {
+        const byte = file.bytes[index];
+        const table = byte === undefined ? undefined : crcTable[(crc ^ byte) & 255];
+        if (table === undefined) throw new RangeError("Invalid ZIP checksum input");
+        crc = table ^ (crc >>> 8);
+      }
       if (end < file.bytes.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
     crc = (crc ^ 0xffffffff) >>> 0;

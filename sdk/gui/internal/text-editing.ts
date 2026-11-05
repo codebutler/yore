@@ -487,7 +487,8 @@ export class TextEditingSession {
         high = prefixes.length;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        if (prefixes[middle] <= offset) low = middle + 1;
+        const prefix = prefixes[middle];
+        if (prefix !== undefined && prefix <= offset) low = middle + 1;
         else high = middle;
       }
       return offset + low * 2;
@@ -568,8 +569,9 @@ export class TextEditingSession {
       };
     }, "Typing");
     this.#buffer.selections.forEach((range, index) => {
-      if (created[index])
-        this.#autoClosers.set(Math.max(range.anchor, range.focus), pairs[character]);
+      const pair = pairs[character];
+      if (created[index] && pair !== undefined)
+        this.#autoClosers.set(Math.max(range.anchor, range.focus), pair);
     });
     this.#preferredColumn = null;
     return true;
@@ -617,7 +619,10 @@ export class TextEditingSession {
       }
       const pair = this.#syntax.brackets(this.#document, language, range.focus, true);
       if (pair.length !== 2 || !pair.every((bracket) => bracket.matched)) return range;
-      const focus = pair[1].offset + (pair[0].offset === range.focus ? 1 : 0);
+      const first = pair[0];
+      const second = pair[1];
+      if (!first || !second) return range;
+      const focus = second.offset + (first.offset === range.focus ? 1 : 0);
       return { anchor: focus, focus };
     });
     this.#buffer.select(ranges, this.#buffer.primarySelection, "keyboard");
@@ -640,7 +645,8 @@ export class TextEditingSession {
           high = edits.length;
         while (low < high) {
           const middle = (low + high) >>> 1;
-          if (edits[middle].from <= offset) low = middle + 1;
+          const edit = edits[middle];
+          if (edit && edit.from <= offset) low = middle + 1;
           else high = middle;
         }
         return offset + low * 3;
@@ -732,23 +738,28 @@ export class TextEditingSession {
         this.#constraints.codeState?.contextCompletions !==
           constraints.codeState?.contextCompletions)
     ) {
-      const selectedName = this.#completion.options[this.#completion.selected].name;
-      const refreshed = editorCompletion(
-        this.#document,
-        this.#selection.focus,
-        constraints.codeState?.completions,
-        true,
-        constraints.codeState?.contextCompletions,
-      );
-      this.#completion = refreshed
-        ? {
-            ...refreshed,
-            selected: Math.max(
-              0,
-              refreshed.options.findIndex((option) => option.name === selectedName),
-            ),
-          }
-        : null;
+      const selected = this.#completion.options[this.#completion.selected];
+      if (!selected) {
+        this.#completion = null;
+      } else {
+        const selectedName = selected.name;
+        const refreshed = editorCompletion(
+          this.#document,
+          this.#selection.focus,
+          constraints.codeState?.completions,
+          true,
+          constraints.codeState?.contextCompletions,
+        );
+        this.#completion = refreshed
+          ? {
+              ...refreshed,
+              selected: Math.max(
+                0,
+                refreshed.options.findIndex((option) => option.name === selectedName),
+              ),
+            }
+          : null;
+      }
     }
     const oldContext = this.#constraints.codeState?.contextCompletions;
     const context = constraints.codeState?.contextCompletions;
@@ -974,7 +985,8 @@ export class TextEditingSession {
             revision: previous.revision,
           });
           while (pending.commands.length) {
-            if (this.#syntaxCommand(pending.commands[0], pending.language) === "pending") break;
+            const command = pending.commands[0];
+            if (!command || this.#syntaxCommand(command, pending.language) === "pending") break;
             pending.commands.shift();
           }
           userEdit = this.#document !== before;
@@ -1555,6 +1567,7 @@ export class TextEditingSession {
           const columns = new Map<number, number>();
           for (let index = 0; index < original.length; index++) {
             const range = original[index];
+            if (!range) continue;
             const visual = input.visual?.[index];
             if (visual) columns.set(range.focus, visual.x);
             const position = this.#buffer.positionAt(range.focus);
@@ -1604,7 +1617,7 @@ export class TextEditingSession {
                 !m.alt &&
                 !m.ctrl &&
                 !m.meta &&
-                pairs[this.#document[from - 1]] === this.#document[from] &&
+                pairs[this.#document.charAt(from - 1)] === this.#document.charAt(from) &&
                 this.#document[from] !== undefined
               ) {
                 from--;
@@ -1855,7 +1868,10 @@ export class TextEditingSession {
     const rangesChanged =
       previousPrimary !== this.#buffer.primarySelection ||
       previousSelections.length !== selections.length ||
-      selections.some((range, index) => !sameEditingSelection(range, previousSelections[index]));
+      selections.some((range, index) => {
+        const previous = previousSelections[index];
+        return !previous || !sameEditingSelection(range, previous);
+      });
     const stateChanged =
       rangesChanged ||
       state.text !== previous.text ||
@@ -2069,6 +2085,10 @@ export class TextEditingSession {
     const completion = this.#completion;
     if (!completion) return;
     const option = completion.options[completion.selected];
+    if (!option) {
+      this.#completion = null;
+      return;
+    }
     const edits = this.#completionEdits.resolve(
       option,
       this.#document,
@@ -2205,6 +2225,7 @@ export class TextEditingSession {
           action.type === "next-bookmark"
             ? (marks.find((mark) => mark > here) ?? marks[0])
             : (marks.reverse().find((mark) => mark < here) ?? marks[0]);
+        if (next === undefined) break;
         this.#preedit = null;
         this.#select(next);
         break;

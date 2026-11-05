@@ -43,24 +43,61 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
     events: {
       Change: (fire) => {
         o.onChange((p0) => {
-          fire({ e: { value: p0.value, local: p0.local } });
+          fire({
+            e: {
+              value: ((value) => {
+                if (value === undefined) throw new Error("Missing value in onChange event");
+                return value;
+              })(p0.value),
+              local: ((value) => {
+                if (value === undefined) throw new Error("Missing local in onChange event");
+                return value;
+              })(p0.local),
+            },
+          });
         });
       },
       PathChange: (fire) => {
         o.onPathChange((p0) => {
-          fire({ e: { path: p0.path } });
+          fire({
+            e: {
+              path: ((value) => {
+                if (value === undefined) throw new Error("Missing path in onPathChange event");
+                return value;
+              })(p0.path),
+            },
+          });
         });
       },
       ShareChange: (fire) => {
         o.onShareChange((p0) => {
           fire({
             e: {
-              sharing: p0.sharing,
-              role: p0.role,
-              state: p0.state,
-              editable: p0.editable,
-              hostName: p0.hostName,
-              memberCount: p0.memberCount,
+              sharing: ((value) => {
+                if (value === undefined) throw new Error("Missing sharing in onShareChange event");
+                return value;
+              })(p0.sharing),
+              role: ((value) => {
+                if (value === undefined) throw new Error("Missing role in onShareChange event");
+                return value;
+              })(p0.role),
+              state: ((value) => {
+                if (value === undefined) throw new Error("Missing state in onShareChange event");
+                return value;
+              })(p0.state),
+              editable: ((value) => {
+                if (value === undefined) throw new Error("Missing editable in onShareChange event");
+                return value;
+              })(p0.editable),
+              hostName: ((value) => {
+                if (value === undefined) throw new Error("Missing hostName in onShareChange event");
+                return value;
+              })(p0.hostName),
+              memberCount: ((value) => {
+                if (value === undefined)
+                  throw new Error("Missing memberCount in onShareChange event");
+                return value;
+              })(p0.memberCount),
             },
           });
         });

@@ -542,6 +542,14 @@ class ListView is Widget {
   // Selects the row with key `id` (null for none).
   value=(value as String or Num or Null or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))
 
+  // Shows the list's border (the default). Turn it off inside an already
+  // framed pane or when using the list to lay out a transcript.
+  bordered as Bool
+
+  // Shows the list's border (the default). Turn it off inside an already
+  // framed pane or when using the list to lay out a transcript.
+  bordered=(value as Bool)
+
   // The text shown when there are no items.
   empty as String
 
@@ -625,6 +633,13 @@ class ListView is Widget {
   // Picks a row when the button goes down on it, as desktop list boxes do.
   // Draggable lists also pick on press so DragStart can read the row.
   selectOnPress(value as Bool) as ListView
+
+  // Shows the list's border (the default). Turn it off inside an already
+  // framed pane or when using the list to lay out a transcript.
+  bordered(value as Bool) as ListView
+
+  // Whether the list draws its border.
+  isBordered() as Bool
 
   // The text shown when there are no items.
   empty(text as String) as ListView

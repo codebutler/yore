@@ -186,11 +186,14 @@ const REPORT_EVERY = CALL_STATS ? Number(process.env.YW_CALLSTATS_EVERY || 5000)
 let hostMs = 0;
 
 function reportCalls(): void {
-  const rows = hostFunctions
-    .filter((h) => h.calls > 0)
-    .sort((a, b) => b.ms - a.ms)
-    .slice(0, 8)
-    .map((h) => `${h.name}=${h.calls}/${Math.round(h.ms)}ms`);
+  // Plain loops: scriptc refuses the generic array methods over HostEntry
+  // in some programs (SC1090 in the Linux runtime's build).
+  const used: HostEntry[] = [];
+  for (const h of hostFunctions) if (h.calls > 0) used.push(h);
+  used.sort((a, b) => b.ms - a.ms);
+  const rows: string[] = [];
+  for (let i = 0; i < used.length && i < 8; i++)
+    rows.push(`${used[i].name}=${used[i].calls}/${Math.round(used[i].ms)}ms`);
   console.error(
     `[yw-calls] ${callTotal} calls, ${Math.round(hostMs)} ms in host: ${rows.join(" ")}`,
   );

@@ -1,6 +1,7 @@
-// Only the vendored glue's environment detection and classic-script loading
+// Only the vendored glue's environment detection and module loading
 // live here. WAD selection, configuration and persistence belong to the app.
 import type { SdlCanvasCapability } from "./sdl2-software-worker-host.ts";
+import createDoomModule from "../../../vendor/doom/doom.mjs";
 export { installSdlWorkerHost } from "./sdl2-software-worker-host.ts";
 
 /** The runtime the glue resolves to. `FS` is Emscripten's filesystem object;
@@ -27,15 +28,7 @@ export async function loadDoomModule<FS>(
   config: DoomModuleConfig<FS>,
 ): Promise<DoomModule<FS>> {
   const url = new URL("vendor/doom/doom.js", base);
-  let factory: Factory;
-  if (url.protocol === "file:") {
-    const moduleName = "node:module";
-    const { createRequire } = await import(moduleName);
-    factory = createRequire(import.meta.url)(decodeURIComponent(url.pathname)) as Factory;
-  } else {
-    (globalThis as unknown as { importScripts(url: string): void }).importScripts(url.href);
-    factory = (globalThis as unknown as { createDoomModule: Factory }).createDoomModule;
-  }
+  const factory = createDoomModule as Factory;
   return factory({
     ...config,
     mainScriptUrlOrBlob:

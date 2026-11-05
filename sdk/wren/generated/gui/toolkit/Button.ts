@@ -146,7 +146,7 @@ export const Button = defineClass("Button", {
         ),
       },
       t.void,
-      "Gives the button a dialog's button face; `primary` marks the one Enter presses.",
+      "Adds a primary/default action or mobile sizing to the standard face. `primary` gives the accent face and registers the window's Enter action; focused buttons and multiline editors keep their own Enter behavior. Chain `defaultButton(false)` for the accent face alone.",
       { fluent: true, nowait: true },
     ),
   },

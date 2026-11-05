@@ -846,7 +846,8 @@ export class RichTextSurface {
     }
     this.sharedFindRanges = ranges;
     CSS.highlights.set(this.highlightName, new Highlight(...ranges));
-    const active = new Highlight(...(ranges[find.active] ? [ranges[find.active]] : []));
+    const activeRange = ranges[find.active];
+    const active = new Highlight(...(activeRange ? [activeRange] : []));
     active.priority = 1;
     CSS.highlights.set(`${this.highlightName}-active`, active);
   }
@@ -1152,6 +1153,7 @@ export class RichTextSurface {
     if (selected && this.editor.contains(selected.element)) {
       const index = Array.from(this.editor.querySelectorAll("*")).indexOf(selected.element);
       const copy = clone.querySelectorAll("*")[index];
+      if (!copy) throw new RangeError(`Selected rich embed clone ${index} is missing`);
       if (selected.original === null) copy.removeAttribute("class");
       else copy.setAttribute("class", selected.original);
     }
@@ -1187,8 +1189,9 @@ export class RichTextSurface {
     const originals = this.editor.querySelectorAll<HTMLElement>("[style]");
     const copies = clone.querySelectorAll<HTMLElement>("[style]");
     originals.forEach((element, index) => {
-      if (LIVE_COLOR.test(element.style.color))
-        copies[index].style.color = getComputedStyle(element).color;
+      const copy = copies[index];
+      if (!copy) throw new RangeError(`Standalone rich text clone ${index} is missing`);
+      if (LIVE_COLOR.test(element.style.color)) copy.style.color = getComputedStyle(element).color;
     });
     for (const element of clone.querySelectorAll(`[${richTextColorAttribute}]`))
       element.removeAttribute(richTextColorAttribute);
@@ -1483,7 +1486,11 @@ export class RichTextSurface {
       if (this.disposed) throw this.retiredError;
       return result.current.source;
     }
-    for (let i = ranges.length - 1; i >= 0; i--) this.replaceRange(ranges[i], text);
+    for (let i = ranges.length - 1; i >= 0; i--) {
+      const range = ranges[i];
+      if (!range) throw new RangeError(`Rich text range ${i} is missing`);
+      this.replaceRange(range, text);
+    }
     return this.getHtml();
   }
 

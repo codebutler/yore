@@ -204,7 +204,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   ): void {
     const semanticMembers = [...operation.windows];
     if (!semanticMembers.length || !operation.current()) return;
-    const leadRegistration = windowSystem.registration(semanticMembers[0]);
+    const lead = semanticMembers[0];
+    if (!lead) return;
+    const leadRegistration = windowSystem.registration(lead);
     if (!leadRegistration?.current()) return;
     const host = effects();
     if (host.hostsEnabled() && !isMobile())

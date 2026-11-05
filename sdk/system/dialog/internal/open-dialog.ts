@@ -377,10 +377,11 @@ export function openDialog({
         // decision buttons at the end.
         const leadingCount = (extraButtons || []).filter((extra) => extra.leading).length;
         if (leadingCount) btnsBox.insert(new Box().grow(), leadingCount);
-        const okBtn = new Button(okLabel || "OK").dialog({
-          primary: true,
-          mobile,
-        });
+        // Floating questions must not acquire an Enter action for the desktop
+        // the user is still working in. Modal dialogs keep their default.
+        const okBtn = new Button(okLabel || "OK")
+          .dialog({ primary: true, mobile })
+          .defaultButton(!floating);
         okBtn.onClick(() => resolveWith(okValue));
         btnsBox.child(okBtn);
         okBtnRef = okBtn;
@@ -412,14 +413,6 @@ export function openDialog({
             : {}),
           noTaskButton: true,
           noActivate: true,
-          // The DOM renderer supplies the universal layered base for this toolkit body.
-          // The default (non-primary) `.dialog()` face is invisible to this —
-          // its values are deliberately identical to base.css's own — but the
-          // PRIMARY face (accent .18/.28) genuinely differs, and previously
-          // rendered correctly only because the deleted sdk/platform/renderer/dom/styles/yore-dialog.css's
-          // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
-          // than base.css's bare `button{}`) coincidentally won that fight.
-          // Deleting that file exposed the gap (epic #420 dialogs PR4).
           ...(parentWin
             ? { sheet: parentWin }
             : floating

@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Button } from "../../gui/internal/widgets/button.ts";
@@ -16,6 +18,10 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+);
+
 type PointerEvent = Extract<WidgetEvent, { readonly type: "pointer" }>;
 
 function fixture(
@@ -26,7 +32,7 @@ function fixture(
 ) {
   root.w(width).h(height);
   const surface = kit.MakeSurface(width, height)!;
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, { ui: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
     kit,
@@ -71,7 +77,7 @@ function fixture(
 
 function multiFixture(roots: readonly Box[], width = 160, height = 120) {
   const surface = kit.MakeSurface(width, height)!;
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, { ui: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const target = {
     kit,

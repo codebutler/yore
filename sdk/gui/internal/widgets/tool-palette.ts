@@ -700,7 +700,7 @@ export class ToolPalette<T extends string = string> extends Widget {
       if (next === null) return;
       if (next !== index) {
         this.#roveTo(next);
-        this.#cells[next].widget.focus();
+        this.#cells[next]?.widget.focus();
       }
       return { type: "consume" };
     });

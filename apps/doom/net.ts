@@ -435,17 +435,14 @@ export function getLobby() {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function readU32LE(bytes: Uint8Array<ArrayBufferLike>, offset: number) {
-  return (
-    (bytes[offset] |
-      (bytes[offset + 1] << 8) |
-      (bytes[offset + 2] << 16) |
-      (bytes[offset + 3] << 24)) >>>
-    0
-  );
+  if (!Number.isInteger(offset) || offset < 0 || offset + 4 > bytes.length) {
+    throw new RangeError("Reading a 32-bit value outside the packet");
+  }
+  return new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
 }
 function writeU32LE(bytes: Uint8Array<ArrayBufferLike>, offset: number, value: number) {
-  bytes[offset] = value & 0xff;
-  bytes[offset + 1] = (value >>> 8) & 0xff;
-  bytes[offset + 2] = (value >>> 16) & 0xff;
-  bytes[offset + 3] = (value >>> 24) & 0xff;
+  if (!Number.isInteger(offset) || offset < 0 || offset + 4 > bytes.length) {
+    throw new RangeError("Writing a 32-bit value outside the packet");
+  }
+  new DataView(bytes.buffer, bytes.byteOffset + offset, 4).setUint32(0, value, true);
 }

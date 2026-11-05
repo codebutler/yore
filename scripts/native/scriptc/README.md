@@ -46,24 +46,18 @@ compatibility work. A successful arithmetic/FFI executable does not settle those
 
 ## Reproduce
 
-Build the fork's workspace separately from repository dependencies. It needs
-Node 24 and pnpm 11, and the darwin runtime pack built from the same checkout
-(LLVM 22 from Homebrew); the LLVM codegen helper can come from scriptc 0.4.7's
-`@scriptc/llvm-darwin-arm64` package.
+`toolchain.mjs` builds Yore's fork of the compiler,
+[codebutler/scriptc](https://github.com/codebutler/scriptc), at the commit it
+pins (`SCRIPTC_REF`), separately from repository dependencies. It needs Node 24
+or later, network access for the clone, pnpm and the codegen helper, and
+Homebrew `llvm@22` for the runtime pack. The build is cached under
+`~/Library/Caches/Yore Native/scriptc-<ref>` and reused while the pin stays the
+same; the script prints the path of the cached `scriptc-cli` wrapper.
 
 ```sh
 work=$(mktemp -d /tmp/yore-scriptc.XXXXXX)
-git clone https://github.com/codebutler/scriptc "$work/scriptc"
-(cd "$work/scriptc" && pnpm install --frozen-lockfile && pnpm -r build)
-(cd "$work/scriptc/packages/runtime-darwin-arm64" &&
-  CC=/opt/homebrew/opt/llvm@22/bin/clang AR=/opt/homebrew/opt/llvm@22/bin/llvm-ar \
-  node scripts/build.mjs)
-npm install --prefix "$work/tool" scriptc@0.4.7 --ignore-scripts --no-audit --no-fund
-cp -R "$work/tool/node_modules/@scriptc/llvm-darwin-arm64/bin" \
-  "$work/scriptc/packages/llvm-darwin-arm64/bin"
-export SCRIPTC="$work/scriptc-cli"
-printf '#!/bin/sh\nexec node "%s/scriptc/packages/cli/dist/main.js" "$@"\n' "$work" > "$SCRIPTC"
-chmod +x "$SCRIPTC"
+export SCRIPTC=$(node scripts/native/scriptc/toolchain.mjs)
+"$SCRIPTC" --version
 SCRIPTC="$SCRIPTC" bun scripts/native/scriptc/build-probe.mjs "$work/build"
 
 mkdir "$work/isolated"

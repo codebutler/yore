@@ -42,6 +42,16 @@ import {
 import type { ThemeColor } from "./types.ts";
 import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
 
+function requireIndexed<T extends {}>(
+  values: readonly (T | undefined)[],
+  index: number,
+  label: string,
+): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of bounds`);
+  return value;
+}
+
 // The window body's letter spacing is a length once computed (0.42px), and
 // every block of the document inherits that length, whatever its font size.
 const inheritedLetterSpacing = WINDOW_TYPOGRAPHY.letterSpacing * WINDOW_TYPOGRAPHY.size;
@@ -282,7 +292,7 @@ function authoredMargins(
         values[2] ?? values[0],
         values[3] ?? values[1] ?? values[0],
       ];
-      result[side] = length(pick[sidesOrder.indexOf(side)]);
+      result[side] = length(requireIndexed(pick, sidesOrder.indexOf(side), "Rich margin"));
     } else throw new Error("Native rich margin is not resolved");
   }
   return result;
@@ -389,9 +399,9 @@ export async function prepareSkiaRichProfile(
     for (const family of parseRichFontFamilies(families)) {
       const stack =
         family.kind === "generic" ? fonts.generic(family.name) : fonts.named(family.name);
-      if (stack?.length) return stack[0];
+      if (stack?.length) return requireIndexed(stack, 0, "Font family stack");
     }
-    return fonts.fallback[0];
+    return requireIndexed(fonts.fallback, 0, "Fallback font stack");
   };
   const collect = async (node: RichTextTreeNode): Promise<void> => {
     if (isRichEmbed(node)) {
@@ -501,7 +511,7 @@ export async function prepareSkiaRichProfile(
     }
     if (pending.length) {
       if (!rows.length) rows.push([]);
-      rows[rows.length - 1].push(...pending);
+      requireIndexed(rows, rows.length - 1, "Rich table row").push(...pending);
     }
     return rows;
   };
@@ -532,7 +542,11 @@ export async function prepareSkiaRichProfile(
     const ordinals = tag === "OL" ? richListOrdinals(node) : null;
     // Chromium's user-agent list styles: an unordered list nested in one list
     // draws circles, in two or more squares; ordered lists stay decimal.
-    const symbol = (["disc", "circle", "square"] as const)[Math.min(2, lists.length)];
+    const symbol = requireIndexed(
+      ["disc", "circle", "square"] as const,
+      Math.min(2, lists.length),
+      "List marker",
+    );
     let firstLine = !!marker;
     const children = item.children.map((child, index): Box | Para | Table => {
       if (child.kind === "block" && child.node.tagName === "TABLE") {
@@ -547,7 +561,7 @@ export async function prepareSkiaRichProfile(
             ? tag === "OL"
               ? {
                   kind: "text",
-                  text: `${ordinals!.get(child.path[child.path.length - 1]) ?? index + 1}. `,
+                  text: `${ordinals!.get(requireIndexed(child.path, child.path.length - 1, "List item path")) ?? index + 1}. `,
                 }
               : { kind: "symbol", shape: list ? symbol : "disc" }
             : null;
@@ -588,7 +602,7 @@ export async function prepareSkiaRichProfile(
           const computed = run.computed;
           const { aliases } = resolveRichFontStack(computed.families, fonts);
           const { xHeight } = text.fontMetrics(
-            aliases[0],
+            requireIndexed(aliases, 0, "Resolved font aliases"),
             computed.size,
             computed.weight ?? 400,
             computed.style !== "normal",
@@ -661,8 +675,11 @@ export async function prepareSkiaRichProfile(
     const place = (column: number, span: number) =>
       widths
         ? {
-            left: left + spacing + edges[column],
-            width: edges[column + span] - edges[column] - spacing,
+            left: left + spacing + requireIndexed(edges, column, "Table column edge"),
+            width:
+              requireIndexed(edges, column + span, "Table span edge") -
+              requireIndexed(edges, column, "Table column edge") -
+              spacing,
           }
         : { left: left + spacing, width: available };
     const record: {
@@ -692,7 +709,7 @@ export async function prepareSkiaRichProfile(
           continue;
         }
         const cell = entry.cell;
-        const slot = grid.cells[cellIndex++];
+        const slot = requireIndexed(grid.cells, cellIndex++, "Table grid cell");
         const at = place(slot.column, slot.colSpan);
         const first = plans.length;
         const box = build(
@@ -737,7 +754,7 @@ export async function prepareSkiaRichProfile(
       for (const row of table.rows)
         for (const cell of row)
           for (const { index } of cell.plans) {
-            const plan = plans[index];
+            const plan = requireIndexed(plans, index, "Rich paragraph plan");
             intrinsic.set(
               index,
               await SkiaRichParagraph.intrinsic(
@@ -762,7 +779,8 @@ export async function prepareSkiaRichProfile(
         let low = 0,
           high = 0;
         for (const { index, inset } of cell.plans) {
-          const size = intrinsic.get(index)!;
+          const size = intrinsic.get(index);
+          if (!size) throw new Error(`Missing intrinsic metrics for paragraph ${index}`);
           low = Math.max(low, size.min + inset);
           high = Math.max(high, size.max + inset);
         }
@@ -772,8 +790,11 @@ export async function prepareSkiaRichProfile(
       for (const cell of cells)
         if (cell.span === 1) {
           const { low, high } = cellSize(cell);
-          min[cell.column] = Math.max(min[cell.column], low);
-          max[cell.column] = Math.max(max[cell.column], high);
+          min[cell.column] = Math.max(requireIndexed(min, cell.column, "Minimum table width"), low);
+          max[cell.column] = Math.max(
+            requireIndexed(max, cell.column, "Maximum table width"),
+            high,
+          );
         }
       // A cell that spans columns widens them by what it needs beyond their
       // own widths and the spacing between them, in proportion to their
@@ -783,16 +804,31 @@ export async function prepareSkiaRichProfile(
         const spanned = Array.from({ length: cell.span }, (_, offset) => cell.column + offset);
         const gaps = spacing * (cell.span - 1);
         const grow = (sizes: number[], need: number) => {
-          const have = spanned.reduce((sum, column) => sum + sizes[column], 0) + gaps;
+          const have =
+            spanned.reduce(
+              (sum, column) => sum + requireIndexed(sizes, column, "Spanned column width"),
+              0,
+            ) + gaps;
           if (need <= have) return;
-          const weight = spanned.reduce((sum, column) => sum + max[column], 0);
-          for (const column of spanned)
-            sizes[column] +=
-              ((need - have) * (weight ? max[column] / weight : 1)) / (weight ? 1 : cell.span);
+          const weight = spanned.reduce(
+            (sum, column) => sum + requireIndexed(max, column, "Maximum column width"),
+            0,
+          );
+          for (const column of spanned) {
+            const current = requireIndexed(sizes, column, "Column width");
+            const maximum = requireIndexed(max, column, "Maximum column width");
+            sizes[column] =
+              current +
+              ((need - have) * (weight ? maximum / weight : 1)) / (weight ? 1 : cell.span);
+          }
         };
         grow(min, low);
         grow(max, high);
-        for (const column of spanned) max[column] = Math.max(max[column], min[column]);
+        for (const column of spanned)
+          max[column] = Math.max(
+            requireIndexed(max, column, "Maximum column width"),
+            requireIndexed(min, column, "Minimum column width"),
+          );
       }
       const available = Math.max(0, tableAvailable.get(node)! - spacing * (table.count + 1));
       const sumMin = min.reduce((a, b) => a + b, 0);
@@ -805,7 +841,10 @@ export async function prepareSkiaRichProfile(
             : (available - sumMin) / (sumMax - sumMin);
       columns.set(
         node,
-        min.map((value, index) => value + (max[index] - value) * share),
+        min.map(
+          (value, index) =>
+            value + (requireIndexed(max, index, "Maximum column width") - value) * share,
+        ),
       );
     }
     plans = [];
@@ -884,7 +923,7 @@ export async function prepareSkiaRichProfile(
       const heights: number[] = [];
       for (let rowIndex = 0; rowIndex < table.rows.length; rowIndex++) {
         const rowTop = y;
-        for (const cell of table.rows[rowIndex].cells) {
+        for (const cell of requireIndexed(table.rows, rowIndex, "Table row").cells) {
           // Each cell is its own block formatting context: its children's
           // margins stay inside it.
           const outer = { y, pending, waiting };
@@ -917,7 +956,7 @@ export async function prepareSkiaRichProfile(
             .filter((entry) => entry.start === rowIndex && entry.cell.rowSpan === 1)
             .map((entry) => entry.own),
         );
-        y = rowTop + heights[rowIndex] + spacing;
+        y = rowTop + requireIndexed(heights, rowIndex, "Table row height") + spacing;
       }
       for (const entry of laid
         .filter((entry) => entry.cell.rowSpan > 1)
@@ -927,29 +966,34 @@ export async function prepareSkiaRichProfile(
         if (entry.own <= have) continue;
         const total = rows.reduce((sum, value) => sum + value, 0);
         rows.forEach((value, offset) => {
-          heights[entry.start + offset] +=
+          const index = entry.start + offset;
+          heights[index] =
+            requireIndexed(heights, index, "Spanned row height") +
             ((entry.own - have) * (total ? value : 1)) / (total || rows.length);
         });
       }
       const rowTops: number[] = [];
       for (let rowIndex = 0, at = top + spacing; rowIndex < heights.length; rowIndex++) {
         rowTops[rowIndex] = at;
-        at += heights[rowIndex] + spacing;
+        at += requireIndexed(heights, rowIndex, "Table row height") + spacing;
       }
       y = (rowTops.at(-1) ?? top + spacing) + (heights.at(-1) ?? -spacing) + spacing;
       const backgrounds: RichBoxPaint[] = [];
       for (const { cell, own, paras, paints, start, provisional } of laid) {
-        const rowTop = rowTops[start];
+        const rowTop = requireIndexed(rowTops, start, "Table row position");
         const end = start + cell.rowSpan - 1;
-        const span = rowTops[end] + heights[end] - rowTop;
+        const span =
+          requireIndexed(rowTops, end, "Table span position") +
+          requireIndexed(heights, end, "Table span height") -
+          rowTop;
         // `vertical-align: middle` (the user agent's for table rows).
         const offset = rowTop - provisional + (span - own) / 2;
         for (const index of paras) {
-          tops[index] += offset;
+          tops[index] = requireIndexed(tops, index, "Paragraph top") + offset;
           areas[index] = { left: cell.left, top: rowTop, width: cell.width, height: span };
         }
         for (let index = paints[0]; index < paints[1]; index++) {
-          const item = background[index];
+          const item = requireIndexed(background, index, "Rich background paint");
           if (item.kind !== "text") background[index] = { ...item, top: item.top + offset };
         }
         if (cell.box.background)
@@ -968,7 +1012,7 @@ export async function prepareSkiaRichProfile(
     };
     /** Shape a paragraph at `top` around the floats that reach it. */
     const wrap = async (index: number, top: number): Promise<SkiaRichParagraph> => {
-      const { plan, paragraph } = shaped[index];
+      const { plan, paragraph } = requireIndexed(shaped, index, "Shaped paragraph");
       if (!floats.length) return paragraph;
       const box = Math.max(0, width - plan.insetLeft - plan.insetRight);
       const bands = wrapBands(floats, top, plan.insetLeft, box, width);
@@ -980,7 +1024,8 @@ export async function prepareSkiaRichProfile(
         return;
       }
       if (item.kind === "para") {
-        if (item.collapsible && !shaped[item.index].paragraph.offsets.text.length) {
+        const shapedParagraph = requireIndexed(shaped, item.index, "Shaped paragraph");
+        if (item.collapsible && !shapedParagraph.paragraph.offsets.text.length) {
           lineBoxes[item.index] = false;
           tops[item.index] = y + pending;
           return;
@@ -996,7 +1041,7 @@ export async function prepareSkiaRichProfile(
           if (paragraph.unavailable) break;
           const float = object.art.placement.float;
           if (float === "none") continue;
-          const { plan } = shaped[item.index];
+          const { plan } = shapedParagraph;
           const anchor = paragraph.lineBox(paragraph.line(object.offset, 1));
           const { margin } = object.art.placement;
           const height = margin.top + object.art.height + margin.bottom;
@@ -1097,8 +1142,9 @@ export async function prepareSkiaRichProfile(
           signal,
           "pre-wrap",
         );
-        const owner = shaped[para];
-        const baseline = tops[para] + owner.paragraph.firstBaseline;
+        const owner = requireIndexed(shaped, para, "Shaped paragraph owner");
+        const baseline =
+          requireIndexed(tops, para, "Paragraph top") + owner.paragraph.firstBaseline;
         const contentLeft = box.left + box.border.left + box.padding.left;
         // A right-to-left item's marker sits outside its right edge, mirrored.
         const rtl = style.direction === "rtl";
@@ -1152,18 +1198,18 @@ export async function prepareSkiaRichProfile(
     const objectBoxes: RichObjectBox[] = [];
     for (const [index, placed] of objectsByPlan) {
       if (!lineBoxes[index]) continue;
-      const { paragraph, plan } = shaped[index];
+      const { paragraph, plan } = requireIndexed(shaped, index, "Shaped paragraph");
       if (paragraph.unavailable) continue;
       const boxes = paragraph.placeholders;
       if (boxes.length !== placed.length)
         throw new Error("Native rich objects and their boxes disagree");
       placed.forEach(({ path, art }, at) => {
         if (art.placement.float !== "none") return;
-        const box = boxes[at];
+        const box = requireIndexed(boxes, at, "Rich object placeholder box");
         const { margin } = art.placement;
         const rect = {
           left: plan.insetLeft + box.left + margin.left,
-          top: tops[index] + box.top + margin.top,
+          top: requireIndexed(tops, index, "Paragraph top") + box.top + margin.top,
           width: box.width - margin.left - margin.right,
           height: art.height,
         };

@@ -1348,7 +1348,11 @@ type ParsedShadow = { color: string; dx: number; dy: number; blur: number; sprea
 
 /** CSS lists the topmost shadow first; canvas draws later calls on top. */
 export function paintShadowsInCssOrder<T>(shadows: readonly T[], paint: (shadow: T) => void): void {
-  for (let i = shadows.length - 1; i >= 0; i--) paint(shadows[i]);
+  for (let i = shadows.length - 1; i >= 0; i--) {
+    const shadow = shadows[i];
+    if (shadow === undefined) throw new RangeError(`Shadow index ${i} is out of range`);
+    paint(shadow);
+  }
 }
 
 /**

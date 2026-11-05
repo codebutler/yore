@@ -22,7 +22,8 @@ export function toRel(p: string) {
  */
 export function isUserPath(rel: string, sysDirs: Set<string>) {
   if (!rel) return false;
-  return !sysDirs.has(rel.split("/")[0]);
+  const first = rel.split("/")[0];
+  return first === undefined || !sysDirs.has(first);
 }
 
 /**

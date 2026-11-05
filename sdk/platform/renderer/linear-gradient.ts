@@ -32,8 +32,10 @@ export function linearGeometry(
     if (stop.position.unit === "percent") return (stop.position.value * extent) / 100;
     throw new Error("Gradient stop requires a pixel or percentage position");
   });
-  const first = positions[0],
-    last = positions[positions.length - 1];
+  const first = positions[0];
+  const last = positions[positions.length - 1];
+  if (first === undefined || last === undefined)
+    throw new Error("Gradient requires at least one stop position");
   if (last <= first) throw new Error("Gradient must have a positive span");
   // A hard stop (two stops at one position) is an edge the shader samples
   // at pixel centres. At a fractional scale such an edge can land exactly on

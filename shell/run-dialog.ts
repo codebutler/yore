@@ -298,10 +298,9 @@ export async function openRunDialog(initialValue = "") {
   // Browse… sits far-left (margin-right:auto) — opens the file picker as a
   // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
-  const browseWidget = new Button("Browse…").dialog();
+  const browseWidget = new Button("Browse…").focusOnPress(false);
   browseWidget.mR("auto");
-  browseWidget.onPointerPress(async (event) => {
-    event.preventDefault();
+  browseWidget.onClick(async () => {
     const owner = activeWin;
     if (!owner) return;
     const { pickPath } = await import("../sdk/system/dialog/internal/file-picker.ts");
@@ -323,15 +322,13 @@ export async function openRunDialog(initialValue = "") {
     input.focus();
   });
   btnsBox.child(browseWidget);
-  const cancelWidget = new Button("Cancel").dialog();
-  cancelWidget.onPointerPress((event) => {
-    event.preventDefault();
+  const cancelWidget = new Button("Cancel").focusOnPress(false);
+  cancelWidget.onClick(() => {
     close();
   });
   btnsBox.child(cancelWidget);
-  const okWidget = new Button("Run").dialog({ primary: true });
-  okWidget.onPointerPress((event) => {
-    event.preventDefault();
+  const okWidget = new Button("Run").dialog({ primary: true }).focusOnPress(false);
+  okWidget.onClick(() => {
     activate(state);
   });
   btnsBox.child(okWidget);

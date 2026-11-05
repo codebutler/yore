@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
@@ -10,14 +11,19 @@ import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
+import { remoteDesktopPointerId } from "../desktop-remote-input.ts";
 
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-function fixture(sheet = false) {
-  const surface = kit.MakeSurface(80, 80)!;
-  const text = new SkiaText(kit, {});
+const uiFont = new Uint8Array(
+  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+);
+function fixture(sheet = false, scale = 1) {
+  const surface = kit.MakeSurface(Math.round(80 * scale), Math.round(80 * scale))!;
+  const text = new SkiaText(kit, { ui: uiFont });
   const renderer = new SkiaWidgetRenderer();
   const root = new Window({
     frame: { sheet, name: "context", noTitlebar: true, noResize: true, width: 80, height: 80 },
@@ -28,7 +34,7 @@ function fixture(sheet = false) {
     kit,
     surface,
     text,
-    scale: 1,
+    scale,
     palette: themePalette("light"),
     reducedMotion: true,
     environment: {
@@ -114,6 +120,51 @@ test("frame drag samples live clamp/grid policy and snaps on release", () => {
     expect(f.root.frame().top).toBe(12);
     f.pointer({ type: "up", x: 44, y: 23, buttons: 0 });
     expect(f.root.frame()).toMatchObject({ left: 30, top: 10 });
+  } finally {
+    f.dispose();
+  }
+});
+
+// A remote viewer's drag (`bindDesktopRemoteInput` → the router → this
+// renderer, on a remote pointer id) ends as a local one does: its up is a
+// release and snaps, its cancel does not (#b5: the DOM remote path never
+// snapped).
+test("a remote pointer's drag snaps on its up and not on a cancel", () => {
+  for (const [end, expected] of [
+    ["up", { left: 30, top: 10 }],
+    ["cancel", { left: 25, top: 12 }],
+  ] as const) {
+    const f = fixture();
+    try {
+      f.root
+        .setSnapToGrid(() => true)
+        .setDragClamp((left, top) => ({ left: Math.min(25, left), top }));
+      const pointerId = remoteDesktopPointerId(1);
+      f.pointer({ pointerId });
+      f.pointer({ pointerId, type: "move", x: 44, y: 23 });
+      f.pointer({ pointerId, type: end, x: 44, y: 23, buttons: 0 });
+      expect({ end, frame: f.root.frame() }).toMatchObject({ end, frame: expected });
+    } finally {
+      f.dispose();
+    }
+  }
+});
+
+test("a drag without snap steps on device pixels and settles on whole CSS px", () => {
+  const f = fixture(false, 1.5);
+  const settled: { left: number; top: number }[] = [];
+  try {
+    f.root.onFrameEvent((event) => {
+      if (event.type === "geometry-settled") settled.push(event.frame);
+    });
+    f.pointer();
+    f.pointer({ type: "move", x: 30.4, y: 40.5 });
+    // On the device grid at scale 1.5: thirds of a CSS px.
+    expect(f.root.frame().left * 1.5).toBeCloseTo(31, 9);
+    expect(f.root.frame().top * 1.5).toBeCloseTo(46, 9);
+    f.pointer({ type: "up", x: 30.4, y: 40.5, buttons: 0 });
+    expect(f.root.frame()).toMatchObject({ left: 21, top: 31 });
+    expect(settled).toEqual([expect.objectContaining({ left: 21, top: 31 })]);
   } finally {
     f.dispose();
   }

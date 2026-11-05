@@ -46,7 +46,9 @@ export function isAllowedImageSource(value: unknown): value is string {
   // active elements, event attributes, CSS, and non-fragment references.
   let source: string;
   try {
-    source = atob(match[1]);
+    const payload = match[1];
+    if (payload === undefined) return false;
+    source = atob(payload);
   } catch {
     return false;
   }
@@ -202,7 +204,9 @@ export function mapSlideDocument(stack: SlideStack): SlideDocument {
     mapBackground(background, `bg-${index + 1}`),
   );
   const backgroundIds = new Set(backgrounds.map((background) => background.id));
-  const fallbackBackgroundId = backgrounds[0].id;
+  const firstBackground = backgrounds[0];
+  if (!firstBackground) throw new Error("Slide document requires a background");
+  const fallbackBackgroundId = firstBackground.id;
   const cards = stack.cards.length
     ? stack.cards.map((card, index) => mapCard(card, index, backgroundIds, fallbackBackgroundId))
     : [
@@ -247,8 +251,15 @@ export function parseSlideObjectSurfaceId(id: string): SlideObjectSurfaceRef | n
   const match = /^object:(background|card):(\d+):(.*)$/.exec(id);
   if (!match) return null;
   const index = Number(match[2]);
-  if (!Number.isInteger(index)) return null;
-  return { layer: match[1] as SlideLayer, index, objectId: match[3] };
+  const layer = match[1];
+  const objectId = match[3];
+  if (
+    !Number.isInteger(index) ||
+    (layer !== "background" && layer !== "card") ||
+    objectId === undefined
+  )
+    return null;
+  return { layer, index, objectId };
 }
 
 /** The Slide widget selects a persisted object id. DesignSurface keys do not. */
@@ -283,9 +294,9 @@ export function createSlideItemsOf(): (
     // the same clamped card; an unclamped lookup falls back to card 0.
     const cardIndex = Math.max(0, Math.min(stack.current, Math.max(0, stack.cards.length - 1)));
     const card = document.cards[cardIndex] ?? document.cards[0];
-    const background = document.backgrounds.find(
-      (background) => background.id === card.backgroundId,
-    )!;
+    if (!card) throw new Error("Slide document requires a card");
+    const background = document.backgrounds.find((candidate) => candidate.id === card.backgroundId);
+    if (!background) throw new Error(`Slide background ${card.backgroundId} is missing`);
     const next = new Map<string, { key: string; item: SlideDesignItem }>();
     const retain = (item: SlideDesignItem): SlideDesignItem => {
       // The bitmap is content. Including it in the key minted a new object
@@ -303,9 +314,11 @@ export function createSlideItemsOf(): (
       return entry.item;
     };
     const modelCard = stack.cards[cardIndex] ?? stack.cards[0];
+    if (!modelCard) throw new Error("Slide stack requires a card");
     const modelBackground =
       stack.backgrounds.find((candidate) => candidate.id === modelCard?.bgId) ??
       stack.backgrounds[0];
+    if (!modelBackground) throw new Error("Slide stack requires a background");
     const items: SlideDesignItem[] = [];
     for (const [model, source, itemLayer] of [
       [modelBackground, background, "background"],

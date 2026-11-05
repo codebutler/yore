@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
-import { Box, type Window } from "../../../gui/toolkit.ts";
+import { Box, Button, type Widget, type Window } from "../../../gui/toolkit.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { bindAppRuntime } from "../../apps.ts";
@@ -11,70 +11,82 @@ import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-b
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 import { customDialog } from "./open-dialog.ts";
 
-test("a dialog accepted during mount awaits the exact mount and teardown before returning its answer", async () => {
-  const host = recordingWindowEnvironment(1024, 720);
-  const system = new DesktopWindowSystem(host.scheduler, {
-    windowsChanged() {},
-    windowOpened() {},
-    windowClosing() {},
-    windowClosed() {},
-  });
-  const releaseEnvironment = installDesktopEnvironment(host.environment);
-  const releaseSystem = bindDesktopWindowSystem(system);
-  const releaseApps = bindAppRuntime({
-    APPS: {},
-    captureProcessScope: () => null,
-  } as unknown as AppRuntime);
-  const mounts = createDesktopWindowMounts({
-    environment: host.environment,
-    windowSystem: system,
-    geometry: { load: () => null, save() {} },
-    root: environmentRootHost(host.environment),
-  });
-  let mounted!: (win: Window) => void;
-  const reachedMount = new Promise<Window>((resolve) => {
-    mounted = resolve;
-  });
-  let continueMount!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    continueMount = resolve;
-  });
-  const releaseMounts = bindWindowMounts({
-    ...mounts,
-    async mountWindow(...args) {
-      const win = await mounts.mountWindow(...args);
-      mounted(win);
-      await gate;
-      return win;
-    },
-  });
-  try {
-    const dialog = customDialog({
-      title: "Pending mount",
-      body: new Box().text("Wait for teardown"),
+test.each([false, true])(
+  "floating=%s: the dialog declares its Enter action and finishes acceptance",
+  async (floating) => {
+    const host = recordingWindowEnvironment(1024, 720);
+    const system = new DesktopWindowSystem(host.scheduler, {
+      windowsChanged() {},
+      windowOpened() {},
+      windowClosing() {},
+      windowClosed() {},
     });
-    const win = await reachedMount;
-    let answered = false;
-    void dialog.result().then(() => {
-      answered = true;
+    const releaseEnvironment = installDesktopEnvironment(host.environment);
+    const releaseSystem = bindDesktopWindowSystem(system);
+    const releaseApps = bindAppRuntime({
+      APPS: {},
+      captureProcessScope: () => null,
+    } as unknown as AppRuntime);
+    const mounts = createDesktopWindowMounts({
+      environment: host.environment,
+      windowSystem: system,
+      geometry: { load: () => null, save() {} },
+      root: environmentRootHost(host.environment),
     });
-    dialog.accept();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(answered).toBe(false);
-    expect(win.lifecycle).toBe("mounted");
-    continueMount();
-    expect(await dialog.result()).toBe(true);
-    expect(win.lifecycle).toBe("disposed");
-    expect(host.environment.mountedRoots).toBe(0);
-  } finally {
-    continueMount();
-    releaseMounts();
-    mounts.dispose();
-    system.dispose();
-    releaseSystem();
-    releaseApps();
-    releaseEnvironment();
-    host.environment.dispose();
-  }
-});
+    let mounted!: (win: Window) => void;
+    const reachedMount = new Promise<Window>((resolve) => {
+      mounted = resolve;
+    });
+    let continueMount!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      continueMount = resolve;
+    });
+    const releaseMounts = bindWindowMounts({
+      ...mounts,
+      async mountWindow(...args) {
+        const win = await mounts.mountWindow(...args);
+        mounted(win);
+        await gate;
+        return win;
+      },
+    });
+    try {
+      const dialog = customDialog({
+        title: "Pending mount",
+        modal: !floating,
+        body: new Box().text("Wait for teardown"),
+      });
+      const win = await reachedMount;
+      const defaults = (node: Widget): Button[] => [
+        ...(node instanceof Button && node.isDefaultButton() ? [node] : []),
+        ...node.childNodes.flatMap(defaults),
+      ];
+      expect(defaults(win)).toHaveLength(floating ? 0 : 1);
+      if (floating) expect(win.pressWindowAction("default")).toBe(false);
+      let answered = false;
+      void dialog.result().then(() => {
+        answered = true;
+      });
+      dialog.accept();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(answered).toBe(false);
+      expect(win.lifecycle).toBe("mounted");
+      continueMount();
+      expect(await dialog.result()).toBe(true);
+      if (!floating) {
+        expect(win.lifecycle).toBe("disposed");
+        expect(host.environment.mountedRoots).toBe(0);
+      }
+    } finally {
+      continueMount();
+      releaseMounts();
+      mounts.dispose();
+      system.dispose();
+      releaseSystem();
+      releaseApps();
+      releaseEnvironment();
+      host.environment.dispose();
+    }
+  },
+);

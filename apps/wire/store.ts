@@ -270,7 +270,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     for (const g of groups) {
       const peers = sortedPeers(g);
       const primary = peers[0];
-      const rtt = peerState.get(primary?.peerId)?.lastPing;
+      const rtt = primary ? peerState.get(primary.peerId)?.lastPing : undefined;
       const m = library.metaView(g.file.meta);
       const typeText =
         g.file.kind === "image" && m.width
@@ -534,7 +534,11 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   }
 
   function copyWireLink(pubkey: string, path: string): void {
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    const nav = (
+      globalThis as typeof globalThis & {
+        navigator: { clipboard?: { writeText(s: string): Promise<void> } };
+      }
+    ).navigator;
     try {
       void nav.clipboard?.writeText(formatWireLink(pubkey, path));
     } catch {}

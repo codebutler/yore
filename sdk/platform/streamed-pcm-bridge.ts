@@ -21,10 +21,10 @@ export interface StreamedPcmBridge {
   stop(): void;
 }
 
-function isMessage(value: MessageEvent["data"]): value is StreamedPcmMessage {
-  if (value === null || typeof value !== "object") return false;
+function isMessage(value: unknown): value is StreamedPcmMessage {
+  if (value === null || typeof value !== "object" || !("type" in value)) return false;
   if (value.type === "open") return true;
-  return value.type === "pcm" && value.bytes instanceof Uint8Array;
+  return value.type === "pcm" && "bytes" in value && value.bytes instanceof Uint8Array;
 }
 
 /** Decode interleaved unsigned 8-bit or signed little-endian 16-bit PCM. */

@@ -255,10 +255,10 @@ export async function startBasiliskEngine({
     | { type: "keydown"; mkc: number }
     | { type: "keyup"; mkc: number };
   const inputQueue: InputEv[] = [];
-  let inputFlushTimer = 0;
+  let inputFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   const flushInput = () => {
-    inputFlushTimer = 0;
+    inputFlushTimer = null;
     if (!inputQueue.length || paused) return;
     if (!tryAcquireUiLock(control)) {
       inputFlushTimer = setTimeout(flushInput, 0);
@@ -372,7 +372,7 @@ export async function startBasiliskEngine({
     const blocks: BasiliskDirtyBlock[] = [];
     const nBlocks = Math.ceil(disk.byteLength / DISK_BLOCK_SIZE);
     for (let i = 0; i < nBlocks; i++) {
-      if (dirtyBits[i >> 3] & (1 << (i & 7))) {
+      if (((dirtyBits[i >> 3] ?? 0) & (1 << (i & 7))) !== 0) {
         const off = i * DISK_BLOCK_SIZE;
         const end = Math.min(off + DISK_BLOCK_SIZE, disk.byteLength);
         const data = new Uint8Array(DISK_BLOCK_SIZE);

@@ -40,7 +40,7 @@ function loadVoicesJson(): Promise<MacinTalkVoicesJson> {
   return voicesPromise;
 }
 
-async function fetchInto(m: MacinTalkModule, url: URL | RequestInfo, memfsPath: string) {
+async function fetchInto(m: MacinTalkModule, url: URL, memfsPath: string) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url} ${r.status}`);
   m.FS.writeFile(memfsPath, new Uint8Array(await r.arrayBuffer()));
@@ -67,7 +67,7 @@ function loadModule() {
           manifest
             .split("\n")
             .map((l) => l.split("\t")[2])
-            .filter(Boolean),
+            .filter((path): path is string => Boolean(path)),
         ),
       ];
       await Promise.all(files.map((f) => fetchInto(m, new URL(f, VENDOR), "/" + f)));
@@ -84,6 +84,7 @@ async function applyVoice(m: MacinTalkModule, want: string) {
   if (currentVoice === want) return;
   const { voices } = await loadVoicesJson();
   const v = voices.find((x) => x.id === want) || voices[0];
+  if (!v) throw new Error("MacinTalk voice manifest is empty");
   const ttvd = `/voices/${v.id}.ttvd`;
   await fetchInto(m, new URL(v.ttvd, VENDOR), ttvd);
   let ttvw = "";
@@ -106,6 +107,10 @@ export async function renderMacinTalk(voice: string, text: string) {
   const sampleRate = m.ccall("mt_rate", "number", [], []) || 22254;
   const u8 = m.HEAPU8.subarray(ptr, ptr + n);
   const pcm = new Float32Array(n);
-  for (let i = 0; i < n; i++) pcm[i] = (u8[i] - 128) / 128;
+  for (let i = 0; i < n; i++) {
+    const sample = u8[i];
+    if (sample === undefined) throw new RangeError("MacinTalk PCM buffer ended unexpectedly");
+    pcm[i] = (sample - 128) / 128;
+  }
   return { pcm, sampleRate };
 }

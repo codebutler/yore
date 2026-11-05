@@ -22,21 +22,33 @@ export interface ResourceRef {
   length: number;
 }
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const byte = bytes[offset];
+  if (byte === undefined) throw new RangeError(`Resource fork byte ${offset} is missing`);
+  return byte;
+}
+
 function u16(b: Uint8Array, o: number): number {
-  return (b[o] << 8) | b[o + 1];
+  return (byteAt(b, o) << 8) | byteAt(b, o + 1);
 }
 function i16(b: Uint8Array, o: number): number {
   const v = u16(b, o);
   return v & 0x8000 ? v - 0x10000 : v;
 }
 function u24(b: Uint8Array, o: number): number {
-  return (b[o] << 16) | (b[o + 1] << 8) | b[o + 2];
+  return (byteAt(b, o) << 16) | (byteAt(b, o + 1) << 8) | byteAt(b, o + 2);
 }
 function u32(b: Uint8Array, o: number): number {
-  return ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  return (
+    ((byteAt(b, o) << 24) |
+      (byteAt(b, o + 1) << 16) |
+      (byteAt(b, o + 2) << 8) |
+      byteAt(b, o + 3)) >>>
+    0
+  );
 }
 function fourCC(b: Uint8Array, o: number): string {
-  return String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+  return String.fromCharCode(byteAt(b, o), byteAt(b, o + 1), byteAt(b, o + 2), byteAt(b, o + 3));
 }
 
 /**

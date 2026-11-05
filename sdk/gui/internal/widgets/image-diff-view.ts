@@ -466,6 +466,7 @@ export class ImageDiffView extends Widget {
       at < 0 ? (by > 0 ? 0 : regions.length - 1) : (at + by + regions.length) % regions.length;
     this.#region.set(next);
     const region = regions[next];
+    if (!region) return;
     const zoomed = untrack(() => this.#shown.get()) === "zoom";
     const scale = zoomed ? untrack(() => this.#zoom.get()) : 1;
     if (this.lifecycle !== "mounted") return;

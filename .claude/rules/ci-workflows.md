@@ -161,6 +161,32 @@ No pin needed (no ambient-node step):
   `busybox-rebuild.yml` (no node), `sync-linux-engine.yml` (git/grep +
   `peter-evans/create-pull-request` JS action).
 
+## PR queue cleanup and migration test selection
+
+`ci.yml` also listens for `pull_request_target: closed`. That event shares the
+PR's workflow concurrency group and cancels its queued/running checks; the
+`checks` job skips the close event before acquiring a runner or entering
+`ci-checks-lima`. Merges still get the normal push-to-main check. Do not give
+close events a separate concurrency group or move cancellation into a job
+behind the same queue it is supposed to clear.
+
+On open PRs, `dorny/paths-filter` reads the PR file list with a
+read-only `pull-requests` permission. `scripts/test-selection.mjs` omits only
+the enumerated migration fixture files when the filter explicitly says they
+are unchanged. Migration scripts/helpers, SDK declarations, vendor code,
+compiler/package configuration, patches and the tree map all select them.
+The two tests that inspect the live repository are in
+`scripts/toolkit-migration-contract.test.js` and always run. A missing or failed
+filter runs everything, as do local tests, branch pushes and manual dispatches.
+PRs at or above the API's 3000-file limit also run everything.
+Keep new migration dependencies in the filter; new test paths are included
+by default until explicitly classified. Ordinary application tests are never
+filtered by this mechanism.
+
+The full typecheck includes `tsconfig.system.json`, which covers the vnet
+source set with identical compiler options. `tsconfig.vnet.json` stays useful
+for focused local runs but is not a second invocation in the full gate.
+
 ## Catalog rebuild (blog feed + help index)
 
 `rebuild-catalogs.yml` runs on `push` to `main` and `wrench-integration`

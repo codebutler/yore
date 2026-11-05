@@ -28,7 +28,16 @@ export const membersRemoteDesktopDiscovery = (
     events: {
       Hosts: (fire) => {
         o.onHosts((p0) => {
-          fire({ e: { hosts: [...p0] } });
+          fire({
+            e: {
+              hosts: [
+                ...((value) => {
+                  if (value === undefined) throw new Error("Missing hosts in onHosts event");
+                  return value;
+                })(p0),
+              ],
+            },
+          });
         });
       },
     },
@@ -73,12 +82,26 @@ export const membersRemoteDesktopViewer = (
     events: {
       Status: (fire) => {
         o.onStatus((p0) => {
-          fire({ e: { text: p0 } });
+          fire({
+            e: {
+              text: ((value) => {
+                if (value === undefined) throw new Error("Missing text in onStatus event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       Close: (fire) => {
         o.onClose((p0) => {
-          fire({ e: { reason: p0 } });
+          fire({
+            e: {
+              reason: ((value) => {
+                if (value === undefined) throw new Error("Missing reason in onClose event");
+                return value;
+              })(p0),
+            },
+          });
         });
       },
       Change: (fire) => {

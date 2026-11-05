@@ -467,6 +467,7 @@ export class DesktopWindowSystem {
     for (let index = this.#activeStack.length - 1; index >= 0; index--) {
       if (!ownsOperation()) return;
       const candidate = this.#activeStack[index];
+      if (!candidate) continue;
       if (
         this.#isRegistered(candidate) &&
         candidate._presentationAlive() &&
@@ -510,6 +511,7 @@ export class DesktopWindowSystem {
   activeWindow(): Window | null {
     for (let index = this.#activeStack.length - 1; index >= 0; index--) {
       const candidate = this.#activeStack[index];
+      if (!candidate) continue;
       if (!this.#isRegistered(candidate)) continue;
       const state = windowSystem(candidate).frameState();
       if (state.active && !state.pinned && !state.minimized) return candidate;
@@ -523,6 +525,7 @@ export class DesktopWindowSystem {
     const recent: Window[] = [];
     for (let index = this.#activeStack.length - 1; index >= 0; index--) {
       const candidate = this.#activeStack[index];
+      if (!candidate) continue;
       if (this.#isRegistered(candidate) && !recent.includes(candidate)) recent.push(candidate);
     }
     const rest = this.windows()
@@ -541,6 +544,7 @@ export class DesktopWindowSystem {
   frontmost(app?: string): Window | null {
     for (let index = this.#activeStack.length - 1; index >= 0; index--) {
       const candidate = this.#activeStack[index];
+      if (!candidate) continue;
       if (this.#isRegistered(candidate) && (app === undefined || candidate.app() === app))
         return candidate;
     }

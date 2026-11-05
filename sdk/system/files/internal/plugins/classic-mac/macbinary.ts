@@ -31,12 +31,18 @@ export interface MacBinaryHeader {
 
 const HEADER_LEN = 128;
 
+function byteAt(bytes: Uint8Array, offset: number): number {
+  const byte = bytes[offset];
+  if (byte === undefined) throw new RangeError(`MacBinary byte ${offset} is missing`);
+  return byte;
+}
+
 // CRC-16/XMODEM (poly 0x1021, init 0), as MacBinary II specifies for
 // header bytes 0..123.
 export function crc16xmodem(bytes: Uint8Array, start = 0, end = bytes.length): number {
   let crc = 0;
   for (let i = start; i < end; i++) {
-    crc ^= bytes[i] << 8;
+    crc ^= byteAt(bytes, i) << 8;
     for (let b = 0; b < 8; b++) {
       crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
     }
@@ -49,7 +55,12 @@ function pad128(n: number): number {
 }
 
 function fourCC(bytes: Uint8Array, off: number): string {
-  return String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+  return String.fromCharCode(
+    byteAt(bytes, off),
+    byteAt(bytes, off + 1),
+    byteAt(bytes, off + 2),
+    byteAt(bytes, off + 3),
+  );
 }
 
 // Printable-ASCII test for a four-char code — a real OSType is almost
@@ -61,7 +72,11 @@ function printableFourCC(s: string): boolean {
 
 function u32(bytes: Uint8Array, off: number): number {
   return (
-    ((bytes[off] << 24) | (bytes[off + 1] << 16) | (bytes[off + 2] << 8) | bytes[off + 3]) >>> 0
+    ((byteAt(bytes, off) << 24) |
+      (byteAt(bytes, off + 1) << 16) |
+      (byteAt(bytes, off + 2) << 8) |
+      byteAt(bytes, off + 3)) >>>
+    0
   );
 }
 
@@ -74,8 +89,8 @@ function u32(bytes: Uint8Array, off: number): number {
  */
 export function parseMacBinary(bytes: Uint8Array, totalSize: number): MacBinaryHeader | null {
   if (bytes.length < HEADER_LEN || totalSize < HEADER_LEN) return null;
-  if (bytes[0] !== 0 || bytes[74] !== 0) return null;
-  const nameLen = bytes[1];
+  if (byteAt(bytes, 0) !== 0 || byteAt(bytes, 74) !== 0) return null;
+  const nameLen = byteAt(bytes, 1);
   if (nameLen < 1 || nameLen > 63) return null;
 
   const type = fourCC(bytes, 65);
@@ -94,12 +109,12 @@ export function parseMacBinary(bytes: Uint8Array, totalSize: number): MacBinaryH
   // MacBinary II: version bytes @122/123 ≥ 129 and a CRC over 0..123.
   // MacBinary I: byte 82 must be zero and there is no CRC.
   let crcValid = false;
-  const isMBII = bytes[122] >= 129 && bytes[123] >= 129;
+  const isMBII = byteAt(bytes, 122) >= 129 && byteAt(bytes, 123) >= 129;
   if (isMBII) {
-    const stored = (bytes[124] << 8) | bytes[125];
+    const stored = (byteAt(bytes, 124) << 8) | byteAt(bytes, 125);
     crcValid = crc16xmodem(bytes, 0, 124) === stored;
     if (!crcValid) return null;
-  } else if (bytes[82] !== 0) {
+  } else if (byteAt(bytes, 82) !== 0) {
     return null;
   }
 
@@ -107,13 +122,13 @@ export function parseMacBinary(bytes: Uint8Array, totalSize: number): MacBinaryH
   // and non-ASCII bytes pass through as Latin-1 look-alikes — good
   // enough for a display name.
   let name = "";
-  for (let i = 0; i < nameLen; i++) name += String.fromCharCode(bytes[2 + i]);
+  for (let i = 0; i < nameLen; i++) name += String.fromCharCode(byteAt(bytes, 2 + i));
 
   return {
     name,
     type,
     creator,
-    finderFlags: (bytes[73] << 8) | bytes[101],
+    finderFlags: (byteAt(bytes, 73) << 8) | byteAt(bytes, 101),
     dataLength,
     rsrcLength,
     dataOffset,

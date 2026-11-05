@@ -62,6 +62,7 @@ forms:
           Change: hostSelected
         props:
           empty: No desktops available
+          bordered: false
           widthSizing: fill
           heightSizing: fill
       - id: c_documents

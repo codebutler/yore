@@ -372,6 +372,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const seen = new Map<string, FileEntry>();
     for (const m of mountsUnder(path)) {
       const firstSeg = m.path.slice(prefix.length).split("/")[0];
+      if (!firstSeg) throw new Error(`Mount ${m.path} has no child segment beneath ${path}`);
       if (!seen.has(firstSeg)) {
         const full = prefix + firstSeg;
         // The synthesized row represents the child mount's root from the
@@ -425,8 +426,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // netFS uses this to mark one-segment-deep files inside any peer's
   // shared folder (e.g. `/Neighbors/<peer>/Shared/foo.txt`) as writable
   // while everything else under `/Neighbors` is read-only.
-  function reshape(backend: Mount, records: Array<object | null>) {
-    if (!Array.isArray(records)) return records;
+  function reshape(backend: Mount, records: Array<object | null>): FileEntry[] {
     const checker =
       backend.fs && typeof backend.fs.isWritablePath === "function"
         ? backend.fs.isWritablePath
@@ -434,6 +434,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return records.map((r0) => {
       // Backend records always carry a sub-path (the null in list()'s
       // element type is a legacy-backend concession, never seen here).
+      if (!r0) throw new Error("Filesystem backend returned an empty record");
       const r = r0 as FileEntry & { path: string };
       const sub = r.path;
       const writable = r.writable === false ? false : checker ? !!checker(sub) : true;
@@ -455,6 +456,17 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         ...fill,
       });
     });
+  }
+
+  function reshapeOne(
+    backend: Mount,
+    record: object | null,
+  ): FileEntry & { id: string; path: string } {
+    const entry = reshape(backend, [record])[0];
+    if (!entry) throw new Error("Filesystem record reshape returned no entry");
+    if (typeof entry.id !== "string" || typeof entry.path !== "string")
+      throw new Error("Filesystem backend record is missing its id or path");
+    return { ...entry, id: entry.id, path: entry.path };
   }
 
   // Return only the keys of `overlay` that `r` doesn't already declare —
@@ -517,7 +529,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const sub = subPathFor(backend, path);
       const rec = await backend.fs.stat(sub);
       if (rec) {
-        const entry = reshape(backend, [rec])[0];
+        const entry = reshapeOne(backend, rec);
         const live = liveWriters.get(path)?.size;
         if (live != null && entry.type !== "folder") return { ...entry, size: live };
         return entry;
@@ -619,7 +631,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = writableBackend("write", path);
     const sub = subPathFor(backend, path);
     const result = await backend.fs.write!(sub, payload, writeCtx(opts));
-    const entry = reshape(backend, [result])[0];
+    const entry = reshapeOne(backend, result);
     notifyChange(path, { id: entry.id });
     return entry;
   }
@@ -718,7 +730,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (opts?.icon && sub !== "/" && !(result as FileEntry | null)?.icon) {
       result = await backend.fs.patch!(sub, { icon: opts.icon });
     }
-    const entry = reshape(backend, [result])[0];
+    const entry = reshapeOne(backend, result);
     notifyChange(path, { id: entry.id });
     return entry;
   }
@@ -741,14 +753,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           existing &&
           isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
         ) {
-          return reshape(backend, [existing])[0];
+          return reshapeOne(backend, existing);
         }
       } catch {
         /* fall through to the write */
       }
     }
     const result = await backend.fs.patch!(sub, partial, writeCtx(opts));
-    const entry = reshape(backend, [result])[0];
+    const entry = reshapeOne(backend, result);
     notifyChange(path, { id: entry.id, ...(opts?.bookkeeping ? { bookkeeping: true } : {}) });
     return entry;
   }
@@ -858,7 +870,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const srcSub = subPathFor(srcBackend, srcPath);
     const dstSub = subPathFor(dstBackend, dstPath);
     const result = await srcBackend.fs.move!(srcSub, dstSub);
-    const entry = reshape(dstBackend, [result])[0];
+    const entry = reshapeOne(dstBackend, result);
     // Enriched move event so editor apps can follow the file. id is the
     // *same* inode on both sides (the whole point of the inode model);
     // fromId/toId are aliases for legacy bandaid handlers.
@@ -1075,7 +1087,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = backendForId(id);
     if (!backend) return null;
     const rec = await backend.fs.statById!(id);
-    return rec ? reshape(backend, [rec])[0] : null;
+    return rec ? reshapeOne(backend, rec) : null;
   }
 
   async function readById(id: string): Promise<FileEntry> {
@@ -1093,7 +1105,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
     const result = await backend.fs.writeById!(id, record, writeCtx(opts));
-    const entry = reshape(backend, [result])[0];
+    const entry = reshapeOne(backend, result);
     notifyChange(entry.path, { id });
     return entry;
   }
@@ -1117,14 +1129,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           existing &&
           isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
         ) {
-          return reshape(backend, [existing])[0];
+          return reshapeOne(backend, existing);
         }
       } catch {
         /* fall through to the write */
       }
     }
     const result = await backend.fs.patchById!(id, partial, writeCtx(opts));
-    const entry = reshape(backend, [result])[0];
+    const entry = reshapeOne(backend, result);
     notifyChange(entry.path, { id });
     return entry;
   }
@@ -1158,7 +1170,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (!before) throw new Error("ENOENT: id " + id);
     const beforePath = backend.path + (before.path === "/" ? "" : before.path);
     const after = await backend.fs.renameById!(id, { name, parentId, overwrite });
-    const entry = reshape(backend, [after])[0];
+    const entry = reshapeOne(backend, after);
     const moveEvt = {
       kind: "move",
       from: beforePath,
@@ -1213,7 +1225,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       throw new Error("ENOENT: id " + id);
     }
     const result = await backend.fs.restoreVersionById(id, vid, writeCtx(opts));
-    const entry = reshape(backend, [result])[0];
+    const entry = reshapeOne(backend, result);
     notifyChange(entry.path, { id });
     return entry;
   }
@@ -1376,12 +1388,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // Migrate legacy top-level system folders into /Home/Library. The
     // owning apps stamp their icons on next launch; we just need the
     // data to be in place at the new path.
-    for (const [legacy, modern] of [
+    const migrations: readonly (readonly [string, string])[] = [
       ["/Home/Mail", "/Home/Library/Mail"],
       ["/Home/Calendar", "/Home/Library/Calendar"],
       ["/Home/Cards", "/Home/Library/Cards"],
       ["/Home/Quick Launch", "/Home/Library/Launcher"],
-    ]) {
+    ];
+    for (const [legacy, modern] of migrations) {
       try {
         const src = await stat(legacy);
         if (!src) continue;

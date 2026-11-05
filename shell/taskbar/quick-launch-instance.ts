@@ -155,7 +155,9 @@ export function createQuickLaunchInstance(dependencies: QuickLaunchDependencies)
     const newOrd = (leftOrd + rightOrd) / 2;
     if (newOrd - leftOrd < 1 || rightOrd - newOrd < 1) {
       const order = others.slice();
-      order.splice(insertIdx, 0, entries[srcIdx]);
+      const source = entries[srcIdx];
+      if (!source) return;
+      order.splice(insertIdx, 0, source);
       let n = 100;
       for (const entry of order) {
         if (retired || !current()) return;

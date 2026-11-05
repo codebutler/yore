@@ -608,13 +608,16 @@ async function packOne(vid: number) {
   const sources = streamSources(snapshot);
   const buffers = await Promise.all(sources.map(sourceBytes));
   const encoded = await encodeStreams(buffers);
+  if (encoded.length !== sources.length)
+    throw new Error("Version pack encoder returned an incomplete source list");
+  const encodedSources = sources.map((source, i) => {
+    const chunks = encoded[i];
+    if (!chunks) throw new Error(`Version pack encoder omitted source ${i}`);
+    return { source, chunks };
+  });
   const encodedAt = performance.now();
   await tx("readwrite", async (_s, t) => {
-    const done = await commitPack(
-      packStore(t),
-      vid,
-      sources.map((source, i) => ({ source, chunks: encoded[i] })),
-    );
+    const done = await commitPack(packStore(t), vid, encodedSources);
     await reqAsync(t.objectStore(PACK_QUEUE).delete(vid));
     await reqAsync(t.objectStore(PENDING).delete(vid));
     if (done) await pruneRecord(ledger(t), row.recordId, Date.now());

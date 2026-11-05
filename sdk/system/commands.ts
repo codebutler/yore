@@ -53,7 +53,7 @@ function resolvePath(cwd: string, p: string) {
 // Usage text is built from the desktop's mounter catalog, so every
 // available volume type documents itself — nothing here names one.
 async function mountUsage(desktop: Desktop) {
-  const rows = [["mount", "list mounted volumes"]];
+  const rows: [string, string][] = [["mount", "list mounted volumes"]];
   for (const mt of (await desktop.listMounters?.()) ?? []) {
     rows.push([`mount ${mt.argForm}`, mt.summary]);
   }
@@ -105,8 +105,13 @@ export function createHostCommands(
   });
 
   m.set("quit", async (ctx: HostCtx) => {
+    const target = ctx.argv[1];
+    if (!target) {
+      err(ctx, "quit: usage: quit <app|pid>\n");
+      return 1;
+    }
     try {
-      await desktop.quit(ctx.argv[1]);
+      await desktop.quit(target);
       return 0;
     } catch (e) {
       err(ctx, `quit: ${(e as Error)?.message ?? e}\n`);

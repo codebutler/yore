@@ -29,7 +29,8 @@ const withKit = () => {
 const FRAME_DEBUG = "yore.wrench.frameDebug";
 
 export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
-  const worker = createModuleWorker(url);
+  const worker = createModuleWorker(new URL("./painter-worker-entry.ts", import.meta.url));
+  worker.postMessage({ type: "painter-worker-init", url: new URL(String(url), SITE_ROOT).href });
   const surfaces = new Map<number, DrawingSurfaceEvents>();
   const messages = new Set<(data: JsonValue) => void>();
   const errors = new Set<(message: string) => void>();

@@ -73,6 +73,7 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
           apply(number);
         return { type: "consume" };
       }
+      return undefined;
     });
     return new Box().flexRow().items("center").gap(4).child(new Text(label).size(13)).child(input);
   }
@@ -372,11 +373,12 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
         .size(13)
         .bindText(
           computed(() =>
-            e.selected.get().length > 1
-              ? `${e.selected.get().length} notes`
-              : e.selected.get()[0]
-                ? noteName(e.selected.get()[0].pitch)
-                : "No note",
+            (() => {
+              const selected = e.selected.get();
+              if (selected.length > 1) return `${selected.length} notes`;
+              const note = selected[0];
+              return note ? noteName(note.pitch) : "No note";
+            })(),
           ),
         ),
     )

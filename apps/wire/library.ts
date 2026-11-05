@@ -477,7 +477,7 @@ export function reset() {
 
 // ── Watchers (auto-rescan on VFS mutations) ────────────────────────
 
-let watchTimer: number | null = null;
+let watchTimer: ReturnType<typeof setTimeout> | null = null;
 const dirtyRoots = new Set<string>();
 
 export function installWatchers() {

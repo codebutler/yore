@@ -16,6 +16,7 @@ import type {
 import type { Rect } from "./types.ts";
 import { RichDocumentSource, type RichParagraphPosition } from "./rich-document-source.ts";
 import type { RichTextTreePoint, RichTextTreeSelection } from "./rich-text-contract.ts";
+import { skiaAt } from "./skia-values.ts";
 export type { RichParagraphPosition } from "./rich-document-source.ts";
 
 /** Host-resolved paragraph boxes, in the admitted tree's document order.
@@ -354,7 +355,7 @@ export class SkiaRichDocument {
       source &&
       (source.paragraphs.length !== plans.length ||
         plans.some((plan, index) => {
-          const expected = source.paragraphs[index].source;
+          const expected = skiaAt(source.paragraphs, index, "Rich source paragraph").source;
           const breaks = plan.hardBreaks ?? [];
           return (
             plan.source !== expected.text ||
@@ -432,7 +433,7 @@ export class SkiaRichDocument {
           let arranged = 0;
           if (arrange) {
             const reshape = async (index: number, bands: readonly WrapBand[]) => {
-              const { plan, paragraph: old } = shaped[index];
+              const { plan, paragraph: old } = skiaAt(shaped, index, "Shaped rich paragraph");
               if (old.unavailable) return old;
               const paragraph = await (cache ?? SkiaRichParagraph).prepare(
                 text,
@@ -467,7 +468,9 @@ export class SkiaRichDocument {
             objects = arrangement.objects ?? [];
             arranged = Number.isFinite(arrangement.width) ? arrangement.width! : 0;
             heights = shaped.map(({ paragraph }, index) =>
-              arrangement.lineBoxes[index] ? paragraph.height : 0,
+              skiaAt(arrangement.lineBoxes, index, "Rich paragraph line box")
+                ? paragraph.height
+                : 0,
             );
             height = arrangement.height;
           } else {
@@ -493,9 +496,9 @@ export class SkiaRichDocument {
             return {
               paragraph,
               left: plan.insetLeft,
-              top: tops[index],
+              top: skiaAt(tops, index, "Rich paragraph top"),
               end: plan.source.length,
-              height: heights[index],
+              height: skiaAt(heights, index, "Rich paragraph height"),
               width: boxWidth(plan),
               area: areas[index] ?? null,
             };
@@ -535,14 +538,14 @@ export class SkiaRichDocument {
           document.objects = next.objects;
           document.#watchParagraphs();
         } catch (error) {
-          for (let i = 0; i < shaped.length; i++)
-            if (shaped[i].paragraph !== original[i].paragraph) {
-              shaped[i].paragraph.dispose();
-              shaped[i] = {
-                ...original[i],
-                paragraph: original[i].paragraph.retain(),
-              };
+          for (let i = 0; i < shaped.length; i++) {
+            const current = skiaAt(shaped, i, "Shaped rich paragraph");
+            const prior = skiaAt(original, i, "Original rich paragraph");
+            if (current.paragraph !== prior.paragraph) {
+              current.paragraph.dispose();
+              shaped[i] = { ...prior, paragraph: prior.paragraph.retain() };
             }
+          }
           throw error;
         }
       };
@@ -627,7 +630,7 @@ export class SkiaRichDocument {
     const distance = (start: number, size: number, at: number) =>
       at < start ? start - at : at > start + size ? at - (start + size) : 0;
     let best = -1;
-    let score = [Infinity, Infinity, Infinity];
+    let score: [number, number, number] = [Infinity, Infinity, Infinity];
     this.blocks.forEach((block, index) => {
       if (block.height === 0) return;
       const area = block.area;
@@ -637,9 +640,13 @@ export class SkiaRichDocument {
         distance(area.top, area.height, y) === 0;
       const dx = distance(block.left, block.width, x);
       const dy = distance(block.top, block.height, y);
-      const next = [inside ? 0 : dx > 0 ? 2 : 1, dy, dx];
-      const order = next.findIndex((value, at) => value !== score[at]);
-      if (order < 0 || next[order] > score[order]) return;
+      const next: [number, number, number] = [inside ? 0 : dx > 0 ? 2 : 1, dy, dx];
+      const order = next.findIndex((value, at) => value !== skiaAt(score, at, "Rich block score"));
+      if (
+        order < 0 ||
+        skiaAt(next, order, "Rich block distance") > skiaAt(score, order, "Rich block score")
+      )
+        return;
       best = index;
       score = next;
     });
@@ -684,7 +691,7 @@ export class SkiaRichDocument {
     if (!Number.isFinite(x) || !Number.isFinite(y))
       throw new RangeError("Invalid rich pointer position");
     const index = this.#blockAt(x, y);
-    const block = this.blocks[index];
+    const block = skiaAt(this.blocks, index, "Rich document block");
     return {
       block: index,
       offset: block.paragraph.hit(x - block.left, y - block.top, affinity),
@@ -700,7 +707,7 @@ export class SkiaRichDocument {
       to = forward ? focus : anchor;
     const rects: Rect[] = [];
     for (let index = from.block; index <= to.block; index++) {
-      const block = this.blocks[index];
+      const block = skiaAt(this.blocks, index, "Rich document block");
       const start = index === from.block ? from.offset : 0;
       const end = index === to.block ? to.offset : block.end;
       for (const rect of block.paragraph.ranges(start, end)) rects.push(placedRect(rect, block));
@@ -741,13 +748,13 @@ export class SkiaRichDocument {
     if (!Number.isFinite(x) || (direction !== -1 && direction !== 1))
       throw new RangeError("Invalid rich vertical navigation");
     let index = position.block;
-    let block = this.blocks[index];
+    let block = skiaAt(this.blocks, index, "Rich document block");
     let line = block.paragraph.line(position.offset, affinity) + direction;
     if (line < 0 || line >= block.paragraph.lineCount) {
       const next = this.#blockBeyond(index, this.caret(position, affinity), direction, x);
       if (next === null) return { point: source.point(position, affinity), x, affinity };
       index = next;
-      block = this.blocks[index];
+      block = skiaAt(this.blocks, index, "Rich document block");
       line = direction > 0 ? 0 : block.paragraph.lineCount - 1;
     }
     const hit = block.paragraph.hitLine(line, x - block.left);
@@ -799,7 +806,7 @@ export class SkiaRichDocument {
     } while (this.blocks[index]?.height === 0);
     if (index < 0 || index >= this.blocks.length)
       return { point: source.point(position, affinity), affinity };
-    const offset = direction > 0 ? 0 : this.blocks[index].end;
+    const offset = direction > 0 ? 0 : skiaAt(this.blocks, index, "Rich document block").end;
     return { point: source.point({ block: index, offset }, direction), affinity: 1 };
   }
 
@@ -856,7 +863,7 @@ export class SkiaRichDocument {
     }
     const block =
       kind === "document" ? (direction < 0 ? 0 : this.blocks.length - 1) : position.block;
-    const offset = direction < 0 ? 0 : this.blocks[block].end;
+    const offset = direction < 0 ? 0 : skiaAt(this.blocks, block, "Rich document block").end;
     return { point: source.point({ block, offset }, direction), affinity: direction };
   }
 

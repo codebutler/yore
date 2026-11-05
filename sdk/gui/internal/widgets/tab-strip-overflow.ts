@@ -25,6 +25,12 @@ import type { Widget } from "./widget.ts";
 export const TABS_OVERFLOW_DEBUG = "yore.tabs.overflowDebug";
 const dbg = (...values: unknown[]) => flagLog(TABS_OVERFLOW_DEBUG, "tabs-overflow", ...values);
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 export interface OverflowTab {
   readonly widget: Widget;
   readonly label: string;
@@ -103,9 +109,13 @@ export class TabStripOverflow {
       }
       const host = strip.measure();
       const rects = tabs.map((tab) => tab.widget.measure());
-      const inset = Math.max(0, rects[0].left - host.left);
-      const gap = rects.length > 1 ? Math.max(0, rects[1].left - rects[0].right) : 0;
-      const available = host.right - inset - rects[0].left;
+      const firstRect = requiredAt(rects, 0, "Measured tab rectangle");
+      const inset = Math.max(0, firstRect.left - host.left);
+      const gap =
+        rects.length > 1
+          ? Math.max(0, requiredAt(rects, 1, "Measured tab rectangle").left - firstRect.right)
+          : 0;
+      const available = host.right - inset - firstRect.left;
       const base = {
         widths: rects.map((rect) => rect.width),
         gap,
@@ -128,7 +138,7 @@ export class TabStripOverflow {
       }
       this.#first = result.overflowing ? result.first : 0;
       const hidden = hiddenTabs(result, tabs.length);
-      for (const index of hidden) tabs[index].widget.hidden(true);
+      for (const index of hidden) requiredAt(tabs, index, "Overflow tab").widget.hidden(true);
       dbg(strip.id, why, {
         available,
         widths: base.widths,

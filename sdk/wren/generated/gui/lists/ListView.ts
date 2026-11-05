@@ -67,6 +67,11 @@ export const ListView = defineClass("ListView", {
       "Selects the row with key `id` (null for none).",
       { wren: { get: "return this.getValue()", set: "this.value(value)" }, bind: "bindValue" },
     ),
+    bordered: prop(
+      t.bool,
+      "Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.",
+      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" } },
+    ),
     empty: prop(t.string, "The text shown when there are no items.", {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
@@ -178,6 +183,13 @@ export const ListView = defineClass("ListView", {
       "Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.",
       { fluent: true, nowait: true },
     ),
+    bordered: method(
+      { value: t.bool },
+      t.void,
+      "Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.",
+      { fluent: true, nowait: true },
+    ),
+    isBordered: method({}, t.bool, "Whether the list draws its border."),
     empty: method({ text: t.string }, t.void, "The text shown when there are no items.", {
       fluent: true,
       nowait: true,

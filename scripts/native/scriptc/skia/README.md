@@ -55,14 +55,14 @@ the new C context exports. The real AppKit editing/callback test passes 2,245
 assertions; five focused pixel, byte-input, color and ownership tests pass 62
 assertions. The isolated native callback proof also passes again. The relink
 reuses hash-verified bridge and dependency archives and retains only system
-dynamic dependencies. Full repository gates remain pending for this combined
-change.
+dynamic dependencies.
 
 A real Bun desktop comparison against `95032951c`, using the same fresh C
 library, enters `2 + 3 =` through the recorder's native input path. Both Calc
 screenshots show `5` and match pixel for pixel at 1024 × 768; PDFKit opens the
 two-page welcome document and both sessions shut down normally. Lint,
-formatting and typecheck pass; the full test suite remains queued.
+formatting and typecheck pass. The full one-worker repository suite passes
+14,641 tests, with 137 skipped and no failures.
 
 ANGLE worker surfaces remain explicitly unavailable in this static adapter.
 This is not the desktop/Calc acceptance gate.

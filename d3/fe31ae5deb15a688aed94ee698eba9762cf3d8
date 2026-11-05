@@ -1,0 +1,216 @@
+sdk/system/kernel/internal/wasi/net-bridge.ts
+  s_748db6edac0f8f::t_7fd5a7888a8c90 120
+sdk/wren/generated/gui/document/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 46-57,62-69,76-100
+sdk/wren/generated/gui/vector/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 63-103,112-132,138-153
+sdk/wren/generated/gui/values/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 80-87,119-130,180-191
+sdk/wren/generated/lib/archive/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 25
+sdk/net/ssh.ts
+  s_748db6edac0f8f::t_f1e4d10466b863 35,49
+sdk/system/packages/internal/status.ts
+  s_748db6edac0f8f::t_3e71876b0dfc20 74-78
+sdk/system/contacts.ts
+  s_748db6edac0f8f::t_f1e4d10466b863 183
+sdk/system/packages/internal/verify.ts
+  s_748db6edac0f8f::t_041f62892ca720 47-52,94-98,101-105,107-114,118,132-139,156
+sdk/system/kernel/futex.ts
+  s_748db6edac0f8f::t_8bdab27391b04d 69,423,506-507,658
+  s_748db6edac0f8f::t_de6556f2241b36 1308-1310
+  s_748db6edac0f8f::t_42b5dc591b6011 57-62
+  s_748db6edac0f8f::t_007a29f2ee274f 63-68,70-77
+  s_748db6edac0f8f::t_22d9472f6d050c 261-264,301-303,338-339,371,414,483-485,613-614,655,669,916-917,986-987,991,1028,1042,1054,1056,1069,1076-1077,1272,1445-1447,1462-1463,1478-1479,1503,1514-1515,1530
+sdk/wren/generated/net/remote-desktop-client/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 31-40,85-92,97-104
+sdk/wren/generated/gui/pictures/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 47-53,60-67,72-83,88-96
+sdk/system/commands.ts
+  s_748db6edac0f8f::t_7a443bbe337732 56,108-112,114
+sdk/system/nostr/internal/nip05.ts
+  s_748db6edac0f8f::t_3e71876b0dfc20 31-34
+sdk/system/files/internal/backends/guest-9p.ts
+  s_748db6edac0f8f::t_7fd5a7888a8c90 310-312,320-321,326
+sdk/wren/generated/gui/tools/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 110-117,126-141,146-161,166-177,182-193,270-277,282-297,302-309,314-325,330-337,342-349,403-418,461-480,487-518,520-576,585-614,616-672,797-833,840-847,937-959,966-969,983-998,1005-1015,1022-1044,1061-1068,1076-1108,1120-1140,1189,1193,1200-1207,1212-1219,1224-1239,1244-1256,1261-1268,1327,1350-1357,1362-1369,1379-1386,1391-1398,1403-1415,1420-1433
+sdk/wren/generated/net/yorelink/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 56-73,109-124,159-166,195-202
+sdk/wren/generated/gui/palette/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 39-46,66-73
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 15
+sdk/net/chat/internal/room-records.ts
+  s_748db6edac0f8f::t_bc1a0998635560 93-96
+sdk/system/midi-playback.ts
+  s_748db6edac0f8f::t_7fd5a7888a8c90 55-56
+sdk/platform/audio.ts
+  s_748db6edac0f8f::t_7fd5a7888a8c90 117-121,351-355,650-654
+sdk/platform/audio-analysis.ts
+  s_748db6edac0f8f::t_bc1a0998635560 50,53
+  s_748db6edac0f8f::t_f1e4d10466b863 42-48
+  s_748db6edac0f8f::t_de6556f2241b36 51-52
+sdk/wren/generated/system/files/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 172
+sdk/net/chat/internal/rooms.ts
+  s_748db6edac0f8f::t_bc1a0998635560 577
+sdk/wren/generated/net/chat/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 59-78,80-91,99-110,115-126,136-144,149-164,169-184
+sdk/system/identity/internal/screen-names.ts
+  s_748db6edac0f8f::t_f1e4d10466b863 86-88
+sdk/wren/generated/gui/content/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 214-221,231-242,247-255,260-270,276-295,301-308,313-321,326-334,339-351,356-367,372-383,420,436-443,448-460,465-475,480-492,651-663,668-677,682-703,711-715,718-754,765-790,796-812,819-838,843-854,890-905,915-922,1002-1013,1018-1026,1096,1113-1124,1129-1140,1145-1153,1158-1165,1170-1178,1183-1201,1347-1358,1363-1370
+sdk/net/chat/internal/room-authority.ts
+  s_748db6edac0f8f::t_bc1a0998635560 85
+sdk/system/packages/internal/install.ts
+  s_748db6edac0f8f::t_7a443bbe337732 289,488-491
+sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts
+  s_748db6edac0f8f::t_7a443bbe337732 38-44,48
+sdk/system/chat-proxy/internal/oscar/session.ts
+  s_748db6edac0f8f::t_621bbe9f9079fa 444,461
+  s_748db6edac0f8f::t_de6556f2241b36 462
+sdk/net/chat/internal/protocol.ts
+  s_748db6edac0f8f::t_de6556f2241b36 409-410
+  s_748db6edac0f8f::t_f1e4d10466b863 407-408,411-412
+sdk/wren/generated/system/dialog/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 151
+sdk/lib/sh/internal/commands/ping-command.ts
+  s_748db6edac0f8f::t_bc1a0998635560 47
+sdk/wren/generated/gui/bars/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 21-28,76-83
+sdk/wren/app-dispatch.ts
+  s_748db6edac0f8f::t_c29c7f8b3fb5fd 100-107,201-203,502,505-509
+sdk/system/scripting/dictionary.ts
+  s_748db6edac0f8f::t_3e71876b0dfc20 329-330
+sdk/system/speech/internal/synthesis-worker.ts
+  s_748db6edac0f8f::t_7fd5a7888a8c90 36,39-42,48-50
+  s_748db6edac0f8f::t_de6556f2241b36 37-38
+sdk/wren/generated/net/socket/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 28-35,40-47,65-75,96-111
+sdk/wren/generated/gui/commands/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 80,103-112
+sdk/lib/sh/internal/ash/sh-session.ts
+  s_748db6edac0f8f::t_54e36427bf0fd0 702-703,714,803
+  s_748db6edac0f8f::t_ba4a7f46c2f3e6 762-766,772-773,778,802,1092-1096,1100,1106,1112,1123
+  s_748db6edac0f8f::t_d394eb97475916 225-226,229,243,245,254,264,267,279,602,613,756,771,792,809,1090,1129
+  s_748db6edac0f8f::t_51dc7dd9b2515a 796
+sdk/wren/generated/system/clipboard/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 28
+tsconfig.system.json
+  s_748db6edac0f8f::t_ebcf44e8855d26 1-8
+sdk/system/web/render.ts
+  s_748db6edac0f8f::t_0fb68c8a9ec7d6 205-209,212,258-261,263-264,280-282,284-286
+sdk/system/appearance/internal/cursor-colors.ts
+  s_748db6edac0f8f::t_4d4f598e7acea3 12-14
+sdk/wren/gen/emit-ts.ts
+  s_748db6edac0f8f::t_8e65c16332da64 1038-1042,1045
+  s_748db6edac0f8f::t_4dec671993eb08 909-911
+  s_748db6edac0f8f::t_4aa4e4cb3e07b1 1029-1030,1035
+sdk/system/files/internal/static-fs.ts
+  s_748db6edac0f8f::t_3e71876b0dfc20 86-87
+sdk/system/mail/internal/protocol.ts
+  s_748db6edac0f8f::t_de6556f2241b36 165-166
+  s_748db6edac0f8f::t_7fd5a7888a8c90 163-164,167-168
+sdk/wren/generated/gui/undo-history/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 38-47,52-61,66-79
+sdk/system/presence/internal/roster.ts
+  s_748db6edac0f8f::t_3e71876b0dfc20 452
+sdk/wren/generated/gui/engines/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 59-66,71-82,87-98,103-110,115-122,127-138,187-205,211-218,223-234,239-254,259-266,271-278,288-295,300-308,318-325,330-346,353-400
+sdk/wren/generated/gui/form/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 37-46
+sdk/wren/generated/gui/toolbar-item/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 30
+sdk/system/vnet.ts
+  s_748db6edac0f8f::t_813e2646dc347e 790-794,808-812,1325-1329
+sdk/wren/generated/gui/lists/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 59,63,72-89,98-121,128-135,140-153,158-165,212,223-238,243-250,255-275,280-296,301-308,391-399,404-413,438-445,490,513-526,531-541,546-553,558-573,578-589,697-714,719-726,731-738,743-751,856-863,923-943,948-959,964-975,980-999,1004-1018,1023-1030,1035-1042,1047-1058,1063-1078,1083-1101,1147-1154,1190-1203,1239-1246,1251-1268
+sdk/wren/generated/gui/toolkit/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 910-925,930-937,942-950,955-970,975-987,992-1010,1015-1026,1033-1051,1060-1080,1089-1093,1102-1130,1132-1187,1196-1225,1227-1283,1292-1323,1330-1349,1354-1373,1380-1411,1413-1440,1449-1501,1510-1562,1571-1622,1632-1661,1671-1700,1710-1739,1756-1763,1768-1779,1786-1819,1821-1892,1901-1936,1943-1962,1969-2028,2042-2044,2161,2203-2210,2281-2288,2293-2300,2305-2312,2324-2355,2357-2384,2391-2398,2403-2410,2513-2520,2525-2532,2544-2575,2577-2604,2651-2658,2798-2800,2833,2840,2999-3007,3012-3020,3025-3032,3039-3070,3077-3097,3102-3113,3319-3326,3331-3338,3343-3354
+sdk/wren/generated/net/rooms/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 41-48,53-60,103-114,135-150
+sdk/wren/generated/gui/sheet/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 73-82,87-98,103-118,125-132,139-146,151-162,167-174
+sdk/system/kernel/internal/tty/line-discipline.ts
+  s_748db6edac0f8f::t_3e71876b0dfc20 132-134
+scripts/typecheck.mjs
+  s_748db6edac0f8f::t_e348640d9bf8f3 58-59
+sdk/platform/tone-renderer.ts
+  s_748db6edac0f8f::t_7fd5a7888a8c90 237
+sdk/wren/generated/gui/floating/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 44-75,77-133,167-174
+sdk/wren/generated/system/speech/host.ts
+  s_748db6edac0f8f::t_bb49030e5edb76 56-63
+vendor/linux-wasm/runtime/dylink.ts
+  s_c8d97e7f5db6f0::t_b3451f18a6778b 108-111,118,129,380,391-393,691-693,814-819,825-830,833-834,838,878-879,888,980,996,998
+vendor/linux-wasm/runtime/nix-store.ts
+  s_ea0966cc4014b6::t_2a2ec807b95026 50-52,56-58,62-66,79,101,104-110,112-114
+vendor/linux-wasm/runtime/softmmu-pass.ts
+  s_d32a35bef22d9f::t_de56a2fb7852c8 88-106,339,362,369,373,377-378,412,416,482-484,578-582,585-589,592-596,612,628,917,1064,1070-1071,1473,1482,1505,1512,1523,1530,1548,1553,1561-1562,1566,1573,1594,1693,1698,1702,2518-2520
+vendor/linux-wasm/runtime/virtio/blk-disk.ts
+  s_ea0966cc4014b6::t_b117d9fad6816c 26-28,33,38
+vendor/linux-wasm/runtime/virtio/shared-queues.ts
+  s_ea0966cc4014b6::t_b1d4bc899ee426 101-106,111
+vendor/linux-wasm/runtime/virtio/console-device.ts
+  s_14a0a19afe67c3::t_3ad53aa80acce1 153
+vendor/linux-wasm/runtime/virtio/net-device.ts
+  s_14a0a19afe67c3::t_e0e77455f65ec2 44
+vendor/linux-wasm/runtime/virtio/ninep-device.ts
+  s_14a0a19afe67c3::t_1323f51c8985e7 100
+vendor/linux-wasm/runtime/virtio/snd-device.ts
+  s_14a0a19afe67c3::t_080744c5ddff84 223,322,458
+vendor/linux-wasm/runtime/virtio/vring.ts
+  s_14a0a19afe67c3::t_733d2a6ebcdd81 163-165
+vendor/linux-wasm/runtime/virtio/vsock-device.ts
+  s_14a0a19afe67c3::t_e12af9f5ca2716 246,505
+vendor/linux-wasm/runtime/virtio/wl-device.ts
+  s_14a0a19afe67c3::t_71e35048faf26e 272-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d3fe31ae5deb15a688aed94ee698eba9762cf3d8",
+  "prompts": {},
+  "sessions": {
+    "s_14a0a19afe67c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a0693a7afaf94d81f",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+vendor/linux-wasm/SOURCE.md
+  s_d32a35bef22d9f::t_e6b7dc5a01531e 140
+vendor/linux-wasm/runtime/kernel-host.ts
+  s_d32a35bef22d9f::t_f35ef054391aaf 173-175
+vendor/linux-wasm/runtime/kernel-worker.ts
+  s_d32a35bef22d9f::t_eceb7ac3d83664 726
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da7aee5a56cbb135855cf9981ca29a524516b482",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

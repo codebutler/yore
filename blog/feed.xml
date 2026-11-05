@@ -119,6 +119,22 @@
     <content type="text/markdown" src="2026-11-04-the-frame-that-forgot-the-stack-moved.md"/>
   </entry>
   <entry>
+    <title>The wire was the garbage</title>
+    <id>2026-11-04-the-wire-was-the-garbage</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-04-the-wire-was-the-garbage.md"/>
+    <published>2026-11-04T18:57:35Z</published>
+    <updated>2026-11-04T18:57:35Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wren"/>
+    <category term="wasm"/>
+    <category term="performance"/>
+    <category term="profiling"/>
+    <category term="bindings"/>
+    <summary>Every Wren host call wrote its arguments as JSON, in Wren. Measured in place, that cost five times what a micro-benchmark said, because every String it built was traced by every collection. Moving the encoding out of Wren, and two smaller fixes after it, made Repeater rows about twice as fast in Chrome, and turned up a latent interpreter bug on the way.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-04-the-wire-was-the-garbage.md"/>
+  </entry>
+  <entry>
     <title>Whose run is it? Settling Wren&#39;s awaited blocks, and why the Wrench collapse waited</title>
     <id>2026-11-04-whose-run-is-it</id>
     <link rel="alternate" type="text/markdown" href="2026-11-04-whose-run-is-it.md"/>

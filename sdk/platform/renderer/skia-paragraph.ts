@@ -11,6 +11,7 @@ import type {
   SkiaTextStyle as TextStyle,
 } from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
+import { skiaColor, skiaRect } from "./skia-values.ts";
 import { fauxBold, isBoldWeight } from "../font-assets.ts";
 import { storageHost } from "../storage-host.ts";
 import { wrapSegments, type WrapBand, type WrapLine, type WrapSegment } from "./float-wrap.ts";
@@ -863,12 +864,15 @@ export class SkiaParagraphText {
         const rect = rects[placeholder++];
         if (piece.kind === "tab") {
           let index = 0;
-          for (let i = 0; i < lines.length; i++) if (lines[i].startIndex <= at) index = i;
+          for (let i = 0; i < lines.length; i++) {
+            const metric = lines[i];
+            if (metric && metric.startIndex <= at) index = i;
+          }
           if (index !== line) {
             line = index;
             carry = 0;
           }
-          const x = (rect ? rect.rect[0] : 0) - (lines[index]?.left ?? 0) + carry;
+          const x = (rect ? skiaRect(rect.rect)[0] : 0) - (lines[index]?.left ?? 0) + carry;
           let width = stop > 0 ? stop - (((x % stop) + stop) % stop) : 0;
           if (stop > 0 && width < space / 2) width += stop;
           widths.push(width);
@@ -949,9 +953,10 @@ export class SkiaParagraphText {
 
   /** The segment a point relative to the paragraph's top-left falls in. */
   #segmentAt(segments: readonly WrapSegment[], y: number): WrapSegment {
-    return (
-      segments.find((segment) => y < segment.top + segment.height) ?? segments[segments.length - 1]
-    );
+    const segment =
+      segments.find((candidate) => y < candidate.top + candidate.height) ?? segments.at(-1);
+    if (!segment) throw new Error("Paragraph has no wrap segments");
+    return segment;
   }
 
   #deleteParagraph(paragraph: Paragraph): void {
@@ -1272,7 +1277,7 @@ export class SkiaParagraphText {
                 this.kit.RectWidthStyle.Tight,
               );
               for (const { rect } of boxes) {
-                const [l, t, r, b] = rect;
+                const [l, t, r, b] = skiaRect(rect);
                 if (ox + r < clip.left || ox + l > clip.left + clip.width || r <= l) continue;
                 const py = (t + b) / 2;
                 const info = part.paragraph.getClosestGlyphInfoAtCoordinate((l + r) / 2, py);
@@ -1679,13 +1684,10 @@ export class SkiaParagraphText {
           tight ? this.kit.RectHeightStyle.Tight : this.kit.RectHeightStyle.Max,
           this.kit.RectWidthStyle.Tight,
         )
-        .map(({ rect, dir }) => ({
-          left: rect[0],
-          top: rect[1],
-          width: rect[2] - rect[0],
-          height: rect[3] - rect[1],
-          dir,
-        }));
+        .map(({ rect, dir }) => {
+          const [left, top, right, bottom] = skiaRect(rect);
+          return { left, top, width: right - left, height: bottom - top, dir };
+        });
     /** The text's own box beside a caret on `line`: the character the caret
      * belongs to, else its other neighbour when that one is text on the same
      * line. An object (a placeholder) beside no text gives its own box. */
@@ -1712,12 +1714,10 @@ export class SkiaParagraphText {
       placeholders: () =>
         current()
           .getRectsForPlaceholders()
-          .map(({ rect }) => ({
-            left: rect[0],
-            top: rect[1],
-            width: rect[2] - rect[0],
-            height: rect[3] - rect[1],
-          })),
+          .map(({ rect }) => {
+            const [left, top, right, bottom] = skiaRect(rect);
+            return { left, top, width: right - left, height: bottom - top };
+          }),
       intrinsic: () => ({
         min: current().getMinIntrinsicWidth(),
         max: current().getMaxIntrinsicWidth(),
@@ -1760,7 +1760,7 @@ export class SkiaParagraphText {
         const info = paragraph.getClosestGlyphInfoAtCoordinate(x, y);
         if (!info) return null;
         const { start, end } = info.graphemeClusterTextRange;
-        const bounds = info.graphemeLayoutBounds;
+        const bounds = skiaRect(info.graphemeLayoutBounds);
         if (
           start >= value.length ||
           end <= start ||
@@ -1980,11 +1980,10 @@ export class SkiaParagraphText {
     const fill = new this.kit.Paint();
     try {
       fill.setColor(selection.color);
-      for (const { rect } of rects)
-        canvas.drawRect(
-          this.kit.LTRBRect(x + rect[0], y + rect[1], x + rect[2], y + rect[3]),
-          fill,
-        );
+      for (const { rect } of rects) {
+        const [left, top, right, bottom] = skiaRect(rect);
+        canvas.drawRect(this.kit.LTRBRect(x + left, y + top, x + right, y + bottom), fill);
+      }
     } finally {
       fill.delete();
     }
@@ -2018,7 +2017,7 @@ export class SkiaParagraphText {
         this.kit.RectWidthStyle.Tight,
       );
       if (!rect) continue;
-      const [l, t, r, b] = rect.rect;
+      const [l, t, r, b] = skiaRect(rect.rect);
       if (x < l || x > r || y < t || y > b) continue;
       return index;
     }
@@ -2060,7 +2059,7 @@ export class SkiaParagraphText {
     const baseColor = base.color as InputColor;
     let color: InputColor = range.foreground && paint ? paint.color(range.foreground) : baseColor;
     if (range.opacity !== undefined) {
-      const [r, g, b, a] = color as Float32Array;
+      const [r, g, b, a] = skiaColor(color);
       color = this.kit.Color4f(r, g, b, a * range.opacity);
     }
     const underline = range.underline ?? style.underline;
@@ -2330,11 +2329,11 @@ export class SkiaParagraphText {
       const placed = rects[index];
       // An object box is the host's to draw; a tab draws nothing.
       if (!placed || piece.kind === "box" || piece.kind === "tab") return;
-      const [l, t, r, b] = placed.rect;
+      const [l, t, r, b] = skiaRect(placed.rect);
       const effective = this.#effective(piece, styled);
       let tint: InputColor = effective.foreground ? paint.color(effective.foreground) : color;
       if (effective.opacity !== undefined) {
-        const [cr, cg, cb, ca] = tint as Float32Array;
+        const [cr, cg, cb, ca] = skiaColor(tint);
         tint = this.kit.Color4f(cr, cg, cb, ca * effective.opacity);
       }
       if (piece.kind === "icon" && piece.range?.icon) {

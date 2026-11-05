@@ -1,0 +1,37 @@
+scripts/native/scriptc/probes/wasm-from-bytes/bun.ts
+  s_d32a35bef22d9f::t_8d61f10aea9ece 1-6
+scripts/native/scriptc/probes/wasm-from-bytes/expected.txt
+  s_d32a35bef22d9f::t_8a321d8c3c3496 1-7
+scripts/native/scriptc/probes/wasm-from-bytes/main.ts
+  s_d32a35bef22d9f::t_c26de8c886f7f2 1-18
+scripts/native/scriptc/probes/wasm-from-bytes/probe.json
+  s_d32a35bef22d9f::t_21df418739bf51 1-5
+scripts/native/scriptc/probes/wasm-from-bytes/wren-run.ts
+  s_d32a35bef22d9f::t_69504db554930c 1-99
+scripts/native/scriptc/probes/wasmtime/wasm-api.ts
+  s_689a4b3c615236::t_35e45adf963216 51-54,56,162-163,212,226,629-632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "89e020a31e716d0d736a6762083a37a2c28e6914",
+  "prompts": {},
+  "sessions": {
+    "s_689a4b3c615236": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55bcd3c6-1d3e-49b4-8cc8-0c0cfa177cd1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,106 @@
+sdk/wren/generated/index.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 32,107
+sdk/wren/runtime/testing/program-host.ts
+  s_ea0966cc4014b6::t_1283b7bdff37d4 52,1053-1054,1087-1088
+  s_ea0966cc4014b6::t_3b97795b0bb7f0 1075
+  s_ea0966cc4014b6::t_d946658e84f32f 72,1195-1202
+docs/wren/declarations/system/program.wren
+  s_ea0966cc4014b6::t_fcb18a5695416c 75-76
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_ea0966cc4014b6::t_4dc40ba9a2109a 391-461
+sdk/wren/runtime/runtime.ts
+  s_ea0966cc4014b6::t_1283b7bdff37d4 158-159,987-988,2019-2028,2125-2127,2132
+  s_ea0966cc4014b6::t_f4b5d8ccd192df 155,206
+  s_ea0966cc4014b6::t_c3caf6b3603374 2068-2069
+  s_ea0966cc4014b6::t_8f0de4d147c4a8 127,547,609-611,724-726,737,985-986,2065-2067,2070,2081
+sdk/gui/internal/widgets/window.ts
+  s_ea0966cc4014b6::t_7728894f794e81 106-112,244-249,760-764
+  s_ea0966cc4014b6::t_dd351fe983381c 799-804
+sdk/wren/generated/gui/form/Form.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 6,72
+sdk/gui/internal/document.ts
+  s_ea0966cc4014b6::t_dd351fe983381c 42-52,90,107,112-120,123
+  s_ea0966cc4014b6::t_c749cb1ecc58b9 121-122,124-125,172
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 83
+sdk/wren/generated/lib/documents/DocumentOpen.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 1-21
+sdk/lib/documents/internal/value-document.test.ts
+  s_ea0966cc4014b6::t_19c9058ed3f98a 11
+  s_ea0966cc4014b6::t_2a17c262bb1e02 1-10,12-283
+  s_ea0966cc4014b6::t_1706fc4950fb0f 284
+sdk/lib/documents/internal/value-document.ts
+  s_ea0966cc4014b6::t_f3e9989e17629d 1-501
+sdk/lib/documents/internal/kind.test.ts
+  s_ea0966cc4014b6::t_4ee99d5107e3a3 7,154,308,322-323,325,328,330
+  s_ea0966cc4014b6::t_c3caf6b3603374 157-161,254-256
+  s_ea0966cc4014b6::t_e8306d6c351253 1-6,8-153,155-156,162-253,257-307,309-321,324,326-327,329,331-335
+sdk/wren/generated/system/program/Program.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 40
+sdk/system/program.ts
+  s_ea0966cc4014b6::t_0a57932642abdb 22,83-84,88-89
+sdk/wren/generated/gui/form/host.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 9,74
+sdk/system/program/internal/program.ts
+  s_ea0966cc4014b6::t_0a57932642abdb 30-33,73-75,80-81,111,133,165-183,264-274
+  s_ea0966cc4014b6::t_6a4957cd4c9fff 275
+sdk/wren/runtime/new-copy.test.ts
+  s_ea0966cc4014b6::t_c3caf6b3603374 63-64
+  s_ea0966cc4014b6::t_4b956b50425fa6 1-7,62,65-66,69-70,88,92
+sdk/lib/documents.ts
+  s_ea0966cc4014b6::t_91d8dd3538e79c 1-58,60-170
+  s_ea0966cc4014b6::t_c3caf6b3603374 59
+sdk/wren/generated/host.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 31,96
+sdk/wren/generated/lib/documents/DocumentKind.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 1-42
+sdk/lib/documents/internal/kind.ts
+  s_ea0966cc4014b6::t_a134370e62b420 1-22,29-33,35-90,92-94,96-100,111-128,135-193,200-276,278-348,351-376,383-418,420-426,433-505,510-543,546-555
+  s_ea0966cc4014b6::t_c3caf6b3603374 23-28,34,91,95,101-110,129-134,194-199,277,349-350,377-382,419,427-432,506-509,544-545
+sdk/wren/generated/lib/documents/index.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 1-15
+sdk/wren/runtime/document-spec.test.ts
+  s_ea0966cc4014b6::t_2a17c262bb1e02 1-69
+sdk/wren/generated/gui/toolkit/host.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 2618
+sdk/wren/generated/lib/documents/Documents.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 1-37
+sdk/wren/generated/lib/documents/host.ts
+  s_ea0966cc4014b6::t_fcb18a5695416c 1-43
+sdk/wren/runtime/prelude.ts
+  s_ea0966cc4014b6::t_2aed2428a05657 636-639,644-646,649,654-655,657-667,669-670,683-686,704,861,1038,2358-2359,2455-2458,2461-2473,2475-2495,2590-2597
+sdk/wren/runtime/run-documents.test.ts
+  s_ea0966cc4014b6::t_955f6358e838cf 26,30,57-58,185-193,284,296,302
+  s_ea0966cc4014b6::t_e23ec5d10493d7 132,336
+  s_ea0966cc4014b6::t_7d6dfbcf26144a 1-25,27-29,31-37,39-56,59-102,105-131,133-150,161-164,182,197-200,202-206,208-215,344-345,395-397
+  s_ea0966cc4014b6::t_87db9aa6180598 38,103-104,165-181,183-184,194-196,201,207,216-251,254-283,287-295,297-301,303,306-335,337-343,346-394
+  s_ea0966cc4014b6::t_e9d2bde070fd2d 151-160,285-286,304-305
+  s_ea0966cc4014b6::t_c32c277e1bf1ee 252-253
+sdk/system/program.test.ts
+  s_ea0966cc4014b6::t_6af93ab0eafa3d 3-11,13,15-19,28-55
+  s_ea0966cc4014b6::t_4ce2bfc6e5235a 56-57
+sdk/wren/runtime/run-commands.test.ts
+  s_ea0966cc4014b6::t_3b97795b0bb7f0 11
+docs/wren/SIGNATURES.md
+  s_ea0966cc4014b6::t_fcb18a5695416c 5930-5954,7545
+docs/wren/declarations/lib/documents.wren
+  s_ea0966cc4014b6::t_fcb18a5695416c 1-75
+docs/wren/declarations/gui/form.wren
+  s_ea0966cc4014b6::t_fcb18a5695416c 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "613087bebc99cbcfde340dfe04dc45de7fd44b73",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

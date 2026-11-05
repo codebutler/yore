@@ -55,8 +55,10 @@ function decode(
       const buffer = graph!.createBuffer(decoder.channels, frames, decoder.sampleRate);
       let offset = 0;
       for (const block of blocks) {
+        const firstChannel = block[0];
+        if (!firstChannel) throw new Error("Audio decoder returned a block without channels");
         block.forEach((channel, c) => buffer.copyToChannel(channel, c, offset));
-        offset += block[0].length;
+        offset += firstChannel.length;
       }
       return buffer;
     } finally {

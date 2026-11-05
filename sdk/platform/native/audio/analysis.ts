@@ -13,6 +13,8 @@ export class AudioHistory {
   private expectedEnd = 0;
 
   write(data: Float32Array, rate: number, channels: number, queued: number, now: number) {
+    if (!Number.isInteger(channels) || channels < 1 || data.length % channels !== 0)
+      throw new RangeError("Invalid audio history channel layout");
     if (rate !== this.rate || queued === 0) {
       this.rate = rate;
       this.written = 0;
@@ -28,17 +30,20 @@ export class AudioHistory {
     const frames = data.length / channels;
     for (let i = 0; i < frames; i++) {
       const at = i * channels;
+      const sample = (channel: number): number => {
+        const value = data[at + channel];
+        if (value === undefined) throw new RangeError("Audio frame is missing a channel sample");
+        return value;
+      };
       // Web Audio speakers downmix. Nonstandard layouts use discrete channel 0.
       const mono =
         channels === 2
-          ? (data[at] + data[at + 1]) / 2
+          ? (sample(0) + sample(1)) / 2
           : channels === 4
-            ? (data[at] + data[at + 1] + data[at + 2] + data[at + 3]) / 4
+            ? (sample(0) + sample(1) + sample(2) + sample(3)) / 4
             : channels === 6
-              ? Math.SQRT1_2 * (data[at] + data[at + 1]) +
-                data[at + 2] +
-                0.5 * (data[at + 4] + data[at + 5])
-              : data[at];
+              ? Math.SQRT1_2 * (sample(0) + sample(1)) + sample(2) + 0.5 * (sample(4) + sample(5))
+              : sample(0);
       this.samples[this.written++ % this.samples.length] = mono;
     }
     this.expectedEnd = now + (queued + frames) / rate;
@@ -53,13 +58,20 @@ export class AudioHistory {
     const cursor =
       this.written - queued + (queued === 0 ? Math.max(0, now - this.expectedEnd) * this.rate : 0);
     const oldest = Math.max(0, this.written - this.samples.length);
-    const value = (at: number) =>
-      at < oldest || at >= this.written ? 0 : this.samples[at % this.samples.length];
+    const value = (at: number) => {
+      if (at < oldest || at >= this.written) return 0;
+      const sample = this.samples[at % this.samples.length];
+      if (sample === undefined)
+        throw new RangeError("Audio history cursor is outside its sample ring");
+      return sample;
+    };
     for (let i = 0; i < target.length; i++) {
       const at = cursor - ((target.length - i) * this.rate) / 48000;
       const left = Math.floor(at),
         fraction = at - left;
-      target[i] += gain * (value(left) * (1 - fraction) + value(left + 1) * fraction);
+      const current = target[i];
+      if (current === undefined) throw new RangeError("Audio analysis target is too short");
+      target[i] = current + gain * (value(left) * (1 - fraction) + value(left + 1) * fraction);
     }
   }
 }

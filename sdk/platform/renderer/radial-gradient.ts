@@ -81,7 +81,7 @@ export function radialRamp(stops: readonly GradientStop[], color: (value: ThemeC
 type RadialRamp = ReturnType<typeof radialRamp>;
 
 /** A ramp with a hard stop (two stops at one position), moved outward by
- *  `HARD_STOP_BIAS` CSS px along the ellipse's minor axis; a soft ramp is
+ *  `HARD_STOP_BIAS` CSS px along the ellipse's major axis; a soft ramp is
  *  returned as it is.
  *
  *  The radial twin of `linearGeometry`'s bias: a hard edge whose radius puts
@@ -97,9 +97,14 @@ export function withHardStopBias(
 ): RadialRamp {
   const hard = ramp.stops.some((stop, i) => i > 0 && stop.position === ramp.stops[i - 1]!.position);
   const minor = Math.min(geometry.rx, geometry.ry);
+  const major = Math.max(geometry.rx, geometry.ry);
   if (!hard || !(minor > 0)) return ramp;
-  // In unit-ellipse terms, where `extent` is the last stop's radius.
-  const shift = HARD_STOP_BIAS / minor;
+  // In unit-ellipse terms, where `extent` is the last stop's radius. One
+  // shift moves each axis in proportion to its radius: measured on the
+  // major axis, no edge moves more than the bias (an rx 400, ry 4 ellipse
+  // measured on its minor axis moved 1.6 CSS px), and the minor axis still
+  // moves a positive sliver (`bias * minor / major`), which breaks its tie.
+  const shift = HARD_STOP_BIAS / major;
   const extent = ramp.extent + shift;
   return {
     extent,

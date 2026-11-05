@@ -77,9 +77,20 @@ async function cluster(scale: number) {
 const onDeviceGrid = (value: number, scale: number) =>
   Math.abs(value * scale - Math.round(value * scale)) < 1e-9;
 
-test("a carried member lands on the device grid at every step and on whole CSS px when it settles", async () => {
+for (const [label, environmentScale] of [
+  ["", 1.5],
+  // The lead's renderer places its steps at its own scale (the DOM's
+  // devicePixelRatio, Skia's target scale), which the drag carries; the
+  // member follows that, not another reading of the environment.
+  [" (the drag's scale, not the environment's)", 1],
+] as const)
+  test(`a carried member lands on the device grid at every step and on whole CSS px when it settles${label}`, async () => {
+    await carriedMember(environmentScale);
+  });
+
+async function carriedMember(environmentScale: number) {
   const scale = 1.5;
-  const c = await cluster(scale);
+  const c = await cluster(environmentScale);
   try {
     // An odd CSS px offset from the lead (a member a user nudged, or one at
     // a stored position): the lead's device-pixel steps put it between
@@ -94,12 +105,12 @@ test("a carried member lands on the device grid at every step and on whole CSS p
       id: c.id,
       event: { type: "drag-start", gesture: { pointer: { x: 110, y: 110 }, frame } },
     });
-    for (const steps of [1, 2, 4, 7]) {
+    for (const steps of [1, 2, 3, 4, 5, 7]) {
       const delta = { x: steps / scale, y: -steps / scale };
       c.emit({
         type: "window-frame",
         id: c.id,
-        event: { type: "drag-move", gesture: { frame, delta } },
+        event: { type: "drag-move", gesture: { frame, delta, scale } },
       });
       const member = c.member.frame();
       expect(onDeviceGrid(member.left, scale)).toBe(true);
@@ -122,4 +133,4 @@ test("a carried member lands on the device grid at every step and on whole CSS p
   } finally {
     c.dispose();
   }
-});
+}

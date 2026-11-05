@@ -98,6 +98,9 @@ interface OpenFrame {
 }
 
 let on: boolean | undefined;
+/** The last read threw: the flag is read again at the next frame, not on
+ *  every call (the trace is asked many times a frame). */
+let readFailed = false;
 let installed = false;
 let ring: OpenFrame[] = [];
 let frameNumber = 0;
@@ -108,15 +111,17 @@ let pendingDropped = 0;
 const labels = new Map<number, string>();
 
 /** True while the trace records. Reads the flag once it can: with no
- *  storage bound yet (a headless test, an early frame), or a read that
- *  throws, the trace is off for now and the flag is read again later. */
+ *  storage bound yet (a headless test, an early frame) the trace is off for
+ *  now and the flag is read again later; after a read that throws, it is
+ *  read again at the next frame (`beginPaintTraceFrame`). */
 export function paintTraceEnabled(): boolean {
   if (on === undefined) {
-    if (!storageHostBound()) return false;
+    if (!storageHostBound() || readFailed) return false;
     let value: boolean;
     try {
       value = storageHost().local.get(FLAG) === "1";
     } catch {
+      readFailed = true;
       return false;
     }
     on = value;
@@ -128,6 +133,7 @@ export function paintTraceEnabled(): boolean {
 /** Forget the flag, so the next `paintTraceEnabled` reads storage again (tests). */
 export function resetPaintTraceFlag(): void {
   on = undefined;
+  readFailed = false;
 }
 
 /** Turn the trace on or off without the flag (tests, a console session). */
@@ -158,6 +164,8 @@ function install(): void {
 
 /** A frame starts drawing: the causes raised since the last one are its own. */
 export function beginPaintTraceFrame(): void {
+  // A flag read that threw is tried again once a frame.
+  readFailed = false;
   if (!paintTraceEnabled()) return;
   if (depth++ > 0) return;
   open = {

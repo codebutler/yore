@@ -275,12 +275,15 @@ class DocumentForm is Form {
     });
     try {
       expect(host.shown()).toEqual(["DocumentForm"]);
+      expect(host.loaded()).toEqual(["DocumentForm"]);
       await host.showForm("Form1");
       await host.deliver({ kind: "open", paths: [second] });
       expect(host.shownForms()).toHaveLength(3);
       expect(host.shown()).toEqual(["DocumentForm", "Form1"]);
+      expect(host.loaded()).toEqual(["DocumentForm", "Form1"]);
       await host.close(host.startupTarget().id);
       expect(host.shown()).toEqual(["Form1", "DocumentForm"]);
+      expect(host.loaded()).toEqual(["Form1", "DocumentForm"]);
     } finally {
       await host.dispose();
     }

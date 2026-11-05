@@ -298,6 +298,7 @@ export interface TestRun {
   readonly popups: [string, Menu, number | null, number | null][];
   /** Names of live shown forms, once per name in first-instance adoption order. */
   shown(): string[];
+  /** Names of live loaded forms, once per name in first-instance adoption order. */
   loaded(): string[];
   /** A launch from the desktop (a file, a URL, a relaunch), as a made app's
    *  host hands it over; then the blocks it fired. */
@@ -2268,9 +2269,13 @@ export async function startProgramHost(
     shown: () => [...new Set(shownForms().map((form) => form.name))],
     loaded: () => {
       syncBuilt();
-      return p.forms
-        .filter((f) => formHosts.get(f.id)?.isLoaded() === true)
-        .map((f) => f.doc.form.name);
+      return [
+        ...new Set(
+          [...formHosts]
+            .filter(([, host]) => host.isLoaded())
+            .map(([id]) => forms.get(id)!.doc.form.name),
+        ),
+      ];
     },
     async deliver(intent) {
       deliverIntent(program, intent);

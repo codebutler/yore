@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-05T00:48:36Z</updated>
+  <updated>2026-11-05T03:27:16Z</updated>
+  <entry>
+    <title>The CI queue kept finished work</title>
+    <id>2026-11-05-the-ci-queue-kept-finished-work</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-05-the-ci-queue-kept-finished-work.md"/>
+    <published>2026-11-05T03:27:16Z</published>
+    <updated>2026-11-05T03:27:16Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="ci"/>
+    <category term="testing"/>
+    <category term="performance"/>
+    <summary>An eight-minute check could take two hours to return because every branch shared one queue. Cancelling obsolete PR runs and trimming redundant work reduced demand without deleting regression coverage.</summary>
+    <link rel="related" href="codex://thread/01a1a9b5-e5fd-7072-8dec-94bd2df3aafb" title="Session"/>
+    <content type="text/markdown" src="2026-11-05-the-ci-queue-kept-finished-work.md"/>
+  </entry>
   <entry>
     <title>Documents leave the runtime: a Wren program gets the same document chrome as Text</title>
     <id>2026-11-05-documents-leave-the-runtime</id>

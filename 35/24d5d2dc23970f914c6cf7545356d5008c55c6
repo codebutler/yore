@@ -1,0 +1,85 @@
+sdk/gui/internal/window-lifetime.ts
+  s_54a16b1fabe656::t_db84b6a9fb6913 1-23
+sdk/gui/internal/window-lifetime.test.ts
+  s_54a16b1fabe656::t_265dc6759b9fac 1-40,44-54,62-65,69-80,84-85,90-98,102-103,107
+  s_54a16b1fabe656::t_6ed954916d4b77 41-43,55-61,66-68,81-83,86-89,99-101,104-106
+sdk/gui/internal/widgets/window.ts
+  s_54a16b1fabe656::t_db84b6a9fb6913 106,1909-1910,1919
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_db4e29311b75b7 1-91
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_908acf8e1597bc 8,304,665-672,986-987,1051-1052,2067,2242,2245,2256,2362,2376
+  s_2beaca20371709::t_ec9972760ca91b 724-750,753-759,1007-1008,1077-1080,1337-1349,1452-1456,1475-1481,1509-1510,2016-2019,2259-2261,2412-2413,2416-2418
+  s_2beaca20371709::t_4185c89c5f2e52 140,1063
+  s_2beaca20371709::t_2b4ae4c15944e9 684-691,694-695,697-700,708,760-762,1061
+  s_2beaca20371709::t_527b18b1997344 1,6-7,9,108,673-682,723,991-993,1068,1074-1076,2380,2448-2449
+sdk/wren/runtime/run-lifecycle.test.ts
+  s_2beaca20371709::t_ec9972760ca91b 162-166
+  s_2beaca20371709::t_f5622c3add636b 138-139
+  s_2beaca20371709::t_ab00cfc67f4a46 17,112-114,128,130-135,158
+  s_2beaca20371709::t_db4e29311b75b7 80-84
+  s_2beaca20371709::t_78dea16ef954f9 119,124-127,129,136-137,140-157,159-161,167-169
+sdk/wren/form-load-vm.test.ts
+  s_2beaca20371709::t_ec9972760ca91b 337-342,362-366,369-382
+  s_2beaca20371709::t_f5622c3add636b 360-361,367
+  s_2beaca20371709::t_362e4256af927a 12,320-336,343-344,346,350,357-359,368,383-384,386,388
+sdk/wren/runtime/run-documents.test.ts
+  s_2beaca20371709::t_ec9972760ca91b 220-223,276-286,296-300
+  s_2beaca20371709::t_abad85e2a2f3cd 36-40,218-219,224-225,252,273-275,287-295,301-308,365,367,370,378,381-383,387-388,392-394,466-469
+sdk/gui/form.test.ts
+  s_2beaca20371709::t_abad85e2a2f3cd 5,450-457,487
+  s_2beaca20371709::t_ec9972760ca91b 464-468
+  s_2beaca20371709::t_052feeaba623d1 458-463,469-486,488-489
+sdk/wren/runtime/test-run.ts
+  s_2beaca20371709::t_2b4ae4c15944e9 6-7
+sdk/wren/runtime/prelude.test.ts
+  s_7f205f0a8b4061::t_0e97247ae42784 193
+sdk/wren/runtime/run-commands.test.ts
+  s_7f205f0a8b4061::t_73fa60d32e4cf1 582-603
+sdk/wren/runtime/testing/program-host.test.ts
+  s_2beaca20371709::t_99cbebb8c8ceb3 3,53-56,72,74-75,81-94
+sdk/wren/types.ts
+  s_7e9b8c138454b8::t_c28a4357733263 373-375
+sdk/wren/stdlib.ts
+  s_7e9b8c138454b8::t_c28a4357733263 126,138-141,163-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3524d5d2dc23970f914c6cf7545356d5008c55c6",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7e9b8c138454b8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ac39-6252-7f11-9eaa-c21e627b5765",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_7f205f0a8b4061": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-57ba-73e0-a61d-60f9410a9e6c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

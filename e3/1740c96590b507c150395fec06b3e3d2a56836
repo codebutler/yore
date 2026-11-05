@@ -1,0 +1,49 @@
+sdk/wren/runtime/testing/document-host.ts
+  s_2beaca20371709::t_67608720b85037 1-17,19-45,47-83,85-98,100-101,107-113,127-129,132,135-149,151-156,158-162,172-174,179-180,182-187,193-203,210-211,214-221,223-228,230-234
+  s_2beaca20371709::t_1fb90517f1ac46 18,46,84,99,119-120,130-131,157,166-171,181,229
+  s_2beaca20371709::t_9d69f3970d4d3c 102-106,133-134,163-165
+  s_2beaca20371709::t_f8f946fd26f2a3 114-118,121-126,175-178,188-192,204-209,212-213,222
+  s_2beaca20371709::t_9945b00c873966 150
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_f8f946fd26f2a3 2175,2182-2185
+  s_2beaca20371709::t_32872028c604e2 993-995
+  s_2beaca20371709::t_9945b00c873966 1068-1069
+  s_2beaca20371709::t_1aa8f220a0ae4d 128,130,991-992,997-1012
+sdk/wren/runtime/design-preview.test.ts
+  s_2beaca20371709::t_282b2caa80dec2 717,721
+sdk/lib/documents/internal/kind.test.ts
+  s_2beaca20371709::t_bc7956a91d739a 113-114
+sdk/lib/documents.ts
+  s_2beaca20371709::t_bc7956a91d739a 148-152
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_0d8fcd14369505 87-126,128-132
+sdk/lib/documents/internal/kind.ts
+  s_2beaca20371709::t_bc7956a91d739a 114-116,155-156,160-171,646,653
+sdk/wren/runtime/testing/fakes.ts
+  s_2beaca20371709::t_9945b00c873966 45,130-131,284,577-579,599,602,605-616,626,644
+  s_2beaca20371709::t_1fb90517f1ac46 129,573,575,651-656
+  s_2beaca20371709::t_71009ac7d167e4 576,657-659,893,952
+sdk/wren/runtime/testing/document-sandbox.test.ts
+  s_2beaca20371709::t_45201c185b8e1e 15-22,26-27,29-30,32-33,35,82,118-122,131,144-150,166-170,177,179-180
+  s_2beaca20371709::t_a42b4d1f27b299 151-152
+  s_2beaca20371709::t_d19a1dd82dd338 187-227
+  s_2beaca20371709::t_93ab55e4248d64 1-11,13-14,23-25,28,34,36-81,83-84,90-117,123-130,132-143,153-165,171-176,181-185,303-304
+  s_2beaca20371709::t_a93595f6b829d2 31,178
+  s_2beaca20371709::t_afd573d5080aa5 12,85-89,186,228-302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e31740c96590b507c150395fec06b3e3d2a56836",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

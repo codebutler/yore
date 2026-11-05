@@ -49,13 +49,17 @@ export interface NativeSkiaBindings {
   clearGeometryCallback(host: number): number;
 }
 
-function requiredNumberAt(values: ArrayLike<number>, index: number, label: string): number {
+function requiredNumberAt(
+  values: Float32Array | Float64Array | Uint8Array | Uint32Array,
+  index: number,
+  label: string,
+): number {
   const value = values[index];
   if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
   return value;
 }
 type Float4 = [number, number, number, number];
-function floats4(values: ArrayLike<number>): Float4 {
+function floats4(values: API.InputColor): Float4 {
   const result = floats(values, 4);
   return [
     requiredNumberAt(result, 0, "Skia color"),
@@ -71,7 +75,7 @@ const emptyFloats = new Float32Array();
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const enumeration = (value: number): API.SkiaEnum => Object.freeze({ value });
-function floats(values: ArrayLike<number>, length?: number): Float32Array {
+function floats(values: Float32Array | number[], length?: number): Float32Array {
   if (length !== undefined && values.length !== length)
     throw new Error("Invalid Skia value length");
   const result = values instanceof Float32Array ? values : Float32Array.from(values);
@@ -306,6 +310,20 @@ export interface NativeSkiaWindow {
   dispose(): void;
 }
 
+function timed<T>(
+  diagnostic: ((operation: string, duration: number) => void) | undefined,
+  operation: string,
+  call: () => T,
+): T {
+  if (!diagnostic) return call();
+  const begin = performance.now();
+  try {
+    return call();
+  } finally {
+    diagnostic(operation, performance.now() - begin);
+  }
+}
+
 /** Native Skia's shared object API. The host keeps the ABI loaded; resource
  * and window disposal are owned here and independent of library lifetime. */
 export function createNativeSkiaFromBindings(
@@ -329,15 +347,6 @@ export function createNativeSkiaFromBindings(
   function allocated(value: number): number {
     if (!value) throw error();
     return value;
-  }
-  function timed<T>(operation: string, call: () => T): T {
-    if (!diagnostic) return call();
-    const begin = performance.now();
-    try {
-      return call();
-    } finally {
-      diagnostic(operation, performance.now() - begin);
-    }
   }
   function live(): void {
     if (disposed) throw new Error("Native Skia owner disposed");
@@ -759,7 +768,7 @@ export function createNativeSkiaFromBindings(
       return (this.#canvas ??= new Canvas(s.ys_surface_canvas(this.handle)));
     }
     flush() {
-      timed("surface.flush", () => status(s.ys_surface_flush(this.handle)));
+      timed(diagnostic, "surface.flush", () => status(s.ys_surface_flush(this.handle)));
     }
     makeImageSnapshot(bounds?: API.InputIRect) {
       if (!bounds) return new Image(s.ys_surface_snapshot(this.handle));
@@ -913,7 +922,7 @@ export function createNativeSkiaFromBindings(
     }
     layout(width: number) {
       const scratch = new Float64Array(5);
-      timed("paragraph.layout", () =>
+      timed(diagnostic, "paragraph.layout", () =>
         status(s.ys_paragraph_layout(this.handle, width, scratch, scratch)),
       );
       this.refreshMetrics();
@@ -1057,7 +1066,9 @@ export function createNativeSkiaFromBindings(
       status(s.ys_builder_text(this.handle, bytes, bytes));
     }
     build() {
-      return new Paragraph(timed("paragraph.build", () => s.ys_builder_build(this.handle)));
+      return new Paragraph(
+        timed(diagnostic, "paragraph.build", () => s.ys_builder_build(this.handle)),
+      );
     }
     pop() {
       status(s.ys_builder_pop(this.handle));
@@ -2010,7 +2021,12 @@ export function createNativeSkiaFromBindings(
     ): NativeGpuFrameTiming[] {
       const input = new Float64Array(events.length * 8);
       events.forEach((event, i) => {
-        input.set([event[0] === "span" ? 0 : 1, ...(event.slice(1) as number[])], i * 8);
+        if (event[0] === "span") input.set([0, event[1], event[2], event[3]], i * 8);
+        else
+          input.set(
+            [1, event[1], event[2], event[3], event[4], event[5], event[6], event[7]],
+            i * 8,
+          );
       });
       const out = new Float64Array(Math.max(1, events.length) * 7);
       const n = status(s.ys_gpu_time_replay(input, input, events.length, out, out));

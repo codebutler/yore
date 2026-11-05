@@ -6,12 +6,18 @@ import * as runtimeFFI from "bun:ffi";
 
 type FfiType = "u32" | "i32" | "cstring" | "void";
 type Signature = { args: readonly FfiType[]; returns: FfiType };
+type FfiValue<T extends FfiType> = T extends "cstring" ? string | Uint8Array : number;
+type FfiArgs<A extends readonly FfiType[]> = A extends readonly [...infer Values]
+  ? { [I in keyof Values]: Values[I] extends FfiType ? FfiValue<Values[I]> : never }
+  : FfiValue<A[number]>[];
 const dlopen: <const T extends Record<string, Signature>>(
   path: string,
   definitions: T,
 ) => {
   symbols: {
-    [K in keyof T]: (...args: never[]) => T[K]["returns"] extends "cstring" ? string : number;
+    [K in keyof T]: (
+      ...args: FfiArgs<T[K]["args"]>
+    ) => T[K]["returns"] extends "cstring" ? string : number;
   };
   close(): void;
 } = runtimeFFI.dlopen;
@@ -79,9 +85,7 @@ export function openDrawingBuffer(options: {
     yw_restore: { args: ["u32"], returns: "i32" },
     yw_close: { args: ["u32"], returns: "i32" },
   });
-  const s = bridge.symbols as unknown as Record<string, (...args: unknown[]) => number> & {
-    yw_error(): string;
-  };
+  const s = bridge.symbols;
   const checked = (value: number): number => {
     if (!value) throw new Error(String(s.yw_error()) || "native WebGL failure");
     return value;

@@ -435,12 +435,16 @@ export interface NativeGpuFrameTiming {
   readonly frame: number;
   /** The frame's window: from the earlier of the marker's GPUStartTime
    * (committed at acquire) and its first Skia buffer's to its present's
-   * GPUEndTime. Includes GPU idle while the CPU composed. */
+   * GPUEndTime, clipped to start no sooner than the previous measured frame's
+   * last GPU end. Includes GPU idle while the CPU composed. */
   readonly frameMs: number;
   /** Union of the GPU spans of the frame's Skia buffers (those created since
    * the previous measured present's commit and before its own) and its
-   * present buffer, plus what any late span (`lateSpans`) adds. Idle between
-   * buffers excluded. */
+   * present buffer, each clipped to start no sooner than the window, plus
+   * what any late span (`lateSpans`) adds. Late spans are not clipped (their
+   * time ran before an earlier frame's present, where it was not counted), so
+   * busyMs exceeds frameMs only when lateSpans > 0, by at most their length.
+   * Idle between buffers excluded. */
   readonly busyMs: number;
   /** frameMs less the in-window part of busyMs: the GPU waiting on the CPU. */
   readonly idleGapMs: number;

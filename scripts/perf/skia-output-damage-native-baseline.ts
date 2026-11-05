@@ -7,9 +7,12 @@
 // are stolen): `gpuLatencyMs` (commit to present end, a pacing signal) and
 // each frame's `gpuFrames` record (metal.mm `measureGpu`): `gpuBusyMs` (the
 // union of Skia's command-buffer GPU spans plus the present buffer's: the
-// frame's own GPU work), `gpuFrameMs` (marker at acquire to present end, the
-// GPU idle while the CPU composed included), `gpuIdleGapMs` (the difference)
-// and `gpuTailMs` (GPU work left after the CPU's final submit). The script
+// frame's own GPU work, plus any late span from an earlier frame),
+// `gpuFrameMs` (from the earlier of the marker at acquire and the frame's
+// first Skia buffer, never before the previous frame's GPU work ended, to
+// present end: the GPU idle while the CPU composed included), `gpuIdleGapMs`
+// (`gpuFrameMs` less the in-window busy time, late spans excluded) and
+// `gpuTailMs` (GPU work left after the CPU's final submit). The script
 // sets YORE_SKIA_GPU_TIME=1, which turns the instrument on; production
 // desktops leave it off.
 //

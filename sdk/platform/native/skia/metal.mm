@@ -112,8 +112,10 @@ double unionLength(std::vector<Span> spans) {
 struct GpuAttribution {
   std::vector<SkiaSpan> spans; // arrived, not yet counted
   // CPU time the last measured frame's present was committed. A frame dropped
-  // unmeasured (an errored buffer, or GpuFrame overflow) leaves it older, so
-  // the dropped frame's spans count in the next measured frame, as late ones.
+  // unmeasured (an errored buffer, GpuFrame overflow, or a frame `measure`
+  // refuses) leaves it older, so the dropped frame's spans were created after
+  // it and count in the next measured frame as that frame's own (inside
+  // spans, in `buffers`), not as late ones.
   double lastCommitted = 0;
   // The last measured frame's last GPU end (its buffers and present). A
   // buffer's GPU span starts when the GPU takes it and includes waiting
@@ -137,20 +139,23 @@ struct GpuAttribution {
     for (auto &span : spans)
       if (span.created < committed)
         (span.created >= lastCommitted ? inside : late).emplace_back(span.start, span.end);
-    spans.erase(std::remove_if(spans.begin(), spans.end(),
-                               [&](auto &span) { return span.created < committed; }),
-                spans.end());
-    lastCommitted = committed;
     // The window opens at the marker, or at the frame's first buffer if the
     // GPU started that sooner, but not before the previous frame's GPU work
     // ended, and closes when its present ends.
     double begin = markerStart;
     for (auto &span : inside) begin = std::min(begin, span.first);
     begin = std::max(begin, lastBusyEnd);
+    // No window (no marker timestamp, or a present that ended before the
+    // previous frame's work did): not measured, and nothing is consumed, so
+    // its spans stay for the next measured frame as that frame's own.
+    if (!(begin > 0 && presentEnd >= begin)) return false;
+    spans.erase(std::remove_if(spans.begin(), spans.end(),
+                               [&](auto &span) { return span.created < committed; }),
+                spans.end());
+    lastCommitted = committed;
     double busyEnd = presentEnd;
     for (auto &span : inside) busyEnd = std::max(busyEnd, span.second);
     lastBusyEnd = busyEnd;
-    if (!(begin > 0 && presentEnd >= begin)) return false;
     const uint32_t buffers = inside.size();
     if (trace && (!buffers || late.size() || markerStart > begin))
       std::fprintf(stderr,
@@ -164,7 +169,13 @@ struct GpuAttribution {
     const double windowBusy = unionLength(inside);
     double lateBusy = 0;
     // A late span outside this window adds its own time; one overlapping the
-    // window adds only the part the window's own spans do not cover.
+    // window adds only the part the window's own spans do not cover. Late
+    // spans are NOT clipped to the window (or to lastBusyEnd): a late span ran
+    // (one queue, commit order) before its own frame's present ended, so it
+    // lies before this window, and its time was counted nowhere (its frame
+    // read it as idle). Clipping would lose it. So busyMs may exceed frameMs,
+    // only when lateSpans > 0 and by at most the late spans' union; idleGapMs
+    // uses the in-window busy alone.
     if (!late.empty()) {
       auto all = inside;
       all.insert(all.end(), late.begin(), late.end());
@@ -320,8 +331,10 @@ struct MetalHost : Host {
   //  frameMs: the window. Includes the time the GPU sat idle while the CPU
   //    composed the frame.
   //  busyMs: the union of the GPU spans of the frame's Skia buffers and its
-  //    present buffer, plus any late span's (lateSpans). Excludes idle
-  //    between buffers; a stall inside a buffer counts as busy.
+  //    present buffer (clipped to the window), plus any late span's
+  //    (lateSpans, unclipped: see GpuAttribution::measure, so busy may exceed
+  //    the window only when lateSpans > 0). Excludes idle between buffers; a
+  //    stall inside a buffer counts as busy.
   //  idleGapMs: frameMs less the in-window busy time: the GPU waiting on the CPU.
   //  tailMs: present GPUEndTime - max(window start, CPU time after Skia's
   //    final submit). GPU work left after the CPU was done, plus launch
@@ -736,9 +749,6 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
     }
   });
 }
-// Drains the per-frame GPU timings measured since the last call, oldest first,
-// six doubles each: frame,frameMs,busyMs,idleGapMs,tailMs,buffers. Returns how
-// many were written; the rest stay for the next call. At most 256 are kept.
 // Drains the per-frame GPU timings measured since the last call, oldest first,
 // seven doubles each: frame,frameMs,busyMs,idleGapMs,tailMs,buffers,lateSpans.
 // Returns how many were written; the rest stay for the next call. At most 256
@@ -1165,7 +1175,8 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       if (frame->marker) {
         // Dropping the oldest unmeasured frame leaves the attribution's
         // lastCommitted at an older present, so the dropped frame's spans are
-        // counted in the next measured frame as late ones (not lost).
+        // counted in the next measured frame as its own (inside spans, not
+        // late ones), never lost.
         if (host->gpuPending.size() >= 16) host->gpuPending.pop_front();
         host->gpuPending.push_back(
             {h, frame->marker, command, flushedMedia, committedMedia, done});

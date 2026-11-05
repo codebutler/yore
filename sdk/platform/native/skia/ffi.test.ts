@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createNativeSkia, NativeSkiaDeviceLost } from "./ffi.ts";
+import { createNativeSkia, NativeSkiaDeviceLost, type NativeGpuFrameTiming } from "./ffi.ts";
 import type { SkiaApi, SkiaCanvas, SkiaPicture } from "../../renderer/skia-api.ts";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -1417,23 +1417,52 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
     // A frame that draws nothing records no Skia work, so its GPU time is
     // the present's copy alone: measurable with the output texture (the copy
     // is a GPU pass of its own), and nothing without (the drawable presents
-    // as it is). The copy counts if and only if the first is far above the
-    // second.
+    // as it is). The copy counts if and only if every empty frame with the
+    // texture has busy time of its own with no Skia buffer (so the present
+    // buffer's span is all of it), and the first is far above the second. No
+    // absolute floor: a fast GPU copies 640x480 in microseconds.
     const emptyBusy = async (mode: "0" | "1") => {
       const probe = outputWindow(owner, mode, { gpuTime: true });
       try {
         await timedFrame(probe, (canvas) => canvas.clear(owner.kit.WHITE)); // warm up
-        const samples: number[] = [];
-        for (let i = 0; i < 5; i++) samples.push((await timedFrame(probe, () => {})).timing.busyMs);
-        return samples.sort((a, b) => a - b)[2]!; // the median
+        const samples: NativeGpuFrameTiming[] = [];
+        for (let i = 0; i < 5; i++) samples.push((await timedFrame(probe, () => {})).timing);
+        return samples;
       } finally {
         probe.dispose();
       }
     };
-    const withCopy = await emptyBusy("1");
-    const without = await emptyBusy("0");
-    expect(withCopy).toBeGreaterThan(0.005);
+    const median = (samples: NativeGpuFrameTiming[]) =>
+      samples.map((t) => t.busyMs).sort((a, b) => a - b)[2]!;
+    const copies = await emptyBusy("1");
+    for (const timing of copies) {
+      expect(timing).toMatchObject({ buffers: 0, lateSpans: 0 });
+      expect(timing.busyMs).toBeGreaterThan(0); // the present buffer's span: the copy
+    }
+    const withCopy = median(copies);
+    const without = median(await emptyBusy("0"));
     expect(withCopy).toBeGreaterThan(without * 5);
+  } finally {
+    owner.dispose();
+  }
+});
+
+// A frame the attribution refuses (its present ended before the previous
+// frame's GPU work did: no window) keeps its spans: they are the next measured
+// frame's own buffers, not lost and not late.
+gpuTimeTest("a frame with no window passes its spans to the next frame", () => {
+  const owner = createNativeSkia(library!);
+  try {
+    const ms = (x: number) => 1 + x / 1000;
+    const rows = owner.gpuTimeReplay([
+      ["frame", 1, ms(0), ms(0), ms(3.5), ms(4), ms(0.5), ms(0.6)],
+      ["span", ms(1), ms(2), ms(2.5)], // frame 2's
+      ["frame", 2, ms(2), ms(2), ms(2.8), ms(3), ms(1.5), ms(1.6)], // ends before 4: refused
+      ["span", ms(10), ms(11), ms(12)], // frame 3's
+      ["frame", 3, ms(10.5), ms(10.5), ms(12), ms(12.5), ms(11), ms(11.1)],
+    ]);
+    expect(rows.map((r) => r.frame)).toEqual([1, 3]);
+    expect(rows[1]).toMatchObject({ frame: 3, buffers: 2, lateSpans: 0 });
   } finally {
     owner.dispose();
   }

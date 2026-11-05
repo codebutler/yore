@@ -1,0 +1,23 @@
+scripts/native/scriptc/preferences.ts
+  s_c50b2544a38862::t_8c082c6edc2d80 9-19,24,27-28,39,50,63,71,75,79,85,98,102,110
+scripts/native/scriptc/sqlite/ffi.json
+  s_c50b2544a38862::t_ecd49aa4f591af 5-6,11-12,17-18,23-24,29-30,35-36,41-42,47-48,53-54,59-60,65-66,91-92
+scripts/native/scriptc/sqlite/preferences.c
+  s_c50b2544a38862::t_fcb802ac93aa87 19-20,27,51,56-58,76,84,90,111,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4412d41f5e75079370d310ede53df09aa63d532b",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

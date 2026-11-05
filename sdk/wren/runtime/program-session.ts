@@ -22,8 +22,8 @@ import type { InterpretOptions, VMOptions, WrenVM } from "../types.ts";
 import { createAskLedger } from "./ask-ledger.ts";
 import type { PreparedProgram } from "./program-source.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
-import { errorReports, type ErrorReport } from "./run-bridge.ts";
-import { wrenString } from "./prelude.ts";
+import { errorReports, fiberEnding, type ErrorReport } from "./run-bridge.ts";
+import { programErrorText, wrenString } from "./prelude.ts";
 
 export interface ProgramExecution {
   readonly rc: number;
@@ -94,7 +94,7 @@ export class ProgramSession {
   readonly #forms = new Map<string, OwnedForm>();
   readonly #options: ProgramSessionOptions;
   readonly #blockOwners = new Map<number, string | null>();
-  readonly #records: { readonly record: WrenErrorRecord; readonly block: number | null }[] = [];
+  readonly #records: { readonly record: WrenErrorRecord; readonly run: number | null }[] = [];
   #bindings: HostBindings | null = null;
   #vm: WrenVM | null = null;
   #opening: Promise<WrenVM> | null = null;
@@ -230,11 +230,11 @@ export class ProgramSession {
   /** Consume reports exactly once, either when an interpret returns or when
    *  an independently delivered callback settles. Keep the native context and
    *  post metadata until the shared attribution code has read it. */
-  #takeReports(library: boolean, block: number | null): ErrorReport[] {
+  #takeReports(library: boolean, run: number | null): ErrorReport[] {
     const records: WrenErrorRecord[] = [];
     for (let i = 0; i < this.#records.length; ) {
       const entry = this.#records[i]!;
-      if (entry.block === block) {
+      if (entry.run === run) {
         records.push(entry.record);
         this.#records.splice(i, 1);
       } else i++;
@@ -340,7 +340,7 @@ export class ProgramSession {
           // Capture its delivery identity before FAILED unwinds that stack;
           // the native Fn context remains the report's attribution identity.
           this.#records.push({
-            block: this.#bindings?.runningBlocks().at(-1) ?? null,
+            run: this.#bindings?.currentDelivery()?.run ?? null,
             record: {
               type,
               module,
@@ -388,7 +388,22 @@ export class ProgramSession {
           }),
           blockCaller: (id, subscribed, owner) => this.#adoptBlock(id, subscribed, owner),
           onBlockSettled: (settled) => {
-            const reports = this.#takeReports(true, settled.id);
+            const reports = settled.run === null ? [] : this.#takeReports(true, settled.run);
+            // A successful early handler may arrange a later answer. A failed
+            // invocation rejects only the ask fired into that exact run.
+            if (
+              settled.kind === "fire" &&
+              settled.run !== null &&
+              (!settled.early || settled.failed !== null)
+            ) {
+              const ending = fiberEnding(reports).ending;
+              this.asks.settled(
+                settled.run,
+                settled.failed === settled.id
+                  ? programErrorText(ending?.message ?? "The app failed.")
+                  : null,
+              );
+            }
             try {
               options.hosts?.onBlockSettled?.({ ...settled, reports });
             } finally {

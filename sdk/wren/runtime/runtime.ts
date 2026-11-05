@@ -1566,15 +1566,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             if (failed !== null && runtime)
               void runtimeError(runtime, ` in ${labelOf(runtime.context ?? failed, runtime)}`);
             else if (failed === null) postFailures(reports);
-            // A queued call that finished, or an early one (run inside a
-            // host call the VM was parked in) that failed: the bindings
-            // report a successful early block not at all, and its ask leaves
-            // the ledger when it is answered.
-            if (kind === "fire")
-              session.asks.settled(
-                id,
-                failed === id ? (runtime?.message ?? "The app failed.") : null,
-              );
             if (kind === "release") {
               blockEvents.delete(id);
               wiringTrace("release", id);

@@ -10,6 +10,7 @@ import { defineService, implement, method, type WrenCallback } from "../bindings
 import { emitWren, reachable } from "../bindings/emit-wren.ts";
 import { t } from "../bindings/types.ts";
 import type { ErrorReport } from "./run-bridge.ts";
+import { ask } from "../../system/program/internal/program.ts";
 
 async function prepare() {
   const result = await prepareProgram(blankProject(), { readLibrary: async () => null });
@@ -95,14 +96,21 @@ for (const thread of ["main", "worker"] as const) {
       const ending = new Promise<void>((resolve) =>
         first.owner.signal.addEventListener("abort", () => resolve(), { once: true }),
       );
-      expect(
-        (await first.owner.execute('import "system/program" for Program\nProgram.end()')).rc,
-      ).toBe(0);
+      const requestedEnd = first.owner
+        .execute('import "system/program" for Program\nProgram.end()')
+        .catch((error: unknown) => {
+          expect(error).toBeInstanceOf(Error);
+          expect((error as Error).message).toBe("wren: VM disposed");
+          return null;
+        });
       await ending;
       await first.owner.dispose();
+      const endResult = await requestedEnd;
+      if (endResult !== null) expect(endResult.rc).toBe(0);
       expect(one.alive()).toBe(false);
       expect(firstWindows[0]!.lifecycle).toBe("disposed");
       expect(secondWindows[0]!.lifecycle).toBe("mounted");
+      expect(two.alive()).toBe(true);
       expect(first.environment.disposed).toBe(false);
       expect(second.environment.disposed).toBe(false);
       expect((await second.owner.execute('System.print("still running")')).rc).toBe(0);
@@ -379,3 +387,224 @@ test("a rejected VM interpret advances the execution queue", async () => {
     environment.dispose();
   }
 });
+
+for (const thread of ["main", "worker"] as const) {
+  for (const nested of [false, true]) {
+    test(`${thread}: ${nested ? "nested invocations of the same callback" : "a successful early callback"} keep each delivery's post reports`, async () => {
+      const { owner, environment } = session();
+      const base = await prepare();
+      const prepared = {
+        ...base,
+        prelude: base.prelude + "\n" + emitWren(reachable([ExecutionProbe])),
+        source: {
+          ...base.source,
+          source:
+            base.source.source +
+            `
+class DeliveryProbe {
+  static run() {
+    var count = 0
+    ExecutionProbe.keep {
+      count = count + 1
+      if (count == 2) Fiber.abort("nested failure")
+      ExecutionProbe.postFail()
+      ${nested ? "ExecutionProbe.wait()" : "ExecutionProbe.done()"}
+    }
+    ExecutionProbe.wait()
+  }
+}`,
+        },
+      };
+      const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      const release = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      const returned = Promise.withResolvers<void>();
+      const failed = Promise.withResolvers<void>();
+      const reports: ErrorReport[][] = [];
+      const deliveries: { id: number; run: number | null }[] = [];
+      let waits = 0;
+      let callback!: WrenCallback<Record<string, never>>;
+      try {
+        await owner.open(prepared, {
+          thread,
+          hosts: {
+            bindings: [
+              implement(ExecutionProbe, {
+                keep: ({ fn }) => {
+                  callback = fn;
+                },
+                wait: () => {
+                  const i = waits++;
+                  entered[i]!.resolve();
+                  return release[i]!.promise;
+                },
+                done: () => returned.resolve(),
+                postFail: () => {
+                  throw new Error("delivery post failed");
+                },
+              }),
+            ],
+            onBlockSettled: (settled) => {
+              if (settled.kind !== "fire") return;
+              reports.push(settled.reports);
+              deliveries.push({ id: settled.id, run: settled.run });
+              if (settled.failed !== null) failed.resolve();
+            },
+          },
+        });
+        expect((await owner.bootstrap(prepared)).result.rc).toBe(0);
+        const active = owner.execute("DeliveryProbe.run()", { library: true });
+        void active.catch(() => {});
+        await entered[0]!.promise;
+        callback({});
+        if (nested) {
+          await entered[1]!.promise;
+          callback({});
+          await failed.promise;
+          expect(reports.map((r) => r.map((x) => x.message))).toEqual([["nested failure"]]);
+          release[1]!.resolve();
+        } else await returned.promise;
+        release[0]!.resolve();
+        const result = await active;
+        expect(result.rc).toBe(0);
+        expect(result.reports).toEqual([]);
+        expect(reports.map((r) => r.map((x) => x.message))).toEqual([
+          ...(nested ? [["nested failure"]] : []),
+          ["executionprobe.postFail: delivery post failed"],
+        ]);
+        expect(reports.at(-1)![0]!.post).toBe(true);
+        expect(deliveries.every((d) => d.run !== null)).toBe(true);
+        expect(new Set(deliveries.map((d) => d.run)).size).toBe(deliveries.length);
+        if (nested) expect(deliveries[0]!.id).toBe(deliveries[1]!.id);
+        expect((await owner.execute("null")).reports).toEqual([]);
+      } finally {
+        for (const held of release) held.resolve();
+        await owner.dispose();
+        environment.dispose();
+      }
+    });
+  }
+}
+
+for (const thread of ["main", "worker"] as const) {
+  for (const waitForReturn of [false, true]) {
+    test(`${thread}: early asks ${waitForReturn ? "after handler return" : "before handler return"} keep nested failures and deferred answers separate`, async () => {
+      const { owner, environment } = session();
+      const base = await prepare();
+      const prepared = {
+        ...base,
+        prelude: base.prelude + "\n" + emitWren(reachable([ExecutionProbe])),
+        source: {
+          ...base.source,
+          source:
+            base.source.source +
+            `
+import "system/program" for Program
+class AskProbe {
+  static run() {
+    var deferred = null
+    Program.onVerb("probe") {|req|
+      var mode = req.args["mode"]
+      if (mode == "fail") Fiber.abort("inner ask failed")
+      if (mode == "outer") {
+        ExecutionProbe.wait()
+        req.answer("outer answer")
+      } else if (mode == "defer") {
+        deferred = req
+        ExecutionProbe.done()
+      } else if (mode == "reply") {
+        deferred.answer("later answer")
+        req.answer("replied")
+      } else {
+        req.answer("immediate answer")
+      }
+    }
+    ExecutionProbe.wait()
+  }
+}`,
+        },
+      };
+      const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      const release = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      const deferredReturned = Promise.withResolvers<void>();
+      let waits = 0;
+      let lastAskedRun = 0;
+      const completed = new Map<number, ReturnType<typeof Promise.withResolvers<void>>>();
+      const completion = (run: number) => {
+        let value = completed.get(run);
+        if (!value) completed.set(run, (value = Promise.withResolvers<void>()));
+        return value;
+      };
+      const tell = (mode: string) => {
+        const answer = owner.asks.track(() => ask(owner.program, "verb", "probe", { mode }));
+        lastAskedRun = owner.bindings!.lastFired()!.run;
+        return answer;
+      };
+      try {
+        await owner.open(prepared, {
+          thread,
+          hosts: {
+            onBlockSettled: ({ run }) => {
+              if (run !== null) completion(run).resolve();
+            },
+            bindings: [
+              implement(ExecutionProbe, {
+                keep() {},
+                postFail() {},
+                done: () => deferredReturned.resolve(),
+                wait: () => {
+                  const i = waits++;
+                  entered[i]!.resolve();
+                  return release[i]!.promise;
+                },
+              }),
+            ],
+          },
+        });
+        expect((await owner.bootstrap(prepared)).result.rc).toBe(0);
+        const active = owner.execute("AskProbe.run()", { library: true });
+        void active.catch(() => {});
+        await entered[0]!.promise;
+        expect(await tell("now")).toBe("immediate answer");
+        // Both timings are valid: an answer can arrive before its handler
+        // returns, or the next ask can be made from its completion observer.
+        if (waitForReturn) await completion(lastAskedRun).promise;
+        const outer = tell("outer");
+        const outerRun = lastAskedRun;
+        void outer.catch(() => {});
+        await entered[1]!.promise;
+        // Await first: Bun 1.4.2 pending .rejects matchers starve Worker messages.
+        const innerError = await tell("fail").then(
+          () => null,
+          (error: unknown) => error,
+        );
+        expect(innerError).toBeInstanceOf(Error);
+        expect((innerError as Error).message).toBe("inner ask failed");
+        release[1]!.resolve();
+        expect(await outer).toBe("outer answer");
+        if (waitForReturn) await completion(outerRun).promise;
+        const delayed = tell("defer");
+        const delayedRun = lastAskedRun;
+        let outcome = "pending";
+        void delayed.then(
+          () => {
+            outcome = "answered";
+          },
+          () => {
+            outcome = "failed";
+          },
+        );
+        await deferredReturned.promise;
+        await completion(delayedRun).promise;
+        expect(outcome).toBe("pending");
+        expect(await tell("reply")).toBe("replied");
+        expect(await delayed).toBe("later answer");
+        release[0]!.resolve();
+        expect((await active).rc).toBe(0);
+      } finally {
+        for (const held of release) held.resolve();
+        await owner.dispose();
+        environment.dispose();
+      }
+    });
+  }
+}

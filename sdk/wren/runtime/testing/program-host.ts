@@ -1279,15 +1279,8 @@ export async function startProgramHost(
         onBindings: (made) => {
           bindings = made;
         },
-        onBlockSettled: ({ kind, id, failed, idle }) => {
+        onBlockSettled: ({ failed, idle }) => {
           if (idle) errorStopped = false;
-          if (kind === "fire")
-            session.asks.settled(
-              id,
-              failed === id
-                ? ([...errors].reverse().find((e) => e.type === 1)?.message ?? "The app failed.")
-                : null,
-            );
           if (failed !== null) blockFailed = true;
           for (const wake of blockSettlers) wake();
           blockSettlers.clear();

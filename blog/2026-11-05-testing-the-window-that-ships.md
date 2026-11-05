@@ -201,3 +201,11 @@ post and failure together, and a queued failure in its own result. End settles
 active and queued calls while the test's host promise is still held; the test
 releases that promise afterward because main-thread Asyncify cannot cancel a
 host promise already in progress.
+
+Review pushed the identity one level further. A callback id names a function,
+not a particular call: the same function can run recursively. The bindings
+already had invocation tokens for awaited events, so those tokens now travel
+with settlement observations and raw reports. Successful early callbacks also
+report completion, ensuring a failed post is not lost merely because the
+callback returned normally. The ask ledger uses the same token so a nested
+failure cannot reject an outer request to the same handler.

@@ -186,13 +186,15 @@ describe("opening a file", () => {
     expect(f.files.get("/a.jot")!.body).toBe("typed");
   });
 
-  test("a handler that fails, or makes no window, leaves nothing open", async () => {
+  test("a handler that fails, or makes no window, leaves nothing open; open() says why", async () => {
     const f = fake({ "/a.jot": "x", "/b.jot": "y" });
     const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
     kind.onOpen(() => {
       throw new Error("the form could not load");
     });
-    expect(await kind.open("/a.jot")).toBe(false);
+    // A TypeScript caller hears its own handler's failure.
+    expect(kind.open("/a.jot")).rejects.toThrow("the form could not load");
+    await tick();
     expect(f.follower("1")).toBeUndefined();
     kind.onOpen(() => {});
     expect(await kind.open("/b.jot")).toBe(false);
@@ -231,7 +233,7 @@ describe("closing a window", () => {
     expect(f.follower(f.installed[0]!.inode)).toBeUndefined();
 
     // Closed by the program: the draft stays.
-    await kind.start();
+    await kind.open(await f.deps.createDraft(cfg));
     const second = windows[1]!.win;
     Object.defineProperty(second, "lifecycle", { value: "mounted" });
     f.leave(second);
@@ -278,9 +280,49 @@ describe("the launch", () => {
     const f = fake({ "/a.jot": "x" });
     const life = new AbortController();
     const prog = program();
-    kindWith(f, SPEC, prog, life);
+    const { kind } = kindWith(f, SPEC, prog, life);
+    await kind.start({ drafts: false });
     life.abort();
     expect(offerIntent(prog, { kind: "open", paths: ["/a.jot"] })).toBe(false);
+  });
+
+  test("a kind takes no intent before it starts: a file waits for start", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const prog = program();
+    const { kind, windows } = kindWith(f, SPEC, prog);
+    // Not started: nothing claims it (Program.openFile would say so).
+    expect(offerIntent(prog, { kind: "open", paths: ["/a.jot"] })).toBe(false);
+    deliverIntent(prog, { kind: "open", paths: ["/a.jot"] });
+    expect(windows).toHaveLength(0);
+    await kind.start();
+    expect(windows.map((w) => w.doc.path)).toEqual(["/a.jot"]);
+  });
+
+  test("a kind takes only its own files; the others go on to another kind", async () => {
+    const f = fake({ "/a.jot": "x", "/b.sketch": "y", "/Home/Library/Jots/Drafts/Draft": "" });
+    const prog = program();
+    const jots = kindWith(f, SPEC, prog);
+    const sketches = kindWith(f, { type: "sketch", label: "Sketches" }, prog);
+    await jots.kind.start({ drafts: false });
+    await sketches.kind.start({ drafts: false });
+    deliverIntent(prog, { kind: "open", paths: ["/a.jot", "/b.sketch"] });
+    for (let i = 0; i < 4; i++) await tick();
+    expect(jots.windows.map((w) => w.doc.path)).toEqual(["/a.jot"]);
+    expect(sketches.windows.map((w) => w.doc.path)).toEqual(["/b.sketch"]);
+    // A draft (no extension) is the kind's whose folder it is in.
+    expect(offerIntent(prog, { kind: "open", paths: ["/Home/Library/Jots/Drafts/Draft"] })).toBe(
+      true,
+    );
+    // A file no kind opens is not taken.
+    expect(offerIntent(prog, { kind: "open", paths: ["/c.txt"] })).toBe(false);
+  });
+
+  test("start with nothing answering onOpen fails at once and makes no draft", async () => {
+    const f = fake();
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    expect(kind.start()).rejects.toThrow("onOpen");
+    await tick();
+    expect(f.drafts).toBe(0);
   });
 });
 
@@ -331,5 +373,50 @@ describe("YoreLink", () => {
     await tick();
     expect(peer.windows[0]!.doc.value).toBe("draft one");
     expect(documentTitle(peer.windows[0]!.doc.path)).toBe("Plan");
+  });
+});
+
+describe("one document, one window", () => {
+  test("a second window made with a document that shows is refused, before it is built", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    await kind.open("/a.jot");
+    const { win, doc } = windows[0]!;
+    expect(() => new Window({ frame: { name: "again" }, document: doc })).toThrow("already shown");
+    // The first window still speaks for it: its chrome, and its close.
+    expect(f.installed.map((i) => i.win)).toEqual([win]);
+    Object.defineProperty(win, "lifecycle", { value: "mounted" });
+    f.leave(win);
+    await tick();
+    expect(f.follower("1")).toBeUndefined();
+  });
+
+  test("a window made with a document that was closed is refused", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    await kind.open("/a.jot");
+    const { win, doc } = windows[0]!;
+    Object.defineProperty(win, "lifecycle", { value: "mounted" });
+    f.leave(win);
+    await tick();
+    expect(() => new Window({ frame: { name: "late" }, document: doc })).toThrow("closed");
+    expect(f.installed).toHaveLength(1);
+  });
+});
+
+describe("telling the user", () => {
+  test("a file that cannot be opened is told plainly; the error itself goes to the console", async () => {
+    const f = fake({ "/Home/Documents/Jots/Broken.jot": "{oops" });
+    const { kind } = kindWith(f, { ...SPEC, content: "json" });
+    const warn = console.warn;
+    const logged: unknown[][] = [];
+    console.warn = (...args: unknown[]) => void logged.push(args);
+    try {
+      expect(await kind.open("/Home/Documents/Jots/Broken.jot")).toBe(false);
+    } finally {
+      console.warn = warn;
+    }
+    expect(f.reported).toEqual(["“Broken.jot” could not be opened."]);
+    expect(logged).toHaveLength(1);
   });
 });

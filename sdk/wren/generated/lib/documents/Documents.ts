@@ -30,7 +30,7 @@ export const Documents = defineService("Documents", {
       t.handle(DocumentKind),
       "Declares the program's kind of document: its files' type, its folders, its icon, how a file holds its value.",
       {
-        docs: '`spec` is `{"type": "jot", "label": "Jots"}`, plus any of `icon` (a glyph\nname), `content` (`"text"`, the default, or `"json"` for a Map or List),\n`exports` (Export ▸ formats, answered by `Program.onExport`), `share`\n(YoreLink…) and `scheme` (the URL scheme its invites open with; needed to\nshare). The kind lasts as long as the program; it opens the files the\ndesktop asks the program to open (and, when it shares, its invites), so\nthose no longer reach `Program.onOpen`.\n\n```wren\nimport "lib/documents" for Documents\nvar notes = Documents.kind({"type": "note", "label": "Notes", "content": "json"})\nSystem.print(notes.type) //> note\n```',
+        docs: '`spec` is `{"type": "jot", "label": "Jots"}`, plus any of `icon` (a glyph\nname), `content` (`"text"`, the default, or `"json"` for a Map or List),\n`exports` (Export ▸ formats, answered by `Program.onExport`), `share`\n(YoreLink…) and `scheme` (the URL scheme its invites open with; needed to\nshare). The kind lasts as long as the program. Once it has started\n(`start()`), it opens the files of its type the desktop asks the program\nto open (and, when it shares, its invites), so those no longer reach\n`Program.onOpen`; files of other types still do.\n\n```wren\nimport "lib/documents" for Documents\nvar notes = Documents.kind({"type": "note", "label": "Notes", "content": "json"})\nSystem.print(notes.type) //> note\n```',
       },
     ),
   },

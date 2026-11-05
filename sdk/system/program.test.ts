@@ -22,7 +22,7 @@ test("openFile goes to the program's document kind (an open-intent claimer) and 
   expect(opened).toEqual(["/Home/Documents/A.note"]);
   expect(() => openFile(program, "relative.note")).toThrow("absolute");
   const script = makeProgram({ title: "Script", path: "", end() {} });
-  expect(() => openFile(script, "/Home/Documents/A.note")).toThrow("no document form");
+  expect(() => openFile(script, "/Home/Documents/A.note")).toThrow("no started document kind");
 });
 
 test("a claimer takes the intents it answers before listeners hear them; the rest wait for a listener", () => {

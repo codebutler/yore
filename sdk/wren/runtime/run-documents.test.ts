@@ -65,11 +65,12 @@ mock.module("../../net/yorelink.ts", () => ({
 const host = recordingWindowEnvironment(1024, 720, { host: desktopHostServices() });
 const releases: (() => void)[] = [];
 let folder = "";
+let vfs: ReturnType<typeof createNativeVfs> | null = null;
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "yore-run-documents-"));
   // The recents live in the desktop's storage.
   releases.push(bindTestStorage(new Map()));
-  const vfs = createNativeVfs({ rootDirectory: folder, catalog: {} });
+  vfs = createNativeVfs({ rootDirectory: folder, catalog: {} });
   await vfs.init();
   releases.push(bindFileSystem({ ...applicationVfs(vfs), invalidate: vfs.invalidate }));
   const system = new DesktopWindowSystem(host.scheduler, {
@@ -115,9 +116,11 @@ beforeAll(async () => {
 afterAll(async () => {
   mock.module("../../system/dialog.ts", () => realDialogs);
   mock.module("../../net/yorelink.ts", () => realYoreLink);
-  // What the ended runs still write lands before the folder goes.
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  // Every run ended with its documents written (finish), so nothing is
+  // left to write: the file system closes (its queue drained), then goes.
+  for (const run of runs) await finish(run);
   for (const release of releases.reverse()) release();
+  await vfs?.dispose();
   await rm(folder, { recursive: true, force: true });
 });
 
@@ -128,6 +131,17 @@ interface Run {
   pump(done: () => boolean, what: string): Promise<void>;
   /** The run's windows that show a document. */
   documents(): Window[];
+}
+
+/** Every run a test started. */
+const runs: Run[] = [];
+
+/** End `run` once what its documents hold is written: each document saves
+ *  now, so its window's close has nothing left to write. */
+async function finish(run: Run): Promise<void> {
+  for (const win of run.documents()) await win.document?.save();
+  run.handle.end();
+  await run.handle.ended;
 }
 
 function start(p: ProjectDoc = documentProject()): Run {
@@ -149,7 +163,7 @@ function start(p: ProjectDoc = documentProject()): Run {
     path: "",
     placeKey: "document-app",
   });
-  return {
+  const run: Run = {
     handle,
     output,
     async pump(done, what) {
@@ -161,6 +175,8 @@ function start(p: ProjectDoc = documentProject()): Run {
     },
     documents: () => handle.windows().filter((w) => w.document !== null),
   };
+  runs.push(run);
+  return run;
 }
 
 /** Wait until `done` answers true. */
@@ -237,7 +253,7 @@ describe("a made document app (R8)", () => {
       expect(doc.value).toBe("");
       expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
     } finally {
-      run.handle.end();
+      await finish(run);
     }
   }, 60_000);
 
@@ -269,7 +285,7 @@ describe("a made document app (R8)", () => {
       const recents = () => storedDocumentRecents({ appLabel: "Launched", open: () => {} });
       await run.pump(() => recents().includes(path), "the file in the recents");
     } finally {
-      run.handle.end();
+      await finish(run);
     }
   }, 60_000);
 
@@ -287,7 +303,7 @@ describe("a made document app (R8)", () => {
       ]);
       expect(getWindowRevert(win)?.enabled()).toBe(true);
     } finally {
-      run.handle.end();
+      await finish(run);
     }
   }, 60_000);
 
@@ -323,10 +339,10 @@ describe("a made document app (R8)", () => {
         const trashed = await files.list(files.TRASH);
         expect(trashed.some((e) => e.name.startsWith("Draft"))).toBe(true);
       } finally {
-        run2.handle.end();
+        await finish(run2);
       }
     } finally {
-      run.handle.end();
+      await finish(run);
     }
   }, 60_000);
 
@@ -339,7 +355,7 @@ describe("a made document app (R8)", () => {
       await settle(run, 300);
       expect(await files.stat(path)).not.toBeNull();
     } finally {
-      run.handle.end();
+      await finish(run);
     }
   }, 60_000);
 
@@ -359,7 +375,7 @@ describe("a made document app (R8)", () => {
       await getWindowRevert(win)!.apply();
       expect(doc.value).toBe("as it was");
     } finally {
-      run.handle.end();
+      await finish(run);
     }
   }, 60_000);
 });
@@ -396,10 +412,10 @@ describe("a shared document app (R8, G7.3)", () => {
         expect(copy.command("document.share")).toBeNull();
         expect(getWindowHistory(copy)).toBeNull();
       } finally {
-        peer.handle.end();
+        await finish(peer);
       }
     } finally {
-      host.handle.end();
+      await finish(host);
     }
   }, 60_000);
 });

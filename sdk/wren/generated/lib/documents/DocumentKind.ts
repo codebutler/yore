@@ -19,23 +19,23 @@ export const DocumentKind = defineClass("DocumentKind", {
     open: method(
       { path: t.string },
       t.bool,
-      "Shows the file at `path`: raises the window that shows it already, else opens it and asks `onOpen` for a window. False when it could not.",
+      "Shows the file at `path`: raises the window that shows it already, else opens it and asks `onOpen` for a window. False when it could not open the file or no window showed it; fails with the `onOpen` handler's error when that failed.",
     ),
     join: method(
       { invite: t.string },
       t.bool,
-      "Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not.",
+      "Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed.",
     ),
     start: method(
       { options: t.optional(t.record({ drafts: t.optional(t.bool) }, "DocumentStartOptions")) },
       t.void,
-      "The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft. Files asked for after this open at once.",
+      "The launch: opens the files the program was launched with (and the invites), else — unless `options.drafts` is false — the drafts it left, else a new draft. From then on the kind takes its files and invites the desktop asks the program to open (`Program.openFile` included), and opens them at once; before, they wait. Needs an `onOpen` handler.",
     ),
   },
   events: {
     Open: event(
       { e: t.value(DocumentOpen) },
-      'The kind wants a window for `e.document`: a file to show, or a peer\'s copy of a shared document. Make a window with the document in its options (`{"document": e.document}`) and show it. The handler may be async; a handler that fails, or shows no window, closes the document. The latest handler is the one asked.',
+      'The kind wants a window for `e.document`: a file to show, or a peer\'s copy of a shared document. Make a window with the document in its options (`{"document": e.document}`) and show it. The handler may be async; a handler that fails, or shows no window, closes the document. The latest handler is the one asked. A document shows in one window: a second window made with it, or one made once it has closed, is refused.',
       { awaited: true },
     ),
   },

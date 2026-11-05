@@ -80,9 +80,10 @@ export {
  * name), `content` (`"text"`, the default, or `"json"` for a Map or List),
  * `exports` (Export ▸ formats, answered by `Program.onExport`), `share`
  * (YoreLink…) and `scheme` (the URL scheme its invites open with; needed to
- * share). The kind lasts as long as the program; it opens the files the
- * desktop asks the program to open (and, when it shares, its invites), so
- * those no longer reach `Program.onOpen`.
+ * share). The kind lasts as long as the program. Once it has started
+ * (`start()`), it opens the files of its type the desktop asks the program
+ * to open (and, when it shares, its invites), so those no longer reach
+ * `Program.onOpen`; files of other types still do.
  *
  * @example
  * ```wren
@@ -162,9 +163,12 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     answersExport: (format) => answersAsk(program, "export", format),
     askExport: (format, value: JsonValue) => askProgram(program, "export", format, value),
     pdf: async (text) => (await import("../platform/vendors/pdf-export.ts")).pdfFromText(text),
+    // Told to the user while the program runs: the alert goes with it.
     report: (message, win) =>
-      void alertDialog(message, { title: spec.label, ...(win ? { parent: win } : {}) }).catch(
-        () => {},
-      ),
+      void alertDialog(message, {
+        title: spec.label,
+        signal,
+        ...(win ? { parent: win } : {}),
+      }).catch(() => {}),
   };
 }

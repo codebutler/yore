@@ -80,13 +80,16 @@ export function end(program: Program): void {
 /**
  * Opens a file in this program's document window, raising its existing
  * window when it is already open. The request runs after the current
- * handler returns. Only programs with a document kind (`Documents.kind`,
- * a Wrench app's document form) support this.
+ * handler returns. Only programs with a started document kind for the
+ * file's type (`Documents.kind`, a Wrench app's document form) support this.
  */
 export function openFile(program: Program, path: string): void {
   if (!path.startsWith("/")) throw new YoreError("A file path must be absolute.", "INVALID_PATH");
   if (!offerIntent(program, { kind: "open", paths: [path] }))
-    throw new YoreError("This program has no document form.", "NOT_SUPPORTED");
+    throw new YoreError(
+      "This program has no started document kind that opens this file (Documents.kind).",
+      "NOT_SUPPORTED",
+    );
 }
 
 /**

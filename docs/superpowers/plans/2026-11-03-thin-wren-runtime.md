@@ -476,14 +476,34 @@ binding · 4 toolkit/system gap first.
    events, the title palette (YoreLink…, File, Edit, Window), the close
    box's "Delete this draft?" Cancel then Delete → Trash: the same.
    - Changed on purpose: a document that could not be opened, a bad
-     invite and a failed YoreLink… are told to the user in an alert (the
-     kind is a system service and has no IDE Output pane to write to);
-     a launched invite of a shared document app no longer trips the tray
+     invite, a failed YoreLink… or a final save that failed are told to the
+     user in an alert — a plain sentence naming the file, the error itself
+     on the console (`[documents]`), the alert ending with the program (its
+     signal) — since the kind is a system service with no IDE Output pane; a
+     launched invite of a shared document app no longer trips the tray
      Share's "invite arrived after the form loaded" note (the kind took it).
-   - Gaps: a second window made with one document takes it over (the
-     first no longer speaks for it); the Wrench rule docs
-     (`.claude/rules/document-windows.md`, CLAUDE.md's `sdk/lib` row) should
-     name `lib/documents` — left for Eric, as they are his instructions.
+   - Review round (2026-11-05):
+     - One document, one window: a window made with a document already
+       shown in a window that has not closed, or with one whose window has
+       closed, is refused (`DOCUMENT_SHOWN` / `DOCUMENT_CLOSED`) — by its
+       frame, before the window is built — so the window that shows a
+       document is the one its chrome, its close and its draft follow.
+     - Intents: a kind takes nothing until `start()` (a kind that never
+       starts swallows no Filer open, and `Program.openFile` says there is
+       no started kind), and then only its own files — the kind's type as
+       the extension, or a file with none in its folders — and its own
+       scheme's invites; the rest of an open go on to the next claimer or
+       wait for `Program.onOpen`. Two kinds in one program each get theirs.
+     - `start()` with no `onOpen` handler fails at once (`NO_HANDLER`) and
+       makes no draft. `open()`/`join()` fail with the handler's error (a
+       TypeScript caller hears it); the system's own opens — intents, the
+       launch, the Open dialog — log it, the program reporting its own
+       handler's failure (a Wren block's is the run's).
+     - `run-documents.test.ts` ends each run with its documents saved and
+       closes the native file system before removing its folder.
+   - Left for Eric: `.claude/rules/document-windows.md` and CLAUDE.md's App
+     SDK surface `sdk/lib` row should name `lib/documents`; an agent does
+     not edit those instruction files (the wording is proposed in #2275).
 
 10. R9.
 

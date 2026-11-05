@@ -38,29 +38,37 @@ class DocumentKind {
   label as String // read-only
 
   // Shows the file at `path`: raises the window that shows it already, else
-  // opens it and asks `onOpen` for a window. False when it could not.
+  // opens it and asks `onOpen` for a window. False when it could not open the
+  // file or no window showed it; fails with the `onOpen` handler's error when
+  // that failed.
   open(path as String) as Bool
 
   // Opens an invite someone sent (`<scheme>:join?…`) in a window of its own:
   // a peer's copy, with no file, read only until the host is there. False
-  // when it could not.
+  // when it could not; fails with the `onOpen` handler's error when that
+  // failed.
   join(invite as String) as Bool
 
   // The launch: opens the files the program was launched with (and the
   // invites), else — unless `options.drafts` is false — the drafts it left,
-  // else a new draft. Files asked for after this open at once.
+  // else a new draft. From then on the kind takes its files and invites the
+  // desktop asks the program to open (`Program.openFile` included), and opens
+  // them at once; before, they wait. Needs an `onOpen` handler.
   start()
 
   // The launch: opens the files the program was launched with (and the
   // invites), else — unless `options.drafts` is false — the drafts it left,
-  // else a new draft. Files asked for after this open at once.
+  // else a new draft. From then on the kind takes its files and invites the
+  // desktop asks the program to open (`Program.openFile` included), and opens
+  // them at once; before, they wait. Needs an `onOpen` handler.
   start(options as DocumentStartOptions)
 
   // The kind wants a window for `e.document`: a file to show, or a peer's
   // copy of a shared document. Make a window with the document in its options
   // (`{"document": e.document}`) and show it. The handler may be async; a
   // handler that fails, or shows no window, closes the document. The latest
-  // handler is the one asked.
+  // handler is the one asked. A document shows in one window: a second window
+  // made with it, or one made once it has closed, is refused.
   onOpen(fn as Fn(DocumentOpen))
 }
 

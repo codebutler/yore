@@ -19,8 +19,10 @@ import { Command } from "../../../gui/commands.ts";
 import type { DocumentCfg } from "../../../system/documents/model.ts";
 import type { SessionParticipant } from "../../../system/files.ts";
 import type { Session } from "../../../net/yorelink.ts";
+import { YoreError } from "../../../std/errors.ts";
 import {
   claimIntents,
+  deliverIntent,
   programSpec,
   type Program,
   type ProgramIntent,
@@ -113,7 +115,8 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   answersExport(format: string): boolean;
   askExport(format: string, value: JsonValue): Promise<JsonValue>;
   pdf(text: string): Promise<unknown>;
-  /** Tell the user something went wrong (`win`: where it happened). */
+  /** Tell the user something went wrong (`win`: where it happened). The
+   *  message is for people; the error behind it goes to the console. */
   report(message: string, win: Window | null): void;
 }
 
@@ -124,7 +127,13 @@ export function documentTitle(path: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** The name of a file, for a message. */
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
+
+/** What went wrong behind a message the user sees, for whoever debugs it. */
+function logFailure(what: string, error: unknown): void {
+  console.warn(`[documents] ${what}:`, error);
+}
 
 let make: (
   program: Program,
@@ -141,6 +150,27 @@ export function makeDocumentKind(
   deps: KindDeps,
 ): DocumentKind {
   return make(program, spec, signal, deps);
+}
+
+/** What asking the program for a window came to. */
+interface Opened {
+  readonly shown: boolean;
+  /** The onOpen handler failed (it may have shown a window first). */
+  readonly failure?: { readonly error: unknown };
+}
+
+/** An open's answer for its caller: a caller that asked (open(), join())
+ *  hears the handler's failure; the system's own opens (intents, the
+ *  launch, the Open dialog) log it — the program reports its own handler's
+ *  errors (a Wren block's are the run's). */
+async function settle(opened: Promise<Opened | boolean>, rethrow: boolean): Promise<boolean> {
+  const result = await opened;
+  if (typeof result === "boolean") return result;
+  if (result.failure) {
+    if (rethrow) throw result.failure.error;
+    logFailure("onOpen", result.failure.error);
+  }
+  return result.shown;
 }
 
 /** One open document and the window showing it. */
@@ -187,9 +217,12 @@ export class DocumentKind {
   #onOpen: ((e: DocumentOpen) => void | Promise<void>) | null = null;
   readonly #shown = new Set<Shown>();
   /** Opens of one file under way, by inode: a second ask shares the first. */
-  readonly #opening = new Map<string, Promise<boolean>>();
-  /** What the launch asked to open, until `start` opens it; null after. */
-  #launched: { paths: string[]; joins: string[] } | null = { paths: [], joins: [] };
+  readonly #opening = new Map<string, Promise<Opened>>();
+  /** Whether `start` has run: only then does the kind take the program's
+   *  intents (the ones that waited for it, then each as it comes). */
+  #started = false;
+  /** What the launch asked to open, while `start` gathers it. */
+  #launched: { paths: string[]; joins: string[] } | null = null;
 
   private constructor(
     program: Program,
@@ -220,7 +253,6 @@ export class DocumentKind {
         if (shown) shown.userClose = true;
       },
     };
-    claimIntents(program, (intent) => this.#claim(intent), signal);
   }
 
   /** The type its files are written with. */
@@ -238,7 +270,8 @@ export class DocumentKind {
    * copy of a shared document. Make a window with the document in its
    * options (`{"document": e.document}`) and show it. The handler may be
    * async; a handler that fails, or shows no window, closes the document.
-   * The latest handler is the one asked.
+   * The latest handler is the one asked. A document shows in one window: a
+   * second window made with it, or one made once it has closed, is refused.
    */
   onOpen(handler: (e: DocumentOpen) => void | Promise<void>): void {
     this.#onOpen = handler;
@@ -246,24 +279,38 @@ export class DocumentKind {
 
   /**
    * Shows the file at `path`: raises the window that shows it already, else
-   * opens it and asks `onOpen` for a window. False when it could not.
+   * opens it and asks `onOpen` for a window. False when it could not open
+   * the file or no window showed it; fails with the `onOpen` handler's error
+   * when that failed.
    */
   open(path: string): Promise<boolean> {
-    return this.#openFile(path);
+    return this.#openFile(path, true);
   }
 
-  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not. */
+  /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. False when it could not; fails with the `onOpen` handler's error when that failed. */
   join(invite: string): Promise<boolean> {
-    return this.#join(invite);
+    return this.#join(invite, true);
   }
 
   /**
    * The launch: opens the files the program was launched with (and the
    * invites), else — unless `options.drafts` is false — the drafts it left,
-   * else a new draft. Files asked for after this open at once.
+   * else a new draft. From then on the kind takes its files and invites the
+   * desktop asks the program to open (`Program.openFile` included), and
+   * opens them at once; before, they wait. Needs an `onOpen` handler.
    */
   async start(options: DocumentStartOptions = {}): Promise<void> {
-    const launched = this.#launched ?? { paths: [], joins: [] };
+    if (!this.#onOpen)
+      throw new YoreError(
+        "Give the document kind an onOpen handler before start(): it makes each document's window.",
+        "NO_HANDLER",
+      );
+    if (this.#started || this.#signal.aborted) return;
+    this.#started = true;
+    const launched = { paths: [] as string[], joins: [] as string[] };
+    // What waited for the kind is taken now, gathered for the launch.
+    this.#launched = launched;
+    claimIntents(this.#program, (intent) => this.#claim(intent), this.#signal);
     this.#launched = null;
     for (const path of launched.paths) await this.#openFile(path);
     for (const invite of launched.joins) await this.#join(invite);
@@ -272,20 +319,44 @@ export class DocumentKind {
     await this.#openFile(await this.#deps.createDraft(this.#cfg));
   }
 
-  // ── Launch intents: files to open, and invites, are the kind's ─────────
+  // ── Launch intents: its files to open, and its invites ─────────────────
 
   #claim(intent: ProgramIntent): boolean {
     if (intent.kind === "open") {
-      if (this.#launched) this.#launched.paths.push(...intent.paths);
-      else for (const path of intent.paths) void this.#openFile(path);
+      const mine = intent.paths.filter((p) => this.#isMine(p));
+      if (!mine.length) return false;
+      if (this.#launched) this.#launched.paths.push(...mine);
+      else for (const path of mine) void this.#openFile(path);
+      // The rest are another kind's, or the program's own (Program.onOpen).
+      const rest = intent.paths.filter((p) => !this.#isMine(p));
+      if (rest.length) deliverIntent(this.#program, { kind: "open", paths: rest });
       return true;
     }
-    if (intent.kind === "url" && this.#spec.share && intent.rest.startsWith("join?")) {
+    if (
+      intent.kind === "url" &&
+      this.#spec.share &&
+      intent.rest.startsWith("join?") &&
+      (!this.#spec.scheme || intent.scheme === this.#spec.scheme.toLowerCase())
+    ) {
       if (this.#launched) this.#launched.joins.push(intent.url);
       else void this.#join(intent.url);
       return true;
     }
     return false;
+  }
+
+  /** Whether the file at `path` is one of this kind's: its extension is the
+   *  kind's type, or (a draft, a file named with none) it is in the kind's
+   *  folders. */
+  #isMine(path: string): boolean {
+    const name = fileName(path);
+    const dot = name.lastIndexOf(".");
+    if (dot > 0) return name.slice(dot + 1).toLowerCase() === this.#spec.type.toLowerCase();
+    const label = this.#spec.label;
+    return (
+      path.startsWith(`/Home/Library/${label}/Drafts/`) ||
+      path.startsWith(`/Home/Documents/${label}/`)
+    );
   }
 
   #creator(): string {
@@ -299,7 +370,9 @@ export class DocumentKind {
 
   // ── Opening ──────────────────────────────────────────────────────────────
 
-  async #openFile(path: string): Promise<boolean> {
+  /** Show the file at `path`. `rethrow`: the caller (open()) hears the
+   *  onOpen handler's failure; the system's own opens log it. */
+  async #openFile(path: string, rethrow = false): Promise<boolean> {
     if (this.#signal.aborted) return false;
     const inode = await this.#deps.inodeOf(path).catch(() => null);
     if (!inode) return false;
@@ -309,13 +382,13 @@ export class DocumentKind {
       return true;
     }
     const under = this.#opening.get(inode);
-    if (under) return under;
+    if (under) return settle(under, rethrow);
     const opened = this.#openNow(path, inode).finally(() => this.#opening.delete(inode));
     this.#opening.set(inode, opened);
-    return opened;
+    return settle(opened, rethrow);
   }
 
-  async #openNow(path: string, inode: string): Promise<boolean> {
+  async #openNow(path: string, inode: string): Promise<Opened> {
     let shown: Shown | null = null;
     let open: OpenDocument;
     try {
@@ -344,30 +417,35 @@ export class DocumentKind {
           },
           share: this.#shareHooks(),
           window: {
-            frame: () => ({
-              label: documentTitle(open.document.path),
-              document: true,
-              documentIcon: this.#spec.icon ? `px-${this.#spec.icon}` : null,
-            }),
-            attached: (win) => shown && this.#attach(shown, win),
+            frame: () => {
+              this.#checkAttachable(shown);
+              return {
+                label: documentTitle(open.document.path),
+                document: true,
+                documentIcon: this.#spec.icon ? `px-${this.#spec.icon}` : null,
+              };
+            },
+            attached: (win) => this.#attach(this.#checkAttachable(shown), win),
           },
         },
       );
     } catch (error) {
-      this.#deps.report(`${path} could not be opened: ${errorText(error)}`, null);
-      return false;
+      logFailure(`opening ${path}`, error);
+      this.#deps.report(`“${fileName(path)}” could not be opened.`, null);
+      return { shown: false };
     }
     shown = { open, inode, win: null, userClose: false };
     return this.#show(shown);
   }
 
-  async #join(invite: string): Promise<boolean> {
+  async #join(invite: string, rethrow = false): Promise<boolean> {
     if (!this.#spec.share || this.#signal.aborted) return false;
     let session: Session;
     try {
       session = await this.#deps.join(invite, this.#sessionOptions());
     } catch (error) {
-      this.#deps.report(`The invite could not be opened: ${errorText(error)}`, null);
+      logFailure(`joining ${invite}`, error);
+      this.#deps.report("The invite could not be opened.", null);
       return false;
     }
     let shown: Shown | null = null;
@@ -375,12 +453,15 @@ export class DocumentKind {
       share: this.#shareHooks(),
       window: {
         // A peer's copy has no file: no document chrome.
-        frame: () => ({
-          label: documentTitle(open.document.path) || "Connecting…",
-          document: false,
-          documentIcon: null,
-        }),
-        attached: (win) => shown && this.#attach(shown, win),
+        frame: () => {
+          this.#checkAttachable(shown);
+          return {
+            label: documentTitle(open.document.path) || "Connecting…",
+            document: false,
+            documentIcon: null,
+          };
+        },
+        attached: (win) => this.#attach(this.#checkAttachable(shown), win),
       },
     });
     this.#detachWhenLeft(open, session);
@@ -390,33 +471,52 @@ export class DocumentKind {
       const win = shown?.win;
       if (win && !win.isClosed()) win.title(documentTitle(open.document.path) || "Connecting…");
     });
-    return this.#show(shown);
+    return settle(this.#show(shown), rethrow);
   }
 
   /** Ask the program for a window for `shown`'s document: whether one
-   *  showed it. A handler that failed or made none leaves nothing open. */
-  async #show(shown: Shown): Promise<boolean> {
+   *  showed it. A handler that failed or made none leaves nothing open; a
+   *  failure is the result's (`settle` decides who hears it). */
+  async #show(shown: Shown): Promise<Opened> {
     this.#shown.add(shown);
     const handler = this.#onOpen;
+    let failure: { error: unknown } | null = null;
     try {
-      if (!handler) throw new Error("Nothing answers onOpen.");
+      if (!handler)
+        throw new YoreError("Nothing answers the document kind's onOpen.", "NO_HANDLER");
       await handler({ document: shown.open.document });
-    } catch {
-      // The program reports its own handler's failure.
+    } catch (error) {
+      failure = { error };
     }
     const win = shown.win;
-    if (win && !win.isClosed()) return true;
+    if (win && !win.isClosed()) return failure ? { shown: true, failure } : { shown: true };
     if (!win) {
       this.#shown.delete(shown);
       await shown.open.close();
     }
-    return false;
+    return failure ? { shown: false, failure } : { shown: false };
+  }
+
+  /** `shown`, when a window may be made with its document now: it is open
+   *  and no window that has not closed shows it. Refused otherwise — before
+   *  the window is built (its frame asks first). */
+  #checkAttachable(shown: Shown | null): Shown {
+    if (!shown || !this.#shown.has(shown))
+      throw new YoreError(
+        "This document was closed: a window can no longer show it.",
+        "DOCUMENT_CLOSED",
+      );
+    if (shown.win && !shown.win.isClosed())
+      throw new YoreError(
+        "This document is already shown in a window: a document shows in one window.",
+        "DOCUMENT_SHOWN",
+      );
+    return shown;
   }
 
   // ── A window shows a document ────────────────────────────────────────────
 
   #attach(shown: Shown, win: Window): void {
-    // A later window made with the document speaks for it from now on.
     shown.win = win;
     const { open, inode } = shown;
     win.title(documentTitle(open.document.path) || "Connecting…");
@@ -449,14 +549,21 @@ export class DocumentKind {
     const key = shown.userClose && win.lifecycle === "mounted" ? this.#deps.instanceKey(win) : null;
     const edited = key !== null && this.#deps.isEdited(win);
     void (async () => {
-      await shown.open.close();
+      try {
+        await shown.open.close();
+      } catch (error) {
+        logFailure(`saving ${shown.open.document.path}`, error);
+        this.#deps.report(`“${shown.open.document.name}” could not be saved.`, null);
+        return;
+      }
       if (key === null) return;
       const path = await this.#deps.pathFor(key).catch(() => null);
       if (!path || !this.#deps.isDraftPath(this.#cfg, path)) return;
       try {
         await this.#deps.removeDraft(path, edited);
       } catch (error) {
-        this.#deps.report(`The draft could not be removed: ${errorText(error)}`, null);
+        logFailure(`removing ${path}`, error);
+        this.#deps.report(`The draft “${fileName(path)}” could not be removed.`, null);
       }
     })();
   }
@@ -542,7 +649,10 @@ export class DocumentKind {
       .group("Share")
       .onRun(() => {
         void (open.session() ? hooks.stopSharing(open) : hooks.share(open)).catch(
-          (error: unknown) => this.#deps.report(`YoreLink: ${errorText(error)}`, win),
+          (error: unknown) => {
+            logFailure("YoreLink", error);
+            this.#deps.report(`“${open.document.name}” could not be shared.`, win);
+          },
         );
       });
     const relabel = () => share.label(open.session() ? "Stop YoreLink" : "YoreLink…");

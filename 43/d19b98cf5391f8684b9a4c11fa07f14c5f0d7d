@@ -1,0 +1,197 @@
+apps/machines/index.ts
+  s_748db6edac0f8f::t_accd87662338f4 468-471
+sdk/platform/native/cursor/sdl.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 91-94
+apps/doom/net.ts
+  s_748db6edac0f8f::t_e2f408720aae99 438-441,444-447
+sdk/lib/wasm-fs/internal/paths.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 25-26
+apps/archiver/store.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 96
+apps/machines/backends/qemu.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 88-89
+apps/settings-speech/view.ts
+  s_748db6edac0f8f::t_accd87662338f4 244-251
+apps/machines/backends/qemu-catalog.ts
+  s_748db6edac0f8f::t_09cf17570480f2 134-135,148,239-240,256
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 212-213
+apps/wire/transfer.ts
+  s_748db6edac0f8f::t_4745327eafc55c 118-122,126-129
+sdk/lib/emulator/internal/basilisk-worker.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 93-94
+shell/file-manager/file-browse-view.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 79-81,87-89
+sdk/lib/emulator/internal/keymap.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 121
+apps/buzz/store.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 768-770
+sdk/lib/emulator/internal/emulator-worker.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 112-114,177-179,189-191
+sdk/platform/native/canvas-image-host.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 10
+apps/internals/store.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 337,346-347
+apps/wasm4/player.ts
+  s_748db6edac0f8f::t_81501f4562f9cb 149-150
+apps/tips/view.ts
+  s_748db6edac0f8f::t_accd87662338f4 103-109
+apps/butler/butler-model.ts
+  s_748db6edac0f8f::t_0da1ac7c80434f 20-22,70-73
+shell/taskbar/start-menu-instance.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 178
+apps/amp/sequencer.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 277-278,280
+apps/archiver/tree.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 138-139,153
+apps/text/share-starts.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 33
+apps/omnia/store.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 56,73-75
+sdk/lib/emulator/internal/basilisk-ether-ring.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 63-66
+apps/groove/index.ts
+  s_748db6edac0f8f::t_0da1ac7c80434f 38-41,60-61
+  s_748db6edac0f8f::t_81501f4562f9cb 56-57
+apps/calendar/invite-protocol.ts
+  s_748db6edac0f8f::t_c1c152c00098c6 290
+apps/slide/slide-window.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 160
+apps/groove/store.ts
+  s_748db6edac0f8f::t_4745327eafc55c 39-40
+apps/sheet/sheet-model.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 83-86
+apps/wine/wine-common.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 239
+apps/cards/store.ts
+  s_748db6edac0f8f::t_0da1ac7c80434f 223
+apps/wire/wishlist.ts
+  s_748db6edac0f8f::t_4745327eafc55c 56-57
+apps/amp/backend-hybrid.ts
+  s_748db6edac0f8f::t_e2f408720aae99 156-158
+sdk/platform/vendors/engine-modules.worker.fixture.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 91-93,97
+apps/omnia/view.ts
+  s_748db6edac0f8f::t_4745327eafc55c 421-423,466
+apps/amp/store.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 161-163
+apps/buzz/buzz-model.ts
+  s_748db6edac0f8f::t_c1c152c00098c6 125-126
+apps/chirp/service/protocol.ts
+  s_748db6edac0f8f::t_0da1ac7c80434f 111-116
+apps/calendar/views/common.ts
+  s_748db6edac0f8f::t_acd1469643f6d2 35-36,43
+apps/calendar/index.ts
+  s_748db6edac0f8f::t_accd87662338f4 839-843,856,860
+  s_748db6edac0f8f::t_81501f4562f9cb 291-299
+  s_748db6edac0f8f::t_be04d9d06360d0 649,659
+  s_748db6edac0f8f::t_acd1469643f6d2 288-290
+apps/buzz/scripts/runtime.ts
+  s_748db6edac0f8f::t_81501f4562f9cb 42-43
+apps/beacon/service/feed-store.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 26
+apps/wasm4/view.ts
+  s_748db6edac0f8f::t_accd87662338f4 99,408,410-414
+  s_748db6edac0f8f::t_07b4581e4fd69f 409
+  s_748db6edac0f8f::t_372acbbf8e6109 415
+apps/calendar/conflicts.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 26-27
+apps/groove/view.ts
+  s_748db6edac0f8f::t_be04d9d06360d0 375-380
+apps/page/page-model.ts
+  s_748db6edac0f8f::t_09cf17570480f2 38,40
+apps/wire/store.ts
+  s_748db6edac0f8f::t_4745327eafc55c 273
+apps/wire/wire-model.ts
+  s_748db6edac0f8f::t_4745327eafc55c 70-72
+sdk/platform/vendors/wayland/greenfield-session.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 428-431
+apps/archiver/extract.ts
+  s_748db6edac0f8f::t_c1c152c00098c6 263-265
+apps/scummvm/scummvm-worker.ts
+  s_748db6edac0f8f::t_4745327eafc55c 169-173
+apps/stickies/index.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 222,225
+  s_748db6edac0f8f::t_4745327eafc55c 206-208,223-224
+sdk/platform/native/rtc/peer-connection.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 135-137
+sdk/platform/native/native-input-decoder.ts
+  s_748db6edac0f8f::t_81501f4562f9cb 29-30
+  s_748db6edac0f8f::t_16ca12703cfd57 27-28,32,38
+apps/machines/net-info.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 62-65
+apps/chirp/service/nip.ts
+  s_748db6edac0f8f::t_acd1469643f6d2 25,33,40,49-52
+apps/calendar/views/week.ts
+  s_748db6edac0f8f::t_accd87662338f4 204
+apps/butler/eval/suite.ts
+  s_748db6edac0f8f::t_be04d9d06360d0 182-186
+  s_748db6edac0f8f::t_c1c152c00098c6 180-181
+apps/wine/mirror.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 37
+shell/taskbar/quick-launch-instance.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 158-160
+apps/machines/image-store.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 79,85,385-389
+sdk/platform/native/webgl/gl-calls.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 25-27
+apps/buzz/buzz-window.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 155-156,159
+apps/calendar/publishing.ts
+  s_748db6edac0f8f::t_a8ff0a08b97f49 142-143,188-189,191
+  s_748db6edac0f8f::t_c1c152c00098c6 187,196
+  s_748db6edac0f8f::t_be04d9d06360d0 134,138
+apps/settings-network/view.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 156
+apps/buzz/buddy-list-view.ts
+  s_748db6edac0f8f::t_3d1b03efa8da59 215,316
+  s_748db6edac0f8f::t_e2f408720aae99 133
+apps/executor/index.ts
+  s_748db6edac0f8f::t_accd87662338f4 517
+sdk/wren/runtime/form-model.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 1476-1481
+shell/browser-host-platform.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 31
+shell/file-manager/properties-window.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 261
+shell/taskbar/task-buttons-instance.ts
+  s_748db6edac0f8f::t_16ca12703cfd57 397
+sdk/lib/linux/internal/guest-tray.ts
+  s_748db6edac0f8f::t_81501f4562f9cb 207-214
+apps/stickies/colors.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 75
+sdk/lib/wasm4-input-latch.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 13
+apps/viewer/store.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 29-30
+sdk/lib/emulator/internal/basilisk-host.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 375
+apps/executor/mac-volume-servicer.ts
+  s_748db6edac0f8f::t_0da1ac7c80434f 149-150
+apps/usage/view.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 83-84
+apps/slide/share.ts
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 110-112
+apps/butler/proactive-parse.ts
+  s_748db6edac0f8f::t_c1c152c00098c6 14
+sdk/lib/gecko/scope-catalogue.ts
+  s_748db6edac0f8f::t_48b9c738b6faf0 13-15
+apps/glyphs/store.ts
+  s_748db6edac0f8f::t_0da1ac7c80434f 171
+  s_748db6edac0f8f::t_09e2d8c5cf6bfc 172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43d19b98cf5391f8684b9a4c11fa07f14c5f0d7d",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

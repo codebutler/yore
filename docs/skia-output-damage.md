@@ -169,34 +169,52 @@ compares the clipped frame with a fresh full compose of the same state
 `gf-22` face). Cover a 37 px move then a close (no shadow trail), scale 1.5,
 and a translucent inactive window over content that changes beneath it.
 
-## Follow-ups
+## Completion and remaining bounds
 
-Deferred minors and known gaps, none of which affects correctness:
+The output-damage implementation and its six follow-up batches are merged:
+#2252, #2255, #2264, #2277 (also carrying #2274), #2281, #2282 and #2297.
+Issue #2250, the software-surface minimize freeze, is closed. The former
+follow-up list below this document's original version is historical: those
+robustness and test fixes shipped in the follow-up batches.
 
-- **Cost, not correctness.**
-  - Window roll-up (shade) damages the window's old and new bounds each frame; narrowing to the moving cut band needs a "cut" notion in `RootPresentation` (ruling R7).
-  - Morph frames are mostly full (a direct paint has no known extent).
-  - Start-menu and context-menu slide-ins are full (direct paint, unbounded).
-  - Clock app face frames are mostly full (uninvestigated).
-  - A direct window with no current extent has unknown bounds, so a window whose text changes every second goes full after three misses.
-  - A full frame with a drain while effects run composes twice.
-  - An occluded-but-not-hidden native window retries without backoff.
-- **Out of scope for this plan.**
-  - Worker-canvas windows, and the rich-text and terminal caret blink, still call `tree.invalidate()`, so each damages its whole window every frame. Narrowing them to `invalidateNode` is per-window work.
-  - `canvas-ui-environment.ts` and canvas widgets stay on full presents (one root each, nothing to diff).
-  - The helper child's `NativeDesktopFramePublisher` keeps its full copy; it can adopt `receipt.damage`.
-  - Animated full-screen wallpapers (`desktopVisual`) damage the whole screen every frame they animate. That is true damage.
-- **Robustness.**
-  - Native device loss is unhandled: report age 0 or throw when the context is abandoned.
-  - `releasePicture` resets the stamp composition, defeating superseding detection mid-composition; a nested `drawSurface` would make the outer late damage look like a first prepare.
-  - Drained trees are prepared without a visibility check, and an every-frame-drained direct window records once per frame.
-  - `SkiaWindowEffects.dispose()` clears `#wobbles` without `#endWobble`.
-  - The cached background `Paint` is never deleted, and a debug install that threw is never retried.
-  - Radial gradients have no hard-stop bias (the linear fix for the dpr 1.5 pixel-centre tie is in; a radial tie is possible).
-  - With verify on, the oracle's full compose marks every root presented, so worker callbacks differ under verify.
-  - Software fallback freezes after a genie minimize ("effect meshes require a GPU surface" thrown every frame): pre-existing on `origin/main`, needs its own issue.
-- **Tests and tooling.**
-  - No test of a real `receipt.current()` going false after a draw; `updateMonoFonts` bump untested in isolation; the profiler logs `drawNow` as fraction 1.
-  - A table test over all window-effect run kinds is missing; the running-effects test allows three extra frames where one occurs.
-  - Test comments to fix: `(40,30)` should read `(10,30)`, a hover-in-record comment overclaims, the focus test lacks `rects > 0`, the effect negative lacks a `BLIT_OCCLUDED` check, `frames.at(-1/-2)` is fragile, and the native copy-timing test has an absolute 0.005 ms floor.
-  - The baseline scripts click Wrench's "Open" at a hard-coded offset and use fixed sleeps instead of readiness waits; the browser script's `arg()` keeps only the first `--local` (pass `a=1,b=2`).
+- Software surfaces finish GPU-only effects in their final state.
+- Native acquisition failures release their resources, covered windows back
+  off retries, and device loss refuses new frames safely. Device loss still
+  requires a relaunch; automatic device recreation is not implemented.
+- Renderer cleanup, gradient hard-stop alignment, verifier callback isolation,
+  drag settlement, waiting-effect timeouts and atlas generation tracking are
+  covered by regression tests.
+- Perf scripts wait for readiness with bounded timeouts. Repeatable `--local`
+  settings work; opening Wrench no longer clicks a fixed screen coordinate.
+- Window shade now remembers the device-aligned bottom band from the previous
+  frame and redraws its union with the new band, including the bottom shadow.
+  The cut is shared with painting and its clock is pinned for the composition.
+  Entry, exit, content changes and unknown bounds retain whole-root damage.
+  Pixel tests cover roll-up, restore, reversal and concurrent changes at
+  scales 1, 1.5 and 2.
+- The atlas suite also forces a snapshot during a **partial window repaint**:
+  it requires a whole-window repair in that frame and exact full-paint pixels.
+
+### Taskbar hover cost
+
+The earlier +0.4 ms hover-sweep p95 observation was investigated in batch 6.
+The proposed fix for recording once at motion end did not explain it: two
+before runs were 2.59/2.50 ms and two after runs 2.49/2.59 ms. Tracing found
+73 legitimate taskbar list records in eight seconds (40 layout changes and
+31 layout-plus-hover changes) while paint-only fades ran. There were no
+`direct:motion` frames in that sweep. The cost is rebuilding a changed list,
+not an unaccounted redraw or a remaining correctness bug. No frame-rate cap
+or animation change was made. Further reducing it would require caching
+within a display-list root; it is a separate optimization, not a missing fix.
+
+### Conservative fallbacks
+
+A root whose extent cannot be proven still requests full damage. This covers
+some morph/direct-paint frames, menu slide-ins and live canvas content. Worker
+canvases and text/terminal carets may invalidate their whole window. Narrowing
+those producers is separate from compositor correctness. Animated full-screen
+wallpapers genuinely change the whole screen.
+
+Single-root canvas environments and the helper child's frame publisher retain
+full presents/copies. Every retained-output host reports whether its previous
+frame is valid; an unknown buffer always receives a full redraw.

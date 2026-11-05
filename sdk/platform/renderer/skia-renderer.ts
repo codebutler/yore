@@ -511,7 +511,7 @@ interface SurfaceRecord {
   /** Device px the damage tint covered; repainted by the next frame. */
   readonly tint: readonly Rect[];
   /** Roots that were rolling up or down (`SkiaTree.shade`). */
-  readonly shading: ReadonlySet<number>;
+  readonly shading: ReadonlyMap<number, Rect | null>;
   readonly background: string;
   readonly scale: number;
   readonly width: number;
@@ -1103,6 +1103,27 @@ export class SkiaTree {
     const elapsed = now - shade.start;
     const progress = Math.min(1, Math.max(0, elapsed / WINDOW_FRAME_MOTION.collapseMs));
     return shade.from + (to - shade.from) * windowCollapseProgress(progress);
+  }
+
+  /** The same device-aligned cut used by painting and output damage. */
+  shadeCut(): { cut: number; shift: number } | null {
+    const height = this.shadeHeight();
+    if (height === null) return null;
+    const rect = this.layout.get(this.scene.rootId).rect;
+    const scale = this.target.scale;
+    const edge = Math.round((rect.top + height) * scale) / scale;
+    return { cut: Math.max(rect.top, edge - FRAME_EDGE.width), shift: edge - rect.bottom };
+  }
+
+  /** Everything below the stationary part of a shaded root, including its
+   *  translated bottom shadow. Unknown bounds retain whole-output damage. */
+  shadeDamageBand(): Rect | null {
+    const cut = this.shadeCut();
+    const bounds = this.presentation([0, 0]).bounds;
+    if (!cut || !bounds) return null;
+    const top = this.top + cut.cut;
+    const bottom = Math.max(top, bounds.bottom + cut.shift);
+    return { ...bounds, top, bottom, height: bottom - top };
   }
 
   /** The nodes inside the focused widget that mark where the keyboard is in
@@ -6516,18 +6537,13 @@ export class SkiaWidgetRenderer
    *  frame's drop shadow) moved up to it. Both halves replay the one cached
    *  picture, so a moving edge records nothing. */
   #paintShaded(tree: SkiaTree, canvas: SkiaCanvas, fullVisibility: boolean): void {
-    const height = tree.shadeHeight();
-    const root = tree.scene.rootId;
-    if (height === null || !tree.layout.has(root)) {
+    const geometry = tree.shadeCut();
+    if (geometry === null) {
       tree.blit(canvas, fullVisibility);
       return;
     }
-    const { kit, scale } = tree.target;
-    const rect = tree.layout.get(root).rect;
-    // On the device grid, so the cut never samples half a row.
-    const edge = Math.round((rect.top + height) * scale) / scale;
-    const shift = edge - rect.bottom;
-    const cut = Math.max(rect.top, edge - FRAME_EDGE.width);
+    const { kit } = tree.target;
+    const { cut, shift } = geometry;
     const far = 1e6;
     canvas.save();
     try {
@@ -6737,11 +6753,12 @@ export class SkiaWidgetRenderer
         budget.end(charge);
       }
     };
-    // The verify oracle composes the frame a second time: every root paints
-    // both at one instant.
-    const pins = debug.verify
-      ? trees.map((tree) => tree.pinClock(tree.target.clock?.now() ?? null))
-      : null;
+    // Shade damage and paint must sample the same cut, even without verify.
+    // The oracle also pins every other root for its second composition.
+    let pins: Array<readonly [SkiaTree, number | null]> | null = null;
+    for (const tree of trees)
+      if (debug.verify || tree.shade !== null)
+        (pins ??= []).push([tree, tree.pinClock(tree.target.clock?.now() ?? null)]);
     try {
       for (const text of new Set(trees.map((tree) => tree.target.text))) text.beginFrame();
       const canvas = surface.getCanvas();
@@ -6769,8 +6786,9 @@ export class SkiaWidgetRenderer
       for (const tree of trees) if (tree.visible) prepare(tree);
       // `trees` is in stack order; the diff only reads relative order.
       const stacked = () => trees.map((tree, i) => tree.presentation([0, i]));
-      const shading = new Set<number>();
-      for (const tree of trees) if (tree.visible && tree.shade) shading.add(tree.scene.rootId);
+      const shading = new Map<number, Rect | null>();
+      for (const tree of trees)
+        if (tree.visible && tree.shade) shading.set(tree.scene.rootId, tree.shadeDamageBand());
       const presentations = stacked();
       // Opaque regions (wlroots' per-node visible region) hold on a clipped
       // frame while the window effects are idle: a running effect draws
@@ -6796,14 +6814,22 @@ export class SkiaWidgetRenderer
           ),
           effectsDamage,
         );
-        // A rolling window reuses its picture while its cut edge moves:
-        // repaint all of it every frame of the roll, and once after.
-        for (const presentation of presentations)
-          if (shading.has(presentation.id) || record!.shading.has(presentation.id))
-            css = mergeDamage(
-              css,
-              presentation.bounds === null ? FULL_DAMAGE : rectDamage([presentation.bounds]),
-            );
+        // Between two rolling frames the picture above both cuts is
+        // unchanged. Recompose the swept bottom band, including its shadow.
+        // Entry/exit and unknown geometry keep the conservative whole root.
+        for (const presentation of presentations) {
+          if (!shading.has(presentation.id) && !record!.shading.has(presentation.id)) continue;
+          const before = record!.shading.get(presentation.id);
+          const after = shading.get(presentation.id);
+          css = mergeDamage(
+            css,
+            before && after && damageIsEmpty(presentation.content)
+              ? rectDamage([unionRects(before, after)])
+              : presentation.bounds === null
+                ? FULL_DAMAGE
+                : rectDamage([presentation.bounds]),
+          );
+        }
         changes = deviceDamage(css, scale, size);
       }
       // Composed under cheap clips (`clipRegion`): its bounding box, or
@@ -7224,9 +7250,15 @@ export class SkiaWidgetRenderer
         noteSkiaPhase("submit", flushStarted, flushMs);
         this.#surfaceFlushCost = Math.max(0.5, this.#surfaceFlushCost * 0.75 + flushMs * 0.25);
       }
-      const finalShading = new Set<number>();
-      for (const tree of trees) if (tree.visible && tree.shade) finalShading.add(tree.scene.rootId);
-      for (const id of shading) finalShading.add(id);
+      const finalShading = new Map(shading);
+      // A shade queued/changed by a late callback needs a whole-root repair
+      // next frame; only a cut used by this composition can be retained.
+      for (const tree of trees) {
+        if (!tree.visible || !tree.shade) continue;
+        const band = tree.shadeDamageBand();
+        if (!plainEqual(band, shading.get(tree.scene.rootId)))
+          finalShading.set(tree.scene.rootId, null);
+      }
       this.#surfaces.set(surface, {
         presentations: stacked(),
         tint,
@@ -7280,7 +7312,7 @@ export class SkiaWidgetRenderer
         for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();
       return { drawn: true, damage };
     } finally {
-      if (pins) trees.forEach((tree, i) => tree.pinClock(pins[i]!));
+      if (pins) for (const [tree, previous] of pins) tree.pinClock(previous);
       this.#presented = null;
       budget.end(shared);
     }

@@ -1101,3 +1101,85 @@ test("an atlas snapshot between two icons' draws in one window record re-records
   expect(notices).toBe(0);
   expect(records).toBe(2);
 });
+
+test("an atlas snapshot during a partial window repaint re-records the whole window", async () => {
+  const assets = [
+    "img/icons/pixelarticons/window-partial-record-a.svg",
+    "img/icons/pixelarticons/window-partial-record-b.svg",
+  ];
+  const svg = new TextEncoder().encode(
+    '<svg viewBox="0 0 24 24"><path d="M2 2h4v2h2v2h2v2h2v2h-2v2h-2v2H8v2H6v2H2z"/><path d="M14 4h8v4h-8z"/></svg>',
+  );
+  const [first, second] = assets.map((asset) => new Box().w(16).h(16).flexNone().mask(asset));
+  const label = new Text("Accessories");
+  const content = new Box()
+    .flow("row")
+    .gap(8)
+    .p(4)
+    .items("center")
+    .background(Color.rgb(230, 230, 236))
+    .children([first!, second!, label]);
+  const root = new Window({ frame: { name: "Atlas", width: 240, height: 90 } }).child(content);
+  const target = targetFor(640, 320, { assets: { read: async () => svg } });
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left: 30, top: 20 });
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(windowSystem(root).frameId());
+  tree.visible = true;
+  root.reveal(false);
+  const frame = () => {
+    mounted.flush();
+    tree.flush();
+    return cache.withoutAtlasChanges(() =>
+      renderer.drawSurface(target, [tree], undefined, { bufferAge: 1 }),
+    );
+  };
+  const cache = tree.masks.cache;
+  const filled = () => assets.every((asset) => cache.atlas(asset, 16, 16, 1));
+  for (let i = 0; i < 100 && !filled(); i++) {
+    frame();
+    await Bun.sleep(2);
+  }
+  expect(filled()).toBe(true);
+  const page = cache.atlas(assets[1]!, 16, 16, 1)!;
+  expect(cache.atlas(assets[0]!, 16, 16, 1)).toBe(page);
+  // Recorded and indexed (the index is taken in the task after a record).
+  for (let i = 0; i < 3; i++) {
+    frame();
+    await Bun.sleep(0);
+  }
+  expect(page.dirty).toBe(true);
+  const variant = cache.atlasVariant(assets[0]!, 16, 16, 1);
+  const before = cache.atlasVersion(variant);
+  let armed = true;
+  const draw = tree.masks.draw.bind(tree.masks);
+  tree.masks.draw = (id, canvas, rect, color) => {
+    draw(id, canvas, rect, color);
+    if (armed && id === first!.id) {
+      armed = false;
+      expect(page.sprite(assets[1]!, true)).not.toBeNull();
+    }
+  };
+  // Whole records (no cull) the painter makes.
+  let records = 0;
+  let partials = 0;
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (...args) => {
+    if (!args[5]) records++;
+    else partials++;
+    return paint(...args);
+  };
+  // Repaint only the first icon. A snapshot inside that repaint also changes
+  // the second icon outside its damage; the same frame must repair it whole.
+  first!.opacity(0.8);
+  const result = frame();
+  expect(armed).toBe(false);
+  expect(partials).toBeGreaterThan(0);
+  expect(records).toBe(1);
+  expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
+  expect(contains(unionOf(rectsOf(result.damage)), tree.rect(second!.id))).toBe(true);
+  const ours = pixels(target.surface);
+  tree.invalidate();
+  frame();
+  expect(maxDelta(ours, pixels(target.surface))).toBe(0);
+});

@@ -1,3 +1,5 @@
+import { bindMidiSynthFactory } from "../sdk/platform/midi-synth.ts";
+import { fluidSynthFactory } from "../sdk/platform/vendors/fluid-synth.ts";
 import { bindLifecycleHost } from "../sdk/platform/lifecycle.ts";
 import { browserLifecycle, browserFontsReady } from "../sdk/platform/browser-lifecycle.ts";
 import { bindFontsReady } from "../sdk/platform/fonts.ts";
@@ -64,6 +66,7 @@ const unbindHostDirectory = bindHostDirectoryHost(browserHostDirectory);
 const unbindPage = bindPageHost(browserPageHost);
 const unbindCanvasImage = bindCanvasImageHost(browserCanvasImageHost);
 const unbindIdleScheduler = bindIdleSchedulerHost(browserIdleScheduler);
+const unbindMidiSynth = bindMidiSynthFactory(fluidSynthFactory);
 const unbindAudioGraph = bindAudioGraphHost(webAudioHost);
 const unbindAudioEnvironment = bindAudioEnvironmentHost(browserAudioEnvironment);
 const unbindAudioMedia = bindAudioMedia(browserAudioMedia);
@@ -94,6 +97,7 @@ export function releaseBrowserHost(): void {
   unbindIdleScheduler();
   unbindAudioEnvironment();
   unbindAudioGraph();
+  unbindMidiSynth();
   unbindAudioMedia();
   unbindRuntimeBundles();
   unbindGamepads();

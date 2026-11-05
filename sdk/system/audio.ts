@@ -41,7 +41,7 @@ import {
   readWaveData,
   type SoundPlayback,
 } from "../platform/audio.ts";
-import { FluidSynthBackend } from "../platform/vendors/fluid-synth.ts";
+import { createMidiSynthBackend, type MidiSynthBackend } from "../platform/midi-synth.ts";
 import { ensureMidiParser, parseMidi } from "../platform/vendors/midi-parser.ts";
 import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
@@ -457,7 +457,7 @@ export interface SongOptions {
   readonly fromSeconds?: number;
 }
 
-let makeSynth: (backend: FluidSynthBackend) => Synth;
+let makeSynth: (backend: MidiSynthBackend) => Synth;
 
 /**
  * A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or a whole MIDI song.
@@ -477,7 +477,7 @@ let makeSynth: (backend: FluidSynthBackend) => Synth;
  * ```
  */
 export class Synth {
-  readonly #backend: FluidSynthBackend;
+  readonly #backend: MidiSynthBackend;
   #song: { duration: number; skip: number; loop: boolean } | null = null;
   #watch: { stop(): void } | null = null;
   readonly #ended: (() => void)[] = [];
@@ -488,7 +488,7 @@ export class Synth {
     makeSynth = (backend) => new Synth(backend);
   }
 
-  private constructor(backend: FluidSynthBackend) {
+  private constructor(backend: MidiSynthBackend) {
     this.#backend = backend;
   }
 
@@ -625,7 +625,7 @@ export class Synth {
  * Starts a General MIDI synthesizer; loading its SoundFont takes a moment the first time.
  */
 export async function synth(options: { signal?: AbortSignal } = {}): Promise<Synth> {
-  const backend = new FluidSynthBackend(soundFontUrl());
+  const backend = createMidiSynthBackend(soundFontUrl());
   try {
     await backend.init();
   } catch (error) {

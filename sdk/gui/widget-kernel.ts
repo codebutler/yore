@@ -2481,7 +2481,11 @@ export class WidgetNode {
       root?.unindexSubtree(this);
       parent.#queueChildren();
     }
-    while (this.childNodes.length) this.childNodes[0].dispose();
+    while (this.childNodes.length) {
+      const child = this.childNodes[0];
+      if (!child) break;
+      child.dispose();
+    }
     this.#cancelMountedActions?.();
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
@@ -5168,6 +5172,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         if (current < 0 || peers.length < 2) return this.#keyResult(true, "suppress", response);
         const delta = input.key === "ArrowRight" || input.key === "ArrowDown" ? 1 : -1;
         const next = peers[(current + delta + peers.length) % peers.length];
+        if (!next) return this.#keyResult(true, "suppress", response);
         const sourceRoute = this.#captureRoute(id).isCurrent;
         next.root.requestFocus(next.id, (confirmed) => {
           const source = this.#find(id);
@@ -5492,11 +5497,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         ? stops.length - 1
         : current - 1
       : (current + 1) % stops.length;
-    const requested = stops[next].root.requestFocus(stops[next].id, () => {}, "tab");
+    const target = stops[next];
+    if (!target) return this.#keyResult(false, "allow", response);
+    const requested = target.root.requestFocus(target.id, () => {}, "tab");
     tabDbg("traverse", {
       from: currentId,
       fromIndex: current,
-      to: stops[next].id,
+      to: target.id,
       toIndex: next,
       stops: stops.length,
       requested,
@@ -6222,9 +6229,11 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         return genericPress
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
+      const node = path[index];
+      if (!node) continue;
       response = strongerEventResponse(
         response,
-        path[index]._dispatch(event, "capture", genericPress ? routeIsCurrent : pathIsCurrent),
+        node._dispatch(event, "capture", genericPress ? routeIsCurrent : pathIsCurrent),
       );
       if (!routeIsCurrent())
         return genericPress

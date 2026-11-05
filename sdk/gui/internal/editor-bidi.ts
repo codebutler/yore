@@ -67,7 +67,8 @@ export class EditorBidiLine {
         association < 0
           ? span.from < offset && span.to >= offset
           : span.from <= offset && span.to > offset,
-      ) ?? this.#order.find((span) => span.from <= offset && span.to >= offset)!;
+      ) ?? this.#order.find((span) => span.from <= offset && span.to >= offset);
+    if (!span) return { anchor: offset, focus: offset, bidi: { level: 0, association } };
     const focus = end ? span.to : span.from;
     return { anchor: focus, focus, bidi: { level: span.level, association: end ? -1 : 1 } };
   }
@@ -76,6 +77,10 @@ export class EditorBidiLine {
   edge(right: boolean): EditingSelection {
     const forward = right === (this.#direction === Direction.LTR);
     const span = this.#order[forward ? this.#order.length - 1 : 0];
+    if (!span) {
+      const offset = right ? this.text.length : 0;
+      return { anchor: offset, focus: offset, bidi: { level: 0, association: right ? -1 : 1 } };
+    }
     const rtl = span.level % 2 === 1;
     const offset = right !== rtl ? span.to : span.from;
     return {

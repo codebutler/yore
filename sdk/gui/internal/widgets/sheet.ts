@@ -1010,9 +1010,9 @@ export class Sheet extends Widget {
         y: event.clientY,
         rect: start,
       };
-      (corner ? this.#imageHandles[CORNERS.indexOf(corner)] : view.picture).capturePointer(
-        event.pointerId,
-      );
+      const handle = corner ? this.#imageHandles[CORNERS.indexOf(corner)] : view.picture;
+      if (!handle) throw new Error("Spreadsheet image resize handle is missing");
+      handle.capturePointer(event.pointerId);
       return { type: "consume" };
     }
     const gesture = this.#gesture;
@@ -1305,12 +1305,14 @@ export class Sheet extends Widget {
 
   #placeImageChrome(rect: GridRect): void {
     this.#imageFrame.move(rect.left, rect.top, rect.width, rect.height);
-    CORNERS.forEach((corner, index) =>
-      this.#imageHandles[index].move(
+    CORNERS.forEach((corner, index) => {
+      const handle = this.#imageHandles[index];
+      if (!handle) throw new Error("Spreadsheet image resize handle is missing");
+      handle.move(
         corner.includes("w") ? rect.left - 5 : rect.left + rect.width - 3,
         corner.includes("n") ? rect.top - 5 : rect.top + rect.height - 3,
-      ),
-    );
+      );
+    });
     // The Edit/Delete tools sit above the image, or below it at the top edge.
     const tools = { width: this.#imageEdit.isHidden() ? 32 : 60, height: 28 };
     const above = rect.top - tools.height - 4;

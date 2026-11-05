@@ -15,8 +15,10 @@ export function indentRichList(
       const output: RichHtmlNode[] = [];
       let previous = -1;
       children.forEach((child, index) => {
-        if (selected.has(node.childNodes[index]) && previous >= 0) {
+        const original = node.childNodes[index];
+        if (original && selected.has(original) && previous >= 0) {
           const parent = output[previous];
+          if (!parent) throw new RangeError(`Previous list item ${previous} is missing`);
           const last = parent.childNodes.at(-1);
           const nested =
             last && last.tagName === node.tagName
@@ -36,7 +38,7 @@ export function indentRichList(
           );
         } else {
           output.push(child);
-          if (child.tagName === "LI" && !selected.has(node.childNodes[index]))
+          if (child.tagName === "LI" && (!original || !selected.has(original)))
             previous = output.length - 1;
         }
       });

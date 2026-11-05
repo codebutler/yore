@@ -73,6 +73,7 @@ export function applyReorder<T>(
   if (from < 0) return items.slice();
   const next = items.slice();
   const [item] = next.splice(from, 1);
+  if (item === undefined) return items.slice();
   let insertAt = next.findIndex((i) => getId(i) === targetId);
   if (insertAt < 0) return items.slice();
   if (after) insertAt += 1;

@@ -48,10 +48,13 @@ export class EditorOffsetMap {
       high = this.#runs.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (this.#runs[middle].start <= offset) low = middle + 1;
+      const run = this.#runs[middle];
+      if (!run) throw new RangeError("Offset map search index is out of range");
+      if (run.start <= offset) low = middle + 1;
       else high = middle;
     }
     const run = this.#runs[low - 1];
+    if (!run) return undefined;
     return run.value + (offset - run.start) * run.step;
   }
 }

@@ -1,0 +1,29 @@
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_5b5b7b63646cb5 40-44,78-79
+shell/background-service-lifetime.ts
+  s_c50b2544a38862::t_5b5b7b63646cb5 1-30
+  s_c50b2544a38862::t_c15ff3bcf710e7 31-35
+shell/background-services.ts
+  s_c50b2544a38862::t_5b5b7b63646cb5 3,12-17
+shell/background-service-lifetime.test.ts
+  s_c50b2544a38862::t_4bb02ca6dda59f 1-89
+  s_c50b2544a38862::t_e48b21e5fbd009 90-118
+shell/desktop/index.ts
+  s_c50b2544a38862::t_dd08e1c5023c9d 1-3,573-576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08b21c3f702c54f8788a92cde5638806f4ea0f96",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

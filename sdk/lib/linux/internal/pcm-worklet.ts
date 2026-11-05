@@ -1,5 +1,5 @@
-// pcm-worklet.js — AudioWorklet processor for the Linux guest's virtio-snd PCM
-// stream (nix-wasm#145). The main-thread sink (guest-audio.js) posts s16le
+// pcm-worklet.ts — AudioWorklet processor for the Linux guest's virtio-snd PCM
+// stream (nix-wasm#145). The main-thread sink (guest-audio.ts) posts s16le
 // interleaved 48kHz chunks ({ type: "pcm", buf, channels }, transferred); this
 // processor queues them and renders stereo output at the AudioContext rate
 // with a linear-interpolating fractional cursor (48000 → sampleRate resample —
@@ -13,26 +13,37 @@
 // sdk/platform/audio.ts's loadWorkletModule) — it runs in the
 // AudioWorkletGlobalScope, not the page.
 
-// Type the worklet runtime at this module boundary. TypeScript's DOM library
-// omits these globals, but making them ambient would also expose them to every
-// ordinary page module.
-const workletScope = /** @type {{
- * AudioWorkletProcessor: new () => { port: MessagePort },
- * registerProcessor: (name: string, ctor: new () => { process(...args: unknown[]): boolean }) => void,
- * sampleRate: number,
- * }} */ (/** @type {unknown} */ (globalThis));
+// The service worker transpiles it like any other module: a worklet's module
+// requests go through the page's service worker.
+
+// The worklet runtime's globals, declared at this module boundary: TypeScript's
+// DOM library omits them, and declaring them ambiently would also expose them
+// to every ordinary page module.
+declare const AudioWorkletProcessor: new () => { readonly port: MessagePort };
+declare function registerProcessor(
+  name: string,
+  ctor: new () => { process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean },
+): void;
+declare const sampleRate: number;
+
+interface PcmChunk {
+  data: Int16Array;
+  channels: number;
+}
+
+type PcmMessage = { type: "pcm"; buf: ArrayBuffer; channels: number } | { type: "flush" };
 
 const GUEST_RATE = 48000;
 const MAX_BUFFERED_FRAMES = GUEST_RATE * 4;
 
-class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
+class GuestPcmProcessor extends AudioWorkletProcessor {
+  queue: PcmChunk[] = [];
+  queuedFrames = 0;
+  cursor = 0; // fractional frame position within queue[0]
+
   constructor() {
     super();
-    /** @type {{ data: Int16Array, channels: number }[]} */
-    this.queue = [];
-    this.queuedFrames = 0;
-    this.cursor = 0; // fractional frame position within queue[0]
-    this.port.onmessage = (e) => {
+    this.port.onmessage = (e: MessageEvent<PcmMessage | null>) => {
       const m = e.data;
       if (!m) return;
       if (m.type === "pcm" && m.buf) {
@@ -54,7 +65,7 @@ class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
   }
 
   /** Read (frame, ch) from the head chunk with linear interpolation. */
-  _sample(chunk, frame, frac, ch) {
+  _sample(chunk: PcmChunk, frame: number, frac: number, ch: number): number {
     const channels = chunk.channels;
     const frames = Math.floor(chunk.data.length / channels);
     const c = channels === 1 ? 0 : ch;
@@ -66,11 +77,11 @@ class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
     return a + (b - a) * frac;
   }
 
-  process(_inputs, outputs) {
+  process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0];
     const left = out[0];
     const right = out.length > 1 ? out[1] : out[0];
-    const step = GUEST_RATE / workletScope.sampleRate;
+    const step = GUEST_RATE / sampleRate;
     for (let i = 0; i < left.length; i++) {
       const head = this.queue[0];
       if (!head) {
@@ -94,4 +105,6 @@ class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
   }
 }
 
-workletScope.registerProcessor("yore-guest-pcm", GuestPcmProcessor);
+registerProcessor("yore-guest-pcm", GuestPcmProcessor);
+
+export {};

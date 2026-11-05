@@ -1,5 +1,7 @@
 ---
 paths:
+  - "sdk/lib/documents.ts"
+  - "sdk/lib/documents/**"
   - "sdk/system/documents.ts"
   - "sdk/system/windows/mount.ts"
   - "sdk/system/files/follow.ts"
@@ -44,6 +46,25 @@ what the Open dialog accepts (`fileAccept`), its `templates`, `sources` and
 `help`, and optional exporter. An app's own rows (Print…, Word Wrap, Card ▸,
 YoreLink…) are `Command`s listed in `window.titleCommands([...])`;
 `DocumentCfg` has no hook for appending rows. `DocumentCfg` is app policy.
+
+## Value documents (`lib/documents`)
+
+A program whose document is one value per file (text or JSON), Wren included,
+declares a kind with `Documents.kind({ type, label, icon?, content?, exports?,
+share?, scheme? })` in `sdk/lib/documents.ts`. The kind supplies the shared
+configuration and keeps each file's content in a value document: debounced saves
+through the window's session, Undo/History, Revert to ▸, rename-follow and
+YoreLink. Wren imports it with `import "lib/documents" for Documents`.
+
+Register `onOpen` before calling `start()`. The handler creates one window with
+`WindowOptions.document` set to the event's document. `start()` opens launch
+files, otherwise restored drafts, otherwise a new draft. Only a started kind
+claims the program's open intents, and only for its own file type or invite
+scheme. A second window for the same document, or a window for a document that
+has closed, is refused.
+
+A Wrench app's document form uses this service. Editors with their own content
+model (Text, Page, Sheet and others) use the `DocumentCfg` mounting path above.
 
 ## Starting a document: the document dialog
 

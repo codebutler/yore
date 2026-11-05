@@ -2,9 +2,9 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 147,
+      "total": 122,
       "byCode": {
-        "SC0001": 147
+        "SC0001": 122
       },
       "byMessage": {
         "Property '…' does not exist on type '…'.": 6,
@@ -12,17 +12,10 @@
         "Parameter '…' implicitly has an '…' type.": 19,
         "Cannot find name 'BodyInit'.": 1,
         "Argument of type '…' is not assignable to parameter of type '…'.\n  Type '…' is not assignable to type '…'.": 1,
-        "Cannot find name 'AudioContext'.": 8,
-        "Cannot find name 'GainNode'.": 8,
-        "Cannot find name 'AnalyserNode'.": 2,
-        "Cannot find name 'AudioBufferSourceNode'.": 2,
-        "Cannot find name 'BaseAudioContext'.": 2,
-        "Cannot find name 'OscillatorNode'.": 1,
         "Cannot find name 'Transferable'.": 5,
         "Cannot find name 'OffscreenCanvas'.": 3,
         "Cannot find name 'RTCPeerConnection'.": 1,
         "Binding element '…' implicitly has an '…' type.": 1,
-        "Cannot find name 'AudioNode'.": 2,
         "Cannot find name 'HTMLElement'.": 7,
         "Cannot find name 'HTMLCanvasElement'.": 5,
         "Cannot find name 'document'. Do you need to change your target library? Try changing the '…' compiler option to include '…'.": 10,
@@ -51,14 +44,13 @@
         "sdk/lib/linux": 1,
         "sdk/net/http.ts": 1,
         "sdk/platform/audio-assets.ts": 1,
-        "sdk/platform/audio.ts": 21,
         "sdk/platform/canvas.ts": 4,
         "sdk/platform/desktop-tile-decoder.ts": 2,
         "sdk/platform/drawing": 2,
         "sdk/platform/make-worker.ts": 4,
         "sdk/platform/network-host.ts": 1,
         "sdk/platform/renderer": 2,
-        "sdk/platform/vendors": 32,
+        "sdk/platform/vendors": 28,
         "sdk/platform/worker-host.ts": 2,
         "sdk/system/apps": 2,
         "sdk/system/files": 12,

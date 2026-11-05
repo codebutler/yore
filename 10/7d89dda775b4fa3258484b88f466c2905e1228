@@ -1,0 +1,37 @@
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_0e41c47b1c4ef4 1241-1245
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_255296269d297c 26-27
+sdk/platform/midi-synth.test.ts
+  s_c50b2544a38862::t_42666405ad756a 1-97
+sdk/platform/midi-synth.ts
+  s_c50b2544a38862::t_a96a950eb7c595 1-41
+sdk/platform/native/audio/graph-worker.ts
+  s_c50b2544a38862::t_5d9f82e7322ef5 1-2,112
+sdk/platform/native/audio/task-fixture.ts
+  s_c50b2544a38862::t_5d8620241bf749 3,8,35
+sdk/platform/native/audio/tasks.test.ts
+  s_c50b2544a38862::t_f935dc2cafe996 9,23-26,177-195
+sdk/platform/vendors/fluid-synth.ts
+  s_c50b2544a38862::t_881ddae4358019 38-39,52,237-239
+sdk/system/audio.ts
+  s_c50b2544a38862::t_e4d859a134c8bb 44,460,480,491,628
+shell/bootstrap-host.ts
+  s_c50b2544a38862::t_efbf4498c53e06 1-2,69,100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "107d89dda775b4fa3258484b88f466c2905e1228",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

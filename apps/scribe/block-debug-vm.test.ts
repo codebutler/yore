@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createVM, type WrenDebugPause } from "../../sdk/wren/index.ts";
-import { deferred, tick } from "../../sdk/wren/test-vm.ts";
+import { deferred, tick, until } from "../../sdk/wren/test-vm.ts";
 import { createWrenErrorPrinter } from "../../sdk/wren/diagnostics.ts";
 import {
   createScribeBlockErrors,
@@ -185,7 +185,7 @@ Timers.after(5) {
         expect(s.output[0]).toStartWith("main:1: Null does not implement");
         s.output.length = 0;
         expect(await vm.interpret(source)).toBe(0);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await until(() => s.output.includes(`main:3: ${label}`), "the block error trace arrives");
         expect(s.output[0]).toBe(
           `main:3: Runtime error in ${label}: Null does not implement 'boom()'.`,
         );

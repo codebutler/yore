@@ -252,13 +252,13 @@ function wrenModule(callbacks: WrenCallbacks): {
   }
 
   // ── UTF-8 (the glue's helpers, as they were) ────────────────────────────
-  function utf8ToString(ptr: number, maxBytes?: number): string {
+  function utf8ToString(ptr: number, maxBytes?: number, lengthCounted = false): string {
     if (!ptr) return "";
     const heap = u8;
     let idx = ptr;
     const maxIdx = maxBytes === undefined ? Infinity : ptr + maxBytes;
     let end = idx;
-    while (heap[end] && !(end >= maxIdx)) ++end;
+    while (end < maxIdx && (lengthCounted || heap[end])) ++end;
     if (end - idx > 16) return decoder.decode(heap.subarray(idx, end));
     let str = "";
     while (idx < end) {
@@ -516,7 +516,8 @@ function wrenModule(callbacks: WrenCallbacks): {
       len: number,
     ): number {
       const args: LocalValue[] = [];
-      const text = (i: number) => utf8ToString(u32[(strs >> 2) + i]!, i32[(lens >> 2) + i]!);
+      // Wren strings are length-counted; embedded NULs are characters.
+      const text = (i: number) => utf8ToString(u32[(strs >> 2) + i]!, i32[(lens >> 2) + i]!, true);
       // The member (slot 0, its wire name) says which String slots are raw
       // bytes (an image): those arrive as a copy of the bytes, not as text.
       const binary = argc > 0 && u8[tags] === 1 ? callbacks.localBinary(id, text(0)) : null;

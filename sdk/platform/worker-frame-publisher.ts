@@ -3,6 +3,12 @@
 // frame and coalesce dirty commits while waiting for the renderer's ack.
 import { WORKER_FRAME_PORTS, type WorkerFrameAck } from "../std/worker-frame-protocol.ts";
 
+/** The consumer's reply on a frame port, or null for any other message. */
+function ackType(data: unknown): WorkerFrameAck["type"] | null {
+  if (typeof data !== "object" || data === null || !("type" in data)) return null;
+  return data.type === "ack" || data.type === "stop" ? data.type : null;
+}
+
 interface PixelCanvas {
   readonly width: number;
   readonly height: number;
@@ -61,13 +67,14 @@ export function workerFramePublisher(
     }
     if (!awaitingAck && dirty) void send();
   };
-  port.onmessage = (event: MessageEvent<WorkerFrameAck>) => {
-    if (event.data?.type === "stop") {
+  port.onmessage = (event) => {
+    const reply = ackType(event.data);
+    if (reply === "stop") {
       closed = true;
       port.close();
       return;
     }
-    if (event.data?.type !== "ack") return;
+    if (reply !== "ack") return;
     awaitingAck = false;
     if (dirty) void send();
   };
@@ -102,15 +109,16 @@ export function workerBitmapForwarder(
     awaitingAck = true;
     port.postMessage({ type: "frame", bitmap }, [bitmap]);
   };
-  port.onmessage = (event: MessageEvent<WorkerFrameAck>) => {
-    if (event.data?.type === "stop") {
+  port.onmessage = (event) => {
+    const reply = ackType(event.data);
+    if (reply === "stop") {
       closed = true;
       waiting?.close();
       waiting = null;
       port.close();
       return;
     }
-    if (event.data?.type !== "ack") return;
+    if (reply !== "ack") return;
     awaitingAck = false;
     send();
   };

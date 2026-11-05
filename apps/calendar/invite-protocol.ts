@@ -287,7 +287,7 @@ export function selectInboxReplay<
   const best = new Map<string, { index: number; sequence: number }>();
   parsed.forEach((payload, index) => {
     if (!payload) return;
-    const key = JSON.stringify([payload.eventId, items[index].envelope.from]);
+    const key = JSON.stringify([payload.eventId, items[index]?.envelope.from ?? null]);
     const prior = best.get(key);
     if (!prior || payload.sequence > prior.sequence)
       best.set(key, { index, sequence: payload.sequence });

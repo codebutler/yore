@@ -203,9 +203,9 @@ export function create() {
   function selectMobileCard(step: number): void {
     const index = mobileOrder.findIndex((win) => entryOf(win)?.id === mobileSelectedId);
     if (index < 0 || mobileOrder.length < 2) return;
-    mobileSelectedId = entryOf(
-      mobileOrder[(index + step + mobileOrder.length) % mobileOrder.length],
-    )!.id;
+    const nextWindow = mobileOrder[(index + step + mobileOrder.length) % mobileOrder.length];
+    const nextEntry = nextWindow ? entryOf(nextWindow) : undefined;
+    if (nextEntry) mobileSelectedId = nextEntry.id;
     layoutMobileCards();
   }
 
@@ -219,8 +219,10 @@ export function create() {
       .filter((win): win is Window => !!win);
     const focused = focusPath && files.find((file) => file.path === focusPath);
     if (focused) mobileSelectedId = focused.id;
-    if (!mobileOrder.some((win) => entryOf(win)?.id === mobileSelectedId))
-      mobileSelectedId = entryOf(mobileOrder[0])?.id ?? null;
+    if (!mobileOrder.some((win) => entryOf(win)?.id === mobileSelectedId)) {
+      const firstWindow = mobileOrder[0];
+      mobileSelectedId = firstWindow ? (entryOf(firstWindow)?.id ?? null) : null;
+    }
     if (mobileOrder.length && !releaseIconInset)
       releaseIconInset = reserveDesktopIconTop(MOBILE_ICON_INSET);
     if (!mobileOrder.length && releaseIconInset) {

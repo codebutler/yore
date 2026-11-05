@@ -7,6 +7,7 @@ function imageDataUrl(src: string): { mime: string; bytes: Uint8Array } {
   if (comma < 0) throw new Error("Invalid image data URL");
   const metadata = src.slice(5, comma).toLowerCase().split(";");
   const mime = metadata[0];
+  if (!mime) throw new Error("Invalid image data URL MIME type");
   const payload = src.slice(comma + 1);
   const bytes = metadata.includes("base64")
     ? Uint8Array.from(atob(payload), (char) => char.charCodeAt(0))

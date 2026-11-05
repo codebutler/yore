@@ -22,8 +22,8 @@ const GEN_OBJECT = /\bgenObject\(\s*[^,()]+,\s*[^,()]+,\s*(["'])([A-Za-z_$][\w$]
 /** The sorted, unique context method names `glueSource` calls. */
 export function glContextCalls(glueSource: string): string[] {
   const names = new Set<string>();
-  for (const match of glueSource.matchAll(DOT_CALL)) names.add(match[1]);
-  for (const match of glueSource.matchAll(BRACKET_CALL)) names.add(match[2]);
-  for (const match of glueSource.matchAll(GEN_OBJECT)) names.add(match[2]);
+  for (const match of glueSource.matchAll(DOT_CALL)) if (match[1]) names.add(match[1]);
+  for (const match of glueSource.matchAll(BRACKET_CALL)) if (match[2]) names.add(match[2]);
+  for (const match of glueSource.matchAll(GEN_OBJECT)) if (match[2]) names.add(match[2]);
   return [...names].sort();
 }

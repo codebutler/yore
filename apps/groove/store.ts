@@ -36,7 +36,8 @@ export function loadState(): GrooveState {
       const src = parsed.pattern[v];
       if (!Array.isArray(src)) continue;
       for (let s = 0; s < STEP_COUNT && s < src.length; s++) {
-        pattern[v][s] = !!src[s];
+        const row = pattern[v];
+        if (row) row[s] = !!src[s];
       }
     }
   }

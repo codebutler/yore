@@ -10,7 +10,7 @@ export class Wasm4InputLatch {
   update(gamepads: readonly number[], x: number, y: number, buttons: number): void {
     for (let index = 0; index < 4; index++) {
       const next = gamepads[index] ?? 0;
-      this.#pressed[index] |= next & ~this.#held[index];
+      this.#pressed[index] = (this.#pressed[index] ?? 0) | (next & ~(this.#held[index] ?? 0));
       this.#held[index] = next;
     }
     this.#pressedButtons |= buttons & ~this.#buttons;

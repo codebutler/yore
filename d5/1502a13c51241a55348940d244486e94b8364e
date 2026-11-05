@@ -1,0 +1,38 @@
+sdk/std/fts.ts
+  s_748db6edac0f8f::t_8d6c8a63dd361b 59,94-95,98,100-102
+sdk/std/identicon.ts
+  s_748db6edac0f8f::t_3b04dd87f345ec 56-63
+  s_748db6edac0f8f::t_8d6c8a63dd361b 49-55,64,67-69
+scripts/typecheck.mjs
+  s_748db6edac0f8f::t_4e1d11269e90c7 53
+sdk/std/software-canvas2d.ts
+  s_748db6edac0f8f::t_3b04dd87f345ec 386-395,431-436
+  s_748db6edac0f8f::t_c2676e3b2a37d2 90-95,98-100,104-106,368-372,375-382,384-385,396-403,455,461-462,467,474,479
+sdk/std/diff.ts
+  s_748db6edac0f8f::t_917cb95d4956d7 37,41-49,90-91
+  s_748db6edac0f8f::t_3abdf00dd48e90 63-75
+tsconfig.std.nodom.json
+  s_748db6edac0f8f::t_e41b05a9e9e4cb 1-8
+sdk/std/pixel.ts
+  s_748db6edac0f8f::t_3430fc39124669 116-119,126,174
+  s_748db6edac0f8f::t_917cb95d4956d7 191,200-204
+  s_748db6edac0f8f::t_3b04dd87f345ec 120-125,127
+sdk/std/color.ts
+  s_748db6edac0f8f::t_8d6c8a63dd361b 367-370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d51502a13c51241a55348940d244486e94b8364e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

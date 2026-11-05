@@ -1,0 +1,39 @@
+scripts/test-selection.mjs
+  s_fef18015f5775d::t_a4a92d1a82a4ee 1-22
+scripts/test-selection.test.mjs
+  s_fef18015f5775d::t_0872ff5cf4185d 1-88
+.claude/rules/ci-workflows.md
+  s_fef18015f5775d::t_aeb4f573e204ec 173,181
+  s_fef18015f5775d::t_d713bca24061d8 164-172,174-180,182-189
+scripts/typecheck.mjs
+  s_fef18015f5775d::t_aeb4f573e204ec 4
+  s_fef18015f5775d::t_a4a92d1a82a4ee 56-58
+.github/workflows/ci.yml
+  s_fef18015f5775d::t_3a37c74e0e2b2b 30
+  s_fef18015f5775d::t_a4a92d1a82a4ee 35,47-48,83-85,87-89,107-129,148
+  s_fef18015f5775d::t_aeb4f573e204ec 44,149-150
+package.json
+  s_fef18015f5775d::t_ca4d347ff316b5 28
+scripts/toolkit-migration-contract.test.js
+  s_fef18015f5775d::t_ca4d347ff316b5 1-73
+blog/2026-11-05-the-ci-queue-kept-finished-work.md
+  s_fef18015f5775d::t_dc5eafd9d38df7 1-66
+scripts/test-sharded.mjs
+  s_fef18015f5775d::t_a4a92d1a82a4ee 6-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f36597b7e239bf970779edf5e87ad4521bc38d8",
+  "prompts": {},
+  "sessions": {
+    "s_fef18015f5775d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a9b5-e5fd-7072-8dec-94bd2df3aafb",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -50,9 +50,13 @@ surface, picture, recorder and paragraph private state lives in module classes.
 The runtime-private owner identity rejects cross-owner resources; API-exposed
 constructors still belong to their individual backend. Recorded-picture pixels,
 offset byte views, sparse arrays, encoded buffers, disposal and foreign-owner
-rejection pass bounded tests against the existing Bun ABI. The new C context
-exports have the isolated native proof above; a fresh Bun-library integration
-run and the full repository gates remain pending for this combined change.
+rejection pass bounded tests against a freshly relinked Bun library containing
+the new C context exports. The real AppKit editing/callback test passes 2,245
+assertions; five focused pixel, byte-input, color and ownership tests pass 62
+assertions. The isolated native callback proof also passes again. The relink
+reuses hash-verified bridge and dependency archives and retains only system
+dynamic dependencies. Full repository gates remain pending for this combined
+change.
 
 ANGLE worker surfaces remain explicitly unavailable in this static adapter.
 This is not the desktop/Calc acceptance gate.

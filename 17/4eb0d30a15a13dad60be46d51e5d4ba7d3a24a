@@ -1,0 +1,21 @@
+sdk/platform/native/webgl/webgl1.ts
+  s_748db6edac0f8f::t_26c2519bab4222 1472-1475,2469-2471,3856-3858
+  s_748db6edac0f8f::t_e3cc06ae0f80e5 3178-3182,3286-3289,3846,3852
+  s_748db6edac0f8f::t_0483c09db19988 23-28,1568,1779,1826,1851,1856,1867,1896,1926,1941,2400,2464,2504-2508,2635,2640-2643
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "174eb0d30a15a13dad60be46d51e5d4ba7d3a24a",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -11,8 +11,9 @@
 //   taken again (a grown memory has a new buffer);
 // - UTF-8 in and out of the heap (the glue's loops, ported as they were);
 // - Asyncify's half: `host_call` and `host_call_bin` are the module's only
-//   suspending imports (build.sh's ASYNCIFY_IMPORTS). One of them starts the
-//   host's promise, unwinds the wasm stack into a data block and returns to
+//   suspending imports (build.sh's ASYNCIFY_IMPORTS). Synchronous answers
+//   return directly, without a stack unwind. For a promise answer the loader
+//   unwinds the wasm stack into a data block and returns to
 //   `interpret`, whose promise waits; when the host answers, the stack is
 //   rewound by calling `wren_vm_interpret` again, and the import, called
 //   again with the same arguments, returns the answer instead of starting a
@@ -41,12 +42,12 @@ export type LocalValue = number | string | boolean | Uint8Array | null | undefin
 export interface WrenCallbacks {
   write(id: number, text: string): void;
   error(id: number, type: number, module: string, line: number, message: string): void;
-  /** `__Host.call`: may take as long as it likes; the fiber waits. Must not
-   *  reject (the suspended stack could never be resumed): report through the
+  /** `__Host.call`: a value returns on the current stack; a promise parks
+   *  the fiber until it settles. Must not reject (the suspended stack could never be resumed): report through the
    *  answer instead. */
-  call(id: number, name: string, arg: string): Promise<string>;
+  call(id: number, name: string, arg: string): string | Promise<string>;
   /** `__Host.callBin`, the binary twin of `call`. Must not reject either. */
-  callBin(id: number, name: string, bytes: Uint8Array): Promise<Uint8Array>;
+  callBin(id: number, name: string, bytes: Uint8Array): Uint8Array | Promise<Uint8Array>;
   /** Host calls made while the debugger has the program stopped. */
   callSync(id: number, name: string, arg: string): string;
   callBinSync(id: number, name: string, bytes: Uint8Array): Uint8Array;
@@ -457,7 +458,9 @@ function wrenModule(callbacks: WrenCallbacks): {
     host_call(id: number, name: number, arg: number): number {
       if (state === REWINDING) return rewound();
       const answer = callbacks.call(id, utf8ToString(name), utf8ToString(arg));
-      return suspend(answer.then((result) => newUtf8(result)));
+      return typeof answer === "string"
+        ? newUtf8(answer)
+        : suspend(answer.then((result) => newUtf8(result)));
     },
     host_call_bin(
       id: number,
@@ -475,6 +478,10 @@ function wrenModule(callbacks: WrenCallbacks): {
       // once the memory grows) is only stable until then.
       const bytes = u8.slice(arg, arg + argLen);
       const answer = callbacks.callBin(id, utf8ToString(name), bytes);
+      if (answer instanceof Uint8Array) {
+        returnBytes(answer, outBuf, outLen);
+        return;
+      }
       suspend(
         answer.then((result) => {
           returnBytes(result, outBuf, outLen);

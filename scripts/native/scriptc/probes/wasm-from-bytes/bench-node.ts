@@ -12,4 +12,6 @@ const nodeHost: WasmHost = {
     return instance;
   },
 };
-console.log(JSON.stringify(await bench(nodeHost)));
+console.log(
+  JSON.stringify(await bench(nodeHost, undefined, Number(process.env.WREN_BENCH_CALLS ?? 20000))),
+);

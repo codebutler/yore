@@ -11,5 +11,11 @@ const wasmtimeHost: WasmHost = {
   },
 };
 console.log(
-  JSON.stringify(await bench(wasmtimeHost, process.argv[2] === "calls" ? "calls" : undefined)),
+  JSON.stringify(
+    await bench(
+      wasmtimeHost,
+      process.argv[2] === "calls" ? "calls" : undefined,
+      Number(process.env.WREN_BENCH_CALLS ?? 20000),
+    ),
+  ),
 );

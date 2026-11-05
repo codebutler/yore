@@ -1,0 +1,22 @@
+apps/amp/index.ts
+  s_748db6edac0f8f::t_6e509a1c60f875 708-715
+  s_748db6edac0f8f::t_629550861e8ff9 538-539,543-544,558-559,695-700,705-707,716-718,935-936,938
+apps/amp/backend-soundfont.ts
+  s_748db6edac0f8f::t_629550861e8ff9 266-271,288-294,303,306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64f8c015c03aa8fce86f3bf063858d266cf591a4",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -245,7 +245,7 @@ class Callbacks_ {
   static resume_(r) {
     while (r is Map && r.containsKey("__wren_resume")) {
       for (run in r["run"]) early_(run[0], run[1], run[2])
-      r = JSON_.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
+      r = Host.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
     }
     return r
   }
@@ -268,7 +268,7 @@ class Callbacks_ {
       Host.post("${DROPPED}", "%(run)")
       return
     }
-    var a = JSON_.parse(json)
+    var a = Host.parse(json)
     if (__decode[id] != null) a = __decode[id].call(a)
     var ts = Answers_.take_()
     Host.post("${BLOCK}", "[%(id),%(run)]")
@@ -528,7 +528,7 @@ function localResult(expr: string, type: WrenType): string {
     case "handle":
       return `Refs_.local(${wrenString(type.cls!.name)}, ${expr})`;
     default:
-      return localSlot(type) === "scalar" ? expr : decode(`JSON_.parse(${expr})`, type);
+      return localSlot(type) === "scalar" ? expr : decode(`Host.parse(${expr})`, type);
   }
 }
 
@@ -630,11 +630,11 @@ function callBody(call: Call): string[] {
   if (stringLists.length && !call.nowait) {
     const payload = `Host.encodeLists(${wrenString(call.wire)}, JSON_.stringify(${map}), [${stringLists.join(", ")}], [${stringLists.map(wrenString).join(", ")}], ${bytesParam ?? '""'})`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
-    lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
+    lines.push(`return ${ret.type === "bytes" ? raw : decode(`Host.parse(${raw})`, ret)}`);
   } else if (bytesParam !== undefined || ret.type === "bytes") {
     const payload = `JSON_.stringify(${map}) + "\\n"${bytesParam ? ` + ${bytesParam}` : ""}`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
-    lines.push(`return ${ret.type === "bytes" ? raw : decode(`JSON_.parse(${raw})`, ret)}`);
+    lines.push(`return ${ret.type === "bytes" ? raw : decode(`Host.parse(${raw})`, ret)}`);
   } else if (call.nowait) {
     lines.push(
       postArgs(call.wire, call.lead, call.params) ??

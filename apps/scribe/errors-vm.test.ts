@@ -42,7 +42,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     const lines = printed(vm.errors());
     expect(lines[0]).toBe("main:3: ENOENT: /no/such/file.txt");
     // The library frames keep their own (bootstrap) lines, under their own label.
-    expect(lines).toContain("stdlib:13: checked_(_)");
+    expect(lines).toContain("stdlib:12: call(_,_)");
     expect(lines.at(-1)).toBe("main:3: (script)");
     vm.dispose();
   });

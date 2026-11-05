@@ -90,7 +90,7 @@ export function wrenErrorsToDiagnostics(
  * message is held back, with any library frames ahead of it, until the first
  * user frame supplies its line, so the transcript's `main:N:` names the same
  * line the editor marks. Compile errors print straight through; each frame
- * prints under its own module (`stdlib:13: checked_(_)`).
+ * prints under its own module (`stdlib:12: call(_,_)`).
  *
  * Returns a push/flush pair rather than a whole-list function so the caller
  * can keep interleaving these with the script's own `System.print` output.

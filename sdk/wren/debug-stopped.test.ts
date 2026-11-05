@@ -217,6 +217,45 @@ describe("evaluate in a stopped frame", () => {
       s.vm.dispose();
     }
   });
+
+  test.each([false, true])(
+    "a rejected stopped host call is consumed once (binary=%s)",
+    async (binary) => {
+      const fail = async () => {
+        throw new Error("stopped host rejected");
+      };
+      const s = await session({
+        methods: { fail, echo: (arg) => arg },
+        binMethods: { fail, echo: (arg) => arg },
+      });
+      try {
+        const hostCall = `Host.${binary ? "callBin" : "call"}`;
+        s.vm.debugger!.setBreakpoints([2]);
+        const done = s.vm.interpret(
+          `var n = 21\nSystem.print(n)\nSystem.print(${hostCall}("echo", "resumed"))`,
+          { debug: true },
+        );
+        await s.next();
+        const d = s.vm.debugger!;
+        expect(await d.evaluate(`${hostCall}("fail", "")`)).toEqual({
+          ok: false,
+          kind: "runtime",
+          message: "stopped host rejected",
+        });
+        expect(await d.evaluate(`${hostCall}("echo", n.toString)`)).toMatchObject({
+          ok: true,
+          value: { value: '"21"' },
+        });
+        d.resume("continue");
+        expect(await done).toBe(0);
+        expect(s.output()).toBe("21\nresumed\n");
+        // Evaluation failures belong to their reply, not the running program.
+        expect(s.errors).toEqual([]);
+      } finally {
+        s.vm.dispose();
+      }
+    },
+  );
 });
 
 describe("expanding values", () => {
@@ -318,6 +357,44 @@ System.print(trace)
 });
 
 describe("stop on errors", () => {
+  test.each([false, true])(
+    "a rejected host call stops at its caller and retains the error (binary=%s)",
+    async (binary) => {
+      const fail = async () => {
+        throw new Error("running host rejected");
+      };
+      const s = await session({
+        stopOnErrors: true,
+        methods: { fail, echo: (arg) => arg },
+        binMethods: { fail, echo: (arg) => arg },
+      });
+      try {
+        const hostCall = `Host.${binary ? "callBin" : "call"}`;
+        const done = s.vm.interpret(
+          `var n = 21\n${hostCall}("fail", "")\nSystem.print("unreachable")`,
+          { debug: true },
+        );
+        expect(await s.next()).toMatchObject({
+          reason: "error",
+          line: 2,
+          message: "running host rejected",
+        });
+        // A successful nested host call must not clear the stopped fiber's
+        // error when the synchronous error channel is checked.
+        expect(await s.vm.debugger!.evaluate(`${hostCall}("echo", "nested")`)).toMatchObject({
+          ok: true,
+          value: { value: '"nested"' },
+        });
+        s.vm.debugger!.resume("continue");
+        expect(await done).toBe(2);
+        expect(s.errors[0]).toBe(":-1: running host rejected");
+        expect(s.output()).toBe("");
+      } finally {
+        s.vm.dispose();
+      }
+    },
+  );
+
   const RISKY = `var risky = Fn.new {
   var a = 1
   a = a.nope

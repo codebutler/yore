@@ -1,0 +1,32 @@
+apps/calendar/calendar-editor-window.ts
+  s_748db6edac0f8f::t_e59d3b195b319e 527,704-707,712-715,819-823
+apps/calendar/util/date.ts
+  s_748db6edac0f8f::t_e59d3b195b319e 154,156-159
+apps/burst/boolean.ts
+  s_748db6edac0f8f::t_ba9feeb8eaefde 65-66,72-74,125
+apps/glyphs/view.ts
+  s_748db6edac0f8f::t_b3500358b999fd 54-59,224,268,320
+  s_748db6edac0f8f::t_f35a0c3a1c4faa 288
+apps/slide/slide-adapter.ts
+  s_748db6edac0f8f::t_d68ee50e186b4e 49-51,207-209,254-255,261-262,297,299,317,321
+  s_748db6edac0f8f::t_f35a0c3a1c4faa 256-260,298
+apps/retro/retro-window.ts
+  s_748db6edac0f8f::t_d68ee50e186b4e 120-121,124-127,130,137,139,211,294-295
+  s_748db6edac0f8f::t_f35a0c3a1c4faa 128-129,292-293,296-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "07eb017099882c3176e4a1a3abb0f6d420a46daa",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

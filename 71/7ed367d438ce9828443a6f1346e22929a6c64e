@@ -1,0 +1,37 @@
+sdk/platform/renderer/linear-gradient.ts
+  s_748db6edac0f8f::t_a62de595355ba7 35-38
+sdk/platform/renderer/radial-gradient.ts
+  s_748db6edac0f8f::t_c06f699c992954 63-70
+  s_748db6edac0f8f::t_a62de595355ba7 42-46,59-60
+sdk/platform/renderer/mesh-worker.ts
+  s_748db6edac0f8f::t_aa26e9a6c7bc0c 123-129
+  s_748db6edac0f8f::t_a62de595355ba7 91-100,122
+sdk/platform/renderer/skia-rich-text.ts
+  s_748db6edac0f8f::t_9c5c4b594300b0 3,933,1305-1309,1988
+sdk/platform/renderer/rich-clipboard-payload.ts
+  s_748db6edac0f8f::t_a62de595355ba7 16-21,40-41,43-44,78
+sdk/platform/renderer/skia-text-tiles.ts
+  s_748db6edac0f8f::t_9c5c4b594300b0 14,61,68,74-77,83-85,90,528
+  s_748db6edac0f8f::t_041436e610072b 73,78-79
+  s_748db6edac0f8f::t_c78e3a55e83b24 56-60,62-67,69-72,80-82,94-97
+  s_748db6edac0f8f::t_fef2801a1a6fc1 86-89
+sdk/platform/renderer/window-effects-cube-model.ts
+  s_748db6edac0f8f::t_c06f699c992954 36-41
+  s_748db6edac0f8f::t_a62de595355ba7 17,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "717ed367d438ce9828443a6f1346e22929a6c64e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

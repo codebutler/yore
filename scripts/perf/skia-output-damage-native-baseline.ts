@@ -228,6 +228,14 @@ const drainTrace = () => {
 
 const profile = await mkdtemp(join(tmpdir(), "yore-damage-baseline-"));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Poll `ready` until it is true; throws with `what` after `ms`. */
+const waitFor = async (what: string, ready: () => boolean, ms = 60000): Promise<void> => {
+  const deadline = Date.now() + ms;
+  while (!ready()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(16);
+  }
+};
 let desktop: Awaited<ReturnType<typeof startNativeDesktop>> | undefined;
 try {
   const storage = createNativeStorage(profile);
@@ -247,7 +255,9 @@ try {
   process.env.YORE_SKIA_GPU_TIME = "1";
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
   await desktop.ready;
-  await sleep(3000);
+  // Readiness, not timers: the taskbar is laid out.
+  const { controlBounds } = await import("../../sdk/platform/display.ts");
+  await waitFor("the taskbar", () => controlBounds("yore-taskbar") !== null);
 
   // Tap the desktop's own polling for the GPU times: one latency record per
   // completed present, keyed by the host's completed counter, and every
@@ -303,11 +313,6 @@ try {
       pressure: buttons ? 0.5 : 0,
     });
   };
-  const click = (x: number, y: number) => {
-    pointer("move", x, y);
-    pointer("down", x, y, 1);
-    pointer("up", x, y, 0);
-  };
 
   const windows = () =>
     Object.fromEntries(
@@ -324,15 +329,26 @@ try {
         "filer",
       ].map((id) => [id, apps.appWindows(id).length]),
     );
+  // Each app is awaited until its window is laid out. Wrench opens on a blank
+  // project file (what its New tab's default, Blank Project, makes), so it
+  // raises no New-or-Open dialog.
+  const laidOut = (id: string) => () => {
+    const opened = apps.appWindows(id);
+    return opened.length > 0 && opened.every((w) => w.rect().width > 0 && w.rect().height > 0);
+  };
   if (!skip.has("wrench")) {
-    void apps.openApp("wrench");
-    for (let attempt = 0; attempt < 6 && !apps.appWindows("wrench").length; attempt++) {
-      await sleep(2500);
-      // The New-or-Open dialog is centred in the work area above the 28px
-      // taskbar; "Open" sits at (+250, +215).
-      click(vw / 2 + 250, (vh - 28) / 2 + 215);
-      await sleep(1500);
-    }
+    const files = await import("../../sdk/system/files.ts");
+    const model = await import("../../sdk/wren/runtime/project-model.ts");
+    const { agentOpen } = await import("../e2e/agent-open.ts");
+    const path = "/Home/Documents/Wrench/Output Damage Baseline.wrench";
+    if (!(await files.stat("/Home/Documents/Wrench"))) await files.mkdir("/Home/Documents/Wrench");
+    await files.write(path, {
+      type: "wrench",
+      creator: "wrench",
+      body: model.serializeProject(model.emptyProject()),
+    });
+    await agentOpen({ file: path, with: "wrench" });
+    await waitFor("Wrench's window", laidOut("wrench"));
   }
   for (const id of [
     "text",
@@ -347,9 +363,18 @@ try {
   ])
     if (!skip.has(id)) {
       await apps.openApp(id);
-      await sleep(600);
+      await waitFor(`${id}'s window`, laidOut(id));
     }
-  await sleep(4000);
+  // Let the opened windows present: ten more frames, or a second if the
+  // desktop goes idle first.
+  {
+    const submitted = window.poll().submitted;
+    const deadline = Date.now() + 1000;
+    await waitFor(
+      "the opened windows' frames",
+      () => window.poll().submitted >= submitted + 10 || Date.now() > deadline,
+    );
+  }
   const filerWindows = apps.appWindows("filer");
   const filer = filerWindows[filerWindows.length - 1]!.rect();
 

@@ -1,0 +1,39 @@
+blog/2026-11-05-generated-preview-without-desktop-access.md
+  s_2beaca20371709::t_05cb8e2ca8170f 1-96
+docs/repros/wren-control-preview.js
+  s_2beaca20371709::t_05cb8e2ca8170f 1-24
+sdk/wren/types.ts
+  s_2beaca20371709::t_05cb8e2ca8170f 387-389
+sdk/wren/bindings/dispatch.ts
+  s_2beaca20371709::t_05cb8e2ca8170f 129-130,1203-1211
+sdk/wren/runtime/control-preview.test.ts
+  s_2beaca20371709::t_05cb8e2ca8170f 30-271
+sdk/wren/runtime/control-preview.ts
+  s_2beaca20371709::t_05cb8e2ca8170f 4,7,9,86-88,91-99,115-120,141-157,159,161-166,179-192,197,201-214,236-244
+sdk/wren/stdlib.test.ts
+  s_2beaca20371709::t_05cb8e2ca8170f 10,370-460
+blog/feed.xml
+  s_2beaca20371709::t_05cb8e2ca8170f 8-37
+docs/wren-control-preview.md
+  s_2beaca20371709::t_05cb8e2ca8170f 1-106
+sdk/wren/stdlib.ts
+  s_2beaca20371709::t_05cb8e2ca8170f 330,333-335
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_2beaca20371709::t_05cb8e2ca8170f 587-606
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d9d59a1b71c8a0b9f0f2eb2dd8e3bf0651ea6dd8",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

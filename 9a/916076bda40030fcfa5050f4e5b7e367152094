@@ -1,0 +1,31 @@
+sdk/platform/wasm.ts
+  s_d32a35bef22d9f::t_2500b9670c4c36 1-59,63,67
+  s_d32a35bef22d9f::t_3f5bd651b036e0 60-62,64-66,68-82
+sdk/platform/engine-wasm.ts
+  s_d32a35bef22d9f::t_87fa578ccee716 1-34
+  s_d32a35bef22d9f::t_79703b26aa4274 35-50
+scripts/native/desktop.ts
+  s_d32a35bef22d9f::t_1bbe068a1188ee 67-68,952-953
+scripts/test-preload.js
+  s_d32a35bef22d9f::t_612094db20543f 32-38
+shell/bootstrap-wasm.ts
+  s_d32a35bef22d9f::t_eedc63273eddee 1-6
+shell/main.ts
+  s_d32a35bef22d9f::t_05c2f8d0d03c63 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a916076bda40030fcfa5050f4e5b7e367152094",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

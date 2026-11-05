@@ -1,0 +1,25 @@
+sdk/platform/renderer/skia-rich-document.ts
+  s_748db6edac0f8f::t_78b93eb6dce2e5 633
+  s_748db6edac0f8f::t_6cc1d783f95075 471-473,645-649
+  s_748db6edac0f8f::t_3937a1808361df 19,358,436,499,501,541-546,548,644,694,710,751,757,809,866
+  s_748db6edac0f8f::t_a1259b35083e2c 643
+sdk/platform/renderer/skia-rich-paragraph.ts
+  s_748db6edac0f8f::t_9ecf95aa7b32eb 27,228,241,356,368,372,394,435,538
+  s_748db6edac0f8f::t_6cc1d783f95075 219-221,544-548,557-561
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "13a4717f332dbd49c229899cdc6bde8be91aa453",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

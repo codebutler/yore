@@ -42,12 +42,17 @@ compatibility work. A successful arithmetic/FFI executable does not settle those
 
 ## Reproduce
 
-Install the compiler separately from repository dependencies:
+`toolchain.mjs` builds Yore's fork of the compiler,
+[codebutler/scriptc](https://github.com/codebutler/scriptc), at the commit it
+pins (`SCRIPTC_REF`), separately from repository dependencies. It needs Node 24
+or later, network access for the clone, pnpm and the codegen helper, and
+Homebrew `llvm@22` for the runtime pack. The build is cached under
+`~/Library/Caches/Yore Native/scriptc-<ref>` and reused while the pin stays the
+same; the script prints the path of the cached `scriptc-cli` wrapper.
 
 ```sh
 work=$(mktemp -d /tmp/yore-scriptc.XXXXXX)
-npm install --prefix "$work/tool" scriptc@0.4.7 --ignore-scripts --no-audit --no-fund
-export SCRIPTC="$work/tool/node_modules/.bin/scriptc"
+export SCRIPTC=$(node scripts/native/scriptc/toolchain.mjs)
 "$SCRIPTC" --version
 SCRIPTC="$SCRIPTC" bun scripts/native/scriptc/build-probe.mjs "$work/build"
 

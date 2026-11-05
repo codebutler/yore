@@ -44,6 +44,12 @@ export const DEFAULT_WIDTH = 480;
 export const DOC_MIN_SIZE = 16;
 export const DOC_MAX_SIZE = 8192;
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 export function clampDocSize(n: number): number {
   return Math.max(DOC_MIN_SIZE, Math.min(DOC_MAX_SIZE, Math.round(n)));
 }
@@ -329,8 +335,14 @@ export function createPath(doc: BurstDoc, points: BurstPathPoint[], closed = fal
   const obj = base(doc, "path", 0, 0, 0, 0, "Path");
   obj.points = points.map((p: BurstPathPoint) => {
     const a: BurstPathPoint = { x: p.x, y: p.y };
-    if (p.h1) a.h1 = [p.h1[0], p.h1[1]];
-    if (p.h2) a.h2 = [p.h2[0], p.h2[1]];
+    if (p.h1) {
+      const [x, y] = p.h1;
+      a.h1 = [x, y];
+    }
+    if (p.h2) {
+      const [x, y] = p.h2;
+      a.h2 = [x, y];
+    }
     return a;
   });
   obj.closed = closed;
@@ -398,6 +410,7 @@ export function normalizeBox(x0: number, y0: number, x1: number, y1: number): Bu
 /** Append an object to the top of the given layer (default: first layer). */
 export function addObject(doc: BurstDoc, obj: BurstObj, layerIndex = 0) {
   const layer = doc.layers[layerIndex] || doc.layers[0];
+  if (!layer) throw new RangeError("A Burst document must contain a layer before adding objects");
   layer.objects.push(obj);
   return obj;
 }
@@ -425,10 +438,10 @@ export function removeById(doc: BurstDoc, id: BurstId) {
  */
 export function topmostAt(doc: BurstDoc, px: number, py: number, pad = 0) {
   for (let li = doc.layers.length - 1; li >= 0; li--) {
-    const layer = doc.layers[li];
+    const layer = requiredAt(doc.layers, li, "Burst layer");
     if (!layer.visible || layer.locked) continue;
     for (let i = layer.objects.length - 1; i >= 0; i--) {
-      const obj = layer.objects[i];
+      const obj = requiredAt(layer.objects, i, "Burst object");
       if (hitBox(bbox(obj), px, py, obj.kind === "line" ? Math.max(pad, 4) : pad)) return obj;
     }
   }
@@ -454,12 +467,12 @@ export function moveObj(obj: BurstObj, dx: number, dy: number) {
         p.x += dx;
         p.y += dy;
         if (p.h1) {
-          p.h1[0] += dx;
-          p.h1[1] += dy;
+          const [x, y] = p.h1;
+          p.h1 = [x + dx, y + dy];
         }
         if (p.h2) {
-          p.h2[0] += dx;
-          p.h2[1] += dy;
+          const [x, y] = p.h2;
+          p.h2 = [x + dx, y + dy];
         }
       }
     }
@@ -501,8 +514,14 @@ export function setBox(obj: BurstObj, box: BurstBox) {
       for (const p of obj.points || []) {
         p.x = mapX(p.x);
         p.y = mapY(p.y);
-        if (p.h1) p.h1 = [mapX(p.h1[0]), mapY(p.h1[1])];
-        if (p.h2) p.h2 = [mapX(p.h2[0]), mapY(p.h2[1])];
+        if (p.h1) {
+          const [x, y] = p.h1;
+          p.h1 = [mapX(x), mapY(y)];
+        }
+        if (p.h2) {
+          const [x, y] = p.h2;
+          p.h2 = [mapX(x), mapY(y)];
+        }
       }
     }
     syncPathBox(obj);
@@ -534,6 +553,7 @@ export function reorder(doc: BurstDoc, id: BurstId, where: string) {
   if (!found) return false;
   const { list, index } = found;
   const [obj] = list.splice(index, 1);
+  if (!obj) throw new RangeError(`Burst object index ${index} is out of range`);
   if (where === "front") list.push(obj);
   else if (where === "back") list.unshift(obj);
   else if (where === "up") list.splice(Math.min(index + 1, list.length), 0, obj);
@@ -631,7 +651,10 @@ export function moveLayer(doc: BurstDoc, layerId: BurstId, dir: number) {
   const i = layerIndex(doc, layerId);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= doc.layers.length) return false;
-  [doc.layers[i], doc.layers[j]] = [doc.layers[j], doc.layers[i]];
+  const first = requiredAt(doc.layers, i, "Burst layer");
+  const second = requiredAt(doc.layers, j, "Burst layer");
+  doc.layers[i] = second;
+  doc.layers[j] = first;
   return true;
 }
 
@@ -640,7 +663,7 @@ export function ungroupObject(doc: BurstDoc, groupId: BurstId): BurstId[] {
   for (const layer of doc.layers) {
     const i = layer.objects.findIndex((o: BurstObj) => o.id === groupId && o.kind === "group");
     if (i >= 0) {
-      const group = layer.objects[i];
+      const group = requiredAt(layer.objects, i, "Burst group");
       const children = group.children || [];
       layer.objects.splice(i, 1, ...children);
       return children.map((c: BurstObj) => c.id);
@@ -714,19 +737,19 @@ export function distributeObjects(objs: BurstObj[], axis: string) {
   if (objs.length < 3) return;
   const horiz = axis === "h";
   const sorted = [...objs].sort((a, b) => center(a, horiz) - center(b, horiz));
-  const first = bbox(sorted[0]);
-  const last = bbox(sorted[sorted.length - 1]);
+  const first = bbox(requiredAt(sorted, 0, "First distributed object"));
+  const last = bbox(requiredAt(sorted, sorted.length - 1, "Last distributed object"));
   const lo = horiz ? first.x + first.w : first.y + first.h;
   const hi = horiz ? last.x : last.y;
   let totalSize = 0;
   for (let i = 1; i < sorted.length - 1; i++) {
-    const b = bbox(sorted[i]);
+    const b = bbox(requiredAt(sorted, i, "Distributed object"));
     totalSize += horiz ? b.w : b.h;
   }
   const gap = (hi - lo - totalSize) / (sorted.length - 1);
   let cursor = lo + gap;
   for (let i = 1; i < sorted.length - 1; i++) {
-    const obj = sorted[i];
+    const obj = requiredAt(sorted, i, "Distributed object");
     const b = bbox(obj);
     if (horiz) moveObj(obj, cursor - b.x, 0);
     else moveObj(obj, 0, cursor - b.y);
@@ -812,7 +835,10 @@ export function moveEffect(obj: BurstObj, index: number, dir: number) {
   const fx = obj.effects;
   const j = index + dir;
   if (!fx || j < 0 || j >= fx.length) return;
-  [fx[index], fx[j]] = [fx[j], fx[index]];
+  const first = requiredAt(fx, index, "Burst effect");
+  const second = requiredAt(fx, j, "Burst effect");
+  fx[index] = second;
+  fx[j] = first;
 }
 
 // ── Styles (reusable fill+stroke+effects bundles) ─────────────────────

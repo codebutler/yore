@@ -202,7 +202,7 @@ export class SoundfontBackend {
   startTime = 0; // audioNow() - songTime at play start
   pausedAt = 0;
   trackCursors: number[] = [];
-  tickTimerId: number | null = null;
+  tickTimerId: ReturnType<typeof setInterval> | null = null;
   mutedChannels: Set<number> = new Set();
 
   async init() {

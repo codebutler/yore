@@ -1,0 +1,19 @@
+scripts/native/scriptc/probes/skia-frame-static/build.mjs
+  s_c50b2544a38862::t_06948679dc1079 204-221,223-229,231,238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68cd71e876687c10eb82368f78e88c2f7f52fbd2",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

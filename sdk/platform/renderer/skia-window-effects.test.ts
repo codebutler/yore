@@ -612,3 +612,140 @@ test("wobble damage covers displaced vertices", () => {
     view.dispose();
   }
 });
+
+/** A backend whose surface may be a CPU one: like CanvasKit's, it refuses a
+ *  mesh buffer there. */
+function cpuBackend(gpu: { on: boolean }) {
+  const counts = { meshes: 0 };
+  const backend: SkiaEffectMeshBackend = {
+    available: () => gpu.on,
+    program: () => ({ delete() {} }),
+    buffer: () => {
+      if (!gpu.on) throw new Error("effect meshes require a GPU surface");
+      return { delete() {} };
+    },
+    draw: () => void counts.meshes++,
+  };
+  return { backend, counts };
+}
+
+test("effects on a surface without meshes refuse to play and land their end state", async () => {
+  const view = mountTree();
+  const { backend, counts } = cpuBackend({ on: false });
+  const effects = new SkiaWindowEffects(
+    kit,
+    backend,
+    () => [view.tree],
+    () => {},
+    () => 0,
+    () => false,
+  );
+  const paint = () =>
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  try {
+    paint();
+    expect(effects.hostsEnabled()).toBe(false);
+    let flipped = 0;
+    effects.flip([view.root.id], target, "minimize", () => void flipped++);
+    expect(flipped).toBe(1);
+    expect(await effects.genieMinimize(view.root.id, target, [view.root.id], () => {})).toBe(false);
+    expect(
+      await effects.sheet(
+        view.root.id,
+        () => target,
+        "restore",
+        () => {},
+      ),
+    ).toBe(false);
+    expect(await effects.reveal([view.root.id])).toBe(false);
+    effects.dissolve("burn", [view.root.id]);
+    expect(effects.wobble([view.root.id], { x: 10, y: 5 })).toBeNull();
+    expect(effects.animating).toBe(false);
+    expect(() => paint()).not.toThrow();
+    expect(counts.meshes).toBe(0);
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("effects running when the surface loses its meshes end at their end state", async () => {
+  const view = mountTree();
+  const gpu = { on: true };
+  const { backend } = cpuBackend(gpu);
+  const clock = { now: 0 };
+  const effects = new SkiaWindowEffects(
+    kit,
+    backend,
+    () => [view.tree],
+    () => {},
+    () => clock.now,
+    () => false,
+  );
+  const paint = () =>
+    effects.paint(view.surface.getCanvas(), [view.tree], 1, 100, 100, (tree, canvas) =>
+      tree.paintCached(canvas),
+    );
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  try {
+    paint();
+    let minimized = 0;
+    const genie = effects.genieMinimize(
+      view.root.id,
+      target,
+      [view.root.id],
+      () => void minimized++,
+    );
+    paint(); // Captured and drawn once.
+    clock.now = 50;
+    paint();
+    expect(effects.animating).toBe(true);
+    // The context is lost and the presentation comes back on the CPU.
+    gpu.on = false;
+    clock.now = 100;
+    effects.advance([view.tree]);
+    expect(() => paint()).not.toThrow();
+    expect(await genie).toBe(true);
+    expect(minimized).toBe(1);
+    expect(effects.animating).toBe(false);
+    expect(effects.hostsEnabled()).toBe(false);
+    // The frame after repaints what the genie drew.
+    expect(effects.outputDamage()).not.toBe(NO_DAMAGE);
+  } finally {
+    effects.dispose();
+    view.dispose();
+  }
+});
+
+test("the cube refuses a surface without meshes and ends unplayed when it loses them", async () => {
+  const view = mountTree();
+  const gpu = { on: false };
+  const { backend } = cpuBackend(gpu);
+  const desktop = new SkiaDesktopEffects(
+    kit,
+    backend,
+    () => {},
+    () => 0,
+    () => false,
+  );
+  const paint = () =>
+    desktop.paint(view.surface.getCanvas(), () => view.surface.makeImageSnapshot(), 100, 100, 1);
+  try {
+    expect(desktop.enabled()).toBe(false);
+    expect(await desktop.cube(1, () => {})).toBe(false);
+    gpu.on = true;
+    const turned = desktop.cube(1, () => {});
+    paint(); // Captures the first face and advances.
+    gpu.on = false;
+    expect(() => paint()).not.toThrow();
+    expect(await turned).toBe(false);
+    expect(desktop.animating).toBe(false);
+    expect(desktop.outputDamage()).toBe(FULL_DAMAGE);
+  } finally {
+    desktop.dispose();
+    view.dispose();
+  }
+});

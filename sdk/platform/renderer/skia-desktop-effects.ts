@@ -43,7 +43,7 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
     return this.#cube !== null || this.#settled ? FULL_DAMAGE : NO_DAMAGE;
   }
   cube = (steps: number, advance: () => void): Promise<boolean> => {
-    if (this.#disposed || this.#cube) return Promise.resolve(false);
+    if (this.#disposed || this.#cube || !this.enabled()) return Promise.resolve(false);
     if (!Number.isInteger(steps) || !steps || Math.abs(steps) > 2)
       throw new Error("Invalid cube turn");
     return new Promise((resolve) => {
@@ -70,6 +70,13 @@ export class SkiaDesktopEffects implements DesktopEffectsHost {
     this.#settled = false;
     const cube = this.#cube;
     if (!cube) return;
+    // The surface lost its meshes mid-turn (#2250): the turn ends unplayed,
+    // so policy goes straight to the target desktop, and this frame shows
+    // the roots the renderer just composed.
+    if (!this.enabled()) {
+      this.#finish(false);
+      return;
+    }
     if (!cube.width) {
       cube.width = width;
       cube.height = height;

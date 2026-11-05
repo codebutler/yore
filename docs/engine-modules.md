@@ -39,10 +39,11 @@ receive their runtime through a neutral service contract; the platform worker
 entrypoint binds the renderer implementation before importing the program.
 This keeps rendering vendors outside the semantic GUI import graph.
 
-The one classic-worker exception is `sdk/platform/vendors/doom-pthread.js`:
+The one classic-worker exception is `sdk/platform/vendors/doom-pthread.ts`:
 DOOM's existing generated pthread runtime still expects a classic worker in
-browsers. Its owning host imports `doom.mjs`; native pthreads retain the
-engine's worker_threads bootstrap. No module-worker host evaluates glue.
+browsers. The service worker strips its TypeScript types; it contains no
+runtime module imports or exports. Its owning host imports `doom.mjs`; native
+pthreads retain the engine's worker_threads bootstrap. No module-worker host evaluates glue.
 
 The engine module regression runs in a Bun worker with the Function
 constructor disabled, imports every factory, draws real CanvasKit pixels,

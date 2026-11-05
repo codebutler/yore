@@ -1,0 +1,21 @@
+sdk/wren/runtime/testing/document-driver.test.ts
+  s_2beaca20371709::t_fd03e25487ffc3 278,283,286
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_be32c53880ee44 301,2272-2278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1180167131909041b6cf81282e49dd5df3f6200c",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

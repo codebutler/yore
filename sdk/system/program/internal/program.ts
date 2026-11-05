@@ -27,8 +27,10 @@ export interface ProgramSpec {
    *  checked one: Program.resource). Absent: it has none (a made app from
    *  the Droplets folder, a script). */
   resource?(name: string): Promise<Uint8Array>;
-  /** Queue a file to open in this program's own document window. */
-  openFile?(path: string): void;
+  /** Ask the program (a verb, an export) the way its embedder tracks its
+   *  asks — so a handler block that fails fails its own ask. Absent: asked
+   *  directly (`ask`). */
+  ask?(kind: AskKind, name: string, value: JsonValue): Promise<JsonValue>;
   /** The terminal it runs in (system/terminal.ts), when it runs as a
    *  command. Absent: it has none. */
   readonly terminal?: ProgramTerminal;
@@ -68,10 +70,15 @@ export type ProgramIntent =
 
 type IntentKind = ProgramIntent["kind"];
 type Listener = (intent: ProgramIntent) => void;
+/** A system part of the program that answers some intents itself (a
+ *  document kind takes the files to open): true when it took this one. */
+type Claimer = (intent: ProgramIntent) => boolean;
 
 interface ProgramState {
   readonly spec: ProgramSpec;
   readonly listeners: Map<IntentKind, Set<Listener>>;
+  /** Who takes intents before the listeners hear them, oldest first. */
+  readonly claimers: Set<Claimer>;
   /** Intents no listener has heard yet, oldest first. */
   readonly pending: ProgramIntent[];
   /** Who answers each verb and export, by kind and name. */
@@ -101,6 +108,7 @@ export class Program {
     this.#state = {
       spec,
       listeners: new Map(),
+      claimers: new Set(),
       pending: [],
       answerers: new Map(),
       open: new Set(),
@@ -122,6 +130,7 @@ export function programSpec(program: Program): ProgramSpec {
 /** Hand the program one launch: its listeners for that kind hear it now,
  *  or (a file or URL) the first one to subscribe does. */
 export function deliverIntent(program: Program, intent: ProgramIntent): void {
+  if (offerIntent(program, intent)) return;
   const state = read(program);
   const listeners = state.listeners.get(intent.kind);
   if (!listeners?.size) {
@@ -151,6 +160,25 @@ export function listenForIntents(
   if (!waiting.length) return;
   state.pending.splice(0, state.pending.length, ...state.pending.filter((i) => i.kind !== kind));
   for (const intent of waiting) listener(intent);
+}
+
+/** Offer `intent` to the program's claimers only: whether one took it. */
+export function offerIntent(program: Program, intent: ProgramIntent): boolean {
+  for (const claimer of Array.from(read(program).claimers)) if (claimer(intent)) return true;
+  return false;
+}
+
+/** `claimer` takes the intents it answers (it returns true) before any
+ *  listener hears them, until `signal` aborts. Intents that waited for a
+ *  listener are offered at once: the ones it takes stop waiting, the rest
+ *  wait on. */
+export function claimIntents(program: Program, claimer: Claimer, signal?: AbortSignal): void {
+  if (signal?.aborted) return;
+  const state = read(program);
+  state.claimers.add(claimer);
+  signal?.addEventListener("abort", () => state.claimers.delete(claimer), { once: true });
+  const waiting = [...state.pending];
+  state.pending.splice(0, state.pending.length, ...waiting.filter((i) => !claimer(i)));
 }
 
 /** `handler` answers the program's asks of `kind` named `name` (a verb, an
@@ -231,6 +259,18 @@ export function ask(program: Program, kind: AskKind, name: string, value: JsonVa
     });
   });
   return { answer, abandon: (error) => abandon(error) };
+}
+
+/** Ask the program as its embedder tracks asks (ProgramSpec.ask), else
+ *  directly: its answer. */
+export function askProgram(
+  program: Program,
+  kind: AskKind,
+  name: string,
+  value: JsonValue,
+): Promise<JsonValue> {
+  const tracked = programSpec(program).ask;
+  return tracked ? tracked(kind, name, value) : ask(program, kind, name, value).answer;
 }
 
 /** Give up on every ask the program has not answered (its code finished

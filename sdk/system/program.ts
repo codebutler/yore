@@ -19,6 +19,7 @@ import {
   answerAsks,
   launchUrlOf,
   listenForIntents,
+  offerIntent,
   programSpec,
   type Program,
   type ProgramAsk,
@@ -79,13 +80,16 @@ export function end(program: Program): void {
 /**
  * Opens a file in this program's document window, raising its existing
  * window when it is already open. The request runs after the current
- * handler returns. Only programs with a document form support this.
+ * handler returns. Only programs with a started document kind for the
+ * file's type (`Documents.kind`, a Wrench app's document form) support this.
  */
 export function openFile(program: Program, path: string): void {
-  const open = programSpec(program).openFile;
-  if (!open) throw new YoreError("This program has no document form.", "NOT_SUPPORTED");
   if (!path.startsWith("/")) throw new YoreError("A file path must be absolute.", "INVALID_PATH");
-  open(path);
+  if (!offerIntent(program, { kind: "open", paths: [path] }))
+    throw new YoreError(
+      "This program has no started document kind that opens this file (Documents.kind).",
+      "NOT_SUPPORTED",
+    );
 }
 
 /**

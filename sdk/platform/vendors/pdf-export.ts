@@ -193,11 +193,12 @@ function printableSheetBounds(sheet: PrintableSheet): { maxColumn: number; maxRo
   for (const address of Object.keys(sheet.cells)) {
     const match = /^([A-Z]+)(\d+)$/i.exec(address);
     if (!match) continue;
+    const [, letters = "", digits = ""] = match;
     let column = 0;
-    for (const character of match[1].toUpperCase())
+    for (const character of letters.toUpperCase())
       column = column * 26 + character.charCodeAt(0) - 64;
     maxColumn = Math.max(maxColumn, column);
-    maxRow = Math.max(maxRow, Number(match[2]));
+    maxRow = Math.max(maxRow, Number(digits));
   }
   return { maxColumn, maxRow };
 }

@@ -3609,6 +3609,7 @@ export const bindings: readonly ServiceBinding[] = [
                           ? literal(r.minHeight, ["content"] as const)
                           : r.minHeight,
                   }))(r.frame),
+                  document: r.document == null ? undefined : wrapDocument.unwrap(r.document),
                 })(a.options),
         ),
       ),

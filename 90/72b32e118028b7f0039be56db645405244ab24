@@ -1,0 +1,42 @@
+sdk/wren/runtime/ask-ledger.ts
+  s_2beaca20371709::t_63c1d05352fbb7 7-10,20,27,30,36,43-46,51-55,57
+sdk/wren/bindings/dispatch.ts
+  s_2beaca20371709::t_63c1d05352fbb7 1595,1632-1638
+  s_2beaca20371709::t_ff06c105d71b88 526-529,551-552,564
+  s_2beaca20371709::t_33513883a1f410 95-96,100,176-177,186,356,524,571,577,746,752-753,1596,1610-1611,1655-1656
+sdk/wren/runtime/program-session.ts
+  s_2beaca20371709::t_1bae325ff04344 25-26,392-406
+  s_2beaca20371709::t_63c1d05352fbb7 391
+  s_2beaca20371709::t_3555a73e9ad34a 97,233,237,343
+sdk/wren/runtime/program-session.test.ts
+  s_2beaca20371709::t_6d2f736afc829c 105,394-403,414,417-419,424,426-431,434-439,443-445,451-454,456-457,466,479-485,489-609
+  s_2beaca20371709::t_80e1a3b0338fbb 13,99-104,108-109,113,390-393,404-413,415-416,420-423,425,432-433,440-442,446-450,455,458-465,467-478,486-488,610
+sdk/wren/runtime/ask-ledger.test.ts
+  s_2beaca20371709::t_16694910820bd1 31,88-92,99-102
+  s_2beaca20371709::t_63c1d05352fbb7 28,43,52,58-59,67,74,96
+  s_2beaca20371709::t_63fd057b384e99 93-95,97-98
+  s_2beaca20371709::t_d6c6ab1b0b3abf 103
+sdk/wren/runtime/testing/program-host.ts
+  s_2beaca20371709::t_eadcb6a5b51acf 1282
+sdk/wren/bindings/caller.test.ts
+  s_2beaca20371709::t_b2798c11bebf30 33,51-53,77-78
+  s_2beaca20371709::t_d7dee880ef3ef1 233,513-514,519-525,612,624
+blog/2026-11-05-testing-the-window-that-ships.md
+  s_2beaca20371709::t_449b27dadfa9c0 204-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9072b32e118028b7f0039be56db645405244ab24",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

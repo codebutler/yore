@@ -276,6 +276,10 @@ const symbols = {
   },
   ys_surface_snapshot_rect: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
   ys_host_create: { args: ["i32", "i32", "i32", "i32"], returns: "u32" },
+  ys_host_test: {
+    args: ["u32", "i32", "i32", "i32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_host_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_gpu_frames: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_gpu_time_replay: {
@@ -431,12 +435,16 @@ export interface NativeGpuFrameTiming {
   readonly frame: number;
   /** The frame's window: from the earlier of the marker's GPUStartTime
    * (committed at acquire) and its first Skia buffer's to its present's
-   * GPUEndTime. Includes GPU idle while the CPU composed. */
+   * GPUEndTime, clipped to start no sooner than the previous measured frame's
+   * last GPU end. Includes GPU idle while the CPU composed. */
   readonly frameMs: number;
   /** Union of the GPU spans of the frame's Skia buffers (those created since
    * the previous measured present's commit and before its own) and its
-   * present buffer, plus what any late span (`lateSpans`) adds. Idle between
-   * buffers excluded. */
+   * present buffer, each clipped to start no sooner than the window, plus
+   * what any late span (`lateSpans`) adds. Late spans are not clipped (their
+   * time ran before an earlier frame's present, where it was not counted), so
+   * busyMs exceeds frameMs only when lateSpans > 0, by at most their length.
+   * Idle between buffers excluded. */
   readonly busyMs: number;
   /** frameMs less the in-window part of busyMs: the GPU waiting on the CPU. */
   readonly idleGapMs: number;
@@ -491,8 +499,33 @@ export interface NativeTextAccessibility {
 /** The OS resized the target while a frame was being acquired or painted.
  * The receipt must still be released; callers may retry with fresh geometry. */
 export class NativeSkiaGeometryChanged extends Error {}
+/** The GPU device was lost (the host's Skia context is abandoned): no frame
+ * can be acquired or presented again in this window. Callers treat frames as
+ * unavailable; the receipt of a frame already out must still be released. */
+export class NativeSkiaDeviceLost extends Error {}
+// metal.mm's `require(…, "GPU context lost")` in ys_frame_acquire and
+// ys_frame_present, word for word.
+const DEVICE_LOST = "GPU context lost";
+const isDeviceLost = (error: unknown): error is Error =>
+  error instanceof Error && error.message === DEVICE_LOST;
+
+/** Test-only presentation faults and readback (metal.mm `ys_host_test`). A
+ * window has them only when made with failure stage 5; never otherwise. */
+export interface NativeMetalTestHooks {
+  /** The next present finds no drawable, as an occluded window's would. */
+  dropNextDrawable(): void;
+  /** The next acquire fails after making its output handle. */
+  failNextAcquire(): void;
+  /** Abandons the host's Skia context, as a lost GPU device does. */
+  abandonContext(): void;
+  /** RGBA of (x, y) in the last drawable a present copied into, once its
+   * present buffer has completed. Throws when nothing was presented. */
+  drawablePixel(x: number, y: number): number[];
+}
 
 export interface NativeSkiaWindow {
+  /** Test-only; see NativeMetalTestHooks. Absent on every ordinary window. */
+  readonly testHooks?: NativeMetalTestHooks;
   /** ANGLE-enabled libraries only. Borrows a worker WebGL surface's newest
    *  published frame (GPU-synchronised), or null when nothing new arrived. */
   importWorkerSurface(surface: number): API.SkiaImage | null;
@@ -1746,7 +1779,22 @@ export function createNativeSkia(
       if (!h) throw new Error("Native window disposed");
       checkGeometryFailure();
     }
+    const hook = (op: number, x = 0, y = 0, out = new Uint8Array(4)) => {
+      assertWindow();
+      status(s.ys_host_test(h, op, x, y, out, out));
+      return out;
+    };
+    const testHooks: NativeMetalTestHooks | undefined =
+      failureStage === 5
+        ? Object.freeze({
+            dropNextDrawable: () => void hook(1),
+            failNextAcquire: () => void hook(2),
+            abandonContext: () => void hook(3),
+            drawablePixel: (x: number, y: number) => Array.from(hook(4, x, y)),
+          })
+        : undefined;
     const window: NativeSkiaWindow = {
+      testHooks,
       importWorkerSurface(surface) {
         assertWindow();
         const extension = (workerImport ??= runtimeDlopen(path, {
@@ -1916,6 +1964,7 @@ export function createNativeSkia(
           }
         } catch (error) {
           resizeLog("acquire-failed", { status: now, error });
+          if (isDeviceLost(error)) throw new NativeSkiaDeviceLost(error.message, { cause: error });
           if (isAcquireGeometryFailure(error))
             throw new NativeSkiaGeometryChanged(error.message, { cause: error });
           throw error;
@@ -1944,6 +1993,8 @@ export function createNativeSkia(
               return status(s.ys_frame_present(id, rects, rects, count)) === 1;
             } catch (error) {
               resizeLog("present-failed", { frame: id, acquired: now, error });
+              if (isDeviceLost(error))
+                throw new NativeSkiaDeviceLost(error.message, { cause: error });
               if (isPresentGeometryFailure(error) && window.poll().revision !== now.revision)
                 throw new NativeSkiaGeometryChanged(error.message, { cause: error });
               throw error;

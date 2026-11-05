@@ -333,6 +333,9 @@ export async function createSkiaDesktopEnvironment(
   let stopEffects: (() => void) | undefined;
   let stopMonoFont: Dispose | undefined;
   let stopCodeFont: Dispose | undefined;
+  /** Set once the renderer exists: an initialization that fails before
+   *  then has none to release. */
+  let releaseRendererObjects: (() => void) | undefined;
   const releaseResources = () => {
     const errors: unknown[] = [];
     stopMonoFont?.();
@@ -355,6 +358,11 @@ export async function createSkiaDesktopEnvironment(
       } catch (error) {
         errors.push(error);
       }
+    }
+    try {
+      releaseRendererObjects?.();
+    } catch (error) {
+      errors.push(error);
     }
     geometryListeners.clear();
     rootRetiringListeners.clear();
@@ -705,6 +713,7 @@ export async function createSkiaDesktopEnvironment(
         throw new AggregateError(failures, "Skia desktop root teardown failed");
     }
   })("broker", () => currentTrees().reverse());
+  releaseRendererObjects = () => renderer.releaseEngineObjects();
 
   const target: SkiaTarget = {
     editingHost: options.editingHost,

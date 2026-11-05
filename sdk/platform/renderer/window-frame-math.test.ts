@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { snapWithElastic, windowDragPosition } from "./window-frame-math.ts";
+import {
+  snapWithElastic,
+  windowDragPosition,
+  windowDragSettlePosition,
+} from "./window-frame-math.ts";
 
 const frame = { left: 100, top: 50, width: 200, height: 120 };
 
@@ -31,7 +35,44 @@ test("a dragged window lands on whole device pixels", () => {
     }
 });
 
-test("the clamp's answer lands on the device grid as well", () => {
-  const clamp = (left: number, top: number) => ({ left: Math.min(left, 120.3), top });
-  expect(windowDragPosition(frame, 40, 0, false, clamp, 2)).toEqual({ left: 120.5, top: 50 });
+test("the clamp's answer lands on the device grid inside the clamp", () => {
+  // Rounding 120.3 to the nearest device pixel (120.5) would leave the
+  // clamp; the window stops at the last device pixel inside it.
+  const upper = (left: number, top: number) => ({ left: Math.min(left, 120.3), top });
+  expect(windowDragPosition(frame, 40, 0, false, upper, 2)).toEqual({ left: 120, top: 50 });
+  const lower = (left: number, top: number) => ({ left, top: Math.max(top, 20.2) });
+  expect(windowDragPosition(frame, 0, -40, false, lower, 2)).toEqual({ left: 100, top: 20.5 });
+  for (const scale of [1, 1.25, 1.5, 2])
+    for (let dx = -60; dx <= 60; dx += 0.37) {
+      const bounds = (left: number, top: number) => ({
+        left: Math.max(70.3, Math.min(130.7, left)),
+        top: Math.max(30.6, Math.min(70.2, top)),
+      });
+      const next = windowDragPosition(frame, dx, dx / 2, true, bounds, scale);
+      expect(bounds(next.left, next.top)).toEqual(next);
+      expect(Math.abs(next.left * scale - Math.round(next.left * scale))).toBeLessThan(1e-9);
+      expect(Math.abs(next.top * scale - Math.round(next.top * scale))).toBeLessThan(1e-9);
+    }
+});
+
+test("a drag settles on the grid cell with snap, on whole CSS px without", () => {
+  const at = { left: 101.333, top: 49.667, width: 200, height: 120 };
+  expect(windowDragSettlePosition(at, true, null)).toEqual({ left: 100, top: 50 });
+  expect(windowDragSettlePosition(at, false, null)).toEqual({ left: 101, top: 50 });
+  // Inside the clamp, rounding toward its interior.
+  const clamp = (left: number, top: number) => ({
+    left: Math.min(left, 101.4),
+    top: Math.max(top, 49.6),
+  });
+  expect(windowDragSettlePosition(at, false, clamp)).toEqual({ left: 101, top: 50 });
+  const tight = (left: number, top: number) => ({
+    left: Math.min(left, 101.2),
+    top: Math.max(top, 49.7),
+  });
+  expect(windowDragSettlePosition({ ...at, left: 101.2, top: 49.7 }, false, tight)).toEqual({
+    left: 101,
+    top: 50,
+  });
+  const edge = (left: number, top: number) => ({ left: Math.min(left, 100.6), top });
+  expect(windowDragSettlePosition({ ...at, left: 100.6 }, false, edge).left).toBe(100);
 });

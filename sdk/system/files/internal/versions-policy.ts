@@ -21,7 +21,7 @@
 // moments bypass all of this and always capture: a session opening or
 // closing, a rename/move, a restore, and `checkpoint()`.
 
-import type { UserRecord } from "./user-fs.ts";
+import type { UserRecord } from "./file-records.ts";
 import type { FileEntry } from "./entries.ts";
 import type { ChunkRef } from "./version-pack.ts";
 

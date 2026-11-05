@@ -43,6 +43,10 @@ export {
 } from "../sdk/platform/browser-desktop-bootstrap.ts";
 import { bindBrowserBootPresentation } from "../sdk/platform/browser-desktop-bootstrap.ts";
 
+import { bindCompressionHost } from "../sdk/platform/compression.ts";
+import { streamCompressionHost } from "../sdk/platform/stream-compression.ts";
+
+const unbindCompression = bindCompressionHost(streamCompressionHost);
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
 const unbindFonts = bindFontsReady(browserFontsReady);
 const unbindNetwork = bindNetworkHost(browserNetwork);
@@ -66,6 +70,7 @@ const unbindDevHooks = bindDevHookHost(browserDevHooks);
 const unbindBootPresentation = bindBrowserBootPresentation();
 const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
+  unbindCompression();
   unbindLifecycle();
   unbindFonts();
   unbindNetwork();

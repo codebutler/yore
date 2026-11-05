@@ -86,6 +86,7 @@ export function paintControlPreview(
   const frames = new Map<number, CanvasPaintEvent["painter"]>();
   let errorText = "";
   let lastError = "";
+  let postError = "";
   let errorLayer: Box | null = null;
   const showError = (message: string) => {
     if (disposed || errorText) return;
@@ -125,9 +126,13 @@ export function paintControlPreview(
           "wrench.previewFrame": (arg) =>
             JSON.stringify(frames.get(Number(JSON.parse(arg))) ?? null),
         },
-        onError: (type, _module, _line, message) => {
+        onError: (type, _module, _line, message, post) => {
           errors.push(message);
           if (type !== 2) lastError = message;
+          // A post's failure (a refused subscription or setter) is reported
+          // here while its interpret still answers 0: it fails the preview
+          // all the same.
+          if (post && type !== 2 && !postError) postError = message;
         },
         watchdog: {
           budgetMs: 350,
@@ -142,8 +147,8 @@ export function paintControlPreview(
       // Modules may hold the same drawing helper the live UserControl uses.
       // No form, window, control event, or Load method is executed here.
       const source = [...project.modules.map((m) => m.code), unit.doc.code].join("\n");
-      if ((await made.interpret(source)) !== 0) {
-        showError(errors[0] ?? "Wren could not compile");
+      if ((await made.interpret(source)) !== 0 || postError) {
+        showError(postError || (errors[0] ?? "Wren could not compile"));
         terminate();
         return;
       }
@@ -158,8 +163,8 @@ export function paintControlPreview(
             { library: true },
           )
           .then((rc) => {
-            if (rc !== 0) {
-              showError(lastError || "drawing failed");
+            if (rc !== 0 || postError) {
+              showError(postError || lastError || "drawing failed");
               terminate();
             }
           })

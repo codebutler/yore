@@ -280,27 +280,35 @@ typedef struct {
   char* bytes;
   int length;
   int capacity;
+  bool failed;
 } JsonOut;
 
 static char* g_jsonBytes;
 static int g_jsonCapacity;
 
-static void json_reserve(JsonOut* o, int more) {
-  if (o->length + more <= o->capacity) return;
+// False when the text cannot grow (out of memory, or past 1 GiB): the
+// writer then answers null and JSON_ writes it.
+static bool json_reserve(JsonOut* o, int more) {
+  if (o->failed) return false;
+  if (more > (1 << 30) - o->length) return o->failed = true, false;
+  if (o->length + more <= o->capacity) return true;
   int capacity = o->capacity ? o->capacity : 256;
-  while (capacity < o->length + more) capacity *= 2;
-  o->bytes = (char*)realloc(o->bytes, (size_t)capacity);
+  while (capacity < o->length + more) capacity = capacity > (1 << 29) ? (1 << 30) : capacity * 2;
+  char* bytes = (char*)realloc(o->bytes, (size_t)capacity);
+  if (!bytes) return o->failed = true, false;
+  o->bytes = bytes;
   o->capacity = capacity;
+  return true;
 }
 
 static void json_bytes(JsonOut* o, const char* bytes, int length) {
-  json_reserve(o, length);
+  if (!json_reserve(o, length)) return;
   memcpy(o->bytes + o->length, bytes, (size_t)length);
   o->length += length;
 }
 
 static void json_char(JsonOut* o, char c) {
-  json_reserve(o, 1);
+  if (!json_reserve(o, 1)) return;
   o->bytes[o->length++] = c;
 }
 
@@ -332,8 +340,7 @@ static void json_num(JsonOut* o, double value) {
 }
 
 static void json_string(JsonOut* o, const char* bytes, int length) {
-  json_reserve(o, length + 2);
-  o->bytes[o->length++] = '"';
+  json_char(o, '"');
   int start = 0;
   for (int i = 0; i < length; i++) {
     unsigned char c = (unsigned char)bytes[i];
@@ -406,14 +413,22 @@ static bool json_value(WrenVM* vm, JsonOut* o, int slot, int depth) {
   }
 }
 
+// The buffer is kept for the next call (most arguments are small), unless a
+// large one grew it past this.
+#define JSON_KEEP_BYTES 65536
+
 static void fn_json(WrenVM* vm) {
-  JsonOut o = {g_jsonBytes, 0, g_jsonCapacity};
-  bool ok = json_value(vm, &o, 1, 0);
-  // The buffer is kept for the next call (most arguments are small).
-  g_jsonBytes = o.bytes;
-  g_jsonCapacity = o.capacity;
+  JsonOut o = {g_jsonBytes, 0, g_jsonCapacity, false};
+  bool ok = json_value(vm, &o, 1, 0) && !o.failed;
   if (ok) wrenSetSlotBytes(vm, 0, o.bytes ? o.bytes : "", (size_t)o.length);
   else wrenSetSlotNull(vm, 0);
+  if (o.capacity > JSON_KEEP_BYTES) {
+    free(o.bytes);
+    o.bytes = NULL;
+    o.capacity = 0;
+  }
+  g_jsonBytes = o.bytes;
+  g_jsonCapacity = o.capacity;
 }
 
 // ── Worker-placed calls: LocalHost_.local(id, a, …) -> value ──────────────
@@ -439,7 +454,8 @@ EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double
                              const char** strs, const int* lens, double* num, char** str,
                              int* len), {
   const args = new Array(argc);
-  const text = (i) => UTF8ToString(HEAPU32[(strs >> 2) + i], HEAP32[(lens >> 2) + i]);
+  // A Wren String is length-counted: a NUL inside it is a character.
+  const text = (i) => UTF8ToString(HEAPU32[(strs >> 2) + i], HEAP32[(lens >> 2) + i], true);
   // The member (slot 0, its wire name) says which String slots are raw
   // bytes (an image): those arrive as a copy of the bytes, not as text.
   const binary = argc > 0 && HEAPU8[tags] === 1

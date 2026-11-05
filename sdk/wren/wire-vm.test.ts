@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { createTestVM } from "./test-vm.ts";
-import { defineClass, defineService, event, implement, method } from "./bindings/index.ts";
+import { defineClass, defineService, event, implement, method, prop } from "./bindings/index.ts";
 import { bindHost } from "./bindings/dispatch.ts";
 import { emitWren, reachable } from "./bindings/emit-wren.ts";
 import { t } from "./bindings/types.ts";
@@ -194,6 +194,187 @@ System.print("after")
         expect(
           errors.slice(1).some((e) => e.type === 2 && e.module === "main" && e.line === 2),
         ).toBe(true);
+      } finally {
+        vm.dispose();
+        binding.dispose();
+      }
+    });
+  }
+});
+
+// ── What the review of the positional wire pinned ────────────────────────
+
+const WireBox = defineClass("WireBox", {
+  description: "Records what posts bring it.",
+  props: {
+    label: prop(t.text, "Any value's text."),
+    name: prop(t.string, "A string."),
+    n: prop(t.num, "A number."),
+  },
+  methods: {
+    put: method({ v: t.any }, t.void, "Keeps any value.", { fluent: true, nowait: true }),
+    ring: method({}, t.void, "Waits, fires Outer while the call is parked, then answers."),
+    pending: method({}, t.int, "Counts how many Ring blocks are owned by a live caller."),
+  },
+  events: {
+    Outer: event({}, "Fired by ring()."),
+    Ring: event({ n: t.int }, "Fired by the test."),
+  },
+});
+const WireBoxes = defineService("WireBoxes", {
+  description: "Makes boxes.",
+  methods: { make: method({}, t.handle(WireBox), "A new box.") },
+});
+
+async function boxVM(thread: "main" | "worker") {
+  const seen: Record<string, unknown[]> = { label: [], name: [], n: [], put: [] };
+  type Fire = (args: Record<string, unknown>) => void | Promise<void>;
+  let outer: Fire | null = null;
+  const rings: Fire[] = [];
+  // The Outer block's own owner: a form the test can unload.
+  const outerOwner = new AbortController();
+  const boxes = implement(WireBoxes, {
+    make: () =>
+      implement(WireBox, {
+        props: {
+          label: { get: () => "", set: (v) => void seen.label!.push(v) },
+          name: { get: () => "", set: (v) => void seen.name!.push(v) },
+          n: { get: () => 0, set: (v) => void seen.n!.push(v) },
+        },
+        methods: {
+          put: ({ v }) => void seen.put!.push(v),
+          ring: async () => {
+            await new Promise((r) => setTimeout(r, 0));
+            void outer?.({});
+            await new Promise((r) => setTimeout(r, 20));
+          },
+          pending: () => 0,
+        },
+        events: { Outer: (f) => void (outer = f), Ring: (f) => void rings.push(f) },
+      }),
+  });
+  let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
+  const owners: Array<{ event: string; owned: boolean }> = [];
+  const binding = bindHost([boxes], {
+    interpretLibrary: (src) => vm!.interpret(src, { library: true }),
+    blockCaller: (_id, subscribed) =>
+      subscribed?.event === "Outer" ? { signal: outerOwner.signal } : undefined,
+    caller: () => ({}),
+  });
+  vm = await createTestVM({
+    thread,
+    stdlib: true,
+    library: emitWren(reachable([WireBoxes])),
+    methods: binding.methods,
+    binMethods: binding.binMethods,
+  });
+  return { vm, binding, seen, outerOwner, owners, ring: (n: number) => rings[0]!({ n }) };
+}
+
+describe("a positional post's arguments", () => {
+  for (const thread of ["main", "worker"] as const) {
+    test(`an argument no writer can send aborts at the caller's line (${thread})`, async () => {
+      const { vm, binding, seen } = await boxVM(thread);
+      try {
+        const rc = await vm.interpret(`class U {
+  construct new() {}
+}
+var box = WireBoxes.make()
+var f = Fiber.new { box.label = U.new() }
+f.try()
+System.print(f.error)
+var g = Fiber.new { box.put(Fn.new {}) }
+g.try()
+System.print(g.error)
+`);
+        expect(rc).toBe(0);
+        expect(vm.output()).toBe(
+          "A U can't be sent to the host.\nA Fn can't be sent to the host.\n",
+        );
+        expect(seen.label).toEqual([]);
+        expect(seen.put).toEqual([]);
+      } finally {
+        vm.dispose();
+        binding.dispose();
+      }
+    });
+
+    test(`nested values that cannot be written fail as they did (${thread})`, async () => {
+      const { vm, binding, seen } = await boxVM(thread);
+      try {
+        const rc = await vm.interpret(`class U {
+  construct new() {}
+}
+var box = WireBoxes.make()
+box.put([U.new()])
+var f = Fiber.new { box.put({"a": U.new()}) }
+f.try()
+System.print(f.error)
+System.print(box.pending())
+`);
+        expect(rc).toBe(0);
+        expect(vm.output()).toBe("Right operand must be a string.\n0\n");
+        expect(seen.put).toEqual([[null]]);
+      } finally {
+        vm.dispose();
+        binding.dispose();
+      }
+    });
+
+    test(`a string with a NUL, and -0, arrive whole (${thread})`, async () => {
+      const { vm, binding, seen } = await boxVM(thread);
+      try {
+        const rc = await vm.interpret(`var box = WireBoxes.make()
+box.name = "a\\0b"
+box.label = "c\\0d"
+box.n = -0
+System.print(box.pending())
+`);
+        expect(vm.errors()).toEqual([]);
+        expect(rc).toBe(0);
+        expect(seen.name).toEqual(["a\u0000b"]);
+        expect(seen.label).toEqual(["c\u0000d"]);
+        expect(Object.is(seen.n![0], -0)).toBe(true);
+      } finally {
+        vm.dispose();
+        binding.dispose();
+      }
+    });
+
+    test(`a subscription made by a block running inside a reactive flush is that block's owner's (${thread})`, async () => {
+      const { vm, binding, outerOwner, ring } = await boxVM(thread);
+      try {
+        // The effect runs inside a flush; its waited call is answered early
+        // with the Outer block (owned by outerOwner), which subscribes Ring
+        // while the flush still holds the page's posts.
+        const rc = await vm.interpret(`import "std/signal" for Signal
+var box = WireBoxes.make()
+var rang = []
+box.onOuter {
+  box.onRing {|n| rang.add(n) }
+  System.print("outer")
+}
+var go = Signal.new(false)
+Signal.effect {
+  if (go.value) {
+    box.ring()
+    System.print("rung")
+  }
+}
+go.set(true)
+`);
+        expect(vm.errors()).toEqual([]);
+        expect(rc).toBe(0);
+        expect(vm.output()).toBe("outer\nrung\n");
+        await ring(1);
+        await vm.interpret("System.print(rang)");
+        expect(vm.output()).toBe("outer\nrung\n[1]\n");
+        // Its owner unloads: the Ring block goes with it.
+        outerOwner.abort();
+        await new Promise((r) => setTimeout(r, 0));
+        await ring(2);
+        await vm.interpret("System.print(rang)");
+        expect(vm.output()).toBe("outer\nrung\n[1]\n[1]\n");
       } finally {
         vm.dispose();
         binding.dispose();

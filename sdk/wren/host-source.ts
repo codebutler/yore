@@ -19,7 +19,7 @@ export const FLUSH = "__wren.flush";
 export function hostSource(stdlib = false): string {
   return `
 // RawHost_ bridges strings and bytes; Host turns rejected calls into Wren errors.
-// Host.stringify writes JSON in C (RawHost_.json). Kept at the old length: stack lines stay.
+// Host.stringify writes JSON in C (RawHost_.json); checked_ keeps its line (13).
 class RawHost_ {
   foreign static call(name, arg)
   foreign static callBin(name, arg)
@@ -41,7 +41,7 @@ class Host {
       ? `static callJSON(name, arg) { Callbacks_.resume_(JSON_.parse(Host.call(name, Host.stringify(arg)))) }
   static callJSON(name) { Host.callJSON(name, null) }
   static postJSON(name, arg) { Host.post(name, Host.stringify(arg)) }
-  static stringify(v) { RawHost_.json(v) || JSON_.stringify(v) }`
+  static stringify(v) { RawHost_.json(v) || JSON_.stringify(v) || Fiber.abort("A %(v.type) can't be sent to the host.") }`
       : ""
   }
 }

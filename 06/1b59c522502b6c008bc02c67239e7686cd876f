@@ -1,0 +1,26 @@
+apps/omnia/sections.ts
+  s_748db6edac0f8f::t_abf1c6b7aeab38 170-177,185-186,191-194,202-204
+apps/terminal/terminal-window.ts
+  s_748db6edac0f8f::t_2c34973fd7e240 183-184,301-303,318-322,385-387
+shell/file-manager/folder-view.ts
+  s_748db6edac0f8f::t_2c34973fd7e240 780,783-784,1048-1052,1054-1055,1063
+  s_748db6edac0f8f::t_9ffe47f41bd6a9 781-782
+shell/system-defaults.ts
+  s_748db6edac0f8f::t_2c34973fd7e240 900,903-904
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "061b59c522502b6c008bc02c67239e7686cd876f",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

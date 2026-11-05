@@ -82,8 +82,11 @@ type RadialRamp = ReturnType<typeof radialRamp>;
  *  or 3, an integer radius) gives either colour there depending on float
  *  rounding the GPU does differently for a clipped draw, so a damage-clipped
  *  compose could draw that ring's pixels in the other colour (Task 8). Every
- *  stop moves by the same sliver, so the gradient keeps its shape and the
- *  centre keeps the first stop's colour. */
+ *  stop moves by the same shift in unit-ellipse terms, so the gradient keeps
+ *  its shape and the centre keeps the first stop's colour; in CSS px the
+ *  move differs per axis (the bias along the major axis, `bias × minor /
+ *  major` along the minor), so the minor axis's margin from the tie falls as
+ *  1 / aspect and a very flat ellipse may move it less than the GPU resolves. */
 export function withHardStopBias(
   ramp: RadialRamp,
   geometry: { readonly rx: number; readonly ry: number },

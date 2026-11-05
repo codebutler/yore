@@ -1003,6 +1003,70 @@ test("a genie whose window never gets a first layout completes once, after a bou
   }
 });
 
+test("a restore that lands without a first layout releases the minimized snapshot", async () => {
+  const view = mountTree();
+  const clock = { now: 1000 };
+  const { effects } = effectsFor(view.tree, clock);
+  // Every snapshot the effects take, live until deleted.
+  const canvas = view.surface.getCanvas();
+  const live = new Set<object>();
+  const makeSurface = canvas.makeSurface.bind(canvas);
+  canvas.makeSurface = (info) => {
+    const surface = makeSurface(info);
+    if (!surface) return surface;
+    const snapshot = surface.makeImageSnapshot.bind(surface);
+    surface.makeImageSnapshot = (...args) => {
+      const image = snapshot(...args);
+      live.add(image);
+      const remove = image.delete.bind(image);
+      image.delete = () => {
+        live.delete(image);
+        remove();
+      };
+      return image;
+    };
+    return surface;
+  };
+  const frame = () => {
+    effects.advance([view.tree]);
+    effects.paint(canvas, [view.tree], 1, 100, 100, (tree, target) => tree.paintCached(target));
+  };
+  const target = { left: 0, top: 90, width: 10, height: 10 };
+  const laidOut = { on: true };
+  let restore = () => {};
+  try {
+    frame();
+    const minimized = effects.genieMinimize(view.root.id, target, [view.root.id], () => {
+      view.tree.visible = false;
+    });
+    frame();
+    clock.now = 5000;
+    frame();
+    expect(await minimized).toBe(true);
+    frame();
+    // The minimized window's snapshot is held for its restore.
+    expect(live.size).toBe(1);
+    view.tree.visible = true;
+    laidOut.on = false;
+    restore = withoutFirstLayout(view.tree, laidOut);
+    const restored = effects.genieRestore(view.root.id, target, [view.root.id]);
+    clock.now = 5500;
+    frame();
+    expect(effects.animating).toBe(true);
+    clock.now = 6000;
+    frame();
+    expect(await restored).toBe(true);
+    expect(effects.animating).toBe(false);
+    // Landed without playing: the snapshot it would have flown is released,
+    // not left for a later restore to fly a stale picture.
+    expect(live.size).toBe(0);
+  } finally {
+    restore();
+    effects.dispose();
+    view.dispose();
+  }
+});
+
 test("a flip calls its completion exactly once, played or not", async () => {
   const target = { left: 0, top: 90, width: 10, height: 10 };
   const settle = async () => {

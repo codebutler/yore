@@ -40,7 +40,8 @@ import {
 } from "./window-resize.ts";
 import {
   windowDragPosition,
-  windowDragSettlePosition,
+  windowDragEndPosition,
+  type WindowDragEnd,
   windowDragStarted,
 } from "./window-frame-math.ts";
 import { FRAME_EDGE } from "./frame-defaults.ts";
@@ -10472,7 +10473,7 @@ export class SkiaWidgetRenderer
       attempt(() => tree.terminals.get(terminal.id)?.cancelPointer());
     }
     attempt(() => this.#finishFrameResize(tree, lifetime));
-    attempt(() => this.#finishFrameDrag(tree, lifetime, false));
+    attempt(() => this.#finishFrameDrag(tree, lifetime, "cancel"));
     if (fileDrag && this.#fileDrag === fileDrag) attempt(() => this.#finishFileDrag(fileDrag));
 
     if (button && tree.buttonPointerOperations.get(pointerId) === button)
@@ -10708,7 +10709,7 @@ export class SkiaWidgetRenderer
       });
   }
 
-  #finishFrameDrag(tree: SkiaTree, lifetime: SkiaPointerLifetime, snap: boolean): void {
+  #finishFrameDrag(tree: SkiaTree, lifetime: SkiaPointerLifetime, end: WindowDragEnd): void {
     const drag = lifetime.frameDrag;
     delete lifetime.frameDrag;
     if (!drag?.started || !this.#current(tree)) return;
@@ -10716,11 +10717,7 @@ export class SkiaWidgetRenderer
       // The hard snap's cell, or whole CSS px: never the device-pixel
       // fraction a drag step sits at.
       const frame = tree.rect(tree.scene.rootId);
-      const settled = windowDragSettlePosition(
-        frame,
-        snap && !!tree.snapSource?.(),
-        tree.dragClamp,
-      );
+      const settled = windowDragEndPosition(frame, end, !!tree.snapSource?.(), tree.dragClamp);
       if (settled.left !== frame.left || settled.top !== frame.top)
         this.#geometry(tree, settled, false);
     }
@@ -11081,7 +11078,7 @@ export class SkiaWidgetRenderer
           (sample.type === "move" && sample.pointerType === "mouse" && sample.buttons === 0);
         if (ending) {
           const started = drag.started;
-          this.#finishFrameDrag(tree, lifetime, sample.type !== "cancel");
+          this.#finishFrameDrag(tree, lifetime, sample.type === "cancel" ? "cancel" : "release");
           if (started) {
             if (tree.pointerLifetimes.get(id) === lifetime) this.#abortPointerStream(tree, id);
             return delivered({ type: "consume" });
@@ -11500,7 +11497,7 @@ export class SkiaWidgetRenderer
       failures.push(error);
     }
     try {
-      if (lifetime) this.#finishFrameDrag(tree, lifetime, false);
+      if (lifetime) this.#finishFrameDrag(tree, lifetime, "cancel");
     } catch (error) {
       failures.push(error);
     }

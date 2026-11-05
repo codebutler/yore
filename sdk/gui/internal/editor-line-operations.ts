@@ -6,6 +6,12 @@ interface Line {
   next: number;
 }
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Line transforms preserve authored terminators, including mixed LF/CRLF.
  * Adjacent selected lines form one block, even when selected by several carets. */
 export function editorLineOperation(
@@ -33,7 +39,7 @@ export function editorLineOperation(
       high = lines.length;
     while (low + 1 < high) {
       const mid = (low + high) >>> 1;
-      if (lines[mid].start <= offset) low = mid;
+      if (requiredAt(lines, mid, "Line").start <= offset) low = mid;
       else high = mid;
     }
     return low;
@@ -49,7 +55,7 @@ export function editorLineOperation(
       to = Math.max(range.anchor, range.focus);
     const first = lineAt(from);
     let last = lineAt(to);
-    if (to > from && lines[last].start === to) last--;
+    if (to > from && requiredAt(lines, last, "Line").start === to) last--;
     const previous = blocks.at(-1);
     if (previous && previous.last + 1 >= first) {
       previous.last = Math.max(previous.last, last);
@@ -58,21 +64,24 @@ export function editorLineOperation(
   }
   if (operation === "delete") {
     const edits = blocks.map(({ first, last }) => ({
-      from: first > 0 ? lines[first - 1].end : 0,
-      to: first > 0 ? lines[last].end : lines[last].next,
+      from: first > 0 ? requiredAt(lines, first - 1, "Line").end : 0,
+      to: first > 0 ? requiredAt(lines, last, "Line").end : requiredAt(lines, last, "Line").next,
       text: "",
     }));
     const removed = [0];
-    for (const edit of edits) removed.push(removed[removed.length - 1] + edit.to - edit.from);
+    for (const edit of edits)
+      removed.push(requiredAt(removed, removed.length - 1, "Removed length") + edit.to - edit.from);
     const map = (offset: number) => {
       let low = 0,
         high = edits.length;
       while (low < high) {
         const mid = (low + high) >>> 1;
-        if (edits[mid].to < offset) low = mid + 1;
+        if (requiredAt(edits, mid, "Edit").to < offset) low = mid + 1;
         else high = mid;
       }
-      return Math.min(offset, edits[low]?.from ?? offset) - removed[low];
+      return (
+        Math.min(offset, edits[low]?.from ?? offset) - requiredAt(removed, low, "Removed length")
+      );
     };
     const ranges = selections.map((range, index) => {
       const row = lineAt(range.focus);
@@ -82,7 +91,9 @@ export function editorLineOperation(
         supplied === null
           ? range.focus
           : (supplied ??
-            (next ? Math.min(next.end, next.start + range.focus - lines[row].start) : range.focus));
+            (next
+              ? Math.min(next.end, next.start + range.focus - requiredAt(lines, row, "Line").start)
+              : range.focus));
       const at = map(target);
       return { anchor: at, focus: at };
     });
@@ -94,15 +105,15 @@ export function editorLineOperation(
   const copy = operation.startsWith("copy");
   let accumulated = 0;
   for (const block of blocks) {
-    const first = lines[block.first],
-      last = lines[block.last];
+    const first = requiredAt(lines, block.first, "First line");
+    const last = requiredAt(lines, block.last, "Last line");
     let shift = accumulated;
     if (copy) {
       const separator =
         last.next > last.end
           ? text.slice(last.end, last.next)
           : block.first > 0
-            ? text.slice(lines[block.first - 1].end, first.start)
+            ? text.slice(requiredAt(lines, block.first - 1, "Previous line").end, first.start)
             : "\n";
       const content = text.slice(first.start, last.end);
       const at = down ? first.start : last.end;
@@ -111,7 +122,7 @@ export function editorLineOperation(
       if (down) shift += insert.length;
       accumulated += insert.length;
     } else if (down && block.last + 1 < lines.length) {
-      const next = lines[block.last + 1];
+      const next = requiredAt(lines, block.last + 1, "Next line");
       const separator = text.slice(last.end, next.start);
       const insert = text.slice(next.start, next.end) + separator;
       edits.push(
@@ -120,7 +131,7 @@ export function editorLineOperation(
       );
       shift += insert.length;
     } else if (!down && block.first > 0) {
-      const previous = lines[block.first - 1];
+      const previous = requiredAt(lines, block.first - 1, "Previous line");
       const insert =
         text.slice(previous.end, first.start) + text.slice(previous.start, previous.end);
       edits.push(
@@ -130,7 +141,7 @@ export function editorLineOperation(
       shift -= first.start - previous.start;
     }
     for (const index of block.indices) {
-      const range = selections[index];
+      const range = requiredAt(selections, index, "Selection");
       ranges[index] = { anchor: range.anchor + shift, focus: range.focus + shift };
     }
   }
@@ -139,21 +150,25 @@ export function editorLineOperation(
     // endpoint at the insertion into the lower copy; copy-up keeps it above.
     // An endpoint after an insertion always follows its original document byte.
     const cumulative = [0];
-    for (const edit of edits) cumulative.push(cumulative[cumulative.length - 1] + edit.text.length);
+    for (const edit of edits)
+      cumulative.push(
+        requiredAt(cumulative, cumulative.length - 1, "Cumulative offset") + edit.text.length,
+      );
     const mapped = (offset: number) => {
       let low = 0,
         high = edits.length;
       while (low < high) {
         const mid = (low + high) >>> 1;
-        if (edits[mid].from < offset || (down && edits[mid].from === offset)) low = mid + 1;
+        const edit = requiredAt(edits, mid, "Edit");
+        if (edit.from < offset || (down && edit.from === offset)) low = mid + 1;
         else high = mid;
       }
-      return offset + cumulative[low];
+      return offset + requiredAt(cumulative, low, "Cumulative offset");
     };
     for (let index = 0; index < selections.length; index++) {
       ranges[index] = {
-        anchor: mapped(selections[index].anchor),
-        focus: mapped(selections[index].focus),
+        anchor: mapped(requiredAt(selections, index, "Selection").anchor),
+        focus: mapped(requiredAt(selections, index, "Selection").focus),
       };
     }
   }

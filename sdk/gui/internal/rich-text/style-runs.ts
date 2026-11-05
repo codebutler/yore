@@ -51,7 +51,7 @@ export function formatRichTextRuns<Context>(
       ? [node]
       : [{ ...node, childNodes: children }];
   };
-  const root = visit(state.current.root, initial)[0];
+  const root = visit(state.current.root, initial)[0] ?? state.current.root;
   if (root === state.current.root) return state;
   return transactRichDocument(
     state,

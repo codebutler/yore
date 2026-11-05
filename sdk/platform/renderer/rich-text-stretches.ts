@@ -117,6 +117,7 @@ export function htmlRichStretches(html: string): RichTextStretch[] {
   // A trailing break the editor keeps (an empty last paragraph) is no text.
   while (out.length) {
     const last = out[out.length - 1];
+    if (!last) break;
     const text = last.text.replace(/\n+$/, "");
     if (text === last.text) break;
     if (text) out[out.length - 1] = { ...last, text };

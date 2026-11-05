@@ -1,5 +1,10 @@
 {
   "extends": "./tsconfig.gui.nodom.json",
+  "compilerOptions": {
+    // The calculator's extra source set is a later ratchet area; the GUI project
+    // it extends is typechecked with this enabled in tsconfig.gui.nodom.json.
+    "noUncheckedIndexedAccess": false
+  },
   "include": [
     "apps/calc/view.ts",
     "sdk/platform/renderer/widget-defaults.ts",

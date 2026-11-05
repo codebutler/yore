@@ -11,5 +11,7 @@ export const HEADING_WEIGHT = "bold";
 
 /** The size a heading of `level` (1 to 6) is drawn at. */
 export function headingSize(level: 1 | 2 | 3 | 4 | 5 | 6): number {
-  return HEADING_SIZES[level - 1];
+  const size = HEADING_SIZES[level - 1];
+  if (size === undefined) throw new RangeError(`Invalid heading level: ${level}`);
+  return size;
 }

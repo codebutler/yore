@@ -297,8 +297,10 @@ export function applyCodeEditorEdits(
   const spans = resolveCodeEditorEdits(edits, (line, col) => {
     const index = Math.max(1, Math.min(starts.length, line)) - 1;
     const from = starts[index];
-    let end = index + 1 < starts.length ? starts[index + 1] - 1 : document.length;
-    if (index + 1 < starts.length && end > from && document[end - 1] === "\r") end--;
+    if (from === undefined) throw new RangeError(`Editor line ${line} is outside the document`);
+    const nextStart = starts[index + 1];
+    let end = nextStart === undefined ? document.length : nextStart - 1;
+    if (nextStart !== undefined && end > from && document.charAt(end - 1) === "\r") end--;
     return from + Math.max(0, Math.min(end - from, col - 1));
   });
   const chunks: string[] = [];

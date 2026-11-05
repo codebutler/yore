@@ -1,8 +1,8 @@
 // Test-only harness around createVM. The Wren wasm runs fine under `bun
-// test` as-is (the vendored glue's ENVIRONMENT_IS_NODE branch reads
-// wren.wasm off disk, and bun's fetch resolves the file: URLs the stdlib
-// loader uses), so this file adds no loader shim — only the plumbing every
-// executed-VM test wants: captured output, captured errors, disposal.
+// test` as-is (the test preload binds Bun's WebAssembly as the realm's wasm
+// host, and bun's fetch resolves the file: URLs the loaders use), so this
+// file adds no loader shim — only the plumbing every executed-VM test wants:
+// captured output, captured errors, disposal.
 //
 // Not imported by app code. Nothing here may become a production seam
 // without moving it out of a *-vm.ts named "test".

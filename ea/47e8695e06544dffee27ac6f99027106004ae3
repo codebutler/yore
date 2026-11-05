@@ -1,0 +1,24 @@
+sdk/gui/internal/window-lifetime.ts
+  s_54a16b1fabe656::t_db84b6a9fb6913 1-23
+sdk/gui/internal/window-lifetime.test.ts
+  s_54a16b1fabe656::t_265dc6759b9fac 1-40,44-54,62-65,69-80,84-85,90-98,102-103,107
+  s_54a16b1fabe656::t_6ed954916d4b77 41-43,55-61,66-68,81-83,86-89,99-101,104-106
+sdk/gui/internal/widgets/window.ts
+  s_54a16b1fabe656::t_db84b6a9fb6913 106,1909-1910,1919
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea47e8695e06544dffee27ac6f99027106004ae3",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_6ed6555a145ee0 26-27
+scripts/native/record-store.ts
+  s_54a16b1fabe656::t_feb2945c095c19 4-8
+scripts/native/scriptc/README.md
+  s_c50b2544a38862::t_fbe3b233266de7 100-109
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_7b845472d8eb89 58-77
+scripts/native/scriptc/preferences.ts
+  s_c50b2544a38862::t_0cedad477562c7 1-121
+scripts/native/scriptc/probes/preferences/README.md
+  s_c50b2544a38862::t_0ca47fc0b2112e 1-56
+scripts/native/scriptc/probes/preferences/build.mjs
+  s_c50b2544a38862::t_501b224eff7351 1-108
+scripts/native/scriptc/probes/preferences/bun.ts
+  s_c50b2544a38862::t_9308efce374989 1-22
+scripts/native/scriptc/probes/preferences/main.ts
+  s_c50b2544a38862::t_f15541e7b255b2 1-10
+scripts/native/scriptc/probes/preferences/scenario.ts
+  s_c50b2544a38862::t_1713cdcbcb40dc 1-118
+scripts/native/scriptc/sqlite/ffi.json
+  s_54a16b1fabe656::t_fee30fe15cc79d 1-118
+scripts/native/scriptc/sqlite/preferences.c
+  s_c50b2544a38862::t_07b13150b42bdd 1-120
+scripts/native/storage.ts
+  s_c50b2544a38862::t_214b5be6fd8bc4 1-22
+sdk/platform/native/record-store-contract.ts
+  s_c50b2544a38862::t_5e3a52d1383616 1-17
+sdk/platform/native/storage.test.ts
+  s_c50b2544a38862::t_a0bc2b9914bc5e 1-36
+sdk/platform/native/storage.ts
+  s_c50b2544a38862::t_27960fcd78b63c 1-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1d1668971d38ff47476648c409c32164586336c",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

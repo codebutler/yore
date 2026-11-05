@@ -48,8 +48,12 @@ export class ExportRef {
     this.value = value;
   }
 }
+/** A host function given as an import. `Function` as well as WasmFunction:
+ *  scriptc compiles a record of typed functions (`(id: number) => void`) only
+ *  into `Function` slots, and a typed caller's import record is one. */
+export type HostFunction = WasmFunction | Function;
 export type ImportValue =
-  | WasmFunction
+  | HostFunction
   | Memory
   | Table
   | Global
@@ -155,7 +159,8 @@ function readValue(slot: number, code: number): WasmValue {
 // the callback then answers the runtime's default 0: the guest must not run on
 // as if the call had succeeded.
 interface HostEntry {
-  fn: WasmFunction;
+  // Function: what both kinds of HostFunction are, so `apply` takes either.
+  fn: Function;
   params: number[];
   results: number[];
   name: string;
@@ -204,7 +209,7 @@ function hostCall(hostId: number): number {
     const params = host.params;
     const args: WasmValue[] = [];
     for (let i = 0; i < params.length; i++) args.push(readValue(i, params[i]));
-    const result = host.fn.apply(undefined, args);
+    const result: unknown = host.fn.apply(undefined, args);
     const results = host.results;
     if (results.length === 1) writeValue(0, results[0], result);
     else if (results.length > 1) {
@@ -218,7 +223,7 @@ function hostCall(hostId: number): number {
   }
 }
 
-function hostFunction(fn: WasmFunction, params: number[], results: number[], name: string): number {
+function hostFunction(fn: HostFunction, params: number[], results: number[], name: string): number {
   if (!handlerInstalled) {
     yw.setHostHandler(hostHandler);
     handlerInstalled = true;
@@ -621,7 +626,10 @@ export class Instance {
   readonly exports: Record<string, unknown>;
   // `module` is checked here rather than typed: JavaScript callers hand in
   // values their own JSDoc types as the browser's WebAssembly.Module.
-  constructor(module: unknown, importObject: ImportObject = {}) {
+  // `importObject` is read namespace by namespace with Reflect.get, so any
+  // object will do: a typed caller's record of `Function`s (sdk/platform/
+  // wasm.ts's WasmImports) converts to no union here.
+  constructor(module: unknown, importObject: object = {}) {
     if (!(module instanceof Module))
       throw new TypeError("WebAssembly.Instance(): argument 0 must be a WebAssembly.Module");
     const shape = shapeOf(module.id);

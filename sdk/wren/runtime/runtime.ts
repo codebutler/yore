@@ -1505,6 +1505,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         vm?.debugger?.resume("continue");
         return;
       }
+      const ownerId = raw.context ? blockOwners.get(raw.context) : undefined;
+      const owner = ownerId ? forms.get(ownerId) : undefined;
+      if (
+        raw.context &&
+        (!blockOwners.has(raw.context) || (ownerId && (!owner || owner.life.signal.aborted)))
+      ) {
+        vm?.debugger?.resume("continue");
+        return;
+      }
       const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
       // Raised inside a library: say where there, then the call that got it.
       const lib = libraryFrame(raw.frames);
@@ -1513,10 +1522,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         : `In ${whereStopped(next)}${loc}.`;
       errorSheetOpen = true;
       const choice = await askRuntimeError({
-        title: titleFor(),
+        title: titleFor(ownerId),
         message: next.message ?? "Error",
         where,
-        parent: dialogParent(),
+        parent: dialogParent(ownerId),
         signal: runLifetime.signal,
       }).finally(() => {
         errorSheetOpen = false;

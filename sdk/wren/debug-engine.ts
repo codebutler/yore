@@ -55,7 +55,7 @@ export type DebugEngine = {
   /** The hook's periodic check. Nonzero = a pause was requested. */
   poll(): number;
   /** Reports a stop, services commands, blocks until resumed, returns the resume code. */
-  stop(reason: number, line: number): number;
+  stop(reason: number, line: number, context?: number): number;
   /** A host call from code a command runs (see wren_host.c's host_call_sync). */
   callSync(name: string, arg: string, context?: number): string;
   /** The error the last sync call failed with ("" for none), taken once. */
@@ -145,7 +145,7 @@ export function createDebugEngine(
     return list;
   }
 
-  function snapshot(reason: number, line: number): RawDebugPause {
+  function snapshot(reason: number, line: number, context?: number): RawDebugPause {
     const frames: RawDebugFrame[] = [];
     const count = Math.min(module.wren_debug_frame_count(id), MAX_FRAMES);
     for (let frame = 0; frame < count; frame++) {
@@ -158,6 +158,7 @@ export function createDebugEngine(
     }
     const stopReason = STOP_REASONS[reason] ?? "pause";
     return {
+      ...(context !== undefined ? { context } : {}),
       reason: stopReason,
       line,
       ...(stopReason === "error"
@@ -262,12 +263,12 @@ export function createDebugEngine(
       lastPoll = pause;
       return pause;
     },
-    stop(reason, line) {
+    stop(reason, line, context) {
       trace(`stop reason=${STOP_REASONS[reason] ?? reason} line=${line}`);
       Atomics.store(words, PAUSE, 0);
       // Cleared before the report, so a resume can never be lost to it.
       Atomics.store(words, RESUME, 0);
-      send({ type: "paused", pause: snapshot(reason, line) });
+      send({ type: "paused", pause: snapshot(reason, line, context) });
       for (;;) {
         while (Atomics.load(words, RESUME) === 0) Atomics.wait(words, RESUME, 0);
         const code = Atomics.load(words, RESUME);
@@ -282,7 +283,10 @@ export function createDebugEngine(
         send({ type: "debugReply", reply });
         // A moved frame is a new stop: report where it is now.
         if (reply.op === "setLine" && reply.result === "moved") {
-          send({ type: "paused", pause: snapshot(reason, module.wren_debug_frame_line(id, 0)) });
+          send({
+            type: "paused",
+            pause: snapshot(reason, module.wren_debug_frame_line(id, 0), context),
+          });
         }
       }
       module.wren_debug_release_results(id);

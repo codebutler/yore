@@ -212,6 +212,8 @@ export type WrenDebugFrame = {
 };
 
 export type WrenDebugPause = {
+  /** Native callback context captured before debugger evaluation or unwind. */
+  context?: number;
   reason: WrenStopReason;
   /** The caller's source line the program stopped before (for an error
    *  stop, the line that failed). */

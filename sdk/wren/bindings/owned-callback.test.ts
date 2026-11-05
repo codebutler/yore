@@ -119,6 +119,7 @@ owned[1].call([])`,
     );
     await until(() => pauses.length === 1, "pause in owned callback");
     expect(pauses[0]).toMatchObject({ line: 3 });
+    expect(pauses[0]?.context).toBeGreaterThan(0);
     expect(await debug.evaluate('ContextProbe.see("evaluation")')).toMatchObject({ ok: true });
     expect(await debug.evaluate('Fiber.abort("evaluation failure")')).toMatchObject({
       ok: false,
@@ -128,6 +129,7 @@ owned[1].call([])`,
     debug.resume("continue");
     await until(() => pauses.length === 2, "stop on the original error");
     expect(pauses[1]).toMatchObject({ reason: "error", line: 4, message: "original failure" });
+    expect(pauses[1]?.context).toBe(pauses[0]?.context);
     expect(await debug.evaluate('ContextProbe.see("error-evaluation")')).toMatchObject({
       ok: true,
     });
@@ -144,6 +146,7 @@ owned[1].call([])`,
       message: "original failure",
     });
     expect(f.errors.find((error) => error.type === 1)?.context).toBeGreaterThan(0);
+    expect(f.errors.find((error) => error.type === 1)?.context).toBe(pauses[0]?.context);
     expect(f.errors.find((error) => error.type === 2)?.line).toBe(4);
     expect(await f.vm.interpret('ContextProbe.see("after")', { library: true })).toBe(0);
     expect(f.seen.at(-1)).toBe("after:root:false");

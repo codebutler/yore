@@ -106,7 +106,7 @@ function buttons(node: WidgetNode): Button[] {
   return [...(node instanceof Button ? [node] : []), ...node.childNodes.flatMap(buttons)];
 }
 
-function runProject(project: ProjectDoc) {
+function runProject(project: ProjectDoc, mode: "app" | "ide" = "app") {
   const printed: string[] = [];
   const output: RunOutput[] = [];
   const handle = startRun(
@@ -120,7 +120,7 @@ function runProject(project: ProjectDoc) {
       code: () => "",
       projectName: () => "Context probe",
     },
-    { app: "wrench-run", mode: "app", title: "Context probe", path: "", placeKey: "context-probe" },
+    { app: "wrench-run", mode, title: "Context probe", path: "", placeKey: "context-probe" },
   );
   const until = async (ready: () => boolean) => {
     for (let i = 0; i < 300 && !ready(); i++) {
@@ -241,34 +241,43 @@ test("a cross-form custom raise waits synchronously, parents its dialog and owns
   }
 });
 
-test("a cross-form custom error is catchable and otherwise reports its original handler line and owner", async () => {
-  const run = runProject(crossFormProject(true));
-  const presentations = spyOn(system, "presentTransient");
-  try {
-    await run.until(
-      () => run.printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Form1"),
-    );
-    run.handle.evaluate("Forms.Form2.show()");
-    await run.until(() => system.windows().some((w) => w.getTitle() === "Form2"));
-    run.handle.evaluate("Forms.Form2.caught()");
-    await run.until(() => run.printed.includes("custom failure"));
-    expect(run.output.filter((e) => e.kind === "error")).toEqual([]);
-    expect(presentations.mock.calls).toHaveLength(0);
-    const main = system.windows().find((w) => w.getTitle() === "Form1")!;
-    const detail = system.windows().find((w) => w.getTitle() === "Form2")!;
-    buttons(detail)[0]!.activate();
-    await run.until(() => presentations.mock.calls.length > 0);
-    expect(presentations.mock.calls.at(-1)![1]).toBe(main);
-    const errors = run.output.filter((e) => e.kind === "error");
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ unit: "f_1", line: 9 });
-    expect(errors[0]!.text).toContain("custom failure");
-    expect(run.printed).not.toContain("caller-after");
-  } finally {
-    run.handle.end();
-    presentations.mockRestore();
-  }
-});
+test.each(["app", "ide"] as const)(
+  "%s: a cross-form custom error is catchable and otherwise reports its original handler line and owner",
+  async (mode) => {
+    const run = runProject(crossFormProject(true), mode);
+    const presentations = spyOn(system, "presentTransient");
+    try {
+      await run.until(
+        () =>
+          run.printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Form1"),
+      );
+      run.handle.evaluate("Forms.Form2.show()");
+      await run.until(() => system.windows().some((w) => w.getTitle() === "Form2"));
+      run.handle.evaluate("Forms.Form2.caught()");
+      await run.until(() => run.printed.includes("custom failure"));
+      expect(run.output.filter((e) => e.kind === "error")).toEqual([]);
+      expect(presentations.mock.calls).toHaveLength(0);
+      const main = system.windows().find((w) => w.getTitle() === "Form1")!;
+      const detail = system.windows().find((w) => w.getTitle() === "Form2")!;
+      buttons(detail)[0]!.activate();
+      await run.until(() => presentations.mock.calls.length > 0);
+      expect(presentations.mock.calls.at(-1)![1]).toBe(main);
+      if (mode === "ide") {
+        const sheet = presentations.mock.calls.at(-1)![0];
+        buttons(sheet)[1]!.activate();
+        await run.until(() => run.output.some((e) => e.kind === "error"));
+      }
+      const errors = run.output.filter((e) => e.kind === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({ unit: "f_1", line: 9 });
+      expect(errors[0]!.text).toContain("custom failure");
+      expect(run.printed).not.toContain("caller-after");
+    } finally {
+      run.handle.end();
+      presentations.mockRestore();
+    }
+  },
+);
 
 test("a nested dialog event failure stays on Detail with the original user trace", async () => {
   let p = addForm(blankProject(), "f_2").project;

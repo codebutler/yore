@@ -158,8 +158,8 @@ const callbacks: WrenCallbacks = {
   debugPoll(id: number) {
     return hosts.get(id)?.debug?.poll() ?? 0;
   },
-  debugPause(id: number, reason: number, line: number) {
-    return hosts.get(id)?.debug?.stop(reason, line) ?? 1;
+  debugPause(id: number, reason: number, line: number, context: number) {
+    return hosts.get(id)?.debug?.stop(reason, line, context) ?? 1;
   },
   // Host calls from code the debugger runs while the program is stopped.
   callSync(id: number, name: string, arg: string, context: number) {

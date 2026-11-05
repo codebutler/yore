@@ -1161,7 +1161,7 @@ void wren_watchdog_enable(int id) {
 // wren_debug_frame_* / wren_debug_variable* exports below. Pause requests and
 // breakpoint edits arrive through host_debug_poll, every POLL_LINES lines.
 HOST_IMPORT(host_debug_poll) int host_debug_poll(int id);
-HOST_IMPORT(host_debug_pause) int host_debug_pause(int id, int reason, int line);
+HOST_IMPORT(host_debug_pause) int host_debug_pause(int id, int reason, int line, int context);
 
 #define POLL_LINES 1024
 enum { STOP_BREAKPOINT = 1, STOP_STEP = 2, STOP_PAUSE = 3, STOP_ERROR = 4 };
@@ -1284,7 +1284,7 @@ static void debugLineHook(WrenVM* vm, const char* module, int line) {
   if (reason == 0) return;
 
   d->pauseRequested = false;
-  int action = host_debug_pause(id, reason, line);
+  int action = host_debug_pause(id, reason, line, call_context(vm));
   d->step = action == RESUME_CONTINUE ? 0 : action;
   d->stepDepth = wrenGetStackFrameCount(vm);
   d->poll = POLL_LINES;
@@ -1319,7 +1319,7 @@ static void debugErrorHook(WrenVM* vm, const char* message) {
   if (line == 0) return;
   snprintf(d->error, sizeof(d->error), "%s", message);
   d->pauseRequested = false;
-  int action = host_debug_pause(id, STOP_ERROR, line);
+  int action = host_debug_pause(id, STOP_ERROR, line, call_context(vm));
   d->step = action == RESUME_CONTINUE ? 0 : action;
   d->stepDepth = wrenGetStackFrameCount(vm);
   d->poll = POLL_LINES;

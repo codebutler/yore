@@ -46,7 +46,7 @@ import type { JsonValue } from "../std/json-value.ts";
 import {
   servePainterWorker,
   type PainterWorkerPort,
-} from "../platform/drawing/painter-worker-runtime.ts";
+} from "../platform/drawing/painter-worker-service.ts";
 // Loaded for its side effect: it hands Painter's maker to painters.ts.
 import "./drawing.ts";
 import { makePainter } from "./internal/painters.ts";

@@ -12,6 +12,7 @@
 /* eslint-disable */
 // @ts-nocheck — compatibility adapter for the vendored ClassiCube build.
 
+import createClassiCube from "../../../vendor/classicube/ClassiCube.mjs";
 import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 import { NativeWorkerWebGLCanvas } from "../native/webgl/worker-canvas.ts";
 import { installSoftwareTextRaster, SoftwareCanvas } from "../../std/software-canvas2d.ts";
@@ -217,23 +218,7 @@ export async function installClassicubeWorkerHost(
       return surface;
     },
     async loadModule(config) {
-      const url = new URL("vendor/classicube/ClassiCube.js", options.root).href;
-      let factory;
-      if (typeof importScripts === "function") {
-        importScripts(url);
-        factory = self.createClassiCube;
-      } else {
-        // Bun's worker looks like Node to the glue; without `process` it
-        // takes its worker branch and fetches the wasm like a browser.
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load ClassiCube: ${response.status}`);
-        factory = new Function(
-          "module",
-          "process",
-          (await response.text()) + "\nreturn createClassiCube;",
-        ).call(self, undefined, undefined);
-      }
-      module = await factory({
+      module = await createClassiCube({
         ...config,
         ccTexturePackUrl: new URL("vendor/classicube/default.zip", options.root).href,
         locateFile: (path) => new URL(`vendor/classicube/${path}`, options.root).href,

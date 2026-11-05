@@ -69,3 +69,6 @@ for f in libv86.js v86.wasm bios/seabios.bin bios/vgabios.bin; do
     echo "  vendor/v86/$f ($(stat -c%s "$HERE/$f") bytes, sha256 $(sha256sum "$HERE/$f" | cut -c1-16))"
 done
 echo "[v86] now verify a guest still boots headless in the Machines app."
+
+# Generate the importable factory after the normal build/fetch.
+bun "${HERE}/../../scripts/vendor-engine-modules.mjs" v86

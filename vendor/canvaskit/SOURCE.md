@@ -44,3 +44,16 @@ The loader supports locateFile and (memory.patch) instantiateWasm; it does not
 expose wasmBinary. Browser presentation needs its own loader adapter.
 `fetch.mjs --upstream-control` reproduces the unpatched npm control only; it is
 not the vendor refresh path.
+
+## Worker ES modules
+
+The worker hosts import the generated ES modules. After the engine's normal
+build or refresh, run:
+
+```sh
+bun scripts/vendor-engine-modules.mjs canvaskit
+```
+
+The build-time adapter and its loading contract are documented in
+[docs/engine-modules.md](../../docs/engine-modules.md). Keep the original
+classic artifacts as reproducible inputs; do not edit generated modules.

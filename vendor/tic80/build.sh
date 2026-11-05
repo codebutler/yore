@@ -94,3 +94,6 @@ done
   done
 } >"$VENDOR_DIR/SOURCE.md"
 log "SOURCE.md regenerated — done"
+
+# Generate the importable factory after the normal build/fetch.
+bun "${VENDOR_DIR}/../../scripts/vendor-engine-modules.mjs" tic80

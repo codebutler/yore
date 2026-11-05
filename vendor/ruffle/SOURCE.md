@@ -49,3 +49,16 @@ space) and `README.md`.
    version-locked to each other, so never mix versions.
 
 Do not hand-edit anything here — re-vendor instead.
+
+## Worker ES modules
+
+The worker hosts import the generated ES modules. After the engine's normal
+build or refresh, run:
+
+```sh
+bun scripts/vendor-engine-modules.mjs ruffle
+```
+
+The build-time adapter and its loading contract are documented in
+[docs/engine-modules.md](../../docs/engine-modules.md). Keep the original
+classic artifacts as reproducible inputs; do not edit generated modules.

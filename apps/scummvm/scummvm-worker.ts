@@ -148,7 +148,7 @@ async function boot(msg: BootMessage): Promise<void> {
   for (const name of dataFiles)
     dataBytes.push(await fetchBytes(base + "vendor/scummvm/data/" + name));
 
-  const createScummVMModule = await host.loadModule(base);
+  const createScummVMModule = await host.loadModule();
   const config: ScummModuleConfig = {
     canvas: offscreen,
     arguments: args,

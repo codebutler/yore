@@ -86,3 +86,16 @@ edit the patches and rebuild.
 To bump the upstream commit: change `UPSTREAM_REF` in `build.sh`, re-apply the
 patches against the new tree (fix any conflicts, regenerate the patches), and
 rebuild.
+
+## Worker ES modules
+
+The worker hosts import the generated ES modules. After the engine's normal
+build or refresh, run:
+
+```sh
+bun scripts/vendor-engine-modules.mjs v86
+```
+
+The build-time adapter and its loading contract are documented in
+[docs/engine-modules.md](../../docs/engine-modules.md). Keep the original
+classic artifacts as reproducible inputs; do not edit generated modules.

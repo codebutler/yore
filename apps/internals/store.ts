@@ -334,7 +334,7 @@ export class PerfBucketTracker {
       memHist: this.memHist.slice(),
       frameIdx: this.frameIdx,
       frameCount: this.frameCount,
-      shownFrameTime: this.frames[(this.frameIdx - 1 + PERF_FRAME_BUF) % PERF_FRAME_BUF],
+      shownFrameTime: this.frames[(this.frameIdx - 1 + PERF_FRAME_BUF) % PERF_FRAME_BUF] ?? 0,
       shownHeapPct: heapPct,
     };
   }
@@ -343,7 +343,8 @@ export class PerfBucketTracker {
   peak(): number {
     let peak = 0;
     for (let i = 0; i < this.frameCount && i < PERF_FRAME_BUF; i++) {
-      if (this.frames[i] > peak) peak = this.frames[i];
+      const frame = this.frames[i];
+      if (frame !== undefined && frame > peak) peak = frame;
     }
     return peak;
   }

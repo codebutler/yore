@@ -93,7 +93,7 @@ const TEXT_EXTS = new Set([
 
 function extOf(name: string): string {
   const m = /\.([^.]+)$/.exec(name || "");
-  return m ? m[1].toLowerCase() : "";
+  return m?.[1]?.toLowerCase() ?? "";
 }
 
 export { formatSize, formatDate, typeLabel, entryVisual };

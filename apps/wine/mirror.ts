@@ -34,5 +34,5 @@ export const MIRROR_EXCLUDE = /^c:\\(app\.exe$|windows($|\\)|temp($|\\)|program 
 export function guestPathToRel(p: string): string | null {
   if (typeof p !== "string" || MIRROR_EXCLUDE.test(p)) return null;
   const m = /^c:\\(.+)$/i.exec(p);
-  return m ? m[1].replace(/\\/g, "/") : null;
+  return m?.[1]?.replace(/\\/g, "/") ?? null;
 }

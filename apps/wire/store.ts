@@ -270,7 +270,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     for (const g of groups) {
       const peers = sortedPeers(g);
       const primary = peers[0];
-      const rtt = peerState.get(primary?.peerId)?.lastPing;
+      const rtt = primary ? peerState.get(primary.peerId)?.lastPing : undefined;
       const m = library.metaView(g.file.meta);
       const typeText =
         g.file.kind === "image" && m.width

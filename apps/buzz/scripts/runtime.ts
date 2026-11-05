@@ -39,7 +39,8 @@ const MAX_STORAGE_BYTES = 64 * 1024;
 
 function shouldRateLimit(times: number[]) {
   const now = Date.now();
-  while (times.length > 0 && now - times[0] > SEND_WINDOW_MS) times.shift();
+  while (times.length > 0 && times[0] !== undefined && now - times[0] > SEND_WINDOW_MS)
+    times.shift();
   if (times.length >= SEND_BUDGET) return true;
   times.push(now);
   return false;

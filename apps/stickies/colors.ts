@@ -72,5 +72,6 @@ export const PAPER_LINE: { light: RgbColor; dark: RgbColor } = {
 
 export function paperPalette(color: string | undefined, dark: boolean): PaperPalette {
   const colorway = PAPER_COLORWAYS[color ?? "yellow"] ?? PAPER_COLORWAYS.yellow;
+  if (!colorway) throw new Error("Sticky paper color palette is empty");
   return dark ? colorway.dark : colorway.light;
 }

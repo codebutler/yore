@@ -28,7 +28,7 @@ export const browserHostPlatform: Omit<DesktopHostPlatform, "desktop"> = {
     const inner = fromExternalLink(href);
     if (inner) {
       try {
-        replacePageUrl(href.split("#")[0]);
+        replacePageUrl(href.split("#")[0] ?? href);
       } catch {}
     }
     return inner;

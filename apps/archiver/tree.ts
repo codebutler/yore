@@ -135,7 +135,8 @@ export function formatDate(ms: number | undefined): string {
 export function typeLabel(name: string): string {
   const m = /\.([^.]+)$/.exec(name);
   if (!m) return "File";
-  return `${m[1].toUpperCase()} File`;
+  const extension = m[1];
+  return extension ? `${extension.toUpperCase()} File` : "File";
 }
 
 // A real classic-Mac OSType? StuffIt stores "unset" as all-NUL (surfaced as
@@ -149,7 +150,7 @@ export function isRealOsType(code: string | undefined): boolean {
 // The extension (lowercased, no dot) or "" — same rule as typeLabel's regex.
 function extOf(name: string): string {
   const m = /\.([^.]+)$/.exec(name || "");
-  return m ? m[1].toLowerCase() : "";
+  return m?.[1]?.toLowerCase() ?? "";
 }
 
 // Coarse visual category → the px-* icon glyph the Name column shows.

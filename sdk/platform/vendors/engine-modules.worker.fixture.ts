@@ -88,10 +88,13 @@ try {
   });
   emulator.destroy?.();
   trace("v86 loaded; returning result");
+  const ruffleEngine = ruffle[1];
+  const ruffleExport = ruffleEngine?.[482];
+  if (ruffleExport === undefined) throw new Error("Ruffle fixture export 482 is unavailable");
   self.postMessage({
     factories: engines.every((engine) => typeof engine.default === "function"),
     v86: typeof createV86,
-    ruffle: typeof ruffle[1][482],
+    ruffle: typeof ruffleExport,
     pixel: Array.from(pixels!.slice(0, 4)),
     v86Ready: true,
   });

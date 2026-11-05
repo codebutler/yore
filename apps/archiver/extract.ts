@@ -260,7 +260,9 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
       // Single top-level item extracted alongside the archive — uniquify
       // its name so we never overwrite an existing file/folder.
       root = parent;
-      topRename = await uniqueName(parent, tops[0]);
+      const top = tops[0];
+      if (top === undefined) throw new Error("Archive has no top-level item to extract");
+      topRename = await uniqueName(parent, top);
     }
 
     // Progress dialog: a determinate n/total bar that auto-closes when the

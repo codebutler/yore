@@ -32,12 +32,13 @@ export interface CalEvent {
  *  computed once at construction time instead of expressed as a filter. */
 export function brighten(hex: string, amt = 0.15): string {
   const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
-  if (!m) return hex;
+  const [, red, green, blue] = m ?? [];
+  if (!red || !green || !blue) return hex;
   const up = (h: string): string => {
     const v = parseInt(h, 16);
     return Math.min(255, Math.round(v + (255 - v) * amt))
       .toString(16)
       .padStart(2, "0");
   };
-  return `#${up(m[1])}${up(m[2])}${up(m[3])}`;
+  return `#${up(red)}${up(green)}${up(blue)}`;
 }

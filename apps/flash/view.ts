@@ -33,6 +33,11 @@ const COLORS = [
   "#41a6f6",
   "#7b5e2a",
 ];
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
 /** The window's commands. The driver gives them their behaviour (`onRun`)
  *  and keeps their enabled state current. */
 export interface FlashCommands {
@@ -86,7 +91,8 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
       grid.scrollTo(0, 0);
     }
     for (let i = rendered.length; i < games.length; i++) {
-      const game = games[i];
+      const game = requiredAt(games, i, "Flash catalog game");
+      const color = requiredAt(COLORS, i % COLORS.length, "Flash tile color");
       const image = new Image()
         .lazy()
         .fill()
@@ -101,7 +107,7 @@ function flashView(cx: ViewCx): Omit<FlashView, "dispose"> {
         .flexCol()
         .clip()
         .cursor("pointer")
-        .background(hexColor(COLORS[i % COLORS.length]))
+        .background(hexColor(color))
         .w("100%")
         .tooltip(label)
         .onClick(() => launch(game))

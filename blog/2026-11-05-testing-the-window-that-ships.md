@@ -84,8 +84,49 @@ change without marking it as a user edit, and closing that untouched draft must
 remove it silently. Together, these checks distinguish loading, editing,
 cancelling a close, and accepting deletion.
 
+## A real window still needs a private document service
+
+Planning the shared runner exposed another boundary. A test VM refused unfaked
+system and network services, but allowed library modules. `lib/documents` was
+one of those libraries. Its factory assembled the real desktop's file, draft,
+session and dialog dependencies. A test could import it directly, bypassing
+the private files the harness supplied. The generated document-app bootstrap
+would take that same route once the runners shared it.
+
+The fix has two parts. An unreplaced Documents factory is now refused in a
+test VM. The normal fake set supplies a replacement that runs the shipped
+DocumentKind and value-document code with private dependencies. Its files are
+the existing fake files, with stable identities across moves and Trash. Its
+clock and dialogs are the existing test clock and answer queue. Its YoreLink
+sessions use the test transport.
+
+Transport isolation alone was insufficient. The real Session object can open
+an invite window even when its packets never leave the test hub. Invite
+presentation therefore became an explicit document-kind dependency, alongside
+hosting and joining. The desktop adapter keeps its existing presentation; the
+test adapter records private invite visibility. Specification validation moved
+into the shared factory, so the adapter cannot accept a kind the desktop would
+reject.
+
+Exercising this through Wren found a second imitation in the old host. Its
+Form constructor cast the options record straight to a TypeScript type. A
+nested Document handle needs generated conversion before the toolkit receives
+it. Passing the wrapper through unchanged failed on the Document's private
+fields. The host now delegates to the generated constructor and installs only
+its print and popup observers afterward. Restoring just the old constructor
+makes the new main-thread and worker regressions fail; restoring the conversion
+makes both pass.
+
+The isolation tests guard the real factory with a throwing spy and separately
+guard Session invite presentation. They exercise explicit imports in both
+program VMs, the Tests panel's own VM, and the emitted document startup source.
+They also follow an edited draft into Trash, preserve a restored draft after
+Cancel, and run two document hosts with the same paths while resetting one.
+The second host must retain its own files and visible window.
+
 The larger cleanup is still ahead. The test host retains its own VM setup,
-bootstrap, and test services. Unifying those with the production runner needs
-a shared engine that accepts an environment and service bindings without
-binding every test to the desktop's global app registry. This step makes the
-window real first, so the next extraction has less imitation to preserve.
+bootstrap, and some synthetic document startup behavior. These tests do not
+claim that the runners have been unified. They establish the private service
+boundary needed before sharing the generated startup and, later, the engine.
+A real toolkit window and a real document model are useful precisely because
+their environment can be supplied without quietly substituting their behavior.

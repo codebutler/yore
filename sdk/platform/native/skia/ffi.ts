@@ -1882,7 +1882,10 @@ export function createNativeSkia(
         let surface: Surface;
         let bufferAge: 0 | 1;
         try {
-          const frameHandle = s.ys_frame_acquire(h, now.revision, frameInfo, frameInfo);
+          // A failed acquire answers 0 and leaves `frameInfo` as the frame
+          // before wrote it: nothing it says is this frame's, so the handle
+          // is checked (and the native error thrown) before the info is read.
+          const frameHandle = allocated(s.ys_frame_acquire(h, now.revision, frameInfo, frameInfo));
           bufferAge = frameInfo[0] === 1 ? 1 : 0;
           const outputHandle = frameInfo[1]!;
           if (!outputHandle) {

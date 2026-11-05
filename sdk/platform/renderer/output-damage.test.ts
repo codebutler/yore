@@ -8,8 +8,11 @@ import {
   clipRegion,
   diffRoots,
   isEmpty,
+  occludeContent,
   regionFor,
+  subtractOpaque,
   toDevice,
+  toDeviceInner,
   unionDamage,
   type OutputDamage,
   type RootPresentation,
@@ -34,6 +37,7 @@ function root(id: number, over: Partial<RootPresentation> = {}): RootPresentatio
     stack: [0, id],
     visible: true,
     content: NO_DAMAGE,
+    opaque: null,
     ...over,
   };
 }
@@ -354,5 +358,134 @@ describe("clipRegion", () => {
     // Box 30x10 = 300 = 1.5 x (100 + 100).
     const edge: OutputDamage = { kind: "rects", rects: [r(0, 0, 10, 10), r(20, 0, 30, 10)] };
     expect(clipRegion(edge)).toEqual({ kind: "rects", rects: [r(0, 0, 30, 10)] });
+  });
+});
+
+describe("subtractOpaque", () => {
+  const cover = (d: OutputDamage, x: number, y: number) =>
+    d.kind === "full" ||
+    d.rects.some((q) => x >= q.left && x < q.right && y >= q.top && y < q.bottom);
+  const disjoint = (rects: readonly Rect[]) =>
+    rects.every((a, i) =>
+      rects.every(
+        (b, j) =>
+          i === j ||
+          a.right <= b.left ||
+          b.right <= a.left ||
+          a.bottom <= b.top ||
+          b.bottom <= a.top,
+      ),
+    );
+
+  test("subtractOpaque splits a rect around a covering rect", () => {
+    const region: OutputDamage = { kind: "rects", rects: [r(0, 0, 100, 100)] };
+    const out = subtractOpaque(region, [r(20, 30, 60, 70)]);
+    expect(out.kind).toBe("rects");
+    const rects = out.kind === "rects" ? out.rects : [];
+    expect(disjoint(rects)).toBe(true);
+    // Exactly the frame around the hole: 100*100 - 40*40.
+    expect(rects.reduce((sum, q) => sum + q.width * q.height, 0)).toBe(10000 - 1600);
+    for (const [x, y] of [
+      [0, 0],
+      [99, 99],
+      [19, 50],
+      [60, 50],
+      [40, 29],
+      [40, 70],
+    ] as const)
+      expect(cover(out, x, y)).toBe(true);
+    for (const [x, y] of [
+      [20, 30],
+      [59, 69],
+      [40, 50],
+    ] as const)
+      expect(cover(out, x, y)).toBe(false);
+  });
+
+  test("a rect wholly covered leaves nothing; one outside is untouched", () => {
+    const region: OutputDamage = {
+      kind: "rects",
+      rects: [r(10, 10, 20, 20), r(500, 500, 510, 510)],
+    };
+    const out = subtractOpaque(region, [r(0, 0, 100, 100)]);
+    expect(out).toEqual({ kind: "rects", rects: [r(500, 500, 510, 510)] });
+    expect(isEmpty(subtractOpaque(region, [r(0, 0, 100, 100), r(400, 400, 600, 600)]))).toBe(true);
+    expect(subtractOpaque(region, [])).toBe(region);
+  });
+
+  test("full damage and non-finite opaque rects pass through", () => {
+    expect(subtractOpaque(FULL_DAMAGE, [r(0, 0, 10, 10)])).toBe(FULL_DAMAGE);
+    const region: OutputDamage = { kind: "rects", rects: [r(0, 0, 10, 10)] };
+    // An unknown opaque rect covers nothing.
+    expect(subtractOpaque(region, [r(NaN, 0, 10, 10)])).toEqual(region);
+  });
+
+  test("many holes keep at most OUTPUT_DAMAGE_MAX_RECTS disjoint rects covering the rest", () => {
+    const region: OutputDamage = { kind: "rects", rects: [r(0, 0, 1000, 100)] };
+    const holes = Array.from({ length: 12 }, (_, i) => r(i * 80 + 10, 20, i * 80 + 60, 80));
+    const out = subtractOpaque(region, holes);
+    const rects = out.kind === "rects" ? out.rects : [];
+    expect(rects.length).toBeLessThanOrEqual(OUTPUT_DAMAGE_MAX_RECTS);
+    expect(disjoint(rects)).toBe(true);
+    // Never less than the region minus the holes: every uncovered pixel stays.
+    for (let x = 0; x < 1000; x += 7)
+      for (let y = 0; y < 100; y += 7) {
+        const inHole = holes.some((h) => x >= h.left && x < h.right && y >= h.top && y < h.bottom);
+        if (!inHole) expect(cover(out, x, y)).toBe(true);
+      }
+    // And never outside the region.
+    for (const q of rects) {
+      expect(q.left).toBeGreaterThanOrEqual(0);
+      expect(q.right).toBeLessThanOrEqual(1000);
+      expect(q.bottom).toBeLessThanOrEqual(100);
+    }
+  });
+});
+
+describe("toDeviceInner", () => {
+  test("rounds inward and insets, the opposite of toDevice", () => {
+    // 10.4..50.6 at scale 1.5: 15.6..75.9 -> 16..75, then 1 px in.
+    expect(toDeviceInner(r(10.4, 10.4, 50.6, 50.6), 1.5, { width: 200, height: 200 })).toEqual(
+      r(17, 17, 74, 74),
+    );
+    // Clamped to the surface.
+    expect(toDeviceInner(r(-10, -10, 300, 300), 1, { width: 200, height: 200 })).toEqual(
+      r(0, 0, 200, 200),
+    );
+  });
+
+  test("an empty or unknown rect has no inner pixels", () => {
+    expect(toDeviceInner(r(10, 10, 11, 11), 1, { width: 200, height: 200 })).toBeNull();
+    expect(toDeviceInner(r(NaN, 0, 10, 10), 1, { width: 200, height: 200 })).toBeNull();
+    expect(toDeviceInner(r(0, 0, 10, 10), NaN, { width: 200, height: 200 })).toBeNull();
+  });
+});
+
+describe("occludeContent", () => {
+  test("a change under an opaque root above damages nothing; one above it still does", () => {
+    const lower = root(1, {
+      bounds: r(0, 0, 100, 100),
+      content: { kind: "rects", rects: [r(40, 40, 50, 50)] },
+    });
+    const upper = root(2, { bounds: r(20, 20, 200, 200), opaque: r(30, 30, 190, 190) });
+    const before = [root(1), root(2, { bounds: r(20, 20, 200, 200) })];
+    expect(isEmpty(diffRoots(before, occludeContent([lower, upper])))).toBe(true);
+    // The other way round: the opaque root is below, so nothing is removed.
+    const swapped = occludeContent([
+      { ...upper, stack: [0, 1] },
+      { ...lower, stack: [0, 2] },
+    ]);
+    expect(swapped[1]!.content).toEqual(lower.content);
+    // A translucent (null opaque) root above removes nothing.
+    expect(occludeContent([lower, { ...upper, opaque: null }])[0]!.content).toEqual(lower.content);
+  });
+
+  test("full content keeps the uncovered part of the bounds; hidden roots never cover", () => {
+    const lower = root(1, { bounds: r(0, 0, 100, 100), content: FULL_DAMAGE });
+    const upper = root(2, { bounds: r(0, 0, 100, 50), opaque: r(0, 0, 100, 50) });
+    const [out] = occludeContent([lower, upper]);
+    expect(out!.content).toEqual({ kind: "rects", rects: [r(0, 50, 100, 100)] });
+    const [kept] = occludeContent([lower, { ...upper, visible: false }]);
+    expect(kept!.content).toBe(FULL_DAMAGE);
   });
 });

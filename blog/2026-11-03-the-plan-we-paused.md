@@ -190,6 +190,24 @@ The obvious worry was that a full-screen blit every frame would eat the
 saving. Measured, the copy costs 0.1–0.2 ms of GPU on a full frame, inside
 run-to-run noise. Mail-idle GPU busy fell from about 480 ms per second to 35.
 
+
+**Then the rest of the plan.**
+
+- **Window effects report their own area.** Genie, flip, wobble, morph and
+  the simpler dissolves now report bounded rects: this frame's mesh plus last
+  frame's. Burn, dust and the cube still go full, because their reach lives
+  in a shader. A safety net composes the frame whole if an effect ever draws
+  outside its plan.
+- **Display lists report only the nodes that changed.** The taskbar clock's
+  tick now damages 0.09% of the screen instead of the whole 3.4% strip.
+- **Opaque windows hide what is behind them.** A window fully under an
+  opaque one is skipped, and its worker canvas parks until it is uncovered.
+
+**One last surprise.** Two tests failed only when run in the same process as
+another file. A debug ring of recent frames was full when the second file
+started, so its "frames since I began" slice came back empty. That is the
+kind of thing that passes locally and fails in CI.
+
 ## Lessons
 
 - **Measure the ceiling before building the plan.** A two-hour throwaway

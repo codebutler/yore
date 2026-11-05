@@ -696,3 +696,167 @@ test("a root changed after every prepare keeps its miss streak and goes direct",
   expect(outcomes.slice(0, 2)).toEqual(["recorded", "recorded"]);
   expect(outcomes.slice(2).every((outcome) => outcome === "direct:misses")).toBe(true);
 });
+
+// Output damage, Task 11: a display list that re-records reports the changed
+// nodes' extents (old and new), not its whole old ∪ new bounds, when the
+// scene says what changed. Anything else it cannot bound reports bounds.
+
+function unionOf(rects: readonly Rect[]): Rect {
+  const box = rects.reduce(
+    (box, r) => ({
+      left: Math.min(box.left, r.left),
+      top: Math.min(box.top, r.top),
+      right: Math.max(box.right, r.right),
+      bottom: Math.max(box.bottom, r.bottom),
+    }),
+    { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
+  );
+  return { ...box, width: box.right - box.left, height: box.bottom - box.top };
+}
+
+function meets(a: Rect, b: Rect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+function areaOf(rects: readonly Rect[]): number {
+  return rects.reduce((sum, r) => sum + r.width * r.height, 0);
+}
+
+/** A taskbar-shaped strip: a start caption, a task button, and a tray whose
+ *  clock text ticks. */
+function taskbarLike(clockWidth: number | null = 60) {
+  const start = new Text("Start");
+  const task = new Button("Notes").w(120).h(24);
+  const clock = new Text("12:34");
+  if (clockWidth !== null) clock.w(clockWidth);
+  const after = new Text("EN");
+  const root = new Box()
+    .flow("row")
+    .w(480)
+    .h(32)
+    .gap(8)
+    .p(4)
+    .items("center")
+    .background(Color.rgb(230, 230, 236))
+    .children([start, task, clock, after]);
+  const target = targetFor(560, 80);
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, { ...target, left: 20, top: 30 });
+  disposers.push(() => mounted.dispose());
+  const tree = renderer.tree(root.id);
+  tree.visible = true;
+  const draw = () => {
+    mounted.flush();
+    tree.flush();
+    renderer.draw(tree);
+  };
+  draw();
+  draw();
+  return { root, start, task, clock, after, target, renderer, mounted, tree, draw };
+}
+
+test("taskbar-like root changing one text node reports only that node's extent", () => {
+  const t = taskbarLike();
+  expect(t.tree.prepare(1)).toEqual(NO_DAMAGE);
+  const bounds = t.tree.presentation([0, 0]).bounds!;
+  const clockBox = t.tree.rect(t.clock.id);
+  const startBox = t.tree.rect(t.start.id);
+  const taskBox = t.tree.rect(t.task.id);
+  t.clock.text("12:35");
+  t.mounted.flush();
+  t.tree.flush();
+  const rects = rectsOf(t.tree.prepare(1));
+  const union = unionOf(rects);
+  // The clock's box is covered, with its paint edge.
+  expect(contains(union, clockBox)).toBe(true);
+  expect(union.left).toBeGreaterThanOrEqual(clockBox.left - 4);
+  expect(union.right).toBeLessThanOrEqual(clockBox.right + 4);
+  // Nothing else in the strip is damaged.
+  expect(meets(union, startBox)).toBe(false);
+  expect(meets(union, taskBox)).toBe(false);
+  expect(areaOf(rects)).toBeLessThan((bounds.width * bounds.height) / 4);
+});
+
+test("a clock that widens damages the sibling it pushes, old and new", () => {
+  const t = taskbarLike(null);
+  t.tree.prepare(1);
+  const oldAfter = t.tree.rect(t.after.id);
+  const startBox = t.tree.rect(t.start.id);
+  t.clock.text("12:34:56 PM");
+  t.mounted.flush();
+  t.tree.flush();
+  const newAfter = t.tree.rect(t.after.id);
+  expect(newAfter.left).toBeGreaterThan(oldAfter.left);
+  const rects = rectsOf(t.tree.prepare(1));
+  const union = unionOf(rects);
+  expect(contains(union, oldAfter)).toBe(true);
+  expect(contains(union, newAfter)).toBe(true);
+  expect(meets(union, startBox)).toBe(false);
+});
+
+test("a display list whose paint input changed reports old ∪ new bounds", () => {
+  const t = taskbarLike();
+  t.tree.prepare(1);
+  const bounds = t.tree.presentation([0, 0]).bounds!;
+  t.clock.text("12:35");
+  t.mounted.flush();
+  t.tree.flush();
+  // An invalidation says nothing about where: the whole list.
+  t.tree.invalidate();
+  const union = unionOf(rectsOf(t.tree.prepare(1)));
+  expect(contains(union, bounds)).toBe(true);
+});
+
+test("a display list moved and re-recorded reports old ∪ new bounds", () => {
+  const t = taskbarLike();
+  t.tree.prepare(1);
+  const old = t.tree.presentation([0, 0]).bounds!;
+  t.clock.text("12:35");
+  t.mounted.flush();
+  t.tree.flush();
+  t.tree.left += 13;
+  const union = unionOf(rectsOf(t.tree.prepare(1)));
+  const next = t.tree.presentation([0, 0]).bounds!;
+  expect(contains(union, old)).toBe(true);
+  expect(contains(union, next)).toBe(true);
+});
+
+for (const scale of [1, 2])
+  test(`a ticking clock composes at age 1 what a full compose does (scale ${scale})`, () => {
+    const start = new Text("Start");
+    const clock = new Text("12:34").w(60);
+    const root = new Box()
+      .flow("row")
+      .w(300)
+      .h(32)
+      .gap(8)
+      .p(4)
+      .items("center")
+      .background(Color.rgb(230, 230, 236))
+      .children([start, new Button("Notes").w(100).h(24), clock]);
+    const surface = kit.MakeSurface(360 * scale, 80 * scale)!;
+    const target = { ...targetFor(360, 80), surface, scale };
+    disposers.push(() => surface.dispose());
+    const renderer = new SkiaWidgetRenderer();
+    const mounted = root.mount(renderer, { ...target, left: 10, top: 20 });
+    disposers.push(() => mounted.dispose());
+    const tree = renderer.tree(root.id);
+    tree.visible = true;
+    const frame = (age?: number) => {
+      mounted.flush();
+      tree.flush();
+      return renderer.drawSurface(target, [tree], undefined, age ? { bufferAge: age } : {});
+    };
+    frame();
+    frame();
+    for (const time of ["12:35", "12:36", "1:07", "12:40"]) {
+      clock.text(time);
+      const result = frame(1);
+      expect(result.drawn).toBe(true);
+      const rects = rectsOf(result.damage);
+      expect(areaOf(rects)).toBeLessThan((360 * 80 * scale * scale) / 8);
+      const ours = pixels(surface);
+      frame();
+      expect(maxDelta(ours, pixels(surface))).toBe(0);
+    }
+  });

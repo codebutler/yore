@@ -376,7 +376,11 @@ YORE_EXPORT int ys_paragraph_rects(uint32_t h, int placeholders, uint32_t start,
                                    size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
                                               size_t n) YORE_NOEXCEPT;
-// flags bit 0: the GPU-time instrument (ffi.ts sets it from YORE_SKIA_GPU_TIME=1).
+// flags, OR-ed (ffi.ts builds them):
+//   1  the GPU-time instrument (YORE_SKIA_GPU_TIME=1)
+//   2  force the persistent output texture on (YORE_METAL_OUTPUT_TEXTURE=1)
+//   4  force it off, drawing straight into the drawable (YORE_METAL_OUTPUT_TEXTURE=0)
+// With neither 2 nor 4 the host's build-time default decides (kOutputTextureDefault).
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out,
                              size_t bytes) YORE_NOEXCEPT;

@@ -2089,3 +2089,596 @@ done
 # correctness: --load-ms 4000 --loads hover,idle,drag,minimize,theme,resize,cube,close --damage-verify
 # present check (oracle off): --loads hover,drag,minimize,theme,resize,close --pixel-check --screenshot after.png
 ```
+
+## Output damage Task 10: window effects report bounded damage
+
+### What changed
+
+- **`advance` plans the frame** (`skia-window-effects.ts`). It moves the
+  effects to this frame's instant before the roots prepare (morph geometry,
+  wobble springs, and now a run's `onFrame`, so a sheet's sliding parent
+  prepares where it is drawn), then works out the frame's damage from the
+  same code `paint` draws with. The renderer reads `outputDamage()` after
+  `advance` (it read it before). Non-empty damage still means "effects
+  active": the R2 guard composes a second pass whole.
+- **Bounded, desktop CSS px, this frame's draws and the last frame's:**
+  genie and sheet = each mesh's vertex box, the snapshot (capture) rects and
+  the target; flip = the quad's box; wobble = each window's mesh box (a new
+  wobble also repaints the live window it replaces); quad dissolves (fade,
+  wipe, interlace: close and reveal) = the snapshot rect, because the shared
+  quad program keeps every corner inside it for a tilt of 0-90 degrees;
+  morph = the frame rects with their gutter. Every box gets a 1 px margin.
+- **Full:** a run's first frame (it captures), its last frame (it settles
+  inside `paint`), a run whose windows went, a particle dissolve (burn, dust:
+  their travel is in the shader), a pending close capture, and the cube.
+- **The frame after a run or wobble ends** repaints its last draw and its
+  windows' live rects (it was full).
+- **A safety net:** `paint` checks each draw against the plan, and that it
+  starts or ends nothing on a bounded frame. If it does, `takeOverflow()` is
+  true and the renderer composes the frame whole, logging
+  `[skia-output-damage] window effects drew outside their damage` under the
+  debug flags. 0 overflows in every run below.
+- A frame's clock is kept from `advance` until the next one, and morphs,
+  wobbles and `onFrame` move at most once per instant, so a second compose
+  in one frame (R2, the verify oracle) paints the same picture.
+
+### Correctness
+
+`--damage-verify` (the oracle compares every clipped frame with a full
+compose of the same state), loads `minimize,maximize,sheet,wobble,close`
+(4 s each; the browser script gained these loads, the native script
+`maximize`, `sheet` and `wobble`). `effects bounded/full` counts the effects'
+damage reads while one ran.
+
+| Host | Load | Frames | Full | Partial verified | Mismatches | Overflows | Effects bounded / full |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| browser dpr 1 | genie min/restore | 241 | 103 | 138 | 0 | 0 | 123 / 12 |
+| browser dpr 1 | maximize (morph) | 223 | 88 | 135 | 0 | 0 | 64 / 12 |
+| browser dpr 1 | sheet | 169 | 8 | 161 | 0 | 0 | 45 / 8 |
+| browser dpr 1 | wobble drag | 186 | 39 | 147 | 0 | 0 | 61 / 0 |
+| browser dpr 1 | close (fade) | 121 | 6 | 115 | 0 | 0 | 12 / 4 |
+| browser dpr 2 | genie min/restore | 109 | 56 | 53 | 0 | 0 | 56 / 8 |
+| browser dpr 2 | maximize (morph) | 95 | 42 | 53 | 0 | 0 | 26 / 8 |
+| browser dpr 2 | sheet | 92 | 8 | 84 | 0 | 0 | 20 / 8 |
+| browser dpr 2 | wobble drag | 75 | 28 | 47 | 0 | 0 | 35 / 0 |
+| browser dpr 2 | close (fade) | 64 | 6 | 58 | 0 | 0 | 6 / 4 |
+| native scale 2 | genie min/restore | 325 | 227 | 98 | 0 | 0 | 209 / 12 |
+| native scale 2 | maximize (morph) | 229 | 93 | 136 | 0 | 0 | 69 / 12 |
+| native scale 2 | sheet | 159 | 12 | 147 | 0 | 0 | 47 / 8 |
+| native scale 2 | wobble drag | 245 | 122 | 123 | 0 | 0 | 117 / 0 |
+| native scale 2 | close (fade) | 109 | 6 | 103 | 0 | 0 | 12 / 4 |
+
+Browser: Vite, `?renderer=skia`, ANGLE Metal (M1 Pro), the full app set.
+Native: the Task 9 library (no native source changed), output texture on.
+A browser screenshot after the loads (dpr 2) matched a kill-switch frame of
+the same state except the Mail tray dot (26×26 device px, animating).
+Morph frames are mostly full for a reason outside the effects: a window
+resized every frame paints direct after three misses, and a direct paint's
+extent is unknown to the compositor (`#boundsNow` → null).
+
+### GPU: Task 9 head (before) against Task 10 (after)
+
+Interleaved, a fresh agent-browser session per run, `--gpu`, 5 s loads,
+browser dpr 1 (1440×900); native scale 2 (2048×1440), `YORE_SKIA_GPU_TIME=1`.
+"Before" is commit 4d8a910c9's tree (effects always full) in its own
+worktree and Vite server, driven by the same script.
+
+| Host | Load | Arm | GPU ms/s (per run) | Full frames | Mean damaged |
+| --- | --- | --- | --- | ---: | ---: |
+| browser | genie | before | 88.7, 89.1, 88.4 | 186-187 / 373 | 0.50 |
+| browser | genie | after | 57.6, 56.7, 58.9 | 110-111 / 373 | 0.39 |
+| browser | wobble | before | 52.8, 50.9, 51.2 | 104-105 / 378 | 0.28 |
+| browser | wobble | after | 15.4, 14.8, 15.7 | 33-34 / 378 | 0.17 |
+| native | genie | before | 245.4, 252.4 (busy) | 354-356 / 742 | 0.48 |
+| native | genie | after | 251.6, 253.5 | 357 / 740 | 0.49 |
+| native | wobble | before | 158.2, 163.1 | 205-207 / 748 | 0.28 |
+| native | wobble | after | 163.1, 156.7 | 205-208 / 747 | 0.28 |
+| native | genie | kill switch | 475.2 | 740 / 740 | 1 |
+| native | wobble | kill switch | 511.5 | 748 / 748 | 1 |
+
+- Browser: genie −35%, wobble −70% GPU ms/s; GPU p95 per frame for the
+  wobble 2.8-2.9 → 0.9 ms. CPU frame duration is unchanged (p50 3.0-3.6 ms
+  genie, 1.5-1.6 ms wobble, in both arms).
+- Native: no change. On the 1024×720 CSS native desktop the effect's rects
+  (a genie from Filer to the taskbar; the wobbled Filer swept ±200 px) cover
+  more than half the output, so `OUTPUT_DAMAGE_FULL_FRACTION` makes those
+  frames full either way: the effects report bounded (339 of 351 reads) and
+  the union goes full. The gaps between effects were already partial.
+
+### GPU: kill switch against output damage on
+
+The brief's arm: the same Task 10 tree, every frame full
+(`--local yore.skia.outputDamage=0` in the browser, `YORE_SKIA_OUTPUT_DAMAGE=0`
+natively) against output damage on, interleaved, a fresh session per run,
+after the fix round (overflow net, below). The kill switch takes: its frames
+draw at age 0.
+
+| Host | Load | Kill switch (per run) | On (per run) |
+| --- | --- | --- | --- |
+| browser dpr 1 | genie | 161.9, 167.4, 168.0 ms/s | 58.3, 60.8, 58.1 ms/s |
+| browser dpr 1 | wobble | 162.0, 167.7, 162.7 ms/s | 16.6, 15.8, 15.4 ms/s |
+| native | genie | 481.3, 474.0 busy ms/s | 256.9, 254.5 busy ms/s |
+| native | wobble | 484.3, 485.9 busy ms/s | 165.9, 158.2 busy ms/s |
+
+The parent-commit delta above is what Task 10 itself saves (browser only);
+the kill switch compares against no output damage at all.
+
+**Fix round 1.** `paint`'s overflow check now uses the plan `advance`
+published (the one the renderer read), and flags the frame when the effects
+were replanned since (a run queued, a wobble grabbed, a close capture asked
+for by a prepare- or blit-time callback). Before, such a replan dropped the
+plan and the check with it, so a run started inside a clipped frame went
+unflagged. Oracle after the fix: browser dpr 1 and 2 and native, the same
+five loads, 0 mismatches and 0 overflows.
+
+### Reproduce
+
+```sh
+# browser correctness, dpr 1 and 2 (set viewport 1440 900 2)
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" \
+  --damage-verify --loads minimize,close,wobble,maximize,sheet --load-ms 4000
+# browser GPU: --gpu --loads minimize,wobble, against a worktree of the parent commit,
+#   and with --local yore.skia.outputDamage=0 (kill switch) against =1
+# native: --library <dylib> --load-ms 4000 --loads minimize,maximize,sheet,wobble,close --damage-verify
+```
+
+## Output damage Task 11: bounded damage for non-window roots
+
+### What changed
+
+- **A display list that re-records reports what changed, not its bounds**
+  (`#prepareDisplayList` → `#displayListDamage` in `skia-renderer.ts`).
+  Each kept record snapshots the root's laid-out nodes and painted extents.
+  The next record diffs against that snapshot with the synchronous scene diff
+  the window path uses (`#snapshotDamage`, split out of `#syncSceneDamage`):
+  every node the scene log names or whose laid-out node differs, at its old
+  and new extent. Display-list roots always lay out synchronously.
+- The painter's direct reads join the damage like the window path's: the old
+  and new hover, link hover, scrollbar hover and focus targets' extents. A
+  root that animates (the Mail dot) adds its animating regions, since a
+  record paints them at a new instant. Both paths share one helper
+  (`addInteractionDamage`).
+- **A hover-driven ancestor reveal is covered.** The layout resolves a
+  node's style from its interaction (`hovered`, `parentHovered`, ...), so a
+  node a hovered ancestor reveals (a row's hover actions, a close button)
+  comes out with a different `LaidOutNode` when the pointer enters or leaves
+  that ancestor, though neither the scene nor its box changed. The snapshot
+  diff sees the laid-out node differ and damages the revealed node at its old
+  and new extent, in addition to the hover targets above.
+- **Old ∪ new bounds stay** whenever any of these hold. Nothing names the
+  change, so nothing bounds it:
+  - It is the first record, or the last presentation was not this list
+    (direct, once, budget).
+  - The root moved since its last prepare.
+  - The animating set changed.
+  - An input other than scene, layout or interaction changed. This covers
+    `invalidate()`, fonts, images, masks, palette and colour scheme, reduced
+    motion and scale, so a theme switch is bounds.
+  - The scene log is gone or more than 128 nodes changed.
+  - An extent is unbounded, or the union exceeds half the root.
+- Reuse, the animating-extents path, sampled surfaces, mirrors and direct
+  paints are unchanged.
+- `scripts/perf/skia-output-damage-baseline.mjs` gains four loads:
+  - `taskbar`: a hover sweep along the taskbar and tray.
+  - `start`: the Start menu opened, hovered and closed.
+  - `popover`: a context menu opened, hovered and closed.
+  - `theme`: dark/light through emulated `prefers-color-scheme`, plus an
+    accent change.
+
+  The raw output also keeps each frame's damage rects (`outputDamage.list`).
+
+### Correctness
+
+`--damage-verify`, every age-1 frame compared with a full compose of the
+same state. Browser on ANGLE Metal (M1 Pro), Vite, `?renderer=skia`, app set
+without Wrench (Mail open, so its dot animates beside the clock), 1440×900.
+The idle loads ran 65 s so they cross a minute boundary: the taskbar clock
+shows minutes.
+
+| dpr | Load | Frames | Full | Partial verified | Mismatches |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | idle 65 s (one clock tick) | 1729 | 0 | 1721 | 0 |
+| 1 | taskbar hover | 241 | 30 | 209 | 0 |
+| 1 | Start menu | 369 | 252 | 109 | 0 |
+| 1 | context menu | 247 | 57 | 182 | 0 |
+| 1 | theme + accent | 216 | 13 | 195 | 0 |
+| 2 | idle 65 s (one clock tick) | 749 | 0 | 741 | 0 |
+| 2 | taskbar hover | 111 | 1 | 102 | 0 |
+| 2 | Start menu | 163 | 98 | 57 | 0 |
+| 2 | context menu | 121 | 30 | 83 | 0 |
+| 2 | theme + accent | 96 | 8 | 80 | 0 |
+
+- The `[skia-damage]` display-list checks all matched.
+- The clock-tick frame re-recorded the taskbar (`changed: scene,layout`) and
+  damaged only two areas, verified `match`:
+  - dpr 1: the time text and the Mail dot, (1196, 861) 94×39 device px.
+  - dpr 2: (2393, 1724) 185×76 device px.
+- dpr 2 was set by viewport emulation (`set viewport 1440 900 2`).
+- The Start menu's full frames are the menu itself and its submenus, which
+  are new roots. Task 11 does not change that.
+
+### Clock tick: damage and GPU
+
+The idle desktop with Filer alone open (no Mail dot, no Clock window), so the
+65 s idle load draws exactly one frame: the taskbar clock's minute tick.
+Browser dpr 1, `--gpu`, a fresh session per run, interleaved. "Before" is the
+Task 10 head (191855918) served from its own worktree.
+
+| Arm | Damaged fraction per tick | GPU ms for the tick frame | GPU ms/s over 65 s |
+| --- | --- | --- | --- |
+| before (Task 10) | 0.0344, 0.0344 (the whole strip) | 1.18, 0.93 | 0.018, 0.014 |
+| Task 11 | 0.00088, 0.00088 (the time text) | 1.56, 0.74 | 0.024, 0.011 |
+| kill switch | 1, 1 | 2.62, 3.24 | 0.040, 0.049 |
+
+- The tick's damage is 39 times smaller, about 1,140 px² against the
+  1440×31 strip.
+- At this size, GPU time per frame is fixed cost and noise. Two samples per
+  arm cannot separate a 1,140 px² text redraw from a strip redraw. Against the
+  kill switch, the gain is the output damage of Tasks 6–8.
+- The no-Mail app set (Clock window open) is dominated by the Clock face's
+  once-a-second frames, most of them full in both arms. GPU ms/s over 65 s:
+  - before: 3.6
+  - Task 11: 2.8
+  - kill switch: 4.2
+
+  These are single runs; the taskbar tick is one frame in 65.
+- Native was not measured.
+
+### Reproduce
+
+```sh
+# correctness (dpr 1; dpr 2 with set viewport 1440 900 2)
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --skip wrench \
+  --damage-verify --paint-trace --loads idle,taskbar,start,popover,theme --load-ms 6000
+# ...and --loads idle --idle-ms 65000 for a clock tick
+# clock tick: --skip every app but filer --gpu --loads idle --idle-ms 65000,
+#   against the parent commit's worktree and with --local yore.skia.outputDamage=0
+```
+
+## Output damage Task 12: opaque regions
+
+### What changed
+
+- **A window root reports an opaque region** (`RootPresentation.opaque`, wlroots'
+  `set_opaque_region`): its frame rect, snapped inward to whole device pixels
+  and inset one more (`toDeviceInner`), only when every pixel it presents
+  there is provably opaque (`#opaqueNow` in `skia-renderer.ts`). The test is
+  `hostOpaque`'s, plus what the Skia frame can do that the DOM's cannot:
+  - a window root, settled: no roll (`shade`), morph (`effectGeometry`),
+    frame motion, or held raster (deferred work, held presentation, pending
+    bulk layout: it may show an older state);
+  - blit plan cached or direct, and prepared in this composition;
+  - composite opacity 1 (an inactive 0.92 window is never opaque);
+  - the root's own background an opaque solid (resolved alpha 1, not
+    `inherit`) over a square border box: no inset, radius, transform,
+    motion, animation, mask, backdrop blur, brightness or saturation;
+  - no window mirror, no video, and every canvas (surface, worker, drawing)
+    declared `opaque`.
+
+  Everything else in a window paints source-over onto that background, so it
+  stays opaque. Client-decorated windows have no background and are never
+  opaque.
+- **On a clipped frame with the window effects idle** (no run, wobble,
+  settle or close capture), three things use the regions:
+  - a change wholly under an opaque root above it damages nothing
+    (`occludeContent`, before `diffRoots`; bounds, opacity, stacking and
+    visibility changes still damage their whole extent);
+  - in each pass, a root is drawn only under `subtractOpaque(pass ∩ its
+    bounds, opaque regions above it)`, under `clipRegion`'s cheap clips (its
+    bounding box, or each rect), and skipped when that is empty (trace
+    outcome `blit:skipped occluded`); the background is painted only where
+    no opaque region covers;
+  - a root its opaque roots above cover wholly on screen is **occluded**:
+    not presented. `#deliverWorkerFrames` no longer re-invalidates it (only
+    a root behind an effect snapshot is), so its worker's frame callback
+    waits: occlusion parks it. The canvases its prepare sampled while
+    covered are presented with the first frame that presents it again, so
+    the worker resumes when it is uncovered.
+- Full frames and the verify oracle's reference compose never occlude, so a
+  wrong opaque claim is a mismatch. On a match, the frame presents what its
+  own compose drew (the oracle's whole compose no longer marks every root
+  presented, so worker callbacks are the same with the oracle on).
+- Occluded roots still prepare, and so still touch their pictures in the
+  budget generation: an uncovered root blits at once instead of re-recording.
+- Switch: `yore.skia.opaqueRegions=0` (native `YORE_SKIA_OPAQUE_REGIONS=0`).
+  With `outputDamageDebug` or `outputDamageVerify` on, each
+  `yoreOutputDamage.frames()` entry carries `occlusion` (the root ids with a
+  region and those occluded, or why it was off).
+- Baseline loads: `occlude` (Mail and Filer traded active three times,
+  Filer maximized over the Clock and restored, Calc closed; reports the
+  frames whose damage meets the Clock window while covered and after) and
+  `covered` (Filer maximized, the idle part only). The native baseline has
+  both, and counts `occludedFrames`.
+
+### Correctness
+
+Browser on ANGLE Metal (M1 Pro), Vite, `?renderer=skia`, app set without
+Wrench, 1440×900; `--damage-verify` (every age-1 frame against a full
+unoccluded compose). Native: Task 9 dylib, scale 2.
+
+| Host | Load | Partial verified | Frames with occluded roots | Mismatches |
+| --- | --- | ---: | ---: | ---: |
+| browser dpr 1 | drag Filer over the others | 139 | 150 | 0 |
+| browser dpr 1 | occlude | 489 | 440 | 0 |
+| browser dpr 1.5 (`--fractional`) | hover, drag, occlude | 80, 84, 309 | 80, 111, 276 | 0 |
+| browser dpr 2 | hover, drag, occlude | 50, 56, 224 | 50, 72, 200 | 0 |
+| native scale 2 | hover, drag, occlude | 135, 112, 398 | 135, 112, 360 | 0 |
+
+- Clock face behind maximized Filer (2.5 s each phase, browser): frames
+  damaging the Clock window 0 while covered and 3 after uncovering (dpr 1,
+  1.5 and 2). The parent commit draws 4 while covered.
+- dpr 1.5: 11 `[skia-damage]` window-repaint differences (a one-pixel column
+  of one window's bounded repaint), identical on the parent commit: not
+  this task.
+
+### GPU: a maximized window over the rest
+
+`covered`, 6 s, two interleaved runs per arm. Browser dpr 1 `--gpu` (GL
+time of the page's CanvasKit context); native `gpuBusyMsPerSecond`.
+
+| Host | Arm | GPU ms/s |
+| --- | --- | --- |
+| browser | opaque regions on | 5.45, 5.16 |
+| browser | `opaqueRegions=0` | 5.48, 5.21 |
+| browser | kill switch | 156.4, 153.4 |
+| native | opaque regions on | 36.0, 33.4 |
+| native | `YORE_SKIA_OPAQUE_REGIONS=0` | 36.5, 34.1 |
+| native | kill switch | 471.8, 474.2 |
+
+- **No measurable gain here.** Mail's pulsing dot is in the taskbar tray,
+  which stacks above every window, so a maximized window never covers it;
+  every frame still damages the tray rect, and nothing under it is opaque.
+  The browser's mean damaged fraction drops 0.0029 → 0.0012 (the covered
+  windows' own changes are gone), at the noise floor of GPU time.
+- Without Mail (`--skip wrench,mail`) the idle desktop draws 7–14 frames in
+  6 s in every arm (3–4 ms/s), and most are full: a window whose text
+  changes every second goes direct after three misses, and a direct window
+  with no current extent has unknown bounds (full damage). Opaque regions
+  apply only to clipped frames, so they do not help it. Pre-existing.
+- Where it does apply: covered worker canvases stop drawing (the Clock face
+  above), and a change under an opaque window presents nothing.
+
+### Reproduce
+
+```sh
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --skip wrench \
+  --damage-verify --loads hover,drag,occlude --load-ms 5000   # add --fractional at dpr 1.5
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$CDP" --url "$URL" --skip wrench --gpu \
+  --loads covered --load-ms 6000 --local yore.skia.outputDamage=1,yore.skia.opaqueRegions=1
+#   arms: yore.skia.opaqueRegions=0; yore.skia.outputDamage=0 (set every key each run:
+#   localStorage keeps the last run's)
+bun scripts/perf/skia-output-damage-native-baseline.ts --library "$LIB" --skip wrench \
+  --loads covered --load-ms 6000   # YORE_SKIA_OPAQUE_REGIONS=0, YORE_SKIA_OUTPUT_DAMAGE=0
+```
+
+## Output damage Task 13: the final scorecard
+
+The finished feature, measured on this tree (`17c7ec2a7`, plus a `cube` load
+added to the browser baseline script) against its own kill switch. How it
+works and the flags: `docs/skia-output-damage.md`.
+
+### Method
+
+- **Arms.** *off* is the kill switch (`localStorage["yore.skia.outputDamage"]="0"`
+  in the browser, `YORE_SKIA_OUTPUT_DAMAGE=0` natively): every frame is age 0
+  and full, which is what the desktop did before the feature on this tree
+  (opaque regions and the output texture stay as shipped). *on* is the
+  default. Nothing else differs.
+- **Interleaved, two runs per cell.** Per host: run 1 off, on; run 2 on, off.
+  A fresh agent-browser profile per run (native: a fresh process), the same
+  dev server. Each cell below shows both runs where the two differ ("a / b");
+  CPU and interval columns are the mean of the two runs' p50 or p95.
+- **App set.** Text, Calc, Clock, Glyphs, Help, Settings, Tasks, Mail and
+  Filer (`--skip wrench`, as Tasks 10-12; the start-of-session baseline above
+  used the full set). The no-Mail set also skips Mail. Native cannot skip Mail
+  (`appWindows("mail")` stays 1), so it has the Mail set only.
+- **Loads, 5 s each.** idle; hover (a sweep over Filer's Places tree); drag
+  (Filer's titlebar, device-pixel steps, 60 Hz); genie minimize and restore;
+  wobble (a drag with wobbly windows, let go and grabbed again); cube (the
+  desktop cube to the next desktop and back, every 1.2 s); covered (Filer
+  maximized over the rest, idle); occlude (active window traded, Filer
+  maximized over the Clock and restored, a window closed).
+- **Metrics.**
+  - *Browser:* `GPU ms/s` is the summed GL time of the page's CanvasKit
+    context per second of the load's frame span (`yore.skia.gpuTimerDebug`,
+    `EXT_disjoint_timer_query_webgl2`). **It excludes the present copy
+    (`drawImage` into the visible canvas) and the browser's own compositing
+    (Viz).** CPU is the whole frame sample (`duration`), p50 and p95 ms.
+    Interval is the rAF callback interval, so it is quantized to 16.67 ms.
+  - *Native:* `gpuBusy ms/s` is the summed `gpuBusyMs` per second of the
+    load's wall time (`YORE_SKIA_GPU_TIME=1`: the union of Skia's command
+    buffers' GPU spans and the present buffer's, **the present copy included**).
+    Compose is the CPU compose phase. The native frame sample (`duration`)
+    includes waiting on display pacing, so it sits at the display period
+    whatever the work; read compose for native CPU.
+  - *Both:* mean damage is the mean damaged fraction of the surface over the
+    load's frames (`noteSkiaDamage` rects); off is 1 by construction.
+- **Environment.** One MacBook Pro (Apple M1 Pro, 10 cores) that was also
+  running other agents' work, so sub-millisecond differences are noise.
+
+| Run | Renderer | dpr | Surface |
+| --- | --- | --- | --- |
+| Browser GPU | ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro), HeadlessChrome 156 | 1 | 1440x900 CSS |
+| Browser GPU | the same | 2 (`set viewport 1440 900 2`) | 2880x1800 px |
+| Browser SwiftShader | ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), `--use-angle=swiftshader --enable-unsafe-swiftshader` | 1 | 1440x900 CSS |
+| Native Metal | Apple M1 Pro (Metal), Skia Ganesh, SDL3 window, 120 Hz display, output texture on | 2 | 1024x720 logical, 2048x1440 px |
+
+**SwiftShader is a software rasterizer on the CPU.** Its "GPU ms/s" is the
+timer query on that emulated device, so it measures software raster work, not
+a GPU; it is labelled and kept apart. It also holds the page to 20-40 fps and
+the frame counts differ between arms (off draws fewer frames because each
+costs more), which is why its GPU ms/s varies more between the two runs of a
+cell.
+
+### Headline: GPU ms/s, Mail open, off to on (mean of two runs)
+
+| Load | Browser GPU dpr 1 | Browser GPU dpr 2 | Native Metal (gpuBusy, dpr 2) |
+| --- | --- | --- | --- |
+| idle | 153 to 5.1 (-97%) | 227 to 6.5 (-97%) | 465 to 33.7 (-93%) |
+| hover | 158 to 6.4 (-96%) | 229 to 7.1 (-97%) | 461 to 35.1 (-92%) |
+| drag | 156 to 12.2 (-92%) | 225 to 21.7 (-90%) | 460 to 153 (-67%) |
+| genie minimize | 157 to 53 (-66%) | 224 to 79 (-65%) | 447 to 231 (-48%) |
+| wobble | 156 to 11.8 (-92%) | 288 to 138 (-52%) | 419 to 105 (-75%) |
+| cube | 174 to 128 (-26%) | 246 to 177 (-28%) | 415 to 272 (-35%) |
+| covered (maximized Filer) | 149 to 5.9 (-96%) | 225 to 5.4 (-98%) | 443 to 33.5 (-92%) |
+| occlude | 117 to 13.5 (-88%) | 174 to 18.2 (-90%) | 452 to 58.8 (-87%) |
+
+For context, the start-of-session figures above: Mail-open idle cost 2.7
+ms/frame of browser GL time at dpr 1 (about 162 ms/s at 60 Hz) and 3.5 ms of
+GPU busy per native frame (about 420-470 ms/s at 120 Hz). The off arm
+reproduces both, so the kill switch is a faithful control.
+
+What the table says:
+
+- **A desktop that is only waiting is now nearly free.** Mail's 6x6
+  attention dot used to keep every pixel recomposited every frame; now idle,
+  hover and a maximized window cost 5-7 ms/s in the browser and about 34 ms/s
+  natively (which includes the present copy of the whole texture on every
+  frame the dot pulses; the split was not measured).
+- **The cost now follows what moves.** Drag (mean damage 0.37-0.39 of the
+  screen in the browser sweep: the window's old and new rects) and wobble sit
+  between idle and the effects; the genie's mesh and the cube's full-surface
+  effect are the floor.
+- **The cube is full by design** (a desktop effect that draws over every
+  root), so its saving is the idle gaps between transitions, not the frames
+  themselves.
+- **Native drag only gains 67%**: the native frame still copies the whole
+  output texture into the drawable every frame, and a moving window's damage
+  (28% of the surface on average) is a real redraw.
+
+### Full tables
+
+Browser GPU/SwiftShader columns: `GPU ms/s` is the timer query described
+above, off then on, one value per run. CPU columns are the whole frame sample
+in ms (mean of the two runs).
+
+#### Mail open, browser GPU, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 154.4 / 151.4 | 4.9 / 5.2 | 2.66 | 1.54 | 2.94 | 1.73 | 16.67 / 16.67 | 348 | 348 | 0.0016 / 0.0016 |
+| hover | 158.8 / 156.8 | 6.3 / 6.4 | 2.62 | 1.48 | 3.55 | 2.31 | 16.67 / 16.67 | 350 | 348 | 0.0032 / 0.0032 |
+| drag | 156.9 / 155.9 | 12.4 / 11.9 | 2.52 | 1.98 | 3.25 | 2.9 | 16.67 / 16.67 | 349 | 349 | 0.3795 / 0.3922 |
+| genie minimize | 157.2 / 156.7 | 52.3 / 54.5 | 3.13 | 2.77 | 5.03 | 5.5 | 16.67 / 16.67 | 374 | 374 | 0.4262 / 0.4254 |
+| wobble | 158.3 / 153.2 | 11.6 / 12 | 2.87 | 1.96 | 3.67 | 3.15 | 16.67 / 16.67 | 376 | 377 | 0.0683 / 0.0682 |
+| cube | 175 / 173.2 | 127.2 / 129.3 | 2.48 | 2.31 | 3.52 | 3.12 | 16.67 / 16.67 | 482 | 481 | 0.6682 / 0.6658 |
+| covered | 150.1 / 147.9 | 6.6 / 5.2 | 2.55 | 1.46 | 3 | 2.26 | 16.67 / 16.67 | 348 | 348 | 0.0027 / 0.0012 |
+| occlude | 118.3 / 116.1 | 13.7 / 13.3 | 2.63 | 1.5 | 4.74 | 4.08 | 16.67 / 16.67 | 982 | 981 | 0.0512 / 0.0508 |
+
+#### Mail open, browser GPU, dpr 2
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 227.9 / 225.9 | 7.5 / 5.5 | 2.87 | 1.63 | 3.32 | 2.48 | 16.67 / 16.67 | 348 | 348 | 0.003 / 0.0015 |
+| hover | 227 / 230.9 | 7.1 / 7.1 | 2.7 | 1.6 | 3.33 | 2.31 | 16.67 / 16.67 | 349 | 349 | 0.0031 / 0.0031 |
+| drag | 224.7 / 224.8 | 21.7 / 21.7 | 2.79 | 2.12 | 3.11 | 2.6 | 16.67 / 16.67 | 349 | 349 | 0.3886 / 0.3678 |
+| genie minimize | 224.8 / 223.4 | 80.1 / 78.7 | 3.42 | 3.02 | 5.44 | 5.74 | 16.67 / 16.67 | 374 | 374 | 0.4256 / 0.4221 |
+| wobble | 288.6 / 288.2 | 139.9 / 135.5 | 3.08 | 2.27 | 18.45 | 19.85 | 16.67 / 16.67 | 361 | 357 | 0.2813 / 0.2731 |
+| cube | 247.4 / 243.7 | 179.1 / 175 | 2.69 | 2.56 | 3.25 | 3.5 | 16.67 / 16.67 | 481 | 481 | 0.6678 / 0.6678 |
+| covered | 223.4 / 227.3 | 5.3 / 5.5 | 2.76 | 1.68 | 3.4 | 1.79 | 16.67 / 16.67 | 348 | 349 | 0.0012 / 0.0012 |
+| occlude | 173.8 / 174.2 | 18.8 / 17.5 | 2.97 | 1.65 | 4.96 | 4.4 | 16.67 / 16.67 | 982 | 982 | 0.0501 / 0.0484 |
+
+#### Mail open, browser SwiftShader, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 532.1 / 544.6 | 40.9 / 115.7 | 2.98 | 1.59 | 4.46 | 2.62 | 50 / 41.66 | 110 | 152 | 0.0022 / 0.004 |
+| hover | 514.6 / 552.5 | 45.5 / 91.9 | 3.33 | 1.64 | 5.59 | 3.23 | 50.01 / 25 | 103 | 175 | 0.0046 / 0.0074 |
+| drag | 500.4 / 559.1 | 179.8 / 323 | 2.83 | 2.12 | 4.67 | 4.03 | 50 / 49.99 | 106 | 124 | 0.3907 / 0.4468 |
+| genie minimize | 503.8 / 493.9 | 304.5 / 325.2 | 3.51 | 2.91 | 6.22 | 7.18 | 49.99 / 33.33 | 142 | 168 | 0.4025 / 0.4015 |
+| wobble | 547.4 / 640 | 126.6 / 308 | 3.3 | 1.95 | 5.25 | 4.57 | 50 / 33.33 | 113 | 161 | 0.0819 / 0.1055 |
+| cube | 509.4 / 606.7 | 479.8 / 477.7 | 2.47 | 2.37 | 4.51 | 4.13 | 41.66 / 33.33 | 162 | 183 | 0.6928 / 0.7615 |
+| covered | 520.4 / 596.2 | 70.3 / 183 | 2.69 | 1.5 | 3.93 | 2.64 | 50 / 41.66 | 104 | 116 | 0.0012 / 0.0012 |
+| occlude | 530.8 / 563.2 | 129.8 / 217 | 2.8 | 1.62 | 6.73 | 6.76 | 50 / 33.33 | 335 | 422 | 0.0621 / 0.0834 |
+
+#### No Mail, browser GPU, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 5.8 / 6.4 | 8.9 / 0.2 | 3.5 | 2.95 | 5.6 | 4.57 | 533.31 / 433.32 | 12 | 44 | 0.0372 / 0.0035 |
+| hover | 32.8 / 31.5 | 2.3 / 1.9 | 3 | 1.68 | 4.46 | 2.96 | 58.33 / 58.33 | 67 | 63 | 0.0159 / 0.0096 |
+
+#### No Mail, browser GPU, dpr 2
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 7.2 / 6.8 | 3.4 / 3.1 | 4.22 | 4.07 | 5.27 | 6.05 | 983.29 / 508.31 | 10 | 14 | 0.1143 / 0.6689 |
+| hover | 36.3 / 36.4 | 2.6 / 2 | 3.35 | 1.61 | 5.43 | 3.28 | 58.33 / 66.66 | 58 | 58 | 0.0212 / 0.0101 |
+
+#### No Mail, browser SwiftShader, dpr 1
+
+| Load | GPU ms/s off | GPU ms/s on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 40.9 / 21.3 | 26.8 / 16.8 | 4.55 | 4.09 | 5.39 | 5.04 | 999.96 / 516.64 | 6 | 12 | 0.8345 / 0.1356 |
+| hover | 297.2 / 173.6 | 31.1 / 10.6 | 3.23 | 1.77 | 4.82 | 3.24 | 66.66 / 58.34 | 60 | 58 | 0.0219 / 0.0099 |
+
+#### Native Metal (Mail open)
+
+| Load | gpuBusy ms/s off | gpuBusy ms/s on | Compose p50 off | Compose p50 on | CPU p50 off | CPU p50 on | CPU p95 off | CPU p95 on | Interval p50 off / on | Frames off | Frames on | Mean damage on |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idle | 472.4 / 456.9 | 33.7 / 33.6 | 0.91 | 0.55 | 7.97 | 7.99 | 9.07 | 9.11 | 8.23 / 8.25 | 697 | 698 | 0 / 0 |
+| hover | 465.5 / 456.9 | 35.1 / 35.1 | 0.96 | 0.55 | 7.93 | 7.97 | 9.01 | 8.86 | 8.27 / 8.32 | 695 | 697 | 0 / 0 |
+| drag | 465.4 / 454.3 | 152.6 / 153.4 | 0.92 | 0.56 | 7.91 | 7.98 | 9.01 | 9.03 | 8.26 / 8.31 | 697 | 695 | 0.28 / 0.28 |
+| genie minimize | 447.8 / 445.8 | 230.6 / 231.2 | 1.11 | 1.27 | 8.06 | 7.99 | 9.03 | 9.02 | 8.36 / 8.28 | 745 | 743 | 0.48 / 0.48 |
+| wobble | 426.3 / 411.3 | 104.1 / 106.4 | 0.94 | 0.55 | 8.05 | 8.02 | 18.45 | 9.77 | 8.43 / 8.43 | 650 | 716 | 0.18 / 0.18 |
+| cube | 422.8 / 407.3 | 270.2 / 273.5 | 0.81 | 0.79 | 8.04 | 7.94 | 9.03 | 9.07 | 8.31 / 8.23 | 958 | 956 | 0.63 / 0.63 |
+| covered | 442.6 / 444.2 | 33.6 / 33.3 | 0.91 | 0.55 | 7.95 | 7.91 | 9.04 | 9.11 | 8.23 / 8.16 | 696 | 697 | 0 / 0 |
+| occlude | 458.2 / 445.2 | 58 / 59.6 | 0.92 | 0.55 | 7.96 | 7.95 | 9.09 | 9.09 | 8.25 / 8.23 | 1956 | 1951 | 0.04 / 0.04 |
+ENV {('gpu1', 'mail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 1), ('gpu1', 'nomail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 1), ('gpu2', 'mail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 2), ('gpu2', 'nomail'): ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)', 2), ('swift', 'mail'): ('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)', 1), ('swift', 'nomail'): ('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)', 1), ('native', 'mail'): ('Apple M1 Pro (Metal)', 2)}
+
+### Notes on the numbers
+
+- **Browser CPU falls too.** Mail-open idle frame total p50 2.7 to 1.5 ms
+  (dpr 1), 2.9 to 1.6 ms (dpr 2); native compose p50 0.91 to 0.55 ms. The
+  Task 8 hover p95 CPU gain (-30 to -36% at dpr 1) holds (3.55 to 2.31 ms
+  here). The p95 columns of genie, wobble and the cube move little: their
+  slow frames are the effect's own mesh work, which the damage does not cut.
+- **Dpr 2 wobble still costs 138 ms/s** (the dpr-1 figure is 12) and its p95
+  CPU total is 18-20 ms in both arms: a dpr-2 frame spike that predates the
+  feature and that damage does not touch. Not investigated.
+- **The covered load shows no win from opaque regions** (Task 12): with
+  Mail's tray dot above every window, the dot's rect is damaged each frame in
+  both arms of Task 12's A/B. The gain here is output damage itself.
+- **No-Mail idle is noise.** An idle desktop draws 6-75 frames in 5 s (the
+  clock, settling frames), so its GPU ms/s is whichever few frames land: dpr
+  1 off 5.8 / 6.4, on 8.9 / 0.2. One on-run drew 75 frames (interval p50
+  16.7 ms) that the other did not, cause not investigated; mean damage in
+  these loads is 0.04-0.83 because a direct window with no current extent
+  reports unknown bounds and goes full (the follow-up listed in
+  `docs/skia-output-damage.md`). No-Mail hover is the informative no-Mail
+  row: dpr 1 32 to 2.1 ms/s (-93%), dpr 2 36 to 2.3 (-94%), SwiftShader 235
+  to 21 (-91%, software raster).
+- **SwiftShader**: every load gets cheaper, and the frame rate rises with
+  it (idle 110 to 152 frames in 5 s, hover 103 to 175), because the CPU
+  rasterizer has less to do. The cube and genie cut least, as on the GPU.
+- **Native `duration` does not move** (about 8 ms in every row): it includes
+  display pacing. Compose and gpuBusy are the native costs.
+
+### Correctness over this feature's life
+
+Not re-run for this scorecard beyond what each task recorded: the verify
+oracle (every clipped frame against a full compose of the same state) read 0
+mismatches at dpr 1, 1.5 and 2 and natively for every task's loads, and the
+present checks read 0 differing pixels (Tasks 8-12). The final gates are in
+the task report.
+
+### Reproduce
+
+```sh
+# Browser (dev server: bun run dev -- --port 5391 --strictPort). Do not edit any
+# file in the repo while it runs: Vite reloads the page and the run dies with
+# "Inspected target navigated or closed".
+S=od; bunx agent-browser --session $S --args "--no-sandbox" open about:blank   # SwiftShader: --args "--no-sandbox,--use-angle=swiftshader,--enable-unsafe-swiftshader"
+bunx agent-browser --session $S set viewport 1440 900          # dpr 2: set viewport 1440 900 2
+bun scripts/perf/skia-output-damage-baseline.mjs --cdp "$(bunx agent-browser --session $S get cdp-url)" \
+  --url "http://127.0.0.1:5391/?user=Eric&saver=0&welcome=0&renderer=skia" --skip wrench --gpu \
+  --loads idle,hover,drag,minimize,wobble,cube,covered,occlude --load-ms 5000 \
+  --local yore.skia.outputDamage=0 --out off.json      # arm on: yore.skia.outputDamage=1
+# no Mail: --skip wrench,mail --loads idle,hover
+
+# Native (build: bun scripts/native/build-skia-ffi.mjs --cache <skia cache> --sdl <SDL install> --output <dir>)
+for arm in off on; do   # interleave; off sets YORE_SKIA_OUTPUT_DAMAGE=0
+  bun scripts/perf/skia-output-damage-native-baseline.ts --library <libyore-skia.dylib> --skip wrench \
+    --loads idle,hover,drag,minimize,wobble,cube,covered,occlude --load-ms 5000 --out native-$arm.json
+done
+```

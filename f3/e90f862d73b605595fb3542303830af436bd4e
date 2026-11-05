@@ -1,0 +1,43 @@
+sdk/platform/terminal/session.ts
+  s_748db6edac0f8f::t_685b5c8a926ac3 137-142
+sdk/platform/terminal/links.ts
+  s_748db6edac0f8f::t_176aa1572fede7 13-17,41-43,47
+  s_748db6edac0f8f::t_91b2a4f0216184 29,33-34
+sdk/platform/terminal/paint.ts
+  s_748db6edac0f8f::t_176aa1572fede7 26,29
+sdk/platform/terminal/scrollback-search.ts
+  s_748db6edac0f8f::t_91b2a4f0216184 50
+sdk/platform/terminal/kitty-placeholders.ts
+  s_748db6edac0f8f::t_685b5c8a926ac3 37-38
+  s_748db6edac0f8f::t_91b2a4f0216184 30-34,36
+tsconfig.terminal.json
+  s_748db6edac0f8f::t_8963d8e3eb3878 1-6
+scripts/typecheck.mjs
+  s_748db6edac0f8f::t_8963d8e3eb3878 60-61
+sdk/platform/terminal/term-marks.ts
+  s_748db6edac0f8f::t_91b2a4f0216184 64-67
+sdk/platform/terminal/model.ts
+  s_748db6edac0f8f::t_018bdcaceaa363 518-535
+  s_748db6edac0f8f::t_74c3daacbd40aa 26-30,379-388
+  s_748db6edac0f8f::t_176aa1572fede7 514-517,575-580,628-630,632-634
+sdk/platform/terminal/term-protocol.ts
+  s_748db6edac0f8f::t_74c3daacbd40aa 41
+sdk/platform/terminal/key-encoder.ts
+  s_748db6edac0f8f::t_91b2a4f0216184 84,86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3e90f862d73b605595fb3542303830af436bd4e",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

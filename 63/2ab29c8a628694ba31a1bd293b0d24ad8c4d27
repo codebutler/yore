@@ -1,0 +1,40 @@
+sdk/wren/runtime/run-context.test.ts
+  s_54a16b1fabe656::t_0dbe93f77ca8f1 244-280
+  s_54a16b1fabe656::t_6c47fc68070188 109,123
+sdk/wren/bindings/owned-callback.test.ts
+  s_54a16b1fabe656::t_6500cdd4967a15 122,132,149
+sdk/wren/debug-engine.ts
+  s_54a16b1fabe656::t_0dbe93f77ca8f1 58,148,161,266,271,286-289
+sdk/wren/runtime/runtime.ts
+  s_54a16b1fabe656::t_0dbe93f77ca8f1 1508-1516,1525,1528
+sdk/wren/debug-protocol.ts
+  s_54a16b1fabe656::t_98cb30a43093a4 157-158
+sdk/wren/index.ts
+  s_54a16b1fabe656::t_f5b3c04aa9aaad 67
+sdk/wren/main.ts
+  s_54a16b1fabe656::t_daa698ad6f8fa0 161-162
+sdk/wren/types.ts
+  s_54a16b1fabe656::t_0e1667759d60b5 215-216
+sdk/wren/wasm.ts
+  s_54a16b1fabe656::t_9a54569c99435a 73,602-603
+vendor/wren/wren_host.c
+  s_54a16b1fabe656::t_6de9ec82b464c9 1164,1287,1322
+vendor/wren/SOURCE.md
+  s_54a16b1fabe656::t_4208f6f26cb291 6,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "632ab29c8a628694ba31a1bd293b0d24ad8c4d27",
+  "prompts": {},
+  "sessions": {
+    "s_54a16b1fabe656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfc-ba76-79b1-9d63-ceb396331ce2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

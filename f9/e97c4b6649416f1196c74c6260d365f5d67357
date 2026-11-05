@@ -1,0 +1,69 @@
+apps/archiver/index.ts
+  s_d32a35bef22d9f::t_214ab367e29391 141
+apps/executor/rootless-window.ts
+  s_d32a35bef22d9f::t_9564628a1ff8e4 412
+apps/groove/view.ts
+  s_d32a35bef22d9f::t_4a0daa3049349f 76
+apps/mandelbrot/index.ts
+  s_d32a35bef22d9f::t_a893cc3cd7a7a4 413
+apps/page/driver.ts
+  s_d32a35bef22d9f::t_7d59720f4838ab 610
+apps/terminal/find.ts
+  s_d32a35bef22d9f::t_0760995242a2a3 87
+apps/wine/wine-worker-shell.ts
+  s_d32a35bef22d9f::t_b319e5ccfe7a5f 750,833
+sdk/gui/internal/rich-text/block-format.ts
+  s_d32a35bef22d9f::t_80171831bb943c 156
+sdk/gui/internal/widgets/data-table.ts
+  s_d32a35bef22d9f::t_8f39f13369460b 927
+sdk/gui/internal/widgets/editor-chrome-widgets.ts
+  s_d32a35bef22d9f::t_4ccf8fa83b070b 304
+sdk/gui/internal/widgets/toolbar-customizer.ts
+  s_d32a35bef22d9f::t_8c450525428219 379,406
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_d32a35bef22d9f::t_734dbae68c4638 286
+sdk/gui/internal/widgets/widget.ts
+  s_d32a35bef22d9f::t_cf9d1ccca4a134 3518
+sdk/gui/mesh.ts
+  s_d32a35bef22d9f::t_534f09735856bf 65
+sdk/lib/toy-shell.ts
+  s_d32a35bef22d9f::t_a8678fed8a2c31 238,354
+sdk/platform/renderer/skia-renderer.ts
+  s_d32a35bef22d9f::t_e295876632782d 5224
+sdk/platform/terminal/session.ts
+  s_d32a35bef22d9f::t_fb1b3b5955f9be 202
+sdk/system/files/internal/file-opener.ts
+  s_d32a35bef22d9f::t_7378da3e72bce5 194,278
+sdk/system/packages/internal/install.ts
+  s_d32a35bef22d9f::t_cee81e470ca1a2 435
+sdk/system/windows/internal/toolkit-app.ts
+  s_d32a35bef22d9f::t_093b206d8d7250 144,171
+sdk/system/windows/internal/window-title.ts
+  s_d32a35bef22d9f::t_3fb69efabf259e 23
+sdk/wren/bindings/dispatch.ts
+  s_d32a35bef22d9f::t_6abb0dee8c94ab 1566
+shell/boot.ts
+  s_d32a35bef22d9f::t_d2c6cb1cc1652c 155,169
+shell/screensaver-runner.ts
+  s_d32a35bef22d9f::t_6354ca4d8d2f40 402
+shell/taskbar/volume.ts
+  s_d32a35bef22d9f::t_101db76733b06a 112
+tsconfig.json
+  s_d32a35bef22d9f::t_183e47aec2971a 2,15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9e97c4b6649416f1196c74c6260d365f5d67357",
+  "prompts": {},
+  "sessions": {
+    "s_d32a35bef22d9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b68206d0-83bd-4425-b8f7-772775bceedc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

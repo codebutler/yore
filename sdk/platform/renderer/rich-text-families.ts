@@ -39,11 +39,13 @@ export function parseRichFontFamilies(value: string): readonly RichFontFamily[] 
   let group: ValueNode[] = [];
   const flush = () => {
     if (!group.length) throw new Error("Empty rich font family");
-    const quoted = group.length === 1 && group[0].type === "String";
+    const first = group[0];
+    if (!first) throw new Error("Empty rich font family");
+    const quoted = group.length === 1 && first.type === "String";
     if (!quoted && group.some((node) => node.type !== "Identifier"))
       throw new Error("Unresolved rich font family");
     const name = quoted
-      ? group[0].value!
+      ? (first.value ?? "")
       : group.map((node) => decodeIdentifier(node.name!)).join(" ");
     const lower = name.toLowerCase();
     if (!quoted && wide.has(lower))

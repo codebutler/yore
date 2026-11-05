@@ -228,11 +228,40 @@ const drainTrace = () => {
 
 const profile = await mkdtemp(join(tmpdir(), "yore-damage-baseline-"));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-/** Poll `ready` until it is true; throws with `what` after `ms`. */
+/** `promise`, or a rejection naming `what` after `ms`: a desktop that never
+ *  answers fails the run instead of hanging it. */
+const within = async <T>(promise: Promise<T>, ms: number, what: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms: ${what}`)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+/** Poll `ready` until it is true; throws with `what`, and the last error
+ *  `ready` raised, after `ms`. */
 const waitFor = async (what: string, ready: () => boolean, ms = 60000): Promise<void> => {
   const deadline = Date.now() + ms;
-  while (!ready()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+  let lastError: unknown = null;
+  for (;;) {
+    try {
+      if (ready()) return;
+    } catch (error) {
+      lastError = error;
+    }
+    if (Date.now() > deadline)
+      throw new Error(
+        `timed out waiting for ${what}${
+          lastError
+            ? ` (last error: ${lastError instanceof Error ? lastError.message : String(lastError)})`
+            : ""
+        }`,
+      );
     await sleep(16);
   }
 };
@@ -254,7 +283,7 @@ try {
   // The native GPU-time instrument is opt-in; read when the window is made.
   process.env.YORE_SKIA_GPU_TIME = "1";
   desktop = await startNativeDesktop({ library, profile, bootUser: "Eric" });
-  await desktop.ready;
+  await within(desktop.ready, 60000, "the native desktop");
   // Readiness, not timers: the taskbar is laid out.
   const { controlBounds } = await import("../../sdk/platform/display.ts");
   await waitFor("the taskbar", () => controlBounds("yore-taskbar") !== null);
@@ -347,7 +376,7 @@ try {
       creator: "wrench",
       body: model.serializeProject(model.emptyProject()),
     });
-    await agentOpen({ file: path, with: "wrench" });
+    await within(agentOpen({ file: path, with: "wrench" }), 60000, "opening Wrench");
     await waitFor("Wrench's window", laidOut("wrench"));
   }
   for (const id of [
@@ -362,7 +391,7 @@ try {
     "filer",
   ])
     if (!skip.has(id)) {
-      await apps.openApp(id);
+      await within(apps.openApp(id), 60000, `opening ${id}`);
       await waitFor(`${id}'s window`, laidOut(id));
     }
   // Let the opened windows present: ten more frames, or a second if the

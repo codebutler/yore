@@ -208,6 +208,24 @@ another file. A debug ring of recent frames was full when the second file
 started, so its "frames since I began" slice came back empty. That is the
 kind of thing that passes locally and fails in CI.
 
+## The mismatch that came and went
+
+After all that, the oracle still flagged a mismatch on opening the Start
+menu in about one run in three. A second instrumented pass named it: the icon
+atlas. Icons first draw from their own masks; once enough of them are loaded,
+the atlas snapshots them into one sprite page right away, but it tells the
+display lists only on a 200 ms timer. In between, a hover re-recorded the
+menu, every icon now drew from the new sprite, and the damage named only the
+hovered row. The other rows' pixels had changed under a frame that didn't
+repaint them.
+
+Display lists and window rasters now remember which atlas generation each
+icon was drawn from, noted at the draw itself. A record that spans a snapshot
+damages the whole root. The first version of the fix noted the generations
+after the record. Review caught that a snapshot can land between two icons'
+draws in the same record, so that version had only narrowed the race, not
+closed it. Over ten runs the mismatch went from 3 in 6 to none.
+
 ## Lessons
 
 - **Measure the ceiling before building the plan.** A two-hour throwaway
@@ -221,3 +239,5 @@ kind of thing that passes locally and fails in CI.
 - **Check that the measurement measures something.** A metric that always
   reads zero, or a dpr flag that silently resets, looks exactly like a
   result.
+- **A cache's version belongs to the moment it was read.** Stamping it
+  afterwards reports what the cache holds now, not what was drawn.

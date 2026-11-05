@@ -4,7 +4,9 @@
 //                                                       against a full compose
 //   localStorage["yore.skia.outputDamageVerifyDetail"] = "1"  (with verify) on a
 //       mismatch, composes the roots one by one in full and under the clip and
-//       logs the first root that differs ("first differing root")
+//       logs the first root that differs ("first differing root"), and keeps
+//       the presented and full pixels over the difference, inside the clip or
+//       not, in `globalThis.yoreOutputDamageCrops` (the last 4)
 // With either on, `yoreOutputDamage.dump()` logs the recent frames and
 // `yoreOutputDamage.frames()` returns them. Log prefix `[skia-output-damage]`.
 // Installed by the first `drawSurface`.

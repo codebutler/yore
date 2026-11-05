@@ -240,7 +240,7 @@ class SharedMasks {
   /** A retained window picture must not mix atlas generations. */
   atlasRevision = 0;
   readonly atlasVersions = new Map<string, number>();
-  #atlasCollector: Set<string> | null = null;
+  #atlasCollector: Map<string, number> | null = null;
   #atlasPageCollector: Set<PictureOwner> | null = null;
   #maskCollector: Set<PictureOwner> | null = null;
   #atlasSnapshotFreeze = 0;
@@ -334,7 +334,12 @@ class SharedMasks {
   atlasVersion(variant: string): number {
     return this.atlasVersions.get(variant) ?? 0;
   }
-  collectAtlasVariants<T>(collector: Set<string>, draw: () => T): T {
+  /** Run `draw`, collecting each atlas variant it draws with the atlas
+   *  version as of its first draw: what that draw sampled, a sprite the draw
+   *  itself snapshotted included. A version read after the whole draw would
+   *  credit an icon drawn from its mask with a snapshot a later icon's draw
+   *  took, and a retained picture would then miss that icon changing. */
+  collectAtlasVariants<T>(collector: Map<string, number>, draw: () => T): T {
     const previous = this.#atlasCollector;
     this.#atlasCollector = collector;
     try {
@@ -344,7 +349,8 @@ class SharedMasks {
     }
   }
   noteAtlasVariant(variant: string): void {
-    this.#atlasCollector?.add(variant);
+    const collector = this.#atlasCollector;
+    if (collector && !collector.has(variant)) collector.set(variant, this.atlasVersion(variant));
   }
   /** Native picture replay bypasses draw(), so retain the pages actually
    * sampled while recording and refresh their LRU position on replay. This
@@ -947,7 +953,6 @@ export class SkiaMasks<TKey = WidgetId> {
       pixelHeight <= 128
         ? cache.atlasVariant(source, pixelWidth, pixelHeight, dpr)
         : null;
-    if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
     const paint = (this.#paint ??= new this.kit.Paint());
     const [r, g, b] = color.rgb;
     if (
@@ -1018,6 +1023,8 @@ export class SkiaMasks<TKey = WidgetId> {
       }
       painted = true;
     } finally {
+      // After the draw: a sprite it snapshotted is what it sampled.
+      if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
       if (painted) {
         cache.stats.drawHits++;
         cache.stats.drawCalls++;

@@ -350,7 +350,7 @@ test("a new sprite preserves another window's atlas variant and a frozen verifie
   try {
     expect((await masks.set(first, first)).state).toBe("ready");
     expect((await masks.set(second, second)).state).toBe("ready");
-    const firstVariants = new Set<string>();
+    const firstVariants = new Map<string, number>();
     masks.cache.collectAtlasVariants(firstVariants, () =>
       masks.draw(first, surface.getCanvas(), rect, color),
     );
@@ -359,14 +359,14 @@ test("a new sprite preserves another window's atlas variant and a frozen verifie
     const firstAtlas = masks.cache.atlas(first, 24, 24, 1)!;
     const firstImage = firstAtlas.sprite(first, true)?.image;
     expect(firstImage).toBeDefined();
-    const firstVariant = [...firstVariants][0]!;
+    const firstVariant = [...firstVariants.keys()][0]!;
     const firstVersion = masks.cache.atlasVersion(firstVariant);
-    const secondVariants = new Set<string>();
+    const secondVariants = new Map<string, number>();
     masks.cache.collectAtlasVariants(secondVariants, () =>
       masks.draw(second, surface.getCanvas(), rect, color),
     );
     await Promise.all(masks.cache.atlasJobs.values());
-    const secondVariant = [...secondVariants][0]!;
+    const secondVariant = [...secondVariants.keys()][0]!;
     expect(masks.cache.atlas(second, 24, 24, 1)).toBe(firstAtlas);
     expect(masks.cache.atlasVersion(firstVariant)).toBe(firstVersion);
     expect(
@@ -715,19 +715,19 @@ test("batched source and atlas jobs preserve generations and retire after dispos
     expect(results.every((result) => result.state === "ready")).toBe(true);
     for (const [i] of assets.entries()) masks.draw(i, surface.getCanvas(), rect, color);
     await Promise.all(cache.atlasJobs.values());
-    const variants = new Set<string>();
+    const variants = new Map<string, number>();
     cache.collectAtlasVariants(variants, () => {
       for (const [i] of assets.entries()) masks.draw(i, surface.getCanvas(), rect, color);
     });
     expect(variants.size).toBe(32);
-    const before = new Map([...variants].map((v) => [v, cache.atlasVersion(v)]));
+    const before = new Map([...variants.keys()].map((v) => [v, cache.atlasVersion(v)]));
     for (const asset of assets) {
       const atlas = cache.atlas(asset, 24, 24, 1)!;
       expect(cache.withoutAtlasChanges(() => atlas.sprite(asset, false, true))).toBeNull();
     }
     for (const asset of assets)
       expect(cache.atlas(asset, 24, 24, 1)!.sprite(asset, true)).not.toBeNull();
-    for (const variant of variants)
+    for (const variant of variants.keys())
       expect(cache.atlasVersion(variant)).toBeGreaterThan(before.get(variant)!);
     // Queue both a restore and a previously unseen atlas size, then retire the
     // last owner before their frame slice can touch any native resources.
@@ -949,7 +949,7 @@ test("clipped masks neither restore resources nor enqueue offscreen atlas varian
     const entry = masks.cache.ready.get(source)!;
     maskPictures.forget(entry);
     entry.releasePicture();
-    const variants = new Set<string>();
+    const variants = new Map<string, number>();
     const outside = { ...rect, left: 30, right: 54 };
     masks.cache.collectAtlasVariants(variants, () =>
       masks.draw(1, surface.getCanvas(), outside, color),

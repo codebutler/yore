@@ -23,6 +23,8 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "scripts/native/desktop.ts",
     "sdk/system/kernel/futex.ts",
     "sdk/platform/media/browser.ts",
+    "sdk/platform/web-audio.ts",
+    "sdk/platform/vendors/fluid-synth.ts",
     "sdk/platform/vendors/browser-runtime-bundle.ts",
   ])
     expect(inputs).not.toContain(forbidden);

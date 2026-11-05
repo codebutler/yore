@@ -35,11 +35,8 @@ declare global {
   }
 }
 
-export interface MidiTiming {
-  readonly header?: { secondsToTicks(seconds: number): number };
-  readonly duration?: number;
-  readonly durationTicks?: number;
-}
+import type { MidiSynthBackend, MidiTiming } from "../midi-synth.ts";
+export type { MidiTiming } from "../midi-synth.ts";
 
 const LIBFLUIDSYNTH_URL = new URL(
   "../../../vendor/js-synthesizer/libfluidsynth-2.4.6-with-libsndfile.js",
@@ -52,7 +49,7 @@ const JS_SYNTH_WORKLET_URL = new URL(
   import.meta.url,
 ).href;
 
-export class FluidSynthBackend {
+export class FluidSynthBackend implements MidiSynthBackend {
   #synth: VendorSynth | null = null;
   #synthNode: AudioNode | null = null;
   #output: GainNode | null = null;
@@ -237,3 +234,6 @@ export class FluidSynthBackend {
     }
   }
 }
+
+export const fluidSynthFactory = (soundFont: string): MidiSynthBackend =>
+  new FluidSynthBackend(soundFont);

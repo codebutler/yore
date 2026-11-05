@@ -17,7 +17,7 @@ import type { NativeSymbols } from "./abi.ts";
 /** Runtime-owned callbacks stay alive until the native window unregisters
  * them. The object layer owns that registration and release order. */
 export interface NativeSkiaCallback {
-  readonly ptr: number | null;
+  register(host: number): number;
   close(): void;
 }
 export interface NativeSkiaWorkerImport {
@@ -27,10 +27,14 @@ export interface NativeSkiaWorkerImport {
 
 /** The existing C ABI plus the runtime operations it cannot express as
  * ordinary scalar/buffer calls. This private boundary has no Bun imports. */
+export type NativeSkiaOutput = (a: number, b: number, c: number, d: number) => void;
+
 export interface NativeSkiaBindings {
-  readonly symbols: NativeSymbols;
+  readonly symbols: Omit<NativeSymbols, "ys_host_accessibility_frames" | "ys_host_text_geometry">;
   openWorkerSurface(): NativeSkiaWorkerImport;
-  frameCallback(call: (root: number, widget: number, output: number) => number): NativeSkiaCallback;
+  frameCallback(
+    call: (root: number, widget: number, output: NativeSkiaOutput) => number,
+  ): NativeSkiaCallback;
   geometryCallback(
     call: (
       kind: number,
@@ -38,10 +42,11 @@ export interface NativeSkiaBindings {
       revision: number,
       start: number,
       end: number,
-      output: number,
+      output: NativeSkiaOutput,
     ) => number,
   ): NativeSkiaCallback;
-  writeFloat64x4(output: number, values: readonly [number, number, number, number]): void;
+  clearFrameCallback(host: number): number;
+  clearGeometryCallback(host: number): number;
 }
 
 function requiredNumberAt(values: ArrayLike<number>, index: number, label: string): number {
@@ -1783,14 +1788,14 @@ export function createNativeSkiaFromBindings(
       accessibilityTreeFrames(frame) {
         assertWindow();
         const next = frame
-          ? bindings.frameCallback((root: number, widget: number, pointer: number) => {
+          ? bindings.frameCallback((root: number, widget: number, output: NativeSkiaOutput) => {
               try {
                 const rect = frame(root, widget);
                 if (!rect) return 0;
                 const values: Float4 = [rect.left, rect.top, rect.width, rect.height];
                 if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
                   throw new Error("Invalid accessible frame");
-                bindings.writeFloat64x4(pointer, values);
+                output(...values);
                 return 1;
               } catch (error) {
                 // Exceptions cannot unwind through AppKit; surface it on the
@@ -1801,7 +1806,7 @@ export function createNativeSkiaFromBindings(
             })
           : null;
         try {
-          status(s.ys_host_accessibility_frames(h, next?.ptr ?? null));
+          status(next ? next.register(h) : bindings.clearFrameCallback(h));
         } catch (error) {
           next?.close();
           throw error;
@@ -1826,7 +1831,7 @@ export function createNativeSkiaFromBindings(
                   revision: number,
                   start: number,
                   end: number,
-                  pointer: number,
+                  output: NativeSkiaOutput,
                 ) => {
                   try {
                     if (kind === 1) {
@@ -1839,7 +1844,7 @@ export function createNativeSkiaFromBindings(
                         range.end < range.start
                       )
                         throw new Error("Invalid native text hit range");
-                      bindings.writeFloat64x4(pointer, [range.start, range.end, 0, 0]);
+                      output(range.start, range.end, 0, 0);
                       return 1;
                     }
                     if (kind !== 0) return 0;
@@ -1848,7 +1853,7 @@ export function createNativeSkiaFromBindings(
                     const values: Float4 = [rect.left, rect.top, rect.width, rect.height];
                     if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
                       throw new Error("Invalid native text geometry");
-                    bindings.writeFloat64x4(pointer, values);
+                    output(...values);
                     return 1;
                   } catch (error) {
                     // Exceptions cannot unwind through AppKit. Surface the exact
@@ -1860,7 +1865,7 @@ export function createNativeSkiaFromBindings(
               )
             : null;
         try {
-          status(s.ys_host_text_geometry(h, next?.ptr ?? null));
+          status(next ? next.register(h) : bindings.clearGeometryCallback(h));
         } catch (error) {
           next?.close();
           throw error;

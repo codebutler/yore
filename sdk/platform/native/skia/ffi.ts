@@ -32,19 +32,41 @@ function bindingsFor(path: string): NativeSkiaBindings {
       runtimeDlopen(path, {
         ys_worker_surface_import: { args: ["u32", "u32"], returns: "u32" },
       }),
-    frameCallback: (call) =>
-      new RuntimeCallback(call, {
-        args: ["f64", "f64", "ptr"],
-        returns: "i32",
-      }),
-    geometryCallback: (call) =>
-      new RuntimeCallback(call, {
-        args: ["f64", "f64", "f64", "f64", "f64", "ptr"],
-        returns: "i32",
-      }),
-    writeFloat64x4: (pointer, values) => {
-      new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set(values);
+    frameCallback: (call) => {
+      const callback = new RuntimeCallback(
+        (root: number, widget: number, pointer: number) =>
+          call(root, widget, (a, b, c, d) => {
+            new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set([a, b, c, d]);
+          }),
+        { args: ["f64", "f64", "ptr"], returns: "i32" },
+      );
+      return {
+        register: (host) => library.symbols.ys_host_accessibility_frames(host, callback.ptr),
+        close: () => callback.close(),
+      };
     },
+    geometryCallback: (call) => {
+      const callback = new RuntimeCallback(
+        (
+          kind: number,
+          token: number,
+          revision: number,
+          start: number,
+          end: number,
+          pointer: number,
+        ) =>
+          call(kind, token, revision, start, end, (a, b, c, d) => {
+            new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set([a, b, c, d]);
+          }),
+        { args: ["f64", "f64", "f64", "f64", "f64", "ptr"], returns: "i32" },
+      );
+      return {
+        register: (host) => library.symbols.ys_host_text_geometry(host, callback.ptr),
+        close: () => callback.close(),
+      };
+    },
+    clearFrameCallback: (host) => library.symbols.ys_host_accessibility_frames(host, null),
+    clearGeometryCallback: (host) => library.symbols.ys_host_text_geometry(host, null),
   };
   libraries.set(path, { library, bindings });
   return bindings;

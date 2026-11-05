@@ -311,8 +311,16 @@ export const symbols = {
   ys_frame_acquire: { args: ["u32", "u32", "buffer", "buffer_length"], returns: "u32" },
   ys_frame_present: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },
 } as const;
+/** Typed views used by the native Skia ABI; offsets and byte lengths are preserved. */
+export type NativeSkiaBuffer =
+  | Uint8Array
+  | Uint8ClampedArray
+  | Int32Array
+  | Uint32Array
+  | Float32Array
+  | Float64Array;
 type Argument<T> = T extends "buffer" | "buffer_length"
-  ? ArrayBufferView
+  ? NativeSkiaBuffer
   : T extends "cstring"
     ? string
     : T extends "ptr"

@@ -1,0 +1,108 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "sc_frame_register",
+      "symbol": "ys_host_accessibility_frames_context",
+      "params": [
+        "u32",
+        {
+          "callback": {
+            "id": "query",
+            "params": [
+              "f64",
+              "f64",
+              "pointer",
+              {
+                "context": "query"
+              }
+            ],
+            "returns": "i32",
+            "lifetime": "retained"
+          }
+        },
+        {
+          "context": "query"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_frame_release",
+      "symbol": "ysc_frame_release",
+      "params": [
+        {
+          "callback": {
+            "release": "sc_frame_register:query"
+          }
+        },
+        {
+          "context": "sc_frame_register:query"
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sc_frame_clear",
+      "symbol": "ysc_frame_clear",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_geometry_register",
+      "symbol": "ys_host_text_geometry_context",
+      "params": [
+        "u32",
+        {
+          "callback": {
+            "id": "query",
+            "params": [
+              "f64",
+              "f64",
+              "f64",
+              "f64",
+              "f64",
+              "pointer",
+              {
+                "context": "query"
+              }
+            ],
+            "returns": "i32",
+            "lifetime": "retained"
+          }
+        },
+        {
+          "context": "query"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_geometry_release",
+      "symbol": "ysc_geometry_release",
+      "params": [
+        {
+          "callback": {
+            "release": "sc_geometry_register:query"
+          }
+        },
+        {
+          "context": "sc_geometry_register:query"
+        }
+      ],
+      "returns": "void"
+    },
+    {
+      "name": "sc_geometry_clear",
+      "symbol": "ysc_geometry_clear",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_write_float4",
+      "symbol": "ysc_write_float4",
+      "params": ["pointer", "f64", "f64", "f64", "f64"],
+      "returns": "void"
+    }
+  ]
+}

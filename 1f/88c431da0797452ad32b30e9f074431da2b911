@@ -1,0 +1,23 @@
+scripts/native/scriptc/README.md
+  s_e17d7f22a1a07d::t_d2afe11fdec428 67
+scripts/native/scriptc/probes/worker-through-argument/expected.txt
+  s_e17d7f22a1a07d::t_aec846a2e61b76 3-4
+scripts/native/scriptc/probes/worker-through-argument/main.ts
+  s_e17d7f22a1a07d::t_3fc6a82a9c13ea 22,25-28,49-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f88c431da0797452ad32b30e9f074431da2b911",
+  "prompts": {},
+  "sessions": {
+    "s_e17d7f22a1a07d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfb-2952-7710-9611-e6b656e366bf",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

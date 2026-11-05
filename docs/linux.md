@@ -225,7 +225,7 @@
 >
 > **Last updated:** 2026-08-13 (**kernel worker parse error**). The #896
 > squash left `<<<<<<< HEAD` conflict markers in
-> `vendor/linux-wasm/runtime/kernel-worker.js`. The worker is a module; those
+> `vendor/linux-wasm/runtime/kernel-worker.ts`. The worker is a module; those
 > tokens are a SyntaxError, so it dies during load — before the in-worker
 > `fatal` reporter registers — and `kernel-host.js` only sees
 > `[object Event] @ ?:0:0`. Strip the markers. Mechanical gate:
@@ -356,7 +356,7 @@
 > space + a **config-change interrupt** the `virtio_wasm` transport gained: a second
 > per-console irq (`VW_CONSOLE_CONFIG_IRQ_BASE + idx`, 24..31) that the host raises
 > on a winsize change → kernel `virtio_config_changed()` → `hvc_resize()` → SIGWINCH.
-> The host console device (`vendor/linux-wasm/runtime/virtio/console-device.js`) now
+> The host console device (`vendor/linux-wasm/runtime/virtio/console-device.ts`) now
 > offers `F_SIZE` and serves cols/rows (crossing the worker/main inversion via a
 > per-device word in the shared-queues SAB). Re-vendored the engine from
 > nix-wasm@7270130, **`ENGINE_ABI` 6→7**. pc itself is **unchanged**: the resize path
@@ -369,7 +369,7 @@
 > devices**, nix-wasm#83 — the bespoke `hvc_wasm` console backend is **retired**;
 > the guest's consoles (hvc0..hvc7) now ride the stock mainline virtio-console
 > driver via **8 single-port** host devices
-> (`vendor/linux-wasm/runtime/virtio/console-device.js`), completing the "everything
+> (`vendor/linux-wasm/runtime/virtio/console-device.ts`), completing the "everything
 > is a stock virtio device" set (fs→9p, /Ctl→vsock, console→virtio-console).
 > **Single-port, not multiport:** a multiport device adds its ports asynchronously
 > via a control vq, which races init to death on the single-CPU wasm boot, so each
@@ -449,7 +449,7 @@
 > bumped 64K→256K — one 9P Tread per chunk, ~4× fewer round-trips on a first
 > exec.) · **#141 — in-guest Nix substitutes host-built wasm packages from a
 > committed `file://` binary cache.** A read-only `nixcache` 9P export
-> (`vendor/linux-wasm/runtime/nix-cache.js`, an HTTP proxy — `baseUrl + relpath` per file, lazy)
+> (`vendor/linux-wasm/runtime/nix-cache.ts`, an HTTP proxy — `baseUrl + relpath` per file, lazy)
 > serves a real Nix binary cache; `pc-init` mounts it at `/nix-cache` and points
 > `nix.conf` `substituters` at it, so in-guest `nix-store --realise` /
 > `nix copy --from file:///nix-cache` pulls a prebuilt wasm32 package over 9P with
@@ -625,7 +625,7 @@ BusyBox  ls
                                                     drives the ring, blocks the task-worker
   → vendor/linux-wasm/runtime/ninep/ring.js         SAB ABI: doorbell + N request/reply slots
   → vendor/linux-wasm/runtime/ninep/transport.js    run(): Atomics.waitAsync loop on MAIN thread
-  → vendor/linux-wasm/runtime/ninep/server.js       9P2000.L decode → one vfs.* call → encode
+  → vendor/linux-wasm/runtime/ninep/server.ts       9P2000.L decode → one vfs.* call → encode
   → sdk/system/files/internal/*                         the real IndexedDB-backed VFS
 ```
 
@@ -684,8 +684,8 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 | `sdk/lib/linux/internal/guest-fs.ts` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `sdk/system/files/internal/backends/guest-9p.ts` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
 | `sdk/lib/linux/internal/guest-tray.ts` | Listens on vsock port **1026** for the guest XEmbed tray manager, mirrors its 24×24 RGBA icons into Yore's app-owned tray, returns left/right clicks with screen coordinates, and removes icons when the connection or kernel ends. The counterpart is on the isolated nix-wasm `feat/x11-tray-bridge-main` branch; no published channel includes it yet. |
 | `sdk/system/files/internal/backends/guest-9p.ts` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
-| `vendor/linux-wasm/runtime/ninep/server.js` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
-| `vendor/linux-wasm/runtime/boot.js` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |
+| `vendor/linux-wasm/runtime/ninep/server.ts` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
+| `vendor/linux-wasm/runtime/boot.ts` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |
 | `sdk/lib/linux/internal/desktop-entries.ts` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). Feeds the tray menu's live Applications submenu off `/Linux/run/current-system/sw/share/applications`. |
 | `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 
@@ -694,9 +694,9 @@ whole `sdk/lib/linux/internal/ninep/` tree) now live in `vendor/linux-wasm/runti
 
 | Vendored file | Role |
 |---|---|
-| `vendor/linux-wasm/runtime/index.js` | Engine entry — exports `bootNixSystem({ vfs, baseUrl })`. |
-| `vendor/linux-wasm/runtime/boot.js` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
-| `vendor/linux-wasm/runtime/session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`. `hangup(text?)` is the server-side close. `resize()` propagates the winsize to the guest tty via the virtio-console `VIRTIO_CONSOLE_F_SIZE` config-change interrupt (nix-wasm#83 follow-up; `__hvc_resize` was retired with `hvc_wasm`). |
+| `vendor/linux-wasm/runtime/index.ts` | Engine entry — exports `bootNixSystem({ vfs, baseUrl })`. |
+| `vendor/linux-wasm/runtime/boot.ts` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
+| `vendor/linux-wasm/runtime/session.ts` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`. `hangup(text?)` is the server-side close. `resize()` propagates the winsize to the guest tty via the virtio-console `VIRTIO_CONSOLE_F_SIZE` config-change interrupt (nix-wasm#83 follow-up; `__hvc_resize` was retired with `hvc_wasm`). |
 
 ### The app — `apps/linux/`
 `manifest.js` registers **Linux** (`px-terminal`, category `tool`). `index.js`
@@ -1004,7 +1004,7 @@ runs: the Playwright **headless-shell** build crashes the whole tab under the
 section (mmaps the file via `vm_mmap`, parses meminfo) and `wasm_load_executable()`
 hands the bytes to the host, which `WebAssembly.instantiate()`s the module with
 the syscall imports on the task's worker. The 9P server reports VFS files
-executable (`0755` in `vendor/linux-wasm/runtime/ninep/server.js` `modeOf` — without it `MAY_EXEC`
+executable (`0755` in `vendor/linux-wasm/runtime/ninep/server.ts` `modeOf` — without it `MAY_EXEC`
 rejects every VFS file, since chmod is a no-op), so `vm_mmap` over `trans_cb`
 serves the program bytes and a program runs straight from `/mnt/yore`.
 

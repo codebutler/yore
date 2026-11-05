@@ -117,12 +117,14 @@ export interface DialogExtraButton {
 
 // An unreachable parent (unmounted, hidden, on another desktop) degrades to
 // a screen modal.
-function sheetIsReachableOn(win: Window): boolean {
+export function sheetIsReachableOn(win: Window): boolean {
   return (
     win.lifecycle === "mounted" &&
     win.isVisible() &&
     !win.isMinimized() &&
-    !win.isClosed() &&
+    // On its desktop, not merely not closed: a Form whose Unload is running
+    // is closed and still a parent ("Save changes?" in its Unload).
+    windowSystem(win).onDesktop() &&
     windowSystem(win).isOnCurrentWorkspace()
   );
 }

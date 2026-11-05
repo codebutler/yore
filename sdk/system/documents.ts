@@ -1101,6 +1101,9 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
     const request = ++revision;
     const path = await currentPath(win, vfs);
     if (!active || request !== revision) return;
+    // A window leaving its desktop is done with its file: its draft may be
+    // on its way to the Trash, which is no recent document.
+    if (!windowSystem(win).onDesktop()) return;
     const dirty = isDraftPath(documentCfg, path) && isWindowDocumentEdited(win);
     setWindowDirty(win, dirty);
     noteRecent(documentCfg, path);

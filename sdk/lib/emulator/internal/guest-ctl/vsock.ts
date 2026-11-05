@@ -1,6 +1,6 @@
 // vsock.js — the /Ctl protocol over AF_VSOCK (sdk/lib/emulator/internal/guest-ctl), the wasm Linux
 // guest's transport (nix-wasm#10 option 3, #66, nix-wasm#60 Phase 2). The host
-// transport device (vendor/linux-wasm/runtime/virtio/vsock-device.js,
+// transport device (vendor/linux-wasm/runtime/virtio/vsock-device.ts,
 // VsockVirtioDevice) is handed in via the `vsock.onReady(device)` boot hook in
 // sdk/lib/linux.js. Protocol + seams contract: ./protocol.js.
 
@@ -16,7 +16,7 @@ interface VsockConn {
   close?: () => void;
 }
 
-// The subset of vendor/linux-wasm/runtime/virtio/vsock-device.js's
+// The subset of vendor/linux-wasm/runtime/virtio/vsock-device.ts's
 // VsockVirtioDevice this module drives — just enough to register/unregister a
 // host-side port listener (mirrors sdk/system/vnet/internal/services.ts's TcpStack comment:
 // vendor/ is excluded from the project tsconfig, so this is hand-declared

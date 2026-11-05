@@ -85,6 +85,12 @@ interface TextRun {
   folded?: boolean;
 }
 
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new RangeError(`${label} index ${index} is out of range`);
+  return value;
+}
+
 function editingDebug(phase: string, data: Record<string, unknown>): void {
   if (localStorage.getItem("yore.editor.inputDebug") === "1")
     console.debug("[editor/input]", phase, JSON.stringify(data));
@@ -1119,10 +1125,11 @@ export class CodeEditorSurface {
         high = this.#runs.length;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        if (this.#runs[middle].end <= offset) low = middle + 1;
+        if (requiredAt(this.#runs, middle, "Editor text run").end <= offset) low = middle + 1;
         else high = middle;
       }
-      const run = this.#runs[low] ?? this.#runs.at(-1)!;
+      const run = this.#runs[low] ?? this.#runs.at(-1);
+      if (!run) throw new RangeError("Editor text has no mounted text runs");
       return {
         node: run.node,
         offset: run.folded ? 0 : Math.max(0, Math.min(run.node.length, offset - run.start)),
@@ -1299,8 +1306,9 @@ export class CodeEditorSurface {
     // box: opening windows also have a perspective rotation. Keep the probes
     // in the visible scrollport so they never enlarge the document extent.
     this.#planeProbes.forEach((probe, i) => {
-      probe.style.left = `${this.#viewport.scrollLeft + planePoints[i].x}px`;
-      probe.style.top = `${this.#viewport.scrollTop + planePoints[i].y}px`;
+      const point = requiredAt(planePoints, i, "Editor plane point");
+      probe.style.left = `${this.#viewport.scrollLeft + point.x}px`;
+      probe.style.top = `${this.#viewport.scrollTop + point.y}px`;
     });
     const screenPoints = this.#planeProbes.map((probe) => {
       const rect = probe.getBoundingClientRect();
@@ -1409,16 +1417,20 @@ export class CodeEditorSurface {
           high = syntax.length;
         while (low < high) {
           const middle = (low + high) >>> 1;
-          if (syntax[middle].end <= visible.from) low = middle + 1;
+          if (requiredAt(syntax, middle, "Editor syntax range").end <= visible.from)
+            low = middle + 1;
           else high = middle;
         }
         const clipped = [];
-        for (let i = low; i < syntax.length && syntax[i].start < visible.to; i++)
+        for (let i = low; i < syntax.length; i++) {
+          const range = requiredAt(syntax, i, "Editor syntax range");
+          if (range.start >= visible.to) break;
           clipped.push({
-            ...syntax[i],
-            start: Math.max(visible.from, syntax[i].start),
-            end: Math.min(visible.to, syntax[i].end),
+            ...range,
+            start: Math.max(visible.from, range.start),
+            end: Math.min(visible.to, range.end),
           });
+        }
         syntax = clipped;
       }
       const key = JSON.stringify([
@@ -1469,7 +1481,7 @@ export class CodeEditorSurface {
         }
         let syntaxIndex = 0;
         for (let i = 0; i < points.length; i++) {
-          const start = points[i],
+          const start = requiredAt(points, i, "Editor text boundary"),
             end = points[i + 1] ?? start;
           const fold = view.hiddenFolds.find((fold) => start >= fold.from && start < fold.to);
           if (fold) {
@@ -1515,15 +1527,19 @@ export class CodeEditorSurface {
           if (end > start) {
             // The shared session resolves overlays into ordered, disjoint
             // ranges. Advance once rather than rescanning them for each span.
-            while (syntaxIndex < syntax.length && syntax[syntaxIndex].end <= start) syntaxIndex++;
+            while (
+              syntaxIndex < syntax.length &&
+              requiredAt(syntax, syntaxIndex, "Editor syntax range").end <= start
+            )
+              syntaxIndex++;
             const range = syntax[syntaxIndex];
             for (let part = start; part < end; ) {
               let next = Math.min(end, part + 4_096);
-              if (next < end && /[\uDC00-\uDFFF]/.test(view.state.text[next])) next++;
+              if (next < end && /[\uDC00-\uDFFF]/.test(view.state.text.charAt(next))) next++;
               if (
                 next < end &&
-                view.state.text[next - 1] === "\r" &&
-                view.state.text[next] === "\n"
+                view.state.text.charAt(next - 1) === "\r" &&
+                view.state.text.charAt(next) === "\n"
               )
                 next++;
               const span = document.createElement("span");
@@ -1535,7 +1551,7 @@ export class CodeEditorSurface {
                 view.state.text
                   .slice(part, next)
                   .replace(/\r/g, (_, index: number) =>
-                    view.state.text[part + index + 1] === "\n" ? "\r" : "\n",
+                    view.state.text.charAt(part + index + 1) === "\n" ? "\r" : "\n",
                   ),
               );
               span.append(node);
@@ -1739,7 +1755,9 @@ export class CodeEditorSurface {
               ? "warning"
               : "accent";
           const marker = document.createElement("span");
-          marker.dataset.editorDiagnostic = String(diagnostics[0].from);
+          marker.dataset.editorDiagnostic = String(
+            requiredAt(diagnostics, 0, "Editor diagnostic").from,
+          );
           marker.textContent = "●";
           marker.setAttribute(
             "aria-label",
@@ -2012,7 +2030,11 @@ export class CodeEditorSurface {
       });
       if (debug) chromeAt = performance.now();
       if (!this.#composing) {
-        const selection = view.selections[view.primarySelection];
+        const selection = requiredAt(
+          view.selections,
+          view.primarySelection,
+          "Primary editor selection",
+        );
         const inputWindow = textareaWindow(
           view.document,
           selection.focus,

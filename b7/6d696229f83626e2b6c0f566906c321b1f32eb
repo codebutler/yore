@@ -1,0 +1,22 @@
+apps/wire/meta.ts
+  s_748db6edac0f8f::t_915ea087d314cc 287-289
+  s_748db6edac0f8f::t_6c61006536908c 77-78,128,237,270-272,376,379-380,389,392-393,412-413,419-420,425,444,458-461,485,490
+  s_748db6edac0f8f::t_6edb8b755b5753 450-455
+  s_748db6edac0f8f::t_8a45261143a7a1 134-138,426-428,466-469,473-478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b76d696229f83626e2b6c0f566906c321b1f32eb",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

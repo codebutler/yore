@@ -201,6 +201,31 @@ class Form2 is Form {
     });
   }
 
+  for (const thread of ["main", "worker"] as const) {
+    test(`${thread}: Program.end disposes its sandbox without ending a simultaneous run`, async () => {
+      const first = await startProgramHost(project(), { thread });
+      const second = await startProgramHost(project(), { thread });
+      const firstWindow = first.formWindow();
+      const secondWindow = second.formWindow();
+      const ended = new Promise<void>((resolve) => first.environment.own(resolve));
+      try {
+        expect(await first.vm.interpret('import "system/program" for Program\nProgram.end()')).toBe(
+          0,
+        );
+        await ended;
+        expect(firstWindow.lifecycle).toBe("disposed");
+        expect(first.environment.disposed).toBe(true);
+        expect(secondWindow.lifecycle).toBe("mounted");
+        expect(second.environment.disposed).toBe(false);
+        expect(await second.click("go")).toBe(0);
+        expect(second.fakes.dialogs.shown()).toHaveLength(1);
+      } finally {
+        await first.dispose();
+        await second.dispose();
+      }
+    });
+  }
+
   test("ending the sandbox disposes a loaded form that was never shown", async () => {
     const host = await startProgramHost(addForm(blankProject(), "f_2").project);
     try {

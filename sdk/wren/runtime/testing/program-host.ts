@@ -9,7 +9,6 @@
 // a program through it, and test-run.ts's `startTestRun` (the runtime's own tests) wraps it. Not
 // imported by app code.
 
-import { createVM } from "../../index.ts";
 import type { TestVM, WrenErrorEvent } from "../../test-vm.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type {
@@ -66,15 +65,13 @@ import {
   answersAsk,
   ask,
   deliverIntent,
-  makeProgram,
   claimIntents,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../../system/program/internal/program.ts";
-import { createAskLedger } from "../ask-ledger.ts";
 import { prepareProgram } from "../program-source.ts";
+import { ProgramSession, type SessionForm } from "../program-session.ts";
 import { copyObjectId, docFormId, isDefaultCopy } from "../form-copies.ts";
-import { controlOwner } from "../control-owner.ts";
 import { programErrorText, startSource, type ObjectRef } from "../prelude.ts";
 import { STARTUP_MAIN, projectResource, type ProjectDoc } from "../project-model.ts";
 import {
@@ -117,7 +114,6 @@ import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
-import { establishWindowLifetime } from "../../../gui/internal/window-lifetime.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import type { RefuseUnfaked } from "../../types.ts";
 import type { RichTextEmbedClick } from "../../../platform/renderer/rich-text-contract.ts";
@@ -820,8 +816,6 @@ export async function startProgramHost(
     }),
   );
   let bindings: HostBindings | null = null;
-  // runtime.ts's ledger: a handler block that fails rejects its own ask.
-  const asks = createAskLedger(() => bindings?.lastFired() ?? null);
   function widgetRef(c: TestControl): ObjectRef {
     return bindings!.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
   }
@@ -833,17 +827,7 @@ export async function startProgramHost(
   const pending: (() => void)[] = [];
   const calls: unknown[][] = [];
   const printed = fakes.printer.pages();
-  const blockOwners = new Map<number, string | null>();
-  const activeForm = (): string | null => {
-    const block = bindings?.callingBlock() ?? null;
-    return block === null ? null : (blockOwners.get(block) ?? null);
-  };
-  const formLives = new Map<string, AbortController>();
-  const formLife = (fid: string): AbortSignal => {
-    let life = formLives.get(fid);
-    if (!life) formLives.set(fid, (life = new AbortController()));
-    return life.signal;
-  };
+  const activeForm = (): string | null => session.currentForm()?.id ?? null;
   // ── An attached terminal (`attachTerminal`) ──────────────────────────────
   const attached = !!opts.attachTerminal && startFormId === null;
   /** Main.run() is still running (an attached terminal program only). */
@@ -1034,7 +1018,7 @@ export async function startProgramHost(
   }
   /** Adopt the actual Form (wrench.form). Its sandbox mounts it when it
    *  shows; its lifetime ends after Unload, as in the production runtime. */
-  function adoptForm(fid: string, host: Form): void {
+  function adoptForm({ id: fid, host }: SessionForm): void {
     const docId = docFormId(fid);
     if (!forms.has(fid)) {
       const designed = forms.get(docId)!;
@@ -1044,27 +1028,18 @@ export async function startProgramHost(
     formHosts.set(fid, host);
     indexed = false;
     fidOf.set(host, fid);
-    establishWindowLifetime(host, formLife(fid));
     if (docSpec && docId === docSpec.form && host.document === null)
       attachDocument(host, documentFor());
     // What the desktop's window system gives every window: its program's
     // UndoHistory is its history (History, Undo, Redo).
     host.own(bindProgramHistory(host));
-    const teardown = () => {
-      if (formHosts.get(fid) !== host) return;
-      formHosts.delete(fid);
-      formLives.get(fid)?.abort();
-      formLives.delete(fid);
-      dropBuilt(fid);
-    };
-    windowSystem(host).onLeave(teardown);
-    host.own(() => {
-      void host
-        .close()
-        .catch(() => {})
-        .finally(teardown);
-    });
   }
+  function releaseForm({ id: fid, host }: SessionForm): void {
+    if (formHosts.get(fid) !== host) return;
+    formHosts.delete(fid);
+    dropBuilt(fid);
+  }
+
   /** Form `formId`'s toolkit Form; one its program has not used yet has
    *  none. */
   function hostForm(formId: string): Form {
@@ -1074,33 +1049,6 @@ export async function startProgramHost(
     return host;
   }
   const widgetOf = (id: string) => wrapWidget.wrap(all.get(id)!.instance.widget);
-  /** runtime.ts's: the form an event block's instance is on (the form
-   *  itself, or a control of one), or null. */
-  const formOfInstance = (instance: object): string | null => {
-    let widget: Widget;
-    try {
-      widget = wrapWidget.unwrap(instance as Parameters<typeof wrapWidget.unwrap>[0]);
-    } catch {
-      return null;
-    }
-    for (const [fid, host] of formHosts) if (host === widget) return fid;
-    // A control its form's Wren built names its form (control-owner.ts):
-    // the same rule as runtime.ts's, and nothing else, so a test of this
-    // host is a test of that one.
-    const fid = controlOwner(widget.getControlId())?.formId;
-    return fid !== undefined && forms.has(fid) ? fid : null;
-  };
-
-  const json =
-    (fn: (...args: never[]) => unknown) =>
-    (arg: string): string => {
-      const parsed: unknown = JSON.parse(arg);
-      return JSON.stringify(
-        (fn as (...a: unknown[]) => unknown)(...(Array.isArray(parsed) ? parsed : [parsed])) ??
-          null,
-      );
-    };
-
   const stepInto = opts.stepInto;
   const debugging = opts.debug;
   /** An interpret's options under Debug Test: every interpret runs under the
@@ -1116,29 +1064,51 @@ export async function startProgramHost(
         }
       : o;
   const programApp = `droplet:test-${++nextHost}`;
-  const program = makeProgram({
-    title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
-    path: "",
-    app: programApp,
-    end() {},
-    ...(opts.resources || p.resources?.length
-      ? {
-          async resource(name: string) {
-            const embedded = projectResource(p, name);
-            if (embedded) return embedded;
-            const bytes = opts.resources?.get(name);
-            if (!bytes) throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
-            return bytes;
-          },
-        }
-      : {}),
-    // Its Terminal (system/terminal), as a run attaches a terminal app's
-    // streams: attached, the fakes' terminal a test types into; otherwise
-    // `terminal`'s arguments and lines, the input ending after them.
-    ...(attached || opts.terminal || p.project.app.kind === "terminal"
-      ? { terminal: attached ? attachedTerminal() : seededTerminal() }
-      : {}),
+  /** Adapter-owned picture recordings; the session owns their VM. */
+  const recorded = new Map<string, Recorder>();
+  const onAbort = () => void session.dispose().catch(() => {});
+  const session = new ProgramSession({
+    environment: sandbox,
+    adopted: adoptForm,
+    released: releaseForm,
+    bindingFailed: opts.onBindingFailed,
+    ending: () => {
+      fakes.timers.detach(timerHost);
+      endMain("the program was ended");
+    },
+    cleanup: () => {
+      signal?.removeEventListener("abort", onAbort);
+      endSandbox(sandbox);
+      for (const rec of recorded.values()) rec.dispose();
+      recorded.clear();
+    },
+    program: {
+      title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
+      path: "",
+      app: programApp,
+      ...(opts.resources || p.resources?.length
+        ? {
+            async resource(name: string) {
+              const embedded = projectResource(p, name);
+              if (embedded) return embedded;
+              const bytes = opts.resources?.get(name);
+              if (!bytes)
+                throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+              return bytes;
+            },
+          }
+        : {}),
+      // Its Terminal (system/terminal), as a run attaches a terminal app's
+      // streams: attached, the fakes' terminal a test types into; otherwise
+      // `terminal`'s arguments and lines, the input ending after them.
+      ...(attached || opts.terminal || p.project.app.kind === "terminal"
+        ? { terminal: attached ? attachedTerminal() : seededTerminal() }
+        : {}),
+    },
   });
+  const program = session.program;
+  signal?.addEventListener("abort", onAbort, { once: true });
+  if (signal?.aborted) onAbort();
   // A document app's kind takes the files it is asked to open
   // (Program.openFile): recorded here.
   if (docSpec)
@@ -1203,166 +1173,126 @@ export async function startProgramHost(
   const errors: WrenErrorEvent[] = [];
   let blockFailed = false;
   const blockSettlers = new Set<() => void>();
-  const engine = await createVM({
-    thread: opts.thread ?? (stepInto || debugging || opts.watchdog ? "worker" : "main"),
-    modules: resolved.modules,
-    ...(opts.file ? { mainPath: opts.file } : {}),
-    ...(opts.watchdog ? { watchdog: opts.watchdog } : {}),
-    write: (text) => {
-      chunks.push(text);
-      if (attached) fakes.terminal.write(text);
-      opts.write?.(text);
-    },
-    onError: (type, module, line, message) => {
-      const event = {
-        type,
-        module,
-        line,
-        message: type === 1 ? programErrorText(message) : message,
-      };
-      errors.push(event);
-      // The error an error stop stopped at, recorded as it unwinds.
-      if (type === 1 && unrecordedErrorStop) {
-        errorStops.set(event, unrecordedErrorStop);
-        unrecordedErrorStop = null;
-      }
-    },
-    // Fake.random: the program's unseeded Random.new()s follow the seed the
-    // fakes hold when it starts, so a test that draws repeats.
-    randomSeed: fakes.random.seed(),
-    ...(stepInto
-      ? {
-          debug: {
-            blocks: { stepInto: () => true },
-            onPause: (pause: WrenDebugPause) => {
-              if (pause.reason === "step" && pause.line >= 1 && pause.line <= prefixLines)
-                debug!.resume("stepInto");
-              else stepInto(pause, debug!);
-            },
-          },
+  const engine = await session
+    .open(prepared, {
+      thread: opts.thread ?? (stepInto || debugging || opts.watchdog ? "worker" : "main"),
+      ...(opts.file ? { mainPath: opts.file } : {}),
+      ...(opts.watchdog ? { watchdog: opts.watchdog } : {}),
+      write: (text) => {
+        chunks.push(text);
+        if (attached) fakes.terminal.write(text);
+        opts.write?.(text);
+      },
+      onError: (type, module, line, message) => {
+        const event = {
+          type,
+          module,
+          line,
+          message: type === 1 ? programErrorText(message) : message,
+        };
+        errors.push(event);
+        // The error an error stop stopped at, recorded as it unwinds.
+        if (type === 1 && unrecordedErrorStop) {
+          errorStops.set(event, unrecordedErrorStop);
+          unrecordedErrorStop = null;
         }
-      : debugging
+      },
+      // Fake.random: the program's unseeded Random.new()s follow the seed the
+      // fakes hold when it starts, so a test that draws repeats.
+      randomSeed: fakes.random.seed(),
+      ...(stepInto
         ? {
             debug: {
-              stopOnErrors: true,
-              blocks: { stepInto: () => debugging.stepInto?.() ?? false },
-              onPause: (raw: WrenDebugPause) => {
-                const pause = runPauseOf(lines, {
-                  ...raw,
-                  ...(raw.message !== undefined ? { message: programErrorText(raw.message) } : {}),
-                });
-                if (stepsOn(lines, raw, pause)) debug!.resume("stepInto");
-                // runtime.ts's rule: an error passing through a form's base
-                // class after an error stopped already does not stop again.
-                else if (errorStopped && passesThrough(lines, raw, pause))
-                  debug!.resume("continue");
-                else {
-                  if (pause.reason === "error") {
-                    unrecordedErrorStop = pause;
-                    errorStopped = true;
-                  }
-                  debugging.onPause(pause, programDebug!);
-                }
+              blocks: { stepInto: () => true },
+              onPause: (pause: WrenDebugPause) => {
+                if (pause.reason === "step" && pause.line >= 1 && pause.line <= prefixLines)
+                  debug!.resume("stepInto");
+                else stepInto(pause, debug!);
               },
             },
           }
-        : {}),
-    stdlib: true,
-    program: { title: () => p.forms[0]?.doc.form.name ?? "" },
-    library: prepared.prelude,
-    methods: {
-      // A bound row's formula failed (F16 § 8.1): the run turns it into the
-      // amber cord; here it is told to `onBindingFailed` (a preview names the
-      // binding in its error). Unanswered, it surfaced as the VM's first error
-      // ("no host method answers this call"), hiding the formula's own.
-      "wrench.bindingFailed": json((fid: string, label: string, message?: string) => {
-        opts.onBindingFailed?.(docFormId(fid), label, message);
-        return null;
-      }),
-      // runtime.ts's form seam: a form object's toolkit Form, and its run id.
-      "wrench.form": (arg: string) => {
-        const [ref, fid] = JSON.parse(arg) as [unknown, string];
-        const instance = bindings!.resolve(ref) as Parameters<typeof wrapForm.unwrap>[0];
-        adoptForm(fid, wrapForm.unwrap(instance));
-        return "null";
-      },
-    },
-    hosts: {
-      bindings: [...fakes.bindings, formConstructor],
-      // This harness forgives a dialog with no queued driver action by
-      // closing it (null). A real run waits until the form closes. Each
-      // time a dialog's showDialog() waits, the actions queued for it
-      // (`modal`, `modalClose`, `modalDo`) run first.
-      onWait: (wire, answered, call) => {
-        if (wire !== "gui/form.Form.showDialog") return;
-        // Its dialog: the newest one no other waiting call is.
-        let dialog = dialogOfCall.get(call);
-        if (!dialog) {
-          const taken = new Set(dialogOfCall.values());
-          dialog = [...formHosts.values()].reverse().find((f) => f.isDialog() && !taken.has(f));
-          if (!dialog) return;
-          dialogOfCall.set(call, dialog);
-          dialog.own(() => dialogOfCall.delete(call));
-        }
-        const drive = () => {
-          // isDialog becomes true before Load. Input must wait for the
-          // actual mounted window; the sandbox's onWindow wakes this same
-          // driver once presentation has finished.
-          if (answered() || dialog.isClosed() || !dialog.isVisible()) return;
-          while (pending.length) {
-            pending.shift()!();
-            if (answered()) return;
+        : debugging
+          ? {
+              debug: {
+                stopOnErrors: true,
+                blocks: { stepInto: () => debugging.stepInto?.() ?? false },
+                onPause: (raw: WrenDebugPause) => {
+                  const pause = runPauseOf(lines, {
+                    ...raw,
+                    ...(raw.message !== undefined
+                      ? { message: programErrorText(raw.message) }
+                      : {}),
+                  });
+                  if (stepsOn(lines, raw, pause)) debug!.resume("stepInto");
+                  // runtime.ts's rule: an error passing through a form's base
+                  // class after an error stopped already does not stop again.
+                  else if (errorStopped && passesThrough(lines, raw, pause))
+                    debug!.resume("continue");
+                  else {
+                    if (pause.reason === "error") {
+                      unrecordedErrorStop = pause;
+                      errorStopped = true;
+                    }
+                    debugging.onPause(pause, programDebug!);
+                  }
+                },
+              },
+            }
+          : {}),
+      hosts: {
+        bindings: [...fakes.bindings, formConstructor],
+        // This harness forgives a dialog with no queued driver action by
+        // closing it (null). A real run waits until the form closes. Each
+        // time a dialog's showDialog() waits, the actions queued for it
+        // (`modal`, `modalClose`, `modalDo`) run first.
+        onWait: (wire, answered, call) => {
+          if (wire !== "gui/form.Form.showDialog") return;
+          // Its dialog: the newest one no other waiting call is.
+          let dialog = dialogOfCall.get(call);
+          if (!dialog) {
+            const taken = new Set(dialogOfCall.values());
+            dialog = [...formHosts.values()].reverse().find((f) => f.isDialog() && !taken.has(f));
+            if (!dialog) return;
+            dialogOfCall.set(call, dialog);
+            dialog.own(() => dialogOfCall.delete(call));
           }
-          if (!opts.holdDialogs) void dialog.close().catch(() => {});
-        };
-        dialogDrivers.set(dialog, drive);
-        drive();
+          const drive = () => {
+            // isDialog becomes true before Load. Input must wait for the
+            // actual mounted window; the sandbox's onWindow wakes this same
+            // driver once presentation has finished.
+            if (answered() || dialog.isClosed() || !dialog.isVisible()) return;
+            while (pending.length) {
+              pending.shift()!();
+              if (answered()) return;
+            }
+            if (!opts.holdDialogs) void dialog.close().catch(() => {});
+          };
+          dialogDrivers.set(dialog, drive);
+          drive();
+        },
+        ...(opts.refuseUnfaked ? { refuseUnfaked: opts.refuseUnfaked } : {}),
+        onBindings: (made) => {
+          bindings = made;
+        },
+        onBlockSettled: ({ kind, id, failed, idle }) => {
+          if (idle) errorStopped = false;
+          if (kind === "fire")
+            session.asks.settled(
+              id,
+              failed === id
+                ? ([...errors].reverse().find((e) => e.type === 1)?.message ?? "The app failed.")
+                : null,
+            );
+          if (failed !== null) blockFailed = true;
+          for (const wake of blockSettlers) wake();
+          blockSettlers.clear();
+        },
       },
-      ...(opts.refuseUnfaked ? { refuseUnfaked: opts.refuseUnfaked } : {}),
-      onBindings: (made) => {
-        bindings = made;
-      },
-      // A block runs as the form that handed it over, including a timer made
-      // in another form's Load inside a Click handler.
-      caller: () => {
-        const host = formHosts.get(activeForm() ?? "");
-        return { program, environment: sandbox, ...(host ? { window: host } : {}) };
-      },
-      // runtime.ts's: an event block is its object's form's; any other the
-      // form whose code handed it over.
-      blockCaller: (id, subscribed, owner) => {
-        const instance = subscribed?.instance ?? owner;
-        const fid = (instance && formOfInstance(instance)) ?? activeForm();
-        blockOwners.set(id, fid);
-        if (fid === null) return;
-        const host = formHosts.get(fid);
-        return {
-          program,
-          environment: sandbox,
-          ...(host ? { window: host } : {}),
-          signal: formLife(fid),
-        };
-      },
-      onBlockSettled: ({ kind, id, failed, idle }) => {
-        if (idle) errorStopped = false;
-        if (kind === "release") blockOwners.delete(id);
-        if (kind === "fire")
-          asks.settled(
-            id,
-            failed === id
-              ? ([...errors].reverse().find((e) => e.type === 1)?.message ?? "The app failed.")
-              : null,
-          );
-        if (failed !== null) blockFailed = true;
-        for (const wake of blockSettlers) wake();
-        blockSettlers.clear();
-      },
-    },
-  }).catch((e: unknown) => {
-    fakes.timers.detach(timerHost);
-    endSandbox(sandbox);
-    throw e;
-  });
+    })
+    .catch(async (e: unknown) => {
+      await session.dispose();
+      throw e;
+    });
   // The VM is up (its worker spawned, its stdlib loaded): what follows is the
   // program's own time.
   opts.onVmReady?.();
@@ -1389,7 +1319,7 @@ export async function startProgramHost(
       errors.length = 0;
     },
     setRandomSeed: engine.setRandomSeed,
-    dispose: engine.dispose,
+    dispose: () => session.dispose(),
     ...(engine.debugger ? { debugger: engine.debugger } : {}),
     ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),
   };
@@ -1429,40 +1359,9 @@ export async function startProgramHost(
    *  last window ends
    *  the program (`endWhenClosed`). */
   let booted = false;
-  /** Undo everything the host put in place: its timers, its UI environment,
-   *  its VM. Once, however often it is asked (dispose, an abort, a failed
-   *  boot). */
-  let tearingDown: Promise<void> | null = null;
-  /** Each Canvas's recording surface (`paint`), by control id. */
-  const recorded = new Map<string, Recorder>();
-  const teardown = (): Promise<void> =>
-    (tearingDown ??= (async () => {
-      fakes.timers.detach(timerHost);
-      // An attached Main.run() parked in readLine never comes back by itself.
-      endMain("the program was ended");
-      try {
-        endSandbox(sandbox);
-        // A loaded form need not have been shown. It has no sandbox mount
-        // to dispose it; it still ends with the program, as on the desktop.
-        for (const [fid, form] of formHosts) {
-          if (form.lifecycle !== "detached") continue;
-          formLives.get(fid)?.abort();
-          form.dispose();
-        }
-        // The Canvases' recording surfaces leave their registry (the page's
-        // outlives the program; a worker's is told before the worker ends).
-        for (const rec of recorded.values()) rec.dispose();
-        recorded.clear();
-      } finally {
-        // Whatever else failed, the program's VM (its worker) ends.
-        await vm.dispose();
-      }
-    })());
-  // Aborted while booting, a startup interpret parked in a host call never
-  // comes back: disposing the VM ends it (its interpret rejects).
-  const onAbort = () => void teardown().catch(() => {});
-  signal?.addEventListener("abort", onAbort, { once: true });
-  if (signal?.aborted) onAbort();
+  /** The session ends the VM and forms; its observers release the sandbox
+   *  and recording resources. All disposal paths share that one ending. */
+  const teardown = () => session.dispose();
   const contains = (root: WidgetNode, id: number): boolean =>
     root.id === id || root.childNodes.some((c) => contains(c, id));
   const BUTTONS: Record<string, number> = { left: 0, middle: 1, right: 2 };
@@ -2352,7 +2251,7 @@ export async function startProgramHost(
         throw new Error(`VERB_NOT_IMPLEMENTED: the program answers no verb ${verb}`);
       return answered(
         `Verbs.${verb}`,
-        asks.track(() => ask(program, "verb", verb, (args ?? {}) as JsonValue)),
+        session.asks.track(() => ask(program, "verb", verb, (args ?? {}) as JsonValue)),
       );
     },
     async exportAs(format, value) {
@@ -2360,7 +2259,7 @@ export async function startProgramHost(
         throw new Error(`the program answers no export ${format}`);
       return answered(
         `Exports.${format}`,
-        asks.track(() => ask(program, "export", format, (value ?? null) as JsonValue)),
+        session.asks.track(() => ask(program, "export", format, (value ?? null) as JsonValue)),
       );
     },
     copies: () =>

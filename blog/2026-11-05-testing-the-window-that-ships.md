@@ -153,3 +153,27 @@ choices. The old sandbox driver still addresses the default form, while the
 application's generated document launch creates copies. Resolving that driver
 mapping belongs with the shared session owner. Extracting the text removes one
 source of drift without hiding the execution and lifetime work still ahead.
+
+## One owner for the running program
+
+R12 gave callbacks a native owner context, including when a nested callback
+raises an error or stops in the debugger. That made the next move possible:
+`ProgramSession` now owns the Program, its VM, the form lifetimes and callback
+owner map for both hosts. Adapters observe form adoption and release. They
+supply an environment and service bindings, but cannot supply a second caller
+stack or replace the form protocol.
+
+This exposed a concrete difference hidden in the old sandbox: its
+`Program.end()` hook did nothing. Ending is now the session's responsibility.
+Tests execute that public call in both VM modes while another program runs;
+only the first program's windows and VM end. Another test holds acquisition of
+a real VM until after End, then verifies the late VM is disposed once. End also
+has to release an unshown loaded form, survive a reentrant End, and finish VM
+cleanup even when a form or an observer throws.
+
+The adapters still perform their own startup stages and diagnostic presentation
+in this phase. The sandbox's synthetic document attachment remains too. Sharing
+ownership is a meaningful boundary: neither adapter creates its own VM, form
+AbortController or callback owner map anymore. Sharing stage execution and
+moving the document driver to generated copies are the next pieces, not claims
+made by this extraction.

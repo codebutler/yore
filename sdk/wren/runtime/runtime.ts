@@ -107,13 +107,11 @@
 // event; Program answers for the project.
 
 import type { JsonValue } from "../../std/json-value.ts";
-import { establishWindowLifetime } from "../../gui/internal/window-lifetime.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
 import type { DesktopLayerKind } from "../../system/wallpaper.ts";
-import type { Widget, Window } from "../../gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
-import { after, type Timer } from "../../std/timers.ts";
 import {
   onKeptWindowClosed,
   windowsKeptBy,
@@ -134,13 +132,10 @@ import type {
   WrenSetLineResult,
   WrenStopReason,
   WrenValueRef,
-  WrenVM,
 } from "../index.ts";
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
-import { wrapWidget } from "../generated/gui/toolkit/host.ts";
-import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { findClass, outline } from "./code-model.ts";
 import { docFormId } from "./form-copies.ts";
@@ -154,8 +149,9 @@ import {
   wrenString,
   bootFormParts,
 } from "./prelude.ts";
-import { createAskLedger } from "./ask-ledger.ts";
 import { prepareProgram } from "./program-source.ts";
+import { ProgramSession, type SessionForm, type SessionVM } from "./program-session.ts";
+import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import {
   errorReports,
   fiberEnding,
@@ -163,19 +159,16 @@ import {
   uncompiledLibrary,
   type ErrorReport,
 } from "./run-bridge.ts";
-import { controlOwner } from "./control-owner.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import {
   abandonAsks,
   answersAsk,
   ask,
   deliverIntent,
-  makeProgram,
   noteLaunchUrl,
   type ProgramIntent,
   type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
-import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { locateLibraryLine, type LibraryReader, type ResolvedLibraries } from "./libraries.ts";
 import { readText } from "../../system/files.ts";
@@ -515,7 +508,7 @@ let replSerial = 0;
  *  made its toolkit Form and told the host, wrench.form) until its Form is
  *  disposed. A form closed and shown again is a fresh object: a RunForm of
  *  its own under the same run id. */
-interface RunForm {
+interface RunForm extends SessionForm {
   /** Its run id: the designer form's id for its default copy, `<docId>~<n>`
    *  for a copy its class made (a document's copy too). */
   readonly id: string;
@@ -525,9 +518,6 @@ interface RunForm {
   handlers: Map<string, number>;
   /** The toolkit Form its Wren object is. */
   readonly host: Form;
-  /** What its code starts (timers, subscriptions, its blocks) ends with it;
-   *  it also keeps the window it shows. */
-  readonly life: AbortController;
 }
 
 /** A designer form: what each of its run forms starts from. */
@@ -554,7 +544,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
-  let vm: WrenVM | null = null;
+  let vm: SessionVM | null = null;
   let busy = 0;
   /** Step Into from design, until the first stop (see interpret). */
   let stepPending = false;
@@ -600,8 +590,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let errorSheetOpen = false;
   /** Lines each applied edit's class compiled at (see applyNow). */
   const swapWindows: { unit: string; start: number; end: number }[] = [];
-  /** Whether each form's class declared `construct new()` at boot (its boot
-   *  class calls super() then; a re-swap keeps it that way). */
   const unregister = proc.registerTeardown(() => end());
   // The run is an explicit process service while its VM is alive. A form can
   // close during a waiting handler, which may still show another form. The
@@ -631,21 +619,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Every window the program shows is kept by its lifetime (a form's by
     // its own, Window.show): they leave as their lifetimes end, without an
     // Unload — the program is over. A form never shown goes with its Form.
-    runLifetime.abort();
-    for (const f of forms.values()) {
-      f.life.abort();
-      if (f.host.lifecycle !== "mounted") f.host.dispose();
-    }
-    abandonAsks(program, () => new Error("The app has ended."));
+    void session.dispose().catch((error: unknown) => dbg("end failed", errorText(error)));
     startupDone();
-    vm?.dispose();
     vm = null;
     resolveEnded();
-  }
-
-  /** Run `fn` once, `ms` from now, unless the run has ended by then. */
-  function later(ms: number, fn: () => void): Timer {
-    return after(ms, fn, { signal: runLifetime.signal });
   }
 
   /** The project's own files' lines, swaps included (debug-lines.ts). */
@@ -665,46 +642,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // host has — its drawing thread, its page setup, a document's chrome —
   // and lets it go when it is disposed.
 
-  /** Form object `fid`'s toolkit Form (`ref`, the Wren handle) is made. */
-  function adoptForm(fid: string, ref: unknown): void {
-    const b = bindings;
-    if (!b) throw new Error("The run's bindings are not ready.");
-    const design = designs.get(docFormId(fid));
-    if (!design) throw new Error("That form is not in the running project.");
-    const host = wrapForm.unwrap(b.resolve(ref) as Parameters<typeof wrapForm.unwrap>[0]);
-    const f: RunForm = {
-      id: fid,
-      doc: design.doc,
-      handlers: design.handlers,
-      host,
-      life: new AbortController(),
-    };
-    establishWindowLifetime(host, f.life.signal);
-    forms.set(fid, f);
-    dbg("adopt", design.doc.form.name, fid);
-    host.pageSetup(page);
-    // Its canvases and picture boxes draw in the program's own thread.
-    setWindowDrawing(host, vm?.drawing ?? null);
-    // It goes once its Unload has run: as its window starts to leave, or —
-    // disposed without a close (its sheet's owner went) — once the Unload
-    // that disposal runs has finished.
-    windowSystem(host).onLeave(() => teardownForm(f));
-    host.own(() => {
-      void host
-        .close()
-        .catch(() => {})
-        .finally(() => teardownForm(f));
-    });
+  /** Observe a form adopted by the session; keep the IDE's design metadata. */
+  function adoptForm(owned: SessionForm): void {
+    const design = designs.get(docFormId(owned.id))!;
+    const f: RunForm = { ...owned, doc: design.doc, handlers: design.handlers };
+    forms.set(f.id, f);
+    dbg("adopt", design.doc.form.name, f.id);
+    f.host.pageSetup(page);
+    setWindowDrawing(f.host, vm?.drawing ?? null);
   }
 
-  /** Form `f`'s Form is disposed (closed, its window gone; or the run
-   *  ended): what its code started ends, and its layer goes. */
-  function teardownForm(f: RunForm): void {
-    if (f.life.signal.aborted) return;
+  function teardownForm(owned: SessionForm): void {
+    const f = forms.get(owned.id);
+    if (!f || f.host !== owned.host) return;
     dbg("teardown", f.doc.form.name, f.id);
-    // What its code started ends with its Unload (Timers, Bus, its blocks).
-    f.life.abort();
-    if (forms.get(f.id) === f) forms.delete(f.id);
+    forms.delete(f.id);
     queueMicrotask(maybeEnd);
   }
 
@@ -750,9 +702,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Which handler block each open ask was fired into (ask-ledger.ts), so
    *  a block that fails rejects its own ask with its own error. */
-  const asks = createAskLedger(() => bindings?.lastFired() ?? null);
   function askProgram(kind: "verb" | "export", name: string, value: JsonValue) {
-    return asks.track(() => ask(program, kind, name, value));
+    return session.asks.track(() => ask(program, kind, name, value));
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
@@ -800,7 +751,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  windows — in the IDE the app is Wrench, its designer and every other
    *  run included. */
   function codeWindows(): Window[] {
-    const lifetimes = [runLifetime.signal, ...[...forms.values()].map((f) => f.life.signal)];
+    const lifetimes = [session.signal, ...[...forms.values()].map((f) => f.signal)];
     return [...new Set(lifetimes.flatMap((signal) => windowsKeptBy(signal)))];
   }
 
@@ -820,7 +771,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     const loaded = [...forms.values()].some((f) => f.host.isLoaded() && !f.host.isClosed());
-    const windows = windowsKeptOpen(runLifetime.signal);
+    const windows = windowsKeptOpen(session.signal);
     dbg("maybeEnd", { loaded, windows, busy });
     if (!loaded && windows === 0) end();
   }
@@ -846,12 +797,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // A Dialog comes up as a sheet on the form whose code asked. What a call
   // starts (a timer, a bus subscription) belongs to that form: it ends when
   // the form unloads, and everything ends when the program does.
-  const runLifetime = new AbortController();
-  // A window code showed outside any form's event (Main.run()'s) keeps the
-  // program running; when the last one closes, the next step may end it.
-  onKeptWindowClosed(runLifetime.signal, () => {
-    if (!over()) maybeEnd();
-  });
   // Program.resource: an IDE run reads beside the project's file.
   const folder = info.file ? info.file.slice(0, info.file.lastIndexOf("/")) : "";
   const externalResource =
@@ -873,75 +818,51 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
     : externalResource;
   // The program Program answers for: the project (a made app's, too).
-  const program = makeProgram({
-    title: info.title ?? project.forms[0]?.doc.form.name ?? "",
-    path: info.path ?? "",
-    app: info.app,
-    // After the host call that asked returns: ending disposes the VM.
-    end: () => void later(0, () => end()),
-    // Asks go through the run's ledger, so a failing handler block fails
-    // its own ask (a document's Export ▸ asks this way).
-    ask: (kind, name, value) =>
-      (kind === "verb" ? callVerb(name, value) : callExport(name, value)) as Promise<JsonValue>,
-    ...(readResource ? { resource: readResource } : {}),
-    // A terminal app's process streams are its Terminal (system/terminal).
-    ...(info.terminal ? { terminal: programTerminal(info.terminal) } : {}),
+  const session = new ProgramSession({
+    environment: desktopEnvironment(),
+    ending: end,
+    adopted: adoptForm,
+    released: teardownForm,
+    bindingPushed: cb.bindingPushed,
+    bindingFailed: cb.bindingFailed,
+    blockAdopted: (id, owned, objectId, event) => {
+      const f = owned ? forms.get(owned.id) : null;
+      const object =
+        objectId === "Form"
+          ? "Form"
+          : (f?.doc.controls.find((c) => c.id === objectId)?.name ?? objectId ?? "");
+      if (event) {
+        blockEvents.set(id, { object, event });
+        wiringTrace("adopt", id, event, object, f?.doc.form.name);
+      }
+      dbg("block adopted", id, f?.doc.form.name ?? "program");
+    },
+    program: {
+      title: info.title ?? project.forms[0]?.doc.form.name ?? "",
+      path: info.path ?? "",
+      app: info.app,
+      // Asks go through the run's ledger, so a failing handler block fails
+      // its own ask (a document's Export ▸ asks this way).
+      ask: (kind, name, value) =>
+        (kind === "verb" ? callVerb(name, value) : callExport(name, value)) as Promise<JsonValue>,
+      ...(readResource ? { resource: readResource } : {}),
+      // A terminal app's process streams are its Terminal (system/terminal).
+      ...(info.terminal ? { terminal: programTerminal(info.terminal) } : {}),
+    },
   });
-  /** Who is calling: the form whose code runs now. The bindings keep this
-   *  for each block handed over and answer the block's own host calls with
-   *  it, so its window is read when they run, and the block ends with the
-   *  form. Its window has an independent lifetime established at adoption,
-   *  so showing another form never gives that window the asker's lifetime. */
-  function callerOf(f: RunForm | null): Omit<Caller, "environment"> {
-    return {
-      get window() {
-        // The form whose code asks, while its window is on its desktop;
-        // otherwise (hidden away, or code outside any form) a screen
-        // modal, never a sheet on an unrelated window.
-        return f && showing(f) ? f.host : null;
-      },
-      get signal() {
-        return f?.life.signal ?? runLifetime.signal;
-      },
-      program,
-    };
-  }
-  function caller(): Omit<Caller, "environment"> {
-    // Code outside a form handler can create a window after the form closes.
-    // Keep those host calls alive for the run; blocks adopted by a form still
-    // use callerOf(f) and end with that form's lifetime.
-    return { ...callerOf(currentForm()), signal: runLifetime.signal };
-  }
-  /** The form each block handed to the host belongs to (a timer's tick
-   *  runs on it): the form whose code handed it over. */
-  const blockOwners = new Map<number, string | null>();
+  const program = session.program;
+  onKeptWindowClosed(session.signal, () => {
+    if (!over()) maybeEnd();
+  });
   function currentForm(): RunForm | null {
-    const block = bindings?.callingBlock() ?? null;
-    const id = block === null ? null : (blockOwners.get(block) ?? null);
-    currentDbg("current", id, block);
-    return id === null ? null : (forms.get(id) ?? null);
+    const owned = session.currentForm();
+    currentDbg("current", owned?.id ?? null, bindings?.callingBlock() ?? null);
+    return owned ? (forms.get(owned.id) ?? null) : null;
   }
   /** What each event block subscribed to (the object's name on its form,
    *  and the event): what a sample it cannot be given is reported as. */
   const blockEvents = new Map<number, { object: string; event: string }>();
   const wiringDbg = storage.get("yore.wrench.wiringDebug") === "1";
-  /** The run form an event block's instance is on: the form itself, a
-   *  control of one, or a row control of a Repeater on one. */
-  function formOfInstance(instance: object): { f: RunForm; object: string } | null {
-    let widget: Widget;
-    try {
-      widget = wrapWidget.unwrap(instance as Parameters<typeof wrapWidget.unwrap>[0]);
-    } catch {
-      return null;
-    }
-    for (const f of forms.values()) if (f.host === widget) return { f, object: "Form" };
-    // A control its form's Wren built names that form (control-owner.ts).
-    const owner = controlOwner(widget.getControlId());
-    const f = owner ? forms.get(owner.formId) : undefined;
-    if (!owner || !f) return null;
-    const spec = f.doc.controls.find((c) => c.id === owner.designId);
-    return { f, object: spec?.name ?? owner.designId };
-  }
   const wiringTrace = (...args: unknown[]) => {
     if (wiringDbg) console.debug("[wrench-wiring]", ...args);
   };
@@ -949,45 +870,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** What a failing block is called: its form and the method its error's
    *  frame runs ("Form1.button1_Click"), else its form's, else the program's. */
   function labelOf(id: number, report?: ErrorReport): string {
-    const owner = blockOwners.get(id);
+    const owner = session.blockOwner(id);
     const form = owner ? forms.get(owner) : null;
     const method = report?.frame?.replace(/\(.*$/, "");
     if (form) return method ? `${form.doc.form.name}.${method}` : `${form.doc.form.name}'s code`;
     return method ?? "the program's code";
   }
-  const json =
-    (fn: (...args: never[]) => unknown) =>
-    async (arg: string): Promise<string> => {
-      const parsed: unknown = JSON.parse(arg);
-      const value = await (fn as (...a: unknown[]) => unknown)(
-        ...(Array.isArray(parsed) ? parsed : [parsed]),
-      );
-      return JSON.stringify(value ?? null);
-    };
-  const methods: Record<string, (arg: string) => unknown> = {
-    // The ONE form seam: a form object's first use made its toolkit Form
-    // (WrenchForms_.boot_), and this is its run id. Posted before any of
-    // its blocks cross, so they are attributed to it.
-    "wrench.form": (arg: string) => {
-      const [ref, fid] = JSON.parse(arg) as [unknown, string];
-      adoptForm(fid, ref);
-      return "null";
-    },
-    // A bound row pushed a value to its control (F16 § 8.1): the designer
-    // pulses that row's cord. Posted only while an IDE run asks
-    // (WrenchBind_.pulsing_).
-    "wrench.bindingPushed": json((fid: string, control: string, key: string) => {
-      cb.bindingPushed?.(docFormId(fid), control, key);
-      return null;
-    }),
-    // A bound row's formula failed (F16 § 8.1): the designer's form and the
-    // binding's label, for the amber cord.
-    "wrench.bindingFailed": json((fid: string, label: string) => {
-      cb.bindingFailed?.(docFormId(fid), label);
-      return null;
-    }),
-  };
-
   // ── Interprets ──────────────────────────────────────────────────────────
   async function interpret(
     source: string,
@@ -1116,11 +1004,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     // The callback may have unwound inside another form's waiting dialog.
     // Its captured owner, not that outer caller, owns the error sheet.
-    const ownerId = r.context ? blockOwners.get(r.context) : undefined;
+    const ownerId = r.context ? session.blockOwner(r.context) : undefined;
     const owner = ownerId ? forms.get(ownerId) : undefined;
     if (
       r.context &&
-      (!blockOwners.has(r.context) || (ownerId && (!owner || owner.life.signal.aborted)))
+      (!session.hasBlock(r.context) || (ownerId && (!owner || owner.signal.aborted)))
     )
       return;
     const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
@@ -1131,7 +1019,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         title: `${titleFor(ownerId)} — Run-time error`,
         buttons: ["End", "Continue", ...(debugging ? ["Show Code"] : [])],
         parent: dialogParent(ownerId),
-        signal: runLifetime.signal,
+        signal: session.signal,
       },
     ).finally(() => {
       errorSheetOpen = false;
@@ -1505,11 +1393,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         vm?.debugger?.resume("continue");
         return;
       }
-      const ownerId = raw.context ? blockOwners.get(raw.context) : undefined;
+      const ownerId = raw.context ? session.blockOwner(raw.context) : undefined;
       const owner = ownerId ? forms.get(ownerId) : undefined;
       if (
         raw.context &&
-        (!blockOwners.has(raw.context) || (ownerId && (!owner || owner.life.signal.aborted)))
+        (!session.hasBlock(raw.context) || (ownerId && (!owner || owner.signal.aborted)))
       ) {
         vm?.debugger?.resume("continue");
         return;
@@ -1526,7 +1414,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         message: next.message ?? "Error",
         where,
         parent: dialogParent(ownerId),
-        signal: runLifetime.signal,
+        signal: session.signal,
       }).finally(() => {
         errorSheetOpen = false;
       });
@@ -1646,43 +1534,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const startup = project.project.startup;
     resolved = prepared.resolved;
     try {
-      const { createVM } = await import("../index.ts");
-      const created = await createVM({
+      const created = await session.open(prepared, {
         thread: "worker",
-        stdlib: true,
-        modules: resolved.modules,
         // The project's run-time type checks: an IDE run only, never a made app.
         ...(debugging && project.project.checkTypes ? { checkAnnotations: true } : {}),
         ...(info.file ? { mainPath: info.file } : {}),
-        // Each form's controls are built as this device lays them out (a
-        // phone's own values, form-model.ts withMobileOverrides).
-        library: prepared.prelude,
-        methods,
         hosts: {
           bindings: [],
-          caller,
           onBindings: (made) => {
             bindings = made;
           },
           onEventError: (id, error) => {
-            const owner = blockOwners.get(id);
+            const owner = session.blockOwner(id);
             const form = owner ? forms.get(owner) : null;
             reportEventSampleError(cb.output, id, blockEvents.get(id), form?.doc.form.name, error);
-          },
-          // An event block belongs to the form its object is on (the form,
-          // a control, a row control); any other block to the form whose
-          // code handed it over.
-          blockCaller: (id, subscribed, owner) => {
-            const instance = subscribed?.instance ?? owner;
-            const on = instance ? formOfInstance(instance) : null;
-            const f = on?.f ?? currentForm();
-            if (subscribed) {
-              blockEvents.set(id, { object: on?.object ?? "", event: subscribed.event });
-              wiringTrace("adopt", id, subscribed.event, on?.object, f?.doc.form.name);
-            }
-            blockOwners.set(id, f?.id ?? null);
-            dbg("block adopted", id, f?.doc.form.name ?? "program");
-            return f ? callerOf(f) : undefined;
           },
           onBlockSettled: ({ kind, id, failed, idle }) => {
             const reports = errorReports(records.splice(0), true);
@@ -1706,9 +1571,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             // report a successful early block not at all, and its ask leaves
             // the ledger when it is answered.
             if (kind === "fire")
-              asks.settled(id, failed === id ? (runtime?.message ?? "The app failed.") : null);
+              session.asks.settled(
+                id,
+                failed === id ? (runtime?.message ?? "The app failed.") : null,
+              );
             if (kind === "release") {
-              blockOwners.delete(id);
               blockEvents.delete(id);
               wiringTrace("release", id);
             }
@@ -1756,13 +1623,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           name: () => cb.projectName(),
         }),
       });
-      if (over()) {
-        created.dispose();
-        return;
-      }
+      if (over()) return;
       vm = created;
       pushBreakpoints();
     } catch (error) {
+      if (over()) return;
       cb.output({ kind: "error", text: `Could not start the Wren VM: ${String(error)}` });
       end();
       return;

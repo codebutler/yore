@@ -1,0 +1,57 @@
+apps/amp/backend-hybrid.ts
+  s_c50b2544a38862::t_d78da264d3c37a 29
+apps/amp/backend-soundfont.ts
+  s_c50b2544a38862::t_fe86491d5e56f3 15-16
+scripts/e2e/qemu-audio.mjs
+  s_c50b2544a38862::t_72735d7564277d 81-82
+scripts/e2e/wine-bridges.mjs
+  s_c50b2544a38862::t_3802848343cd6e 212
+sdk/platform/audio-bridge.ts
+  s_c50b2544a38862::t_b4241a313d78fe 8-9
+sdk/platform/audio-graph-host.ts
+  s_c50b2544a38862::t_1a2557cba98141 1-116
+sdk/platform/audio-host-selection.test.ts
+  s_c50b2544a38862::t_b5daa38cf273e0 1-129
+sdk/platform/audio-playback.test.ts
+  s_c50b2544a38862::t_c3522383f8c1b2 2-3,12,51,95
+sdk/platform/audio-worklet-sink.ts
+  s_c50b2544a38862::t_c27ed0cd1893e7 3-4
+sdk/platform/audio.ts
+  s_c50b2544a38862::t_37daf4b04bc7a1 1-3,10-30,32-35,40,43-45,80,86,89,92,94-100,102-107,111,118,122,124,126,130-134,138-142,145,148,151,154,157,159-160,163,166,168-169
+sdk/platform/browser-audio-environment.ts
+  s_c50b2544a38862::t_5f2dd0ccf60828 1
+sdk/platform/browser-speech.ts
+  s_c50b2544a38862::t_43e5722305ef8e 1-2
+sdk/platform/drum-synth.ts
+  s_c50b2544a38862::t_6b89d3d791eead 24
+sdk/platform/media/browser.ts
+  s_c50b2544a38862::t_9c2ac5276c1083 1-2
+sdk/platform/native/audio/graph-worker.ts
+  s_c50b2544a38862::t_294f9ff5b3c068 7-8,109
+sdk/platform/native/audio/task-fixture.ts
+  s_c50b2544a38862::t_5a504cc528cf83 2
+sdk/platform/vendors/fluid-synth.ts
+  s_c50b2544a38862::t_f258ceff710fc3 6-7
+sdk/platform/web-audio.ts
+  s_c50b2544a38862::t_b571a2b796c324 1-516
+sdk/system/audio/backends.ts
+  s_c50b2544a38862::t_a74ab203d339a3 14-16
+shell/bootstrap-host.ts
+  s_c50b2544a38862::t_8ec0eaf336cc76 24-25,67,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eabb9be2d6d12d022a85057175e45ad208f3abc5",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

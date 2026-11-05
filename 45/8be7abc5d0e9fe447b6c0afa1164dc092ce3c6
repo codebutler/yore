@@ -1,0 +1,34 @@
+docs/engine-modules.md
+  s_02aab1b5d5ec4e::t_93c1d0cdbd6548 45-46
+  s_02aab1b5d5ec4e::t_f71609f78318f0 42,44
+apps/legacy-classic-worker-syntax.test.ts
+  s_02aab1b5d5ec4e::t_91cbc7e827baec 6
+  s_02aab1b5d5ec4e::t_86182a1b14e1c4 7
+vite.config.mts
+  s_02aab1b5d5ec4e::t_91cbc7e827baec 81
+  s_02aab1b5d5ec4e::t_a2aadc4d90ca7b 82
+jsconfig.json
+  s_02aab1b5d5ec4e::t_db2f3f863bd856 2
+scripts/vendor-engine-modules.mjs
+  s_02aab1b5d5ec4e::t_4e86fd8a032922 45
+sdk/platform/vendors/doom-pthread.ts
+  s_02aab1b5d5ec4e::t_bc95ba67604326 4-6,9
+sdk/platform/vendors/doom-worker-host.ts
+  s_02aab1b5d5ec4e::t_2659a855ab53a4 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "458be7abc5d0e9fe447b6c0afa1164dc092ce3c6",
+  "prompts": {},
+  "sessions": {
+    "s_02aab1b5d5ec4e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abe0-6c7d-74d2-b735-79866cb7a905",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

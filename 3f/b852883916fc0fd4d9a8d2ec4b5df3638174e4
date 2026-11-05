@@ -1,0 +1,59 @@
+sdk/system/windows/internal/cluster-drag.test.ts
+  s_c8d97e7f5db6f0::t_1d05d65592f541 80-91,93,113,136
+  s_c8d97e7f5db6f0::t_5507fb2c1a2eea 108
+sdk/platform/renderer/window-frame-contract.ts
+  s_c8d97e7f5db6f0::t_2981680efd4476 440-442
+sdk/platform/renderer/radial-gradient.test.ts
+  s_c8d97e7f5db6f0::t_4d8f2dfb35c5b2 94-95,97-102,109-123,128-133,135-138
+  s_c8d97e7f5db6f0::t_d4d02eb26c25f5 124-127,134
+  s_c8d97e7f5db6f0::t_5b1ee0fc42b3ad 139
+sdk/platform/renderer/skia-paint-trace.test.ts
+  s_c8d97e7f5db6f0::t_3e141b55d748dc 263,267,270,285-306,309
+sdk/system/windows/internal/cluster.ts
+  s_c8d97e7f5db6f0::t_2981680efd4476 385-387,389
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_c8d97e7f5db6f0::t_df04ee7b46826f 1443
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_c8d97e7f5db6f0::t_1893b17fc3d582 1085
+  s_c8d97e7f5db6f0::t_df04ee7b46826f 823,830,838,1084,1092
+  s_c8d97e7f5db6f0::t_7397f9c1cb1e4b 871-872,1146-1159,1177
+sdk/platform/renderer/window-frame-contract.test.ts
+  s_c8d97e7f5db6f0::t_df04ee7b46826f 202
+sdk/platform/renderer/skia-window-effects.ts
+  s_c8d97e7f5db6f0::t_d2768f0a1f399f 48-50,88-93,356-359,374,526-546,903-908
+sdk/platform/renderer/skia-renderer.ts
+  s_c8d97e7f5db6f0::t_df04ee7b46826f 11041,11048,11063
+sdk/platform/renderer/dom/window-frame-renderer.test.ts
+  s_c8d97e7f5db6f0::t_3c4b584d0d012c 257-260
+  s_c8d97e7f5db6f0::t_b1971c0a43b177 251-256,261-266
+sdk/platform/renderer/skia-window-effects.test.ts
+  s_c8d97e7f5db6f0::t_77ba6c01c2c38a 839,866-868,878,894-929,932,940-988
+  s_c8d97e7f5db6f0::t_c04a371b4f2396 893
+  s_c8d97e7f5db6f0::t_c380cc5badc1d4 930-931,933-939
+  s_c8d97e7f5db6f0::t_8c10fbada0ce22 989
+sdk/platform/renderer/radial-gradient.ts
+  s_c8d97e7f5db6f0::t_d4d02eb26c25f5 77,93,95-100
+sdk/platform/renderer/skia-picture-debug.test.ts
+  s_c8d97e7f5db6f0::t_ff8f8c84a8b6e0 4-10,16,53-69
+  s_c8d97e7f5db6f0::t_aa8b3cb8c978d4 70-72
+sdk/platform/renderer/skia-paint-trace.ts
+  s_c8d97e7f5db6f0::t_ac04a25b4d9ce8 101-103,114-116,119,124,136,167-168
+sdk/platform/renderer/skia-picture-debug.ts
+  s_c8d97e7f5db6f0::t_583859661f334d 65-66,70-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fb852883916fc0fd4d9a8d2ec4b5df3638174e4",
+  "prompts": {},
+  "sessions": {
+    "s_c8d97e7f5db6f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4371e3c4-329a-4413-93cd-a051b49dbfd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

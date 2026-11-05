@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-05T11:25:00Z</updated>
+  <updated>2026-11-05T14:00:14Z</updated>
+  <entry>
+    <title>Waiting for the answer</title>
+    <id>2026-11-05-waiting-for-the-answer</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-05-waiting-for-the-answer.md"/>
+    <published>2026-11-05T14:00:14Z</published>
+    <updated>2026-11-05T14:00:14Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="wren"/>
+    <category term="wasm"/>
+    <category term="performance"/>
+    <category term="debugging"/>
+    <summary>Moving the binding wire&#39;s JSON parser into C exposed a garbage-collection lifetime bug and a misleading event benchmark. Measuring a completed callback takes more than awaiting the function that queued it.</summary>
+    <link rel="related" href="paseo://agents/64c889d1-c356-441e-b40f-8983caaf142f" title="Session"/>
+    <content type="text/markdown" src="2026-11-05-waiting-for-the-answer.md"/>
+  </entry>
   <entry>
     <title>Defaults have callers</title>
     <id>2026-11-05-defaults-have-callers</id>

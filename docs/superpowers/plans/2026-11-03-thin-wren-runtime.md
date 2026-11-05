@@ -288,6 +288,9 @@ binding · 4 toolkit/system gap first.
        window is the form's own lifetime; where its dialog sheets is the
        asker's window. The alternative is a second lifetime on `Caller`
        ("what keeps the windows it shows"), a bindings change.
+       **Superseded by R9/R12:** adoption now establishes an independent Window
+       lifetime once; caller signals stay fixed, and native callback context
+       replaces the temporary entered-fid scope.
      - **Fid namespaces.** VM serials are `docId~<n>` (form-copies.ts' separator), host document tokens
        `docId~d<n>`, the default copy `docId`. Default copies are still made
        at boot (today's behaviour): the boot claims `docId` through
@@ -551,8 +554,8 @@ binding · 4 toolkit/system gap first.
      14,577 tests passed, 135 platform skips, zero failures. An earlier run
      hit a transient ANGLE fixture cleanup failure; its isolated rerun and
      the complete final suite pass. The relay test needs local socket access.
-   - R12 is **not complete**. Keep `enter/leave`, `asSelf_`, and synchronous
-     UserControl raises. An owned-callback prototype using Fiber.try preserved
+   - At the R9 boundary, R12 remained open: `enter/leave` and `asSelf_`
+     were retained to preserve synchronous UserControl raises. An owned-callback prototype using Fiber.try preserved
      results and catchability but rethrowing lost the original error trace.
      It is not in this change; do not use reportErrors to report caught errors.
      A generic VM context/trace solution must precede removing these paths.
@@ -562,28 +565,27 @@ binding · 4 toolkit/system gap first.
      must contain one error at Detail's unit/line. Removing `asSelf_` put that
      sheet behind Detail on Main. Restoring it matches main. A breakpoint
      stops at `failButton_Click()`, unit `f_2`, line 5 on both revisions.
-     Preserve this in a real-runtime regression before R12 removes the scope.
+     R12 now covers this in `run-context.test.ts` before removing the scope.
 
 ## Remaining boundary audit (2026-11-05)
 
 R1–R8, R10–R11, R13–R18 and R20 retain the completed work documented above
-and in the merged series. R9 is the focused change above. R12 remains open.
-R19 also remains concrete work: `control-preview.ts` still requests
-`wrench.previewFrame` and constructs its Painter with `fromMap_`; the
-coordinator owns that follow-up. The headless test host migration is a
-separate active change and must not be described as finished by this PR.
+and in the merged series. R9 is covered above; R12 is implemented and locally validated below. R19
+landed as #2343 and is described below. The test host uses real Forms after
+#2339 and shares R12's callback-context semantics; shared source preparation
+(#2346) and the remaining program-session extraction are separately owned
+follow-ups, not complete in this change.
 
-The production run host now retains five messages: form adoption,
-enter/leave, bindingPushed and bindingFailed. Adoption gives the program host
+The production run host now retains three messages: form adoption,
+bindingPushed and bindingFailed. Adoption gives the program host
 its form identity. The binding messages are intentional IDE instrumentation:
 pulses are emitted only when the IDE requests them, and failures identify
 an isolated bound row for the amber cord/design preview diagnostic. They
 are not widget setters, application services, or an alternate binding path.
 
 
-The headless test host (`testing/program-host.ts`) is NOT to be unified with
-the runtime's current protocol: after steps 1–8 most of it disappears, and
-what is left runs in the sandbox environment like any program.
+The remaining test-host extraction shares environment-injected program machinery;
+it must not recreate the retired enter/leave protocol or a second caller stack.
 
 ## R19 — generated design-preview Paint (2026-11-05)
 
@@ -604,3 +606,74 @@ All four gates pass. Clock was compared against main in the browser, including
 property repaint, color changes and errors; its existing clipping is recorded
 rather than hidden. Exact sources, commands and limitations:
 [design-preview evidence](../../wren-control-preview.md).
+
+
+## R12 — native callback ownership (2026-11-05)
+
+The merged generic fork API (#18, hardened by #19, pinned at
+`c9c0560f5fb7538b2939a53525deb7a2c88f2f2c`) attaches opaque data to individual
+closures and reads the nearest active association through the existing frame
+and fiber chain. It neither wraps errors nor replaces fibers. The checked setter
+rejects nonclosures structurally, including a user class named `Fn`; both pc
+backends demonstrated the unsafe class-name check failing before the fix.
+The fork's complete native suite passes 912 tests / 4,161 expectations.
+
+Generated event invocations carry their callback id on a fresh invocation
+closure. Synchronous owned callbacks capture only an id and resolve the live
+function at invocation; release removes the function and its captured owner.
+The generic binding dispatcher validates/adopts an explicit owner before the
+wrapper can run. An unknown released context yields an aborted caller, never
+an outer form's ownership. Host calls, buffered posts, binary calls, debugger
+stops and pre-unwind error reports carry that native context on both threads.
+
+The runtime and sandbox host derive form ownership from subscribed objects or
+the explicit owned callback's object. Form lifetimes stay independent of their
+calling form. Removed `wrench.enter`, `wrench.leave`, `asSelf_`, and the unused
+`current-form` stack. UserControl lifecycle/custom raises use owned synchronous
+callbacks and release them when their part goes; normal callbacks still use
+the generated event subscription and settlement path. Binding pulse/failure
+messages remain intentional IDE diagnostics, as explained above.
+
+Final evidence:
+
+- `owned-callback.test.ts` covers both threads, nested/reentrant callbacks,
+  synchronous results, caught error identity versus one uncaught original
+  trace, explicit release/owner abort, suspended release without stale fallback,
+  early host blocks during an await, buffered positional/JSON posts and binary
+  calls, invalid owners/ids and spoofed function classes. Worker debugger
+  evaluation has an independent context and restores the original context after
+  success/error; stop-on-error retains it after nested evaluation. Watchdog End
+  preserves the failing owner and restores the next invocation.
+- `run-context.test.ts` uses actual mounted Forms and transient windows.
+  Detail's nested-dialog event error retains its own sheet and `f_2:5` trace.
+  A custom event raised by Detail runs synchronously on subscribing Main:
+  its dialog parents Main and its timer stops with Main while Detail survives.
+  Caught errors produce no sheet/report; uncaught errors preserve `f_1:9` and
+  Main as parent in both app and IDE modes. The IDE case failed before adding
+  captured context to DebugPause; using the outer running block selected Detail.
+- The sandbox host's main/worker regressions cover nested Load and cross-form
+  custom-event timer ownership/lifetime. The latter failed before adaptation
+  (timer owner f_2) and passes with the subscribing f_1 owner. The old mutable
+  entered-form stack is gone from both hosts.
+
+- Agent-browser comparison against fresh main
+  `83d2340789d99143eca6f3eebe50b5975b9f581f` matches wallpaper and made-saver
+  rendering, one desktop command per Ctrl+S, content-only key routing with
+  Detail explicitly activated, text-field exclusion, and no saver key route.
+  Both revisions stop in `Form2.failButton_Click()` at `f_2:5`; debugger
+  evaluation works. Main's Unload prompt remains parented to visible Main;
+  active Detail can cover that prompt on both revisions until Main is
+  activated. After dismissal Main closes and Detail remains usable.
+- The first full suite found four low-level Form Load fixture failures: raw
+  `Callbacks_.add` ids bypassed adoption and therefore correctly received an
+  aborted unknown caller. The fixture now passes its block through a generated
+  Probe callback, retaining the deterministic onWait trigger and nested Load
+  output/window assertions (25 focused tests pass). No generic ownership
+  fallback or compatibility adoption API was added.
+
+- Final lint, formatting, typecheck, generated-binding check and complete suite
+  pass: **14,653 tests passed, 135 platform skips, zero failures** across all
+  four shards (3,242 / 3,769 / 4,493 / 3,149). Retired enter/leave fixture stubs
+  are removed; their 15 focused tests also pass. R9's separate CI run hit two
+  runner-test failures and is held for the test-host owner's scoped diagnostic
+  and cancellation-fixture correction; this does not claim that CI passed.

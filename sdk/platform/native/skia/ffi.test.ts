@@ -1421,10 +1421,17 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
     // texture has busy time of its own with no Skia buffer (so the present
     // buffer's span is all of it), and the first is far above the second. No
     // absolute floor: a fast GPU copies 640x480 in microseconds.
+    //
+    // The warm-up frame's Skia buffer may complete after that frame was
+    // measured; it then lands in the next frame as a late span. One empty
+    // frame after the warm-up takes it, and is not sampled. A late span
+    // that still arrives is the warm-up's, not the copy's: such a sample
+    // keeps its own checks but stays out of the median.
     const emptyBusy = async (mode: "0" | "1") => {
       const probe = outputWindow(owner, mode, { gpuTime: true });
       try {
         await timedFrame(probe, (canvas) => canvas.clear(owner.kit.WHITE)); // warm up
+        await timedFrame(probe, () => {}); // settles a late warm-up span
         const samples: NativeGpuFrameTiming[] = [];
         for (let i = 0; i < 5; i++) samples.push((await timedFrame(probe, () => {})).timing);
         return samples;
@@ -1432,11 +1439,14 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
         probe.dispose();
       }
     };
-    const median = (samples: NativeGpuFrameTiming[]) =>
-      samples.map((t) => t.busyMs).sort((a, b) => a - b)[2]!;
+    const median = (samples: NativeGpuFrameTiming[]) => {
+      const own = samples.filter((t) => t.lateSpans === 0);
+      expect(own.length).toBeGreaterThanOrEqual(3);
+      return own.map((t) => t.busyMs).sort((a, b) => a - b)[Math.floor(own.length / 2)]!;
+    };
     const copies = await emptyBusy("1");
     for (const timing of copies) {
-      expect(timing).toMatchObject({ buffers: 0, lateSpans: 0 });
+      expect(timing.buffers).toBe(0);
       expect(timing.busyMs).toBeGreaterThan(0); // the present buffer's span: the copy
     }
     const withCopy = median(copies);
@@ -1447,9 +1457,11 @@ gpuTimeTest("metal output texture frames are timed with their copy", async () =>
   }
 });
 
-// A frame the attribution refuses (its present ended before the previous
-// frame's GPU work did: no window) keeps its spans: they are the next measured
-// frame's own buffers, not lost and not late.
+// A frame the attribution refuses (presentEnd < lastBusyEnd: its present ended
+// before the previous frame's GPU work did, so it has no window) passes its
+// spans to the next measured frame, where they count in `buffers` only: they
+// lie before that frame's window opens (the previous frame's busy end), so
+// none of their time is in its `busyMs`, and they are not late spans.
 gpuTimeTest("a frame with no window passes its spans to the next frame", () => {
   const owner = createNativeSkia(library!);
   try {
@@ -1463,6 +1475,9 @@ gpuTimeTest("a frame with no window passes its spans to the next frame", () => {
     ]);
     expect(rows.map((r) => r.frame)).toEqual([1, 3]);
     expect(rows[1]).toMatchObject({ frame: 3, buffers: 2, lateSpans: 0 });
+    // Frame 3's own buffer (1 ms) and its present (0.5 ms); frame 2's span
+    // (2–2.5) ended before frame 1's work did (4), so it adds nothing.
+    expect(rows[1]!.busyMs).toBeCloseTo(1.5, 6);
   } finally {
     owner.dispose();
   }

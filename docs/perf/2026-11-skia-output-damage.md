@@ -1019,7 +1019,12 @@ set it. `YORE_SKIA_GPU_TIME_TRACE=1` adds `[native-gpu-time]` lines.
     still runs reads that frame's work too (a clear-only frame read 22 ms
     unclipped behind a 300-rect frame). Counted once, in the earlier frame.
     A Skia buffer outside any frame (a readback between frames) is counted in
-    the next frame.
+    the next frame. `busyMs` can exceed `frameMs` only when `lateSpans > 0`
+    (by at most the late spans' union, which lies before the window); with no
+    late spans it is at most `frameMs`. The spans of a frame refused for
+    having no window (its present ended before the previous frame's work did)
+    count in the next frame's `buffers` only: they end before its window
+    opens, so they add nothing to its `busyMs`.
   - `idleGapMs` (`gpuIdleGapMs`): `frameMs` less the in-window busy time: the
     GPU waiting on the CPU.
   - `tailMs`: present `GPUEndTime` − max(window start, CPU time just after

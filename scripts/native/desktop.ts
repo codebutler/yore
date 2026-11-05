@@ -503,6 +503,8 @@ export async function createNativeRenderer(options: {
   // the screen does not show it. An idle desktop draws no next frame, so
   // retryFrame presents it again (drawNow) until one is shown, backing off
   // while presents keep finding none (an occluded window that is not hidden).
+  // The wait doubles to PRESENT_RETRY_MAX_MS, so a window un-occluded while
+  // backed off can wait up to 250 ms before its retry shows the frame.
   let unshownFrame = false;
   const presentRetry = createPresentRetryBackoff({
     initialMs: NATIVE_PUMP_INTERVAL_MS,

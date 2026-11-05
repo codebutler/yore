@@ -1505,6 +1505,13 @@ export class SkiaTree {
   #bulkPictureHold: { since: number; frames: number; replies: number } | null = null;
   #paintRevision = 0;
   #layoutRevision = 0;
+  /** The layout revision a display list compares (`#presentationInputs`):
+   *  the last layout that changed anything but a paint-only widget motion's
+   *  sampled values. A flush whose inputs differ only by the motion clock,
+   *  with every running property paint-only, lays out the same boxes and
+   *  extents; only the moving nodes paint differently, and a list drawn
+   *  around them (`#drawAroundAnimating`) repaints exactly those. */
+  #listLayoutRevision = 0;
 
   /** Any shown layout change that can alter a retained point hit. */
   get hitRevision(): number {
@@ -3296,17 +3303,42 @@ export class SkiaTree {
     this.cachedPicture = null;
     this.#damaged.clear();
     const target = backing.getCanvas();
+    // `yore.skia.damageVerify`: the raster before the repaint, so a
+    // difference can say whether its pixels were repainted at all.
+    const before = damageVerifyEnabled()
+      ? target.readPixels(0, 0, {
+          width: backing.width(),
+          height: backing.height(),
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        })
+      : null;
     try {
-      for (const rect of damage) {
+      for (const damaged of damage) {
+        // Out to whole raster pixels. At a fractional scale an edge can land
+        // on a pixel's centre (window x 481 at 1.5: raster 745.5), and the
+        // GPU decides that tie one way for the clear and another for the
+        // draws: the pixel is drawn over without being cleared, and a
+        // shadow there darkens with every repaint (dpr 1.5, Text's right
+        // edge). A pixel-aligned clip has no tie; the paint below covers it.
+        const left = Math.floor((damaged.left - origin.left) * scale);
+        const top = Math.floor((damaged.top - origin.top) * scale);
+        const right = Math.ceil((damaged.right - origin.left) * scale);
+        const bottom = Math.ceil((damaged.bottom - origin.top) * scale);
+        const rect: Rect = {
+          left: left / scale + origin.left,
+          top: top / scale + origin.top,
+          right: right / scale + origin.left,
+          bottom: bottom / scale + origin.top,
+          width: (right - left) / scale,
+          height: (bottom - top) / scale,
+        };
         target.save();
         try {
+          target.clipRect(kit.LTRBRect(left, top, right, bottom), kit.ClipOp.Intersect, false);
           target.scale(scale, scale);
           target.translate(-origin.left, -origin.top);
-          target.clipRect(
-            kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom),
-            kit.ClipOp.Intersect,
-            false,
-          );
           target.clear(kit.TRANSPARENT);
           paint(
             target,
@@ -3326,7 +3358,7 @@ export class SkiaTree {
       if (!this.cachedPicture) this.releasePicture();
     }
     if (this.cachedPicture && damageVerifyEnabled())
-      this.#verifyDamage(backing, damage, origin, scale, paint);
+      this.#verifyDamage(backing, damage, origin, scale, paint, before);
   }
 
   /** `yore.skia.damageVerify`: paint the whole window into a scratch surface
@@ -3337,6 +3369,7 @@ export class SkiaTree {
     origin: { readonly left: number; readonly top: number },
     scale: number,
     paint: (canvas: SkiaCanvas, cull?: PaintCull, cacheRootOpacity?: boolean) => void,
+    before: Uint8Array | Float32Array | null = null,
   ): void {
     const { kit } = this.target;
     const scratch = backing.getCanvas().makeSurface({
@@ -3371,6 +3404,7 @@ export class SkiaTree {
         top = pixels.height,
         right = 0,
         bottom = 0;
+      let first = -1;
       if (ours && theirs && ours.length === theirs.length) {
         for (let i = 0; i < ours.length; i += 4) {
           let delta = 0;
@@ -3378,6 +3412,7 @@ export class SkiaTree {
             delta = Math.max(delta, Math.abs(ours[i + channel]! - theirs[i + channel]!));
           maximum = Math.max(maximum, delta);
           if (delta <= 1) continue;
+          if (first < 0) first = i;
           const x = (i / 4) % pixels.width,
             y = Math.floor(i / 4 / pixels.width);
           left = Math.min(left, x);
@@ -3391,6 +3426,41 @@ export class SkiaTree {
           `after repainting ${damage.length} rect(s), ${Math.round(damage.reduce((sum, rect) => sum + rect.width * rect.height, 0))} px² (max delta ${maximum}` +
           `${maximum > 1 && Number.isFinite(maximum) ? `, difference bbox ${left},${top}–${right},${bottom}` : ""})`,
       );
+      if (first >= 0 && ours && theirs) {
+        // Where the repaint's clip fell, in raster pixels, and the first
+        // differing pixel before the repaint, after it, and as a full paint
+        // draws it: `before` equal to `repainted` means the clip left it
+        // out; `repainted` darker than `before` and climbing over repaints
+        // means it was drawn over without being cleared (a clip-edge tie).
+        const device = (rect: Rect) => ({
+          window: [rect.left, rect.top, rect.right, rect.bottom],
+          raster: [
+            (rect.left - origin.left) * scale,
+            (rect.top - origin.top) * scale,
+            (rect.right - origin.left) * scale,
+            (rect.bottom - origin.top) * scale,
+          ],
+        });
+        const at = (data: ArrayLike<number> | null) =>
+          data ? Array.from({ length: 4 }, (_, c) => data[first + c]!) : null;
+        const detail = {
+          root: this.scene.rootId,
+          scale,
+          origin,
+          rects: damage.map(device),
+          pixel: [(first / 4) % pixels.width, Math.floor(first / 4 / pixels.width)],
+          before: at(before),
+          repainted: at(ours),
+          full: at(theirs),
+        };
+        // Its own prefix: the `[skia-damage]` lines are one per check.
+        console.info("[skia-damage-detail]", detail);
+        // The last few, for a harness (`--dump yoreSkiaDamageDetail`).
+        const ring = ((globalThis as { yoreSkiaDamageDetail?: unknown[] }).yoreSkiaDamageDetail ??=
+          []);
+        ring.push(detail);
+        if (ring.length > 20) ring.splice(0, ring.length - 20);
+      }
     } finally {
       scratch.dispose();
     }
@@ -3401,7 +3471,7 @@ export class SkiaTree {
   #presentationInputs(): PresentationInputs {
     return {
       scene: this.scene.revision,
-      layout: this.#layoutRevision,
+      layout: this.#listLayoutRevision,
       paint: this.#paintRevision,
       fonts: this.target.text.fontRevision,
       images: this.images.revision,
@@ -3437,13 +3507,22 @@ export class SkiaTree {
     // A canvas that cannot replay a list under its matrix (rotated) paints
     // it live at `blit`; this decides only what the host can do.
     const cachingOff = !pictureCachingEnabled() || !kit.PictureRecorder || !into.drawPicture;
+    // A widget motion of paint-only properties (a tray icon's brightness
+    // flash) moves no box and no extent (`#listLayoutRevision`): its nodes
+    // are drawn around like animating ones. Any other motion, or the layout
+    // worker's, paints the root direct.
+    const motionKept =
+      this.widgetMotion.active &&
+      this.widgetMotion.paintOnly() &&
+      !(this.layout instanceof ThreadedSceneLayout && this.layout.motionActive);
+    const motionDirect = this.motionActive && !motionKept;
     const otherwiseCached =
-      !cachingOff && this.windowMirrors.size === 0 && !this.motionActive && !this.#samplesSurfaces;
+      !cachingOff && this.windowMirrors.size === 0 && !motionDirect && !this.#samplesSurfaces;
     // An animating painter (a tray icon's pulse, a spinner) keeps the list
     // when what animates can be bounded; decided only when nothing else
     // forces a direct paint.
     const animatingNodes =
-      otherwiseCached && this.painter.animating ? this.painter.animatingNodes() : null;
+      otherwiseCached && (this.painter.animating || motionKept) ? this.#listAnimatingNodes() : null;
     const regions = animatingNodes ? this.#animatingRegions(animatingNodes) : null;
     const animatingDirect = regions !== null && !Array.isArray(regions);
     this.#preparedAnimating = animatingNodes?.length
@@ -3464,14 +3543,14 @@ export class SkiaTree {
       // Whether the animation alone would force it, when another reason
       // already does (so it was not decided above).
       const refused =
-        reasons && this.painter.animating
-          ? (regions ?? this.#animatingRegions(this.painter.animatingNodes()))
+        reasons && (this.painter.animating || motionKept)
+          ? (regions ?? this.#animatingRegions(this.#listAnimatingNodes()))
           : regions;
       if (reasons) {
         if (cachingOff) reasons.push("caching-off");
         if (this.windowMirrors.size > 0) reasons.push("mirrors");
         if (refused && !Array.isArray(refused)) reasons.push("painter-animating");
-        if (this.motionActive) reasons.push("motion");
+        if (motionDirect) reasons.push("motion");
         if (this.#samplesSurfaces) reasons.push("samples-surfaces");
       }
       const animating = reasons?.length ? this.#traceAnimating() : "";
@@ -3594,9 +3673,7 @@ export class SkiaTree {
     this.#listSnapshot = { ...change.snapshot, left: this.left, top: this.top };
     // The record was a full paint: the painter's animating set is now this
     // instant's.
-    this.#displayListAnimating = this.painter.animating
-      ? this.painter.animatingNodes().map(({ id }) => id)
-      : [];
+    this.#displayListAnimating = this.#listAnimatingNodes().map(({ id }) => id);
     noteWindowPicture(this.scene.rootId, "recorded", "displayList");
     const evicted = this.#evicted;
     this.#evicted = false;
@@ -3735,6 +3812,18 @@ export class SkiaTree {
       const bottom = Math.ceil((this.top + region.bottom) * scale) / scale - this.top;
       return { left, top, right, bottom, width: right - left, height: bottom - top };
     });
+  }
+
+  /** The nodes a display list is drawn around: the painter's animating
+   *  nodes, and those a paint-only widget motion moves. */
+  #listAnimatingNodes(): { readonly id: WidgetId }[] {
+    const nodes: { readonly id: WidgetId }[] = this.painter.animating
+      ? [...this.painter.animatingNodes()]
+      : [];
+    if (this.widgetMotion.active && this.widgetMotion.paintOnly())
+      for (const { id } of this.widgetMotion.running())
+        if (!nodes.some((node) => node.id === id)) nodes.push({ id });
+    return nodes;
   }
 
   #explainRegionsRefused(refused: RegionsRefused): string {
@@ -4551,6 +4640,7 @@ export class SkiaTree {
     }
     // The layout revision and changed-node delta describe this repaint.
     this.#layoutRevision++;
+    this.#listLayoutRevision = this.#layoutRevision;
     this.target.invalidate?.();
   }
 
@@ -4652,6 +4742,18 @@ export class SkiaTree {
       noteSkippedFlush();
       return;
     }
+    // Only the motion clock moved, and every running property is
+    // paint-only: the same boxes and extents, the moving nodes painted at a
+    // new instant (`#listLayoutRevision`). A threaded layout answers later
+    // and is not reasoned about.
+    const motionOnly =
+      this.#flushedInputs !== null &&
+      !(this.layout instanceof ThreadedSceneLayout) &&
+      this.widgetMotion.paintOnly() &&
+      plainEqual(
+        { ...(this.#flushedInputs as Record<string, unknown>), widgetMotionTime: null },
+        { ...inputs, widgetMotionTime: null },
+      );
     for (const id of this.#textMeasureScopes.keys())
       if (!this.scene.has(id)) this.#textMeasureScopes.delete(id);
     if (
@@ -4681,6 +4783,8 @@ export class SkiaTree {
       budget.end(charge);
     }
     this.#layoutRevision++;
+    if (!motionOnly || this.layout instanceof ThreadedSceneLayout)
+      this.#listLayoutRevision = this.#layoutRevision;
     this.#flushedInputs = plainClone(inputs);
     if (started) noteFlush(performance.now() - started, this.layout.size);
     // Shows this layout until the worker's first one lands; the next flush

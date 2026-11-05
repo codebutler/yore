@@ -98,12 +98,17 @@ export class SharedQueues {
     const b = slotBase(dev, q);
     if (Atomics.load(this.i32, b + 8) !== 1) return null;
     const i = this.i32;
-    const u32 = (lo: number, hi: number): number => (i[lo] >>> 0) + (i[hi] >>> 0) * 0x100000000;
+    const at = (index: number): number => {
+      const value = i[index];
+      if (value === undefined) throw new RangeError(`Shared queue slot ${index} is out of bounds`);
+      return value;
+    };
+    const u32 = (lo: number, hi: number): number => (at(lo) >>> 0) + (at(hi) >>> 0) * 0x100000000;
     return {
       desc: u32(b + 0, b + 1),
       avail: u32(b + 2, b + 3),
       used: u32(b + 4, b + 5),
-      num: i[b + 6],
+      num: at(b + 6),
     };
   }
 

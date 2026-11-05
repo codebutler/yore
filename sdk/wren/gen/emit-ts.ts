@@ -906,7 +906,9 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
     cx.helpers.add("nul");
     return `nul(${expr})`;
   }
-  return `(${expr} == null ? null : ${inner(expr)})`;
+  const converted = inner("value");
+  const isAsync = converted.includes("await ");
+  return `(${isAsync ? "async " : ""}(value) => value == null ? null : ${converted})(${expr})`;
 }
 
 /** A constructor's caller parameter: `c` when its arguments use the caller
@@ -1024,17 +1026,23 @@ function eventWire(e: EventIR, cx: HostCx): string {
   const cls = cx.classes.get(e.sample)!;
   const names = e.params.map((_p, i) => `p${i}`);
   // A union sample (a DesignChange) has each field on some variants only:
-  // read them off the sample as a record.
+  // narrow with `in` so absent properties stay undefined and common fields
+  // retain their declared types.
   const src = (f: FieldIR) =>
     e.spread
       ? `p${e.params.findIndex((p) => p.name === f.tsName)}`
       : cls.union
-        ? `(p0 as unknown as Readonly<Record<string, never>>).${f.tsName}`
+        ? `(${JSON.stringify(f.tsName)} in p0 ? p0.${f.tsName} : undefined)`
         : `p0.${f.tsName}`;
   // `source` is the bindings' to fill in (the object whose event it is).
+  const eventValue = (f: FieldIR) => {
+    const value = src(f);
+    if (f.type.optional) return value;
+    return `((value) => { if (value === undefined) throw new Error(${JSON.stringify(`Missing ${f.tsName} in ${e.tsName} event`)}); return value; })(${value})`;
+  };
   const fields = cls.fields
     .filter((f) => !(f.type.k === "handle" && f.type.byName))
-    .map((f) => `${str(f.name)}: ${toHost(src(f), f.type, cx)}`);
+    .map((f) => `${str(f.name)}: ${toHost(eventValue(f), f.type, cx)}`);
   const context = (e.context ?? []).map((c) => (c ? `c.${c} ?? undefined` : "undefined"));
   const sample = `{ ${fields.join(", ")} }`;
   const value = nullableSample(e) ? `p0 == null ? null : ${sample}` : sample;

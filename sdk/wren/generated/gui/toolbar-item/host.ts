@@ -27,7 +27,7 @@ export const membersToolbarItem = (o: M.ToolbarItem): ClassImpl<typeof D.Toolbar
       },
       getContent: (_a, _c) => {
         const r = o.getContent();
-        return r == null ? null : wrapWidget.wrap(r);
+        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
     },
     events: {},

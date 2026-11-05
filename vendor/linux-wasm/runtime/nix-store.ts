@@ -47,15 +47,23 @@ function base32(bytes: Uint8Array, len: number): string {
   let value = 0;
   let out = "";
   for (let i = 0; i < bytes.length && out.length < len; i++) {
-    value = (value << 8) | bytes[i];
+    const byte = bytes[i];
+    if (byte === undefined) throw new RangeError(`Nix hash byte ${i} is missing`);
+    value = (value << 8) | byte;
     bits += 8;
     while (bits >= 5 && out.length < len) {
       bits -= 5;
-      out += NIX_B32[(value >>> bits) & 31];
+      const char = NIX_B32[(value >>> bits) & 31];
+      if (char === undefined) throw new RangeError("Nix base32 alphabet is incomplete");
+      out += char;
       value &= (1 << bits) - 1; // keep only the still-pending low bits
     }
   }
-  while (out.length < len) out += NIX_B32[0];
+  while (out.length < len) {
+    const zero = NIX_B32[0];
+    if (zero === undefined) throw new RangeError("Nix base32 alphabet is empty");
+    out += zero;
+  }
   return out;
 }
 
@@ -68,6 +76,7 @@ async function contentHash(files: NixPackageFiles): Promise<string> {
   const parts = [];
   for (const name of names) {
     const bytes = files[name];
+    if (!bytes) throw new Error(`Nix package file ${name} has no byte content`);
     const head = enc.encode(name + "\0" + bytes.length + "\0");
     parts.push(head, bytes);
   }
@@ -89,12 +98,20 @@ function buildTree(files: NixPackageFiles): MemSeedTree {
   const root: MemSeedTree = {};
   for (const [path, bytes] of Object.entries(files)) {
     const segs = path.split("/").filter(Boolean);
+    if (!segs.length) throw new Error("Nix package file path must not be empty");
     let cur = root;
     for (let i = 0; i < segs.length - 1; i++) {
-      cur[segs[i]] = cur[segs[i]] || {};
-      cur = cur[segs[i]] as MemSeedTree; // a segment before the last is a folder
+      const segment = segs[i];
+      if (!segment) throw new Error(`Nix package path has an empty segment: ${path}`);
+      cur[segment] = cur[segment] || {};
+      const child = cur[segment];
+      if (typeof child !== "object" || child === null || child instanceof Uint8Array)
+        throw new Error(`Nix package path collides with a file: ${path}`);
+      cur = child;
     }
-    cur[segs[segs.length - 1]] = bytes;
+    const filename = segs.at(-1);
+    if (!filename) throw new Error(`Nix package path has no filename: ${path}`);
+    cur[filename] = bytes;
   }
   return root;
 }

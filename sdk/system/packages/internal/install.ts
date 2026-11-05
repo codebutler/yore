@@ -286,6 +286,7 @@ export async function planComponents(
   const out = [];
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
+    if (!entry) throw new RangeError(`Missing package entry at index ${i}`);
     const existing = await stat(`${DISCS_DIR}/${entry.isoName}`);
     const state = !existing
       ? "missing"
@@ -484,9 +485,10 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
     // Fast path: one required component behaves exactly like ensureDisc, which
     // now shows a single-row Choose Components page of its own (installCore) —
     // so this still surfaces the component checklist, just built for one disc.
-    if (specs.length === 1 && !specs[0].optional) {
-      const path = await ensureDisc(specs[0].id);
-      return { [specs[0].id]: path };
+    const onlySpec = specs[0];
+    if (specs.length === 1 && onlySpec && !onlySpec.optional) {
+      const path = await ensureDisc(onlySpec.id);
+      return { [onlySpec.id]: path };
     }
 
     const { deps } = await wireDeps();

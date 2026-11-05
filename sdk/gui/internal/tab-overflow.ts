@@ -44,7 +44,11 @@ export function tabOverflow(input: TabOverflowInput): TabOverflowResult {
   if (n === 0) return { first: 0, last: -1, overflowing: false };
   const span = (from: number, to: number): number => {
     let total = 0;
-    for (let i = from; i <= to; i++) total += widths[i];
+    for (let i = from; i <= to; i++) {
+      const width = widths[i];
+      if (width === undefined) throw new RangeError("Tab width index is out of range");
+      total += width;
+    }
     return total + gap * (to - from);
   };
   if (span(0, n - 1) <= input.available + SLACK_PX) {

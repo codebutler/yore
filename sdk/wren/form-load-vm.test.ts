@@ -6,7 +6,7 @@
 // waits for a Wren Unload block, and always closes.
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { createTestVM } from "./test-vm.ts";
+import { createTestVM, until } from "./test-vm.ts";
 import { createVM } from "./index.ts";
 import { Form } from "../gui/form.ts";
 import type { HostBindings } from "./bindings/dispatch.ts";
@@ -19,6 +19,34 @@ afterAll(release);
 afterEach(() => void (desk.windows.presented.length = 0));
 
 const THREADS = ["main", "worker"] as const;
+
+/** A block the program hands over (`probe.nested`), fired by the host the
+ *  moment the program's first `Time.sleep` starts waiting: run while the
+ *  Load that sleeps is parked, as a timer that came due then would be,
+ *  but on the VM's own signal instead of a timer racing the sleep. */
+function sleepingLoadBlock() {
+  let bindings: HostBindings | null = null;
+  let block: number | null = null;
+  let fired = false;
+  const options = {
+    methods: {
+      "probe.nested": (arg: string) => {
+        block = JSON.parse(arg) as number;
+        return "null";
+      },
+    },
+    hosts: {
+      bindings: [],
+      onBindings: (made: HostBindings) => void (bindings = made),
+      onWait: (wire: string) => {
+        if (fired || wire !== "std/time.Time.sleep" || block === null) return;
+        fired = true;
+        void bindings!.fire(block, []);
+      },
+    },
+  };
+  return { options, fired: () => fired };
+}
 
 describe("Form waits for its Load", () => {
   for (const thread of THREADS)
@@ -130,7 +158,10 @@ form.show()
 `);
       expect(rc).not.toBe(0);
       // The run that never ended failed the load: the form is done.
-      for (let i = 0; i < 50; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+      await until(async () => {
+        await vm.interpret("System.print(form.isClosed())");
+        return out.endsWith("true\n");
+      }, "the ended Load closes the form");
       await vm.interpret("System.print([form.isClosed(), form.isLoaded()])");
       expect(out).toContain("[true, false]");
       expect(desk.windows.presented).toHaveLength(0);
@@ -178,20 +209,24 @@ System.print("after")
       }
     });
 
+  // The nested block is fired the moment the Load starts sleeping (the
+  // bindings' onWait), not by a timer: a 5 ms timer raced the worker VM
+  // reaching its sleep, and when it fired first the block ran after the
+  // Load instead of inside it.
   for (const thread of THREADS)
     test(`a block that runs nested in a sleeping Load is inside it: its show() does not deadlock (${thread})`, async () => {
-      const vm = await createTestVM({ thread, stdlib: true });
+      const nested = sleepingLoadBlock();
+      const vm = await createTestVM({ thread, stdlib: true, ...nested.options });
       try {
         const rc = await Promise.race([
           vm.interpret(`import "gui/form" for Form
 import "std/time" for Time
-import "std/timers" for Timers
 var form = Form.new().title("Nested")
 form.onLoad {|e|
-  Timers.after(5) {
+  Host.callJSON("probe.nested", Callbacks_.add(Fn.new {
     form.show()
-    System.print("timer showed")
-  }
+    System.print("nested showed")
+  }, null))
   Time.sleep(60)
   System.print("load ends")
 }
@@ -202,7 +237,8 @@ System.print("shown")
         ]);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
-        expect(vm.output()).toBe("timer showed\nload ends\nshown\n");
+        expect(nested.fired()).toBe(true);
+        expect(vm.output()).toBe("nested showed\nload ends\nshown\n");
       } finally {
         vm.dispose();
       }
@@ -243,19 +279,19 @@ System.print("shown")
 
   for (const thread of THREADS)
     test(`a Load nested in another form's sleeping Load may show the sleeping one (${thread})`, async () => {
-      const vm = await createTestVM({ thread, stdlib: true });
+      const nested = sleepingLoadBlock();
+      const vm = await createTestVM({ thread, stdlib: true, ...nested.options });
       try {
         const rc = await Promise.race([
           vm.interpret(`import "gui/form" for Form
 import "std/time" for Time
-import "std/timers" for Timers
 var a = Form.new().title("A")
 var b = Form.new().title("B")
 a.onLoad {|e|
-  Timers.after(5) {
+  Host.callJSON("probe.nested", Callbacks_.add(Fn.new {
     b.show()
-    System.print("timer showed b")
-  }
+    System.print("nested showed b")
+  }, null))
   Time.sleep(60)
   System.print("a load ends")
 }
@@ -270,7 +306,8 @@ System.print("shown")
         ]);
         expect(rc).toBe(0);
         expect(vm.errors()).toEqual([]);
-        expect(vm.output()).toBe("b load\ntimer showed b\na load ends\nshown\n");
+        expect(nested.fired()).toBe(true);
+        expect(vm.output()).toBe("b load\nnested showed b\na load ends\nshown\n");
         expect(desk.windows.presented.map((p) => p.window.getTitle())).toEqual(["A", "B"]);
       } finally {
         vm.dispose();

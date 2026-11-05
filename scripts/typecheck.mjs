@@ -50,8 +50,17 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.json"]),
   () => run("bun", ["scripts/check-programs-nodom.mjs"]),
   () => run("bun", ["scripts/check-gui-nodom.mjs"]),
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.std.nodom.json"]),
   // Unfiltered transitive graph for the first non-browser application host.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.calc.nodom.json"]),
+  // Strict indexed reads for the virtual networking host and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.vnet.json"]),
+  // Strict indexed reads across the system SDK and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.system.json"]),
+  // Strict indexed reads across the terminal model and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
+  // Strict indexed reads across the native audio pipeline and its imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
 ];
 
 const light = [

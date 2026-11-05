@@ -94,7 +94,11 @@ export function sniffBatchSync(
   for (let i = 0; i < buffers.length; i++) {
     // write() creates the node even for a 0-byte buffer, so empty inputs
     // exist and come back as libmagic's "empty" (→ null below).
-    mem.write(names[i], 0, buffers[i].subarray(0, SNIFF_HEAD_BYTES));
+    const name = names[i];
+    const buffer = buffers[i];
+    if (name === undefined || buffer === undefined)
+      throw new RangeError("Invalid sniff batch index");
+    mem.write(name, 0, buffer.subarray(0, SNIFF_HEAD_BYTES));
   }
   const stdinList = enc.encode(names.join("\n") + "\n");
   const run = (extra: string[]) => {

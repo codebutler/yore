@@ -86,13 +86,14 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
     );
     return;
   }
-  if (!diff.some((l) => l.kind === "del" || l.kind === "add")) {
+  if (!diff.some((l) => l && (l.kind === "del" || l.kind === "add"))) {
     panel.child(note(tk, "Same content as the current file."));
     return;
   }
   panel.child(note(tk, "Changes since this version — − this version, + current"));
   const box = new Box().maxH(160).scrollY().size(14).lineHeight(1.25);
   for (const line of diff) {
+    if (!line) continue;
     if (line.kind === "skip") {
       box.child(
         new Box()

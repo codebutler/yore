@@ -326,7 +326,8 @@ export function scriptClassFor<T extends DictionaryApp>(apps: Record<string, T>,
 export function assertNoClassCollisions(apps: AppsMap) {
   const claimed = new Map<string, string>(); // className -> appId
   for (const appId of Object.keys(apps)) {
-    if (!apps[appId].verbs) continue;
+    const app = apps[appId];
+    if (!app?.verbs) continue;
     const className = scriptClassFor(apps, appId);
     if (!className) continue;
     if (claimed.has(className)) {

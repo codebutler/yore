@@ -79,6 +79,7 @@ export function moveEntry(list: readonly ToolbarEntry[], from: number, to: numbe
   if (from < 0 || from >= list.length) return list.slice();
   const out = list.slice();
   const [entry] = out.splice(from, 1);
+  if (entry === undefined) return list.slice();
   out.splice(clamp(to, out.length), 0, entry);
   return out;
 }

@@ -99,7 +99,10 @@ export class Text extends Widget {
   constructor(...parts: readonly (string | Run)[]) {
     super("text");
     this.content({ textStyle: "body" });
-    if (parts.length) this.text(parts.length === 1 ? parts[0] : parts);
+    if (parts.length === 1) {
+      const part = parts[0];
+      if (part !== undefined) this.text(part);
+    } else if (parts.length > 1) this.text(parts);
   }
 
   /**

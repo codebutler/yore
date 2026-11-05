@@ -12,7 +12,7 @@ export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNod
       id: { get: () => o.id },
       childNodes: { get: () => o.childNodes.map((x) => wrapWidgetNode.wrap(x)) },
       parent: {
-        get: () => (o.parent == null ? null : wrapWidgetNode.wrap(o.parent)),
+        get: () => ((value) => (value == null ? null : wrapWidgetNode.wrap(value)))(o.parent),
         set: (v) => {
           o.parent = v == null ? null : wrapWidgetNode.unwrap(v);
         },

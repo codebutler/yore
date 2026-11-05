@@ -23,7 +23,11 @@ export async function rgbaToDataUrl(
     const blob = await canvas.convertToBlob({ type: "image/png" });
     const buf = new Uint8Array(await blob.arrayBuffer());
     let bin = "";
-    for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+    for (let i = 0; i < buf.length; i++) {
+      const byte = buf[i];
+      if (byte === undefined) throw new RangeError("Invalid PNG byte index");
+      bin += String.fromCharCode(byte);
+    }
     return "data:image/png;base64," + btoa(bin);
   } catch {
     return null;

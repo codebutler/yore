@@ -83,6 +83,8 @@ export function createNativeSpeechAudio(host: ReturnType<typeof createAudioOutpu
           const data = new Float32Array(Math.min(2048, pcm.length - index));
           for (let i = 0; i < data.length; i++, index++) {
             const x = pcm[index];
+            if (x === undefined)
+              throw new RangeError("Speech PCM ended before its declared length");
             const y = lowpass ? b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2 : x;
             x2 = x1;
             x1 = x;

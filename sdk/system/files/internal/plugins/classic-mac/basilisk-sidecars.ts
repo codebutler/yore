@@ -35,11 +35,17 @@ export function encodeFInfo(info: FinderInfo): Uint8Array<ArrayBuffer> {
 
 export function decodeFInfo(bytes: Uint8Array | null): FinderInfo | null {
   if (!bytes || bytes.length < 10) return null;
-  const cc = (o: number) => String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+  const byteAt = (offset: number) => {
+    const byte = bytes[offset];
+    if (byte === undefined) throw new RangeError(`Finder info offset ${offset} is out of range`);
+    return byte;
+  };
+  const cc = (o: number) =>
+    String.fromCharCode(byteAt(o), byteAt(o + 1), byteAt(o + 2), byteAt(o + 3));
   return {
     macType: cc(0),
     macCreator: cc(4),
-    finderFlags: (bytes[8] << 8) | bytes[9],
+    finderFlags: (byteAt(8) << 8) | byteAt(9),
   };
 }
 

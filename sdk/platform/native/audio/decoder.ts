@@ -106,6 +106,7 @@ export function openAudioDecoder(bytes: Uint8Array<ArrayBuffer>) {
       sampleRate > 192000 ||
       channels < 1 ||
       channels > 8 ||
+      frames[0] === undefined ||
       frames[0] < 0n ||
       frames[0] > BigInt(Number.MAX_SAFE_INTEGER)
     )
@@ -151,9 +152,15 @@ export function openAudioDecoder(bytes: Uint8Array<ArrayBuffer>) {
         fields.setBigUint64(16, BigInt(ptr(data)), true);
         const length = new Uint32Array([count]);
         check(s.ExtAudioFileRead(extended, length, list), "Decode audio frames");
+        const decodedFrames = length[0];
+        if (decodedFrames === undefined) throw new Error("Audio decoder returned no frame count");
         return Array.from({ length: channels }, (_, channel) => {
-          const pcm = new Float32Array(length[0]);
-          for (let i = 0; i < pcm.length; i++) pcm[i] = data[i * channels + channel];
+          const pcm = new Float32Array(decodedFrames);
+          for (let i = 0; i < pcm.length; i++) {
+            const sample = data[i * channels + channel];
+            if (sample === undefined) throw new Error("Audio decoder returned a short PCM buffer");
+            pcm[i] = sample;
+          }
           return pcm;
         });
       },

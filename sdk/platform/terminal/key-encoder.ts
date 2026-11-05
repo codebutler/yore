@@ -81,9 +81,10 @@ export class TerminalKeyEncoder {
         (k.shift ? 1 : 0) | (k.ctrl ? 2 : 0) | (k.alt ? 4 : 0) | (k.meta ? 8 : 0),
       );
       if ([...k.key].length === 1) {
+        const codeCharacter = k.code[3];
         const value =
-          k.alt && k.key.codePointAt(0)! > 127 && k.code.startsWith("Key") && k.code.length === 4
-            ? k.code[3].toLowerCase()
+          k.alt && k.key.codePointAt(0)! > 127 && k.code.startsWith("Key") && codeCharacter
+            ? codeCharacter.toLowerCase()
             : k.key;
         const bytes = new TextEncoder().encode(value);
         const str = api.ghostty_wasm_alloc(bytes.length);

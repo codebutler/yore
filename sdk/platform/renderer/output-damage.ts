@@ -62,6 +62,16 @@ export interface RootPresentation {
   readonly visible: boolean;
   /** What changed inside the root since the previous frame. */
   readonly content: OutputDamage;
+  /** Where every pixel the root presents is fully opaque, desktop CSS px
+   *  (wlroots' `set_opaque_region`): roots below it need not be drawn
+   *  there. Already snapped inward to whole device pixels (`toDeviceInner`,
+   *  which also insets one antialiasing pixel). The compositor insets it one
+   *  pixel more when it maps the region to device pixels to cut what it
+   *  draws (`occlusion()`), on purpose: a root below is drawn one extra pixel
+   *  around the opaque root above, which paints over it, so the double inset
+   *  only ever draws more, never less. `occludeContent` uses the region as
+   *  given. `null` when that cannot be proven: when in doubt, not opaque. */
+  readonly opaque: Rect | null;
 }
 
 function makeRect(left: number, top: number, right: number, bottom: number): Rect {
@@ -180,6 +190,31 @@ export function toDevice(
 }
 
 /**
+ * The device pixels a CSS-px rect wholly covers: scaled, rounded inward, inset
+ * by `OUTPUT_DAMAGE_AA_OUTSET` (an antialiased or resampled edge never counts)
+ * and clamped to the surface. Null when no whole pixel is covered or the rect
+ * or scale is unknown. The opposite of `toDevice`: an opaque region must never
+ * claim a pixel it only partly covers.
+ */
+export function toDeviceInner(
+  rect: Rect,
+  scale: number,
+  surface: { width: number; height: number },
+): Rect | null {
+  if (!isFiniteRect(rect) || !Number.isFinite(scale) || scale <= 0) return null;
+  const inset = OUTPUT_DAMAGE_AA_OUTSET;
+  // A rect already on the device grid (a snapped opaque region) maps back to
+  // exactly its pixels, whatever the float error of `n / scale * scale`.
+  const near = (v: number) => (Math.abs(v - Math.round(v)) < 1e-6 ? Math.round(v) : v);
+  const left = Math.max(0, Math.ceil(near(rect.left * scale)) + inset);
+  const top = Math.max(0, Math.ceil(near(rect.top * scale)) + inset);
+  const right = Math.min(surface.width, Math.floor(near(rect.right * scale)) - inset);
+  const bottom = Math.min(surface.height, Math.floor(near(rect.bottom * scale)) - inset);
+  const device = makeRect(left, top, right, bottom);
+  return rectIsEmpty(device) ? null : device;
+}
+
+/**
  * Merges overlapping rects into their bounding boxes until none overlap. A
  * merge can grow a box over rects already passed, so passes repeat until one
  * merges nothing: O(n^2) per pass, at most n passes (O(n^3) worst case, one or
@@ -218,7 +253,20 @@ export function unionDamage(
 ): OutputDamage {
   if (a.kind === "full" || b.kind === "full") return FULL_DAMAGE;
   if (!a.rects.every(isFiniteRect) || !b.rects.every(isFiniteRect)) return FULL_DAMAGE;
-  let list = mergeOverlaps([...a.rects, ...b.rects].filter((r) => !rectIsEmpty(r)));
+  const list = capRects(mergeOverlaps([...a.rects, ...b.rects].filter((r) => !rectIsEmpty(r))));
+  let covered = 0;
+  for (const r of list) covered += rectArea(r);
+  if (covered > OUTPUT_DAMAGE_FULL_FRACTION * area.width * area.height && covered > 0) {
+    return FULL_DAMAGE;
+  }
+  return rects(list);
+}
+
+/** Disjoint rects capped at `OUTPUT_DAMAGE_MAX_RECTS`: the pair whose
+ *  bounding box adds the least area merges, repeatedly. The result covers
+ *  everything the input did (and may cover more), and stays disjoint. */
+function capRects(input: Rect[]): Rect[] {
+  let list = input;
   while (list.length > OUTPUT_DAMAGE_MAX_RECTS) {
     let bestI = 0;
     let bestJ = 1;
@@ -238,12 +286,42 @@ export function unionDamage(
     list.splice(bestJ, 1);
     list = mergeOverlaps(list);
   }
-  let covered = 0;
-  for (const r of list) covered += rectArea(r);
-  if (covered > OUTPUT_DAMAGE_FULL_FRACTION * area.width * area.height && covered > 0) {
-    return FULL_DAMAGE;
+  return list;
+}
+
+/** `r` less `hole`: up to four disjoint pieces (bands above and below, then
+ *  the left and right of the middle). */
+function subtractRect(r: Rect, hole: Rect): Rect[] {
+  const cut = intersection(r, hole);
+  if (cut === null) return [r];
+  const pieces = [
+    makeRect(r.left, r.top, r.right, cut.top),
+    makeRect(r.left, cut.bottom, r.right, r.bottom),
+    makeRect(r.left, cut.top, cut.left, cut.bottom),
+    makeRect(cut.right, cut.top, r.right, cut.bottom),
+  ];
+  return pieces.filter((piece) => !rectIsEmpty(piece));
+}
+
+/**
+ * `region` less the `opaque` rects: what of it still shows through the opaque
+ * roots above (wlroots' per-node visible region). At most
+ * `OUTPUT_DAMAGE_MAX_RECTS` disjoint rects; past that, pieces merge into
+ * bounding boxes, which only ever adds area (a merged box may reach under an
+ * opaque rect, where drawing is harmless). Full damage, having no rects, is
+ * returned as it is; a non-finite opaque rect covers nothing.
+ */
+export function subtractOpaque(region: OutputDamage, opaque: readonly Rect[]): OutputDamage {
+  if (region.kind === "full") return region;
+  const holes = opaque.filter((hole) => isFiniteRect(hole) && !rectIsEmpty(hole));
+  if (holes.length === 0) return region;
+  let pieces = region.rects.filter((r) => !rectIsEmpty(r));
+  for (const hole of holes) {
+    if (pieces.length === 0) break;
+    pieces = pieces.flatMap((piece) => subtractRect(piece, hole));
   }
-  return rects(list);
+  // The input's rects may overlap one another; the pieces of one never do.
+  return rects(capRects(mergeOverlaps(pieces)));
 }
 
 /**
@@ -256,6 +334,45 @@ export function regionFor(current: OutputDamage, bufferAge: number): OutputDamag
 
 function stackBefore(a: StackKey, b: StackKey): boolean {
   return a[0] !== b[0] ? a[0] < b[0] : a[1] < b[1];
+}
+
+/**
+ * Each root's `content` less the opaque regions of the shown roots above it
+ * (wlroots clips a surface's damage to its visible region): a change wholly
+ * under an opaque window shows nowhere, so it damages nothing. Full content
+ * with known bounds becomes those bounds first. Bounds, opacity, stacking and
+ * visibility are untouched, so a root that moves, appears or is uncovered
+ * still damages its whole extent through `diffRoots`. A root's `opaque` must
+ * be on the device grid (`toDeviceInner`), so what it removes is whole pixels
+ * the root above paints opaque.
+ */
+export function occludeContent(roots: readonly RootPresentation[]): RootPresentation[] {
+  const out = roots.slice();
+  const order = roots
+    .map((_, i) => i)
+    .sort((a, b) => {
+      const sa = roots[a]!.stack,
+        sb = roots[b]!.stack;
+      return stackBefore(sa, sb) ? -1 : stackBefore(sb, sa) ? 1 : 0;
+    });
+  const above: Rect[] = [];
+  for (let k = order.length - 1; k >= 0; k--) {
+    const i = order[k]!;
+    const root = roots[i]!;
+    if (!root.visible) continue;
+    if (above.length > 0) {
+      let content = root.content;
+      if (content.kind === "full" && root.bounds !== null && isFiniteRect(root.bounds))
+        content = rects([root.bounds]);
+      if (content.kind === "rects" && content.rects.every(isFiniteRect)) {
+        const visible = subtractOpaque(content, above);
+        if (visible !== root.content) out[i] = { ...root, content: visible };
+      }
+    }
+    const opaque = root.opaque ?? null;
+    if (opaque !== null && isFiniteRect(opaque) && !rectIsEmpty(opaque)) above.push(opaque);
+  }
+  return out;
 }
 
 /** Non-finite bounds are unknown (null). */

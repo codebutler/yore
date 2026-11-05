@@ -5,6 +5,12 @@ import type { RichTextTreeSelection } from "../../../platform/renderer/rich-text
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
 import { richTreePoint } from "./selection.ts";
 
+function requiredAt<T>(items: readonly T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) throw new RangeError(`${label} ${index} is missing`);
+  return item;
+}
+
 /** Wrap selected inline runs in paragraph containers, retaining endpoint node
  * identity through the rewrite. Never wrap list/table structural children. */
 export function normalizeRichParagraphs(
@@ -20,7 +26,7 @@ export function normalizeRichParagraphs(
   selection = split.selection;
   const map = buildOffsetMap(root, options);
   const points = [selection.anchor, selection.focus].map((point) => ({
-    node: resolveRichTreePoint(root, point) as RichHtmlNode,
+    node: resolveRichTreePoint(root, point),
     offset: point.offset,
   }));
   const mapped = points.map((point) => ({ ...point }));
@@ -43,15 +49,15 @@ export function normalizeRichParagraphs(
     let index = 0;
     while (index < children.length) {
       indices.set(index, output.length);
-      if (!canWrap || isBlock(node.childNodes[index])) {
-        output.push(children[index++]);
+      if (!canWrap || isBlock(requiredAt(node.childNodes, index, "Paragraph child"))) {
+        output.push(requiredAt(children, index++, "Normalized child"));
         continue;
       }
       const start = index;
       while (
         index < children.length &&
-        !isBlock(node.childNodes[index]) &&
-        node.childNodes[index].tagName !== "BR"
+        !isBlock(requiredAt(node.childNodes, index, "Paragraph child")) &&
+        requiredAt(node.childNodes, index, "Paragraph child").tagName !== "BR"
       )
         index++;
       const contentEnd = index;
@@ -101,7 +107,7 @@ export function normalizeRichParagraphs(
       } else {
         for (let offset = start; offset < end; offset++) {
           indices.set(offset, output.length);
-          output.push(children[offset]);
+          output.push(requiredAt(children, offset, "Normalized child"));
         }
       }
     }
@@ -124,11 +130,15 @@ export function normalizeRichParagraphs(
         : { ...node, childNodes: output };
     points.forEach((point, i) => {
       if (point.node !== node) return;
-      mapped[i] = boundaries.get(point.offset) ?? {
-        node: result,
-        offset:
-          node.nodeType === 3 || node.nodeType === 8 ? point.offset : indices.get(point.offset)!,
-      };
+      const mappedBoundary = boundaries.get(point.offset);
+      if (mappedBoundary) mapped[i] = mappedBoundary;
+      else {
+        const mappedOffset =
+          node.nodeType === 3 || node.nodeType === 8 ? point.offset : indices.get(point.offset);
+        if (mappedOffset === undefined)
+          throw new RangeError("Paragraph selection boundary is missing");
+        mapped[i] = { node: result, offset: mappedOffset };
+      }
     });
     return result;
   };
@@ -136,8 +146,16 @@ export function normalizeRichParagraphs(
   return {
     root: changed,
     selection: {
-      anchor: richTreePoint(changed, mapped[0].node, mapped[0].offset),
-      focus: richTreePoint(changed, mapped[1].node, mapped[1].offset),
+      anchor: richTreePoint(
+        changed,
+        requiredAt(mapped, 0, "Mapped selection").node,
+        requiredAt(mapped, 0, "Mapped selection").offset,
+      ),
+      focus: richTreePoint(
+        changed,
+        requiredAt(mapped, 1, "Mapped selection").node,
+        requiredAt(mapped, 1, "Mapped selection").offset,
+      ),
     },
   };
 }

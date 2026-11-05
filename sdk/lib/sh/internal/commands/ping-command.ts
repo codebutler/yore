@@ -44,6 +44,7 @@ export function parsePingArgv(argv: string[]): PingArgs | null {
   };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
+    if (a === undefined) return null;
     if (a === "-c") {
       const n = numArg(argv[++i], 1);
       if (n === null) return null;

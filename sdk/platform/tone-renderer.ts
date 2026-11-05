@@ -234,7 +234,7 @@ export function createToneRenderer(
           options.sourceDuration !== undefined && t >= options.sourceDuration
             ? 0
             : noise
-              ? noise[(index - start) % noise.length]
+              ? (noise[(index - start) % noise.length] ?? 0)
               : wave(waveform, phase, hz, sampleRate);
         phase = (phase + hz / sampleRate) % 1;
         if (filter) {

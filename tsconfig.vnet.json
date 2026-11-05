@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["sdk/system/vnet/**/*.ts"],
+  "exclude": ["sdk/system/vnet/**/*.test.ts"]
+}

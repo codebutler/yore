@@ -25,7 +25,7 @@ export const bindings: readonly ServiceBinding[] = [
     },
     readImage: async (_a, _c) => {
       const r = await M.readSystemClipboardImage();
-      return r == null ? null : r;
+      return ((value) => (value == null ? null : value))(r);
     },
   }),
 ];

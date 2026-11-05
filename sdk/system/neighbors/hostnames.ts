@@ -69,7 +69,9 @@ const DEVICES = ["PC", "YORE", "COMPUTER", "DESKTOP", "LAPTOP", "MACHINE", "BOX"
 const NUMBERS = ["2", "3", "4", "99", "00", "01", "02", "03", "04", "05"];
 
 function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
+  const item = arr[Math.floor(Math.random() * arr.length)];
+  if (item === undefined) throw new RangeError("Cannot choose from an empty list");
+  return item;
 }
 
 const STYLES = [

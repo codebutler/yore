@@ -32,7 +32,11 @@ export function outdentRichList(
     "Outdent list",
     ({ root, selected, parents, currentNode, replaceChildren }) => {
       if (!selected.size) return root;
-      const top = [...selected].filter((item) => parents.get(parents.get(item)!)?.tagName !== "LI");
+      const parentOf = (item: RichHtmlNode): RichHtmlNode | undefined => parents.get(item);
+      const top = [...selected].filter((item) => {
+        const parent = parentOf(item);
+        return !parent || parentOf(parent)?.tagName !== "LI";
+      });
       const visit = (node: RichHtmlNode): RichHtmlNode[] => {
         if (options.offsets?.isEmbed?.(node)) return [node];
         if (node.tagName !== "LI") return [replaceChildren(node, node.childNodes.flatMap(visit))];
@@ -41,7 +45,9 @@ export function outdentRichList(
         ];
         for (const child of node.childNodes) {
           if (!isList(child) || !child.childNodes.some((item) => selected.has(item))) {
-            segments.at(-1)!.children.push(...visit(child));
+            const segment = segments.at(-1);
+            if (!segment) throw new Error("Outdent segment stack is empty");
+            segment.children.push(...visit(child));
             continue;
           }
           const ordinals = richListOrdinals(child);
@@ -54,7 +60,9 @@ export function outdentRichList(
             if (fragments++) delete attributes.id;
             const firstOrdinal = [...ordinals.keys()].find((index) => index >= firstIndex);
             if (firstOrdinal !== undefined) attributes.start = String(ordinals.get(firstOrdinal));
-            segments.at(-1)!.children.push({ ...child, attributes, childNodes: fragment });
+            const segment = segments.at(-1);
+            if (!segment) throw new Error("Outdent segment stack is empty");
+            segment.children.push({ ...child, attributes, childNodes: fragment });
             fragment = [];
           };
           child.childNodes.forEach((item, index) => {
@@ -71,6 +79,7 @@ export function outdentRichList(
         return segments.map((segment) => replaceChildren(segment.node, segment.children));
       };
       const changed = visit(root)[0];
+      if (!changed) throw new Error("Outdent produced no root node");
       // Nested lifting can insert siblings before a top-level target. Resolve
       // its new parent/index before admission, then retain that structural path.
       const locate = (node: RichHtmlNode): void => {
@@ -80,7 +89,11 @@ export function outdentRichList(
             node.childNodes.flatMap((item, index) => (top.includes(item) ? [index] : [])),
           );
           if (indices.size) {
-            const originalList = parents.get(node.childNodes[[...indices][0]])!;
+            if (!node.tagName) throw new Error("Outdent list has no tag name");
+            const firstIndex = indices.values().next().value;
+            const firstItem = firstIndex === undefined ? undefined : node.childNodes[firstIndex];
+            const originalList = firstItem ? parents.get(firstItem) : undefined;
+            if (!originalList) throw new Error("Outdent lost the original list");
             const oldOrdinals = richListOrdinals(originalList);
             const ordinals = new Map<number, number>();
             originalList.childNodes.forEach((item, index) => {
@@ -90,7 +103,7 @@ export function outdentRichList(
             });
             topLevel.push({
               path: richTreePoint(changed, node, 0).path,
-              kind: node.tagName!,
+              kind: node.tagName,
               count: node.childNodes.length,
               indices,
               ordinals,
@@ -109,10 +122,10 @@ export function outdentRichList(
   const targets = new Map<RichHtmlNode, ReadonlySet<number>>();
   const numbering = new Map<RichHtmlNode, ReadonlyMap<number, number>>();
   for (const target of topLevel) {
-    const list = resolveRichTreePoint(result.current.root, {
+    const list: RichHtmlNode = resolveRichTreePoint(result.current.root, {
       path: target.path,
       offset: 0,
-    }) as RichHtmlNode;
+    });
     if (
       list.tagName !== target.kind ||
       list.childNodes.length !== target.count ||

@@ -187,7 +187,10 @@ function errnoFromError(e: unknown): number {
     const m = e.message.match(/^([A-Z]+):/);
     if (m) code = m[1];
   }
-  if (code && CODE_TO_ERRNO[String(code)] != null) return CODE_TO_ERRNO[String(code)];
+  if (code) {
+    const errno = CODE_TO_ERRNO[String(code)];
+    if (errno !== undefined) return errno;
+  }
   return E.IO;
 }
 
@@ -482,7 +485,9 @@ export function createNinePServer(opts: NinePServerOptions): NinePServer {
         let cur = f.path;
         const qids: Qid[] = [];
         for (let i = 0; i < m.wnames.length; i++) {
-          const next = joinName(cur, m.wnames[i]);
+          const name = m.wnames[i];
+          if (name === undefined) throw p9err(E.INVAL);
+          const next = joinName(cur, name);
           const rec = await vfs.stat(next);
           if (!rec) {
             if (i === 0) throw p9err(E.NOENT);

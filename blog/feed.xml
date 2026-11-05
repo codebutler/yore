@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-05T00:48:32Z</updated>
+  <updated>2026-11-05T00:48:36Z</updated>
+  <entry>
+    <title>Documents leave the runtime: a Wren program gets the same document chrome as Text</title>
+    <id>2026-11-05-documents-leave-the-runtime</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-05-documents-leave-the-runtime.md"/>
+    <published>2026-11-05T00:48:36Z</published>
+    <updated>2026-11-05T00:48:36Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wren"/>
+    <category term="wrench"/>
+    <category term="documents"/>
+    <category term="bindings"/>
+    <category term="runtime"/>
+    <summary>A made Wrench app&#39;s documents (drafts, Save…, recents, the close prompt, Undo, Revert, Export ▸, YoreLink…) lived in 400 lines of the Wrench runtime. Step 9 of the thin-runtime plan moved them into a public `lib/documents` service any program can declare. The plan said `sdk/system/documents.ts`; the tier ladder said otherwise.</summary>
+    <link rel="related" href="unknown # a local Claude Code session (0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff); no claude.ai URL" title="Session"/>
+    <content type="text/markdown" src="2026-11-05-documents-leave-the-runtime.md"/>
+  </entry>
   <entry>
     <title>Importing the engine factories</title>
     <id>2026-11-05-importing-engine-factories</id>

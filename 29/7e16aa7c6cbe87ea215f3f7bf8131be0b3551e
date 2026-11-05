@@ -1,0 +1,23 @@
+sdk/platform/audio-host-selection.test.ts
+  s_c50b2544a38862::t_b2892fb68e67bc 8-9,22-33,54-61,73-82,141-143,151-154,162-263
+sdk/platform/audio.ts
+  s_c50b2544a38862::t_dff2646592740d 3,156-180,183,186-194,197-217
+sdk/system/audio.ts
+  s_c50b2544a38862::t_9ac6b9e0cdc1f4 4-9,11-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "297e16aa7c6cbe87ea215f3f7bf8131be0b3551e",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

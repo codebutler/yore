@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-11-03-thin-wren-runtime.md
+  s_2beaca20371709::t_fb47482176291d 570-669,759-761,794-795
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eaa637ac9eadc687d45b8f303a2f89357c5bda85",
+  "prompts": {},
+  "sessions": {
+    "s_2beaca20371709": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfd-d8b7-78e2-988f-83dfa780448c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

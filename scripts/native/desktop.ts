@@ -72,6 +72,12 @@ import {
 } from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { createNativeWebDocumentHost } from "../../sdk/platform/native/web-document-host.ts";
+import { createPresentRetryBackoff } from "./native-desktop-present-retry.ts";
+
+/** How often the native desktop pumps its window, ms. */
+const NATIVE_PUMP_INTERVAL_MS = 4;
+/** The longest a frame with no drawable waits before it is presented again, ms. */
+const PRESENT_RETRY_MAX_MS = 250;
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -142,7 +148,7 @@ export function createNativeDesktopLifetime(
           // closed reports the failure, including any teardown failures.
           void dispose().catch(() => {});
         }
-      }, 4);
+      }, NATIVE_PUMP_INTERVAL_MS);
     },
   };
 }
@@ -495,8 +501,24 @@ export async function createNativeRenderer(options: {
   let retryGeometryFrame = false;
   // The host had no drawable for a present: its surface holds the frame but
   // the screen does not show it. An idle desktop draws no next frame, so
-  // retryFrame presents it again (drawNow) until one is shown.
+  // retryFrame presents it again (drawNow) until one is shown, backing off
+  // while presents keep finding none (an occluded window that is not hidden).
   let unshownFrame = false;
+  const presentRetry = createPresentRetryBackoff({
+    initialMs: NATIVE_PUMP_INTERVAL_MS,
+    maxMs: PRESENT_RETRY_MAX_MS,
+  });
+  // The GPU device was lost (the Skia context is abandoned): no frame can be
+  // drawn again until the desktop is relaunched. Frames are unavailable, the
+  // environment's own path for a missing drawable, so it does not dispose
+  // itself; this says why the screen stopped changing, once.
+  let deviceLost = false;
+  const noteDeviceLost = (error: unknown) => {
+    unshownFrame = false;
+    if (deviceLost) return;
+    deviceLost = true;
+    console.error("[native-gpu] the GPU device was lost; frames stay unavailable", error);
+  };
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
   let capturePixelsRequested = false;
@@ -719,6 +741,10 @@ export async function createNativeRenderer(options: {
           try {
             frame = window.acquireFrame(geometry);
           } catch (error) {
+            if (error instanceof binding.NativeSkiaDeviceLost) {
+              noteDeviceLost(error);
+              return null;
+            }
             if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
             retryGeometryFrame = true;
             return null;
@@ -770,7 +796,15 @@ export async function createNativeRenderer(options: {
               try {
                 shown = frame.present(damage) !== false;
                 unshownFrame = !shown;
+                if (shown) presentRetry.shown();
+                else presentRetry.skipped(performance.now());
               } catch (error) {
+                if (error instanceof binding.NativeSkiaDeviceLost) {
+                  noteDeviceLost(error);
+                  capturedPng = null;
+                  capturedPixels = null;
+                  return;
+                }
                 if (!(error instanceof binding.NativeSkiaGeometryChanged)) throw error;
                 retryGeometryFrame = true;
                 capturedPng = null;
@@ -828,10 +862,11 @@ export async function createNativeRenderer(options: {
       // (a drawable may briefly retain its previous dimensions). Also show a
       // frame whose present found no drawable, once the window is visible: an
       // idle desktop draws no next frame (and a hidden window has none to give).
+      // Those retries back off (presentRetry); a geometry retry does not.
       retryFrame() {
         const status = window.poll();
-        if ((retryGeometryFrame || (unshownFrame && !status.hidden)) && status.inFlight < 2)
-          host.drawNow();
+        const unshown = unshownFrame && !status.hidden && presentRetry.due(performance.now());
+        if ((retryGeometryFrame || unshown) && status.inFlight < 2) host.drawNow();
       },
       window,
       /** The headless window's controls, or null on a real window. */

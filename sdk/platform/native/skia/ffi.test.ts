@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createNativeSkia } from "./ffi.ts";
+import { createNativeSkia, NativeSkiaDeviceLost } from "./ffi.ts";
 import type { SkiaApi, SkiaCanvas, SkiaPicture } from "../../renderer/skia-api.ts";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
@@ -1326,6 +1326,73 @@ gpuTimeTest(
     }
   },
 );
+
+gpuTimeTest("a failed acquire releases the output handle it made", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  try {
+    const { window, hooks } = hookedWindow(owner);
+    let disposed = false;
+    try {
+      hooks.failNextAcquire();
+      expect(() => window.acquireFrame(window.poll().geometry)).toThrow("injected acquire failure");
+      // The next acquire makes a new handle over the kept texture, at age 0.
+      const frame = window.acquireFrame(window.poll().geometry);
+      expect(frame.bufferAge).toBe(0);
+      frame.surface.getCanvas().clear(kit.WHITE);
+      expect(frame.present()).toBe(true);
+      frame.release();
+      // The failed acquire's handle no longer holds the host.
+      window.dispose();
+      disposed = true;
+    } finally {
+      if (!disposed) window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTimeTest("a failed first acquire leaves nothing holding the host", () => {
+  const owner = createNativeSkia(library!);
+  try {
+    const { window, hooks } = hookedWindow(owner);
+    hooks.failNextAcquire();
+    expect(() => window.acquireFrame(window.poll().geometry)).toThrow("injected acquire failure");
+    window.dispose(); // throws "host has live GPU resources" if the handle leaked
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTimeTest("a lost device makes frames unavailable, never age 1 on a dead texture", () => {
+  const owner = createNativeSkia(library!);
+  const kit = owner.kit;
+  try {
+    const { window, hooks } = hookedWindow(owner);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const frame = window.acquireFrame(window.poll().geometry);
+        frame.surface.getCanvas().clear(kit.WHITE);
+        expect(frame.present()).toBe(true);
+        frame.release();
+      }
+      // Lost while a frame is out: its present is unavailable too.
+      const out = window.acquireFrame(window.poll().geometry);
+      expect(out.bufferAge).toBe(1);
+      hooks.abandonContext();
+      expect(() => out.present()).toThrow(NativeSkiaDeviceLost);
+      out.release();
+      expect(() => window.acquireFrame(window.poll().geometry)).toThrow(NativeSkiaDeviceLost);
+      expect(() => window.acquireFrame(window.poll().geometry)).toThrow(NativeSkiaDeviceLost);
+      window.poll(); // the window itself carries on
+    } finally {
+      window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
 
 // The texture's present copies it into the drawable on the present buffer,
 // so the frame's GPU time includes the copy (`gpuBusyMs`), and the marker is

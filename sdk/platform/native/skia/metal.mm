@@ -918,6 +918,26 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
       require(host->revision == revision, "stale geometry");
       require(!host->active, "active frame exists");
       require(host->pending.size() < 2, "presentation backpressure");
+      // A lost device (its Skia context abandoned) has no frame to give: the
+      // texture's pixels are no longer the last frame's, and nothing drawn
+      // reaches it. Unavailable, never age 1 on a dead texture.
+      if (host->context->abandoned()) {
+        host->outputComplete = false;
+        require(false, "GPU context lost");
+      }
+      // A new output handle made below and not yet returned: a failure before
+      // this acquire returns releases it, or it would hold the host past
+      // ys_host_close's live-resource check with JS never told of it.
+      uint32_t unreported = 0;
+      struct ReleaseUnreported {
+        uint32_t &handle;
+        MetalHost &host;
+        ~ReleaseUnreported() {
+          if (!handle) return;
+          handles.erase(handle);
+          if (host.output == handle) host.output = 0;
+        }
+      } releaseUnreported{unreported, *host};
       auto frame = std::make_shared<Frame>();
       frame->host = host;
       frame->frame = true;
@@ -960,6 +980,7 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
           surface->host = host;
           surface->surface = host->outputSurface;
           host->output = put(surface);
+          unreported = host->output;
           // A new handle is a new surface to its caller: nothing it drew is
           // on it yet.
           host->outputComplete = false;
@@ -996,6 +1017,7 @@ YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *in
         require(bool(frame->surface), "drawable wrapping failed");
       }
       frame->handleId = put(frame);
+      unreported = 0;
       host->active = frame->handleId;
       info[0] = age;
       info[1] = host->outputMode ? int32_t(host->output) : 0;
@@ -1046,6 +1068,12 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
         // Nothing changed: the screen already shows this frame.
         frame->presented = true;
         return 1;
+      }
+      // The device was lost after this frame was acquired: what it drew never
+      // reached the texture, so there is nothing whole to show.
+      if (host->context->abandoned()) {
+        host->outputComplete = false;
+        require(false, "GPU context lost");
       }
       const bool texture = host->outputMode && !frame->drawable;
       // From here until the copy is committed the texture may hold a frame

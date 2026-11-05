@@ -495,6 +495,16 @@ export interface NativeTextAccessibility {
 /** The OS resized the target while a frame was being acquired or painted.
  * The receipt must still be released; callers may retry with fresh geometry. */
 export class NativeSkiaGeometryChanged extends Error {}
+/** The GPU device was lost (the host's Skia context is abandoned): no frame
+ * can be acquired or presented again in this window. Callers treat frames as
+ * unavailable; the receipt of a frame already out must still be released. */
+export class NativeSkiaDeviceLost extends Error {}
+// metal.mm's `require(…, "GPU context lost")` in ys_frame_acquire and
+// ys_frame_present, word for word.
+const DEVICE_LOST = "GPU context lost";
+const isDeviceLost = (error: unknown): error is Error =>
+  error instanceof Error && error.message === DEVICE_LOST;
+
 /** Test-only presentation faults and readback (metal.mm `ys_host_test`). A
  * window has them only when made with failure stage 5; never otherwise. */
 export interface NativeMetalTestHooks {
@@ -1950,6 +1960,7 @@ export function createNativeSkia(
           }
         } catch (error) {
           resizeLog("acquire-failed", { status: now, error });
+          if (isDeviceLost(error)) throw new NativeSkiaDeviceLost(error.message, { cause: error });
           if (isAcquireGeometryFailure(error))
             throw new NativeSkiaGeometryChanged(error.message, { cause: error });
           throw error;
@@ -1978,6 +1989,8 @@ export function createNativeSkia(
               return status(s.ys_frame_present(id, rects, rects, count)) === 1;
             } catch (error) {
               resizeLog("present-failed", { frame: id, acquired: now, error });
+              if (isDeviceLost(error))
+                throw new NativeSkiaDeviceLost(error.message, { cause: error });
               if (isPresentGeometryFailure(error) && window.poll().revision !== now.revision)
                 throw new NativeSkiaGeometryChanged(error.message, { cause: error });
               throw error;

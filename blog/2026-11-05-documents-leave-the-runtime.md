@@ -128,8 +128,8 @@ have avoided the confusion, which is the order for next time.
 
 The browser pass ran Notes on both builds with real CDP key events: typing,
 the title palette (YoreLink…, File, Edit, Window), the close box's
-"Delete this draft?", Cancel, then Delete → `/Home/Trash/Draft`. The
-screenshots matched pixel for pixel.
+"Delete this draft?", Cancel, then Delete → `/Home/Trash/Draft`. Side by
+side, the screenshots matched.
 
 ## What changed, and what didn't
 

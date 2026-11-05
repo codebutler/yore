@@ -40,13 +40,26 @@ import { createTestSessionHub } from "./test-session.ts";
 /** The answer the draft question ("Delete this draft?") gets next. */
 let deleteDraft = true;
 const asked: string[] = [];
-const dialogs = await import("../../system/dialog.ts");
+// Module mocks are process-wide in Bun and other suites share the worker:
+// both are put back in afterAll, from copies taken before mocking.
+const realDialogs = { ...(await import("../../system/dialog.ts")) };
 mock.module("../../system/dialog.ts", () => ({
-  ...dialogs,
+  ...realDialogs,
   confirmDialog: async (message: string) => {
     asked.push(message);
     return deleteDraft;
   },
+}));
+/** Who YoreLink.host / join act as: a session hub's users, not the network. */
+const hub = createTestSessionHub();
+const ADA = { pubkey: "a".repeat(64), screenName: "Ada" };
+const BOB = { pubkey: "b".repeat(64), screenName: "Bob" };
+let who = ADA;
+const realYoreLink = { ...(await import("../../net/yorelink.ts")) };
+mock.module("../../net/yorelink.ts", () => ({
+  ...realYoreLink,
+  host: async (o: { name?: string; scheme?: string }) => hub.sessions(who).host(o),
+  join: async (invite: string) => hub.sessions(who).join(invite),
 }));
 
 const host = recordingWindowEnvironment(1024, 720, { host: desktopHostServices() });
@@ -100,6 +113,8 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
+  mock.module("../../system/dialog.ts", () => realDialogs);
+  mock.module("../../net/yorelink.ts", () => realYoreLink);
   // What the ended runs still write lands before the folder goes.
   await new Promise((resolve) => setTimeout(resolve, 300));
   for (const release of releases.reverse()) release();
@@ -191,6 +206,8 @@ async function userClose(win: Window): Promise<void> {
   windowSystem(win).pressCloseBox();
 }
 
+// The run host pumps a real VM and a recorded desktop: generous limits for
+// a loaded CI host (each test takes about a second here).
 describe("a made document app (R8)", () => {
   test("starts on a new draft: a copy of its document form, made with the document, with the chrome", async () => {
     const run = start(project("Starts"));
@@ -222,7 +239,7 @@ describe("a made document app (R8)", () => {
     } finally {
       run.handle.end();
     }
-  });
+  }, 60_000);
 
   test("a file it is launched with opens instead of its drafts; asked again, its window comes forward", async () => {
     const path = "/Home/Documents/Launched/Plan.wrench-doc";
@@ -254,7 +271,7 @@ describe("a made document app (R8)", () => {
     } finally {
       run.handle.end();
     }
-  });
+  }, 60_000);
 
   test("the file follows a rename: the window's title and the document's path", async () => {
     const run = start(project("Renames"));
@@ -272,7 +289,7 @@ describe("a made document app (R8)", () => {
     } finally {
       run.handle.end();
     }
-  });
+  }, 60_000);
 
   test("closing a draft: untouched, it goes silently; edited, the question — Cancel keeps it, Delete sends it to the Trash", async () => {
     const run = start(project("Closes"));
@@ -311,7 +328,7 @@ describe("a made document app (R8)", () => {
     } finally {
       run.handle.end();
     }
-  });
+  }, 60_000);
 
   test("a draft the program closes is kept", async () => {
     const run = start(project("Keeps"));
@@ -324,7 +341,7 @@ describe("a made document app (R8)", () => {
     } finally {
       run.handle.end();
     }
-  });
+  }, 60_000);
 
   test("revert reads the restored file back into the document", async () => {
     const run = start(project("Reverts"));
@@ -344,21 +361,12 @@ describe("a made document app (R8)", () => {
     } finally {
       run.handle.end();
     }
-  });
+  }, 60_000);
 });
 
 describe("a shared document app (R8, G7.3)", () => {
   test("the host's window offers YoreLink…; an invite opens a peer's copy with no file chrome", async () => {
-    const hub = createTestSessionHub();
-    const ADA = { pubkey: "a".repeat(64), screenName: "Ada" };
-    const BOB = { pubkey: "b".repeat(64), screenName: "Bob" };
-    let who = ADA;
-    const yorelink = await import("../../net/yorelink.ts");
-    mock.module("../../net/yorelink.ts", () => ({
-      ...yorelink,
-      host: async (o: { name?: string; scheme?: string }) => hub.sessions(who).host(o),
-      join: async (invite: string) => hub.sessions(who).join(invite),
-    }));
+    who = ADA;
     const host = start(project("Shares", true));
     try {
       await host.pump(() => host.documents().length === 1, "the host's window");
@@ -393,5 +401,5 @@ describe("a shared document app (R8, G7.3)", () => {
     } finally {
       host.handle.end();
     }
-  });
+  }, 60_000);
 });

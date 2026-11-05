@@ -2,6 +2,7 @@
   "//": "Strict typecheck for ALL project TypeScript (sdk/ + js/). The .js tree is checked separately by jsconfig.json (loose, checkJs). allowJs+checkJs:false lets these .ts resolve their .js imports (app-mount.js etc) as inferred types without deep-checking the js/ tree; skipLibCheck silences node_modules .d.ts.",
   "compilerOptions": {
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "target": "es2022",
     "module": "es2022",
     "moduleResolution": "bundler",

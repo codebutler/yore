@@ -28,6 +28,8 @@ import {
 import type { JsonValue } from "../std/json-value.ts";
 
 import { YoreError } from "../std/errors.ts";
+import { CancelError } from "./packages/cancel.ts";
+import { ensureProgramDisc } from "./program/internal/disc-installer.ts";
 
 export { Program } from "./program/internal/program.ts";
 
@@ -402,10 +404,8 @@ export function launchUrl(program: Program): string | null {
  * ```
  */
 export async function disc(id: string): Promise<string> {
-  const { ensureDisc } = await import("./packages.ts");
-  const { CancelError } = await import("./packages/cancel.ts");
   try {
-    return await ensureDisc(id);
+    return await ensureProgramDisc(id);
   } catch (error) {
     if (error instanceof CancelError) throw new YoreError("Setup was cancelled.", "CANCELLED");
     throw error;

@@ -65,6 +65,11 @@ import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-sh
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
 import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
 import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import {
+  bindProgramDiscInstaller,
+  hasProgramDiscInstaller,
+} from "../../sdk/system/program/internal/disc-installer.ts";
+import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
@@ -996,6 +1001,7 @@ export async function startNativeDesktop(options: {
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
     if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
+    if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),

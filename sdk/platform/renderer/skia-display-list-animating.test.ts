@@ -508,3 +508,90 @@ test("a widget motion of a layout or transform property still paints the list di
     }
   }
 });
+
+// The taskbar's hover sweep: a layout motion (a button's width) ends while a
+// paint-only fade on the same root still runs. Keeping the list then
+// re-recorded it for the new layout, a record thrown away when the fade
+// ended (+0.4 ms on the sweep's p95). It paints direct until every motion
+// ends, then records once.
+test("a layout motion that ends mid-fade paints direct and records once at the fade's end", () => {
+  const rows: { grow: Box; fade: Box }[] = [];
+  const h = harness(300, 40, () => {
+    const grow = new Box()
+      .w(16)
+      .h(16)
+      .background(Color.rgb(40, 90, 160));
+    const fade = new Box()
+      .w(16)
+      .h(16)
+      .background(Color.rgb(160, 90, 40))
+      .brightness(1);
+    rows.push({ grow, fade });
+    const root = new Box()
+      .flow("row")
+      .w(300)
+      .h(40)
+      .p(8)
+      .gap(8)
+      .items("center")
+      .background(Color.rgb(236, 236, 242))
+      .child(new Text("Start"))
+      .child(grow)
+      .child(fade);
+    return { root };
+  });
+  try {
+    h.frame();
+    h.frame();
+    for (const { grow, fade } of rows) {
+      grow.motion(["width"], 100, "linear").w(24);
+      fade.motion(["brightness"], 300, "linear").brightness(1.6);
+    }
+    const outcomes: string[] = [];
+    for (const time of [0, 40, 80, 120, 160, 200, 240, 280, 340, 380, 420]) {
+      h.clock.time = time;
+      const next = h.frame();
+      outcomes.push(`${time} ${next.paint.outcome}`);
+      expect(difference(next.ours, next.theirs).max).toBeLessThanOrEqual(1);
+    }
+    // The width settles inside the 120 ms flush; the brightness runs on.
+    expect(outcomes.slice(0, 8)).toEqual(
+      [0, 40, 80, 120, 160, 200, 240, 280].map((time) => `${time} direct:motion`),
+    );
+    expect(outcomes.slice(8)).toEqual(["340 recorded", "380 reused", "420 reused"]);
+  } finally {
+    h.dispose();
+  }
+});
+
+test("a paint-only widget motion too wide to draw around is refused as motion", () => {
+  const boxes: Box[] = [];
+  const h = harness(300, 40, () => {
+    const wide = new Box()
+      .w(280)
+      .h(32)
+      .background(Color.rgb(40, 90, 160))
+      .brightness(1);
+    boxes.push(wide);
+    const root = new Box()
+      .w(300)
+      .h(40)
+      .p(4)
+      .background(Color.rgb(236, 236, 242))
+      .child(wide);
+    return { root };
+  });
+  try {
+    h.frame();
+    h.frame();
+    for (const wide of boxes) wide.motion(["brightness"], 220, "linear").brightness(1.6);
+    h.frame();
+    h.clock.time = 80;
+    const next = h.frame();
+    expect(next.paint.outcome).toBe("direct:motion");
+    expect(next.paint.detail).toContain("extents cover");
+    expect(difference(next.ours, next.theirs)).toEqual(SAME);
+  } finally {
+    h.dispose();
+  }
+});

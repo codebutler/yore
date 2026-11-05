@@ -1516,6 +1516,13 @@ export class SkiaTree {
    *  extents; only the moving nodes paint differently, and a list drawn
    *  around them (`#drawAroundAnimating`) repaints exactly those. */
   #listLayoutRevision = 0;
+  /** A widget motion of a layout property ran since the widget motion
+   *  last stopped. A display list then paints direct until every motion
+   *  ends, even once only paint-only ones are left: kept, it would
+   *  re-record for the layout the ended motion left, and again when the
+   *  rest end (the taskbar's hover sweep: a button's width settling while
+   *  its fade runs on). */
+  #listMotionDirect = false;
 
   /** Any shown layout change that can alter a retained point hit. */
   get hitRevision(): number {
@@ -2218,6 +2225,8 @@ export class SkiaTree {
       .map(({ id, properties }) => `#${id} ${this.#traceNode(id)} [${properties.join(",")}]`);
     if (this.layout instanceof ThreadedSceneLayout && this.layout.motionActive)
       nodes.push("layout worker motion");
+    if (this.#listMotionDirect && this.widgetMotion.paintOnly())
+      nodes.push("a layout motion ran since motion began");
     return nodes.join(", ");
   }
 
@@ -3514,12 +3523,16 @@ export class SkiaTree {
     const cachingOff = !pictureCachingEnabled() || !kit.PictureRecorder || !into.drawPicture;
     // A widget motion of paint-only properties (a tray icon's brightness
     // flash) moves no box and no extent (`#listLayoutRevision`): its nodes
-    // are drawn around like animating ones. Any other motion, or the layout
-    // worker's, paints the root direct.
+    // are drawn around like animating ones. Any other motion, one that ran
+    // since the motion last stopped (`#listMotionDirect`), or a threaded
+    // layout's (which `motionOnly` does not reason about) paints the root
+    // direct.
+    if (!this.widgetMotion.active) this.#listMotionDirect = false;
     const motionKept =
       this.widgetMotion.active &&
       this.widgetMotion.paintOnly() &&
-      !(this.layout instanceof ThreadedSceneLayout && this.layout.motionActive);
+      !this.#listMotionDirect &&
+      !(this.layout instanceof ThreadedSceneLayout);
     const motionDirect = this.motionActive && !motionKept;
     const otherwiseCached =
       !cachingOff && this.windowMirrors.size === 0 && !motionDirect && !this.#samplesSurfaces;
@@ -3551,11 +3564,14 @@ export class SkiaTree {
         reasons && (this.painter.animating || motionKept)
           ? (regions ?? this.#animatingRegions(this.#listAnimatingNodes()))
           : regions;
+      // Regions refused for a widget motion alone are the motion's reason.
+      const refusedRegions = refused && !Array.isArray(refused) ? refused : null;
+      const motionRefused = refusedRegions !== null && !this.painter.animating;
       if (reasons) {
         if (cachingOff) reasons.push("caching-off");
         if (this.windowMirrors.size > 0) reasons.push("mirrors");
-        if (refused && !Array.isArray(refused)) reasons.push("painter-animating");
-        if (motionDirect) reasons.push("motion");
+        if (refusedRegions && !motionRefused) reasons.push("painter-animating");
+        if (motionDirect || motionRefused) reasons.push("motion");
         if (this.#samplesSurfaces) reasons.push("samples-surfaces");
       }
       const animating = reasons?.length ? this.#traceAnimating() : "";
@@ -3569,11 +3585,13 @@ export class SkiaTree {
             case "mirrors":
               return `${this.windowMirrors.size} mirror(s)`;
             case "painter-animating":
-              return refused && !Array.isArray(refused)
-                ? `${animating}; ${this.#explainRegionsRefused(refused)}`
+              return refusedRegions
+                ? `${animating}; ${this.#explainRegionsRefused(refusedRegions)}`
                 : animating;
             case "motion":
-              return motion;
+              return refusedRegions && !motionDirect
+                ? `${motion}; ${this.#explainRegionsRefused(refusedRegions)}`
+                : motion;
             case "samples-surfaces":
               return this.#sampledSurfaces.length
                 ? `sampled ${this.#sampledSurfaces.join(", ")} last paint`
@@ -4804,14 +4822,16 @@ export class SkiaTree {
     const timed = mode !== "off" && this.layout instanceof SceneLayout ? performance.now() : 0;
     const budget = windowBudget();
     const charge = budget.begin(this.scene.rootId, "layout");
+    const layoutMotion = () => this.widgetMotion.active && !this.widgetMotion.paintOnly();
+    if (layoutMotion()) this.#listMotionDirect = true;
     try {
       this.#flush(expandedOnly, motionWasActive);
     } finally {
       budget.end(charge);
     }
+    if (layoutMotion()) this.#listMotionDirect = true;
     this.#layoutRevision++;
-    if (!motionOnly || this.layout instanceof ThreadedSceneLayout)
-      this.#listLayoutRevision = this.#layoutRevision;
+    if (!motionOnly) this.#listLayoutRevision = this.#layoutRevision;
     this.#flushedInputs = plainClone(inputs);
     if (started) noteFlush(performance.now() - started, this.layout.size);
     // Shows this layout until the worker's first one lands; the next flush

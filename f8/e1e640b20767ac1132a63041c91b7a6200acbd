@@ -1,0 +1,38 @@
+sdk/platform/renderer/rich-text-families.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 42-44,48
+sdk/platform/renderer/rich-style-flow.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 125-127,129,135
+sdk/platform/renderer/rich-text-blocks-read.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 26-28
+sdk/platform/renderer/rich-text-words.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 60-62,79-81
+sdk/platform/renderer/rich-tab-target.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 24-28,62-64
+sdk/platform/renderer/rich-embed-art.ts
+  s_748db6edac0f8f::t_1abe00d4cd4117 243-245,247-249
+  s_748db6edac0f8f::t_3c2dfe1368b9d2 119-121,240-242,246
+sdk/platform/renderer/rich-standalone-html.ts
+  s_748db6edac0f8f::t_3c2dfe1368b9d2 15-18
+sdk/platform/renderer/rich-text-metrics.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 41
+sdk/platform/renderer/skia-deferred-measure.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 201
+sdk/platform/renderer/skia-text-raster.ts
+  s_748db6edac0f8f::t_f488aca8854dc5 248-252,254-260,262,264,266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8e1e640b20767ac1132a63041c91b7a6200acbd",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

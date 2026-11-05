@@ -60,9 +60,9 @@ fixtures now provide the data the real renderer uses.
 
 Visual verification covered both renderers, the Wrench designer, and reference
 renders of Calculator, Tasks, and Porthole. The final full test run passed all
-four shards: 14,490 tests, with 135 skipped. Lint and formatting passed too.
-Typecheck still reports existing errors that reproduce in the unchanged
-reference checkout. The detailed inventory and validation limits are in
+four shards: 14,536 tests, with 135 skipped. Lint and formatting passed too.
+The initial typecheck errors reproduced in the unchanged reference checkout;
+current main supplied their fixes before merge, so typecheck now passes too. The detailed inventory and validation limits are in
 [the defaults audit](../docs/list-button-defaults-audit.md).
 
 Comparing Connect with the system Run dialog exposed another split: both were

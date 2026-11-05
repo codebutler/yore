@@ -237,6 +237,9 @@ export class IconGrid extends Widget {
       .minH(0)
       .scroll()
       .noSelect()
+      // Reserve the marquee gesture before a browser can claim it for panning
+      // and cancel the pointer stream. Scrolling remains on the scrollbars.
+      .ownsTouch()
       .semantics({ role: "grid", focusable: true })
       // One Tab stop for the whole grid; arrows move the selection inside it.
       .focusStop()

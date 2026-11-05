@@ -529,6 +529,20 @@ export class SkiaWindowEffects implements WindowEffectsHost {
    *  not fall back to another effect that would wait the same way. */
   #land(run: Run): void {
     const errors: unknown[] = [];
+    // A restore that never started never took its window's minimized
+    // snapshot (the started path does): release it here, or a later
+    // restore would fly that stale picture.
+    if (run.reverse)
+      for (const tree of run.trees) {
+        const saved = this.#minimized.get(tree);
+        if (!saved) continue;
+        this.#minimized.delete(tree);
+        try {
+          saved.image.delete();
+        } catch (e) {
+          errors.push(e);
+        }
+      }
     try {
       run.onFrame?.(1);
       const apply = run.apply;

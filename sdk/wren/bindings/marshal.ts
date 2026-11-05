@@ -149,42 +149,19 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
 ): HandleWrapper<C, O> {
   const instances = new WeakMap<O, Instance<C>>();
   const objects = new WeakMap<object, O>();
-  const hooks = new WeakMap<O, Map<string, (() => void)[]>>();
-  const runHooks = (object: O, member: string) => {
-    const byMember = hooks.get(object);
-    const list = byMember?.get(member);
-    if (!list) return;
-    byMember!.delete(member);
-    for (const fn of list) fn();
-  };
   return {
     wrap(object) {
       let instance = instances.get(object);
       if (instance) return instance;
-      const impl = build(object) as unknown as {
-        props: object;
-        methods: Record<string, (...args: never[]) => unknown>;
-      };
-      const methods: Record<string, (...args: never[]) => unknown> = {};
-      for (const [name, fn] of Object.entries(impl.methods)) {
-        // Synchronous when the member is: a VM-thread call (local.ts) needs
-        // the answer now, and the page's dispatch awaits either way.
-        methods[name] = (...args: never[]) => {
-          let result: unknown;
-          try {
-            result = fn(...args);
-          } catch (error) {
-            runHooks(object, name);
-            throw error;
-          }
-          if (result instanceof Promise) return result.finally(() => runHooks(object, name));
-          runHooks(object, name);
-          return result;
-        };
-      }
-      instance = instanceOf(desc, { ...impl, methods });
+      // The members as built, not wrapped: a member with `after` hooks is
+      // wrapped when the hook is added (`hook`), so a new handle costs its
+      // build and nothing per method (a Repeater row makes three).
+      instance = instanceOf(desc, build(object));
       instances.set(object, instance);
       objects.set(instance, object);
+      instanceOfObject.set(object, instance);
+      const byMember = hooks.get(object);
+      if (byMember) for (const member of byMember.keys()) hook(instance, object, member);
       return instance;
     },
     unwrap(instance) {
@@ -199,8 +176,50 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
       const list = byMember.get(member) ?? [];
       list.push(fn);
       byMember.set(member, list);
+      const instance = instanceOfObject.get(object);
+      if (instance) hook(instance, object, member);
     },
   };
+}
+
+/** `after` hooks by host object and member, whichever wrapper (a class's
+ *  own, or its most specific family's) made the object's handle. */
+const hooks = new WeakMap<object, Map<string, (() => void)[]>>();
+/** The handle each wrapped host object has. */
+const instanceOfObject = new WeakMap<object, object>();
+/** Members already wrapped to run their hooks. */
+const hooked = new WeakSet<object>();
+
+function runHooks(object: object, member: string): void {
+  const byMember = hooks.get(object);
+  const list = byMember?.get(member);
+  if (!list) return;
+  byMember!.delete(member);
+  for (const fn of list) fn();
+}
+
+/** Wrap one member of `instance` so it runs `object`'s `after` hooks once
+ *  it has been called (synchronously when the member is: a VM-thread call,
+ *  local.ts, needs the answer now; the page's dispatch awaits either way).
+ *  The instance gets a methods table of its own: a build may share one. */
+function hook(instance: object, object: object, member: string): void {
+  const target = instance as unknown as { methods: Record<string, (...args: never[]) => unknown> };
+  const fn = target.methods[member];
+  if (!fn || hooked.has(fn)) return;
+  const wrapped = (...args: never[]) => {
+    let result: unknown;
+    try {
+      result = fn(...args);
+    } catch (error) {
+      runHooks(object, member);
+      throw error;
+    }
+    if (result instanceof Promise) return result.finally(() => runHooks(object, member));
+    runHooks(object, member);
+    return result;
+  };
+  hooked.add(wrapped);
+  target.methods = { ...target.methods, [member]: wrapped };
 }
 
 /** The generated handle classes over TypeScript CLASSES, by prototype: one

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   snapWithElastic,
   windowDragPosition,
+  windowDragEndPosition,
   windowDragSettlePosition,
 } from "./window-frame-math.ts";
 
@@ -75,4 +76,18 @@ test("a drag settles on the grid cell with snap, on whole CSS px without", () =>
   });
   const edge = (left: number, top: number) => ({ left: Math.min(left, 100.6), top });
   expect(windowDragSettlePosition({ ...at, left: 100.6 }, false, edge).left).toBe(100);
+});
+
+// Every drag end goes through one decision, pointer or remote, DOM or Skia:
+// the snap cell only for a release with snapping on (#b5: a remote drag's
+// end never snapped).
+test("a drag end snaps only when it is a release with snapping on", () => {
+  const at = { left: 101.333, top: 49.667, width: 200, height: 120 };
+  expect(windowDragEndPosition(at, "release", true, null)).toEqual({ left: 100, top: 50 });
+  expect(windowDragEndPosition(at, "release", false, null)).toEqual({ left: 101, top: 50 });
+  expect(windowDragEndPosition(at, "cancel", true, null)).toEqual({ left: 101, top: 50 });
+  expect(windowDragEndPosition(at, "cancel", false, null)).toEqual({ left: 101, top: 50 });
+  // A cancel settles inside the clamp, as any unsnapped end does.
+  const clamp = (left: number, top: number) => ({ left: Math.min(left, 100.6), top });
+  expect(windowDragEndPosition({ ...at, left: 100.6 }, "cancel", true, clamp).left).toBe(100);
 });

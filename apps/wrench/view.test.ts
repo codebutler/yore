@@ -5,7 +5,7 @@ import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { Box, type ToolPalette, Window, Button, Text } from "../../sdk/gui/toolkit.ts";
-import { DesignSurface } from "../../sdk/gui/internal/widgets/design-surface.ts";
+import { DesignSurface } from "../../sdk/gui/tools.ts";
 import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import { paletteGroups, searchRows } from "../../sdk/gui/internal/palette-model.ts";
 import type { CodeHistory } from "./code-view.ts";

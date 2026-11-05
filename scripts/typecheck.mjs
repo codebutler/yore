@@ -105,12 +105,15 @@ const light = [
 
 // availableParallelism() honours container CPU quotas and affinity; cpus()
 // lists every CPU on the host, which ran 8 tsc processes inside a 1.5-CPU CI
-// runner. Also bounded by memory: each tsc over this tree peaks around 1.8 GB,
+// runner. Also bounded by memory: each tsc over this tree can exceed 2.2 GiB,
 // and on 2026-10-01 four of them at once on a ~4.5 GB CI runner got the big one
 // SIGKILLed by the kernel's OOM killer (printed only as "exited 1"); once
 // the whole job died with exit 137 because orphaned tscs held the cgroup full.
+// The stricter November graph outgrew the former 1.8 GiB estimate: two
+// compilers exhausted the 4.5 GB runner and killed the step shell before
+// its serial retry could run. Reserve 2.5 GiB per compiler.
 // Override with TYPECHECK_CONCURRENCY.
-const TSC_PEAK_BYTES = 1.8 * 1024 ** 3;
+const TSC_PEAK_BYTES = 2.5 * 1024 ** 3;
 const HEADROOM_BYTES = 0.7 * 1024 ** 3;
 
 /**

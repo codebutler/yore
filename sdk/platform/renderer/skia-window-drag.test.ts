@@ -12,6 +12,7 @@ import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
+import { remoteDesktopPointerId } from "../desktop-remote-input.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -121,6 +122,31 @@ test("frame drag samples live clamp/grid policy and snaps on release", () => {
     expect(f.root.frame()).toMatchObject({ left: 30, top: 10 });
   } finally {
     f.dispose();
+  }
+});
+
+// A remote viewer's drag (`bindDesktopRemoteInput` → the router → this
+// renderer, on a remote pointer id) ends as a local one does: its up is a
+// release and snaps, its cancel does not (#b5: the DOM remote path never
+// snapped).
+test("a remote pointer's drag snaps on its up and not on a cancel", () => {
+  for (const [end, expected] of [
+    ["up", { left: 30, top: 10 }],
+    ["cancel", { left: 25, top: 12 }],
+  ] as const) {
+    const f = fixture();
+    try {
+      f.root
+        .setSnapToGrid(() => true)
+        .setDragClamp((left, top) => ({ left: Math.min(25, left), top }));
+      const pointerId = remoteDesktopPointerId(1);
+      f.pointer({ pointerId });
+      f.pointer({ pointerId, type: "move", x: 44, y: 23 });
+      f.pointer({ pointerId, type: end, x: 44, y: 23, buttons: 0 });
+      expect({ end, frame: f.root.frame() }).toMatchObject({ end, frame: expected });
+    } finally {
+      f.dispose();
+    }
   }
 });
 

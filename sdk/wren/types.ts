@@ -384,6 +384,9 @@ export type VMHosts = {
    *  environment, given as the caller's).
    *  Absent: no sandbox. */
   readonly refuseUnfaked?: RefuseUnfaked;
+  /** Additional per-call host-member restriction. Composes with (and cannot
+   *  relax) refuseUnfaked. VM-local values and drawing do not cross it. */
+  readonly refuseMember?: BindContext["refuseMember"];
   /** The VM's host bindings, once made: an embedder that hands the VM
    *  objects it did not ask for (Wrench's controls) interns them here. */
   readonly onBindings?: (bindings: HostBindings) => void;

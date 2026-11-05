@@ -27,3 +27,245 @@ test("Clock's live analog UserControl paints and owns its own timer", async () =
     await run.vm.dispose();
   }
 });
+
+// Exercise the production worker preview and generated event encoder. The
+// canvas owns a command-stream surface, so no DOM or GPU is needed.
+import { Box, Canvas } from "../../gui/toolkit.ts";
+import type { CanvasPaintEvent } from "../../gui/internal/widgets/canvas.ts";
+import type { DrawingThread } from "../../platform/drawing/thread.ts";
+import { makePainter } from "../../gui/internal/painters.ts";
+import { themePalette } from "../../platform/theme-palette.ts";
+import { until, tick } from "../test-vm.ts";
+import { builtinControlType } from "./controls/registry.ts";
+import { paintControlPreview } from "./control-preview.ts";
+
+class PreviewCanvas extends Canvas {
+  pictures: unknown[] = [];
+  handler?: (e: CanvasPaintEvent) => void;
+  rejectSubscription = false;
+  frame = 0;
+  surface = 0;
+  override onPaint(fn: (e: CanvasPaintEvent) => void, thread?: DrawingThread): this {
+    if (this.rejectSubscription) throw new Error("subscription failed");
+    this.handler = fn;
+    this.surface = thread!.attach(
+      { type: "drawing-command-stream", displayPaced: true },
+      { width: 240, height: 160, density: 1 },
+      { colorScheme: "light", palette: themePalette("light") },
+      { picture: (p) => this.pictures.push(p), committed() {}, idle() {} },
+    );
+    return this;
+  }
+  override refresh(): this {
+    this.handler?.({ painter: makePainter(this.surface, ++this.frame, 240, 160, 1) });
+    return this;
+  }
+}
+
+function preview(body: string, top = "") {
+  const project = clock();
+  const original = project.userControls[0]!;
+  const unit = {
+    ...original,
+    doc: {
+      ...original.doc,
+      code: `${top}
+import "gui/drawing" for Paint
+import "std/color" for Color
+#previewCanvas=face
+class ${original.doc.form.name} is UserControl {
+  static designPaint(p, data) {
+    ${body}
+  }
+}
+`,
+    },
+  };
+  const canvas = new PreviewCanvas();
+  const image = new Box().child(canvas);
+  const errors: string[] = [];
+  const id = unit.doc.controls.find((c) => c.name === "face")!.id;
+  const handle = paintControlPreview(
+    project,
+    unit,
+    { hour: 10 },
+    new Map([[id, builtinControlType("Canvas")!.adopt(canvas)]]),
+    image,
+    (e) => errors.push(e),
+  );
+  return {
+    canvas,
+    image,
+    errors,
+    handle,
+    stop() {
+      handle.stop();
+      image.dispose();
+    },
+  };
+}
+
+test("the preview repaints literal property data through the worker and stops on disposal", async () => {
+  const p = preview('p.drawRect(data["hour"], 0, p.width, p.height, Paint.new().color(Color.red))');
+  try {
+    await until(() => p.canvas.pictures.length > 0 || p.errors.length > 0, "preview frame");
+    expect(p.errors).toEqual([]);
+    const first = JSON.stringify(p.canvas.pictures.at(-1));
+    p.handle.update({ hour: 4 });
+    await until(() => p.canvas.pictures.length >= 2 || p.errors.length > 0, "updated frame");
+    expect(p.errors).toEqual([]);
+    expect(JSON.stringify(p.canvas.pictures.at(-1))).not.toBe(first);
+    p.handle.stop();
+    const count = p.canvas.pictures.length;
+    p.canvas.refresh();
+    p.handle.update({ hour: 6 });
+    await tick();
+    expect(p.canvas.pictures).toHaveLength(count);
+  } finally {
+    p.stop();
+  }
+});
+
+test("a designPaint error overlays once and names its user line", async () => {
+  const p = preview('Fiber.abort("preview boom")');
+  try {
+    await until(() => p.errors.length > 0, "preview error");
+    expect(p.errors[0]).toMatch(/preview boom.*line 7/);
+    expect(p.image.childNodes).toHaveLength(2);
+    p.canvas.refresh();
+    await tick();
+    expect(p.errors).toHaveLength(1);
+    p.handle.stop();
+    expect(p.image.childNodes).toHaveLength(1);
+  } finally {
+    p.stop();
+  }
+});
+
+for (const [label, imports, action] of [
+  ["windows", 'import "gui/toolkit" for Window', "Window.new()"],
+  ["controls", 'import "gui/pictures" for Canvas', "Canvas.new()"],
+  ["timers", 'import "std/timers" for Timers', "Timers.every(1) {}"],
+  [
+    "files",
+    'import "system/files" for Files',
+    'Files.writeText("/Home/preview-escape.txt", "bad")',
+  ],
+  ["network", 'import "net/http" for Http', 'Http.fetch("https://example.invalid")'],
+  ["designer setters", "", 'Refs_.get({"__ref": ["Canvas", "h1"]}).animate(true)'],
+  ["extra paint subscriptions", "", 'Refs_.get({"__ref": ["Canvas", "h1"]}).onPaint {}'],
+] as const) {
+  test(`preview refuses ${label} in user code`, async () => {
+    const p = preview(action, imports);
+    try {
+      await until(() => p.errors.length > 0, `refused ${label}`);
+      expect(p.errors[0]).toMatch(/not available|Unknown host method/);
+      expect(p.canvas.getAnimate()).toBe(false);
+    } finally {
+      p.stop();
+    }
+  });
+}
+
+test("a runaway designPaint is stopped by the worker watchdog", async () => {
+  const p = preview("while (true) {}");
+  try {
+    await until(() => p.errors.length > 0, "preview watchdog", 5000);
+    expect(p.errors[0]).toMatch(/watchdog|not responding/i);
+  } finally {
+    p.stop();
+  }
+}, 10000);
+
+test("the bootstrap allowance is revoked before a module's top-level source runs", async () => {
+  const p = preview("", 'Refs_.get({"__ref": ["Canvas", "h1"]}).onPaint {}');
+  try {
+    await until(() => p.errors.length > 0, "refused module subscription");
+    expect(p.errors[0]).toContain("Canvas.onPaint is not available in a design preview");
+    expect(p.canvas.pictures).toHaveLength(0);
+  } finally {
+    p.stop();
+  }
+});
+
+test("a property changed before the worker is ready supplies the first frame", async () => {
+  const p = preview('if (data["hour"] != 4) Fiber.abort("stale property")\np.clear()');
+  try {
+    p.handle.update({ hour: 4 });
+    await until(() => p.canvas.pictures.length > 0 || p.errors.length > 0, "first updated frame");
+    expect(p.errors).toEqual([]);
+  } finally {
+    p.stop();
+  }
+});
+
+test("stopping before the worker is ready never subscribes or reports errors", async () => {
+  const p = preview('Fiber.abort("should not run")');
+  p.stop();
+  await tick();
+  expect(p.canvas.handler).toBeUndefined();
+  expect(p.errors).toEqual([]);
+});
+
+test("each repaint receives fresh literal data, even if designPaint mutated its map", async () => {
+  const p = preview(
+    'if (data["hour"] != 10) Fiber.abort("mutated data leaked")\ndata["hour"] = 99\np.clear()',
+  );
+  try {
+    await until(() => p.canvas.pictures.length > 0 || p.errors.length > 0, "first literal frame");
+    expect(p.errors).toEqual([]);
+    p.canvas.refresh();
+    await until(() => p.canvas.pictures.length > 1 || p.errors.length > 0, "fresh literal frame");
+    expect(p.errors).toEqual([]);
+  } finally {
+    p.stop();
+  }
+});
+
+test("a generated subscription post failure reaches the preview overlay", async () => {
+  const p = preview("p.clear()");
+  p.canvas.rejectSubscription = true;
+  try {
+    await until(() => p.errors.length > 0, "failed Paint subscription");
+    expect(p.errors[0]).toContain("subscription failed");
+    expect(p.image.childNodes).toHaveLength(2);
+    expect(p.canvas.pictures).toHaveLength(0);
+  } finally {
+    p.stop();
+  }
+});
+
+test("a UserControl must opt in with both a Paint method and an existing Canvas", () => {
+  const unit = clock().userControls[0]!;
+  expect(
+    controlPreview(
+      {
+        ...unit,
+        doc: {
+          ...unit.doc,
+          code: unit.doc.code.replace("static designPaint", "static otherPaint"),
+        },
+      },
+      {},
+    ),
+  ).toBeNull();
+  expect(controlPreview({ ...unit, doc: { ...unit.doc, controls: [] } }, {})).toBeNull();
+  expect(
+    controlPreview(
+      { ...unit, doc: { ...unit.doc, code: unit.doc.code.replace('#previewCanvas = "face"', "") } },
+      {},
+    ),
+  ).toBeNull();
+});
+
+test("multiple failed posts report a message and line from the same failure", async () => {
+  const p = preview(
+    'Refs_.get({"__ref": ["Canvas", "h1"]}).animate(true)\nRefs_.get({"__ref": ["Canvas", "h1"]}).opaque(true)',
+  );
+  try {
+    await until(() => p.errors.length > 0, "failed posts");
+    expect(p.errors[0]).toMatch(/Canvas\.opaque.*line 8/);
+  } finally {
+    p.stop();
+  }
+});

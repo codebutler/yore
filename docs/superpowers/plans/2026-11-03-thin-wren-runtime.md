@@ -584,3 +584,23 @@ are not widget setters, application services, or an alternate binding path.
 The headless test host (`testing/program-host.ts`) is NOT to be unified with
 the runtime's current protocol: after steps 1–8 most of it disappears, and
 what is left runs in the sandbox environment like any program.
+
+## R19 — generated design-preview Paint (2026-11-05)
+
+`control-preview.ts` now interns its existing Canvas through `wrapCanvas` and
+subscribes through generated `Canvas.onPaint`. The private
+`wrench.previewFrame` handler, frame map and manual `Painter.fromMap_` are gone.
+Only that subscription is allowed during trusted bootstrap; before user source
+runs, all host members are refused. The generic `VMHosts.refuseMember` policy
+is checked per call and composes with existing refusals. No new binding,
+descriptor, app-aware shared code, or C change was needed.
+
+Literal defaults/placement values, fresh data on each paint, updates during
+startup, color changes, worker disposal, the watchdog and error overlay remain.
+Generated block settlement handles uncaught event errors and failed posts;
+errors now include their user-source location. Fifty-one focused tests pass, with
+generic security checks on both backends and real worker preview coverage.
+All four gates pass. Clock was compared against main in the browser, including
+property repaint, color changes and errors; its existing clipping is recorded
+rather than hidden. Exact sources, commands and limitations:
+[design-preview evidence](../../wren-control-preview.md).

@@ -19,7 +19,12 @@ const CHILD = new URL("./child.ts", import.meta.url);
 // A table of factories, one literal `new Worker(new URL(…))` per entry.
 const FACTORIES = {
   child: (): Worker => new Worker(new URL("./child.ts", import.meta.url)),
+  alternate: (): Worker => new Worker(new URL("./child.ts", import.meta.url)),
 };
+
+function startFromTable(id: "child" | "alternate"): Worker {
+  return FACTORIES[id]();
+}
 
 // A switch keyed by worker id.
 function startById(id: "child"): Worker {
@@ -41,5 +46,7 @@ function ask(label: string, worker: Worker): Promise<void> {
 
 await ask("literal", new Worker(new URL("./child.ts", import.meta.url)));
 await ask("const alias", new Worker(CHILD));
-await ask("factory table", FACTORIES.child());
+// Runtime selection through an argument: the constructor URLs stay literal.
+const ids: ("child" | "alternate")[] = ["child", "alternate"];
+for (const id of ids) await ask(`factory table ${id}`, startFromTable(id));
 await ask("switch by id", startById("child"));

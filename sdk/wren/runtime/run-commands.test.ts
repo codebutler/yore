@@ -9,7 +9,10 @@ import {
   setToolbar,
 } from "./command-model.ts";
 import { addForm, blankProject, replaceForm } from "./project-model.ts";
-import { desktopKeyRoute, desktopVisualTakesKey } from "./run-commands.ts";
+import {
+  desktopKeyRoute,
+  desktopVisualTakesKey,
+} from "../../system/wallpaper/internal/desktop-layer.ts";
 import { tidySeparators } from "./command-tree.ts";
 import { Menu } from "../../gui/toolkit.ts";
 import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";

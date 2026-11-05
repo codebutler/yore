@@ -18,7 +18,8 @@
 // global from index.html once, which the native desktop does not load.
 
 import MatterModule from "../../vendor/matter/matter.mjs";
-import { desktopVisual, getObstacleRects } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
+import { getObstacleRects } from "../../sdk/system/wallpaper.ts";
 import { height as screenHeight, width as screenWidth } from "../../sdk/system/screen.ts";
 import type { PainterWorker } from "../../sdk/gui/canvas-surface.ts";
 

@@ -2,7 +2,7 @@
 // ticks, a cursor coordinate readout, and drifting hex glyphs. Drawn by its
 // painter worker (hud-worker.ts) on the desktop layer; the page feeds it the
 // working area and the pointer, which only the page can know.
-import { desktopVisual } from "../../sdk/system/wallpaper.ts";
+import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 import type { PainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { cursorPosition } from "../../sdk/system/appearance.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";

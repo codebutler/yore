@@ -501,11 +501,71 @@ binding · 4 toolkit/system gap first.
        handler's failure (a Wren block's is the run's).
      - `run-documents.test.ts` ends each run with its documents saved and
        closes the native file system before removing its folder.
-   - Left for Eric: `.claude/rules/document-windows.md` and CLAUDE.md's App
-     SDK surface `sdk/lib` row should name `lib/documents`; an agent does
-     not edit those instruction files (the wording is proposed in #2275).
+   - Guide follow-up: #2335 updates `.claude/rules/document-windows.md` and
+     CLAUDE.md's `sdk/lib` row to name `lib/documents` (queued for merge).
 
-10. R9.
+10. R9 — implemented (2026-11-05), validation and review below.
+
+   - `sdk/system/wallpaper.ts` has a generated Wren face. `DesktopLayer`
+     owns ordinary widget content or a Window's content without its frame;
+     show/hide/dispose and obstacle rectangles are generated bindings.
+     Native painter-worker launch stays in `system/wallpaper/worker.ts`:
+     a Wren VM already owns its drawing worker and uses Canvas.
+   - The prelude mounts the first made-visual form through
+     `Wallpaper.mountDesktopLayer`, keeps its handle, and releases it after
+     Unload. Deleted `wrench.desktop`, `RunForm.layer`, `showOnDesktop`, and
+     the runtime's key policy. Wallpaper command routing and deferred-key
+     replay live with the service. Text input is excluded; opted-in content
+     hears keys with another window active, but its commands do not.
+     Saver layers never register a key route.
+   - Window ownership is established once at adoption by
+     `establishWindowLifetime`. It is independent of the calling window used
+     as a dialog parent. Ordinary windows keep their caller-signal behavior.
+     Duplicate layer mounts are refused, even after disposal; a new form
+     instance can reopen. Failed mount/key registration restores the original
+     children and removes the partial layer. An aborted owner fails before
+     reparenting content.
+   - Evidence: `window-lifetime.test.ts` and `desktop-layer.test.ts` cover
+     caller/owner independence, hide/re-show, dialog ownership, aborted
+     pre-show owners, async Unload, command-only/opted-in/saver routing,
+     dynamic shortcuts, held-key prevent/replay/disposal, duplicate mounts
+     and transactional mount failure. Real agent-browser comparisons against
+     main `c70f6c003d6277a428792d79e8594f94c070fb52` match wallpaper/saver
+     placement, Ctrl+S exactly once on the bare desktop, content-only keys
+     with an activated window, text input exclusion, Main close with Detail
+     still usable, layer reopen, form sheets and Unload prompts.
+   - Final local gates: lint, format:check, typecheck, generated-binding
+     `--check`, and all four test shards pass: 14,568 passed, 135 skipped,
+     zero failed. The full suite needs local socket access for its relay test.
+   - R12 is **not complete**. Keep `enter/leave`, `asSelf_`, and synchronous
+     UserControl raises. An owned-callback prototype using Fiber.try preserved
+     results and catchability but rethrowing lost the original error trace.
+     It is not in this change; do not use reportErrors to report caught errors.
+     A generic VM context/trace solution must precede removing these paths.
+   - Additional R12 browser regression: Main calls Detail.showDialog();
+     Detail's button handler aborts at line 5. After the event block unwinds,
+     the error sheet must parent Detail, above its modal surface, and output
+     must contain one error at Detail's unit/line. Removing `asSelf_` put that
+     sheet behind Detail on Main. Restoring it matches main. A breakpoint
+     stops at `failButton_Click()`, unit `f_2`, line 5 on both revisions.
+     Preserve this in a real-runtime regression before R12 removes the scope.
+
+## Remaining boundary audit (2026-11-05)
+
+R1–R8, R10–R11, R13–R18 and R20 retain the completed work documented above
+and in the merged series. R9 is the focused change above. R12 remains open.
+R19 also remains concrete work: `control-preview.ts` still requests
+`wrench.previewFrame` and constructs its Painter with `fromMap_`; the
+coordinator owns that follow-up. The headless test host migration is a
+separate active change and must not be described as finished by this PR.
+
+The production run host now retains five messages: form adoption,
+enter/leave, bindingPushed and bindingFailed. Adoption gives the program host
+its form identity. The binding messages are intentional IDE instrumentation:
+pulses are emitted only when the IDE requests them, and failures identify
+an isolated bound row for the amber cord/design preview diagnostic. They
+are not widget setters, application services, or an alternate binding path.
+
 
 The headless test host (`testing/program-host.ts`) is NOT to be unified with
 the runtime's current protocol: after steps 1–8 most of it disappears, and

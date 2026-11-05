@@ -22,6 +22,10 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "shell/engines.ts",
     "scripts/native/desktop.ts",
     "sdk/system/kernel/futex.ts",
+    "sdk/wren/full-generated-bindings.ts",
+    "sdk/wren/generated/host.ts",
+    "sdk/system/nostr.ts",
+    "sdk/system/packages.ts",
   ])
     expect(inputs).not.toContain(forbidden);
   // Scan source imports too: Bun replaces node:v8 with a builtin and emits
@@ -52,6 +56,8 @@ test("Bun still composes the full app, engine and background service tables", as
     "shell/engines.ts",
     "shell/background-services.ts",
     "scripts/native/desktop-composition.ts",
+    "sdk/wren/full-generated-bindings.ts",
+    "sdk/wren/generated/host.ts",
   ])
     expect(inputs).toContain(included);
 }, 30000);

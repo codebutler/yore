@@ -1,4 +1,9 @@
 #!/usr/bin/env bun
+import {
+  bindGeneratedBindingsSource,
+  hasGeneratedBindingsSource,
+} from "../../sdk/wren/generated-bindings-source.ts";
+import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts";
 import { networkInterfaces } from "node:os";
 import {
   validateServiceStores,
@@ -995,6 +1000,8 @@ export async function startNativeDesktop(options: {
     // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
+    if (!hasGeneratedBindingsSource())
+      cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
     if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
     const [{ bindPdfEngine }, { createPdfKitEngine }] = await Promise.all([
       import("../../sdk/platform/pdf.ts"),

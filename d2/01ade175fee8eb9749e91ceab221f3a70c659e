@@ -1,0 +1,35 @@
+sdk/wren/bindings/caller.test.ts
+  s_ea0966cc4014b6::t_a38d148674567f 115,118,172,236,290,423,504,511,541,595,609,650,656,802,840,879,926,973,1024
+  s_ea0966cc4014b6::t_43a07fc15d06ca 67-70,604-607
+  s_ea0966cc4014b6::t_ecc4335a3a348b 336-339
+  s_ea0966cc4014b6::t_759ab63ecfef6a 2
+  s_ea0966cc4014b6::t_01caaa981d3330 277-280
+  s_ea0966cc4014b6::t_9cd6062a63904b 61,165,220,223,273,330,345,378,381,384,418,456,459,461,592,689,921
+sdk/wren/form-load-vm.test.ts
+  s_ea0966cc4014b6::t_be0584e044ca13 9
+  s_ea0966cc4014b6::t_2d04db3784d994 228,241,293,310
+  s_ea0966cc4014b6::t_69100908ca402f 161-164
+  s_ea0966cc4014b6::t_c152c67f6301ef 23-50,212-215,218-219,226,229,240,282-283,291,294,309
+sdk/wren/test-vm.ts
+  s_ea0966cc4014b6::t_d8870a6ad19754 121-131,133-140
+  s_ea0966cc4014b6::t_3166da056d5dfc 132
+  s_ea0966cc4014b6::t_738ced7497285e 120
+sdk/wren/awaited-runs-vm.test.ts
+  s_ea0966cc4014b6::t_e88847251ff330 10,26-32,40,44-53,56,76,120,160,162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d201ade175fee8eb9749e91ceab221f3a70c659e",
+  "prompts": {},
+  "sessions": {
+    "s_ea0966cc4014b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

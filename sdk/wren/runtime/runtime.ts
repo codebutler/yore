@@ -15,9 +15,13 @@
 //           awaits (its controls are built in its Load, control-source.ts),
 //           show()/showDialog()/hide()/close() are the Form's, and one post
 //           (wrench.form) tells the host which run id it is, so the host
-//           gives it its drawing thread, a document's chrome, and its
-//           teardown when it goes. When no form is left loaded when the VM
-//           goes quiet, the program ends.
+//           gives it its drawing thread and its teardown when it goes.
+//           When no form is left loaded when the VM goes quiet, the program
+//           ends.
+//   docs    a document app's files are its document kind's (lib/documents,
+//           emitted at boot by documentsSource): the kind opens each in a
+//           copy of the document form made with the document, which gives
+//           the window its document chrome; the startup step is its start().
 //   events  generated form classes subscribe their Properties wiring as
 //           ordinary toolkit blocks. No handler means no subscription.
 //           Bindings deliver blocks into a parked handler's host call, so
@@ -79,7 +83,7 @@
 //           key, a toolbar button, a popup row — sends Run to the command's
 //           wired handler (a CommandRunEvent: e.command, and e.source, the
 //           same command), and blocks code gave onRun run through the
-//           bindings after it. A shared document adds YoreLink…. A tray
+//           bindings after it. A shared document's kind adds YoreLink…. A tray
 //           Store's history is the window's UndoHistory (History, Undo,
 //           Redo) and a tray Share's Share… a Command, both the form's own
 //           Wren (the prelude emits them).

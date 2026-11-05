@@ -1,11 +1,12 @@
 // The document handle (G7; Wren's `Document`): one open document, as the program whose window
-// shows it sees it — its path and its content as one value. The embedder
-// that opened the window (a Wrench made app's runtime) makes it with
-// `makeDocument`, attaches it to the window, owns everything the shared
-// document chrome needs (sdk/system/documents.ts: drafts, recents,
-// rename-follow, the close prompt, the save funnel) and hears the program's
-// edits through the host. A script never makes one: it reads
-// `window.document` (a form's `this.document`).
+// shows it sees it — its path and its content as one value. A program's
+// document kind (sdk/lib/documents.ts) makes it with `makeDocument`, owns
+// everything the shared document chrome needs (sdk/system/documents.ts:
+// drafts, recents, rename-follow, the close prompt, the save funnel) and
+// hears the program's edits through the host. A program never makes one: its
+// kind's onOpen hands it over, the program makes a window with it in its
+// options (`WindowOptions.document`), and reads it as `window.document` (a
+// form's `this.document`).
 //
 // Why a value: the document chrome's hooks (DocumentCfg, the window's history
 // and revert) are synchronous callbacks, and a program's VM runs in a worker

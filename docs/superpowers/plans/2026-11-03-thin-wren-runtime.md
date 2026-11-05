@@ -459,6 +459,32 @@ binding · 4 toolkit/system gap first.
    - `wrench.*` handlers: documents add none (they rode `wrench.form` and
      generated source), so the count stays 6.
 
+   Status (2026-11-04): done as designed. `runtime.ts` 2532 → 2144 lines;
+   handlers 6 → 6. The kind is `sdk/lib/documents/internal/kind.ts` (the
+   value document beside it, moved from `document-runtime.ts`), its public
+   face `sdk/lib/documents.ts` (generated `lib/documents`, 1 service + 2
+   classes). Tests: `kind.test.ts` (headless, injected desktop: open, the
+   chrome, raise, dirty only on the desktop, a failed handler, rename and
+   gone, a user-closed draft, the launch, Export ▸, a YoreLink host and
+   peer), `program.test.ts` (claimers), and `run-documents.test.ts` on the
+   real run host with a real file system — written first and passing on
+   origin/main too, so the move keeps the behaviour (new draft with the
+   chrome, edit marks and saves, Undo, launched file over drafts, raise,
+   recents, rename-follow, the draft question's Cancel/Delete → Trash, a
+   program close keeps the draft, revert, a peer's copy with no chrome).
+   Browser pass against origin/main (Notes): run, type with real key
+   events, the title palette (YoreLink…, File, Edit, Window), the close
+   box's "Delete this draft?" Cancel then Delete → Trash: the same.
+   - Changed on purpose: a document that could not be opened, a bad
+     invite and a failed YoreLink… are told to the user in an alert (the
+     kind is a system service and has no IDE Output pane to write to);
+     a launched invite of a shared document app no longer trips the tray
+     Share's "invite arrived after the form loaded" note (the kind took it).
+   - Gaps: a second window made with one document takes it over (the
+     first no longer speaks for it); the Wrench rule docs
+     (`.claude/rules/document-windows.md`, CLAUDE.md's `sdk/lib` row) should
+     name `lib/documents` — left for Eric, as they are his instructions.
+
 10. R9.
 
 The headless test host (`testing/program-host.ts`) is NOT to be unified with

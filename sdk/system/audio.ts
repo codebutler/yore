@@ -1,19 +1,16 @@
 // Audio POLICY: the desktop-wide master volume/mute preference (persisted +
 // mirrored on the bus) and the system beep.
 //
-// The Web Audio MECHANISM — the single AudioContext, the master gain, the
-// analysers, the DOM-free readers over them, worklet-module loading, and the
-// PCM/mix/DAC scheduling buses — lives one layer down in
-// `sdk/platform/audio.ts`, so that nothing under `sdk/` has to import upward
-// to reach an AudioContext (see that file's header for the full
-// mechanism/policy line). Import the plumbing from there; import the
-// preferences and the beep from here. The volume state and its bus property
-// are audio/internal/volume.ts.
+// Portable playback operations live in sdk/platform/audio.ts. The selected
+// output host owns native PCM; browser and graph-worker composition explicitly
+// bind the Web Audio realization in sdk/platform/web-audio.ts. This policy
+// module keeps preferences and public playback lifetimes without importing a
+// graph implementation. The volume state and its bus property are
+// audio/internal/volume.ts.
 //
-// All backend-specific synthesis logic (instrument loading, drum synthesis,
-// GM patch mapping, FluidSynth/SoundFont init) lives in the MIDI backend
-// modules (js/midi-fluidsynth.ts + apps/amp/backend-*.ts) — neither this
-// module nor the platform one knows anything about them.
+// MIDI implementations are supplied through the platform synth factory. The
+// public Synth owns song and note lifetimes; the bound implementation owns
+// SoundFont loading and its graph resources.
 
 /**
  * The desktop's sound: the master volume every program plays at, mute, and

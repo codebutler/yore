@@ -1,0 +1,21 @@
+sdk/platform/renderer/dom/projective-coordinates.ts
+  s_748db6edac0f8f::t_6f5ce33789174d 8-13,24-29,36-40,43-44,53-57,64,66,75-84
+  s_748db6edac0f8f::t_34c12c7fc16337 14-19,22-23,58,60-61,65,67-72
+  s_748db6edac0f8f::t_2f6eb10955fda7 20-21,48-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "902a0fd717731dde7c6219d166c3f545a66dfc21",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

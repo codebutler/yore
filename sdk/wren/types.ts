@@ -370,8 +370,9 @@ export type VMHosts = {
    *  reaching the real service, window or printer, and so does a member a
    *  replacing fake still shares with the real implementation (bar a vetted
    *  pure helper). `"all"` (the design-time preview) refuses everything but
-   *  `std/`; `"desktop"` (a test run) refuses `system/` and `net/` (its `gui/`
-   *  widgets act on the run's own UI environment, given as the caller's).
+   *  `std/`; `"desktop"` (a test run) refuses `system/`, `net/` and the
+   *  `lib/documents` factory (its `gui/` widgets act on the run's own UI
+   *  environment, given as the caller's).
    *  Absent: no sandbox. */
   readonly refuseUnfaked?: RefuseUnfaked;
   /** The VM's host bindings, once made: an embedder that hands the VM

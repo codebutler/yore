@@ -1,0 +1,23 @@
+sdk/platform/renderer/skia-rich-profile.ts
+  s_748db6edac0f8f::t_e03e51b28a850a 45-49,545-549,794-797,807-811,813-816,820-822,828-831,844-847,970-971,985-988,1146-1147
+  s_748db6edac0f8f::t_6e6f707d1a2dc5 1015,1027-1028,1044,1145,1201
+  s_748db6edac0f8f::t_c6a5d8f2217830 50-54,295,402,404,514,564,605,678-682,712,757,782-783
+  s_748db6edac0f8f::t_191b592fcb4902 1208,1212
+  s_748db6edac0f8f::t_5870bd9eb63779 793,817-819,823,827,926,959,969,978,983,992,996
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc5c446ca2ad54076c46f07a8db25150d817612a",
+  "prompts": {},
+  "sessions": {
+    "s_748db6edac0f8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a90a-97a5-78e1-aea9-721e096c793b",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

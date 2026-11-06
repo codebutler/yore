@@ -149,8 +149,8 @@ export async function createWorkerVM(
     try {
       const result =
         message.type === "call"
-          ? await host.call(message.name, message.arg)
-          : transferableBytes(await host.callBin(message.name, message.arg));
+          ? await host.call(message.name, message.arg, message.context)
+          : transferableBytes(await host.callBin(message.name, message.arg, message.context));
       // A promise may outlive disposal. Never reply to a dead worker (or
       // detach the host's result buffer after its consumer has been killed).
       if (!worker) return;
@@ -190,14 +190,14 @@ export async function createWorkerVM(
           console.log("[wren-local] worker", data.text);
           break;
         case "error":
-          host.onError(data.kind, data.module, data.line, data.message);
+          host.onError(data.kind, data.module, data.line, data.message, false, data.context);
           break;
         case "call":
         case "callBin":
           void call(data);
           break;
         case "post":
-          host.post?.(data.name, data.arg, data.frames);
+          host.post?.(data.name, data.arg, data.frames, data.context);
           break;
         case "paused":
           paused = true;
@@ -268,14 +268,17 @@ export async function createWorkerVM(
     type: "syncCall" | "syncCallBin";
     name: string;
     arg: string | Uint8Array;
+    context?: number;
   }) {
     let bytes: Uint8Array;
     let flags = 0;
     try {
       bytes =
         message.type === "syncCall"
-          ? new TextEncoder().encode(await host.call(message.name, message.arg as string))
-          : await host.callBin(message.name, message.arg as Uint8Array);
+          ? new TextEncoder().encode(
+              await host.call(message.name, message.arg as string, message.context),
+            )
+          : await host.callBin(message.name, message.arg as Uint8Array, message.context);
     } catch (error) {
       bytes = new TextEncoder().encode(errorMessage(error));
       flags = 1;

@@ -41,8 +41,8 @@ export type DebugExports = Omit<WrenWasm, "interpret" | "wren_vm_new">;
 export type DebugMessage =
   | { type: "paused"; pause: RawDebugPause }
   | { type: "debugReply"; reply: DebugReply }
-  | { type: "syncCall"; name: string; arg: string }
-  | { type: "syncCallBin"; name: string; arg: Uint8Array }
+  | { type: "syncCall"; name: string; arg: string; context?: number }
+  | { type: "syncCallBin"; name: string; arg: Uint8Array; context?: number }
   // A trace line, only when the client asked for them (ClientDebug.trace).
   | { type: "trace"; text: string };
 
@@ -55,12 +55,12 @@ export type DebugEngine = {
   /** The hook's periodic check. Nonzero = a pause was requested. */
   poll(): number;
   /** Reports a stop, services commands, blocks until resumed, returns the resume code. */
-  stop(reason: number, line: number): number;
+  stop(reason: number, line: number, context?: number): number;
   /** A host call from code a command runs (see wren_host.c's host_call_sync). */
-  callSync(name: string, arg: string): string;
+  callSync(name: string, arg: string, context?: number): string;
   /** The error the last sync call failed with ("" for none), taken once. */
   takeSyncError(): string;
-  callBinSync(name: string, arg: Uint8Array): Uint8Array;
+  callBinSync(name: string, arg: Uint8Array, context?: number): Uint8Array;
 };
 
 /** Deep recursion stops long before this; the snapshot stays bounded. */
@@ -145,7 +145,7 @@ export function createDebugEngine(
     return list;
   }
 
-  function snapshot(reason: number, line: number): RawDebugPause {
+  function snapshot(reason: number, line: number, context?: number): RawDebugPause {
     const frames: RawDebugFrame[] = [];
     const count = Math.min(module.wren_debug_frame_count(id), MAX_FRAMES);
     for (let frame = 0; frame < count; frame++) {
@@ -158,6 +158,7 @@ export function createDebugEngine(
     }
     const stopReason = STOP_REASONS[reason] ?? "pause";
     return {
+      ...(context !== undefined ? { context } : {}),
       reason: stopReason,
       line,
       ...(stopReason === "error"
@@ -262,12 +263,12 @@ export function createDebugEngine(
       lastPoll = pause;
       return pause;
     },
-    stop(reason, line) {
+    stop(reason, line, context) {
       trace(`stop reason=${STOP_REASONS[reason] ?? reason} line=${line}`);
       Atomics.store(words, PAUSE, 0);
       // Cleared before the report, so a resume can never be lost to it.
       Atomics.store(words, RESUME, 0);
-      send({ type: "paused", pause: snapshot(reason, line) });
+      send({ type: "paused", pause: snapshot(reason, line, context) });
       for (;;) {
         while (Atomics.load(words, RESUME) === 0) Atomics.wait(words, RESUME, 0);
         const code = Atomics.load(words, RESUME);
@@ -282,7 +283,10 @@ export function createDebugEngine(
         send({ type: "debugReply", reply });
         // A moved frame is a new stop: report where it is now.
         if (reply.op === "setLine" && reply.result === "moved") {
-          send({ type: "paused", pause: snapshot(reason, module.wren_debug_frame_line(id, 0)) });
+          send({
+            type: "paused",
+            pause: snapshot(reason, module.wren_debug_frame_line(id, 0), context),
+          });
         }
       }
       module.wren_debug_release_results(id);
@@ -294,9 +298,9 @@ export function createDebugEngine(
       syncError = "";
       return error;
     },
-    callSync(name, arg) {
+    callSync(name, arg, context) {
       Atomics.store(words, SYNC, 0);
-      send({ type: "syncCall", name, arg });
+      send({ type: "syncCall", name, arg, context });
       const { bytes, flags } = awaitSync();
       const text = new TextDecoder().decode(bytes);
       if (flags) {
@@ -305,9 +309,9 @@ export function createDebugEngine(
       }
       return text;
     },
-    callBinSync(name, arg) {
+    callBinSync(name, arg, context) {
       Atomics.store(words, SYNC, 0);
-      send({ type: "syncCallBin", name, arg });
+      send({ type: "syncCallBin", name, arg, context });
       const { bytes, flags } = awaitSync();
       if (flags) {
         syncError = new TextDecoder().decode(bytes);

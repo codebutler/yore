@@ -56,11 +56,11 @@ defaults. Shared toolkit and Wren bindings still reach several services the
 Calc scenario does not exercise; filtering the installed app set does not
 remove every browser-facing type dependency.
 
-## Integrated S.2 baseline (2026-11-05)
+## Initial integrated S.2 baseline (2026-11-05)
 
 The combined host boundaries on main `fa04a1c14` measure **50 SC0001 preflight
-diagnostics** with pinned scriptc `dbfc88bf8d66`. The checked-in slice baseline
-records this result. The ambient-types edit loop reports **99 diagnostics**;
+diagnostics** with pinned scriptc `dbfc88bf8d66`. That checkpoint recorded
+this result; the combined follow-up below is the current ratchet. The ambient-types edit loop reports **99 diagnostics**;
 it remains a different measure. Lowering has not started. The Bun runtime
 import graph contains **1,605 modules**, including two app metadata modules
 and 16 vendor modules.
@@ -91,9 +91,9 @@ diagnostics**, down from 34, with pinned scriptc `dbfc88bf8d66`. No diagnostic
 category increases. The checked-in ratchet records this combined measurement;
 the separate branch counts below are historical, not additive estimates.
 
-Lint, formatting and typecheck pass on the combined tree. Its full-suite gate
-is pending. Lowering has not started; native desktop bindings remain
-unimplemented. The browser/Bun proofs below establish preserved behavior,
+All four repository gates pass on the combined tree. The complete isolated
+full suite passes **14,706 tests**, with 136 skipped and zero failures. Lowering
+has not started; native desktop bindings remain unimplemented. The browser/Bun proofs below establish preserved behavior,
 not a compiled desktop or scriptc worker implementation.
 
 ## S.2 follow-up
@@ -340,8 +340,8 @@ sniffer client; no diagnostic category increases. The remaining diagnostics
 still prevent native lowering. The separate full Bun graph baseline is unchanged.
 
 Combining the file-magic and network-status changes measures **30 SC0001
-preflight diagnostics** in a fresh pinned run. The combined full-suite gate is
-pending; the earlier individual measurements above remain their own evidence.
+preflight diagnostics** in a fresh pinned run. The later combined service-host
+measurement and full-suite result above supersede this intermediate checkpoint.
 
 ## Typed speech-synthesis worker host
 

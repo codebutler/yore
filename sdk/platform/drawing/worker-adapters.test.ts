@@ -18,7 +18,9 @@ for (const [name, create] of [
   ["painter", painterDrawingWorker],
 ] as const) {
   test(`${name} translates command-stream attachments at the real worker boundary in order`, async () => {
-    const raw = new Worker(new URL("./surface-wire.fixture.ts", import.meta.url), { type: "module" });
+    const raw = new Worker(new URL("./surface-wire.fixture.ts", import.meta.url), {
+      type: "module",
+    });
     const worker = create(raw);
     const receipts: WireReceipt[] = [];
     const received = new Promise<void>((resolve, reject) => {
@@ -40,19 +42,45 @@ for (const [name, create] of [
     };
     try {
       const bytes = new ArrayBuffer(4);
-      expect(() => worker.postMessage({
-        ...attach,
-        target: { type: "canvas-worker-transfer", width: 40, height: 30, displayPaced: true },
-      }, [bytes])).toThrow("Canvas worker transfer is no longer available");
+      expect(() =>
+        worker.postMessage(
+          {
+            ...attach,
+            target: { type: "canvas-worker-transfer", width: 40, height: 30, displayPaced: true },
+          },
+          [bytes],
+        ),
+      ).toThrow("Canvas worker transfer is no longer available");
       expect(bytes.byteLength).toBe(4);
       worker.postMessage(attach);
       worker.postMessage({ type: "surface", op: "resize", surface: 1, size: attach.size });
       worker.postMessage({ type: "surface", op: "detach", surface: 1 });
       await received;
       expect(receipts).toEqual([
-        { op: "attach", surface: 1, hasTarget: false, canvasIsNull: true, root: attach.root, software: true },
-        { op: "resize", surface: 1, hasTarget: false, canvasIsNull: false, root: null, software: null },
-        { op: "detach", surface: 1, hasTarget: false, canvasIsNull: false, root: null, software: null },
+        {
+          op: "attach",
+          surface: 1,
+          hasTarget: false,
+          canvasIsNull: true,
+          root: attach.root,
+          software: true,
+        },
+        {
+          op: "resize",
+          surface: 1,
+          hasTarget: false,
+          canvasIsNull: false,
+          root: null,
+          software: null,
+        },
+        {
+          op: "detach",
+          surface: 1,
+          hasTarget: false,
+          canvasIsNull: false,
+          root: null,
+          software: null,
+        },
       ]);
       const closing = worker.terminate();
       expect(worker.terminate()).toBe(closing);

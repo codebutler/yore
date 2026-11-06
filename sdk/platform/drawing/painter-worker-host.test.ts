@@ -41,9 +41,10 @@ test("a painter program import failure retires pending surface reads", async () 
   }
 });
 
-
 test("a painter factory attaches, resizes and recolors a real command-stream surface before readback", async () => {
-  const worker = spawnPainterWorker(new URL("./painter-surface.fixture.ts", import.meta.url));
+  const worker = spawnPainterWorker(
+    new URL("../../gui/painter-surface-program.fixture.ts", import.meta.url),
+  );
   const pictures: DrawingPicture[] = [];
   const errors: string[] = [];
   let idle: (() => void) | null = null;
@@ -83,7 +84,12 @@ test("a painter factory attaches, resizes and recolors a real command-stream sur
     expect(pictures.map((picture) => picture.frame)).toEqual([1, 2]);
     expect(errors).toEqual([]);
     worker.thread.detach(surface);
-    await expect(read(surface)).rejects.toThrow("does not hold this surface");
+    // Settle the real cross-thread reply before passing its error to a matcher.
+    const detached = await read(surface).then(
+      () => "unexpected pixels",
+      (error: Error) => error.message,
+    );
+    expect(detached).toContain("does not hold this surface");
   } finally {
     idle = null;
     failed = null;

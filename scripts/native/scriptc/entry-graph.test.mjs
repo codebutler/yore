@@ -177,7 +177,6 @@ test("shared audio asset reads require a selected reader without importing fetch
   expect(Object.keys(result.metafile.inputs)).toEqual(["sdk/platform/audio-assets.ts"]);
 });
 
-
 test("closed image operations do not import native worker transfer objects", async () => {
   const result = await Bun.build({
     entrypoints: [resolve(root, "sdk/platform/canvas.ts")],
@@ -191,7 +190,10 @@ test("closed image operations do not import native worker transfer objects", asy
 
 test("Wren and painter clients leave surface realization at concrete factories", async () => {
   const result = await Bun.build({
-    entrypoints: [resolve(root, "sdk/wren/worker-client.ts"), resolve(root, "sdk/platform/drawing/painter-worker-host.ts")],
+    entrypoints: [
+      resolve(root, "sdk/wren/worker-client.ts"),
+      resolve(root, "sdk/platform/drawing/painter-worker-host.ts"),
+    ],
     target: "bun",
     write: false,
     metafile: true,
@@ -204,5 +206,6 @@ test("Wren and painter clients leave surface realization at concrete factories",
     "sdk/platform/drawing/painter-worker-adapter.ts",
     "sdk/wren/drawing-worker-adapter.ts",
     "sdk/platform/web-worker.ts",
-  ]) expect(inputs).not.toContain(path);
+  ])
+    expect(inputs).not.toContain(path);
 });

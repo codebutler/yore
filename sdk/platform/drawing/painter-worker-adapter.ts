@@ -5,7 +5,9 @@ import { postSurfaceAttachment } from "./post-surface-wire.ts";
 import type { PainterWorkerInput } from "./painter-worker-factory.ts";
 import type { PainterWorkerResponse } from "./painter-worker-protocol.ts";
 
-export function painterDrawingWorker(raw: Worker): HostWorker<PainterWorkerInput, PainterWorkerResponse> {
+export function painterDrawingWorker(
+  raw: Worker,
+): HostWorker<PainterWorkerInput, PainterWorkerResponse> {
   return webWorker<PainterWorkerInput, PainterWorkerResponse>(raw, (message, transfer) => {
     if (message.type === "surface" && message.op === "attach")
       postSurfaceAttachment(raw, message, transfer);

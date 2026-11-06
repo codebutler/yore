@@ -13,7 +13,9 @@ export const browserWorkerFactories: DesktopWorkerFactories = {
     ),
 
   wren: () =>
-    wrenDrawingWorker(createBrowserModuleWorker(new URL("../sdk/wren/vm-worker.ts", import.meta.url))),
+    wrenDrawingWorker(
+      createBrowserModuleWorker(new URL("../sdk/wren/vm-worker.ts", import.meta.url)),
+    ),
   painter: () =>
     painterDrawingWorker(
       createBrowserModuleWorker(

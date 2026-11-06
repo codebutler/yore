@@ -66,4 +66,3 @@ export function postCanvasBindingsToWorker<T extends object>(
   }
   worker.postMessage(attached, transferables);
 }
-

@@ -2,20 +2,16 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 10,
+      "total": 5,
       "byCode": {
-        "SC0001": 10
+        "SC0001": 5
       },
       "byMessage": {
         "Property '…' does not exist on type '…'.": 3,
-        "Cannot find name 'Transferable'.": 4,
-        "Cannot find name 'OffscreenCanvas'.": 1,
         "Cannot find name 'BlobPart'.": 2
       },
       "byArea": {
         "sdk/gui/internal": 1,
-        "sdk/platform/canvas.ts": 4,
-        "sdk/platform/drawing": 1,
         "sdk/system/files": 2,
         "sdk/wren/watchdog-debug.ts": 1,
         "sdk/wren/worker-client.ts": 1

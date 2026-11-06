@@ -585,6 +585,59 @@ PDF path, and browser Quick Look exercises image rendering. Native blob URL
 bytes and revocation are verified through real `fetch`, not claimed as native
 image-renderer support.
 
+## Drawing worker wire ownership
+
+Shared image operations and drawing clients no longer import the concrete
+canvas-transfer bridge. Wren and TypeScript painter clients send the existing
+`DrawingTarget`; their browser/Bun factory adapters resolve it into the actual
+canvas and frame-port wire message inside the live-worker guard. The obsolete
+raw-worker lookup is removed. The existing engine transfer implementation moves
+to a concrete adapter module, with no change to its rendering or pacing policy.
+
+On the integrated mesh/audio/VFS checkpoint, actual pinned `dbfc88bf8d66`
+preflight measures **10 → 5 SC0001 diagnostics**, with no category increasing.
+The five canvas-transfer declarations disappear from the shared graph; three
+clock-property diagnostics and two `BlobPart` aliases remain. Lowering has not
+started. The graph checks exclude the concrete bridge and wire adapters from
+both shared drawing clients and the image-operations entry.
+
+Focused tests pass **44 tests / 228 assertions**, with one skipped native SVG
+case. They cover real worker message ordering, byte ownership, missing targets,
+serializer failure and exact retirement, existing frame publication/pacing,
+and Wren attachment ordering. A real CanvasKit painter additionally verifies
+resize/theme pixel readback and rejection after detach. Its fixture settles the
+cross-thread rejection explicitly before invoking the matcher: the original
+matcher form stalled on both the unchanged reference and candidate, despite
+the worker posting its rejection reply.
+
+The **Bun native desktop** comparison opens actual Amp MIDI and Wren Clock.
+MIDI reaches SDL, both TypeScript Viz and Wren canvas images advance, and
+shutdown leaves zero native/audio resources. Inspected before/after captures
+show the complete Amp transport, Viz and Playlist beside Clock's analog,
+digital and calendar controls. Clock values and playlist enumeration differ.
+These are Bun regression checks, not a scriptc desktop executable.
+
+The **browser Skia** comparison exercises actual OffscreenCanvas/frame-port
+publication with the same Amp and Clock. Actual pointer input starts playback
+and advances the calendar from November to December. Both inspected captures
+show the full controls and nonempty drawings. Committed frame numbers advance
+886 → 933 on the reference and 822 → 870 on the candidate; these are liveness
+checks, not throughput measurements. MIDI and SoundFont responses have identical
+byte counts, and neither session reports browser errors. Both owned browsers
+and servers close afterward. Early harness attempts assumed DOM button refs
+and synchronous Clock-window creation; those attempts were discarded and the
+harness corrected without changing product behavior.
+
+All four repository gates pass on this integrated tree: **14,764 passed,
+136 skipped, zero failures**, with no retries. Typechecking and test-file
+execution each used one worker.
+
+The concrete drawing worker still imports the CanvasKit realization and its
+vendor glue. A lazy import does not exclude that graph from compilation.
+Actual scriptc worker admission needs a literal worker entry with Wasmtime,
+a real static-Skia drawing realization and its frame-port transport; this
+shared-client cut does not supply or claim those implementations.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

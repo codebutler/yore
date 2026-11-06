@@ -59,7 +59,6 @@ test("worker errors retain the host error value and message-only errors remain u
   }
 });
 
-
 test("concrete serialization keeps post failures and the same retirement guard", async () => {
   const raw = new Worker(new URL("./web-worker.fixture.ts", import.meta.url), { type: "module" });
   const failure = new Error("serialization failed");

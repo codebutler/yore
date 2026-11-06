@@ -1,0 +1,53 @@
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_204fcf91ac2fd9 121-142
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_b41089bac74085 401-423
+scripts/native/worker-factories.ts
+  s_c50b2544a38862::t_8daca0aca26a38 59-67
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_c50b2544a38862::t_c6dc25eb625199 615-649
+sdk/system/apps/internal/worker/worker-factories.ts
+  s_c50b2544a38862::t_846b9a2fe25dd9 1,38-50,68-80
+sdk/system/apps/internal/worker/zip-app.fixture.ts
+  s_c50b2544a38862::t_0af60bb7a5239e 1-21
+sdk/system/files/internal/directory-export.test.ts
+  s_c50b2544a38862::t_8aa8475964c5c1 13
+sdk/system/files/internal/transfer-zip-contract.ts
+  s_c50b2544a38862::t_c2e79529222bb2 1-11
+sdk/system/files/internal/transfer-zip-encode.ts
+  s_c50b2544a38862::t_5f14ba4d4f5188 1-100
+sdk/system/files/internal/transfer-zip-ownership.test.ts
+  s_c50b2544a38862::t_2a5c38ae27a2a1 1-236
+sdk/system/files/internal/transfer-zip-post-failure.fixture.ts
+  s_c50b2544a38862::t_a1e84557544c58 1-11
+sdk/system/files/internal/transfer-zip-worker-factory.ts
+  s_c50b2544a38862::t_fb9769dc47b070 1-6
+sdk/system/files/internal/transfer-zip-worker-runtime.ts
+  s_c50b2544a38862::t_2feceae6b8e663 1-23
+sdk/system/files/internal/transfer-zip-worker.ts
+  s_c50b2544a38862::t_5b1945821300b8 1-2,4
+sdk/system/files/internal/transfer-zip.test.ts
+  s_c50b2544a38862::t_e3c07cf9201c04 26-48
+sdk/system/files/internal/transfer-zip.ts
+  s_c50b2544a38862::t_a895584944573d 1-2,5,7-8,10,12-17,19-26,29-40,43-58
+shell/browser-worker-factories.ts
+  s_c50b2544a38862::t_1d82bc6e82c145 56-61
+shell/desktop-worker-factories.ts
+  s_c50b2544a38862::t_5533a0a1530d0c 1-5,30,73-85,93,111-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20a5641b7be679e047dea0067c30fadb7a591ffc",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

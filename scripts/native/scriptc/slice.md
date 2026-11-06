@@ -111,6 +111,12 @@ affected-behavior evidence for these concrete roots. The shared graph excludes
 the thread constructors through the service factories, while other legacy
 worker clients still reach `make-worker.ts`.
 
+All four gates pass on this integrated tree. The full suite, run with one worker
+across all four shards, passes **14,740 tests**, with 136 skipped and zero
+failures. The shared graph assertions and real Bun worker lifecycle tests run
+inside that suite; the separate focused app/HMR/mailbox/ownership run passes 58
+tests and the unchanged app baseline passes 26.
+
 ## S.2 follow-up
 
 The initial S.1 baseline from pinned scriptc `dbfc88bf8d66` was **190 SC0001

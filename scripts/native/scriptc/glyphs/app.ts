@@ -88,7 +88,7 @@ export async function runSingleApp(
           preferences,
           fonts: {
             async ready(roles) {
-              requireNativeFontRoles(fonts, roles);
+              requireNativeFontRoles<string>(fonts, roles);
             },
           },
           links: nativeExternalLinks((error) =>

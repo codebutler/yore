@@ -540,6 +540,51 @@ the browser startup module. Both inspected captures include the mesh, complete
 window chrome, file-size status and desktop. Neither reports browser errors.
 The rotation phases differ. Early captures of the boot curtain were discarded.
 
+## File content and integrated audio ownership
+
+Shared VFS instances now receive a private `FileContentHost` for static site
+reads and owned readable URLs. Browser and Bun composition supply the real
+fetch/Blob implementation with an immutable site root. The VFS retains its
+five-minute cache, invalidation and disposal policy. Backend-owned bytes,
+verbatim static URLs and inline data URLs keep their existing paths; an
+operation needing an absent host throws a named unavailability error.
+
+Concurrent device reads recheck the cache after materializing bytes, so they
+reuse the first completed URL owner instead of overwriting and leaking it.
+Disposal still drains admitted reads before releasing URLs and backends.
+Release failure does not prevent the other owners from being retired.
+
+Integrated with the audio reader change and the mesh checkpoint, actual pinned
+`dbfc88bf8d66` preflight measures **14 → 10 SC0001 diagnostics**, with no
+category increasing. The remaining diagnostics are canvas transfers (five),
+clock properties (three) and `BlobPart` type aliases (two). This is preflight;
+the scriptc desktop bindings and executable acceptance gate remain unfinished.
+All four repository gates pass on this combined tree: **14,758 passed,
+136 skipped, zero failures**, with no retries. Typechecking and test-file
+execution each used one worker.
+
+The combined focused suite passes **84 tests / 439 assertions**, including
+real HTTP/file reads, MIME/byte preservation, Request/cancellation behavior,
+URL reuse/revocation, concurrent ownership, worker retirement and import graphs.
+
+Filesystem browser comparison uses DOM Quick Look on the same real WebP read
+through the VFS. Both hosts verify identical bytes, cached URL reuse and
+revocation after overwrite. Native comparison additionally reads the actual
+bundled PDF through the static-file path, opens its stored copy in Viewer,
+verifies the two-page count and retires every native resource. Both inspected
+before/after pairs are byte-identical: browser SHA-256
+`b2b245e2180e8bcc69c6e593f7a097acdaae14c0376e149114e9adffd90caabc`, native
+`7273f6166a6e0c15ffbc260a79aa3ea9bfc53641247e0c5c2f0ee7ffb346b391`.
+These comparisons isolate the filesystem change against the mesh checkpoint;
+the audio comparisons above independently exercise its reader change.
+
+The unchanged native Quick Look baseline could not serve as a visual check:
+its image reader refuses `blob:` URLs and Skia rejects the checkerboard
+texture. Those existing gaps remain; native Viewer exercises the supported
+PDF path, and browser Quick Look exercises image rendering. Native blob URL
+bytes and revocation are verified through real `fetch`, not claimed as native
+image-renderer support.
+
 ## Selected generated Wren bindings
 
 Each VM-owning realm now binds a `GeneratedBindingsSource`. Browser, Bun,

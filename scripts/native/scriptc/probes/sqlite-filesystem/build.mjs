@@ -10,17 +10,24 @@ const probe = dirname(fileURLToPath(import.meta.url));
 const checkout = resolve(probe, "../../../../..");
 const sqlite = resolve(probe, "../../sqlite");
 const inodes = process.argv.includes("--inodes");
+const catalog = process.argv.includes("--catalog");
 const records = process.argv.includes("--records");
 const identity = process.argv.includes("--identity");
-if ([inodes, records, identity].filter(Boolean).length > 1)
-  throw new Error("Choose one of --inodes, --records or --identity");
+if ([inodes, catalog, records, identity].filter(Boolean).length > 1)
+  throw new Error("Choose one of --inodes, --catalog, --records or --identity");
 const selectedProbe = identity
   ? resolve(probe, "../identity")
   : records
     ? resolve(probe, "../record-store")
     : probe;
-const mainEntry = join(selectedProbe, inodes ? "inode-main.ts" : "main.ts");
-const bunEntry = join(selectedProbe, inodes ? "inode-bun.ts" : "bun.ts");
+const mainEntry = join(
+  selectedProbe,
+  catalog ? "catalog-main.ts" : inodes ? "inode-main.ts" : "main.ts",
+);
+const bunEntry = join(
+  selectedProbe,
+  catalog ? "catalog-bun.ts" : inodes ? "inode-bun.ts" : "bun.ts",
+);
 const compiler = process.env.SCRIPTC;
 const archive = process.env.SQLITE_ARCHIVE;
 const scratchArg = process.argv[2];
@@ -50,7 +57,10 @@ const files = [
   resolve(probe, "../../sqlite.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-host.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-owner.ts"),
-  join(selectedProbe, inodes ? "inode-scenario.ts" : "scenario.ts"),
+  join(
+    selectedProbe,
+    catalog ? "catalog-scenario.ts" : inodes ? "inode-scenario.ts" : "scenario.ts",
+  ),
   mainEntry,
   bunEntry,
   ...(records || identity ? [resolve(checkout, "scripts/native/record-store-core.ts")] : []),
@@ -61,7 +71,17 @@ const files = [
         resolve(checkout, "scripts/native/portable-value-codec.ts"),
       ]
     : []),
-  ...(inodes
+  ...(catalog
+    ? [
+        join(probe, "catalog-host.ts"),
+        resolve(checkout, "sdk/system/apps/internal/catalog-vfs.ts"),
+        resolve(checkout, "sdk/system/apps/internal/app-volumes.ts"),
+        resolve(checkout, "sdk/system/files/internal/vfs-instance.ts"),
+        resolve(checkout, "shell/native-app-table.ts"),
+        resolve(checkout, "apps/calc/calc.wap"),
+      ]
+    : []),
+  ...(inodes || catalog
     ? [
         resolve(checkout, "sdk/system/files/internal/backends/sqlite-user-fs.ts"),
         resolve(checkout, "sdk/system/files/internal/user-fs-core.ts"),
@@ -105,9 +125,11 @@ const executable = join(
     ? "sqlite-identity"
     : records
       ? "sqlite-record-store"
-      : inodes
-        ? "sqlite-user-fs"
-        : "sqlite-filesystem",
+      : catalog
+        ? "sqlite-catalog-vfs"
+        : inodes
+          ? "sqlite-user-fs"
+          : "sqlite-filesystem",
 );
 run(compiler, ["build", mainEntry, "--ffi", ffi, "-o", executable], "compile.log", 600_000);
 const dependencies = run("otool", ["-L", executable], "dependencies.log");

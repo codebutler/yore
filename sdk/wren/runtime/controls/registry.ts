@@ -1,3 +1,5 @@
+import { BUILTIN_DESIGNS, OTHER_SHAPE } from "./catalog.ts";
+export { controlShape, type ControlShape } from "./catalog.ts";
 // Control registry — every control the Toolbox offers, as a generic control
 // type over a toolkit widget's generated designer metadata
 // (widget-control.ts). Nothing else in the app switches on control type.
@@ -5,11 +7,10 @@
 // by construction): design mode places it under DesignSurface's capture
 // layer, run mode places it in a plain window and wires events.
 
-import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
+import { Text, warningColor } from "../../../gui/toolkit.ts";
 import { Command } from "../../generated/gui/commands/Command.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
-import type { ControlSlot, ControlType } from "./types.ts";
-import { warningColor, Text } from "../../../gui/toolkit.ts";
+import type { ControlType } from "./types.ts";
 import { widgetControlType } from "./widget-control.ts";
 
 export { effectiveDefaults } from "./types.ts";
@@ -29,103 +30,16 @@ export const MENU_DESCRIPTION = Menu.description;
 /** What a command is (a form's commands are toolkit Commands): its hover text. */
 export const COMMAND_DESCRIPTION = Command.description;
 
-/** Toolbox order for the classic controls: pictures and text first, then
- *  the buttons, the lists, the ranges, the files, the shapes and the layout
- *  boxes. */
-const TOOLBOX_ORDER = [
-  "Canvas",
-  "Text",
-  "Input",
-  "TextArea",
-  "Frame",
-  "Button",
-  "Checkbox",
-  "Radio",
-  "Select",
-  "ListView",
-  "Slider",
-  "Image",
-  "Progress",
-  "FolderList",
-  "FileList",
-  "Shape",
-  "Box",
-];
-
-/** All built-in controls, including ones hidden from the Toolbox. Existing
- *  forms and Wren code can still resolve hidden types. */
-const BUILTIN_TYPES: readonly ControlType[] = [
-  ...TOOLBOX_ORDER.map((name) => {
-    const design = DESIGNER_CONTROLS.find((c) => c.widget === name);
-    if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
-    return design;
-  }),
-  ...DESIGNER_CONTROLS.filter((c) => !c.tray && !TOOLBOX_ORDER.includes(c.widget)).sort(
-    (a, b) => a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
-  ),
-].map(widgetControlType);
+const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map(widgetControlType);
 
 /** The controls offered for new placement in Wrench. */
-export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter((type) => {
-  const design = DESIGNER_CONTROLS.find((control) => control.widget === type.type);
-  return design?.toolbox !== "hidden";
-});
+export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(
+  (type) => type.design?.toolbox !== "hidden",
+);
 
-/** A Toolbox control (a toolkit widget), or null for any other type name. */
+/** A Toolbox control, or null for any other type name. */
 export function builtinControlType(type: string): ControlType | null {
   return BUILTIN_TYPES.find((k) => k.type === type) ?? null;
-}
-
-/** What the form model needs to know about a control of `type` without the
- *  project around it: its name stem, sizes and whether it holds others. A
- *  Toolbox control's come from its type; any other type (a UserControl,
- *  F15, or one no library provides) is a plain box the form cannot see
- *  into (`open`): the controls placed in it keep the parent and slot they
- *  store, and the project's registry decides placement (F15.6). */
-export interface ControlShape {
-  readonly label: string;
-  readonly namePrefix: string;
-  readonly defaultSize: { readonly width: number; readonly height: number };
-  readonly minSize: { readonly width: number; readonly height: number };
-  readonly container: boolean;
-  readonly flow?: "row" | "column";
-  /** It lays its flowed children out itself (a Toolbar). */
-  readonly ownFlow?: boolean;
-  /** Its named child containers, in order (none: it is the one container). */
-  readonly slots: readonly ControlSlot[];
-  /** One slot per value of this list property (a TabbedPane's tabs). */
-  readonly slotList?: string;
-  /** Its controls are a row template (a Repeater, F16 § 6). */
-  readonly repeats?: true;
-  /** A type only the project knows (a UserControl, F15.6): whether it holds
-   *  others, and in which slots, is its registry's to say, so the form keeps
-   *  the parent and slot its controls store. */
-  readonly open?: true;
-}
-
-const OTHER_SHAPE = {
-  defaultSize: { width: 120, height: 60 },
-  minSize: { width: 16, height: 16 },
-  container: false,
-  slots: [],
-  open: true,
-} as const;
-
-export function controlShape(type: string): ControlShape {
-  const builtin = builtinControlType(type);
-  if (!builtin) return { label: type, namePrefix: type, ...OTHER_SHAPE };
-  return {
-    label: builtin.label,
-    namePrefix: builtin.namePrefix,
-    defaultSize: builtin.defaultSize,
-    minSize: builtin.minSize,
-    container: builtin.container === true,
-    ...(builtin.flow ? { flow: builtin.flow } : {}),
-    ...(builtin.ownFlow ? { ownFlow: true } : {}),
-    slots: builtin.slots ?? [],
-    ...(builtin.slotList ? { slotList: builtin.slotList } : {}),
-    ...(builtin.repeats ? { repeats: true } : {}),
-  };
 }
 
 /**

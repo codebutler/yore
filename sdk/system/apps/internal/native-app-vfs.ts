@@ -1,46 +1,33 @@
+// Bun-only composition of the shared catalog VFS. Existing native callers keep
+// their profile/catalog API; other runtimes supply hosts to createCatalogVfs.
 import { createFetchFileContentHost } from "../../../platform/fetch-file-content.ts";
-// Native-only VFS composition. The caller supplies the exact runtime catalog
-// and owns the returned instance. No browser VFS, network backend, profile
-// guessing, or mutable backend installer is imported here.
-
 import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
-import {
-  createVfsInstance,
-  type VfsInstance,
-  type VfsInstanceOptions,
-} from "../../files/internal/vfs-instance.ts";
-import { appVolumes, type BundledWap } from "./app-volumes.ts";
-import type { NativeFileCatalog } from "./native-file-volume.ts";
+import { createCatalogVfs, type CatalogVfsOptions } from "./catalog-vfs.ts";
+import type { VfsInstance } from "../../files/internal/vfs-instance.ts";
 
-export interface NativeVfsOptions {
+export interface NativeVfsOptions extends Omit<
+  CatalogVfsOptions,
+  "userFs" | "fileContent" | "readBundledBody"
+> {
   readonly rootDirectory: string;
-  readonly catalog: NativeFileCatalog;
-  readonly bundledWaps?: readonly BundledWap[];
   readonly readBundledBody?: (url: string) => Promise<string>;
-  readonly participants?: VfsInstanceOptions["participants"];
-  readonly storageEstimate?: VfsInstanceOptions["storageEstimate"];
-  readonly liveWriters?: VfsInstanceOptions["liveWriters"];
 }
 
-/** Construct one isolated native VFS with SQLite-backed `/Home` and the
- * catalog-derived read-only `/Apps` and `/System` mounts. `/Neighbors` is
- * absent until a real native peer backend is supplied by a later composition. */
+/** Construct one isolated native VFS with SQLite-backed /Home and the
+ * catalog-derived read-only /Apps and /System mounts. */
 export function createNativeVfs({
   rootDirectory,
-  catalog,
-  bundledWaps,
-  readBundledBody,
-  participants,
-  storageEstimate,
-  liveWriters,
+  readBundledBody = async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    return response.text();
+  },
+  ...options
 }: NativeVfsOptions): VfsInstance {
-  const userFs = createNativeSqliteUserFs({ rootDirectory });
-  return createVfsInstance({
+  return createCatalogVfs({
+    ...options,
+    readBundledBody,
+    userFs: createNativeSqliteUserFs({ rootDirectory }),
     fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
-    userFs,
-    mountedVolumes: appVolumes(userFs, catalog, undefined, bundledWaps, readBundledBody),
-    participants,
-    storageEstimate,
-    liveWriters,
   });
 }

@@ -589,6 +589,7 @@ export function createSqliteUserFsStorage({
       const prior = loadedBlobs.get(payload);
       if (prior) return prior;
       const row = sql.query("SELECT id, mime, size, bytes FROM blobs WHERE id = ?").get(payload);
+      const bytes = row?.bytes;
       if (
         !row ||
         row.id !== payload ||
@@ -596,14 +597,14 @@ export function createSqliteUserFsStorage({
         typeof row.size !== "number" ||
         !Number.isSafeInteger(row.size) ||
         row.size < 0 ||
-        !(row.bytes instanceof Uint8Array) ||
-        row.bytes.byteLength !== row.size
+        !(bytes instanceof Uint8Array) ||
+        bytes.byteLength !== row.size
       ) {
         throw new Error(`Corrupt native SQLite userFS blob ${payload}`);
       }
-      const copied = new ArrayBuffer(row.bytes.byteLength);
+      const copied = new ArrayBuffer(bytes.byteLength);
       const fallbackBytes = new Uint8Array(copied);
-      fallbackBytes.set(row.bytes);
+      fallbackBytes.set(bytes);
       const blob = new Blob([copied], { type: row.mime });
       blobProvenance.set(blob, {
         id: payload,
@@ -752,11 +753,11 @@ export function createSqliteUserFsStorage({
         throw new Error(`Native SQLite userFS blob identity mismatch: ${provenance.id}`);
       }
       if (!provenance.persisted) {
-        const stored = readBytes.get(provenance.id);
+        const bytes = readBytes.get(provenance.id)?.bytes;
         if (
-          !(stored?.bytes instanceof Uint8Array) ||
-          stored.bytes.byteLength !== provenance.bytes.byteLength ||
-          stored.bytes.some((byte, index) => byte !== provenance.bytes?.[index])
+          !(bytes instanceof Uint8Array) ||
+          bytes.byteLength !== provenance.bytes.byteLength ||
+          bytes.some((byte, index) => byte !== provenance.bytes?.[index])
         ) {
           throw new Error(`Native SQLite userFS blob collision: ${provenance.id}`);
         }

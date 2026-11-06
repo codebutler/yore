@@ -11,31 +11,11 @@
 import type * as Surfaces from "./canvaskit-surface.ts";
 import { registerSurface, unregisterSurface } from "./surfaces.ts";
 import { workerFramePublisher } from "../worker-frame-publisher.ts";
-import type { DrawingPicture } from "./thread.ts";
 import type { SurfaceWireRequest } from "./surface-wire.ts";
-import type { PixelsSpec } from "./surfaces.ts";
+import type { SurfaceHost, SurfaceHostEvents } from "./surface-host-contract.ts";
+export type { SurfaceHostEvents } from "./surface-host-contract.ts";
 
-export interface SurfaceHostEvents {
-  /** A trace line (the page's yore.wrench.frameDebug). */
-  trace(text: string): void;
-  /** A picture (op "picture") reached its surface. */
-  pictureDrawn(surface: number): void;
-  picture(surface: number, value: DrawingPicture): void;
-  /** The answer to a `read`: the surface's pixels, or null when not held. */
-  pixels(surface: number, request: number, pixels: PixelsSpec | null): void;
-  /** A surface request failed. */
-  failed(message: string): void;
-}
-
-export interface SurfaceHost {
-  handle(request: SurfaceWireRequest): void;
-  /** Settles once every request handled so far has run. */
-  ready(): Promise<unknown>;
-  /** End the frames drawn since the last flush: the surfaces that showed one. */
-  flush(): Promise<number[]>;
-}
-
-export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
+export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost<SurfaceWireRequest> {
   let surfaces: Promise<typeof Surfaces> | null = null;
   let chain: Promise<unknown> = Promise.resolve();
   // Surfaces whose attach failed: their painters are told why, not that the

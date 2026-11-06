@@ -632,7 +632,16 @@ All four repository gates pass on this integrated tree: **14,764 passed,
 136 skipped, zero failures**, with no retries. Typechecking and test-file
 execution each used one worker.
 
-The concrete drawing worker still imports the CanvasKit realization and its
+The shared Wren worker runtime receives its private drawing surface host from
+its worker entry. Browser and Bun keep supplying the existing CanvasKit
+realization, including its attachment queue, metrics, readback and failed-attach
+behavior. The shared runtime itself no longer imports that realization or its
+frame-port publisher. A Bun import-graph check measures 70 modules / 595,613
+bytes before this cut and 60 / 397,493 after it; this is not a scriptc compile
+or desktop result. Focused worker tests cover attaching a real command surface
+while a host call is suspended, ordered calls and worker teardown.
+
+The concrete browser/Bun drawing worker still imports the CanvasKit realization and its
 vendor glue. A lazy import does not exclude that graph from compilation.
 Actual scriptc worker admission needs a literal worker entry with Wasmtime,
 a real static-Skia drawing realization and its frame-port transport; this

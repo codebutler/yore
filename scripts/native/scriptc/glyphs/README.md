@@ -9,6 +9,7 @@ roots import their actual factories separately; runtime selection and lazy
 imports do not isolate compilation graphs.
 
 Build outside the checkout, using the repository-pinned compiler by default:
+The output directory must be empty; a failed attempt requires a fresh directory.
 
 ```sh
 node scripts/native/scriptc/glyphs/build.mjs /private/tmp/yore-toolkit --app=toolkit
@@ -51,6 +52,7 @@ For deterministic acceptance, `--scenario=/absolute/scenario.json` accepts:
 ```json
 {"steps":[
   {"type":"wait-for-text","text":"2490 icons","maxFrames":120},
+  {"type":"wait-for-assets","maxFrames":120},
   {"type":"input","values":[2,0,180,90,0,0,0,0,0,0,0,0,0,0,0,0],"text":""},
   {"type":"wait","frames":2},
   {"type":"checkpoint","image":"/private/tmp/initial.png","snapshot":"/private/tmp/initial.json"}
@@ -65,6 +67,10 @@ No app assertions, tile seeding, or semantic widget commands live in the host.
 Snapshots expose the generic retained tree, geometry, focused node, editing
 target, scroll offsets, and actual scroller client viewport. The independent
 acceptance runner owns corpus/model/painted-bounds/navigation assertions.
+`wait-for-assets` requires nonempty visible viewport-clipped assets with actual
+mask backing or decoded images, then a new successful native presentation and
+a backing recheck. It fails at its frame deadline on unresolved/failed assets.
+Snapshots expose these per-node asset states and the successful presentation count.
 
 ## Current verified limit
 

@@ -5,6 +5,7 @@ export type ScenarioStep =
   | { readonly type: "input"; readonly values: readonly number[]; readonly text: string }
   | { readonly type: "wait"; readonly frames: number }
   | { readonly type: "wait-for-text"; readonly text: string; readonly maxFrames: number }
+  | { readonly type: "wait-for-assets"; readonly maxFrames: number }
   | { readonly type: "resize"; readonly width: number; readonly height: number }
   | { readonly type: "hide" | "show" | "dispose" }
   | { readonly type: "checkpoint"; readonly image: string; readonly snapshot: string };
@@ -45,6 +46,8 @@ function step(value: unknown): ScenarioStep {
       if (typeof value.text !== "string" || !value.text.length)
         throw new TypeError("Expected nonempty checkpoint text");
       return { type: "wait-for-text", text: value.text, maxFrames: integer(value.maxFrames, 1) };
+    case "wait-for-assets":
+      return { type: "wait-for-assets", maxFrames: integer(value.maxFrames, 1) };
     case "resize":
       return { type: "resize", width: integer(value.width, 1), height: integer(value.height, 1) };
     case "hide":

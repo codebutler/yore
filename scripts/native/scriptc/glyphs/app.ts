@@ -20,6 +20,7 @@ import type { AppOptions } from "./options.ts";
 import { readScenario } from "./scenario.ts";
 import { bindSingleAppWorkers } from "./workers.ts";
 import { nativeExternalLinks } from "../../external-links.ts";
+import { visibleAssets, waitForAssets, type AssetWaitReceipt } from "./readiness.ts";
 
 import type { ToolkitAppContext } from "../../../../sdk/system/windows/toolkit.ts";
 
@@ -72,6 +73,7 @@ export async function runSingleApp(
       }
     });
     let requestedCapture: string | null = null;
+    let presentedFrames = 0;
     const host = await createSkiaDesktopEnvironment({
       kit: native.kit,
       pictureContext: native.kit,
@@ -106,7 +108,15 @@ export async function runSingleApp(
         geometry: state.geometry,
         acquireFrame(geometry) {
           try {
-            return window.acquireFrame(geometry);
+            const frame = window.acquireFrame(geometry);
+            return {
+              ...frame,
+              present(damage) {
+                const shown = frame.present(damage);
+                if (shown) presentedFrames++;
+                return shown;
+              },
+            };
           } catch (error) {
             if (error instanceof NativeSkiaGeometryChanged) return null;
             throw error;
@@ -175,6 +185,11 @@ export async function runSingleApp(
       await new Promise<void>((done) => setTimeout(done, 16));
     }
     const lifecycleCommands: string[] = [];
+    const assetWaits: AssetWaitReceipt[] = [];
+    function assetsFor(tree: Parameters<typeof visibleAssets>[0]) {
+      const geometry = state.geometry.geometry;
+      return visibleAssets(tree, geometry.width, geometry.height);
+    }
     async function checkpoint(image?: string, snapshot?: string): Promise<void> {
       if (image) {
         requestedCapture = image;
@@ -184,6 +199,7 @@ export async function runSingleApp(
       if (snapshot) {
         const roots = host.inputRoots.snapshot().roots.map((root) => {
           const tree = host.renderer.tree(root.rootId);
+          const assets = assetsFor(tree);
           const nodes: object[] = [];
           tree.scene.walkPaintOrder((node) =>
             nodes.push({
@@ -193,6 +209,7 @@ export async function runSingleApp(
               children: node.children,
               state: node.state,
               rect: tree.rect(node.id),
+              asset: assets.find((asset) => asset.id === node.id),
               scrollOffset: tree.scrollOffsets.get(node.id) ?? { left: 0, top: 0 },
               ...(node.state.interactions.scroll
                 ? { scrollViewport: tree.scrollMetrics(node.id) }
@@ -210,6 +227,8 @@ export async function runSingleApp(
               app: options.app,
               inputSource: options.scenario ? "synthetic-sdl-decoder" : "sdl",
               lifecycleCommands,
+              presentedFrames,
+              assetWaits,
               editingTarget: host.renderer.editingTarget(),
               geometry: state.geometry,
               roots,
@@ -250,6 +269,20 @@ export async function runSingleApp(
               throw new Error(`Text did not appear within ${step.maxFrames} frames: ${step.text}`);
             break;
           }
+          case "wait-for-assets":
+            assetWaits.push(
+              await waitForAssets(
+                step.maxFrames,
+                () =>
+                  host.inputRoots
+                    .snapshot()
+                    .roots.flatMap((root) => assetsFor(host.renderer.tree(root.rootId))),
+                tick,
+                () => host.drawNow(),
+                () => presentedFrames,
+              ),
+            );
+            break;
           case "resize":
             window.resize(step.width, step.height);
             await tick();

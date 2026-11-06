@@ -21,8 +21,6 @@
 // moments bypass all of this and always capture: a session opening or
 // closing, a rename/move, a restore, and `checkpoint()`.
 
-import type { UserRecord } from "./file-records.ts";
-import type { FileEntry } from "./entries.ts";
 import type { ChunkRef } from "./version-pack.ts";
 
 // Fields that constitute a record's *content* (vs metadata like name,
@@ -34,13 +32,19 @@ import type { ChunkRef } from "./version-pack.ts";
 // used by vfs.openWrite (see open-write.ts).
 const CONTENT_FIELDS = ["body", "blob", "blobs", "file", "target", "mime", "forks"];
 
+// Content policy reads payload keys, not persisted inode invariants.
+type ContentRecord = Readonly<Record<string, unknown>>;
+
 // True when any content field differs between the prior and next record.
 // Strings/primitives compare by value; Blobs (and the `forks` bag) by
 // identity — patch flows spread the existing record, so an untouched
 // blob/forks is the same object, and a fork write must install a NEW
 // forks object to register as a content change.
 // (Exact-compare beats hashing here: no async, no false "unchanged".)
-export function contentChanged(prev: UserRecord, next: FileEntry) {
+export function contentChanged(
+  prev: ContentRecord | null | undefined,
+  next: ContentRecord | null | undefined,
+) {
   for (const k of CONTENT_FIELDS) {
     const a = prev ? prev[k] : undefined;
     const b = next ? next[k] : undefined;
@@ -54,11 +58,11 @@ export function contentChanged(prev: UserRecord, next: FileEntry) {
 // Approximate byte size of a record's content payload. Inline bodies
 // (notes, Paint data: URLs) are ASCII-dominated strings, so length is
 // close enough; blobs report exactly.
-export function payloadSize(record: UserRecord) {
+export function payloadSize(record: ContentRecord | null | undefined) {
   if (!record) return 0;
   let n = 0;
   // The stored byte fields, which the public record type does not declare.
-  const { blob, blobs } = record as { blob?: unknown; blobs?: unknown };
+  const { blob, blobs } = record;
   if (Array.isArray(blobs)) {
     for (const b of blobs) {
       if (b && typeof (b as Blob).size === "number") n += (b as Blob).size;

@@ -27,7 +27,7 @@ import { reportFileOperation } from "./file-operations.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { pluginsFoldClaiming, loadPlugin } from "../../sdk/system/files/internal/plugins.ts";
 import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
-import { SNIFF_HEAD_BYTES } from "../../sdk/system/files/internal/magic-core.ts";
+import { SNIFF_HEAD_BYTES } from "../../sdk/system/files/internal/magic-contract.ts";
 import type { ExternalDropFile } from "../../sdk/gui/toolkit.ts";
 
 // Map a magic-sniffed kind to a pixelarticon glyph class — used as a

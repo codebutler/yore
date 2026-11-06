@@ -1,4 +1,7 @@
-import { createModuleWorker } from "../../platform/make-worker.ts";
+import type { OwnedHostWorker } from "../../platform/host-worker.ts";
+import { editorBidiWorkers } from "./editor-worker-factories.ts";
+import { hostWorkerEvents } from "../../platform/host-worker-events.ts";
+import type { EditorBidiInput } from "./editor-worker-contract.ts";
 import type {
   EditorBidiReply,
   EditorBidiRequest,
@@ -59,7 +62,8 @@ interface Pending {
 /** Owns one running ordering request and only the latest queued replacement.
  * Selection/revision admission remains with the shared editing session. */
 export class EditorBidiTask {
-  #worker: Worker | null = null;
+  #worker: OwnedHostWorker<EditorBidiInput, EditorBidiReply> | null = null;
+  #removeEvents: (() => void) | null = null;
   #active: Pending | null = null;
   #queued: Pending | null = null;
   #sequence = 0;
@@ -68,10 +72,7 @@ export class EditorBidiTask {
   #retirement: Promise<void> | null = null;
   readonly #failures: unknown[] = [];
 
-  constructor(
-    private readonly spawn = () =>
-      createModuleWorker(new URL("./editor-bidi-worker.ts", import.meta.url)),
-  ) {}
+  constructor(private readonly spawn = () => editorBidiWorkers.create()) {}
 
   run(request: EditorBidiRequest): Promise<EditorBidiResult> {
     if (this.#disposed) return Promise.reject(new Error("Editor bidi task is disposed"));
@@ -99,32 +100,31 @@ export class EditorBidiTask {
     try {
       if (!this.#worker) {
         const worker = (this.#worker = this.spawn());
-        worker.onmessage = ({ data }: MessageEvent<EditorBidiReply>) => {
-          if (!data || typeof data !== "object") {
-            if (this.#worker === worker)
-              this.#fail(new Error("Bidi worker returned an invalid reply"));
-            return;
-          }
-          if (this.#worker !== worker || data.id !== this.#active?.id) return;
-          const pending = this.#active;
-          this.#active = null;
-          if (!pending.cancelled) {
-            if (data.ok === false) pending.reject(data.error);
-            else if (data.ok === true && validResult(data.result, pending.request))
-              pending.resolve(data.result);
-            else pending.reject(new Error("Bidi worker returned an invalid result"));
-          }
-          this.#pump();
-        };
-        worker.onerror = (event) => {
-          if (this.#worker === worker) this.#fail(event.error ?? new Error(event.message));
-        };
-        worker.onmessageerror = () => {
-          if (this.#worker === worker)
-            this.#fail(new Error("Bidi worker reply could not be decoded"));
-        };
+        this.#removeEvents = hostWorkerEvents(
+          worker,
+          (data) => {
+            if (!data || typeof data !== "object") {
+              if (this.#worker === worker)
+                this.#fail(new Error("Bidi worker returned an invalid reply"));
+              return;
+            }
+            if (this.#worker !== worker || data.id !== this.#active?.id) return;
+            const pending = this.#active;
+            this.#active = null;
+            if (!pending.cancelled) {
+              if (data.ok === false) pending.reject(data.error);
+              else if (data.ok === true && validResult(data.result, pending.request))
+                pending.resolve(data.result);
+              else pending.reject(new Error("Bidi worker returned an invalid result"));
+            }
+            this.#pump();
+          },
+          (error) => {
+            if (this.#worker === worker) this.#fail(error);
+          },
+        );
       }
-      this.#worker.postMessage({ id: this.#active.id, request: this.#active.request });
+      this.#worker.worker.postMessage({ id: this.#active.id, request: this.#active.request });
     } catch (error) {
       this.#fail(error);
     }
@@ -140,10 +140,11 @@ export class EditorBidiTask {
     const worker = this.#worker;
     if (!worker) return;
     this.#worker = null;
-    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    this.#removeEvents?.();
+    this.#removeEvents = null;
     let termination: Promise<void>;
     try {
-      termination = Promise.resolve(worker.terminate());
+      termination = Promise.resolve(worker.dispose());
     } catch (error) {
       termination = Promise.reject(error);
     }

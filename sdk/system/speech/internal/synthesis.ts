@@ -1,15 +1,21 @@
-/** One lazy synthesis worker per voice. Cancellation retires the exact worker. */
-export interface SpeechSamples {
-  pcm: Float32Array<ArrayBuffer>;
-  sampleRate: number;
-  lowpass?: number;
-  energy: Float32Array<ArrayBuffer>;
+import type { OwnedHostWorker } from "../../../platform/host-worker.ts";
+import { hostWorkerEvents } from "../../../platform/host-worker-events.ts";
+import { synthesisWorkers } from "./synthesis-worker-factory.ts";
+import type { SpeechSamples, SynthesisRequest, SynthesisReply } from "./synthesis-contract.ts";
+export type { SpeechSamples } from "./synthesis-contract.ts";
+
+type SynthesisOwner = OwnedHostWorker<SynthesisRequest, SynthesisReply>;
+interface RunningWorker {
+  readonly owned: SynthesisOwner;
+  removeEvents(): void;
 }
-export function createSynthesis() {
-  let worker: Worker | null = null;
+
+/** One lazy synthesis worker per voice. Cancellation retires the exact worker. */
+export function createSynthesis(spawn: () => SynthesisOwner = () => synthesisWorkers.create()) {
+  let worker: RunningWorker | null = null;
   let engine = "";
   let sequence = 0;
-  let disposed = false;
+  let disposal: Promise<void> | null = null;
   let pending: {
     id: number;
     resolve(value: SpeechSamples | null): void;
@@ -21,9 +27,9 @@ export function createSynthesis() {
     const current = worker;
     worker = null;
     if (!current) return;
-    current.onmessage = current.onerror = current.onmessageerror = null;
+    current.removeEvents();
     const task = Promise.resolve()
-      .then(() => current.terminate())
+      .then(() => current.owned.dispose())
       .then(
         () => {},
         (error) => {
@@ -41,10 +47,46 @@ export function createSynthesis() {
       request.resolve(null);
     }
   }
+  function getWorker(): SynthesisOwner {
+    if (worker) return worker.owned;
+    const current: RunningWorker = { owned: spawn(), removeEvents: () => {} };
+    worker = current;
+    let registrationFailure: unknown;
+    try {
+      current.removeEvents = hostWorkerEvents(
+        current.owned,
+        (reply) => {
+          if (worker !== current || reply.id !== pending?.id) return;
+          const request = pending;
+          pending = null;
+          if ("error" in reply) {
+            retire();
+            request.reject(reply.error);
+          } else request.resolve(reply.result);
+        },
+        (error) => {
+          if (worker !== current) return;
+          registrationFailure = error;
+          const request = pending;
+          pending = null;
+          retire();
+          request?.reject(error);
+        },
+      );
+      if (worker !== current) {
+        current.removeEvents();
+        throw registrationFailure;
+      }
+    } catch (error) {
+      retire();
+      throw error;
+    }
+    return current.owned;
+  }
   return {
     cancel,
     render(id: string, text: string): Promise<SpeechSamples | null> {
-      if (disposed) return Promise.reject(new Error("Speech synthesis disposed"));
+      if (disposal) return Promise.reject(new Error("Speech synthesis disposed"));
       cancel();
       if (engine !== id) retire();
       engine = id;
@@ -52,31 +94,7 @@ export function createSynthesis() {
         const request = { id: ++sequence, resolve, reject };
         pending = request;
         try {
-          if (!worker) {
-            const current = new Worker(new URL("./synthesis-worker.ts", import.meta.url), {
-              type: "module",
-            });
-            worker = current;
-            const fail = (error: unknown) => {
-              if (worker !== current) return;
-              const request = pending;
-              pending = null;
-              retire();
-              request?.reject(error);
-            };
-            current.onerror = (event) => fail(new Error(event.message || "Speech worker failed"));
-            current.onmessageerror = () => fail(new Error("Invalid speech worker message"));
-            current.onmessage = (event) => {
-              if (worker !== current || event.data.id !== pending?.id) return;
-              const request = pending!;
-              pending = null;
-              if (event.data.error) {
-                retire();
-                request.reject(event.data.error);
-              } else request.resolve(event.data.result);
-            };
-          }
-          worker.postMessage({ id: request.id, engine, text });
+          getWorker().worker.postMessage({ id: request.id, engine, text });
         } catch (error) {
           pending = null;
           retire();
@@ -84,12 +102,15 @@ export function createSynthesis() {
         }
       });
     },
-    async dispose() {
-      disposed = true;
+    dispose(): Promise<void> {
+      if (disposal) return disposal;
+      disposal = Promise.resolve().then(async () => {
+        await Promise.all(retiring);
+        if (failures.length) throw new AggregateError(failures, "Speech worker disposal failed");
+      });
       cancel();
       retire();
-      await Promise.all(retiring);
-      if (failures.length) throw new AggregateError(failures, "Speech worker disposal failed");
+      return disposal;
     },
   };
 }

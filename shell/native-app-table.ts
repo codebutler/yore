@@ -2,7 +2,7 @@
 // native TypeScript manifest: keep its read-only installed-file path intact.
 import type { AppManifest } from "../sdk/system/apps.ts";
 import type { BundledWap } from "../sdk/system/apps/internal/app-volumes.ts";
-import { parseProject } from "../sdk/wren/runtime/project-model.ts";
+import { parseProject } from "../sdk/wren/runtime/project-read.ts";
 import { wapPresentation } from "./wap-presentation.ts";
 
 export const NATIVE_APP_TABLE: Readonly<Record<string, AppManifest>> = {};

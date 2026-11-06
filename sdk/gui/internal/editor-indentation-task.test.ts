@@ -1,3 +1,5 @@
+import type { EditorIndentationInput, EditorIndentationReply } from "./editor-worker-contract.ts";
+import { controlledEditorWorker } from "./editor-worker-host.fixture.ts";
 import { expect, test } from "bun:test";
 import { EditorIndentationTask } from "./editor-indentation-task.ts";
 
@@ -17,24 +19,10 @@ test("owned indentation worker analyzes exact CRLF bytes", async () => {
 });
 
 const controlledWorker = () => {
-  const sent: { id: number; document: string; language: string | null }[] = [];
-  const worker = {
-    onmessage: null as Worker["onmessage"],
-    onerror: null as Worker["onerror"],
-    onmessageerror: null as Worker["onmessageerror"],
-    postMessage(value: (typeof sent)[number]) {
-      sent.push(value);
-    },
-    terminate: () => {},
-  };
+  const host = controlledEditorWorker<EditorIndentationInput, EditorIndentationReply>();
   const respond = (index: number) =>
-    worker.onmessage?.call(
-      worker as unknown as Worker,
-      {
-        data: { id: sent[index].id, result: { edits: [], selections: [] } },
-      } as MessageEvent,
-    );
-  return { worker, sent, respond, spawn: () => worker as unknown as Worker };
+    host.deliver({ id: host.sent[index].id, result: { edits: [], selections: [] } });
+  return { ...host, respond };
 };
 
 test("rapid edits retain only the running analysis and the latest queued request", async () => {
@@ -67,7 +55,7 @@ test("worker death preserves failure identity and the next request creates a fre
     .run("source", "wren", [{ anchor: 0, focus: 0 }])
     .catch((error: unknown) => error);
   const failure = { workerFailed: true };
-  first.worker.onerror?.call(first.worker as unknown as Worker, { error: failure } as ErrorEvent);
+  first.fail(failure);
   expect(await pending).toBe(failure);
   const next = task.run("recovered", "json", [{ anchor: 0, focus: 0 }]);
   second.respond(0);

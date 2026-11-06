@@ -1,0 +1,60 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createFetchFileContentHost } from "./fetch-file-content.ts";
+
+test("site reads preserve relative URL resolution, response bytes, MIME and HTTP failures", async () => {
+  const paths: string[] = [];
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      paths.push(path);
+      return path.endsWith("missing")
+        ? new Response("missing", { status: 404 })
+        : new Response(new Uint8Array([0, 255, 128, 65]), {
+            headers: { "Content-Type": "application/x-file-fixture" },
+          });
+    },
+  });
+  try {
+    const base = new URL("preview/", server.url);
+    const host = createFetchFileContentHost(base);
+    base.pathname = "/changed/";
+    const blob = await host.readSiteFile("assets/name%20with%20spaces.bin");
+    expect(paths).toEqual(["/preview/assets/name%20with%20spaces.bin"]);
+    expect(blob.type).toBe("application/x-file-fixture");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([0, 255, 128, 65]));
+    await expect(host.readSiteFile("assets/missing")).rejects.toThrow(
+      "fetch assets/missing → HTTP 404",
+    );
+    const lease = host.createReadUrl(blob);
+    try {
+      const response = await fetch(lease.url);
+      expect(response.headers.get("content-type")).toBe(blob.type);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+        new Uint8Array([0, 255, 128, 65]),
+      );
+    } finally {
+      lease.release();
+    }
+    lease.release();
+    await expect(fetch(lease.url)).rejects.toThrow();
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("Bun's file content host reads checkout files without a document base", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "file-content-host-"));
+  try {
+    await writeFile(join(directory, "fixture.txt"), "checkout bytes ✓");
+    const host = createFetchFileContentHost(pathToFileURL(directory + "/"));
+    expect(await (await host.readSiteFile("fixture.txt")).text()).toBe("checkout bytes ✓");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

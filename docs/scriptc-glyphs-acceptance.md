@@ -191,6 +191,17 @@ target. Status fragments were retained but stacked/clipped below the bar.
 Those discrepancies remain failures until corrected captures pass the assertions;
 additional prepared color-set/navigation checks were not executed in that run.
 
+Expanded Bun reference against host `fb0edd1dd0f479f9ca702d9d0c913ac6b05967c4`
+and unchanged source digest `685a9e0c75dfe5a735d6d2688997281b7331f65ab5e10fd01506a63911e8fad1`
+is recorded at `/private/tmp/glyphs-bun-expanded-20261106-1-{toolkit,glyphs}`.
+Toolkit passed all four checks. Glyphs passed all 35 retained-state checks after
+correcting the single-line oracle to allow a taller emoji on the same line.
+`reviewed-verification.json` preserves the original 34/35 result and hashes the
+corrected verifier. The overall run **remains failed**: its initial PNG contains
+blank masks despite loaded metadata. A new initial capture must wait for actual
+asset backing and a subsequent successful presentation. Other PNGs confirmed
+real attribution, color sets, navigation/reveal and full status text.
+
 Before any later push, all four repository gates remain required:
 `bun run lint`, `bun run format:check`,
 `TYPECHECK_CONCURRENCY=1 bun run typecheck`, and `bun run test --parallel=1`.

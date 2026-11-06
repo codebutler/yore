@@ -132,9 +132,16 @@ export function assertPaintedStatus(state) {
       r.bottom > rect.bottom + 1
     )
       throw new Error(`Status text is clipped: ${JSON.stringify(part)}`);
-    if (Math.abs(r.top - state.statusParts[0].rect.top) > 1)
-      throw new Error("Status text incorrectly stacks on multiple lines");
   }
+  // Inline fallback glyphs can be taller than the UI face. A real single
+  // line shares vertical space and advances horizontally; equal tops are
+  // not required (the native emoji face has a taller ascent).
+  const lineTop = Math.max(...state.statusParts.map((part) => part.rect.top));
+  const lineBottom = Math.min(...state.statusParts.map((part) => part.rect.bottom));
+  if (lineTop >= lineBottom) throw new Error("Status text incorrectly stacks on multiple lines");
+  for (let index = 1; index < state.statusParts.length; index++)
+    if (state.statusParts[index].rect.left < state.statusParts[index - 1].rect.right - 1)
+      throw new Error("Status text does not advance on a single line");
 }
 
 export function assertInitialGlyphs(state, assets) {

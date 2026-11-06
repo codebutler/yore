@@ -784,19 +784,17 @@ export function buildKitPath(kit: CanvasKit, spec: PathSpec): KitPath {
 
 /** Per PathSpec verb code: the numbers that follow it in a run of point
  *  verbs (moves, lines, curves, closes), or -1 for a verb that ends a run. */
-const RUN_ARGS = Int8Array.from({ length: 16 }, (_, op) =>
-  op === PATH_VERBS.moveTo || op === PATH_VERBS.lineTo
-    ? 2
-    : op === PATH_VERBS.quadTo
-      ? 4
-      : op === PATH_VERBS.cubicTo
-        ? 6
-        : op === PATH_VERBS.conicTo
-          ? 5
-          : op === PATH_VERBS.close
-            ? 0
-            : -1,
-);
+function runArguments(): Int8Array {
+  const out = new Int8Array(16).fill(-1);
+  out[PATH_VERBS.moveTo] = 2;
+  out[PATH_VERBS.lineTo] = 2;
+  out[PATH_VERBS.quadTo] = 4;
+  out[PATH_VERBS.cubicTo] = 6;
+  out[PATH_VERBS.conicTo] = 5;
+  out[PATH_VERBS.close] = 0;
+  return out;
+}
+const RUN_ARGS = runArguments();
 
 /** The run of point verbs starting at `start` (a move), added in one call:
  *  where the run ends. */

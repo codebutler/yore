@@ -1,9 +1,7 @@
 import { Worker } from "node:worker_threads";
-import {
-  workerService,
-  type HostWorker,
-  type WorkerFactory,
-} from "../../../../../sdk/platform/host-worker.ts";
+import { workerService, type WorkerFactory } from "../../../../../sdk/platform/host-worker.ts";
+
+import { nodeWorker } from "../../../node-worker.ts";
 
 type Ping = { readonly type: "ping"; readonly value: number };
 type Pong = { readonly type: "pong"; readonly value: number };
@@ -14,37 +12,9 @@ interface Protocols {
 type Factories = {
   readonly [Id in keyof Protocols]: WorkerFactory<Protocols[Id]["input"], Protocols[Id]["output"]>;
 };
-function adapt(raw: Worker): HostWorker<Ping, Pong> {
-  return {
-    postMessage(message, transfer = []) {
-      raw.postMessage(message, [...transfer]);
-    },
-    onMessage(listener) {
-      raw.on("message", listener);
-      return () => {
-        raw.off("message", listener);
-      };
-    },
-    onError(listener) {
-      raw.on("error", listener);
-      return () => {
-        raw.off("error", listener);
-      };
-    },
-    onExit(listener) {
-      raw.on("exit", listener);
-      return () => {
-        raw.off("exit", listener);
-      };
-    },
-    async terminate() {
-      await raw.terminate();
-    },
-  };
-}
 const factories: Factories = {
-  first: () => adapt(new Worker(new URL("./child.ts", import.meta.url))),
-  second: () => adapt(new Worker(new URL("./child.ts", import.meta.url))),
+  first: () => nodeWorker(new Worker(new URL("./child.ts", import.meta.url))),
+  second: () => nodeWorker(new Worker(new URL("./child.ts", import.meta.url))),
 };
 async function ask(id: keyof Protocols): Promise<void> {
   const service = workerService<Ping, Pong>(id);

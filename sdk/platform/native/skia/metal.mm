@@ -610,7 +610,7 @@ struct Frame : Surface {
 };
 } // namespace
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
       require(w > 0 && h > 0, "invalid window dimensions");
       for (auto &item : handles)
@@ -711,7 +711,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
 // the count of frames measured (see MetalHost::measureGpu), then whether the
 // output texture is on and the presents it skipped (no drawable).
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       require(out && bytes >= 25 * sizeof(double), "short host status");
       auto host = get<MetalHost>(h);
@@ -754,7 +754,7 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
 // Returns how many were written; the rest stay for the next call. At most 256
 // are kept. None are measured unless the host was made with the GPU-time flag.
 YORE_EXPORT int ys_host_gpu_frames(uint32_t h, double *out, size_t bytes) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
     host->measureGpu();
     const size_t room = out ? bytes / (7 * sizeof(double)) : 0;
@@ -783,7 +783,7 @@ YORE_EXPORT int ys_host_gpu_frames(uint32_t h, double *out, size_t bytes) noexce
 // ys_host_gpu_frames does) and returns how many.
 YORE_EXPORT int ys_gpu_time_replay(const double *events, size_t eventBytes, uint32_t count,
                                    double *out, size_t bytes) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     require((events || !count) && eventBytes >= size_t(count) * 8 * sizeof(double),
             "short replay events");
     GpuAttribution attribution;
@@ -813,7 +813,7 @@ YORE_EXPORT int ys_gpu_time_replay(const double *events, size_t eventBytes, uint
 }
 YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
                               size_t length) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
     if (host->events.empty())
       return 0;
@@ -832,7 +832,7 @@ YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
   });
 }
 YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       require(SDL_SetWindowSize(host->window, w, height), SDL_GetError());
@@ -842,21 +842,21 @@ YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) noexcept {
   });
 }
 YORE_EXPORT int ys_host_capture(uint32_t h, int capture) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     get<MetalHost>(h);
     require(SDL_CaptureMouse(capture), SDL_GetError());
     return 1;
   });
 }
 YORE_EXPORT int ys_host_relative_mouse(uint32_t h, int enabled) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
     require(SDL_SetWindowRelativeMouseMode(host->window, enabled != 0), SDL_GetError());
     return 1;
   });
 }
 YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       require(!host->active, "host has active frame");
@@ -875,7 +875,7 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
 // present wrote to `out` (4 bytes), waiting for its present buffer.
 YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
                              size_t bytes) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       require(host->testHooks, "host test hooks are off");
@@ -920,7 +920,7 @@ YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
 // same every frame of one geometry revision.
 YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision, int32_t *info,
                                       size_t bytes) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
       require(info && bytes >= 2 * sizeof(int32_t), "short frame info");
       auto host = get<MetalHost>(h);
@@ -1039,13 +1039,15 @@ YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
                                uint8_t *pixels, size_t length,
                                int alpha) noexcept {
   return boundary<int>(-1, [&] {
+    const auto target = get<Canvas>(h);
+    if (target->owner && target->owner->host) mainThread();
     require(alpha == 2 || alpha == 3, "invalid alpha type");
     // GPU readback creates autoreleased Metal staging resources. A streaming
     // caller can enter this C ABI many times in one Bun event loop; without a
     // pool here those resources accumulate until the outer loop drains.
     @autoreleasepool {
       span(pixels, length, w, ht, size_t(w) * 4);
-      return canvas(h)->readPixels(
+      return target->target()->readPixels(
                  rgba(w, ht).makeAlphaType(SkAlphaType(alpha)), pixels,
                  size_t(w) * 4, x, y)
                  ? 1
@@ -1063,7 +1065,7 @@ YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
 // the frame, and the next present shows it.
 YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
                                  int32_t count) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       require(count >= -1, "invalid damage count");
       require(count <= 0 || (rects && bytes >= size_t(count) * 4 * sizeof(int32_t)),
@@ -1202,7 +1204,7 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
 }
 
 YORE_EXPORT uint32_t ys_host_clipboard_read(uint32_t h) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     get<MetalHost>(h);
     if (!SDL_HasClipboardText())
       return uint32_t(0);
@@ -1217,7 +1219,7 @@ YORE_EXPORT uint32_t ys_host_clipboard_read(uint32_t h) noexcept {
 }
 YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
                                         size_t n) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     get<MetalHost>(h);
     require(text && n > 0 && text[n - 1] == 0 && !std::memchr(text, 0, n - 1),
             "invalid clipboard text span");
@@ -1226,7 +1228,7 @@ YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
 }
 
 YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     get<MetalHost>(h);
     if (!SDL_HasClipboardData("text/html"))
       return uint32_t(0);
@@ -1242,7 +1244,7 @@ YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) noexcept {
 }
 
 YORE_EXPORT uint32_t ys_host_clipboard_read_png(uint32_t h) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     get<MetalHost>(h);
     if (!SDL_HasClipboardData("image/png"))
       return uint32_t(0);
@@ -1280,7 +1282,7 @@ void RichClipboardCleanup(void *userdata) {
 YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
                                              size_t n, const uint8_t *html,
                                              size_t m) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     get<MetalHost>(h);
     require(text && n > 0 && text[n - 1] == 0 && !std::memchr(text, 0, n - 1),
             "invalid clipboard text span");
@@ -1307,7 +1309,7 @@ const void *PngClipboardData(void *userdata, const char *, size_t *size) {
 void PngClipboardCleanup(void *userdata) { delete static_cast<std::string *>(userdata); }
 }
 YORE_EXPORT int ys_host_clipboard_write_png(uint32_t h, const uint8_t *bytes, size_t n) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     get<MetalHost>(h);
     require(bytes && n > 0, "empty clipboard PNG");
     auto data = new std::string(reinterpret_cast<const char *>(bytes), n);
@@ -1318,7 +1320,7 @@ YORE_EXPORT int ys_host_clipboard_write_png(uint32_t h, const uint8_t *bytes, si
 
 YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
                                     size_t n) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       require(out && n >= 3 * sizeof(double), "short window info");
@@ -1339,10 +1341,10 @@ YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
 }
 
 YORE_EXPORT int ys_host_text_input_active(uint32_t h) noexcept {
-  return boundary<int>(-1, [&] { return SDL_TextInputActive(get<MetalHost>(h)->window) ? 1 : 0; });
+  return mainBoundary<int>(-1, [&] { return SDL_TextInputActive(get<MetalHost>(h)->window) ? 1 : 0; });
 }
 YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *values, size_t n) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
     if (!enabled) {
       if (SDL_TextInputActive(host->window)) require(SDL_StopTextInput(host->window), SDL_GetError());
@@ -1361,7 +1363,7 @@ YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *values
 }
 YORE_EXPORT int ys_host_file_export(uint32_t h, const uint8_t *name, size_t nameBytes,
                                     const uint8_t *bytes, size_t count) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       NSString *filename = [[NSString alloc] initWithBytes:name length:nameBytes encoding:NSUTF8StringEncoding];
@@ -1373,7 +1375,7 @@ YORE_EXPORT int ys_host_file_export(uint32_t h, const uint8_t *name, size_t name
 }
 YORE_EXPORT int ys_host_files_export(uint32_t h, const uint8_t *metadata, size_t metadataSize,
                                      const uint8_t *bytes, size_t count) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       NSData *json = [NSData dataWithBytes:metadata length:metadataSize];
@@ -1409,7 +1411,7 @@ YORE_EXPORT int ys_host_files_export(uint32_t h, const uint8_t *metadata, size_t
   });
 }
 YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
     if ([host->fileDrag pending]) return 1;
     NSString *failure = [host->fileDrag failure];
@@ -1425,7 +1427,7 @@ YORE_EXPORT int ys_host_print_pdf(uint32_t h, const uint8_t *pdf, size_t count,
                                   const uint8_t *title, size_t titleBytes,
                                   const uint8_t *destination, size_t destinationBytes,
                                   int landscape) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       require(pdf && count > 0, "missing print document");
@@ -1441,7 +1443,7 @@ YORE_EXPORT int ys_host_print_pdf(uint32_t h, const uint8_t *pdf, size_t count,
 }
 // 2 while the panel is showing, 1 once printed, 0 when the user cancelled.
 YORE_EXPORT int ys_host_print_status(uint32_t h) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
     if ([host->print pending]) return 2;
     NSString *failure = [host->print failure];
@@ -1452,7 +1454,7 @@ YORE_EXPORT int ys_host_print_status(uint32_t h) noexcept {
 
 template <typename Query>
 static int setTextGeometry(uint32_t h, Query query, bool active) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       if (!active) { [host->textAccessibility setGeometry:nil]; [host->textAccessibility setHit:nil]; return 1; }
@@ -1519,7 +1521,7 @@ bool validAccessibleNode(id node, int depth) {
  *  out)` writes [left, top, width, height] and returns 1; null removes it. */
 template <typename Query>
 static int setAccessibleFrames(uint32_t h, Query query, bool active) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       if (!active) { [host->accessibilityTree setFrame:nil]; return 1; }
@@ -1547,7 +1549,7 @@ YORE_EXPORT int ys_host_accessibility_frames_context(uint32_t h, YoreAccessibleF
 /** The desktop's accessibility tree (accessibility-tree.h): a JSON array of
  *  `{ root, nodes }`; an empty buffer clears it. */
 YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size_t count) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       if (!count) { [host->accessibilityTree clear]; return 1; }
@@ -1566,7 +1568,7 @@ YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size
   });
 }
 YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       if (!count) { [host->textAccessibility clear]; return 1; }

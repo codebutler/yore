@@ -1,4 +1,4 @@
-import type { RgbColor, ThemeColor } from "./renderer/types.ts";
+import type { RgbColor, ThemeColor } from "./renderer/color-contract.ts";
 
 export type ThemePalette = Readonly<
   Record<Exclude<Extract<ThemeColor, { token: string }>["token"], "inherit">, RgbColor>

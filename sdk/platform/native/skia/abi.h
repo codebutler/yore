@@ -28,6 +28,7 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
+#include <atomic>
 namespace yore::skia {
 using namespace ::skia::textlayout;
 extern thread_local std::array<char, 512> error;
@@ -40,7 +41,6 @@ inline void mainThread() {
 }
 template <class R, class F> R boundary(R failed, F fn) noexcept {
   try {
-    mainThread();
     error[0] = 0;
     return fn();
   } catch (const std::exception &e) {
@@ -50,23 +50,72 @@ template <class R, class F> R boundary(R failed, F fn) noexcept {
   }
   return failed;
 }
+// Windowing APIs retain their OS-main-thread requirement. Raster drawing,
+// paragraphs and their resources belong to whichever thread created them.
+template <class R, class F> R mainBoundary(R failed, F fn) noexcept {
+  return boundary<R>(failed, [&] { mainThread(); return fn(); });
+}
 struct Object {
   virtual void validateRelease() {}
   virtual ~Object() = default;
 };
-extern std::unordered_map<uint32_t, std::shared_ptr<Object>> handles;
-extern uint32_t nextHandle;
+extern std::atomic<uint32_t> liveHandles;
+extern std::atomic<uint32_t> nextHandle;
+// A script worker may exit without running JavaScript finally blocks. The
+// native thread owns these references; TLS destruction retires them on its
+// actual exit. Objects may retain other objects, but never another thread's
+// registry. The global counter is diagnostic only, not a resource owner.
+class ThreadHandles {
+  using Entries = std::unordered_map<uint32_t, std::shared_ptr<Object>>;
+  Entries entries;
+public:
+  ThreadHandles() = default;
+  ThreadHandles(const ThreadHandles &) = delete;
+  ThreadHandles &operator=(const ThreadHandles &) = delete;
+  auto begin() { return entries.begin(); }
+  auto end() { return entries.end(); }
+  auto find(uint32_t h) { return entries.find(h); }
+  size_t size() const { return entries.size(); }
+  void emplace(uint32_t h, std::shared_ptr<Object> object) {
+    auto count = liveHandles.load(std::memory_order_relaxed);
+    do {
+      require(count < 100000, "native handle budget exceeded");
+    } while (!liveHandles.compare_exchange_weak(count, count + 1, std::memory_order_relaxed));
+    try {
+      require(entries.emplace(h, std::move(object)).second, "duplicate native handle");
+    } catch (...) {
+      liveHandles.fetch_sub(1, std::memory_order_relaxed);
+      throw;
+    }
+  }
+  void erase(Entries::iterator it) {
+    entries.erase(it);
+    liveHandles.fetch_sub(1, std::memory_order_relaxed);
+  }
+  size_t erase(uint32_t h) {
+    const auto count = entries.erase(h);
+    liveHandles.fetch_sub(uint32_t(count), std::memory_order_relaxed);
+    return count;
+  }
+  ~ThreadHandles() {
+    const auto count = entries.size();
+    entries.clear();
+    liveHandles.fetch_sub(uint32_t(count), std::memory_order_release);
+  }
+};
+extern thread_local ThreadHandles handles;
 template <class T> std::shared_ptr<T> get(uint32_t h) {
   auto it = handles.find(h);
-  require(it != handles.end(), "stale handle");
+  require(it != handles.end(), "stale or foreign-thread handle");
   auto p = std::dynamic_pointer_cast<T>(it->second);
   require(bool(p), "wrong handle type");
   return p;
 }
 template <class T> uint32_t put(std::shared_ptr<T> p) {
-  require(nextHandle != 0, "handle space exhausted");
-  require(handles.size() < 100000, "native handle budget exceeded");
-  auto h = nextHandle++;
+  auto h = nextHandle.load(std::memory_order_relaxed);
+  do {
+    require(h != 0, "handle space exhausted");
+  } while (!nextHandle.compare_exchange_weak(h, h == UINT32_MAX ? 0 : h + 1, std::memory_order_relaxed));
   handles.emplace(h, std::move(p));
   return h;
 }

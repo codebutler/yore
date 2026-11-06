@@ -12,14 +12,15 @@
 using namespace yore::skia;
 namespace yore::skia {
 thread_local std::array<char, 512> error{};
-std::unordered_map<uint32_t, std::shared_ptr<Object>> handles;
-uint32_t nextHandle = 1;
+thread_local ThreadHandles handles;
+std::atomic<uint32_t> nextHandle{1};
+std::atomic<uint32_t> liveHandles{0};
 } // namespace yore::skia
 YORE_EXPORT const char *ys_error() noexcept { return error.data(); }
 YORE_EXPORT uint32_t ys_version() noexcept { return 1; }
 YORE_EXPORT uint32_t ys_live() noexcept {
   return boundary<uint32_t>(UINT32_MAX,
-                            [] { return uint32_t(handles.size()); });
+                            [] { return liveHandles.load(std::memory_order_acquire); });
 }
 YORE_EXPORT int ys_release(uint32_t h) noexcept {
   return boundary<int>(-1, [&] {
@@ -44,7 +45,7 @@ YORE_EXPORT uint32_t ys_surface_raster(int w, int h) noexcept {
   });
 }
 YORE_EXPORT uint32_t ys_surface_gpu(uint32_t h, int w, int ht) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     auto s = std::make_shared<Surface>();
     s->host = get<Host>(h);
     auto info = rgba(w, ht).makeAlphaType(kPremul_SkAlphaType);
@@ -1116,7 +1117,7 @@ struct EffectBuffer : Object {
 } // namespace
 YORE_EXPORT uint32_t ys_effect_program(const char *vertex,
                                        const char *fragment) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     require(vertex && fragment, "missing mesh source");
     using A = SkMeshSpecification::Attribute;
     using V = SkMeshSpecification::Varying;
@@ -1143,7 +1144,7 @@ YORE_EXPORT uint32_t ys_effect_program(const char *vertex,
 }
 YORE_EXPORT uint32_t ys_effect_buffer(uint32_t h, const float *vertices,
                                       size_t n) noexcept {
-  return boundary<uint32_t>(0, [&] {
+  return mainBoundary<uint32_t>(0, [&] {
     auto canvas = get<Canvas>(h);
     require(bool(canvas->owner), "effect meshes cannot be recorded");
     canvas->owner->canvas();
@@ -1165,7 +1166,7 @@ YORE_EXPORT int ys_effect_draw(uint32_t h, uint32_t p, uint32_t b,
                                const float *parameters, size_t n,
                                uint32_t image, uint32_t noise,
                                int additive) noexcept {
-  return boundary<int>(-1, [&] {
+  return mainBoundary<int>(-1, [&] {
     auto owner = get<Canvas>(h)->owner;
     require(bool(owner), "effect meshes cannot be recorded");
     auto canvas = owner->canvas();

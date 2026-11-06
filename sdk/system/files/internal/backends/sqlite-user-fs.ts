@@ -1,5 +1,5 @@
 import { createSqliteOwner } from "./sqlite-owner.ts";
-import type { SqliteDatabase, SqliteFileHost } from "./sqlite-host.ts";
+import type { SqliteDatabase, SqliteFileHost, SqliteRow } from "./sqlite-host.ts";
 import type { LedgerStore } from "../version-ledger.ts";
 import type { SessionRow, RecordVersionState } from "../versions-policy.ts";
 // Native-only SQLite storage for the shared userFS inode engine.
@@ -44,15 +44,6 @@ type EncodedValue =
   | ["object", Array<[string, EncodedValue]>]
   | ["blob", string];
 
-type RecordRow = {
-  id: string;
-  parent_id: string | null;
-  name: string;
-  type: string;
-  modified_at: number;
-  payload: string;
-};
-
 type VersionSqlRow = {
   history: string;
   vid: number;
@@ -62,17 +53,74 @@ type VersionSqlRow = {
   snapshot: string;
 };
 
-type BlobRow = {
-  id: string;
-  mime: string;
-  size: number;
-  bytes: Uint8Array;
-};
-
 export interface NativeSqliteUserFsStorage extends UserFsStorage {
   readonly databasePath: string;
   /** Stage a historic version with its original ID; reserved for profile import. */
   importVersionSnapshot(input: VersionRow): Promise<void>;
+}
+
+// Each filesystem owns its admission queue and transaction factories. Keeping
+// generic executors outside the factory avoids capturing a generic closure.
+interface StorageQueue {
+  disposed: boolean;
+  tail: Promise<void>;
+}
+
+function enqueue<T>(queue: StorageQueue, operation: () => Promise<T> | T): Promise<T> {
+  if (queue.disposed) return Promise.reject(storageDisposedError());
+  const result = queue.tail.then(operation, operation);
+  queue.tail = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
+function transact<T, Transaction>(
+  queue: StorageQueue,
+  openDatabase: () => Promise<SqliteDatabase>,
+  writable: boolean,
+  createTransaction: (
+    sql: SqliteDatabase,
+    assertActive: () => void,
+    persistedAfterCommit: Set<BlobProvenance>,
+  ) => Transaction,
+  operation: (transaction: Transaction) => Promise<T>,
+): Promise<T> {
+  return enqueue(queue, async () => {
+    const sql = await openDatabase();
+    let active = true;
+    let begun = false;
+    const persistedAfterCommit = new Set<BlobProvenance>();
+    const assertActive = () => {
+      if (!active) throw new UserFsTransactionInactiveError();
+    };
+    try {
+      sql.exec(writable ? "BEGIN IMMEDIATE" : "BEGIN");
+      begun = true;
+      const transaction = createTransaction(sql, assertActive, persistedAfterCommit);
+      const result: T = await operation(transaction);
+      active = false;
+      sql.exec("COMMIT");
+      begun = false;
+      for (const provenance of persistedAfterCommit) provenance.persisted = true;
+      return result;
+    } catch (error) {
+      active = false;
+      if (begun) {
+        try {
+          sql.exec("ROLLBACK");
+        } catch (rollbackError) {
+          throw new AggregateError(
+            [error, rollbackError],
+            "Native SQLite userFS operation and rollback both failed",
+            { cause: error },
+          );
+        }
+      }
+      throw error;
+    }
+  });
 }
 
 function storageDisposedError() {
@@ -315,22 +363,11 @@ export function createSqliteUserFsStorage({
   const blobProvenance = new WeakMap<Blob, BlobProvenance>();
   let database: SqliteDatabase | null = null;
   let rootValidationPromise: Promise<void> | null = null;
-  let disposed = false;
+  const queue: StorageQueue = { disposed: false, tail: Promise.resolve() };
   let disposePromise: Promise<void> | null = null;
-  let queueTail = Promise.resolve();
 
   const assertNotDisposed = () => {
-    if (disposed) throw storageDisposedError();
-  };
-
-  const enqueue = <T>(operation: () => Promise<T> | T): Promise<T> => {
-    if (disposed) return Promise.reject(storageDisposedError());
-    const result = queueTail.then(operation, operation);
-    queueTail = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
+    if (queue.disposed) throw storageDisposedError();
   };
 
   const validateRoot = () => {
@@ -551,13 +588,12 @@ export function createSqliteUserFsStorage({
     if (tag === "blob" && encoded.length === 2 && typeof payload === "string") {
       const prior = loadedBlobs.get(payload);
       if (prior) return prior;
-      const row = sql
-        .query("SELECT id, mime, size, bytes FROM blobs WHERE id = ?")
-        .get(payload) as BlobRow | null;
+      const row = sql.query("SELECT id, mime, size, bytes FROM blobs WHERE id = ?").get(payload);
       if (
         !row ||
         row.id !== payload ||
         typeof row.mime !== "string" ||
+        typeof row.size !== "number" ||
         !Number.isSafeInteger(row.size) ||
         row.size < 0 ||
         !(row.bytes instanceof Uint8Array) ||
@@ -570,7 +606,7 @@ export function createSqliteUserFsStorage({
       fallbackBytes.set(row.bytes);
       const blob = new Blob([copied], { type: row.mime });
       blobProvenance.set(blob, {
-        id: row.id,
+        id: payload,
         mime: row.mime,
         size: row.size,
         bytes: fallbackBytes,
@@ -601,7 +637,8 @@ export function createSqliteUserFsStorage({
   };
 
   const stringifyEncoded = (encoded: EncodedValue) => JSON.stringify(encoded);
-  const parseEncoded = (encoded: string, label: string) => {
+  const parseEncoded = (encoded: unknown, label: string) => {
+    if (typeof encoded !== "string") throw new Error(`Corrupt native SQLite userFS ${label} JSON`);
     try {
       return JSON.parse(encoded) as unknown;
     } catch (error) {
@@ -620,7 +657,7 @@ export function createSqliteUserFsStorage({
     return { payload, blobs };
   };
 
-  const decodeRecord = (sql: SqliteDatabase, row: RecordRow): UserRecord => {
+  const decodeRecord = (sql: SqliteDatabase, row: SqliteRow): UserRecord => {
     const decoded = decodeValue(
       sql,
       parseEncoded(row.payload, `record ${row.id}`),
@@ -653,7 +690,8 @@ export function createSqliteUserFsStorage({
     return { snapshot: stringifyEncoded(encoded), blobs };
   };
 
-  const decodeHistory = (encoded: string): Pick<VersionRow, "session" | "reason" | "label"> => {
+  const decodeHistory = (encoded: unknown): Pick<VersionRow, "session" | "reason" | "label"> => {
+    if (typeof encoded !== "string") throw new Error("Corrupt version history");
     const row = JSON.parse(encoded) as Pick<VersionRow, "session" | "reason" | "label">;
     if (!row || typeof row !== "object" || Array.isArray(row))
       throw new Error("Corrupt version history");
@@ -667,7 +705,7 @@ export function createSqliteUserFsStorage({
     return { session: row.session, reason: row.reason, label: row.label };
   };
 
-  const decodeVersion = (sql: SqliteDatabase, row: VersionSqlRow): VersionRow => {
+  const decodeVersion = (sql: SqliteDatabase, row: SqliteRow): VersionRow => {
     const snapshot = validateRecord(
       decodeValue(
         sql,
@@ -697,7 +735,7 @@ export function createSqliteUserFsStorage({
     const readMetadata = sql.query("SELECT id, mime, size FROM blobs WHERE id = ?");
     const readBytes = sql.query("SELECT bytes FROM blobs WHERE id = ?");
     for (const provenance of blobs.values()) {
-      let row = readMetadata.get(provenance.id) as Omit<BlobRow, "bytes"> | null;
+      let row = readMetadata.get(provenance.id);
       if (!row) {
         const inserted = insert.run(
           provenance.id,
@@ -708,13 +746,13 @@ export function createSqliteUserFsStorage({
         if (inserted.changes !== 1) {
           throw new Error(`Native SQLite userFS could not restore blob: ${provenance.id}`);
         }
-        row = readMetadata.get(provenance.id) as Omit<BlobRow, "bytes"> | null;
+        row = readMetadata.get(provenance.id);
       }
       if (!row || row.mime !== provenance.mime || row.size !== provenance.size) {
         throw new Error(`Native SQLite userFS blob identity mismatch: ${provenance.id}`);
       }
       if (!provenance.persisted) {
-        const stored = readBytes.get(provenance.id) as { bytes?: unknown } | null;
+        const stored = readBytes.get(provenance.id);
         if (
           !(stored?.bytes instanceof Uint8Array) ||
           stored.bytes.byteLength !== provenance.bytes.byteLength ||
@@ -738,7 +776,7 @@ export function createSqliteUserFsStorage({
   const readRecordRow = (sql: SqliteDatabase, id: string) =>
     sql
       .query("SELECT id, parent_id, name, type, modified_at, payload FROM records WHERE id = ?")
-      .get(id) as RecordRow | null;
+      .get(id);
 
   const createLedger = (
     sql: SqliteDatabase,
@@ -752,10 +790,8 @@ export function createSqliteUserFsStorage({
     };
     const readJson = <T>(table: string, key: string, id: string): T | undefined => {
       assertActive();
-      const row = sql.query(`SELECT payload FROM ${table} WHERE ${key} = ?`).get(id) as {
-        payload: string;
-      } | null;
-      return row ? (JSON.parse(row.payload) as T) : undefined;
+      const row = sql.query(`SELECT payload FROM ${table} WHERE ${key} = ?`).get(id);
+      return row ? (parseEncoded(row.payload, `${table} ${id}`) as T) : undefined;
     };
     return {
       newId: () => {
@@ -879,37 +915,35 @@ export function createSqliteUserFsStorage({
           `SELECT id, parent_id, name, type, modified_at, payload
            FROM records WHERE parent_id IS ? AND name = ? ORDER BY id LIMIT 1`,
         )
-        .get(parentId, name) as RecordRow | null;
+        .get(parentId, name);
       return row ? decodeRecord(sql, row) : null;
     },
     async listChildren(parentId) {
       assertActive();
-      return (
-        sql
-          .query(
-            `SELECT id, parent_id, name, type, modified_at, payload
+      return sql
+        .query(
+          `SELECT id, parent_id, name, type, modified_at, payload
              FROM records WHERE parent_id = ? ORDER BY id`,
-          )
-          .all(parentId) as RecordRow[]
-      ).map((row) => decodeRecord(sql, row));
+        )
+        .all(parentId)
+        .map((row) => decodeRecord(sql, row));
     },
     async getVersion(vid) {
       assertActive();
       const row = sql
         .query("SELECT vid, record_id, ts, size, snapshot, history FROM versions WHERE vid = ?")
-        .get(vid) as VersionSqlRow | null;
+        .get(vid);
       return row ? decodeVersion(sql, row) : null;
     },
     async listVersions(recordId) {
       assertActive();
-      return (
-        sql
-          .query(
-            `SELECT vid, record_id, ts, size, snapshot, history
+      return sql
+        .query(
+          `SELECT vid, record_id, ts, size, snapshot, history
              FROM versions WHERE record_id = ? ORDER BY vid`,
-          )
-          .all(recordId) as VersionSqlRow[]
-      ).map((row) => decodeVersion(sql, row));
+        )
+        .all(recordId)
+        .map((row) => decodeVersion(sql, row));
     },
   });
 
@@ -1016,57 +1050,23 @@ export function createSqliteUserFsStorage({
     };
   };
 
-  const transact = <T>(
-    writable: boolean,
-    operation:
-      | ((transaction: UserFsReadTransaction) => Promise<T>)
-      | ((transaction: UserFsWriteTransaction) => Promise<T>),
-  ) =>
-    enqueue(async () => {
-      const sql = await openDatabase();
-      let active = true;
-      let begun = false;
-      const persistedAfterCommit = new Set<BlobProvenance>();
-      const assertActive = () => {
-        if (!active) throw new UserFsTransactionInactiveError();
-      };
-      try {
-        sql.exec(writable ? "BEGIN IMMEDIATE" : "BEGIN");
-        begun = true;
-        const transaction = writable
-          ? createWriteTransaction(sql, assertActive, persistedAfterCommit)
-          : createReadTransaction(sql, assertActive);
-        const result = await (
-          operation as (transaction: UserFsReadTransaction | UserFsWriteTransaction) => Promise<T>
-        )(transaction);
-        active = false;
-        sql.exec("COMMIT");
-        begun = false;
-        for (const provenance of persistedAfterCommit) provenance.persisted = true;
-        return result;
-      } catch (error) {
-        active = false;
-        if (begun) {
-          try {
-            sql.exec("ROLLBACK");
-          } catch (rollbackError) {
-            throw new AggregateError(
-              [error, rollbackError],
-              "Native SQLite userFS operation and rollback both failed",
-              { cause: error },
-            );
-          }
-        }
-        throw error;
-      }
-    });
+  const prepareInput = async (input: object) => {
+    assertNotDisposed();
+    const captured = capturePrepared(input, "$input", new WeakSet());
+    const prepared = await materializePrepared(captured, new WeakMap());
+    assertNotDisposed();
+    if (!prepared || typeof prepared !== "object" || Array.isArray(prepared)) {
+      throw new TypeError("Native SQLite userFS input must be a plain object");
+    }
+    return prepared as Record<string, unknown>;
+  };
 
   return {
     name: `sqlite:${databasePath}`,
     databasePath,
     ownerId: owner.id,
     aliveOwners: () =>
-      enqueue(async () => {
+      enqueue(queue, async () => {
         const sql = await openDatabase();
         const rows = sql
           .query(
@@ -1076,7 +1076,7 @@ export function createSqliteUserFsStorage({
         return owner.alive(rows.flatMap((row) => (row.owner ? [row.owner] : [])));
       }),
     ready: () =>
-      enqueue(async () => {
+      enqueue(queue, async () => {
         const sql = await openDatabase();
         const row = readRecordRow(sql, USER_FS_ROOT_ID);
         if (!row) {
@@ -1104,33 +1104,28 @@ export function createSqliteUserFsStorage({
           validateRecord(decodeRecord(sql, row));
         }
       }),
-    prepareInput: async (input) => {
-      assertNotDisposed();
-      const captured = capturePrepared(input, "$input", new WeakSet());
-      const prepared = await materializePrepared(captured, new WeakMap());
-      assertNotDisposed();
-      if (!prepared || typeof prepared !== "object" || Array.isArray(prepared)) {
-        throw new TypeError("Native SQLite userFS input must be a plain object");
-      }
-      return prepared as Record<string, unknown>;
-    },
-    read: (operation) => transact(false, operation),
-    write: (operation) => transact(true, operation),
+    prepareInput,
+    read: (operation) =>
+      transact(
+        queue,
+        openDatabase,
+        false,
+        // A readonly ledger must not receive the write transaction's Blob set.
+        (sql, assertActive) => createReadTransaction(sql, assertActive),
+        operation,
+      ),
+    write: (operation) => transact(queue, openDatabase, true, createWriteTransaction, operation),
     async importVersionSnapshot(input) {
-      const prepared = await this.prepareInput({ snapshot: input.snapshot });
+      const prepared = await prepareInput({ snapshot: input.snapshot });
       const snapshot = prepared.snapshot as UserRecord;
-      await transact(true, (transaction: UserFsWriteTransaction) =>
-        (
-          transaction as UserFsWriteTransaction & {
-            importVersionSnapshot(input: VersionRow): Promise<void>;
-          }
-        ).importVersionSnapshot({ ...input, snapshot }),
+      await transact(queue, openDatabase, true, createWriteTransaction, (transaction) =>
+        transaction.importVersionSnapshot({ ...input, snapshot }),
       );
     },
     dispose() {
       if (disposePromise) return disposePromise;
-      disposed = true;
-      disposePromise = queueTail.then(async () => {
+      queue.disposed = true;
+      disposePromise = queue.tail.then(async () => {
         try {
           database?.close();
         } finally {

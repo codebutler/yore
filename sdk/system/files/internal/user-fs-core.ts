@@ -106,14 +106,12 @@ export function createUserFs({
   ) {
     if (prior?.type === "folder" || next.type === "folder" || next.versioning === false) return;
     if (prior && !contentChanged(prior, next)) return;
-    const source =
-      ctx?.source ||
-      (typeof next.creator === "string" && next.creator) ||
-      (typeof prior?.creator === "string" && prior.creator) ||
-      "unknown";
+    let source = ctx?.source;
+    if (!source && typeof next.creator === "string") source = next.creator;
+    if (!source && typeof prior?.creator === "string") source = prior.creator;
     const session = await resolveWriteSession(tx.ledger, next.id, {
       sid: ctx?.session ?? ctx?.sessionFor?.(next.id) ?? null,
-      source,
+      source: source ? source : "unknown",
       now: next.modifiedAt,
       tab: owner,
     });

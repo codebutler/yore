@@ -15,8 +15,15 @@ async function scratch() {
 // A stand-in for the processes a real build spawns. It records each command
 // and leaves behind the files the real one would, so ensureScriptc's own
 // checks run against them.
-function fakeRun({ cliVersion = "0.4.7", helperVersion = cliVersion, node = "v24.4.0" } = {}) {
+function fakeRun({
+  cliVersion = "0.4.7",
+  helperVersion = cliVersion,
+  node = "v24.4.0",
+  helperFailure = false,
+  missingHelper = false,
+} = {}) {
   const calls = [];
+  const helperBuilds = [];
   async function run(command, args, options = {}) {
     calls.push([command, ...args].join(" "));
     if (command === "node" && args[0] === "--version") return node;
@@ -29,23 +36,28 @@ function fakeRun({ cliVersion = "0.4.7", helperVersion = cliVersion, node = "v24
         JSON.stringify({ name: "scriptc", version: cliVersion }),
       );
       await writeFile(join(checkout, "packages/cli/dist/main.js"), "");
-    }
-    if (command === "npm" && args[0] === "install") {
-      const prefix = args[args.indexOf("--prefix") + 1];
-      const pkg = join(prefix, "node_modules/@scriptc/llvm-darwin-arm64");
-      await mkdir(join(pkg, "bin"), { recursive: true });
       await writeFile(
-        join(pkg, "package.json"),
+        join(checkout, "packages/llvm-darwin-arm64/package.json"),
         JSON.stringify({ name: "@scriptc/llvm-darwin-arm64", version: helperVersion }),
       );
-      await writeFile(join(pkg, "bin/scriptc-llvm-codegen"), "");
+    }
+    if (
+      command === "node" &&
+      args[0] === "scripts/build.mjs" &&
+      options.cwd?.endsWith("packages/llvm-darwin-arm64")
+    ) {
+      helperBuilds.push(options);
+      if (helperFailure) throw new Error("source helper build failed");
+      if (!missingHelper) {
+        await mkdir(join(options.cwd, "bin"), { recursive: true });
+        await writeFile(join(options.cwd, "bin/scriptc-llvm-codegen"), "");
+      }
     }
     if (command === "git" && args.includes("rev-parse")) return SCRIPTC_REF;
     if (command === "brew") return "/opt/homebrew/opt/llvm@22";
-    void options;
     return "";
   }
-  return { run, calls };
+  return { run, calls, helperBuilds };
 }
 
 describe("ensureScriptc", () => {
@@ -53,15 +65,33 @@ describe("ensureScriptc", () => {
     expect(SCRIPTC_REF).toMatch(/^[0-9a-f]{40}$/);
   });
 
-  test("toolchain reuses a cache stamped with SCRIPTC_REF", async () => {
+  test("toolchain reuses a cache built with the current ref and recipe", async () => {
     const cacheDir = await scratch();
     try {
-      await writeFile(join(cacheDir, "ref"), `${SCRIPTC_REF}\n`);
-      await writeFile(join(cacheDir, "scriptc-cli"), "#!/bin/sh\n");
       const { run, calls } = fakeRun();
+      await ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 });
+      calls.length = 0;
       const result = await ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 });
       expect(result).toEqual({ cli: join(cacheDir, "scriptc-cli"), ref: SCRIPTC_REF });
       expect(calls.filter((call) => !call.startsWith("node --version"))).toEqual([]);
+    } finally {
+      await rm(cacheDir, { recursive: true, force: true });
+    }
+  });
+
+  test("same-ref caches with an npm helper are rebuilt from source", async () => {
+    const cacheDir = await scratch();
+    try {
+      await writeFile(join(cacheDir, "ref"), `${SCRIPTC_REF}\n`);
+      await writeFile(join(cacheDir, "scriptc-cli"), "old wrapper");
+      await mkdir(join(cacheDir, "helper"));
+      await writeFile(join(cacheDir, "helper", "old-package"), "stale helper");
+      const { run, helperBuilds } = fakeRun();
+      await ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 });
+      expect(helperBuilds).toHaveLength(1);
+      expect(existsSync(join(cacheDir, "helper"))).toBe(false);
+      expect(existsSync(join(cacheDir, "build-revision"))).toBe(true);
+      expect(await readFile(join(cacheDir, "scriptc-cli"), "utf8")).not.toBe("old wrapper");
     } finally {
       await rm(cacheDir, { recursive: true, force: true });
     }
@@ -93,10 +123,10 @@ describe("ensureScriptc", () => {
     }
   });
 
-  test("a fresh build installs the helper beside the fork's cli and stamps the ref last", async () => {
+  test("a fresh build compiles the helper beside the fork's cli with pinned LLVM", async () => {
     const cacheDir = await scratch();
     try {
-      const { run, calls } = fakeRun();
+      const { run, calls, helperBuilds } = fakeRun();
       const result = await ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 });
       expect(result.ref).toBe(SCRIPTC_REF);
       expect((await readFile(join(cacheDir, "ref"), "utf8")).trim()).toBe(SCRIPTC_REF);
@@ -105,14 +135,40 @@ describe("ensureScriptc", () => {
       expect(
         existsSync(join(cacheDir, "scriptc/packages/llvm-darwin-arm64/bin/scriptc-llvm-codegen")),
       ).toBe(true);
-      expect(calls).toContain(
-        `npm install --prefix ${join(cacheDir, "helper")} --no-save --no-audit --no-fund --ignore-scripts @scriptc/llvm-darwin-arm64@0.4.7`,
-      );
+      expect(calls.some((call) => call.startsWith("npm "))).toBe(false);
+      expect(helperBuilds).toEqual([
+        {
+          cwd: join(cacheDir, "scriptc/packages/llvm-darwin-arm64"),
+          env: {
+            LLVM_DIR: "/opt/homebrew/opt/llvm@22/lib/cmake/llvm",
+            CC: "/opt/homebrew/opt/llvm@22/bin/clang",
+            CXX: "/opt/homebrew/opt/llvm@22/bin/clang++",
+            CMAKE_BUILD_PARALLEL_LEVEL: "2",
+          },
+        },
+      ]);
       expect(calls.some((call) => call.includes("install --frozen-lockfile"))).toBe(true);
     } finally {
       await rm(cacheDir, { recursive: true, force: true });
     }
   });
+
+  for (const failure of ["helperFailure", "missingHelper"]) {
+    test(`an incomplete source helper build is never stamped ready: ${failure}`, async () => {
+      const cacheDir = await scratch();
+      try {
+        const { run } = fakeRun({ [failure]: true });
+        await expect(ensureScriptc({ cacheDir, run, host: DARWIN_ARM64 })).rejects.toThrow(
+          /helper build/,
+        );
+        expect(existsSync(join(cacheDir, "ref"))).toBe(false);
+        expect(existsSync(join(cacheDir, "build-revision"))).toBe(false);
+        expect(existsSync(join(cacheDir, "scriptc-cli"))).toBe(false);
+      } finally {
+        await rm(cacheDir, { recursive: true, force: true });
+      }
+    });
+  }
 
   test("an old Node is refused with the version found", async () => {
     const cacheDir = await scratch();

@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
+import { createMeshHost } from "../../sdk/platform/renderer/mesh-host.ts";
 import {
   bindDesktopWorkerFactories,
   hasDesktopWorkerFactories,
@@ -1006,6 +1008,7 @@ export async function startNativeDesktop(options: {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
     cleanups.push(bindWorkerHost(nativeWorkerHost));
+    cleanups.push(bindMeshHost(createMeshHost));
     if (!hasDesktopWorkerFactories())
       cleanups.push(bindDesktopWorkerFactories(nativeWorkerFactories));
     // Bun's own WebAssembly; a scriptc build binds Wasmtime (sdk/platform/wasm.ts).

@@ -11,6 +11,9 @@ import { emitWren, reachable } from "../bindings/emit-wren.ts";
 import { t } from "../bindings/types.ts";
 import type { ErrorReport } from "./run-bridge.ts";
 import { answerAsks, askProgram } from "../../system/program/internal/program.ts";
+import * as timers from "../../std/timers.ts";
+import { wrenWorkers } from "../worker-factory.ts";
+import type { Response } from "../worker-protocol.ts";
 
 async function prepare() {
   const result = await prepareProgram(blankProject(), { readLibrary: async () => null });
@@ -28,6 +31,115 @@ function session(onWindow?: (window: Window) => void) {
   });
   return { owner, environment };
 }
+
+test("Program.end terminates its worker while a completed interpret reply is held", async () => {
+  const firstWindows: Window[] = [];
+  const secondWindows: Window[] = [];
+  const first = session((window) => firstWindows.push(window));
+  const second = session((window) => secondWindows.push(window));
+  const held = Promise.withResolvers<Extract<Response, { type: "result" }>>();
+  const scheduledEnd = Promise.withResolvers<() => void>();
+  const exited = Promise.withResolvers<void>();
+  let target: number | null = null;
+  let armed = false;
+  let intercepted = 0;
+  let terminations = 0;
+  const create = wrenWorkers.create;
+  const factory = spyOn(wrenWorkers, "create").mockImplementationOnce(() => {
+    const owned = create();
+    const worker = owned.worker;
+    return {
+      signal: owned.signal,
+      async dispose() {
+        terminations++;
+        await owned.dispose();
+        exited.resolve();
+      },
+      worker: {
+        postMessage(message, transfer) {
+          if (armed && message.type === "interpret") target = message.id;
+          worker.postMessage(message, transfer);
+        },
+        onMessage(listener) {
+          return worker.onMessage((message) => {
+            if (message.type === "result" && message.id === target) {
+              intercepted++;
+              held.resolve(message);
+            } else listener(message);
+          });
+        },
+        onError: (listener) => worker.onError(listener),
+        onExit: (listener) => worker.onExit(listener),
+        terminate: () => worker.terminate(),
+      },
+    };
+  });
+  const after = timers.after;
+  const clock = spyOn(timers, "after").mockImplementation((ms, fn, options) => {
+    const timer = after(ms, fn, options);
+    if (options?.signal === first.owner.signal && ms === 0) {
+      timer.enabled = false;
+      scheduledEnd.resolve(() => {
+        timer.cancel();
+        fn();
+      });
+    }
+    return timer;
+  });
+  try {
+    const prepared = await prepare();
+    const one = await first.owner.open(prepared, { thread: "worker" });
+    const two = await second.owner.open(prepared, { thread: "worker" });
+    const show = 'import "gui/toolkit" for Window\nvar win = Window.new()\nwin.show()';
+    expect((await first.owner.execute(show)).rc).toBe(0);
+    expect((await second.owner.execute(show)).rc).toBe(0);
+    expect(firstWindows).toHaveLength(1);
+    expect(secondWindows).toHaveLength(1);
+    let settled = false;
+    armed = true;
+    const requestedEnd = first.owner
+      .execute('import "system/program" for Program\nProgram.end()')
+      .then(
+        (result) => ({ result }),
+        (error: unknown) => ({ error }),
+      )
+      .finally(() => {
+        settled = true;
+      });
+    const releaseEnd = await scheduledEnd.promise;
+    const reply = await held.promise;
+    expect(reply).toHaveProperty("result", 0);
+    expect(intercepted).toBe(1);
+    expect(settled).toBe(false);
+    expect(one.alive()).toBe(true);
+    expect(first.owner.signal.aborted).toBe(false);
+    releaseEnd();
+    const outcome = await requestedEnd;
+    expect(outcome).toHaveProperty("error");
+    if ("error" in outcome) {
+      expect(outcome.error).toBeInstanceOf(Error);
+      expect(outcome.error).toHaveProperty("message", "wren: VM disposed");
+    }
+    await exited.promise;
+    expect(terminations).toBe(1);
+    expect(first.owner.signal.aborted).toBe(true);
+    expect(one.alive()).toBe(false);
+    expect(firstWindows[0]!.lifecycle).toBe("disposed");
+    expect(first.owner.forms()).toEqual([]);
+    expect(second.owner.signal.aborted).toBe(false);
+    expect(secondWindows[0]!.lifecycle).toBe("mounted");
+    expect(two.alive()).toBe(true);
+    expect((await second.owner.execute("System.print(42)")).rc).toBe(0);
+  } finally {
+    armed = false;
+    clock.mockRestore();
+    factory.mockRestore();
+    await first.owner.dispose();
+    await second.owner.dispose();
+    first.environment.dispose();
+    second.environment.dispose();
+  }
+});
 
 for (const kind of ["verb", "export"] as const) {
   for (const outcome of ["answer", "reject", "end"] as const) {

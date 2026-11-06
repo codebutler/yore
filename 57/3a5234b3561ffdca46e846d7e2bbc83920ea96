@@ -1,0 +1,87 @@
+apps/executor/executor-window.ts
+  s_ac3fb4f628f60c::t_1eb62bab4cee0f 62
+apps/wine/wine-worker-shell.ts
+  s_ac3fb4f628f60c::t_e1d18cbcf783f8 62
+docs/wren-workers.md
+  s_ac3fb4f628f60c::t_1b6d64548e6f0d 130-137,146-151
+scripts/native/milkdrop-gpu.test.ts
+  s_ac3fb4f628f60c::t_af32c8a2ca7905 5
+scripts/native/scriptc/entry-graph.test.mjs
+  s_ac3fb4f628f60c::t_e3695d1413269d 175-204
+scripts/native/webgl-parity-gpu.test.ts
+  s_ac3fb4f628f60c::t_a7c9d2d71ee1a6 5
+scripts/native/worker-factories.ts
+  s_ac3fb4f628f60c::t_6b995e63a88346 1-2,17,21
+scripts/native/worker-surface-gpu.test.ts
+  s_ac3fb4f628f60c::t_5276c6766f7cb5 5
+sdk/lib/engine-worker.ts
+  s_ac3fb4f628f60c::t_3ebf021c72628c 7
+sdk/lib/milkdrop.test.ts
+  s_ac3fb4f628f60c::t_e3c35c8313303b 4
+sdk/platform/browser-canvas-worker-transfer.ts
+  s_ac3fb4f628f60c::t_229c1d32ae8c3a 1
+sdk/platform/canvas-worker-bridge.ts
+  s_ac3fb4f628f60c::t_86a1728f32be71 1-69
+sdk/platform/canvas.ts
+  s_ac3fb4f628f60c::t_7d7c05993150d5 1,3,5
+sdk/platform/drawing/drawing-target.ts
+  s_ac3fb4f628f60c::t_edd02c11b3d36a 3-4,8,10
+sdk/platform/drawing/painter-surface.fixture.ts
+  s_ac3fb4f628f60c::t_9eb02528c599b4 1-4
+sdk/platform/drawing/painter-worker-adapter.ts
+  s_ac3fb4f628f60c::t_2643412a74dec0 1-14
+sdk/platform/drawing/painter-worker-host.test.ts
+  s_ac3fb4f628f60c::t_933b73b121d9fb 4-5,43-92
+sdk/platform/drawing/painter-worker-runtime.ts
+  s_ac3fb4f628f60c::t_b6c2bc0546fd4c 11-12,19
+sdk/platform/drawing/painter-worker-wire.ts
+  s_ac3fb4f628f60c::t_ceef45b46c3841 1-7
+sdk/platform/drawing/post-surface-wire.ts
+  s_ac3fb4f628f60c::t_3e1ca2589e92ae 1-16
+sdk/platform/drawing/surface-host.ts
+  s_ac3fb4f628f60c::t_c7bbc7f1b6a419 2,14-15,31
+sdk/platform/drawing/surface-wire.fixture.ts
+  s_ac3fb4f628f60c::t_da7769ba9fec5a 1-15
+sdk/platform/drawing/surface-wire.ts
+  s_ac3fb4f628f60c::t_41ae2885aa18bb 1-9
+sdk/platform/drawing/thread.ts
+  s_ac3fb4f628f60c::t_6f6c916bc6e52e 62
+sdk/platform/drawing/worker-adapters.test.ts
+  s_ac3fb4f628f60c::t_32780c1f7d6bc4 1-65
+sdk/platform/native/canvas-worker-transfer.ts
+  s_ac3fb4f628f60c::t_ff87269c9c70b9 1
+sdk/platform/renderer/mesh-host.ts
+  s_ac3fb4f628f60c::t_5c7fdf3033f3de 3
+sdk/platform/web-worker.test.ts
+  s_ac3fb4f628f60c::t_a795989238f146 61-95
+sdk/platform/web-worker.ts
+  s_ac3fb4f628f60c::t_3c428c1aeacb58 6-13,58
+sdk/platform/worker-frame-publisher.test.ts
+  s_ac3fb4f628f60c::t_03cdc09e6d83d3 2
+sdk/wren/drawing-worker-adapter.ts
+  s_ac3fb4f628f60c::t_1317ab47695d7f 1-13
+sdk/wren/vm-worker-runtime.ts
+  s_ac3fb4f628f60c::t_3536ce59c86ef4 7,14-15,17,77
+sdk/wren/vm-worker.ts
+  s_ac3fb4f628f60c::t_d616d55104038e 1,7-9,12
+sdk/wren/worker-wire.ts
+  s_ac3fb4f628f60c::t_3f10f968c01f08 1-5
+shell/browser-worker-factories.ts
+  s_ac3fb4f628f60c::t_a7861fd1c4ecb4 1-2,16,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "573a5234b3561ffdca46e846d7e2bbc83920ea96",
+  "prompts": {},
+  "sessions": {
+    "s_ac3fb4f628f60c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfb-e394-7793-83a3-f2c2fff8939b",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

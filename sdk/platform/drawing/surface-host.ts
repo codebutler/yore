@@ -8,35 +8,21 @@
 // that never gets one never loads it. Work that follows an attach waits for
 // it (`ready`), so a Paint always finds its surface.
 
-import type * as Surfaces from "./canvaskit-surface.ts";
-import { registerSurface, unregisterSurface } from "./surfaces.ts";
+import { createQueuedSurfaceHost } from "./queued-surface-host.ts";
 import { workerFramePublisher } from "../worker-frame-publisher.ts";
 import type { SurfaceWireRequest } from "./surface-wire.ts";
 import type { SurfaceHost, SurfaceHostEvents } from "./surface-host-contract.ts";
 export type { SurfaceHostEvents } from "./surface-host-contract.ts";
 
 export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost<SurfaceWireRequest> {
-  let surfaces: Promise<typeof Surfaces> | null = null;
-  let chain: Promise<unknown> = Promise.resolve();
-  // Surfaces whose attach failed: their painters are told why, not that the
-  // canvas "is not drawn here".
-  const unattached = new Set<number>();
-  return {
-    handle(data) {
-      surfaces ??= import("./canvaskit-surface.ts");
-      const m = surfaces;
-      const step = chain.then(async () => {
-        if (unattached.has(data.surface)) {
-          if (data.op === "read") events.pixels(data.surface, data.request, null);
-          if (data.op === "detach") {
-            unattached.delete(data.surface);
-            unregisterSurface(data.surface);
-          }
-          return;
-        }
-        const s = await m;
-        if (data.op === "attach")
-          await s.attachSurface(
+  return createQueuedSurfaceHost<Extract<SurfaceWireRequest, { readonly op: "attach" }>>(
+    events,
+    async () => {
+      const surfaces = await import("./canvaskit-surface.ts");
+      return {
+        ...surfaces,
+        attachSurface: (data) =>
+          surfaces.attachSurface(
             data.surface,
             data.canvas,
             data.size,
@@ -49,33 +35,8 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost<Surfac
             },
             (value) => events.picture(data.surface, value),
             data.canvas ? workerFramePublisher(data, "canvas", data.canvas) : null,
-          );
-        else if (data.op === "resize") s.resizeSurface(data.surface, data.size);
-        else if (data.op === "appearance") s.setSurfaceAppearance(data.surface, data.appearance);
-        else if (data.op === "picture") {
-          if (s.drawPicture(data.surface, data.frame, data.picture))
-            events.pictureDrawn(data.surface);
-        } else if (data.op === "read")
-          events.pixels(data.surface, data.request, s.readSurface(data.surface));
-        else s.detachSurface(data.surface);
-      });
-      chain = step.catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
-        if (data.op === "attach") {
-          unattached.add(data.surface);
-          registerSurface(data.surface, {
-            begin() {
-              throw new Error(`Painter: this canvas's surface failed to attach: ${message}`);
-            },
-          });
-        }
-        if (data.op === "read") events.pixels(data.surface, data.request, null);
-        events.failed(message);
-      });
+          ),
+      };
     },
-    ready: () => chain,
-    async flush() {
-      return surfaces ? (await surfaces).flushSurfaces() : [];
-    },
-  };
+  );
 }

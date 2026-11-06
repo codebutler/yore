@@ -112,7 +112,13 @@ function colors(values: API.InputFlexibleColorArray): Float32Array {
         (c >>> 24) / 255,
       ]),
     );
-  return Float32Array.from(values.flatMap((c) => Array.from(c)));
+  return Float32Array.from(
+    values.flatMap((color) => {
+      const components: number[] = [];
+      for (const component of color) components.push(component);
+      return components;
+    }),
+  );
 }
 function familyBytes(names: string[] = []): Uint8Array {
   if (names.some((name) => name.includes("\0"))) throw new Error("Font family contains NUL");

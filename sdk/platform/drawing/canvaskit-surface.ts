@@ -26,16 +26,10 @@ import type {
   Typeface,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { CORE_FONT_FACES } from "../font-assets.ts";
+import { SurfaceManager } from "./surface-manager.ts";
 import { CommandSurface } from "./command-surface.ts";
 import type { DrawingAppearance, DrawingSurfaceSize, DrawingPicture } from "./thread.ts";
-import {
-  registerSurface,
-  replayPicture,
-  unregisterSurface,
-  type PictureCommand,
-  type FontSpec,
-  type PixelsSpec,
-} from "./surfaces.ts";
+import { replayPicture, type FontSpec } from "./surfaces.ts";
 
 /** Where this thread fetches CanvasKit and fonts from: the site's root URL
  *  (a Blob-shim worker has no base URL of its own). */
@@ -213,13 +207,16 @@ function fontKey(name: string): string {
       : "";
 }
 
-const surfaces = new Map<number, KitSurface | CommandSurface>();
-/** Surfaces whose renderer composites them from snapshots (a browser Skia
- *  lease): how each sends the renderer the frame it just showed. */
-const publishers = new Map<number, () => void>();
-/** How to read each surface's pixels: its own, or (a surface that streams
- *  its pictures to a renderer) its last picture drawn again in raster. */
-const readers = new Map<number, () => PixelsSpec | null>();
+const manager = new SurfaceManager(
+  (line) => trace(line),
+  () => tracing !== null,
+);
+export const resizeSurface = manager.resizeSurface.bind(manager);
+export const setSurfaceAppearance = manager.setSurfaceAppearance.bind(manager);
+export const drawPicture = manager.drawPicture.bind(manager);
+export const readSurface = manager.readSurface.bind(manager);
+export const detachSurface = manager.detachSurface.bind(manager);
+export const flushSurfaces = manager.flushSurfaces.bind(manager);
 
 /** A canvas the page handed over: load CanvasKit (once) and the UI face,
  *  then register the surface its painters name. */
@@ -253,9 +250,9 @@ export async function attachSurface(
         ),
         present,
       );
-  surfaces.set(id, surface);
-  readers.set(
+  manager.attach(
     id,
+    surface,
     surface instanceof KitSurface
       ? () => surface.pixels()
       : () => {
@@ -276,63 +273,9 @@ export async function attachSurface(
             raster.dispose();
           }
         },
+    publish,
   );
-  if (publish) publishers.set(id, publish);
-  registerSurface(id, surface);
   trace(
     `worker: surface ${id} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${size.width}x${size.height}@${size.density})`,
   );
-}
-
-export function resizeSurface(id: number, size: DrawingSurfaceSize): void {
-  surfaces.get(id)?.resize(size);
-}
-
-export function setSurfaceAppearance(id: number, appearance: DrawingAppearance): void {
-  surfaces.get(id)?.appearance(appearance);
-}
-
-/** Draw a whole picture as one frame of a surface (a Shape's
- *  drawing) and show it. True when it drew. */
-export function drawPicture(
-  id: number,
-  frame: number,
-  picture: readonly PictureCommand[],
-): boolean {
-  const surface = surfaces.get(id);
-  if (!surface) return false;
-  replayPicture(surface.begin(frame), picture);
-  if (!surface.flush()) return false;
-  publishers.get(id)?.();
-  return true;
-}
-
-/** What a surface shows now (straight RGBA), or null for one not held here. */
-export function readSurface(id: number): PixelsSpec | null {
-  return readers.get(id)?.() ?? null;
-}
-
-export function detachSurface(id: number): void {
-  const surface = surfaces.get(id);
-  if (!surface) return;
-  surfaces.delete(id);
-  readers.delete(id);
-  publishers.delete(id);
-  unregisterSurface(id);
-  surface.dispose();
-}
-
-/** End the frames drawn since the last call: the ids of the surfaces that
- *  showed a new one. */
-export function flushSurfaces(): number[] {
-  const out: number[] = [];
-  const started = tracing ? performance.now() : 0;
-  for (const [id, surface] of surfaces)
-    if (surface.flush()) {
-      publishers.get(id)?.();
-      out.push(id);
-    }
-  if (tracing && out.length)
-    trace(`worker: flushed ${out.join(",")} in ${(performance.now() - started).toFixed(2)} ms`);
-  return out;
 }

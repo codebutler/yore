@@ -39,7 +39,7 @@ checkout containing those probe helpers; the first proof used the same sources
 with an explicit scratch build and manifest.
 
 `bindings.ts` connects this ABI to the shared Skia objects. That complete object
-layer is **not compiled yet**. Pinned coverage now reaches 6,281 statements with
+layer does not compile with the pinned compiler. Its coverage reaches 6,281 statements with
 **18 failed statements and no skipped functions**, compared with the initial
 5,546 statements, 68 failures and five skipped functions. The remaining failures
 are 17 sites in the unchanged CSS parser and `Function.name` in resource-kind
@@ -95,7 +95,40 @@ passes the real AppKit callback/accessibility regression (2,245 assertions).
 The broader editor-search regression currently fails the same focus assertion
 with both the prior library and this library; it is not counted as passing.
 
-This thread-ownership proof is separate from the drawing-surface factory and
-from desktop acceptance. The factory's unchanged picture protocol currently
-needs optional-tuple lowering beyond the pinned compiler; no command is removed
-or widened to bypass that requirement.
+The native command-surface factory is `../drawing-surface-host.ts`. It accepts an
+explicit font asset root and display-paced drawing-command streams. Browser and
+native realizations share the request queue, attach-failure policy, surface
+registry and flush/readback lifecycle. Native metrics and readback use real Skia
+paragraphs and rasters; no CanvasKit, browser frame port or transferable engine
+module enters this graph. Replacing or detaching a surface releases its owner,
+including a previous owner retained when replacement attachment failed.
+
+Compiler follow-up `174b19801` builds and runs the complete Skia object proof,
+including CSS colors, exact pixels, offset views, private-owner rejection,
+picture replay and zero remaining handles. Follow-up `f9ff02caf` additionally
+admits the unchanged optional command tuples and typed-array collection keys.
+With that compiler and the ABI49 runtime pack, the actual factory builds and
+runs in a literal native worker: real font metrics, text ink, exact clear and
+pixel-command colors, one-time publication and idempotent orderly disposal all
+pass. Terminating an infinite script loop also retires the worker's retained
+Skia resources before its exit event, while a main-thread raster owner survives;
+releasing that owner returns the process handle count to zero. The executable
+links only macOS system dynamic dependencies. Source, helper, runtime, archive,
+font and executable hashes are retained with the proof artifacts.
+
+These compiler follow-ups are not the repository's pinned toolchain. The worker
+proof sends scalar acknowledgements; it does not establish transferable-buffer
+support, interruption inside Wasmtime, or full desktop acceptance. ANGLE remains
+unavailable in this static adapter.
+
+The final real-library surface selection passes 14 tests and 197 assertions.
+Browser verification against the prior shared-host extraction shows Calc's real
+`2 + 3 = 5` input and Clock's analog Painter face, digital time and calendar at
+the same layout. These are explicitly Browser captures, not native screenshots.
+Lint, formatting and full typecheck pass. All four frozen repository test shards
+were accounted for: the first shard's single sandbox listener failure passed its
+exact two-test file outside the sandbox; the remaining three shards had no
+failures. Subsequent failed-attachment cleanup and explicit native test selection
+were verified by the focused selection and static gates, without repeating the
+unchanged full suite. Native-library tests explicitly skip when their prerequisite
+is absent from CI.

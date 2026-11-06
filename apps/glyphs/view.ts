@@ -11,29 +11,27 @@
 // (visible list → empty), releasing every tile; reopening re-renders from
 // state, so the user sees the same view they left.
 
+import { Box } from "../../sdk/gui/box.ts";
+import { Link } from "../../sdk/gui/link.ts";
+import { Sidebar, type SidebarGroup } from "../../sdk/gui/sidebar.ts";
+import { SplitView } from "../../sdk/gui/split-view.ts";
+import { SearchField } from "../../sdk/gui/search-field.ts";
+import { StatusBar } from "../../sdk/gui/status-bar.ts";
+import { EmptyState } from "../../sdk/gui/empty-state.ts";
+import { TileGrid } from "../../sdk/gui/tile-grid.ts";
+import { Text } from "../../sdk/gui/text.ts";
+import { Image } from "../../sdk/gui/image.ts";
+import type { Window } from "../../sdk/gui/window.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import {
-  Box,
-  Link,
-  Sidebar,
-  SplitView,
-  SearchField,
-  StatusBar,
-  Command,
-  ToolbarItem,
-  EmptyState,
-  TileGrid,
-  signal,
-  computed,
-  effect,
   accentColor as accent,
   transparentColor as transparent,
-  type SidebarGroup,
-  type Window,
   type Widget,
-  Style,
-  Text,
-  Image,
-} from "../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/widget.ts";
+import { Style } from "../../sdk/gui/style.ts";
+import { Command } from "../../sdk/gui/commands.ts";
+import { ToolbarItem } from "../../sdk/gui/toolbar-item.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   ICONS_ROOT,
@@ -92,7 +90,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   // Load manifest + dotto emoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
-  const ready = loadGlyphData()
+  const assets = environmentOf(cx.window).services.assets;
+  const ready = loadGlyphData((path) => assets.read(path))
     .then((d) => data.set(d))
     .catch((error: unknown) => {
       // A missing or malformed corpus leaves an empty browser, but a cold

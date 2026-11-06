@@ -43,9 +43,9 @@ function fixture(timeout = () => 1000, constructionFailures = 0) {
   return {
     thread,
     workers,
-    dispose() {
+    async dispose() {
       thread.dispose();
-      unbind();
+      await unbind();
     },
   };
 }
@@ -74,7 +74,7 @@ test("raster transport initializes lazily and returns pixels by request ID", asy
     f.workers[0].onmessage!({ data: { id: 1, result } });
     expect(await pending).toEqual(result);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 for (const failure of ["load", "messageerror", "timeout", "error"] as const)
@@ -83,6 +83,7 @@ for (const failure of ["load", "messageerror", "timeout", "error"] as const)
     try {
       const pending = f.thread.raster(input, tile, null);
       const rejected = pending.catch((error: Error) => error);
+      const staleError = f.workers[0].onerror!;
       if (failure === "load")
         f.workers[0].onmessage!({ data: { id: 1, error: "CanvasKit load failed", fatal: true } });
       if (failure === "messageerror") f.workers[0].onmessageerror!();
@@ -93,19 +94,19 @@ for (const failure of ["load", "messageerror", "timeout", "error"] as const)
         failure === "load"
           ? "CanvasKit load failed"
           : failure === "messageerror"
-            ? "Invalid text raster message"
+            ? "worker message could not be decoded"
             : failure === "error"
               ? "crashed"
               : "exceeded",
       );
       expect(f.workers[0].terminated).toBe(true);
       const next = f.thread.raster(input, tile, null);
-      f.workers[0].onerror!({ message: "late" });
+      staleError({ message: "late" });
       expect(f.workers[1].terminated).toBe(false);
       f.thread.dispose();
       await expect(next).rejects.toThrow("disposed");
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 
@@ -135,7 +136,7 @@ test("measure and paint use one worker, and drops are forwarded in order", async
     expect(f.workers[0].messages[2]).toEqual({ type: "drop", input });
     expect(f.workers).toHaveLength(1);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -148,7 +149,7 @@ test("malformed successful responses retire the worker before cache admission", 
     expect(((await rejected) as Error).message).toBe("Invalid text raster worker response");
     expect(f.workers[0].terminated).toBe(true);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -176,7 +177,7 @@ test("editing geometry shares the raster worker, including null hit results and 
     await expect(bad).rejects.toThrow("Invalid editing geometry response");
     expect(f.workers[0].terminated).toBe(true);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -206,7 +207,7 @@ test("aborting an editor query releases only that request and ignores its late f
     await expect(f.thread.query(input, "hit", [0, 0], controller.signal)).rejects.toBe(reason);
     expect(f.workers[0].messages).toHaveLength(3);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -221,7 +222,7 @@ test("one failed editing job leaves unrelated requests alive", async () => {
     f.workers[0].onmessage!({ data: { id: 2, result: [2] } });
     expect(await good).toBe(2);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -237,7 +238,7 @@ test("cancelled unanswered jobs release their timers as well as their promises",
     f.workers[0].onmessage!({ data: { id: 1, result: [0] } });
     expect(f.workers[0].terminated).toBe(false);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -258,7 +259,7 @@ test("registration survives failed creation and is resent after worker replaceme
     f.workers[1].onmessage!({ data: { id: 4, result: [2] } });
     expect(await replacement).toBe(2);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -274,6 +275,6 @@ test("a failed measurement does not restart the worker or reject unrelated work"
     expect(await active).toBe(0);
     expect(f.workers).toHaveLength(1);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });

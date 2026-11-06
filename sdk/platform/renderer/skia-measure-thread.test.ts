@@ -34,9 +34,9 @@ function fixture(timeout = measureTimeoutMs) {
   return {
     workers,
     thread,
-    dispose() {
+    async dispose() {
       thread.dispose();
-      unbind();
+      await unbind();
     },
   };
 }
@@ -64,7 +64,7 @@ test("measurement worker starts lazily and returns metrics by request id", async
     f.workers[0].onmessage!({ data: { id: 1, result: metrics } });
     expect(await pending).toEqual(metrics);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
   expect(f.workers[0].terminated).toBe(true);
 });
@@ -73,19 +73,21 @@ test("worker death rejects pending work and the next request respawns; disposal 
   const f = fixture();
   try {
     const first = f.thread.measure(request);
+    const staleError = f.workers[0].onerror!;
     f.workers[0].onerror!({ message: "crashed" });
     await expect(first).rejects.toThrow("crashed");
     expect(f.workers[0].terminated).toBe(true);
     const second = f.thread.measure(request);
     expect(f.workers).toHaveLength(2);
-    f.workers[0].onerror!({ message: "late error from retired worker" });
+    staleError({ message: "late error from retired worker" });
     expect(f.workers[1].terminated).toBe(false);
     f.thread.dispose();
     await expect(second).rejects.toThrow("disposed");
     await expect(f.thread.measure(request)).rejects.toThrow("disposed");
+    await Promise.resolve();
     expect(f.workers[1].terminated).toBe(true);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
@@ -104,7 +106,7 @@ for (const failure of ["load", "messageerror", "timeout"] as const) {
         failure === "load"
           ? "CanvasKit load failed"
           : failure === "messageerror"
-            ? "Invalid text raster message"
+            ? "worker message could not be decoded"
             : "exceeded",
       );
       expect(f.workers[0].terminated).toBe(true);
@@ -114,7 +116,7 @@ for (const failure of ["load", "messageerror", "timeout"] as const) {
       f.thread.dispose();
       await expect(next).rejects.toThrow("disposed");
     } finally {
-      f.dispose();
+      await f.dispose();
     }
   });
 }

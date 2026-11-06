@@ -1,5 +1,7 @@
 /** Module-worker creation supplied by the desktop host. Workers remain private
  * to the async service clients; applications use those services, not this seam. */
+import { terminalWorkerService } from "./terminal/worker-service.ts";
+import { webWorker } from "./web-worker.ts";
 export interface WorkerHost {
   createModuleWorker(url: URL): Worker;
 }
@@ -25,6 +27,9 @@ export function workerHost(): WorkerScope {
 
 export function bindWorkerHost(host: WorkerHost): () => Promise<void> {
   if (current) throw new Error("Desktop workers are already bound");
+  const releaseTerminal = terminalWorkerService.bind(() =>
+    webWorker(host.createModuleWorker(new URL("./terminal/worker.ts", import.meta.url))),
+  );
   let active = true;
   let closing: Promise<void> | null = null;
   const workers = new Set<OwnedWorker>();
@@ -74,7 +79,10 @@ export function bindWorkerHost(host: WorkerHost): () => Promise<void> {
   return () => {
     if (closing) return closing;
     active = false;
-    closing = Promise.all([...workers].map((worker) => worker.dispose())).then(() => {
+    closing = Promise.all([
+      releaseTerminal(),
+      ...[...workers].map((worker) => worker.dispose()),
+    ]).then(() => {
       // A fresh session cannot bind while the old workers can still write to
       // shared memory. Retained scope references also cannot spawn after release.
       if (current === scope) current = null;

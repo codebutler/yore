@@ -102,6 +102,7 @@ test("a hover restyles the hovered tile, not the tree", () => {
     layout.flush(scene, environment(state));
     const hoverMs = performance.now() - t;
     const hovered = layout.lastFlushStyled;
+    expect(layout.lastFlushInlineDependencyVisits).toBe(0);
     console.log(
       `[scene-layout-incremental] ${scene.size} nodes: cold ${coldMs.toFixed(1)} ms ` +
         `(${cold} styled), hover ${hoverMs.toFixed(1)} ms (${hovered} styled, ` +
@@ -746,5 +747,59 @@ test("a retained child moved out of a released owner into a hidden subtree lays 
   } finally {
     layout.dispose();
     mounted.unmount();
+  }
+});
+
+test("nested inline intrinsic sizing tracks a distant ancestor through constrained and content widths", () => {
+  const first = new Text("Ready").style("inline");
+  const second = new Text(" · 12 items").style("inline");
+  const group = new Text().style("inline").children([first, second]);
+  const paragraph = new Box().child(group);
+  const inner = new Box().child(paragraph);
+  const middle = new Box().child(inner);
+  const ancestor = new Box().flexCol().child(middle);
+  const root = new Box().w(400).h(200).flexRow().child(ancestor);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const state = { width: 400, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const env: SceneLayoutEnvironment = {
+    ...environment(state),
+    inlineParagraph: (_value, _style, _width, _styled, ranges) => ({
+      height: 14,
+      ranges: ranges.map(({ start, end }) => [
+        { left: start * 7, top: 0, width: (end - start) * 7, height: 14 },
+      ]),
+      placeholders: [],
+    }),
+  };
+  const snapshot = (id: WidgetId): RenderSnapshot => {
+    const node = scene.get(id);
+    return { id, kind: node.kind, state: node.state, children: node.children.map(snapshot) };
+  };
+  try {
+    for (const width of [undefined, 220, undefined, 180, undefined]) {
+      scene.apply([
+        {
+          type: "layout",
+          id: ancestor.id,
+          changes: { width: width === undefined ? undefined : { unit: "px", value: width } },
+        },
+      ]);
+      layout.flush(scene, env);
+      const fresh = new SceneLayout();
+      const copy = new RetainedScene(snapshot(scene.rootId));
+      try {
+        fresh.flush(copy, env);
+        expect(differences(scene, layout, fresh)).toEqual([]);
+        expect(layout.get(paragraph.id).rect.width).toBeGreaterThan(0);
+        expect(Boolean(layout.get(paragraph.id).inlineParagraph)).toBe(width !== undefined);
+      } finally {
+        fresh.dispose();
+        copy.dispose();
+      }
+    }
+  } finally {
+    layout.dispose();
+    scene.dispose();
   }
 });

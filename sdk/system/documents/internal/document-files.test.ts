@@ -18,6 +18,8 @@ const { createNativeVfs } = await import(root + "system/apps/internal/native-app
 const { applicationVfs } = await import(root + "system/files/internal/vfs-instance.ts");
 const { createDraft, restoreDrafts, nextDraftName, currentPath } = await import(root + "system/documents.ts");
 const { consumeRestoredDocumentEdited } = await import(root + "system/documents/model.ts");
+const { registerWindowSystemAdapter } = await import(root + "gui/internal/window-system-adapters.ts");
+const { windowSystemDouble } = await import(root + "gui/internal/testing/window-system-double.ts");
 assert.equal(typeof indexedDB, "undefined");
 const directory = await mkdtemp(join(tmpdir(), "yore-document-files-"));
 await Promise.all([mkdir(join(directory, "first")), mkdir(join(directory, "second"))]);
@@ -39,7 +41,13 @@ try {
   assert.equal(await nextDraftName("Text"), "Draft 2");
   const original = await first.read(path);
   assert.equal(original.body, "");
-  assert.equal(await currentPath({ instanceKey: () => original.id }), path);
+  const documentWindow = { instanceKey: () => original.id };
+  const releaseWindow = registerWindowSystemAdapter(documentWindow, windowSystemDouble(documentWindow));
+  try {
+    assert.equal(await currentPath(documentWindow), path);
+  } finally {
+    releaseWindow();
+  }
   await first.write(path, { type: "txt", creator: "text", body: "retained draft" });
   assert.equal(await restoreDrafts(config), 1);
   assert.deepEqual(opened, [path]);

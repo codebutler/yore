@@ -1,3 +1,5 @@
+import { registerWindowSystemAdapter } from "../../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../../gui/internal/testing/window-system-double.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -502,12 +504,13 @@ test("Skia roots follow the shared parent, sheet, and other-window activation or
     windowClosing() {},
     windowClosed() {},
   });
+  const adapterReleases: Array<() => void> = [];
   const semantic = (root: Box): Window => {
     let zIndex = 0;
     let revision = 0;
     let state = { active: false } as WindowFrameProjectionState;
     const tree = current.host.renderer.tree(root.id);
-    return {
+    const facade = {
       setGeometry: ({ zIndex: next }: { zIndex?: number | null }) => {
         if (next != null) {
           zIndex = next;
@@ -535,7 +538,10 @@ test("Skia roots follow the shared parent, sheet, and other-window activation or
       blockTitlePress: () => () => {},
       label: () => String(root.id),
       _presentationAlive: () => true,
-    } as unknown as Window;
+    };
+    const window = facade as unknown as Window;
+    adapterReleases.push(registerWindowSystemAdapter(window, windowSystemDouble(facade)));
+    return window;
   };
   const parent = semantic(parentRoot);
   const other = semantic(otherRoot);
@@ -560,6 +566,7 @@ test("Skia roots follow the shared parent, sheet, and other-window activation or
     policy.dispose();
     for (const mount of mounts) mount.dispose();
     current.host.dispose();
+    for (const release of adapterReleases.reverse()) release();
   }
 });
 

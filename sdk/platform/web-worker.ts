@@ -5,11 +5,14 @@ import type { WorkerScope } from "./worker-scope.ts";
 
 /** A concrete protocol adapter may serialize its native attachment here.
  * The shared HostWorker still accepts only its declared message and byte
- * transfers, and serialization runs inside the same live-worker guard. */
+ * transfers, and serialization runs inside the same live-worker guard.
+ * `callbacks` preserves exclusive callback ownership for the legacy module
+ * worker factory; other adapters coexist with raw event listeners. */
 export function webWorker<Out, In>(
   raw: Worker,
   send: (message: Out, transfer: readonly ArrayBuffer[]) => void = (message, transfer) =>
     raw.postMessage(message, [...transfer]),
+  delivery: "events" | "callbacks" = "events",
 ): HostWorker<Out, In> {
   const messages = new Set<(message: In) => void>();
   const errors = new Set<(error: unknown) => void>();
@@ -25,7 +28,7 @@ export function webWorker<Out, In>(
   };
   const error = (event: ErrorEvent) => {
     if (!errors.size) return;
-    event.preventDefault();
+    event.preventDefault?.();
     for (const listener of errors)
       listener(event.error ?? new Error(event.message || "worker failed"));
   };
@@ -35,10 +38,16 @@ export function webWorker<Out, In>(
   const finish = () => {
     if (stopped) return;
     stopped = true;
-    raw.removeEventListener("message", message);
-    raw.removeEventListener("error", error);
-    raw.removeEventListener("messageerror", messageError);
-    raw.removeEventListener("close", finish);
+    if (delivery === "events") {
+      raw.removeEventListener("message", message);
+      raw.removeEventListener("error", error);
+      raw.removeEventListener("messageerror", messageError);
+    } else {
+      raw.onmessage = null;
+      raw.onerror = null;
+      raw.onmessageerror = null;
+    }
+    if (awaitsClose) raw.removeEventListener("close", finish);
     messages.clear();
     errors.clear();
     resolveExit();
@@ -48,9 +57,15 @@ export function webWorker<Out, In>(
   // Bun emits close after the thread has really stopped. Browser termination
   // is synchronous, and the worker programs migrated here do not self-close.
   const awaitsClose = "threadId" in raw;
-  raw.addEventListener("message", message);
-  raw.addEventListener("error", error);
-  raw.addEventListener("messageerror", messageError);
+  if (delivery === "events") {
+    raw.addEventListener("message", message);
+    raw.addEventListener("error", error);
+    raw.addEventListener("messageerror", messageError);
+  } else {
+    raw.onmessage = message;
+    raw.onerror = error;
+    raw.onmessageerror = messageError;
+  }
   if (awaitsClose) raw.addEventListener("close", finish);
   const worker: HostWorker<Out, In> = {
     postMessage(value, transfer = []) {

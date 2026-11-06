@@ -192,10 +192,10 @@ function harness() {
     set failQuery(value: boolean) {
       failQuery = value;
     },
-    dispose() {
+    async dispose() {
       text.dispose();
       raster.dispose();
-      unbind();
+      await unbind();
     },
   };
 }
@@ -249,7 +249,7 @@ test("rich paragraphs shape in the shared worker, batch metadata and retain exac
     layout.dispose();
     reference.dispose();
     native.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -274,7 +274,7 @@ test("ordinary rich paragraphs stay native; a 10 MB paragraph shows a bounded re
     expect(layout.height).toBeLessThan(500);
   } finally {
     layout.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -346,7 +346,7 @@ test("rich tile replacement keeps painted text and disposal releases both leases
   } finally {
     await surface.dispose();
     raster.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -361,7 +361,7 @@ test("persistent rich metadata failures give a bounded excerpt without holding t
     expect(layout.treeCaret({ path: [1, 0], offset: 3 }).height).toBeGreaterThan(0);
   } finally {
     layout.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -373,7 +373,7 @@ test("rich geometry responses are bounded and unexpected host failures are not c
     expect(h.counts.mainUnits).toBeLessThan(1024);
   } finally {
     layout.dispose();
-    h.dispose();
+    await h.dispose();
   }
   const failure = new Error("unexpected host failure");
   await expect(
@@ -477,7 +477,7 @@ test("capacity selection settles with an excerpt, navigation escapes, and export
     expect(layout.treeCaret({ path: [1, 0], offset: 4 }).height).toBeGreaterThan(0);
   } finally {
     await presentation.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -497,7 +497,7 @@ test("permanent line/run capacity failures do not retry and use capacity wording
     expect(h.shaped.filter((value) => value.includes("exceeds display capacity")).length).toBe(2);
     expect(h.shaped.some((value) => value.includes("temporarily unavailable"))).toBe(false);
   } finally {
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -537,7 +537,7 @@ test("persistent selection failure settles and the next presentation still insta
     expect(presentation.view?.revision).toBe(2);
   } finally {
     await presentation.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -578,7 +578,7 @@ test("background geometry is ready on the first paint and unchanged paragraphs s
     surface.dispose();
     second.dispose();
     cache.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -602,7 +602,7 @@ for (const spans of [520, 1000, 1500])
     } finally {
       surface.dispose();
       layout.dispose();
-      h.dispose();
+      await h.dispose();
     }
   });
 
@@ -632,7 +632,7 @@ test("1500 find matches prefetch in bounded batches and a failed prefetch never 
       }
     }
   } finally {
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -652,7 +652,7 @@ test("late selection fallback recomposes a numbered list and its following parag
     expect(layout.height).toBeLessThan(500);
   } finally {
     layout.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -667,7 +667,7 @@ test("failed background geometry degrades without rejecting the document", async
     expect(layout.treeCaret({ path: [1, 0], offset: 3 }).height).toBeGreaterThan(0);
   } finally {
     layout.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });
 
@@ -711,6 +711,6 @@ test("a late find fallback clamps a scrolled viewport to the recomposed document
     expect(surface.documentPoint(0, 0).y).toBeLessThan(500);
   } finally {
     await surface.dispose();
-    h.dispose();
+    await h.dispose();
   }
 });

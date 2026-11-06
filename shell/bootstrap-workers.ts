@@ -12,8 +12,11 @@ const releaseModuleWorkerFactory = bindModuleWorkerFactory(createBrowserModuleWo
 const releaseDesktopWorkers = bindWorkerHost(browserWorkerHost);
 const releaseMeshHost = bindMeshHost(createMeshHost);
 export async function releaseBrowserWorkers(): Promise<void> {
-  const results = await Promise.allSettled([releaseDesktopWorkers(), releaseTypedWorkers()]);
-  releaseModuleWorkerFactory();
+  const results = await Promise.allSettled([
+    releaseDesktopWorkers(),
+    releaseTypedWorkers(),
+    releaseModuleWorkerFactory(),
+  ]);
   releaseMeshHost();
   const failures = results.filter((result) => result.status === "rejected");
   if (failures.length)

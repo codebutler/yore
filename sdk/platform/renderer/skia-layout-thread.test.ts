@@ -52,14 +52,14 @@ function fixture() {
   return {
     workers,
     attach,
-    dispose() {
+    async dispose() {
       endLayoutThreads();
-      unbind();
+      await unbind();
     },
   };
 }
 
-test("preload queues init before loaded, mounts nothing and has no idle expiry until first use", () => {
+test("preload queues init before loaded, mounts nothing and has no idle expiry until first use", async () => {
   const f = fixture();
   const timer = spyOn(globalThis, "setTimeout");
   try {
@@ -80,12 +80,12 @@ test("preload queues init before loaded, mounts nothing and has no idle expiry u
     channel.dispose();
     expect(timer.mock.calls.at(-1)?.[1]).toBe(30_000);
   } finally {
-    f.dispose();
+    await f.dispose();
     timer.mockRestore();
   }
 });
 
-test("font changes before first use reach the preloaded worker before layout", () => {
+test("font changes before first use reach the preloaded worker before layout", async () => {
   const f = fixture();
   try {
     preloadLayoutThread(fonts, 0);
@@ -99,26 +99,27 @@ test("font changes before first use reach the preloaded worker before layout", (
     expect(channel.fontRevision).toBe(1);
     channel.dispose();
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
-test("releasing an unused preload terminates it and ordinary attach can start again", () => {
+test("releasing an unused preload terminates it and ordinary attach can start again", async () => {
   const f = fixture();
   try {
     const release = preloadLayoutThread(fonts, 0);
     release();
     release();
+    await Promise.resolve();
     expect(f.workers[0]!.terminated).toBe(true);
     expect(layoutThreadCount()).toBe(0);
     f.attach();
     expect(f.workers).toHaveLength(2);
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
-test("preload never grows a live pool and failed speculative startup is retried on attach", () => {
+test("preload never grows a live pool and failed speculative startup is retried on attach", async () => {
   const f = fixture();
   try {
     preloadLayoutThread(fonts, 0);
@@ -135,10 +136,10 @@ test("preload never grows a live pool and failed speculative startup is retried 
     first.dispose();
     second.dispose();
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 });
 
-test("preload requires a host worker factory", () => {
+test("preload requires a host worker factory", async () => {
   expect(() => preloadLayoutThread(fonts, 0)).toThrow("requires a worker factory");
 });

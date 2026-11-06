@@ -319,7 +319,7 @@ async function run(
         ? withinDeadline(environment.retirement.settled(), "rich editing retirement")
         : undefined,
     );
-    attempt(unbind);
+    await attemptAsync(() => withinDeadline(unbind(), "renderer worker retirement"));
     attempt(restorePatches);
     if (errors.length) throw new AggregateError(errors, `${name}/${label} cleanup failed`);
   };

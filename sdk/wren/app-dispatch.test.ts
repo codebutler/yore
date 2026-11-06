@@ -1,5 +1,7 @@
 // @ts-nocheck
-import { test, expect } from "bun:test";
+import { afterEach, test, expect } from "bun:test";
+import { registerWindowSystemAdapter } from "../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../gui/internal/testing/window-system-double.ts";
 import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.ts";
 import { YoreError } from "../std/errors.ts";
 
@@ -48,6 +50,11 @@ function makeFixture({
   };
 }
 
+const adapterReleases = [];
+afterEach(() => {
+  for (const release of adapterReleases.splice(0).reverse()) release();
+});
+
 // A semantic Window-shaped stub. `id` is instanceKey (the stable id
 // ensureWindowId prefers); `label` is the title resolveNamedWindow matches
 // second.
@@ -63,7 +70,7 @@ function stubWin({
 } = {}) {
   const flags = { minimized, active, closed, collapsed: false };
   const frame = { ...bounds };
-  return {
+  const win = {
     instanceKey: () => id,
     label: () => label || "",
     name: () => label || "",
@@ -76,6 +83,17 @@ function stubWin({
     _flags: flags,
     _frame: frame,
   };
+  adapterReleases.push(
+    registerWindowSystemAdapter(
+      win,
+      windowSystemDouble({
+        instanceKey: win.instanceKey,
+        group: win.group,
+        frameState: win.frameState,
+      }),
+    ),
+  );
+  return win;
 }
 
 test("isStandardVerb covers every Standard Suite verb", () => {

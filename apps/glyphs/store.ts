@@ -137,27 +137,72 @@ export interface Pair {
 // invert the dotto map (emoji → file becomes file → emoji, what the tiles and
 // statusbar look up by). Each fetch degrades to {} so a missing sidecar file
 // never blanks the whole browser.
-export async function loadGlyphData(): Promise<GlyphData> {
-  // Resolved against this module, not the page: the native desktop has no
-  // page URL, and a bare "img/icons/…" fetch failed there, leaving the
-  // browser empty with nothing said.
-  const json = <T>(path: string, fallback: T): Promise<T> =>
-    fetch(new URL(`../../${path}`, import.meta.url))
-      .then((r) => r.json() as Promise<T>)
+export async function loadGlyphData(
+  read: (path: string) => Promise<Uint8Array>,
+): Promise<GlyphData> {
+  const json = <T>(path: string, decode: (value: unknown) => T, fallback: T): Promise<T> =>
+    read(path)
+      .then((bytes) => decode(JSON.parse(new TextDecoder().decode(bytes))))
       .catch((error: unknown) => {
         console.warn(`[glyphs] could not load ${path}:`, error);
         return fallback;
       });
   const [manifest, dottoMap, nounAttribution] = await Promise.all([
-    json<GlyphData["manifest"]>(ICONS_ROOT + "manifest.json", {}),
-    json<Record<string, string>>(ICONS_ROOT + "dotto/emoji-map.json", {}),
-    json<GlyphData["nounAttribution"]>(ICONS_ROOT + "noun-project/attribution.json", {}),
+    json(ICONS_ROOT + "manifest.json", decodeManifest, {}),
+    json(ICONS_ROOT + "dotto/emoji-map.json", decodeEmojiMap, {}),
+    json(ICONS_ROOT + "noun-project/attribution.json", decodeAttribution, {}),
   ]);
   const dottoFileToEmoji: Record<string, string> = {};
   for (const [emoji, file] of Object.entries(dottoMap)) {
     dottoFileToEmoji[file] = emoji;
   }
   return { manifest, dottoFileToEmoji, nounAttribution };
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function decodeManifest(value: unknown): GlyphData["manifest"] {
+  if (!record(value)) throw new TypeError("Invalid icon manifest");
+  const result: GlyphData["manifest"] = {};
+  for (const [set, files] of Object.entries(value)) {
+    if (!Array.isArray(files) || !files.every((file: unknown) => typeof file === "string"))
+      throw new TypeError(`Invalid icon files: ${set}`);
+    result[set] = files;
+  }
+  return result;
+}
+
+function decodeEmojiMap(value: unknown): Record<string, string> {
+  if (!record(value)) throw new TypeError("Invalid emoji map");
+  const result: Record<string, string> = {};
+  for (const [emoji, file] of Object.entries(value)) {
+    if (typeof file !== "string") throw new TypeError(`Invalid emoji file: ${emoji}`);
+    result[emoji] = file;
+  }
+  return result;
+}
+
+function decodeAttribution(value: unknown): GlyphData["nounAttribution"] {
+  if (!record(value)) throw new TypeError("Invalid icon attribution");
+  const result: GlyphData["nounAttribution"] = {};
+  for (const [file, item] of Object.entries(value)) {
+    if (file === "_comment" && typeof item === "string") continue;
+    if (
+      !record(item) ||
+      typeof item.name !== "string" ||
+      typeof item.creator !== "string" ||
+      (item.url !== undefined && typeof item.url !== "string")
+    )
+      throw new TypeError(`Invalid icon attribution: ${file}`);
+    result[file] = {
+      name: item.name,
+      creator: item.creator,
+      ...(item.url === undefined ? {} : { url: item.url }),
+    };
+  }
+  return result;
 }
 
 // The set×manifest join: every (set, file) pair for the active set — or for

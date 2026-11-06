@@ -711,6 +711,7 @@ test("worker measurements publish a layout revision and retire with their font g
     const estimate = text.measure(value, style, 100);
     await Bun.sleep(0);
     expect(workers).toHaveLength(1);
+    const staleMessage = workers[0].onmessage!;
     await text.registerFallbackFont("late", face.slice(0));
     expect(workers[0].terminated).toBe(true);
     text.measure(value, style, 100);
@@ -727,7 +728,7 @@ test("worker measurements publish a layout revision and retire with their font g
       maxContentWidth: 5000,
       lines: 50,
     };
-    workers[0].onmessage!({ data: { id: 1, result: metrics } });
+    staleMessage({ data: { id: 1, result: metrics } });
     await Bun.sleep(0);
     expect(changed).toBe(0);
     expect(text.measurementRevision).toBe(0);
@@ -742,7 +743,7 @@ test("worker measurements publish a layout revision and retire with their font g
   } finally {
     stop();
     text.dispose();
-    unbind();
+    await unbind();
   }
   expect(workers.every((worker) => worker.terminated)).toBe(true);
 });

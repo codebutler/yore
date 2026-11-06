@@ -44,9 +44,9 @@ beforeAll(() => {
     bindModuleWorkerFactory((url) => new Worker(url, { type: "module" })),
   ];
 });
-afterAll(() => {
+afterAll(async () => {
   endLayoutThreads();
-  for (const undo of release) undo();
+  for (const undo of release) await undo();
 });
 
 function fixture(root: Window) {

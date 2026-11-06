@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { registerWindowSystemAdapter } from "../../sdk/gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../../sdk/gui/internal/testing/window-system-double.ts";
+import { afterEach, describe, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
 import initCanvasKit from "../../vendor/canvaskit/canvaskit.cjs";
@@ -149,6 +151,11 @@ class Roots implements DesktopInputRoots {
 
 type FrameState = ReturnType<Window["frameState"]>;
 
+const adapterReleases: Array<() => void> = [];
+afterEach(() => {
+  for (const release of adapterReleases.splice(0).reverse()) release();
+});
+
 function semanticWindow(frameId: WidgetId): Window {
   let revision = 0;
   let zIndex: number | null = 0;
@@ -165,7 +172,7 @@ function semanticWindow(frameId: WidgetId): Window {
     pinned: false,
     unsaved: false,
   };
-  const window = {
+  const facade = {
     frameId: () => frameId,
     app: () => "fixture",
     group: () => null,
@@ -186,7 +193,9 @@ function semanticWindow(frameId: WidgetId): Window {
     },
     selectInputLead: () => window,
     notePointerActivation: () => {},
-  } as unknown as Window;
+  };
+  const window: Window = facade as unknown as Window;
+  adapterReleases.push(registerWindowSystemAdapter(window, windowSystemDouble(facade)));
   return window;
 }
 

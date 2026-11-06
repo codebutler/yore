@@ -650,9 +650,11 @@ export class Widget extends WidgetNode {
         saturation: "saturation" in changes ? changes.saturation : rest.saturation,
         motion: "motion" in changes ? changes.motion : rest.motion,
       };
-      return super.paint({ ...changes, ...this.#keyframePresentation() });
+      super.paint({ ...changes, ...this.#keyframePresentation() });
+      return this;
     }
-    return super.paint(changes);
+    super.paint(changes);
+    return this;
   }
 
   #authoredTransform(): PaintState["transform"] {

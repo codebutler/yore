@@ -67,3 +67,35 @@ formatting and typecheck pass. The full one-worker repository suite passes
 
 ANGLE worker surfaces remain explicitly unavailable in this static adapter.
 This is not the desktop/Calc acceptance gate.
+
+Native thread ownership now covers raster surfaces, pictures, fonts and
+paragraphs. Handles live in their creating native thread's registry; IDs remain
+process-unique and the existing 100,000-handle budget and `ys_live()` count remain
+process-wide. Another thread cannot resolve or release an owner's handle.
+Window, camera and GPU-only operations still require the OS main thread.
+Raster `ys_canvas_read` works on workers; a GPU owner retains the main-thread
+check.
+
+A worker's C++ thread-local registry drops its resources even when script code
+never calls `dispose()`. Outstanding paragraph jobs join before their state is
+released. In the tested compiler (`174b19801`), the parent joins the native thread
+before publishing exit callbacks or resolving termination, so native retirement
+has completed when those consumers run. This does not make a currently executing
+blocking native call interruptible.
+
+The checked-in `thread-proof.cc` exercises concurrent real raster pixels,
+foreign-thread refusal, unreleased fonts and paragraph jobs, TLS retirement and
+permanent ID exhaustion. `thread-worker-proof.ts` and its worker fixture exercise
+real scriptc worker pixels and retained-handle cleanup on natural exit, an error,
+and termination during an infinite script loop. Both proofs pass in release and
+with AddressSanitizer (the scriptc proof also enables its runtime RC audit).
+Their recorded source, helper, runtime-pack, archive and executable hashes are
+retained with the native validation artifacts. A freshly built Bun library also
+passes the real AppKit callback/accessibility regression (2,245 assertions).
+The broader editor-search regression currently fails the same focus assertion
+with both the prior library and this library; it is not counted as passing.
+
+This thread-ownership proof is separate from the drawing-surface factory and
+from desktop acceptance. The factory's unchanged picture protocol currently
+needs optional-tuple lowering beyond the pinned compiler; no command is removed
+or widened to bypass that requirement.

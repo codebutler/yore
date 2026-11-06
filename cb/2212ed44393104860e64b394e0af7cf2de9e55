@@ -1,0 +1,19 @@
+scripts/native/teapot-gpu.test.ts
+  s_c50b2544a38862::t_5a4334b9cd4b4b 27,76-77,177-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb2212ed44393104860e64b394e0af7cf2de9e55",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,160 @@
+# First scriptc app: Glyphs acceptance
+
+The milestone is **the real Glyphs factory, view, lifecycle and assets in one
+native window produced by scriptc**. First prove an interactive toolkit
+textfield/button window. Then prove Glyphs. The full desktop, Wren/Calc,
+Wasmtime engines and single-file packaging are later milestones.
+
+## Evidence rules
+
+Use these runtime labels consistently:
+
+| Label | Meaning | Establishes native app acceptance? |
+| --- | --- | --- |
+| `browser-dom-reference` | Actual browser app, driven by pinned agent-browser | No |
+| `bun-native-reference` | Same app/host scenario under Bun with native Skia | No |
+| `scriptc-native` | Directly executed scriptc Mach-O using native SDL/Skia | Only after the full checklist |
+
+A successful build, an empty window, the old static Skia primitive comparison,
+or browser/Bun screenshots never establish native Glyphs acceptance. Do not
+replace the app's factory, data loader, services or renderer with acceptance
+implementations. Native input must pass through the native input decoder.
+
+Every run must identify source commit **and actual source file hashes**, compiler
+source/ref and built compiler/helper hashes, executable hash, asset inventory
+hash, command/arguments, exit status, screenshots and cleanup. Hash assets as
+read from disk; also verify the runtime actually loads metadata, SVGs and fonts.
+Keep screenshots and profiles in scratch directories, outside the repository.
+Read the PNGs before reporting success.
+
+## Reproduce the browser reference
+
+From the checkout, start its production-style development server on an isolated
+port, then run the scenario (a fresh browser session is the default):
+
+```sh
+python3 dev-server.py 8237
+bun scripts/native/scriptc/glyphs-acceptance/browser.mjs \
+  --port 8237 --out /private/tmp/glyphs-reference
+bun test scripts/native/scriptc/glyphs-acceptance/assets.test.mjs
+```
+
+The scenario uses **only `bunx agent-browser`** for browser driving. Its URL
+includes `?user=GlyphsAcceptance&saver=0&welcome=0`. It writes `evidence.json`,
+`assets.json`, full screenshots and window crops; closes its own session; and
+leaves the caller-owned server running. Stop that server with Ctrl-C after the
+run. `--session NAME` selects a scoped session; `--keep-open` is for inspection.
+
+The inventory checks all ten real sets (2,490 SVGs at `cf79e333`), both metadata
+sidecars, all Noun Project credits and every core font file. Missing/empty files,
+invalid SVG/font signatures and malformed required JSON fail. Shipped alternate
+Dotto artwork without an emoji mapping is reported in `unmappedEmoji`; the app
+intentionally falls back to filenames for those entries.
+
+The browser reference covers initial populated grid/sidebar/status/font,
+Noun Project selection/deselection/attribution, color emoji and cursor SVGs,
+the debounced `arrow` filter (44 of 877 v2 icons), no matches, clearing,
+Home/Right/Left/Down/Up/End and reveal, scrolling/virtualization, real window
+resize, UI minimize/taskbar restore, UI close/reopen, and disposal.
+
+The pinned agent-browser 0.38.2 was observed delivering `mouse wheel 540` at
+client `(0,0)` even after `mouse move 500 300`. A passive document wheel listener
+confirmed the event missed Glyphs. If this happens, the scenario records a
+limitation and uses `grid.scrollBy` through agent-browser eval to inspect real
+scroll/virtualization behavior. **That does not pass wheel input acceptance.**
+Native decoder wheel acceptance remains required.
+
+## Lifecycle contracts
+
+Normal minimize/taskbar restore preserves the app instance, process and state;
+the reference checks both identities. Closing the last window retires the
+process; reopening creates a fresh factory and resets to all sets. The reference
+checks removal and fresh identities separately.
+
+`toolkitApp.hide()` invokes Glyphs' `park()`, but the desktop window host also
+marks the window closed and later settles the close. Without a tray/service,
+the registry may retire that process. Its later `openApp()` is not same-instance
+unpark. Test same-instance hide/show and tile resource release as a separate
+toolkit lifecycle contract, before retirement, using the real factory. Do not
+change native lifecycle policy to preserve a stale view comment.
+
+Tile clicks select/deselect and update details. There is **no click-to-copy
+action in the current implementation**, despite older manifest/help comments.
+
+## Native run collection
+
+Build/run interfaces belong to `scripts/native/scriptc/glyphs/`. Once the host
+provides an executable and generic input/checkpoint hooks, run it directly:
+
+```sh
+bun scripts/native/scriptc/glyphs-acceptance/collect.mjs \
+  --binary /absolute/path/to/glyphs \
+  --source-root /absolute/path/to/host-worktree \
+  --asset-root /absolute/path/to/host-worktree \
+  --build-manifest /absolute/path/to/build-manifest.json \
+  --out /private/tmp/glyphs-native -- --assets=/absolute/path/to/host-worktree --help
+```
+
+Replace `--help` with the host's published scenario/capture arguments. This
+collector verifies the successful host build's explicit source, binary,
+compiler and asset identities before execution. It checks that the command names
+the inventoried compiler launcher, entry, configuration and FFI inputs, and that
+native archives are inventoried. The compiler can be the pin or an explicitly
+recorded experimental checkout; no cache stamp is invented. It validates arm64
+Mach-O format, records/hashes non-system dynamic dependencies it can resolve,
+marks unresolved dependencies unverified, and saves stdout/stderr and `run.json`.
+Dynamic libraries are not a failure of this milestone; packaging comes later.
+Process exit zero is labelled
+`capture-only`, never `passed`. A timeout/failure remains failed evidence.
+The binary runs with its evidence directory as cwd. Pass the host's explicit
+absolute asset-root argument; do not make a source-directory cwd hide broken
+asset resolution. `--cwd` overrides this for a separately labelled diagnostic.
+
+The host emits schema 1 `build-manifest.json` **only after a successful build**:
+`source.{root,commit,files}`, `assets.{root,files}`, `binary.{path,sha256}`,
+`compiler.{sourceRoot,sourceCommit,artifacts}`, `command.{executable,argv,cwd}`,
+and `inputs.{entry,configuration,ffi,nativeArchives}`. File records contain
+`path` and `sha256`. Source/asset paths are relative to their explicit roots;
+generated build inputs can use absolute paths. Compiler artifact records identify
+`kind: launcher|compiler|llvm-helper|runtime`. Required inventories cannot be
+empty, and the full independently inventoried asset list must match. Matching
+this record establishes input identity, not completion of app acceptance.
+
+## Completion checklist
+
+- [ ] Interactive scriptc toolkit window: actual text input changes the field;
+      actual pointer activates the button; capture the resulting UI.
+- [ ] Real Glyphs `create()`/view/lifecycle in one scriptc native window.
+- [ ] Strict targeted project excludes DOM **and** webworker libraries,
+      including type-only graph edges; no broad workspace migration.
+- [ ] Nonempty runtime corpus: sidebar counts, tiles, real monochrome masks,
+      color SVGs, fonts, emoji codepoints and Noun Project attribution.
+- [ ] Native pointer selection/deselection, filter/debounce/clear/no matches,
+      arrows/Home/End with reveal, decoder wheel scroll and resize.
+- [ ] Same-instance hide/park/show/unpark releases/recreates realized tiles
+      while preserving state; disposal releases app and native resources.
+- [ ] Deterministic Bun native reference uses the same source/assets, geometry,
+      state and input route. Compare checkpoint geometry/state and PNG pixels
+      with scriptc; inspect both captures and report any difference explicitly.
+- [ ] Record compiler/source/binary/assets hashes, commands, runtime labels,
+      exit/cleanup and exact validation results. Browser/Bun remain references.
+
+As of the initial acceptance harness work, the browser reference is available;
+the actual host is blocked at a pinned compiler lowering failure. No native
+Glyphs acceptance, Bun native parity or native screenshot is claimed here.
+
+Measured browser reference on 2026-11-06: all 19 checkpoints passed on
+`cf79e333d5fd59d18199333c4457f0eb52f42054` plus the inventoried acceptance
+sources. Evidence was saved to `/private/tmp/glyphs-acceptance-reference-9`.
+Corpus SHA-256:
+`d7de75b5deb5f19c0a9c4aff539d4777f15eb7f5677db4537c224cb72fbe33bc`.
+Minimize/restore retained instance and process-signal identity; close aborted
+that signal and removed the process/windows; reopen created fresh identities.
+The 740×600 resized and restored screenshots were byte-identical
+(`dfcb6b4ff91d5003da60b15b40250c10eef0d76a527b99ad9107862b0a777f12`).
+Initial, attribution, emoji, filtered, resized, restored and reopened PNGs were
+visually inspected. These are browser results, with the wheel limitation above.
+
+Before any later push, all four repository gates remain required:
+`bun run lint`, `bun run format:check`,
+`TYPECHECK_CONCURRENCY=1 bun run typecheck`, and `bun run test --parallel=1`.

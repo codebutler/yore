@@ -1,0 +1,41 @@
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_baaa0e4ec4b8cc 32,118,164-174
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_7b5a6e51438292 5,7
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_b712dc2b5572c6 120-155
+sdk/platform/audio-assets.test.ts
+  s_c50b2544a38862::t_04115bd95bd9aa 34-75
+sdk/platform/audio-assets.ts
+  s_c50b2544a38862::t_80baf01a499904 1-8,11,13-14,22-23
+sdk/platform/fetch-audio-assets.test.ts
+  s_c50b2544a38862::t_9f1ce719f408a9 1-102
+sdk/platform/fetch-audio-assets.ts
+  s_c50b2544a38862::t_5183edb1500234 1-9
+sdk/platform/native/audio/assets.test.ts
+  s_c50b2544a38862::t_d4587236ac83fd 1-61
+sdk/system/apps/internal/worker/app-worker-client.test.ts
+  s_c50b2544a38862::t_09f0e93a223d1a 1048-1091
+sdk/system/apps/internal/worker/app-worker.ts
+  s_c50b2544a38862::t_e2b76b3fd1e2fb 1-2,435,442,486
+sdk/system/apps/internal/worker/audio-assets-app.fixture.ts
+  s_c50b2544a38862::t_c5af1012676b5e 1-39
+shell/bootstrap-host.ts
+  s_c50b2544a38862::t_e86bcef63e35e4 1-2,87,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c7644d969ebab857a573f713428f4a74a043aa9",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

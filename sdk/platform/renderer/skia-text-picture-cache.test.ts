@@ -122,7 +122,7 @@ test.skipIf(!("invalidate" in SkiaTree.prototype))(
       mounted.dispose();
       text.dispose();
       surface.dispose();
-      unbind();
+      await unbind();
     }
   },
 );

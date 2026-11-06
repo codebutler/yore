@@ -154,12 +154,11 @@ test("local key encoding cannot overtake queued committed text or paste", async 
     // path would stay disabled indefinitely in a terminal with echo disabled.
     lease.session.send({ type: "focus", focused: true });
     await new Promise<void>((resolve) => {
-      const processed = ({ data: event }: MessageEvent) => {
+      const remove = lease.session.worker.onMessage((event) => {
         if (event.type !== "processed") return;
-        lease.session.worker.removeEventListener("message", processed);
+        remove();
         resolve();
-      };
-      lease.session.worker.addEventListener("message", processed);
+      });
     });
     data.length = 0;
     lease.session.send({ type: "key", key: enter });

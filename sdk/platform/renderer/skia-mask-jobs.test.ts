@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { browserMaskJobSchedule } from "./browser-mask-job-scheduler.ts";
 import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
 
 function fixture() {
@@ -143,7 +144,7 @@ test("stalled frame clocks fall back to a timeout and cannot run a slice twice",
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
   try {
-    const queue = new SkiaMaskJobs(32, 2);
+    const queue = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule);
     const done = queue.enqueue(async () => {
       built++;
     }, "source");
@@ -185,7 +186,7 @@ test("frame-paced jobs yield to a task and race the fallback without running twi
       Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     }
     try {
-      const done = new SkiaMaskJobs().enqueue(async () => {
+      const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(async () => {
         built++;
       }, "source");
       const fallback = [...timers.values()].find((timer) => timer.ms === 50)!.run;
@@ -228,7 +229,7 @@ test("hosts without a frame clock yield without the stalled-clock delay", async 
   }
   try {
     let ran = false;
-    const done = new SkiaMaskJobs().enqueue(async () => {
+    const done = new SkiaMaskJobs(32, 2, undefined, browserMaskJobSchedule).enqueue(async () => {
       ran = true;
       return 42;
     }, "read");

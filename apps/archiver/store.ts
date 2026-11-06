@@ -284,7 +284,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   // no change to Archiver, and non-claimed entries keep their instant glyph.
   async function resolveEntryIcons(list: ArchiveEntry[]): Promise<void> {
     const gen = ++iconGen;
-    const { pluginsClaiming } = await import("../../sdk/system/files/internal/plugins.js");
+    const { pluginsClaiming } = await import("../../sdk/system/files/internal/plugins.ts");
     for (const e of list) {
       if (entryIcons.has(e.path)) continue;
       // The cheap claims gate (name/extension + macType) decides whether any

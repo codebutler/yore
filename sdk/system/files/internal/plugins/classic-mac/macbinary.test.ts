@@ -17,7 +17,7 @@ interface RecLike {
   creator?: string;
   macType?: string;
   macCreator?: string;
-  icon?: string;
+  icon?: { base: string };
   blob?: Blob;
   forks?: { rsrc?: Blob };
 }
@@ -96,7 +96,8 @@ describe("foldIngest", () => {
     expect(rec.creator).toBe("executor");
     expect(rec.macType).toBe("APPL");
     expect(rec.macCreator).toBe("ttxt");
-    expect(rec.icon).toBe("px-apple");
+    expect(rec.icon).toEqual({ base: "px-apple" });
+    expect(plan.record).not.toHaveProperty("kind");
     expect(await rec.blob!.text()).toBe("data-fork-bytes");
     expect(await rec.forks!.rsrc!.text()).toBe("rsrc-fork-bytes-here");
   });
@@ -104,7 +105,7 @@ describe("foldIngest", () => {
   test("empty resource fork omits the forks bag", () => {
     const plan = foldIngest("x.bin", fixture({ rsrc: new Uint8Array(0) }))!;
     expect((plan.record as RecLike).forks).toBeUndefined();
-    expect((plan.record as RecLike).icon).toBe("px-apple");
+    expect(plan.record.icon).toEqual({ base: "px-apple" });
   });
 
   test("slashes in the Mac name can't become path segments", () => {

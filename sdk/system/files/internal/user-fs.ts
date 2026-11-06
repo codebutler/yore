@@ -87,7 +87,7 @@
 // plugin). The bag is generic: user-fs stores it like any other field,
 // versions-policy counts it as content (a fork write must install a NEW
 // forks object — identity compare), and vfs.readFork(path, name) is the
-// read seam. VFS plugins (sdk/system/files/internal/plugins.js) own the semantics.
+// read seam. VFS plugins (sdk/system/files/internal/plugins.ts) own the semantics.
 //
 // Apps don't reach into these fields directly — vfs.readBlob() /
 // vfs.readURL() / vfs.readFork() abstract over the backing.

@@ -10,8 +10,11 @@ const probe = dirname(fileURLToPath(import.meta.url));
 const checkout = resolve(probe, "../../../../..");
 const sqlite = resolve(probe, "../../sqlite");
 const inodes = process.argv.includes("--inodes");
-const mainEntry = join(probe, inodes ? "inode-main.ts" : "main.ts");
-const bunEntry = join(probe, inodes ? "inode-bun.ts" : "bun.ts");
+const records = process.argv.includes("--records");
+if (inodes && records) throw new Error("Choose either --inodes or --records");
+const selectedProbe = records ? resolve(probe, "../record-store") : probe;
+const mainEntry = join(selectedProbe, inodes ? "inode-main.ts" : "main.ts");
+const bunEntry = join(selectedProbe, inodes ? "inode-bun.ts" : "bun.ts");
 const compiler = process.env.SCRIPTC;
 const archive = process.env.SQLITE_ARCHIVE;
 const scratchArg = process.argv[2];
@@ -41,8 +44,10 @@ const files = [
   resolve(probe, "../../sqlite.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-host.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-owner.ts"),
-  join(probe, inodes ? "inode-scenario.ts" : "scenario.ts"),
+  join(selectedProbe, inodes ? "inode-scenario.ts" : "scenario.ts"),
   mainEntry,
+  bunEntry,
+  ...(records ? [resolve(checkout, "scripts/native/record-store-core.ts")] : []),
   ...(inodes
     ? [
         resolve(checkout, "sdk/system/files/internal/backends/sqlite-user-fs.ts"),
@@ -81,7 +86,10 @@ const manifest = JSON.parse(readFileSync(join(sqlite, "database-ffi.json"), "utf
 manifest.libraries = [join(scratch, "libfilesystem-sqlite.a"), resolve(archive)];
 const ffi = join(scratch, "ffi.json");
 writeFileSync(ffi, JSON.stringify(manifest, null, 2) + "\n");
-const executable = join(scratch, inodes ? "sqlite-user-fs" : "sqlite-filesystem");
+const executable = join(
+  scratch,
+  records ? "sqlite-record-store" : inodes ? "sqlite-user-fs" : "sqlite-filesystem",
+);
 run(compiler, ["build", mainEntry, "--ffi", ffi, "-o", executable], "compile.log", 600_000);
 const dependencies = run("otool", ["-L", executable], "dependencies.log");
 for (const line of dependencies

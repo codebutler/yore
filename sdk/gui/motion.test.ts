@@ -66,12 +66,15 @@ test("local translations follow the interpolated rotation and scale", () => {
 test("bindings and authored transforms changed during motion survive completion and cancellation", () => {
   const { environment, scheduler } = recordingEnvironment(320, false);
   const opacity = signal(0.6);
-  const box = new MotionBox().rotate(10).bindOpacity(opacity);
+  const box = new MotionBox();
+  expect(box.rotate(10).bindOpacity(opacity)).toBe(box);
   environment.mount(box);
   box.keyframes(motion);
   scheduler.advance(500);
   opacity.set(0.8);
-  box.rotate(25).translate(4, 5).saturate(0.7).motion(["transform"], 80, "linear");
+  expect(box.rotate(25).translate(4, 5).saturate(0.7).motion(["transform"], 80, "linear")).toBe(
+    box,
+  );
   expect(box.state.paint.opacity).toBeCloseTo(0.4);
   scheduler.advance(500);
   expect(box.state.paint).toMatchObject({

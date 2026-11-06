@@ -29,40 +29,58 @@
 // cleanly under `bun test`. Plugin modules load only through the dynamic
 // `module()` thunks.
 //
-// Still JavaScript: typing its plugin modules exposes records their callers
-// write that FileRecord does not describe (pc#2269). Convert it with that fix.
+import type { FileEntry } from "./entries.ts";
+import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 
-/**
- * @typedef {{
- *   mime?: string,
- *   description?: string,
- *   kind?: string|null,
- *   icon?: any,
- *   openWith?: string,
- *   section?: { title: string, fields: Record<string, string>, covers?: string[] },
- * }} Inspection
- *
- * @typedef {{
- *   type?: string,
- *   path?: string | null,
- *   name?: string,
- *   origName?: string,
- *   macType?: string,
- * }} ClaimEntry
- *
- * @typedef {{
- *   id: string,
- *   claims: (entry: ClaimEntry) => boolean,
- *   foldClaims?: (name: string) => boolean,
- *   module: () => Promise<any>,
- * }} VfsPluginManifest
- */
+export interface Inspection {
+  mime?: string;
+  description?: string;
+  kind?: string | null;
+  icon?: GlyphSpec | null;
+  openWith?: string;
+  section?: { title: string; fields: Record<string, string>; covers?: string[] };
+}
+
+export interface ClaimEntry {
+  type?: string;
+  path?: string | null;
+  name?: string;
+  origName?: string;
+  macType?: string;
+}
+
+/** Bounded readers supplied by detection; plugins never import the VFS. */
+export interface PluginIo {
+  readBlob(path: string): Promise<Blob | null>;
+  readFork(path: string, name: string): Promise<Blob | null>;
+  readHead(path: string, n?: number): Promise<Uint8Array | null>;
+}
+
+/** One imported container becomes one writable record, including its xattrs. */
+export interface IngestPlan {
+  nameHint: string;
+  record: FileEntry;
+}
+
+export interface VfsPlugin {
+  inspect?(entry: ClaimEntry, io: PluginIo): Promise<Inspection | null>;
+  foldIngest?(
+    name: string,
+    bytes: Uint8Array<ArrayBuffer>,
+  ): IngestPlan | null | Promise<IngestPlan | null>;
+}
+
+export interface VfsPluginManifest {
+  id: string;
+  claims(entry: ClaimEntry): boolean;
+  foldClaims?(name: string): boolean;
+  module(): Promise<VfsPlugin>;
+}
 
 // Case-insensitive extension test against the entry's imported filename
 // (origName survives VFS writes; name is the fallback for read-only
 // mounts). Shared by plugin manifests so each claims() stays a one-liner.
-/** @param {ClaimEntry | null | undefined} entry @param {string[]} exts */
-export function entryHasExt(entry, exts) {
+export function entryHasExt(entry: ClaimEntry | null | undefined, exts: string[]) {
   const name = String(entry?.origName || entry?.name || "").toLowerCase();
   return exts.some((e) => name.endsWith("." + e));
 }
@@ -72,8 +90,7 @@ export function entryHasExt(entry, exts) {
 // runtime-registered extensions. The manifests here must stay feather-
 // weight — matchers only, heavy code behind module().
 
-/** @type {VfsPluginManifest[]} */
-const PLUGINS = [
+const PLUGINS: VfsPluginManifest[] = [
   {
     id: "mega-drive",
     claims: (entry) => entryHasExt(entry, ["md", "gen"]),
@@ -99,10 +116,9 @@ const PLUGINS = [
   },
 ];
 
-const loaded = new Map(); // id → Promise<module>
+const loaded = new Map<string, Promise<VfsPlugin>>(); // id → Promise<module>
 
-/** @param {VfsPluginManifest} p */
-export function loadPlugin(p) {
+export function loadPlugin(p: VfsPluginManifest): Promise<VfsPlugin> {
   let hit = loaded.get(p.id);
   if (!hit) {
     hit = p.module();
@@ -114,7 +130,7 @@ export function loadPlugin(p) {
 
 /** Manifests whose claims() passes for this entry, in table order.
  * @param {ClaimEntry} entry */
-export function pluginsClaiming(entry) {
+export function pluginsClaiming(entry: ClaimEntry) {
   return PLUGINS.filter((p) => {
     try {
       return p.claims(entry);
@@ -126,7 +142,7 @@ export function pluginsClaiming(entry) {
 
 /** Manifests whose foldClaims() passes for this incoming filename.
  * @param {string} name */
-export function pluginsFoldClaiming(name) {
+export function pluginsFoldClaiming(name: string) {
   return PLUGINS.filter((p) => {
     try {
       return !!p.foldClaims?.(name);

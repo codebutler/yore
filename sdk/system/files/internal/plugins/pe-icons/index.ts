@@ -1,10 +1,11 @@
 // pe-icons VFS plugin — heavy half (cheap matchers live in
-// sdk/system/files/internal/plugins.js). A pure-inspect plugin: Windows executables
+// sdk/system/files/internal/plugins.ts). A pure-inspect plugin: Windows executables
 // (.exe/.dll/.scr) and standalone .ico files show their REAL embedded
 // icon in Filer/Desktop/Quick Look via the detection chain's raster
 // glyph channel. No foldIngest, no openWith — Wine's manifest already
 // owns .exe/.scr routing. DOM-free and VFS-free; bun-importable.
 
+import type { Inspection } from "../../plugins.ts";
 import { peIcon, peInfo, decodeIcoFile, type RgbaImage } from "./pe-resources.ts";
 
 const MACHINES: Record<number, string> = {
@@ -29,7 +30,7 @@ interface InspectIo {
 }
 
 interface VfsEntryish {
-  path?: string;
+  path?: string | null;
   name?: string;
   origName?: string;
 }
@@ -57,7 +58,7 @@ async function iconGlyph(
 }
 
 /** Provider hook for type-detect.js's chain. */
-export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object | null> {
+export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspection | null> {
   const name = entryName(entry);
   if (!entry.path) return null;
 

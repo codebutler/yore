@@ -210,10 +210,20 @@ class Form2 is Form {
       const secondWindow = second.formWindow();
       const ended = new Promise<void>((resolve) => first.environment.own(resolve));
       try {
-        expect(await first.vm.interpret('import "system/program" for Program\nProgram.end()')).toBe(
-          0,
-        );
+        // End owns teardown, not delivery of the enclosing interpret's reply.
+        // A worker may exit before that reply reaches its caller.
+        const requestedEnd = first.vm
+          .interpret('import "system/program" for Program\nProgram.end()')
+          .then(
+            (rc) => ({ rc }),
+            (error: unknown) => ({ error }),
+          );
         await ended;
+        const outcome = await requestedEnd;
+        if ("error" in outcome) {
+          expect(outcome.error).toBeInstanceOf(Error);
+          expect(outcome.error).toHaveProperty("message", "wren: VM disposed");
+        } else expect(outcome.rc).toBe(0);
         expect(firstWindow.lifecycle).toBe("disposed");
         expect(first.environment.disposed).toBe(true);
         expect(secondWindow.lifecycle).toBe("mounted");

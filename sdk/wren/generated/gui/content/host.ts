@@ -17,7 +17,7 @@ import { Color as T_Color } from "../../../../std/color.ts";
 import type { SlideObject as S_SlideObject } from "../../../../gui/internal/slide-document.ts";
 import type { Block as U_Block } from "../../../../gui/styled-document.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
-import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
+import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/color-contract.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";

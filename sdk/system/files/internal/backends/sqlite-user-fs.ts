@@ -1,0 +1,1148 @@
+import { createSqliteOwner } from "./sqlite-owner.ts";
+import type { SqliteDatabase, SqliteFileHost } from "./sqlite-host.ts";
+import type { LedgerStore } from "../version-ledger.ts";
+import type { SessionRow, RecordVersionState } from "../versions-policy.ts";
+// Native-only SQLite storage for the shared userFS inode engine.
+//
+// The caller owns an explicit, already-existing root directory. This module
+// creates and owns only the fixed database file and SQLite's adjacent WAL/SHM
+// sidecars. It never guesses a profile directory and never deletes files.
+
+import { createUserFs } from "../user-fs-core.ts";
+import {
+  USER_FS_ROOT_ID,
+  UserFsTransactionInactiveError,
+  type UserFsReadTransaction,
+  type UserFsStorage,
+  type UserFsWriteTransaction,
+  type UserRecord,
+  type VersionRow,
+} from "../user-fs-contract.ts";
+
+export const NATIVE_SQLITE_USER_FS_DATABASE_FILE = "yore-user-fs.sqlite3";
+export const NATIVE_SQLITE_USER_FS_SCHEMA_VERSION = 2;
+export const NATIVE_SQLITE_USER_FS_CODEC_VERSION = 1;
+
+const APPLICATION_ID = 0x59554653; // "YUFS"
+const RECORD_INVARIANTS = new Set(["id", "parentId", "name", "type", "modifiedAt"]);
+
+type BlobProvenance = {
+  id: string;
+  mime: string;
+  size: number;
+  bytes: Uint8Array;
+  persisted: boolean;
+};
+
+type EncodedValue =
+  | ["null"]
+  | ["undefined"]
+  | ["boolean", boolean]
+  | ["number", number | "-0"]
+  | ["string", string]
+  | ["array", EncodedValue[]]
+  | ["object", Array<[string, EncodedValue]>]
+  | ["blob", string];
+
+type RecordRow = {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  type: string;
+  modified_at: number;
+  payload: string;
+};
+
+type VersionSqlRow = {
+  history: string;
+  vid: number;
+  record_id: string;
+  ts: number;
+  size: number;
+  snapshot: string;
+};
+
+type BlobRow = {
+  id: string;
+  mime: string;
+  size: number;
+  bytes: Uint8Array;
+};
+
+export interface NativeSqliteUserFsStorage extends UserFsStorage {
+  readonly databasePath: string;
+  /** Stage a historic version with its original ID; reserved for profile import. */
+  importVersionSnapshot(input: VersionRow): Promise<void>;
+}
+
+function storageDisposedError() {
+  return new Error("Native SQLite user filesystem is disposed");
+}
+
+function unsupported(path: string, detail: string): never {
+  throw new TypeError(`Native SQLite userFS codec does not support ${detail} at ${path}`);
+}
+
+function defineValue(target: Record<string, unknown>, key: string, value: unknown) {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+}
+
+function validateString(value: unknown, label: string, { empty = true }: { empty?: boolean } = {}) {
+  if (typeof value !== "string" || (!empty && value.length === 0) || value.includes("\0")) {
+    throw new TypeError(`Invalid ${label}`);
+  }
+  return value;
+}
+
+function validateFiniteNumber(value: unknown, label: string) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new TypeError(`Invalid ${label}`);
+  }
+  return value;
+}
+
+function validateSafeNonnegativeInteger(value: unknown, label: string) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new TypeError(`Invalid ${label}`);
+  }
+  return value;
+}
+
+function validateRecord(record: unknown): UserRecord {
+  if (!record || typeof record !== "object" || Array.isArray(record) || record instanceof Blob) {
+    throw new TypeError("Invalid userFS record");
+  }
+  const candidate = record as Partial<UserRecord>;
+  const id = validateString(candidate.id, "record id", { empty: false });
+  const parentId =
+    candidate.parentId === null
+      ? null
+      : validateString(candidate.parentId, "record parent id", { empty: false });
+  const name = validateString(candidate.name, "record name");
+  const type = validateString(candidate.type, "record type", { empty: false });
+  validateFiniteNumber(candidate.modifiedAt, "record modifiedAt");
+  if (id === USER_FS_ROOT_ID) {
+    if (parentId !== null || name !== "" || type !== "folder") {
+      throw new TypeError("Invalid userFS root record");
+    }
+  } else if (parentId === null) {
+    throw new TypeError("Only the userFS root may have a null parent");
+  }
+  return candidate as UserRecord;
+}
+
+function newBlobId() {
+  return crypto.randomUUID();
+}
+
+function readPragmaNumber(database: SqliteDatabase, pragma: string) {
+  const row = database.query(`PRAGMA ${pragma}`).get() as Record<string, unknown> | null;
+  const value = row && Object.values(row)[0];
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new Error(`SQLite returned invalid PRAGMA ${pragma}`);
+  }
+  return value;
+}
+
+function createSchema(database: SqliteDatabase) {
+  database.exec(`
+    CREATE TABLE metadata (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE blobs (
+      id TEXT PRIMARY KEY NOT NULL CHECK(length(id) > 0 AND instr(id, char(0)) = 0),
+      mime TEXT NOT NULL CHECK(instr(mime, char(0)) = 0),
+      size INTEGER NOT NULL CHECK(size >= 0 AND size = length(bytes)),
+      bytes BLOB NOT NULL
+    ) STRICT;
+    CREATE TABLE records (
+      id TEXT PRIMARY KEY NOT NULL CHECK(length(id) > 0 AND instr(id, char(0)) = 0),
+      parent_id TEXT CHECK(parent_id IS NULL OR (length(parent_id) > 0 AND instr(parent_id, char(0)) = 0)),
+      name TEXT NOT NULL CHECK(instr(name, char(0)) = 0),
+      type TEXT NOT NULL CHECK(length(type) > 0 AND instr(type, char(0)) = 0),
+      modified_at REAL NOT NULL,
+      payload TEXT NOT NULL CHECK(json_valid(payload)),
+      UNIQUE(parent_id, name)
+    ) STRICT;
+    CREATE INDEX records_by_parent ON records(parent_id, id);
+    CREATE TABLE versions (
+      vid INTEGER PRIMARY KEY AUTOINCREMENT,
+      record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+      ts REAL NOT NULL,
+      size INTEGER NOT NULL CHECK(size >= 0),
+      snapshot TEXT NOT NULL CHECK(json_valid(snapshot))
+    ) STRICT;
+    CREATE INDEX versions_by_record ON versions(record_id, vid);
+    CREATE TABLE record_blobs (
+      record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+      blob_id TEXT NOT NULL REFERENCES blobs(id),
+      PRIMARY KEY(record_id, blob_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE version_blobs (
+      vid INTEGER NOT NULL REFERENCES versions(vid) ON DELETE CASCADE,
+      blob_id TEXT NOT NULL REFERENCES blobs(id),
+      PRIMARY KEY(vid, blob_id)
+    ) STRICT, WITHOUT ROWID;
+  `);
+  addHistorySchema(database);
+  database
+    .query("INSERT INTO metadata(key, value) VALUES (?, ?), (?, ?)")
+    .run(
+      "schema_version",
+      String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION),
+      "codec_version",
+      String(NATIVE_SQLITE_USER_FS_CODEC_VERSION),
+    );
+  database.exec(`PRAGMA application_id = ${APPLICATION_ID}`);
+  database.exec(`PRAGMA user_version = ${NATIVE_SQLITE_USER_FS_SCHEMA_VERSION}`);
+}
+
+function addHistorySchema(database: SqliteDatabase) {
+  database.exec(`
+    ALTER TABLE versions ADD COLUMN history TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(history));
+    CREATE TABLE sessions (sid TEXT PRIMARY KEY NOT NULL, record_id TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))) STRICT;
+    CREATE INDEX sessions_by_record ON sessions(record_id);
+    CREATE TABLE version_state (record_id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))) STRICT;
+  `);
+}
+
+function verifySchema(database: SqliteDatabase, version = NATIVE_SQLITE_USER_FS_SCHEMA_VERSION) {
+  if (readPragmaNumber(database, "application_id") !== APPLICATION_ID) {
+    throw new Error("Native SQLite userFS application id mismatch");
+  }
+  if (readPragmaNumber(database, "user_version") !== version) {
+    throw new Error("Native SQLite userFS schema version mismatch");
+  }
+  const metadata = database
+    .query("SELECT key, value FROM metadata WHERE key IN ('schema_version', 'codec_version')")
+    .all() as Array<{ key: string; value: string }>;
+  const values = new Map(metadata.map(({ key, value }) => [key, value]));
+  if (values.get("schema_version") !== String(version)) {
+    throw new Error("Native SQLite userFS metadata schema version mismatch");
+  }
+  if (values.get("codec_version") !== String(NATIVE_SQLITE_USER_FS_CODEC_VERSION)) {
+    throw new Error("Native SQLite userFS codec version mismatch");
+  }
+  const requiredTables = [
+    "blobs",
+    "metadata",
+    "record_blobs",
+    "records",
+    "version_blobs",
+    "versions",
+  ];
+  if (version >= 2) requiredTables.push("sessions", "version_state");
+  requiredTables.sort();
+  const tables = database
+    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .all()
+    .map((row: unknown) => (row as { name: string }).name)
+    .sort();
+  if (JSON.stringify(tables) !== JSON.stringify(requiredTables)) {
+    throw new Error("Native SQLite userFS table set mismatch");
+  }
+}
+
+function initializeOrVerifySchema(database: SqliteDatabase) {
+  const applicationId = readPragmaNumber(database, "application_id");
+  const userVersion = readPragmaNumber(database, "user_version");
+  const tables = database
+    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .all();
+  if (applicationId === 0 && userVersion === 0 && tables.length === 0) {
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      createSchema(database);
+      database.exec("COMMIT");
+    } catch (error) {
+      try {
+        database.exec("ROLLBACK");
+      } catch {
+        // Preserve the schema creation failure.
+      }
+      throw error;
+    }
+  }
+  if (applicationId === APPLICATION_ID && userVersion === 1) {
+    verifySchema(database, 1);
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      addHistorySchema(database);
+      database
+        .query("UPDATE metadata SET value = ? WHERE key = 'schema_version'")
+        .run(String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION));
+      database.exec(`PRAGMA user_version = ${NATIVE_SQLITE_USER_FS_SCHEMA_VERSION}`);
+      database.exec("COMMIT");
+    } catch (error) {
+      try {
+        database.exec("ROLLBACK");
+      } catch (cleanup) {
+        throw new AggregateError([error, cleanup], "History migration and rollback failed");
+      }
+      throw error;
+    }
+  }
+  verifySchema(database);
+}
+
+export function createSqliteUserFsStorage({
+  rootDirectory,
+  host,
+}: {
+  rootDirectory: string;
+  host: SqliteFileHost;
+}): NativeSqliteUserFsStorage {
+  if (
+    !rootDirectory ||
+    !rootDirectory.startsWith("/") ||
+    rootDirectory.includes("\0") ||
+    rootDirectory.split("/").some((segment) => segment === "." || segment === "..")
+  ) {
+    throw new TypeError("Native SQLite userFS requires an explicit absolute root directory");
+  }
+  const root = rootDirectory === "/" ? "/" : rootDirectory.replace(/\/+$/, "");
+  if (root === "/") {
+    throw new TypeError("Native SQLite userFS requires a dedicated root directory");
+  }
+  const databasePath = `${root === "/" ? "" : root}/${NATIVE_SQLITE_USER_FS_DATABASE_FILE}`;
+  const owner = createSqliteOwner(databasePath, host);
+  const blobProvenance = new WeakMap<Blob, BlobProvenance>();
+  let database: SqliteDatabase | null = null;
+  let rootValidationPromise: Promise<void> | null = null;
+  let disposed = false;
+  let disposePromise: Promise<void> | null = null;
+  let queueTail = Promise.resolve();
+
+  const assertNotDisposed = () => {
+    if (disposed) throw storageDisposedError();
+  };
+
+  const enqueue = <T>(operation: () => Promise<T> | T): Promise<T> => {
+    if (disposed) return Promise.reject(storageDisposedError());
+    const result = queueTail.then(operation, operation);
+    queueTail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
+
+  const validateRoot = () => {
+    if (rootValidationPromise) return rootValidationPromise;
+    rootValidationPromise = (async () => {
+      if (!(await host.isDirectory(root))) {
+        throw new TypeError("Native SQLite userFS root is not a directory");
+      }
+    })();
+    return rootValidationPromise;
+  };
+
+  const openDatabase = async () => {
+    await validateRoot();
+    if (database) return database;
+    const opened = host.open(databasePath, { create: true });
+    try {
+      // Connection-local safety may be configured before ownership is known;
+      // persistent WAL mode must wait until the schema/application id proves
+      // this is our database.
+      opened.exec("PRAGMA foreign_keys = ON");
+      opened.exec("PRAGMA busy_timeout = 5000");
+      if (readPragmaNumber(opened, "foreign_keys") !== 1) {
+        throw new Error("Native SQLite userFS could not enable foreign keys");
+      }
+      initializeOrVerifySchema(opened);
+      const journal = opened.query("PRAGMA journal_mode = WAL").get() as {
+        journal_mode?: unknown;
+      } | null;
+      if (journal?.journal_mode !== "wal") {
+        throw new Error("Native SQLite userFS could not enable WAL mode");
+      }
+      opened.exec("PRAGMA synchronous = FULL");
+      owner.acquire();
+      database = opened;
+      return opened;
+    } catch (error) {
+      opened.close();
+      throw error;
+    }
+  };
+
+  const capturePrepared = (value: unknown, path: string, seen: WeakSet<object>): unknown => {
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === "string" ||
+      typeof value === "boolean"
+    ) {
+      return value;
+    }
+    if (typeof value === "number") {
+      if (!Number.isFinite(value)) unsupported(path, "a non-finite number");
+      return value;
+    }
+    if (value instanceof Blob) {
+      if (!blobProvenance.has(value) && Object.getPrototypeOf(value) !== Blob.prototype) {
+        unsupported(path, "a Blob subclass");
+      }
+      return value;
+    }
+    if (typeof value !== "object") unsupported(path, typeof value);
+    if (seen.has(value)) unsupported(path, "a cyclic or shared object graph");
+    seen.add(value);
+    if (Array.isArray(value)) {
+      if (Object.getPrototypeOf(value) !== Array.prototype) {
+        unsupported(path, "an Array subclass");
+      }
+      const arrayKeys = Reflect.ownKeys(value);
+      const expectedKeys = new Set<string>(["length"]);
+      for (let index = 0; index < value.length; index++) expectedKeys.add(String(index));
+      if (
+        arrayKeys.length !== expectedKeys.size ||
+        arrayKeys.some((key) => typeof key !== "string" || !expectedKeys.has(key))
+      ) {
+        unsupported(path, "symbolic or non-index array properties");
+      }
+      const result: unknown[] = [];
+      for (let index = 0; index < value.length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, index);
+        if (!descriptor) unsupported(`${path}[${index}]`, "a sparse array");
+        if (!("value" in descriptor)) unsupported(`${path}[${index}]`, "an accessor");
+        result.push(capturePrepared(descriptor.value, `${path}[${index}]`, seen));
+      }
+      return result;
+    }
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      unsupported(path, "a non-plain object");
+    }
+    const ownKeys = Reflect.ownKeys(value);
+    const keys = Object.keys(value);
+    if (ownKeys.length !== keys.length || ownKeys.some((key) => typeof key !== "string")) {
+      unsupported(path, "symbolic or non-enumerable properties");
+    }
+    const result: Record<string, unknown> = {};
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !("value" in descriptor)) unsupported(`${path}.${key}`, "an accessor");
+      defineValue(result, key, capturePrepared(descriptor.value, `${path}.${key}`, seen));
+    }
+    return result;
+  };
+
+  const materializePrepared = async (
+    value: unknown,
+    preparedBlobs: WeakMap<Blob, Blob>,
+  ): Promise<unknown> => {
+    if (value instanceof Blob) {
+      const priorClone = preparedBlobs.get(value);
+      if (priorClone) return priorClone;
+      const existing = blobProvenance.get(value);
+      if (existing) {
+        const clone = new Blob([value], { type: existing.mime });
+        blobProvenance.set(clone, existing);
+        preparedBlobs.set(value, clone);
+        return clone;
+      }
+      const bytes = new Uint8Array(await Blob.prototype.arrayBuffer.call(value));
+      const clone = new Blob([bytes], { type: value.type });
+      const provenance: BlobProvenance = {
+        id: newBlobId(),
+        mime: clone.type,
+        size: clone.size,
+        bytes,
+        persisted: false,
+      };
+      blobProvenance.set(clone, provenance);
+      preparedBlobs.set(value, clone);
+      return clone;
+    }
+    if (Array.isArray(value)) {
+      const result: unknown[] = [];
+      for (const item of value) result.push(await materializePrepared(item, preparedBlobs));
+      return result;
+    }
+    if (value && typeof value === "object") {
+      const result: Record<string, unknown> = {};
+      for (const key of Object.keys(value)) {
+        defineValue(
+          result,
+          key,
+          await materializePrepared((value as Record<string, unknown>)[key], preparedBlobs),
+        );
+      }
+      return result;
+    }
+    return value;
+  };
+
+  const encodeValue = (
+    value: unknown,
+    path: string,
+    seen: WeakSet<object>,
+    referencedBlobs: Map<string, BlobProvenance>,
+  ): EncodedValue => {
+    if (value === null) return ["null"];
+    if (value === undefined) return ["undefined"];
+    if (typeof value === "boolean") return ["boolean", value];
+    if (typeof value === "string") return ["string", value];
+    if (typeof value === "number") {
+      if (!Number.isFinite(value)) unsupported(path, "a non-finite number");
+      return ["number", Object.is(value, -0) ? "-0" : value];
+    }
+    if (value instanceof Blob) {
+      const provenance = blobProvenance.get(value);
+      if (!provenance) {
+        throw new TypeError(`Blob at ${path} was not prepared before the SQLite transaction`);
+      }
+      referencedBlobs.set(provenance.id, provenance);
+      return ["blob", provenance.id];
+    }
+    if (typeof value !== "object") unsupported(path, typeof value);
+    if (seen.has(value)) unsupported(path, "a cyclic or shared object graph");
+    seen.add(value);
+    if (Array.isArray(value)) {
+      return [
+        "array",
+        value.map((item, index) => encodeValue(item, `${path}[${index}]`, seen, referencedBlobs)),
+      ];
+    }
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      unsupported(path, Object.prototype.toString.call(value));
+    }
+    return [
+      "object",
+      Object.keys(value).map((key) => [
+        key,
+        encodeValue(
+          (value as Record<string, unknown>)[key],
+          `${path}.${key}`,
+          seen,
+          referencedBlobs,
+        ),
+      ]),
+    ];
+  };
+
+  const decodeValue = (
+    sql: SqliteDatabase,
+    encoded: unknown,
+    path: string,
+    loadedBlobs: Map<string, Blob>,
+  ): unknown => {
+    if (!Array.isArray(encoded) || typeof encoded[0] !== "string") {
+      throw new Error(`Corrupt native SQLite userFS value at ${path}`);
+    }
+    const [tag, payload] = encoded;
+    if (tag === "null" && encoded.length === 1) return null;
+    if (tag === "undefined" && encoded.length === 1) return undefined;
+    if (tag === "boolean" && encoded.length === 2 && typeof payload === "boolean") return payload;
+    if (tag === "string" && encoded.length === 2 && typeof payload === "string") return payload;
+    if (tag === "number" && encoded.length === 2) {
+      if (payload === "-0") return -0;
+      if (typeof payload === "number" && Number.isFinite(payload)) return payload;
+    }
+    if (tag === "blob" && encoded.length === 2 && typeof payload === "string") {
+      const prior = loadedBlobs.get(payload);
+      if (prior) return prior;
+      const row = sql
+        .query("SELECT id, mime, size, bytes FROM blobs WHERE id = ?")
+        .get(payload) as BlobRow | null;
+      if (
+        !row ||
+        row.id !== payload ||
+        typeof row.mime !== "string" ||
+        !Number.isSafeInteger(row.size) ||
+        row.size < 0 ||
+        !(row.bytes instanceof Uint8Array) ||
+        row.bytes.byteLength !== row.size
+      ) {
+        throw new Error(`Corrupt native SQLite userFS blob ${payload}`);
+      }
+      const copied = new ArrayBuffer(row.bytes.byteLength);
+      const fallbackBytes = new Uint8Array(copied);
+      fallbackBytes.set(row.bytes);
+      const blob = new Blob([copied], { type: row.mime });
+      blobProvenance.set(blob, {
+        id: row.id,
+        mime: row.mime,
+        size: row.size,
+        bytes: fallbackBytes,
+        persisted: true,
+      });
+      loadedBlobs.set(payload, blob);
+      return blob;
+    }
+    if (tag === "array" && encoded.length === 2 && Array.isArray(payload)) {
+      return payload.map((item, index) => decodeValue(sql, item, `${path}[${index}]`, loadedBlobs));
+    }
+    if (tag === "object" && encoded.length === 2 && Array.isArray(payload)) {
+      const result: Record<string, unknown> = {};
+      const keys = new Set<string>();
+      for (let index = 0; index < payload.length; index++) {
+        const entry = payload[index];
+        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string") {
+          throw new Error(`Corrupt native SQLite userFS object entry at ${path}[${index}]`);
+        }
+        const [key, child] = entry;
+        if (keys.has(key)) throw new Error(`Duplicate native SQLite userFS key ${key} at ${path}`);
+        keys.add(key);
+        defineValue(result, key, decodeValue(sql, child, `${path}.${key}`, loadedBlobs));
+      }
+      return result;
+    }
+    throw new Error(`Corrupt native SQLite userFS value at ${path}`);
+  };
+
+  const stringifyEncoded = (encoded: EncodedValue) => JSON.stringify(encoded);
+  const parseEncoded = (encoded: string, label: string) => {
+    try {
+      return JSON.parse(encoded) as unknown;
+    } catch (error) {
+      throw new Error(`Corrupt native SQLite userFS ${label} JSON`, { cause: error });
+    }
+  };
+
+  const encodeRecord = (record: UserRecord) => {
+    validateRecord(record);
+    const extras: Record<string, unknown> = {};
+    for (const key of Object.keys(record)) {
+      if (!RECORD_INVARIANTS.has(key)) defineValue(extras, key, record[key]);
+    }
+    const blobs = new Map<string, BlobProvenance>();
+    const payload = stringifyEncoded(encodeValue(extras, "$record", new WeakSet(), blobs));
+    return { payload, blobs };
+  };
+
+  const decodeRecord = (sql: SqliteDatabase, row: RecordRow): UserRecord => {
+    const decoded = decodeValue(
+      sql,
+      parseEncoded(row.payload, `record ${row.id}`),
+      `$record:${row.id}`,
+      new Map(),
+    );
+    if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) {
+      throw new Error(`Corrupt native SQLite userFS record payload ${row.id}`);
+    }
+    const extras = decoded as Record<string, unknown>;
+    for (const key of RECORD_INVARIANTS) {
+      if (Object.hasOwn(extras, key)) {
+        throw new Error(`Corrupt native SQLite userFS invariant ${key} in ${row.id}`);
+      }
+    }
+    return validateRecord({
+      ...extras,
+      id: row.id,
+      parentId: row.parent_id,
+      name: row.name,
+      type: row.type,
+      modifiedAt: row.modified_at,
+    });
+  };
+
+  const encodeSnapshot = (snapshot: UserRecord) => {
+    validateRecord(snapshot);
+    const blobs = new Map<string, BlobProvenance>();
+    const encoded = encodeValue(snapshot, "$snapshot", new WeakSet(), blobs);
+    return { snapshot: stringifyEncoded(encoded), blobs };
+  };
+
+  const decodeHistory = (encoded: string): Pick<VersionRow, "session" | "reason" | "label"> => {
+    const row = JSON.parse(encoded) as Pick<VersionRow, "session" | "reason" | "label">;
+    if (!row || typeof row !== "object" || Array.isArray(row))
+      throw new Error("Corrupt version history");
+    for (const key of ["session", "label"] as const)
+      if (row[key] !== undefined && row[key] !== null) validateString(row[key], `version ${key}`);
+    if (
+      row.reason !== undefined &&
+      !["burst", "open", "close", "checkpoint", "rename", "restore", "legacy"].includes(row.reason)
+    )
+      throw new Error("Corrupt version reason");
+    return { session: row.session, reason: row.reason, label: row.label };
+  };
+
+  const decodeVersion = (sql: SqliteDatabase, row: VersionSqlRow): VersionRow => {
+    const snapshot = validateRecord(
+      decodeValue(
+        sql,
+        parseEncoded(row.snapshot, `version ${row.vid}`),
+        `$version:${row.vid}`,
+        new Map(),
+      ),
+    );
+    return {
+      ...decodeHistory(row.history),
+      vid: validateSafeNonnegativeInteger(row.vid, "version id"),
+      recordId: validateString(row.record_id, "version record id", { empty: false }),
+      ts: validateFiniteNumber(row.ts, "version timestamp"),
+      size: validateSafeNonnegativeInteger(row.size, "version size"),
+      snapshot,
+    };
+  };
+
+  const storeBlobs = (
+    sql: SqliteDatabase,
+    blobs: Map<string, BlobProvenance>,
+    persistedAfterCommit: Set<BlobProvenance>,
+  ) => {
+    const insert = sql.query(
+      "INSERT INTO blobs(id, mime, size, bytes) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+    );
+    const readMetadata = sql.query("SELECT id, mime, size FROM blobs WHERE id = ?");
+    const readBytes = sql.query("SELECT bytes FROM blobs WHERE id = ?");
+    for (const provenance of blobs.values()) {
+      let row = readMetadata.get(provenance.id) as Omit<BlobRow, "bytes"> | null;
+      if (!row) {
+        const inserted = insert.run(
+          provenance.id,
+          provenance.mime,
+          provenance.size,
+          provenance.bytes,
+        );
+        if (inserted.changes !== 1) {
+          throw new Error(`Native SQLite userFS could not restore blob: ${provenance.id}`);
+        }
+        row = readMetadata.get(provenance.id) as Omit<BlobRow, "bytes"> | null;
+      }
+      if (!row || row.mime !== provenance.mime || row.size !== provenance.size) {
+        throw new Error(`Native SQLite userFS blob identity mismatch: ${provenance.id}`);
+      }
+      if (!provenance.persisted) {
+        const stored = readBytes.get(provenance.id) as { bytes?: unknown } | null;
+        if (
+          !(stored?.bytes instanceof Uint8Array) ||
+          stored.bytes.byteLength !== provenance.bytes.byteLength ||
+          stored.bytes.some((byte, index) => byte !== provenance.bytes?.[index])
+        ) {
+          throw new Error(`Native SQLite userFS blob collision: ${provenance.id}`);
+        }
+      }
+      persistedAfterCommit.add(provenance);
+    }
+  };
+
+  const collectUnreferencedBlobs = (sql: SqliteDatabase) => {
+    sql.exec(`
+      DELETE FROM blobs
+      WHERE NOT EXISTS (SELECT 1 FROM record_blobs WHERE record_blobs.blob_id = blobs.id)
+        AND NOT EXISTS (SELECT 1 FROM version_blobs WHERE version_blobs.blob_id = blobs.id)
+    `);
+  };
+
+  const readRecordRow = (sql: SqliteDatabase, id: string) =>
+    sql
+      .query("SELECT id, parent_id, name, type, modified_at, payload FROM records WHERE id = ?")
+      .get(id) as RecordRow | null;
+
+  const createLedger = (
+    sql: SqliteDatabase,
+    assertActive: () => void,
+    persisted?: Set<BlobProvenance>,
+  ): LedgerStore => {
+    const write = () => {
+      assertActive();
+      if (!persisted) throw new Error("Readonly transaction");
+      return createWriteTransaction(sql, assertActive, persisted);
+    };
+    const readJson = <T>(table: string, key: string, id: string): T | undefined => {
+      assertActive();
+      const row = sql.query(`SELECT payload FROM ${table} WHERE ${key} = ?`).get(id) as {
+        payload: string;
+      } | null;
+      return row ? (JSON.parse(row.payload) as T) : undefined;
+    };
+    return {
+      newId: () => {
+        assertActive();
+        return crypto.randomUUID();
+      },
+      getState: async (id) => readJson<RecordVersionState>("version_state", "record_id", id),
+      putState: async (row) => {
+        write();
+        sql
+          .query(
+            "INSERT INTO version_state(record_id,payload) VALUES (?,?) ON CONFLICT(record_id) DO UPDATE SET payload=excluded.payload",
+          )
+          .run(row.recordId, JSON.stringify(row));
+      },
+      addVersion: (row) => write().addVersionSnapshot(row as Omit<VersionRow, "vid">),
+      getVersion: async (vid) =>
+        (await createReadTransaction(sql, assertActive).getVersion(vid)) ?? undefined,
+      putVersion: async (row) => {
+        write();
+        sql
+          .query("UPDATE versions SET history=? WHERE vid=?")
+          .run(
+            JSON.stringify({ session: row.session, reason: row.reason, label: row.label }),
+            row.vid,
+          );
+      },
+      deleteVersion: (vid) => write().deleteVersion(vid),
+      versionMeta: async (id) => {
+        assertActive();
+        // Retention never needs snapshot payloads or Blob materialization.
+        const rows = sql
+          .query("SELECT vid,ts,size,history FROM versions WHERE record_id=? ORDER BY vid")
+          .all(id) as Pick<VersionSqlRow, "vid" | "ts" | "size" | "history">[];
+        return rows.map((row) => ({
+          vid: row.vid,
+          ts: row.ts,
+          size: row.size,
+          ...decodeHistory(row.history),
+        }));
+      },
+      getSession: async (sid) => readJson<SessionRow>("sessions", "sid", sid),
+      putSession: async (row) => {
+        write();
+        sql
+          .query(
+            "INSERT INTO sessions(sid,record_id,payload) VALUES (?,?,?) ON CONFLICT(sid) DO UPDATE SET payload=excluded.payload",
+          )
+          .run(row.sid, row.recordId, JSON.stringify(row));
+      },
+      deleteSession: async (sid) => {
+        write();
+        sql.query("DELETE FROM sessions WHERE sid=?").run(sid);
+      },
+      sessionsOf: async (id) => {
+        assertActive();
+        return (
+          sql.query("SELECT payload FROM sessions WHERE record_id=?").all(id) as {
+            payload: string;
+          }[]
+        ).map((r) => JSON.parse(r.payload) as SessionRow);
+      },
+    };
+  };
+
+  const createReadTransaction = (
+    sql: SqliteDatabase,
+    assertActive: () => void,
+    persisted?: Set<BlobProvenance>,
+  ): UserFsReadTransaction => ({
+    ledger: createLedger(sql, assertActive, persisted),
+    allRecordHeaders: async () => {
+      assertActive();
+      return (
+        sql
+          .query("SELECT id, parent_id, name, type, modified_at FROM records ORDER BY id")
+          .all() as {
+          id: string;
+          parent_id: string | null;
+          name: string;
+          type: string;
+          modified_at: number;
+        }[]
+      ).map((row) => ({
+        id: row.id,
+        parentId: row.parent_id,
+        name: row.name,
+        type: row.type,
+        modifiedAt: row.modified_at,
+      }));
+    },
+    allVersionIds: async () => {
+      assertActive();
+      return (sql.query("SELECT vid FROM versions ORDER BY vid").all() as { vid: number }[]).map(
+        (row) => row.vid,
+      );
+    },
+    allVersionStates: async () => {
+      assertActive();
+      return (
+        sql.query("SELECT payload FROM version_state ORDER BY record_id").all() as {
+          payload: string;
+        }[]
+      ).map((row) => JSON.parse(row.payload) as RecordVersionState);
+    },
+    allSessions: async () => {
+      assertActive();
+      return (sql.query("SELECT payload FROM sessions").all() as { payload: string }[]).map(
+        (r) => JSON.parse(r.payload) as SessionRow,
+      );
+    },
+    async getRecord(id) {
+      assertActive();
+      const row = readRecordRow(sql, id);
+      return row ? decodeRecord(sql, row) : null;
+    },
+    async getChild(parentId, name) {
+      assertActive();
+      const row = sql
+        .query(
+          `SELECT id, parent_id, name, type, modified_at, payload
+           FROM records WHERE parent_id IS ? AND name = ? ORDER BY id LIMIT 1`,
+        )
+        .get(parentId, name) as RecordRow | null;
+      return row ? decodeRecord(sql, row) : null;
+    },
+    async listChildren(parentId) {
+      assertActive();
+      return (
+        sql
+          .query(
+            `SELECT id, parent_id, name, type, modified_at, payload
+             FROM records WHERE parent_id = ? ORDER BY id`,
+          )
+          .all(parentId) as RecordRow[]
+      ).map((row) => decodeRecord(sql, row));
+    },
+    async getVersion(vid) {
+      assertActive();
+      const row = sql
+        .query("SELECT vid, record_id, ts, size, snapshot, history FROM versions WHERE vid = ?")
+        .get(vid) as VersionSqlRow | null;
+      return row ? decodeVersion(sql, row) : null;
+    },
+    async listVersions(recordId) {
+      assertActive();
+      return (
+        sql
+          .query(
+            `SELECT vid, record_id, ts, size, snapshot, history
+             FROM versions WHERE record_id = ? ORDER BY vid`,
+          )
+          .all(recordId) as VersionSqlRow[]
+      ).map((row) => decodeVersion(sql, row));
+    },
+  });
+
+  const createWriteTransaction = (
+    sql: SqliteDatabase,
+    assertActive: () => void,
+    persistedAfterCommit: Set<BlobProvenance>,
+  ): UserFsWriteTransaction & { importVersionSnapshot(input: VersionRow): Promise<void> } => {
+    const read = createReadTransaction(sql, assertActive, persistedAfterCommit);
+    const writeVersion = (input: Omit<VersionRow, "vid">, importedVid?: number) => {
+      assertActive();
+      validateString(input.recordId, "version record id", { empty: false });
+      validateFiniteNumber(input.ts, "version timestamp");
+      validateSafeNonnegativeInteger(input.size, "version size");
+      if (importedVid !== undefined) {
+        validateSafeNonnegativeInteger(importedVid, "version id");
+        if (importedVid === 0) throw new TypeError("Imported version id must be positive");
+        if (input.snapshot.id !== input.recordId) {
+          throw new TypeError("Imported version snapshot record id does not match");
+        }
+      }
+      const encoded = encodeSnapshot(input.snapshot);
+      const history = JSON.stringify({
+        session: input.session,
+        reason: input.reason,
+        label: input.label,
+      });
+      decodeHistory(history);
+      storeBlobs(sql, encoded.blobs, persistedAfterCommit);
+      const result =
+        importedVid === undefined
+          ? sql
+              .query(
+                "INSERT INTO versions(record_id, ts, size, snapshot, history) VALUES (?, ?, ?, ?, ?)",
+              )
+              .run(input.recordId, input.ts, input.size, encoded.snapshot, history)
+          : sql
+              .query(
+                "INSERT INTO versions(vid, record_id, ts, size, snapshot, history) VALUES (?, ?, ?, ?, ?, ?)",
+              )
+              .run(importedVid, input.recordId, input.ts, input.size, encoded.snapshot, history);
+      const vid = importedVid ?? Number(result.lastInsertRowid);
+      validateSafeNonnegativeInteger(vid, "version id");
+      const link = sql.query("INSERT INTO version_blobs(vid, blob_id) VALUES (?, ?)");
+      for (const blobId of encoded.blobs.keys()) link.run(vid, blobId);
+      return vid;
+    };
+    return {
+      ...read,
+      async putRecord(record) {
+        assertActive();
+        const encoded = encodeRecord(record);
+        storeBlobs(sql, encoded.blobs, persistedAfterCommit);
+        sql
+          .query(
+            `INSERT INTO records(id, parent_id, name, type, modified_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               parent_id = excluded.parent_id,
+               name = excluded.name,
+               type = excluded.type,
+               modified_at = excluded.modified_at,
+               payload = excluded.payload`,
+          )
+          .run(
+            record.id,
+            record.parentId,
+            record.name,
+            record.type,
+            record.modifiedAt,
+            encoded.payload,
+          );
+        sql.query("DELETE FROM record_blobs WHERE record_id = ?").run(record.id);
+        const link = sql.query("INSERT INTO record_blobs(record_id, blob_id) VALUES (?, ?)");
+        for (const blobId of encoded.blobs.keys()) link.run(record.id, blobId);
+        collectUnreferencedBlobs(sql);
+        return record;
+      },
+      async deleteRecord(id) {
+        assertActive();
+        sql.query("DELETE FROM records WHERE id = ?").run(id);
+        collectUnreferencedBlobs(sql);
+      },
+      async addVersionSnapshot(input) {
+        return writeVersion(input);
+      },
+      async importVersionSnapshot(input) {
+        writeVersion(input, input.vid);
+      },
+      async deleteVersion(vid) {
+        assertActive();
+        validateSafeNonnegativeInteger(vid, "version id");
+        sql.query("DELETE FROM versions WHERE vid = ?").run(vid);
+        collectUnreferencedBlobs(sql);
+      },
+      async purgeVersions(recordId) {
+        assertActive();
+        validateString(recordId, "version record id", { empty: false });
+        sql.query("DELETE FROM versions WHERE record_id = ?").run(recordId);
+        sql.query("DELETE FROM sessions WHERE record_id = ?").run(recordId);
+        sql.query("DELETE FROM version_state WHERE record_id = ?").run(recordId);
+        collectUnreferencedBlobs(sql);
+      },
+    };
+  };
+
+  const transact = <T>(
+    writable: boolean,
+    operation:
+      | ((transaction: UserFsReadTransaction) => Promise<T>)
+      | ((transaction: UserFsWriteTransaction) => Promise<T>),
+  ) =>
+    enqueue(async () => {
+      const sql = await openDatabase();
+      let active = true;
+      let begun = false;
+      const persistedAfterCommit = new Set<BlobProvenance>();
+      const assertActive = () => {
+        if (!active) throw new UserFsTransactionInactiveError();
+      };
+      try {
+        sql.exec(writable ? "BEGIN IMMEDIATE" : "BEGIN");
+        begun = true;
+        const transaction = writable
+          ? createWriteTransaction(sql, assertActive, persistedAfterCommit)
+          : createReadTransaction(sql, assertActive);
+        const result = await (
+          operation as (transaction: UserFsReadTransaction | UserFsWriteTransaction) => Promise<T>
+        )(transaction);
+        active = false;
+        sql.exec("COMMIT");
+        begun = false;
+        for (const provenance of persistedAfterCommit) provenance.persisted = true;
+        return result;
+      } catch (error) {
+        active = false;
+        if (begun) {
+          try {
+            sql.exec("ROLLBACK");
+          } catch (rollbackError) {
+            throw new AggregateError(
+              [error, rollbackError],
+              "Native SQLite userFS operation and rollback both failed",
+              { cause: error },
+            );
+          }
+        }
+        throw error;
+      }
+    });
+
+  return {
+    name: `sqlite:${databasePath}`,
+    databasePath,
+    ownerId: owner.id,
+    aliveOwners: () =>
+      enqueue(async () => {
+        const sql = await openDatabase();
+        const rows = sql
+          .query(
+            "SELECT DISTINCT json_extract(payload, '$.tab') AS owner FROM sessions WHERE json_extract(payload, '$.endedAt') IS NULL",
+          )
+          .all() as { owner: string | null }[];
+        return owner.alive(rows.flatMap((row) => (row.owner ? [row.owner] : [])));
+      }),
+    ready: () =>
+      enqueue(async () => {
+        const sql = await openDatabase();
+        const row = readRecordRow(sql, USER_FS_ROOT_ID);
+        if (!row) {
+          const rootRecord: UserRecord = {
+            id: USER_FS_ROOT_ID,
+            parentId: null,
+            name: "",
+            type: "folder",
+            modifiedAt: Date.now(),
+          };
+          const encoded = encodeRecord(rootRecord);
+          sql
+            .query(
+              "INSERT INTO records(id, parent_id, name, type, modified_at, payload) VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .run(
+              rootRecord.id,
+              rootRecord.parentId,
+              rootRecord.name,
+              rootRecord.type,
+              rootRecord.modifiedAt,
+              encoded.payload,
+            );
+        } else {
+          validateRecord(decodeRecord(sql, row));
+        }
+      }),
+    prepareInput: async (input) => {
+      assertNotDisposed();
+      const captured = capturePrepared(input, "$input", new WeakSet());
+      const prepared = await materializePrepared(captured, new WeakMap());
+      assertNotDisposed();
+      if (!prepared || typeof prepared !== "object" || Array.isArray(prepared)) {
+        throw new TypeError("Native SQLite userFS input must be a plain object");
+      }
+      return prepared as Record<string, unknown>;
+    },
+    read: (operation) => transact(false, operation),
+    write: (operation) => transact(true, operation),
+    async importVersionSnapshot(input) {
+      const prepared = await this.prepareInput({ snapshot: input.snapshot });
+      const snapshot = prepared.snapshot as UserRecord;
+      await transact(true, (transaction: UserFsWriteTransaction) =>
+        (
+          transaction as UserFsWriteTransaction & {
+            importVersionSnapshot(input: VersionRow): Promise<void>;
+          }
+        ).importVersionSnapshot({ ...input, snapshot }),
+      );
+    },
+    dispose() {
+      if (disposePromise) return disposePromise;
+      disposed = true;
+      disposePromise = queueTail.then(async () => {
+        try {
+          database?.close();
+        } finally {
+          database = null;
+          await owner.dispose();
+        }
+      });
+      return disposePromise;
+    },
+  };
+}
+
+export function createSqliteUserFs(options: { rootDirectory: string; host: SqliteFileHost }) {
+  return createUserFs({ storage: createSqliteUserFsStorage(options) });
+}

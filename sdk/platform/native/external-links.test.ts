@@ -20,9 +20,9 @@ test("external web links use an executable and one URL argument without a shell"
 });
 
 test("unsupported platforms, relative addresses and non-web schemes are explicit", () => {
-  expect(() => createNativeExternalLinks({ platform: "linux", reportError() {} })).toThrow(
-    "unavailable",
-  );
+  expect(() =>
+    createNativeExternalLinks({ platform: "linux", reportError() {}, launch() {} }),
+  ).toThrow("unavailable");
   let launches = 0;
   const links = createNativeExternalLinks({
     platform: "darwin",

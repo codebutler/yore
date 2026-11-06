@@ -220,6 +220,15 @@ Initial, attribution, emoji, filtered, End and resized captures were inspected.
 The previous blank capture remains a failed run. Scriptc execution/parity and
 the full repository test suite remain pending; this result is Bun reference only.
 
+After narrowing focus release to active editors, the unchanged scenario again
+passed **52/52** against `2aa33fd083fb2f15944c5c6f7b449b7844f1c8f1`, source digest
+`b8271ddf40fe1cce43d50c1ab37aea7c48d60269101f31a39de33c8c90fc798d`.
+Evidence: `/private/tmp/glyphs-bun-final-focus-20261106-1/reference-evidence.json`.
+Both child runs exited naturally with code 0; source hashes stayed unchanged.
+The inspected initial and End PNGs are byte-identical to the earlier passing
+run. This preserves the historical 0896 result and validates the revised focus
+source; it does not establish scriptc execution or parity.
+
 Before any later push, all four repository gates remain required:
 `bun run lint`, `bun run format:check`,
 `TYPECHECK_CONCURRENCY=1 bun run typecheck`, and `bun run test --parallel=1`.

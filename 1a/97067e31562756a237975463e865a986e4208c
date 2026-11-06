@@ -1,0 +1,58 @@
+scripts/native/scriptc/sqlite.ts
+  s_c50b2544a38862::t_88f8d71945a96b 37-40,62-63,78,150-152,183-188
+  s_c50b2544a38862::t_80dd9c69166947 1-36,41-61,64-77,79-122,128-149,153-182,189-196
+  s_c50b2544a38862::t_8bb8ba23773df3 123-127
+sdk/system/files/internal/backends/bun-sqlite-host.ts
+  s_c50b2544a38862::t_d0bf540478f696 1-34
+scripts/native/scriptc/probes/sqlite-filesystem/build.mjs
+  s_c50b2544a38862::t_f13da33998446a 1-11,15-29,34-43,53-54,58-59,77-81,89,94-100,106-112,117,123-126
+  s_c50b2544a38862::t_930f825f2d6b9a 12-14,30-33,44-52,55-57,60-76,82-88,90-93,101-105,113-116,118-122
+scripts/native/scriptc/sqlite/database.c
+  s_c50b2544a38862::t_3ebe613db4440c 1-136,139-144
+  s_c50b2544a38862::t_c2f82dc10dd4a8 137-138
+sdk/system/files/internal/backends/sqlite-host.ts
+  s_c50b2544a38862::t_d0bf540478f696 1-6,9-26
+  s_c50b2544a38862::t_29ad10e747b6a1 7-8
+scripts/native/scriptc/probes/sqlite-filesystem/README.md
+  s_c50b2544a38862::t_c2f82dc10dd4a8 1-24
+scripts/native/scriptc/probes/sqlite-filesystem/scenario.ts
+  s_c50b2544a38862::t_f6305701a1abc7 10-12,54
+  s_c50b2544a38862::t_8bb8ba23773df3 5-9,13-19,24-28,34-37,43-47,51-52,55-56,60-85,90-98
+  s_c50b2544a38862::t_65b54a782ff86e 1-4,20-23,29-33,38-42,48-50,57-59,86-89
+  s_c50b2544a38862::t_88f8d71945a96b 53
+  s_c50b2544a38862::t_f4f47037d60883 99-101
+scripts/native/scriptc/probes/sqlite-filesystem/bun.ts
+  s_c50b2544a38862::t_aa1bc04d1f832e 1-5
+scripts/native/scriptc/probes/sqlite-filesystem/inode-bun.ts
+  s_c50b2544a38862::t_b0f5de44f41e15 1-5
+scripts/native/scriptc/probes/sqlite-filesystem/inode-main.ts
+  s_c50b2544a38862::t_5f3c0199685b23 1-9
+scripts/native/scriptc/probes/sqlite-filesystem/inode-scenario.ts
+  s_c50b2544a38862::t_0f74d6f3029f31 1-84
+scripts/native/scriptc/probes/sqlite-filesystem/main.ts
+  s_c50b2544a38862::t_7805b69a72cc7d 1-5
+scripts/native/scriptc/sqlite/database-ffi.json
+  s_c50b2544a38862::t_29496fb9aaad09 1-157
+sdk/system/files/internal/backends/native-sqlite-user-fs.ts
+  s_c50b2544a38862::t_f5b43a0eaabd7f 1-3,5-10,12-13,17
+sdk/system/files/internal/backends/sqlite-owner.ts
+  s_c50b2544a38862::t_76a82187765a81 4,8,11,18,33-34,36,39,47,63
+sdk/system/files/internal/backends/sqlite-user-fs.ts
+  s_c50b2544a38862::t_313f9bd2b8e903 1-1148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a97067e31562756a237975463e865a986e4208c",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -2688,12 +2688,13 @@ function inlineFormattingChild(node: SceneNode): boolean {
   if (node.state.layout.position === "absolute" || node.state.layout.position === "fixed")
     return false;
   if (node.state.layout.inline !== undefined) return node.state.layout.inline;
-  if (node.kind === "text")
+  if (node.kind === "text" || node.kind === "link")
     // An authored mode without `inline` is block-level, as the DOM lowers it
     // (`display: block`/`flex`/`grid`), whatever the text style's default.
     return (
       node.state.layout.mode === undefined &&
-      (node.state.content.textStyle === "inline" ||
+      (node.kind === "link" ||
+        node.state.content.textStyle === "inline" ||
         node.state.content.textStyle === "bold" ||
         node.state.content.textStyle === "code")
     );

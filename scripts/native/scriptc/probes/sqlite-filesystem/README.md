@@ -39,3 +39,18 @@ scenario. It requires compiler support for canonical Blob prototype identity and
 the borrowed `Blob.prototype.arrayBuffer` reader. The pinned `dbfc88b` compiler
 does not provide those operations, so a successful primitive probe does not
 imply that this larger probe passes. Neither scenario boots the desktop.
+
+## Catalog VFS composition
+
+`--catalog` selects the larger mount-composition probe instead of `--inodes`.
+It uses the same real SQLite user filesystem, the desktop slice's catalog and
+shipped Calc WAP, and Node file reads for bundled bodies. It checks the Home,
+Apps and System mounts, persistent Home text, the real Calc launch metadata and
+body, and rejection of writes into the Apps mount. As with the other modes,
+`--run` includes process reopen and mutual Bun/scriptc database reads.
+
+Site-file reads and readable-URL leases are explicitly unbound in this
+standalone probe: requesting either throws a named error. It does not exercise
+those host services, identity, a renderer, Wren execution, or desktop input.
+Passing this probe establishes mount composition only; it is not a desktop or
+running-Calc proof.

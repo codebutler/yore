@@ -10,8 +10,10 @@ const probe = dirname(fileURLToPath(import.meta.url));
 const checkout = resolve(probe, "../../../../..");
 const sqlite = resolve(probe, "../../sqlite");
 const inodes = process.argv.includes("--inodes");
-const mainEntry = join(probe, inodes ? "inode-main.ts" : "main.ts");
-const bunEntry = join(probe, inodes ? "inode-bun.ts" : "bun.ts");
+const catalog = process.argv.includes("--catalog");
+if (inodes && catalog) throw new Error("Choose either --inodes or --catalog");
+const mainEntry = join(probe, catalog ? "catalog-main.ts" : inodes ? "inode-main.ts" : "main.ts");
+const bunEntry = join(probe, catalog ? "catalog-bun.ts" : inodes ? "inode-bun.ts" : "bun.ts");
 const compiler = process.env.SCRIPTC;
 const archive = process.env.SQLITE_ARCHIVE;
 const scratchArg = process.argv[2];
@@ -41,9 +43,19 @@ const files = [
   resolve(probe, "../../sqlite.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-host.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-owner.ts"),
-  join(probe, inodes ? "inode-scenario.ts" : "scenario.ts"),
+  join(probe, catalog ? "catalog-scenario.ts" : inodes ? "inode-scenario.ts" : "scenario.ts"),
   mainEntry,
-  ...(inodes
+  ...(catalog
+    ? [
+        join(probe, "catalog-host.ts"),
+        resolve(checkout, "sdk/system/apps/internal/catalog-vfs.ts"),
+        resolve(checkout, "sdk/system/apps/internal/app-volumes.ts"),
+        resolve(checkout, "sdk/system/files/internal/vfs-instance.ts"),
+        resolve(checkout, "shell/native-app-table.ts"),
+        resolve(checkout, "apps/calc/calc.wap"),
+      ]
+    : []),
+  ...(inodes || catalog
     ? [
         resolve(checkout, "sdk/system/files/internal/backends/sqlite-user-fs.ts"),
         resolve(checkout, "sdk/system/files/internal/user-fs-core.ts"),
@@ -81,7 +93,10 @@ const manifest = JSON.parse(readFileSync(join(sqlite, "database-ffi.json"), "utf
 manifest.libraries = [join(scratch, "libfilesystem-sqlite.a"), resolve(archive)];
 const ffi = join(scratch, "ffi.json");
 writeFileSync(ffi, JSON.stringify(manifest, null, 2) + "\n");
-const executable = join(scratch, inodes ? "sqlite-user-fs" : "sqlite-filesystem");
+const executable = join(
+  scratch,
+  catalog ? "sqlite-catalog-vfs" : inodes ? "sqlite-user-fs" : "sqlite-filesystem",
+);
 run(compiler, ["build", mainEntry, "--ffi", ffi, "-o", executable], "compile.log", 600_000);
 const dependencies = run("otool", ["-L", executable], "dependencies.log");
 for (const line of dependencies

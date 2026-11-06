@@ -1,0 +1,37 @@
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_4500280cc0e014 193-196,209-210
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_9511dd0a26bc4a 5,7
+scripts/native/scriptc/slice.md
+  s_c50b2544a38862::t_69fb8f25064a0a 588-640
+sdk/gui/painter-surface-program.fixture.ts
+  s_c50b2544a38862::t_48583cc6d55d41 1-2
+sdk/lib/engine-worker.ts
+  s_c50b2544a38862::t_4fe6065c928766 7-10
+sdk/platform/drawing/painter-worker-adapter.ts
+  s_c50b2544a38862::t_36cde902b63872 8-10
+sdk/platform/drawing/painter-worker-host.test.ts
+  s_c50b2544a38862::t_3e55a54cf28e99 45-47,87-92
+sdk/platform/drawing/worker-adapters.test.ts
+  s_c50b2544a38862::t_f4b9c3e95c5df4 21-23,45-53,60-83
+sdk/wren/worker-wire.ts
+  s_c50b2544a38862::t_1adf55a80a5b56 5-7
+shell/browser-worker-factories.ts
+  s_c50b2544a38862::t_bab543d28f9223 16-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e1d6f10e564c768366db03033fcbe4e79f1af8e",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

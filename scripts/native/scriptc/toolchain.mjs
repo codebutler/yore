@@ -7,24 +7,22 @@
 //   1. the fork's workspace at SCRIPTC_REF: `pnpm install --frozen-lockfile`
 //      and `pnpm -r build`;
 //   2. the darwin-arm64 runtime pack, compiled with Homebrew's llvm@22;
-//   3. the LLVM codegen helper, from npm `@scriptc/llvm-darwin-arm64` at the
-//      fork's `packages/cli` version, copied into the workspace's own
-//      `packages/llvm-darwin-arm64/bin` (where the compiler resolves it; the
-//      SCRIPTC_LLVM_HELPER override would turn off scriptc's executable cache).
-//      The helper speaks a protocol versioned with the cli, so a helper whose
-//      version differs from the fork's cli fails the build;
+//   3. the LLVM codegen helper, built from the same fork checkout with
+//      CMake/Ninja and llvm@22, in `packages/llvm-darwin-arm64/bin` where
+//      the compiler resolves the helper from its own workspace.
+//      The fork's build validates the helper's protocol, version and target;
 //   4. `scriptc-cli`, an executable wrapper over the workspace's cli.
 // The `ref` stamp is written last, so an interrupted build is redone, and a
 // cache stamped with another ref is refused rather than overwritten.
 //
 // Cache layout (default `~/Library/Caches/Yore Native/scriptc-<ref>`):
-//   ref          the commit this cache was built from
-//   scriptc/     the fork's workspace
-//   helper/      the npm install the codegen helper is copied from
-//   scriptc-cli  the wrapper `ensureScriptc` returns as `cli`
+//   ref             the commit this cache was built from
+//   build-revision  the preparation recipe; older same-ref caches are rebuilt
+//   scriptc/        the fork's workspace
+//   scriptc-cli     the wrapper `ensureScriptc` returns as `cli`
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +36,7 @@ const FORK = "https://github.com/codebutler/scriptc";
 const PNPM = ["--yes", "pnpm@11.1.3"];
 const HELPER_PACKAGE = "@scriptc/llvm-darwin-arm64";
 const MIN_NODE_MAJOR = 24;
+const BUILD_REVISION = "source-helper-1";
 
 /** The default cache directory for a ref. */
 export function defaultCacheDir(ref = SCRIPTC_REF) {
@@ -59,6 +58,7 @@ export async function ensureScriptc(options = {}) {
   const host = options.host ?? { platform: process.platform, arch: process.arch };
   const cli = join(cacheDir, "scriptc-cli");
   const stampPath = join(cacheDir, "ref");
+  const buildRevisionPath = join(cacheDir, "build-revision");
 
   // The wrapper runs `node`, so that is the Node that must be new enough.
   const nodeVersion = (await run("node", ["--version"])).trim();
@@ -72,7 +72,12 @@ export async function ensureScriptc(options = {}) {
       throw new Error(
         `${cacheDir} holds scriptc ${stamped}, not ${SCRIPTC_REF}; use another cache directory`,
       );
-    if (existsSync(cli)) return { cli, ref: SCRIPTC_REF };
+    if (
+      existsSync(cli) &&
+      existsSync(buildRevisionPath) &&
+      (await readFile(buildRevisionPath, "utf8")).trim() === BUILD_REVISION
+    )
+      return { cli, ref: SCRIPTC_REF };
   }
 
   if (host.platform !== "darwin" || host.arch !== "arm64")
@@ -80,13 +85,13 @@ export async function ensureScriptc(options = {}) {
       `the scriptc toolchain builds on darwin-arm64 only, not ${host.platform}-${host.arch}`,
     );
 
-  // No stamp: nothing here is trusted. Start again from an empty checkout.
+  // An incomplete or older recipe is rebuilt from an empty checkout.
   const checkout = join(cacheDir, "scriptc");
-  const helperPrefix = join(cacheDir, "helper");
   await rm(stampPath, { force: true });
+  await rm(buildRevisionPath, { force: true });
   await rm(cli, { force: true });
   await rm(checkout, { recursive: true, force: true });
-  await rm(helperPrefix, { recursive: true, force: true });
+  await rm(join(cacheDir, "helper"), { recursive: true, force: true });
   await mkdir(cacheDir, { recursive: true });
 
   log(`checking out ${FORK} at ${SCRIPTC_REF}`);
@@ -104,7 +109,7 @@ export async function ensureScriptc(options = {}) {
   try {
     llvm = (await run("brew", ["--prefix", "llvm@22"])).trim();
   } catch (error) {
-    throw new Error(`the runtime pack needs Homebrew llvm@22 (brew install llvm@22): ${error}`);
+    throw new Error(`the toolchain needs Homebrew llvm@22 (brew install llvm@22): ${error}`);
   }
   const clang = join(llvm, "bin", "clang");
   log(`building the darwin-arm64 runtime pack with ${clang}`);
@@ -114,33 +119,32 @@ export async function ensureScriptc(options = {}) {
   });
 
   const cliVersion = await packageVersion(join(checkout, "packages", "cli"));
-  log(`installing ${HELPER_PACKAGE}@${cliVersion}`);
-  await mkdir(helperPrefix, { recursive: true });
-  await run("npm", [
-    "install",
-    "--prefix",
-    helperPrefix,
-    "--no-save",
-    "--no-audit",
-    "--no-fund",
-    "--ignore-scripts",
-    `${HELPER_PACKAGE}@${cliVersion}`,
-  ]);
-  const helperRoot = join(helperPrefix, "node_modules", ...HELPER_PACKAGE.split("/"));
+  const helperRoot = join(checkout, "packages", "llvm-darwin-arm64");
   const helperVersion = await packageVersion(helperRoot);
   if (helperVersion !== cliVersion)
     throw new Error(
       `${HELPER_PACKAGE} is ${helperVersion} but the fork's cli is ${cliVersion}; ` +
-        `the codegen helper protocol may differ, so build the helper from the fork`,
+        `the fork's codegen helper and cli package versions must agree`,
     );
-  const workspaceBin = join(checkout, "packages", "llvm-darwin-arm64", "bin");
-  await rm(workspaceBin, { recursive: true, force: true });
-  await cp(join(helperRoot, "bin"), workspaceBin, { recursive: true });
+  log(`building ${HELPER_PACKAGE}@${helperVersion} from the pinned checkout`);
+  await run("node", ["scripts/build.mjs"], {
+    cwd: helperRoot,
+    env: {
+      LLVM_DIR: join(llvm, "lib", "cmake", "llvm"),
+      CC: clang,
+      CXX: join(llvm, "bin", "clang++"),
+      CMAKE_BUILD_PARALLEL_LEVEL: "2",
+    },
+  });
+  const helper = join(helperRoot, "bin", "scriptc-llvm-codegen");
+  if (!existsSync(helper))
+    throw new Error(`the helper build left no codegen executable at ${helper}`);
 
   const main = join(checkout, "packages", "cli", "dist", "main.js");
   if (!existsSync(main)) throw new Error(`the workspace build left no cli at ${main}`);
   await writeFile(cli, `#!/bin/sh\nexec node ${shellQuote(main)} "$@"\n`);
   await chmod(cli, 0o755);
+  await writeFile(buildRevisionPath, `${BUILD_REVISION}\n`);
   await writeFile(stampPath, `${SCRIPTC_REF}\n`);
   log(`scriptc ${SCRIPTC_REF} ready: ${cli}`);
   return { cli, ref: SCRIPTC_REF };

@@ -5,7 +5,7 @@
  * records into screen damage, and `unionDamage` / `toDevice` shape that into
  * the few device-pixel rectangles a host presents.
  *
- * Pure and headless: this module imports only `./types.ts`. Nothing here knows
+ * Pure and headless: this module imports only `./geometry-contract.ts`. Nothing here knows
  * a window, an app or a host. When a change's bounds are unknown the answer is
  * `FULL_DAMAGE`, so a frame never presents pixels that differ from a full
  * recomposite of the same state.
@@ -23,7 +23,7 @@
  * the compositor owns and keeps, so a buffer's age is 1, or 0 right after the
  * surface is created (`regionFor`).
  */
-import type { Rect } from "./types.ts";
+import type { Rect } from "./geometry-contract.ts";
 
 /** At most this many rectangles survive a union; past it the cheapest pair merges. */
 export const OUTPUT_DAMAGE_MAX_RECTS = 8;

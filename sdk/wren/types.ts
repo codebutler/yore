@@ -212,6 +212,8 @@ export type WrenDebugFrame = {
 };
 
 export type WrenDebugPause = {
+  /** Native callback context captured before debugger evaluation or unwind. */
+  context?: number;
   reason: WrenStopReason;
   /** The caller's source line the program stopped before (for an error
    *  stop, the line that failed). */
@@ -304,7 +306,14 @@ export type VMOptions = {
   write?: (text: string) => void;
   /** `post`: the record is a failed post's (its runtime error, then its
    *  frames), not the error that stopped a fiber. */
-  onError?: (type: number, module: string, line: number, message: string, post?: boolean) => void;
+  onError?: (
+    type: number,
+    module: string,
+    line: number,
+    message: string,
+    post?: boolean,
+    context?: number,
+  ) => void;
   /** Observes a host call that failed: its member, what it threw (the same
    *  object) and the message the script's error carries. A test runner
    *  tells a failure it has already reported from a new one by identity. */
@@ -386,9 +395,16 @@ export type VMHosts = {
 export type VMHost = {
   debugPaused?(paused: boolean): void;
   write(text: string): void;
-  onError(type: number, module: string, line: number, message: string, post?: boolean): void;
-  call(name: string, arg: string): Promise<string>;
-  callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
+  onError(
+    type: number,
+    module: string,
+    line: number,
+    message: string,
+    post?: boolean,
+    context?: number,
+  ): void;
+  call(name: string, arg: string, context?: number): Promise<string>;
+  callBin(name: string, bytes: Uint8Array, context?: number): Promise<Uint8Array>;
   /** A one-way call (`Host.post`): applied in order with the waited calls,
    *  never answered; a failure is reported through `onError` as a runtime
    *  error naming the member, then `frames` (where the post was made,
@@ -399,11 +415,11 @@ export type VMHost = {
    *  (host-source.ts's POST_ARGS), answered by the bindings' `slotMethods`.
    *  Absent:
    *  posts are dropped. */
-  post?(name: string, arg: string | readonly LocalValue[], frames?: string): void;
+  post?(name: string, arg: string | readonly LocalValue[], frames?: string, context?: number): void;
   /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
    *  synchronously in the VM's own thread. The first argument is the
    *  member's id; a throw aborts the calling fiber with its message. */
-  local?(args: readonly LocalValue[]): LocalValue;
+  local?(args: readonly LocalValue[], context?: number): LocalValue;
   /** The argument slots of the local member `wire` that carry raw bytes
    *  (they arrive as a Uint8Array), or null for none. */
   localBinary?(wire: string): readonly number[] | null;

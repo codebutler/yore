@@ -25,10 +25,10 @@ function ledger() {
   const ask = (block: number | null) => {
     const made = pendingAsk();
     const answer = asks.track(() => {
-      if (block !== null) last = { block, serial: ++serial };
+      if (block !== null) last = { block, serial: ++serial, run: serial };
       return made.pending;
     });
-    return { answer, reply: made.answer };
+    return { answer, reply: made.answer, run: serial };
   };
   return { asks, ask };
 }
@@ -40,7 +40,7 @@ describe("the ask ledger", () => {
     const { asks, ask } = ledger();
     const a = ask(1);
     const b = ask(2);
-    asks.settled(2, "verb boom");
+    asks.settled(b.run, "verb boom");
     await expect(b.answer).rejects.toThrow("verb boom");
     a.reply("ok");
     expect(await a.answer).toBe("ok");
@@ -49,14 +49,14 @@ describe("the ask ledger", () => {
   test("a block that finished without answering: did not answer", async () => {
     const { asks, ask } = ledger();
     const a = ask(1);
-    asks.settled(1, null);
+    asks.settled(a.run, null);
     await expect(a.answer).rejects.toThrow("The app did not answer.");
   });
 
   test("an ask answered early leaves the ledger, so the block's next call settles its own ask", async () => {
     const { asks, ask } = ledger();
-    // Run early inside a parked host call and answered: the bindings never
-    // report a successful early block.
+    // An early handler answers before its settlement notification. Its
+    // answered ask must not remain for the handler's next invocation.
     const early = ask(1);
     early.reply("first");
     expect(await early.answer).toBe("first");
@@ -64,14 +64,14 @@ describe("the ask ledger", () => {
     expect(asks.open(1)).toBe(0);
     // The same handler block's next call fails: its OWN ask gets the error.
     const next = ask(1);
-    asks.settled(1, "second failed");
+    asks.settled(next.run, "second failed");
     await expect(next.answer).rejects.toThrow("second failed");
   });
 
   test("an early failure is routed like any other", async () => {
     const { asks, ask } = ledger();
     const early = ask(3);
-    asks.settled(3, "early boom");
+    asks.settled(early.run, "early boom");
     await expect(early.answer).rejects.toThrow("early boom");
     expect(asks.open(3)).toBe(0);
   });
@@ -84,4 +84,20 @@ describe("the ask ledger", () => {
     a.reply(7);
     expect(await a.answer).toBe(7);
   });
+});
+
+test("a nested invocation of the same handler settles only its own ask", async () => {
+  const { asks, ask } = ledger();
+  const outer = ask(7);
+  const inner = ask(7);
+  const outcomes: string[] = [];
+  void outer.answer.catch(() => outcomes.push("outer failed"));
+  void inner.answer.catch(() => outcomes.push("inner failed"));
+  asks.settled(inner.run, "inner failed");
+  await Promise.resolve();
+  expect(outcomes).toEqual(["inner failed"]);
+  expect(asks.open(7)).toBe(1);
+  await expect(inner.answer).rejects.toThrow("inner failed");
+  outer.reply("later outer answer");
+  expect(await outer.answer).toBe("later outer answer");
 });

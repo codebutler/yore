@@ -343,6 +343,7 @@ YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
                                    const uint8_t *names, size_t nn,
                                    const double *variations,
                                    size_t an) YORE_NOEXCEPT;
+YORE_EXPORT int ys_font_metrics(uint32_t fonts, const char *family, double size, double weight, double slant, float *out, size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_fonts_create(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_fonts_create_system(void) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_register(uint32_t h, const uint8_t *bytes, size_t n,
@@ -456,6 +457,15 @@ typedef int (*YoreAccessibleFrame)(double root, double widget, double *out);
 YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) YORE_NOEXCEPT;
 typedef int (*YoreTextGeometry)(double kind, double token, double revision, double first, double second, double *result);
 YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) YORE_NOEXCEPT;
+/* Context-bearing equivalents for runtimes that share one code trampoline
+   between retained closures. Each window owns its callback/context pair.
+   Replacing/clearing a query or closing the host retires the previous pair
+   synchronously; the caller may then release that closure's registration. */
+typedef int (*YoreAccessibleFrameContext)(double root, double widget, double *out, void *context);
+typedef int (*YoreTextGeometryContext)(double kind, double token, double revision, double first, double second, double *result, void *context);
+YORE_EXPORT int ys_host_accessibility_frames_context(uint32_t h, YoreAccessibleFrameContext query, void *context) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_text_geometry_context(uint32_t h, YoreTextGeometryContext query, void *context) YORE_NOEXCEPT;
+
 
 YORE_EXPORT int ys_paragraph_lines(uint32_t h, double *values, size_t bytes) YORE_NOEXCEPT;
 

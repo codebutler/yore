@@ -966,7 +966,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // header of user-fs.js — e.g. the classic Mac resource fork at
   // forks.rsrc). Returns the Blob, or null when the record has no such
   // fork. Generic: the VFS knows only "named byte streams"; what a given
-  // fork name means is a VFS plugin's business (sdk/system/files/internal/plugins.js).
+  // fork name means is a VFS plugin's business (sdk/system/files/internal/plugins.ts).
   async function readFork(path: string, name: string) {
     const rec = await stat(normalize(path));
     const forks = rec?.forks as Record<string, unknown> | undefined;

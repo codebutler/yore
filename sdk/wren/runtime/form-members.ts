@@ -51,6 +51,7 @@ export const FORM_RUN_MEMBERS = [
   "closed_ { _closed == true }",
   "closed_=(value) { _closed = value }",
   // A made visual's form on the desktop layer instead of a window.
+  "callbackOwner_ { this }",
   "layer_ { _layer }",
   "layer_=(value) { _layer = value }",
   // Which copy this is, as the program names it (a note's path): Forms.find

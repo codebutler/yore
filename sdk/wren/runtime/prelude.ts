@@ -575,13 +575,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   static rowWired_(form, rid, item, method, e) {
     form.raise_(method, [e, item, WrenchRepeat_.index_(form, rid, item)])
   }
-  static enter_(fid) {
-    Host.postJSON("wrench.enter", fid)
-    return fid
-  }
-  static leave_(fid) {
-    Host.postJSON("wrench.leave", fid)
-  }
+
 }
 class WrenchForms_ {
   // A form's designed control (its id in the designer): its widget, or a
@@ -803,9 +797,9 @@ class WrenchForms_ {
     form.bindings_()
   }
   // show(), showDialog() and load() on a form: the toolkit Form's. A show
-  // uses its established window lifetime. The entry scope remains for
-  // synchronous attribution (including a stopped dialog's error sheet);
-  // a dialog still sheets onto the calling block's window. If Load fails,
+  // uses its established window lifetime; its Load/Unload blocks belong
+  // to the subscribed Form. A dialog sheets onto the calling block's
+  // window. If Load fails,
   // the toolkit closes the form: Forms.X is a fresh one.
   static show_(form) {
     if (WrenchDesktop_.kind != null && (form.layer_ != null || __layerForm == null || __layerForm.closed_)) {
@@ -827,19 +821,11 @@ class WrenchForms_ {
       } else form.layer_.show()
       return form
     }
-    asSelf_(form, Fn.new { form.showNow_() })
+    tried_(form, Fn.new { form.showNow_() })
     return form
   }
-  static showDialog_(form, arg) { asSelf_(form, Fn.new { form.showDialogNow_(arg) }) }
+  static showDialog_(form, arg) { tried_(form, Fn.new { form.showDialogNow_(arg) }) }
   static load_(form, arg) { tried_(form, Fn.new { form.loadNow_(arg) }) }
-  static asSelf_(form, fn) {
-    var was = WrenchHost_.enter_(form.fid_)
-    var fiber = Fiber.new { tried_(form, fn) }
-    var result = fiber.try()
-    WrenchHost_.leave_(was)
-    if (fiber.error != null) Fiber.abort(fiber.error)
-    return result
-  }
   static tried_(form, fn) {
     var fiber = Fiber.new { fn.call() }
     var result = fiber.try()
@@ -1346,7 +1332,10 @@ class WrenchParts_ {
     for (part in parts) part.commands_()
     for (part in parts) apply_(part, part.props_)
     for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
+      if (__scopes == null) __scopes = {}
+      var scope = Callbacks_.own_(part.callbackOwner_, Fn.new {|work| work.call() })
+      __scopes[part.fid_] = scope
+      scope[1].call([Fn.new {
       part.tray_()
       if (__preview != true) part.wire_()
       part.bindings_()
@@ -1354,22 +1343,24 @@ class WrenchParts_ {
       // only then.
       __ran[part.fid_] = __preview != true
       if (__preview != true) WrenchForms_.wired_(part, "Load", Refs_.value("FormLoadEvent", {"arg": null}))
-      WrenchHost_.leave_(was)
+      }])
     }
   }
   // They stop (the form unloads, the row goes): each one's Unload, then its
   // bound rows, tables and components, then it is let go.
   static stop_(fid, parts) {
     for (part in parts) {
-      var was = WrenchHost_.enter_(fid)
+      var work = Fn.new {
       if (__ran != null && __ran.remove(part.fid_) == true) {
         WrenchForms_.wired_(part, "Unload", Refs_.value("FormUnloadEvent", {}))
       }
       WrenchBind_.drop_(part)
       WrenchTable_.drop_(part)
       part.trayDrop_()
+      }
+      var scope = __scopes == null ? null : __scopes[part.fid_]
+      if (scope == null) work.call() else scope[1].call([work])
       drop_(part.fid_)
-      WrenchHost_.leave_(was)
     }
     for (part in parts) WrenchForms_.dropPart_(part.fid_)
   }
@@ -1438,10 +1429,18 @@ class WrenchParts_ {
     var fid = part.fid_
     if (!__partWires.containsKey(fid)) __partWires[fid] = {}
     if (!__partWires[fid].containsKey(event)) __partWires[fid][event] = []
-    __partWires[fid][event].add([form, method])
+    var owned = Callbacks_.own_(form.callbackOwner_, Fn.new {|e| form.raise_(method, [e]) })
+    __partWires[fid][event].add(owned)
   }
   static drop_(fid) {
-    if (__partWires != null) __partWires.remove(fid)
+    var wires = __partWires == null ? null : __partWires.remove(fid)
+    if (wires != null) {
+      for (handlers in wires.values) {
+        for (owned in handlers) Callbacks_.releaseOwned_(owned)
+      }
+    }
+    var scope = __scopes == null ? null : __scopes.remove(fid)
+    if (scope != null) Callbacks_.releaseOwned_(scope)
   }
   // An event UserControl fid raises, to the form that placed it. While the
   // form's stored values are applied (before any Load) nothing is raised:
@@ -1459,12 +1458,7 @@ class WrenchParts_ {
     for (key in fields.keys) data[key] = fields[key]
     data["source"] = {"part_": fid}
     var e = Refs_.value("%(part)%(event)Event", data)
-    for (pair in handlers[event]) {
-      var form = pair[0]
-      var outer = WrenchHost_.enter_(form.fid_)
-      form.raise_(pair[1], [e])
-      WrenchHost_.leave_(outer)
-    }
+    for (owned in handlers[event]) owned[1].call([e])
   }
   static apply_(part, m) {
     __applying = true
@@ -2251,6 +2245,7 @@ export function userControlBaseSource(
     "  repeatItems_ { _repeatItems }",
     "  repeatItems_=(value) { _repeatItems = value }",
     "  host_ { _host }",
+    "  callbackOwner_ { surface_ }",
     "  props_ { _props }",
     // Placed on a form as one of its controls (`fid`): built, its surface
     // taking the form's Visible, Enabled and Tag, its forwarded properties

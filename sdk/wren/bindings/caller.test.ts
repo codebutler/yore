@@ -30,6 +30,7 @@ test("watchdog End sweeps an early block's due callbacks", async () => {
   const flagged = deferred<void>();
   const output: string[] = [];
   const errors: string[] = [];
+  const settledRuns: number[] = [];
   let bindings: HostBindings | null = null;
   const vm = await createVM({
     thread: "worker",
@@ -47,6 +48,9 @@ test("watchdog End sweeps an early block's due callbacks", async () => {
         }),
       ],
       onBindings: (value) => void (bindings = value),
+      onBlockSettled: ({ run }) => {
+        if (run !== null) settledRuns.push(run);
+      },
     },
   });
   try {
@@ -70,6 +74,8 @@ CallerProbe.keep { CallerProbe.wait() }`);
     );
     expect(errors.filter((message) => message === WATCHDOG_MESSAGE)).toEqual([WATCHDOG_MESSAGE]);
     expect(output.join("")).toContain("due after End");
+    await until(() => settledRuns.length === 3, "each fired invocation settles after End");
+    expect(settledRuns.toSorted()).toEqual([1, 2, 3]);
   } finally {
     waiting.resolve();
     vm.dispose();
@@ -224,6 +230,7 @@ IsolationProbe.keep {
       expect(settled.find((value) => value.early)).toEqual({
         kind: "fire",
         id: 1,
+        run: 2,
         failed: 1,
         idle: false,
         early: true,
@@ -503,13 +510,19 @@ CallerProbe.keep { System.print("second") }`),
       expect(bindings!.blocksBusy()).toBe(true);
       await until(() => settled.length >= 2, "2 blocks settle");
       expect(settled).toEqual([
-        { kind: "fire", id: ids[0]!, failed: ids[0], idle: false },
-        { kind: "fire", id: ids[1]!, failed: null, idle: true },
+        { kind: "fire", id: ids[0]!, run: 1, failed: ids[0], idle: false },
+        { kind: "fire", id: ids[1]!, run: 2, failed: null, idle: true },
       ]);
       expect(bindings!.blocksBusy()).toBe(false);
       blocks[1]!.release();
       await until(() => settled.length >= 3, "3 blocks settle");
-      expect(settled[2]).toEqual({ kind: "release", id: ids[1], failed: null, idle: true });
+      expect(settled[2]).toEqual({
+        kind: "release",
+        id: ids[1],
+        run: null,
+        failed: null,
+        idle: true,
+      });
     } finally {
       vm.dispose();
     }
@@ -596,6 +609,7 @@ CallerProbe.keep { Fiber.abort("inner") }`),
       expect(settled[0]).toEqual({
         kind: "fire",
         id: ids[1],
+        run: 2,
         failed: ids[1],
         idle: false,
         early: true,
@@ -607,7 +621,7 @@ CallerProbe.keep { Fiber.abort("inner") }`),
       );
       expect(vm.output()).toContain("outer finished");
       await until(() => settled.length >= 2, "2 blocks settle");
-      expect(settled[1]).toEqual({ kind: "fire", id: ids[0], failed: null, idle: true });
+      expect(settled[1]).toEqual({ kind: "fire", id: ids[0], run: 1, failed: null, idle: true });
     } finally {
       waiting.resolve();
       vm.dispose();

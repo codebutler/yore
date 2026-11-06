@@ -19,11 +19,13 @@
 //
 // Directories arrive as value-only trees, including empty folders.
 
+import type { FileIcon } from "../../sdk/system/files/internal/entries.ts";
+import type { IngestPlan } from "../../sdk/system/files/internal/plugins.ts";
 import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { reportFileOperation } from "./file-operations.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { pluginsFoldClaiming, loadPlugin } from "../../sdk/system/files/internal/plugins.js";
+import { pluginsFoldClaiming, loadPlugin } from "../../sdk/system/files/internal/plugins.ts";
 import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
 import { SNIFF_HEAD_BYTES } from "../../sdk/system/files/internal/magic-contract.ts";
 import type { ExternalDropFile } from "../../sdk/gui/toolkit.ts";
@@ -39,16 +41,16 @@ const KIND_ICONS: Record<string, string> = {
   doc: "px-file-text",
   archive: "px-archive",
 };
-function iconForKindMime(kind: string | null, mime: string) {
-  if (kind && KIND_ICONS[kind]) return KIND_ICONS[kind];
-  if (mime === "application/pdf") return "px-file-text";
-  return "px-file";
+function iconForKindMime(kind: string | null, mime: string): FileIcon {
+  if (kind && KIND_ICONS[kind]) return { base: KIND_ICONS[kind] };
+  if (mime === "application/pdf") return { base: "px-file-text" };
+  return { base: "px-file" };
 }
 
 // Drop the trailing extension off a filename so the entry name reads
 // the way other VFS entries do. Leading dots stay (".env" → ".env"),
 // and an extensionless name is returned unchanged.
-function stripExt(name: string | string[]) {
+function stripExt(name: string) {
   if (!name) return "untitled";
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return name;
@@ -96,7 +98,7 @@ function makeBlob(file: Blob, mime: string) {
 
 // Offer one incoming file to the VFS plugins' ingest fold (a container
 // format — MacBinary etc. — collapsing into one record-with-xattrs; see
-// sdk/system/files/internal/plugins.js). Cheap name gate first; full bytes only read when a
+// sdk/system/files/internal/plugins.ts). Cheap name gate first; full bytes only read when a
 // plugin actually claims the name. Returns the plugin's
 // { nameHint, record } plan or null (→ normal classify path).
 async function tryPluginFold(file: File) {
@@ -126,7 +128,7 @@ async function tryPluginFold(file: File) {
 // because it's the canonical "classify a File into a VFS record" helper
 // — the Archiver app reuses it so extracted files land as the same
 // proper types (image/music/movie/note/file) an OS drop would produce.
-export async function recordForFile(file: File) {
+export async function recordForFile(file: File): Promise<IngestPlan> {
   // VFS plugins get first claim — a container format folds into one
   // record-with-xattrs and skips the generic routing entirely.
   const folded = await tryPluginFold(file);
@@ -150,7 +152,14 @@ export async function recordForFile(file: File) {
     if (body != null) {
       return {
         nameHint: title,
-        record: { type: "txt", kind, mime, creator: "text", body, origName: baseName },
+        record: {
+          type: "txt",
+          ...(kind ? { kind } : {}),
+          mime,
+          creator: "text",
+          body,
+          origName: baseName,
+        },
       };
     }
   }
@@ -207,7 +216,7 @@ export async function recordForFile(file: File) {
     nameHint: title,
     record: {
       type: "file",
-      kind,
+      ...(kind ? { kind } : {}),
       mime,
       blob: makeBlob(file, mime),
       size: file.size,

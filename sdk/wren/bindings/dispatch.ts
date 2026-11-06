@@ -33,6 +33,8 @@ import {
   DROPPED,
   ENDED,
   FAILED,
+  OWN,
+  RELEASE,
   eventMethodName,
   reachable,
   RESUME,
@@ -77,18 +79,25 @@ export interface BindContext {
   /** The caller of a block just handed to the host, when the embedder knows
    *  its owner better than the running block's caller. An event block names
    *  what it subscribed to (`subscribed`: the instance and the event), so
-   *  the embedder can tell whose it is from the object itself. */
-  readonly blockCaller?: (id: number, subscribed?: SubscribedBlock) => Partial<Caller> | void;
+   *  the embedder can tell whose it is from the object itself. An owned
+   *  synchronous callback names that object in `owner`, with no event. */
+  readonly blockCaller?: (
+    id: number,
+    subscribed?: SubscribedBlock,
+    owner?: object,
+  ) => Partial<Caller> | void;
   /** A subscribed event's arguments could not be encoded for this block. */
   readonly onEventError?: (id: number, error: unknown) => void;
   /** A block's interpret settled. `id` is the callback fired or released;
    *  `failed` names the block that failed. `idle` means no block interpret
    *  or merged call remains pending. An early failure is reported as soon
    *  as it occurs inside a parked call, while its interpret still runs;
-   *  successful early blocks are not reported. */
+   *  successful early blocks also report at their end. `run` identifies one
+   *  invocation, independently of its callback's stable `id`. */
   readonly onBlockSettled?: (settled: {
     readonly kind: "fire" | "release";
     readonly id: number;
+    readonly run: number | null;
     readonly failed: number | null;
     readonly idle: boolean;
     readonly early?: boolean;
@@ -170,10 +179,17 @@ export interface HostBindings {
   fire(id: number, args: readonly JsonValue[], awaited?: boolean): Promise<void>;
   /** Running blocks, outermost first. */
   runningBlocks(): readonly number[];
+  /** The active callback delivery; one token per invocation, even recursively. */
+  currentDelivery(): { readonly block: number; readonly run: number } | null;
+  /** The native callback active at this host boundary; null for unowned code. */
+  callingBlock(): number | null;
+  /** Apply one captured host boundary synchronously. A returned promise keeps
+   *  the Caller it received; it does not leave ambient context installed. */
+  withCallContext<T>(context: number | undefined, action: () => T): T;
   /** The block the host fired last (the one a call that fired a block just
    *  handed its arguments to) and a serial that counts every fire, or null:
    *  an embedder ties what it asked of a block to that block's settling. */
-  lastFired(): { readonly block: number; readonly serial: number } | null;
+  lastFired(): { readonly block: number; readonly serial: number; readonly run: number } | null;
   /** A block's interpret is queued or running (including one parked in a host call). */
   blocksBusy(): boolean;
   /** The VM is waiting in a host call parked by the bindings. */
@@ -326,11 +342,24 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   /** The caller each block was handed over by (`ctx.caller` then). */
   const owners = new Map<number, Partial<Caller>>();
+  let hostContext: number | undefined;
+  const releasedContext: Partial<Caller> = {
+    window: null,
+    signal: AbortSignal.abort(),
+  };
+  const callingBlock = (): number | null =>
+    hostContext === undefined ? (running.at(-1) ?? null) : hostContext || null;
+  const suppliedCaller = (): Partial<Caller> | undefined => {
+    if (hostContext) return owners.get(hostContext) ?? releasedContext;
+    const top = hostContext === undefined ? running.at(-1) : undefined;
+    return (top === undefined ? undefined : owners.get(top)) ?? ctx.caller?.();
+  };
   /** Blocks running now, innermost last. */
   const running: number[] = [];
   /** The run each entry of `running` is: the token its fire was given
    *  (`fireCallback`), so what settles a run is that run's own posts. */
   const runningRuns: number[] = [];
+  const queuedRuns = new Set<number>();
   let nextDispatch = 0;
   const failedDispatches = new Map<number, number>();
   let inflight = 0;
@@ -338,10 +367,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** Each adopted block's release when its caller's signal aborts. */
   const releaseOnAbort = new Map<number, () => void>();
 
-  function adopt(id: number, subscribed?: SubscribedBlock): void {
-    const explicit = ctx.blockCaller?.(id, subscribed);
-    const top = running.at(-1);
-    const owner = explicit || (top !== undefined ? owners.get(top) : undefined) || ctx.caller?.();
+  function adopt(id: number, subscribed?: SubscribedBlock, ownerInstance?: object): void {
+    const explicit = ctx.blockCaller?.(id, subscribed, ownerInstance);
+    const owner = explicit || suppliedCaller();
     if (owner) owners.set(id, owner);
     liveState(id);
     // A block ends with its caller (a form that unloads, a program that
@@ -374,8 +402,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   const caller = (): Caller => {
-    const top = running.at(-1);
-    const supplied = (top !== undefined ? owners.get(top) : undefined) ?? ctx.caller?.();
+    const supplied = suppliedCaller();
     return {
       window: null,
       signal: lifetime.signal,
@@ -500,8 +527,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     kind: "fire" | "release",
     id: number,
     dispatch?: number,
+    run: number | null = null,
   ): Promise<void> {
-    if (disposed) return Promise.resolve();
+    if (disposed) {
+      if (run !== null) queuedRuns.delete(run);
+      return Promise.resolve();
+    }
     if (!ctx.interpretLibrary)
       throw new Error("wren bindings: this VM cannot be called back (no interpretLibrary).");
     inflight++;
@@ -523,7 +554,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
           inflight,
           idle,
         });
-      ctx.onBlockSettled?.({ kind, id, failed, idle });
+      if (run !== null) queuedRuns.delete(run);
+      ctx.onBlockSettled?.({ kind, id, run, failed, idle });
     };
     try {
       return Promise.resolve(ctx.interpretLibrary(source)).then(
@@ -535,17 +567,20 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       );
     } catch (error) {
       inflight--;
+      if (run !== null) queuedRuns.delete(run);
       throw error;
     }
   }
 
   function queueBlock([id, json, run]: Call): Promise<void> {
     const dispatch = ++nextDispatch;
+    queuedRuns.add(run);
     return queue(
       `Callbacks_.fireQueue_(${dispatch}, ${id}, ${wrenLiteral(json)}, ${run})`,
       "fire",
       id,
       dispatch,
+      run,
     );
   }
 
@@ -714,17 +749,19 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       runDropped(run);
       return settled;
     }
-    lastFired = { block: id, serial: ++fireSerial };
+    lastFired = { block: id, serial: ++fireSerial, run };
     const call: Call = [id, JSON.stringify(list), run, answer, borrowed, awaited !== undefined];
     deliver(call, awaited === undefined ? merge : undefined);
     return settled;
   }
   /** The block the host fired last (`HostBindings.lastFired`). */
-  let lastFired: { readonly block: number; readonly serial: number } | null = null;
+  let lastFired: { readonly block: number; readonly serial: number; readonly run: number } | null =
+    null;
   let fireSerial = 0;
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
     const [id, , run, token] = call;
+    const resumeTicket = resuming.at(-1);
     if (disposed || ended(id)) {
       if (token !== undefined) resolveAnswer(token, "default", "dropped");
       runDropped(run);
@@ -744,9 +781,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       mergeInto(heldOf(calling), call, merge);
     }
     // Answered early and not yet waiting again: it is the next wait's.
-    else if (resuming !== null) {
+    else if (resumeTicket !== undefined) {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "due" });
-      mergeInto(dueOf(resuming), call, merge);
+      mergeInto(dueOf(resumeTicket), call, merge);
     } else {
       if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "fire", { id, path: "queued" });
       flushOthers(id);
@@ -789,9 +826,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return list;
   }
 
-  /** A call answered early whose script has not asked to wait on it again
-   *  yet (RESUME): a block fired in that gap is due on its next wait. */
-  let resuming: number | null = null;
+  /** Calls answered early whose script has not asked to wait again
+   *  (RESUME), outermost first. A nested wait must not erase its enclosing
+   *  gap: after it finishes, new blocks still belong to the outer call. */
+  const resuming: number[] = [];
+
+  function resumed(ticket: number): void {
+    const index = resuming.indexOf(ticket);
+    if (index >= 0) resuming.splice(index, 1);
+  }
 
   function interpretEnded(): void {
     if (blockDbg) flagLog("yore.wren.blockDebug", "wren-block", "ended", { resuming });
@@ -799,24 +842,30 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       flagLog("yore.wren.blockDebug", "wren-block", "ended-while-waiting", {
         ticket: waiting.ticket,
       });
-    const ticket = resuming;
-    if (ticket === null) return;
-    resuming = null;
-    parked.delete(ticket);
-    onWaits.delete(ticket);
-    const calls = [...(held.get(ticket) ?? []), ...(due.get(ticket) ?? [])];
-    held.delete(ticket);
-    due.delete(ticket);
-    if (blockDbg)
-      flagLog("yore.wren.blockDebug", "wren-block", "dead-ticket", {
-        ticket,
-        requeued: calls.map(([id]) => id),
-      });
+    // An ended interpret will never RESUME any enclosing wait. Remove all
+    // of them before delivering their unrun blocks, or delivery could put
+    // a block back onto another dead ticket. Run tokens retain fire order
+    // across nested tickets and each ticket's held/due lists.
+    const calls: Call[] = [];
+    for (const ticket of resuming.splice(0)) {
+      parked.delete(ticket);
+      onWaits.delete(ticket);
+      const unrun = [...(held.get(ticket) ?? []), ...(due.get(ticket) ?? [])];
+      held.delete(ticket);
+      due.delete(ticket);
+      calls.push(...unrun);
+      if (blockDbg)
+        flagLog("yore.wren.blockDebug", "wren-block", "dead-ticket", {
+          ticket,
+          requeued: unrun.map(([id]) => id),
+        });
+    }
+    calls.sort((a, b) => a[2] - b[2]);
     for (const call of calls) deliver(call, merges.get(call));
   }
 
   function park(ticket: number): Promise<string> {
-    if (resuming === ticket) resuming = null;
+    resumed(ticket);
     const result = parked.get(ticket)!;
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
@@ -827,7 +876,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         if (waiting?.ticket === ticket) waiting = null;
         waited("waited");
         answered = true;
-        if (parked.has(ticket)) resuming = ticket;
+        if (parked.has(ticket)) resuming.push(ticket);
         const calls = held.get(ticket) ?? [];
         const run = [
           ...calls.filter((call) => includeOrdinary || runsInside(call)),
@@ -845,7 +894,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
             held: (held.get(ticket) ?? []).map(([id]) => id),
           });
         if (waiting === me) waiting = null;
-        if (resuming === ticket) resuming = null;
+        resumed(ticket);
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
@@ -1527,6 +1576,33 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     runningRuns.length = 0;
     for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
   };
+  methods[OWN] = async (json) => {
+    const data: unknown = JSON.parse(json);
+    if (!data || typeof data !== "object" || !("id" in data) || !("owner" in data))
+      throw new Error("Invalid callback ownership request.");
+    const { id, owner } = data;
+    if (
+      typeof id !== "number" ||
+      !Number.isInteger(id) ||
+      id < 1 ||
+      id > 0x7fffffff ||
+      blockStates.has(id)
+    )
+      throw new Error("Invalid or already adopted callback id.");
+    if (typeof owner !== "string") throw new Error("Expected a live callback owner.");
+    const entry = live.get(owner) ?? owned(owner);
+    if (!entry) throw new Error("The callback owner no longer exists.");
+    adopt(id, undefined, entry.instance);
+    if (ended(id)) throw new Error("The callback owner has ended.");
+    return "null";
+  };
+  methods[RELEASE] = async (json) => {
+    const id: unknown = JSON.parse(json);
+    if (typeof id !== "number" || !Number.isInteger(id) || id < 1)
+      throw new Error("Invalid callback release id.");
+    releaseBlock(id);
+    return "null";
+  };
   methods[ANSWER] = async (json) => {
     const [verb, data] = JSON.parse(json) as [string, number | number[]];
     if (verb === "preventDefault" || verb === "consume") {
@@ -1578,6 +1654,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       leaveRun(run);
       flagLog("yore.wren.callerDebug", "wren-caller", "leave", -n);
       runEnded(run, false);
+      if (!queuedRuns.has(run))
+        ctx.onBlockSettled?.({ kind: "fire", id: -n, run, failed: null, idle: false, early: true });
     }
     return "null";
   };
@@ -1591,7 +1669,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         dispatch,
         running: [...running],
       });
-    if (early) ctx.onBlockSettled?.({ kind: "fire", id, failed: id, idle: false, early: true });
+    if (early)
+      ctx.onBlockSettled?.({ kind: "fire", id, run, failed: id, idle: false, early: true });
     else if (dispatch >= 0) failedDispatches.set(dispatch, id);
     runEnded(run, true);
     return "null";
@@ -1612,7 +1691,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     // A run still on the stack when its interpret ended was stopped (End,
     // the watchdog) past its own error handling: if awaited, it fails. Only
     // those runs: a later run of the same block, still queued, runs yet.
-    for (const run of runningRuns) runEnded(run, true);
+    for (let i = 0; i < runningRuns.length; i++) {
+      const run = runningRuns[i]!;
+      const id = running[i]!;
+      runEnded(run, true);
+      if (!queuedRuns.has(run))
+        ctx.onBlockSettled?.({ kind: "fire", id, run, failed: id, idle: false, early: true });
+    }
     interpretEnded();
     return "null";
   };
@@ -1643,6 +1728,18 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return fireCallback(id, args, undefined, undefined, undefined, label);
     },
     runningBlocks: () => [...running],
+    currentDelivery: () =>
+      runningRuns.length ? { block: running.at(-1)!, run: runningRuns.at(-1)! } : null,
+    callingBlock,
+    withCallContext(context, action) {
+      const previous = hostContext;
+      hostContext = context;
+      try {
+        return action();
+      } finally {
+        hostContext = previous;
+      }
+    },
     lastFired: () => lastFired,
     blocksBusy: () => inflight > 0 || [...backlogs.values()].some((calls) => calls.length),
     parked: () => waiting !== null,

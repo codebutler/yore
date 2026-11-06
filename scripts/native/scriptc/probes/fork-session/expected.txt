@@ -1,0 +1,2 @@
+answer: 42 --session=probe
+child exited

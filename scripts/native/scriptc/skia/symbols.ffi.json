@@ -1,0 +1,1026 @@
+{
+  "ffi_format": 7,
+  "functions": [
+    {
+      "name": "sc_ys_canvas_quick_reject",
+      "symbol": "ys_canvas_quick_reject",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_blend",
+      "symbol": "ys_paint_blend",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_paint",
+      "symbol": "ys_canvas_paint",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_arc",
+      "symbol": "ys_canvas_arc",
+      "params": ["u32", "mutable-bytes", "f32", "f32", "i32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_points",
+      "symbol": "ys_canvas_points",
+      "params": ["u32", "i32", "mutable-bytes", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_restore_count",
+      "symbol": "ys_canvas_restore_count",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_conic",
+      "symbol": "ys_path_conic",
+      "params": ["u32", "f32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_tangent",
+      "symbol": "ys_path_tangent",
+      "params": ["u32", "f32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_add_rect",
+      "symbol": "ys_path_add_rect",
+      "params": ["u32", "mutable-bytes", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_add_circle",
+      "symbol": "ys_path_add_circle",
+      "params": ["u32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_add_verbs",
+      "symbol": "ys_path_add_verbs",
+      "params": ["u32", "mutable-bytes", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_op",
+      "symbol": "ys_path_op",
+      "params": ["u32", "u32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_corner",
+      "symbol": "ys_corner",
+      "params": ["f32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_filter_shadow_only",
+      "symbol": "ys_filter_shadow_only",
+      "params": ["f32", "f32", "f32", "f32", "mutable-bytes", "u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_gradient_conical",
+      "symbol": "ys_gradient_conical",
+      "params": ["mutable-bytes", "mutable-bytes", "mutable-bytes", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_builder_async_prepare",
+      "symbol": "ys_builder_async_prepare",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_builder_layout_job",
+      "symbol": "ys_builder_layout_job",
+      "params": ["u32", "f32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_paragraph_job_ready",
+      "symbol": "ys_paragraph_job_ready",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_job_take",
+      "symbol": "ys_paragraph_job_take",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_effect_program",
+      "symbol": "ysc_ys_effect_program",
+      "params": ["string", "string"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_effect_buffer",
+      "symbol": "ys_effect_buffer",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_effect_draw",
+      "symbol": "ys_effect_draw",
+      "params": ["u32", "u32", "u32", "mutable-bytes", "u32", "u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_surface",
+      "symbol": "ys_canvas_surface",
+      "params": ["u32", "i32", "i32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_path_quad",
+      "symbol": "ys_path_quad",
+      "params": ["u32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_cubic",
+      "symbol": "ys_path_cubic",
+      "params": ["u32", "f32", "f32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_arc",
+      "symbol": "ys_path_arc",
+      "params": ["u32", "mutable-bytes", "f32", "f32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_gradient_sweep",
+      "symbol": "ys_gradient_sweep",
+      "params": [
+        "f32",
+        "f32",
+        "mutable-bytes",
+        "mutable-bytes",
+        "i32",
+        "mutable-bytes",
+        "i32",
+        "f32",
+        "f32"
+      ],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_error",
+      "symbol": "ys_error",
+      "params": [],
+      "returns": "pointer"
+    },
+    {
+      "name": "sc_ys_version",
+      "symbol": "ys_version",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_live",
+      "symbol": "ys_live",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_recorder_create",
+      "symbol": "ys_recorder_create",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_recorder_begin",
+      "symbol": "ys_recorder_begin",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_recorder_finish",
+      "symbol": "ys_recorder_finish",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_picture_bytes",
+      "symbol": "ys_picture_bytes",
+      "params": ["u32"],
+      "returns": "f64"
+    },
+    {
+      "name": "sc_ys_canvas_picture",
+      "symbol": "ys_canvas_picture",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_matrix",
+      "symbol": "ys_canvas_matrix",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_release",
+      "symbol": "ys_release",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_surface_raster",
+      "symbol": "ys_surface_raster",
+      "params": ["i32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_surface_gpu",
+      "symbol": "ys_surface_gpu",
+      "params": ["u32", "i32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_surface_canvas",
+      "symbol": "ys_surface_canvas",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_surface_snapshot",
+      "symbol": "ys_surface_snapshot",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_pixels_write",
+      "symbol": "ys_pixels_write",
+      "params": ["u32", "mutable-bytes", "i32", "i32", "u64"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_pixels_read",
+      "symbol": "ys_pixels_read",
+      "params": ["u32", "mutable-bytes", "i32", "i32", "u64"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_create",
+      "symbol": "ys_paint_create",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_paint_alpha",
+      "symbol": "ys_paint_alpha",
+      "params": ["u32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_color",
+      "symbol": "ys_paint_color",
+      "params": ["u32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_clear",
+      "symbol": "ys_canvas_clear",
+      "params": ["u32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_circle",
+      "symbol": "ys_canvas_circle",
+      "params": ["u32", "f32", "f32", "f32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_image",
+      "symbol": "ys_canvas_image",
+      "params": ["u32", "u32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_builder_text",
+      "symbol": "ys_builder_text",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_builder_build",
+      "symbol": "ys_builder_build",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_paragraph_layout",
+      "symbol": "ys_paragraph_layout",
+      "params": ["u32", "f32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_paint",
+      "symbol": "ys_paragraph_paint",
+      "params": ["u32", "u32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_surface_width",
+      "symbol": "ys_surface_width",
+      "params": ["u32"],
+      "returns": "f64"
+    },
+    {
+      "name": "sc_ys_surface_height",
+      "symbol": "ys_surface_height",
+      "params": ["u32"],
+      "returns": "f64"
+    },
+    {
+      "name": "sc_ys_surface_flush",
+      "symbol": "ys_surface_flush",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_read",
+      "symbol": "ys_canvas_read",
+      "params": ["u32", "i32", "i32", "i32", "i32", "mutable-bytes", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_write",
+      "symbol": "ys_canvas_write",
+      "params": ["u32", "i32", "i32", "i32", "i32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_get_color",
+      "symbol": "ys_paint_get_color",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_antialias",
+      "symbol": "ys_paint_antialias",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_style",
+      "symbol": "ys_paint_style",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_stroke_width",
+      "symbol": "ys_paint_stroke_width",
+      "params": ["u32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_stroke_miter",
+      "symbol": "ys_paint_stroke_miter",
+      "params": ["u32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_cap",
+      "symbol": "ys_paint_cap",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_join",
+      "symbol": "ys_paint_join",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_shader",
+      "symbol": "ys_paint_shader",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_color_filter",
+      "symbol": "ys_paint_color_filter",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_image_filter",
+      "symbol": "ys_paint_image_filter",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_mask_filter",
+      "symbol": "ys_paint_mask_filter",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paint_path_effect",
+      "symbol": "ys_paint_path_effect",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_save",
+      "symbol": "ys_canvas_save",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_restore",
+      "symbol": "ys_canvas_restore",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_save_layer",
+      "symbol": "ys_canvas_save_layer",
+      "params": ["u32", "u32", "mutable-bytes", "u32", "u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_translate",
+      "symbol": "ys_canvas_translate",
+      "params": ["u32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_scale",
+      "symbol": "ys_canvas_scale",
+      "params": ["u32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_rotate",
+      "symbol": "ys_canvas_rotate",
+      "params": ["u32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_concat",
+      "symbol": "ys_canvas_concat",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_rect",
+      "symbol": "ys_canvas_rect",
+      "params": ["u32", "mutable-bytes", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_oval",
+      "symbol": "ys_canvas_oval",
+      "params": ["u32", "mutable-bytes", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_rrect",
+      "symbol": "ys_canvas_rrect",
+      "params": ["u32", "mutable-bytes", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_drrect",
+      "symbol": "ys_canvas_drrect",
+      "params": ["u32", "mutable-bytes", "mutable-bytes", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_line",
+      "symbol": "ys_canvas_line",
+      "params": ["u32", "f32", "f32", "f32", "f32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_path",
+      "symbol": "ys_canvas_path",
+      "params": ["u32", "u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_clip_rect",
+      "symbol": "ys_clip_rect",
+      "params": ["u32", "mutable-bytes", "i32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_clip_rrect",
+      "symbol": "ys_clip_rrect",
+      "params": ["u32", "mutable-bytes", "i32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_clip_path",
+      "symbol": "ys_clip_path",
+      "params": ["u32", "u32", "i32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_svg",
+      "symbol": "ysc_ys_path_svg",
+      "params": ["string"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_path_fill",
+      "symbol": "ys_path_fill",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_builder",
+      "symbol": "ys_path_builder",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_path_move",
+      "symbol": "ys_path_move",
+      "params": ["u32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_line",
+      "symbol": "ys_path_line",
+      "params": ["u32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_close",
+      "symbol": "ys_path_close",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_path_detach",
+      "symbol": "ys_path_detach",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_filter_luma",
+      "symbol": "ys_filter_luma",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_filter_matrix",
+      "symbol": "ys_filter_matrix",
+      "params": ["mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_filter_blend",
+      "symbol": "ys_filter_blend",
+      "params": ["mutable-bytes", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_filter_compose",
+      "symbol": "ys_filter_compose",
+      "params": ["u32", "u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_filter_shadow",
+      "symbol": "ys_filter_shadow",
+      "params": ["f32", "f32", "f32", "f32", "mutable-bytes", "u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_filter_blur",
+      "symbol": "ys_filter_blur",
+      "params": ["f32", "f32", "i32", "u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_mask_blur",
+      "symbol": "ys_mask_blur",
+      "params": ["i32", "f32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_dash",
+      "symbol": "ys_dash",
+      "params": ["mutable-bytes", "f32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_gradient_linear",
+      "symbol": "ys_gradient_linear",
+      "params": ["mutable-bytes", "mutable-bytes", "mutable-bytes", "i32", "mutable-bytes", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_gradient_radial",
+      "symbol": "ys_gradient_radial",
+      "params": [
+        "f32",
+        "f32",
+        "f32",
+        "mutable-bytes",
+        "mutable-bytes",
+        "i32",
+        "mutable-bytes",
+        "i32"
+      ],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_image_decode",
+      "symbol": "ys_image_decode",
+      "params": ["mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_image_pixels",
+      "symbol": "ys_image_pixels",
+      "params": ["i32", "i32", "mutable-bytes", "u64"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_image_width",
+      "symbol": "ys_image_width",
+      "params": ["u32"],
+      "returns": "f64"
+    },
+    {
+      "name": "sc_ys_image_height",
+      "symbol": "ys_image_height",
+      "params": ["u32"],
+      "returns": "f64"
+    },
+    {
+      "name": "sc_ys_image_png",
+      "symbol": "ys_image_png",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_image_jpeg",
+      "symbol": "ys_image_jpeg",
+      "params": ["u32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_bytes_size",
+      "symbol": "ys_bytes_size",
+      "params": ["u32"],
+      "returns": "f64"
+    },
+    {
+      "name": "sc_ys_bytes_copy",
+      "symbol": "ys_bytes_copy",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_image_shader",
+      "symbol": "ys_image_shader",
+      "params": ["u32", "i32", "i32", "i32", "i32", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_canvas_draw_image",
+      "symbol": "ys_canvas_draw_image",
+      "params": ["u32", "u32", "f32", "f32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_canvas_image_rect",
+      "symbol": "ys_canvas_image_rect",
+      "params": ["u32", "u32", "mutable-bytes", "mutable-bytes", "i32", "i32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_text_style",
+      "symbol": "ys_text_style",
+      "params": ["mutable-bytes", "mutable-bytes", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_color_named",
+      "symbol": "ysc_ys_color_named",
+      "params": ["string", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_svg_make",
+      "symbol": "ys_svg_make",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_svg_size",
+      "symbol": "ys_svg_size",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_svg_render",
+      "symbol": "ys_svg_render",
+      "params": ["u32", "u32", "f32", "f32", "f32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_font_metrics",
+      "symbol": "ysc_ys_font_metrics",
+      "params": ["u32", "string", "f64", "f64", "f64", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_fonts_create",
+      "symbol": "ys_fonts_create",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_fonts_create_system",
+      "symbol": "ys_fonts_create_system",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_fonts_register",
+      "symbol": "ysc_ys_fonts_register",
+      "params": ["u32", "mutable-bytes", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_fonts_register_system",
+      "symbol": "ysc_ys_fonts_register_system",
+      "params": ["u32", "string", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_fonts_count",
+      "symbol": "ys_fonts_count",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_builder_create",
+      "symbol": "ys_builder_create",
+      "params": ["u32", "u32", "mutable-bytes", "mutable-bytes", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_builder_push",
+      "symbol": "ys_builder_push",
+      "params": ["u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_builder_push_paint",
+      "symbol": "ys_builder_push_paint",
+      "params": ["u32", "u32", "u32", "u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_builder_pop",
+      "symbol": "ys_builder_pop",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_builder_placeholder",
+      "symbol": "ys_builder_placeholder",
+      "params": ["u32", "f32", "f32", "i32", "i32", "f32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_lines",
+      "symbol": "ys_paragraph_lines",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_metrics",
+      "symbol": "ys_paragraph_metrics",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_missing",
+      "symbol": "ys_paragraph_missing",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_glyph",
+      "symbol": "ys_paragraph_glyph",
+      "params": ["u32", "f32", "f32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_glyph_info",
+      "symbol": "ys_paragraph_glyph_info",
+      "params": ["u32", "f32", "f32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_paragraph_rects",
+      "symbol": "ys_paragraph_rects",
+      "params": ["u32", "i32", "u32", "u32", "i32", "i32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_surface_snapshot_rect",
+      "symbol": "ys_surface_snapshot_rect",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_host_create",
+      "symbol": "ys_host_create",
+      "params": ["i32", "i32", "i32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_host_test",
+      "symbol": "ys_host_test",
+      "params": ["u32", "i32", "i32", "i32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_poll",
+      "symbol": "ys_host_poll",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_gpu_frames",
+      "symbol": "ys_host_gpu_frames",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_gpu_time_replay",
+      "symbol": "ys_gpu_time_replay",
+      "params": ["mutable-bytes", "u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_event",
+      "symbol": "ys_host_event",
+      "params": ["u32", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_resize",
+      "symbol": "ys_host_resize",
+      "params": ["u32", "i32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_text_accessibility",
+      "symbol": "ys_host_text_accessibility",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_accessibility_tree",
+      "symbol": "ys_host_accessibility_tree",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_text_input_active",
+      "symbol": "ys_host_text_input_active",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_text_input",
+      "symbol": "ys_host_text_input",
+      "params": ["u32", "i32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_capture",
+      "symbol": "ys_host_capture",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_relative_mouse",
+      "symbol": "ys_host_relative_mouse",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_window_info",
+      "symbol": "ys_host_window_info",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_read",
+      "symbol": "ys_host_clipboard_read",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_write",
+      "symbol": "ys_host_clipboard_write",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_read_png",
+      "symbol": "ys_host_clipboard_read_png",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_write_png",
+      "symbol": "ys_host_clipboard_write_png",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_read_html",
+      "symbol": "ys_host_clipboard_read_html",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_write_rich",
+      "symbol": "ys_host_clipboard_write_rich",
+      "params": ["u32", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_file_export",
+      "symbol": "ys_host_file_export",
+      "params": ["u32", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_files_export",
+      "symbol": "ys_host_files_export",
+      "params": ["u32", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_file_export_pending",
+      "symbol": "ys_host_file_export_pending",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_print_pdf",
+      "symbol": "ys_host_print_pdf",
+      "params": ["u32", "mutable-bytes", "mutable-bytes", "mutable-bytes", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_print_status",
+      "symbol": "ys_host_print_status",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_close",
+      "symbol": "ys_host_close",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_frame_acquire",
+      "symbol": "ys_frame_acquire",
+      "params": ["u32", "u32", "mutable-bytes"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_frame_present",
+      "symbol": "ys_frame_present",
+      "params": ["u32", "mutable-bytes", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_strlen",
+      "symbol": "strlen",
+      "params": ["pointer"],
+      "returns": "u64"
+    },
+    {
+      "name": "sc_copy_string",
+      "symbol": "bcopy",
+      "params": ["pointer", "mutable-bytes"],
+      "returns": "void"
+    }
+  ]
+}

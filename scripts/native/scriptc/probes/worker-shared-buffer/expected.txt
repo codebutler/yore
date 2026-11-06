@@ -1,0 +1,2 @@
+shared: 20/20 frames
+copy: 20/20 frames

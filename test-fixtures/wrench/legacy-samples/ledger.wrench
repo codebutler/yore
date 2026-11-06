@@ -427,6 +427,8 @@ tests:
           form.cellCommit("sheet", 2, 4, "120")
           Expect.value(form.documentValue["B4"]).toEqual("120")
           Expect.value(form["status"].text).toEqual("Total $1,770.00")
+          // Value documents save after the shared 600 ms debounce.
+          form.advance(600)
           Expect.value(Fake.files.read(path).contains("\"B4\":\"120\"")).toEqual(true)
         }
         it.should("quote commas and evaluate formulas in CSV") {

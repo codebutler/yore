@@ -57,6 +57,7 @@ const files = [
   resolve(probe, "../../sqlite.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-host.ts"),
   resolve(checkout, "sdk/system/files/internal/backends/sqlite-owner.ts"),
+  resolve(checkout, "sdk/platform/native/record-store-contract.ts"),
   join(
     selectedProbe,
     catalog ? "catalog-scenario.ts" : inodes ? "inode-scenario.ts" : "scenario.ts",

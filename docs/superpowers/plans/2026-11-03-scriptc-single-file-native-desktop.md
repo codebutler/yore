@@ -8,7 +8,7 @@
 - Keep the toolkit, shell and services.
 - Replace each Bun-only or browser-only mechanism with a host seam the native host binds (workers, FFI, storage, assets, sockets, serialization). The graph scriptc compiles then names only APIs it lowers.
 - Native libraries become static archives linked into the executable.
-- Assets, including every `.wasm`'s bytes, become one linked data object read through static FFI. scriptc translates the wasm at build time and finds the translation at run time by the SHA-256 of those bytes.
+- Assets, including every `.wasm`'s bytes, become one linked data object read through static FFI. Wasmtime compiles and runs those bytes through the static host library (D5); the build-time wasm translator is superseded.
 
 **Tech Stack:**
 - TypeScript;
@@ -258,14 +258,20 @@ Phases 0–2 are specified task by task below. Phases 3–9 are specified to the
 | `fork-session` | Does `child_process.fork(new URL("./session.ts", import.meta.url))` re-execute the single binary, with `process.send` IPC? |
 | `broadcast-channel` | Does it deliver across workers? This resolves the docs' contradiction. |
 | `skia-frame-static` | Can one Skia frame in an SDL window, from a static `libyore-skia.a` + static SDL3 through a format-7 manifest, be screenshotted and compared with Bun? Pulled forward from Phase 5; its manifest becomes Phase 3's template. |
-| `wasm-from-bytes` | Does Wren's glue instantiate through `instantiateWasm` from bytes read via the `.incbin` FFI, never reaching `instantiateStreaming`, with the wasm translated? Also record `scriptc coverage` wasm output (proposals used) for Wren, Yoga and CanvasKit. |
+| `wasm-from-bytes` | Does the typed Wren loader (`sdk/wren/wasm.ts`) run bytes through the wasm host bound to Wasmtime, matching Bun for UTF-8, binary and suspending host calls? D5 supersedes the glue/translation experiment. This probe reads disk bytes; `.incbin` transport remains Phase 6. |
 
-- [ ] **Step 1: Write the probes and `run.mjs`.** Each probe prints a deterministic line per check. Expected outputs are written from the Bun run.
-- [ ] **Step 2: Run** `bun scripts/native/scriptc/probes/run.mjs`. Record every result in the README table, including failures and diagnostics verbatim. A failing probe is a result, not a blocker for this task.
-- [ ] **Step 3: Revise Task 2.1 if needed.** If `worker-through-argument` fails, change its interface to a per-host table keyed by worker id with a literal `new URL(…)` per entry (the `NATIVE_APP_TABLE` shape), and edit this plan before any worker migration starts.
-- [ ] **Step 4: Commit** `test(native): scriptc capability probes`.
+- [x] **Step 1: Write the probes and `run.mjs`.** Each probe prints a deterministic line per check. Expected outputs are written from the Bun run.
+- [x] **Step 2: Run** `bun scripts/native/scriptc/probes/run.mjs`. Record every result in the README table, including failures and diagnostics verbatim. A failing probe is a result, not a blocker for this task.
+- [x] **Step 3: Revise Task 2.1 if needed.** If `worker-through-argument` fails, change its interface to a per-host table keyed by worker id with a literal `new URL(…)` per entry (the `NATIVE_APP_TABLE` shape), and edit this plan before any worker migration starts.
+- [x] **Step 4: Commit** `test(native): scriptc capability probes`.
 
 ---
+
+
+**Measured outcome (2026-11-05):** all six runnable probes match Bun, with the
+worker probe exercising the fallback forms after parameterized URLs failed
+SC2020. Task 2.1 uses factories holding literal constructors. Detailed timing,
+static-link and frame-parity evidence is in `scripts/native/scriptc/README.md`.
 
 ## Slice — the desktop and Calc (after Phase 0; goal #2266)
 
@@ -340,7 +346,10 @@ The slice applies Phases 1–6 to one small graph: the desktop shell, the toolki
 
 ### Task 2.1: Typed `HostWorker` contract
 
-Assumes `worker-through-argument` passed. Otherwise Task 0.3 Step 3 has already rewritten this task.
+Task 0.3 rejects `new Worker(urlParameter)` and `new Worker(URL_TABLE[id])`
+with SC2020. Use a per-host factory table whose entries each contain a literal
+`new Worker(new URL("./worker.ts", import.meta.url))`. Literal URLs, constant URL
+aliases, factory tables and switches passed; passing URLs through parameters did not.
 
 **Files:**
 - Modify: `sdk/platform/worker-host.ts`. Fold in `sdk/platform/make-worker.ts` and delete it.
@@ -358,7 +367,11 @@ Assumes `worker-through-argument` passed. Otherwise Task 0.3 Step 3 has already 
     onExit(fn: () => void): () => void; // fires when the thread ends, terminated or not
     terminate(): Promise<void>;         // settles after the thread has exited
   }
-  export interface WorkerHost { createModuleWorker<Out, In>(url: URL): HostWorker<Out, In> }
+  // WorkerId is the closed union of registered worker ids. A protocol map
+  // binds each id to its Out/In pair; callers cannot choose arbitrary types.
+  export interface WorkerHost {
+    createModuleWorker<Id extends WorkerId>(id: Id): HostWorker<WorkerOut<Id>, WorkerIn<Id>>;
+  }
   export interface OwnedWorker<Out, In> { readonly worker: HostWorker<Out, In>; readonly signal: AbortSignal; dispose(): Promise<void> }
   // sdk/platform/worker-scope.ts — imported by each worker module; picks its binding at module load
   export function workerScope<In, Out>(): {
@@ -367,7 +380,8 @@ Assumes `worker-through-argument` passed. Otherwise Task 0.3 Step 3 has already 
     close(): void;
   }
   ```
-  - Each worker protocol defines its `Out`/`In` message unions next to its client, typed, never `unknown`.
+  - Each worker protocol defines its `Out`/`In` message unions next to its client, typed, never `unknown`. The registry maps stable ids to those pairs.
+  - Each host has a table of zero-argument factories keyed by that registry, with a literal worker constructor inside each factory. Clients pass the id, not a URL; the shared wrapper receives an already-created worker. Keep the constructor at the literal site so scriptc discovers the child graph. Test that each id selects the correct factory and protocol.
   - `workerHost()` and `bindWorkerHost()` keep their names. `createModuleWorker()` and `bindModuleWorkerFactory()` are removed.
   - Bindings: the browser's over `Worker`, Bun's over Bun's `Worker` (its `close` event drives `onExit`).
   - `workerScope` binds `self` on the browser and Bun, and `parentPort` on scriptc.
@@ -469,7 +483,7 @@ Assumes `worker-through-argument` passed. Otherwise Task 0.3 Step 3 has already 
 **CanvasKit.**
 - `canvaskit-surface.ts:86` evaluates `canvaskit.cjs`. Either re-vendor an ESM build through `vendor/canvaskit/build-source.sh` and import it statically, or keep the CommonJS build and import it statically.
 - The task plan decides, after checking which form scriptc lowers.
-- Its 7.0 MB wasm is translated; its bytes come from the pack.
+- Its 7.0 MB wasm runs on Wasmtime (D5); its bytes come from the pack.
 
 **AudioWorklet processors (D3).**
 - A processor is a module exporting a class; the graph worker imports processors from a generated registry.
@@ -568,7 +582,7 @@ Each task:
 
 - **Lowering blockers are unmeasured** (Phase 6), and the fork may grow. Mitigations: the per-phase ratchet, and a decision gate whenever a group needs a scriptc design change rather than a fix.
 - **Untyped vendored glue** (emscripten output, `canvaskit.cjs`) compiles in scriptc's dynamic tier (`docs/coverage.mdx`, SC6101). It is slower than typed code and may hit dynamic-tier limits. Phase 6 measures it.
-- **Translated wasm and scriptc code vs JavaScriptCore:** performance is unknown. It is measured per engine in Phase 8 and overall in Phase 9.
+- **Wasmtime wasm and scriptc code vs JavaScriptCore:** performance is unknown. It is measured per engine in Phase 8 and overall in Phase 9.
 - **scriptc moves fast** (585 commits per release). The fork rebases per Phase 6 iteration.
 - **Shared memory for frames and audio** replaces transfers on scriptc. Synchronization bugs there show up as tearing or audio glitches; Review Focus 5 and the probe's measurements cover them.
 - **`Atomics.waitAsync` is unsupported.** Its users (`sdk/system/kernel/futex.ts` and excluded engines) must stay out of the scriptc graph; the Task 1.1 graph test asserts it.

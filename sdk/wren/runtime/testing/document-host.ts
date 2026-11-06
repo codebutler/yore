@@ -40,6 +40,17 @@ export function createDocumentHost(options: {
 }) {
   const { files, dialogs, timers } = options;
   let serial = 0;
+  const tasks = new Set<Promise<void>>();
+  const taskStarted = (work: Promise<unknown>) => {
+    // The kind reports failures. Handle both outcomes here so removing a
+    // finished observation cannot introduce an unhandled rejection.
+    const done = work.then(
+      () => {},
+      () => {},
+    );
+    tasks.add(done);
+    void done.then(() => tasks.delete(done));
+  };
   let lifetime = new AbortController();
   const ids = new Map<string, string>();
   const originalPaths = new Map<string, string>();
@@ -130,6 +141,7 @@ export function createDocumentHost(options: {
       const scope = lifetime.signal;
       const signal = AbortSignal.any([caller.signal, scope]);
       const deps: KindDeps = {
+        taskStarted,
         readById: async (id) => (scope.aborted ? null : readById(id)),
         writeById: async (id, record) => (scope.aborted ? undefined : writeById(id, record)),
         pathFor: async (id) => pathFor(id),
@@ -219,11 +231,13 @@ export function createDocumentHost(options: {
   return {
     binding,
     close,
+    pending: () => [...tasks],
     owns: (win: Window) => installed.has(win),
     files: { stat, pathFor, readById, writeById, move, remove, trash },
     reset() {
       lifetime.abort();
       lifetime = new AbortController();
+      tasks.clear();
       ids.clear();
       originalPaths.clear();
       restoredEdited.clear();

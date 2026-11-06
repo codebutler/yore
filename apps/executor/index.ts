@@ -40,7 +40,7 @@ import { readLocalStorageResult, writeLocalStorage } from "../../sdk/platform/st
 
 // ── openFile: bring a classic Mac file to the Mac, then run it ──
 // The classic-mac VFS plugin routes Mac software here (folded records'
-// creator, detection openWith — see sdk/system/files/internal/plugins.js). A file already in
+// creator, detection openWith — see sdk/system/files/internal/plugins.ts). A file already in
 // the Mac folder just boots/raises the Mac. Anything else gets a prompt to
 // MOVE it in (one record — type/creator + forks.rsrc ride the move; move,
 // not copy, so there's no diverging duplicate). Disk images land in Disks/

@@ -35,6 +35,8 @@ import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
+import { createNativeStorage } from "./storage.ts";
+export { createNativeStorage } from "./storage.ts";
 import { nativeLocalMedia } from "./local-media.ts";
 import { nativeDiskCapacity } from "./disk-capacity.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -60,11 +62,6 @@ import type { IdentityPersistence } from "../../sdk/system/identity/internal/ide
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep, dirname, join } from "node:path";
-import {
-  type KeyValueStorage,
-  type StorageHost,
-  type StorageChange,
-} from "../../sdk/platform/storage-host.ts";
 import type {
   ServiceDatabaseName,
   ServiceStorageHost,
@@ -172,106 +169,6 @@ export function createNativeDesktopLifetime(
           void dispose().catch(() => {});
         }
       }, NATIVE_PUMP_INTERVAL_MS);
-    },
-  };
-}
-
-export function createNativeStorage(directory: string): StorageHost & { dispose(): void } {
-  const records = createRecordStore<string>({
-    path: resolve(directory, "yore-preferences.sqlite3"),
-    table: "preferences",
-    valueType: "TEXT",
-    name: "Native storage",
-    encode: (value) => value,
-    decode: (value) => {
-      if (typeof value !== "string") throw new TypeError("Invalid preference value");
-      return value;
-    },
-  });
-  const listeners = new Set<(change: StorageChange) => void>();
-  const sessionValues = new Map<string, string>();
-  let disposed = false;
-  function live() {
-    if (disposed) throw new Error("Native storage disposed");
-  }
-  function changed(key: string | null) {
-    for (const listener of listeners) listener({ key, origin: "local" });
-  }
-  const local: KeyValueStorage = {
-    entries(prefix = "") {
-      return records.transaction("readonly", (tx) =>
-        tx.entries([]).filter(([key]) => key.startsWith(prefix)),
-      );
-    },
-    get(key) {
-      return records.transaction("readonly", (tx) => tx.get([], String(key)));
-    },
-    set(key, value) {
-      key = String(key);
-      value = String(value);
-      const mutated = records.transaction("readwrite", (tx) => {
-        if (tx.get([], key) === value) return false;
-        tx.put([], key, value);
-        return true;
-      });
-      if (mutated) changed(key);
-    },
-    delete(key) {
-      key = String(key);
-      const mutated = records.transaction("readwrite", (tx) => {
-        if (tx.get([], key) === null) return false;
-        tx.delete([], key);
-        return true;
-      });
-      if (mutated) changed(key);
-    },
-    clear() {
-      const mutated = records.transaction("readwrite", (tx) => {
-        if (!tx.entries([]).length) return false;
-        tx.clear([]);
-        return true;
-      });
-      if (mutated) changed(null);
-    },
-  };
-  const session: KeyValueStorage = {
-    entries(prefix = "") {
-      live();
-      return [...sessionValues].filter(([key]) => key.startsWith(prefix));
-    },
-    get(key) {
-      live();
-      return sessionValues.get(String(key)) ?? null;
-    },
-    set(key, value) {
-      live();
-      sessionValues.set(String(key), String(value));
-    },
-    delete(key) {
-      live();
-      sessionValues.delete(String(key));
-    },
-    clear() {
-      live();
-      sessionValues.clear();
-    },
-  };
-  return {
-    local,
-    session,
-    onLocalChange(listener) {
-      live();
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      listeners.clear();
-      sessionValues.clear();
-      records.dispose();
     },
   };
 }

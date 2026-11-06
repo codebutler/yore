@@ -4,15 +4,11 @@ import type {
 } from "../../sdk/system/files/internal/backends/sqlite-host.ts";
 
 type StoredValue = string | Uint8Array;
-type Mode = "readonly" | "readwrite";
-
-export interface RecordTransaction<T> {
-  get(scope: readonly string[], key: string): T | null;
-  put(scope: readonly string[], key: string, value: T): void;
-  delete(scope: readonly string[], key: string): void;
-  clear(scope: readonly string[]): void;
-  entries(scope: readonly string[]): Array<[string, T]>;
-}
+import type {
+  RecordMode as Mode,
+  RecordTransaction,
+} from "../../sdk/platform/native/record-store-contract.ts";
+export type { RecordTransaction } from "../../sdk/platform/native/record-store-contract.ts";
 
 /** SQLite mechanics shared by native host contracts. Schema/codec descriptors
  * retain existing on-disk layouts; domain validation belongs to each contract. */

@@ -41,7 +41,11 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
     }
   >();
 
-  function call(name: string, arg: string | Uint8Array): Promise<string | Uint8Array> {
+  function call(
+    name: string,
+    arg: string | Uint8Array,
+    context?: number,
+  ): Promise<string | Uint8Array> {
     const id = nextCall++;
     const trace = activeBridge;
     if (trace) trace.calls[name] = (trace.calls[name] ?? 0) + 1;
@@ -57,10 +61,10 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
           reject(error);
         },
       });
-      if (typeof arg === "string") scope.postMessage({ type: "call", id, name, arg });
+      if (typeof arg === "string") scope.postMessage({ type: "call", id, name, arg, context });
       else {
         const bytes = transferableBytes(arg);
-        scope.postMessage({ type: "callBin", id, name, arg: bytes }, [bytes.buffer]);
+        scope.postMessage({ type: "callBin", id, name, arg: bytes, context }, [bytes.buffer]);
       }
     });
   }
@@ -207,13 +211,19 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
                   }
                 : {}),
               write: (text) => scope.postMessage({ type: "write", text }),
-              onError: (kind, module, line, message) =>
-                scope.postMessage({ type: "error", kind, module, line, message }),
-              call: async (name, arg) => (await call(name, arg)) as string,
-              callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
-              post: (name, arg, frames) => {
+              onError: (kind, module, line, message, _post, context) =>
+                scope.postMessage({ type: "error", kind, module, line, message, context }),
+              call: async (name, arg, context) => (await call(name, arg, context)) as string,
+              callBin: async (name, arg, context) => (await call(name, arg, context)) as Uint8Array,
+              post: (name, arg, frames, context) => {
                 if (activeBridge) activeBridge.posts[name] = (activeBridge.posts[name] ?? 0) + 1;
-                scope.postMessage({ type: "post", name, arg, ...(frames ? { frames } : {}) });
+                scope.postMessage({
+                  type: "post",
+                  name,
+                  arg,
+                  context,
+                  ...(frames ? { frames } : {}),
+                });
               },
             },
             data.bootstrap,

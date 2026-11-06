@@ -209,3 +209,23 @@ test("Wren and painter clients leave surface realization at concrete factories",
   ])
     expect(inputs).not.toContain(path);
 });
+
+test("scriptc preferences reach the real policy without Bun storage or desktop composition", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "scripts/native/scriptc/preferences.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  const inputs = Object.keys(result.metafile.inputs);
+  expect(inputs).toContain("sdk/platform/native/storage.ts");
+  expect(inputs).not.toContain("scripts/native/record-store.ts");
+  expect(inputs).not.toContain("scripts/native/desktop.ts");
+  const scanner = new Bun.Transpiler({ loader: "ts" });
+  for (const path of inputs) {
+    if (!/\.[cm]?[jt]sx?$/.test(path)) continue;
+    for (const edge of scanner.scanImports(await Bun.file(resolve(root, path)).text()))
+      expect(edge.path).not.toMatch(/^(bun:|node:v8$|node:sqlite$)/);
+  }
+});

@@ -12,7 +12,7 @@
   "apps/amp/index.ts -> sdk/system/windows/internal/cluster.ts",
   "apps/amp/index.ts -> sdk/system/windows/internal/index.ts",
   "apps/archiver/extract.ts -> shell/file-manager/external-drop.ts",
-  "apps/archiver/store.ts -> sdk/system/files/internal/plugins.js",
+  "apps/archiver/store.ts -> sdk/system/files/internal/plugins.ts",
   "apps/archiver/store.ts -> sdk/system/files/internal/type-detect.ts",
   "apps/atlas/data-source.ts -> sdk/platform/storage.ts",
   "apps/atlas/data-source.ts -> sdk/system/packages/internal/gz.ts",

@@ -43,8 +43,6 @@ async function booted() {
         adopted.push((JSON.parse(arg) as [unknown, string])[1]);
         return "null";
       },
-      "wrench.enter": () => "null",
-      "wrench.leave": () => "null",
     },
   });
   expect(await vm.interpret(runnableFormCode(CODE, "Form1")!)).toBe(0);

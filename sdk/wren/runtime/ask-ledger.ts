@@ -4,13 +4,10 @@
 // raised. Shared by the run (runtime.ts) and the test host
 // (testing/program-host.ts). Pure: no VM, no DOM.
 //
-// A block's call settles in one of three ways the bindings report
-// (`onBlockSettled`): a queued call that finished (`failed` its id or null),
-// a block run early inside a host call the VM was parked in that FAILED
-// (`early`, `failed` its id), or not at all — a successful early block is
-// not reported. So an ask leaves the ledger when its answer settles, too:
-// an early answer cannot leave a stale entry for the block's next call to
-// consume in place of its own.
+// One handler can be invoked recursively while an outer invocation waits.
+// The bindings' run token identifies the ask; the callback id only identifies
+// its handler. Successful early returns may answer later, so callers leave
+// those asks pending until their answer or the program's idle/end policy.
 
 import type { JsonValue } from "../../std/json-value.ts";
 import type { PendingAsk } from "../../system/program/internal/program.ts";
@@ -20,49 +17,43 @@ import type { PendingAsk } from "../../system/program/internal/program.ts";
 export interface FiredBlock {
   readonly block: number;
   readonly serial: number;
+  readonly run: number;
 }
 
 export interface AskLedger {
   /** Ask (through `start`) and note the block the ask was fired into, if
    *  `start` fired one. The ask's answer is returned unchanged. */
   track(start: () => PendingAsk): Promise<JsonValue>;
-  /** A handler block's call settled: the oldest ask it still holds is over,
+  /** This handler invocation settled: only the ask that invocation holds is over,
    *  rejected with `error` (the block's own) or, when it simply finished,
    *  "The app did not answer." An ask already answered is unaffected. */
-  settled(block: number, error: string | null): void;
+  settled(run: number, error: string | null): void;
   /** How many asks are open per block (tests). */
   open(block: number): number;
 }
 
 export function createAskLedger(lastFired: () => FiredBlock | null): AskLedger {
-  const byBlock = new Map<number, PendingAsk[]>();
-  const drop = (block: number, pending: PendingAsk) => {
-    const list = byBlock.get(block);
-    const at = list?.indexOf(pending) ?? -1;
-    if (at < 0) return;
-    list!.splice(at, 1);
-    if (!list!.length) byBlock.delete(block);
-  };
+  const byRun = new Map<number, { block: number; pending: PendingAsk }>();
   return {
     track(start) {
       const before = lastFired()?.serial ?? 0;
       const pending = start();
       const fired = lastFired();
       if (fired && fired.serial !== before) {
-        const list = byBlock.get(fired.block) ?? [];
-        list.push(pending);
-        byBlock.set(fired.block, list);
-        const leave = () => drop(fired.block, pending);
+        byRun.set(fired.run, { block: fired.block, pending });
+        const leave = () => {
+          if (byRun.get(fired.run)?.pending === pending) byRun.delete(fired.run);
+        };
         pending.answer.then(leave, leave);
       }
       return pending.answer;
     },
-    settled(block, error) {
-      const pending = byBlock.get(block)?.[0];
-      if (!pending) return;
-      drop(block, pending);
-      pending.abandon(new Error(error ?? "The app did not answer."));
+    settled(run, error) {
+      const entry = byRun.get(run);
+      if (!entry) return;
+      byRun.delete(run);
+      entry.pending.abandon(new Error(error ?? "The app did not answer."));
     },
-    open: (block) => byBlock.get(block)?.length ?? 0,
+    open: (block) => [...byRun.values()].filter((entry) => entry.block === block).length,
   };
 }

@@ -31,7 +31,11 @@ function run(name, scenario) {
   const scenarioPath = join(out, `${name}-scenario.json`);
   writeFileSync(scenarioPath, JSON.stringify(scenario, null, 2) + "\n");
   const argv = [
-    join(root, "scripts/native/scriptc/glyphs/main.bun.ts"),
+    join(
+      root,
+      "scripts/native/scriptc/glyphs",
+      app === "toolkit" ? "toolkit.bun.ts" : "main.bun.ts",
+    ),
     `--library=${library}`,
     `--assets=${root}`,
     `--app=${app}`,

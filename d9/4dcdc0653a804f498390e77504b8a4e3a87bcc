@@ -1,0 +1,19 @@
+scripts/native/scriptc/slice.md
+  s_56a5d444b7f62a::t_4cfa971e1677cd 114-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d94dcdc0653a804f498390e77504b8a4e3a87bcc",
+  "prompts": {},
+  "sessions": {
+    "s_56a5d444b7f62a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ae18-0b11-7762-8c3b-1f3cb110ad25",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

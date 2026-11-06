@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileRecord, verifyBuildManifest } from "./provenance.mjs";
 
@@ -10,7 +11,7 @@ afterEach(() => {
 });
 
 function fixture() {
-  const root = mkdtempSync("/private/tmp/glyphs-provenance-test-");
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "glyphs-provenance-test-")));
   temporary.push(root);
   const assetsRoot = join(root, "assets");
   mkdirSync(assetsRoot);

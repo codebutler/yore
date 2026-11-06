@@ -1045,3 +1045,47 @@ test("synchronous input ack releases presentation and consumes its sent record o
     win.dispose();
   }
 });
+
+for (const failQuit of [false, true])
+  test(`app owns its real audio asset reader through quit (failure: ${failQuit})`, async () => {
+    const server = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        return Response.json({
+          method: request.method,
+          header: request.headers.get("x-audio"),
+          body: await request.text(),
+        });
+      },
+    });
+    const desktop = fakeDesktop("fixture-audio-assets");
+    const handle = spawnAppWorker({
+      app: "fixture-audio-assets",
+      entry: new URL("./audio-assets-app.fixture.ts", import.meta.url).href,
+      context: desktop.context,
+      current: () => true,
+      apps: {
+        quitApp: async () => {},
+        killApp() {},
+        openApp: async () => {},
+        isAppWindowVisible: () => false,
+      },
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const instance = handle.module.create!(desktop.context);
+      expect(await instance.bytes!()).toEqual([0, 128, 255]);
+      expect(await instance.request!(server.url.href)).toEqual({
+        method: "POST",
+        header: "worker",
+        body: "worker audio body",
+      });
+      if (failQuit) await instance.throwOnQuit!();
+      await instance.onQuit!();
+      expect(await instance.refusal!()).toBe("unavailable: audio asset reader");
+    } finally {
+      await handle.terminate();
+      server.stop(true);
+    }
+  });

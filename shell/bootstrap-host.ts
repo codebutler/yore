@@ -1,3 +1,5 @@
+import { bindAudioAssets } from "../sdk/platform/audio-assets.ts";
+import { fetchAudioAssets } from "../sdk/platform/fetch-audio-assets.ts";
 import { bindMidiSynthFactory } from "../sdk/platform/midi-synth.ts";
 import { fluidSynthFactory } from "../sdk/platform/vendors/fluid-synth.ts";
 import { bindGeneratedBindingsSource } from "../sdk/wren/generated-bindings-source.ts";
@@ -82,6 +84,7 @@ const unbindIdleScheduler = bindIdleSchedulerHost(browserIdleScheduler);
 const unbindMidiSynth = bindMidiSynthFactory(fluidSynthFactory);
 const unbindAudioGraph = bindAudioGraphHost(webAudioHost);
 const unbindAudioEnvironment = bindAudioEnvironmentHost(browserAudioEnvironment);
+const unbindAudioAssets = bindAudioAssets(fetchAudioAssets);
 const unbindAudioMedia = bindAudioMedia(browserAudioMedia);
 const unbindRuntimeBundles = bindRuntimeBundles(loadBrowserRuntimeBundle);
 const unbindGamepads = bindGamepadHost(browserGamepadHost);
@@ -116,6 +119,7 @@ export function releaseBrowserHost(): void {
   unbindAudioGraph();
   unbindMidiSynth();
   unbindAudioMedia();
+  unbindAudioAssets();
   unbindRuntimeBundles();
   unbindGamepads();
   unbindSpeechAudio();

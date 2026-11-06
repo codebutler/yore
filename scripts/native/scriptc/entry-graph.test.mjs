@@ -29,6 +29,7 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
     "sdk/platform/vendors/browser-runtime-bundle.ts",
     "sdk/platform/vendors/pdf-export.ts",
     "sdk/platform/stream-compression.ts",
+    "sdk/platform/fetch-audio-assets.ts",
     "sdk/system/files/internal/user-fs.ts",
     "sdk/platform/web-worker.ts",
     "sdk/platform/renderer/mesh-host.ts",
@@ -118,6 +119,7 @@ test("plugin icon encoding reaches portable PNG compression without the canvas g
     "sdk/platform/canvas.ts",
     "sdk/platform/web-worker.ts",
     "sdk/platform/stream-compression.ts",
+    "sdk/platform/fetch-audio-assets.ts",
     "sdk/platform/browser-pixel-encoding.ts",
   ])
     expect(inputs).not.toContain(forbidden);
@@ -162,4 +164,15 @@ test("app worker client uses a value protocol and leaves thread creation at host
     "sdk/platform/host-worker.ts",
     "sdk/system/apps/internal/worker/app-worker-factory.ts",
   ]);
+});
+
+test("shared audio asset reads require a selected reader without importing fetch realization", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "sdk/platform/audio-assets.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  expect(Object.keys(result.metafile.inputs)).toEqual(["sdk/platform/audio-assets.ts"]);
 });

@@ -117,6 +117,42 @@ failures. The shared graph assertions and real Bun worker lifecycle tests run
 inside that suite; the separate focused app/HMR/mailbox/ownership run passes 58
 tests and the unchanged app baseline passes 26.
 
+## Explicit audio-asset reader ownership (2026-11-05)
+
+On ZIP/app integration `d94dcdc06`, actual pinned scriptc `dbfc88bf8d66`
+coverage measures **19 SC0001 preflight diagnostics**, down from 20, with no
+category increases. The slice ratchet records that measurement; lowering has
+not started. This branch does not include the separately verified mesh cut.
+All four gates pass; the one-worker full suite finishes all four shards with
+**14,751 passing tests**, 136 skipped and zero failures.
+
+Shared audio reads now require a bound reader. Browser bootstrap and each app
+worker own the existing fetch realization; native desktop and audio graph workers
+retain their repository-aware reader and cancellation policies. The original
+`Request` reaches fetch intact, including its method, headers, body and inherited
+signal; an explicitly supplied signal still overrides the inherited signal.
+Shared code returns an independently owned exact-span buffer. Releasing a reader
+prevents new reads without revoking an accepted read, and an old release cannot
+clear a later binding of the same function. An unbound realm reports
+`unavailable: audio asset reader` instead of silently selecting fetch.
+
+Real HTTP tests cover Request fields, encoded URLs, inherited and explicit
+cancellation, data/blob reads and HTTP failures. Native reader tests retain
+checkout resolution and confinement. Real app workers read HTTP/data assets and
+release their reader after both successful and throwing quit. The focused run,
+including unchanged native graph cancellation and retirement tests, passes 51
+tests with 217 assertions.
+
+Browser before/after Amp playback uses an actual Play gesture and loads the same
+28,478-byte MIDI and 8,421,232-byte GeneralUser SoundFont, both HTTP 200. Both
+inspected screenshots were taken after intentionally pressing Stop, with audio
+muted: they show the full desktop, transport, playlist, visualization and
+sequencer after loading, not ongoing or audible browser playback. Playlist
+enumeration and clocks differ. Native Amp before/after
+also loads MIDI and SoundFont through the existing SDL/FluidSynth path, exercises
+Hybrid and reopen, and exits with zero remaining native/audio resources. These
+prove the browser/Bun bindings, not a scriptc audio implementation.
+
 ## S.2 follow-up
 
 The initial S.1 baseline from pinned scriptc `dbfc88bf8d66` was **190 SC0001

@@ -1,3 +1,5 @@
+import { bindAudioAssets } from "../../../../platform/audio-assets.ts";
+import { fetchAudioAssets } from "../../../../platform/fetch-audio-assets.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../../../platform/compression.ts";
 import { streamCompressionHost } from "../../../../platform/stream-compression.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
@@ -430,12 +432,14 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
 
 let instance: AppInstance | null = null;
 let releaseAppWorkers: (() => Promise<void>) | null = null;
+let releaseAppAudioAssets: (() => void) | null = null;
 let releaseAppCompression: (() => void) | null = null;
 
 async function releaseAppServices(): Promise<void> {
   try {
     await releaseAppWorkers?.();
   } finally {
+    releaseAppAudioAssets?.();
     releaseAppCompression?.();
   }
 }
@@ -479,6 +483,7 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   const context = remoteContext(message.app, message.environment.vfsMethods);
   bindSeams(message.environment, context);
   if (!hasCompressionHost()) releaseAppCompression = bindCompressionHost(streamCompressionHost);
+  releaseAppAudioAssets = bindAudioAssets(fetchAudioAssets);
   releaseAppWorkers = bindAppWorkers();
   const started = performance.now();
   const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;

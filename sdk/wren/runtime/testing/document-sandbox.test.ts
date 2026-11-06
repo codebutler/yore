@@ -4,7 +4,7 @@ import type { DocumentKindSpec } from "../../../lib/documents/internal/kind.ts";
 import { makeProgram } from "../../../system/program/internal/program.ts";
 import { Session } from "../../../net/yorelink.ts";
 import { GENERATED_BINDINGS } from "../../generated/host.ts";
-import { codeOnlyProject, setModuleCode, blankProject } from "../project-model.ts";
+import { codeOnlyProject, setModuleCode, blankProject, documentProject } from "../project-model.ts";
 import { documentsSource, documentsStartSource } from "../prelude.ts";
 import { startProgramHost } from "./program-host.ts";
 import { createFakes } from "./fakes.ts";
@@ -136,6 +136,21 @@ test("an edited sandbox draft cancels or goes to Trash; an untouched draft disap
     }
   });
 }, 20000);
+
+for (const thread of ["main", "worker"] as const)
+  test(`automatic document application startup uses the isolated binding (${thread})`, async () => {
+    await isolated(async () => {
+      const host = await startProgramHost(documentProject(), { thread, refuseUnfaked: "desktop" });
+      try {
+        expect(host.copies().filter((form) => form.shown)).toHaveLength(1);
+        expect(host.document()?.value).toBe("");
+        expect(host.fakes.files.exists(host.document()!.path)).toBe(true);
+        expect(host.vm.errors()).toEqual([]);
+      } finally {
+        await host.dispose();
+      }
+    });
+  });
 
 test("the project's emitted document-kind boot and start use the isolated binding", async () => {
   await isolated(async () => {

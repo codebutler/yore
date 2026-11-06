@@ -1151,7 +1151,12 @@ test("Notes: plain/rich document, exports, URL and new-note verb", async () => {
     const path = await sample.tell("newNote", { text: "Call Ada" });
     expect(path).toBe("/Home/Documents/Notes/Note 2.wrennote");
     expect(JSON.parse(files.get(path as string)!)).toMatchObject({ text: "Call Ada", rich: false });
-    expect(sample.calls.filter((c) => c[0] === "program" && c[1] === "openFile")).toHaveLength(2);
+    const opened = sample.copies().filter((form) => form.shown);
+    expect(opened).toHaveLength(3);
+    expect(opened.map((form) => sample.formWindow(form.id).document?.path)).toContain(path);
+    // Reopening the same file consumes the intent without making another copy.
+    await sample.deliver({ kind: "open", paths: [path as string] });
+    expect(sample.copies().filter((form) => form.shown)).toHaveLength(3);
     expect(sample.vm.errors()).toEqual([]);
   } finally {
     sample.vm.dispose();

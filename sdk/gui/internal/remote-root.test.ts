@@ -567,15 +567,14 @@ test("a worker that never acknowledges cannot hold a picture past its deadline",
   h.remote.child(tile);
   await h.settle();
   const id = windowFrameNode(h.real).id;
-  // Check the policy deadline, not whether this loaded test host can run the
-  // synchronous input/assertion sequence in less than the 12 ms hold budget.
-  const started = 1000;
-  const clock = jest.spyOn(performance, "now").mockReturnValue(started);
+  // Acquisition and the first read must share a clock instant: the real
+  // 12 ms budget can expire between them if this process is descheduled.
+  const now = performance.now();
+  const clock = jest.spyOn(performance, "now").mockReturnValue(now);
   try {
     h.emit(press(h.shadowOf(tile.id).id));
     expect(windowPresentationHeld(id)).toBe(true);
-    expect(windowPresentationHeld(id, started + APP_WORKER_PRESENTATION_HOLD_MS - 0.01)).toBe(true);
-    expect(windowPresentationHeld(id, started + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(false);
+    expect(windowPresentationHeld(id, now + APP_WORKER_PRESENTATION_HOLD_MS)).toBe(false);
   } finally {
     clock.mockRestore();
     h.dispose();

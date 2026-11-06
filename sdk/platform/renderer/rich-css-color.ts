@@ -5,7 +5,7 @@ import {
   encodeIdentifier,
   walk,
 } from "../../../vendor/css-parser/css-parser.mjs";
-import type { RgbColor } from "./types.ts";
+import type { RgbColor } from "./color-contract.ts";
 interface Node {
   type: string;
   name?: string;

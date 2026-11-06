@@ -10,9 +10,9 @@ import type {
   NativeSkiaEvent,
   NativeSkiaStatus,
   NativeSkiaWindow,
-} from "../../sdk/platform/native/skia/ffi.ts";
+} from "../../sdk/platform/native/skia/objects.ts";
 import type { SkiaApi, SkiaCanvas, SkiaSurface } from "../../sdk/platform/renderer/skia-api.ts";
-import type { SkiaDesktopGeometry } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
+import type { SkiaDesktopGeometry } from "../../sdk/platform/renderer/skia-frame-contract.ts";
 
 /** One presented frame: RGBA, unpremultiplied, sRGB, `width × height × 4`. */
 export interface HeadlessFrame {

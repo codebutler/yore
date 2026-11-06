@@ -1,5 +1,5 @@
 // classic-mac VFS plugin — heavy half (the cheap claims/foldClaims
-// matchers live in sdk/system/files/internal/plugins.js's manifest table). Phase 1 of
+// matchers live in sdk/system/files/internal/plugins.ts's manifest table). Phase 1 of
 // docs/classic-mac-vfs-plugin-plan.md:
 //
 //   foldIngest  — a dropped/extracted MacBinary `.bin` becomes ONE record
@@ -13,6 +13,8 @@
 // engine bridge is phase 3. This module stays DOM-free and VFS-free —
 // readers are injected (`io`) — so it imports cleanly under `bun test`.
 
+import type { FileEntry } from "../../entries.ts";
+import type { Inspection, IngestPlan } from "../../plugins.ts";
 import { parseMacBinary } from "./macbinary.ts";
 import { resolveMacIcon } from "./mac-icons.ts";
 
@@ -50,7 +52,7 @@ interface InspectIo {
 // Minimal structural view of a VFS entry — typed at the seam instead of
 // importing VFS types (gui-apps.md's structural-interface posture).
 interface VfsEntryish {
-  path?: string;
+  path?: string | null;
   name?: string;
   origName?: string;
   size?: number;
@@ -109,7 +111,7 @@ async function forkIconGlyph(
 }
 
 /** Provider hook for type-detect.js's chain. */
-export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object | null> {
+export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspection | null> {
   // 1. A folded record — metadata is already on the record; no I/O.
   if (typeof entry.macType === "string" && typeof entry.macCreator === "string") {
     const fields: Record<string, string> = {
@@ -122,7 +124,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
       fields["Resource Fork"] = formatBytes(rsrc.size);
     }
     flagFields(entry.finderFlags, fields);
-    let icon: object | string | null = entry.macType === "APPL" ? "px-apple" : null;
+    let icon: Inspection["icon"] = entry.macType === "APPL" ? "px-apple" : null;
     if (rsrc instanceof Blob && rsrc.size) {
       const forkBytes = new Uint8Array(await rsrc.arrayBuffer());
       icon = (await forkIconGlyph(forkBytes, entry)) ?? icon;
@@ -159,7 +161,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<object
       "Resource Fork": formatBytes(header.rsrcLength),
     };
     flagFields(header.finderFlags, fields);
-    let binIcon: object | string | null = header.type === "APPL" ? "px-apple" : null;
+    let binIcon: Inspection["icon"] = header.type === "APPL" ? "px-apple" : null;
     if (header.rsrcLength > 0) {
       const forkBlob = blob.slice(header.rsrcOffset, header.rsrcOffset + header.rsrcLength);
       const forkBytes = new Uint8Array(await forkBlob.arrayBuffer());
@@ -224,17 +226,13 @@ function safeName(name: string): string {
  * Returns null (decline) unless the bytes really are MacBinary — the
  * caller then writes the file through its normal classify path.
  */
-export function foldIngest(
-  _name: string,
-  bytes: Uint8Array<ArrayBuffer>,
-): { nameHint: string; record: object } | null {
+export function foldIngest(_name: string, bytes: Uint8Array<ArrayBuffer>): IngestPlan | null {
   const header = parseMacBinary(bytes, bytes.length);
   if (!header) return null;
   const data = bytes.subarray(header.dataOffset, header.dataOffset + header.dataLength);
   const rsrc = bytes.subarray(header.rsrcOffset, header.rsrcOffset + header.rsrcLength);
-  const record: Record<string, unknown> = {
+  const record: FileEntry = {
     type: "file",
-    kind: null,
     mime: "application/octet-stream",
     blob: new Blob([data]),
     size: header.dataLength,
@@ -247,6 +245,6 @@ export function foldIngest(
     finderFlags: header.finderFlags,
   };
   if (header.rsrcLength > 0) record.forks = { rsrc: new Blob([rsrc]) };
-  if (header.type === "APPL") record.icon = "px-apple";
+  if (header.type === "APPL") record.icon = { base: "px-apple" };
   return { nameHint: safeName(header.name), record };
 }

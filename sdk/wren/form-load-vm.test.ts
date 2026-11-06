@@ -11,6 +11,8 @@ import { createVM } from "./index.ts";
 import { Form } from "../gui/form.ts";
 import { createSandboxEnvironment } from "../gui/internal/sandbox-environment.ts";
 import type { HostBindings } from "./bindings/dispatch.ts";
+import { defineService, implement, method, t, type WrenCallback } from "./bindings/index.ts";
+import { emitWren, reachable } from "./bindings/emit-wren.ts";
 import { recordingEnvironment } from "../gui/test-environment.ts";
 import { installDesktopEnvironment } from "../system/environment/internal/ui-environment.ts";
 
@@ -21,28 +23,28 @@ afterEach(() => void (desk.windows.presented.length = 0));
 
 const THREADS = ["main", "worker"] as const;
 
-/** A block the program hands over (`probe.nested`), fired by the host the
+/** A block the program hands over through its generated binding (`LoadProbe.nested`), fired by the host the
  *  moment the program's first `Time.sleep` starts waiting: run while the
  *  Load that sleeps is parked, as a timer that came due then would be,
  *  but on the VM's own signal instead of a timer racing the sleep. */
+const LoadProbe = defineService("LoadProbe", {
+  description: "Keeps a callback to fire inside a sleeping Load.",
+  methods: {
+    nested: method({ fn: t.fn({}) }, t.void, "Keep the registered callback."),
+  },
+});
+
 function sleepingLoadBlock() {
-  let bindings: HostBindings | null = null;
-  let block: number | null = null;
+  let block: WrenCallback<Record<string, never>> | null = null;
   let fired = false;
   const options = {
-    methods: {
-      "probe.nested": (arg: string) => {
-        block = JSON.parse(arg) as number;
-        return "null";
-      },
-    },
+    library: emitWren(reachable([LoadProbe])),
     hosts: {
-      bindings: [],
-      onBindings: (made: HostBindings) => void (bindings = made),
+      bindings: [implement(LoadProbe, { nested: ({ fn }) => void (block = fn) })],
       onWait: (wire: string) => {
         if (fired || wire !== "std/time.Time.sleep" || block === null) return;
         fired = true;
-        void bindings!.fire(block, []);
+        block({});
       },
     },
   };
@@ -224,10 +226,10 @@ System.print("after")
 import "std/time" for Time
 var form = Form.new().title("Nested")
 form.onLoad {|e|
-  Host.callJSON("probe.nested", Callbacks_.add(Fn.new {
+  LoadProbe.nested {
     form.show()
     System.print("nested showed")
-  }, null))
+  }
   Time.sleep(60)
   System.print("load ends")
 }
@@ -289,10 +291,10 @@ import "std/time" for Time
 var a = Form.new().title("A")
 var b = Form.new().title("B")
 a.onLoad {|e|
-  Host.callJSON("probe.nested", Callbacks_.add(Fn.new {
+  LoadProbe.nested {
     b.show()
     System.print("nested showed b")
-  }, null))
+  }
   Time.sleep(60)
   System.print("a load ends")
 }

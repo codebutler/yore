@@ -1,3 +1,5 @@
+import type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
+export type { SkiaDesktopGeometry, SkiaDesktopAcquiredFrame } from "./skia-frame-contract.ts";
 import { registerWindowPreviews } from "./window-preview.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
 import { registerDesktopEffects } from "./desktop-effects.ts";
@@ -51,28 +53,8 @@ export type SkiaDesktopResource<T> =
       readonly dispose: Dispose;
     };
 
-export interface SkiaDesktopGeometry {
-  readonly surfacePixels: { readonly width: number; readonly height: number };
-  readonly geometry: { readonly width: number; readonly height: number; readonly scale: number };
-}
-
 export interface SkiaDesktopFrameTarget extends SkiaDesktopGeometry {
   readonly surface: SkiaDesktopResource<Surface>;
-}
-
-export interface SkiaDesktopAcquiredFrame {
-  readonly surface: Surface;
-  /** 1 when `surface` still holds the frame this environment last presented
-   *  on it, 0 (or absent) when it may not: just made, resized, lost. Only a
-   *  host that can prove its contents survived reports 1. */
-  readonly bufferAge?: 0 | 1;
-  /** Show the frame. `damage` is what changed since the last presented
-   *  frame, in device px; outside it the surface holds what was presented
-   *  before. A host that cannot present partially presents in full. Not
-   *  called when nothing changed (empty damage), except from `drawNow()`,
-   *  which always presents `FULL_DAMAGE`. */
-  present(damage: OutputDamage): void;
-  release(): void;
 }
 
 export interface SkiaDesktopFrameSnapshot {

@@ -43,6 +43,7 @@ export function nativeState(snapshot) {
         label: node.state.semantics.label,
         selected: node.state.semantics.selected === true,
         path: asset?.state.paint.maskImage ?? asset?.state.content.imageSource ?? "",
+        asset: asset?.asset ?? null,
         rect: node.rect,
       };
     });
@@ -56,6 +57,8 @@ export function nativeState(snapshot) {
     inputSource: snapshot.inputSource,
     lifecycleCommands: snapshot.lifecycleCommands ?? [],
     geometry: snapshot.geometry,
+    presentedFrames: snapshot.presentedFrames,
+    assetWaits: snapshot.assetWaits ?? [],
     mounted: !!frame,
     visible: roots.some((root) => root.visible),
     frame: frame?.rect,
@@ -91,6 +94,35 @@ export function nativeState(snapshot) {
         }
       : null,
   };
+}
+
+export function assertVisibleAssets(state) {
+  const viewport = state?.grid?.viewport;
+  if (!state?.visible || !viewport) throw new Error("Visible asset viewport is missing");
+  if (!Number.isSafeInteger(state.presentedFrames) || state.presentedFrames < 1)
+    throw new Error("No successful native presentation was observed");
+  const receipt = state.assetWaits?.at(-1);
+  if (
+    !receipt ||
+    !Number.isSafeInteger(receipt.requiredAssets) ||
+    receipt.requiredAssets < 1 ||
+    !Number.isSafeInteger(receipt.readyAtPresentedFrames) ||
+    !Number.isSafeInteger(receipt.afterPresentedFrames) ||
+    receipt.afterPresentedFrames <= receipt.readyAtPresentedFrames ||
+    state.presentedFrames < receipt.afterPresentedFrames
+  )
+    throw new Error("No successful native presentation after asset readiness was observed");
+  const visible = state.tiles.filter(
+    ({ rect }) =>
+      rect.right > viewport.left &&
+      rect.left < viewport.right &&
+      rect.bottom > viewport.top &&
+      rect.top < viewport.bottom,
+  );
+  if (!visible.length) throw new Error("Required visible assets are empty");
+  for (const tile of visible)
+    if (tile.asset?.ready !== true)
+      throw new Error(`Visible asset has no confirmed decoded/backed resource: ${tile.path}`);
 }
 
 export function assertRevealedTile(state, path) {
@@ -154,4 +186,5 @@ export function assertInitialGlyphs(state, assets) {
   if (!state.tiles.every((tile) => assets.pairs.some((pair) => pair.path === tile.path)))
     throw new Error("Glyphs grid references an unexpected/missing corpus asset");
   assertPaintedStatus(state);
+  assertVisibleAssets(state);
 }

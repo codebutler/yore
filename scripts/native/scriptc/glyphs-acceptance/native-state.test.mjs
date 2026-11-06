@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { assertPaintedStatus, assertRevealedTile } from "./native-state.mjs";
+import { assertPaintedStatus, assertRevealedTile, assertVisibleAssets } from "./native-state.mjs";
 
 const rect = (left, top, width, height) => ({
   left,
@@ -67,4 +67,34 @@ test("a selected overscan tile is not revealed until fully inside the clipping v
   // and under the reserved scrollbar gutter respectively.
   for (const bounds of [rect(10, -20, 32, 32), rect(10, 190, 32, 32), rect(175, 30, 20, 32)])
     expect(() => assertRevealedTile(selected(bounds), "icon.svg")).toThrow("clipped/offscreen");
+});
+
+test("retained or parsed-only assets cannot pass the visible backing requirement", () => {
+  const tile = {
+    path: "icon.svg",
+    rect: rect(10, 30, 32, 32),
+    asset: { source: "icon.svg", kind: "mask", ready: false, parsed: true },
+  };
+  const visible = {
+    visible: true,
+    presentedFrames: 2,
+    assetWaits: [{ readyAtPresentedFrames: 1, afterPresentedFrames: 2, requiredAssets: 1 }],
+    grid: { viewport: { left: 0, top: 20, right: 184, bottom: 200 } },
+    tiles: [tile],
+  };
+  expect(() => assertVisibleAssets(visible)).toThrow("no confirmed decoded/backed resource");
+  tile.asset.ready = true;
+  expect(() => assertVisibleAssets(visible)).not.toThrow();
+  expect(() => assertVisibleAssets({ ...visible, presentedFrames: 1 })).toThrow(
+    "after asset readiness",
+  );
+  expect(() =>
+    assertVisibleAssets({
+      ...visible,
+      assetWaits: [{ readyAtPresentedFrames: 1, afterPresentedFrames: 1, requiredAssets: 1 }],
+    }),
+  ).toThrow("after asset readiness");
+  expect(() => assertVisibleAssets({ ...visible, tiles: [] })).toThrow(
+    "Required visible assets are empty",
+  );
 });

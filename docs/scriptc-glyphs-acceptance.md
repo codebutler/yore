@@ -140,6 +140,10 @@ bun scripts/native/scriptc/glyphs-acceptance/reference.mjs \
 Use `--app=toolkit` for text editing and Apply. The external driver first waits
 for observable retained text with a bounded deadline, records a coordinate
 baseline, then supplies 16-value SDL envelopes to the real host input decoder.
+Nonempty visible image/mask assets must have actual decoded/backing resources;
+parsed SVG metadata alone is insufficient. `wait-for-assets` pumps real ticks
+and requires a later successful native presentation, recording before/after
+frame counts and per-node readiness. The verifier checks that ordered receipt.
 It records actual host source hashes before/after, including worker entries and
 transitive SDK/shared native files, and requires natural child exit plus cleanup.
 Direct hide/show/dispose are separately labelled lifecycle operations. No app

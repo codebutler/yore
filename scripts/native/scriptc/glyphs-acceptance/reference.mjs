@@ -72,6 +72,7 @@ try {
         text: app === "glyphs" ? `${assets.total} icons` : "Ready",
         maxFrames: 120,
       },
+      ...(app === "glyphs" ? [{ type: "wait-for-assets", maxFrames: 120 }] : []),
       {
         type: "checkpoint",
         image: join(out, "baseline.png"),

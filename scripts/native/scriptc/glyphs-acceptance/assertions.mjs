@@ -2,6 +2,7 @@ import {
   assertInitialGlyphs,
   assertPaintedStatus,
   assertRevealedTile,
+  assertVisibleAssets,
   nativeState,
 } from "./native-state.mjs";
 
@@ -193,6 +194,8 @@ export function verifyNativeScenario(app, snapshots, assets) {
     for (const [name, state] of Object.entries(states)) {
       if (state.visible && state.status)
         check(`${name} status text paints inside bar`, () => assertPaintedStatus(state));
+      if (state.visible && state.tiles.length)
+        check(`${name} visible assets have actual backing`, () => assertVisibleAssets(state));
     }
   }
   return {

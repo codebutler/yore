@@ -31,8 +31,8 @@ export interface ToolkitWindowOpts {
 
 /** Semantic construction values accepted by the ordinary toolkit lifecycle. */
 export interface ToolkitWindowManifest extends Omit<ToolkitWindowOpts, "hideOnClose"> {
-  onClose?: (window: Window) => void | Promise<void>;
-  setup?: (window: Window) => unknown;
+  onClose?: (appWindow: Window) => void | Promise<void>;
+  setup?: (appWindow: Window) => unknown;
 }
 
 /** Window acquisitions and notifications scoped to one exact app process. */
@@ -40,10 +40,10 @@ export interface ToolkitAppWindowContext {
   mount(manifest: ToolkitWindowManifest): Promise<Window>;
   windows(): readonly Window[];
   frontmost(): Window | null;
-  show(window: Window): void;
-  hide(window: Window): void;
-  close(window: Window): Promise<boolean>;
-  onBeforeClose(window: Window, callback: () => void): Dispose;
+  show(appWindow: Window): void;
+  hide(appWindow: Window): void;
+  close(appWindow: Window): Promise<boolean>;
+  onBeforeClose(appWindow: Window, callback: () => void): Dispose;
 }
 
 export interface ToolkitAppContext {

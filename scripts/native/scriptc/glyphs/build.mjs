@@ -4,7 +4,6 @@
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
-  mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -19,6 +18,7 @@ import { defaultCacheDir } from "../toolchain.mjs";
 import { inventoryAssets } from "../glyphs-acceptance/assets.mjs";
 import { sourceRecord, fileRecord } from "../glyphs-acceptance/provenance.mjs";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
+import { prepareBuildDirectory } from "./build-directory.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../..");
@@ -27,7 +27,7 @@ if (!scratchArg) throw new Error("Pass a scratch directory outside the checkout"
 const scratch = resolve(scratchArg);
 if (scratch === root || scratch.startsWith(root + "/"))
   throw new Error("Build outside the checkout");
-mkdirSync(scratch, { recursive: true });
+prepareBuildDirectory(scratch);
 const compiler = resolve(process.env.SCRIPTC || join(defaultCacheDir(), "scriptc-cli"));
 if (!existsSync(compiler)) throw new Error("Prepare the pinned compiler or set SCRIPTC explicitly");
 const compilerRoot = resolve(

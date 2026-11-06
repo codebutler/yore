@@ -260,6 +260,84 @@ nativeTest(
   },
 );
 
+nativeTest(
+  "native byte inputs retain offset views, sparse array conversion and encoded buffers",
+  () => {
+    const owner = createNativeSkia(library!);
+    const kit = owner.kit;
+    try {
+      const sparse: number[] = [];
+      sparse.length = 4;
+      sparse[0] = 255;
+      sparse[3] = 255;
+      const sources: Array<number[] | Uint8Array | Uint8ClampedArray> = [
+        sparse,
+        [511, 0, 0, 255],
+        new Uint8Array([9, 255, 0, 0, 255, 9]).subarray(1, 5),
+        new Uint8ClampedArray([9, 255, 0, 0, 255, 9]).subarray(1, 5),
+      ];
+      const surface = kit.MakeSurface(1, 1)!;
+      for (const source of sources) {
+        const image = kit.MakeImage(info(kit, 1, 1), source, 4)!;
+        surface.getCanvas().drawImage(image, 0, 0);
+        expect(surface.getCanvas().readPixels(0, 0, info(kit, 1, 1))).toEqual(
+          new Uint8Array([255, 0, 0, 255]),
+        );
+        const encoded = image.encodeToBytes()!;
+        const decoded = kit.MakeImageFromEncoded(encoded.slice().buffer)!;
+        expect(decoded.width()).toBe(1);
+        decoded.delete();
+        image.delete();
+      }
+    } finally {
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);
+
+nativeTest("lifted native resources keep private owner identity and per-owner constructors", () => {
+  const a = createNativeSkia(library!),
+    b = createNativeSkia(library!);
+  try {
+    expect(a.kit.Paint).not.toBe(b.kit.Paint);
+    expect(a.kit.PictureRecorder).not.toBe(b.kit.PictureRecorder);
+    expect(a.kit.ParagraphStyle).not.toBe(b.kit.ParagraphStyle);
+    const surface = a.kit.MakeSurface(8, 8)!;
+    const foreignSurface = b.kit.MakeSurface(8, 8)!;
+    expect(() => a.effects.buffer(foreignSurface.getCanvas(), new Float32Array())).toThrow(
+      "Foreign Skia resource",
+    );
+    const recorder = new b.kit.PictureRecorder!();
+    recorder.beginRecording(b.kit.XYWHRect(0, 0, 8, 8));
+    const picture = recorder.finishRecordingAsPicture();
+    expect(() => surface.getCanvas().drawPicture(picture)).toThrow("Foreign Skia picture");
+    const fonts = b.kit.TypefaceFontProvider.Make();
+    const builder = b.kit.ParagraphBuilder.MakeFromFontProvider(
+      new b.kit.ParagraphStyle({}),
+      fonts,
+    );
+    const paragraph = builder.build();
+    paragraph.layout(8);
+    expect(() => surface.getCanvas().drawParagraph(paragraph, 0, 0)).toThrow(
+      "Foreign Skia resource",
+    );
+    // A public handle shadow cannot change the runtime-private owner brand.
+    Object.defineProperty(paragraph, "handle", { value: 0 });
+    expect(() => surface.getCanvas().drawParagraph(paragraph, 0, 0)).toThrow(
+      "Foreign Skia resource",
+    );
+    expect(b.resourceKinds).toMatchObject({ Surface: 1, Paragraph: 1 });
+    paragraph.delete();
+    expect(() => paragraph.getHeight()).toThrow("disposed");
+  } finally {
+    a.dispose();
+    b.dispose();
+  }
+  expect(a.resources).toBe(0);
+  expect(b.resources).toBe(0);
+});
+
 gpuTest(
   "native Metal exact frame receipt handles failure, resize and dependent GPU resources",
   async () => {

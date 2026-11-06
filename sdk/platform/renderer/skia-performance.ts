@@ -247,7 +247,8 @@ export function profileSkiaPhase<T>(phase: SkiaFramePhase, run: () => T): T {
 export function noteSkiaPicture(id: number, kind: SkiaPictureKind, outcome: string): void {
   if (!active) return;
   active.pictures[outcome] = (active.pictures[outcome] ?? 0) + 1;
-  const root = (active.pictureRoots[id] ??= { kind, outcomes: {} });
+  const root = active.pictureRoots[id] ?? { kind, outcomes: {} };
+  active.pictureRoots[id] = root;
   root.outcomes[outcome] = (root.outcomes[outcome] ?? 0) + 1;
 }
 

@@ -4,7 +4,7 @@
 // @ts-expect-error -- Bun FFI is available only in the native runtime.
 import * as runtimeFFI from "bun:ffi";
 import { registerNativeWorkerSurface } from "../canvas-worker-transfer.ts";
-import type { NativeSkiaWindow } from "../skia/ffi.ts";
+import type { NativeSkiaWindow } from "../skia/objects.ts";
 import type { SkiaWorkerSurfaces } from "../../renderer/skia-renderer.ts";
 
 // The worker-side realization this host's surfaces are drawn with.

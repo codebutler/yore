@@ -88,13 +88,28 @@ history. They are not cumulative or current integrated diagnostic counts.
 On the editor/Mail/Run base, the combined network-status, file-magic,
 speech-synthesis and portable icon changes measure **23 SC0001 preflight
 diagnostics**, down from 34, with pinned scriptc `dbfc88bf8d66`. No diagnostic
-category increases. The checked-in ratchet records this combined measurement;
+category increases. That checkpoint recorded this combined measurement;
 the separate branch counts below are historical, not additive estimates.
 
 All four repository gates pass on the combined tree. The complete isolated
 full suite passes **14,706 tests**, with 136 skipped and zero failures. Lowering
 has not started; native desktop bindings remain unimplemented. The browser/Bun proofs below establish preserved behavior,
 not a compiled desktop or scriptc worker implementation.
+
+## ZIP and app-worker transport integration (2026-11-05)
+
+On combined services `0d83e3e68`, the typed transfer-ZIP and app-worker client
+changes measure **20 SC0001 preflight diagnostics**, down from 23, with the
+same pinned scriptc `dbfc88bf8d66`. No diagnostic category increases. The
+checked-in slice ratchet records this actual integrated measurement. Lowering
+has not started; this is not a scriptc worker implementation or native desktop.
+
+Both checkpoints applied without conflicts. Browser, Bun/test and nested-app
+factory files are identical to their independently verified checkpoints. The
+existing ZIP/Archiver and Tips before/after proofs below therefore remain the
+affected-behavior evidence for these concrete roots. The shared graph excludes
+the thread constructors through the service factories, while other legacy
+worker clients still reach `make-worker.ts`.
 
 ## S.2 follow-up
 
@@ -418,8 +433,9 @@ nested app exports, and independent Python ZIP decoding. Browser before/after
 produced byte-identical 131,484-byte archives containing a binary subview, nested
 Unicode names and an empty directory; Python independently verified every path
 and payload. The same archive hash passes in Bun, caller buffers remain attached,
-and Archiver displays the same entries. No scriptc preflight or native execution
-claim is made for this separate change before its integration measurement.
+and Archiver displays the same entries. The later combined ZIP/app-worker
+integration above supplies the preflight measurement; no scriptc native worker
+execution is claimed.
 
 ## Typed app-worker client host
 
@@ -444,9 +460,9 @@ input, closes, and reopens with the changed preference. Both inspected Skia
 screenshots contain the same tip content, controls and layout. Existing real Bun
 coverage exercises app services, held mailboxes and replacement workers; focused
 ownership tests cover the new host lifecycle and synchronous handoff edges.
-This is a transport cut, not a scriptc app-worker implementation or a measured
-preflight reduction; canvas/drawing and the remaining generic worker clients
-still need their own migrations.
+The combined integration above records the actual preflight reduction. This is
+a transport cut, not a scriptc app-worker implementation; canvas/drawing and the
+remaining generic worker clients still need their own migrations.
 
 ## Selected generated Wren bindings
 

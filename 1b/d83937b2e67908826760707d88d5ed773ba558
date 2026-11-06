@@ -1,0 +1,29 @@
+scripts/native/scriptc/slice-coverage-baseline.json
+  s_c50b2544a38862::t_745e8d248a4dec 5,7
+scripts/native/scriptc/slice.md
+  s_ff6a97260877ad::t_cb4cdd10fbbbf1 473-506
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bd83937b2e67908826760707d88d5ed773ba558",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ff6a97260877ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1ae2d-9363-7183-90a9-84ba720414ea",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

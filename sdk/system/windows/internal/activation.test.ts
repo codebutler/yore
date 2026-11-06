@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { registerWindowSystemAdapter } from "../../../gui/internal/window-system-adapters.ts";
+import { windowSystemDouble } from "../../../gui/internal/testing/window-system-double.ts";
+import { afterEach, describe, expect, test } from "bun:test";
 import { Input, Window } from "../../../gui/toolkit.ts";
 import { recordingEnvironment, recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
@@ -24,6 +26,11 @@ function callbacks() {
     changed: () => changed,
   };
 }
+
+const adapterReleases: Array<() => void> = [];
+afterEach(() => {
+  for (const release of adapterReleases.splice(0).reverse()) release();
+});
 
 function fakeWindow(options: {
   app: string;
@@ -60,7 +67,7 @@ function fakeWindow(options: {
     input?: (value: boolean) => void;
     dispose?: () => void;
   } = {};
-  const window = {
+  const facade = {
     _presentationAlive: () => lifecycle !== "disposed",
     get lifecycle() {
       return lifecycle;
@@ -106,7 +113,9 @@ function fakeWindow(options: {
       lifecycle = "disposed";
       hooks.dispose?.();
     },
-  } as unknown as Window;
+  };
+  const window: Window = facade as unknown as Window;
+  adapterReleases.push(registerWindowSystemAdapter(window, windowSystemDouble(facade)));
   return {
     window,
     hooks,

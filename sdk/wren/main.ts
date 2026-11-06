@@ -93,29 +93,30 @@ const callbacks: WrenCallbacks = {
     h.error = "";
     return error;
   },
-  async call(id: number, name: string, arg: string, context: number) {
+  call(id: number, name: string, arg: string, context: number) {
     const h = hosts.get(id)!;
-    // fn_local missed: load the module's bindings here, in this thread. The
-    // answer is "" or why it failed (fn_local aborts with it), never Host's
-    // pending error, which the next Host.call would read.
-    if (name === LOCAL_LOAD) {
-      try {
-        if (h.disposed) throw new Error("wren: VM disposed");
-        if (!h.loadLocal) throw new Error(`wren: this VM cannot load ${arg}.`);
-        await h.loadLocal(arg);
-        return "";
-      } catch (error) {
-        return `${arg} could not be loaded: ${errorMessage(error)}`;
-      }
-    }
-    try {
-      if (h.disposed) throw new Error("wren: VM disposed");
-      const result = await h.call(name, arg, context);
-      if (h.disposed) throw new Error("wren: VM disposed");
-      return result;
-    } catch (error) {
+    // Local bindings still load asynchronously; their errors belong to
+    // fn_local, not Host's pending error.
+    if (name === LOCAL_LOAD) return loadLocal(h, arg);
+    const failed = (error: unknown) => {
       h.error = errorMessage(error);
       return "";
+    };
+    try {
+      if (h.disposed) throw new Error("wren: VM disposed");
+      const result = h.call(name, arg, context);
+      if (typeof result === "string") {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        return result;
+      }
+      return result
+        .then((answer) => {
+          if (h.disposed) throw new Error("wren: VM disposed");
+          return answer;
+        })
+        .catch((error: unknown) => failed(error));
+    } catch (error) {
+      return failed(error);
     }
   },
   // LocalHost_.local: synchronous, in this thread (wren_host.c's fn_local).
@@ -175,19 +176,41 @@ const callbacks: WrenCallbacks = {
     if (!h?.watchdog || !h.running) return 0;
     return Atomics.load(h.watchdog, ABORT) === h.running ? 1 : 0;
   },
-  async callBin(id: number, name: string, bytes: Uint8Array, context: number) {
+  callBin(id: number, name: string, bytes: Uint8Array, context: number) {
     const h = hosts.get(id)!;
-    try {
-      if (h.disposed) throw new Error("wren: VM disposed");
-      const result = await h.callBin(name, bytes, context);
-      if (h.disposed) throw new Error("wren: VM disposed");
-      return result;
-    } catch (error) {
+    const failed = (error: unknown) => {
       h.error = errorMessage(error);
       return new Uint8Array(0);
+    };
+    try {
+      if (h.disposed) throw new Error("wren: VM disposed");
+      const result = h.callBin(name, bytes, context);
+      if (result instanceof Uint8Array) {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        return result;
+      }
+      return result
+        .then((answer) => {
+          if (h.disposed) throw new Error("wren: VM disposed");
+          return answer;
+        })
+        .catch((error: unknown) => failed(error));
+    } catch (error) {
+      return failed(error);
     }
   },
 };
+
+async function loadLocal(h: Host, name: string): Promise<string> {
+  try {
+    if (h.disposed) throw new Error("wren: VM disposed");
+    if (!h.loadLocal) throw new Error(`wren: this VM cannot load ${name}.`);
+    await h.loadLocal(name);
+    return "";
+  } catch (error) {
+    return `${name} could not be loaded: ${errorMessage(error)}`;
+  }
+}
 
 // One suspended stack per Wren module. In the main backend this queue
 // spans all VMs; a worker has one module and one VM, so only that VM waits.

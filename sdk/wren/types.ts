@@ -403,8 +403,8 @@ export type VMHost = {
     post?: boolean,
     context?: number,
   ): void;
-  call(name: string, arg: string, context?: number): Promise<string>;
-  callBin(name: string, bytes: Uint8Array, context?: number): Promise<Uint8Array>;
+  call(name: string, arg: string, context?: number): string | Promise<string>;
+  callBin(name: string, bytes: Uint8Array, context?: number): Uint8Array | Promise<Uint8Array>;
   /** A one-way call (`Host.post`): applied in order with the waited calls,
    *  never answered; a failure is reported through `onError` as a runtime
    *  error naming the member, then `frames` (where the post was made,

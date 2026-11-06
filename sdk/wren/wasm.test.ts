@@ -87,7 +87,7 @@ function countingHost(): WasmHost & { calls: number; growths: number } {
   return counter;
 }
 
-function callbacks(out: string[], answer: (name: string, arg: string) => Promise<string>) {
+function callbacks(out: string[], answer: (name: string, arg: string) => string | Promise<string>) {
   const unused = (): never => {
     throw new Error("not used here");
   };
@@ -189,4 +189,71 @@ test("a second interpret while one is suspended is refused", async () => {
   expect(out.join("")).toBe("done\n");
   wren.free(ptr);
   wren.wren_vm_free(id);
+});
+
+test("synchronous text and binary replies stay on the wasm stack; promises still suspend", async () => {
+  const out: string[] = [];
+  let unwinds = 0;
+  const inner = wasmHost();
+  const host: WasmHost = {
+    async instantiate(url, imports) {
+      const instance = await inner.instantiate(url, imports);
+      const unwind = instance.exports.asyncify_start_unwind;
+      if (typeof unwind !== "function") throw new Error("missing Asyncify export");
+      return {
+        exports: {
+          ...instance.exports,
+          asyncify_start_unwind: (block: number) => {
+            unwinds++;
+            return unwind(block);
+          },
+        },
+      };
+    },
+  };
+  const contexts: number[] = [];
+  const cb = callbacks(out, () => "");
+  cb.call = (_id, name, arg, context) => {
+    contexts.push(context);
+    return name === "async" ? Promise.resolve(arg) : arg;
+  };
+  cb.callBin = (_id, name, bytes, context) => {
+    contexts.push(context);
+    return name === "async" ? Promise.resolve(bytes) : bytes;
+  };
+  const wren = await loadWren(host, cb);
+  const id = wren.wren_vm_new(0);
+  const source =
+    BRIDGE +
+    `
+class Callbacks_ {
+  foreign static tagContext_(fn, context)
+}
+var owned = Fn.new {
+System.print(H.call("sync", "héllo"))
+System.print(H.callBin("sync", "a\\0b").bytes.toList)
+System.print(H.call("async", "later"))
+System.print(H.callBin("async", "bytes"))
+System.print(H.call("sync", "again"))
+}
+Callbacks_.tagContext_(owned, 73)
+owned.call()
+`;
+  const ptr = wren.malloc(wren.utf8Length(source) + 1);
+  wren.writeUtf8(source, ptr, wren.utf8Length(source) + 1);
+  try {
+    const run = wren.interpret(id, ptr);
+    // The first two writes happened before interpret even returned its promise.
+    const immediate = out.join("");
+    const firstUnwinds = unwinds;
+    expect(await run).toBe(0);
+    expect(immediate).toBe("héllo\n[97, 0, 98]\n");
+    expect(firstUnwinds).toBe(1);
+    expect(out.join("")).toBe("héllo\n[97, 0, 98]\nlater\nbytes\nagain\n");
+    expect(unwinds).toBe(2);
+    expect(contexts).toEqual([73, 73, 73, 73, 73]);
+  } finally {
+    wren.free(ptr);
+    wren.wren_vm_free(id);
+  }
 });

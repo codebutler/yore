@@ -48,12 +48,18 @@ export interface WrenCallbacks {
     message: string,
     context: number,
   ): void;
-  /** `__Host.call`: may take as long as it likes; the fiber waits. Must not
+  /** `__Host.call`: a value returns on the current stack; a promise parks
+   *  the fiber until it settles. Must not
    *  reject (the suspended stack could never be resumed): report through the
    *  answer instead. */
-  call(id: number, name: string, arg: string, context: number): Promise<string>;
+  call(id: number, name: string, arg: string, context: number): string | Promise<string>;
   /** `__Host.callBin`, the binary twin of `call`. Must not reject either. */
-  callBin(id: number, name: string, bytes: Uint8Array, context: number): Promise<Uint8Array>;
+  callBin(
+    id: number,
+    name: string,
+    bytes: Uint8Array,
+    context: number,
+  ): Uint8Array | Promise<Uint8Array>;
   /** Host calls made while the debugger has the program stopped. */
   callSync(id: number, name: string, arg: string, context: number): string;
   callBinSync(id: number, name: string, bytes: Uint8Array, context: number): Uint8Array;
@@ -473,7 +479,9 @@ function wrenModule(callbacks: WrenCallbacks): {
     host_call(id: number, name: number, arg: number, context: number): number {
       if (state === REWINDING) return rewound();
       const answer = callbacks.call(id, utf8ToString(name), utf8ToString(arg), context);
-      return suspend(answer.then((result) => newUtf8(result)));
+      return typeof answer === "string"
+        ? newUtf8(answer)
+        : suspend(answer.then((result) => newUtf8(result)));
     },
     host_call_bin(
       id: number,
@@ -492,6 +500,10 @@ function wrenModule(callbacks: WrenCallbacks): {
       // once the memory grows) is only stable until then.
       const bytes = u8.slice(arg, arg + argLen);
       const answer = callbacks.callBin(id, utf8ToString(name), bytes, context);
+      if (answer instanceof Uint8Array) {
+        returnBytes(answer, outBuf, outLen);
+        return;
+      }
       suspend(
         answer.then((result) => {
           returnBytes(result, outBuf, outLen);

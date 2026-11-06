@@ -18,11 +18,14 @@ export async function runWren(host: WasmHost, source: string) {
     error(_id: number, type: number, module: string, line: number, message: string) {
       errors.push(`error ${type} ${module}:${line} ${message}`);
     },
-    async call(_id: number, name: string, arg: string) {
+    call(_id: number, name: string, arg: string) {
       calls++;
-      return `${name}(${arg})`;
+      const answer = `${name}(${arg})`;
+      return calls % 2
+        ? new Promise<string>((resolve) => queueMicrotask(() => resolve(answer)))
+        : answer;
     },
-    async callBin(_id: number, _name: string, bytes: Uint8Array) {
+    callBin(_id: number, _name: string, bytes: Uint8Array) {
       calls++;
       return bytes.toReversed();
     },
@@ -54,7 +57,7 @@ export async function runWren(host: WasmHost, source: string) {
   const ran = performance.now();
   const result = await run(source);
   const runMs = performance.now() - ran;
-  // Host-call round trips: each suspends the stack and rewinds it.
+  // Alternating synchronous/pending replies, then synchronous binary bytes.
   const rounds = 2000;
   const callsStarted = performance.now();
   const callResult = await run(

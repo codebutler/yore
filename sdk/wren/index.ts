@@ -4,6 +4,7 @@
 import { checkRandomSeed } from "./random-seed.ts";
 import { FLUSH, hostSource } from "./host-source.ts";
 import { ANSWER, BLOCK, DROPPED, ENDED, FAILED, RELEASE } from "./bindings/emit-wren.ts";
+import { mapHostResult } from "./host-result.ts";
 import type { JsonMethod } from "./bindings/dispatch.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
@@ -192,34 +193,50 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       else if (post) onError(type, at.module, at.line, message, true, context);
       else onError(type, at.module, at.line, message, false, context);
     },
-    async call(name, arg, context) {
+    call(name, arg, context) {
       if (name === VALUE_CALL || name === VALUE_ERROR_CALL) {
         valueCapture?.push([name, arg]);
         return "";
       }
-      let result: unknown;
-      try {
-        applyHeld();
-        result = await inContext(context, () => methods[name]?.(arg));
-      } catch (error) {
+      const failed = (error: unknown): never => {
         opts.onCallFailed?.(name, error, errorMessage(error));
         throw error;
+      };
+      let result: string | Promise<string>;
+      try {
+        applyHeld();
+        result = mapHostResult(
+          inContext(context, () => methods[name]?.(arg)),
+          (value) => (value == null ? "" : String(value)),
+        );
+      } catch (error) {
+        return failed(error);
       }
-      return result == null ? "" : String(result);
+      return typeof result === "string" ? result : result.catch((error: unknown) => failed(error));
     },
-    async callBin(name, bytes, context) {
-      let result: unknown;
-      try {
-        applyHeld();
-        result = await inContext(context, () => binMethods[name]?.(bytes));
-      } catch (error) {
+    callBin(name, bytes, context) {
+      const failed = (error: unknown): never => {
         opts.onCallFailed?.(name, error, errorMessage(error));
         throw error;
+      };
+      let result: Uint8Array | Promise<Uint8Array>;
+      try {
+        applyHeld();
+        result = mapHostResult(
+          inContext(context, () => binMethods[name]?.(bytes)),
+          (value) => {
+            if (value == null) return new Uint8Array(0);
+            if (value instanceof Uint8Array) return value;
+            if (value instanceof ArrayBuffer) return new Uint8Array(value);
+            return new TextEncoder().encode(String(value));
+          },
+        );
+      } catch (error) {
+        return failed(error);
       }
-      if (result == null) return new Uint8Array(0);
-      if (result instanceof Uint8Array) return result;
-      if (result instanceof ArrayBuffer) return new Uint8Array(result);
-      return new TextEncoder().encode(String(result));
+      return result instanceof Uint8Array
+        ? result
+        : result.catch((error: unknown) => failed(error));
     },
     // A one-way call (Host.post). Between a reactive flush's begin and end
     // the posts are held and applied together, so every property a flush
@@ -314,7 +331,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
               true,
             ),
       );
-      if (result instanceof Promise) result.catch(failed);
+      if (result instanceof Promise) result.catch((error: unknown) => failed(error));
     } catch (error) {
       failed(error);
     }

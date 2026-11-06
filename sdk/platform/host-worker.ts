@@ -25,6 +25,10 @@ export function workerService<Out, In>(name: string) {
   let closing: Promise<void> | null = null;
   const owned = new Set<OwnedHostWorker<Out, In>>();
   return {
+    /** A retiring binding still owns its slot until every thread has exited. */
+    canBind(): boolean {
+      return factory === null;
+    },
     bound(): boolean {
       return factory !== null && closing === null;
     },

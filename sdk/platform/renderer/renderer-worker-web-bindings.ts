@@ -9,6 +9,14 @@ import {
 
 /** Browser/Bun composition only. Shared clients retain typed protocol ports. */
 export function bindRendererWebWorkers(create: (url: string | URL) => Worker) {
+  // All acquisitions below are synchronous. Reject every occupied/retiring
+  // protocol before acquiring the mask scheduler or any other protocol.
+  if (
+    ![layoutWorkerService, textRasterWorkerService, richClipboardWorkerService].every((service) =>
+      service.canBind(),
+    )
+  )
+    throw new Error("Renderer worker service is already bound or retiring");
   const releaseMaskScheduler = bindMaskJobScheduler(browserMaskJobSchedule);
   const releaseLayout = layoutWorkerService.bind(() =>
     webWorker(create(new URL("./skia-layout-worker.ts", import.meta.url)), undefined, "callbacks"),

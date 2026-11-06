@@ -1,6 +1,25 @@
 import { expect, test } from "bun:test";
 import { browserMaskJobSchedule } from "./browser-mask-job-scheduler.ts";
-import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
+import { bindMaskJobScheduler, SkiaMaskJobs } from "./skia-mask-jobs.ts";
+
+test("a stale scheduler release cannot clear a new binding of the same function", async () => {
+  const scheduled: Array<() => void> = [];
+  const schedule = (run: () => void) => {
+    scheduled.push(run);
+  };
+  const releaseFirst = bindMaskJobScheduler(schedule);
+  releaseFirst();
+  const releaseSecond = bindMaskJobScheduler(schedule);
+  releaseFirst();
+  try {
+    const done = new SkiaMaskJobs().enqueue(async () => 42, "source");
+    expect(scheduled).toHaveLength(1);
+    scheduled[0]!();
+    expect(await done).toBe(42);
+  } finally {
+    releaseSecond();
+  }
+});
 
 function fixture() {
   let time = 0;

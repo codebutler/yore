@@ -32,7 +32,10 @@ let hostSchedule: ((run: () => void) => void) | null = null;
 export function bindMaskJobScheduler(schedule: (run: () => void) => void): () => void {
   if (hostSchedule) throw new Error("Mask job scheduler is already bound");
   hostSchedule = schedule;
+  let active = true;
   return () => {
+    if (!active) return;
+    active = false;
     if (hostSchedule === schedule) hostSchedule = null;
   };
 }

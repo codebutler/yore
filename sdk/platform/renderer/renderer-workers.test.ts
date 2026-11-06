@@ -4,8 +4,27 @@ import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
 import { prepareRichClipboardPayload } from "./rich-clipboard-payload.ts";
 import { attachLayoutThread, endLayoutThreads } from "./skia-layout-thread.ts";
 import { Box } from "../../gui/box.ts";
+import { layoutWorkerService, textRasterWorkerService } from "./renderer-workers.ts";
+import { bindMaskJobScheduler } from "./skia-mask-jobs.ts";
 
 const factory = (url: string | URL) => new Worker(url, { type: "module" });
+
+test("an occupied later protocol rejects the whole composition before any acquisition", async () => {
+  const releaseRaster = textRasterWorkerService.bind(() => {
+    throw new Error("No worker requested");
+  });
+  try {
+    expect(() => bindModuleWorkerFactory(factory)).toThrow("already bound");
+    expect(layoutWorkerService.canBind()).toBe(true);
+    expect(hasModuleWorkerFactory()).toBe(false);
+    const releaseMask = bindMaskJobScheduler(() => {});
+    releaseMask();
+  } finally {
+    await releaseRaster();
+  }
+  const release = bindModuleWorkerFactory(factory);
+  await release();
+});
 
 test("host retirement rejects outstanding raster work before exit and permits rebind after exit", async () => {
   const release = bindModuleWorkerFactory(factory);

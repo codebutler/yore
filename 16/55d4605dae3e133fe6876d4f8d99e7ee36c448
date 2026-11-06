@@ -1,0 +1,27 @@
+scripts/native/desktop.ts
+  s_c50b2544a38862::t_92b180d8d1595d 2-3,1011
+scripts/native/scriptc/entry-graph.test.mjs
+  s_c50b2544a38862::t_c1dba48a93dba6 34,78
+sdk/gui/internal/mesh-host.test.ts
+  s_c50b2544a38862::t_167e7c0e8e2866 1-55
+sdk/gui/internal/mesh-host.ts
+  s_c50b2544a38862::t_5e6eb66e8f3931 22-24,26-31
+shell/bootstrap-workers.ts
+  s_c50b2544a38862::t_c317df8a735327 1-2,13,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1655d4605dae3e133fe6876d4f8d99e7ee36c448",
+  "prompts": {},
+  "sessions": {
+    "s_c50b2544a38862": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1abfa-ada8-7643-af2a-880abae5e723",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

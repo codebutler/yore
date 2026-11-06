@@ -114,6 +114,7 @@ import {
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { registeredWindowSystemAdapter } from "../window-system-adapters.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -577,10 +578,14 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  */
 export class Window extends WindowBody {
   static {
-    // A test double that stands in for a Window carries the system half's
-    // methods itself; a real Window builds its half once.
+    // Real Windows build their private half once. Structural fixtures must
+    // register an explicit adapter before entering window policy.
     windowSystem = (w) => {
-      if (!(#system in w)) return w as unknown as WindowSystem;
+      if (!(#system in w)) {
+        const adapter = registeredWindowSystemAdapter(w);
+        if (!adapter) throw new TypeError("Window has no registered window system adapter");
+        return adapter;
+      }
       return (w.#system ??= {
         frameId: () => w.frameId(),
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,

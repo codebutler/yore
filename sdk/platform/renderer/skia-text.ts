@@ -9,7 +9,7 @@ import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import type { RasterParagraphInput } from "./skia-text-raster.ts";
 import { SkiaTextTiles } from "./skia-text-tiles.ts";
 import { SkiaTextRasterThread } from "./skia-text-raster-thread.ts";
-import { hasModuleWorkerFactory } from "../make-worker.ts";
+import { textRasterWorkerService } from "./renderer-workers.ts";
 import { wordAround } from "./word-boundary.ts";
 import { SkiaDeferredMeasure, type TextMeasureScope } from "./skia-deferred-measure.ts";
 import type {
@@ -80,7 +80,7 @@ export class SkiaText {
     tiles?.dispose();
     // Browser CanvasKit owns its own worker; native's paragraph backend has
     // a separate asynchronous shaping contract and never starts a web worker.
-    if (!hasModuleWorkerFactory()) return;
+    if (!textRasterWorkerService.bound()) return;
     const raster = (this.#rasterThread = new SkiaTextRasterThread(this.#assets));
     this.#tiles = new SkiaTextTiles(
       this.kit,

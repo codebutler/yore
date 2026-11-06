@@ -64,6 +64,7 @@ const heavy = [
 ];
 
 const light = [
+  ["bun", ["scripts/native/scriptc/glyphs-graph.mjs"]],
   ["bun", ["scripts/check-app-nodom.mjs"]],
   ["bun", ["scripts/check-dom-css-boundary.mjs"]],
   ["bun", ["scripts/check-calculator-imports.mjs"]],

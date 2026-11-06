@@ -6,6 +6,7 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
+import { Link } from "../../gui/internal/widgets/link.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -247,6 +248,78 @@ test("a pre-wrap paragraph whose runs have no text yet lays out", () => {
     runs[0].text("Why did the computer go to the doctor? ");
     mounted.flush();
     expect(renderer.tree(root.frameId()).layout.get(pane.id).inlineParagraph).toBeDefined();
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("a nested inline group in a content-sized row retains intrinsic size and one visible baseline", async () => {
+  const surface = kit.MakeSurface(320, 80)!;
+  const text = new SkiaText(kit, { ui: font, mono: font });
+  const renderer = new SkiaWidgetRenderer();
+  const first = new Text("Ready").style("inline");
+  const separator = new Text(" · ").style("inline");
+  const source = new Link("https://example.com/", "Details");
+  const last = new Text("12 items").style("inline");
+  const group = new Text().style("inline").children([first, source, separator, last]);
+  const slot = new Box().child(group);
+  const row = new Box().flexRow().items("center").h(26).padX(10).clip().child(slot);
+  const root = new Window({
+    frame: { name: "inline intrinsic", noTitlebar: true, width: 320, height: 80 },
+  });
+  root.child(row);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 320,
+        viewportHeight: 80,
+        containingWidth: 320,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  try {
+    root.reveal(false);
+    const tree = renderer.tree(root.frameId());
+    const assertVisibleLine = () => {
+      tree.flush();
+      const outer = tree.layout.get(row.id).contentRect;
+      const container = tree.layout.get(slot.id).rect;
+      const a = tree.layout.get(first.id).rect;
+      const b = tree.layout.get(separator.id).rect;
+      const c = tree.layout.get(last.id).rect;
+      const link = tree.layout.get(source.id).rect;
+      expect(container.width).toBeGreaterThan(0);
+      expect(container.height).toBeGreaterThan(0);
+      expect(container.height).toBeLessThanOrEqual(outer.height);
+      expect(b.top).toBeCloseTo(a.top, 2);
+      expect(c.top).toBeCloseTo(a.top, 2);
+      expect(link.top).toBeCloseTo(a.top, 2);
+      expect(link.left).toBeGreaterThanOrEqual(a.right - 0.01);
+      expect(b.left).toBeGreaterThanOrEqual(link.right - 0.01);
+      expect(c.left).toBeGreaterThanOrEqual(b.right - 0.01);
+      expect(c.right).toBeLessThanOrEqual(outer.right);
+      expect(a.top).toBeGreaterThanOrEqual(outer.top);
+      expect(c.bottom).toBeLessThanOrEqual(outer.bottom);
+      expect(container.width).toBeCloseTo(a.width + link.width + b.width + c.width, 1);
+      return container.width;
+    };
+    const before = assertVisibleLine();
+    first.text("Synchronizing");
+    await Promise.resolve();
+    expect(assertVisibleLine()).toBeGreaterThan(before);
   } finally {
     mounted.dispose();
     text.dispose();

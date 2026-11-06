@@ -36,9 +36,9 @@ beforeAll(() => {
     return worker;
   });
 });
-afterAll(() => {
+afterAll(async () => {
   endLayoutThreads();
-  unbind();
+  await unbind();
 });
 
 const kit = (await init({

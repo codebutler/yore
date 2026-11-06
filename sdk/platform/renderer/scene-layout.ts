@@ -404,6 +404,8 @@ export class SceneLayout implements LaidOutScene {
    */
   readonly #resolvedStyles = new Map<WidgetId, ResolvedStyleMemo>();
   readonly #placedStyles = new Map<WidgetId, PlacedStyleMemo>();
+  readonly #inlineHugDependents = new Map<WidgetId, Set<WidgetId>>();
+  #inlineDependencyVisits = 0;
   #environmentKey: unknown = null;
   /** The scene structure the box tree was last checked against. */
   #structure: { readonly scene: RetainedScene; readonly revision: number } | null = null;
@@ -439,6 +441,7 @@ export class SceneLayout implements LaidOutScene {
   #forgetStyles(): void {
     this.#resolvedStyles.clear();
     this.#placedStyles.clear();
+    this.#inlineHugDependents.clear();
     // Every node styles again: no flush may skip one.
     this.#since = null;
   }
@@ -600,6 +603,7 @@ export class SceneLayout implements LaidOutScene {
     }
     this.#styled = 0;
     this.#visited = 0;
+    this.#inlineDependencyVisits = 0;
     const misses = layoutMemoDebug() ? new Map<string, number>() : null;
     const miss = (reason: string) => misses?.set(reason, (misses.get(reason) ?? 0) + 1);
     // A pass may visit only what changed (#2014) when every node it skips
@@ -855,6 +859,11 @@ export class SceneLayout implements LaidOutScene {
             Object.is(placed.deps.imageWidth, imageSize?.width) &&
             Object.is(placed.deps.imageHeight, imageSize?.height) &&
             sameChildState(scene, node.children, placed.deps) &&
+            (placed.deps.inlineHug === undefined ||
+              plainEqual(
+                placed.deps.inlineHug,
+                this.#inlineHugDecision(scene, styles, id, resolved.layout),
+              )) &&
             (placed.deps.hugsThrough === undefined ||
               (node.parent !== null &&
                 placed.deps.hugsThrough === this.#hugsThrough(scene, styles, id, node.parent)))
@@ -885,6 +894,7 @@ export class SceneLayout implements LaidOutScene {
           this.#styled++;
           // Set when the content-basis rule below hugs through containers.
           let hugsThrough: boolean | undefined;
+          let inlineHug: InlineHugDecision | undefined;
           const placedDeps: PlacedStyleDeps | null = remembers
             ? {
                 layout: resolved.layout,
@@ -947,9 +957,17 @@ export class SceneLayout implements LaidOutScene {
             !soleTextLeaf &&
             node.children.every((child) => inlineFormattingChild(scene.get(child)))
           ) {
-            if (
+            const shapesText =
               environment.inlineParagraph &&
-              node.children.some((child) => scene.get(child).kind === "text")
+              node.children.some((child) => scene.get(child).kind === "text");
+            if (shapesText) inlineHug = this.#inlineHugDecision(scene, styles, id, resolved.layout);
+            if (
+              shapesText &&
+              // A content-sized inline group still needs its descendants'
+              // intrinsic contribution. Taking them out of flow would make
+              // the group zero-sized before paragraph projection can run.
+              // Keep the existing in-flow row realization for this case.
+              inlineHug?.value === false
             ) {
               inlineContexts.add(id);
               const height = previousInlineHeights.get(id);
@@ -1470,15 +1488,25 @@ export class SceneLayout implements LaidOutScene {
               if (layout !== kept.layout || paint !== kept.paint) kept = { ...kept, layout, paint };
             }
             styles.set(id, kept);
+            this.#forgetPlacedStyle(id);
             this.#placedStyles.set(id, {
-              deps: hugsThrough === undefined ? placedDeps : { ...placedDeps, hugsThrough },
+              deps: {
+                ...placedDeps,
+                ...(hugsThrough === undefined ? {} : { hugsThrough }),
+                ...(inlineHug === undefined ? {} : { inlineHug }),
+              },
               item: kept,
               inlineContext: inlineContexts.has(id),
               hidden: hiddenSubtree.has(id),
               thin: thinScrollbars.has(id),
               scrollbarSize: scrollbarSizes.get(id),
             });
-          } else this.#placedStyles.delete(id);
+            for (const ancestor of inlineHug?.ancestors ?? []) {
+              let dependents = this.#inlineHugDependents.get(ancestor);
+              if (!dependents) this.#inlineHugDependents.set(ancestor, (dependents = new Set()));
+              dependents.add(id);
+            }
+          } else this.#forgetPlacedStyle(id);
         };
         // The nodes whose style this pass changed (a sparse pass lays out only
         // these anew when no box moved), and whether one is in an inline
@@ -1517,12 +1545,22 @@ export class SceneLayout implements LaidOutScene {
             const children = scene.get(id).children;
             if (after !== before) restyled.add(id);
             // Children read its layout and paint, grandchildren its layout.
-            if (after?.layout !== before?.layout)
+            if (after?.layout !== before?.layout) {
+              // Inline intrinsic sizing can read beyond the grandparent. Only
+              // its recorded dependents need revisiting for this ancestor.
+              for (const dependent of this.#inlineHugDependents.get(id) ?? []) {
+                this.#inlineDependencyVisits++;
+                if (dependent !== id) queue(dependent);
+              }
               for (const child of children) {
                 queue(child);
                 for (const grandchild of scene.get(child).children) queue(grandchild);
               }
-            else if (after?.paint !== before?.paint || flagsAfter !== flagsBefore || flows.has(id))
+            } else if (
+              after?.paint !== before?.paint ||
+              flagsAfter !== flagsBefore ||
+              flows.has(id)
+            )
               for (const child of children) queue(child);
           }
           if (flows.size) readsFlow = true;
@@ -2263,6 +2301,31 @@ export class SceneLayout implements LaidOutScene {
     return geometry.height;
   }
 
+  /** Number of recorded inline dependents examined by the last sparse flush. */
+  get lastFlushInlineDependencyVisits(): number {
+    return this.#inlineDependencyVisits;
+  }
+
+  #forgetPlacedStyle(id: WidgetId): void {
+    for (const ancestor of this.#placedStyles.get(id)?.deps.inlineHug?.ancestors ?? []) {
+      const dependents = this.#inlineHugDependents.get(ancestor);
+      dependents?.delete(id);
+      if (dependents?.size === 0) this.#inlineHugDependents.delete(ancestor);
+    }
+    this.#placedStyles.delete(id);
+  }
+
+  #inlineHugDecision(
+    scene: RetainedScene,
+    styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
+    id: WidgetId,
+    layout: LayoutState,
+  ): InlineHugDecision {
+    const ancestors: WidgetId[] = [];
+    const value = this.#hugsWidth(scene, styles, id, true, layout, ancestors);
+    return { value, ancestors };
+  }
+
   /** Whether a box's width is its content's (fit-content): an auto-width
    * item that does not grow in a row, or is not stretched in a column, or
    * one that grows, stretches or fills a block inside a box whose width is
@@ -2275,15 +2338,20 @@ export class SceneLayout implements LaidOutScene {
     styles: ReadonlyMap<WidgetId, { readonly layout: LayoutState }>,
     id: WidgetId,
     throughContainers: boolean,
+    ownLayout?: LayoutState,
+    ancestors?: WidgetId[],
   ): boolean {
-    const layout = styles.get(id)?.layout;
+    if (ancestors && !ancestors.includes(id)) ancestors.push(id);
+    const layout = ownLayout ?? styles.get(id)?.layout;
     if (!layout || (layout.width !== undefined && layout.width.unit !== "auto")) return false;
     if (layout.position === "absolute" || layout.position === "fixed")
       return layout.left === undefined || layout.right === undefined;
     const parent = scene.get(id).parent;
     if (parent === null) return false;
+    if (ancestors && !ancestors.includes(parent)) ancestors.push(parent);
     const outer = styles.get(parent)?.layout;
-    const outward = () => throughContainers && this.#hugsWidth(scene, styles, parent, true);
+    const outward = () =>
+      throughContainers && this.#hugsWidth(scene, styles, parent, true, undefined, ancestors);
     if (outer?.mode === "row") return (layout.grow ?? 0) <= 0 || outward();
     if (outer?.mode === "column") {
       const align =
@@ -2530,7 +2598,7 @@ export class SceneLayout implements LaidOutScene {
         this.#attached.delete(box);
         this.#measures.delete(id);
         this.#resolvedStyles.delete(id);
-        this.#placedStyles.delete(id);
+        this.#forgetPlacedStyle(id);
       }
       for (const [, box] of staleViewports) {
         box.children([]);
@@ -2620,12 +2688,13 @@ function inlineFormattingChild(node: SceneNode): boolean {
   if (node.state.layout.position === "absolute" || node.state.layout.position === "fixed")
     return false;
   if (node.state.layout.inline !== undefined) return node.state.layout.inline;
-  if (node.kind === "text")
+  if (node.kind === "text" || node.kind === "link")
     // An authored mode without `inline` is block-level, as the DOM lowers it
     // (`display: block`/`flex`/`grid`), whatever the text style's default.
     return (
       node.state.layout.mode === undefined &&
-      (node.state.content.textStyle === "inline" ||
+      (node.kind === "link" ||
+        node.state.content.textStyle === "inline" ||
         node.state.content.textStyle === "bold" ||
         node.state.content.textStyle === "code")
     );
@@ -2713,6 +2782,11 @@ interface MeasureSpec {
   readonly intrinsicWidth?: () => number;
 }
 
+interface InlineHugDecision {
+  readonly value: boolean;
+  readonly ancestors: readonly WidgetId[];
+}
+
 /** Everything a node's placement reads besides what a flush shares. */
 interface PlacedStyleDeps {
   readonly layout: LayoutState;
@@ -2732,6 +2806,7 @@ interface PlacedStyleDeps {
    *  reads further ancestors and the row's other children; absent when it
    *  did not look that far. Checked again before the placement is reused. */
   readonly hugsThrough?: boolean;
+  readonly inlineHug?: InlineHugDecision;
   readonly withinInline: boolean;
   readonly parentInline: boolean;
   readonly parentHidden: boolean;

@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
+import { Link } from "../../gui/internal/widgets/link.ts";
 import { Image } from "../../gui/internal/widgets/image.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { Input } from "../../gui/internal/widgets/input.ts";
@@ -38,6 +39,24 @@ const environment: SceneLayoutEnvironment = {
     height: Number(style.size),
   }),
 };
+
+test("a Link authored as a block keeps its line instead of joining following inline text", () => {
+  const link = new Link("https://example.com/", "Details").display("block");
+  const following = new Text("After").style("inline");
+  const root = new Box().w(200).children([link, following]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(link.id).rect.width).toBe(200);
+    expect(layout.get(following.id).rect.top).toBeGreaterThanOrEqual(
+      layout.get(link.id).rect.bottom,
+    );
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
 
 test("a paint transform can be added and cleared across layout flushes", () => {
   const root = new Box().w(100).h(50);

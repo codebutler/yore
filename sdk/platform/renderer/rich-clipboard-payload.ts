@@ -1,4 +1,4 @@
-import { createModuleWorker, hasModuleWorkerFactory, terminateWorker } from "../make-worker.ts";
+import { richClipboardWorkerService } from "./renderer-workers.ts";
 import { buildRichClipboardPayload } from "./rich-clipboard-serialize.ts";
 import type { RichTextTreeNode } from "./rich-text-contract.ts";
 
@@ -107,8 +107,9 @@ export async function prepareRichClipboardPayload(
   if (signal?.aborted) throw signal.reason;
   // Native Skia hosts may deliberately omit the browser worker factory. Keep
   // copy/cut functional there; the old serializer is the supported fallback.
-  if (!hasModuleWorkerFactory()) return buildRichClipboardPayload(root, mode);
-  const worker = createModuleWorker(new URL("./rich-clipboard-payload-worker.ts", import.meta.url));
+  if (!richClipboardWorkerService.bound()) return buildRichClipboardPayload(root, mode);
+  const owned = richClipboardWorkerService.create();
+  const worker = owned.worker;
   try {
     return await new Promise<RichClipboardPayload>((resolve, reject) => {
       const abort = () => reject(signal?.reason);
@@ -117,12 +118,7 @@ export async function prepareRichClipboardPayload(
         abort();
         return;
       }
-      worker.onmessage = ({
-        data,
-      }: MessageEvent<
-        | { type: "result"; payload: RichClipboardPayload; sourceText?: boolean }
-        | { type: "error"; message: string }
-      >) => {
+      worker.onMessage((data) => {
         debug("reply", performance.now() - requested);
         signal?.removeEventListener("abort", abort);
         if (data.type === "result")
@@ -132,15 +128,15 @@ export async function prepareRichClipboardPayload(
               : data.payload,
           );
         else reject(new Error(data.message));
-      };
-      worker.onerror = (event) => {
+      });
+      worker.onError((error) => {
         signal?.removeEventListener("abort", abort);
-        reject(new Error(event.message || "Rich clipboard worker failed"));
-      };
-      worker.onmessageerror = () => {
+        reject(error);
+      });
+      worker.onExit(() => {
         signal?.removeEventListener("abort", abort);
-        reject(new Error("Unreadable rich clipboard worker reply"));
-      };
+        reject(new Error("Rich clipboard worker exited"));
+      });
       const requested = performance.now();
       try {
         worker.postMessage({ root, mode });
@@ -151,6 +147,6 @@ export async function prepareRichClipboardPayload(
       }
     });
   } finally {
-    await terminateWorker(worker);
+    await owned.dispose();
   }
 }
